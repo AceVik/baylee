@@ -1656,6 +1656,14 @@ in a separate copy. Only the other source's three links should survive.
 Masking the Jackal candidate instead must leave both matching spells and
 remove the menu's sole unmatched alternative.
 
+The six `dual_*` fixtures keep the same list with Seal in the library.
+Tap two Forests and retain all three cast alternatives. Identify the
+source rows in Archdruid, Kudro order and the cast rows in Ranger,
+Druid, Jackal order. Reverse the presentation of the two permanents and
+the order of the encoded menu in a separate control. Each link must
+follow the same object and action. Reject crossed card or entity IDs.
+These checks use only the Rust encoder.
+
 For the independent transfer check, keep Seal of Removal in the library.
 The twelve Rust fixtures use the partner name (`archdruid` or `warrior`)
 and the hand permutation as their key. For example, `archdruid_201`
