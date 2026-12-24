@@ -9,6 +9,10 @@ use std::collections::BTreeMap;
 pub(super) trait Evaluation: Sized {
     fn evaluate(rest: &Counts, places: u32, command: &[CardIndex]) -> Result<Self>;
     fn checked_kind(&self, places: u32, leaders: usize) -> Result<Kind>;
+
+    fn checked_registration(&self, places: u32, command: &[CardIndex]) -> Result<Kind> {
+        self.checked_kind(places, command.len())
+    }
 }
 
 pub(super) struct Registered<T> {
@@ -61,7 +65,7 @@ impl<'a, T: Evaluation> Join<'a, T> {
             .pending
             .get(id)
             .ok_or_else(|| anyhow::anyhow!("foreign or repeated registration"))?;
-        ensure!(kind == methods.checked_kind(places, source.leaders.len())?);
+        ensure!(kind == methods.checked_registration(places, &source.leaders)?);
         ensure!(!self.rows.contains_key(id));
         self.pending.remove(id);
         self.rows.insert(
