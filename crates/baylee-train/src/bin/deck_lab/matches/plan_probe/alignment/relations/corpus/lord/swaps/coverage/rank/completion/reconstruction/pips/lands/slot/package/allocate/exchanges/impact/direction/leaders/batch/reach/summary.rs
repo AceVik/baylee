@@ -5,6 +5,8 @@ use super::{BTreeSet, Observation, Observation::*, Reach, Result, Rule};
 use anyhow::ensure;
 use std::collections::BTreeMap;
 
+mod admission;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Abstained,
