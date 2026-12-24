@@ -5,6 +5,8 @@ use super::{Aligned, DeckCard, Key, Result, Roster, arrange, ensure, formats, re
 use baylee_core::preset::{AIProfile, FormatId, HouseRules};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod results;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Method {
     Even,
@@ -141,9 +143,9 @@ mod tests {
     use super::super::{Counts, LIGHTNING_BOLT, List, SWORDS_TO_PLOWSHARES, WASTES, compare};
     use super::*;
 
-    const SCOPE: Scope = Scope { list: 41, table: 2 };
+    pub(super) const SCOPE: Scope = Scope { list: 41, table: 2 };
 
-    fn fixture(places: u32) -> Result<(Conditions, Triples)> {
+    pub(super) fn fixture(places: u32) -> Result<(Conditions, Triples)> {
         let rest = Counts::from([
             (LIGHTNING_BOLT, 1),
             (SWORDS_TO_PLOWSHARES, 1),
