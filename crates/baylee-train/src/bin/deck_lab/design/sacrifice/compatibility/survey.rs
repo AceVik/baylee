@@ -8,6 +8,7 @@ use anyhow::{Context as _, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod gaps;
+mod paid;
 mod shapes;
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -60,6 +61,7 @@ struct Coverage {
     death: Outcomes,
     compatible: Outcomes,
     gaps: gaps::Inventory,
+    paid: paid::Inventory,
     matches: BTreeMap<[CardIndex; 3], BTreeSet<u64>>,
 }
 
@@ -105,6 +107,7 @@ impl Coverage {
                     if let Some(value) = result {
                         self.payment.add(value.payment);
                         self.death.add(value.death);
+                        self.paid.record(family, [source, outlet, observer], value);
                     }
                     let compatible = result.and_then(Links::compatible);
                     self.compatible.add(compatible);
@@ -164,6 +167,7 @@ impl Coverage {
         );
         self.gaps
             .check(format, self.creature.unknown, self.payment.unknown)?;
+        self.paid.check(format, self.payment.unknown)?;
         Ok(())
     }
 }
