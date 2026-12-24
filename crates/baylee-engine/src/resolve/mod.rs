@@ -3042,6 +3042,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         init_resolution_lki(state, res);
     }
     loop {
+        subjects::follow_entered(state, res);
         if let Some(pending) = crate::replacement::counter_order::pending(state) {
             res.awaiting = Some(AwaitingOp::CounterPlacementChoice);
             return Flow::Wait(pending);
@@ -3209,6 +3210,7 @@ fn order_before_continuing(
 pub(crate) fn resume_entries(state: &mut GameState, res: &mut Resolution) -> Flow {
     let prev_exiler = state.active_exiler.replace(res.controller);
     linked_reanimation::flush(state, res);
+    subjects::follow_entered(state, res);
     let Some(AwaitingOp::Entry { next, after }) = res.awaiting.take() else {
         state.active_exiler = prev_exiler;
         unreachable!("entry continuation")

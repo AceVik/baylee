@@ -608,6 +608,10 @@ From revision 7 the lands Will Riker, First in the Field finds are sacrificed by
 one delayed trigger; below it each land had a trigger of its own.
 From revision 7 an ability that would ask a player who has left ten thousand
 times and more is carried through (CR 608.2c); below it the rest was lost.
+From revision 7 the rest of an effect finds what the effect returned to the
+battlefield (CR 400.7j) also where several cards enter together or the card
+asks something as it enters; below it a counter, haste or a later sacrifice
+missed those cards.
 From revision 6 "that many" of a trigger on counters being put is the number
 put (none was known below it), "you may remove a time counter from this card"
 is asked for a card in exile (below it the question was skipped), and a

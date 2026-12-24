@@ -90,6 +90,7 @@ mod repentance;
 mod rhystic_tutor;
 mod riding_red_hare;
 mod righteous_charge;
+mod scout_for_survivors;
 mod screaming_fury;
 mod searing_rays;
 mod seeds_of_innocence;

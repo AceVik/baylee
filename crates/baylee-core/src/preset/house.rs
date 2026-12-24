@@ -405,6 +405,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   trigger (CR 603.7), not by one for each of them.
 ///   An ability that would ask a player who has left ten thousand times and
 ///   more goes on to its end (CR 608.2c). Before, the rest of it was lost.
+///   What an effect returned to the battlefield is found by the rest of that
+///   effect (CR 400.7j), also where several cards enter together or the card
+///   asks something as it enters. Before, "put a +1/+1 counter on each of
+///   them" and "sacrifice it at the beginning of the next end step" missed
+///   those cards.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

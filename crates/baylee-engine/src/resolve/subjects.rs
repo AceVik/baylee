@@ -227,6 +227,10 @@ pub struct SubjectContext {
     /// the sacrifices it ends with (`resolve::for_each`).
     pub(super) counted: Option<Box<super::for_each::Count>>,
     checkpoint: Option<(Vec<DamageSourceRef>, u64)>,
+    /// What this resolution moved and is still to enter the battlefield: the
+    /// incarnation it was, and the last journal entry before the move. From
+    /// rules revision 7 ([`after`]).
+    entering: Vec<(DamageSourceRef, u64)>,
     pub(super) last_die_roll: Option<u32>,
     pub(super) last_dice_stats: Option<[u32; 4]>,
     pub(super) coins_won: u32,
@@ -508,6 +512,7 @@ impl SubjectContext {
             payment_batches: Vec::new(),
             counted: None,
             checkpoint: None,
+            entering: Vec::new(),
             last_die_roll: None,
             last_dice_stats: None,
             coins_won: 0,
@@ -946,6 +951,16 @@ impl SubjectContext {
                     &self.awaited_entries,
                 )));
         }
+        if !self.entering.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8,
+                    553_u16,
+                    6_u8,
+                    &self.entering,
+                )));
+        }
         h
     }
 }
@@ -1350,15 +1365,46 @@ pub(crate) fn public_successor(
     }
     moved.then_some(current)
 }
+/// The rest of the resolution finds what it moved to a public zone
+/// (CR 400.7j), also a card that waits before it enters: for the others of its
+/// instruction, or for an answer about its own entry.
 pub(super) fn after(state: &GameState, res: &mut Resolution, before: &(Vec<DamageSourceRef>, u64)) {
-    for original in &before.0 {
-        let Some(current) = public_successor(state, *original, before.1, Cause::Effect) else {
+    for &original in &before.0 {
+        // COMPAT(rules_revision 7): below it a card that waited was lost to
+        // what the resolution said of it next.
+        if state.rules_revision >= 7 && state.entries.contains(original.object) {
+            let known = |&(moved, _): &(DamageSourceRef, u64)| moved.object == original.object;
+            if !res.subject.entering.iter().any(known) {
+                res.subject.entering.push((original, before.1));
+            }
             continue;
-        };
-        res.subject.followed.retain(|r| r.object != current.object);
-        res.subject.followed.push(current);
+        }
+        follow(state, res, original, before.1);
     }
 }
+
+/// Finds the cards that waited and are done with it, wherever they went.
+pub(super) fn follow_entered(state: &GameState, res: &mut Resolution) {
+    if res.subject.entering.is_empty() {
+        return;
+    }
+    let (waiting, done): (Vec<_>, Vec<_>) = std::mem::take(&mut res.subject.entering)
+        .into_iter()
+        .partition(|(moved, _)| state.entries.contains(moved.object));
+    res.subject.entering = waiting;
+    for (moved, since) in done {
+        follow(state, res, moved, since);
+    }
+}
+
+fn follow(state: &GameState, res: &mut Resolution, original: DamageSourceRef, since: u64) {
+    let Some(current) = public_successor(state, original, since, Cause::Effect) else {
+        return;
+    };
+    res.subject.followed.retain(|r| r.object != current.object);
+    res.subject.followed.push(current);
+}
+
 pub(super) fn begin_resume(state: &GameState, res: &mut Resolution) {
     flush(state, res);
     res.subject.checkpoint = Some(before(state, res));
