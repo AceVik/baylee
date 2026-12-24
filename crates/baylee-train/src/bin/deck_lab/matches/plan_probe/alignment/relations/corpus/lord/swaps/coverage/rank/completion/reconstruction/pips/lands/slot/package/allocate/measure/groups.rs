@@ -13,7 +13,7 @@ struct Row {
     result: Observation,
 }
 
-pub(super) fn strip_basics(full: &Counts) -> Result<(Counts, u32)> {
+pub(in super::super) fn strip_basics(full: &Counts) -> Result<(Counts, u32)> {
     let mut rest = full.clone();
     let mut places = 0;
     for land in BASICS {
@@ -32,17 +32,17 @@ fn strip(full: &Counts, format: &str, leaders: &[CardIndex]) -> Result<Row> {
 }
 
 #[derive(Default)]
-pub(super) struct Count {
+pub(in super::super) struct Count {
     places: u64,
     group: Group,
 }
 
 impl Count {
-    pub(super) fn add(&mut self, family: u64, places: u32) {
+    pub(in super::super) fn add(&mut self, family: u64, places: u32) {
         self.places += u64::from(places);
         self.group.record(family);
     }
-    pub(super) fn totals(&self) -> (u64, usize, usize) {
+    pub(in super::super) fn totals(&self) -> (u64, usize, usize) {
         let (lists, families) = self.group.totals();
         (self.places, lists, families)
     }
