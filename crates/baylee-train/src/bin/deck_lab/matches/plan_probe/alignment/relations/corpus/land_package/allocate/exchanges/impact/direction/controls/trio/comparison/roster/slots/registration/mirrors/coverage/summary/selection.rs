@@ -3,6 +3,8 @@
 use super::super::{Conditions, Key, Plan, Scope, Triples};
 use super::{Method, Result, ensure};
 
+mod opponent;
+
 #[derive(Clone, Copy)]
 struct Candidate<'a> {
     conditions: &'a Conditions,
