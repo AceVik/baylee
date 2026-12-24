@@ -109,6 +109,19 @@ fn prepare(decks: &[&TrainingMain]) -> Result<Prepared> {
     anyhow::bail!("no eligible Even mirror pair")
 }
 
+#[test]
+#[ignore = "one fixed learning table, 12 direct games then unique seated starts only"]
+fn learning_highlander_house_mirrors() -> Result<()> {
+    use super::super::super::super::super::super::super::super::super::super::super::super::super::super::partition;
+    use super::super::super::super::super::results::house::learning_check;
+
+    let learn = partition::pinned()?.learn;
+    let decks: Vec<_> = learn.iter().map(|(deck, _)| deck).collect();
+    let prepared = prepare(&decks)?;
+    let plan = prepared.plan()?;
+    learning_check(&plan, &prepared.conditions, &prepared.rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::super::super::super::super::super::super::super::usage::synthetic_learning;
