@@ -1635,6 +1635,15 @@ to 1/2 when the source leaves. With Elvish Warrior as the partner all
 three stay 1/2. These are checks of E11 alignment and rules outcomes.
 They provide no evidence of a learned preference.
 
+For a separate Rust control, put both Elvish Archdruid and General
+Kudro of Drannith in one synthetic list. Place one on the battlefield
+and leave the other in the library. With the same six hand orders,
+the beneficiary switches from Ranger (Elf) to Woodland Druid (Human).
+Test all three casts from each position, then remove the source and
+check the printed size again. Check the twelve E11 menus separately
+with Seal of Removal still in the library. Keep these positions outside
+the original frozen transfer sample.
+
 For the independent transfer check, keep Seal of Removal in the library.
 The twelve Rust fixtures use the partner name (`archdruid` or `warrior`)
 and the hand permutation as their key. For example, `archdruid_201`
@@ -1924,8 +1933,12 @@ of the three-spell positions. Perturb only the bonus-match column by
 ±1/64 times that direction. Keep the whole priority menu in the pool.
 Report all three pairwise differences for Ranger, Woodland Druid and
 Trained Jackal in each of six hand orders, with Archdruid and with Warrior.
-The Warrior control must stay unchanged. Compare the three summed gradients
-with their single-decision equivalents under both padding conventions.
+Compare each of the 36 central differences with its analytic directional
+derivative using the two-spell tolerances (relative 0.005, absolute 0.0005).
+Keep every sign. Under both padding conventions compare all active logits
+at both perturbations with the corresponding single-decision outputs,
+including pass. The Warrior control must stay unchanged. Compare the three
+summed gradients with their single-decision equivalents.
 These synthetic decisions provide no training labels or play-strength
 estimate.
 

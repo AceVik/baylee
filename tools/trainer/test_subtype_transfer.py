@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from typing import NamedTuple
 import unittest
 
 import onnxruntime as ort
@@ -18,6 +19,16 @@ from dataset4 import padded_stack
 ORDERS = ("012", "120", "201", "102", "021", "210")
 CONTRASTS = ("ranger_minus_druid", "ranger_minus_jackal", "druid_minus_jackal")
 STEP = 1 / 64
+
+
+class Sample(NamedTuple):
+    key: str
+    inputs: dict
+    counts: list
+    ids: list[int]
+    logits: torch.Tensor
+    gradients: torch.Tensor
+    perturbed: tuple[torch.Tensor, ...]
 
 
 def margins(logits, indices):
@@ -47,10 +58,10 @@ class SubtypeTransferTests(unittest.TestCase):
         reference = self._sample("reference", payload["reference"])
         # Reference casts are Bear, Elf. Freeze the Elf minus Bear direction
         # before computing any three-spell logits or gradients.
-        direction = reference[-1][0, :, 1].detach().clone()
+        direction = reference.gradients[0, :, 1].detach().clone()
         self.assertGreater(direction.norm().item(), 0)
         samples = [self._sample(key, payload["cases"][key], direction) for key in keys]
-        self._batch(reference, samples)
+        self._batch(reference, samples, direction)
         self.assertTrue(all(p.grad is None for p in self.net.parameters()))
 
     def _check_rows(self, key, case, inputs):
@@ -128,6 +139,7 @@ class SubtypeTransferTests(unittest.TestCase):
             gradients.append(grad)
         grads = torch.stack(gradients)
         print(f"case={key} max_onnx_error={error:.8g}", flush=True)
+        perturbed = ()
         if direction is not None:
             with torch.no_grad():
                 layer.weight[:, 1].copy_(STEP * direction)
@@ -135,6 +147,7 @@ class SubtypeTransferTests(unittest.TestCase):
                 layer.weight.neg_()
                 minus, _ = score()
                 layer.weight.zero_()
+                perturbed = (plus[0], minus[0])
                 for result in (plus, minus):
                     self.assertTrue(torch.isfinite(result).all().item())
                     if key.startswith("warrior_"):
@@ -148,30 +161,50 @@ class SubtypeTransferTests(unittest.TestCase):
                     print(f"case={key} contrast={name} baseline={values[i].item():.8g} "
                           f"directional={response[i].item():.8g} "
                           f"predicted={predicted[i].item():.8g}", flush=True)
-        return inputs, counts, ids, logits.detach()[0], grads
+                self.assertTrue(torch.isfinite(predicted).all().item())
+                self.assertTrue(torch.isfinite(response).all().item())
+                torch.testing.assert_close(response, predicted, rtol=0.005, atol=0.0005,
+                                           msg=lambda message: f"{key}: {message}")
+        return Sample(key, inputs, counts, ids, logits.detach()[0], grads, perturbed)
 
-    def _batch(self, reference, samples):
+    def _batch(self, reference, samples, direction):
         # The shorter reference supplies padding and never enters the transfer sum.
         rows = [reference, *samples]
-        inputs = {name: torch.from_numpy(padded_stack([row[0][name][0].numpy() for row in rows]))
+        inputs = {name: torch.from_numpy(padded_stack([row.inputs[name][0].numpy() for row in rows]))
                   for name in M4.INPUT_NAMES}
         missing = ~inputs["cand_mask"]
         self.assertTrue(missing.any().item())
-        expected = torch.stack([row[-1] for row in samples]).sum(0)
+        expected = torch.stack([row.gradients for row in samples]).sum(0)
         for sentinel in (0, -1):
             for name in ("cand_entity_idx", "cand_seat_idx"):
                 inputs[name][missing] = sentinel
-            logits, layer, _, _, _ = self.helpers._score_casts(
-                self.net, inputs, [row[1] for row in rows], SubtypeBonusProjection)
+            logits, layer, _, _, score = self.helpers._score_casts(
+                self.net, inputs, [row.counts for row in rows], SubtypeBonusProjection)
             mask = inputs["cand_mask"][:, :logits.size(1)]
             self.assertTrue((logits[~mask] < -1e8).all().item())
-            for i, (single, _, _, ref, _) in enumerate(rows):
-                active = single["cand_mask"][0, :ref.numel()]
+            for i, row in enumerate(rows):
+                ref = row.logits
+                active = row.inputs["cand_mask"][0, :ref.numel()]
                 torch.testing.assert_close(logits[i, mask[i]], ref[active], rtol=1e-5, atol=2e-5)
-            totals = torch.stack([margins(logits[i], row[2])
+            totals = torch.stack([margins(logits[i], row.ids)
                                   for i, row in enumerate(samples, 1)]).sum(0)
             for i, total in enumerate(totals):
                 grad, = torch.autograd.grad(total, layer.weight, retain_graph=i + 1 < len(totals))
                 torch.testing.assert_close(grad, expected[i], rtol=1e-4, atol=1e-7)
                 print(f"sentinel={sentinel} contrast={CONTRASTS[i]} "
                       f"gradient_error={(grad - expected[i]).abs().max().item():.8g}", flush=True)
+            with torch.no_grad():
+                for index, step in enumerate((STEP, -STEP)):
+                    layer.weight[:, 1].copy_(step * direction)
+                    result, _ = score()
+                    self.assertTrue(torch.isfinite(result).all().item())
+                    self.assertTrue(torch.equal(result[~mask], logits[~mask]))
+                    for i, row in enumerate(samples, 1):
+                        with self.subTest(case=row.key, padding=sentinel, step=step):
+                            ref = row.perturbed[index]
+                            active = row.inputs["cand_mask"][0, :ref.numel()]
+                            torch.testing.assert_close(result[i, mask[i]], ref[active],
+                                                       rtol=1e-5, atol=2e-5)
+                            if row.key.startswith("warrior_"):
+                                self.assertTrue(torch.equal(result[i], logits[i]))
+                layer.weight.zero_()
