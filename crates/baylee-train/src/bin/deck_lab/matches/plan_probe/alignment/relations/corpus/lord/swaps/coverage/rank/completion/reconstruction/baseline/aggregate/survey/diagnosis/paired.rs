@@ -23,7 +23,8 @@ fn summarize(deltas: &[f64]) -> Result<Summary> {
         n > 0 && deltas.iter().all(|v| v.is_finite()),
         "invalid family differences"
     );
-    let mean = deltas.iter().sum::<f64>() / n as f64;
+    let count = f64::from(u32::try_from(n)?);
+    let mean = deltas.iter().sum::<f64>() / count;
     ensure!(mean.is_finite());
     let better = deltas.iter().filter(|&&d| d < -TIE).count();
     let worse = deltas.iter().filter(|&&d| d > TIE).count();
@@ -33,8 +34,8 @@ fn summarize(deltas: &[f64]) -> Result<Summary> {
     // The smallest remaining mean drops the largest difference and vice versa.
     // Sum each retained slice to avoid cancellation when removing an outlier.
     let leave_one_out = if n > 1 {
-        let lower = sorted[..n - 1].iter().sum::<f64>() / (n - 1) as f64;
-        let upper = sorted[1..].iter().sum::<f64>() / (n - 1) as f64;
+        let lower = sorted[..n - 1].iter().sum::<f64>() / (count - 1.0);
+        let upper = sorted[1..].iter().sum::<f64>() / (count - 1.0);
         ensure!(lower.is_finite() && upper.is_finite() && lower <= upper);
         Some((lower, upper))
     } else {

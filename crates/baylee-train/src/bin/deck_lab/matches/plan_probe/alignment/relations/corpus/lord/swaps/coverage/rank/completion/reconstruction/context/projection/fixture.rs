@@ -1,4 +1,4 @@
-//! Frozen synthetic cases for the independent CPU PyTorch check.
+//! Frozen synthetic cases for the independent CPU `PyTorch` check.
 use super::{super::Axis, Features, Result, ensure, project};
 use serde_json::{Value, json};
 
@@ -121,7 +121,7 @@ fn compare(actual: &Value, expected: &Value) -> Result<()> {
             let x = a.as_f64().unwrap();
             let y = b.as_f64().unwrap();
             if x == 0.0 || y == 0.0 {
-                ensure!(x == y);
+                ensure!(x == 0.0 && y == 0.0);
             } else {
                 ensure!((x - y).abs() <= 1e-12 + 1e-12 * y.abs(), "{x} versus {y}");
             }

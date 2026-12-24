@@ -30,10 +30,13 @@ pub(super) fn optimize(data: impl Fn([f64; 2]) -> Result<Stats>) -> Result<Fit> 
     let mut weights = [0.0; 2];
     let mut objective = evaluate(weights)?;
     for iterations in 0..=MAX_UPDATES {
-        let [[a, b], [c, d]] = objective.hessian;
-        let det = a * d - b * c;
+        let [[xx, xy], [yx, yy]] = objective.hessian;
+        let det = xx * yy - xy * yx;
         ensure!(
-            b == c && a > 0.0 && det.is_finite() && det > 0.0,
+            xy.partial_cmp(&yx) == Some(std::cmp::Ordering::Equal)
+                && xx > 0.0
+                && det.is_finite()
+                && det > 0.0,
             "invalid curvature"
         );
         let [x, y] = objective.gradient;
@@ -46,8 +49,8 @@ pub(super) fn optimize(data: impl Fn([f64; 2]) -> Result<Stats>) -> Result<Fit> 
         }
         ensure!(iterations < MAX_UPDATES, "Newton iteration limit");
         // Solve H delta = -gradient without constructing an inverse.
-        let dx = (b * y - d * x) / det;
-        let dy = (c * x - a * y) / det;
+        let dx = (xy * y - yy * x) / det;
+        let dy = (yx * x - xx * y) / det;
         let slope = x * dx + y * dy;
         ensure!(slope.is_finite() && slope < 0.0, "expected descent");
         let mut accepted = None;

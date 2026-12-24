@@ -200,10 +200,10 @@ fn locate_rows(
     let row = |id, card: CardIndex| -> Result<usize> {
         let index = state.find_entity(id).context("missing E11 row")?;
         ensure!(state.entity_card_ids[index] == card.get());
-        ensure!(
-            frame.entities[index].context("missing features")?
-                == plan.features(card).context("unregistered card")?
-        );
+        // The aligned row copies the printed features without arithmetic.
+        let actual = frame.entities[index].context("missing features")?;
+        let expected = plan.features(card).context("unregistered card")?;
+        ensure!(actual.iter().eq(expected.iter()));
         Ok(index)
     };
     let archdruid = row(permanent(view, ELVISH_ARCHDRUID)?.id, ELVISH_ARCHDRUID)?;

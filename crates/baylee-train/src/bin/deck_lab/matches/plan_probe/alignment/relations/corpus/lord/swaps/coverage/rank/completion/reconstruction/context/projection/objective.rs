@@ -75,7 +75,7 @@ impl Mean {
 
     fn value(&self) -> Result<Stats> {
         ensure!(self.count != 0, "no covered observations");
-        let n = self.count as f64;
+        let n = f64::from(u32::try_from(self.count)?);
         Stats {
             nll: self.sum.nll / n,
             gradient: self.sum.gradient.map(|x| x / n),

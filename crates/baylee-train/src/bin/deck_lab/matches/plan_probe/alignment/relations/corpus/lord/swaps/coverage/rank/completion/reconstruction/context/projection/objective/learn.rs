@@ -65,7 +65,9 @@ fn prepare(split: &Partition) -> Result<Prepared> {
             let (input, count, target) = encode_trial(deck, trial)?;
             let rows = normalized(&input, count)?;
             ensure!(target < rows.len());
-            distinct += usize::from(rows.iter().any(|row| row != &rows[0]));
+            // Features are nonnegative ratios of counts with a shared denominator.
+            let first = rows[0].map(f64::to_bits);
+            distinct += usize::from(rows.iter().any(|row| row.map(f64::to_bits) != first));
             options += rows.len();
             cases.push(Case { rows, target });
         }

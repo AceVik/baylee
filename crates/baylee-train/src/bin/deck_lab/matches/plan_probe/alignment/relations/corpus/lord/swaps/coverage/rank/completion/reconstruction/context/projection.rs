@@ -15,7 +15,11 @@ pub(in super::super) fn rank_trial(
     // Rank finite logits directly. Tiny softmax probabilities may round to zero.
     let observed = p.logits[target];
     let higher = p.logits.iter().filter(|&&x| x > observed).count();
-    let tied = p.logits.iter().filter(|&&x| x == observed).count();
+    let tied = p
+        .logits
+        .iter()
+        .filter(|&&x| x.partial_cmp(&observed) == Some(std::cmp::Ordering::Equal))
+        .count();
     Ok((higher, tied, nll))
 }
 
@@ -33,8 +37,9 @@ fn normalized(input: &Features, count: usize) -> Result<Vec<[f64; 2]>> {
     let mut rows = vec![[0.0; 2]; count];
     for (column, axis) in [&input.outgoing, &input.incoming].into_iter().enumerate() {
         if let Some(hits) = &axis.hits {
+            let denominator = f64::from(u32::try_from(axis.known)?);
             for (row, &n) in rows.iter_mut().zip(hits) {
-                row[column] = n as f64 / axis.known as f64;
+                row[column] = f64::from(u32::try_from(n)?) / denominator;
             }
         }
     }
