@@ -1,11 +1,13 @@
 //! Compare a single exchange within one proposed Commander list. Keep
 //! every leader separate from each main spell. No acceptance criterion.
 use super::super::super::super::super::super::super::super::sources::{FirstCast, leaders};
-use super::super::{Counts, Rule, assess};
+use super::super::{Alternative, Counts, Report, Rule, assess};
 use super::{CardIndex, Coverage, Direction, Result, Window, ensure};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+mod batch;
 #[cfg(test)]
 mod conflicts;
 
@@ -20,7 +22,7 @@ enum Effect {
     Measured { reserve: Ordering, draws: Direction },
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 struct Contrast {
     main: BTreeMap<CardIndex, Effect>,
     command: BTreeMap<CardIndex, Effect>,
@@ -102,6 +104,18 @@ fn contrast(
         .iter()
         .find(|a| a.exchange.removed == removed && a.exchange.added == added)
         .ok_or_else(|| anyhow::anyhow!("not an available exchange"))?;
+    let before = leaders(rest, report.fill, command)?;
+    compare(rest, places, command, &report, alt, &before)
+}
+
+fn compare(
+    rest: &Counts,
+    places: u32,
+    command: &[CardIndex],
+    report: &Report,
+    alt: &Alternative,
+    before: &BTreeMap<CardIndex, FirstCast>,
+) -> Result<Contrast> {
     let mut main = BTreeMap::new();
     for (&id, &window) in &report.windows {
         let payment = || {
@@ -128,11 +142,10 @@ fn contrast(
         };
         main.insert(id, effect);
     }
-    let before = leaders(rest, report.fill, command)?;
     let after = leaders(rest, alt.exchange.fill, command)?;
     ensure!(before.keys().eq(after.keys()));
     let mut changes = BTreeMap::new();
-    for (id, row) in before {
+    for (&id, &row) in before {
         changes.insert(id, leader_effect(row, after[&id])?);
     }
     // Effects are keyed by identity. Count physical cards independently,
