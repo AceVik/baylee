@@ -94,7 +94,8 @@ fn front(id: CardIndex) -> Option<&'static [AbilityDef]> {
 }
 
 fn produced(id: CardIndex) -> Option<TypeSet> {
-    let effects = match front(id)? {
+    let abilities = front(id)?;
+    let effects = match abilities {
         [
             AbilityDef::Spell {
                 effects,
@@ -122,6 +123,14 @@ fn produced(id: CardIndex) -> Option<TypeSet> {
     };
     let token = match effects {
         [Effect::CreateToken { token }] => token,
+        // Test the type of one token. More identical copies do not
+        // contribute additional evidence for this combination.
+        [
+            Effect::CreateTokenN {
+                token,
+                amount: Amount::Fixed(2..),
+            },
+        ] if matches!(abilities, [AbilityDef::Spell { .. }]) => token,
         [
             Effect::CreateTokenN {
                 token,
@@ -178,6 +187,31 @@ mod tests {
 
     fn compatible(trio: [CardIndex; 3]) -> Option<bool> {
         links(trio).and_then(Links::compatible)
+    }
+
+    #[test]
+    fn fixed_spell_counts_preserve_token_types_and_mask_conditional_forms() {
+        use baylee_core::generated::index::{
+            BRASS_S_BOUNTY, INCREASING_DEVOTION, KRENKO_S_COMMAND, MASTER_S_CALL, PIRATE_S_PILLAGE,
+            RAISE_THE_ALARM, SCATTER_THE_SEEDS, SERVO_EXHIBITION, SPELL_SWINDLE,
+        };
+        for spell in [RAISE_THE_ALARM, KRENKO_S_COMMAND, SCATTER_THE_SEEDS] {
+            assert_eq!(compatible([spell, BLOOD_BAIRN, BLOOD_ARTIST]), Some(true));
+            assert_eq!(compatible([spell, ATOG, BLOOD_ARTIST]), Some(false));
+        }
+        for spell in [MASTER_S_CALL, SERVO_EXHIBITION] {
+            assert_eq!(compatible([spell, BLOOD_BAIRN, BLOOD_ARTIST]), Some(true));
+            assert_eq!(compatible([spell, ATOG, BLOOD_ARTIST]), Some(true));
+            assert_eq!(compatible([spell, ATOG, MIDNIGHT_REAPER]), Some(false));
+        }
+        for spell in [
+            INCREASING_DEVOTION,
+            BRASS_S_BOUNTY,
+            SPELL_SWINDLE,
+            PIRATE_S_PILLAGE,
+        ] {
+            assert_eq!(compatible([spell, ATOG, BLOOD_ARTIST]), None);
+        }
     }
 
     #[test]
