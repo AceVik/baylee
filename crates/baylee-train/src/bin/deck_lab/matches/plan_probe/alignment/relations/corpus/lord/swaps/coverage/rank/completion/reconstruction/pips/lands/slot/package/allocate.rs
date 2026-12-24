@@ -8,6 +8,8 @@ use super::{
     BASICS, CardIndex, Counts, Package, Result, Slot, decklimits, ensure, formats, prepare, survey,
 };
 
+#[cfg(test)]
+mod exchanges;
 mod measure;
 
 #[derive(Clone, Copy)]
@@ -101,18 +103,30 @@ fn checked_fill(
         Package::Forced(land) => BASICS.map(|b| if b == *land { places } else { 0 }),
         _ => return Ok(None),
     };
+    check_shape(rest, places, format, leaders, fill)?;
+    Ok(Some(fill))
+}
+
+fn check_shape(
+    rest: &Counts,
+    places: u32,
+    format: &str,
+    leaders: &[CardIndex],
+    fill: [u32; 5],
+) -> Result<()> {
+    let total = fill.into_iter().try_fold(0, decklimits::copies)?;
+    ensure!(total == places);
     let shape = survey::shape(format)?.ok_or_else(|| anyhow::anyhow!("unsupported shape"))?;
     let mut cards = expand(rest)?;
     for (land, n) in BASICS.into_iter().zip(fill) {
         cards.extend(std::iter::repeat_n(land, usize::try_from(n)?));
     }
     // Mixed fills may have constraints that five monochrome trials miss.
-    ensure!(fill.iter().sum::<u32>() == places);
     ensure!(
         formats::check(shape, &cards, leaders).is_empty(),
         "mixed package fails shape"
     );
-    Ok(Some(fill))
+    Ok(())
 }
 
 #[cfg(test)]
