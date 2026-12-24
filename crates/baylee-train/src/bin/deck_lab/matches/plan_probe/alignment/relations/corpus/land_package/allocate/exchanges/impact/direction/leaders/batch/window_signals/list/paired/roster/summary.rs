@@ -4,6 +4,7 @@ use super::super::super::Bounds;
 use super::{BTreeMap, Count, Kind, List, Registered, Result, ensure};
 use std::collections::BTreeSet;
 
+mod report;
 mod signals;
 
 #[derive(Default)]
