@@ -5,6 +5,8 @@ use crate::matches::alignment::align;
 use baylee_cards::decks::DeckCard;
 use baylee_core::decklimits;
 
+mod registration;
+
 fn ordered(main: &Counts) -> Result<Vec<DeckCard>> {
     // copies checks the cumulative MAX_CARDS bound before expansion.
     let size = main.values().copied().try_fold(0, decklimits::copies)?;
