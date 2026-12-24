@@ -194,7 +194,8 @@ before.
 - *Less of it.* `High` has five depths of flakes, `Medium` three. At `Low`, or with
   reduced motion, glimmer and snow are the still picture of one moment, and ask
   for no frame. Where a phone's or browser's automatic quality finds the lobby
-  struggling, two depths fall and the painted highlights stay as they are.
+  struggling, two depths fall. There and at `Low` the painted highlights stay as
+  they are.
 - The fireworks light the room: a first quad of `sky.wesl` multiplies
   what is drawn there, from dark to twice as bright, by the colour of each burst,
   so that film, painting and tree answer alike; the second draws the sparks and
