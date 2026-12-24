@@ -89,7 +89,7 @@ impl HeaderPress {
                 cx.state.shell_asks.push(ShellAsk::Quit);
             }
             HeaderPress::Nav(n) => navigate_hub(n, cx),
-            HeaderPress::Return => back_to_the_table(cx),
+            HeaderPress::Return => super::over::back(cx),
             HeaderPress::Leave => {
                 if let Some(Strip::Seated { index, .. }) = strips::strip(&cx.state.lobby) {
                     RoomPress::LeaveTable(index).handle(cx);
@@ -104,14 +104,7 @@ impl HeaderPress {
 }
 
 fn open_tower_badges(cx: Cx<'_, '_, '_, '_, '_>) {
-    cx.state.header_menu = None;
-    cx.state.front_menu = false;
-    if cx.state.settings.is_open() {
-        cx.state.settings = SettingsPane::Closed;
-    }
-    if cx.state.library_open() {
-        cx.state.lobby.close_library();
-    }
+    over::put_away(cx.state, over::To::Page);
     echoes::press(
         echoes::Action::Open,
         Cx {
@@ -126,30 +119,16 @@ fn open_tower_badges(cx: Cx<'_, '_, '_, '_, '_>) {
 }
 
 fn navigate_hub(n: u8, cx: Cx<'_, '_, '_, '_, '_>) {
-    cx.state.header_menu = None;
-    cx.state.front_menu = false;
     if cx.state.lobby.awaiting().is_some() && !cx.state.room_away {
         cx.state.room_away = true;
     }
-    if cx.state.settings.is_open() {
-        cx.state.settings = SettingsPane::Closed;
-    }
-    if cx.state.library_open() {
-        cx.state.lobby.close_library();
-    }
-    if cx.state.echoes.opened {
-        cx.state.echoes.close();
-    }
-    let hub = match offered_nav(cx.state).get(usize::from(n)) {
-        Some(NavTab::Decks) => Hub::Decks,
-        Some(NavTab::Replays) => Hub::Replays,
+    let (hub, to) = match offered_nav(cx.state).get(usize::from(n)) {
+        Some(NavTab::Decks) => (Hub::Decks, over::To::Page),
+        Some(NavTab::Replays) => (Hub::Replays, over::To::Page),
         // The lobby itself, and not what lies open there.
-        _ => {
-            cx.state.book.open = false;
-            crate::lobby::drafting::put_away(cx.state);
-            Hub::Play
-        }
+        _ => (Hub::Play, over::To::Lobby),
     };
+    over::put_away(cx.state, to);
     HubPress::Tab(hub).handle(cx);
 }
 
@@ -160,36 +139,6 @@ fn toggle(state: &mut LobbyState, menu: HeaderMenu) {
     } else {
         Some(menu)
     };
-}
-
-/// Return: to the waiting room (close what stands over it — Settings, the
-/// house decks, the builder, which asks first when there is something
-/// unsaved), or back into the game being played.
-fn back_to_the_table(cx: Cx<'_, '_, '_, '_, '_>) {
-    match strips::strip(&cx.state.lobby) {
-        Some(Strip::Seated { .. }) => {
-            if cx.state.room_away {
-                cx.state.room_away = false;
-            }
-            if cx.state.hub != Hub::Play {
-                cx.state.hub = Hub::Play;
-            }
-            if cx.state.settings.is_open() {
-                cx.state.settings = SettingsPane::Closed;
-            }
-            if cx.state.library_open() {
-                cx.state.lobby.close_library();
-            }
-            if matches!(cx.state.lobby.screen(), Screen::Build) {
-                BuildPress::CloseBuilder.handle(cx);
-            }
-        }
-        Some(Strip::Playing { game_id, .. }) => {
-            let request = cx.state.lobby.return_to_game(&game_id);
-            dispatch(cx.state, cx.mailbox, request);
-        }
-        None => {}
-    }
 }
 
 /// What a press on the gateway's pill opens. An administrator's page says all

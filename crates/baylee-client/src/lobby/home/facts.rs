@@ -122,10 +122,8 @@ pub(super) fn says(
         };
     }
     says.kinds = kinds(state);
-    says.back = strips::strip(&state.lobby).map(|strip| match strip {
-        Strip::Playing { .. } => Phrase::HomeBack,
-        Strip::Seated { .. } => Phrase::HomeTableWaits,
-    });
+    says.back =
+        strips::strip(&state.lobby).map(|strip| strips::painted_words(&state.lobby, &strip));
     says.tables = step::count(state.lobby.games(), &[]);
     if says.stand(Place::Tasks) == Stand::Open {
         says.tasks = tasks(state, now);

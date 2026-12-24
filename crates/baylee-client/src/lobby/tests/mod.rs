@@ -56,6 +56,7 @@ mod table_settings;
 mod tables;
 mod transfer;
 mod visibility;
+mod way_back;
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

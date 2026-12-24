@@ -55,3 +55,5 @@ BookDecks = Vos decks
 BookAway = Votre rang, vos statistiques et vos distinctions sont liés à votre compte. Vous les retrouvez dès que vous êtes connecté.
 BookHere = À partir d’ici
 BookOffline = Vous n’êtes pas connecté. Les parties contre la maison fonctionnent comme toujours.
+
+ReturnTableGone = Cette table n’existe plus.

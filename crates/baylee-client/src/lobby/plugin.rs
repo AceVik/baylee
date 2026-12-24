@@ -458,6 +458,9 @@ impl Plugin for LobbyPlugin {
                     play::ask_for_house,
                     (room::aidecks::tend, room::assist::tend).chain(),
                     play::follow_the_room,
+                    // After the mailbox and the clicks: what they left to be
+                    // done of the way back to the table is done this frame.
+                    over::go_on.after(poll).before(ui),
                     // The Replays tab reads its lists, and a replay asked
                     // for is opened (after the mailbox, before the tree).
                     (replays::visit, replays::open_replay)

@@ -686,6 +686,10 @@ pub(super) fn refused_reply(
     }
     match response.status {
         502 | 504 => Reply::Event(LobbyEvent::GatewayLost),
+        // The table went while its chair was asked for.
+        404 if matches!(expect, Expect::Seat) && !response.bytes.is_empty() => Reply::Event(
+            LobbyEvent::Failed(Phrase::ReturnTableGone.text(lang).to_string()),
+        ),
         // A gateway older than hosted seats (beta.7) offers no profiles.
         404 if matches!(expect, Expect::HostedProfiles) => {
             Reply::Event(LobbyEvent::HostedProfiles(Vec::new()))

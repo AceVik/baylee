@@ -257,12 +257,23 @@ impl Lobby {
         true
     }
 
-    /// Return to a game being played that holds this player's chair (the
-    /// seated strip's Return): ask for the seat again, as a client that
-    /// restarted does.
+    /// Return to a table that holds this player's chair, played or still
+    /// waiting, by a ticket this client has not got (the seated strip's
+    /// Return): ask for the seat again, as a client that restarted does.
+    /// A chair kept for the next game has no ticket yet and is claimed
+    /// ([`super::GameSummary::keeps_my_chair`]). `None` while another answer is
+    /// waited for; the shell asks again then.
     pub fn return_to_game(&mut self, game_id: &str) -> Option<LobbyRequest> {
         if self.busy || self.offline() || !matches!(self.screen, Screen::Table) {
             return None;
+        }
+        self.returning_to = Some(game_id.to_string());
+        if self
+            .games
+            .iter()
+            .any(|game| game.id == game_id && game.keeps_my_chair())
+        {
+            return self.rematch(game_id);
         }
         self.busy = true;
         Some(LobbyRequest::TakeSeat {
@@ -325,6 +336,7 @@ impl Lobby {
         self.resume_candidates.clear();
         self.discover_seats = false;
         self.resuming = None;
+        self.returning_to = None;
         self.deck = None;
         self.busy = false;
         self.refreshing = false;

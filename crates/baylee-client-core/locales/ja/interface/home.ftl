@@ -54,3 +54,5 @@ BookDecks = あなたのデッキ
 BookAway = ランク、戦績、栄誉はアカウントに保存されています。接続すると再び表示されます。
 BookHere = ここから
 BookOffline = 接続していません。ハウスAIとの対戦はいつでもできます。
+
+ReturnTableGone = この卓はもうありません。

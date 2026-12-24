@@ -63,6 +63,7 @@ impl Lobby {
                 self.invalidate_stats();
                 self.room_saving = false;
                 self.health.unreachable = true;
+                self.returning_to = None;
                 self.refuse(Phrase::GatewayUnreachable);
                 None
             }
@@ -263,6 +264,7 @@ impl Lobby {
                 // The seat we were holding at that table is gone with it, so
                 // nothing is being waited for any more.
                 self.awaiting = None;
+                self.forget_own_chairs();
                 self.clear_status();
                 self.list()
             }
@@ -293,15 +295,21 @@ impl Lobby {
                 if let Some(stats) = listing.stats {
                     self.set_stats(stats);
                 }
-                let kept_own = (!self.search.text().trim().is_empty())
-                    .then(|| {
-                        self.awaiting.as_ref().and_then(|h| {
-                            (!listing.games.iter().any(|g| g.id == h.game_id))
-                                .then(|| self.games.iter().find(|g| g.id == h.game_id).cloned())
-                                .flatten()
-                        })
+                // A search or one page of several leaves the player's own table out,
+                // and with it every way back to it. It is kept as it was last
+                // listed; a table that is over goes with the next whole list,
+                // or when its chair is asked for in vain.
+                let narrowed = self.narrowed(&listing);
+                let awaited = self.awaiting.as_ref().map(|h| h.game_id.as_str());
+                let kept_own = self
+                    .games
+                    .iter()
+                    .filter(|_| narrowed && removed.is_none())
+                    .find(|g| {
+                        g.state != "over" && (Some(g.id.as_str()) == awaited || g.mine().is_some())
                     })
-                    .flatten();
+                    .filter(|own| !listing.games.iter().any(|g| g.id == own.id))
+                    .cloned();
                 self.games = listing.games;
                 if let Some(own) = kept_own {
                     self.games.insert(0, own);
@@ -359,6 +367,7 @@ impl Lobby {
                 None
             }
             LobbyEvent::Seated(handover) => {
+                self.returning_to = None;
                 // **A seat is not a game**, and this used to ask only whether
                 // the seat was one we had *opened*: `!= Some(Open)` put a
                 // table against the house and a room somebody else is
@@ -471,6 +480,12 @@ impl Lobby {
                 self.room_saving = false;
                 // Nothing opened, so the next seat is not that table's.
                 self.asked_for = None;
+                // No way back to that chair: its row goes, and with it what
+                // offered the way, until the list says what is there now.
+                let returned = self.returning_to.take();
+                if let Some(game) = &returned {
+                    self.games.retain(|g| g.id != *game);
+                }
                 // A refused deletion leaves the session good: the refusal is
                 // the confirmation's, and the typed password goes with it.
                 if let Some(deletion) = self.deleting.as_mut().filter(|d| d.sent) {
@@ -487,7 +502,7 @@ impl Lobby {
                 // A failed fetch may have been the pool's; letting it be asked
                 // for again costs one request and un-wedges the builder.
                 self.pool_requested = self.builder.loaded();
-                None
+                returned.and_then(|_| self.list())
             }
         }
     }

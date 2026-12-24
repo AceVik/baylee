@@ -142,6 +142,28 @@ pub fn strip(lobby: &Lobby) -> Option<Strip> {
         })
 }
 
+/// Whether the way back leads to a chair kept for the next game, which is
+/// taken by playing again and so is called that.
+#[must_use]
+pub fn plays_again(lobby: &Lobby) -> bool {
+    let Some(Strip::Seated { index, .. }) = strip(lobby) else {
+        return false;
+    };
+    lobby.games().get(index).is_some_and(|game| {
+        game.keeps_my_chair() && lobby.awaiting().is_none_or(|held| held.game_id != game.id)
+    })
+}
+
+/// What the painted table and the brass tab beside it call the way back.
+#[must_use]
+pub fn painted_words(lobby: &Lobby, strip: &Strip) -> Phrase {
+    match strip {
+        Strip::Playing { .. } => Phrase::HomeBack,
+        Strip::Seated { .. } if plays_again(lobby) => Phrase::PlayAgain,
+        Strip::Seated { .. } => Phrase::HomeTableWaits,
+    }
+}
+
 /// Whether the screen on show is the room the strip would return to, where
 /// the strip is never drawn (the room has its own Leave).
 #[must_use]

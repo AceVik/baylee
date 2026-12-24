@@ -5702,7 +5702,20 @@ Below it, the seated strip ("Seated at … · 3 of 4 seated · 1 ready",
 Return, Leave at a waiting table; "Playing at …", Return alone) stands on
 every screen but the room itself (`strips::in_the_room`); on a Phone it
 folds into the header as the gold Return pill in the gateway dot's place.
-`r` is its Return. The reconnecting strip stands while a feed that was
+`r` is its Return. What can lie over the room or over the
+lobby's first page is one list (`lobby/over.rs`, `OVER`): the key stack reads
+from it what takes the keys, the header's tabs put away what the player leaves
+behind, and every way back to the table puts away all of it. A new page or
+sheet is entered there first; `tests/way_back.rs` goes to every entry and back.
+Return is never a dead press: while the lobby waits for an answer it is kept
+and carried out right after (`over::go_on`), the builder's question about
+unsaved changes is asked on the way, doing something else takes it off again,
+and a table that is gone by then is said to be in a passing notice. A chair
+this client holds no ticket for is asked for again, and one kept for the next
+game (somebody else pressed *Play again* first) is claimed: the button says
+*Play again* there. A search or one page
+of several keeps the player's own table (`Lobby::narrowed`), and with
+it the strip. The reconnecting strip stands while a feed that was
 live is down (`feed::follow_the_feed`), with Retry now. The bell rings for
 somebody sitting down at or leaving the player's waiting table and for the
 table filling (`strips::table_news`); each ring is a notice (§"Notices").
@@ -14080,7 +14093,7 @@ Central's state (`central::State::pairing`): whatever ends the form ends
 it, and its worker reads the dropped channel as a no and signs out a
 session it redeemed. A client that quits while the question stands sends
 nothing; that session runs out at Central, as a password session does. While the panel stands it takes every press and key
-but its own (`clicks::run`, `keyboard`, `shortcuts::modal_by`), and other
+but its own (`clicks::run`, `keyboard`, `over::modal_by`), and other
 links wait. dev-control's `/state` names its stage (`pairing-waiting`,
 `pairing-question`, …), never the code or the name. A unit test's Central
 is a loopback port nobody answers on (`central::endpoint`), so no test

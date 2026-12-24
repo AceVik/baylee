@@ -775,6 +775,16 @@ impl GameSummary {
         self.mine().is_some_and(|s| s.ready)
     }
 
+    /// Whether this is the room of the next game and keeps a chair for this
+    /// player, who has not taken it: somebody else pressed *play again* first.
+    /// There is no ticket to ask back for it. The chair is claimed
+    /// ([`LobbyRequest::Rematch`]), which also says *ready*, so what leads
+    /// there is called *play again*.
+    #[must_use]
+    pub fn keeps_my_chair(&self) -> bool {
+        self.rematch && self.seated() && !self.i_am_ready()
+    }
+
     /// Whether this player is at the table at all.
     #[must_use]
     pub fn seated(&self) -> bool {
@@ -1531,6 +1541,9 @@ pub struct Lobby {
     /// ([`Lobby::resume_seat`]), asked for before any other, and whether
     /// its game was being played (a table) or not yet (a waiting room).
     resuming: Option<(String, bool)>,
+    /// The table whose chair was asked for by [`Lobby::return_to_game`], until
+    /// the answer is here.
+    returning_to: Option<String>,
     /// What the seat now being granted was asked for.
     asked_for: Option<GameMode>,
     /// A game the player has asked to play again, not yet asked for.

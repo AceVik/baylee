@@ -107,7 +107,7 @@ pub(crate) enum Act {
 /// The sheet.
 #[derive(Default)]
 pub(crate) struct Desk {
-    open: bool,
+    pub(super) open: bool,
     /// Whether it stands over a running game now ([`at_table`]).
     pub(crate) over_table: bool,
     /// What each field holds, kept while the sheet is drawn anew.

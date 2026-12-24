@@ -33,6 +33,12 @@ impl Lobby {
         }
     }
 
+    /// Whether a list is a part of all tables: found by a search, or one page
+    /// of several.
+    pub(super) fn narrowed(&self, listing: &super::GameListing) -> bool {
+        !self.search.text().trim().is_empty() || listing.games.len() < listing.total
+    }
+
     /// Asks for the current page of the table list.
     #[expect(
         clippy::unnecessary_wraps,
@@ -745,6 +751,14 @@ impl Lobby {
         self.leave_the_seat(why, Tone::Note);
     }
 
+    /// The chairs the last listing gave this player are given up, before the
+    /// next one says so: a narrowed list keeps the player's own table.
+    pub(super) fn forget_own_chairs(&mut self) {
+        for seat in self.games.iter_mut().flat_map(|g| &mut g.seats) {
+            seat.you = false;
+        }
+    }
+
     /// What both of the above do, differing only in how it should read.
     fn leave_the_seat(&mut self, why: String, tone: Tone) {
         if matches!(self.screen, Screen::Seated(_)) {
@@ -756,6 +770,11 @@ impl Lobby {
         self.refreshing = false;
         self.awaiting = None;
         self.asked_for = None;
+        // A game that ended has no way back to it. One whose connection failed
+        // may still be played.
+        if tone == Tone::Note {
+            self.forget_own_chairs();
+        }
         self.write(why, tone, None);
     }
 }

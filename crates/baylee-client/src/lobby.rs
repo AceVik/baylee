@@ -371,6 +371,9 @@ pub struct LobbyState {
     /// from it to another screen (M-7): the seated strip shows, and Return
     /// brings the room back.
     pub(crate) room_away: bool,
+    /// A press on the way back to the table that could not be carried out at
+    /// once ([`over::go_on`] does the rest).
+    pub(crate) returning: over::Returning,
     /// Whether the window is one the painted home covers (`home::measure`
     /// follows it): there the home is the way to every mode, and Play's page
     /// holds the tables alone.
@@ -855,6 +858,7 @@ impl LobbyState {
             echoes: echoes::Ui::default(),
             undo: None,
             room_away: false,
+            returning: over::Returning::No,
             covered: false,
             chair_sheet: None,
             lists_sheet: false,
@@ -1550,5 +1554,6 @@ mod localization;
 pub(crate) mod memorial;
 mod menus;
 pub(crate) mod orders;
+pub(crate) mod over;
 mod parts;
 mod play;
