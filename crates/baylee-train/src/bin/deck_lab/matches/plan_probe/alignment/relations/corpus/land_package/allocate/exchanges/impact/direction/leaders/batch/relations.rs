@@ -9,6 +9,7 @@ use std::cmp::Ordering::{Equal, Greater, Less};
 use std::collections::BTreeMap;
 
 mod report;
+mod survey;
 
 type Join<'a> = registration::Join<'a, Methods>;
 type Registered = registration::Registered<Methods>;
