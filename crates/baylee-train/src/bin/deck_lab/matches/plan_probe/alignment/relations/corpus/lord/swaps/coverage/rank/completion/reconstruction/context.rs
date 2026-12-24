@@ -1,11 +1,41 @@
 //! Candidate responses to the same residual main deck. No observed ID,
 //! family, donor count or original position is available to this encoder.
 use super::super::super::{Orientation, direct, printed_creature};
-use super::{BTreeSet, CardIndex, Result, ensure};
+use super::{BTreeSet, CardIndex, Result, TrainingMain, Trial, ensure};
 
 mod coverage;
 mod projection;
 mod tests;
+
+fn residual(deck: &TrainingMain, target: CardIndex) -> Result<Vec<CardIndex>> {
+    ensure!(
+        deck.main.get(&target) == Some(&1),
+        "expected a single target copy"
+    );
+    let mut rest = Vec::new();
+    for (&id, &copies) in &deck.main {
+        ensure!(copies > 0, "empty name");
+        if id != target {
+            rest.extend(std::iter::repeat_n(id, usize::try_from(copies)?));
+        }
+    }
+    Ok(rest)
+}
+
+/// Keep the external target index separate from the features. The
+/// donor frequency reference has no influence on the ordering.
+fn encode_trial(deck: &TrainingMain, trial: &Trial) -> Result<(Features, usize, usize)> {
+    let Trial::Ready { options, target } = trial else {
+        anyhow::bail!("uncovered slot in context survey");
+    };
+    let rest = residual(deck, *target)?;
+    let menu: Vec<_> = options.keys().copied().collect();
+    let input = features(&rest, &menu)?;
+    let index = menu
+        .binary_search(target)
+        .map_err(|_| anyhow::anyhow!("target absent"))?;
+    Ok((input, menu.len(), index))
+}
 
 #[derive(Debug, PartialEq, Eq)]
 struct Features {

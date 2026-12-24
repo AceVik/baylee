@@ -1,9 +1,7 @@
 //! Shared training-only reconstruction pool. Strip the observed name and
 //! donor counts before encoding any candidate response.
-use super::super::super::{
-    super::partition, BTreeMap, CardIndex, Partition, TrainingMain, Trial, coverage,
-};
-use super::super::features;
+use super::super::super::{super::partition, BTreeMap, Partition, coverage};
+use super::super::{encode_trial, residual};
 use super::{Group, Result, Support, classify, ensure};
 
 #[derive(Default)]
@@ -12,34 +10,15 @@ struct Report {
     options: usize,
 }
 
-fn residual(deck: &TrainingMain, target: CardIndex) -> Result<Vec<CardIndex>> {
-    ensure!(
-        deck.main.get(&target) == Some(&1),
-        "expected a single target copy"
-    );
-    let mut rest = Vec::new();
-    for (&id, &copies) in &deck.main {
-        ensure!(copies > 0, "empty name");
-        if id != target {
-            rest.extend(std::iter::repeat_n(id, usize::try_from(copies)?));
-        }
-    }
-    Ok(rest)
-}
-
 fn survey(split: &Partition) -> Result<BTreeMap<String, [Report; 2]>> {
     let mut reports = BTreeMap::<String, [Report; 2]>::new();
     let census = coverage::census_with(split, |side, deck, ready| {
         let mut cases = Vec::with_capacity(ready.len());
         let mut size = 0;
         for trial in ready {
-            let Trial::Ready { options, target } = trial else {
-                anyhow::bail!("uncovered slot in context survey");
-            };
-            let rest = residual(deck, *target)?;
-            let menu: Vec<_> = options.keys().copied().collect();
-            cases.push(classify(&features(&rest, &menu)?, menu.len())?);
-            size += menu.len();
+            let (input, count, _) = encode_trial(deck, trial)?;
+            cases.push(classify(&input, count)?);
+            size += count;
         }
         for key in ["all", deck.format.as_str()] {
             let report = &mut reports.entry(key.to_owned()).or_default()[side];

@@ -3,6 +3,7 @@
 use super::{Projection, Result, ensure};
 use std::collections::BTreeMap;
 
+mod learn;
 mod newton;
 mod tests;
 
@@ -28,16 +29,17 @@ impl Stats {
     }
 }
 
-fn observation(p: &Projection, target: usize) -> Result<Stats> {
+fn observation<R: AsRef<[[f64; 2]]>>(p: &Projection<R>, target: usize) -> Result<Stats> {
+    let rows = p.rows.as_ref();
     let (nll, gradient, probabilities) = p.loss_terms(target)?;
     // Covariance under the current softmax. Center the differences to
     // the chosen row to keep a tied or masked column exactly zero.
     let mut xx = 0.0;
     let mut xy = 0.0;
     let mut yy = 0.0;
-    for (row, prob) in p.rows.iter().zip(probabilities) {
-        let x = (row[0] - p.rows[target][0]) - gradient[0];
-        let y = (row[1] - p.rows[target][1]) - gradient[1];
+    for (row, prob) in rows.iter().zip(probabilities) {
+        let x = (row[0] - rows[target][0]) - gradient[0];
+        let y = (row[1] - rows[target][1]) - gradient[1];
         xx += prob * x * x;
         xy += prob * x * y;
         yy += prob * y * y;
