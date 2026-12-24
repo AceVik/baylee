@@ -56,7 +56,9 @@ pub fn compare(base: &List, slot: usize, first: CardIndex, second: CardIndex) ->
 }
 
 mod fixture;
+pub mod pairs;
 mod projection;
+mod survey;
 
 fn list(main: &[CardIndex]) -> List {
     List {
