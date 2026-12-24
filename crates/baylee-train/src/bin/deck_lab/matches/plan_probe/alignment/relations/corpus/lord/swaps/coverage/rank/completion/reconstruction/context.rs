@@ -4,6 +4,7 @@ use super::super::super::{Orientation, direct, printed_creature};
 use super::{BTreeSet, CardIndex, Result, ensure};
 
 mod coverage;
+mod projection;
 mod tests;
 
 #[derive(Debug, PartialEq, Eq)]
