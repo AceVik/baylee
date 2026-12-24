@@ -3,6 +3,8 @@
 use super::super::Scope;
 use super::{BTreeSet, HIGHLANDER, Identity, Result, ensure};
 
+mod resolve;
+
 const LISTS: usize = 43;
 const OFFSETS: [usize; 2] = [7, 19];
 
@@ -79,7 +81,7 @@ impl<'a> Schedule<'a> {
 mod tests {
     use super::*;
 
-    fn identities(ids: &[String]) -> Vec<Identity<'_>> {
+    pub(super) fn identities(ids: &[String]) -> Vec<Identity<'_>> {
         ids.iter()
             .enumerate()
             .map(|(i, id)| Identity {
