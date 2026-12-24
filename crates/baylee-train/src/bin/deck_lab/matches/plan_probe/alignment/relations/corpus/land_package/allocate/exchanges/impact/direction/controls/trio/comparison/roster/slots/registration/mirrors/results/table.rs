@@ -2,6 +2,9 @@
 //! contributes both seats, including references to shared starts.
 use super::{Method, Result, Scope, Scored, ensure};
 
+mod differences;
+use differences::Differences;
+
 #[derive(Debug, PartialEq, Eq)]
 struct TableScore {
     scope: Scope,
@@ -14,6 +17,8 @@ struct TableScore {
     control: i64,
     gain_minus_baseline: i64,
     gain_minus_control: i64,
+    vs_baseline: Differences,
+    vs_control: Differences,
 }
 
 impl TableScore {
@@ -25,6 +30,8 @@ impl TableScore {
         }
         ensure!(self.gain_minus_baseline == self.gain - self.baseline);
         ensure!(self.gain_minus_control == self.gain - self.control);
+        self.vs_baseline.check(expected, self.gain_minus_baseline)?;
+        self.vs_control.check(expected, self.gain_minus_control)?;
         Ok(())
     }
 }
@@ -50,10 +57,14 @@ impl Scored<'_> {
             control: 0,
             gain_minus_baseline: 0,
             gain_minus_control: 0,
+            vs_baseline: Differences::default(),
+            vs_control: Differences::default(),
         };
         for &key in keys {
             let row = self.trio(key)?;
             total.proposals += 1;
+            total.vs_baseline.record(row.gain_minus_baseline)?;
+            total.vs_control.record(row.gain_minus_control)?;
             for seat in 0..2 {
                 total.denominator += 2;
                 total.baseline += i64::from(row.baseline[seat]);
@@ -137,6 +148,8 @@ mod tests {
                 assert_eq!(table.gain_minus_baseline, gain - baseline);
                 assert_eq!(table.gain_minus_control, gain - control);
                 assert!(table.gain_minus_baseline < 0 && table.gain_minus_control < 0);
+                assert_eq!(table.vs_baseline.bins, [0, 6, count - 6, 0, 0, 0, 0, 0, 0]);
+                assert_eq!(table.vs_control.bins, [0, 0, 6, count - 6, 0, 0, 0, 0, 0]);
             }
         }
         Ok(())
@@ -163,6 +176,10 @@ mod tests {
         assert!(scored.table(Method::Frozen)?.is_none());
         let mut total = scored.table(Method::Even)?.unwrap();
         assert_eq!(2 * total.baseline, total.denominator);
+        for hist in [&total.vs_baseline, &total.vs_control] {
+            assert_eq!(hist.bins[4], rows.len());
+            assert_eq!((hist.cancelled, hist.both_zero), (0, rows.len()));
+        }
         assert_eq!(
             (total.gain_minus_baseline, total.gain_minus_control),
             (0, 0)
@@ -176,6 +193,37 @@ mod tests {
         total.gain_minus_control = 0;
         total.denominator *= 2;
         assert!(total.check(rows.len()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_zero_pair_can_cancel_against_only_one_reference() -> Result<()> {
+        let (conditions, mut rows) = fixture(5)?;
+        let first = *rows.keys().next().unwrap();
+        rows.retain(|&key, _| key == first);
+        let plan = Plan::build(SCOPE, &conditions, &rows)?;
+        let [base, gain, control] = plan.links[&first];
+        for swap in [0, 1] {
+            let mut half_points = vec![0; plan.starts.len()];
+            half_points[base[swap]] = 2;
+            half_points[gain[1 - swap]] = 2;
+            half_points[control[1 - swap]] = 2;
+            let scored = Scored {
+                plan: &plan,
+                half_points,
+            };
+            let mut table = scored.table(first.0)?.unwrap();
+            assert_eq!(
+                (table.vs_baseline.cancelled, table.vs_baseline.both_zero),
+                (1, 0)
+            );
+            assert_eq!(
+                (table.vs_control.cancelled, table.vs_control.both_zero),
+                (0, 1)
+            );
+            table.vs_control.cancelled = 1;
+            assert!(table.check(1).is_err());
+        }
         Ok(())
     }
 }
