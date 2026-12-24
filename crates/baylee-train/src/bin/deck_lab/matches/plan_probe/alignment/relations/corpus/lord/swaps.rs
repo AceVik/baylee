@@ -1,0 +1,121 @@
+//! Synthetic list edits only. Each slot represents a separate physical copy.
+use super::super::super::lord::bonus;
+use super::{BTreeMap, CardIndex, card, lord_type, printed_creature};
+use baylee_core::generated::index::{
+    ELVISH_ARCHDRUID, ELVISH_VANGUARD, ELVISH_WARRIOR, FOREST, GENERAL_KUDRO_OF_DRANNITH,
+    NORWOOD_RANGER, TRAINED_JACKAL, WOODLAND_DRUID,
+};
+
+fn interaction(source: CardIndex, recipient: CardIndex) -> Option<bool> {
+    printed_creature(source)?;
+    let (_, incoming) = printed_creature(recipient)?;
+    bonus(card(source)?.abilities_for_face(0), incoming)
+}
+
+/// Signed changes for pairs leaving and entering the edited slot, respectively.
+fn swap_delta(list: &[CardIndex], slot: usize, add: CardIndex) -> [i64; 2] {
+    let mut remaining = list.to_vec();
+    let cut = remaining.remove(slot);
+    let incident = |id| {
+        let mut outgoing = 0;
+        let mut incoming = 0;
+        for &other in &remaining {
+            outgoing += i64::from(interaction(id, other) == Some(true));
+            incoming += i64::from(interaction(other, id) == Some(true));
+        }
+        [outgoing, incoming]
+    };
+    let [lost_from, lost_to] = incident(cut);
+    let [gained_from, gained_to] = incident(add);
+    [gained_from - lost_from, gained_to - lost_to]
+}
+
+// Independent recount by name. Two copies of a lord can support each other,
+// so the diagonal contributes n * (n - 1) directed pairs when it matches.
+fn recount(list: &[CardIndex]) -> i64 {
+    let mut copies = BTreeMap::<_, i64>::new();
+    for &id in list {
+        *copies.entry(id).or_default() += 1;
+    }
+    let mut pairs = 0;
+    for (&source, &count) in &copies {
+        if printed_creature(source).is_none() {
+            continue;
+        }
+        let Some(kind) = lord_type(card(source).unwrap().abilities_for_face(0)) else {
+            continue;
+        };
+        for (&recipient, &available) in &copies {
+            if printed_creature(recipient).is_some_and(|(_, types)| types.contains(kind)) {
+                pairs += count * (available - i64::from(source == recipient));
+            }
+        }
+    }
+    pairs
+}
+
+#[test]
+fn swap_delta_removes_only_the_displaced_copy_before_counting_both_directions() {
+    assert_eq!(recount(&[ELVISH_ARCHDRUID]), 0);
+    let pair = [ELVISH_ARCHDRUID, ELVISH_ARCHDRUID];
+    assert_eq!(recount(&pair), 2);
+    assert_eq!(swap_delta(&pair, 0, TRAINED_JACKAL), [-1, -1]);
+    let elves = [ELVISH_ARCHDRUID, NORWOOD_RANGER, NORWOOD_RANGER];
+    assert_eq!(swap_delta(&elves, 0, TRAINED_JACKAL), [-2, 0]);
+    assert_eq!(swap_delta(&elves, 1, TRAINED_JACKAL), [0, -1]);
+    assert_eq!(swap_delta(&elves, 2, ELVISH_ARCHDRUID), [2, 0]);
+    // Neither addition can benefit from the card that just left.
+    let single = [ELVISH_ARCHDRUID, TRAINED_JACKAL];
+    assert_eq!(swap_delta(&single, 0, NORWOOD_RANGER), [0, 0]);
+    let lone_elf = [NORWOOD_RANGER, TRAINED_JACKAL];
+    assert_eq!(swap_delta(&lone_elf, 0, ELVISH_ARCHDRUID), [0, 0]);
+}
+
+#[test]
+fn swap_delta_distinguishes_shared_types_and_unknown_effects_from_bonuses() {
+    let (_, source) = printed_creature(ELVISH_ARCHDRUID).unwrap();
+    let (_, shared) = printed_creature(WOODLAND_DRUID).unwrap();
+    assert!(source.intersects(shared));
+    assert_eq!(interaction(ELVISH_ARCHDRUID, WOODLAND_DRUID), Some(false));
+    assert_eq!(interaction(ELVISH_WARRIOR, NORWOOD_RANGER), Some(false));
+    assert_eq!(interaction(ELVISH_VANGUARD, NORWOOD_RANGER), None);
+    let list = [ELVISH_ARCHDRUID, WOODLAND_DRUID, TRAINED_JACKAL];
+    assert_eq!(swap_delta(&list, 0, GENERAL_KUDRO_OF_DRANNITH), [1, 0]);
+    assert_eq!(swap_delta(&list, 2, NORWOOD_RANGER), [0, 1]);
+    // Equal totals can hide a change from receiving to granting a bonus.
+    let mixed = [ELVISH_ARCHDRUID, NORWOOD_RANGER, WOODLAND_DRUID];
+    assert_eq!(swap_delta(&mixed, 1, GENERAL_KUDRO_OF_DRANNITH), [1, -1]);
+    let paired = [ELVISH_ARCHDRUID, NORWOOD_RANGER];
+    assert_eq!(swap_delta(&paired, 0, ELVISH_VANGUARD), [-1, 0]);
+    assert_eq!(swap_delta(&paired, 0, ELVISH_WARRIOR), [-1, 0]);
+}
+
+#[test]
+fn swap_delta_matches_a_full_recount_for_every_slot_and_replacement() {
+    let pool = [
+        ELVISH_ARCHDRUID,
+        GENERAL_KUDRO_OF_DRANNITH,
+        NORWOOD_RANGER,
+        WOODLAND_DRUID,
+        TRAINED_JACKAL,
+        ELVISH_WARRIOR,
+        ELVISH_VANGUARD,
+        FOREST,
+    ];
+    let mut list = pool.to_vec();
+    list.extend([NORWOOD_RANGER, ELVISH_ARCHDRUID]);
+    let before = recount(&list);
+    for (slot, &cut) in list.iter().enumerate() {
+        for add in pool {
+            let [from, to] = swap_delta(&list, slot, add);
+            let mut after = list.clone();
+            after[slot] = add;
+            assert_eq!(
+                from + to,
+                recount(&after) - before,
+                "slot={slot} add={add:?}"
+            );
+            assert_eq!(swap_delta(&after, slot, cut), [-from, -to]);
+        }
+    }
+}
