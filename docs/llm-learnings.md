@@ -9890,3 +9890,8 @@ their Oracle text, and what they needed from the engine.
   from the second player showed it: with its keeper gone it was home before they
   chose, and they had to give it up. Assert at the second question that nothing has
   left yet.
+- **Review (Claude Sonnet, 24.12.2026).** It read both cards, their legacy copies and
+  their tests. It confirmed Aggressive Sabotage, the copies and the tests, and found the
+  order of the sacrifices in Covetous Elegy, which the author had seen and left. The test
+  it asked for, a creature that watches deaths and leaves early, passes in both forms;
+  the borrowed creature is the one that fails.
