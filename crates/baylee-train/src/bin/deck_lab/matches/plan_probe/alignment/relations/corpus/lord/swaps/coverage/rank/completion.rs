@@ -5,6 +5,7 @@ use crate::synergy::{TrainingMain, zones::Zones};
 use anyhow::{Context as _, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod partition;
 mod printed;
 mod survey;
 mod tests;
