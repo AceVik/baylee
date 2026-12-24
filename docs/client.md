@@ -5767,7 +5767,8 @@ when the lane stands back is pure (`client_core::notices`).
   two lines. It stands 5 s, longer under the pointer; a further line takes its
   place with "+1", "+2"; a press opens the chat. It is loud as the kind's level
   says (Off: the count alone), stands over the hand's ledge and so never on its
-  buttons, and a card under it keeps its click. It does not wait for a decision,
+  buttons, and a card or a button of the game under it keeps its click and has
+  it alone. It does not wait for a decision,
   because it covers none.
 - **Read there is read everywhere.** Every frame the lane drops what is read,
   answered or taken back (`Social::settled`, `Bell::unread`). The chat in

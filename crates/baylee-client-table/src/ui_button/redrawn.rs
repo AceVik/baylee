@@ -17,7 +17,7 @@
 //! an earlier *Pass* answers another question, and a press meant for the
 //! first must not answer it.
 
-use super::{Hold, Holds, TouchHelp, UiButton};
+use super::{GivesWay, Hold, Holds, TouchHelp, UiButton, another_lies_there};
 use bevy::ecs::message::MessageCursor;
 use bevy::ecs::system::SystemParam;
 use bevy::picking::events::{Pointer, PointerClick};
@@ -286,12 +286,19 @@ fn take(world: &mut World, step: &PointerInput, told: &[(PointerId, Entity, Cont
 /// now where the pressed one did.
 fn raise(world: &mut World, location: &Location, hit: Entity, control: Control, held: &Down) {
     let id = held.pointer;
-    let Some(data) = world
-        .get_resource::<HoverMap>()
-        .and_then(|hover| hover.get(&id)?.get(&hit).cloned())
-    else {
+    let Some((data, hits)) = world.get_resource::<HoverMap>().and_then(|hover| {
+        let hits = hover.get(&id)?;
+        Some((hits.get(&hit)?.clone(), hits.keys().copied()))
+    }) else {
         return;
     };
+    let parent = |at| world.get::<ChildOf>(at).map(ChildOf::parent);
+    let is_button = |at| world.get::<UiButton>(at).is_some();
+    if world.get::<GivesWay>(control.entity).is_some()
+        && another_lies_there(control.entity, hits, parent, is_button)
+    {
+        return;
+    }
     // The button drawn anew takes the hold over, or its click would be one
     // nobody pressed for (`pointer_click`).
     let mut button = Some(hit);

@@ -335,3 +335,38 @@ fn the_click_is_a_real_one() {
     frame(&mut app, PointerId::Mouse, (1, true), Redraw::No, &[UP]);
     assert_eq!(app.world().resource::<Heard>().0, [button]);
 }
+
+/// Of two buttons that are both hit, the one that floats over the other gives
+/// way, in whatever order the two were spawned and are told of the press. It
+/// is a button like any other where nothing lies under it.
+#[test]
+fn a_floating_button_gives_way_to_a_button_under_it() {
+    use super::super::GivesWay;
+    let mut app = testing::app();
+    app.init_resource::<Done>().add_systems(
+        Update,
+        |mut clicks: Clicks<Deed>, mut done: ResMut<Done>| {
+            done.0.extend(clicks.read().iter().map(|deed| deed.0));
+        },
+    );
+    for round in 0..8 {
+        let world = app.world_mut();
+        let floating = |world: &mut World| world.spawn((UiButton, GivesWay, Deed(1))).id();
+        let under = |world: &mut World| {
+            let button = world.spawn((UiButton, Deed(2))).id();
+            world.spawn((Node::default(), ChildOf(button))).id()
+        };
+        let (over, word) = if round % 2 == 0 {
+            let over = floating(world);
+            (over, under(world))
+        } else {
+            let word = under(world);
+            (floating(world), word)
+        };
+        for (hits, done) in [(&[over, word][..], 2), (&[word, over], 2), (&[over], 1)] {
+            testing::click_over(&mut app, hits);
+            let mut told = app.world_mut().resource_mut::<Done>();
+            assert_eq!(std::mem::take(&mut told.0), [done], "round {round}");
+        }
+    }
+}

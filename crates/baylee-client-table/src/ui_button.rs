@@ -7,7 +7,7 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::picking::events::{PointerClick, PointerPress, PointerState, pointer_events};
-use bevy::picking::hover::Hovered;
+use bevy::picking::hover::{HoverMap, Hovered};
 use bevy::picking::pointer::{PointerAction, PointerButton, PointerId, PointerInput};
 use bevy::prelude::*;
 use bevy::ui::{FocusPolicy, InteractionDisabled, Pressed};
@@ -24,6 +24,26 @@ pub use redrawn::{Clicked, Deed, know};
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[require(Button, Node, FocusPolicy::Block, Hovered)]
 pub struct UiButton;
+
+/// A button that floats over others without being in their way: a button under
+/// it has the press, and has it alone. Of two buttons that are both hit the
+/// last one told would have it, in whatever order Bevy tells them.
+#[derive(Component, Debug, Default, Clone, Copy)]
+pub struct GivesWay;
+
+/// Whether another button than `button` lies under one of `hits` too.
+fn another_lies_there(
+    button: Entity,
+    hits: impl IntoIterator<Item = Entity>,
+    parent: impl Fn(Entity) -> Option<Entity>,
+    is_button: impl Fn(Entity) -> bool,
+) -> bool {
+    hits.into_iter().any(|hit| {
+        std::iter::successors(Some(hit), |at| parent(*at))
+            .find(|at| is_button(*at))
+            .is_some_and(|other| other != button)
+    })
+}
 
 /// Completes native pointer ownership for cancellation, disabling and touch.
 pub struct UiButtonPlugin;
@@ -99,9 +119,23 @@ type EnabledButton = (With<UiButton>, Without<InteractionDisabled>);
 fn pointer_press(
     event: On<PointerPress>,
     buttons: Query<(), EnabledButton>,
+    floating: Query<(), With<GivesWay>>,
+    parents: Query<&ChildOf>,
+    over: Option<Res<HoverMap>>,
     mut holds: ResMut<Holds>,
 ) {
     if !buttons.contains(event.entity) {
+        return;
+    }
+    if floating.contains(event.entity)
+        && let Some(hits) = over.as_deref().and_then(|map| map.get(&event.pointer.id))
+        && another_lies_there(
+            event.entity,
+            hits.keys().copied(),
+            |at| parents.get(at).ok().map(ChildOf::parent),
+            |at| buttons.contains(at),
+        )
+    {
         return;
     }
     // Keep capacity between gestures; the idle path allocates nothing.

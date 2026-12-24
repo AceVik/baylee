@@ -10,6 +10,7 @@
 #[allow(clippy::wildcard_imports)] // the lane's own vocabulary
 use super::*;
 use crate::hud::{HAND_ZONE_H, MenuAction, MenuButton, UI_SCALE, palette, tf_bold};
+use crate::ui_button::{GivesWay, UiButton};
 use baylee_protocol::social::Conv;
 use bevy::picking::hover::{HoverMap, Hovered, PreviousHoverMap};
 use bevy::ui::UiGlobalTransform;
@@ -144,7 +145,8 @@ pub(super) fn step(
 type OnTheTable = (Without<Node>, Without<TextSpan>, Without<Window>);
 
 /// Opens the chat on what it says. A card or a pile that lies under the
-/// pointer has the click, and it is not taken twice.
+/// pointer has the click, and it is not taken twice; a button of the game has
+/// it already ([`GivesWay`]).
 pub(super) fn presses(
     mut clicks: Clicks<SpeechBubble>,
     (now, before): (Option<Res<HoverMap>>, Option<Res<PreviousHoverMap>>),
@@ -262,7 +264,7 @@ fn spawn(
     let root = commands
         .spawn((
             SpeechBubble,
-            crate::ui_button::UiButton,
+            (UiButton, GivesWay),
             Hovered::default(),
             crate::social::window::ChatSurface,
             Node {
