@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod reference;
 mod report;
+mod survey;
 
 #[derive(Default)]
 struct Hit {
