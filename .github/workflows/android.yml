@@ -97,8 +97,8 @@ jobs:
   # checkout, no compiler, no action but the two that carry files. Each secret
   # is in the one step that needs it, and the keystore is off the disk before
   # another action runs. What the signer says stays out of the log but for
-  # the few words below. The same flags, key and version of the signer as by
-  # hand make the same file, byte for byte.
+  # the few words below. Flags, key and version of the signer are those of
+  # `mobile-release android --sign`.
   android-sign:
     needs: input
     if: startsWith(github.ref, 'refs/tags/v') && needs.input.outputs.signed == 'false'

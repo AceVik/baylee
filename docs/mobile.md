@@ -66,8 +66,9 @@ release commit in a clean checkout, on the Mac:
    three files, downloads them again, compares them and adds the section
    "Android test version" to the release's notes. Started again after a
    failure it goes on where it stopped; it never replaces a file. (Signing
-   the same package with the same key again makes the same bytes, so a
-   second run meets its own files.) A package that turns out bad is followed
+   the same package again on the same image makes the same bytes, so a second
+   run meets its own files. If it ever does not, it stops and says that the
+   release has another file.) A package that turns out bad is followed
    by the next version.
 
 **The certificate** is public, and its SHA-256 is written down once, in
@@ -87,8 +88,10 @@ The SDK's signer asks for the keystore's password; this tool never gets it.
 The result is verified and goes with its record to the same draft, as
 `mobile-android-<commit>.apk` and `.json`. Step 3 stays the same: a package
 signed by hand comes before an unsigned one, and the run then never enters
-the environment with the Android key. A wrong password signs and sends
-nothing. The command can be repeated: what is signed is not signed again,
+the environment with the Android key. If a run has failed already, start a
+new one, or re-run **all** its jobs: "re-run failed jobs" keeps what the
+first job took and never sees the package signed since. A wrong password
+signs and sends nothing. The command can be repeated: what is signed is not signed again,
 what is sent is not sent again. The keystore is
 `~/.config/baylee/signing/baylee-release.p12` with the key `baylee-release`,
 unless `BAYLEE_ANDROID_KEYSTORE` and `BAYLEE_ANDROID_ALIAS` say otherwise.
@@ -323,14 +326,16 @@ package in the draft is only dispatched. Try a stopped version again with
 
 The agent is finished once it has started `android.yml`. If the workflow
 fails, re-run its failed jobs, or all of them once its files are gone (three
-days).
+days) or the draft has another package than it took.
 
-**Agent and hand.** Stop the agent before working on a version by hand: two
-builds of one commit differ, and the draft takes only one. To finish what it
+**Agent and hand.** Stop the agent before working on a version by hand, with
+`--send` or with `--sign`: two builds of one commit differ. The draft takes
+one signed and one unsigned, the workflow prefers the signed, and once one
+of them is on the release the other cannot follow. To finish what it
 built, build the two tools in a clean checkout of the tag as in step 1, run
 step 2 or `--sign` there with `--output
 ~/.local/share/baylee/mobile-release/agent`, then step 3. The agent
-dispatches a package already sent by hand, if it has the pinned certificate,
+dispatches a signed package already sent by hand, if it has the pinned certificate,
 and leaves a release alone once it has its APK. After the dispatch it deletes
 its unsigned build and keeps the last three signed packages.
 
