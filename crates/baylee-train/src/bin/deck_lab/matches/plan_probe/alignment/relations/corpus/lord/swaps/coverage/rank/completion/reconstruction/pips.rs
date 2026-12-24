@@ -5,6 +5,8 @@ use baylee_cards::deckgen::profile::count_mana_pips;
 use baylee_core::mana::{ManaCost, ManaSymbol};
 use baylee_train::card_revision::card;
 
+mod survey;
+
 fn fixed(cost: ManaCost) -> Option<[u8; 6]> {
     if cost.is_empty()
         || !cost.symbols().all(|symbol| {
