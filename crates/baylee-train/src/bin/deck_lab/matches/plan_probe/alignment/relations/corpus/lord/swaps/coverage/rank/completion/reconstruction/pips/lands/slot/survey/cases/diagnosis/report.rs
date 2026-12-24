@@ -1,7 +1,7 @@
 //! Internal held-out comparison only. Learning support and losses must
 //! reproduce before the diagnostic registrations can be scored.
 use super::super::super::{BTreeMap, partition};
-use super::super::cases;
+use super::super::grouped;
 use super::{Aggregate, Result, ensure, scores};
 use partition::Side;
 
@@ -9,12 +9,18 @@ type Reports = BTreeMap<String, Aggregate<3>>;
 
 fn collect(split: &partition::Partition, side: Side) -> Result<Reports> {
     let mut reports = Reports::new();
+    let mut population = [0u64; 6];
+    let mut no_basic = 0;
     let registrations = match side {
         Side::Learn => &split.learn,
         Side::Diagnose => &split.diagnose,
     };
     for (deck, _) in registrations {
-        let paired = cases(&deck.main, &deck.leaders, &deck.format)?;
+        let (paired, groups) = grouped(&deck.main, &deck.leaders, &deck.format)?;
+        no_basic += usize::from(groups == [0; 6]);
+        for (sum, n) in population.iter_mut().zip(groups) {
+            *sum += n;
+        }
         let rows = scores(&paired)?;
         for name in ["all", deck.format.as_str()] {
             reports
@@ -23,6 +29,11 @@ fn collect(split: &partition::Partition, side: Side) -> Result<Reports> {
                 .record_list(deck.family, &rows);
         }
     }
+    ensure!(u64::try_from(reports["all"].support().0)? == population[5]);
+    println!(
+        "{side:?} lists={} no_basic={no_basic} [unsupported, empty, missing, single, other_demand, mixed_demand]={population:?}",
+        registrations.len()
+    );
     Ok(reports)
 }
 
