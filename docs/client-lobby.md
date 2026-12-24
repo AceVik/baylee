@@ -397,7 +397,8 @@ that moves sideways. The head says which pack and pick it is, who gets the
 pack next and how long there is. Choose a card, then take it with the button,
 Enter, a double click or a second tap. The own pool stands beside the pack,
 or behind the Pool button where there is no room; a tap or Enter shows a card
-of it large. While a pick is on its way the button says so and the other
+of it large. The large picture of a card of the pack stands over the pool and
+leaves the whole pack free. While a pick is on its way the button says so and the other
 cards step back. When the time runs out the house picks, and the page says
 which card it took. If the pack had moved on before a pick arrived, the page
 says so and nothing is sent again by itself.
