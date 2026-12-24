@@ -742,6 +742,11 @@ fn waits_for(heard: &Heard, line: &str) -> bool {
 /// A signed-in player seated at a gateway's table, the gateway at `base`,
 /// who comes back to the lobby holding `duel`.
 fn came_back_from_a_gateway_table(base: &str, duel: crate::Duel) -> App {
+    came_back_from_a_table(base, 0, duel)
+}
+
+/// The same from `seat`, which may be a spectator's.
+fn came_back_from_a_table(base: &str, seat: u32, duel: crate::Duel) -> App {
     let mut app = headless();
     stocked(&mut app);
     {
@@ -750,7 +755,7 @@ fn came_back_from_a_gateway_table(base: &str, duel: crate::Duel) -> App {
         state.lobby.host(GameMode::Ai);
         state.lobby.apply(LobbyEvent::Seated(SeatHandover {
             game_id: "g1".to_string(),
-            seat: 0,
+            seat,
             seat_token: "st".to_string(),
             local: false,
         }));
@@ -809,6 +814,25 @@ fn a_player_who_left_the_table_tells_the_gateway_with_their_session() {
     assert!(
         !told.iter().any(|(l, _)| l.contains("/lobby/depart")),
         "nobody left, nothing was told: {told:?}"
+    );
+
+    // A spectator who leaves has no chair here: saying they left would give up
+    // the one they hold at another table.
+    let (base, heard) = listening_gateway();
+    let _app = came_back_from_a_table(
+        &base,
+        SeatHandover::WATCH,
+        crate::Duel {
+            departing: true,
+            ..crate::Duel::default()
+        },
+    );
+    assert!(waits_for(&heard, "GET /decks"));
+    let told = heard.lines();
+    heard.let_go();
+    assert!(
+        !told.iter().any(|(l, _)| l.contains("/lobby/depart")),
+        "a spectator left, nothing was told: {told:?}"
     );
 }
 
@@ -910,6 +934,26 @@ fn a_finished_hosted_game_offers_play_again_then_watch_replay_then_the_way_back(
     );
 }
 
+/// The replay of a game just played knows which seat was an AI's account
+/// before any list of replays says so.
+#[test]
+fn the_replay_after_a_ranked_game_keeps_the_ais_mark() {
+    let mut app = headless();
+    seated_at(
+        &mut app,
+        SeatHandover {
+            game_id: "g1".to_string(),
+            seat: 0,
+            seat_token: "st".to_string(),
+            local: false,
+        },
+    );
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    super::super::replays::from_the_end(EndPress::Replay, &mut state, None, &[1]);
+    let next = state.replays.next.clone().expect("a replay is next");
+    assert_eq!(next.ai_seats, [1]);
+}
+
 /// A game only watched has no replay to offer: the player has no seat in
 /// its record, and the gateway would refuse the tape.
 #[test]
@@ -946,6 +990,7 @@ fn the_end_of_a_replay_offers_watch_again_watch_from_and_the_way_back() {
             perspective: baylee_client_core::replay::Perspective::Seat(PlayerId::new(0)),
             verify: baylee_client_core::replay::Verify::Stop,
             from_end_screen: true,
+            ai_seats: Vec::new(),
         });
     assert!(
         matches!(
@@ -1351,8 +1396,18 @@ fn consent_note(app: &mut App) -> String {
 
 /// Presses the consent, and draws it again for the next press.
 fn flip(app: &mut App) {
+    redrawn(app);
     press(app, Press::End(EndPress::Share));
     consent_box(app);
+}
+
+/// The sheet takes its ways out away in one frame and draws them again in the
+/// next, and an answer comes in whichever frame its thread is done. Where the
+/// last frame was the one that took them away, this runs the one that has them.
+fn redrawn(app: &mut App) {
+    if consents(app).is_empty() {
+        app.update();
+    }
 }
 
 /// What the one consent on the sheet draws in its box, once it is redrawn.
@@ -1360,6 +1415,7 @@ fn consent_box(app: &mut App) -> String {
     for _ in 0..3 {
         app.update();
     }
+    redrawn(app);
     let found = consents(app);
     assert_eq!(found.len(), 1, "{found:?}");
     box_of(app, found[0])
@@ -1492,6 +1548,7 @@ fn the_end_of_a_replay_has_no_consent() {
             perspective: baylee_client_core::replay::Perspective::Seat(PlayerId::new(0)),
             verify: baylee_client_core::replay::Verify::Stop,
             from_end_screen: true,
+            ai_seats: Vec::new(),
         });
     let (sheet, row) = finished_sheet(&mut app);
     assert!(consents(&mut app).is_empty());

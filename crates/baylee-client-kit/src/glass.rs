@@ -1,13 +1,16 @@
 //! The client's one container look (owner, 26.11.2026: "dieses Glas-Ding"
 //! of the sign-in card and the dialogs, for every container): a pane of
-//! smoked blue glass lit from its head, framed by a cut-glass rim that
-//! catches warm light on its upper edge and cool light on its sides.
+//! smoked glass lit from its head, framed by a cut-glass rim that catches the
+//! light on its upper edge. In the shell it is amber glass over walnut (owner,
+//! 23.12.2026: one look with the painted tavern); the front door, the advent
+//! calendar and the game table keep the blue one ([`crate::look`]).
 //!
 //! Every panel, sheet, dialog, menu and window wears it through [`pane`]
 //! (or [`ground`] and [`rim`] where a surface keeps a rim of its own), so
 //! there is one place it is decided. The Tower keeps its gilded frames:
 //! they are the Tower's own, not a container's.
 
+use crate::look::{Look, TAVERN};
 use bevy::prelude::*;
 use bevy::ui::{ColorStop, InterpolationColorSpace, LinearGradient};
 
@@ -29,23 +32,31 @@ pub enum Density {
 /// The glass's three tints, head to foot (its middle at 48 %).
 #[must_use]
 pub fn tints(density: Density) -> [Color; 3] {
-    let [head, middle, foot] = match density {
+    tints_of(&TAVERN, density)
+}
+
+/// [`tints`] in a given family's colours.
+#[must_use]
+pub fn tints_of(look: &Look, density: Density) -> [Color; 3] {
+    let thin = match density {
         Density::Clear => [0.60, 0.54, 0.64],
         Density::Reading => [0.93, 0.90, 0.93],
         Density::Solid => [0.985, 0.98, 0.985],
     };
-    [
-        Color::srgba(0.080, 0.130, 0.200, head),
-        Color::srgba(0.035, 0.068, 0.115, middle),
-        Color::srgba(0.025, 0.050, 0.088, foot),
-    ]
+    std::array::from_fn(|i| look.glass[i].with_alpha(thin[i]))
 }
 
 /// The glass itself, as a container's ground. Lay it over
 /// `BackgroundColor(Color::NONE)`: the gradient is the whole ground.
 #[must_use]
 pub fn ground(density: Density) -> BackgroundGradient {
-    let [head, middle, foot] = tints(density);
+    ground_of(&TAVERN, density)
+}
+
+/// [`ground`] in a given family's colours.
+#[must_use]
+pub fn ground_of(look: &Look, density: Density) -> BackgroundGradient {
+    let [head, middle, foot] = tints_of(look, density);
     BackgroundGradient::from(
         LinearGradient::to_bottom(vec![
             ColorStop::percent(head, 0.0),
@@ -56,15 +67,22 @@ pub fn ground(density: Density) -> BackgroundGradient {
     )
 }
 
-/// The cut-glass rim: warm at its head where the light falls, cool at its
-/// sides, a shade darker at its foot.
+/// The cut-glass rim: brightest at its head where the light falls, quieter at
+/// its sides, a shade darker at its foot.
 #[must_use]
-pub const fn rim() -> BorderColor {
+pub fn rim() -> BorderColor {
+    rim_of(&TAVERN)
+}
+
+/// [`rim`] in a given family's colours.
+#[must_use]
+pub const fn rim_of(look: &Look) -> BorderColor {
+    let [top, side, bottom] = look.rim;
     BorderColor {
-        top: Color::srgba(0.86, 0.78, 0.62, 0.44),
-        right: Color::srgba(0.58, 0.66, 0.76, 0.30),
-        bottom: Color::srgba(0.46, 0.42, 0.34, 0.34),
-        left: Color::srgba(0.58, 0.66, 0.76, 0.30),
+        top,
+        right: side,
+        bottom,
+        left: side,
     }
 }
 
@@ -76,10 +94,16 @@ pub const fn rim() -> BorderColor {
 /// `Feel`): the gradient lies over the fill and would hide it.
 #[must_use]
 pub fn pane(density: Density) -> impl Bundle {
+    pane_of(&TAVERN, density)
+}
+
+/// [`pane`] in a given family's colours.
+#[must_use]
+pub fn pane_of(look: &Look, density: Density) -> impl Bundle + use<> {
     (
         BackgroundColor(Color::NONE),
-        ground(density),
-        rim(),
+        ground_of(look, density),
+        rim_of(look),
         super::surfaces::elevation_card(),
     )
 }

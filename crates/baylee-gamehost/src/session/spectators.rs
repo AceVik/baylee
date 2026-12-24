@@ -9,7 +9,7 @@
 
 use super::{Session, choice_envelope, frames_of};
 use crate::view::SPECTATOR;
-use baylee_core::ids::PlayerId;
+use baylee_core::ids::{PlayerId, PrintRef};
 use baylee_engine::choice::Pending;
 use baylee_protocol::v1::{self, Envelope};
 use baylee_view::{LogTail, PlayerView, SpectatorView, ViewFrame, ViewSender};
@@ -30,6 +30,54 @@ pub(crate) struct Gallery {
     pub(crate) sent: ViewSender,
 }
 
+/// What the watchers nobody is told of were sent while no spectator is there
+/// (`docs/protocol.md` §"Watching as an administrator").
+///
+/// It is a stream beside the spectators' and not a part of it: what a
+/// spectator is told later, and what the record says of the log, are then what
+/// they would have been without these watchers. So it seals no line. A line it
+/// told may still fold into a repeat, and is told again when it did.
+#[derive(Debug, Default)]
+pub(crate) struct Unseen {
+    /// How many of them the gateway says are there.
+    count: u32,
+    /// The log lines already sent to them. A repeat folded into one of these
+    /// since ([`crate::log::GameLog::take_folded`]) is told again.
+    told: usize,
+    /// The printings they have been shown, as [`Gallery::revealed`].
+    revealed: Vec<bool>,
+    /// The public view last told to them.
+    pub(crate) sent: ViewSender,
+}
+
+/// Marks what `prints` show for the first time, and says whether any did.
+fn earn(revealed: &mut [bool], prints: impl Iterator<Item = PrintRef>) -> bool {
+    let mut grew = false;
+    for print in prints {
+        if let Some(slot) = revealed.get_mut(print.get() as usize)
+            && !*slot
+        {
+            *slot = true;
+            grew = true;
+        }
+    }
+    grew
+}
+
+/// `rest` behind the opening payload, once: the walk that wrote it may have
+/// grown the print table and put one at its head already.
+fn opened(opening: Envelope, rest: Vec<Envelope>) -> Vec<Envelope> {
+    let mut out = Vec::with_capacity(rest.len() + 1);
+    if !matches!(
+        rest.first().and_then(|e| e.msg.as_ref()),
+        Some(v1::envelope::Msg::GameStatic(_))
+    ) {
+        out.push(opening);
+    }
+    out.extend(rest);
+    out
+}
+
 impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry> Session<D, R> {
     /// How many spectators the gateway says are watching.
     #[must_use]
@@ -41,6 +89,13 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// game; the engine tells the seats.
     pub fn set_spectators(&mut self, count: u32) {
         self.gallery.count = count;
+    }
+
+    /// How many watchers there are whom nobody is told of. They are sent the
+    /// spectators' stream while there is one, and otherwise one of their own
+    /// ([`Self::unseen_envelopes`]).
+    pub fn set_unseen(&mut self, count: u32) {
+        self.unseen.count = count;
     }
 
     /// The public view as it stands, built for no seat.
@@ -72,13 +127,18 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// the printings earned in public, never a deck. A replay's view of a
     /// seat whose hidden cards it may not show (`project.rs`).
     pub(super) fn public_game_static(&self, seat: PlayerId) -> Envelope {
+        self.opening_of(seat, &self.gallery.revealed)
+    }
+
+    /// The opening payload drawn from `seat` with the printings `revealed`.
+    fn opening_of(&self, seat: PlayerId, revealed: &[bool]) -> Envelope {
         let mut statics = self.game_static(seat);
         statics.prints = crate::view::game_static(
             String::new(),
             seat,
             Vec::new(),
             &self.prints,
-            &self.gallery.revealed,
+            revealed,
             &self.house_rules,
         )
         .prints;
@@ -106,15 +166,10 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             from: u32::try_from(from).unwrap_or(u32::MAX),
             entries: self.log.told(SPECTATOR, from, lines),
         };
-        let mut grew = false;
-        for print in view.prints().chain(tail.prints()) {
-            if let Some(slot) = self.gallery.revealed.get_mut(print.get() as usize)
-                && !*slot
-            {
-                *slot = true;
-                grew = true;
-            }
-        }
+        let grew = earn(
+            &mut self.gallery.revealed,
+            view.prints().chain(tail.prints()),
+        );
         let mut out = Vec::new();
         if grew {
             out.push(self.spectator_game_static());
@@ -150,15 +205,10 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             from: u32::try_from(from).unwrap_or(u32::MAX),
             entries: self.log.told(SPECTATOR, from, lines),
         };
-        let mut grew = false;
-        for print in view.prints().chain(tail.prints()) {
-            if let Some(slot) = self.gallery.revealed.get_mut(print.get() as usize)
-                && !*slot
-            {
-                *slot = true;
-                grew = true;
-            }
-        }
+        let grew = earn(
+            &mut self.gallery.revealed,
+            view.prints().chain(tail.prints()),
+        );
         let mut out = Vec::new();
         if grew {
             out.push(self.public_game_static(seat));
@@ -167,13 +217,70 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         out
     }
 
-    /// Adds the spectators' frames to a pump's, addressed to [`SPECTATOR`],
-    /// while anybody watches: the one place a moving game tells them.
-    pub(super) fn tell_spectators(&mut self, out: &mut Vec<(PlayerId, Envelope)>) {
-        if self.gallery.count > 0 {
-            let frames = self.spectator_envelopes();
-            out.extend(frames.into_iter().map(|env| (SPECTATOR, env)));
+    /// The next frames of the watchers nobody is told of, while no spectator is
+    /// there: as [`Self::spectator_envelopes`], from what these were told.
+    pub fn unseen_envelopes(&mut self) -> Vec<Envelope> {
+        let view = self.spectator_view();
+        let tail = self.unseen_tail();
+        let grew = earn(
+            &mut self.unseen.revealed,
+            view.prints().chain(tail.prints()),
+        );
+        let mut out = Vec::new();
+        if grew {
+            out.push(self.opening_of(PlayerId::new(0), &self.unseen.revealed));
         }
+        let frame = self
+            .unseen
+            .sent
+            .next(&view.into_player_view(PlayerId::new(0)));
+        out.extend(frames_of(self.seq, frame, tail));
+        let pending = self.engine.pending();
+        if matches!(pending, Pending::GameOver(_)) {
+            out.push(choice_envelope(self.seq, pending));
+        }
+        out
+    }
+
+    /// The log lines they were not told yet, or that took a repeat in since.
+    fn unseen_tail(&mut self) -> LogTail {
+        let from = self.unseen.told.min(self.log.take_folded());
+        self.unseen.told = self.log.len();
+        LogTail {
+            from: u32::try_from(from).unwrap_or(u32::MAX),
+            entries: self.log.told(SPECTATOR, from, self.unseen.told),
+        }
+    }
+
+    /// Everything they need from scratch, for all of them, as one arrives or
+    /// the last spectator leaves: as [`Self::spectator_snapshot`].
+    pub fn unseen_snapshot(&mut self) -> Vec<Envelope> {
+        self.unseen.told = 0;
+        self.unseen.revealed.clear();
+        self.unseen
+            .revealed
+            .resize(self.gallery.revealed.len(), false);
+        self.unseen.sent.forget();
+        let rest = self.unseen_envelopes();
+        opened(
+            self.opening_of(PlayerId::new(0), &self.unseen.revealed),
+            rest,
+        )
+    }
+
+    /// Adds the watchers' frames to a pump's, addressed to [`SPECTATOR`],
+    /// while anybody watches: the one place a moving game tells them. Without
+    /// a spectator they are the unseen watchers' alone, and whoever routes
+    /// them has to say so.
+    pub(super) fn tell_spectators(&mut self, out: &mut Vec<(PlayerId, Envelope)>) {
+        let frames = if self.gallery.count > 0 {
+            self.spectator_envelopes()
+        } else if self.unseen.count > 0 {
+            self.unseen_envelopes()
+        } else {
+            return;
+        };
+        out.extend(frames.into_iter().map(|env| (SPECTATOR, env)));
     }
 
     /// Everything a spectator needs from scratch: the opening payload, the
@@ -184,17 +291,31 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     pub fn spectator_snapshot(&mut self) -> Vec<Envelope> {
         self.gallery.told = 0;
         self.gallery.sent.forget();
-        let mut out = Vec::new();
         let rest = self.spectator_envelopes();
-        // The payload first, and once: the walk above may already have
-        // grown the print table and put one at its head.
-        if !matches!(
-            rest.first().and_then(|e| e.msg.as_ref()),
-            Some(v1::envelope::Msg::GameStatic(_))
-        ) {
-            out.push(self.spectator_game_static());
+        opened(self.spectator_game_static(), rest)
+    }
+
+    /// Everything one more watcher needs to go on with the spectators' stream
+    /// as it stands, moving nothing of it: the view it last told, whole, and
+    /// the log lines it has told, so the next patch fits this watcher as it
+    /// fits every other. `None` before the stream told anything.
+    ///
+    /// Right only while somebody has been told every change since
+    /// ([`Session::spectators`] above zero all along); after a time without an
+    /// audience the stream starts anew ([`Session::spectator_snapshot`]).
+    #[must_use]
+    pub fn spectator_catch_up(&self) -> Option<Vec<Envelope>> {
+        let view = self.gallery.sent.last()?;
+        let log = LogTail {
+            from: 0,
+            entries: self.log.told(SPECTATOR, 0, self.gallery.told),
+        };
+        let mut out = vec![self.spectator_game_static()];
+        out.extend(frames_of(self.seq, ViewFrame::snapshot_of(view), log));
+        let pending = self.engine.pending();
+        if matches!(pending, Pending::GameOver(_)) {
+            out.push(choice_envelope(self.seq, pending));
         }
-        out.extend(rest);
-        out
+        Some(out)
     }
 }

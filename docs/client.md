@@ -2745,6 +2745,35 @@ stack panel) shows everything that holds at this table, passes and the taught or
 of triggers included: the span can be changed, an entry forgotten, all of them
 forgotten after a second press. Settings › Gameplay shows what the account keeps.
 
+### What a search found before stands first
+
+A player searches their library with the same card for the same few cards. The
+client counts what each card found, by deck (`client-core::searched`), and the next
+search with it lists those first, the most often found on top and of equals the
+latest, under "Often searched with Flooded Strand" and with a quiet "3×" each. One
+card stands for all its copies; the others, and everything else, stand below as
+ever. Nothing is picked for the player, and the filter works on both parts.
+
+- **Which searches count.** Every search of the player's own library that this seat
+  answers: a spell, an ability, a trigger, and the search another player's card gives
+  them. The searching card is read off the top of the stack, which names a fetch land
+  after its sacrifice; where the view names no card, nothing is counted. A find counts
+  once the cards have left the library on view, so a refused answer does not, and an
+  empty one never does. Somebody else's library is neither counted nor marked.
+- **Which deck.** The deck's own id with the account, as one digest, and only while the
+  client is certain which deck it plays (`Lobby::certain_deck`): not in a chair handed
+  back after a restart, not where two decks share the name and neither is picked.
+  A deck's variants are one deck, and a copy is a new one. An AI playing a lent deck
+  teaches nothing: only this seat's own answers do.
+- **What it may say.** Only cards the engine offers in this search are listed, so it
+  tells nothing about what a library no longer holds, or about its order.
+- **Where it is kept.** On this device alone, in `searched-cards.json` beside the
+  settings (`table::searched`), never with the preferences, which travel. The file
+  holds no names and no times, at most 256 searching cards with 24 finds each, and one
+  that cannot be read is put aside.
+- **Forgetting it.** "Forget…" in the heading opens the list above, where one card's
+  finds, or all of this deck's, are forgotten.
+
 ### The stack panel draws it
 
 `hud::spawn_stack_panel` is where that stops being theory. Each entry is a
@@ -3303,9 +3332,9 @@ was two **fixed rows** in a column in the right margin, and before those a
 filled disc in the card's **top-left corner**. All three homes were on the
 print. The paper is what carried the distinction even then, and it is the
 whole of it at table size now; `client-core/src/cardcrest.rs` holds the
-papers and the glyphs. A fourth paper, brass, says a creature bears the Ring
-(CR 701.54): its mark is a plain circle the shader draws itself, no glyph of
-a font (§"The Ring").
+papers and the glyphs. A fourth crest says a creature bears the Ring
+(CR 701.54), the other way round: a gold circle the shader draws itself, no
+glyph of a font, on the dark of the table's glass (§"The Ring").
 
 Proved on a running table rather than argued, in the slips' day: Llanowar
 Elves, a Spark Double that entered as a copy of it and a Rite of Replication
@@ -5576,9 +5605,9 @@ Owner, 26.11.2026: the client stood in three looks (the sign-in card's
 glass, the leather the lobby's big panels borrowed from the hand HUD, and
 flat panels); every container now wears the sign-in card's ("dieses
 Glas-Ding"), and only the Tower keeps its gilded frames. `shellkit::glass` is
-the one place it is decided: smoked blue glass in three stops lit from the
-head (`glass::ground`) and a cut-glass rim, warm on its upper edge, cool on
-its sides, a shade darker at its foot (`glass::rim`); `glass::pane` is both
+the one place it is decided: smoked glass in three stops lit from the head
+(`glass::ground`) and a cut-glass rim, lightest on its upper edge and a shade
+darker at its foot (`glass::rim`); `glass::pane` is both
 over a transparent fill (a second quad would darken it) with the card's
 shadow. The material comes in three densities of the same hues
 (`every_density_is_one_glass`):
@@ -5595,6 +5624,25 @@ shadow. The material comes in three densities of the same hues
 - **Solid** (α .985 / .98 / .985): menus, popovers, the header's popovers,
   the bell's list, the donation sheet and the chat window while it floats,
   where the glass stands over words with nothing dimming them.
+
+**It is glass of two families** (`shellkit::look`; owner, 23.12.2026: one
+look, and the painted tavern wins over the navy panels, the teal and the cool
+blue that stood on it). *Tavern* is the shell: walnut grounds, worn brass
+edges, a brass primary, a candle's gold for focus and selection, the
+parchment's cream for ink (`shellkit::tokens`). *Dusk* is the blue hour of the
+sign-in with its sheets, the advent calendar and everything over the game
+table (the hand ledge's drawer, the tower's panel, the chat while it floats
+there), which keep the colours they were tuned in (`tokens::dusk`). What
+is written on a sheet of the tavern's paper takes `look::PAPER`, dark ink in a
+thin frame. A builder asks its kit, `kit.look()`; a screen of the blue hour is given a kit made
+`ShellMetrics::at_dusk`, and the systems that repaint a control later (sheen,
+focus ring, field edge) read the family off its `look::Kept`. A file that is
+always blue imports `tokens::dusk as tokens`. Colours that say something are
+no family's: danger, gain, mana, rank and `tokens::READY`, the one teal left
+in the shell (online, ready, legal, a free seat, won, done), which must be
+told from the gold (`ready_is_told_from_gold_and_from_the_accent`). The
+contrast floors hold in both, blended in linear light over white: 7 for ink,
+4.5 for muted (`the_walnut_holds_the_floors_over_white`).
 
 A surface whose `BackgroundColor` is animated (a hover's `Feel`: tiles,
 rows, pills, toasts) keeps a flat fill, since the gradient lies over the
@@ -5627,7 +5675,9 @@ backing behind it. The lobby adds Play · Decks · Replays. The right end
 carries the gateway pill with the gateway name, online players, waiting
 tables and running games. The narrow layout keeps the online count. Its
 popover separates gateway totals from seats on the current page. Unknown
-counts stay distinct from zero. The other controls are the settings gear, the
+counts stay distinct from zero. For an administrator of the gateway the
+pill opens their page instead (`docs/client-lobby.md` §"Administration").
+The other controls are the settings gear, the
 bell, and the account pill (`GET /me`'s handle; offline, no account: the
 gateway pill's menu is the way back to the gateways). `/me` and the stats
 are side questions off the lobby's one-request chain (`http::ask_aside`,
@@ -5678,9 +5728,16 @@ when the lane stands back is pure (`client_core::notices`).
   stands 12 s, or until it is answered where it asks something. A press on it
   leads there, and so does the bell's line about it; its cross takes away
   that card, named by its number, never by its place.
+- **The table's own chat** has no card in a game. It comes up as a speech bubble
+  at the tray's chat button (`notices/bubble.rs`): who, and the words on up to
+  two lines. It stands 5 s, longer under the pointer; a further line takes its
+  place with "+1", "+2"; a press opens the chat. It is loud as the kind's level
+  says (Off: the count alone), stands over the hand's ledge and so never on its
+  buttons, and a card under it keeps its click. It does not wait for a decision,
+  because it covers none.
 - **Read there is read everywhere.** Every frame the lane drops what is read,
   answered or taken back (`Social::settled`, `Bell::unread`). The chat in
-  front of the player, the small one at the table included, raises nothing,
+  front of the player raises nothing,
   whether the window has the focus or not; without it the line still counts
   and sounds.
 - **Nothing covers a decision.** While the player owes the table an answer
@@ -5846,7 +5903,9 @@ players do not have (`docs/perf-client.md` has both measurements).
 `vista.rs` retains two full-screen `UiMaterial` surfaces for front/interior.
 `shaders/vista.wesl` fits the world with cover coordinates and supplies slow
 cloud haze, warm sun rays and a dark mask following the
-form. The lobby shows the tavern. The pointer moves no backdrop (the login's
+form. The lobby shows the tavern; in the windows its home covers, that film
+lies inside a larger painting (`docs/client-lobby.md` §"The home",
+`vista::Inset`). The pointer moves no backdrop (the login's
 since 18.11.2026, the tavern's and the wait's since 04.12.2026): there is no
 pointer lean any more, `vista::paint` writes zero into `view.xy` for every
 surface, and the picture is fitted without the lean's overscan (zoom 1.0 at
@@ -6144,7 +6203,8 @@ bridge, a listing or a key answer moved it (`bypass_change_detection`, then
   `DraftDesk`, which registers the deck.
 - **Leaving the page leaves nothing behind.** The desk belongs to one session
   of one gateway. `draft-seen.json` keeps the id of the draft and how much of
-  its pool this player saw, so a return can name what the house picked.
+  its pool this player saw, so a return can name what the house picked, and
+  `draft-deck.json` the deck as far as it was built (`drafting::kept`).
 - Tests and the harness put `drafting::fixture::Pod` behind the page's one
   seam, `drafting::http`: the real packs and house drafters without a
   gateway. `POST /shell {"draft": "door"}` stages it after `ranked_lobby`.
@@ -7035,6 +7095,38 @@ key out of the add menu and says `FilterNoLists` where `FilterNoPoolFacts` would
 (`cardsearch::lacking`, the one door). A gateway that has none to give is a shelf with
 nothing on it, so a name there is a name nobody knows.
 
+### The ban lists' page
+
+The page shows what `GET /bans` says (`docs/protocol.md` §"The formats' lists and
+their changes"): the paper formats as chips, a search, where the list is from and when
+it was last read, the newest six changes of the format, and its cards on trial, banned,
+banned as commanders and restricted, each with its reason and days where they are
+known. `client_core::bans` turns the answer into words, `client_core::lobby::bans` holds
+the answer and the format shown, `lobby::bans` in the client asks and draws.
+
+- **Two ways in.** The deck check's list row opens it at the deck's format, a table's
+  choice of list at the table's official list, else at the format the table plays. A
+  format the answer lacks opens the first it has. The page stands in for the sheet it
+  was opened from and gives it back when it closes.
+- **A day is what the gateway knows of it.** "since" is a day the source names; "seen
+  on" is the day a gateway first read the change; without either the card has none. A
+  format without a change says since when it has been watched.
+- **Every card shows itself** to a pointer over its row, like any card row in the lobby.
+  A card is called what the loaded pool calls it, else by its English name, and the
+  search finds either.
+- **Keys.** The caret starts in the search. `Esc` clears it, then closes the page; `Tab`
+  walks close, formats, search, the source's link and Close; the arrows walk the formats.
+- **The source's link reads as the host it leads to**, because the gateway names the
+  address. Only an `https` address is a link, and it opens on a press alone.
+- **A question that fails** says so and offers to ask again; lists read earlier in the
+  session stay. Offline there is no page to open: the deck check has no list row, and an
+  offline table no choice of list.
+
+The answer is asked for beside the pool's table and once more each time the page opens.
+It also gives a deck row's mark its words: the format, what it says of the card, why,
+since when and the source, to a pointer over the mark. A card on trial may be played and
+wears a mark of its own, in gold.
+
 ## Taking a filter string apart
 
 The gear inside the search box opens a builder, and the builder has one
@@ -7481,8 +7573,14 @@ never paid unless the player chose it.**
   `{2}{R/P}`: priced as printed, the red that floats went into the tax and the
   symbol into the life total. So the engine's word counts where it gives one,
   an ability offered with nothing floating costs its symbols alone, and one
-  offered with mana floating costs what it prints and every tax in sight. A
-  price that has risen by the time of Pay puts the deed down.
+  offered with mana floating costs what it prints and every tax in sight that
+  may mean it: a tax on a named card is that card's alone, and copies, merged
+  permanents and granted taxes count like printed ones. A price that has risen
+  by the time of Pay puts the deed down. Kopala, Warden of Waves raises the
+  price by the target, which is chosen after the symbols; the engine counts
+  the raise before them only where every legal target brings it. There
+  `phyrexian::settle` does not send the ability if the raised price would take
+  a symbol another way than chosen (`phyrexian::raises_by_target`).
 - **A symbol nobody settled is never sent** (`Duel::refuses_unsettled`, asked
   by `Duel::submit`): whatever road a cast or an activation took, it goes out
   only right after `phyrexian::settle` let it. The shelf says that the price
@@ -9206,16 +9304,27 @@ assignment's `opponent_ai` the moment the table opens, then confirmed by
 Central's list of participants, which is never believed for the reader's own
 seat) and is read through `Duel::ai_badge`, never written into the roster the
 game reads. An AI player is a full player with its own name, so the seat is
-named by its handle as a person's is (the log, the prompts, the result's
-verdict), and the badge stands beside it. The plate and the players' strip draw the kind's mark in the mark
-slot where a house chair wears the robot (`aibadge::glyph`: the robot for a
-house level, a speech bubble for a language model, linked circles for Baylee
-AI, a chip for a kind this build does not know), and their hint adds the
-badge read out ("KI-Spieler: Haus-KI · Expert (Haus-KI)"). A badge arriving
-changes `roster_revision`, which the bar's revision carries.
+named by its handle as a person's is, and the badge stands beside it. Where a
+person has a portrait (the plate, the players' strip, the hint, a log line,
+the result sheet) it has its kind's figure (`Duel::ai_mark`,
+`aibadge::glyph`: the robot for a house level, our own spark for a language
+model, linked circles for Baylee AI, a chip for a kind this build does not
+know), and the plate's hint adds the badge read out ("KI-Spieler: Haus-KI ·
+Expert (Haus-KI)"). A sentence has no figure, so the log, the prompts and the
+verdict take their names from `Duel::told_statics`, which calls it "Nova
+(KI)". A badge arriving changes `roster_revision`, which the bar's revision
+carries.
 
-Delegated models carry the speech bubble before their name in the room,
-loading roster and table. The room uses the seat's controller. In the
+In a replay the list's row says which seat was an AI's account (`who:
+model` with a handle; `docs/protocol.md`), the opened tape carries it in
+`Origin::ai_seats`, and the seat wears the spark, for the gateway does not
+know the kind. A game recorded before 0.5.0 says nothing. No list holds a
+ranked match today (its chairs sit under pseudonyms), so nobody sees this
+until one does. Ranked tables have no watchers; at a watched room `is_ai`
+marks its AI chairs.
+
+Delegated models carry the spark before their name in the room, loading
+roster and table. The room uses the seat's controller. In the
 game the gateway preserves the `LLM-` disclosure, and local games preserve
 the translated MCP seat label. A tagged player handle does not qualify.
 An MCP profile's chosen symbol stays a portrait decoration. A seat that
@@ -9802,74 +9911,109 @@ and how many dungeons they completed. The client shows them in five places,
 for every player alike:
 
 - **The plate and the chip**: the last item of the second line
-  (`seatplate::Detail::Ring`), a brass circle and the level, from the first
-  temptation on. The circle is a node of the kit (`hud::ringmark`) and no
-  glyph. A bar squeezed to its caret (`Density::Mark`) has no items and
-  wears the bare circle on its seat's swatch.
+  (`seatplate::Detail::Ring`), the Ring and the level, from the first
+  temptation on. The Ring is a small picture of ours (`hud::ringmark`, a
+  plain band without an inscription, `art/baylee/table/ring`), and it shines
+  as its level does: `ringsign::stage` is the one table of how bright, for
+  every place that shows it. A bar squeezed to its caret (`Density::Mark`)
+  has no items and wears the bare emblem on its seat's swatch. A line with
+  more than eight items leaves out the exile, the graveyard and the library,
+  in that order: those piles lie beside it with their own numbers.
 - **The plate's sheet** (`hint::seat::ring`), at its foot: the level, who
-  bears the Ring or that nobody does, and the four abilities in their order,
-  a filled dot before each one in force and a hollow one before the rest.
+  bears the Ring or that nobody does, a row of the four stages with those
+  reached shining, and the four abilities in their order, those not in force
+  in a softer ink.
   The sentences are the Oracle's (`baylee_core::ring::ABILITIES`), in
   English in every language: no card prints them, so no translation of them
   exists to read. Completed dungeons are a line above.
-- **The bearer** wears the brass crest, stands alone in its row whatever its
-  twins do (`board::Individual::RingBearer`), and its preview says
-  "Ring-bearer · level n" over the abilities in force (`slip::says`).
-- **The sign** of a temptation (`client_core::ringsign`): one circle grows
-  out of the seat's mark and fades, 0.6 s, no sound and no veil; several
-  seats one after the other. With reduced motion the item's ground is tinted
-  for 1.2 s instead. It is read off the raw count, so the fifth temptation
-  shows like the first, and the first view of a table, a reconnect or a jump
-  in a replay shows none.
+- **The bearer** has a steady gold rim on the felt round its card, wider and
+  hotter with the level (`glow::bearer`; a question or a selection is said
+  instead while it stands), and wears a crest, gold on dark. It stands alone
+  in its row whatever its twins do (`board::Individual::RingBearer`), and its
+  preview says "Ring-bearer · level n" over the row of stages and the
+  abilities in force (`slip::says`).
+- **The moment** of a temptation (`client_core::ringsign`,
+  `ringmark::show_the_temptation`): the emblem rises out of the seat's mark,
+  takes the light of its new stage and sinks back, 0.9 s, while every plate
+  of that seat lights its rim and a low hum sounds; the number changes under
+  it. No veil, and nothing is laid out on the way. It plays at the seat's
+  board, or on the chip where no board shows a plate; near an edge it keeps
+  inside the window. Several seats go one after the other to one sound. With
+  reduced motion the rim alone stands for 1.2 s. It is read off the raw
+  count, so the fifth temptation shows like the first, and the first view of
+  a table, a reconnect or a jump in a replay shows none.
 - **The log** says who was tempted and which creature bears the Ring
   (`LogEvent::RingTempted`).
 
-`/state.journeys.ring` lists every circle drawn and how many grow.
+`/state.journeys.ring` lists every emblem drawn and how many are in the air.
 
 ### Dungeons (CR 309, 701.49, 23.12.2026)
 
 A dungeon stands in its owner's command zone as the engine's object with its
 room's name on a badge, and the ways through it were drawn nowhere: a
 question named the next rooms and nothing said where they lead. Now it has a
-map (`client_core::dungeonmap`, `hud::dungeonmap`), our own drawing on
-parchment and one rule for every dungeon: a room's column is the longest way
-to it from the entrance, a way that skips a column passes an empty slot, so
-no line crosses a room or another
-(`no_map_crosses_a_line_or_covers_a_room`: all four, at the table's widths
-and a phone's).
+map (`client_core::dungeonmap`, `hud::dungeonmap`): one worn sheet of
+parchment over the table, its rooms painted scenes, its ways sunken passages,
+everybody in it a figure in their colour. The pictures
+(`art/baylee/table/dungeon`) show the kind of a room; no printed dungeon card
+is one of them or was followed. One rule draws every dungeon: a room's column
+is the longest way to it from the entrance, and a way that skips a column
+passes an empty slot, so no line crosses a room or another
+(`no_map_crosses_a_line_or_covers_a_room`). `Paper` is where everything
+stands, in every window and with a finger.
 
-- **What it says**: the brass marker on the room the player is in, the ways
-  out of it strong, what can still be reached, and what cannot any more. The
-  view tells the room and not the walk, so no map claims a room was entered.
-  Under it are the name and the printed effect of the room under the pointer,
-  the keys or the last tap, else the marker's.
-- **To look at it**: a press on the dungeon card or its badge, anyone's. A
-  chip for every player in a dungeon changes whose map stands. The card
-  again, the control at its head or `Esc` puts it away; the cursor keys walk
-  the rooms, unless a text is being typed or a chooser stands, which have
-  them first. It stands where a reveal does (`Z_LOG`), over the players'
-  strip; on a phone it takes the window. Any new question of this seat's own
+- **What it says**: the room the player is in is lit, the ways out of it
+  open, the rooms further on lie in mist, and what cannot be reached any more
+  is grey. The dots of the way walked are the way this client watched; where
+  it did not (a reconnect), only what every way to the room has in common.
+  At its foot are the name and the printed effect of the room under the
+  pointer, the keys or the last tap, else the player's own. The names of
+  dungeons and rooms are the Oracle's, in English in every language, beside
+  names and sentences that are translated: the engine's data has no other.
+- **Counting** ("2/4", on the badge and a tag) counts columns, so it says how
+  far along the dungeon a player is and not which number a room has
+  (`dungeonmap::progress`).
+- **To look at it**: a press on the dungeon card or its badge, anyone's. On a
+  phone the players' strip stands over the command zone; the badge stands
+  beside the strip then, as tall as a finger. It lights up once when its
+  player goes on. While a question stands no other map opens behind it. A
+  tag for every player in a dungeon changes whose map stands. The card
+  again, the control at its head, a press beside the sheet or `Esc` puts it
+  away; the cursor keys walk the rooms, unless a text is being typed or a
+  chooser stands, which have them first. Any new question of this seat's own
   puts it away, a priority too, because the clock runs under it; one the
-  standing orders answer does not. A marker that moves while it is open walks to its room
-  in 0.3 s; with reduced motion it stands there at once and the room is lit.
+  standing orders answer does not.
 - **To answer on it**: `ChooseCastMode` asking for a room or for the dungeon
-  to enter is a decision sheet like any other (fold, pill, the shelf's
-  answers), with the map in the place of rows. The asked rooms are lit and
-  numbered and their effects stand side by side, in the full candle: a dimmed
-  one vanishes on parchment. A press or a digit takes a
-  room, and the map closes what that choice gives up; the shelf's button
-  then says "Enter {room}". A second press on the same room, Enter or Space
-  sends it. Nothing is sent by the first press, because no room is left
-  again; on a map folded to its pill a digit only opens it. A dungeon to enter is a chip each, over that dungeon's map.
+  to enter is answered on the same sheet and nowhere else: the drawer and the
+  shelf show nothing beside it (`dungeonmap::answers_here`), and folded away
+  it is the drawer's pill. The asked rooms are lit and numbered and their
+  effects stand in the strip. A press or a digit takes a room, and the map
+  closes what that choice gives up; "Enter {room}" then stands on the paper.
+  A second press on the same room, that button, Enter or Space sends it.
+  Nothing is sent by the first press, because no room is left again; on a
+  folded map a digit only opens it. The dungeons to enter are an answer each
+  in the strip, under the taken one's map, unlit, and another one's map comes
+  up through blank paper (0.12 s each way).
+- **Motion** (`dungeonmap::motion`): the sheet comes down blank and its
+  drawing comes up; mist drifts, the lit rooms breathe; a figure walks the
+  passage in 0.6 s, and its new room lights up and clears when it is there.
+  All of it is transforms and tints of what stands. Put away, it is no map
+  any more and fades in 0.15 s. With reduced motion everything stands at once
+  and the new room's mount is brass for a moment. A step and a completed
+  dungeon have a sound each; somebody else's step only over an open map.
+- **A completed dungeon** is sealed (`dungeonmap::seal`): a wax seal comes
+  down where its name stood on the badge, stands for 1.4 s and goes, for
+  everybody who saw the badge there. The card leaves with the view that says
+  so, so the badge's last place is remembered. With reduced motion the seal
+  stands and goes.
 - **With a finger** (a phone, or a table squeezed into a phone's window)
-  every room, chip and the head's control is 44 px on the glass
-  (`Page::finger`, the drawer's own `Controls::touch`), and what is asked
-  stands beside the map: a phone's sheet has the width and not the height.
-  The first tap after a mouse changes the sheet once the finger has lifted
+  every room and control is 44 px on the glass and a tag that tall. The first
+  tap after a mouse changes the sheet once the finger has lifted
   (`HeldInput`): redrawn under it, the sheet would lose the tap.
 
 `/state.journeys.map` reports the map standing: every room's state and box,
-the marker and the words.
+the marker and the words; `/state.journeys.badges` the box of every badge
+that has its place, and `/state.journeys.seals` whose seal stands.
 
 ### A copy's new targets, one at a time (report 10, 13.10.2026)
 
@@ -12415,6 +12559,44 @@ cast with or what a removal spell was aimed at (report 23). What changed:
 - **A land played is one line** even when its entry asked first (the
   host's change; "Bo played a card" before was a card still in a hand).
 
+### Cards played from outside the game (23.12.2026)
+
+The Holodeck lets its controller play a card they own from outside the game
+(CR 400.11). Such a card lies nowhere on the table, so the host puts the ones
+the seat is offered into `PlayerView::looking_at` while that seat has priority,
+and only for the player whose cards they are (CR 724.4). Shown cards at
+priority are therefore an **offer** and no question
+(`Browser::offers_the_shown`):
+
+- no sheet opens for them, and one the player has open stays as they left it
+  (`Browser::follow`);
+- the permanent that gives the permission is lit while one of them can be
+  played (`reach::outside_doors`), and a tap on it that nothing else claims
+  opens the sheet at them (`BrowseZone::Looking`);
+- their tab there is called "Outside the game", and a row's badge "Outside",
+  where cards a question is about are "Shown" (`BrowseZone::label_in`);
+- in the sheet they are lit and played like a card of a graveyard;
+- while the seat casts one, that card alone is in `looking_at`, because it is
+  on no stack until it is paid for: the client reads its name and its price
+  there, and no sheet opens for it (`Browser::asks_nothing_of_the_shown`).
+
+A reader that takes every card of `looking_at` for one revealed would open a
+sheet at each priority. That was every client and seat up to view version 116,
+the last one released before this; they take no table of another version than
+their own, so none of them is offered such a card.
+
+### A choice for the hand whose rest goes to the graveyard (23.12.2026)
+
+"Put it into your hand or graveyard" (Dark Tutor) is asked as "which cards go
+to your hand", and choosing none is an answer with a consequence. The line
+says it: "Choose up to 1 card to put into your hand; what you don't choose
+goes to your graveyard" (`Prompt::ChooseCards::rest_to_graveyard`). It is read
+off the definition of what resolves (`interaction::rest_to_graveyard`), as the
+use of a pile is, and only of cards the asked player owns. The language-model
+seat's question says the same, and the house takes the graveyard for a creature
+out of reach of its lands that a spell in its hand can return
+(`policy::bury`).
+
 ### Another seat's reveal is held up (07.10.2026)
 
 A reveal shows a card to every player "for a brief time" (CR 701.20a), and
@@ -12764,37 +12946,35 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   numbers. Whispers read `To Bob:` / `From Bob:`. A list scrolled more than
   half its height up shows the log's pill as "Back to the latest".
   `reduce_motion` ends every movement on its first frame.
-- **In the waiting room** (owner, 23.12.2026; `window/room.rs`). The same
-  window stands open on the room's page, under the seats, on the table's
-  own tab. The page only keeps the place free
-  (`RoomSlot`, asked for through `LobbyState::room_chat`) and the window is laid
-  over it, because the page is drawn anew and the window is not. Beside the
-  rules it takes all the height that is left and never less than five lines;
-  the seats, and the rules beside them, then scroll by themselves
-  (`List::Table`, `List::RoomRules`). In a window lower than 600, as on a
-  phone held sideways, and in the shell's phone layout it starts folded to its
-  head beneath the seats, with the count of what is unread; a press opens it.
-  How the player left it holds for that room. It takes no key by itself: a
-  press into its field, `Enter` or the header's chat button does, and only
-  then the first explanation of the encryption comes up. While one of the lobby's sheets is up it has no keys, and what
-  is said behind it stays unread. On another page it is not there. The game
-  goes on with the same conversation. A room on this device has no chat, and
-  its place stays free.
-- **At the foot of the table** (owner, 22. and 23.12.2026; `window/dock.rs`). In
-  a game the chat is folded at first: the tray's bubble counts what is unread,
-  and a press takes the chat out, small (320 wide), at the free right end of the
-  hand's band, on the table's own tab (and Team, where there is one). It stands under
-  everything the game puts in front of the hand, and the hand moves aside for
-  it (`Duel::chat_dock`); where the hand would have to fold or scroll sooner
-  for it (`hand_leaves_room`: a narrow window, a large hand) it does not
-  stand, and its button opens the large window as before. It takes no key by
-  itself: a press into its field, `/`, `R` or `Ctrl`/`Cmd`+`Enter` does, `Esc`
-  gives them back. Its fold button and the tray's bubble put it away and take
-  it out again, which is kept on this device for every table after
-  (`ClientSettings::table_chat`);
-  nothing else folds it for good. With a whisper or a group line unread the
-  bubble leads there first. What stands in it counts as read. Who watches, a
-  replay and a local game have no table chat, so nothing opens there.
+- **In the waiting room** (owner, 23.12.2026; `window/room.rs`). The same window
+  stands open on the room's page, under the seats, on the table's own tab. The
+  page only keeps the place free (`RoomSlot`, asked for through
+  `LobbyState::room_chat`) and the window is laid over it, because the page is
+  drawn anew and the window is not. Beside the rules it takes all the height
+  that is left and never less than five lines; the seats, and the rules beside
+  them, then scroll by themselves (`List::Table`, `List::RoomRules`). It starts
+  folded to its head, with the count of what is unread, where the seats and
+  those five lines have no room together (measured once, on the page as it was
+  laid out), in a window lower than 600, as on a phone held sideways, and in the
+  shell's narrow phone layouts (`Frame::Phone`, `Frame::Compact`); a press opens
+  it. An upright phone's page is scaled down to a wider layout, and starts with
+  it open. How the player left it holds for that room, also over a lost
+  connection: the page keeps the place, and the window comes back as it was. It
+  takes no key by itself: a press into its field, `Enter` without another key
+  held (`Ctrl`+`Enter` starts the table) or the header's chat button does, and
+  only then the first explanation of the encryption comes up. While one of the
+  lobby's sheets is up (`ShellStack::sheet`) it has no keys, also where the
+  sheet comes up while one types, and what is said behind it stays unread. A
+  draft waits at the table it was typed for. On another page it is not there.
+  The game goes on with the same conversation. A room on this device has no
+  chat, and its place stays free.
+- **In a game** (owner, 23.12.2026) nothing of the chat stands at the table but
+  the tray's bubble with its unread count. A press on it, `/`, `R` or
+  `Ctrl`/`Cmd`+`Enter` opens the window over the table; another press or `Esc`
+  shuts it, and a draft waits in it. It opens on what is unread, the table's
+  own first, then a whisper, then a group's line. Who watches, a replay and a
+  local game have no table chat. What is said at the table while the window is
+  shut comes up at the bubble (§Notices).
 - **The older tables** (`window/older.rs`, `machine/tables.rs`). The Table tab
   is the current table's alone, stands only at a table with a chat, and starts
   empty at each new one. The "Older tables" button in the chat's head, on every
@@ -13182,6 +13362,10 @@ doing (Central's `docs/push-socket.md` §"Status"; types in
   may omit a shared table entirely, so the gateway still decides access.
   Both use the normal lobby paths (`Intent::Join` → `ChatJoins` without
   an invite, or `Intent::Watch` → `Lobby::watch_table`).
+- **An invite** to a table and one to a booster draft are one
+  `social::HeldInvite`, told apart by `Invited`; the notice, the drawer's row
+  and the answer are the same. An accepted draft invite goes through
+  `ChatJoins` to the draft's page (`drafting::join_invited`).
 - **Do not disturb is no status** (owner, 19.11.2026: a mute switch). It is
   the menu's fourth row and `/dnd`, kept on this device (`Social::quiet`):
   the chat's pop-ups and sounds rest, friends see nothing of it. `/busy` is
@@ -14425,7 +14609,8 @@ allocator) over the window since the last reset; `/hide` takes every entity
 of one material away (`felt`, `mat`, `card`, `floor`, `shell`, `plate`,
 `badge`, `marks`, `arrow`, `sky`, `vista`, `ambience`, `frontal`, `card_ui`,
 `shell_ui`, `chat_glass`), so one switch gives both a drawing's GPU cost and, by a
-full-frame diff, what it contributes to the picture.
+full-frame diff, what it contributes to the picture. `home` puts the lobby
+of panels in the painted home's place, in the same window and run.
 
 Three rows of `/state` measure the lobby rather than the table.
 `ui_rebuilds` counts how often the lobby despawned and redrew its whole tree,
@@ -14513,6 +14698,9 @@ accounts), so a seed of friends or lines first stands up the harness's own
 memory-only session (`LobbyState::seeded_social`, `SocialHost::start_seeded`): no
 gateway, no token, nothing sent, and the contacts open as for an account. It exists
 in `dev-control` builds alone. The engine knows nothing of that stack, and its next view takes it away.
+`"said":[["Mira","Anybody up for a long one?"],["Wanderer","Me!"]]` puts a
+conversation of your own into the lobby's chat, and `"me":"Wanderer"` says who
+of them the player is.
 `"away": 2` marks that seat away in the roster the table holds, so the house plays
 for it and the banner says so (`hud::lostbanner`; beside the players' strip at a
 ring); a later roster from the host takes it back.
@@ -14532,6 +14720,12 @@ clicks or held mouse buttons: finish the requests and send
 `/pointer {"release":true}` first, then move the physical mouse once after
 switching back. Passive mode remains click-through. Use it for isolated
 automation; physical input can still enter an interactive client.
+
+`POST /pointer/glide {"x":100,"y":200,"ms":900}` moves the same pointer there
+over that time, slow at both ends, and answers on arrival, so whatever a hover
+shows on the way is shown. `POST /pointer/draw {"on":true}` draws it, for a
+film or for somebody who watches: until it is taken off again
+(`{"on":false}`), a passive window also stays above the others.
 
 Set `BAYLEE_DEV_MONITOR=1` before starting the harness to centre its window
 on native monitor index 1, including when maximized. `primary` selects the
@@ -15346,17 +15540,92 @@ the starting cards stayed in place. Readiness alone keeps the preview.
 Undo restores the previous draft and Save sends the room update.
 
 The table assistant belongs to the current host. Guests have no entry,
-keyboard target or editor. Handing over the table clears the request,
-prompt and preview. Its examples populate an editable field and preview
-the corresponding change locally, including team membership. Ask AI
-sends just that field and the number of seats to Central's optional
-`room` task. No roster, deck catalogue, credential or pairing token is
-attached. The answer can suggest one existing control or draft change.
-Seat numbers start at one. An untargeted starting position covers everyone.
-Deck, list and profile names must have a unique local match. Protected
-credentials stay in their ordinary forms. Before confirmation the client
-resolves the target again, including the table, draft, pending pairing and
-selection identity. Ordinary consent and host decisions still apply.
+keyboard target or editor. What it does with the host's words is written
+under "The assistant at the table" below. A Central that offers only the
+older `room` task is asked that one: it gets the words and the number of
+seats and may suggest one existing control or draft change, which the
+client resolves again before the host confirms it. Its examples fill the
+field and preview the change here.
+
+**The host removes a player (owner, 23.12.2026).** Before the game the menu
+of a seated player's chair ends with "Remove from the table…", in the ink of
+what cannot be taken back. It is there where the gateway says so for that
+chair (`GameSeat::removable`), which it does for the host alone and never at
+a ranked, Tower or draft table; an older gateway never does. The question
+that follows names the player with their whole handle, and the yes is about
+that player: if somebody else has the chair by then, nobody is removed and
+the status line says so. The removed player's client learns it from the
+listing (`GameSummary::removed`, for that account only): it lets the ticket
+go, is back in the lobby and says who did it and at which table, once for
+each removal (`Lobby::removed_from`). A list that merely lacks their chair
+is no removal. An offline table has nobody else to remove.
+
+**The assistant at the table (owner, 23.12.2026).** The host says what the
+room should be, and the assistant answers with a proposal for all of it.
+Nothing in the room moves before the host accepts.
+
+- **The question.** Central's `room_steps` task gets the words and the room
+  in numbers: who has each chair (host, person, house AI, model, nobody),
+  team, fixed seat, readiness, whether a deck is chosen, what the chair
+  starts with, and the rules. A name goes along only where the host's own
+  words have it, as it is written there. The room's name, the ban list's and
+  every deck the words do not name stay here.
+- **Whom the words mean.** A player's name in the words is told to the
+  model by seat only where it can mean nobody else. What is an ordinary
+  word of the host's language (`roomplan::words::ordinary`: the host,
+  everybody, a team, an AI, and every word the interface itself says often),
+  what two people are called, and the short start of a longer name name
+  nobody. The card then repeats that piece of the host's words and asks for
+  the seat.
+- **Passwords.** Words that speak of one, or hold the one this client knows
+  for the room, are not sent with either task: the card says where the host
+  sets it. This is a help on this device, found by a list of words, and no
+  promise about what may be written in the field.
+- **The answer** is a list of steps of a closed set (`central-api`'s
+  `assistant::steps`), never text that is carried out. Central checks it
+  against the question, the SDK checks it again, and
+  `client-core::roomplan` holds every step to the room as it is and turns it
+  into lines: one change each, whether it can be done, is so already, or
+  cannot be done and why. Each press a line needs is tried on a copy of the
+  room first, with the seating rules the server itself uses (`Table::press`).
+- **The card** groups the lines (remove from the table, seats and teams, AIs
+  and decks, rules and start, room, new host), shows the seats now and after
+  in the teams' colours, and has a switch for each line. Accept says how many changes it makes; Refuse puts
+  the lines away; the field under them takes the next words, which go out
+  with what was proposed, left out and refused. The chips above the field
+  need no model and no account. Giving the room to somebody else stands by
+  itself in gold, with their whole name and what follows from it, because
+  only the new host can give it back. Removing a player stands by itself in
+  the same gold, above everything else, with their whole name and "No undo";
+  it is proposed only where the host's own words name that player and send
+  them away (Central's rule), and never because of what a name, a deck or
+  the chat says. A card this client does not know is
+  "an unknown card": what the answer called it is not shown.
+- **A room that changed** meanwhile is met line by line: a step still means
+  the person it meant, wherever they sit now, and a line that stands
+  otherwise than before is marked as checked again.
+- **The presses** (`lobby::room::assist::run`) go one after the other through
+  the handler of the host's own press (`RoomPress::act`); only a removal
+  leaves out the menu's question, which the accepted card has answered. One
+  counts as made
+  once the server has answered it and the listing shows what the plan said;
+  the first answer is the press's, whatever becomes of the list read after
+  it. A refusal, a change by somebody else, the host's own unsaved rules or
+  Stop ends them there, with a sentence and the server's own words. Where no
+  answer came the sentence says that the change may have been made, and
+  Undo takes it back once the room shows it. Nothing else is asked of the
+  server while they are under way.
+  An AI's decks go in one message a chair, and name, chairs, rules and
+  starting positions in one form. Undo goes back from the room as it is then
+  and says what it cannot bring back. Closing the sheet or `Esc` stops the
+  presses; what was done and its Undo are there when it is opened again.
+- **What stays by hand:** the password, a person's deck, name and
+  readiness, clock and spectators of an open room, counters and artwork of
+  starting cards, pairing an own program, leaving.
+  The assistant says so instead of trying.
+
+`Enter` in this field asks, and the line above it says what is sent. In the
+other fields of the room `Enter` stays local and only Ask AI shares text.
 
 Pairing opens a per-chair MCP setup sheet with registration commands,
 JSON, a game prompt and the current approval request. The public address
@@ -15377,9 +15646,13 @@ Legacy gateways omit `places`, so their clients keep the usual roster.
 **The Create-table sheet (owner, 12.12.2026).** Two sections share the
 caption column of `lobby::form`. The table section holds name, chairs and
 access. For new online tables a sliding eye switch at the right of the chair
-count allows spectators by default. Offline there is no switch or password.
+count allows spectators by default. A password turns it off and taking the
+password out turns it on again, until the host has set the switch in this sheet
+(`TableDraft::watchable`). Offline there is no switch or password.
 The game section holds template, starting life, the new online table's
-decision clock, free mulligans and the loop rule with its explanation.
+decision clock, free mulligans, the loop rule with its explanation, and the
+line on formats and ban list with the button that opens their sheet
+(`docs/client-lobby.md`).
 The four template tiles keep their hover hints. The assistant stands above
 the form and marks the fields it filled. Compact frames stack captions
 above their controls and put two tiles in each row.
@@ -15566,6 +15839,12 @@ buffer but moves focus out of hidden card/counter inputs. The desktop/tablet
 room header stays above the scroller so Start and Leave remain reachable;
 the room now has a scrollbar. Offline guidance describes local deck/AI setup
 and omits the online host-succession explanation.
+
+Where the seats stand in several rows and the window is too low for full cards
+(`ShellMetrics::low`, below 1024 at the default text step; pointer only), a
+card is low (`seat::low_cards`): the picture beside the name, one line for the
+deck, and the short controls in the line under the name. Eight seats stand
+whole above the open chat at 1280x720.
 
 Permanent annotations use renderer-independent collision placement, measured
 logical text size after layout, and occupied rectangles for card prints,

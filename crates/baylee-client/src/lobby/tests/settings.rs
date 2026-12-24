@@ -1501,6 +1501,8 @@ fn native_button_settings_dispatch_toggles_the_actual_preference_once() {
     let mut app = settings_at(baylee_client_core::settings_map::Section::Gameplay);
     app.init_resource::<crate::settings::ClientSettings>();
     testing::install(&mut app);
+    // Its window is there from now on, and the page is drawn for it once.
+    app.update();
     let press = Press::Settings(SettingsPress::ToggleAuto(AutoRule::SkipEmptyBlocks));
     let skips = |app: &App| {
         app.world()

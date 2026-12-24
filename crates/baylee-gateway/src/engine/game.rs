@@ -1,18 +1,14 @@
 //! Existing ordinary engine attachment and routing.
 use super::{
-    Envelope, Incoming, LobbyState, Shared, Uuid, WebSocket, as_current_view, auth, end_game,
-    execution, hello_of, mpsc, next_envelope, outbox_of, refusal, run_job_socket, send,
-    send_queued, spectator_outbox_of, stop_engine, tower, v1,
+    Envelope, Incoming, LobbyState, Shared, Stranger, Uuid, WebSocket, as_current_view, auth,
+    end_game, execution, hello_of, mpsc, next_envelope, outbox_of, refusal, run_job_socket, send,
+    send_queued, stop_engine, tower, v1, watchers_of,
 };
 
 #[allow(clippy::too_many_lines)] // the attach, in the order it happens
-pub(super) async fn run_engine_socket(
-    state: Shared,
-    mut socket: WebSocket,
-    place: Option<auth::Held>,
-) {
+pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stranger: Stranger) {
     let hello = hello_of(&mut socket).await;
-    drop(place);
+    drop(stranger);
     let Some(v1::envelope::Msg::EngineHello(hello)) = hello else {
         return;
     };
@@ -113,15 +109,18 @@ pub(super) async fn run_engine_socket(
                 crate::routes::to_engine(&tx, retired);
             }
             game.engine = Some(tx);
+            game.engine_link = hello.link;
             game.engine_pid = Some(hello.pid).filter(|pid| *pid != 0 && game.engine_local);
             // From here it is an ordinary running game: a link that closes
             // ends it, as before.
             game.kept = crate::lobby::Kept::Whole;
+            let ai_seats = game.ranked.map_or(0, |ranked| ranked.ai_seats);
             let seats = game
                 .seats
                 .iter()
                 .enumerate()
                 .map(|(i, s)| {
+                    let ai = i < 8 && ai_seats & (1 << i) != 0;
                     let id = |a: &str| Uuid::parse_str(a).ok();
                     let spec = preset.seats.get(i);
                     (
@@ -130,7 +129,7 @@ pub(super) async fn run_engine_socket(
                             delegated_by: s.delegate.as_ref().and_then(|d| id(&d.by)),
                         },
                         baylee_db::records::SeatFacts {
-                            seated: if s.delegate.is_some() {
+                            seated: if s.delegate.is_some() || ai {
                                 baylee_db::records::Seated::Model
                             } else if s.kind == crate::lobby::SeatKind::Ai {
                                 baylee_db::records::Seated::House
@@ -278,6 +277,9 @@ async fn resume_record(
     }
 }
 
+/// How long what an engine sent before its link broke is still read.
+const LAST_WORDS: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// One game's routing: seat frames both ways, until the game ends.
 async fn pump_engine(
     state: &Shared,
@@ -290,21 +292,28 @@ async fn pump_engine(
     // the lobby lock once and kept: a frame the engine sends then takes no
     // lock at all on its way out.
     let mut outboxes = Vec::new();
-    let mut spectator_outbox = None;
+    let mut watchers = None;
+    let traffic = crate::metrics::traffic_of(state, game_id);
+    let mut deaf_until: Option<tokio::time::Instant> = None;
     loop {
         tokio::select! {
             outbound = rx.recv() => {
                 let Some(outbound) = outbound else { return };
-                if send_queued(socket, &outbound, rx).await.is_err() {
-                    return;
+                // An engine hangs up after its last frames, and the game's
+                // result is one of them: what it sent is still read.
+                if deaf_until.is_none() && send_queued(socket, &outbound, rx).await.is_err() {
+                    deaf_until = Some(tokio::time::Instant::now() + LAST_WORDS);
                 }
             }
+            () = tokio::time::sleep_until(deaf_until.unwrap_or_else(tokio::time::Instant::now)),
+                if deaf_until.is_some() => return,
             frame = socket.recv() => {
                 match next_envelope(frame) {
                     Incoming::Msg(v1::envelope::Msg::SeatFrame(seat_frame)) => {
                         let Some(outbox) = outbox_of(state, game_id, &mut outboxes, seat_frame.seat) else {
                             continue;
                         };
+                        traffic.seat_told(seat_frame.seat as usize, &seat_frame.envelope);
                         // No receivers is fine: a seat with no live socket
                         // is a seat nobody is waiting at.
                         let _ = outbox.send(as_current_view(seat_frame.envelope));
@@ -312,13 +321,25 @@ async fn pump_engine(
                     // The public table, to every spectator at once
                     // (`docs/protocol.md` §"Spectators").
                     Incoming::Msg(v1::envelope::Msg::SpectatorFrame(frame)) => {
-                        if let Some(outbox) = spectator_outbox_of(state, game_id, &mut spectator_outbox) {
-                            let _ = outbox.send(as_current_view(frame.envelope));
+                        traffic.watchers_told(&frame.envelope);
+                        if let Some((outbox, unseen)) = watchers_of(state, game_id, &mut watchers) {
+                            let bytes = as_current_view(frame.envelope);
+                            // What brings one of the unseen up to the stream
+                            // is nothing a spectator lacks.
+                            if !frame.unseen {
+                                let _ = outbox.send(bytes.clone());
+                            }
+                            let _ = unseen.send(bytes);
                         }
                     }
                     // Never forwarded: the record is omniscient (#315).
                     Incoming::Msg(v1::envelope::Msg::GameRecordChunk(piece)) => {
                         let was_cut = record.cut();
+                        if piece.last
+                            && let Some(game) = state.lobby.lock().games.get_mut(game_id)
+                        {
+                            game.ending.recorded = true;
+                        }
                         record.take(piece);
                         // No longer the whole game, so not one a restart
                         // could resume (`keep`).
@@ -372,7 +393,7 @@ fn engine_ended(
     ended: &v1::GameEnded,
 ) {
     tracing::info!(game_id, winners = ?ended.winners, reason = ended.reason, "game over");
-    let (ranked, party, valid_ending) = {
+    let (ranked, party, valid_ending, closing) = {
         let mut lobby = state.lobby.lock();
         let Some(game) = lobby.games.get_mut(game_id) else {
             return;
@@ -391,7 +412,8 @@ fn engine_ended(
                 .ended(game_id, &ended.winners, ended.turn, &ended.reason);
         }
         let party = game.world.as_ref().map(crate::world::duel::Binding::party);
-        (game.ranked.is_some(), party, valid_ending)
+        let closing = game.ending.ordered.take();
+        (game.ranked.is_some(), party, valid_ending, closing)
     };
     state.drafts.ended(game_id, &ended.winners);
     let valid_duel = record.complete() && matches!(ended.winners.as_slice(), [] | [0 | 1]);
@@ -423,4 +445,7 @@ fn engine_ended(
         crate::record::finalizing(state, game_id, stored);
     }
     end_game(state, game_id);
+    if let Some(closing) = closing {
+        let _ = closing.send(ended.reason == baylee_protocol::CLOSED_BY_ADMIN);
+    }
 }

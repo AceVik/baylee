@@ -10,7 +10,7 @@ use super::older::{FIRST, hear, rig, sit};
 use super::pane::Rig;
 use crate::lobby::LobbyState;
 use crate::notices::{self, NoticePress, Notices};
-use crate::social::{ChatUi, SocialHost, UiAsk, waiting};
+use crate::social::{SocialHost, UiAsk, waiting};
 use crate::ui_button::testing;
 use crate::{Duel, DuelPhase};
 
@@ -237,7 +237,6 @@ fn a_game_found_comes_through_a_decision() {
 #[test]
 fn at_a_table_one_card_stands_at_a_time() {
     let mut rig = with_the_lane(true);
-    rig.app.world_mut().resource_mut::<ChatUi>().docked = false;
     ask(&mut rig, false);
     rig.app
         .world_mut()

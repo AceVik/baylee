@@ -294,11 +294,9 @@ pub(crate) fn display_name(raw: Option<&str>) -> Result<Option<String>, String> 
 /// The characters that reorder how a line of text is displayed (Unicode's
 /// embeddings, overrides and isolates) without being shown themselves.
 ///
-/// The client drops the same set from whatever a gateway sends it (its own
-/// `is_bidi_control` in `baylee_client_core::lobby::gateway_info`); the two
-/// lists are one list.
+/// The client drops the same set from whatever a gateway sends it.
 pub(crate) fn is_bidi_control(c: char) -> bool {
-    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    baylee_core::decklimits::reorders(c)
 }
 
 /// How long any one probe in `/health` may take.

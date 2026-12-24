@@ -23,6 +23,9 @@ pub(crate) mod public_file;
 pub(crate) mod search;
 pub(crate) mod table;
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(in crate::lobby) use io::finish;
+
 use baylee_client_core::assistant::{Assistant, Task, Tier, TierOffer};
 use baylee_client_core::deckbuilder::BuildField;
 
@@ -204,10 +207,9 @@ impl Assist {
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(PartialEq)]
 struct Seen {
-    #[cfg(not(target_arch = "wasm32"))]
     file: public_file::Status,
     job: Option<(Task, bool)>,
-    progress: [Option<(u16, u16)>; 4],
+    progress: [Option<(u16, u16)>; 5],
     said: Option<(Task, Phrase)>,
     search: (bool, Option<f64>),
     table: (baylee_client_core::assistant::FilledSet, Option<f64>),
@@ -217,7 +219,6 @@ struct Seen {
 impl Seen {
     fn of(assist: &Assist) -> Self {
         Self {
-            #[cfg(not(target_arch = "wasm32"))]
             file: assist.deck.file.status(),
             job: assist.core.job.as_ref().map(|job| {
                 (
@@ -230,6 +231,7 @@ impl Seen {
                 assist.progress(Task::Table),
                 assist.progress(Task::Deck),
                 assist.progress(Task::Room),
+                assist.progress(Task::RoomSteps),
             ],
             said: assist.core.said,
             search: (
@@ -324,6 +326,8 @@ pub(super) fn escape(state: &mut LobbyState) -> bool {
     if super::room::presets::here(state) && state.chair_sheet.is_none() && !state.lists_sheet {
         if super::room::presets::pending(state) {
             super::room::presets::interrupt(state);
+        } else if state.room_steps.running() {
+            super::room::assist::stop(state);
         } else {
             super::room::presets::close(state);
         }

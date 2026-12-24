@@ -2,6 +2,7 @@
 use super::RankArt;
 mod tiles;
 use crate::ambience::{ClickPulse, Feel};
+use baylee_client_kit::fonts::mark_size;
 use baylee_core::ids::PlayerId;
 use bevy::{
     asset::embedded_asset,
@@ -181,8 +182,8 @@ pub(crate) fn portrait_socket(
                 Pickable::IGNORE,
                 children![(
                     Text::new(fallback.to_string()),
-                    crate::hud::icon_tf(fonts, size * 0.35),
-                    TextColor(Color::srgb(0.73, 0.81, 0.91)),
+                    crate::hud::icon_tf(fonts, mark_size(fallback, size, 0.35)),
+                    TextColor(crate::aibadge::portrait_ink(fallback)),
                     Pickable::IGNORE
                 )],
             ))

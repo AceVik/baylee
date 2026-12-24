@@ -65,6 +65,23 @@ pub(crate) enum EntryAsk {
 }
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
+    /// Gives what has just entered its counters and what else it enters with,
+    /// under the static abilities that are there by then. Whether somebody is
+    /// asked something about it first.
+    fn settle_entrants(&mut self) -> bool {
+        loop {
+            self.sync_static_effects();
+            self.state.refresh_characteristics();
+            let changed = self.apply_enter_modifiers();
+            if self.awaiting_answer || self.offer_counter_order() {
+                return true;
+            }
+            if !changed {
+                return false;
+            }
+        }
+    }
+
     /// Entry choices may interrupt a resolving instruction or a standalone land play.
     pub(crate) fn continue_entry_queue(&mut self) -> bool {
         loop {
@@ -82,19 +99,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // Entry counters, tapped status and choices precede the appended
                 // sacrifice. No SBA, trigger placement or priority intervenes.
                 self.settle_copied_rules_text();
-                loop {
-                    self.sync_static_effects();
-                    self.state.refresh_characteristics();
-                    let changed = self.apply_enter_modifiers();
-                    if self.awaiting_answer {
-                        return true;
-                    }
-                    if self.offer_counter_order() {
-                        return true;
-                    }
-                    if !changed {
-                        break;
-                    }
+                if self.settle_entrants() {
+                    return true;
                 }
                 // Trigger now, but do not put anything on the stack until the
                 // replacement's remaining actions have all completed (CR 603.3).
@@ -118,6 +124,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .is_some_and(|res| matches!(res.awaiting, Some(resolve::AwaitingOp::Entry { .. })))
             {
                 return false;
+            }
+            // Whether it attacks is asked of the creature it is on the
+            // battlefield, its counters and its own static abilities included
+            // (CR 604.2).
+            // COMPAT(rules_revision 6): below it they were not read yet.
+            let attacks = |res: &resolve::Resolution| res.enters_attacking();
+            if self.state.rules_revision >= 6
+                && self.resolution.as_ref().is_some_and(attacks)
+                && self.settle_entrants()
+            {
+                return true;
             }
             let mut res = self.resolution.take().expect("entry resolution");
             match resolve::resume_entries(&mut self.state, &mut res) {
@@ -580,6 +597,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // asked before anything else happens.
             if self.offer_queued_draw() || self.offer_queued_life_gain() {
                 return;
+            }
+            // Likewise tokens a death or a draw made where nobody could be
+            // asked whether to create others instead.
+            if self.state.owes_tokens() {
+                if self.offer_owed_tokens() {
+                    return;
+                }
+                continue;
             }
             if let Some(period) = watch.observe(|| self.state.loop_signature())
                 && self.on_loop_detected(period)

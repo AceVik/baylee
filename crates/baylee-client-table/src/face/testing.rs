@@ -51,6 +51,17 @@ pub fn layout_app() -> (App, UiFonts) {
         serif_italic: load("Faustina-Italic.ttf"),
         icons: load("fa-solid-900.ttf"),
         mana: load("mana.ttf"),
+        signs: load("BayleeSigns.ttf"),
     };
     (app, fonts)
+}
+
+/// Lets an app that only measures fall back to the faces this language needs,
+/// as the client does: the scripts the interface's own faces do not have.
+///
+/// # Panics
+///
+/// Panics if a shipped font file cannot be read.
+pub fn speak(app: &mut App, lang: baylee_client_core::Lang) {
+    crate::hud::scripts::speak(app, lang);
 }

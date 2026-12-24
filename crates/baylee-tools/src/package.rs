@@ -63,6 +63,7 @@ struct Programs {
     runtime: String,
     seat: String,
     engine: String,
+    party: String,
 }
 
 impl Programs {
@@ -78,6 +79,7 @@ impl Programs {
             runtime: format!("baylee-runtime{exe}"),
             seat: format!("baylee-seat{exe}"),
             engine: format!("baylee-engine-local{exe}"),
+            party: format!("baylee-party{exe}"),
         }
     }
 }
@@ -95,7 +97,7 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
     // The seat bridge travels beside the client: the client seats a language
     // model only by running it from its own folder (seatbin.rs), and without
     // it the room offers no language-model chair (beta.6 shipped without it).
-    for program in [&p.client, &p.launcher, &p.seat, &p.engine] {
+    for program in [&p.client, &p.launcher, &p.seat, &p.engine, &p.party] {
         ensure!(
             bin.join(program).is_file(),
             "no {}",
@@ -112,6 +114,7 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
         fs::copy(bin.join(&p.launcher), stage.join(&p.client))?;
         fs::copy(bin.join(&p.seat), stage.join(&p.seat))?;
         fs::copy(bin.join(&p.engine), stage.join(&p.engine))?;
+        fs::copy(bin.join(&p.party), stage.join(&p.party))?;
         client_resources(root, &stage)?;
         // MSVC keeps the line tables in a .pdb beside the .exe.
         if bin.join("baylee_client.pdb").is_file() {
@@ -175,6 +178,7 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
     fs::copy(bin.join(&p.launcher), app.join("MacOS").join(&p.client))?;
     fs::copy(bin.join(&p.seat), app.join("MacOS").join(&p.seat))?;
     fs::copy(bin.join(&p.engine), app.join("MacOS").join(&p.engine))?;
+    fs::copy(bin.join(&p.party), app.join("MacOS").join(&p.party))?;
     client_resources(root, &app.join("Resources"))?;
     fs::copy(
         root.join("crates/baylee-client/assets/brand/baylee.icns"),
@@ -189,6 +193,7 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
         app.join("MacOS").join(&p.runtime),
         app.join("MacOS").join(&p.seat),
         app.join("MacOS").join(&p.engine),
+        app.join("MacOS").join(&p.party),
         stage.join("Baylee.app"),
     ] {
         exec(
@@ -212,6 +217,10 @@ fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str
 /// scheme: macOS starts the bundle for a link when no client runs, and
 /// sends it to the running client as an Apple Event either way
 /// (`baylee-client/src/links/macos.rs`).
+///
+/// macOS asks before a program speaks to the own network, and shows the sentence
+/// of `NSLocalNetworkUsageDescription` with it. Its answer holds for an identity
+/// from Apple; ours is ad hoc, so an update may be asked about again.
 fn info_plist(executable: &str, version: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -228,6 +237,8 @@ fn info_plist(executable: &str, version: &str) -> String {
     <key>CFBundleVersion</key><string>{version}</string>
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Baylee uses your network to find and join LAN parties, and to let others join yours.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -712,6 +723,7 @@ mod tests {
             "baylee-launch",
             "baylee-seat",
             "baylee-engine-local",
+            "baylee-party",
         ] {
             fs::write(root.join("bins").join(name), name).unwrap();
         }
@@ -728,6 +740,7 @@ mod tests {
             "baylee-runtime",
             "baylee-seat",
             "baylee-engine-local",
+            "baylee-party",
             "assets/fonts/a.ttf",
             "LICENSE",
             "NOTICE",

@@ -12,6 +12,7 @@ fn generic_cost_in_a_stack_sentence_uses_the_mana_font_entity() {
         serif: Handle::default(),
         serif_italic: Handle::default(),
         icons: Handle::default(),
+        signs: Handle::default(),
         mana: assets.reserve_handle(),
     };
     let mut app = App::new();
@@ -352,6 +353,7 @@ fn copied_vesuvan_upkeep_uses_complete_source_oracle_without_a_mapped_line() {
         serif: Handle::default(),
         serif_italic: Handle::default(),
         icons: Handle::default(),
+        signs: Handle::default(),
         mana: Handle::default(),
     };
     let mut app = App::new();
@@ -1205,6 +1207,7 @@ fn empty_test_fonts() -> UiFonts {
         serif: Handle::default(),
         serif_italic: Handle::default(),
         icons: Handle::default(),
+        signs: Handle::default(),
         mana: Handle::default(),
     }
 }

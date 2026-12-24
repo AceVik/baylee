@@ -335,6 +335,53 @@ fn a_press_and_release_in_one_frame_is_not_lost_or_doubled() {
     assert!(app.world().get::<Pressed>(button).is_none());
 }
 
+/// The pointer comes, goes down and up between two frames of a page that
+/// draws slowly: the frame before it was over nothing, or over the control
+/// that stood there before the page was drawn anew.
+#[test]
+fn a_whole_click_between_two_frames_is_heard_once() {
+    let whole = [
+        PointerAction::Press(PointerButton::Primary),
+        PointerAction::Release(PointerButton::Primary),
+    ];
+    for hovered_before in [false, true] {
+        let mut app = app();
+        let old = app.world_mut().spawn((UiButton, Action(9))).id();
+        let button = app.world_mut().spawn((UiButton, Action(1))).id();
+        let before = hovered_before.then_some(old);
+        testing::frame(&mut app, PointerId::Mouse, before, &[]);
+        app.world_mut().despawn(old);
+        for clicks in 1..=2 {
+            testing::frame(&mut app, PointerId::Mouse, Some(button), &whole);
+            assert_eq!(actions(&app), vec![Action(1); clicks], "{hovered_before}");
+            assert!(app.world().get::<Pressed>(button).is_none());
+            testing::frame(&mut app, PointerId::Mouse, None, &[]);
+            assert_eq!(actions(&app).len(), clicks, "{hovered_before}");
+        }
+    }
+}
+
+#[test]
+fn a_stroke_or_another_button_between_two_frames_is_no_click() {
+    let mut app = app();
+    let button = app.world_mut().spawn((UiButton, Action(1))).id();
+    let stroke = [
+        PointerAction::Press(PointerButton::Primary),
+        PointerAction::Move {
+            delta: Vec2::new(60.0, 0.0),
+        },
+        PointerAction::Release(PointerButton::Primary),
+    ];
+    testing::frame(&mut app, PointerId::Mouse, Some(button), &stroke);
+    testing::frame(&mut app, PointerId::Mouse, None, &[]);
+    let right = [
+        PointerAction::Press(PointerButton::Secondary),
+        PointerAction::Release(PointerButton::Secondary),
+    ];
+    testing::frame(&mut app, PointerId::Mouse, Some(button), &right);
+    assert_eq!(actions(&app), []);
+}
+
 #[test]
 fn dragging_off_and_releasing_over_another_control_clicks_neither() {
     let mut app = app();

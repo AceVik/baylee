@@ -48,12 +48,12 @@ pub(crate) use presses::save_prefs;
 pub(crate) use reading::window_focused;
 use reading::{covered, mark_read, panel_follows_the_window, stamp_arrivals};
 use resize::{LobbyChatSizing, lobby_panel_size};
-pub(crate) use room::RoomChat;
 #[cfg(test)]
 pub(crate) use room::RoomSlot;
+pub(crate) use room::{RoomChat, RoomSeat};
 use tabs::{doors, first_unread, keep_the_tab, panel_intent};
 pub(crate) use tabs::{
-    drawn_tabs, open_on_chat, select_tab, shown_group, tab_conv, tab_filter, tab_name,
+    drawn_tabs, open_on_chat, select_tab, shown_group, shut, tab_conv, tab_filter, tab_name,
 };
 
 /// The tab row's height in the chat window.
@@ -80,12 +80,6 @@ pub(crate) const G_PANEL: i32 = 900;
 /// hid "Open table").
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Stack(pub(crate) i32);
-
-/// The chat at the foot of the table: over the hand's band and under
-/// everything the game puts in front of it, the end screen first of all.
-fn dock_stack() -> (GlobalZIndex, Stack) {
-    stacked(-G_PANEL)
-}
 
 /// The global index and its [`Stack`] for a surface `offset` over
 /// [`G_PANEL`] at the table.
@@ -153,10 +147,6 @@ pub(crate) enum ChatPress {
     Lock,
     /// The head's cross.
     Close,
-    /// Folds the chat at the foot of the table away.
-    Fold,
-    /// Opens it as the large window.
-    Larger,
     /// The lobby's minimise.
     Minimise,
     /// The lobby's pill, or its minimised row: open.
@@ -281,8 +271,6 @@ pub(crate) struct Windows {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Frame {
     Table,
-    /// The chat at the foot of the table.
-    Dock,
     /// The chat in the waiting room, under the seats.
     Room,
     Lobby,
@@ -290,15 +278,15 @@ pub(crate) enum Frame {
 
 impl Frame {
     fn inks(self) -> Inks {
-        let _ = self;
-        LOBBY_INKS
+        match self {
+            Self::Table => TABLE_INKS,
+            Self::Room | Self::Lobby => LOBBY_INKS,
+        }
     }
 
     fn row_h(self) -> f32 {
-        match self {
-            Self::Dock => dock::HEAD_H,
-            Self::Table | Self::Room | Self::Lobby => LOBBY_ROW_H,
-        }
+        let _ = self;
+        LOBBY_ROW_H
     }
 
     /// The radius of the window's upper corners: the kit's panel radius in
@@ -307,7 +295,7 @@ impl Frame {
     pub(crate) const fn radius(self) -> f32 {
         match self {
             Self::Lobby | Self::Room => crate::shellkit::tokens::RADIUS_PANEL,
-            Self::Table | Self::Dock => 6.0,
+            Self::Table => 6.0,
         }
     }
 }
@@ -338,7 +326,6 @@ pub(crate) fn install(app: &mut App) {
             (
                 doors,
                 keep_the_tab,
-                dock::stand,
                 room::stand,
                 stamp_arrivals,
                 note_the_marker,
@@ -562,7 +549,6 @@ fn wheel_in_the_lobby(
 }
 
 mod composer;
-mod dock;
 mod filter;
 pub(super) mod frame;
 mod head;

@@ -135,7 +135,7 @@ pub(super) fn bound(state: &LobbyState, s: &client_core::lobby::GameSeat) -> boo
             .as_ref()
             .is_some_and(client_core::lobby::hosted::HostedChair::standing)
         || state.llm.planned(s.seat).is_some()
-        || (state.offline.is_some() && s.kind == SeatKind::Human && !s.you)
+        || (crate::lobby::lan::alone(state) && s.kind == SeatKind::Human && !s.you)
 }
 
 fn custom(game: &GameSummary, i: u8) -> bool {
@@ -393,7 +393,13 @@ fn choices(
     let lang = kit.lang();
     let panel = super::panel(c, parent, kit, tokens::ACCENT);
     let line = parts::row(c, kit, true);
-    let label = parts::glyph_line(c, kit, '\u{f007}', &name(game, kit, p.from), tokens::ACCENT);
+    let label = parts::glyph_line(
+        c,
+        kit,
+        super::seat::figure(source),
+        &name(game, kit, p.from),
+        tokens::ACCENT,
+    );
     let width = kit.m.px(210.);
     c.entity(label).entry::<Node>().and_modify(move |mut n| {
         n.width = width;
@@ -649,7 +655,7 @@ pub(super) fn map_button(c: &mut Commands, kit: Kit, game: &GameSummary, at: u8)
     let size = if kit.m.touch() {
         px_fixed(kit.m.hit - 4.)
     } else {
-        kit.m.px(35.)
+        px_fixed(kit.m.scaled(35.).min(kit.m.hit))
     };
     let face = c
         .spawn((

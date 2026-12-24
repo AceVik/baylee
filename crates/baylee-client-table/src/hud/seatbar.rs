@@ -41,6 +41,7 @@
 use super::rail::row_visual;
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
+use baylee_client_core::aiplayers::AiKind;
 use baylee_client_core::automation::{PhaseOrders, RailSide, RailStop};
 use baylee_client_core::board::SeatRole;
 use baylee_client_core::seatbar::{
@@ -697,7 +698,7 @@ pub fn sync_seat_bars(
                 duel.display_statics(),
                 seat,
                 role_of(&duel, seat.player),
-                duel.ai_badge(seat.player),
+                duel.ai_sign(seat.player),
                 shelf.presentation() == Density::Pip,
                 &orders,
                 &fonts,
@@ -716,6 +717,7 @@ pub fn sync_seat_bars(
             duel.display_statics(),
             seat,
             role_of(&duel, seat.player),
+            duel.ai_mark(seat.player),
             shelf,
             &orders,
             &fonts,
@@ -736,6 +738,7 @@ fn spawn_bar(
     statics: Option<&GameStatic>,
     seat: &SeatView,
     role: SeatRole,
+    ai: Option<AiKind>,
     shelf: Shelf,
     orders: &PhaseOrders,
     fonts: &UiFonts,
@@ -828,13 +831,19 @@ fn spawn_bar(
                     // The smallest bar has no items: the bare ring stands
                     // round its swatch, and the sheet says the level.
                     if density == Density::Mark && seat.ring_level() > 0 {
-                        let ring = crate::hud::ringmark::on_a_mark(commands, player, width, height);
+                        let ring = crate::hud::ringmark::on_a_mark(
+                            commands,
+                            player,
+                            seat.ring_level(),
+                            width,
+                            height,
+                        );
                         commands.entity(node).add_child(ring);
                     }
                     node
                 }
                 Cell::Name => name(
-                    commands, lang, reader, statics, seat, role, fonts, width, height,
+                    commands, lang, reader, statics, seat, role, ai, fonts, width, height,
                 ),
                 Cell::Life => life(commands, seat, fonts, width, height, density),
                 Cell::Count(zone) => count(commands, view, seat, zone, fonts, width, height),
@@ -1181,13 +1190,17 @@ fn name(
     statics: Option<&GameStatic>,
     seat: &SeatView,
     role: SeatRole,
+    ai: Option<AiKind>,
     fonts: &UiFonts,
     width: f32,
     height: f32,
 ) -> Entity {
     let player = seat.player;
     let display = called(lang, reader, statics, player, role);
-    let mark = crate::hud::glyph::model_seat(&display).then_some(glyph::AI_MODEL);
+    // A house chair says it in its name; an account's name is like any other.
+    let mark = ai
+        .filter(|&kind| kind != AiKind::House || role != SeatRole::House)
+        .map(crate::aibadge::glyph);
     let display = glyph::mcp_roster_profile(&display).map_or(display, |(_, name)| name);
     let mut node = cell_node(width, height);
     node.justify_content = JustifyContent::FlexStart;
@@ -1239,7 +1252,7 @@ fn name(
         commands,
         (cell, cell),
         fonts,
-        statics,
+        statics.filter(|_| ai.is_none()),
         player,
         height.min(22.0),
     );

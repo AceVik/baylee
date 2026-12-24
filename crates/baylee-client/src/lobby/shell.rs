@@ -159,10 +159,13 @@ pub(crate) struct Metrics {
     pub(crate) pad: f32,
     /// Gap between stacked controls.
     pub(crate) gap: f32,
+    /// The family of colours, as the kit has it.
+    pub(crate) hour: crate::shellkit::look::Hour,
 }
 
 impl Metrics {
     pub(crate) fn of(width: f32) -> Self {
+        use crate::shellkit::look::Hour;
         match Frame::of(width) {
             Frame::Compact | Frame::Phone => Self {
                 frame: Frame::Compact,
@@ -172,6 +175,7 @@ impl Metrics {
                 tap: 44.0,
                 pad: 14.0,
                 gap: 12.0,
+                hour: Hour::Tavern,
             },
             Frame::Narrow => Self {
                 frame: Frame::Narrow,
@@ -181,6 +185,7 @@ impl Metrics {
                 tap: 38.0,
                 pad: 16.0,
                 gap: 10.0,
+                hour: Hour::Tavern,
             },
             Frame::Wide | Frame::Vast => Self {
                 frame: Frame::Wide,
@@ -190,6 +195,7 @@ impl Metrics {
                 tap: 44.0,
                 pad: 20.0,
                 gap: 12.0,
+                hour: Hour::Tavern,
             },
         }
     }
@@ -251,9 +257,9 @@ pub(super) fn spawn_camera(
             crate::vista::Vista::Interior,
             assets.as_deref(),
         );
-        commands
-            .entity(interior)
-            .insert((LobbyScreen, GlobalZIndex(-2)));
+        commands.entity(interior).insert(LobbyScreen);
+        let stage = super::home::scene::stage(&mut commands, interior);
+        commands.entity(stage).insert(LobbyScreen);
         let scene = crate::vista::surface(
             &mut commands,
             &mut vista,
@@ -303,15 +309,25 @@ pub(super) struct KitDrawn {
     frame: Frame,
     step: crate::shellkit::TextSize,
     input: crate::shellkit::InputClass,
+    /// Too low for rows of full height (`ShellMetrics::low`).
+    low: bool,
     strip: bool,
     /// Tall enough for the front door's full colophon.
     tall: bool,
     /// Quantised front-door logo width so vertical resizes within one width
     /// class (such as `860` → `720`) refit the logo without rebuilding at rest.
     front_logo: u16,
+    /// The top line's height: the home's beam follows the window.
+    header: u16,
     /// The big-screen scale in eighths (`ShellMetrics::scale`): crossing a
     /// step redraws, as crossing a frame does.
     scale: u8,
+}
+
+/// A height in whole pixels.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // under 200
+fn whole(height: f32) -> u16 {
+    height.round() as u16
 }
 
 /// A scale in whole eighths (it is stepped in eighths; 1 to 1.75 is 8 to 14).
@@ -388,7 +404,11 @@ pub(super) fn ui(
     state: Res<LobbyState>,
     scrolled_to: Res<Scrolled>,
     fonts: Option<Res<UiFonts>>,
-    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
+    (windows, ui, beam): (
+        Query<&Window>,
+        Option<Res<UiScale>>,
+        Option<Res<super::home::Home>>,
+    ),
     roots: LobbyRoots<'_, '_>,
     // Only the printing picker draws a remote image, and a headless test has
     // no asset server {2014} nor should it reach the CDN to build a tree.
@@ -432,7 +452,11 @@ pub(super) fn ui(
         .1
         .as_deref()
         .map_or_else(Default::default, |s| s.text_size);
-    let shell_m = super::header::kit_metrics(width, height, step, *kit_inputs.0);
+    let mut shell_m = super::header::kit_metrics(width, height, step, *kit_inputs.0);
+    if let Some(fit) = beam.as_ref().and_then(|home| home.fit) {
+        // The home's beam is the top line of every page.
+        shell_m.header = fit.beam;
+    }
     let metrics = metrics.at_scale(shell_m.scale);
     // Only what the header draws from the kit's side; compared, never read
     // off a change flag (a settings save is not a rebuild).
@@ -451,9 +475,11 @@ pub(super) fn ui(
         frame: shell_m.frame,
         step,
         input: *kit_inputs.0,
+        low: shell_m.low,
         strip: super::header::seated(&state).is_some(),
         tall,
         front_logo,
+        header: whole(shell_m.header),
         scale: eighths(shell_m.scale),
     };
     let kit_same = kit_drawn.as_ref() == Some(&kit_now);
@@ -496,21 +522,29 @@ pub(super) fn ui(
     // shows changed: a builder system that writes the lobby every frame
     // otherwise respawned the sheet every frame, and no click or Tab could
     // land on it (found on the live walk).
-    let history_now = (state.lobby.screen() == &Screen::Build
-        && state.lobby.library().page.is_some())
-    .then(|| {
-        format!(
-            "{:?}|{}|{}|{:?}|{:?}",
-            state.lobby.library(),
-            state.confirm_restore,
-            state.decks.show_all,
-            state.lobby.lang(),
-            // Export… over the sheet: the dialog is part of what it shows.
-            state
-                .lobby
-                .builder()
-                .export_version()
-                .and(state.lobby.builder().transfer()),
+    // The page of ban lists over it is drawn the same way.
+    let history_now = if state.lobby.screen() == &Screen::Build && state.lobby.bans_open() {
+        Some(super::bans::drawn_from(&state))
+    } else {
+        None
+    };
+    let history_now = history_now.or_else(|| {
+        (state.lobby.screen() == &Screen::Build && state.lobby.library().page.is_some()).then(
+            || {
+                format!(
+                    "{:?}|{}|{}|{:?}|{:?}",
+                    state.lobby.library(),
+                    state.confirm_restore,
+                    state.decks.show_all,
+                    state.lobby.lang(),
+                    // Export… over the sheet: the dialog is part of what it shows.
+                    state
+                        .lobby
+                        .builder()
+                        .export_version()
+                        .and(state.lobby.builder().transfer()),
+                )
+            },
         )
     });
     if history_now.is_some()
@@ -559,6 +593,7 @@ pub(super) fn ui(
     if state.lobby.screen() == &Screen::Build
         && !state.settings.is_open()
         && state.lobby.library().page.is_none()
+        && !state.lobby.bans_open()
         && state.confirmation.is_none()
         && drawn.0 == Some(metrics.frame)
         && kit_same
@@ -617,14 +652,21 @@ pub(super) fn ui(
     };
     // Gateway probes repaint the cards. The buttons retain their hover
     // and inherited camera while the surrounding page is redrawn.
+    // The front door and what lies on it keep the blue hour.
+    let door = crate::shellkit::controls::Kit {
+        m: shell_m.at_dusk(),
+        ..kit
+    };
     let uses_door = !state.settings.is_open()
         && match state.lobby.screen() {
             Screen::SignIn { .. } if !state.central_ready() => !is_ranked,
             Screen::SignIn { .. } | Screen::Table => state.showing_gateway_hub(),
             _ => false,
         };
+    // The dialogs both open wear the colours of the page below them.
+    let over = if uses_door { door } else { kit };
     let kept_community = uses_door
-        .then(|| super::front::door::CommunityRow::identity(&state, kit, height))
+        .then(|| super::front::door::CommunityRow::identity(&state, door, height))
         .and_then(|key| community_rows.iter().find(|(_, old, ..)| **old == key))
         .map(|(entity, _, camera, target)| {
             commands.entity(entity).try_remove::<ChildOf>();
@@ -720,7 +762,8 @@ pub(super) fn ui(
             nav_scroll: scrolled_to.get(List::SettingsNav),
         };
         crate::settingsui::screen(&mut commands, root, &view, kit);
-        super::front::donate::sheet(&mut commands, root, &state, kit, &scrolled_to);
+        super::front::donate::sheet(&mut commands, root, &state, over, &scrolled_to);
+        super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
         // Reset this section asks here, over the settings.
         super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
         super::confirm::draw_deletion(&mut commands, root, &state, &fonts, metrics);
@@ -767,7 +810,7 @@ pub(super) fn ui(
                 root,
                 &state,
                 &cast,
-                kit,
+                door,
                 &scrolled_to,
                 assets.as_deref(),
                 cloud.as_deref(),
@@ -775,7 +818,7 @@ pub(super) fn ui(
                 height,
                 kept_community.as_ref(),
             );
-            super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
+            super::front::door::about(&mut commands, root, &state, door, &scrolled_to);
         }
         Screen::Table if state.showing_gateway_hub() => {
             commands.entity(root).insert((
@@ -789,7 +832,7 @@ pub(super) fn ui(
                 root,
                 &state,
                 &cast,
-                kit,
+                door,
                 &scrolled_to,
                 assets.as_deref(),
                 cloud.as_deref(),
@@ -797,7 +840,7 @@ pub(super) fn ui(
                 height,
                 kept_community.as_ref(),
             );
-            super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
+            super::front::door::about(&mut commands, root, &state, door, &scrolled_to);
         }
         Screen::Table => {
             table(
@@ -812,7 +855,10 @@ pub(super) fn ui(
                 retained_header.as_ref(),
                 retained_ranked.as_ref(),
             );
-            if kit.m.frame != crate::shellkit::Frame::Phone && !state.draft.fills(&state) {
+            if kit.m.frame != crate::shellkit::Frame::Phone
+                && !state.covered
+                && !state.draft.fills(&state)
+            {
                 let ver = super::front::door::version_line(&mut commands, &state, kit);
                 let info = super::front::door::info_line(&mut commands, &state, kit);
                 commands.entity(root).add_children(&[ver, info]);
@@ -862,17 +908,18 @@ pub(super) fn ui(
         );
         commands.entity(root).add_child(dialog);
     }
-    super::front::donate::sheet(&mut commands, root, &state, kit, &scrolled_to);
+    super::front::donate::sheet(&mut commands, root, &state, over, &scrolled_to);
+    super::bans::sheet(&mut commands, root, &state, over, metrics, &scrolled_to);
     super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
     #[cfg(not(target_arch = "wasm32"))]
     super::confirm::draw_pairing(&mut commands, root, &state, &fonts, metrics);
     super::confirm::draw_refusal(&mut commands, root, &state, &fonts, metrics);
-    if state.confirmation.is_some() || state.lobby.refusal().is_some() {
+    if state.confirmation.is_some() || state.lobby.refusal().is_some() || state.lobby.bans_open() {
         *builder_drawn = None;
     }
     // The terms stand over whatever the sign-in led to, until answered;
     // their Decline's confirmation stands over them.
-    super::front::terms::sheet(&mut commands, root, &state, kit, &scrolled_to);
+    super::front::terms::sheet(&mut commands, root, &state, over, &scrolled_to);
     if state.terms.up() {
         super::confirm::draw_deletion(&mut commands, root, &state, &fonts, metrics);
     }

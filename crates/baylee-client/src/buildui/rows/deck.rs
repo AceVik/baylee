@@ -123,7 +123,7 @@ pub(crate) fn deck_row(
                 Text::new("\u{f005}"),
                 icon_tf(kit.fonts, m.small * 0.88),
                 TextColor(if is_deck_fav {
-                    tokens::ACCENT
+                    tokens::READY
                 } else {
                     tokens::GOLD
                 }),
@@ -139,12 +139,27 @@ pub(crate) fn deck_row(
     }
     // What the check has against this card, in a word; the sentence is the
     // overview's and the card's.
-    if let Some(word) = deck.badge(entry.slot) {
-        kids.push(crate::buildui::legality::badge(
-            commands,
-            kit,
-            word.text(state.lobby.lang()),
-        ));
+    // A card on trial is allowed, and wears its mark in gold. Both say why
+    // and since when to a pointer over them.
+    let lang = state.lobby.lang();
+    let said = state.lobby.ban_mark(card.index, lang);
+    let trial = said.as_ref().is_some_and(|mark| mark.trial);
+    let word = deck
+        .badge(entry.slot)
+        .map(|word| (word, tokens::DANGER))
+        .or_else(|| trial.then_some((Phrase::BansOnTrial, tokens::GOLD)));
+    if let Some((word, ink)) = word {
+        let badge = crate::buildui::legality::badge(commands, kit, word.text(lang), ink);
+        if let Some(mark) = said {
+            commands.entity(badge).insert((
+                crate::lobby::HoverHint(mark.text),
+                Pickable {
+                    should_block_lower: false,
+                    is_hoverable: true,
+                },
+            ));
+        }
+        kids.push(badge);
     }
     if let Some(cost) =
         crate::manaui::spawn_cost_or_text(commands, kit.fonts, &card.mana_cost, m.small * 1.15)

@@ -129,7 +129,7 @@ pub fn columns(duel: &Duel, lang: Lang) -> (Vec<PeekFacts>, Vec<PeekFacts>) {
             name: crate::hud::seatbar::called(
                 lang,
                 duel.reader(),
-                duel.display_statics(),
+                duel.told_statics(),
                 player,
                 role,
             ),

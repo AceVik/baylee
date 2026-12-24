@@ -46,6 +46,7 @@ fn app() -> App {
             ..Stack::default()
         },
         live: true,
+        ..ShellStack::default()
     });
     app.update();
     app.update();

@@ -12,7 +12,6 @@ DraftMissing =
     }
 DraftPackPlay = sobre de juego
 DraftPackDraft = sobre de draft
-DraftPackClassic = pliego de imprenta
 DraftPackOther = sobre
 DraftPackBaylee = sobre Baylee
 DraftCards =
@@ -22,8 +21,8 @@ DraftCards =
     }
 DraftPacksEach =
     { $count ->
-        [one] { $count } sobre por jugador
-       *[other] { $count } sobres por jugador
+        [one] Cada jugador abre { $count } sobre
+       *[other] Cada jugador abre { $count } sobres
     }
 DraftPacksOf = { $packs } sobres de { $count } cartas
 DraftHolds = { $size } cartas: { $parts }.
@@ -48,14 +47,14 @@ DraftSlotRareOrMythic =
        *[other] { $range } raras o míticas
     }
 DraftSlotAny = { $range } de cualquier rareza
-DraftSlotSpecial = { $range } de un pliego propio
+DraftSlotSpecial = { $range } especial
 DraftSlotLand =
     { $count ->
         [one] { $range } tierra
        *[other] { $range } tierras
     }
 DraftSlotOther = { $range } más
-DraftReplaced = No se pueden jugar como están impresas y se sustituyen por otra carta del mismo pliego: { $names }
+DraftReplaced = No se puede jugar como está impresa; otra carta ocupa su lugar: { $names }
 DraftNotBuilt = { $missing } de { $all } cartas aún no están hechas y nunca aparecen.
 DraftSearch = Buscar colección o código
 DraftYear = Año: { $year }
@@ -89,10 +88,13 @@ DraftHost = anfitrión
 DraftChairOpen = libre
 DraftHouseFills = La casa ocupa los asientos libres.
 DraftPodClosed = La mesa se ha cerrado.
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = Demasiadas contraseñas incorrectas. Espera cinco minutos o pide que te inviten: una invitación abre la mesa al momento.
 # A draft that had begun and is no longer there.
 DraftGone = Este draft ya no existe. El servidor se reinició o se agotó el tiempo.
 DraftLeavePod = ¿Salir de esta mesa?
 DraftLeaveAsk = ¿Salir del draft? La casa termina tus elecciones y pierdes tus partidas.
+DraftLeaveDone = El draft ha terminado. Si sales, ya no podrás abrir los resultados ni este mazo.
 DraftStay = Quedarse
 DraftLeave = Salir
 DraftPackOf = Sobre { $pack } de { $packs }
@@ -103,6 +105,7 @@ DraftPassRight = pasa a la derecha, a { $name }
 DraftChoose = Elige una carta
 DraftPickCard = Tomar { $name }
 DraftPick = Tomar
+DraftSending = Enviando…
 DraftPickedForYou = Elegida por ti: { $name }
 DraftNextPack = Esperando el siguiente sobre
 DraftStillPicking =
@@ -154,6 +157,7 @@ DraftLocked =
         [one] Mazo registrado. Esperando a { $count } jugador.
        *[other] Mazo registrado. Esperando a { $count } jugadores.
     }
+DraftNotHandedIn = Tu mazo no se entregó: { $reason }
 DraftTimeRanOut = Se acabó el tiempo: se registró el mazo sugerido.
 DraftRoundOf = Ronda { $round } de { $rounds }
 DraftYourMatch = Tu partida: { $name }
@@ -173,6 +177,7 @@ DraftLost = P { $name }
 # Arguments: name
 DraftLostAway = P { $name } (ausente)
 DraftDrawn = E { $name }
+DraftLegend = G ganada · P perdida · E empate
 DraftPlaying = juega contra { $name }
 DraftVersus = contra { $name }
 DraftLineLost = Conexión perdida. Reintentando…

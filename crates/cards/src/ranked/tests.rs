@@ -1,5 +1,6 @@
 use super::*;
 use baylee_cardtext::{CardLine, PoolFactsBody};
+use std::fmt::Write as _;
 
 fn rows(rows: &[&str]) -> Vec<String> {
     rows.iter().map(|s| (*s).to_owned()).collect()
@@ -225,22 +226,77 @@ fn ranked_finishes_survive_both_host_projections_without_changing_elo() {
 }
 
 #[test]
-fn highlander_has_its_own_shape_even_when_a_vintage_verdict_is_legal() {
-    let catalog = facts("vintage", &[("Forest", "legal"), ("Sol Ring", "legal")]);
-    let good = register("highlander", &["99 Forest", "1 Sol Ring"], &[], &[]);
-    assert!(admit("highlander", &good.deck, &catalog).is_ok());
-    for bad in [
-        register("highlander", &["99 Forest"], &[], &[]),
-        register(
-            "highlander",
-            &["99 Forest", "1 Sol Ring"],
-            &["1 Sol Ring"],
-            &[],
-        ),
-        register("highlander", &["100 Forest"], &[], &["Sol Ring"]),
-    ] {
-        assert!(admit("highlander", &bad.deck, &catalog).is_err());
-    }
+fn highlander_keeps_the_councils_rules_whatever_vintage_says() {
+    let catalog = facts(
+        "vintage",
+        &[
+            ("Forest", "legal"),
+            ("Mind Stone", "legal"),
+            ("Sol Ring", "restricted"),
+            ("Skullclamp", "legal"),
+        ],
+    );
+    let refused = |cards: &[&str], side: &[&str], leaders: &[&str]| {
+        let deck = register("highlander", cards, side, leaders).deck;
+        admit("highlander", &deck, &catalog).err()
+    };
+    assert_eq!(refused(&["99 Forest", "1 Mind Stone"], &[], &[]), None);
+    assert_eq!(
+        refused(&["100 Forest", "1 Skullclamp"], &[], &[]),
+        None,
+        "more than a hundred is a deck, and a card on trial is allowed"
+    );
+    assert_eq!(
+        refused(&["99 Forest"], &[], &[]).as_deref(),
+        Some("the deck does not fit European Highlander: it holds 99 cards and needs at least 100")
+    );
+    assert_eq!(
+        refused(&["99 Forest", "1 Sol Ring"], &[], &[]).as_deref(),
+        Some("the deck does not fit European Highlander: Sol Ring is banned")
+    );
+    assert_eq!(
+        refused(&["99 Forest", "1 Mind Stone"], &["1 Skullclamp"], &[]).as_deref(),
+        Some(
+            "the deck does not fit European Highlander: the sideboard holds 1 card and may hold 0"
+        )
+    );
+    assert_eq!(
+        refused(
+            &["98 Forest", "1 Mind Stone", "1 Sol Ring"],
+            &["1 Mind Stone"],
+            &[]
+        )
+        .as_deref(),
+        Some(
+            "the deck does not fit European Highlander: \
+             Mind Stone is in it 2 times and may be 1, \
+             the sideboard holds 1 card and may hold 0, \
+             Sol Ring is banned"
+        )
+    );
+    assert!(refused(&["100 Forest"], &[], &["Mind Stone"]).is_some());
+}
+
+/// The digest names a registration at Central and in a stored match. New
+/// deck rules must not move it, or a deck registered before them would no
+/// longer be the deck it was.
+#[test]
+fn a_highlander_registration_keeps_its_digest() {
+    // The printing is named, because a card's reference printing moves.
+    let print = "scryfall=00000000-0000-0000-0000-000000000001";
+    let rows = [
+        format!("99 Forest {print}"),
+        format!("1 Mind Stone {print}"),
+    ];
+    let deck = register("highlander", &[&rows[0], &rows[1]], &[], &[]);
+    let hex = deck.digest.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    });
+    assert_eq!(
+        hex,
+        "12378a5e46a106555c4fc867ee52f1c1c9ab7319f365d3f13c88b88a584c46eb"
+    );
 }
 
 #[test]

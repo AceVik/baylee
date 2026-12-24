@@ -11,7 +11,10 @@ use baylee_draft::{Draft, draft_sets};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const ID: &str = "0194fdc2-fa2f-7cc0-81d3-ff12045b73c8";
-const OTHER: &str = "0194fdc2-fa2f-7cc0-81d3-ff12045b73c9";
+pub(super) const OTHER: &str = "0194fdc2-fa2f-7cc0-81d3-ff12045b73c9";
+/// What opens a locked pod, and a friend's invite to it.
+pub(super) const PASSWORD: &str = "sesame";
+pub(super) const INVITE: &str = "invite-1";
 
 struct Table {
     room: DraftRoom,
@@ -37,6 +40,8 @@ struct Inner {
     left: Option<u64>,
     /// The pack is with someone else.
     away: bool,
+    /// Wrong passwords so far.
+    wrong: u8,
 }
 
 /// One pretended gateway. Every clone speaks to the same one.
@@ -97,7 +102,15 @@ impl Pod {
             seats: 8,
             players: vec!["Ben".into(), "Kira".into(), "Tomas".into()],
             product: None,
+            locked: false,
         }];
+    }
+
+    /// It wants a password now, [`PASSWORD`].
+    pub(crate) fn lock(&self) {
+        for room in &mut self.inner().rooms {
+            room.locked = true;
+        }
     }
 
     pub(super) fn read(&self, path: &str) -> Option<(u16, Vec<u8>)> {
@@ -152,6 +165,7 @@ impl Pod {
                 }
                 table
             }),
+            doors: !inner.old,
         })
     }
 }
@@ -181,6 +195,7 @@ impl Inner {
                 name,
                 seats,
                 source,
+                password,
             } => {
                 self.table = Some(Table {
                     room: DraftRoom {
@@ -189,6 +204,7 @@ impl Inner {
                         seats,
                         players: vec!["Ada".into()],
                         product: Some(product(&source)),
+                        locked: !password.is_empty(),
                     },
                     source,
                     host: true,
@@ -197,13 +213,26 @@ impl Inner {
                     rows: Vec::new(),
                 });
             }
-            DraftRequest::Join { id } => {
+            DraftRequest::Join {
+                id,
+                password,
+                invite,
+            } => {
                 let room = self
                     .rooms
                     .iter()
                     .find(|room| room.id == id)
                     .cloned()
                     .ok_or_else(|| refused("The pod is full."))?;
+                let opens = invite.as_deref() == Some(INVITE)
+                    || (self.wrong < 8 && password.as_deref() == Some(PASSWORD));
+                if room.locked && !opens {
+                    self.wrong += 1;
+                    return Err(Fault {
+                        many: self.wrong > 8,
+                        ..refused("wrong password")
+                    });
+                }
                 self.table = Some(Table {
                     room,
                     source: DraftSource::Baylee { set: None },
@@ -344,6 +373,10 @@ pub(crate) fn stage(state: &mut LobbyState, scene: &str) -> bool {
     let id = || ID.to_owned();
     match scene {
         "door" => pod.invite("Dominaria"),
+        "locked" => {
+            pod.invite("Dominaria");
+            pod.lock();
+        }
         "older" => pod.older(),
         "none" => {
             pod.none();
@@ -356,7 +389,11 @@ pub(crate) fn stage(state: &mut LobbyState, scene: &str) -> bool {
         "timeout" => pod.time_out(),
         "guest" => {
             pod.invite("Dominaria");
-            return act(DraftRequest::Join { id: OTHER.into() });
+            return act(DraftRequest::Join {
+                id: OTHER.into(),
+                password: None,
+                invite: None,
+            });
         }
         "away" => {
             let mut inner = pod.inner();

@@ -14,7 +14,7 @@
 //! A surface asks for its light with a [`Glass`] node; [`dress`] lays the
 //! material on it, so the window and the composer, rebuilt as they are, know
 //! nothing of materials and a test app without a renderer draws them bare.
-//! Two materials serve every surface ([`Lights`]), written only when the
+//! A few shared materials serve every surface ([`Lights`]), written only when the
 //! caret comes or goes ([`Caret`], which the chat keeps), `reduce_motion`
 //! changes, or a line arrives ([`light`]); the band and the glint move on `globals.time`, so a resting
 //! window writes nothing (`/changed`), and with no band running and no
@@ -23,6 +23,8 @@
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
+
+use crate::shellkit::look::{Hour, Kept, Look};
 
 /// The composer has the caret: the field's rim lights. The chat writes it
 /// (`social::cue_glass`), before [`GlassSystems`].
@@ -39,9 +41,7 @@ pub struct LineArrived;
 /// the table tray's badge when something waits there).
 pub const WHISPER_INK: Color = Color::srgb(0.890, 0.631, 0.812);
 
-/// Top-lit frosted sheen for the head of the chat's own sheets and of the
-/// tower's panel. The chat window and the drawer have a sheet's head: no
-/// ground of its own, one rule under it.
+/// Top-lit frosted sheen for the head of the tower's panel over the table.
 pub fn head_glass() -> BackgroundGradient {
     BackgroundGradient::from(LinearGradient::new(
         std::f32::consts::PI,
@@ -104,15 +104,24 @@ pub const NEVER: f32 = -1.0e6;
 /// The materials shared across glass surfaces, made once on first use.
 #[derive(Resource, Default)]
 pub struct Lights {
+    /// Candle light, in the shell.
+    tavern: Set,
+    /// Cool light, over the game table.
+    dusk: Set,
+}
+
+/// One family's materials.
+#[derive(Default)]
+struct Set {
     window: Option<Handle<GlassMaterial>>,
     panel: Option<Handle<GlassMaterial>>,
     field: Option<Handle<GlassMaterial>>,
 }
 
-/// The light's colour: the primary's rim lifted towards white, the light
-/// the shell's primary buttons wear (`shellkit::sheen`).
-fn colour() -> Vec4 {
-    crate::ambience::lighter(crate::shellkit::tokens::PRIMARY_EDGE, 0.55)
+/// The light's colour: the primary's rim lifted towards white, as the light
+/// on the primary buttons is.
+fn colour(look: &Look) -> Vec4 {
+    crate::ambience::lighter(look.primary_edge, 0.55)
         .to_linear()
         .to_vec4()
 }
@@ -120,17 +129,17 @@ fn colour() -> Vec4 {
 /// What the material says for `glass`, with the caret in the field or not,
 /// the last arrival at `arrived`, and motion allowed or not.
 #[must_use]
-pub fn params(glass: Glass, focus: bool, arrived: f32, still: bool) -> GlassParams {
+pub fn params(look: &Look, glass: Glass, focus: bool, arrived: f32, still: bool) -> GlassParams {
     match glass {
         Glass::Panel => GlassParams {
-            light: colour(),
+            light: colour(look),
             focus: 0.0,
             arrived: NEVER,
             motion: 0.0,
             kind: 0.0,
         },
         Glass::Window | Glass::Field => GlassParams {
-            light: colour(),
+            light: colour(look),
             focus: if glass == Glass::Field && focus {
                 1.0
             } else {
@@ -146,10 +155,11 @@ pub fn params(glass: Glass, focus: bool, arrived: f32, still: bool) -> GlassPara
     }
 }
 
-/// A node of light filling its parent, for `glass`.
-pub fn layer(glass: Glass, radius: Val) -> impl Bundle {
+/// A node of light filling its parent, for `glass`, in an hour's colour.
+pub fn layer(hour: Hour, glass: Glass, radius: Val) -> impl Bundle {
     (
         glass,
+        Kept(hour),
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(0.0),
@@ -179,11 +189,14 @@ pub fn install(app: &mut App) {
     app.add_plugins(UiMaterialPlugin::<GlassMaterial>::default());
 }
 
+/// A [`Glass`] node with no light yet, and the hour it keeps.
+type Unlit = (Entity, &'static Glass, Option<&'static Kept>);
+
 /// Lays the light on every [`Glass`] node that has none yet, making the two
 /// materials the first time one is needed.
 fn dress(
     mut commands: Commands,
-    nodes: Query<(Entity, &Glass), Without<MaterialNode<GlassMaterial>>>,
+    nodes: Query<Unlit, Without<MaterialNode<GlassMaterial>>>,
     materials: Option<ResMut<Assets<GlassMaterial>>>,
     mut lights: ResMut<Lights>,
     caret: Option<Res<Caret>>,
@@ -197,16 +210,21 @@ fn dress(
     }
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let focus = caret.is_some_and(|c| c.0);
-    for (node, glass) in &nodes {
+    for (node, glass, kept) in &nodes {
+        let hour = kept.copied().unwrap_or_default().0;
+        let set = match hour {
+            Hour::Tavern | Hour::Paper => &mut lights.tavern,
+            Hour::Dusk => &mut lights.dusk,
+        };
         let slot = match glass {
-            Glass::Window => &mut lights.window,
-            Glass::Panel => &mut lights.panel,
-            Glass::Field => &mut lights.field,
+            Glass::Window => &mut set.window,
+            Glass::Panel => &mut set.panel,
+            Glass::Field => &mut set.field,
         };
         let handle = slot
             .get_or_insert_with(|| {
                 materials.add(GlassMaterial {
-                    params: params(*glass, focus, NEVER, still),
+                    params: params(hour.look(), *glass, focus, NEVER, still),
                 })
             })
             .clone();
@@ -234,9 +252,11 @@ fn light(
     };
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let focus = caret.is_some_and(|c| c.0);
-    for (glass, handle) in [
-        (Glass::Window, &lights.window),
-        (Glass::Field, &lights.field),
+    for (hour, glass, handle) in [
+        (Hour::Tavern, Glass::Window, &lights.tavern.window),
+        (Hour::Tavern, Glass::Field, &lights.tavern.field),
+        (Hour::Dusk, Glass::Window, &lights.dusk.window),
+        (Hour::Dusk, Glass::Field, &lights.dusk.field),
     ] {
         let Some(handle) = handle else {
             continue;
@@ -249,7 +269,7 @@ fn light(
             Glass::Window | Glass::Panel => arrived.unwrap_or(was.arrived),
             Glass::Field => was.arrived,
         };
-        let want = params(glass, focus, since, still);
+        let want = params(hour.look(), glass, focus, since, still);
         // Read before written: a write uploads the block again.
         if want != was
             && let Some(mut material) = materials.get_mut(handle)
@@ -267,13 +287,21 @@ mod tests {
     /// and `reduce_motion` stills both.
     #[test]
     fn the_light_follows_the_caret_and_holds_still_when_asked() {
-        let rest = params(Glass::Field, false, NEVER, false);
+        let rest = params(Hour::Dusk.look(), Glass::Field, false, NEVER, false);
         assert!(rest.focus.abs() < f32::EPSILON && (rest.kind - 1.0).abs() < f32::EPSILON);
-        assert!((params(Glass::Field, true, NEVER, false).focus - 1.0).abs() < f32::EPSILON);
-        let window = params(Glass::Window, true, 12.5, false);
+        assert!(
+            (params(Hour::Dusk.look(), Glass::Field, true, NEVER, false).focus - 1.0).abs()
+                < f32::EPSILON
+        );
+        let window = params(Hour::Dusk.look(), Glass::Window, true, 12.5, false);
         assert!(window.kind.abs() < f32::EPSILON);
         assert!((window.arrived - 12.5).abs() < f32::EPSILON);
-        assert!(params(Glass::Window, false, NEVER, true).motion.abs() < f32::EPSILON);
+        assert!(
+            params(Hour::Dusk.look(), Glass::Window, false, NEVER, true)
+                .motion
+                .abs()
+                < f32::EPSILON
+        );
     }
 
     /// A resting chat writes nothing: the system run twice with nothing
@@ -288,9 +316,12 @@ mod tests {
             .add_message::<LineArrived>()
             .init_resource::<Lights>()
             .add_systems(Update, (dress, light).chain());
-        app.world_mut().spawn(layer(Glass::Window, Val::Px(6.0)));
-        app.world_mut().spawn(layer(Glass::Panel, Val::Px(6.0)));
-        app.world_mut().spawn(layer(Glass::Field, Val::Px(4.0)));
+        app.world_mut()
+            .spawn(layer(Hour::Dusk, Glass::Window, Val::Px(6.0)));
+        app.world_mut()
+            .spawn(layer(Hour::Dusk, Glass::Panel, Val::Px(6.0)));
+        app.world_mut()
+            .spawn(layer(Hour::Dusk, Glass::Field, Val::Px(4.0)));
         app.update();
         app.update();
         let modified = |app: &mut App| {

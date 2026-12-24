@@ -55,10 +55,15 @@ impl Plugin for LobbyPlugin {
                 .before(ui),
         );
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        app.add_systems(Update, room::mcp::sync.before(poll));
+        {
+            app.add_systems(Update, room::mcp::sync.before(poll));
+            let mut ways = app.world_mut().get_resource_or_init::<home::Ways>();
+            ways.adventure = Some(LobbyState::way_to_adventure);
+        }
         // Closing the application only disconnects. Explicit table actions
         // alone may depart; dropping the World must leave the seat resumable.
         crate::vista::install(app);
+        home::install(app);
         scenery::install(app);
         app.add_plugins((memorial::CloudPlugin, memorial::BookPlugin));
         // The same orchestra continues through the lobby and every table.
@@ -93,6 +98,9 @@ impl Plugin for LobbyPlugin {
         ranked_profile::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         invites::install(app);
+        // PLATFORM-TODO(browser): the page is not there yet (`lobby.rs`).
+        #[cfg(not(target_arch = "wasm32"))]
+        manage::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         deck_appearance::install(app);
         challenges::install(app);
@@ -114,7 +122,9 @@ impl Plugin for LobbyPlugin {
         echoes::install(app);
         room::teams::drag::install(app);
         room::motion::install(app);
+        room::reasons::install(app);
         assistant::install(app);
+        lan::install(app);
         install_builder(app);
         #[cfg(target_arch = "wasm32")]
         app.add_systems(Startup, websign::enter.after(ask_about_saved_gateways))
@@ -446,7 +456,7 @@ impl Plugin for LobbyPlugin {
                     #[cfg(not(target_arch = "wasm32"))]
                     decks::paste_or_drop,
                     play::ask_for_house,
-                    room::aidecks::tend,
+                    (room::aidecks::tend, room::assist::tend).chain(),
                     play::follow_the_room,
                     // The Replays tab reads its lists, and a replay asked
                     // for is opened (after the mailbox, before the tree).
@@ -460,9 +470,14 @@ impl Plugin for LobbyPlugin {
                 PostUpdate,
                 (
                     (
+                        // And before visibility is passed down: a menu drawn
+                        // anew is there for the pointer in its first frame.
                         menus::place
                             .after(bevy::ui::UiSystems::Layout)
-                            .before(bevy::ui::UiSystems::PostLayout),
+                            .before(bevy::ui::UiSystems::PostLayout)
+                            .before(
+                                bevy::camera::visibility::VisibilitySystems::VisibilityPropagate,
+                            ),
                         crate::buildui::focus::place_menus
                             .after(bevy::ui::UiSystems::Layout)
                             .before(bevy::ui::UiSystems::PostLayout),

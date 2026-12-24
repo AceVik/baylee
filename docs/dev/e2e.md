@@ -53,6 +53,7 @@ ranked loopback harness. It never queues a match.
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
 | `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
 | `room_deck_warnings` | A seated guest sees the host's banned card and duplicate, each with its own reason. |
+| `ban_lists` | The ban lists' page from the deck check on a made-up answer of `GET /bans`: a German desktop with its changes, another format and a search, `Esc` twice back to the check; and the page in a narrow and a phone's window. |
 | `room_position` | The host handover, guest controls, seat exchanges, two aligned rows, eight teams and a reversible starting-position preview. |
 | `door_eight` | Casting Giant Growth, choosing the Hawk, resolving the stack and attacking twice. The engine must report a win with the drawn Forest still in hand. Only then does the test stage a reward preview. |
 
@@ -85,6 +86,37 @@ BAYLEE_TERMS_PATH=off cargo dev stack up --no-client --gateway-port 28776 --stat
 BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e lost_connection
 cargo dev stack down --state-dir target/wire-stack
 ```
+
+### Booster drafts
+
+The two tests in `tests/booster_draft.rs` need the same stack. One opens a
+draft of the newest set for eight, takes a card out of every pack with the
+pointer and the keyboard in turn, hands the deck in, plays the first match to
+its end and concedes the other six. The other closes the client in the middle
+of a pack and in the middle of building, and opens it again.
+
+```bash
+BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e booster_draft
+```
+
+### A walk through the lobby
+
+`tests/lobby_tour.rs` walks through the lobby for somebody who watches: about
+four minutes with a drawn pointer that glides, from the painted home over the
+open tables, a waiting room with three guests and one deck that does not fit,
+to two turns against the house and back. It needs the guest stack of the
+section above. The home's name, rank and tasks are laid out by hand (`/seed`),
+since a guest has none.
+
+```bash
+BAYLEE_E2E_STACK_PORT=28776 BAYLEE_TOUR_WINDOW=2560x1440 BAYLEE_TOUR_LANG=de cargo dev e2e lobby_tour
+```
+
+`BAYLEE_TOUR_SCALE=2` draws it at a Retina display's own sharpness, and
+`BAYLEE_TOUR_PICTURES=1` photographs every stop. `BAYLEE_TOUR_PACE=0.2`
+walks five times as fast, to rehearse, and `BAYLEE_TOUR_SPARE=1920x1080` is the
+size it goes on at when the first seconds stay under 40 frames. `BAYLEE_TOUR_CACHE=<folder>`
+keeps the card pictures from one walk to the next.
 
 ## Upkeep dice preview
 
@@ -474,6 +506,10 @@ test's client sends that one request to production and nothing else. The
 framework refuses any click on a gateway row that has no bin
 (`Screen::refuse_a_real_gateway`), so no test signs in there. The card
 images come from Scryfall, as in every client.
+
+A client built with `dev-control` opens a LAN party for this computer only. A second
+client comes in at `127.0.0.1` with the code from the first one's page, and no system asks
+anybody whether the program may be reached from the network.
 
 The signed Advent scenario uses an owned PostgreSQL 18, a loopback Central and
 gateway, a synthetic account and an invented campaign. Build the client with

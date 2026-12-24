@@ -93,8 +93,7 @@ impl Mounted {
         let Some(editor) = &mut self.editor else {
             return;
         };
-        let small = frame == Frame::Dock;
-        editor.sync(commands, fonts, lang, machine, ui, inks, small);
+        editor.sync(commands, fonts, lang, machine, ui, inks);
         let suggestions = c
             .suggestions()
             .filter(|_| ui.typing && ui.field == Field::Composer);
@@ -305,7 +304,6 @@ impl Editor {
         machine: &Social,
         ui: &ChatUi,
         inks: Inks,
-        small: bool,
     ) {
         let c = machine.composer();
         let focused = ui.typing && ui.field == Field::Composer;
@@ -316,12 +314,11 @@ impl Editor {
                 .insert(BorderColor::all(if focused {
                     inks.accent.with_alpha(0.88)
                 } else {
-                    rows::GLASS_RULE
+                    inks.line
                 }));
         }
-        self.draft.sync(
-            commands, self.field, fonts, machine, lang, focused, inks, small,
-        );
+        self.draft
+            .sync(commands, self.field, fonts, machine, lang, focused, inks);
         let active = !c.text().trim().is_empty();
         if self.active != Some(active) {
             self.active = Some(active);
@@ -343,7 +340,7 @@ impl Editor {
                     .insert((
                         InteractionDisabled,
                         BackgroundColor(Color::NONE),
-                        crate::social::hint_bundle(placeholder(machine, c.target(), lang, false)),
+                        crate::social::hint_bundle(placeholder(machine, c.target(), lang)),
                     ));
                 commands
                     .entity(self.icon)

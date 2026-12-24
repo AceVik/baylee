@@ -1,5 +1,5 @@
 //! What every control of the draft does.
-use super::desk::{Ask, Desk, InFlight, Reply, SetCode, Slot, Tab, What};
+use super::desk::{Ask, Desk, InFlight, Reply, SetCode, Slot, Spot, Tab, What};
 use super::{build, http};
 use crate::lobby::{Field, List, LobbyState, Mailbox, press::Cx};
 use baylee_cards::draft::DraftRequest;
@@ -23,6 +23,9 @@ pub(crate) enum Action {
     CloseSheet,
     Create,
     Join(usize, u64),
+    /// Join the locked pod with the password that was typed, or do not.
+    Unlock,
+    CloseQuestion,
     Start,
     /// A click or a tap on a card of the pack: choose it, and take it when
     /// it was chosen already and the press means so.
@@ -31,6 +34,9 @@ pub(crate) enum Action {
     Take(Slot),
     /// Space on a card: show it large, or put it down again.
     Look(Slot),
+    /// A tap, a click or Enter on a card of a list: show it large, or put it
+    /// down again.
+    Read(Spot),
     /// The button: take the chosen card.
     Confirm,
     Order(Order),
@@ -68,6 +74,57 @@ pub(super) fn enter(state: &mut LobbyState, mailbox: &Mailbox, id: &str) {
     }
 }
 
+/// A friend's invite was accepted: the page opens, and the chair is asked for
+/// as soon as nothing else is on its way.
+pub(in crate::lobby) fn join_invited(state: &mut LobbyState, id: String, invite: String) {
+    if !Desk::reachable(state) {
+        return;
+    }
+    if !state.draft.visible(state) {
+        state.draft = std::mem::take(&mut state.draft).reopened(state);
+    }
+    state.draft.error.clear();
+    state.draft.vanished = None;
+    state.draft.invited = Some((id, invite));
+}
+
+/// Enter in the password box: the pod it unlocks, or the new one it locks.
+pub(in crate::lobby) fn password_entered(state: &mut LobbyState, mailbox: &Mailbox) {
+    let action = if state.draft.door.asks.is_some() {
+        Action::Unlock
+    } else {
+        Action::Create
+    };
+    state.draft.error.clear();
+    state.draft.door.refused = None;
+    action.ask_the_gateway(state, mailbox);
+}
+
+/// Takes the question for a password back, and what was typed.
+pub(super) fn close_question(state: &mut LobbyState) {
+    state.draft.door.asks = None;
+    forget_password(state);
+}
+
+/// A typed password is not kept longer than it is needed.
+pub(super) fn forget_password(state: &mut LobbyState) {
+    if !state.lobby.field(Field::RoomPassword).is_empty() {
+        state.lobby.set_field(Field::RoomPassword, "");
+    }
+    if state.lobby.focus() == Field::RoomPassword {
+        state.lobby.park_caret();
+    }
+}
+
+/// Closes the draft's page for the lobby behind it. The draft goes on, and
+/// the lobby shows the way back.
+pub(in crate::lobby) fn put_away(state: &mut LobbyState) {
+    if state.draft.visible(state) {
+        state.draft = std::mem::take(&mut state.draft).closed(state);
+        forget_password(state);
+    }
+}
+
 /// A second press on a card this soon after the first is a double click.
 const DOUBLE_CLICK: f32 = 0.45;
 
@@ -77,12 +134,13 @@ impl Action {
         if self == Self::Open {
             if Desk::reachable(state) {
                 state.draft = std::mem::take(&mut state.draft).reopened(state);
+                forget_password(state);
                 // A match that waits, or the draft at the place it stands.
                 state.hub = crate::lobby::Hub::Play;
                 cx.scrolled.set(List::Draft, 0.);
                 // Back to the deck, where one is being built.
                 build::open(state);
-                if !state.draft.request.as_ref().is_some_and(InFlight::writing) {
+                if !state.draft.sending() {
                     send(state, None, None, What::Read);
                 }
             }
@@ -92,7 +150,7 @@ impl Action {
             return;
         }
         if self == Self::Close {
-            state.draft = std::mem::take(&mut state.draft).closed(state);
+            put_away(state);
             return;
         }
         let desk = &mut state.draft;
@@ -110,6 +168,7 @@ impl Action {
         if !matches!(self, Self::Look(_)) {
             desk.look = false;
         }
+        let reading = desk.reading.take();
         match self {
             Self::Open | Self::Close => {}
             Self::Tab(_)
@@ -124,6 +183,7 @@ impl Action {
             Self::Choose(slot) | Self::Take(slot) | Self::Look(slot) => {
                 self.on_a_card(state, slot);
             }
+            Self::Read(spot) => desk.reading = (reading != Some(spot)).then_some(spot),
             Self::Confirm => take(state),
             Self::Order(order) => desk.order = order,
             Self::Pool(open) => desk.pool_open = open,
@@ -135,6 +195,7 @@ impl Action {
             Self::Build => build::open(state),
             Self::SuggestLands => build::lands(state),
             Self::Save => build::save(state, cx.mailbox),
+            Self::CloseQuestion => close_question(state),
             Self::Retry | Self::Refresh => {
                 if desk.shelf_side.failed {
                     desk.shelf_side = super::desk::Side::default();
@@ -143,7 +204,7 @@ impl Action {
                     send(state, None, None, What::Read);
                 }
             }
-            Self::Create | Self::Join(..) | Self::Start | Self::Play(_) => {
+            Self::Create | Self::Join(..) | Self::Unlock | Self::Start | Self::Play(_) => {
                 self.ask_the_gateway(state, cx.mailbox);
             }
         }
@@ -199,11 +260,14 @@ impl Action {
         let stands = desk.picking().is_some_and(|view| {
             (view.round, view.pick) == (slot.round, slot.pick) && slot.index < view.pack.len()
         });
-        if !stands {
+        // While a pick is on its way its card stays the chosen one. The page
+        // says so: the button, and the other cards in the shade.
+        if !stands || (desk.sending() && !matches!(self, Self::Look(_))) {
             return;
         }
         let chosen = desk.card == Some(slot.index);
         match self {
+            Self::Look(_) if desk.sending() && !chosen => {}
             Self::Look(_) => {
                 desk.look = !(chosen && desk.look);
                 desk.card = Some(slot.index);
@@ -222,9 +286,10 @@ impl Action {
 
     fn ask_the_gateway(self, state: &mut LobbyState, mailbox: &Mailbox) {
         // A read may be replaced by a press. A mutation must finish first.
-        if state.draft.request.as_ref().is_some_and(InFlight::writing) {
+        if state.draft.sending() {
             return;
         }
+        let password = state.lobby.field(Field::RoomPassword).to_owned();
         let desk = &mut state.draft;
         let mut what = What::Act;
         let mut cube = None;
@@ -238,6 +303,12 @@ impl Action {
                     name,
                     seats: state.draft.seats(),
                     source,
+                    // A gateway from before passwords refuses the word.
+                    password: if state.draft.data.doors {
+                        password
+                    } else {
+                        String::new()
+                    },
                 }
             }
             Self::Join(index, version) => {
@@ -249,9 +320,31 @@ impl Action {
                 else {
                     return;
                 };
+                if room.locked {
+                    desk.door.asks = Some((room.id.clone(), room.name.clone()));
+                    state.lobby.set_field(Field::RoomPassword, "");
+                    state.lobby.focus_on(Field::RoomPassword);
+                    return;
+                }
                 what = What::Join(room.id.clone());
                 DraftRequest::Join {
                     id: room.id.clone(),
+                    password: None,
+                    invite: None,
+                }
+            }
+            Self::Unlock => {
+                let Some((id, _)) = desk.door.asks.clone() else {
+                    return;
+                };
+                if password.is_empty() {
+                    return;
+                }
+                what = What::Join(id.clone());
+                DraftRequest::Join {
+                    id,
+                    password: Some(password),
+                    invite: None,
                 }
             }
             _ => {
@@ -278,9 +371,11 @@ impl Action {
 
 /// Carries out what the player confirmed.
 pub(in crate::lobby) fn answer(state: &mut LobbyState, ask: Ask) {
-    if state.draft.request.as_ref().is_some_and(InFlight::writing) {
+    if state.draft.sending() {
         return;
     }
+    // What the last one was refused for is no word about this one.
+    state.draft.error.clear();
     let request = match ask {
         Ask::Suggest => {
             build::suggest(state);
@@ -300,7 +395,7 @@ pub(in crate::lobby) fn answer(state: &mut LobbyState, ask: Ask) {
         let what = if ask == Ask::Leave {
             What::Leave
         } else {
-            What::Act
+            What::Deck
         };
         send(state, Some(request), None, what);
     }
@@ -311,7 +406,7 @@ pub(in crate::lobby) fn answer(state: &mut LobbyState, ask: Ask) {
 /// it.
 fn take(state: &mut LobbyState) {
     let desk = &mut state.draft;
-    if desk.line_down() || desk.request.as_ref().is_some_and(InFlight::writing) {
+    if desk.line_down() || desk.sending() {
         return;
     }
     let (Some(index), Some(table)) = (desk.card, desk.data.current.as_ref()) else {
@@ -346,6 +441,14 @@ pub(in crate::lobby) fn escape(
     if !codes.just_pressed(KeyCode::Escape) {
         return false;
     }
+    if state.draft.door.asks.is_some() {
+        close_question(state);
+        return true;
+    }
+    if state.lobby.typing_here() && state.lobby.focus() == Field::RoomPassword {
+        state.lobby.park_caret();
+        return true;
+    }
     let typing = state.lobby.typing_here() && state.draft.searches(state);
     if typing {
         // The field takes its own Esc.
@@ -356,12 +459,15 @@ pub(in crate::lobby) fn escape(
         desk.door.sheet = false;
     } else if desk.pool_up() {
         desk.pool_open = false;
+    } else if desk.reading.is_some() {
+        desk.reading = None;
     } else if desk.look {
         desk.look = false;
     } else if desk.card.is_some() {
         desk.card = None;
     } else {
         state.draft = std::mem::take(&mut state.draft).closed(state);
+        forget_password(state);
     }
     true
 }

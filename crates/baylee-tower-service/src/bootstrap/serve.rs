@@ -1,4 +1,5 @@
 use super::config::Service;
+use baylee_metered::{Accepting, Switch};
 use baylee_tower_service::{Artifact, Courier, Error, Hosts, Players, Queue};
 use baylee_tower_store::Store;
 use std::sync::Arc;
@@ -65,7 +66,8 @@ pub(super) async fn run(store: Store, service: Service, development: bool) -> Re
     let mut tasks = JoinSet::new();
     let http_stop = receive.clone();
     tasks.spawn(async move {
-        axum::serve(listener, router)
+        let router = router.into_make_service_with_connect_info::<Switch>();
+        axum::serve(Accepting(listener), router)
             .with_graceful_shutdown(stopped(http_stop))
             .await
             .map_err(|_| Error::Process)

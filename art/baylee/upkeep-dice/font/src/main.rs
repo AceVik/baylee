@@ -12,32 +12,60 @@ use std::{error::Error, fs, path::PathBuf};
 use write_fonts::tables::glyf::SimpleGlyph;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const NAMES: [&str; 8] = [
-    "scry",
-    "beast",
-    "swordsman",
-    "hand",
-    "heart",
-    "cage",
-    "bolt",
-    "grave",
+
+/// One font: its drawing, four 512 px tiles to a row, and where it goes.
+struct Face {
+    family: &'static str,
+    svg: &'static str,
+    ttf: &'static str,
+    /// The private-use code of the first glyph.
+    first: u16,
+    names: &'static [&'static str],
+}
+const FACES: [Face; 2] = [
+    Face {
+        family: "Upkeep Dice",
+        svg: "../marks.svg",
+        ttf: "../../../../crates/baylee-client-table/src/upkeep_dice/UpkeepDice.ttf",
+        first: 0xe900,
+        names: &[
+            "scry",
+            "beast",
+            "swordsman",
+            "hand",
+            "heart",
+            "cage",
+            "bolt",
+            "grave",
+        ],
+    },
+    Face {
+        family: "Signs",
+        svg: "../../ai-mark/spark.svg",
+        ttf: "../../../../crates/baylee-client/assets/fonts/BayleeSigns.ttf",
+        first: 0xf8e0,
+        names: &["spark"],
+    },
 ];
-const FIRST: u16 = 0xe900;
 const EM: u16 = 4096;
 const ASCENT: i16 = 3328;
 const DESCENT: i16 = ASCENT - EM as i16;
 const TILE: usize = 512;
 
 fn main() -> Result<()> {
+    FACES.iter().try_for_each(bake)
+}
+
+fn bake(face: &Face) -> Result<()> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let data = fs::read(dir.join("../marks.svg"))?;
+    let data = fs::read(dir.join(face.svg))?;
     let svg = usvg::Tree::from_data(
         &data,
         &usvg::Options::default(),
         &usvg::Resolvers::default(),
     )?;
     let mut glyphs = Vec::new();
-    for (i, id) in NAMES.into_iter().enumerate() {
+    for (i, id) in face.names.iter().enumerate() {
         let node = svg
             .node_by_id(id)
             .ok_or_else(|| format!("Missing group {id}"))?;
@@ -48,9 +76,9 @@ fn main() -> Result<()> {
                 .map_err(|e| format!("{id} has a malformed outline: {e:?}"))?,
         );
     }
-    let bytes = sfnt::compile(&glyphs)?;
-    verify::compare(&bytes, &svg)?;
-    let dest = dir.join("../../../../crates/baylee-client-table/src/upkeep_dice/UpkeepDice.ttf");
+    let bytes = sfnt::compile(face, &glyphs)?;
+    verify::compare(face, &bytes, &svg)?;
+    let dest = dir.join(face.ttf);
     if fs::read(&dest).ok().as_ref() != Some(&bytes) {
         fs::write(dest, bytes)?;
     }

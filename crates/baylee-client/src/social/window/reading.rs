@@ -60,13 +60,10 @@ pub(super) fn covered(machine: &Social, ui: &ChatUi) -> bool {
 }
 
 /// Whether another surface stands over the chat: the report form over any of
-/// its windows, the settings and an account's pages over the one at the foot
-/// of the table, which lies under everything, and any of the lobby's sheets
-/// (`modal`: a deck's picker, a chair's) over the one in the waiting room.
+/// its windows, and an account's pages and any of the lobby's sheets (`modal`:
+/// a deck's picker, a chair's) over the one in the waiting room.
 fn stood_over(ui: &ChatUi, outer: OuterKeys, modal: bool) -> bool {
-    outer.report
-        || ui.docked && (outer.settings_over_table || outer.profile || outer.account)
-        || ui.room.is_some() && (modal || outer.profile || outer.account)
+    outer.report || ui.room.is_some() && (modal || outer.profile || outer.account)
 }
 
 /// Reading marks read (§3.3): while the panel shows a tab, the
@@ -116,7 +113,7 @@ pub(super) fn mark_read(
         || stood_over(
             &ui,
             outer.as_deref().copied().unwrap_or_default(),
-            sheets.is_some_and(|s| s.live && s.stack.modal),
+            sheets.is_some_and(|s| s.sheet),
         ) {
         InView::Covered
     } else if !focused || !ui.follow && lists.iter().any(|f| !f.stuck) {

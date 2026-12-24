@@ -1,9 +1,118 @@
 # Account entry, collection and deck history
 
+## The home
+
+In a window from 4:3 to 21:9 and at least 1180 x 680 large, the lobby opens on
+its home: a painted round table in the tavern whose six objects are the ways
+into the game (release 0.5.0). Smaller windows and phones keep the lobby of
+panels, which the sections below describe; `home::Fit::of` decides and is the
+only place that does.
+
+| Object | Place | Press leads to |
+| --- | --- | --- |
+| The deck box | Play | Play's step (below) |
+| The shield | Ranked | the Ranked page |
+| The map | Adventure | the world, or asks a silent one again |
+| The guest book | Profile | the opened book (below); for a guest the way to sign in |
+| The tower | Tower Echoes | the Tower |
+| The hourglass | Challenges | Daily and Weekly |
+
+**What it says.** The names stand on the painted plates and labels. Beyond
+them the table says only what is new or needs the player: the folded card
+counts the open tables, the hourglass's label says how the tasks stand, and
+the book names the player, their rank and one line of news, in red when it
+asks for something (a game to go back to, a table that waits, a draft, a new
+version, signing in, connecting). Why a place cannot be entered now is said by
+a slip of paper beside it while the pointer or the keys are on it. A place
+this gateway does not have (the Tower without a delegation, the Adventure
+without a world) is not named, not lit and cannot be pressed.
+
+**Play's step.** Behind Play one steps up to the same table and sees it from
+close (`Hub::Tables` with `StepPage::Step`, `View::Close`). Three things stand
+on it: the deck box is a table of one's own (the form that opens one, or the
+way back to a table one sits at), the packs are a draft, the bell is a game
+against the house with today's choice of deck and strength (`StepPage::House`).
+Under them lies a sheet of paper with the open tables: friends' tables first,
+then the fullest. Each line names the table, its format, how many sit there,
+and at most one more thing (a friend, a password), and the whole line is the
+press. It is there whenever this player may join a table now. Its last line
+unfolds the sheet where it lies (`PlayUi::unfolded`; owner, 23.12.2026: one
+list of tables, not a note and a page) to every table, those one can only
+watch included: the search, the order (a press takes the next one), the filter
+chips, a line for each table with its chairs, format, life, clock and host,
+the lock, and the way in, or back, or to watch. Its title stands beside the
+search and what lies below beside the way back, so it stays under the signs of
+the three things (`step::UNFOLDED`) and scrolls past that. The same line and
+`Esc` fold it again, which also empties the search, since the folded sheet
+says who waits. With every table on the folded sheet already the line says
+"Search and filter", and with no table at all there is none.
+`lobby::home::step` in the core says what lies where and what the folded lines
+are, `home/sheet.rs` draws the sheet and `home/sheet/unfolded.rs` what
+unfolding adds. What is listed, said and pressed for a table is
+`play::tables`' own (`listed`, `Summary`, `way_in`), which the list of panels
+draws too: smaller windows have no step, there `Hub::Tables` is that list.
+
+**The guest book.** It opens on the table (`LobbyState::book`, `View::Book`):
+the same book from straight above, with a few lines of ink on its two pages. It
+is a front page and no second profile: it says whose book it is (portrait,
+name, rank), what waits for the player, the chosen deck, what another version
+brings, the medals for Daily, Weekly and the Tower as wax seals, and the
+numbers of the profile's own card. Every line that leads somewhere leads to a
+page that exists: records, games and replays, decks, the profile's look. Those
+pages come up over the open book, and the way back from them is the book.
+Without a connection it keeps the deck and the way to connect, and says where
+the rest is. `lobby::home::book` in the core says what lies where and which
+line the arrows find, `home/book.rs` writes it. Smaller windows have no book:
+there Profile opens the player's page.
+
+**Its parts.** `baylee_client_core::lobby::home` decides what lies where, which
+windows are covered, what the words are and how the light moves, and is tested
+without a renderer; `lobby/home/` in the client draws it. The picture, its lit
+copy and the two wings for wide windows are drawn by one material
+(`scene.wesl`), the tavern's film lies in the rectangle the still has inside
+the picture with a feathered rim, and both take the same place from
+`home::Fit`, so they cannot part. The places are given in per cent of the
+picture in `places.rs`, the same numbers as `art/baylee/lobby/places.json`
+(a test compares them). Another test keeps every rectangle and plate off the
+figures (`figure-mask.svg`), a third measures every name in all eleven
+languages on its plate at six window sizes. Words are set again only when they
+or the window change; what moves by itself (the flame, the breath over the
+cards, the sand, the dust) is the shader's, and reduced motion holds it still.
+
+**The beam.** In these windows the header is a carved beam of 5.2 % of the
+picture's height: the wordmark, Lobby, Decks, Replays, the season's calendar,
+the server, chat, friends, bell, settings and quit. The server's menu also
+holds what the account menu holds elsewhere. When a game, a table or a
+reconnection waits, one brass tab between Replays and the calendar says so and
+leads there; no strip covers the painting. A module that has a chip of its own
+fills the place kept for it (`home::beam::SeasonPlace`, the calendar does), so
+the beam needs no platform test.
+
+**Pages.** A page comes up over the home, which stays behind it, moved in
+towards the object that was pressed and without its words. Escape leads back
+one step at a time, from a page of Play's to the step, from a page of the
+book's to the book, and from there to the home, and the focus stands again on the thing the page was opened from.
+
+**Sounds.** A thing sounds as it is pressed (`home/sounds.rs`,
+`sound::bank::thing`), from what is recorded already: cards for Play, brass for
+Ranked, paper for the book and the map, the clock for Challenges, the tap of
+"your move" for the bell. The Tower's page brings its own. What cannot be
+entered now refuses. Hovering is silent, and going from page to page sounds as
+it does everywhere (`music::navigation`).
+
+**Without a connection** Play stays, and the book offers to connect; places
+that need the gateway or Baylee Central say so on their slips. The beam names
+no count and says "not connected".
+
+The harness lays the home in any state without a server
+(`/seed {"home": {…}}`, `devctl/seed.rs`). A script presses `Hub(Tab(Tables))`
+to come from the home to the tables; `Client::open_the_tables` in
+`baylee-client-e2e` does so where the window has a home.
+
 ## Ranked play
 
-The illustrated Ranked activity sits beside the table list, with Tower, Daily
-and Weekly (two rows of two equal tiles). Its tile unfolds nothing in place: it
+In the lobby of panels the illustrated Ranked activity sits beside the table
+list, with Tower, Daily and Weekly (two rows of two equal tiles). Its tile unfolds nothing in place: it
 opens the Ranked page, and its line under the title says how the queue stands
 (searching, a host found, the last result) or, idle, the account's rank and Elo
 in the queue's format. The page stands a Central account's desk beside the
@@ -66,13 +175,14 @@ An unnamed account stays anonymous in the profile.
 ### AI players
 
 AI players (`docs/proposals/ai-players.md`) are full players with their own
-names (an administrator names each account, such as `KI-Haus-Expert#6699`),
-profiles and ratings, and they are always labelled. So an AI is named exactly
-as a person is, handle and portrait included, and one badge component
-(`aibadge`) stands beside the name on the same line, never in its place: the
-kind's mark from the shipped icon face (the robot for a house level, a speech
-bubble for a language model, linked circles for Baylee AI, a chip for a kind
-this build does not know) and the label Central relays, cleaned of hidden
+names (an administrator names each account; since 0.5.0 the name says nothing
+of an AI), profiles and ratings, and they are always labelled. So an AI is
+named exactly as a person is, but every disc of its handle wears its kind's
+figure and neither letters nor a picture (`Portraits::wear_figure`, from the
+profile), and one badge component (`aibadge`) stands beside the name on the same line, never in its place: the
+kind's mark (the robot for a house level, our own spark for a language model
+(`art/baylee/ai-mark`), linked circles for Baylee AI, a chip for a kind this
+build does not know) and the label Central relays, cleaned of hidden
 characters and capped at 40 characters (`client_core::aiplayers::label`), in
 a compact chip of the kind's ink, read aloud as "AI player: label (kind)" with
 a hint that says it plays from its own view and, for a language model, that
@@ -206,44 +316,99 @@ pieces: AI rows and the ladder's filter, the first search's sheet, the
 countdown and People only, and a result against the house. The gateway integration test covers
 the separate network path through Central and the assigned game host.
 
+## LAN party
+
+People on one network play together without an account (`docs/lan-party.md` is
+the contract; `crates/baylee-client/src/lobby/lan/` is the screen). It belongs
+to offline play and ends with it: the party is a field of `Offline`, and
+dropping it leaves or ends it. There is one party and, today, one table a host
+opens by themselves; a guest sees every table of the party they came to.
+
+**The sheet** (`lan/draw.rs`) is the only new surface. The paper on Play's step
+opens it while offline (`home/lan.rs`), the account's menu does at every window
+size, and in the waiting room the button in the head does. Without a party it
+asks for a name and then either opens a party (its name, two to eight seats) or
+connects to an address; the six digits are asked for once somebody answered.
+Inside, the host reads the address and the code there, chooses the network,
+lets nobody else in, makes a new code and sends people away; a guest takes a
+seat. Every state of `baylee_party_client::Page` has its sentence in
+`lan/words.rs`. There is no search for parties and no password of one's own.
+On Windows no party is opened yet (`Lan::hosting`), and the sheet says so
+instead of offering it.
+
+**The room** is the waiting room every table has. `Offline::perform` hands the
+room's requests to the party first (`lan/party.rs`), which turns them into its
+`Ask`s and `Order`s and answers at once; what came of them is in its next page,
+and `Party::advance` tells the lobby. The host's client opens the table, sits
+down and opens it again after a game without being asked; everybody brings the
+deck that is chosen in the lobby. A guest's client does so once, and only
+where it asked for the chair itself. The room gives its host no word but
+*Start*, so the host's client says they are ready once their deck is chosen. What was only true alone on this computer
+(every other chair is the house's) asks `lan::alone` and no longer
+`Lobby::offline`.
+
+**While they play** the host is called to the sheet over the table
+(`lan/at_table.rs`) when somebody has been away for six seconds, because no
+clock runs at a LAN table, and when a newcomer may be somebody from before. It
+stands there as the settings do (`LobbyState::sheet_over_table`), offers to let
+the house play the chair to the end of the game, and goes by itself once
+everybody is back. An update never restarts a client that is at a party.
+
+`cargo dev e2e lan_party` walks a host and a guest on one machine.
+
 ## Booster draft
 
 Booster draft on the Play page opens the door: the sets on the left, the
 chosen set and the open pods on the right. On a narrow window or a phone a
-set opens in a sheet, and the open pods have a tab of their own.
+set opens in a sheet. There, and in a window under 800 pixels high, the open
+pods have a tab of their own.
 
 *Complete sets* lists what the gateway's build deals with the boosters it was
 sold in, newest first. *Baylee packs* deals from every card there is, or from
 an unfinished set, which says how many cards are missing. *Cube* takes pasted
 deck rows or a saved deck. Search by name or code, or narrow the list to a
-decade. The chosen set says what a pack holds, how many each player opens,
-which cards were replaced and which are not built yet. A gateway built
-before the list offers its two sets, Baylee packs and cubes. One without
+decade. The newest set is chosen when the page opens. The chosen set shows up
+to five of its cards, which a pointer, a press or Enter shows large, and says
+what a pack holds, how many each player opens, which cards were replaced and
+which are not built yet. A gateway built before the list offers its two sets,
+Baylee packs and cubes, without the cards. One without
 drafts (every release up to 0.4.4) is said to have none, and is asked again
 when the page is opened again.
 
-Choose two, four, six or eight seats and create the pod. The waiting pod
-shows its chairs; the host starts it whenever they like, and the house fills
-the open ones.
+Choose two, four, six or eight seats and create the pod. A password typed
+under the seats locks it: the list shows a lock beside its name, and Join asks
+for the password. A wrong one is said in the question, which stays open. After
+eight wrong ones in five minutes only an invite opens the pod.
+
+The waiting pod shows its chairs; the host starts it whenever they like, and
+the house fills the open ones. While a chair is open, everybody in the pod can
+invite friends: *Invite a friend…* opens the list of friends, where *Invite to
+my table* means the draft. The invite comes as one to a table does, as a notice
+and in the list of friends, and opens a locked pod without its password. A
+gateway that does not say `doors` in `GET /lobby/draft` has neither passwords
+nor invites, and the page shows neither.
 
 Every card of the pack is on the page at once; a phone shows them in one row
 that moves sideways. The head says which pack and pick it is, who gets the
 pack next and how long there is. Choose a card, then take it with the button,
 Enter, a double click or a second tap. The own pool stands beside the pack,
-or behind the Pool button where there is no room. When the time runs out the
-house picks, and the page says which card it took. If the pack had moved on
-before a pick arrived, the page says so and nothing is sent again by itself.
+or behind the Pool button where there is no room; a tap or Enter shows a card
+of it large. While a pick is on its way the button says so and the other
+cards step back. When the time runs out the house picks, and the page says
+which card it took. If the pack had moved on before a pick arrived, the page
+says so and nothing is sent again by itself.
 
 After the last pack the deck builder opens with the suggested deck. What is
 not in the deck is the sideboard; the basic lands stand first and never run
 out. *Suggest lands* fills the deck up to 40 and can be undone for five
 seconds. *Suggest* brings the suggested deck back and asks first if you
 changed it. *Ready* asks once and is final. Changes stay while you look into
-the library or close the page. If the time runs out, a changed deck of at
+the library, close the page or start the client again. If the time runs out, a changed deck of at
 least 40 cards is registered as it stands five seconds before, and the lobby
 says so. This also happens with the page closed or in another game, as long as
 the client runs and you stay signed in; the table of that game says nothing.
-Otherwise the suggested deck is played.
+Otherwise the suggested deck is played. A deck the gateway refuses is named
+with its reason, in the builder or in the lobby.
 
 The rounds show the standings with every match, and one button for what comes
 next: play, return to the running game, or wait. Equal results
@@ -255,7 +420,8 @@ Leaving the page keeps the chair and the clock running: the lobby says that a
 draft is running and leads back to it, and on the return it names what the
 house picked meanwhile. While the connection is lost the pack stays on the
 page, the clock runs on and nothing can be picked; after three failed tries a
-button asks at once. Confirming Leave gives up the seat to a house drafter. A
+button asks at once. Confirming Leave gives up the seat to a house drafter;
+once the draft is over it only closes the table. A
 gateway restart ends every draft, and the page says that it is gone. See
 [draft lifetime and privacy](privacy.md) and [commands and
 timeouts](protocol.md#booster-drafts).
@@ -599,7 +765,7 @@ If technical recovery has replaced the game identity, the old game's seat cannot
 be reclaimed; the saved expedition's explicit Resume follows its fresh authority
 location instead.
 
-After gateway selection, the authenticated Lobby places Ranked, Tower, Daily
+After gateway selection, the authenticated Lobby of panels places Ranked, Tower, Daily
 and Weekly beside the table list as two rows of two equal tiles (Ranked beside
 the Tower, the Daily beside the Weekly; one column on a phone), the Tower
 only where the account's Central delegates one: the client asks once per
@@ -610,10 +776,10 @@ stand). Until it is known there is no tile, no Tower collection in the account
 menu and Ranked takes its row alone; a yes keeps its connection for the first
 visit. The lane reads the same for a guest and an account, who only has more in
 it: finding or opening a table first, then a season's plaque, Ranked (beside it
-the Tower), the Daily and the Weekly, the Adventure, and last Booster draft and
-the Planechase practice as two small entries of equal width, side by side where
-the words fit, else one under the other (`play/activities/tests.rs`). In a
-window too narrow for the tables beside the lane they stand over it, and the
+the Tower), the Daily and the Weekly, the Adventure, and last Booster draft as
+a small entry (`play/activities/tests.rs`). The Planechase practice board has
+no way in from the lobby in 0.5.0; it returns with 0.5.1 as a kind of table
+(owner, 23.12.2026), and its code and tests stay (`lobby/planes/`). In a window too narrow for the tables beside the lane they stand over it, and the
 row that finds and opens a table is the head of their list. Tab walks the page
 as it is read in either case (`orders::PLAY`, `orders::PLAY_TABLES_FIRST`,
 `lobby/tests/play_lane.rs`). Offline the start of a game takes the first
@@ -819,6 +985,56 @@ proof files remain in the run's restricted evidence directory and must not be
 read during a blind difficulty check. Monitor selection follows the current
 workstation's dedicated-display requirement.
 
+## Administration
+
+The gateway pill in the header is the same for everybody. For somebody who
+administers this gateway a press opens a page over the lobby instead of the
+popover (`lobby/manage/`, owner, 22.12.2026). Whether they do is Central's
+answer: once per sign-in and gateway the account's worker asks for an `admin`
+gateway token (`Account::administers`), and only then is there a page. What it
+asks and what the gateway allows is `docs/protocol.md` §"Administration from the
+client"; the page hides and shows, the gateway decides.
+
+- **The head** says which gateway it is about and as what one looks: as an
+  administrator of Baylee Central, or of this gateway.
+- **Overview**: players, people at a table, running games, open tables, games
+  today, how long the gateway has run, its version, and two charts of the last
+  hour (processor and how long a game takes to answer).
+- **Players**: who is here, since when, and where: in the lobby, at which
+  table, or watching which. Searchable, sorted by name, time or place.
+- **Games**: what is played, by whom, since when, and what this one game uses
+  of the processor and of memory. *Watch unseen* follows it; where the
+  gateway's operator switched that off (`BAYLEE_ADMIN_WATCH=off`), no row offers
+  it and the foot of the page says so. *End game* asks for a reason, which the
+  players are told; an Adventure encounter and a Tower run are not ended from
+  here. A game that cannot be followed or ended
+  says why under its name, "started before the update" among it. A ranked
+  player is shown under the name of the match, as the gateway knows no other.
+- **Server**: the machine and the gateway side by side, and the machines the
+  engines run on.
+- **Gateways**, for Baylee Central's administrators only: the public directory
+  with what each says of itself. *Switch gateway*, under every tab, leads to
+  another one; what is played there is seen only by who administers it.
+
+People and games are read every five seconds, the counts every thirty, each a
+question of the worker's own thread, never of a frame. A row stays the entity it
+was and only changes its words (`rows::Kept`), so nothing flickers, the wheel
+keeps its place and a button keeps its focus. Without an answer the page keeps
+what it had, and its foot says what went wrong and how old that is, until the
+answer the tab shows comes again (`Page::trouble`). Only a refused session
+(`401`) is a right that ended: then everything read under it is gone from the
+page. A list longer than the gateway sends or the page draws says how many there
+are in all. `/seed {"manage":40,"manage_tab":"games"}` stands the
+page over made-up answers (`lobby/manage/seed.rs`).
+
+Following a game hands the table a ticket the page has bought already, so a
+refusal is said on the page; every later dial asks for a new one, and with it
+for the right (`manage::followed`). The table shows what a spectator's does,
+joins no table chat and tells Central no table. Leaving it returns to the page.
+
+The page is not in the browser yet: the gateway refuses anything a web page
+sends there. The browser shows the popover.
+
 ## Player profiles and ranked portrait frames
 
 The native client opens a player's profile from the account menu, an occupied
@@ -897,10 +1113,10 @@ Tapping a result opens the same reader and keeps the query. The two
 plus buttons add a copy, with the second opening the edition and finish
 chooser for that copy. The reader does not alter the seat or an open deck.
 
-Every container wears one glass (owner, 26.11.2026: the look of the sign-in
-card and its dialogs, for the contacts, the chat, the list of tables and every
-other container; `shellkit::glass`, docs/client.md §"One glass for every
-container"). The leather the account screens once borrowed from the hand HUD
+Every container wears one glass, the walnut and brass of the painted tavern
+(owner, 26.11.2026 and 23.12.2026; the sign-in, the advent calendar and what
+lies over the game table keep the blue hour; `shellkit::glass` and
+`shellkit::look`, docs/client.md §"One glass for every container"). The leather the account screens once borrowed from the hand HUD
 (`lobby/dock.rs`, seven material slots) is gone with it. Decorative children
 ignore picking. Native/browser text editing, selection, paste and IME continue
 through the existing text-buffer and soft-keyboard paths.
@@ -978,32 +1194,45 @@ replace the working version. House decks come from the selected host or the
 bundled catalog when playing without a gateway. Local gateway accounts,
 guests and offline players use their existing collection.
 
-A room says what it holds a deck to in its rules rail (`lobby/room/rules.rs`): the
-list, or that every deck may sit down; a running game adds the version it froze. The
-host's *Ban list…* opens a sheet of the official lists and their own, and a press
-picks one (`POST …/list`); those at the table read its cards through *Read the list*.
-To anyone not at the table an own list has no name, because a list is its owner's
+A room says what it holds a deck to in one line of its rules rail
+(`lobby/room/rules.rs`): the formats admitted, whose bans hold and whether they must
+be kept or only warn (`lobby::tablerules`); a running game adds the version it froze.
+The host's *Formats & ban list…* opens the sheet that sets them
+(`lobby/room/table_rules.rs`), and the Create-table sheet opens the same one: chips
+for the formats, chips for the ban list, one switch between *Only a warning* and
+*Must be kept*, and a row of its own for each format's list once several are
+admitted. Over a room it holds a draft until *Apply* (`POST …/list` with `rules`);
+over the Create-table sheet it writes into that sheet's draft, which goes out once the
+room is open. At a gateway before 0.5.0 a choice it cannot hold is said and not sent.
+Those at the table read a list's cards through *Read the list*, one button a list. To
+anyone not at the table an own list has no name, because a list is its owner's
 until a table uses it. A deck a table's list turns away is told why in a sheet over
 whatever screen it came from (`confirm::draw_refusal`, `Lobby::refusal_lines`), a
-sentence a reason, in the same words the deck builder uses. Offline there are no
-lists: they live on a gateway. The rules are `docs/banlists-and-formats.md`.
+sentence a reason, in the same words the deck builder uses, and what to do about it.
+Own lists live on a gateway: an offline room (`lobby/offline/rules.rs`) has the same
+formats and the same switch, with the bans compiled into the client or none. The
+rules are `docs/banlists-and-formats.md`.
 
-In casual rooms, a deck with format warnings carries a gold tab with the
-warning triangle on the leading edge of its field (`seat/reasons.rs`), and the
-deck list marks an unfit deck with the same plate. Its tooltip names the deck,
-the checked format and every reported problem in the reader's language, a line
-each; at a table without a ban list it adds that the deck may be played all
-the same. The pointer or the keyboard's focus opens it, a press or a tap keeps
-it open, `Esc`, a second press or a press elsewhere closes it. These warnings
-leave Ready and Start available; a deck the table's list turned away does not,
-and the Start button names its seat. Seated players see the affected cards for the
-deck's own format or a format confirmed by its owner. After a host changes
-formats, everyone sees the reasons and the owner sees card details. Choosing
-a deck again or marking it ready confirms that format. Host-defined list
-conflicts keep card names private. Teammates sharing a prohibited card
-trigger a team warning without revealing its name. The room distinguishes a
-missing format catalog from a partial check. Offline rooms check construction
-and compiled bans but lack current catalog verdicts.
+In casual rooms, a deck with format warnings carries a gold tab with the warning
+triangle on the leading edge of its field (`seat/reasons.rs`), and the deck list
+marks an unfit deck with the same plate. The triangle in the room breathes (2.4 s, still
+with reduced motion). Its tooltip names the deck, the checked
+format and every reported problem in the reader's language, a line each; at a
+table that only warns it adds that the deck may still play. It
+stands under its own seat and ends with it at the window's right edge. A missing
+card catalog alone raises no tab, because it is missing for every deck of the
+format: the rules panel says it once for the table, and a tooltip names it
+beside a deck's own reasons. The pointer or the keyboard's focus opens it, a
+press or a tap keeps it open, `Esc`, a second press or a press elsewhere closes
+it. These warnings leave Ready and Start available; a deck the table's list
+turned away does not, and the Start button names its seat. Seated players see
+the affected cards for the deck's own format or a format confirmed by its owner.
+After a host changes formats, everyone sees the reasons and the owner sees card
+details. Choosing a deck again or marking it ready confirms that format.
+Host-defined list conflicts keep card names private. Teammates sharing a
+prohibited card trigger a team warning without revealing its name. The room
+distinguishes a missing format catalog from a partial check. Offline rooms check
+construction and compiled bans but lack current catalog verdicts.
 
 For a signed-in Central account, creating or joining a casual table and assigning a
 deck to a chair resolve the revision shown in the shelf on the account worker.

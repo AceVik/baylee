@@ -21,6 +21,12 @@ use crate::zone::Zone;
 /// is not a resolution off the stack (a mana ability, CR 605.3b, never was
 /// on it).
 pub(super) fn entries<'a>(state: &'a GameState, res: &Resolution) -> &'a [JournalEntry] {
+    if res.mana_ability {
+        return res
+            .this_way_from
+            .and_then(|from| state.journal.entries().get(from..))
+            .unwrap_or(&[]);
+    }
     // A mana ability's `on_stack` is its source permanent, which keeps the
     // `ObjectId` of the spell it resolved from: without this check it could
     // match that spell's marker and count everything since.

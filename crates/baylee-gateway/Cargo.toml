@@ -37,6 +37,8 @@ axum.workspace = true
 base64.workspace = true
 baylee-build.workspace = true
 baylee-cards.workspace = true
+# Reads European Highlander's list off its council's page.
+baylee-banlists.workspace = true
 baylee-cardtext.workspace = true
 # The ledger, for two questions the pool cannot answer: whether a name this
 # build compiles no card for is a real card anyway, and how far the pool is
@@ -52,7 +54,7 @@ baylee-challenges.workspace = true
 baylee-db.workspace = true
 baylee-engine.workspace = true
 baylee-gamehost.workspace = true
-baylee-metered.workspace = true
+baylee-metered = { workspace = true, features = ["axum"] }
 baylee-protocol.workspace = true
 baylee-world-protocol.workspace = true
 baylee-mcp = { workspace = true, features = ["http"] }
@@ -134,6 +136,7 @@ baylee-seat.workspace = true
 # that plays its bridges in process too.
 baylee-seathost.workspace = true
 tempfile.workspace = true
+time = { workspace = true, features = ["macros"] }
 # Paused time, so a test of the record writer's retries does not wait them out.
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite.workspace = true

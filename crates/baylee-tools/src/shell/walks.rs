@@ -12,6 +12,15 @@ fn focus(d: &Devctl, table: &str, id: &str) -> Result<bool> {
     let s = d.shell_state()?;
     Ok(s["focus"]["table"] == table && s["focus"]["id"] == id)
 }
+/// To the tables by the keyboard: the home, where the window shows one, opens
+/// on its Play.
+fn tables(d: &Devctl) -> Result<()> {
+    key(d, "Digit1", 0.8)?;
+    if d.shell_state()?["table"] == "home" {
+        key(d, "Enter", 0.8)?;
+    }
+    Ok(())
+}
 fn uses(d: &Devctl) -> Result<BTreeSet<String>> {
     Ok(d.names()?
         .into_iter()
@@ -41,7 +50,7 @@ fn w6(d: &Devctl, r: &mut Report) -> Result<()> {
         before != after && before.len() == after.len(),
         "the next game moved",
     );
-    key(d, "Digit1", 0.8)?;
+    tables(d)?;
     where_now(d, "Play")?;
     r.expect(
         d.shell_state()?["table"] == "play",
@@ -75,7 +84,7 @@ fn w7(d: &Devctl, r: &mut Report) -> Result<()> {
 fn w3(d: &Devctl, r: &mut Report) -> Result<()> {
     println!("W3 · Join a table from the list");
     key(d, "Digit2", 0.8)?;
-    key(d, "Digit1", 0.8)?;
+    tables(d)?;
     where_now(d, "Play")?;
     r.expect(focus(d, "play", "tables")?, "Play opens on tables");
     key(d, "Slash", 0.35)?;
@@ -94,7 +103,7 @@ fn w3(d: &Devctl, r: &mut Report) -> Result<()> {
 }
 fn w2(d: &Devctl, r: &mut Report) -> Result<()> {
     println!("W2 · Create table → set clocks → room (from step 2)");
-    key(d, "Digit1", 0.8)?;
+    tables(d)?;
     key(d, "KeyC", 0.8)?;
     where_now(d, "c")?;
     let s = d.shell_state()?;

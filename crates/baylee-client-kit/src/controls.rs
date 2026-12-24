@@ -9,6 +9,7 @@
 //! (a chip 40, a pip 36, a checkbox 28; S4-2), and it is the wrapper the
 //! 44-px acceptance measures (`Role::Hit`).
 
+use super::look::Look;
 use super::metrics::{ShellMetrics, px_fixed};
 use super::role::Role;
 use super::tokens::{self, RADIUS_CONTROL, RADIUS_PILL};
@@ -41,6 +42,12 @@ impl Kit<'_> {
     pub const fn lang(self) -> baylee_client_core::i18n::Lang {
         self.language
     }
+
+    /// The family of colours it draws in.
+    #[must_use]
+    pub fn look(self) -> &'static crate::look::Look {
+        self.m.hour.look()
+    }
 }
 
 /// A button's weight (§2.4): the blue face for the one primary action, gold
@@ -60,31 +67,31 @@ pub enum Weight {
 }
 
 impl Weight {
-    fn ground(self) -> Color {
+    fn ground(self, look: &Look) -> Color {
         match self {
-            Self::Primary => tokens::PRIMARY,
+            Self::Primary => look.primary,
             Self::Gold => tokens::GOLD,
-            Self::Secondary => tokens::CONTROL,
+            Self::Secondary => look.control,
             Self::Ghost => Color::NONE,
             Self::Danger => tokens::DANGER,
         }
     }
 
-    fn rim(self) -> Color {
+    fn rim(self, look: &Look) -> Color {
         match self {
-            Self::Primary => Color::srgba(0.48, 0.72, 0.86, 0.90),
+            Self::Primary => look.primary_rim,
             Self::Gold => Color::srgba(0.98, 0.84, 0.44, 0.92),
             Self::Danger => Color::srgba(0.96, 0.46, 0.48, 0.88),
-            Self::Secondary => Color::srgba(0.46, 0.62, 0.74, 0.48),
-            Self::Ghost => Color::srgba(0.46, 0.64, 0.76, 0.18),
+            Self::Secondary => look.control_rim,
+            Self::Ghost => look.ghost_rim,
         }
     }
 
-    fn ink(self) -> Color {
+    fn ink(self, look: &Look) -> Color {
         match self {
             // Dark ink on the two light faces.
             Self::Gold | Self::Danger => tokens::INK_ON_LIGHT,
-            Self::Primary | Self::Secondary | Self::Ghost => tokens::INK,
+            Self::Primary | Self::Secondary | Self::Ghost => look.ink,
         }
     }
 }
@@ -125,6 +132,12 @@ pub enum TooltipHold {
     Shut,
 }
 
+/// What a [`FocusTooltip`] lines up with sideways where its owner is only a
+/// small part of it: the seat a warning belongs to. Up and down the tooltip
+/// keeps clear of the owner itself.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct TooltipFrame(pub Entity);
+
 fn cleanup_tooltip(
     mut world: bevy::ecs::world::DeferredWorld,
     context: bevy::ecs::lifecycle::HookContext,
@@ -164,6 +177,7 @@ pub fn hit(commands: &mut Commands, kit: Kit, visual: Entity, action: impl Bundl
                 flex_shrink: 0.0,
                 ..default()
             },
+            crate::look::Kept(kit.m.hour),
             action,
         ))
         .id();
@@ -199,7 +213,7 @@ pub fn key_cap(commands: &mut Commands, kit: Kit, keys: &str) -> Option<Entity> 
     if kit.m.touch() {
         return None;
     }
-    let text = label(commands, kit, keys, kit.m.small, tokens::INK);
+    let text = label(commands, kit, keys, kit.m.small, kit.look().ink);
     let cap = commands
         .spawn((
             Role::KeyCap,
@@ -210,7 +224,7 @@ pub fn key_cap(commands: &mut Commands, kit: Kit, keys: &str) -> Option<Entity> 
                 margin: UiRect::left(px_fixed(cap_gap(kit))),
                 ..default()
             },
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(kit.look().border),
             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.04)),
             Pickable::IGNORE,
         ))
@@ -292,11 +306,15 @@ pub fn select(
 ) -> Entity {
     let dead = matches!(live, Live::No(_));
     let weight = Weight::Secondary;
-    let ink = if dead { tokens::DISABLED } else { weight.ink() };
-    let ground = if dead {
-        tokens::CONTROL.with_alpha(0.6)
+    let ink = if dead {
+        kit.look().disabled
     } else {
-        weight.ground()
+        weight.ink(kit.look())
+    };
+    let ground = if dead {
+        kit.look().control.with_alpha(0.6)
+    } else {
+        weight.ground(kit.look())
     };
     let face = commands
         .spawn((
@@ -316,11 +334,11 @@ pub fn select(
             },
             BackgroundColor(ground),
             BorderColor::all(if dead {
-                tokens::BORDER.with_alpha(0.36)
+                kit.look().border.with_alpha(0.36)
             } else if open {
-                tokens::ACCENT
+                kit.look().accent
             } else {
-                weight.rim()
+                weight.rim(kit.look())
             }),
         ))
         .id();
@@ -329,14 +347,14 @@ pub fn select(
     let wrapper = if dead {
         commands
             .entity(face)
-            .insert(button_surface_gradient(weight, true))
+            .insert(button_surface_gradient(kit.look(), weight, true))
             .insert(super::surfaces::elevation_control_disabled());
         hit(commands, kit, face, (action, Disabled))
     } else {
         commands
             .entity(face)
             .insert(super::surfaces::elevation_control());
-        attach_live_feel(commands, face, ground, weight);
+        attach_live_feel(commands, kit.look(), face, ground, weight);
         hit(commands, kit, face, action)
     };
     commands
@@ -383,7 +401,7 @@ fn select_parts(
             .spawn((
                 Text::new(glyph.to_string()),
                 crate::fonts::icon_tf(kit.fonts, kit.m.small * 0.98),
-                TextColor(off.unwrap_or(tokens::MUTED)),
+                TextColor(off.unwrap_or(kit.look().muted)),
                 TextLayout::no_wrap(),
                 Node {
                     flex_shrink: 0.0,
@@ -398,7 +416,7 @@ fn select_parts(
         .spawn((
             Text::new(text),
             tf_bold(kit.fonts, kit.m.text),
-            TextColor(off.unwrap_or_else(|| Weight::Secondary.ink())),
+            TextColor(off.unwrap_or_else(|| Weight::Secondary.ink(kit.look()))),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -415,7 +433,7 @@ fn select_parts(
                 .to_string(),
             ),
             crate::fonts::icon_tf(kit.fonts, kit.m.small * 0.85),
-            TextColor(off.unwrap_or(tokens::MUTED)),
+            TextColor(off.unwrap_or(kit.look().muted)),
             TextLayout::no_wrap(),
             Node {
                 flex_shrink: 0.0,
@@ -444,12 +462,12 @@ fn shaped(
     } else {
         12.0
     };
+    let look = kit.look();
     let dead = matches!(live, Live::No(_));
-    let ink = if dead { tokens::DISABLED } else { weight.ink() };
-    let ground = if dead {
-        tokens::CONTROL.with_alpha(0.6)
+    let (ink, ground) = if dead {
+        (look.disabled, look.control.with_alpha(0.6))
     } else {
-        weight.ground()
+        (weight.ink(look), weight.ground(look))
     };
     let face = commands
         .spawn((
@@ -471,16 +489,16 @@ fn shaped(
             },
             BackgroundColor(ground),
             BorderColor::all(if dead {
-                tokens::BORDER.with_alpha(0.36)
+                look.border.with_alpha(0.36)
             } else {
-                weight.rim()
+                weight.rim(look)
             }),
         ))
         .id();
     if dead {
         commands
             .entity(face)
-            .insert(button_surface_gradient(weight, true));
+            .insert(button_surface_gradient(look, weight, true));
     }
     if let Some(glyph) = lead_icon {
         let icon_node = commands
@@ -525,7 +543,7 @@ fn shaped(
                 .entity(face)
                 .insert(super::surfaces::elevation_control());
         }
-        attach_live_feel(commands, face, ground, weight);
+        attach_live_feel(commands, look, face, ground, weight);
         let wrapper = hit(commands, kit, face, action);
         return widen(commands, wrapper);
     }
@@ -547,19 +565,15 @@ fn shaped(
 
 /// Subtle top-to-bottom depth and specular sheen overlaid on button surfaces.
 #[must_use]
-pub fn button_surface_gradient(weight: Weight, dead: bool) -> BackgroundGradient {
+pub fn button_surface_gradient(look: &Look, weight: Weight, dead: bool) -> BackgroundGradient {
     let stops = if dead {
         vec![
-            ColorStop::percent(Color::srgba(0.55, 0.65, 0.72, 0.04), 0.0),
+            ColorStop::percent(look.sheen_dead, 0.0),
             ColorStop::percent(Color::srgba(0.0, 0.0, 0.0, 0.14), 100.0),
         ]
     } else {
         match weight {
-            Weight::Primary => vec![
-                ColorStop::percent(Color::srgba(0.76, 0.92, 1.0, 0.16), 0.0),
-                ColorStop::percent(Color::srgba(0.28, 0.56, 0.74, 0.05), 42.0),
-                ColorStop::percent(Color::srgba(0.01, 0.04, 0.08, 0.24), 100.0),
-            ],
+            Weight::Primary => lit(look.sheen[0], 42.0),
             Weight::Gold => vec![
                 ColorStop::percent(Color::srgba(1.0, 0.97, 0.84, 0.24), 0.0),
                 ColorStop::percent(Color::srgba(1.0, 0.90, 0.58, 0.04), 44.0),
@@ -570,16 +584,8 @@ pub fn button_surface_gradient(weight: Weight, dead: bool) -> BackgroundGradient
                 ColorStop::percent(Color::srgba(0.75, 0.18, 0.22, 0.03), 44.0),
                 ColorStop::percent(Color::srgba(0.14, 0.02, 0.03, 0.22), 100.0),
             ],
-            Weight::Secondary => vec![
-                ColorStop::percent(Color::srgba(0.72, 0.88, 0.98, 0.11), 0.0),
-                ColorStop::percent(Color::srgba(0.32, 0.50, 0.64, 0.03), 45.0),
-                ColorStop::percent(Color::srgba(0.01, 0.03, 0.06, 0.20), 100.0),
-            ],
-            Weight::Ghost => vec![
-                ColorStop::percent(Color::srgba(0.68, 0.86, 0.98, 0.035), 0.0),
-                ColorStop::percent(Color::NONE, 48.0),
-                ColorStop::percent(Color::srgba(0.0, 0.02, 0.04, 0.05), 100.0),
-            ],
+            Weight::Secondary => lit(look.sheen[1], 45.0),
+            Weight::Ghost => lit(look.sheen[2], 48.0),
         }
     };
     BackgroundGradient::from(
@@ -587,17 +593,32 @@ pub fn button_surface_gradient(weight: Weight, dead: bool) -> BackgroundGradient
     )
 }
 
+/// The light on a face, head to foot, its middle at `middle` per cent.
+fn lit([head, body, foot]: [Color; 3], middle: f32) -> Vec<ColorStop> {
+    vec![
+        ColorStop::percent(head, 0.0),
+        ColorStop::percent(body, middle),
+        ColorStop::percent(foot, 100.0),
+    ]
+}
+
 /// Gives a control's face the pointer feel of its weight, answering through
 /// its hit area.
-pub fn attach_live_feel(commands: &mut Commands, face: Entity, ground: Color, weight: Weight) {
+pub fn attach_live_feel(
+    commands: &mut Commands,
+    look: &Look,
+    face: Entity,
+    ground: Color,
+    weight: Weight,
+) {
     // Button feedback stays within the fixed hit rectangle. Use light and
     // shadow rather than moving the control under the pointer.
     let feel = if ground.alpha() < 0.01 {
-        crate::feel::Feel::tinting_to(ground, Color::srgba(0.14, 0.28, 0.38, 0.56))
+        crate::feel::Feel::tinting_to(ground, look.ghost_hot)
     } else if weight == Weight::Secondary {
         crate::feel::Feel {
             lift: 0.0,
-            ..crate::feel::Feel::rising_to(ground, Color::srgba(0.13, 0.23, 0.32, 0.95))
+            ..crate::feel::Feel::rising_to(ground, look.control_hot)
         }
     } else {
         crate::feel::Feel {
@@ -605,17 +626,17 @@ pub fn attach_live_feel(commands: &mut Commands, face: Entity, ground: Color, we
             ..crate::feel::Feel::new(ground)
         }
     };
-    let rim = weight.rim();
+    let rim = weight.rim(look);
     let (hot, press) = match weight {
         Weight::Secondary => (
-            tokens::ACCENT.with_alpha(0.78),
-            tokens::PRIMARY_EDGE.with_alpha(0.85),
+            look.accent.with_alpha(0.78),
+            look.primary_edge.with_alpha(0.85),
         ),
         Weight::Ghost => (
-            tokens::PRIMARY_EDGE.with_alpha(0.72),
-            tokens::ACCENT.with_alpha(0.65),
+            look.primary_edge.with_alpha(0.72),
+            look.accent.with_alpha(0.65),
         ),
-        Weight::Primary => (Color::srgba(0.70, 0.92, 1.0, 1.0), tokens::PRIMARY_EDGE),
+        Weight::Primary => (look.primary_hot, look.primary_edge),
         Weight::Gold => (
             Color::srgb(1.0, 0.94, 0.72),
             crate::feel::lighter(tokens::GOLD, -0.15),
@@ -631,15 +652,18 @@ pub fn attach_live_feel(commands: &mut Commands, face: Entity, ground: Color, we
         press,
     };
     let pulse = match weight {
-        Weight::Primary => crate::feel::ClickPulse::primary(),
+        Weight::Primary => crate::feel::ClickPulse::primary(look),
         Weight::Gold => crate::feel::ClickPulse::gold(),
         Weight::Danger => crate::feel::ClickPulse::danger(),
-        Weight::Secondary => crate::feel::ClickPulse::secondary(),
-        Weight::Ghost => crate::feel::ClickPulse::ghost(),
+        Weight::Secondary => crate::feel::ClickPulse::secondary(look),
+        Weight::Ghost => crate::feel::ClickPulse::ghost(look),
     };
-    commands
-        .entity(face)
-        .insert((button_surface_gradient(weight, false), feel, fb, pulse));
+    commands.entity(face).insert((
+        button_surface_gradient(look, weight, false),
+        feel,
+        fb,
+        pulse,
+    ));
     if weight == Weight::Ghost {
         commands.entity(face).insert(BoxShadow::default());
     } else {
@@ -709,6 +733,14 @@ fn effective_global_z(
     0
 }
 
+/// Hides a tooltip and takes it out of the layout.
+fn put_away(shown: &mut Mut<Visibility>, node: &mut Mut<Node>) {
+    shown.set_if_neq(Visibility::Hidden);
+    if node.display != Display::None {
+        node.display = Display::None;
+    }
+}
+
 /// Shows a floating root-level tooltip while the pointer rests on its owner
 /// (including [`Disabled`] controls via [`HoverMap`]) or while keyboard
 /// [`InputFocus`] rests on a [`Disabled`] owner.
@@ -720,10 +752,15 @@ pub fn show_tooltips(
         &Tooltip,
         Option<&PickingInteraction>,
         Has<Disabled>,
-        (Has<FocusTooltip>, Option<&TooltipHold>),
+        (
+            Has<FocusTooltip>,
+            Option<&TooltipHold>,
+            Option<&TooltipFrame>,
+        ),
         Option<&ComputedNode>,
         Option<&UiGlobalTransform>,
     )>,
+    frames: Query<(&ComputedNode, &UiGlobalTransform)>,
     parents: Query<&ChildOf>,
     owner_vis: Query<&Visibility, Without<FloatingTooltip>>,
     owner_nodes: Query<&Node, Without<FloatingTooltip>>,
@@ -750,7 +787,9 @@ pub fn show_tooltips(
         .filter(|&(scrim, _)| tooltip_owner_visible(scrim, &parents, &owner_vis, &owner_nodes))
         .map(|(_, z)| z.0)
         .max();
-    for (owner, tip, interaction, is_disabled, (focus_tip, hold), computed, transform) in &owners {
+    for (owner, tip, interaction, is_disabled, (focus_tip, hold, frame), computed, transform) in
+        &owners
+    {
         let by_pick = interaction.is_some_and(|i| *i != PickingInteraction::None);
         let by_hover = !by_pick && hovered_has_ancestor(owner, hovers.as_deref(), &parents);
         let keyboard_tip = focus_tip && focus_visible.as_ref().is_none_or(|visible| visible.0);
@@ -769,31 +808,27 @@ pub fn show_tooltips(
             continue;
         };
         if !active {
-            shown.set_if_neq(Visibility::Hidden);
-            if node.display != Display::None {
-                node.display = Display::None;
-            }
+            put_away(&mut shown, &mut node);
             continue;
         }
         let Some((c, t)) = computed
             .zip(transform)
             .filter(|(c, _)| c.size().x > 0.0 && c.size().y > 0.0)
         else {
-            shown.set_if_neq(Visibility::Hidden);
-            if node.display != Display::None {
-                node.display = Display::None;
-            }
+            put_away(&mut shown, &mut node);
             continue;
         };
         let inv = c.inverse_scale_factor();
         let center = t.translation * inv;
         let size = c.size() * inv;
         if focus_tip {
+            let owner = Rect::from_center_size(center, size);
+            let frame = frame.and_then(|frame| frames.get(frame.0).ok());
             super::tooltip::show_detail(
                 shown,
                 node,
                 tip_size,
-                Rect::from_center_size(center, size),
+                super::tooltip::within(owner, frame),
                 canvas,
             );
             continue;
@@ -850,7 +885,7 @@ pub fn pill(
     caret: bool,
     action: impl Bundle,
 ) -> Entity {
-    let rim = Weight::Secondary.rim();
+    let rim = Weight::Secondary.rim(kit.look());
     let face = commands
         .spawn((
             Role::Pill,
@@ -864,19 +899,19 @@ pub fn pill(
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
-            button_surface_gradient(Weight::Secondary, false),
+            BackgroundColor(kit.look().control),
+            button_surface_gradient(kit.look(), Weight::Secondary, false),
             BorderColor::all(rim),
             super::surfaces::elevation_control(),
             UiTransform::default(),
-            crate::feel::Feel::rising_to(tokens::CONTROL, Color::srgba(0.13, 0.23, 0.32, 0.95)),
+            crate::feel::Feel::rising_to(kit.look().control, kit.look().control_hot),
             crate::feel::FeelBorder {
                 rest: rim,
-                hot: tokens::ACCENT.with_alpha(0.78),
-                press: tokens::PRIMARY_EDGE.with_alpha(0.85),
+                hot: kit.look().accent.with_alpha(0.78),
+                press: kit.look().primary_edge.with_alpha(0.85),
             },
             crate::feel::FeelShadow,
-            crate::feel::ClickPulse::secondary(),
+            crate::feel::ClickPulse::secondary(kit.look()),
         ))
         .id();
     if let Some(colour) = dot {
@@ -894,14 +929,14 @@ pub fn pill(
             .id();
         commands.entity(face).add_child(disc);
     }
-    let words = label(commands, kit, text, kit.m.small, tokens::INK);
+    let words = label(commands, kit, text, kit.m.small, kit.look().ink);
     commands.entity(face).add_child(words);
     if caret {
         let mark = commands
             .spawn((
                 Text::new("\u{f078}"),
                 icon_tf(kit.fonts, kit.m.small * 0.7),
-                TextColor(tokens::MUTED),
+                TextColor(kit.look().muted),
                 Pickable::IGNORE,
             ))
             .id();
@@ -959,7 +994,7 @@ pub fn nav_indexed(
     let face = commands
         .spawn((
             Role::Nav,
-            crate::feel::ClickPulse::ghost(),
+            crate::feel::ClickPulse::ghost(kit.look()),
             Node {
                 min_height: kit.m.px(34.0),
                 padding: UiRect::axes(kit.m.px(pad_x), px_fixed(0.0)),
@@ -970,12 +1005,12 @@ pub fn nav_indexed(
                 ..default()
             },
             BackgroundColor(if active {
-                tokens::SELECTED
+                kit.look().selected
             } else {
                 Color::NONE
             }),
             BorderColor::all(if active {
-                tokens::ACCENT.with_alpha(0.42)
+                kit.look().accent.with_alpha(0.42)
             } else {
                 Color::NONE
             }),
@@ -983,23 +1018,27 @@ pub fn nav_indexed(
             if active {
                 crate::feel::Feel {
                     lift: 0.0,
-                    ..crate::feel::Feel::new(tokens::SELECTED)
+                    ..crate::feel::Feel::new(kit.look().selected)
                 }
             } else {
-                crate::feel::Feel::tinting_to(Color::NONE, tokens::HOVER)
+                crate::feel::Feel::tinting_to(Color::NONE, kit.look().hover)
             },
         ))
         .id();
     if let Some(i) = index {
         commands.entity(face).insert(NavPillFace(i));
     }
-    let ink = if active { tokens::INK } else { tokens::MUTED };
+    let ink = if active {
+        kit.look().ink
+    } else {
+        kit.look().muted
+    };
     if let Some(glyph) = icon {
         let mark = commands
             .spawn((
                 Text::new(glyph.to_string()),
                 icon_tf(kit.fonts, kit.m.text * 1.05),
-                TextColor(if active { tokens::ACCENT } else { ink }),
+                TextColor(if active { kit.look().accent } else { ink }),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1078,9 +1117,9 @@ fn chip_face(
         kit.m.scaled(32.0)
     };
     let rest_rim = rim.unwrap_or(if on {
-        tokens::ACCENT
+        kit.look().accent
     } else {
-        Weight::Secondary.rim()
+        Weight::Secondary.rim(kit.look())
     });
     let face = commands
         .spawn((
@@ -1096,11 +1135,12 @@ fn chip_face(
                 ..default()
             },
             BackgroundColor(if on {
-                tokens::SELECTED
+                kit.look().selected
             } else {
-                tokens::CONTROL
+                kit.look().control
             }),
             button_surface_gradient(
+                kit.look(),
                 if on {
                     Weight::Primary
                 } else {
@@ -1111,17 +1151,17 @@ fn chip_face(
             BorderColor::all(rest_rim),
             super::surfaces::elevation_control(),
             if on {
-                crate::feel::Feel::new(tokens::SELECTED)
+                crate::feel::Feel::new(kit.look().selected)
             } else {
-                crate::feel::Feel::rising_to(tokens::CONTROL, Color::srgba(0.13, 0.23, 0.32, 0.95))
+                crate::feel::Feel::rising_to(kit.look().control, kit.look().control_hot)
             },
             crate::feel::FeelBorder {
                 rest: rest_rim,
-                hot: tokens::ACCENT.with_alpha(0.88),
-                press: tokens::PRIMARY_EDGE,
+                hot: kit.look().accent.with_alpha(0.88),
+                press: kit.look().primary_edge,
             },
             crate::feel::FeelShadow,
-            crate::feel::ClickPulse::secondary(),
+            crate::feel::ClickPulse::secondary(kit.look()),
         ))
         .id();
     let words = if let Some(rest) = text.strip_prefix("\u{2605} ") {
@@ -1129,18 +1169,18 @@ fn chip_face(
             .spawn((
                 Text::new("\u{f005}"),
                 icon_tf(kit.fonts, kit.m.small * 0.88),
-                TextColor(if on { tokens::ACCENT } else { tokens::GOLD }),
+                TextColor(if on { kit.look().accent } else { tokens::GOLD }),
                 Pickable::IGNORE,
             ))
             .id();
         commands.entity(face).add_child(star);
-        label(commands, kit, rest, kit.m.small, tokens::INK)
+        label(commands, kit, rest, kit.m.small, kit.look().ink)
     } else {
-        label(commands, kit, text, kit.m.small, tokens::INK)
+        label(commands, kit, text, kit.m.small, kit.look().ink)
     };
     commands.entity(face).add_child(words);
     if let Some(n) = count {
-        let badge = label(commands, kit, &n.to_string(), kit.m.small, tokens::MUTED);
+        let badge = label(commands, kit, &n.to_string(), kit.m.small, kit.look().muted);
         commands.entity(badge).insert(Role::Count);
         commands.entity(face).add_child(badge);
     }
@@ -1149,7 +1189,7 @@ fn chip_face(
             .spawn((
                 Text::new("\u{f00d}"),
                 icon_tf(kit.fonts, kit.m.small * 0.8),
-                TextColor(tokens::MUTED),
+                TextColor(kit.look().muted),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1174,7 +1214,7 @@ pub fn tabs<B: Bundle>(
                 border: UiRect::bottom(px_fixed(1.0)),
                 ..default()
             },
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(kit.look().border),
             Pickable::IGNORE,
         ))
         .id();
@@ -1183,7 +1223,7 @@ pub fn tabs<B: Bundle>(
         let face = commands
             .spawn((
                 Role::Tab,
-                crate::feel::ClickPulse::ghost(),
+                crate::feel::ClickPulse::ghost(kit.look()),
                 Node {
                     min_height: px_fixed(kit.m.control),
                     column_gap: kit.m.px(6.0),
@@ -1191,9 +1231,9 @@ pub fn tabs<B: Bundle>(
                     border: UiRect::bottom(px_fixed(2.0)),
                     ..default()
                 },
-                BorderColor::all(if on { tokens::ACCENT } else { Color::NONE }),
+                BorderColor::all(if on { kit.look().accent } else { Color::NONE }),
                 BackgroundColor(Color::NONE),
-                crate::feel::Feel::tinting_to(Color::NONE, tokens::HOVER),
+                crate::feel::Feel::tinting_to(Color::NONE, kit.look().hover),
             ))
             .id();
         let words = label(
@@ -1201,11 +1241,11 @@ pub fn tabs<B: Bundle>(
             kit,
             text,
             kit.m.text,
-            if on { tokens::INK } else { tokens::MUTED },
+            if on { kit.look().ink } else { kit.look().muted },
         );
         commands.entity(face).add_child(words);
         if let Some(n) = count {
-            let badge = label(commands, kit, &n.to_string(), kit.m.small, tokens::MUTED);
+            let badge = label(commands, kit, &n.to_string(), kit.m.small, kit.look().muted);
             commands.entity(badge).insert(Role::Count);
             commands.entity(face).add_child(badge);
         }
@@ -1220,32 +1260,35 @@ pub fn tabs<B: Bundle>(
 const SEGMENT_LIFT: f32 = 0.03;
 
 /// Visual ground, border, and pointer feel for a segment in its active or idle state.
-pub fn segment_style(on: bool) -> (Color, Color, crate::feel::Feel, crate::feel::FeelBorder) {
+pub fn segment_style(
+    look: &Look,
+    on: bool,
+) -> (Color, Color, crate::feel::Feel, crate::feel::FeelBorder) {
     if on {
-        let rim = tokens::ACCENT.with_alpha(0.45);
+        let rim = look.accent.with_alpha(0.45);
         (
-            tokens::SELECTED,
+            look.selected,
             rim,
             crate::feel::Feel::lifting(
-                tokens::SELECTED,
-                crate::feel::lighter(tokens::SELECTED, 0.12),
+                look.selected,
+                crate::feel::lighter(look.selected, 0.12),
                 SEGMENT_LIFT,
             ),
             crate::feel::FeelBorder {
                 rest: rim,
-                hot: tokens::ACCENT.with_alpha(0.75),
-                press: tokens::ACCENT.with_alpha(0.35),
+                hot: look.accent.with_alpha(0.75),
+                press: look.accent.with_alpha(0.35),
             },
         )
     } else {
         (
             Color::NONE,
             Color::NONE,
-            crate::feel::Feel::lifting(Color::NONE, tokens::HOVER, SEGMENT_LIFT),
+            crate::feel::Feel::lifting(Color::NONE, look.hover, SEGMENT_LIFT),
             crate::feel::FeelBorder {
                 rest: Color::NONE,
-                hot: tokens::BORDER.with_alpha(0.65),
-                press: tokens::BORDER.with_alpha(0.45),
+                hot: look.border.with_alpha(0.65),
+                press: look.border.with_alpha(0.45),
             },
         )
     }
@@ -1254,6 +1297,7 @@ pub fn segment_style(on: bool) -> (Color, Color, crate::feel::Feel, crate::feel:
 /// The face of one segment of a segmented control.
 pub fn segment_face(
     commands: &mut Commands,
+    look: &Look,
     min_height: f32,
     pad_x: Val,
     width: Option<Val>,
@@ -1261,7 +1305,7 @@ pub fn segment_face(
     on: bool,
 ) -> Entity {
     let radius = (outer_radius - 2.0).max(4.0);
-    let (ground, rim, feel, fb) = segment_style(on);
+    let (ground, rim, feel, fb) = segment_style(look, on);
     let mut node = Node {
         min_height: px_fixed(min_height),
         padding: UiRect::axes(pad_x, px_fixed(0.0)),
@@ -1277,7 +1321,7 @@ pub fn segment_face(
     commands
         .spawn((
             Role::Segment,
-            crate::feel::ClickPulse::ghost(),
+            crate::feel::ClickPulse::ghost(look),
             node,
             BackgroundColor(ground),
             BorderColor::all(rim),
@@ -1313,15 +1357,23 @@ pub fn segmented<B: Bundle>(
                 border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
-            BorderColor::all(tokens::BORDER),
+            BackgroundColor(kit.look().control),
+            BorderColor::all(kit.look().border),
             super::surfaces::elevation_control(),
             Pickable::IGNORE,
         ))
         .id();
     for (i, text) in items.iter().enumerate() {
         let on = i == selected;
-        let face = segment_face(commands, inner_h, kit.m.px(12.0), None, RADIUS_CONTROL, on);
+        let face = segment_face(
+            commands,
+            kit.look(),
+            inner_h,
+            kit.m.px(12.0),
+            None,
+            RADIUS_CONTROL,
+            on,
+        );
         commands
             .entity(face)
             .entry::<Node>()
@@ -1331,7 +1383,7 @@ pub fn segmented<B: Bundle>(
             kit,
             text,
             kit.m.small,
-            if on { tokens::INK } else { tokens::MUTED },
+            if on { kit.look().ink } else { kit.look().muted },
         );
         commands.entity(face).add_child(words);
         let wrapper = hit(commands, kit, face, action(i));
@@ -1379,8 +1431,8 @@ pub fn segmented_icons<B: Bundle>(
                 border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
-            BorderColor::all(tokens::BORDER),
+            BackgroundColor(kit.look().control),
+            BorderColor::all(kit.look().border),
             super::surfaces::elevation_control(),
             Pickable::IGNORE,
         ))
@@ -1389,6 +1441,7 @@ pub fn segmented_icons<B: Bundle>(
         let on = i == selected;
         let face = segment_face(
             commands,
+            kit.look(),
             inner_h,
             px_fixed(0.0),
             Some(px_fixed(seg_w)),
@@ -1399,7 +1452,7 @@ pub fn segmented_icons<B: Bundle>(
             .spawn((
                 Text::new(glyph.to_string()),
                 crate::fonts::icon_tf(kit.fonts, kit.m.small),
-                TextColor(if on { tokens::INK } else { tokens::MUTED }),
+                TextColor(if on { kit.look().ink } else { kit.look().muted }),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1451,6 +1504,7 @@ pub struct ToggleMotion {
     pub shown: Option<f32>,
     /// How far the pointer warms the track, -1 (pressed) to 1 (hovered).
     pub warmth: f32,
+    hour: super::look::Hour,
     knob: Entity,
 }
 
@@ -1470,8 +1524,8 @@ fn knob_offset(shown: f32) -> bevy::ui::Val2 {
 }
 
 /// The track's ground at `shown`, warmed by the pointer.
-fn track_ground(shown: f32, warmth: f32) -> Color {
-    let ground = crate::feel::blend(tokens::TRACK_OFF, tokens::ACCENT, shown);
+fn track_ground(look: &Look, shown: f32, warmth: f32) -> Color {
+    let ground = crate::feel::blend(look.track_off, look.accent, shown);
     if warmth >= 0.0 {
         crate::feel::lighter(ground, 0.14 * warmth)
     } else {
@@ -1493,8 +1547,8 @@ pub fn toggle(commands: &mut Commands, kit: Kit, on: bool, action: impl Bundle) 
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(track_ground(at, 0.0)),
-            BorderColor::all(tokens::BORDER),
+            BackgroundColor(track_ground(kit.look(), at, 0.0)),
+            BorderColor::all(kit.look().border),
             super::surfaces::elevation_control_disabled(),
         ))
         .id();
@@ -1510,7 +1564,7 @@ pub fn toggle(commands: &mut Commands, kit: Kit, on: bool, action: impl Bundle) 
                 ..default()
             },
             bevy::ui::UiTransform::from_translation(knob_offset(at)),
-            BackgroundColor(tokens::INK),
+            BackgroundColor(kit.look().ink),
             BoxShadow(vec![ShadowStyle {
                 color: Color::srgba(0.0, 0.0, 0.0, 0.35),
                 x_offset: px_fixed(0.0),
@@ -1525,6 +1579,7 @@ pub fn toggle(commands: &mut Commands, kit: Kit, on: bool, action: impl Bundle) 
         on,
         shown: None,
         warmth: 0.0,
+        hour: kit.m.hour,
         knob,
     });
     hit(commands, kit, track, action)
@@ -1616,7 +1671,7 @@ pub fn animate_toggles(
         {
             kept.0.insert(*stop, shown);
         }
-        let colour = track_ground(shown, warmth);
+        let colour = track_ground(motion.hour.look(), shown, warmth);
         if ground.0 != colour {
             ground.0 = colour;
         }
@@ -1699,7 +1754,7 @@ pub fn stepper_room(
         .spawn((
             Text::new(value),
             tf_bold(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::new(Justify::Center, LineBreak::NoWrap),
             Pickable::IGNORE,
         ))
@@ -1752,7 +1807,7 @@ struct SliderReadout(fn(u8) -> String);
 impl SliderReadout {
     fn mount(self, commands: &mut Commands, kit: Kit, value: u8) -> Entity {
         let text = (self.0)(value);
-        let readout = label(commands, kit, &text, kit.m.small, tokens::INK);
+        let readout = label(commands, kit, &text, kit.m.small, kit.look().ink);
         commands.entity(readout).insert((
             self,
             Node {
@@ -1808,7 +1863,7 @@ pub fn slider_with_readout(
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(tokens::DISABLED.with_alpha(0.25)),
+            BackgroundColor(kit.look().disabled.with_alpha(0.25)),
             Pickable::IGNORE,
         ))
         .id();
@@ -1820,7 +1875,7 @@ pub fn slider_with_readout(
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(tokens::ACCENT),
+            BackgroundColor(kit.look().accent),
             Pickable::IGNORE,
         ))
         .id();
@@ -1835,7 +1890,7 @@ pub fn slider_with_readout(
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(tokens::INK),
+            BackgroundColor(kit.look().ink),
             knob_shadow(),
             Pickable::IGNORE,
         ))
@@ -1962,7 +2017,7 @@ pub fn search(
             .spawn((
                 Text::new("\u{f00d}"),
                 icon_tf(kit.fonts, kit.m.small),
-                TextColor(tokens::MUTED),
+                TextColor(kit.look().muted),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1996,8 +2051,8 @@ pub fn field(
                 overflow: Overflow::clip_x(),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
-            BorderColor::all(tokens::BORDER),
+            BackgroundColor(kit.look().control),
+            BorderColor::all(kit.look().border),
             super::surfaces::elevation_subcard(),
             action,
         ))
@@ -2006,14 +2061,14 @@ pub fn field(
         .spawn((
             Text::new(glyph.to_string()),
             icon_tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             Pickable::IGNORE,
         ))
         .id();
     let (shown, ink) = if text.is_empty() {
-        (hint, tokens::MUTED)
+        (hint, kit.look().muted)
     } else {
-        (text, tokens::INK)
+        (text, kit.look().ink)
     };
     let words = label(commands, kit, shown, kit.m.text, ink);
     commands.entity(words).insert((
@@ -2123,6 +2178,7 @@ mod tests {
             serif_italic: Handle::default(),
             icons: Handle::default(),
             mana: Handle::default(),
+            signs: Handle::default(),
         }
     }
 
@@ -2421,7 +2477,7 @@ mod tests {
                 .get::<BackgroundColor>(track)
                 .expect("a track")
                 .0,
-            track_ground(1.0, 0.0),
+            track_ground(&crate::look::TAVERN, 1.0, 0.0),
             "the track is the accent"
         );
         let tick = app

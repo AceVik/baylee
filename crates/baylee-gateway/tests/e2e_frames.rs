@@ -10,9 +10,14 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _};
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
-/// Kibibytes a player's socket is read at once, and a second after that.
-const KIB_BURST: usize = 4096;
-const KIB_RATE: usize = 512;
+/// How a socket is read: kibibytes a second, and at once before that.
+pub(crate) type Pace = (usize, usize);
+const SEAT: Pace = (512, 4096);
+const LISTENER: Pace = (16, 256);
+const SOCIAL: Pace = (256, 2048);
+pub(crate) const WORLD: Pace = (128, 256);
+/// A link of the operator's before its hello.
+const STRANGER: Pace = (64, 64);
 
 /// A game against the house: its id and the player's seat token.
 fn game(port: u16, player: &str) -> (String, String) {
@@ -33,6 +38,9 @@ fn game(port: u16, player: &str) -> (String, String) {
         json_field(&body, "seat_token").to_owned(),
     )
 }
+
+/// A pong nobody asked for, as it is on its way.
+pub(crate) const PONG: [u8; 6] = [0x8A, 0x80, 0, 0, 0, 0];
 
 fn ticket(port: u16, session: &str, wanted: &serde_json::Value) -> String {
     let (status, body) = common::ask_ticket(port, session, &wanted.to_string());
@@ -56,7 +64,10 @@ async fn dial(url: &str) -> Socket {
 
 /// Sends one message in pieces without content, `kib` of them and no end, and
 /// returns once the gateway has read them all: it answers the ping after them.
-async fn in_pieces<S: AsyncRead + AsyncWrite + Unpin>(mut socket: WebSocketStream<S>, kib: usize) {
+async fn in_pieces<S>(socket: &mut WebSocketStream<S>, kib: usize)
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     const FIRST: [u8; 6] = [0x02, 0x80, 0, 0, 0, 0];
     const NEXT: [u8; 6] = [0x00, 0x80, 0, 0, 0, 0];
     let mut pieces = FIRST.to_vec();
@@ -78,19 +89,23 @@ async fn in_pieces<S: AsyncRead + AsyncWrite + Unpin>(mut socket: WebSocketStrea
     }
 }
 
-/// What is sent past the burst takes its time. The Adventure's socket is asked
-/// in `e2e_world`.
-pub(crate) async fn keeps_the_pace<S>(name: &str, socket: WebSocketStream<S>)
-where
+/// What is sent past the burst takes its time: seven seconds of it take more
+/// than six, for the last read may be ahead. Unpaced all of it takes a third
+/// of that for the seat, whose burst is by far the greatest, on a busy machine.
+/// The Adventure's socket is asked in `e2e_world`.
+pub(crate) async fn keeps_the_pace<S>(
+    name: &str,
+    mut socket: WebSocketStream<S>,
+    (rate, burst): Pace,
+) where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     let began = Instant::now();
-    let read = in_pieces(socket, KIB_BURST + 4 * KIB_RATE);
+    let read = in_pieces(&mut socket, burst + 7 * rate);
     let read = tokio::time::timeout(common::WAIT_BUDGET, read).await;
     assert!(read.is_ok(), "the {name} socket stopped being read");
-    // Four seconds, less what the last read may be ahead.
     let took = began.elapsed();
-    assert!(took >= Duration::from_millis(3_600), "{name}: {took:?}");
+    assert!(took >= Duration::from_secs(6), "{name}: {took:?}");
 }
 
 #[tokio::test]
@@ -108,10 +123,10 @@ async fn every_player_socket_is_read_at_the_pace_in_whatever_pieces_a_message_co
     let social = dial(&format!("ws://127.0.0.1:{port}{path}")).await;
 
     tokio::join!(
-        keeps_the_pace("seat", seat),
-        keeps_the_pace("watcher", watcher),
-        keeps_the_pace("lobby", lobby),
-        keeps_the_pace("social", social),
+        keeps_the_pace("seat", seat, SEAT),
+        keeps_the_pace("watcher", watcher, LISTENER),
+        keeps_the_pace("lobby", lobby, LISTENER),
+        keeps_the_pace("social", social, SOCIAL),
     );
 }
 
@@ -132,11 +147,41 @@ async fn a_player_who_comes_over_the_unix_socket_is_read_at_the_same_pace() {
     let (lobby, _) = tokio_tungstenite::client_async(url, stream)
         .await
         .expect("the lobby over it");
-    keeps_the_pace("unix", lobby).await;
+    keeps_the_pace("unix", lobby, LISTENER).await;
     let _ = std::fs::remove_file(&path);
 }
 
-/// What a socket is closed with, or that its connection went.
+/// Little is taken in of whoever has not said who they are, and a link of the
+/// operator's is read as it comes once it has.
+#[tokio::test]
+async fn an_operators_link_is_read_at_a_pace_until_its_hello() {
+    use baylee_protocol::v1::{self, envelope::Msg};
+    let gateway = spawn_gateway("frames-hello");
+    let engine = dial(&format!("ws://127.0.0.1:{}/engine/ws", gateway.port)).await;
+    keeps_the_pace("engine's", engine, STRANGER).await;
+
+    let mut agent = dial(&format!("ws://127.0.0.1:{}/agent/ws", gateway.port)).await;
+    let hello = v1::AgentHello {
+        engines: vec![common::standard_execution().to_metadata()],
+        token: gateway.agent_token.clone(),
+        name: "agent".into(),
+        protocol_version: baylee_protocol::PROTOCOL_VERSION,
+        ..Default::default()
+    };
+    let hello = v1::Envelope {
+        msg: Some(Msg::AgentHello(hello)),
+    };
+    common::send(&mut agent, &hello).await;
+    let welcome = common::next_msg(&mut agent).await;
+    assert!(matches!(welcome, Some(Msg::AgentWelcome(_))), "{welcome:?}");
+    // A quarter of a minute at a stranger's pace.
+    let began = Instant::now();
+    in_pieces(&mut agent, 1024).await;
+    let took = began.elapsed();
+    assert!(took < Duration::from_secs(8), "{took:?}");
+}
+
+/// What a socket is closed with; `None` if its connection just went.
 async fn closed(socket: &mut Socket) -> Option<u16> {
     let end = async {
         loop {
@@ -152,6 +197,28 @@ async fn closed(socket: &mut Socket) -> Option<u16> {
         .expect("a socket over its frame allowance stayed open")
 }
 
+/// Holds that every frame `socket` is sent counts, and that too many end it.
+pub async fn counted(socket: &mut Socket, name: &str) {
+    // A burst passes.
+    for _ in 0..400 {
+        let pong = Message::Pong(Vec::new().into());
+        socket.feed(pong).await.expect("within the allowance");
+    }
+    let still = Message::Ping(b"here"[..].into());
+    socket.send(still).await.expect("within the allowance");
+    loop {
+        match socket.next().await {
+            Some(Ok(Message::Pong(_))) => break,
+            Some(Ok(Message::Close(why))) => panic!("{name}: {why:?}"),
+            Some(Ok(_)) => {}
+            gone => panic!("{name}: {gone:?}"),
+        }
+    }
+    let pongs = PONG.repeat(10_000);
+    socket.get_mut().write_all(&pongs).await.expect("sent");
+    assert_eq!(closed(socket).await, Some(1008), "{name}");
+}
+
 #[tokio::test]
 async fn frames_nobody_answers_count_for_a_watcher_and_in_the_lobby() {
     let gateway = spawn_gateway("frames-count");
@@ -165,29 +232,6 @@ async fn frames_nobody_answers_count_for_a_watcher_and_in_the_lobby() {
             "watcher" => watch(port, &ada, &game).await,
             _ => dial(&common::lobby_url(port, &ada, "")).await,
         };
-        // A burst passes.
-        for _ in 0..400 {
-            let pong = Message::Pong(Vec::new().into());
-            socket.feed(pong).await.expect("within the allowance");
-        }
-        let still = Message::Ping(b"here"[..].into());
-        socket.send(still).await.expect("within the allowance");
-        loop {
-            match socket.next().await {
-                Some(Ok(Message::Pong(_))) => break,
-                Some(Ok(Message::Close(why))) => panic!("{name}: {why:?}"),
-                Some(Ok(_)) => {}
-                gone => panic!("{name}: {gone:?}"),
-            }
-        }
-        for _ in 0..10_000 {
-            if socket.feed(Message::Pong(Vec::new().into())).await.is_err() {
-                break;
-            }
-        }
-        let _ = socket.flush().await;
-        // The reason can be lost with a connection that still had more to say.
-        let code = closed(&mut socket).await;
-        assert!(matches!(code, None | Some(1008)), "{name}: {code:?}");
+        counted(&mut socket, name).await;
     }
 }

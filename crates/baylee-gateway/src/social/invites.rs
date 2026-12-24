@@ -1,8 +1,9 @@
 //! Table invites (§11.7), in memory: ten minutes each, a pointer for
-//! `watch` and a stand-in for the room's password for `join`.
+//! `watch` and a stand-in for the room's password for `join`. An invite to a
+//! draft is a `join` one as well, to a table of the draft host's.
 
 use baylee_protocol::social::{
-    Down, InviteAnswer, InviteKind, Person, TABLE_INVITE_SECS, TableBrief, TableInvite,
+    Down, DraftInvite, InviteAnswer, InviteKind, Person, TABLE_INVITE_SECS, TableBrief, TableInvite,
 };
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -21,21 +22,52 @@ pub(crate) struct Invite {
     pub(crate) to: String,
     pub(crate) game: String,
     pub(crate) kind: InviteKind,
+    /// For a draft, whose identifier is in `game`.
+    pub(crate) draft: Option<Draft>,
     pub(crate) table: TableBrief,
     pub(crate) issued: Instant,
 }
 
+/// What an invite to a draft says beside the table's own words.
+#[derive(Clone, Debug)]
+pub(crate) struct Draft {
+    /// The English name of what the packs are of.
+    pub(crate) opens: Option<String>,
+}
+
 impl Invite {
-    /// The invite as its invitee is sent it, at `now`.
-    pub(crate) fn wire(&self, now: Instant) -> TableInvite {
+    fn expires_in(&self, now: Instant) -> u32 {
         let left = LIFETIME.saturating_sub(now.saturating_duration_since(self.issued));
+        u32::try_from(left.as_secs()).unwrap_or(0)
+    }
+
+    fn to_game(&self, now: Instant) -> TableInvite {
         TableInvite {
             id: self.id.clone(),
             from: self.from_person.clone(),
             game: self.game.clone(),
             kind: self.kind,
             table: self.table.clone(),
-            expires_in: u32::try_from(left.as_secs()).unwrap_or(0),
+            expires_in: self.expires_in(now),
+        }
+    }
+
+    fn to_draft(&self, draft: &Draft, now: Instant) -> DraftInvite {
+        DraftInvite {
+            id: self.id.clone(),
+            from: self.from_person.clone(),
+            draft: self.game.clone(),
+            table: self.table.clone(),
+            opens: draft.opens.clone(),
+            expires_in: self.expires_in(now),
+        }
+    }
+
+    /// What its invitee is told, at `now`.
+    pub(crate) fn frame(&self, now: Instant) -> Down {
+        match &self.draft {
+            None => Down::Invite(self.to_game(now)),
+            Some(draft) => Down::DraftInvite(self.to_draft(draft, now)),
         }
     }
 
@@ -80,15 +112,28 @@ impl Invites {
         tell
     }
 
-    /// The open invites to `account`, oldest first.
-    pub(crate) fn open_for(&self, account: &str, now: Instant) -> Vec<TableInvite> {
+    /// The open invites to `account`, each list oldest first. One to a draft
+    /// never stands among those to games: a client from before it cannot read
+    /// it and would lose what stands beside it.
+    pub(crate) fn open_for(
+        &self,
+        account: &str,
+        now: Instant,
+    ) -> (Vec<TableInvite>, Vec<DraftInvite>) {
         let mut open: Vec<&Invite> = self
             .live
             .values()
             .filter(|i| i.to == account && i.live(now))
             .collect();
         open.sort_by_key(|i| i.issued);
-        open.into_iter().map(|i| i.wire(now)).collect()
+        let (mut games, mut drafts) = (Vec::new(), Vec::new());
+        for invite in open {
+            match &invite.draft {
+                None => games.push(invite.to_game(now)),
+                Some(draft) => drafts.push(invite.to_draft(draft, now)),
+            }
+        }
+        (games, drafts)
     }
 
     /// Whether `id` is a live `join` invite for `account` to `game`, which
@@ -157,22 +202,37 @@ impl Invites {
         tell
     }
 
-    /// Drops every `join` invite to `game` once the room has started.
+    /// Drops every invite `over` picks. Both sides of each are told.
+    fn end(&mut self, over: impl Fn(&Invite) -> bool) -> Tell {
+        let ended = self.live.extract_if(|_, invite| over(invite));
+        ended
+            .flat_map(|(_, invite)| {
+                let gone = invite.gone(None);
+                [(invite.from, gone.clone()), (invite.to, gone)]
+            })
+            .collect()
+    }
+
+    /// Drops every `join` invite to `game` once the room or draft has started
+    /// or is gone.
     pub(crate) fn close_started(&mut self, game: &str) -> Tell {
-        let started: Vec<String> = self
-            .live
-            .values()
-            .filter(|i| i.game == game && i.kind == InviteKind::Join)
-            .map(|i| i.id.clone())
-            .collect();
-        let mut tell = Tell::new();
-        for id in started {
-            if let Some(invite) = self.live.remove(&id) {
-                tell.push((invite.from.clone(), invite.gone(None)));
-                tell.push((invite.to.clone(), invite.gone(None)));
-            }
-        }
-        tell
+        self.end(|i| i.game == game && i.kind == InviteKind::Join)
+    }
+
+    /// Drops the `join` invites to `game` of `from`, who left it.
+    pub(crate) fn close_left(&mut self, game: &str, from: &str) -> Tell {
+        self.end(|i| i.game == game && i.from == from && i.kind == InviteKind::Join)
+    }
+
+    /// Drops every invite between two accounts that are friends no more.
+    pub(crate) fn close_between(&mut self, one: &str, other: &str) -> Tell {
+        self.end(|i| [(one, other), (other, one)].contains(&(&*i.from, &*i.to)))
+    }
+
+    /// Who is told of invite `id`, and what, while it is open.
+    pub(crate) fn news(&self, id: &str, now: Instant) -> Option<(&str, Down)> {
+        let invite = self.live.get(id).filter(|i| i.live(now))?;
+        Some((&invite.to, invite.frame(now)))
     }
 
     /// `caller` closes invite `id`: its invitee declines (`declined`) or
@@ -193,20 +253,7 @@ impl Invites {
 
     /// Drops the invites that lapsed by `now`.
     pub(crate) fn sweep(&mut self, now: Instant) -> Tell {
-        let lapsed: Vec<String> = self
-            .live
-            .values()
-            .filter(|i| !i.live(now))
-            .map(|i| i.id.clone())
-            .collect();
-        let mut tell = Tell::new();
-        for id in lapsed {
-            if let Some(invite) = self.live.remove(&id) {
-                tell.push((invite.from.clone(), invite.gone(None)));
-                tell.push((invite.to.clone(), invite.gone(None)));
-            }
-        }
-        tell
+        self.end(|i| !i.live(now))
     }
 
     /// Drops every invite from or to `accounts` (deleted).
@@ -254,6 +301,7 @@ mod tests {
             to: to.to_owned(),
             game: game.to_owned(),
             kind,
+            draft: None,
             table: TableBrief {
                 name: game.to_owned(),
                 seats: 2,
@@ -411,5 +459,59 @@ mod tests {
             "an invite to watch the room and one to another room stay"
         );
         assert!(invites.close_started("room").is_empty(), "and only once");
+    }
+
+    #[test]
+    fn an_invite_to_a_draft_is_never_told_as_one_to_a_game() {
+        let now = Instant::now();
+        let mut invites = open(now);
+        let mut to_pod = invite("pod", ("host", "me"), "far", InviteKind::Join, now);
+        to_pod.draft = Some(Draft {
+            opens: Some("The Dark".into()),
+        });
+        let Down::DraftInvite(frame) = to_pod.frame(now) else {
+            panic!("not an invite to a draft");
+        };
+        assert_eq!((&*frame.draft, frame.expires_in), ("far", 600));
+        invites.live.insert("pod".into(), to_pod);
+        let (games, drafts) = invites.open_for("me", now);
+        let mut ids: Vec<&str> = games.iter().map(|i| &*i.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["elsewhere", "mine", "mine-too", "watch"]);
+        assert_eq!(drafts, [frame]);
+        assert_eq!(invites.open_for("other", now).1, []);
+        assert_eq!(invites.open_for("me", now + LIFETIME), (vec![], vec![]));
+    }
+    #[test]
+    fn invites_end_with_the_inviters_place_and_with_the_friendship() {
+        let now = Instant::now();
+        let ids = |invites: &Invites| {
+            let mut ids: Vec<String> = invites.live.keys().cloned().collect();
+            ids.sort_unstable();
+            ids
+        };
+        let told = |tell: Tell| {
+            let mut who: Vec<String> = tell.into_iter().map(|(who, _)| who).collect();
+            who.sort_unstable();
+            who
+        };
+        let mut invites = Invites::default();
+        for (id, sides, game, kind) in [
+            ("a", ("ann", "bob"), "one", InviteKind::Join),
+            ("b", ("cat", "bob"), "one", InviteKind::Join),
+            ("c", ("ann", "bob"), "two", InviteKind::Join),
+            ("d", ("bob", "ann"), "three", InviteKind::Watch),
+            ("e", ("ann", "cat"), "two", InviteKind::Join),
+        ] {
+            invites.add(invite(id, sides, game, kind, now));
+        }
+        assert_eq!(told(invites.close_left("one", "ann")), ["ann", "bob"]);
+        assert_eq!(ids(&invites), ["b", "c", "d", "e"], "cat still sits there");
+        assert!(invites.news("a", now).is_none());
+        assert_eq!(invites.news("b", now).unwrap().0, "bob");
+        assert!(invites.news("b", now + LIFETIME).is_none());
+        let both = ["ann", "ann", "bob", "bob"];
+        assert_eq!(told(invites.close_between("bob", "ann")), both);
+        assert_eq!(ids(&invites), ["b", "e"], "each has other friends");
     }
 }

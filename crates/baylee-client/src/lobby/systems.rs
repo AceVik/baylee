@@ -67,6 +67,16 @@ fn name_the_deck(state: &LobbyState, duel: &mut ResMut<crate::Duel>) {
     if duel.recall.session.deck.as_ref() != Some(&deck.id) {
         duel.recall.session.deck = Some(deck.id.clone());
     }
+    if duel.searches.deck.is_none()
+        && let Some(deck) = state.lobby.certain_deck()
+    {
+        let account = if state.lobby.offline() {
+            ""
+        } else {
+            state.lobby.account_name()
+        };
+        duel.searches.deck = Some(baylee_client_core::searched::key(account, &deck.id));
+    }
 }
 
 /// Lends the table the gateway's facts about its cards, the way it lends the
@@ -375,7 +385,9 @@ pub(super) fn poll(
                     if matches!(event, LobbyEvent::Failed(_)) {
                         state.team_batch = None;
                     }
+                    let said = room::assist::said(&event);
                     let next = state.lobby.apply(event);
+                    room::assist::heard(&mut state, said);
                     if state.lobby.awaiting().is_none() {
                         #[cfg(not(any(
                             target_arch = "wasm32",
@@ -571,6 +583,18 @@ pub(super) fn poll(
     // validated, and the host for it runs here. Everything after this point
     // — the duel, its views, its questions — is the same code either way,
     // which is the whole reason `DuelHost` exists.
+    if let Some(seat) = (state.offline.as_mut())
+        .and_then(|offline| offline.lan.as_mut())
+        .and_then(super::lan::party::Party::sit_down)
+    {
+        state.connected = true;
+        commands.insert_resource(baylee_client_table::lan::host(seat));
+        if let Some(formats) = formats.as_mut() {
+            formats.write(baylee_client_table::OpeningFormat(None));
+        }
+        opens.write(DuelCommand::Open);
+        return;
+    }
     if handover.local {
         let keyboard = u8::try_from(handover.seat).unwrap_or_default();
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -669,7 +693,17 @@ pub(super) fn poll(
     let event_seat = (state.challenges.playing.is_none() && state.echoes.playing.is_none())
         .then(|| super::advent_table::HomeSeat::from_ticket(&ticket, state.gateway_epoch))
         .flatten();
-    match NetworkHost::connect(ticket) {
+    // A game an administrator follows unseen buys its own tickets.
+    let followed = state
+        .unseen
+        .as_ref()
+        .filter(|followed| watch && followed.game == ticket.game_id)
+        .map(|followed| followed.tickets.clone());
+    let host = match followed {
+        Some(tickets) => Ok(NetworkHost::followed(ticket, tickets)),
+        None => NetworkHost::connect(ticket),
+    };
+    match host {
         Ok(host) => {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(seat) = event_seat {
@@ -725,6 +759,14 @@ pub(super) fn watch(
     dispatch(&mut state, &mailbox, request);
 }
 
+/// Whether the platform's text input edits the builder's fields: over them,
+/// the page of ban lists has the only one.
+fn builder_types(state: &LobbyState) -> bool {
+    !state.lobby.bans_open()
+        && (matches!(state.lobby.screen(), Screen::Build)
+            || state.lobby.builder().picker().is_some())
+}
+
 /// Hands the sign-in form to the platform's own text input, where there is one.
 ///
 /// Android, iOS and the browser focus a real platform input,
@@ -757,9 +799,7 @@ pub(super) fn softkeys(
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let activated = {
         let request = state.bypass_change_detection().ime_request.take();
-        let target = if matches!(state.lobby.screen(), Screen::Build)
-            || state.lobby.builder().picker().is_some()
-        {
+        let target = if builder_types(&state) {
             Press::Build(BuildPress::FocusBuild(state.lobby.builder().focus()))
         } else {
             Press::Shared(SharedPress::Focus(state.lobby.focus()))
@@ -794,7 +834,7 @@ pub(super) fn softkeys(
     }
     // The builder counts its own placements, so it gets its own tally: one
     // shared counter would open the keyboard on the way between the screens.
-    if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
+    if builder_types(&state) {
         let builder = state.lobby.builder();
         // The export dialog has no field, and the import dialog only its
         // review's two: the phone keyboard stays down while one stands over
@@ -860,7 +900,10 @@ pub(super) fn softkeys(
     // The table screen has two fields of its own — the search box and the
     // room password — so it types like the form does. Everything else has
     // none, and holding a keyboard open over it covers half a phone.
-    if !matches!(state.lobby.screen(), Screen::SignIn { .. } | Screen::Table) {
+    // The page of ban lists brings its search along, over any screen.
+    if !matches!(state.lobby.screen(), Screen::SignIn { .. } | Screen::Table)
+        && !state.lobby.bans_open()
+    {
         keys.close();
         *epoch = state.lobby.focus_epoch();
         return;
@@ -1033,12 +1076,13 @@ pub(super) fn leave_clicks(
     parents: Query<&ChildOf>,
     mut state: ResMut<LobbyState>,
     mut closes: crate::arrival::return_trip::Exit,
-    host: Option<Res<InstalledHost>>,
+    (host, duel): (Option<Res<InstalledHost>>, Option<Res<crate::Duel>>),
     mailbox: Res<Mailbox>,
 ) {
     for click in pointer.read() {
         if let Some(way) = in_lineage(click.entity, &presses, &parents) {
-            take_the_way_out(*way, &mut state, &mut closes, host.as_deref(), &mailbox);
+            let table = (host.as_deref(), duel.as_deref());
+            take_the_way_out(*way, &mut state, &mut closes, table, &mailbox);
         }
     }
 }
@@ -1068,7 +1112,7 @@ pub(super) fn leave_keys(
     mut state: ResMut<LobbyState>,
     mut closes: crate::arrival::return_trip::Exit,
     outside: Option<Res<crate::outside::OuterKeys>>,
-    host: Option<Res<InstalledHost>>,
+    (host, duel): (Option<Res<InstalledHost>>, Option<Res<crate::Duel>>),
     mailbox: Res<Mailbox>,
 ) {
     use baylee_client_core::prefs::Action;
@@ -1102,7 +1146,8 @@ pub(super) fn leave_keys(
     } else {
         return;
     };
-    take_the_way_out(way, &mut state, &mut closes, host.as_deref(), &mailbox);
+    let table = (host.as_deref(), duel.as_deref());
+    take_the_way_out(way, &mut state, &mut closes, table, &mailbox);
 }
 
 /// Takes one of the end screen's exits, whatever asked for it.
@@ -1115,7 +1160,7 @@ fn take_the_way_out(
     way: Press,
     state: &mut LobbyState,
     closes: &mut crate::arrival::return_trip::Exit,
-    host: Option<&InstalledHost>,
+    (host, duel): (Option<&InstalledHost>, Option<&crate::Duel>),
     mailbox: &Mailbox,
 ) {
     if closes.blocked() {
@@ -1130,7 +1175,8 @@ fn take_the_way_out(
             return;
         }
         Press::End(end @ (EndPress::Replay | EndPress::WatchAgain | EndPress::WatchFrom)) => {
-            super::replays::from_the_end(end, state, host);
+            let ai_seats = duel.map_or_default(crate::Duel::ai_accounts);
+            super::replays::from_the_end(end, state, host, &ai_seats);
         }
         Press::End(EndPress::PlayAgain) => {
             let played = match state.lobby.screen() {
@@ -1190,14 +1236,15 @@ pub(super) fn came_back(
     // the lobby's.
     let tower_duel = super::echoes::current(&state);
     let departed = duel.as_deref().is_some_and(|duel| duel.departing);
+    let watched = matches!(state.lobby.screen(), Screen::Seated(h) if h.watching());
     // Stepping away from an active Tower duel pauses the seat so the player can
     // return to the table from the merchant view; never send POST /lobby/depart,
-    // which is for abandoning casual rooms/challenges.
-    if departed && !tower_duel {
+    // which is for abandoning casual rooms/challenges. A spectator has no chair
+    // here, and saying so would give up the one they hold at another table.
+    if departed && !tower_duel && !watched {
         let departing = state.lobby.depart();
         dispatch(&mut state, &mailbox, departing);
     }
-    let watched = matches!(state.lobby.screen(), Screen::Seated(h) if h.watching());
     match ended_as(duel.as_deref()).filter(|_| !watched) {
         _ if watched => state.lobby.stand_up(Phrase::StoppedWatching, &[]),
         None if tower_duel => state.lobby.stand_up(Phrase::LeftTowerTable, &[]),

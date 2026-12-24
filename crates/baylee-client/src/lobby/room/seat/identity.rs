@@ -20,7 +20,7 @@ fn mcp_identity(
     };
     (
         name,
-        Some((subtitle, if ready { tokens::ACCENT } else { tokens::MUTED })),
+        Some((subtitle, if ready { tokens::READY } else { tokens::MUTED })),
     )
 }
 
@@ -34,10 +34,43 @@ pub(in crate::lobby::room) fn display_name(name: &str, limit: usize) -> String {
     format!("{head}…{tail}")
 }
 
+/// One of the two lines beside a low card's picture: what is said there, cut
+/// where it has no room, and `end` at its end. Answers the place for the
+/// words.
+fn low_line(commands: &mut Commands, who: Entity, kit: Kit, end: Entity) -> Entity {
+    let line = commands
+        .spawn((
+            Node {
+                height: kit.m.px(28.),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(4.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let words = commands
+        .spawn((
+            Node {
+                flex_grow: 1.,
+                flex_basis: px(0),
+                min_width: px(0),
+                align_items: AlignItems::Center,
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(line).add_children(&[words, end]);
+    commands.entity(who).add_child(line);
+    words
+}
+
 #[allow(clippy::too_many_lines)]
 pub(super) fn draw(
     commands: &mut Commands,
-    line: Entity,
+    sides: frame::Sides,
     header: Entity,
     card: Entity,
     chair: Chair,
@@ -59,7 +92,7 @@ pub(super) fn draw(
         Some(('\u{f521}', tokens::GOLD))
     } else if seat.taken && !seat.you && seat.kind == SeatKind::Human {
         Some(if seat.ready {
-            (crate::hud::glyph::CHECK, tokens::ACCENT)
+            (crate::hud::glyph::CHECK, tokens::READY)
         } else {
             ('\u{f017}', tokens::MUTED)
         })
@@ -71,7 +104,7 @@ pub(super) fn draw(
     } else {
         parts::badge(commands, kit, &tag, accent)
     };
-    commands.entity(line).add_child(number);
+    commands.entity(sides.number).add_child(number);
     // Who sits here.
     let online_delegate = seat.delegated_by.is_some()
         && seat
@@ -87,13 +120,24 @@ pub(super) fn draw(
             .hosted
             .as_ref()
             .is_some_and(client_core::lobby::hosted::HostedChair::standing);
-    let size = if compact { 60. } else { 82. };
+    let size = if chair.low {
+        36.
+    } else if compact {
+        60.
+    } else {
+        82.
+    };
     let identity = commands
         .spawn((
             Node {
-                flex_direction: FlexDirection::Column,
+                flex_direction: if chair.low {
+                    FlexDirection::Row
+                } else {
+                    FlexDirection::Column
+                },
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                column_gap: kit.m.px(5.),
                 width: percent(100),
                 flex_shrink: 0.,
                 ..default()
@@ -107,17 +151,25 @@ pub(super) fn draw(
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
+                align_items: if chair.low {
+                    AlignItems::Stretch
+                } else {
+                    AlignItems::Center
+                },
                 justify_content: JustifyContent::FlexStart,
-                width: percent(100),
-                min_height: kit.m.px(if chair.two_rows {
+                width: if chair.low { Val::Auto } else { percent(100) },
+                flex_grow: f32::from(chair.low),
+                flex_basis: if chair.low { px(0) } else { Val::Auto },
+                min_height: kit.m.px(if chair.low {
+                    0.
+                } else if chair.two_rows {
                     46.
                 } else if compact {
                     54.
                 } else {
                     65.
                 }),
-                flex_shrink: 0.,
+                flex_shrink: f32::from(chair.low),
                 min_width: px(0),
                 overflow: Overflow::clip_x(),
                 ..default()
@@ -125,6 +177,15 @@ pub(super) fn draw(
             Pickable::IGNORE,
         ))
         .id();
+    // What the name and what is said under it stand in.
+    let (first, second) = if chair.low {
+        (
+            low_line(commands, who, kit, sides.life),
+            low_line(commands, who, kit, sides.tools),
+        )
+    } else {
+        (who, who)
+    };
     // A person in the chair: their name opens their card (`social::card`).
     // The house and a language model have none.
     let mut person = None;
@@ -174,7 +235,7 @@ pub(super) fn draw(
             crate::lobby::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),
             Some((Phrase::RoomHouseAi.text(lang).to_string(), tokens::MUTED)),
         )
-    } else if state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human {
+    } else if crate::lobby::lan::alone(state) && !seat.you && seat.kind == SeatKind::Human {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         let status = state
             .offline
@@ -234,8 +295,8 @@ pub(super) fn draw(
         };
         (player, under)
     };
-    let mcp =
-        online_delegate || (state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human);
+    let mcp = online_delegate
+        || (crate::lobby::lan::alone(state) && !seat.you && seat.kind == SeatKind::Human);
     let mut name = name;
     let mut profile_glyph = None;
     if mcp && let Some((glyph, profile_name)) = crate::hud::glyph::mcp_profile(&name) {
@@ -268,20 +329,24 @@ pub(super) fn draw(
             ChildOf(portrait_slot),
         ))
         .id();
+    // A model's chair before anyone answers for it is one already.
+    let figure = if mcp || planned.is_some() {
+        AI_MODEL
+    } else {
+        super::figure(seat)
+    };
     if person.is_none() || seat.guest || cfg!(target_arch = "wasm32") {
         let glyph = if empty {
             '\u{f234}'
         } else if person.is_some() {
             '\u{f007}'
-        } else if mcp {
-            '\u{f0c1}'
         } else {
-            '\u{f544}'
+            figure
         };
         let ink = if empty {
             tokens::MUTED
-        } else if mcp {
-            tokens::ACCENT
+        } else if figure == AI_MODEL {
+            crate::aibadge::ink(client_core::aiplayers::AiKind::Model)
         } else {
             tokens::GOLD
         };
@@ -302,10 +367,14 @@ pub(super) fn draw(
                 Pickable::IGNORE,
             ))
             .id();
+        let mark = profile_glyph.unwrap_or(glyph);
         let symbol = commands
             .spawn((
-                Text::new(profile_glyph.unwrap_or(glyph).to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.scaled(size * 0.39)),
+                Text::new(mark.to_string()),
+                crate::hud::icon_tf(
+                    kit.fonts,
+                    baylee_client_kit::fonts::mark_size(mark, kit.m.scaled(size), 0.39),
+                ),
                 TextColor(ink),
                 Pickable::IGNORE,
             ))
@@ -345,10 +414,14 @@ pub(super) fn draw(
             Pickable::IGNORE,
         ))
         .id();
+    if chair.low {
+        let whole = crate::buildui::ElideText::new(name.as_str());
+        commands.entity(title).insert(whole);
+    }
     if online_status.is_some() || places::bound(state, seat) {
         let mark = commands
             .spawn((
-                Text::new(crate::hud::glyph::AI_MODEL.to_string()),
+                Text::new(AI_MODEL.to_string()),
                 crate::hud::icon_tf(kit.fonts, kit.m.small),
                 TextColor(crate::aibadge::ink(client_core::aiplayers::AiKind::Model)),
                 Node {
@@ -371,9 +444,9 @@ pub(super) fn draw(
             ))
             .id();
         commands.entity(line).add_children(&[mark, title]);
-        commands.entity(who).add_child(line);
+        commands.entity(first).add_child(line);
     } else {
-        commands.entity(who).add_child(title);
+        commands.entity(first).add_child(title);
     }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(handle) = &person
@@ -386,16 +459,20 @@ pub(super) fn draw(
         if crate::lobby::ranked_profile::valid_handle(handle) {
             let honours = crate::lobby::ranked_profile::ribbon(commands, kit, handle, Some(card));
             commands.entity(honours).insert(Pickable::IGNORE);
-            commands.entity(who).add_child(honours);
+            commands.entity(second).add_child(honours);
         }
     }
     if let Some((said, ink)) = under.filter(|_| !seat.host || seat.guest || state.offline.is_some())
     {
         let l = parts::line(commands, kit, &said, kit.m.small, ink);
-        commands
-            .entity(l)
-            .insert(TextLayout::justify(Justify::Center));
-        commands.entity(who).add_child(l);
+        if chair.low {
+            commands.entity(l).insert(TextLayout::no_wrap());
+        } else {
+            commands
+                .entity(l)
+                .insert(TextLayout::justify(Justify::Center));
+        }
+        commands.entity(second).add_child(l);
     }
     commands.entity(identity).add_child(who);
     commands.entity(header).add_child(identity);
@@ -449,7 +526,7 @@ pub(super) fn draw(
     }
     let inspect = commands
         .spawn((
-            frame::inspect_area(kit),
+            frame::inspect_area(chair),
             Pickable::default(),
             crate::ui_button::UiButton,
             Press::Room(RoomPress::Inspect(at)),

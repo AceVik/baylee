@@ -3,6 +3,7 @@
 //! ```text
 //! baylee-catalog migrate                 # create the schema
 //! baylee-catalog ingest                  # every card, every language
+//! baylee-catalog refresh                 # once a day: verdicts and new printings
 //! baylee-catalog upgrade                 # refresh an older populated catalog once
 //! baylee-catalog ingest --english-only   # every card, English only
 //! baylee-catalog search --query "bolt"   # check an install
@@ -48,6 +49,18 @@ enum Cmd {
         /// Ingest English only instead of every language.
         #[arg(long)]
         english_only: bool,
+        /// Take the formats' verdicts even where they change too much at
+        /// once to be believed.
+        #[arg(long)]
+        accept: bool,
+    },
+    /// The daily light update: every format's verdicts and the printings that
+    /// are new, out of the English feed. Fails, and changes no verdict, where
+    /// the feed is not plausible.
+    Refresh {
+        /// Take the verdicts all the same.
+        #[arg(long)]
+        accept: bool,
     },
     /// Read what each type and subtype is called, out of the printings.
     ///
@@ -125,18 +138,36 @@ async fn main() -> Result<()> {
             catalog.project().await?;
             println!("search projection rebuilt");
         }
-        Cmd::Ingest { english_only } => {
+        Cmd::Refresh { accept } => {
+            catalog.migrate().await?;
+            anyhow::ensure!(
+                catalog.count().await? > 0,
+                "the catalog is empty: fill it with `baylee-catalog ingest` first"
+            );
+            match ingest::refresh(&catalog, accept).await? {
+                ingest::Refreshed::Unchanged => println!("the feed is the one read last"),
+                ingest::Refreshed::Read { seen, new } => {
+                    println!("read {seen} printings, {new} of them new");
+                }
+            }
+            verdicts_taken(&catalog).await?;
+        }
+        Cmd::Ingest {
+            english_only,
+            accept,
+        } => {
             catalog.migrate().await?;
             let feed = if english_only {
                 ingest::Feed::English
             } else {
                 ingest::Feed::AllLanguages
             };
-            let stored = ingest::bulk(&catalog, feed).await?;
+            let stored = ingest::bulk(&catalog, feed, accept).await?;
             println!(
                 "stored {stored} printings ({} total)",
                 catalog.count().await?
             );
+            verdicts_taken(&catalog).await?;
         }
         Cmd::MineTypes { out } => {
             let tsv = catalog.mine_type_names().await?;
@@ -212,6 +243,17 @@ fn settings_url(files: &[std::path::PathBuf]) -> Result<Option<String>> {
         }
     }
     Ok(url)
+}
+
+/// Fails where the feed's verdicts were refused, so a timer's run shows it.
+async fn verdicts_taken(catalog: &Catalog) -> Result<()> {
+    if let Some(why) = catalog.verdicts_state().await?.refused {
+        anyhow::bail!(
+            "the formats' verdicts stay as they were: {why}. Look at the feed; \
+             `--accept` takes it all the same"
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -98,3 +98,22 @@ challenge seats do not enable this access. The client checks each bounded
 page against the expected offset and asset metadata, then verifies the SHA-256
 digest and static WebP dimensions before decoding. Leaving the table, changing
 account or replacing a seat invalidates its private in-memory art.
+
+## LAN party: the host's key instead of a name
+
+A LAN party's host has no name and no certificate, so the public roots cannot
+judge it. Its connections (`baylee-party-guest`, and only they) are TLS 1.3 with
+the host's bare Ed25519 key (RFC 7250), made for one party and gone with it.
+There is no switch that turns verification off for anything else, and a gateway
+is never reached this way.
+
+- Before the code is proven any key is taken, and that connection can speak
+  nothing but the code exchange: messages of at most 512 bytes in a fixed form.
+- The six-digit code is proven with OPAQUE bound to that very key. Somebody in
+  the middle has another key, so the exchange fails for both sides although the
+  code is right, and learns nothing to try codes against at home.
+- Afterwards the client connects only to that key, and shows its pass to nobody
+  else.
+
+The host counts every answer it gives to a code and locks the party after twenty
+wrong ones. `docs/lan-party.md` has the steps, the limits and the tests.

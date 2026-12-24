@@ -123,12 +123,9 @@ pub(super) fn sync_lobby_window(
         }
         return;
     };
-    let docked = at_table && ui.docked;
     let room = ui.room.filter(|_| !at_table);
-    let shown = ui.open || docked;
-    let frame = if docked {
-        Frame::Dock
-    } else if at_table {
+    let shown = ui.open;
+    let frame = if at_table {
         Frame::Table
     } else if room.is_some() {
         Frame::Room
@@ -145,13 +142,7 @@ pub(super) fn sync_lobby_window(
         });
     let drawer_room = slide.as_ref().map_or(0.0, |s| s.room(zoom.0));
     let avail_window = lobby_room(window, shown, drawer_room, zoom.0);
-    let size = if docked {
-        let size = dock::size();
-        crate::settings::ChatWindowSize {
-            width: size.x,
-            height: size.y,
-        }
-    } else if let Some(room) = room {
+    let size = if let Some(room) = room {
         crate::settings::ChatWindowSize {
             width: room.width() / zoom.0,
             height: room.height() / zoom.0,
@@ -169,11 +160,10 @@ pub(super) fn sync_lobby_window(
     // Only the pill shows the count: an open panel is not drawn again for
     // a line arriving (its list is), nor for the drawer moving it aside.
     // A panel that shuts keeps the place it stood in until it is gone.
-    let place_tag = match (at_table, shown, *shape) {
-        (true, false, Some((.., tag))) if matches!(tag, 1 | 2) => tag,
-        _ if docked => 2,
-        _ if room.is_some() => 3,
-        _ => u32::from(at_table),
+    let place_tag = if room.is_some() {
+        2
+    } else {
+        u32::from(at_table)
     };
     let now = if shown {
         (true, minimised, false, 0, place_tag)
@@ -191,16 +181,7 @@ pub(super) fn sync_lobby_window(
     // so no line of theirs shows through its own; on the painting, docked or
     // at a table, it is the reading glass every panel wears.
     let mut floats = false;
-    let (left, right, bottom, radius, border) = if docked {
-        let (right, foot) = dock::corner();
-        (
-            Val::Auto,
-            Val::Px(right),
-            Val::Px(foot),
-            BorderRadius::all(Val::Px(frame.radius())),
-            UiRect::all(zpx(1.0)),
-        )
-    } else if let Some(room) = room {
+    let (left, right, bottom, radius, border) = if let Some(room) = room {
         (
             Val::Px(room.min.x),
             Val::Auto,
@@ -305,12 +286,13 @@ pub(super) fn sync_lobby_window(
                 },
                 opening_transform,
                 BackgroundColor(Color::NONE),
-                crate::shellkit::glass::ground(crate::shellkit::glass::Density::Reading),
-                crate::shellkit::glass::rim(),
+                crate::shellkit::glass::ground_of(
+                    frame.inks().hour.look(),
+                    crate::shellkit::glass::Density::Reading,
+                ),
+                crate::shellkit::glass::rim_of(frame.inks().hour.look()),
                 elevation(),
                 stacked(0),
-                // At the foot of the table it shares the table's own rung.
-                ZIndex(1),
                 initial_vis,
                 Pop::default(),
             ))
@@ -384,11 +366,14 @@ pub(super) fn sync_lobby_window(
             node.border = border;
         }
     }
-    let ground = crate::shellkit::glass::ground(if floats {
-        crate::shellkit::glass::Density::Solid
-    } else {
-        crate::shellkit::glass::Density::Reading
-    });
+    let ground = crate::shellkit::glass::ground_of(
+        frame.inks().hour.look(),
+        if floats {
+            crate::shellkit::glass::Density::Solid
+        } else {
+            crate::shellkit::glass::Density::Reading
+        },
+    );
     if let Ok(mut worn) = grounds.get_mut(root)
         && *worn != ground
     {
@@ -400,9 +385,6 @@ pub(super) fn sync_lobby_window(
         commands.entity(root).despawn_children();
         *drawn = Drawn::default();
         drawn.root = Some(root);
-        commands
-            .entity(root)
-            .insert(if docked { dock_stack() } else { stacked(0) });
         if !shown {
             let pill = chat_pill(&mut commands, &fonts, lang, unread, urgent);
             commands.entity(root).add_child(pill);
@@ -417,7 +399,7 @@ pub(super) fn sync_lobby_window(
             drawn.head = Some(ids.head);
         } else {
             commands.entity(root).add_children(&ids.all());
-            if !docked && room.is_none() {
+            if room.is_none() {
                 let handle = resize::handle_for(&mut commands, frame);
                 commands.entity(root).add_child(handle);
             }
@@ -461,7 +443,7 @@ pub(super) fn sync_lobby_window(
 
 /// What the panel's frame was drawn as: open, minimised, a whisper
 /// waiting, the unread count, and where: 0 in the lobby, 1 over the table,
-/// 2 at its foot, 3 in the waiting room.
+/// 2 in the waiting room.
 pub(super) type LobbyShape = (bool, bool, bool, u32, u32);
 
 /// The chat window's opening and closing, on [`crate::hud::motion`]'s
@@ -608,6 +590,7 @@ pub(super) fn chat_pill(
     }
     let rim = commands
         .spawn(super::super::glass::layer(
+            LOBBY_INKS.hour,
             super::super::glass::Glass::Panel,
             zpx(18.0),
         ))
@@ -685,7 +668,7 @@ pub(super) fn skeleton(
             },
             // A head band as a sheet's is: no ground of its own, one rule.
             BackgroundColor(Color::NONE),
-            BorderColor::all(rows::GLASS_RULE),
+            BorderColor::all(inks.line),
         ))
         .id();
     if frame == Frame::Lobby {
@@ -711,7 +694,7 @@ pub(super) fn skeleton(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            BorderColor::all(rows::GLASS_RULE),
+            BorderColor::all(inks.line),
         ))
         .id();
     // The encryption's quiet line under the tabs (owner, 13.10.): a press
@@ -774,10 +757,7 @@ pub(super) fn skeleton(
     let track = logpanel::scrollbar(
         commands,
         list,
-        (
-            rows::GLASS_EDGE.with_alpha(0.32),
-            inks.accent.with_alpha(0.84),
-        ),
+        (inks.edge.with_alpha(0.32), inks.accent.with_alpha(0.84)),
         logpanel::at_rest,
     );
     commands
@@ -873,11 +853,12 @@ pub(super) fn skeleton(
             },
             // The foot of a sheet: its wash and its rule.
             BackgroundColor(crate::shellkit::surfaces::FOOT_WASH),
-            BorderColor::all(rows::GLASS_RULE),
+            BorderColor::all(inks.line),
         ))
         .id();
     let light = commands
         .spawn(super::super::glass::layer(
+            inks.hour,
             super::super::glass::Glass::Window,
             Val::Px(frame.radius()),
         ))

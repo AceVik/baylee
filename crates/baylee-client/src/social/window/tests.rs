@@ -504,7 +504,8 @@ fn a_press_in_the_composer_lands_where_it_is_across_the_box() {
 }
 
 /// The window is the client's glass (owner, 26.11.2026: one look for every
-/// container), in its reading density, whose quiet ink holds 4.5 : 1 over
+/// container; 23.12.2026: blue over the game table, which keeps its look, and
+/// amber in the shell), in its reading density, whose quiet ink holds 4.5 : 1 over
 /// the tavern fire (`shellkit::glass`'s own test); the pill keeps a flat
 /// fill, since its hover lights that fill.
 #[test]
@@ -564,13 +565,16 @@ fn the_window_wears_the_clients_glass_and_its_pill_a_flat_fill() {
     );
     assert_eq!(
         app.world().get::<bevy::ui::BackgroundGradient>(chat_root),
-        Some(&crate::shellkit::glass::ground(
+        Some(&crate::shellkit::glass::ground_of(
+            &crate::shellkit::look::DUSK,
             crate::shellkit::glass::Density::Reading
         ))
     );
     assert_eq!(
         app.world().get::<BorderColor>(chat_root),
-        Some(&crate::shellkit::glass::rim())
+        Some(&crate::shellkit::glass::rim_of(
+            &crate::shellkit::look::DUSK
+        ))
     );
 }
 
@@ -1018,14 +1022,4 @@ fn no_chat_door_no_write_of_the_duel() {
     app.world_mut().resource_mut::<Duel>().chat_door = Some(ChatDoor::Log);
     app.update();
     assert_eq!(app.world().resource::<Duel>().chat_door, None);
-}
-
-/// A row wholly in the list leaves it lying; one past an edge scrolls it by
-/// just what is hidden.
-#[test]
-fn a_row_out_of_the_list_is_scrolled_in_by_what_is_hidden() {
-    let by = |row| super::stops::out_of_view((row, 20.0), (100.0, 100.0));
-    assert!(by(100.0).abs() < 1e-3 && by(60.0).abs() < 1e-3 && by(140.0).abs() < 1e-3);
-    assert!((by(155.0) - 15.0).abs() < 1e-3, "below: down");
-    assert!((by(45.0) + 15.0).abs() < 1e-3, "above: up");
 }

@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::shellkit::tokens;
 
 /// One row per chair: who is in it, what they brought, and — for the host —
 /// A wrapping row of controls.
@@ -117,7 +118,7 @@ pub(crate) fn button(
         .and_modify(move |mut node| {
             node.justify_content = JustifyContent::Center;
         });
-    if enabled && (tone == palette::ACCENT || tone == palette::ACTIVE) {
+    if enabled && (tone == tokens::ACCENT || tone == palette::ACTIVE) {
         super::button_style::primary(commands, id);
     }
     super::button_style::icon(commands, fonts, id, press, metrics.small);
@@ -204,7 +205,7 @@ pub(crate) fn heading(
         .spawn((
             Text::new(label),
             tf(fonts, metrics.head),
-            TextColor(palette::INK),
+            TextColor(tokens::INK),
             Pickable::IGNORE,
         ))
         .id()
@@ -221,7 +222,7 @@ pub(crate) fn note(
         .spawn((
             Text::new(label),
             tf(fonts, metrics.small),
-            TextColor(palette::MUTED),
+            TextColor(tokens::MUTED),
             Pickable::IGNORE,
         ))
         .id()

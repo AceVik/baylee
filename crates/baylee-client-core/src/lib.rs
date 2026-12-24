@@ -51,6 +51,7 @@ pub mod audiomix;
 pub mod automation;
 pub mod avatar;
 pub mod banlist;
+pub mod bans;
 pub mod board;
 pub mod browser;
 pub mod bugreport;
@@ -99,6 +100,7 @@ pub mod lifeflash;
 pub mod llmseat;
 pub mod lobby;
 pub mod lostbanner;
+pub mod manage;
 pub mod manapip;
 pub mod manaplan;
 pub mod manapool;
@@ -121,6 +123,7 @@ pub mod replay;
 pub mod resume;
 pub mod reveals;
 pub mod ringsign;
+pub mod roomplan;
 pub mod rowscroll;
 pub mod seatbar;
 pub mod seatplate;
@@ -199,6 +202,7 @@ pub mod decision;
 pub mod decisionfold;
 /// What the client remembers of a player's answers to their triggers.
 pub mod recall;
+pub mod searched;
 /// The order a player's own simultaneous triggers go on the stack.
 pub mod triggerorder;
 

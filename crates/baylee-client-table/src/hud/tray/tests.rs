@@ -338,6 +338,7 @@ fn choice_footer_controls(it: &baylee_client_core::Interaction) -> (bool, bool) 
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     };
     let mut queue = bevy::ecs::world::CommandQueue::default();
     let foot = {
@@ -706,6 +707,7 @@ fn target_context_wraps_and_keeps_mana_symbols_in_the_mana_font() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: mana.clone(),
+        signs: Handle::default(),
     };
     let line = target_context_line(
         &mut app.world_mut().commands(),
@@ -946,6 +948,7 @@ fn a_retarget_footers_confirm_carries_the_questions_own_identity() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     };
     let mut queue = bevy::ecs::world::CommandQueue::default();
     {
@@ -1037,6 +1040,41 @@ fn search_zone_labels_count_eligible_cards_but_manual_labels_count_the_inspectio
                 Some(&it)
             ),
             "Shown (7)"
+        );
+    }
+}
+
+/// Cards The Holodeck lets the seat play at priority are not "shown".
+#[test]
+fn cards_offered_from_outside_the_game_have_a_tab_of_that_name() {
+    use baylee_engine::choice::{LegalActions, Pending};
+
+    let view = ViewBuilder::new(2)
+        .with_looking_at(vec![printed(10, 0, "Grizzly Bears", 1)])
+        .build();
+    let it = baylee_client_core::Interaction::new(
+        Pending::Priority {
+            player: view.seat,
+            legal: Box::new(LegalActions::default()),
+        },
+        view.seat,
+    );
+    let mut browser = Browser::new();
+    browser.open_at(BrowseZone::Looking);
+    for (lang, says) in [
+        (Lang::En, "Outside the game (1)"),
+        (Lang::De, "Außerhalb der Partie (1)"),
+    ] {
+        assert_eq!(
+            zone_label(
+                lang,
+                BrowseZone::Looking,
+                &view,
+                &statics(),
+                &browser,
+                Some(&it)
+            ),
+            says
         );
     }
 }
@@ -1525,6 +1563,7 @@ fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     };
     let it = baylee_client_core::Interaction::new(
         baylee_engine::choice::Pending::ChooseCards {
@@ -1630,6 +1669,7 @@ fn a_row_keeps_its_name_at_every_width() {
         token: false,
         time: None,
         symbols: None,
+        often: None,
     };
     let texts = crate::cardtext::CardTexts::default();
     let mode = crate::face::FaceMode::default();
@@ -1685,6 +1725,7 @@ fn a_row_keeps_its_name_at_every_width() {
                 fonts: &fonts,
                 measure: width - 2.0 * TRAY_SIDE,
                 headed: false,
+                often: None,
                 lit: &[],
             },
             &faces,

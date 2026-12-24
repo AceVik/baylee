@@ -9,8 +9,6 @@
 use std::sync::Arc;
 
 use baylee_client_core::lobby::{ReplayHandover, ReplayRef};
-#[cfg(not(target_arch = "wasm32"))]
-use baylee_client_core::replay::Perspectives;
 use baylee_client_core::replay::library::{
     Entry, EntrySource, Filters, Library, Outcome, ReplayPage, ResultFilter, SourceFilter,
 };
@@ -23,6 +21,17 @@ use super::*;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::surfaces;
 use crate::shellkit::{px_fixed, tokens};
+
+// PLATFORM-TODO(browser): a page keeps no records and has no replay's host; one record store would
+// unite them.
+#[cfg(not(target_arch = "wasm32"))]
+mod open;
+#[cfg(target_arch = "wasm32")]
+mod open {
+    /// The browser's build opens no replay.
+    pub(in crate::lobby) fn open_replay() {}
+}
+pub(super) use open::open_replay;
 
 /// Whether this build shows the Replays tab: desktop only.
 pub(crate) const SHOWN: bool = cfg!(not(any(
@@ -362,12 +371,15 @@ pub(crate) fn watch(state: &mut LobbyState, i: usize, perspective: Option<Perspe
         EntrySource::Hosted { game, .. } => ReplayRef::Hosted { game: game.clone() },
     };
     let verify = entry.check.verify();
+    let ai_seats = entry.players.iter().filter(|p| p.model && !p.you);
+    let ai_seats = ai_seats.map(|p| p.seat).collect();
     state.replays.watching = Some(entry);
     state.lobby.watch_replay(ReplayHandover {
         source,
         perspective,
         verify,
         from_end_screen: false,
+        ai_seats,
     });
 }
 
@@ -750,123 +762,6 @@ pub(super) fn visit(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
     }
 }
 
-/// On `Screen::Replay`: installs the replay's host and opens the table.
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn open_replay(
-    mut commands: Commands,
-    mut state: ResMut<LobbyState>,
-    mut opens: MessageWriter<DuelCommand>,
-) {
-    let Screen::Replay(handover) = state.lobby.screen().clone() else {
-        return;
-    };
-    if state.connected {
-        return;
-    }
-    let lang = state.lobby.lang();
-    let gateway_name = state
-        .gateway_name()
-        .unwrap_or_else(|| state.gateway.clone());
-    let entry = state.replays.watching.clone();
-    let made = match &handover.source {
-        ReplayRef::Record(file) => crate::replay::local::read(file)
-            .map(|bytes| {
-                let names = record_names(&bytes, lang);
-                (
-                    crate::replay::ReplaySource::Record {
-                        bytes: Arc::new(bytes),
-                        names,
-                        file: file.clone(),
-                        by_hand: false,
-                    },
-                    Perspectives::LOCAL,
-                    ReplayPhrase::ThisComputer.text(lang).to_string(),
-                )
-            })
-            .ok_or_else(|| file.clone()),
-        ReplayRef::Memory => state
-            .replays
-            .memory
-            .clone()
-            .map(|memory| {
-                (
-                    crate::replay::ReplaySource::Record {
-                        bytes: memory.bytes,
-                        names: memory.names,
-                        file: memory.file,
-                        by_hand: false,
-                    },
-                    Perspectives::LOCAL,
-                    ReplayPhrase::ThisComputer.text(lang).to_string(),
-                )
-            })
-            .ok_or_else(String::new),
-        ReplayRef::Hosted { game } => state
-            .lobby
-            .token()
-            .map(|_| {
-                (
-                    crate::replay::ReplaySource::Hosted(crate::replay::HostedAccess {
-                        gateway: state.gateway.clone(),
-                        name: gateway_name.clone(),
-                        token: state.bearer.clone(),
-                        session: state.lobby.session_serial(),
-                        game: game.clone(),
-                    }),
-                    // From an end sheet there is no entry yet: what any
-                    // hosted game offers (§18.3), masked by the gateway.
-                    entry.as_ref().map_or(
-                        Perspectives {
-                            seat: true,
-                            public: true,
-                            all_hands: true,
-                        },
-                        |e| e.can,
-                    ),
-                    gateway_name.clone(),
-                )
-            })
-            .ok_or_else(|| game.clone()),
-        ReplayRef::Path(path) => crate::replay::local::open_file(path)
-            .map(|(source, offers)| (source, offers, path.display().to_string()))
-            .map_err(|_| path.display().to_string()),
-    };
-    match made {
-        Ok((source, offers, place)) => {
-            let origin = crate::replay::Origin {
-                place,
-                started: entry.as_ref().map(|e| e.started).filter(|s| *s > 0),
-                // The viewer's seat: the entry's, else (from an end sheet)
-                // the seat the replay opens on.
-                viewer: entry.as_ref().map_or(handover.perspective.seat(), |e| {
-                    baylee_core::ids::PlayerId::new(e.seat)
-                }),
-                unshared: entry.as_ref().map_or_default(unshared_seats),
-            };
-            let host = crate::replay::ReplayHost::new(
-                source,
-                handover.perspective,
-                handover.verify,
-                offers,
-                origin,
-            );
-            state.connected = true;
-            commands.insert_resource(host.into_installed());
-            opens.write(DuelCommand::Open);
-        }
-        Err(what) => {
-            state.lobby.leave_replay();
-            state.hub = Hub::Replays;
-            let why = ReplayPhrase::Failed.fill(lang, &[&what]);
-            state.lobby.say(why);
-        }
-    }
-}
-
-/// The browser's build opens no replay.
-#[cfg(target_arch = "wasm32")]
-pub(super) fn open_replay() {}
-
 /// The name a commander's `CardIndex` goes by, from the compiled pool.
 pub(super) fn card_name(index: u32) -> Option<String> {
     baylee_cards::generated_names::NAMES
@@ -1136,14 +1031,14 @@ fn replay_filter_pill(
         tokens::CONTROL.with_alpha(0.76)
     };
     let hot_bg = if active {
-        Color::srgba(0.15, 0.28, 0.39, 0.96)
+        crate::ambience::lighter(tokens::SELECTED, 0.08)
     } else {
-        Color::srgba(0.12, 0.22, 0.31, 0.92)
+        crate::shellkit::look::TAVERN.control_hot
     };
     let border = if active {
         tokens::ACCENT.with_alpha(0.82)
     } else {
-        Color::srgba(0.46, 0.62, 0.74, 0.44)
+        crate::shellkit::look::TAVERN.control_rim
     };
     let ink = if active { tokens::INK } else { tokens::MUTED };
     let pill = commands
@@ -1163,6 +1058,7 @@ fn replay_filter_pill(
             },
             BackgroundColor(bg),
             controls::button_surface_gradient(
+                &crate::shellkit::look::TAVERN,
                 if active {
                     Weight::Primary
                 } else {
@@ -1180,7 +1076,7 @@ fn replay_filter_pill(
                 press: tokens::PRIMARY_EDGE,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(),
+            crate::ambience::ClickPulse::secondary(&crate::shellkit::look::TAVERN),
             Pickable::IGNORE,
         ))
         .id();
@@ -1739,6 +1635,8 @@ pub(super) fn players_line(entry: &Entry, lang: Lang) -> String {
                 ReplayPhrase::You.text(lang).to_string()
             } else if let Some(level) = &p.house {
                 house_name(lang, level)
+            } else if p.ai_account() {
+                client_core::aiplayers::named(&p.name, lang)
             } else if p.model {
                 ReplayPhrase::LanguageModel.text(lang).to_string()
             } else if p.former {
@@ -1825,6 +1723,8 @@ fn spawn_seat_pill(
         ReplayPhrase::You.text(lang).to_string()
     } else if let Some(level) = &player.house {
         house_name(lang, level)
+    } else if player.ai_account() {
+        client_core::aiplayers::display_name(&player.name).to_owned()
     } else if player.model {
         ReplayPhrase::LanguageModel.text(lang).to_string()
     } else if player.former {
@@ -1834,7 +1734,9 @@ fn spawn_seat_pill(
     };
     let seat_icon = if player.you {
         '\u{f007}'
-    } else if player.house.is_some() || player.model {
+    } else if player.model {
+        crate::hud::glyph::AI_MODEL
+    } else if player.house.is_some() {
         '\u{f544}'
     } else {
         '\u{f007}'
@@ -2242,18 +2144,15 @@ fn row_menu(
     items
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-/// What each seat of a kept record is called: as the live table called it
-/// (`offline::seat_names`, from the record's own preset).
-fn record_names(record: &[u8], lang: Lang) -> Vec<String> {
-    crate::replay::local::preset(record)
-        .map_or_default(|preset| super::offline::seat_names(&preset, lang))
-}
-
 /// A way off an end sheet that opens a replay once the table is down
 /// (`came_back` opens `ReplaysUi::next`): the game just played (Watch
 /// replay), or the replay just watched again or from elsewhere.
-pub(super) fn from_the_end(end: EndPress, state: &mut LobbyState, host: Option<&InstalledHost>) {
+pub(super) fn from_the_end(
+    end: EndPress,
+    state: &mut LobbyState,
+    host: Option<&InstalledHost>,
+    ai_seats: &[u8],
+) {
     let seat_of = |n: u32| baylee_core::ids::PlayerId::new(u8::try_from(n).unwrap_or(0));
     let next = match (end, state.lobby.screen().clone()) {
         (EndPress::Replay, Screen::Seated(handover)) if handover.local => {
@@ -2273,6 +2172,7 @@ pub(super) fn from_the_end(end: EndPress, state: &mut LobbyState, host: Option<&
                 perspective: Perspective::Seat(seat),
                 verify: Verify::Stop,
                 from_end_screen: true,
+                ai_seats: Vec::new(),
             }
         }
         (EndPress::Replay, Screen::Seated(handover)) if !handover.watching() => {
@@ -2284,6 +2184,7 @@ pub(super) fn from_the_end(end: EndPress, state: &mut LobbyState, host: Option<&
                 perspective: Perspective::Seat(seat_of(handover.seat)),
                 verify: Verify::Stop,
                 from_end_screen: true,
+                ai_seats: ai_seats.to_vec(),
             }
         }
         (EndPress::WatchAgain | EndPress::WatchFrom, Screen::Replay(mut handover)) => {
@@ -2301,22 +2202,6 @@ pub(super) fn from_the_end(end: EndPress, state: &mut LobbyState, host: Option<&
         _ => return,
     };
     state.replays.next = Some(next);
-}
-
-/// The seats of an entry whose players did not share their hands
-/// (REPLAY-DESIGN §18): a hosted game's people who did not say yes; a
-/// house seat is always shared, and a local record holds every hand.
-#[cfg(not(target_arch = "wasm32"))]
-fn unshared_seats(entry: &Entry) -> Vec<baylee_core::ids::PlayerId> {
-    if entry.is_local() {
-        return Vec::new();
-    }
-    entry
-        .players
-        .iter()
-        .filter(|p| !p.you && p.house.is_none() && !p.shared)
-        .map(|p| baylee_core::ids::PlayerId::new(p.seat))
-        .collect()
 }
 
 #[cfg(test)]

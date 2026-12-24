@@ -385,12 +385,7 @@ pub fn sync_overlay(
         let available = hand_available(
             crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200.0, |w| w.x),
         );
-        let layout = hand_beside(
-            board.hand.len(),
-            available,
-            &duel.hand_groups,
-            duel.chat_dock,
-        );
+        let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
         let hand_selected: Vec<ObjectId> = selected
             .iter()
             .copied()
@@ -437,7 +432,6 @@ pub fn sync_overlay(
             order: duel.hand_order,
             groups: duel.hand_groups.iter().map(|g| (g.start, g.key)).collect(),
             available_bits: available.to_bits(),
-            taken_bits: duel.chat_dock.to_bits(),
             perspective_other: duel.perspective.other(),
             perspective_epoch: duel.perspective_epoch,
             lang,
@@ -481,13 +475,11 @@ pub fn sync_overlay(
             // Shown from a controlled player's chair (CR 724.5): the hand says
             // whose it is, in a frame of its own, under the cards.
             if let Some(player) = duel.perspective.other() {
-                let name =
-                    baylee_client_core::i18n::seat_name(lang, duel.display_statics(), player);
+                let name = baylee_client_core::i18n::seat_name(lang, duel.told_statics(), player);
                 let frame = crate::hud::hand::control_frame(
                     &mut commands,
                     &fonts,
                     &Phrase::ControlHandOf.fill(lang, &[&name]),
-                    duel.chat_dock,
                 );
                 commands.entity(hand_zone).insert_children(1, &frame);
             }
@@ -634,15 +626,21 @@ pub fn sync_overlay(
                     )
                 });
             let impact_h = impact.map_or(0.0, |_| super::preview::impact::HEIGHT);
-            let slip = super::slip::says(board, view, statics, lang, &faces, hovered);
+            // In a low window the four stages of the Ring would take the card
+            // its size, and the heading over them says the level.
+            let slip =
+                super::slip::says(board, view, statics, lang, &faces, hovered).map(|mut slip| {
+                    slip.ring = slip.ring.filter(|_| window.y >= 800.0);
+                    slip
+                });
             let runs = slip.as_ref().map_or_default(super::slip::runs);
             // Twice, at two widths, and the first one is the estimate that
             // decides how much room the picture may take. The second is at
             // the width the sheet will actually be drawn at, which is the one
             // the placement and the resize handle are measured from.
-            let asked = slip.as_ref().map_or(0.0, |s| {
-                super::slip::height(&runs, want.x, s.kind.is_some())
-            });
+            let asked = slip
+                .as_ref()
+                .map_or(0.0, |s| super::slip::height(&runs, want.x, s));
             // Count, marks and combat figures share the edge above the
             // print. Measure their visible rows before scaling the picture,
             // including while a constructed face stands in for the scan.
@@ -695,9 +693,9 @@ pub fn sync_overlay(
             } else {
                 art_size
             };
-            let slip_h = slip.as_ref().map_or(0.0, |s| {
-                super::slip::height(&runs, card_box.x, s.kind.is_some())
-            });
+            let slip_h = slip
+                .as_ref()
+                .map_or(0.0, |s| super::slip::height(&runs, card_box.x, s));
             // The panel is the picture plus its six pixels of padding on
             // every side, the sheet under it when there is one, and the
             // hint's room when it wears one.
@@ -1380,7 +1378,7 @@ pub fn sync_overlay(
     if let (false, false, Some(statics)) = (
         duel.ending().is_some(),
         board.stack.is_empty(),
-        duel.display_statics(),
+        duel.told_statics(),
     ) {
         // The window is in the revision, so one crossing a phone's height
         // rebuilds the sentence's box at its other height.

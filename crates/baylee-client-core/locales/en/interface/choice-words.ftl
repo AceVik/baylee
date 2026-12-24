@@ -266,3 +266,8 @@ ChoosePileDestroyed = Choose the pile to be destroyed
 ChoosePileSacrificed = Choose the pile to be sacrificed
 ChoosePileExiled = Choose the pile to be exiled; the other goes onto the battlefield
 ChooseOnePile = Choose one of the two piles
+# A choice of cards for the hand whose other cards go to the graveyard (Dark
+# Tutor: "put it into your hand or graveyard"); $selection is the plain line,
+# "Choose up to 1 card to put into your hand".
+# Arguments: selection
+RestToYourGraveyard = { $selection }; what you don't choose goes to your graveyard

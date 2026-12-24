@@ -12,7 +12,6 @@ DraftMissing =
     }
 DraftPackPlay = booster de jeu
 DraftPackDraft = booster de draft
-DraftPackClassic = planche d’impression
 DraftPackOther = booster
 DraftPackBaylee = booster Baylee
 DraftCards =
@@ -22,8 +21,8 @@ DraftCards =
     }
 DraftPacksEach =
     { $count ->
-        [one] { $count } booster chacun
-       *[other] { $count } boosters chacun
+        [one] Chacun ouvre { $count } booster
+       *[other] Chacun ouvre { $count } boosters
     }
 DraftPacksOf = { $packs } boosters de { $count } cartes
 DraftHolds = { $size } cartes : { $parts }.
@@ -48,14 +47,14 @@ DraftSlotRareOrMythic =
        *[other] { $range } rares ou mythiques
     }
 DraftSlotAny = { $range } de n’importe quelle rareté
-DraftSlotSpecial = { $range } d’une planche à part
+DraftSlotSpecial = { $range } à part
 DraftSlotLand =
     { $count ->
         [one] { $range } terrain
        *[other] { $range } terrains
     }
 DraftSlotOther = { $range } de plus
-DraftReplaced = Injouables telles qu’imprimées, remplacées par une autre carte de la même planche : { $names }
+DraftReplaced = Injouable telle qu’imprimée, une autre carte la remplace : { $names }
 DraftNotBuilt = { $missing } cartes sur { $all } ne sont pas encore prêtes et n’apparaissent jamais.
 DraftSearch = Chercher extension ou code
 DraftYear = Année : { $year }
@@ -89,10 +88,13 @@ DraftHost = hôte
 DraftChairOpen = libre
 DraftHouseFills = La maison occupe les places libres.
 DraftPodClosed = La table a été fermée.
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = Trop de mots de passe incorrects. Attendez cinq minutes ou demandez une invitation : elle ouvre la table aussitôt.
 # A draft that had begun and is no longer there.
 DraftGone = Ce draft n’existe plus. Le serveur a redémarré ou le temps est écoulé.
 DraftLeavePod = Quitter cette table ?
 DraftLeaveAsk = Quitter le draft ? La maison termine vos choix et vous perdez vos matchs par forfait.
+DraftLeaveDone = Le draft est terminé. Une fois parti, vous ne pourrez plus ouvrir ses résultats ni ce deck.
 DraftStay = Rester
 DraftLeave = Quitter
 DraftPackOf = Booster { $pack } sur { $packs }
@@ -103,6 +105,7 @@ DraftPassRight = passe à droite à { $name }
 DraftChoose = Choisissez une carte
 DraftPickCard = Prendre { $name }
 DraftPick = Prendre
+DraftSending = Envoi…
 DraftPickedForYou = Choisie pour vous : { $name }
 DraftNextPack = En attente du prochain booster
 DraftStillPicking =
@@ -154,6 +157,7 @@ DraftLocked =
         [one] Deck enregistré. En attente de { $count } joueur.
        *[other] Deck enregistré. En attente de { $count } joueurs.
     }
+DraftNotHandedIn = Votre deck n’a pas été remis : { $reason }
 DraftTimeRanOut = Temps écoulé : le deck proposé a été enregistré.
 DraftRoundOf = Ronde { $round } sur { $rounds }
 DraftYourMatch = Votre match : { $name }
@@ -173,6 +177,7 @@ DraftLost = D { $name }
 # Arguments: name
 DraftLostAway = D { $name } (absent)
 DraftDrawn = N { $name }
+DraftLegend = V gagné · D perdu · N nul
 DraftPlaying = joue contre { $name }
 DraftVersus = contre { $name }
 DraftLineLost = Connexion perdue. Nouvel essai…

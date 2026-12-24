@@ -37,8 +37,8 @@ use client_core::lobby::shelf;
 use client_core::lobby::strips::{self, Strip};
 use create::create_sheet;
 use hero::hero;
-pub(super) use tables::TableWindow;
 use tables::tables;
+pub(super) use tables::{Summary, TableWindow, listed, way_in};
 
 /// What the Play screen remembers between rebuilds that the lobby's model
 /// does not. Presses write it; nothing else does.
@@ -62,6 +62,22 @@ pub(crate) struct PlayUi {
     pub(crate) picker: bool,
     /// Stable room identity while its password prompt is open.
     pub(crate) password_for: Option<String>,
+    /// What Play shows in a window the home covers.
+    pub(crate) page: StepPage,
+    /// Whether the sheet of open tables on Play's step is unfolded to every
+    /// table, with what finds, filters and sorts them.
+    pub(crate) unfolded: bool,
+}
+
+/// What Play shows in a window the home covers: its step, or the page of panels
+/// that hangs on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum StepPage {
+    /// The table from close, with the open tables on it.
+    #[default]
+    Step,
+    /// The next game against the house: its deck and how well it plays.
+    House,
 }
 
 impl Default for PlayUi {
@@ -76,6 +92,8 @@ impl Default for PlayUi {
             sheet_opener: None,
             picker: false,
             password_for: None,
+            page: StepPage::Step,
+            unfolded: false,
         }
     }
 }
@@ -96,6 +114,14 @@ pub(crate) enum PlayPress {
     Difficulty(usize),
     /// Open the Create-table sheet.
     CreateTable,
+    /// From the bell on Play's step to the game against the house.
+    House,
+    /// Unfolds the sheet of open tables to every table, and folds it again.
+    AllTables,
+    /// Unfolds it with the caret in its search field.
+    FindTable,
+    /// From the game against the house back to the step.
+    Step,
     /// Open the deck picker.
     ChangeDeck,
     /// Choose a deck in the picker (its index in the deck list).
@@ -173,9 +199,96 @@ pub(super) fn draw(
         super::planes::draw(commands, root, practice, kit, scrolled, parent_scrolls);
     } else if state.draft.visible(state) {
         super::drafting::draw(commands, root, state, kit, scrolled);
+    } else if super::home::in_step(state) || super::home::in_book(state) {
+        // The step and the book are painted (`home`); what opens over them is
+        // the page's.
+        sheets(
+            commands,
+            root,
+            state,
+            metrics,
+            kit,
+            scrolled,
+            (HeroAnchors::default(), None),
+        );
+    } else if state.covered && state.play.page == StepPage::House {
+        against_the_house(commands, root, state, metrics, kit, scrolled);
     } else {
+        // A window the painting does not cover: a phone, or one that stands.
         home(commands, root, state, metrics, kit, scrolled);
     }
+}
+
+/// The question for the password of the locked table whose Join was pressed.
+fn protected(
+    commands: &mut Commands,
+    root: Entity,
+    state: &LobbyState,
+    metrics: Metrics,
+    kit: Kit,
+) {
+    let Some(id) = &state.play.password_for else {
+        return;
+    };
+    let Some(game) = state.lobby.games().iter().find(|game| game.id == *id) else {
+        return;
+    };
+    let ask = discovery::Protected {
+        name: &strips::table_name(game),
+        refused: None,
+        live: if state.lobby.busy() {
+            Live::No(Phrase::VeilTalking.text(state.lobby.lang()))
+        } else {
+            Live::Yes
+        },
+        join: Press::Play(PlayPress::JoinProtected),
+        close: Press::Play(PlayPress::CloseSheet),
+        order: &super::orders::CREATE,
+    };
+    discovery::password_sheet(commands, root, state, metrics, kit, ask);
+}
+
+/// The page behind the bell on Play's step: the deck, the house's strength
+/// and the start, in the middle of the table.
+fn against_the_house(
+    commands: &mut Commands,
+    root: Entity,
+    state: &LobbyState,
+    metrics: Metrics,
+    kit: Kit,
+    scrolled: &Scrolled,
+) {
+    walk_as_drawn(commands, false);
+    let body = commands
+        .spawn((
+            PageBody::Tables,
+            Node {
+                width: percent(100),
+                flex_grow: 1.0,
+                min_height: px(0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(px_fixed(kit.m.body)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(root).add_child(body);
+    let lane = commands
+        .spawn((
+            ChildOf(body),
+            Node {
+                width: kit.m.px(560.0),
+                max_width: percent(100),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let more = hero(commands, lane, state, metrics, kit);
+    sheets(commands, root, state, metrics, kit, scrolled, (more, None));
 }
 
 fn home(
@@ -266,18 +379,34 @@ fn home(
     if !tables_first && !solo {
         tables_more = tables(commands, body, state, metrics, kit, scrolled);
     }
+    sheets(
+        commands,
+        root,
+        state,
+        metrics,
+        kit,
+        scrolled,
+        (hero_more, tables_more),
+    );
+}
+
+/// What opens over the page: its menu, and the sheets for a deck, a password
+/// and a new table.
+fn sheets(
+    commands: &mut Commands,
+    root: Entity,
+    state: &LobbyState,
+    metrics: Metrics,
+    kit: Kit,
+    scrolled: &Scrolled,
+    (hero_more, tables_more): (HeroAnchors, Option<Entity>),
+) {
     menu(commands, root, state, kit, hero_more, tables_more);
     if state.play.picker {
         picker(commands, root, state, kit, scrolled);
     }
-    if let Some(id) = &state.play.password_for {
-        discovery::password_sheet(commands, root, state, metrics, kit, id);
-    }
-    if let Some((draft, editing)) = &state.play.sheet {
-        create_sheet(
-            commands, root, state, metrics, kit, draft, *editing, scrolled,
-        );
-    }
+    protected(commands, root, state, metrics, kit);
+    sheet_over(commands, root, state, metrics, kit, scrolled);
 }
 
 /// Whether the tables stand over the lane: a window too narrow for one
@@ -536,7 +665,7 @@ fn recent(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit)
             Phrase::PlayVs.fill(lang, &[&game.opponents.join(", ")])
         };
         let (said, ink) = match game.outcome {
-            Outcome::Won => (Phrase::PlayWon, tokens::ACCENT),
+            Outcome::Won => (Phrase::PlayWon, tokens::READY),
             Outcome::Lost => (Phrase::PlayLost, tokens::DANGER),
             Outcome::Drawn => (Phrase::PlayDrawn, tokens::MUTED),
         };
@@ -668,6 +797,7 @@ pub(super) fn sheet_over(
             commands, root, state, metrics, kit, draft, *editing, scrolled,
         );
     }
+    super::room::table_rules::sheet(commands, root, state, kit, scrolled);
 }
 
 /// Opens the Create-table sheet: the name prefilled "<handle>'s table",
@@ -744,15 +874,27 @@ impl PlayPress {
             PlayPress::Difficulty(at) => state.play.difficulty = at,
             PlayPress::CreateTable => {
                 if starts_off(state, state.lobby.lang()).is_none() {
-                    open_sheet(
-                        state,
-                        scrolled,
-                        TableDraft::default(),
-                        false,
-                        crate::shellkit::focus::Stop::new(orders::PLAY.name, "create"),
-                    );
+                    if super::home::in_front(state) {
+                        state.hub = Hub::Tables;
+                    }
+                    let opener = if super::home::in_step(state) {
+                        crate::shellkit::focus::Stop::new(orders::STEP.name, "table")
+                    } else {
+                        crate::shellkit::focus::Stop::new(orders::PLAY.name, "create")
+                    };
+                    open_sheet(state, scrolled, TableDraft::default(), false, opener);
                 }
             }
+            PlayPress::House => state.play.page = StepPage::House,
+            PlayPress::AllTables | PlayPress::FindTable => {
+                state.hub = Hub::Tables;
+                state.play.page = StepPage::Step;
+                state.play.unfolded = self == PlayPress::FindTable || !state.play.unfolded;
+                if self == PlayPress::FindTable {
+                    state.lobby.focus_on(Field::Search);
+                }
+            }
+            PlayPress::Step => state.play.page = StepPage::Step,
             PlayPress::ChangeDeck => {
                 super::deck_picker::begin(state, scrolled, super::deck_picker::State::default());
                 state.play.picker = true;
@@ -809,8 +951,9 @@ impl PlayPress {
                 }
             }
             PlayPress::Spectators => {
+                let password = state.lobby.field(Field::RoomPassword).to_string();
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.spectators = !draft.spectators;
+                    draft.spectators = Some(!draft.watchable(&password));
                 }
             }
             PlayPress::LoopPolicy(policy) => {

@@ -646,6 +646,7 @@ impl DeckBuilder {
                 .format
                 .as_deref()
                 .map(str::trim)
+                .map(baylee_cards::formats::canonical_format)
                 .map(str::to_ascii_lowercase)
                 .filter(|format| self.format_choices().iter().any(|key| key == format))
             {

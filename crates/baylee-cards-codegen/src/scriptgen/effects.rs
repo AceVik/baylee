@@ -10502,9 +10502,11 @@ impl Tx<'_> {
         }
         p.take("Reveal");
         p.take("Hidden");
+        // The scripts say the same of a search that may find nothing
+        // (CR 701.23b) and of one the card offers with "you may search".
         let optional = match p.take("Optional").as_deref() {
             None | Some("False") => false,
-            Some("True") => true,
+            Some("True") => self.oracle.is_empty() || self.zones_prints(&["may search"]),
             Some(_) => return None,
         };
         let tapped = match p.take("Tapped").as_deref() {
@@ -12085,6 +12087,11 @@ impl Tx<'_> {
                 )
             }));
         }
+        let plain = !tapped
+            && !attacking
+            && haste_until_eot == CopyHaste::None
+            && cleanup == "CopyCleanup::None"
+            && controller == "PlayerRel::You";
         let copy_target = match defined_copy.as_deref() {
             None if targets_here => obj_target?.to_string(),
             Some("Targeted" | "ParentTarget") => obj_target?.to_string(),
@@ -12100,17 +12107,20 @@ impl Tx<'_> {
             Some("Remembered") if target.is_none() && self.exiled_the_event_card == Some(true) => {
                 "TargetSpec::EventObject".to_string()
             }
-            // "A copy of that creature" is the creature as it died, and the
-            // exile moved the event's object on.
+            // "A copy of that creature" is the creature as it died: not the
+            // card in the graveyard, which is itself again if it was a copy.
+            // An exile moves the event's object on as well.
             Some(def)
-                if self.exiled_the_event_card.is_some() && self.is_event_object_defined(def) =>
+                if self.is_event_object_defined(def)
+                    && (self.exiled_the_event_card.is_some()
+                        || (plain
+                            && target.is_none()
+                            && def == "TriggeredCardLKICopy"
+                            && self.trigger_changes_zone_to_graveyard
+                            && self.zones_prints(&[" dies, "]))) =>
             {
-                let plain = !tapped && !attacking && haste_until_eot == CopyHaste::None;
-                if plain
-                    && cleanup == "CopyCleanup::None"
-                    && controller == "PlayerRel::You"
-                    && self.zones_copies_what_died()
-                {
+                let exiled = self.exiled_the_event_card.is_some();
+                if plain && (!exiled || self.zones_copies_what_died()) {
                     return Some(wrap(&|amt| {
                         format!(
                             "Effect::CreateTokenCopyOfDeparted {{ amount: {amt}, \

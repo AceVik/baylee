@@ -170,7 +170,7 @@ fn reviewed_cards_explain_the_mana_population_changes() {
         (index::LOTUS_BLOSSOM, true, (1, 0, 1, 0, 0, 1, 0)),
         (index::THRAN_TURBINE, true, (1, 0, 0, 1, 0, 0, 0)),
         (index::WITCH_ENGINE, true, (0, 1, 0, 0, 1, 0, 0)),
-        (index::METALWORKER, false, (0, 1, 0, 0, 1, 0, 0)),
+        (index::METALWORKER, true, (0, 1, 0, 0, 1, 0, 0)),
         (index::FOOD_CHAIN, true, (1, 0, 1, 0, 0, 1, 0)),
         (index::KYREN_TOY, true, (1, 0, 1, 0, 0, 1, 0)),
         (index::VRASKA_THE_SILENCER, true, (1, 1, 0, 0, 0, 0, 1)),

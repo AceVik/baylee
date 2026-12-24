@@ -400,7 +400,8 @@ mod tests {
 
     /// What a phone's package leaves out, no client code loads from disk: a
     /// name in quotes is a load, but for the browser's two stills, the
-    /// developer's preview of a lineup and the icons compiled in.
+    /// developer's previews of a lineup and a guest book and the icons
+    /// compiled in.
     #[test]
     fn nothing_a_phone_goes_without_is_loaded_by_name() {
         fn sources(dir: &Path, into: &mut Vec<PathBuf>) {
@@ -424,7 +425,8 @@ mod tests {
         }
         assert!(files.len() > 300, "the client's sources");
         for path in files {
-            if path.ends_with("vista/interior.rs") || path.ends_with("lineup/ranked.rs") {
+            let shown = ["vista/interior.rs", "lineup/ranked.rs", "devctl/seed.rs"];
+            if shown.iter().any(|own| path.ends_with(own)) {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap();

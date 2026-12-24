@@ -31,6 +31,9 @@ AiKindModel = 语言模型
 AiKindNet = Baylee AI
 AiKindOther = AI
 AiBadgeSpoken = AI 玩家：{ $label }（{ $kind }）
+# An AI account's name in a sentence.
+# Arguments: name
+AiNamed = { $name }（AI）
 AiPlaysFair = 它和你一样只能根据自己的视角行动。
 AiModelProvider = 其提供商会收到它参与的游戏操作。
 AssistName = 助手

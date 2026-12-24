@@ -694,6 +694,98 @@ fn a_target_sheet() -> App {
     bar_of(duel)
 }
 
+/// A search with Flooded Strand, which found the second of these two cards
+/// twice before.
+fn a_search_known_from_before() -> Duel {
+    use baylee_client_core::searched::Memory;
+    use baylee_client_core::test_support::{ViewBuilder, printed, statics, token};
+    use baylee_core::generated::index;
+    use baylee_engine::choice::{ChoicePrompt, Pending};
+    let mut view = ViewBuilder::new(2).build();
+    view.looking_at = [(11, "Tundra", index::TUNDRA), (12, "Island", index::ISLAND)]
+        .into_iter()
+        .map(|(slot, name, card)| {
+            let mut shown = printed(slot, 0, name, 1);
+            shown.card.as_mut().expect("printed").index = card;
+            shown
+        })
+        .collect();
+    let mut ability = token(9, 0, "Ability", 0, 0);
+    ability.stack_item = Some(baylee_view::StackItem::Ability {
+        source: ObjectId::new(1, 0),
+        ability: None,
+        text: None,
+        rules: Some(baylee_view::RulesFace {
+            card: index::FLOODED_STRAND,
+            face: 0,
+        }),
+        token: None,
+    });
+    view.stack = vec![ability];
+    let mut memory = Memory::default();
+    memory.count("deck", index::FLOODED_STRAND, &[index::ISLAND; 2]);
+    let mut duel = Duel {
+        searches: crate::searched::Searches::of("deck".into(), memory),
+        statics: Some(statics(8)),
+        ..Duel::default()
+    };
+    duel.receive_view(view);
+    duel.receive_choice(Pending::ChooseCards {
+        player: PlayerId::new(0),
+        options: vec![ObjectId::new(11, 0), ObjectId::new(12, 0)],
+        min: 0,
+        max: 1,
+        prompt: ChoicePrompt::SearchLibrary,
+        total: None,
+    });
+    duel
+}
+
+/// The card found before stands first under a heading that names the card
+/// which searches, with its count and the way to forget it, in every view.
+/// Without a memory the sheet has none of it.
+#[test]
+fn a_search_lists_first_what_was_found_before_and_says_so() {
+    use baylee_client_core::browser::ViewMode;
+    // A line of the sheet keeps its words in a span, a button in its text.
+    let words = |app: &mut App| -> Vec<String> {
+        let mut texts = app.world_mut().query::<AnyOf<(&Text, &TextSpan)>>();
+        texts
+            .iter(app.world())
+            .filter_map(|(text, span)| text.map(|it| &it.0).or(span.map(|it| &it.0)))
+            .cloned()
+            .collect()
+    };
+    let heading = "often searched with flooded strand";
+    for view in [ViewMode::Detailed, ViewMode::Large, ViewMode::Grid] {
+        for known in [true, false] {
+            let mut duel = a_search_known_from_before();
+            if !known {
+                duel.forget_searches();
+            }
+            let first = duel.browser.often().to_vec();
+            let mut app = bar_of(duel);
+            app.world_mut()
+                .resource_mut::<crate::settings::ClientSettings>()
+                .zone_view = view;
+            app.update();
+            app.update();
+            let said = words(&mut app);
+            let says = |what: &str| said.iter().any(|text| text.to_lowercase() == what);
+            assert_eq!(says(heading), known, "{view:?}: {said:?}");
+            assert_eq!(says("2×"), known, "{view:?}: {said:?}");
+            assert_eq!(says("forget…"), known, "{view:?}: {said:?}");
+            let expected = if known {
+                vec![(ObjectId::new(12, 0), 2)]
+            } else {
+                vec![]
+            };
+            assert_eq!(first, expected);
+            assert_eq!(target_rows(&mut app).len(), 2, "no card twice");
+        }
+    }
+}
+
 /// Every row standing, with the entity that is it, what the pointer made of
 /// it, and its object.
 fn target_rows(
@@ -882,12 +974,11 @@ fn the_stack_can_be_let_go_of_only_while_there_is_one() {
 }
 
 #[test]
-fn resolving_mutate_and_dungeon_choices_stand_in_the_drawer_without_a_card_anchor() {
+fn a_mutate_choice_stands_in_the_drawer_and_a_dungeons_on_its_map() {
     use baylee_core::dungeon::Dungeon;
     use baylee_engine::choice::{CastModeDesc, CastModeKind};
-    // A dungeon's rooms are answered on its map: each on the drawing and in
-    // the words under it, and in no list of rows besides.
-    let asked_rooms = vec![(0, false), (0, false), (1, false), (1, false)];
+    // A dungeon's question has a sheet of its own (`dungeonmap::sheet`), so
+    // neither the drawer nor the shelf says it a second time.
     let rows = vec![(0, false), (1, false)];
     for kinds in [
         [
@@ -930,30 +1021,16 @@ fn resolving_mutate_and_dungeon_choices_stand_in_the_drawer_without_a_card_ancho
         let mut app = bar_of(duel);
         let mut answers = choice_rows(&mut app);
         answers.sort_unstable();
-        let on_a_map = matches!(kinds[0], CastModeKind::DungeonRoom { .. });
-        assert_eq!(
-            answers,
-            if on_a_map {
-                asked_rooms.clone()
-            } else {
-                rows.clone()
-            }
-        );
-        let maps = app
-            .world_mut()
-            .query::<&crate::hud::dungeonmap::MapRoom>()
-            .iter(app.world())
-            .count();
         let map = !matches!(kinds[0], CastModeKind::MutatePosition(_));
-        assert_eq!(
-            maps,
-            if map {
-                Dungeon::LostMine.rooms().len()
-            } else {
-                0
-            }
-        );
-        assert_eq!(drawer_panels(&mut app), 1);
+        assert_eq!(answers, if map { Vec::new() } else { rows.clone() });
+        assert_eq!(drawer_panels(&mut app), usize::from(!map));
+        let enters = app
+            .world_mut()
+            .query::<&crate::hud::PromptButton>()
+            .iter(app.world())
+            .filter(|button| button.action == baylee_client_core::ledge::PromptAction::Confirm)
+            .count();
+        assert!(!map || enters == 0);
     }
 }
 

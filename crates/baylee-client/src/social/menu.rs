@@ -642,14 +642,14 @@ fn sync(
             if let Some(visit) = visit {
                 items.push((visit.label(), RowPress::Visit(visit)));
             }
-            if let Some(table) = machine.table().filter(|t| !t.watching)
+            if machine.has_a_chair_to_offer()
                 && machine
                     .contacts()
                     .friend(&from.tag)
                     .is_some_and(|f| f.presence.status != baylee_protocol::social::Shown::Offline)
             {
                 items.push((
-                    if table.playing {
+                    if machine.table().is_some_and(|t| t.playing && !t.watching) {
                         ChatPhrase::InviteToWatch
                     } else {
                         ChatPhrase::InviteToTable
@@ -692,10 +692,18 @@ fn sync(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim(),
+            crate::shellkit::glass::ground_of(
+                inks.hour.look(),
+                crate::shellkit::glass::Density::Solid,
+            ),
+            crate::shellkit::glass::rim_of(inks.hour.look()),
             crate::shellkit::surfaces::elevation_popover(),
             crate::shellkit::sheen::Sheen,
+            crate::shellkit::look::Kept(if ui.at_table {
+                crate::shellkit::look::Hour::Dusk
+            } else {
+                crate::shellkit::look::Hour::Tavern
+            }),
             super::window::stacked(60),
         ))
         .id();

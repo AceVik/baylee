@@ -45,6 +45,7 @@ pub(super) fn rows(
             token: false,
             time: None,
             symbols: None,
+            often: None,
         });
     }
     out

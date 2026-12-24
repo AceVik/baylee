@@ -114,6 +114,37 @@ fn hosting_names_the_selected_deck() {
     );
 }
 
+/// Whoever locks a table expects nobody to watch it; an open one is watched.
+/// What the host says goes for either.
+#[test]
+fn a_table_with_a_password_is_watched_only_when_the_host_says_so() {
+    for (password, said, watched) in [
+        ("", None, true),
+        ("sesame", None, false),
+        ("sesame", Some(true), true),
+        ("", Some(false), false),
+    ] {
+        let mut lobby = seated_lobby();
+        lobby.focus_on(Field::RoomPassword);
+        for c in password.chars() {
+            lobby.type_char(c);
+        }
+        let draft = crate::lobby::play::TableDraft {
+            spectators: said,
+            ..Default::default()
+        };
+        let Some(LobbyRequest::CreateGame {
+            password: sent,
+            spectators,
+            ..
+        }) = lobby.open_table(&draft)
+        else {
+            panic!("a table is asked for");
+        };
+        assert_eq!((sent.as_str(), spectators), (password, watched));
+    }
+}
+
 #[test]
 fn only_one_request_is_in_flight_at_a_time() {
     let mut lobby = seated_lobby();
@@ -564,4 +595,26 @@ fn a_deck_given_to_an_ai_chair_leaves_the_players_pick() {
         Some(1),
         "one's own chair does pick the deck"
     );
+}
+
+#[test]
+fn a_password_closes_the_table_to_spectators_until_the_host_says_otherwise() {
+    let mut lobby = seated_lobby();
+    let mut draft = play::TableDraft::default();
+    let mut asked = |draft: &play::TableDraft, password: &str| {
+        lobby.set_field(Field::RoomPassword, password);
+        lobby.busy = false;
+        match lobby.open_table(draft) {
+            Some(LobbyRequest::CreateGame { spectators, .. }) => spectators,
+            other => panic!("no table asked for: {other:?}"),
+        }
+    };
+    assert!(asked(&draft, ""), "an open table may be watched");
+    assert!(!asked(&draft, "secret"));
+    assert!(asked(&draft, ""), "and again without the password");
+    // The host's own word stands whatever the password does.
+    draft.spectators = Some(true);
+    assert!(asked(&draft, "secret"));
+    draft.spectators = Some(false);
+    assert!(!asked(&draft, ""));
 }

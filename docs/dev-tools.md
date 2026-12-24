@@ -30,17 +30,30 @@ contact production or run a release.
 ## European Highlander check
 
 `cargo tools highlander` compares the checked-in
-[European Highlander bans](banlists-and-formats.md#european-highlander-in-the-deck-builder)
+[European Highlander bans](banlists-and-formats.md#european-highlander)
 with the [council rules](https://europeanhighlander.eu/rules/). It reads
-only that HTTPS page and the local snapshot. Missing entries, an unexpected
-page layout, a changed ruling or an expired trial fail the check. Review the
-council decision and its effective date before updating the snapshot, trial
-checks and tests together.
+only that HTTPS page, with the reader a gateway uses (crate
+`baylee-banlists`), and the local snapshot. A missing entry, a page the reader
+does not understand, a changed group or trial and a trial that ended fail the
+check. A gateway takes a changed list by itself; the snapshot is what a new one
+starts with, so update its lists and `EUROPEAN_BANS_SINCE` together.
 
 `.github/workflows/highlander.yml` runs the check on the 1st and 15th of
 each month at 17:29 UTC and supports manual dispatch. The workflow has
 read-only permissions and uses no deployment credentials. No network
 access to the council site occurs in a game or a unit test.
+
+## Paper ban lists check
+
+`cargo tools ban-lists --gateway URL [FORMAT…]` compares
+[Wizards' page](https://magic.wizards.com/en/banned-restricted-list) with what
+a gateway says (`GET /bans`): Standard, Pioneer, Modern, Legacy, Vintage,
+Pauper and Commander. It changes nothing and fails on a difference, which
+means that the gateway's card feed is behind or that the feed and the page
+disagree. A misspelt name on the page is said and is no difference. An entry
+with a remark ("only in …") is named and not compared. Cards the page bans in
+one sentence for a whole group (ante, Conspiracy, stickers and Attractions,
+depictions) are counted, not named: they are the ones Vintage bans.
 
 ## Script replacements
 

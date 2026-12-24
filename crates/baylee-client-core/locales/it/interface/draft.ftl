@@ -12,7 +12,6 @@ DraftMissing =
     }
 DraftPackPlay = busta di gioco
 DraftPackDraft = busta da draft
-DraftPackClassic = foglio di stampa
 DraftPackOther = busta
 DraftPackBaylee = busta Baylee
 DraftCards =
@@ -22,8 +21,8 @@ DraftCards =
     }
 DraftPacksEach =
     { $count ->
-        [one] { $count } busta a testa
-       *[other] { $count } buste a testa
+        [one] Ognuno apre { $count } busta
+       *[other] Ognuno apre { $count } buste
     }
 DraftPacksOf = { $packs } buste da { $count } carte
 DraftHolds = { $size } carte: { $parts }.
@@ -48,14 +47,14 @@ DraftSlotRareOrMythic =
        *[other] { $range } rare o rare mitiche
     }
 DraftSlotAny = { $range } di qualsiasi rarità
-DraftSlotSpecial = { $range } da un foglio a parte
+DraftSlotSpecial = { $range } speciale
 DraftSlotLand =
     { $count ->
         [one] { $range } terra
        *[other] { $range } terre
     }
 DraftSlotOther = { $range } in più
-DraftReplaced = Non giocabili come stampate, sostituite da un’altra carta dello stesso foglio: { $names }
+DraftReplaced = Non giocabile come stampata, al suo posto c’è un’altra carta: { $names }
 DraftNotBuilt = { $missing } carte su { $all } non sono ancora pronte e non compaiono mai.
 DraftSearch = Cerca set o codice
 DraftYear = Anno: { $year }
@@ -89,10 +88,13 @@ DraftHost = host
 DraftChairOpen = libero
 DraftHouseFills = I posti liberi li occupa la casa.
 DraftPodClosed = Il tavolo è stato chiuso.
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = Troppe password errate. Aspetta cinque minuti o fatti invitare: un invito apre subito il tavolo.
 # A draft that had begun and is no longer there.
 DraftGone = Questo draft non esiste più. Il server è stato riavviato o il tempo è scaduto.
 DraftLeavePod = Lasciare questo tavolo?
 DraftLeaveAsk = Lasciare il draft? La casa completa le tue scelte e perdi le tue partite a tavolino.
+DraftLeaveDone = Il draft è finito. Dopo l’uscita i risultati e questo mazzo non si potranno più aprire.
 DraftStay = Resta
 DraftLeave = Lascia
 DraftPackOf = Busta { $pack } di { $packs }
@@ -103,6 +105,7 @@ DraftPassRight = passa a destra a { $name }
 DraftChoose = Scegli una carta
 DraftPickCard = Prendi { $name }
 DraftPick = Prendi
+DraftSending = Invio…
 DraftPickedForYou = Scelta per te: { $name }
 DraftNextPack = In attesa della prossima busta
 DraftStillPicking =
@@ -154,6 +157,7 @@ DraftLocked =
         [one] Mazzo registrato. In attesa di { $count } giocatore.
        *[other] Mazzo registrato. In attesa di { $count } giocatori.
     }
+DraftNotHandedIn = Il tuo mazzo non è stato consegnato: { $reason }
 DraftTimeRanOut = Tempo scaduto: è stato registrato il mazzo suggerito.
 DraftRoundOf = Turno { $round } di { $rounds }
 DraftYourMatch = La tua partita: { $name }
@@ -173,6 +177,7 @@ DraftLost = S { $name }
 # Arguments: name
 DraftLostAway = S { $name } (assente)
 DraftDrawn = P { $name }
+DraftLegend = V vinta · S persa · P pari
 DraftPlaying = gioca contro { $name }
 DraftVersus = contro { $name }
 DraftLineLost = Connessione persa. Nuovo tentativo…

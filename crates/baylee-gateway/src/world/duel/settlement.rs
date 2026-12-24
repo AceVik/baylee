@@ -18,7 +18,7 @@ pub(crate) struct Binding {
 }
 
 impl Binding {
-    pub(super) fn new(
+    pub(crate) fn new(
         encounter: Uuid,
         party: u8,
         rivals: Vec<Rival>,

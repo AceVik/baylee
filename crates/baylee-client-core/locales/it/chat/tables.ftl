@@ -15,4 +15,3 @@ DeleteTableChat = Elimina questa chat
 DeleteTableChats = Elimina tutte
 DeleteForGood = Eliminare per sempre?
 FoldTableChat = Riduci la chat
-LargerTableChat = Chat più grande

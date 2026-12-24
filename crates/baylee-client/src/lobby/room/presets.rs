@@ -10,7 +10,7 @@ use baylee_client_core::{
 use baylee_core::preset::RoomSetup;
 mod draw;
 mod host;
-pub(super) use draw::editor;
+pub(super) use draw::{editor, prompt};
 pub(in crate::lobby) use host::confirm;
 
 impl State {
@@ -75,7 +75,7 @@ pub(in crate::lobby) struct State {
     preview: Option<Proposal>,
     undo: Option<Proposal>,
     found: Vec<(usize, String)>,
-    problem: Option<Phrase>,
+    pub(super) problem: Option<Phrase>,
 }
 
 struct Request {
@@ -116,6 +116,20 @@ pub(in crate::lobby) fn here(state: &LobbyState) -> bool {
         })
 }
 
+/// What the sheet's words are asked as. The host's go out as steps where
+/// Central answers with steps ([`assist`]).
+pub(super) fn task(state: &LobbyState) -> Task {
+    if stepped(state) {
+        Task::RoomSteps
+    } else {
+        state.starts.mode.task()
+    }
+}
+
+fn stepped(state: &LobbyState) -> bool {
+    state.starts.host_mode() && assist::stepped(state)
+}
+
 pub(in crate::lobby) fn pending(state: &LobbyState) -> bool {
     state.starts.request.is_some()
 }
@@ -123,6 +137,7 @@ pub(in crate::lobby) fn pending(state: &LobbyState) -> bool {
 pub(in crate::lobby) fn interrupt(state: &mut LobbyState) {
     if let Some(req) = state.starts.request.take() {
         state.assist.call_off(req.task);
+        state.room_steps.call_off();
     }
     state.starts.preview = None;
     state.starts.suggestion = None;
@@ -136,7 +151,10 @@ pub(in crate::lobby) fn close(state: &mut LobbyState) {
         return;
     }
     interrupt(state);
-    state.assist.core.unsay(state.starts.mode.task());
+    let task = task(state);
+    state.assist.core.unsay(task);
+    // Presses under way end with the one that is out.
+    assist::stop(state);
     state.starts = State::default();
     state.lobby.set_field(Field::RoomAssist, "");
     if state.lobby.focus() == Field::RoomAssist {
@@ -168,7 +186,13 @@ pub(in crate::lobby) fn settle(state: &mut LobbyState) {
                             || a.taken != b.taken
                             || a.delegated_by != b.delegated_by)
                 });
-        if changed {
+        if changed && stepped(state) {
+            // The lines, and an answer on its way, are held to the room as
+            // it is, each by itself.
+            let roster = game.seats.clone();
+            state.starts.mask = everyone(roster.len());
+            state.starts.roster = roster;
+        } else if changed {
             let roster = game.seats.clone();
             let had_preview = pending(state)
                 || state.starts.preview.is_some()
@@ -253,6 +277,14 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
     if prompt.is_empty() || state.starts.mask == 0 {
         return;
     }
+    if state.starts.host_mode() && holds_a_password(state, &prompt) {
+        state.starts.problem = Some(Phrase::RoomStepsPassword);
+        return;
+    }
+    if stepped(state) {
+        send_steps(state, prompt);
+        return;
+    }
     let Some(d) = state.lobby.room_draft() else {
         return;
     };
@@ -282,18 +314,44 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
         state.starts.problem = None;
         state.starts.preview = None;
         state.starts.found.clear();
-        state.starts.request = Some(Request {
-            prompt,
-            task,
-            #[cfg(not(target_arch = "wasm32"))]
-            asked: AskedOf {
-                revision: host::revision(state),
-                before: d.setup.clone(),
-                chairs: d.chairs,
-                mask: state.starts.mask,
-            },
-        });
+        request(state, prompt, task);
     }
+}
+
+/// Whether the host's words speak of a password or hold the room's. They
+/// then stay here: no task of the assistant could set one anyway.
+fn holds_a_password(state: &LobbyState, words: &str) -> bool {
+    let typed = state.lobby.field(Field::RoomPassword);
+    baylee_client_core::roomplan::speaks_of_a_password(words)
+        || state.llm.told_in(words)
+        || typed.chars().count() > 3 && words.contains(typed)
+}
+
+/// The host's words go out with the room in numbers.
+fn send_steps(state: &mut LobbyState, prompt: String) {
+    if assist::send(state, &prompt) {
+        request(state, prompt, Task::RoomSteps);
+    }
+}
+
+/// Remembers what was asked, and of which form.
+fn request(state: &mut LobbyState, prompt: String, task: Task) {
+    // What the form holds is kept only where an answer can land on it.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+    let Some(d) = state.lobby.room_draft() else {
+        return;
+    };
+    state.starts.request = Some(Request {
+        #[cfg(not(target_arch = "wasm32"))]
+        asked: AskedOf {
+            revision: host::revision(state),
+            before: d.setup.clone(),
+            chairs: d.chairs,
+            mask: state.starts.mask,
+        },
+        prompt,
+        task,
+    });
 }
 
 fn search(state: &mut LobbyState, query: &str) -> bool {
@@ -314,6 +372,11 @@ fn search(state: &mut LobbyState, query: &str) -> bool {
 
 pub(in crate::lobby) fn local(state: &mut LobbyState) {
     if !here(state) || pending(state) {
+        return;
+    }
+    // These words have one way to go, and the sheet says where that is.
+    if stepped(state) {
+        send(state);
         return;
     }
     interrupt(state);
@@ -357,6 +420,13 @@ pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &ai::Answer) {
     let Some(req) = state.starts.request.take() else {
         return;
     };
+    if req.task == Task::RoomSteps {
+        match answer {
+            ai::Answer::RoomSteps(steps) if here(state) => assist::land(state, steps),
+            _ => state.starts.problem = Some(Phrase::StartNoResult),
+        }
+        return;
+    }
     if !here(state)
         || req.asked.mask != state.starts.mask
         || state.lobby.field(Field::RoomAssist).trim() != req.prompt

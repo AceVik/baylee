@@ -251,15 +251,19 @@ echo $! > $R/client.pid
 Once `/health` answers on port 28771, walk the lobby to the table:
 
 ```sh
-cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Play(CreateTable)' \
-  'Play(Players(4))' 'Play(Open)' 'Room(StartRoom(0))'
+cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Hub(Tab(Tables))' \
+  'Play(CreateTable)' 'Play(Players(4))' 'Play(Open)' 'Room(StartRoom(0))'
 ```
+
+(`Hub(Tab(Tables))` is Play on the painted home; a window smaller than
+1180x680 has no home and no such step.)
 
 A duel against the house is the same launch with
 `BAYLEE_DEV_DECKS="duel-stompy;duel-skies"`, then
 
 ```sh
-cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Play(PlayHouse)'
+cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Hub(Tab(Tables))' \
+  'Play(PlayHouse)'
 ```
 
 The seed makes the shuffle repeat, so a scene can be shot again. Close the

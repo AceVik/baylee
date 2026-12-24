@@ -699,16 +699,18 @@ pub(super) fn spawn_tray(
                 }
             )
         {
-            let line = target_context_line(
-                commands,
-                fonts,
-                &answering.prompt_in(view).headline(
+            let offer = answering.token_offer(lang, &|token| {
+                crate::face::offered_token_name(token, faces.texts, lang)
+            });
+            let question = offer.unwrap_or_else(|| {
+                answering.prompt_in(view).headline(
                     lang,
                     baylee_client_core::Turn::for_player(view, view.seat),
                     Some(statics),
                     false,
-                ),
-            );
+                )
+            });
+            let line = target_context_line(commands, fonts, &question);
             commands.entity(head).add_child(line);
         }
     }
@@ -821,6 +823,13 @@ pub(super) fn spawn_tray(
         commands.entity(empty).add_child(words);
         commands.entity(list).add_child(empty);
     }
+    let often = rows
+        .iter()
+        .any(|row| row.often.is_some())
+        .then(|| baylee_client_core::searched::searcher(view, interaction?.pending()))
+        .flatten()
+        .and_then(|card| crate::searched::name(card, Some(faces.texts)))
+        .map(|name| Phrase::OftenSearchedWith.fill(lang, &[&name]));
     let grid = GridCtx {
         browser,
         interaction,
@@ -833,6 +842,7 @@ pub(super) fn spawn_tray(
         // subtracted a second time.
         measure: place.width - 2.0 * TRAY_SIDE,
         headed: false,
+        often: often.as_deref(),
         lit,
     };
     match answering.and_then(baylee_client_core::Interaction::arrangement) {

@@ -4,7 +4,9 @@
 use super::submitted_deck::SubmittedDeck;
 use crate::{
     Deserialize, ErrorBody, HeaderMap, Json, LobbyGame, LobbyState, MAX_SEATS, Path, Shared, State,
-    StatusCode, ai_preset, auth, authed, chair, clock, engine, err, err_saying, listing, lobby,
+    StatusCode, ai_preset, auth, authed, chair, clock,
+    connection::Address,
+    engine, err, err_saying, listing, lobby,
     routes::{LobbyListing, SeatGrant},
     table_prints, try_start,
 };
@@ -66,8 +68,8 @@ pub(crate) struct CreateGameBody {
     /// What the table is called in the list.
     #[serde(default)]
     name: String,
-    /// @description A password for the room; empty or absent leaves it
-    /// open. Not read for `mode: ai`.
+    /// @description A password for the room, of at most 128 bytes; empty or
+    /// absent leaves it open. Not read for `mode: ai`.
     /// @internal
     /// A password for the room. Empty or absent leaves it open.
     #[serde(default)]
@@ -101,10 +103,10 @@ pub(crate) struct CreateGameBody {
     #[serde(default)]
     ai: Option<String>,
     /// @description Whether signed-in players who hold no chair may watch
-    /// the game; on when absent.
+    /// the game. When absent, they may unless the room has a password.
     /// @internal
     /// Whether players who hold no chair may watch (`docs/protocol.md`
-    /// §"Spectators"). On when absent.
+    /// §"Spectators"). When absent, on unless the room has a password.
     #[serde(default)]
     allow_spectators: Option<bool>,
 }
@@ -120,7 +122,7 @@ pub(crate) struct CreateGameBody {
 /// @tag Lobby
 /// @security bearer
 /// @insert `SessionRefusals`
-/// @return 400: `$ErrorBody` "No deck for `mode: ai` (`pick a deck first`), an unknown difficulty or clock, a clock out of bounds, a chair count outside 2 to 8, or a deck that does not load"
+/// @return 400: `$ErrorBody` "No deck for `mode: ai` (`pick a deck first`), an unknown difficulty or clock, a clock out of bounds, a chair count outside 2 to 8, a password over 128 bytes, or a deck that does not load"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the deck is someone else's (`not your deck`)"
 /// @return 404: `$ErrorBody` "No such deck"
 /// @return 409: `$ErrorBody` "The deck holds a card blocked on this gateway, or the caller is still playing a running game"
@@ -208,6 +210,7 @@ pub(crate) async fn create_game(
             "a table seats between two and eight",
         ));
     }
+    let lock = crate::door::lock(&body.password)?;
     let facts = state.pool_table().await;
     {
         let mut lobby = state.lobby.lock();
@@ -229,10 +232,9 @@ pub(crate) async fn create_game(
         game.seats[0].central_session = central_session;
         game.review_decks(facts.as_ref(), Some(0));
         game.house_rules = house_rules;
-        game.allow_spectators = body.allow_spectators.unwrap_or(true);
-        if !body.password.is_empty() {
-            game.password_hash = Some(auth::token_hash(&body.password));
-        }
+        game.password_hash = lock;
+        game.spectators_said = body.allow_spectators;
+        game.settle_spectators();
         lobby.games.insert(game_id.clone(), game);
     }
     state.lobby_moved();
@@ -310,10 +312,11 @@ pub(crate) struct JoinGameBody {
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), the password is wrong or missing (`wrong password`), or the deck is someone else's (`not your deck`)"
 /// @return 404: `$ErrorBody` "No such room (`no such game`) or deck (`no such deck`)"
 /// @return 409: `$ErrorBody` "The game has started, the caller already sits there, the chair is taken, the table is full, the deck holds a card blocked here, or the caller is still playing a running game"
-/// @return 429: `$ErrorBody` "Eight wrong passwords for this room by this account in five minutes"
+/// @return 429: `$ErrorBody` "Too many wrong passwords in five minutes: eight for this room by this account, 32 from this address, or 96 for this room"
 /// @return 503: `$ErrorBody` "The account store is unavailable, or the gateway's database is"
 pub(crate) async fn join_game(
     State(state): State<Shared>,
+    Address(address): Address,
     headers: HeaderMap,
     Path(id): Path<String>,
     Json(body): Json<JoinGameBody>,
@@ -340,8 +343,7 @@ pub(crate) async fn join_game(
         if game.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
-        // Before anything else is checked, and answered the same way whether
-        // the password was wrong or missing: a locked room should not tell a
+        // Before anything else is checked: a locked room should not tell a
         // stranger how full it is.
         let invited = body.invite.as_deref().is_some_and(|invite| {
             state
@@ -350,19 +352,14 @@ pub(crate) async fn join_game(
                 .lock()
                 .fits(invite, &account_id, &id, std::time::Instant::now())
         });
-        if let Some(want) = game.password_hash.as_ref().filter(|_| !invited) {
-            // Per account and room, and asked before the password is: spent
-            // is spent, or guessing would go on and only the answer change.
-            let tries = format!("room:{account_id}:{id}");
-            if state.sign_in_limiter.spent(&tries) {
-                return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
-            }
-            let given = body.password.as_deref().unwrap_or_default();
-            if &auth::token_hash(given) != want {
-                state.sign_in_limiter.allow(&tries);
-                return Err(err(StatusCode::FORBIDDEN, "wrong password"));
-            }
-        }
+        crate::door::pass(
+            &state.door,
+            &id,
+            (&account_id, address.as_deref()),
+            game.password_hash.as_deref(),
+            body.password.as_deref(),
+            invited,
+        )?;
         if game
             .seats
             .iter()
@@ -391,6 +388,7 @@ pub(crate) async fn join_game(
                 .ok_or_else(|| err(StatusCode::CONFLICT, "the table is full"))?,
         };
         chair.mcp_offer = None;
+        game.removals.forget(&account_id);
         chair.account_id = Some(account_id);
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
         chair.central_session = central_session;
@@ -409,9 +407,7 @@ pub(crate) async fn join_game(
             &id,
             std::time::Instant::now(),
         );
-        for (to, frame) in tell {
-            state.social.push(&to, &frame);
-        }
+        state.social.tell(tell);
         game.review_decks(facts.as_ref(), Some(seat));
         seat
     };
@@ -632,7 +628,7 @@ pub(crate) async fn set_seat(
         body.submitted_deck,
     )
     .await?;
-    let guard = match &chosen {
+    let mut guard = match &chosen {
         Some(_) => super::room_list::guard(&state, &id).await?,
         None => None,
     };
@@ -653,6 +649,9 @@ pub(crate) async fn set_seat(
             game.map(lobby::LobbyGame::ahead)
         };
         if let Some(mut table) = table {
+            if let Some(guard) = &mut guard {
+                guard.host_plays(&deck.format);
+            }
             table.terms.host_format = Some(deck.format.clone());
             table.judge(facts.as_ref());
         }
@@ -1028,10 +1027,13 @@ pub(crate) async fn hand_over(
         game.places.changed();
         game.hand_to(new_host);
     }
-    crate::lobby::warnings::catch_up(state.clone()).await;
     // The chairs it handed out and nobody took yet were the host's to give.
     chair::revoke(&state, &id, &account_id);
     state.lobby_moved();
+    // Of its own, for a caller that hangs up; waited for, so that the answer
+    // has the warnings.
+    let judged = tokio::spawn(crate::lobby::warnings::catch_up(state.clone()));
+    let _ = judged.await;
     Ok(Json(listing(&state, &account_id).await))
 }
 
@@ -1069,6 +1071,7 @@ pub(crate) async fn leave_game(
         return Err(err(StatusCode::NOT_FOUND, "you are not at this table"));
     }
     drop(lobby);
+    state.social.close_invites_of(&id, &account_id);
     chair::revoke(&state, &id, &account_id);
     crate::seathost::stop_unseated(&state);
     state.lobby_moved();

@@ -3146,7 +3146,7 @@ impl Tx<'_> {
         }
         if raw == "Count$AttackersDeclared" {
             return match bound {
-                Some(Bound::AtLeast(n)) => Some(format!("Condition::AttackedWithAtLeast({n})")),
+                Some(Bound::AtLeast(n)) => Some(self.lane_faults_attackers(n)),
                 _ => None,
             };
         }

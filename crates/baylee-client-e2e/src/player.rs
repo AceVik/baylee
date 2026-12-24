@@ -8,7 +8,7 @@
 //! only what `/state` says the client shows, and never the engine.
 use crate::{
     client::{Client, Key},
-    screen::Screen,
+    screen::{Screen, at},
 };
 use anyhow::{Result, bail};
 use serde_json::Value;
@@ -74,6 +74,50 @@ fn picked(screen: &Screen) -> usize {
     count(screen.at("/interaction/selected")) + count(screen.at("/interaction/selected_players"))
 }
 
+/// Where to press for a card that no key has taken: the pointer's own way,
+/// once the keys had their turn.
+fn by_hand(screen: &Screen, kind: &str, of: &Value, keys: u32) -> Option<(f32, f32)> {
+    let cards = matches!(kind, "DiscardChoice" | "ChooseCards" | "ChooseTargets");
+    if !cards || keys < 54 || !keys.is_multiple_of(9) || picked(screen) > 0 {
+        return None;
+    }
+    let mut shown = screen.cards_in("hand").chain(screen.cards_in("table"));
+    let card = shown.find(|card| takes(screen, of, card.object))?;
+    Some(card.rect.centre())
+}
+
+/// Whether the question takes this card. A discard names no cards: it takes
+/// any of the hand.
+fn takes(screen: &Screen, of: &Value, card: u64) -> bool {
+    match of["options"].as_array() {
+        Some(options) => options.iter().any(|id| id.as_u64() == Some(card)),
+        None => screen.cards_in("hand").any(|held| held.object == card),
+    }
+}
+
+/// The way of a person with nothing but a keyboard to a card the question
+/// takes: along the row, then the next row, and `E` on the first that fits.
+fn walk_to_a_card(screen: &Screen, of: &Value, standing: &mut Standing) -> &'static str {
+    if screen.flag("/browser/typing") {
+        return "Escape";
+    }
+    let Some(on) = screen.hovered() else {
+        return "D";
+    };
+    let fits = takes(screen, of, on);
+    let new = standing.walked.insert(on);
+    if fits && new {
+        "E"
+    } else if of["options"].is_null() {
+        // The hand is the lowest row.
+        if fits { "D" } else { "S" }
+    } else if new || (fits && standing.keys % 2 == 1) {
+        "D"
+    } else {
+        "S"
+    }
+}
+
 /// The next key towards an answer.
 fn next_key(screen: &Screen, kind: &str, of: &Value, standing: &mut Standing) -> &'static str {
     let turn = standing.keys as usize;
@@ -120,13 +164,17 @@ fn next_key(screen: &Screen, kind: &str, of: &Value, standing: &mut Standing) ->
             } else if !cards {
                 // "Target player": no card to stand on, so the aim takes one.
                 cycle(&["C", "E"])
-            } else if turn > 40 && count(&of["min"]) == 0 {
-                "Space"
+            } else if turn < 45 && !screen.flag("/browser/open") {
+                walk_to_a_card(screen, of, standing)
+            } else if turn > 40 && of["min"] == 0 {
+                cycle(&["Space", "N"])
             } else {
                 cycle(&["D", "E", "D", "E", "S", "Space", "S", "Space", "Enter"])
             }
         }
         "ChooseNumber" => cycle(&["ArrowUp", "Space", "Enter"]),
+        // A letter filters the types by their English names in every language.
+        "ChooseSubtype" => cycle(&["G", "Enter", "Backspace"]),
         _ => cycle(&[
             "Enter", "Space", "D", "E", "Space", "S", "Space", "Enter", "ArrowUp", "Enter", "Y",
             "Digit1", "Enter",
@@ -240,8 +288,21 @@ impl Client {
                     "{KEYS_FOR_ONE_QUESTION} keys did not answer {mark}: {of}"
                 ));
             }
+            if let Some((x, y)) = by_hand(&screen, kind, of, standing.keys) {
+                let _ = writeln!(log, "{seconds:7.1} {mark}: a press at {x:.0},{y:.0}");
+                standing.keys += 1;
+                self.click(at(x, y))?;
+                continue;
+            }
             let key = next_key(&screen, kind, of, &mut standing);
-            let _ = writeln!(log, "{seconds:7.1} {mark}: {key}");
+            let on = screen.hovered().map_or_else(String::new, |card| {
+                let hand = screen.cards_in("hand").any(|c| c.object == card);
+                format!(
+                    " on {card} {}",
+                    if hand { "in the hand" } else { "elsewhere" }
+                )
+            });
+            let _ = writeln!(log, "{seconds:7.1} {mark}: {key}{on}");
             standing.keys += 1;
             played.keys += 1;
             self.press(match key {

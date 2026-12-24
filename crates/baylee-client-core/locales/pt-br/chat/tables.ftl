@@ -15,4 +15,3 @@ DeleteTableChat = Excluir este chat
 DeleteTableChats = Excluir todos
 DeleteForGood = Excluir de vez?
 FoldTableChat = Recolher o chat
-LargerTableChat = Chat maior

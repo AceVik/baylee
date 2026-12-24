@@ -13,6 +13,7 @@ use super::{
     terms, texts, tower, trusted_proxies, validate_the_dev_board, watch_ws, whole_body,
     write_port_file, ws_ticket, wsticket,
 };
+use crate::connection::{PLAYER_SOCKETS_PER_ADDRESS, Places};
 use tracing_subscriber::{
     Layer as _, filter::filter_fn, layer::SubscriberExt as _, util::SubscriberInitExt as _,
 };
@@ -152,6 +153,8 @@ pub(super) async fn run() {
         var("BAYLEE_SOCIAL_KEEP_DAYS").as_deref(),
     )
     .unwrap_or_else(|why| panic!("{why}"));
+    let manage = crate::manage::Limits::from_env(var("BAYLEE_ADMIN_WATCH").as_deref())
+        .unwrap_or_else(|why| panic!("{why}"));
     let seathost_token = seathost::token_from_env(
         var("BAYLEE_SEATHOST_TOKEN").as_deref(),
         &[
@@ -210,6 +213,7 @@ pub(super) async fn run() {
     if agent_token.is_none() {
         tracing::warn!("BAYLEE_AGENT_TOKEN is not set: no agent can connect, so no game can start");
     }
+    let trusted = trusted_proxies(&std::env::var("BAYLEE_TRUSTED_PROXIES").unwrap_or_default());
     let (lobby_changed, _) = tokio::sync::broadcast::channel(16);
     let state = Arc::new(AppState {
         hosted_mcp,
@@ -222,7 +226,9 @@ pub(super) async fn run() {
         db,
         hellos: auth::Gauge::new(engine::HELLOS_PER_ADDRESS),
         sockets: auth::Gauge::new(presence::SOCKETS_PER_HOLDER),
+        player_sockets: Places::new(PLAYER_SOCKETS_PER_ADDRESS, &trusted),
         bodies: auth::Gauge::new(LARGE_BODIES_PER_ADDRESS),
+        manage,
         watch_tickets: auth::RateLimiter::new(std::time::Duration::from_mins(1), 30),
         deck_shelves: auth::Gauge::new(2),
         shelf_turns: tokio::sync::Semaphore::new(4),
@@ -237,7 +243,7 @@ pub(super) async fn run() {
             std::time::Duration::from_hours(24),
             GUESTS_A_DAY_PER_ADDRESS,
         ),
-        sign_in_limiter: auth::RateLimiter::new(std::time::Duration::from_secs(300), 8),
+        door: crate::door::Tries::default(),
         lobby: Mutex::new(Lobby::default()),
         ranked: crate::ranked::Host::default(),
         challenge_starts: tokio::sync::Mutex::new(()),
@@ -263,13 +269,12 @@ pub(super) async fn run() {
         display_name,
         source_url,
         impressum_url,
-        trusted_proxies: trusted_proxies(
-            &std::env::var("BAYLEE_TRUSTED_PROXIES").unwrap_or_default(),
-        ),
+        trusted_proxies: trusted,
         catalog,
         texts: texts::TextCache::default(),
         pool_facts: poolfacts::PoolFactsCache::default(),
         official_lists: banlists::OfficialLists::default(),
+        bans: crate::bans::route::Cache::default(),
         art: Arc::new(art::ArtCache::from_env()),
         deck_images: Arc::new(cosmetics::Store::from_env()),
         feedback,
@@ -307,6 +312,8 @@ pub(super) async fn run() {
         .await
         .unwrap_or_else(|e| panic!("card blocks: {e}"));
     blocks::spawn_refresh(state.clone());
+    // Before serving: every check of a Highlander deck reads this list.
+    crate::bans::update::start(&state).await;
     // Before serving, so it is done by the time anybody can upload (#301).
     account::sweep_pictures(&state).await;
     // The running games kept before a restart, back in the lobby and waiting

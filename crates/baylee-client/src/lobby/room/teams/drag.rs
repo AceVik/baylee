@@ -130,7 +130,9 @@ pub(in crate::lobby::room) fn bar(
     }
     let lang = kit.lang();
     let row = parts::row(c, kit, true);
-    let vertical = if seat::two_touch_rows(kit, game) {
+    let low = seat::low_cards(kit, game);
+    let kit = if low { seat::sized(kit, 28.) } else { kit };
+    let vertical = if low || seat::two_touch_rows(kit, game) {
         2.
     } else {
         6.
@@ -179,7 +181,10 @@ pub(in crate::lobby::room) fn bar(
                     },
                     border_radius: BorderRadius::all(kit.m.px(18.)),
                     border: UiRect::all(px_fixed(1.)),
-                    padding: UiRect::axes(kit.m.px(if dense { 8. } else { 13. }), kit.m.px(8.)),
+                    padding: UiRect::axes(
+                        kit.m.px(if dense { 8. } else { 13. }),
+                        kit.m.px(if low { 3. } else { 8. }),
+                    ),
                     align_items: AlignItems::Center,
                     ..default()
                 },

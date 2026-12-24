@@ -13,12 +13,14 @@
 //! own ("A deck can have any number of cards named …") keeps to that in every
 //! shape, the singleton ones included. Whoever counts copies asks there.
 
+mod admitted;
 mod deck_rules;
 mod highlander;
 mod rules;
 #[cfg(test)]
 mod rules_tests;
 mod two_headed_giant;
+mod words;
 
 use std::collections::BTreeMap;
 
@@ -30,11 +32,16 @@ use baylee_core::types::{SupertypeSet, TypeSet};
 use crate::decks::{leader_of, may_lead_together};
 use deck_rules::definitions;
 
+pub use admitted::{DeckSize, admitted, same_format};
 pub use baylee_cardtext::{ListRules, ListStatus, PoolFacts, Problem, Report, Standing, Unchecked};
 pub use deck_rules::{circles_fit, limits_led_by, takes_any_identity};
-pub use highlander::{EUROPEAN_BANS, EUROPEAN_HIGHLANDER, HIGHLANDER, card_legality, catalog_key};
-pub use rules::{DeckCards, Rules, validate, validate_highlander, validate_loaded};
+pub use highlander::{
+    EUROPEAN_BANS, EUROPEAN_BANS_SINCE, EUROPEAN_DEXTERITY, EUROPEAN_HIGHLANDER, EUROPEAN_POLICY,
+    EUROPEAN_TRIALS, HIGHLANDER, canonical_format, card_legality, catalog_key, highlander_verdict,
+};
+pub use rules::{DeckCards, Rules, restricts_leading, validate, validate_loaded};
 pub use two_headed_giant::two_headed_giant;
+pub use words::{english_name, in_english};
 
 /// A deck's shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +50,8 @@ pub enum Shape {
     /// any card with no other limit of its own ([`copy_limit`]).
     Constructed,
     /// Exactly [`SINGLETON_SIZE`] cards, one of each with no other limit of
-    /// its own.
+    /// its own: Gladiator, and what the trained AI's deck generator makes.
+    /// European Highlander takes more cards and no sideboard ([`limits_of`]).
     Highlander,
     /// One or two leaders that may lead together, and with them exactly
     /// [`SINGLETON_SIZE`] cards, one of each with no other limit of its own,
@@ -75,7 +83,6 @@ pub const SHAPES: &[(&str, Shape)] = &[
     ("alchemy", Shape::Constructed),
     ("commander", Shape::Commander),
     ("duel", Shape::Commander),
-    (EUROPEAN_HIGHLANDER, Shape::Highlander),
     ("future", Shape::Constructed),
     ("gladiator", Shape::Highlander),
     (HIGHLANDER, Shape::Highlander),
@@ -99,6 +106,7 @@ pub const SHAPES: &[(&str, Shape)] = &[
 /// does not know, [`FREEFORM`] included.
 #[must_use]
 pub fn shape_of(format: &str) -> Option<Shape> {
+    let format = canonical_format(format);
     SHAPES
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(format))
@@ -146,7 +154,7 @@ impl Shape {
     }
 
     fn limits_for(self, format: &str) -> Limits {
-        if format.eq_ignore_ascii_case(EUROPEAN_HIGHLANDER) {
+        if canonical_format(format) == HIGHLANDER {
             Limits {
                 main: SINGLETON_SIZE,
                 side: 0,
@@ -162,6 +170,13 @@ impl Shape {
 #[must_use]
 pub fn limits_of(format: &str) -> Option<Limits> {
     shape_of(format).map(|shape| shape.limits_for(format))
+}
+
+/// How many copies a named format takes of a card with no other limit of its
+/// own ([`copy_limit`]), where known.
+#[must_use]
+pub fn copies_of(format: &str) -> Option<usize> {
+    shape_of(format).map(Shape::copies)
 }
 
 /// Whether `card` is a basic land, which every shape takes any number of.

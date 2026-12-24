@@ -8,7 +8,7 @@ import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 struct VistaParams {
     panel: vec4<f32>, home: vec4<f32>, view: vec4<f32>, hour: vec4<f32>,
     gate_a: vec4<f32>, gate_b: vec4<f32>, air: vec4<f32>, portal: vec4<f32>,
-    moving: vec4<f32>,
+    moving: vec4<f32>, inset: vec4<f32>,
 }
 @group(1) @binding(0) var<uniform> params: VistaParams;
 @group(1) @binding(1) var sanctuary: texture_2d<f32>;
@@ -61,6 +61,9 @@ fn moving(still: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     if params.moving.x <= 0.0 {
         return still;
     }
+    // Set in, the still under it is the larger picture's: the film is drawn
+    // whole and fades in by its alpha.
+    let shown = select(clamp(params.moving.x, 0.0, 1.0), 1.0, params.inset.z > 0.5);
     let now = frame_of(
         textureSample(loop_y, sanctuary_sampler, uv),
         textureSample(loop_u, sanctuary_sampler, uv).r,
@@ -68,7 +71,7 @@ fn moving(still: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     );
     // At native film resolution the three reference planes are unnecessary.
     if params.moving.y >= 1.0 {
-        return mix(still, now, clamp(params.moving.x, 0.0, 1.0));
+        return mix(still, now, shown);
     }
     let first = frame_of(
         textureSample(first_y, sanctuary_sampler, uv),
@@ -78,7 +81,7 @@ fn moving(still: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     let change = abs(now - first);
     let holds = 1.0 - smoothstep(MOVE_FROM, MOVE_TO, max(change.r, max(change.g, change.b)));
     let drawn = max(now + (still - first) * holds, vec3<f32>(0.0));
-    return mix(still, mix(drawn, now, params.moving.y), clamp(params.moving.x, 0.0, 1.0));
+    return mix(still, mix(drawn, now, params.moving.y), shown);
 }
 
 @fragment
@@ -88,7 +91,11 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let flight = params.portal.x * params.portal.y;
     let image_aspect = 16.0 / 9.0;
     let cover = vec2<f32>(min(aspect / image_aspect, 1.0), min(image_aspect / aspect, 1.0));
-    let zoom = 1.0 + params.gate_a.w * 0.018 + smoothstep(0.0, 1.0, flight) * 0.06;
+    // Set into a larger picture of the same place, it has to lie on it to the
+    // pixel: no step nearer there.
+    let set_in = params.inset.z;
+    let nearer = params.gate_a.w * 0.018 + smoothstep(0.0, 1.0, flight) * 0.06;
+    let zoom = 1.0 + nearer * (1.0 - set_in);
     let uv = vec2<f32>(0.5) + (in.uv - 0.5) * cover / zoom;
     let sample_uv = clamp(uv, vec2<f32>(0.001), vec2<f32>(0.999));
     var rgb = moving(textureSample(sanctuary, sanctuary_sampler, sample_uv).rgb, sample_uv);
@@ -105,6 +112,14 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     }
 
     var alpha = params.air.z;
+    if set_in > 0.5 {
+        // The larger picture holds the still already. Only what moves is laid
+        // over it, and it ends softly at the sides and the foot.
+        let side = min(in.uv.x, 1.0 - in.uv.x) / max(params.inset.x, 0.0001);
+        let foot = (1.0 - in.uv.y) / max(params.inset.y, 0.0001);
+        alpha *= clamp(params.moving.x, 0.0, 1.0) * params.inset.w;
+        alpha *= smoothstep(0.0, 1.0, side) * smoothstep(0.0, 1.0, foot);
+    }
     if params.portal.y > 0.5 {
         let radius = length(p - vec2<f32>(aspect * 0.5, 0.48));
         let reveal = smoothstep(0.35, 1.0, flight) * (length(vec2<f32>(aspect, 1.0)) + 0.3);

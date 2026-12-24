@@ -28,6 +28,7 @@
 
 mod clock;
 mod heartbeat;
+mod party;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod replica;
 
@@ -194,6 +195,16 @@ pub fn wrap_sender(sender: crate::transport::WsSender) -> SocketSender {
 pub struct PendingTicket(Arc<Mutex<Option<TicketAnswer>>>);
 
 impl PendingTicket {
+    /// A ticket somebody else buys, and where they put the answer.
+    pub fn promised() -> (Self, impl FnOnce(TicketAnswer) + Send + 'static) {
+        let slot = Arc::new(Mutex::new(None));
+        let landed = Arc::clone(&slot);
+        let give = move |answer| {
+            *landed.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer);
+        };
+        (Self(slot), give)
+    }
+
     /// The answer, once it has come.
     pub fn take(&self) -> Option<TicketAnswer> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
@@ -205,7 +216,7 @@ impl PendingTicket {
 /// token for a seat. A header, never the address: this is the one request
 /// that still carries the long-lived secret, and it is an ordinary one.
 pub fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> PendingTicket {
-    let slot = Arc::new(Mutex::new(None));
+    let (pending, give) = PendingTicket::promised();
     let url = format!(
         "{}{}",
         gateway.trim_end_matches('/'),
@@ -219,23 +230,55 @@ pub fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> Pend
     request
         .headers
         .insert("Authorization", format!("Bearer {bearer}"));
-    let landed = Arc::clone(&slot);
     crate::transport::fetch(request, move |result| {
-        let answer = match result {
+        give(match result {
             Ok(response) => TicketAnswer::read(response.status, &response.bytes),
             Err(err) => TicketAnswer::Failed(err),
-        };
-        *landed.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer);
+        });
     });
-    PendingTicket(slot)
+    pending
+}
+
+/// Buys the ticket of each dial of a socket that neither a seat token nor the
+/// session opens (a game followed unseen, `docs/client-lobby.md`
+/// §"Administration"). Asked once per dial, on the frame loop, so it answers
+/// later.
+pub type Tickets = Arc<dyn Fn() -> PendingTicket + Send + Sync>;
+
+/// A game an administrator follows without anybody at the table being told
+/// (`docs/client-lobby.md` §"Administration"), while its table stands.
+pub struct Unseen {
+    /// Which game.
+    pub game: String,
+    /// Who buys its sockets' tickets.
+    pub tickets: Tickets,
 }
 
 /// One live connection.
 struct Link {
     /// Outgoing frames.
-    sender: SocketSender,
+    sender: Sender,
     /// Incoming events, drained without blocking.
     receiver: crate::transport::WsReceiver,
+}
+
+/// Where a seat's frames go: to a gateway, or to a party on this network.
+enum Sender {
+    Socket(SocketSender),
+    Party(baylee_party_client::SeatLine),
+}
+
+impl Sender {
+    /// Without waiting. `false`: this connection is over. A socket says so itself.
+    fn send(&mut self, frame: Vec<u8>) -> bool {
+        match self {
+            Self::Socket(socket) => {
+                socket.send(WsMessage::Binary(frame));
+                true
+            }
+            Self::Party(line) => line.send(frame),
+        }
+    }
 }
 
 /// Opens a seat's socket at `url`.
@@ -246,7 +289,7 @@ fn open_socket(url: String) -> Result<Link, String> {
     };
     let (sender, receiver) = crate::transport::ws_connect(url, options)?;
     Ok(Link {
-        sender: wrap_sender(sender),
+        sender: Sender::Socket(wrap_sender(sender)),
         receiver,
     })
 }
@@ -291,6 +334,10 @@ pub struct NetworkHost {
     relay_ticket: Option<zeroize::Zeroizing<String>>,
     /// How to reach the table, and how to prove which chair this is.
     ticket: SeatTicket,
+    /// Who buys the socket's tickets, where that is not the ticket's bearer.
+    tickets: Option<Tickets>,
+    /// The table's way to a party on this network, which needs no ticket.
+    party: Option<party::Party>,
     /// The socket, once a ticket has been had for it (#294).
     ///
     /// Behind a `Mutex` only to be `Sync`, which a Bevy resource must be; the
@@ -354,12 +401,26 @@ impl NetworkHost {
     /// the link reports. Kept a `Result` for the callers that already handle
     /// one.
     pub fn connect(ticket: SeatTicket) -> Result<Self, String> {
-        let pending = Some(request_ticket(
-            &ticket.gateway,
-            &ticket.seat_token,
-            ticket_socket(&ticket),
-        ));
-        Ok(Self::new(ticket, pending))
+        let mut host = Self::new(ticket, None);
+        host.fetch_ticket();
+        Ok(host)
+    }
+
+    /// Follows the table named by a ticket that watches, its sockets' tickets
+    /// bought by `tickets`; the ticket's own bearer is never used.
+    #[must_use]
+    pub fn followed(ticket: SeatTicket, tickets: Tickets) -> Self {
+        let mut host = Self::new(
+            SeatTicket {
+                watch: true,
+                seat_token: String::new(),
+                ..ticket
+            },
+            None,
+        );
+        host.tickets = Some(tickets);
+        host.fetch_ticket();
+        host
     }
 
     fn new(ticket: SeatTicket, pending: Option<PendingTicket>) -> Self {
@@ -373,6 +434,8 @@ impl NetworkHost {
             seat: ticket.seat,
             eliminated: false,
             ticket,
+            tickets: None,
+            party: None,
             link: Mutex::new(None),
             pending,
             dial,
@@ -447,7 +510,10 @@ impl NetworkHost {
         *self.link.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
         let (dial, _) = TicketDial::start();
         self.dial = dial;
-        self.fetch_ticket();
+        match &self.party {
+            Some(party) => self.link = Mutex::new(Some(party.connect())),
+            None => self.fetch_ticket(),
+        }
         self.connection.open = false;
         self.clock = clock::Clock::default();
         self.next_probe = 0;
@@ -489,11 +555,14 @@ impl NetworkHost {
 
     /// Asks for a ticket for this seat's socket.
     fn fetch_ticket(&mut self) {
-        self.pending = Some(request_ticket(
-            &self.ticket.gateway,
-            &self.ticket.seat_token,
-            ticket_socket(&self.ticket),
-        ));
+        self.pending = Some(match &self.tickets {
+            Some(buy) => buy(),
+            None => request_ticket(
+                &self.ticket.gateway,
+                &self.ticket.seat_token,
+                ticket_socket(&self.ticket),
+            ),
+        });
     }
 
     /// Picks up the ticket request's answer, if it has come, and acts on it.
@@ -715,6 +784,8 @@ impl NetworkHost {
                 self.connection.lost = false;
                 self.connection.dialling = false;
                 if !self.read_only()
+                    // A party takes no account away: whoever lost keeps their seat.
+                    && self.party.is_none()
                     && view.seats.len() > 2
                     && view.seat == self.seat
                     && view
@@ -770,9 +841,12 @@ impl NetworkHost {
         else {
             return;
         };
-        for envelope in self.outbox.drain(..) {
-            link.sender
-                .send(WsMessage::Binary(envelope.encode_to_vec()));
+        let sent = self
+            .outbox
+            .drain(..)
+            .all(|envelope| link.sender.send(envelope.encode_to_vec()));
+        if !sent {
+            self.suspend();
         }
     }
 }
@@ -839,11 +913,15 @@ impl DuelHost for NetworkHost {
                             .unwrap_or_else(PoisonError::into_inner)
                             .as_mut()
                     {
-                        link.sender
-                            .send(WsMessage::Binary(secret.as_bytes().to_vec()));
+                        link.sender.send(secret.as_bytes().to_vec());
                     }
                     self.dial.opened();
                     self.ticket_refusals = 0;
+                }
+                WsEvent::Error(_) | WsEvent::Closed if self.party.is_some() => {
+                    if self.party.as_ref().is_some_and(party::Party::is_gone) {
+                        self.closed = Some(baylee_client_core::Phrase::LinkGaveUp);
+                    }
                 }
                 WsEvent::Error(_) | WsEvent::Closed if self.dial.in_flight() => {
                     // Refused before it opened: most likely a ticket that
@@ -945,6 +1023,10 @@ impl DuelHost for NetworkHost {
 
     fn watching(&self) -> bool {
         self.ticket.watch
+    }
+
+    fn at_a_party(&self) -> bool {
+        self.party.is_some()
     }
 
     fn seat_token(&self) -> Option<&str> {
@@ -1251,6 +1333,28 @@ mod tests {
         host.ask_for_a_whole_view();
         assert!(host.connection.dialling, "its socket opens with the table");
         assert!(host.outbox.is_empty(), "and it says nothing to a table");
+    }
+
+    #[test]
+    fn a_followed_table_buys_a_ticket_for_every_dial_and_forgets_the_bearer() {
+        let bought = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let count = Arc::clone(&bought);
+        let mut host = NetworkHost::followed(
+            ticket("http://127.0.0.1:9"),
+            Arc::new(move || {
+                count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let (pending, give) = PendingTicket::promised();
+                give(TicketAnswer::Unauthorized);
+                pending
+            }),
+        );
+        assert!(host.watching(), "it never sits");
+        assert!(host.ticket.seat_token.is_empty());
+        assert!(host.outbox.is_empty(), "it says nothing to the table");
+        host.collect_ticket();
+        assert_eq!(host.ticket_refusals, 1, "the right ended");
+        host.redial().expect("a watcher may dial again");
+        assert_eq!(bought.load(std::sync::atomic::Ordering::Relaxed), 2);
     }
 
     #[test]

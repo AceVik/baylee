@@ -1,4 +1,4 @@
-PlaceAvailable = 開啟
+PlaceAvailable = 空位
 ChairAbout = 安心選擇：按下入座前不會開始。
 ChairAboutSeated = 按下套用後變更才會生效。
 ChairEmpty = 此電腦尚未設定語言模型。請在此新增 API 介接器，或透過 MCP 配對代理程式（配對 MCP 代理程式）。
@@ -28,6 +28,13 @@ ChairSeatNoAdapter = 請先新增介接器：此電腦上找到的程式，或�
 ChairNothingChanged = 沒有變更。
 LeaveHostingQuestion = 離開「{ $name }」？
 LeaveHostingHint = 你是牌桌房主：房主身分會移交給入座最久的玩家；若無其他玩家入座，牌桌將關閉。
+# Arguments: name
+RemovePlayerQuestion = 將 { $name } 移出牌桌？
+RemovePlayerHint = 席位會空出。對方會收到通知，並可重新入座。
+# Arguments: player
+RemovePlayerGone = { $player } 已不在該席位。
+# Arguments: table
+RemovedFromTable = 房主已將你移出「{ $table }」。你已回到 Lobby。
 FormatCommander = Commander
 FormatFreeform = 自由構築
 FormatMixed = 混合

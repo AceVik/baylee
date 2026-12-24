@@ -10,7 +10,7 @@
 /// Typed out a second time on purpose. The point is to hold the loader's
 /// strings against the directory, and a list built from the loader could
 /// only ever agree with it.
-const SHIPPED: [&str; 14] = [
+const SHIPPED: [&str; 15] = [
     "AlegreyaSans-Regular.ttf",
     "AlegreyaSans-Medium.ttf",
     "AlegreyaSans-Bold.ttf",
@@ -19,6 +19,7 @@ const SHIPPED: [&str; 14] = [
     "Faustina.ttf",
     "Faustina-Italic.ttf",
     "fa-solid-900.ttf",
+    "BayleeSigns.ttf",
     "NotoSans-picker-han.ttf",
     "NotoSans-picker-hangul.ttf",
     "NotoSans-ja.ttf",
@@ -26,6 +27,10 @@ const SHIPPED: [&str; 14] = [
     "NotoSans-zh-hans.ttf",
     "NotoSans-zh-hant.ttf",
 ];
+
+/// The faces that hold only signs of our own, and what is asked of each. A few
+/// outlines need no kilobyte, so these are read whole instead of weighed.
+const SIGNS: [(&str, &[char]); 1] = [("BayleeSigns.ttf", &[crate::hud::glyph::AI_MODEL])];
 
 fn path(file: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -63,6 +68,63 @@ fn weight(bytes: &[u8]) -> Option<u16> {
     (len >= 6).then(|| u16::from_be_bytes([bytes[at + 4], bytes[at + 5]]))
 }
 
+/// The sum a TrueType file is checked by: its big-endian words, the last one
+/// filled up with zeroes.
+fn sum(bytes: &[u8]) -> u32 {
+    bytes.chunks(4).fold(0, |sum, chunk| {
+        let mut word = [0; 4];
+        word[..chunk.len()].copy_from_slice(chunk);
+        sum.wrapping_add(u32::from_be_bytes(word))
+    })
+}
+
+/// What keeps `bytes` from being a whole TrueType font: a table that is
+/// missing, cut off or altered, or a file whose own sum does not come out.
+fn broken(bytes: &[u8]) -> Option<String> {
+    const TABLES: [&[u8; 4]; 10] = [
+        b"OS/2", b"cmap", b"glyf", b"head", b"hhea", b"hmtx", b"loca", b"maxp", b"name", b"post",
+    ];
+    if bytes.get(..4) != Some(&[0, 1, 0, 0]) {
+        return Some("it does not begin as a TrueType file".into());
+    }
+    for tag in TABLES {
+        let name = String::from_utf8_lossy(tag);
+        let Some((at, len)) = table(bytes, *tag) else {
+            return Some(format!("it has no {name} table"));
+        };
+        let Some(held) = bytes.get(at..at + len) else {
+            return Some(format!("its {name} table is cut off"));
+        };
+        let mut held = held.to_vec();
+        if tag == b"head" {
+            // The file's own sum stands in here and is not part of the table's.
+            held[8..12].fill(0);
+        }
+        let entry = bytes[12..].chunks(16).find(|entry| entry[..4] == *tag);
+        if entry.map(|entry| &entry[4..8]) != Some(&sum(&held).to_be_bytes()[..]) {
+            return Some(format!("its {name} table is not what was written"));
+        }
+    }
+    (sum(bytes) != 0xb1b0_afba).then(|| "the sum of the file is wrong".into())
+}
+
+/// How many bytes of outline `glyph` has: none for one that draws nothing.
+fn outline(bytes: &[u8], glyph: u16) -> usize {
+    let (head, _) = table(bytes, *b"head").expect("a head table");
+    let (loca, _) = table(bytes, *b"loca").expect("a loca table");
+    let long = bytes[head + 51] == 1;
+    let at = |glyph: usize| {
+        if long {
+            let at = loca + 4 * glyph;
+            u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes")) as usize
+        } else {
+            let at = loca + 2 * glyph;
+            2 * usize::from(u16::from_be_bytes([bytes[at], bytes[at + 1]]))
+        }
+    };
+    at(usize::from(glyph) + 1) - at(usize::from(glyph))
+}
+
 /// Every face the loader names is a file that is there.
 #[test]
 fn every_face_the_client_asks_for_is_in_the_tree() {
@@ -70,11 +132,35 @@ fn every_face_the_client_asks_for_is_in_the_tree() {
         let at = path(file);
         let bytes =
             std::fs::read(&at).unwrap_or_else(|_| panic!("{} is not shipped", at.display()));
-        assert!(bytes.len() > 1024, "{file} is {} bytes", bytes.len());
+        if SIGNS.iter().any(|(signs, _)| *signs == file) {
+            assert_eq!(broken(&bytes), None, "{file}");
+        } else {
+            assert!(bytes.len() > 1024, "{file} is {} bytes", bytes.len());
+        }
         assert!(
             table(&bytes, *b"OS/2").is_some(),
             "{file} has no OS/2 table, so it is not a font this reads"
         );
+    }
+}
+
+/// A face of our own signs draws each sign that is asked of it.
+#[test]
+fn a_face_of_our_own_signs_draws_them() {
+    for (file, signs) in SIGNS {
+        let bytes = std::fs::read(path(file)).expect("our signs");
+        for &sign in signs {
+            let glyph = glyph(&bytes, sign as u32);
+            assert!(glyph > 0, "{file} has no U+{:04X}", sign as u32);
+            assert!(outline(&bytes, glyph) > 0, "U+{:04X} is empty", sign as u32);
+        }
+
+        // And [`broken`] can say no: to a file cut short, and to one byte
+        // of an outline that is another.
+        assert!(broken(&bytes[..bytes.len() - 60]).is_some());
+        let mut altered = bytes.clone();
+        altered[table(&bytes, *b"glyf").expect("outlines").0 + 20] ^= 1;
+        assert!(broken(&altered).is_some());
     }
 }
 
@@ -293,7 +379,6 @@ fn every_mark_the_overlay_names_is_in_the_icon_face() {
         ("INFINITY", glyph::INFINITY),
         ("COMMANDER_DAMAGE", glyph::COMMANDER_DAMAGE),
         ("HOUSE", glyph::HOUSE),
-        ("AI_MODEL", glyph::AI_MODEL),
         ("AI_NET", glyph::AI_NET),
         ("AI_OTHER", glyph::AI_OTHER),
         ("PERSON", glyph::PERSON),
@@ -320,6 +405,11 @@ fn every_mark_the_overlay_names_is_in_the_icon_face() {
             mark as u32
         );
     }
+
+    // Ours is in our own face, and in no other: the icons' never draws it.
+    let signs = std::fs::read(path("BayleeSigns.ttf")).expect("our signs");
+    assert!(glyph(&signs, glyph::AI_MODEL as u32) > 0);
+    assert_eq!(glyph(&face, glyph::AI_MODEL as u32), 0);
 
     // The three view marks have to differ from one another as well as
     // exist: they are one control with three answers, and two segments

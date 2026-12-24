@@ -2,12 +2,16 @@
 //! complete by itself with its last card.
 
 use crate::packs::playable;
-use crate::packs::sheets::{self, Product};
+use crate::packs::sheets::{self, Product, Sheet};
 use baylee_cards::draft::{
-    DraftProduct, DraftSet, DraftSets, DraftSource, MISSING_NAMED, PackKind, PackSlot, ProductKind,
-    SlotKind,
+    DraftProduct, DraftSet, DraftSets, DraftSource, FACES, MISSING_NAMED, PackKind, PackSlot,
+    ProductKind, SlotKind,
 };
-use baylee_core::ids::CardIndex;
+use baylee_core::{
+    color::{Color, ColorSet},
+    ids::CardIndex,
+    types::TypeSet,
+};
 use std::collections::BTreeMap;
 
 /// Number of boosters each chair opens.
@@ -96,8 +100,46 @@ fn describe(code: &str, product: &Product, eligible: &impl Fn(CardIndex) -> bool
             .map(str::to_owned)
             .collect(),
         replaced: product.replaced().into_iter().map(str::to_owned).collect(),
+        faces: faces(product, eligible),
         baylee: sheets::fills_baylee_packs(code, eligible),
     }
+}
+
+/// The set's best cards that can be dealt here: a mythic of each colour, or a
+/// rare where it has none, and more of the best where a colour has nothing.
+/// Lands say little about a set, and a card of another set nothing.
+fn faces(product: &Product, eligible: &impl Fn(CardIndex) -> bool) -> Vec<CardIndex> {
+    let groups = || product.sheets.iter().flat_map(|sheet| &sheet.groups);
+    let shown = |id: CardIndex| {
+        baylee_cards::by_index(id).is_some_and(|card| !card.faces[0].types.contains(TypeSet::LAND))
+            && eligible(id)
+            && !Sheet::is_replaced(id)
+    };
+    let mut colours = [None; Color::ALL.len()];
+    let mut more: Vec<CardIndex> = Vec::new();
+    for rarity in ['m', 'r', 'u', 'c'] {
+        for &id in groups()
+            .filter(|group| group.rarity == rarity)
+            .flat_map(|group| &group.cards)
+        {
+            let alone = baylee_cards::formats::identity(id);
+            let open = Color::ALL
+                .iter()
+                .position(|&color| alone == Some(ColorSet::of(color)))
+                .filter(|&at| colours[at].is_none());
+            if let Some(at) = open {
+                colours[at] = Some(id).filter(|&id| shown(id));
+            } else if more.len() < FACES && !more.contains(&id) && shown(id) {
+                more.push(id);
+            }
+        }
+        if colours.iter().all(Option::is_some) {
+            break;
+        }
+    }
+    more.retain(|id| !colours.contains(&Some(*id)));
+    let faces = colours.into_iter().flatten().chain(more);
+    faces.take(FACES).collect()
 }
 
 /// Counts over every layout, because a foil or a bonus card takes the place

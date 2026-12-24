@@ -343,6 +343,26 @@ async fn the_numbers_count_what_happened_and_name_nobody() {
     agent.abort();
 }
 
+/// The metrics once the first sample is in them, as they were sent and read.
+/// It is taken beside the start, not before it: a busy machine answers for a
+/// moment without one.
+fn first_metrics(c: &Console) -> (String, serde_json::Value) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let (status, body) = admin(c, "GET", "/admin/metrics", "");
+        assert_eq!(status, 200, "{body}");
+        let metrics = json(&body);
+        if !metrics["now"].is_null() {
+            return (body, metrics);
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no first sample in 30 s: {metrics}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// The server metrics and the set progress are the shapes the UI reads:
 /// the metrics answer on every platform (`/proc` fields `null` where there
 /// is none) and name nobody; the sets partition the corpus, in release
@@ -356,9 +376,7 @@ fn metrics_and_set_progress_have_the_shapes_the_console_reads() {
         let (status, _) = http(c.gw.port, "GET", "/health", None, "");
         assert_eq!(status, 200);
     }
-    let (status, body) = admin(&c, "GET", "/admin/metrics", "");
-    assert_eq!(status, 200, "{body}");
-    let metrics = json(&body);
+    let (body, metrics) = first_metrics(&c);
     assert_eq!(metrics["interval_secs"], 5, "{metrics}");
     assert_eq!(metrics["keep"], 720, "{metrics}");
     assert_eq!(metrics["platform"], std::env::consts::OS, "{metrics}");
@@ -386,7 +404,7 @@ fn metrics_and_set_progress_have_the_shapes_the_console_reads() {
         assert!(metrics["history"][column].is_array(), "{column}: {metrics}");
     }
     assert!(metrics["games"].is_array(), "{metrics}");
-    // The first sample is taken as the gateway starts: a point with no rate.
+    // It is the first one that is read here: a point with no rate.
     assert!(metrics["now"].is_object(), "{metrics}");
     assert_eq!(metrics["now"]["requests"], 0.0, "{metrics}");
     assert!(
@@ -1055,4 +1073,67 @@ fn the_console_publishes_terms_of_use() {
     assert_eq!(versions.len(), 1, "{body}");
     assert_eq!(versions[0]["version"], "admin-1");
     assert_eq!(versions[0]["published_by"], ADMIN);
+}
+
+/// Two texts at their limit of 64 KiB are published in one request, even
+/// when JSON doubles every byte of them; past that the console refuses the
+/// body.
+#[test]
+fn an_admin_publishes_two_texts_at_their_limit() {
+    let c = console("terms_size", &[("BAYLEE_TERMS_PATH", String::new())]);
+    let largest = "\"\n".repeat(32 * 1024);
+    let publish = |version: &str, markdown: &str| {
+        let texts = serde_json::json!([
+            {"lang": "de", "markdown": markdown},
+            {"lang": "en", "markdown": markdown},
+        ]);
+        let body = serde_json::json!({"version": version, "texts": texts}).to_string();
+        let (status, answer) = admin(&c, "POST", "/admin/terms", &body);
+        (status, answer, body.len())
+    };
+    let (status, answer, sent) = publish("large-1", &largest);
+    assert_eq!(status, 201, "{answer:.200}");
+    assert!(sent > 256 * 1024, "{sent} bytes were sent");
+    let (_, served) = http(c.gw.port, "GET", "/terms?lang=de", None, "");
+    let served: serde_json::Value = serde_json::from_str(&served).unwrap();
+    assert_eq!(served["version"], "large-1");
+    assert_eq!(served["markdown"].as_str(), Some(largest.as_str()));
+
+    let (status, answer, _) = publish("large-2", &format!("{largest}\n"));
+    assert_eq!(status, 400, "a text over its own limit: {answer:.200}");
+    let (status, answer, _) = publish("large-2", &format!("{largest}{}", "\n".repeat(1030)));
+    assert_eq!(status, 413, "a body over the route's limit: {answer:.200}");
+}
+
+/// The larger body is for an admin who publishes terms, and for nobody and
+/// nothing else: without the token the answer comes while the body is still
+/// unsent, and every other route of the console keeps its 16 KiB.
+#[test]
+fn nobody_else_sends_the_console_a_large_body() {
+    use std::io::{Read, Write};
+    let c = console("terms_strangers", &[]);
+    let wrong = format!("Authorization: Bearer {}\r\n", "x".repeat(TOKEN.len()));
+    for authorization in ["", wrong.as_str()] {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", c.port)).expect("connect");
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .expect("a time limit");
+        write!(
+            stream,
+            "POST /admin/terms HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{authorization}\
+             X-Baylee-Admin: {ADMIN}\r\nContent-Type: application/json\r\n\
+             Content-Length: 200000\r\n\r\n",
+            c.port
+        )
+        .expect("write");
+        let mut start = [0; 12];
+        stream
+            .read_exact(&mut start)
+            .expect("an answer before any of the body was sent");
+        assert_eq!(&start, b"HTTP/1.1 401");
+    }
+
+    let large = serde_json::json!({"mode": "x".repeat(16 * 1024)}).to_string();
+    let (status, body) = admin(&c, "PUT", "/admin/auth-mode", &large);
+    assert_eq!(status, 413, "{body}");
 }

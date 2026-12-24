@@ -11,7 +11,7 @@ card!(
     oracle_id = "6874be51-623d-4eaf-a67a-2fcbb9a8ceca",
     scryfall_id = "34fb2206-241a-46c6-9f48-af72119ee8bd",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tempt with Bunnies",
         mana_cost = mana!("{2}{W}"),
@@ -25,7 +25,7 @@ card!(
         Effect::CaptureAffected {
             first: &[Effect::AskPlayers {
                 players: PlayerRel::EachOpponent,
-                needs: AskNeeds::Nothing
+                needs: AskNeeds::Draw(1)
             }],
             then: &[
                 Effect::DrawCardsFor {

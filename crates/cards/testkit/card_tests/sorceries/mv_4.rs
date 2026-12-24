@@ -80,6 +80,7 @@ mod saproling_symbiosis;
 mod scorching_missile;
 mod shatterstorm;
 mod skyshroud_claim;
+mod snort;
 mod sowing_salt;
 mod splinter;
 mod spontaneous_generation;

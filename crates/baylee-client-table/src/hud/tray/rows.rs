@@ -21,12 +21,13 @@ pub(super) fn spawn_rows(
 ) {
     match mode {
         ViewMode::Detailed | ViewMode::Large => {
-            let mut last_zone = None;
+            let mut last = None;
             for row in rows {
-                if grid.headed && last_zone != Some(row.zone) {
-                    let head = spawn_run_head(commands, lang, row.zone, &grid);
-                    commands.entity(list).add_child(head);
-                    last_zone = Some(row.zone);
+                if last != Some(run_of(row)) {
+                    if let Some(head) = spawn_run_head(commands, lang, row, &grid) {
+                        commands.entity(list).add_child(head);
+                    }
+                    last = Some(run_of(row));
                 }
                 let node = if mode == ViewMode::Large {
                     spawn_big_row(
@@ -41,6 +42,7 @@ pub(super) fn spawn_rows(
                         faces,
                         cards,
                         reach_in(grid.lit, row.id),
+                        row.zone.badge_in(grid.view, grid.interaction),
                     )
                 } else {
                     spawn_row(
@@ -55,6 +57,7 @@ pub(super) fn spawn_rows(
                         faces,
                         cards,
                         reach_in(grid.lit, row.id),
+                        row.zone.badge_in(grid.view, grid.interaction),
                         type_beside(grid.measure),
                     )
                 };
@@ -81,6 +84,7 @@ fn spawn_row(
     faces: &FaceCtx<'_>,
     cards: &mut Option<&mut UiCards<'_>>,
     reach: Option<crate::Reach>,
+    zone: Phrase,
     beside: bool,
 ) -> Entity {
     let slot = row_slot(commands, row, TRAY_ROW_H, TRAY_ROW_PAD);
@@ -181,7 +185,7 @@ fn spawn_row(
     );
     commands.entity(column).add_child(type_line);
 
-    let badge = spawn_badge(commands, lang, fonts, row);
+    let badge = spawn_badge(commands, lang, fonts, row, zone);
     commands.entity(slot).add_child(badge);
 
     slot
@@ -220,13 +224,12 @@ fn spawn_grid(
         TRAY_TILE_GAP,
     );
     let art = tile - TRAY_TILE_CHROME;
-    let mut run: Option<(BrowseZone, Entity)> = None;
+    let mut run: Option<((bool, BrowseZone), Entity)> = None;
     for row in rows {
         let open = match run {
-            Some((zone, node)) if zone == row.zone => node,
+            Some((of, node)) if of == run_of(row) => node,
             _ => {
-                if ctx.headed {
-                    let head = spawn_run_head(commands, lang, row.zone, &ctx);
+                if let Some(head) = spawn_run_head(commands, lang, row, &ctx) {
                     commands.entity(list).add_child(head);
                 }
                 let node = commands
@@ -243,7 +246,7 @@ fn spawn_grid(
                     ))
                     .id();
                 commands.entity(list).add_child(node);
-                run = Some((row.zone, node));
+                run = Some((run_of(row), node));
                 node
             }
         };
@@ -252,7 +255,14 @@ fn spawn_grid(
     }
 }
 
-/// The line that starts one pile's run of tiles.
+/// The run a row stands in: the cards found often before are one of their
+/// own, ahead of their pile's.
+const fn run_of(row: &BrowseRow) -> (bool, BrowseZone) {
+    (row.often.is_some(), row.zone)
+}
+
+/// The line that starts one pile's run of tiles, or the one of the cards a
+/// search found often before. `None` where there is nothing to tell apart.
 ///
 /// The pile's name and then a rule to the right edge, which is the cheapest
 /// thing that reads as a heading in a panel whose only other horizontal line
@@ -262,9 +272,23 @@ fn spawn_grid(
 fn spawn_run_head(
     commands: &mut Commands,
     lang: Lang,
-    zone: BrowseZone,
+    row: &BrowseRow,
     ctx: &GridCtx<'_>,
-) -> Entity {
+) -> Option<Entity> {
+    if !ctx.headed && ctx.often.is_none() {
+        return None;
+    }
+    let says = match ctx.often {
+        Some(often) if row.often.is_some() => often.to_owned(),
+        _ => zone_label(
+            lang,
+            row.zone,
+            ctx.view,
+            ctx.statics,
+            ctx.browser,
+            ctx.interaction,
+        ),
+    };
     let head = commands
         .spawn((
             Node {
@@ -278,20 +302,7 @@ fn spawn_run_head(
             Pickable::IGNORE,
         ))
         .id();
-    let words = dialog_label(
-        commands,
-        ctx.fonts,
-        &zone_label(
-            lang,
-            zone,
-            ctx.view,
-            ctx.statics,
-            ctx.browser,
-            ctx.interaction,
-        ),
-        10.5,
-        palette::DIALOG_SOFT,
-    );
+    let words = dialog_label(commands, ctx.fonts, &says, 10.5, palette::DIALOG_SOFT);
     let rule = commands
         .spawn((
             Node {
@@ -304,7 +315,23 @@ fn spawn_run_head(
         ))
         .id();
     commands.entity(head).add_children(&[words, rule]);
-    head
+    // The list is the player's: the way to forget it stands beside it.
+    if row.often.is_some() {
+        let forget = crate::hud::answer_sized(
+            commands,
+            ctx.fonts,
+            &format!("{}…", Phrase::SeatKeyForget.text(lang)),
+            crate::hud::ButtonWeight::Secondary,
+            None,
+            crate::hud::CORNER_BUTTON,
+            TRAY_TYPE_SIZE,
+        );
+        commands.entity(forget).insert(crate::hud::MenuButton {
+            action: crate::hud::MenuAction::Remembered,
+        });
+        commands.entity(head).add_child(forget);
+    }
+    Some(head)
 }
 
 /// One card in the grid.
@@ -426,6 +453,33 @@ fn spawn_tile(
         });
         commands.entity(tile).add_child(disc);
     }
+    // How often it was found before, quiet in the lower corner: a tile has no
+    // badge to say it in.
+    if let Some(times) = row.often {
+        let says = dialog_text(
+            commands,
+            ctx.fonts,
+            &often_words(times),
+            TRAY_BADGE_SIZE,
+            palette::DIALOG_SOFT,
+        );
+        let tag = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(4),
+                    bottom: px(4),
+                    padding: UiRect::axes(px(5), px(2)),
+                    border_radius: btn_radius(),
+                    ..default()
+                },
+                BackgroundColor(palette::DIALOG),
+                Pickable::IGNORE,
+            ))
+            .add_child(says)
+            .id();
+        commands.entity(tile).add_child(tag);
+    }
     tile
 }
 
@@ -475,6 +529,11 @@ fn spawn_cost(
     pips
 }
 
+/// How often a card was found before: "3×", in every language.
+fn often_words(times: u16) -> String {
+    format!("{times}×")
+}
+
 /// Which pile the card is in, as a bordered word.
 ///
 /// The bare zone word, with no seat on it: at a table of four the tabs above
@@ -489,8 +548,16 @@ fn spawn_cost(
 /// merged list is the whole reason the badge exists, and dropping it there
 /// would leave two Kommandozonen ticked and nothing on a row saying which one
 /// a card came out of.
-fn spawn_badge(commands: &mut Commands, lang: Lang, fonts: &UiFonts, row: &BrowseRow) -> Entity {
-    let words = if row.token {
+fn spawn_badge(
+    commands: &mut Commands,
+    lang: Lang,
+    fonts: &UiFonts,
+    row: &BrowseRow,
+    zone: Phrase,
+) -> Entity {
+    let words = if let Some(times) = row.often {
+        often_words(times)
+    } else if row.token {
         Phrase::IsToken.text(lang).to_string()
     } else if let Some((_, symbols)) = row.symbols {
         // What the card is worth to the price being paid: the number, and the
@@ -501,7 +568,7 @@ fn spawn_badge(commands: &mut Commands, lang: Lang, fonts: &UiFonts, row: &Brows
         // it this list has that its tab does not already say.
         Phrase::TraySuspended.fill(lang, &[&time.to_string()])
     } else {
-        row.zone.label().text(lang).to_string()
+        zone.text(lang).to_string()
     };
     let symbol = row
         .symbols
@@ -566,6 +633,7 @@ fn spawn_big_row(
     faces: &FaceCtx<'_>,
     cards: &mut Option<&mut UiCards<'_>>,
     reach: Option<crate::Reach>,
+    zone: Phrase,
 ) -> Entity {
     let slot = row_slot(commands, row, TRAY_BIG_ROW_H, TRAY_BIG_ROW_PAD);
 
@@ -636,7 +704,7 @@ fn spawn_big_row(
     let pips = spawn_cost(commands, fonts, row, view, faces);
     commands.entity(title).add_children(&[name, pips]);
 
-    let badge = spawn_badge(commands, lang, fonts, row);
+    let badge = spawn_badge(commands, lang, fonts, row, zone);
     commands.entity(words).add_children(&[title, badge]);
     commands.entity(slot).add_child(words);
 
@@ -660,7 +728,7 @@ pub(super) fn zone_label(
     browser: &Browser,
     interaction: Option<&baylee_client_core::Interaction>,
 ) -> String {
-    let name = zone.label().text(lang).to_string();
+    let name = zone.label_in(view, interaction).text(lang).to_string();
     let named = match zone.seat() {
         None => name,
         Some(seat) if seat == view.seat => name,

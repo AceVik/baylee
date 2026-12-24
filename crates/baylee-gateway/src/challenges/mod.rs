@@ -316,6 +316,18 @@ async fn launch(
     }))
 }
 
+/// What the engine's `outcome` of a challenge makes of the attempt. A game an
+/// administrator ended is void, which Central counts as no attempt.
+fn settled(outcome: i32, ended: &baylee_protocol::v1::GameEnded) -> Option<AttemptState> {
+    match Outcome::try_from(outcome).ok()? {
+        Outcome::Void => Some(AttemptState::Void),
+        Outcome::Won if ended.winners == [0] && ended.turn > 0 => Some(AttemptState::Won),
+        Outcome::Lost if !ended.winners.contains(&0) && ended.turn > 0 => Some(AttemptState::Lost),
+        Outcome::Abandoned => Some(AttemptState::Abandoned),
+        _ => None,
+    }
+}
+
 /// Translate only authenticated engine evidence for this exact bound game.
 pub(crate) fn completion(
     state: &Shared,
@@ -327,13 +339,7 @@ pub(crate) fn completion(
         return None;
     }
     let result = ended.challenge.as_ref()?;
-    let outcome = match Outcome::try_from(result.outcome).ok()? {
-        Outcome::Void => AttemptState::Void,
-        Outcome::Won if ended.winners == [0] && ended.turn > 0 => AttemptState::Won,
-        Outcome::Lost if !ended.winners.contains(&0) && ended.turn > 0 => AttemptState::Lost,
-        Outcome::Abandoned => AttemptState::Abandoned,
-        _ => return None,
-    };
+    let outcome = settled(result.outcome, ended)?;
     let completion = Completion {
         attempt,
         game: *Uuid::parse_str(game_id).ok()?.as_bytes(),
@@ -371,5 +377,16 @@ mod tests {
             let (status, _) = attempt_id(bad).expect_err(bad);
             assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
         }
+    }
+
+    /// The reports the engine makes of a game an administrator ended, and of one
+    /// its player walked out of.
+    #[test]
+    fn a_challenge_that_was_ended_is_void_and_one_that_was_left_is_not() {
+        let ended = baylee_protocol::v1::GameEnded::default();
+        let said = |outcome: Outcome| settled(outcome as i32, &ended);
+        assert_eq!(said(Outcome::Void), Some(AttemptState::Void));
+        assert_eq!(said(Outcome::Abandoned), Some(AttemptState::Abandoned));
+        assert_eq!(said(Outcome::Won), None, "nobody won it");
     }
 }

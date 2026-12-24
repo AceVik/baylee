@@ -123,7 +123,7 @@ colours circled on Cryptic Spires against the commanders’ identity.
 | Ranked format | Deck shape | Catalog key | Starting life |
 | --- | --- | --- | --- |
 | Standard | At least 60 main, up to 15 sideboard, four copies outside basic lands | `standard` | 20 |
-| Baylee Highlander | Exactly 100 main, up to 15 sideboard, one copy outside basic lands over both zones | `vintage` | 20 |
+| European Highlander | At least 100 main, no sideboard, one copy outside basic lands | `highlander`, made of `vintage` and the council's bans | 20 |
 | Commander | Ordinary Commander, 100 including the leaders, singleton, no sideboard, commander identity including circled colors | `commander` | 40 |
 
 ### Paper ban list check
@@ -147,8 +147,7 @@ best-of-one restriction on Leyline of Resonance and count Lutri's
 Commander ban only for the companion role, which Baylee does not offer.
 Rotation and other `not_legal` verdicts are separate from bans.
 
-Baylee Highlander uses its existing singleton shape with Vintage paper-card
-legality. The catalog has no separate Baylee Highlander verdict. Open decks
+Highlander is European Highlander ([below](#european-highlander)). Open decks
 and saved variants call `formats::validate` with the `highlander` key.
 It can already flag a wrong size or duplicate before the catalog arrives.
 The host still makes the admission decision. Commander
@@ -168,27 +167,110 @@ reports counts by Oracle identity and commander role. Main and sideboard
 counts are merged, so moving a copy between those zones leaves the rating
 pool intact. A ranked registration admits up to 250 copies across all zones.
 
-## European Highlander in the deck builder
+## European Highlander
+
+The one Highlander here, for Ranked, tables and the deck builder (owner,
+23.12.2026). Until 0.5.0 there were two: Ranked had "Baylee Highlander"
+(exactly 100 cards, up to 15 in the sideboard, Vintage's own list), and the
+council's rules stood in the deck builder alone.
 
 The [European Highlander council](https://europeanhighlander.eu/rules/)
 requires at least 100 cards, singleton with exceptions for basic lands and
-explicit card text, and no sideboard, companions or wishboard. Its deck key
-is `euhighlander` and it has no Ranked queue. Search with `f:euhighlander`,
-`banned:euhighlander` or the short key `euhl`. The existing `highlander`
-key keeps the Baylee Ranked rules above.
+explicit card text, and no sideboard, companions or wishboard. It plays
+Vintage's paper cards with bans of its own: a card Vintage only restricts is
+an ordinary singleton, and ante, Conspiracy, stickers and Attractions are out
+as categories.
 
-The 15 November 2026 ruling is recorded by card identity in
-`crates/cards/src/formats/highlander.rs`. Named bans work offline. The
-Vintage catalog supplies paper legality and category exclusions for ante,
-Conspiracy, stickers and Attractions. A Vintage restriction alone allows
-the normal singleton in Europe. The builder still needs catalog verdicts
-to mark a deck legal. A card that allows extra copies by its text brings its
-limit with it (`CardDef::copies`); the compiled pool has none yet.
+**Two names, one format.** The key is `highlander`, which ranked ratings,
+records and registrations carry; they stay as they are, and so does a
+registration's digest. `euhighlander` is what the deck builder stored before
+0.5.0 and means the same (`formats::canonical_format`). A stored deck keeps
+its word until its player saves it again; every reader takes both, so such a
+deck can be queued as it is. A search takes `f:highlander`,
+`f:euhighlander`, `f:euhl` and `f:"European Highlander"`.
 
-`cargo tools highlander` checks the [current council list](https://europeanhighlander.eu/rules/)
-against the snapshot. A change to a ban, category or trial requires review.
-Skullclamp and Sensei's Divining Top are provisionally legal through the
-next review on 15 February 2027. See [the tool and schedule](dev-tools.md#european-highlander-check).
+**A deck that no longer fits is kept.** Nothing edits or deletes it. The deck
+builder, the shelf and Ranked name each reason: a banned card, a sideboard.
+Ranked refuses it at registration and asks again at the start, where the
+refusal names no card, because the other player may read it. A match that has
+begun is played as it was registered, also when another engine takes it over.
+
+**Where the verdict comes from.** No feed carries this format. The gateway
+adds a column `highlander` to the pool's table (`GET /pool/facts`): Vintage's
+verdict with the council's bans (`formats::highlander_verdict`). A client, the
+seat runner and the gateway's own checks read that column, so one list is in
+force everywhere (`formats::card_legality`). The bans are the ones the gateway
+last read from the council ([below](#the-councils-list-updates-itself)).
+Where no gateway says better (offline, or a gateway before 0.5.0) the list
+this build was compiled with stands: `EUROPEAN_BANS` in `crates/cards/src/formats/highlander.rs`, the
+council's ruling of 15 November 2026. A named ban is reported without a
+catalog too; a card is called legal only with one. Skullclamp and Sensei's
+Divining Top are allowed on trial through the council's next review on 15
+February 2027.
+
+The gateway also keeps it as an official list (`builtin`, format
+`highlander`) that a table can hold decks to and a player can copy.
+
+`cargo tools highlander` checks the current council list against the
+snapshot. See [the tool and schedule](dev-tools.md#european-highlander-check).
+
+`Shape::Highlander`, exactly 100 cards, stays what the trained AI's deck
+generator makes and what Gladiator asks; European Highlander's own size is in
+`limits_of`.
+
+### The council's list updates itself
+
+A gateway reads the council's page once a day, at a minute chosen by chance
+(`crates/baylee-gateway/src/bans/update.rs`; reader and guards in
+`crates/baylee-banlists`). It is one request over HTTPS to that address, with a
+neutral `User-Agent`, no redirect, 20 seconds and 1 MiB at most.
+`BAYLEE_BANLIST_UPDATES=off` stops it.
+
+The page is untrusted. It makes a list only where
+
+- the heading "Ban list" is there once, with 20 to 120 bans and at most 20
+  trials under it, and all three categories;
+- every line is understood, every name is a card in the ledger, and none
+  stands twice;
+- at most ten cards change at once, and each trial's days are plausible.
+
+A list that passes takes force by itself, with each change noted
+(`format_change`). Anything else leaves the list in force as it is. Then
+**Central's assistant** reads the section's text, on the official gateway and
+at most once a day and once for the same text (`baylee_banlists::ask`). Its
+answer is as untrusted as the page: every name has to stand in the text and
+every entry of the text in the answer, and the same guards hold. More than ten
+changes pass only with a sentence of the page that says so. A list for a later
+day waits for it. What it read is marked `read_by: assistant`.
+
+The administrators are told once per reason: a warning in the log, and
+`ban_lists` in `GET /admin/stats` for as long as it stands.
+
+A trial does not end by the calendar. The card stays legal until the council's
+page says more; the log says once that the day has passed.
+
+A changed list reaches the pool's table and the official list at once. It does
+not reach a game that has begun: a deck is checked when it is registered and
+when its game starts. A gateway starts with the compiled list, and takes a
+newer one from its build where its last reading is older.
+
+### Every format's changes
+
+`GET /bans` says each paper format's list and what changed
+([the contract](protocol.md)). The other formats' changes come from comparing
+the verdicts at each import ([the catalog](dev/database.md)). **The history
+begins with the first import of 0.5.0**, and what came before is not guessed;
+Skullclamp and Sensei's Divining Top are the two exceptions, because the
+council's page names their day. The feed names no day for a ban, so a change
+is "seen on" the day of the import. `cargo tools ban-lists` compares the
+result with [Wizards' page](dev-tools.md#paper-ban-lists-check).
+
+**In Duel Commander "restricted" is banned as a commander**: the feed's word
+there marks legends a deck may hold and not be led by. The check, the official
+list and `GET /bans` say it that way.
+
+No digital format is in that answer, and not Old School, whose verdict hangs
+on the printing and not on the card.
 
 ## Built: the data and the filter keys
 
@@ -324,11 +406,13 @@ caller's reads as no list at all on every route, and nothing says whose one is: 
 owner is personal data (`docs/privacy.md` §"Ban lists"). Limits: 50 lists an account,
 2000 cards a list, a name of 60 characters.
 
-**The lobby.** The host picks one list or none, and the format (`POST …/list`). With a
-list, a deck it rejects cannot sit down at any door (join, the chair, ready, start)
-and its player reads why: the refusal is a `409` carrying every `Problem`, which the
-client words in the sheet over whatever screen the deck came from. With none,
-everything may. A room holds its own copy of the list, read again before every check
+**The lobby.** The host picks which formats the table admits, whose bans hold for each
+(the format's own, a list, none) and whether they must be kept or only warn (`POST
+…/list`; owner, 23 December 2026). Where they must, a deck they reject cannot sit down
+at any door (join, the chair, ready, start) and its player reads why: the refusal is a
+`409` carrying every `Problem`, which the client words in the sheet over whatever
+screen the deck came from. Else the chair wears the icon with the same reasons and the
+game starts. Ranked keeps its lists always and has no such choice. A room holds its own copy of the list, read again before every check
 while it waits. A deck already seated stays in its chair when a list is chosen over
 it; the listing marks it `off_list` and the room says so in place of "fits", until
 its next ready refuses it or another deck takes its place. Anyone who can see the table sees that it has a list; its name and

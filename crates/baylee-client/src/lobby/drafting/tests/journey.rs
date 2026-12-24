@@ -15,7 +15,7 @@ fn with_a_gateway() -> (App, Pod) {
     (app, pod)
 }
 
-fn enter(app: &mut App) {
+pub(super) fn enter(app: &mut App) {
     press_key(app, KeyCode::Enter, Key::Enter, &[]);
 }
 
@@ -28,7 +28,7 @@ fn phase_of(app: &App) -> Option<DraftPhase> {
 }
 
 /// Tab to the control `id` of the page.
-fn tab_to(app: &mut App, id: &str) {
+pub(super) fn tab_to(app: &mut App, id: &str) {
     for _ in 0..40 {
         if focused(app).is_some_and(|stop| stop.id == id) {
             return;
@@ -96,6 +96,16 @@ fn a_whole_draft_is_played_by_the_keyboard() {
     // The arrow went from eight seats to six.
     assert_eq!(rounds, 5);
     assert!(presses(&mut app).contains(&Press::Draft(Action::Save)));
+    assert!(said(&mut app).contains("W won · L lost · D drawn"));
+
+    // Nothing is forfeited by leaving a draft that is over.
+    press(&mut app, Press::Draft(Action::Ask(Ask::Leave)));
+    let asked = said(&mut app);
+    assert!(asked.contains("The draft is over."), "{asked}");
+    assert!(!asked.contains("forfeit"), "{asked}");
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    app.update();
+    assert!(lobby(&app).draft.data.current.is_none());
 }
 
 /// A finger's draft: a tap chooses, the second tap or the button takes.
@@ -127,7 +137,8 @@ fn a_whole_draft_is_played_by_touch() {
         if picks % 2 == 0 {
             press(&mut app, Press::Draft(Action::Confirm));
         } else {
-            // The second tap on the chosen card.
+            // The second tap on the chosen card, however late it comes.
+            lobby_mut(&mut app).draft.since = 10.;
             press(&mut app, Press::Draft(Action::Choose(card)));
         }
         app.update();
@@ -163,6 +174,13 @@ fn a_broken_line_keeps_the_pack_and_sends_no_pick_twice() {
         "no pick can be sent"
     );
     assert_eq!(acts(&pod).len(), 1);
+    // Enter on a card asks for the same without the button.
+    tab_to(&mut app, "pack");
+    for _ in 0..3 {
+        enter(&mut app);
+    }
+    assert!(lobby(&app).draft.card.is_some());
+    assert_eq!(acts(&pod).len(), 1, "the line is down");
     for _ in 0..3 {
         lobby_mut(&mut app).draft.interval = f32::MAX;
         app.update();
@@ -197,4 +215,54 @@ fn a_card_the_clock_took_is_said_to_be_the_houses() {
         "{}",
         said(&mut app)
     );
+}
+
+/// Seen in a whole draft on 24.12.2026: the painted home has no strips, and a
+/// player who came back to it saw nothing of the draft that ran.
+#[test]
+fn the_painted_home_shows_the_way_back_to_a_running_draft() {
+    let (mut app, _pod) = with_a_gateway();
+    tab_to(&mut app, "sets");
+    enter(&mut app);
+    press(&mut app, Press::Draft(Action::Create));
+    for _ in 0..4 {
+        app.update();
+    }
+    assert!(lobby(&app).draft.data.current.is_some(), "a pod was opened");
+    let waits = |app: &App| crate::lobby::home::beam::waits(lobby(app));
+    let back = Some((
+        baylee_client_core::i18n::Phrase::DraftReturn.text(lobby(&app).lobby.lang()),
+        Press::Draft(Action::Open),
+    ));
+    assert_eq!(waits(&app), None, "the draft's own page is on the screen");
+    lobby_mut(&mut app).draft.open = false;
+    app.update();
+    assert_eq!(waits(&app), back, "the home shows it");
+    press(&mut app, Press::Draft(Action::Open));
+    assert_eq!(waits(&app), None, "and the press opened the page");
+    press(
+        &mut app,
+        Press::Header(crate::lobby::header::HeaderPress::Nav(0)),
+    );
+    assert_eq!(waits(&app), back, "the lobby's own tab leads out of it");
+    assert!(
+        lobby(&app).draft.data.current.is_some(),
+        "and the draft goes on"
+    );
+}
+
+/// The last round's result stood in the final table four seconds late, and
+/// the table named its winners without it.
+#[test]
+fn the_table_is_read_again_when_a_round_ends() {
+    let draft = Draft::new(&DraftSource::Baylee { set: None }, vec![false, true], 42).unwrap();
+    let mut desk = Desk::default();
+    desk.apply(table(&draft), None);
+    desk.board.side.age = 0.;
+    desk.apply(table(&draft), None);
+    assert!(desk.board.side.age < 1., "nothing ended");
+    let mut over = table(&draft);
+    over.current.as_mut().unwrap().done = true;
+    desk.apply(over, None);
+    assert!(desk.board.side.age > 60., "the draft ended");
 }

@@ -1,4 +1,4 @@
-PlaceAvailable = Abrir
+PlaceAvailable = Libre
 ChairAbout = Elige con calma: nada empieza hasta que pulses Sentarse.
 ChairAboutSeated = Los cambios se aplican cuando pulses Aplicar.
 ChairEmpty = Aún no hay ningún modelo de lenguaje configurado en este equipo. Añade aquí un adaptador de API o vincula un agente mediante MCP (Vincular agente MCP).
@@ -29,6 +29,13 @@ ChairSeatNoAdapter = Añade primero un adaptador: un programa de este equipo o u
 ChairNothingChanged = No ha cambiado nada.
 LeaveHostingQuestion = ¿Salir de «{ $name }»?
 LeaveHostingHint = Eres el anfitrión de esta mesa: pasará al jugador que lleve más tiempo sentado o se cerrará si no hay nadie más.
+# Arguments: name
+RemovePlayerQuestion = ¿Quitar a { $name } de la mesa?
+RemovePlayerHint = El asiento queda libre. La persona recibe un aviso y puede volver a sentarse.
+# Arguments: player
+RemovePlayerGone = { $player } ya no está en ese asiento.
+# Arguments: table
+RemovedFromTable = El anfitrión te ha quitado de «{ $table }». Has vuelto a la lobby.
 FormatCommander = Commander
 FormatFreeform = Libre
 FormatMixed = Mixto

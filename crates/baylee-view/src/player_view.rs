@@ -374,6 +374,13 @@ pub struct PlayerView {
     /// only while it is being asked — so there is no state here that could
     /// outlive the question and no list a seat could be given by accident.
     ///
+    /// Priority is a question like the others: while a permission lets the
+    /// seat play cards it owns from outside the game (The Holodeck, CR 400.11),
+    /// the ones it is offered are here, and they are for their owner alone,
+    /// not for a player who controls them (CR 724.4). While they cast one of
+    /// them it is the card shown, since it is on no stack before it is paid for
+    /// ([`Self::casting`]).
+    ///
     /// Empty in every view where nothing is being shown, which is nearly all
     /// of them.
     pub looking_at: Vec<PublicObject>,

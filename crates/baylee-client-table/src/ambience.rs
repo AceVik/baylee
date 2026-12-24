@@ -699,7 +699,7 @@ struct Globals { time: f32 };
                     lift: 0.0,
                     ..Feel::new(base)
                 },
-                ClickPulse::primary(),
+                ClickPulse::primary(&crate::shellkit::look::DUSK),
                 PickingInteraction::None,
                 BackgroundColor(base),
                 UiTransform::default(),
@@ -796,7 +796,7 @@ struct Globals { time: f32 };
                 BackgroundColor(Color::BLACK),
                 BoxShadow::default(),
                 Feel::new(Color::BLACK),
-                ClickPulse::secondary(),
+                ClickPulse::secondary(&crate::shellkit::look::TAVERN),
                 PulseKey(44),
                 PickingInteraction::Pressed,
             ))
@@ -859,7 +859,7 @@ struct Globals { time: f32 };
                 Pickable::IGNORE,
                 BackgroundColor(base),
                 Feel::tinting_to(base, Color::WHITE),
-                ClickPulse::primary(),
+                ClickPulse::primary(&crate::shellkit::look::TAVERN),
             ))
             .id();
         app.world_mut()
@@ -917,7 +917,7 @@ struct Globals { time: f32 };
                 BorderColor::all(Color::WHITE),
                 BoxShadow::default(),
                 Feel::tinting_to(base, Color::srgb(0.20, 0.42, 0.56)),
-                ClickPulse::primary(),
+                ClickPulse::primary(&crate::shellkit::look::TAVERN),
                 stop,
             ))
             .id();
@@ -941,7 +941,7 @@ struct Globals { time: f32 };
                 BorderColor::all(Color::WHITE),
                 BoxShadow::default(),
                 Feel::tinting_to(base, Color::srgb(0.20, 0.42, 0.56)),
-                ClickPulse::primary(),
+                ClickPulse::primary(&crate::shellkit::look::TAVERN),
                 stop,
             ))
             .id();

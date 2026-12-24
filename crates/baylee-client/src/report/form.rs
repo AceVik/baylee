@@ -521,7 +521,7 @@ fn scrim(commands: &mut Commands, kit: Kit, surface: Entity) -> Entity {
         .id();
     commands.entity(surface).insert((
         ReportAnchor::Form,
-        BackgroundColor(Color::srgb(0.030, 0.051, 0.078)),
+        BackgroundColor(tokens::OPAQUE),
         BorderColor::all(tokens::ACCENT.with_alpha(0.48)),
     ));
     commands.entity(shade).add_child(surface);
@@ -598,7 +598,7 @@ pub(super) fn retick(
                     continue;
                 };
                 let (want_ground, want_rim, want_feel, want_fb) =
-                    crate::shellkit::controls::segment_style(on);
+                    crate::shellkit::controls::segment_style(&crate::shellkit::look::TAVERN, on);
                 if ground.0 != want_ground {
                     ground.0 = want_ground;
                 }

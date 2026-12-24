@@ -9,7 +9,7 @@
 //! a card a client asks for that the catalog has never seen, usually because
 //! the bulk snapshot predates the set.
 
-use crate::scryfall::{BulkList, Card};
+use crate::scryfall::{BulkEntry, BulkList, Card};
 use crate::{Catalog, scryfall};
 use anyhow::{Context, Result};
 use flate2::read::GzDecoder;
@@ -23,6 +23,11 @@ const USER_AGENT: &str = concat!("baylee/", env!("CARGO_PKG_VERSION"));
 /// Only a round-trip size: the upsert splits its own statements at Postgres'
 /// bind-parameter cap, however many faces the batch's cards have.
 const BATCH: usize = 400;
+
+/// Keys of `catalog_meta`: the feed the last [`refresh`] read, and whether the
+/// printings it stored still have to reach the search.
+const FEED_KEY: &str = "refresh_feed";
+const PROJECTION_KEY: &str = "refresh_projection";
 
 /// Which bulk feed to ingest.
 ///
@@ -65,25 +70,18 @@ impl Feed {
 /// # Errors
 /// When Scryfall is unreachable, the feed is malformed, or the database
 /// rejects a batch.
-pub async fn bulk(catalog: &Catalog, feed: Feed) -> Result<usize> {
-    let url = bulk_uri(feed)?;
+pub async fn bulk(catalog: &Catalog, feed: Feed, accept: bool) -> Result<usize> {
+    let url = bulk_entry(feed)?.jsonl_download_uri;
     tracing::info!(%url, "downloading bulk feed");
-    from_feed(catalog, move || {
-        let response = ureq::get(&url)
-            .header("User-Agent", USER_AGENT)
-            .call()
-            .context("downloading the bulk feed")?;
-        Ok(BufReader::new(GzDecoder::new(
-            response.into_body().into_reader(),
-        )))
-    })
-    .await
+    import(catalog, move || download(&url), accept).await
 }
 
 /// Upserts every card in the JSONL feed `open` answers, then rebuilds what
 /// is derived from them: [`bulk`] once it knows where to download from.
 ///
-/// `open` runs on a thread of its own, because a download blocks.
+/// `open` runs on a thread of its own, because a download blocks. The
+/// formats' verdicts are taken as a whole at the end; a feed whose verdicts
+/// are not plausible leaves the old ones ([`Catalog::verdicts_state`] says so).
 ///
 /// # Errors
 /// When `open` fails, the feed cannot be read, or the database rejects a
@@ -92,16 +90,166 @@ pub async fn from_feed<R: BufRead>(
     catalog: &Catalog,
     open: impl FnOnce() -> Result<R> + Send + 'static,
 ) -> Result<usize> {
+    import(catalog, open, false).await
+}
+
+/// [`from_feed`], where `accept` takes verdicts that are not plausible: for a
+/// person who looked at them.
+///
+/// # Errors
+/// As [`from_feed`].
+pub async fn import<R: BufRead>(
+    catalog: &Catalog,
+    open: impl FnOnce() -> Result<R> + Send + 'static,
+    accept: bool,
+) -> Result<usize> {
     // A gateway caches card text until this moves (`Catalog::data_version`).
     // Moved before the first write as well as after the last, so an ingest
     // that dies halfway leaves no cache holding the text from before it.
     crate::upgrade::invalidate(catalog).await?;
     catalog.bump_data_version().await?;
+    let (mut batches, reader) = read_ahead(open);
+    let staged = catalog.begin_verdicts().await?;
+    let mut stored = 0usize;
+    while let Some(batch) = batches.recv().await {
+        let cards: Vec<&Card> = batch.iter().collect();
+        catalog.upsert_printings(&cards).await?;
+        catalog.stage_verdicts(&staged, &cards).await?;
+        stored += cards.len();
+        if stored % 20_000 < BATCH {
+            tracing::info!(stored, "ingesting");
+        }
+    }
+    reader
+        .join()
+        .map_err(|_| anyhow::anyhow!("bulk reader thread panicked"))??;
+    // A feed that said nothing says nothing about a format either.
+    if stored > 0 {
+        settle(catalog, &staged, accept).await?;
+    }
+    catalog.analyze().await?;
+    // Once, at the end. One row of the projection is a `GROUP BY` over every
+    // printing of one card in every language, so a batch of four hundred
+    // cannot say which rows it changed without reading the rest back anyway.
+    catalog.project().await?;
+    catalog.bump_data_version().await?;
+    if stored > 0 {
+        crate::upgrade::stamp_if_complete(catalog).await?;
+    }
+    tracing::info!(stored, "ingest complete");
+    Ok(stored)
+}
 
-    // The download is blocking (ureq) and the database is async, so the two
-    // run as producer and consumer: parsing never waits for a round trip and
-    // the upserts never wait for the network.
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<Card>>(4);
+/// What a [`refresh`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refreshed {
+    /// The feed is the one read last.
+    Unchanged,
+    /// It was read: how many printings it names and how many of them were
+    /// new here.
+    Read {
+        /// Printings in the feed.
+        seen: usize,
+        /// Of those, the ones this catalog did not have.
+        new: usize,
+    },
+}
+
+/// The daily light update: every card's verdicts, and the printings this
+/// catalog does not have yet, out of the English feed. What is stored of a
+/// known printing stays; a corrected text or another language still comes
+/// with [`bulk`]. It downloads nothing where the feed is the one read last.
+///
+/// # Errors
+/// As [`bulk`].
+pub async fn refresh(catalog: &Catalog, accept: bool) -> Result<Refreshed> {
+    let entry = tokio::task::spawn_blocking(|| bulk_entry(Feed::English))
+        .await
+        .context("asking for the feed")??;
+    let made = Some(entry.updated_at).filter(|made| !made.is_empty());
+    if made.is_some() && catalog.meta(FEED_KEY).await? == made {
+        catalog.verdicts_unchanged().await?;
+        catalog.bump_data_version().await?;
+        return Ok(Refreshed::Unchanged);
+    }
+    let url = entry.jsonl_download_uri;
+    let done = refresh_from(catalog, move || download(&url), accept).await?;
+    if let Some(made) = made
+        && catalog.verdicts_state().await?.refused.is_none()
+    {
+        catalog.put_meta(FEED_KEY, &made).await?;
+    }
+    Ok(done)
+}
+
+/// [`refresh`] over a feed in hand.
+///
+/// # Errors
+/// As [`from_feed`].
+pub async fn refresh_from<R: BufRead>(
+    catalog: &Catalog,
+    open: impl FnOnce() -> Result<R> + Send + 'static,
+    accept: bool,
+) -> Result<Refreshed> {
+    let (mut batches, reader) = read_ahead(open);
+    let staged = catalog.begin_verdicts().await?;
+    let (mut seen, mut new) = (0usize, 0usize);
+    while let Some(batch) = batches.recv().await {
+        let cards: Vec<&Card> = batch.iter().collect();
+        catalog.stage_verdicts(&staged, &cards).await?;
+        let known = catalog.known_printings(&cards).await?;
+        let fresh: Vec<&Card> = cards
+            .iter()
+            .copied()
+            .filter(|card| !known.contains(&card.id))
+            .collect();
+        if !fresh.is_empty() {
+            // First, so a run that dies before the projection leaves word
+            // that one is due: the next run finds these printings known.
+            if new == 0 {
+                catalog.put_meta(PROJECTION_KEY, "due").await?;
+            }
+            catalog.upsert_printings(&fresh).await?;
+        }
+        seen += cards.len();
+        new += fresh.len();
+    }
+    reader
+        .join()
+        .map_err(|_| anyhow::anyhow!("bulk reader thread panicked"))??;
+    if seen > 0 {
+        settle(catalog, &staged, accept).await?;
+    }
+    if catalog.meta(PROJECTION_KEY).await?.as_deref() == Some("due") {
+        catalog.analyze().await?;
+        catalog.project().await?;
+        catalog.put_meta(PROJECTION_KEY, "done").await?;
+    }
+    catalog.bump_data_version().await?;
+    tracing::info!(seen, new, "refresh complete");
+    Ok(Refreshed::Read { seen, new })
+}
+
+async fn settle(catalog: &Catalog, staged: &crate::verdicts::Staged, accept: bool) -> Result<()> {
+    match catalog.settle_verdicts(staged, accept).await? {
+        Ok(changes) => tracing::info!(changes, "the formats' verdicts are the feed's"),
+        Err(why) => tracing::warn!("the formats' verdicts stay as they were: {why}"),
+    }
+    Ok(())
+}
+
+/// Reads a feed on a thread of its own, some batches ahead.
+///
+/// The download is blocking (ureq) and the database is async, so the two run
+/// as producer and consumer: parsing never waits for a round trip and the
+/// upserts never wait for the network.
+fn read_ahead<R: BufRead>(
+    open: impl FnOnce() -> Result<R> + Send + 'static,
+) -> (
+    tokio::sync::mpsc::Receiver<Vec<Card>>,
+    std::thread::JoinHandle<Result<()>>,
+) {
+    let (tx, rx) = tokio::sync::mpsc::channel::<Vec<Card>>(4);
     let reader = std::thread::spawn(move || -> Result<()> {
         let feed = open()?;
         let mut batch = Vec::with_capacity(BATCH);
@@ -133,37 +281,22 @@ pub async fn from_feed<R: BufRead>(
         }
         Ok(())
     });
-
-    let mut stored = 0usize;
-    while let Some(batch) = rx.recv().await {
-        // Here and not with the stamp above: a feed that fails to open has
-        // written nothing, and the verdicts it would have replaced stand.
-        if stored == 0 {
-            catalog.forget_verdicts().await?;
-        }
-        stored += catalog.upsert(&batch).await?;
-        if stored % 20_000 < BATCH {
-            tracing::info!(stored, "ingesting");
-        }
-    }
-    reader
-        .join()
-        .map_err(|_| anyhow::anyhow!("bulk reader thread panicked"))??;
-    catalog.analyze().await?;
-    // Once, at the end. One row of the projection is a `GROUP BY` over every
-    // printing of one card in every language, so a batch of four hundred
-    // cannot say which rows it changed without reading the rest back anyway.
-    catalog.project().await?;
-    catalog.bump_data_version().await?;
-    if stored > 0 {
-        crate::upgrade::stamp_if_complete(catalog).await?;
-    }
-    tracing::info!(stored, "ingest complete");
-    Ok(stored)
+    (rx, reader)
 }
 
-/// Resolves a feed to its current download URL.
-fn bulk_uri(feed: Feed) -> Result<String> {
+/// The feed at `url`, unpacked as it comes.
+fn download(url: &str) -> Result<BufReader<GzDecoder<ureq::BodyReader<'static>>>> {
+    let response = ureq::get(url)
+        .header("User-Agent", USER_AGENT)
+        .call()
+        .context("downloading the bulk feed")?;
+    Ok(BufReader::new(GzDecoder::new(
+        response.into_body().into_reader(),
+    )))
+}
+
+/// Resolves a feed to its current download.
+fn bulk_entry(feed: Feed) -> Result<BulkEntry> {
     let list: BulkList = ureq::get(&format!("{}/bulk-data", scryfall::API))
         .header("User-Agent", USER_AGENT)
         .call()
@@ -174,7 +307,6 @@ fn bulk_uri(feed: Feed) -> Result<String> {
     list.data
         .into_iter()
         .find(|e| e.kind == feed.scryfall_type())
-        .map(|e| e.jsonl_download_uri)
         .with_context(|| format!("Scryfall has no {} feed", feed.scryfall_type()))
 }
 

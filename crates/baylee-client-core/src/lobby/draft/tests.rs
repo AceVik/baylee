@@ -19,6 +19,7 @@ fn snapshot(draft: &Draft, id: &str) -> DraftLobby {
                 seats: 2,
                 players: vec!["Me".into(), "Bot".into()],
                 product: None,
+                locked: false,
             },
             host: true,
             view: draft.view(0),
@@ -118,4 +119,37 @@ fn duplicate_limits_and_land_station_follow_the_current_room() {
     desk.sync(&DraftLobby::default());
     assert!(desk.main().is_empty());
     assert!(desk.submit().is_none());
+}
+
+/// A client that was closed while its player built goes on with that deck,
+/// and never with one of another draft or one nobody could have drafted.
+#[test]
+fn a_deck_from_before_a_restart_is_taken_up() {
+    let mut draft = pod();
+    let mut picking = DraftDesk::default();
+    picking.sync(&snapshot(&draft, "a"));
+    picking.restore(vec![FOREST; 40]);
+    assert!(picking.main().is_empty(), "nothing is built yet");
+    while draft.phase() == DraftPhase::Picking {
+        draft.timeout();
+    }
+    let building = snapshot(&draft, "a");
+    let mut desk = DraftDesk::default();
+    desk.sync(&building);
+    let suggested = desk.main().to_vec();
+    let drafted = draft.view(0).unwrap().pool.len();
+    for wrong in [
+        vec![GRIZZLY_BEARS; drafted + 1],
+        vec![WASTES; 40],
+        vec![FOREST; MAX_MAIN + 1],
+    ] {
+        desk.restore(wrong);
+        assert_eq!(desk.main(), suggested);
+    }
+    let mine = [vec![GRIZZLY_BEARS; 3], vec![FOREST; 2]].concat();
+    desk.restore(mine.clone());
+    assert_eq!(desk.main(), mine, "a deck that is not finished as well");
+    // The next reading of the same draft leaves it alone.
+    desk.sync(&building);
+    assert_eq!(desk.main(), mine);
 }

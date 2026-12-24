@@ -91,6 +91,9 @@ pub(crate) enum LeftCentral {
     Door,
 }
 
+#[cfg(test)]
+type TestServer = Box<dyn FnMut(LobbyRequest) -> LobbyEvent + Send + Sync>;
+
 /// The lobby's state, plus the gateway it is talking to.
 #[derive(Resource)]
 #[allow(clippy::struct_excessive_bools)] // independent UI toggles and transport/selection state
@@ -117,6 +120,14 @@ pub struct LobbyState {
     pub(crate) gateway_selected: bool,
     pub(super) left_central: LeftCentral,
     gateway_epoch: u64,
+    /// Whether Central calls this account an administrator of this gateway,
+    /// which opens the header's door to their page (`manage`); the gateway
+    /// itself decides about everything behind it.
+    pub(crate) administers: bool,
+    /// Their page was asked for, and opens.
+    pub(crate) administration: bool,
+    /// The game followed unseen, while its table stands.
+    pub(crate) unseen: Option<crate::net::Unseen>,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pub(crate) adventure: destination::Entry,
     /// What each address said when asked about itself, by address.
@@ -228,6 +239,11 @@ pub struct LobbyState {
     /// The seat whose optional starting-position editor is expanded.
     pub(crate) room_setup_seat: Option<u8>,
     starts: room::presets::State,
+    /// What the assistant proposes for the room, and what came of it.
+    room_steps: room::assist::State,
+    /// A test's own server, asked in place of a gateway.
+    #[cfg(test)]
+    server: Option<TestServer>,
     team_batch: Option<room::teams::Batch>,
     ai_decks: room::aidecks::State,
     place_picker: Option<room::places::Picker>,
@@ -332,11 +348,15 @@ pub struct LobbyState {
     deck_import: decks::migration::Ui,
     /// The Play screen's own choices and sheets (WP2).
     pub(crate) play: play::PlayUi,
+    /// The guest book on the painted home.
+    pub(crate) book: home::Opened,
     draft: drafting::Desk,
     /// A pretended gateway for the draft, in tests and in the harness.
     #[cfg(any(test, feature = "dev-control"))]
     draft_fixture: Option<drafting::fixture::Pod>,
     planes: Option<planes::Practice>,
+    /// The LAN party's sheet (`lan`); the party itself is offline play's.
+    pub(crate) lan: lan::Desk,
     /// The Replays tab, and a replay being opened.
     pub(crate) replays: replays::ReplaysUi,
     pub(crate) challenges: challenges::Ui,
@@ -351,10 +371,18 @@ pub struct LobbyState {
     /// from it to another screen (M-7): the seated strip shows, and Return
     /// brings the room back.
     pub(crate) room_away: bool,
+    /// Whether the window is one the painted home covers (`home::measure`
+    /// follows it): there the home is the way to every mode, and Play's page
+    /// holds the tables alone.
+    pub(crate) covered: bool,
     /// The room's chair sheet (a language model, desktop builds), by seat.
     pub(crate) chair_sheet: Option<u32>,
-    /// Whether the host's choice of a list stands open.
+    /// Whether the host's choice of formats and ban lists stands open.
     pub(crate) lists_sheet: bool,
+    /// The sheet the page of ban lists stands in for (`bans`).
+    pub(crate) bans_under: Option<bans::Under>,
+    /// What it says of a room until it is applied (`room::table_rules`).
+    pub(crate) rules_draft: Option<client_core::lobby::play::TableDraft>,
     /// The chair sheet lists the gateway's hosted models instead.
     pub(crate) hosted_sheet: bool,
     /// The room's seats show their side as a chip that steps on (Set teams).
@@ -533,6 +561,14 @@ impl LobbyState {
     #[must_use]
     pub(crate) fn settings_over_table(&self) -> bool {
         self.settings_view.over_table && self.settings.is_open()
+    }
+
+    /// Whether one of the lobby's sheets stands over a table: the settings,
+    /// or the LAN party's when its host is needed. It has the pointer and the
+    /// keys while it does.
+    #[must_use]
+    pub(crate) fn sheet_over_table(&self) -> bool {
+        self.settings_over_table() || self.lan.over_table
     }
 
     /// Whether a section may be shown where the screen stands: over a
@@ -714,6 +750,9 @@ impl LobbyState {
             stack_gateway: gateway::stack_gateway(&configured),
             left_central: LeftCentral::No,
             gateway_epoch: 0,
+            administers: false,
+            administration: false,
+            unseen: None,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             adventure: destination::Entry::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -750,6 +789,9 @@ impl LobbyState {
             room_reasons: None,
             room_setup_seat: None,
             starts: room::presets::State::default(),
+            room_steps: room::assist::State::default(),
+            #[cfg(test)]
+            server: None,
             team_batch: None,
             ai_decks: room::aidecks::State::default(),
             place_picker: None,
@@ -798,10 +840,12 @@ impl LobbyState {
             #[cfg(not(target_arch = "wasm32"))]
             deck_import: decks::migration::Ui::default(),
             play: play::PlayUi::default(),
+            book: home::Opened::default(),
             draft: drafting::Desk::default(),
             #[cfg(any(test, feature = "dev-control"))]
             draft_fixture: None,
             planes: None,
+            lan: lan::Desk::default(),
             replays: replays::ReplaysUi::default(),
             challenges: challenges::Ui::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -811,8 +855,11 @@ impl LobbyState {
             echoes: echoes::Ui::default(),
             undo: None,
             room_away: false,
+            covered: false,
             chair_sheet: None,
             lists_sheet: false,
+            bans_under: None,
+            rules_draft: None,
             hosted_sheet: false,
             teams_edit: false,
             invite_copied: false,
@@ -1130,11 +1177,18 @@ impl LobbyState {
 #[derive(Resource, Clone, Default)]
 pub(crate) struct Mailbox(Arc<Mutex<Vec<Reply>>>);
 
-/// Tables the chat asked to sit down at: a friend's invite's Join (the
-/// beta.8 social design §11.7), with the invite that stands in for the
+/// Where the chat asked to sit down, with the invite that stands in for the
 /// password.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ChatJoin {
+    Table(String, Option<String>),
+    Draft(String, String),
+}
+
+/// Tables and drafts the chat asked to sit down at: a friend's invite's Join
+/// (the beta.8 social design §11.7).
 #[derive(Resource, Default)]
-pub(crate) struct ChatJoins(pub(crate) Vec<(String, Option<String>)>);
+pub(crate) struct ChatJoins(pub(crate) Vec<ChatJoin>);
 
 /// Sits down where the chat asked, as the listing's Join does.
 fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
@@ -1143,10 +1197,16 @@ fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbo
     }
     state.hub = Hub::Play;
     state.room_away = false;
-    for (game, invite) in std::mem::take(&mut asks.0) {
-        let request = match invite.as_deref() {
-            Some(invite) => state.lobby.join_invited(&game, invite),
-            None => state.lobby.join(&game),
+    for ask in std::mem::take(&mut asks.0) {
+        // A table this player waits at keeps its chair behind the draft.
+        state.room_away = matches!(ask, ChatJoin::Draft(..)) && state.lobby.awaiting().is_some();
+        let request = match ask {
+            ChatJoin::Table(game, Some(invite)) => state.lobby.join_invited(&game, &invite),
+            ChatJoin::Table(game, None) => state.lobby.join(&game),
+            ChatJoin::Draft(draft, invite) => {
+                drafting::join_invited(&mut state, draft, invite);
+                None
+            }
         };
         http::dispatch(&mut state, &mailbox, request);
     }
@@ -1319,6 +1379,7 @@ mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod auto_login;
+pub(crate) mod bans;
 mod build_press;
 pub(crate) mod card_fill;
 mod challenges;
@@ -1354,15 +1415,22 @@ pub(crate) fn diagnostics(state: &LobbyState) -> String {
 mod gateway;
 mod hint;
 mod history;
+pub(crate) mod home;
 pub(crate) mod http;
 mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod invites;
 mod keyboard;
+pub(crate) mod lan;
 mod languages;
 mod library_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod links;
+// PLATFORM-TODO(browser): the page asks through Central's account worker,
+// which a browser does not have yet, and the gateway refuses a browser's
+// requests at `/manage`; the header's popover stands there for everybody.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod manage;
 pub(crate) mod offline;
 pub(crate) mod outside;
 mod poolfacts;
@@ -1376,6 +1444,8 @@ mod resume;
 mod room;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(crate) use room::mcp::live_controls as live_mcp_controls;
+#[cfg(test)]
+pub(crate) use room::page_testing;
 pub(crate) use room::teams::tint as team_tint;
 mod scrolling;
 pub(crate) use scrolling::WHEEL_LINE;

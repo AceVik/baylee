@@ -11,8 +11,8 @@ use crate::shellkit::{
     controls::{Kit, Live, Weight},
     glass, header as kit_header, px_fixed,
 };
-use baylee_cards::draft::DraftPhase;
-use baylee_client_core::i18n::Phrase;
+use baylee_cards::draft::{DraftPhase, DraftTable};
+use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
 
 /// Where in the draft the page stands, on the page itself. What has to
@@ -34,19 +34,14 @@ pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState
         return;
     };
     if build::standing(state) {
-        // The builder has no line of its own for a lost connection.
-        if desk.line_down() {
-            let said = format!(
-                "{} {}",
-                Phrase::DraftLineLost.text(kit.lang()),
-                Phrase::DraftHousePicks.text(kit.lang())
-            );
+        let said = over_the_builder(state, kit.lang());
+        if !said.is_empty() {
             let bar = kit_header::strip(c, kit, &said, &[]);
             c.entity(root).add_child(bar);
         }
         return;
     }
-    if desk.visible(state) || table.done || !super::Desk::reachable(state) {
+    if !goes_on_elsewhere(state, table) {
         return;
     }
     let lang = kit.lang();
@@ -71,6 +66,42 @@ pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState
     );
     let bar = kit_header::strip(c, kit, &said, &[back]);
     c.entity(root).add_child(bar);
+}
+
+/// Whether the player's draft runs while another page is on the screen.
+fn goes_on_elsewhere(state: &LobbyState, table: &DraftTable) -> bool {
+    !state.draft.visible(state) && !table.done && super::Desk::reachable(state)
+}
+
+/// The same way back for the painted home, whose beam has one place for what
+/// waits and no strip below it.
+pub(in crate::lobby) fn waits(state: &LobbyState) -> Option<(&'static str, Press)> {
+    let table = state.draft.data.current.as_ref()?;
+    (goes_on_elsewhere(state, table) && !build::standing(state)).then(|| {
+        (
+            Phrase::DraftReturn.text(state.lobby.lang()),
+            Press::Draft(Action::Open),
+        )
+    })
+}
+
+/// What the draft says over its deck builder, which has no line of its own
+/// for a lost connection, nor for a deck the gateway would not take. The
+/// builder is drawn again whole when it changes.
+pub(crate) fn over_the_builder(state: &LobbyState, lang: Lang) -> String {
+    let desk = &state.draft;
+    if !build::standing(state) {
+        return String::new();
+    }
+    if desk.line_down() {
+        format!(
+            "{} {}",
+            Phrase::DraftLineLost.text(lang),
+            Phrase::DraftHousePicks.text(lang)
+        )
+    } else {
+        desk.error.clone()
+    }
 }
 
 pub(in crate::lobby) fn draw(
@@ -197,7 +228,7 @@ pub(crate) fn clock(c: &mut Commands, state: &LobbyState, kit: Kit) -> Vec<Entit
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(palette::PANEL_LIT),
+            BackgroundColor(crate::shellkit::tokens::CONTROL),
             Pickable::IGNORE,
         ))
         .id();
@@ -247,7 +278,7 @@ pub(super) fn trouble(c: &mut Commands, line: Entity, page: Page) {
                 page,
                 page.say(Phrase::DraftHousePicks),
                 page.kit.m.small,
-                palette::MUTED,
+                crate::shellkit::tokens::MUTED,
             );
         }
         if desk.failures >= PATIENCE {
@@ -303,7 +334,8 @@ pub(super) fn away(c: &mut Commands, panel: Entity, page: Page) {
             c,
             said,
             page,
-            &Phrase::DraftAway.fill(lang, &[&names.join(", ")]),
+            // Many a card's own name has a comma in it.
+            &Phrase::DraftAway.fill(lang, &[&names.join(" · ")]),
             page.kit.m.text,
             palette::ACTIVE,
         );

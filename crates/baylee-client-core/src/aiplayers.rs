@@ -273,6 +273,12 @@ pub fn display_name(handle: &str) -> &str {
     })
 }
 
+/// An AI account in a sentence or a list, where no figure stands beside it.
+#[must_use]
+pub fn named(handle: &str, lang: Lang) -> String {
+    Phrase::AiNamed.fill(lang, &[display_name(handle)])
+}
+
 /// A badge's label as it may be drawn: hidden characters dropped, at most
 /// Central's [`LABEL_CHARS`], surrounding space trimmed; an empty one is the
 /// kind's own name, so an AI is never drawn nameless.

@@ -50,6 +50,7 @@ a26288bc-3bb2-483d-80a1-fb99961be971	A-Mightstone's Animation	identity-clash: Al
 1b92501c-80fe-4ae7-834e-72f57ba41a6a	Sekki, Seasons' Guide	dsl-gap: DamageRider::is_valid_op rejects Effect::RemoveCounters
 3999cd64-ff5c-4e2c-8aa6-d14f9f8a2b4c	Last March of the Ents	engine-gap: ChooseCardEx caps a printed any-number hand choice at 255, but the game supports 256 or more eligible creature cards (CR 107.1c)
 c428cbe2-17fd-4bd2-9810-de2561519f14	Hydra Trainer	engine-gap: the reader puts optional exert on a resolving attack trigger. Exert is chosen as an attack cost before the linked targeted trigger is stacked (CR 508.1g, 607.2h, 701.43d)
+5e15ff93-99a0-4000-918e-4bd2c257188d	Combat Celebrant	engine-gap: exert is chosen as the creature attacks (CR 508.1g, 701.43d), and the engine has no exert at declare attackers
 9216c2e5-4cfe-4945-b45f-20a1e0d308a0	Durkwood Tracker	engine-gap: no resolution condition asks whether the source is still the same permanent on the battlefield; SourceInZone ignores its version and ObjectMatches reads its last known information (CR 400.7, 608.2h)
 06607cba-76ba-4145-a5b5-24d3428142ac	Rhuk, Hexgold Nabber	engine-gap: Filter::Equipped reads live attachments only, so an equipped creature that died no longer matches Trigger::Dies (CR 603.10a)
 2c6f9fdb-ee27-4cd8-9d4d-1ea8b2830f73	Reality Twist	engine-gap: several mana replacements on one tap apply in list order, and the land's controller has to choose the order (CR 616.1)
@@ -125,9 +126,3 @@ c7a50ece-4fe4-4e54-9319-b92a4144445d	Vampiric Embrace	reader-gap: the Aura's own
 380429d5-82db-449c-b9b9-3e82ab987972	Orim's Thunder	reader-gap: the damage counts the second target's mana value, not the destroyed permanent's
 021b4745-4a15-462c-a6b0-2dee1dc9d196	Tamiyo, Compleated Sage	reader-gap: the abilities of its Notebook token are not checked
 17975a20-2c13-4325-be1e-0bcda5063a2d	Terastodon	reader-gap: "you may destroy" is decided as the ability is put on the stack and not as it resolves
-9f84fc91-8647-4cc8-9b57-d23a83f85ab1	Chandra's Flame Wave	reader-gap: "search your library and/or graveyard" is no "you may", and the reader asks
-5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56	Wave of Vitriol	reader-gap: each land's search shuffles by itself, and the printed text shuffles once after all of them
-e4f4c41b-2533-497f-96bb-7083ef597268	Kinzu of the Bleak Coven	reader-gap: the token copies the card in exile and not the creature as it died
-42a9aeac-5b9c-4675-8c96-7c8ce7e9098c	Case of the Gateway Express	engine-gap: "three or more creatures attacked this turn" counts its controller's attackers and not a teammate's
-# Newest sets (23.12.2026)
-e8a9dddd-4527-46cd-8b7e-4f83c5b51e48	Flitwing, Lyev Detective	engine-gap: tokens created outside an instruction (a death or a draw replaced by a token) come without the offer, and the player does not order several token replacements (CR 616.1)

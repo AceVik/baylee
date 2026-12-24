@@ -110,7 +110,7 @@ pub fn tick_lost_banner(
         if duel.ranked_clock_running.is_some() {
             duel.lost_seats.ranked_banner(me)
         } else {
-            duel.lost_seats.banner(duel.display_statics(), me)
+            duel.lost_seats.banner(duel.told_statics(), me)
         }
     });
     let lang = Lang::of(&settings.lang);
@@ -123,7 +123,7 @@ pub fn tick_lost_banner(
     }
     *shown = Some((banner, lang));
     if let Some(banner) = banner {
-        text.0 = banner.line(lang, duel.display_statics());
+        text.0 = banner.line(lang, duel.told_statics());
         node.display = Display::Flex;
     } else {
         text.0.clear();

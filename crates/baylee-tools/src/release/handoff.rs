@@ -55,10 +55,16 @@ impl Part {
     fn programs(self) -> &'static [&'static str] {
         match self {
             Self::Engine => &["baylee-engine-local"],
-            Self::Renderer => &["baylee-client", "baylee-launch", "baylee-seat"],
+            Self::Renderer => &[
+                "baylee-client",
+                "baylee-launch",
+                "baylee-party",
+                "baylee-seat",
+            ],
             Self::All => &[
                 "baylee-client",
                 "baylee-launch",
+                "baylee-party",
                 "baylee-seat",
                 "baylee-engine-local",
             ],

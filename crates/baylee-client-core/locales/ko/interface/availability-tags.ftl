@@ -1,4 +1,4 @@
-PlaceAvailable = 열기
+PlaceAvailable = 비어 있음
 ChairAbout = 편하게 선택하세요. 자리에 앉기를 누르기 전에는 아무것도 시작되지 않습니다.
 ChairAboutSeated = 적용을 누르면 변경 사항이 적용됩니다.
 ChairEmpty = 이 컴퓨터에 설정된 언어 모델이 없습니다. 여기에서 API 어댑터를 추가하거나 MCP로 에이전트를 연결하세요 (MCP 에이전트 연결).
@@ -28,6 +28,13 @@ ChairSeatNoAdapter = 먼저 어댑터를 추가하세요. 이 컴퓨터에 있�
 ChairNothingChanged = 변경 사항이 없습니다.
 LeaveHostingQuestion = “{ $name }”에서 나갈까요?
 LeaveHostingHint = 이 테이블의 호스트입니다. 가장 오래 앉아 있던 플레이어에게 호스트가 넘어가며, 다른 플레이어가 없으면 닫힙니다.
+# Arguments: name
+RemovePlayerQuestion = { $name } 님을 테이블에서 내보낼까요?
+RemovePlayerHint = 자리가 비게 됩니다. 해당 플레이어에게 알려지며, 다시 앉을 수 있습니다.
+# Arguments: player
+RemovePlayerGone = { $player } 님은 더 이상 그 자리에 없습니다.
+# Arguments: table
+RemovedFromTable = 호스트가 “{ $table }”에서 나를 내보냈습니다. Lobby로 돌아왔습니다.
 FormatCommander = Commander
 FormatFreeform = 자유 형식
 FormatMixed = 혼합

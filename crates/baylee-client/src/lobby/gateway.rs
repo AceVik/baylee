@@ -607,13 +607,14 @@ fn toolbar_icon_btn(
             },
             BackgroundColor(rest_bg),
             crate::shellkit::controls::button_surface_gradient(
+                kit.look(),
                 crate::shellkit::controls::Weight::Secondary,
                 !enabled,
             ),
             BorderColor::all(if enabled {
                 rest_border
             } else {
-                tokens::BORDER.with_alpha(0.36)
+                kit.look().border.with_alpha(0.36)
             }),
             super::hint::HoverHint(hint),
         ))
@@ -626,11 +627,11 @@ fn toolbar_icon_btn(
             crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
             crate::ambience::FeelBorder {
                 rest: rest_border,
-                hot: tokens::ACCENT.with_alpha(0.82),
-                press: tokens::PRIMARY_EDGE,
+                hot: kit.look().accent.with_alpha(0.82),
+                press: kit.look().primary_edge,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(),
+            crate::ambience::ClickPulse::secondary(kit.look()),
             action,
         ));
     } else {
@@ -646,9 +647,9 @@ fn toolbar_icon_btn(
             Text::new(glyph.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.text),
             TextColor(if enabled {
-                tokens::INK
+                kit.look().ink
             } else {
-                tokens::DISABLED
+                kit.look().disabled
             }),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
@@ -1334,6 +1335,7 @@ fn style_gateway_control(
     marked: bool,
     enabled: bool,
 ) {
+    let look = metrics.hour.look();
     let right_pad = bin_side(metrics) + 16.0;
     let rest_bg = if marked {
         Color::srgba(0.12, 0.22, 0.33, 0.78)
@@ -1370,6 +1372,7 @@ fn style_gateway_control(
     if enabled {
         commands.entity(control).insert((
             crate::shellkit::controls::button_surface_gradient(
+                look,
                 if marked {
                     crate::shellkit::controls::Weight::Primary
                 } else {
@@ -1385,7 +1388,7 @@ fn style_gateway_control(
                 press: palette::ACCENT,
             },
             crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(),
+            crate::ambience::ClickPulse::secondary(look),
         ));
     } else {
         commands.entity(control).insert((

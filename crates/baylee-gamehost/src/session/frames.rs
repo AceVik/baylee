@@ -242,6 +242,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         view.targeting = crate::view::targeting_context(&self.engine, seat);
         view.trigger_order = crate::view::trigger_order(&self.engine, seat);
         view.casting = self.engine.cancellable_cast(seat);
+        crate::view::show_the_cast(self.engine.state(), seat, &mut view);
         view.clocks = self.running_clocks();
         view.lost = self.lost_seats();
         self.show_hands(&mut view, seat);
@@ -372,7 +373,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     }
 
     /// From here on every frame carries its view whole, for every seat and
-    /// the spectators.
+    /// every watcher.
     ///
     /// For frames that are not a stream: a replay's moments, which a reader
     /// jumps between, and a test that reads one frame on its own. A debug build
@@ -387,6 +388,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             sent.tell_whole();
         }
         self.gallery.sent.tell_whole();
+        self.unseen.sent.tell_whole();
     }
 
     /// Tells the session the time, in milliseconds since the Unix epoch: the

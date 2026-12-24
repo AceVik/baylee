@@ -479,7 +479,11 @@ const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEvent
         | Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
         | Trigger::AttackersNumber { .. }
-        | Trigger::AttackersDeclaredAgainst { .. } => baylee_cards_dsl::TriggerEventKind::Attack,
+        | Trigger::AttackersDeclaredAgainst { .. }
+        | Trigger::AtOnce {
+            what: baylee_cards_dsl::AtOnce::Attack(_),
+            ..
+        } => baylee_cards_dsl::TriggerEventKind::Attack,
         _ => baylee_cards_dsl::TriggerEventKind::Any,
     }
 }
@@ -950,6 +954,36 @@ fn trigger_cause_matches(
     }
 }
 
+/// Whether `trigger` stays silent about a creature that was put onto the
+/// battlefield blocking: it never "blocked" (CR 509.3a, 509.3b), and an
+/// attacker that was blocked before it came doesn't become blocked again
+/// (CR 509.3c). "Becomes blocked by a creature" hears it (CR 509.3d).
+fn unheard_of_entered_blocker(
+    trigger: &Trigger,
+    state: &GameState,
+    source: ObjectId,
+    blocker: ObjectId,
+    attacker: ObjectId,
+    batch: &[crate::event::JournalEntry],
+) -> bool {
+    match trigger {
+        Trigger::Blocks(_) | Trigger::BlocksCreature(_) => true,
+        Trigger::BlocksOrBecomesBlockedBy(_) | Trigger::BlocksOrBecomesBlockedByOneOrMore(_) => {
+            blocker == source
+        }
+        Trigger::AttachedBlocksOrBecomesBlockedBy(_)
+        | Trigger::AttachedBlocksOrBecomesBlockedByOneOrMore(_) => state
+            .object(source)
+            .is_some_and(|object| object.attached_to == Some(blocker)),
+        Trigger::BecomesBlocked | Trigger::ControlledBecomesBlocked(_) => {
+            !batch.iter().any(|entry| {
+                matches!(entry.event, GameEvent::AttackerBlocked { object } if object == attacker)
+            })
+        }
+        _ => false,
+    }
+}
+
 #[allow(clippy::too_many_lines)] // the trigger×event matrix is naturally one flat table
 fn matches(
     trigger: &Trigger,
@@ -973,6 +1007,14 @@ fn matches(
         }
         baylee_cards_dsl::ZoneRef::NotBattlefield => from != Zone::Battlefield,
     };
+    if let GameEvent::BecameBlocker { object, attacker } = event
+        && state
+            .source_identity(*object)
+            .is_some_and(|blocker| state.combat.entered_blocking(blocker))
+        && unheard_of_entered_blocker(trigger, state, source, *object, *attacker, batch)
+    {
+        return false;
+    }
     match (trigger, event) {
         // CR 701.27f for the second: the ability is read off the face the
         // permanent shows right after it turned over, which is the face that
@@ -2074,7 +2116,9 @@ fn matches(
             },
         ) => {
             (if matches!(trigger, Trigger::LosesLife(_)) {
-                new < old
+                // COMPAT(rules_revision 6): below it the damage of every
+                // source took life in an event of its own.
+                new < old && (state.rules_revision < 6 || damage_events::life_lost(event, batch).1)
             } else {
                 new > old
             }) && eval::players_for_source(*rel, state, you, Some(source))
@@ -2420,6 +2464,9 @@ fn matches(
             | Trigger::SpellOrAbility { .. },
             _,
         ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
+        (Trigger::AtOnce { .. } | Trigger::ManaAbilityResolves(_), _) => {
+            super::at_once::matches(trigger, event, batch, state, you, context)
+        }
         _ => false,
     }
 }

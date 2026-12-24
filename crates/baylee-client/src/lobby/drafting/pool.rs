@@ -1,11 +1,13 @@
 //! What the player has picked so far: the newest card, the colours, the
 //! curve, and every card in the order they want to read them.
 use super::act::Action;
-use super::bits::{Page, column, label, row, words};
+use super::bits::{Page, clipped, column, label, row, words};
+use super::desk::Spot;
 use super::pack::{CORNER, title};
-use super::prints::{Beside, LastSlot};
+use super::prints::{Beside, LastSlot, Shown};
 use crate::hud::palette;
 use crate::lobby::{List, Scrollable, orders, press::Press, preview, thumbnails};
+use crate::shellkit::tokens;
 use crate::shellkit::{
     Role, controls,
     focus::{Current, Stop, TabOrder},
@@ -78,14 +80,14 @@ pub(super) fn sheet(c: &mut Commands, root: Entity, page: Page, view: &DraftView
 fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'static TabOrder) {
     let kit = page.kit;
     let desk = &page.state.draft;
-    last(c, side, page);
+    last(c, side, page, table);
     label(
         c,
         side,
         page,
         &format!("{} · {}", page.say(Phrase::DraftPool), view.pool.len()),
         kit.m.text,
-        palette::INK,
+        tokens::INK,
     );
     let counts = Counts::of(&view.pool);
     hues(c, side, page, &counts);
@@ -101,7 +103,7 @@ fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'s
         ]
         .join(" · "),
         kit.m.small,
-        palette::MUTED,
+        tokens::MUTED,
     );
     if view.pool.is_empty() {
         words(
@@ -110,7 +112,7 @@ fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'s
             page,
             page.say(Phrase::DraftPoolEmpty),
             kit.m.text,
-            palette::MUTED,
+            tokens::MUTED,
         );
         return;
     }
@@ -157,15 +159,14 @@ fn fill(c: &mut Commands, side: Entity, page: Page, view: &DraftView, table: &'s
     for group in groups(&view.pool, desk.order) {
         heading(c, list, page, &group);
         for (card, copies) in group.rows {
-            let line = card_row(c, list, page, card, copies);
-            orders::item(c, line, table, "pool", at);
+            card_row(c, list, page, (card, copies), (table, at));
             at += 1;
         }
     }
 }
 
 /// The newest card, and whether the house took it.
-fn last(c: &mut Commands, side: Entity, page: Page) {
+fn last(c: &mut Commands, side: Entity, page: Page, table: &'static TabOrder) {
     let desk = &page.state.draft;
     let kit = page.kit;
     let line = row(c, side, page, false);
@@ -179,7 +180,7 @@ fn last(c: &mut Commands, side: Entity, page: Page) {
             page,
             page.say(Phrase::DraftLastPick),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
         return;
     };
@@ -191,9 +192,15 @@ fn last(c: &mut Commands, side: Entity, page: Page) {
         px_fixed(LAST / RATIO),
         px_fixed(LAST * CORNER),
     );
-    c.entity(print)
-        .remove::<Pickable>()
-        .insert((LastSlot, Beside, hover));
+    c.entity(print).remove::<Pickable>().insert((
+        Role::Row,
+        LastSlot,
+        Beside,
+        hover,
+        Shown(Spot::Last),
+        Press::Draft(Action::Read(Spot::Last)),
+    ));
+    orders::stop(c, print, table, "last");
     c.entity(line).add_child(print);
     let text = column(c, line, 2.);
     c.entity(text)
@@ -216,9 +223,9 @@ fn last(c: &mut Commands, side: Entity, page: Page) {
             page,
             page.say(Phrase::DraftLastPick),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
-        words(c, text, page, &name, kit.m.text, palette::INK);
+        words(c, text, page, &name, kit.m.text, tokens::INK);
     }
 }
 
@@ -246,7 +253,7 @@ fn disc_of(c: &mut Commands, parent: Entity, page: Page, hue: Hue, side: f32) {
                     border_radius: BorderRadius::all(px_fixed(side / 2.)),
                     ..default()
                 },
-                BackgroundColor(crate::shellkit::tokens::GOLD),
+                BackgroundColor(tokens::GOLD),
                 Pickable::IGNORE,
             ))
             .id();
@@ -283,9 +290,9 @@ fn hues(c: &mut Commands, side: Entity, page: Page, counts: &Counts) {
             &count.to_string(),
             page.kit.m.small,
             if count == 0 {
-                palette::DEAD
+                tokens::DISABLED
             } else {
-                palette::INK
+                tokens::INK
             },
         );
     }
@@ -319,7 +326,7 @@ fn curve(c: &mut Commands, side: Entity, page: Page, counts: &Counts) {
                 page,
                 &count.to_string(),
                 page.kit.m.small,
-                palette::INK,
+                tokens::INK,
             );
         }
         let bar = c
@@ -332,9 +339,9 @@ fn curve(c: &mut Commands, side: Entity, page: Page, counts: &Counts) {
                     ..default()
                 },
                 BackgroundColor(if count == 0 {
-                    palette::PANEL_LIT
+                    tokens::CONTROL
                 } else {
-                    palette::MUTED
+                    tokens::MUTED
                 }),
                 Pickable::IGNORE,
             ))
@@ -345,7 +352,7 @@ fn curve(c: &mut Commands, side: Entity, page: Page, counts: &Counts) {
         } else {
             value.to_string()
         };
-        label(c, cell, page, &name, page.kit.m.small, palette::MUTED);
+        label(c, cell, page, &name, page.kit.m.small, tokens::MUTED);
     }
 }
 
@@ -370,18 +377,33 @@ fn heading(c: &mut Commands, list: Entity, page: Page, group: &Group) {
     }
     let count = group.cards().to_string();
     let said = name.map_or_else(|| count.clone(), |name| format!("{name} · {count}"));
-    label(c, line, page, &said, page.kit.m.small, palette::MUTED);
+    label(c, line, page, &said, page.kit.m.small, tokens::MUTED);
 }
 
-fn card_row(c: &mut Commands, list: Entity, page: Page, card: CardIndex, copies: usize) -> Entity {
+/// One card of a list, to read: a pointer shows it large, and so does a tap
+/// or Enter.
+pub(super) fn card_row(
+    c: &mut Commands,
+    list: Entity,
+    page: Page,
+    (card, copies): (CardIndex, usize),
+    (table, at): (&'static TabOrder, usize),
+) {
     let kit = page.kit;
+    // A finger needs the height of one, a mouse only the words'.
+    let finger = page.one_column() || page.state.draft.touch;
+    let spot = Spot::Row(at);
     let line = c
         .spawn((
             Role::Row,
             Beside,
             Node {
                 width: percent(100),
-                height: px_fixed(if page.one_column() { 44. } else { 28. }),
+                height: px_fixed(if finger {
+                    44_f32.max(kit.m.scaled(32.))
+                } else {
+                    kit.m.scaled(28.)
+                }),
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 column_gap: px_fixed(6.),
@@ -391,10 +413,13 @@ fn card_row(c: &mut Commands, list: Entity, page: Page, card: CardIndex, copies:
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::ambience::Feel::rising_to(Color::NONE, palette::PANEL_HOT),
+            crate::ambience::Feel::rising_to(Color::NONE, tokens::SELECTED),
             preview::hover_of_index(card.get()),
+            Shown(spot),
+            Press::Draft(Action::Read(spot)),
         ))
         .id();
+    orders::item(c, line, table, "pool", at);
     c.entity(list).add_child(line);
     if copies > 1 {
         label(
@@ -403,23 +428,11 @@ fn card_row(c: &mut Commands, list: Entity, page: Page, card: CardIndex, copies:
             page,
             &format!("{copies}×"),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
-    let name = label(
-        c,
-        line,
-        page,
-        &title(page.state, card),
-        kit.m.text,
-        palette::INK,
-    );
-    c.entity(name).entry::<Node>().and_modify(|mut n| {
-        n.flex_shrink = 1.;
-        n.flex_grow = 1.;
-        n.min_width = px_fixed(0.);
-        n.overflow = Overflow::clip();
-    });
+    let name = title(page.state, card);
+    clipped(c, line, page, &name, kit.m.text, tokens::INK);
     let cost = super::pack::data(page.state, card).map(|data| data.mana_cost);
     if let Some(cost) = cost
         && let Some(cost) = crate::manaui::spawn_cost_or_text(c, kit.fonts, &cost, 14.)
@@ -429,5 +442,4 @@ fn card_row(c: &mut Commands, list: Entity, page: Page, card: CardIndex, copies:
             .and_modify(|mut n| n.flex_shrink = 0.);
         c.entity(line).add_child(cost);
     }
-    line
 }

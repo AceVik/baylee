@@ -754,6 +754,10 @@ impl HeuristicAgent {
         | Filter::NthMatchingSpellThisTurn(..)
         // Asked of an attack as it is declared, never of a target.
         | Filter::AttackingDefender(_)
+        | Filter::ExertedThisTurn
+        | Filter::ControllerIs(_)
+        | Filter::CmcAtMostItsControllers(_)
+        | Filter::TargetsYou
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou => None,
         }

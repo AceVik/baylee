@@ -72,6 +72,7 @@ pub mod challenges;
 pub mod confirmations;
 pub mod console;
 pub mod entity;
+pub mod format_lists;
 pub mod guests;
 pub mod import;
 pub mod llm_access;

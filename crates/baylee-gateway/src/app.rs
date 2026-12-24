@@ -18,13 +18,17 @@ pub(super) struct AppState {
     /// route here calls a function there and gets a plain struct back.
     pub(super) db: sea_orm::DatabaseConnection,
     /// Sockets open on `/agent/ws`, `/engine/ws` and `/seathost/ws` that
-    /// have said no hello yet, per address (`engine::hello_place`): whatever
+    /// have said no hello yet, per address (`connection::Stranger`): whatever
     /// they send is read before anything about them is known.
     pub(super) hellos: auth::Gauge,
     /// Open sockets, per account or seat token (`presence::socket_place`).
     pub(super) sockets: auth::Gauge,
+    /// The same, per address (`connection::players`).
+    pub(super) player_sockets: crate::connection::Places,
     /// Large request bodies on their way, per address (`whole_body`).
     pub(super) bodies: auth::Gauge,
+    /// What administration from the client may cost (`manage.rs`).
+    pub(super) manage: crate::manage::Limits,
     /// Spectators' tickets, per account: thirty a minute.
     pub(super) watch_tickets: auth::RateLimiter,
     /// Who is reading its whole shelf of decks now (`GET /decks`), per
@@ -48,9 +52,8 @@ pub(super) struct AppState {
     /// rate no address reaches [`DEFAULT_GUEST_CAP`] before its first guests
     /// lapse, so none can shut the guest door by itself.
     pub(super) guest_limiter: auth::RateLimiter,
-    /// Tries of a locked room's password, per account and room: eight in
-    /// five minutes, on a budget of their own beside [`Self::limiter`].
-    pub(super) sign_in_limiter: auth::RateLimiter,
+    /// Wrong passwords at the doors of rooms and drafts.
+    pub(super) door: crate::door::Tries,
     pub(super) lobby: Mutex<Lobby>,
     pub(super) drafts: routes::draft::Host,
     pub(super) ranked: crate::ranked::Host,
@@ -152,6 +155,8 @@ pub(super) struct AppState {
     /// Where the official ban lists stand against the catalog. See
     /// `banlists.rs`.
     pub(super) official_lists: banlists::OfficialLists,
+    /// The answer of `GET /bans` and who may ask. See `bans/route.rs`.
+    pub(super) bans: crate::bans::route::Cache,
     /// The disk mirror of card art (`BAYLEE_ART_PATH`, `off` to disable).
     ///
     /// An `Arc` of its own because the warming task outlives the request that
@@ -259,7 +264,11 @@ impl AppState {
     /// could not ask.
     pub(crate) async fn pool_table(&self) -> Option<Arc<baylee_catalog::PoolFacts>> {
         let catalog = self.catalog.as_ref()?;
-        match self.pool_facts.get(catalog).await {
+        match self
+            .pool_facts
+            .get(catalog, crate::bans::council(&self.db))
+            .await
+        {
             Ok(held) => held.table.clone(),
             Err(e) => {
                 tracing::warn!(%e, "reading the pool's table failed; a deck check goes without");

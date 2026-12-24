@@ -72,6 +72,7 @@ fn in_a_pile(view: &PlayerView, card: ObjectId) -> bool {
         .is_some_and(|zone| zone.iter().any(|o| o.id == card))
         || view.exile.iter().flatten().any(|o| o.id == card)
         || view.library_tops.iter().any(|o| o.id == card)
+        || view.looking_at.iter().any(|o| o.id == card)
 }
 
 /// Every way this seat could cast a card now or once its mana is made: its

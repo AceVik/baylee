@@ -470,10 +470,11 @@ pub(in crate::lobby) fn summary(value: DeckSummary) -> baylee_client_core::lobby
         .filter(|c| colors.contains(*c))
         .map(baylee_core::color::Color::symbol)
         .collect();
+    let format = baylee_cards::formats::canonical_format(&value.format).to_owned();
     // Surface obvious deck-shape violations on Central deck summaries immediately
     // so Ranked / DeckPicker badges reflect them before queuing.
     let legality = shape_legality_hint(
-        &value.format,
+        &format,
         value.copies,
         value.side_copies,
         value.commanders.len(),
@@ -482,7 +483,7 @@ pub(in crate::lobby) fn summary(value: DeckSummary) -> baylee_client_core::lobby
     baylee_client_core::lobby::DeckSummary {
         id: value.id.to_string(),
         name: value.name,
-        format: value.format,
+        format,
         cards: value.cards,
         sideboard: value.sideboard,
         copies: value.copies,
@@ -626,11 +627,14 @@ mod tests {
     fn summary_uses_the_sideboard_limit_of_each_format() {
         let illegal =
             |key, main, side, leaders| shape_legality_hint(key, main, side, leaders, &[]).illegal();
-        assert!(!illegal("highlander", 100, 15, 0));
-        assert!(illegal("highlander", 100, 16, 0));
-        assert!(illegal("highlander", 101, 0, 0));
-        assert!(!illegal("euhighlander", 101, 0, 0));
-        assert!(illegal("euhighlander", 100, 1, 0));
+        for name in ["highlander", "euhighlander"] {
+            assert!(!illegal(name, 100, 0, 0));
+            assert!(!illegal(name, 101, 0, 0));
+            assert!(illegal(name, 99, 0, 0));
+            assert!(illegal(name, 100, 1, 0));
+        }
+        assert!(!illegal("gladiator", 100, 15, 0));
+        assert!(illegal("gladiator", 101, 0, 0));
         assert!(illegal("commander", 100, 1, 1));
         assert!(illegal("standard", 60, 0, 1));
     }

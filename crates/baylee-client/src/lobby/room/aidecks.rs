@@ -11,6 +11,7 @@ mod keep;
 use super::{can_pick_deck, host_game};
 use crate::lobby::{LobbyState, Mailbox, Scrolled, deck_picker, dispatch};
 use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::lobby::tablerules;
 use baylee_client_core::lobby::{
     DeckSummary, GameSeat, GameSummary, ListedDeck, LobbyEvent, LobbyRequest, SeatKind, Support,
     library::HouseDeck, play,
@@ -149,6 +150,18 @@ impl State {
 
     fn chair(&self, game: &str, seat: u32) -> Option<&Chair> {
         (self.room == game).then(|| self.chairs.get(&seat))?
+    }
+
+    /// Whether decks are on their way to a chair, or refused and still to be
+    /// answered for.
+    pub(super) fn sending(&self) -> bool {
+        self.sending.is_some()
+    }
+
+    /// Whether the table took these decks for a chair.
+    pub(super) fn took(&self, game: &str, seat: u32, decks: &[String]) -> bool {
+        self.chair(game, seat)
+            .is_some_and(|chair| chair.sent == decks)
     }
 
     /// The chair's decks are the ones its AI had last time.
@@ -308,11 +321,13 @@ pub(in crate::lobby) fn summary(deck: &HouseDeck) -> DeckSummary {
     }
 }
 
-/// The format every deck of this table is held to; `None` where the table
+/// Whether this table names what formats its decks are of; one that does not
 /// takes any.
-pub(super) fn held_to(game: &GameSummary) -> Option<&str> {
-    play::table_format(game)
-        .filter(|&format| format != play::DUEL && format != play::MIXED && format != "freeform")
+pub(super) fn names_formats(game: &GameSummary) -> bool {
+    !game.rules.all().formats.is_empty()
+        || play::table_format(game).is_some_and(|format| {
+            format != play::DUEL && format != play::MIXED && format != "freeform"
+        })
 }
 
 /// Why an AI cannot have this deck at this table.
@@ -324,13 +339,20 @@ pub(in crate::lobby) fn refusal(
     if let Some(card) = deck.blocked.first() {
         return Some(card.sentence(lang));
     }
-    let format = held_to(game)?;
-    if !play::fits(format, &deck.format) {
-        let label = baylee_client_core::lobby::shelf::format_label(lang, format);
+    if !names_formats(game) {
+        return None;
+    }
+    if !tablerules::admits(game, &deck.format) {
+        let label = tablerules::table_words(lang, game).unwrap_or_default();
         return Some(Phrase::RoomOtherFormat.fill(lang, &[&label]));
     }
-    (deck.legality.illegal() && !deck.legality.only_its_sideboard())
-        .then(|| Phrase::DeckTileIllegal.text(lang).to_owned())
+    breaks_its_format(deck).then(|| Phrase::DeckTileIllegal.text(lang).to_owned())
+}
+
+/// Whether a deck breaks its format's rules in more than its sideboard, which
+/// no AI plays.
+pub(super) fn breaks_its_format(deck: &DeckSummary) -> bool {
+    deck.legality.illegal() && !deck.legality.only_its_sideboard()
 }
 
 /// The deck a listed one is, where this player may open it. A deck lent by a
@@ -364,7 +386,7 @@ pub(super) fn known(
 }
 
 /// The ids of the decks the host gave a chair.
-fn given(state: &LobbyState, game: &GameSummary, seat: u32) -> Vec<String> {
+pub(super) fn given(state: &LobbyState, game: &GameSummary, seat: u32) -> Vec<String> {
     let listed = state.lobby.chair_decks(&game.id, seat);
     if let Some(sent) = state
         .ai_decks
@@ -388,7 +410,7 @@ fn given(state: &LobbyState, game: &GameSummary, seat: u32) -> Vec<String> {
 fn hosted_chair(state: &LobbyState, seat: u32) -> Option<(&GameSummary, &GameSeat)> {
     let game = host_game(state)?;
     let chair = game.seats.iter().find(|chair| chair.seat == seat)?;
-    (unmanned(chair) && can_pick_deck(game, chair, state.offline.is_some()))
+    (unmanned(chair) && can_pick_deck(game, chair, crate::lobby::lan::alone(state)))
         .then_some((game, chair))
 }
 
@@ -703,8 +725,15 @@ pub(in crate::lobby) fn next(state: &mut LobbyState) -> Option<LobbyRequest> {
         state.lobby.leave_chair_decks();
         return None;
     }
-    answered(state)
-        .or_else(|| state.lobby.read_chair_decks())
+    let own = answered(state);
+    // The presses of the host's assistant are told apart by their answers,
+    // so nothing else is asked for between them.
+    if own.is_some() || state.room_steps.running() {
+        return own;
+    }
+    state
+        .lobby
+        .read_chair_decks()
         .or_else(|| ask_for_the_shelf(state))
         .or_else(|| settle(state))
 }

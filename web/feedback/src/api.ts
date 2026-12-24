@@ -290,6 +290,16 @@ export interface Stats {
   };
   agents: { connected: number; local: number; capacity: number | null; games: number };
   daily?: Day[];
+  /** How current the ban lists are; absent from a gateway before 0.5.0. */
+  ban_lists?: BanListsState;
+}
+
+/** The UTC day a list was last read, and why its last reading was not taken. */
+export interface BanListsState {
+  highlander_read: string | null;
+  highlander_refused: string | null;
+  feed_read: string | null;
+  feed_refused: string | null;
 }
 
 /** Someone online now, as the gateway's memory says. */

@@ -6,8 +6,9 @@ use super::desk::Slot;
 use super::page::{away, head, trouble};
 use super::pool;
 use super::prints::{Area, Beside, LastSlot, PackCard, Print, Sideways};
-use crate::hud::{glyph, palette};
-use crate::lobby::{LobbyState, focusing, orders, parts, press::Press, preview};
+use crate::hud::glyph;
+use crate::lobby::{LobbyState, decks::shortened, focusing, orders, parts, press::Press, preview};
+use crate::shellkit::tokens;
 use crate::shellkit::{
     Role, controls,
     controls::{Live, Weight},
@@ -33,6 +34,9 @@ pub(super) const CORNER: f32 = 0.0475;
 const LIFT: f32 = 6.;
 /// The ring round the chosen card.
 const RING: f32 = 3.;
+/// Letters of a card's name on a button, and of a player's in a sentence.
+pub(super) const NAME: usize = 36;
+pub(super) const PLAYER: usize = 24;
 
 /// A card's row in the pool the client reads names from.
 pub(super) fn data(state: &LobbyState, card: CardIndex) -> Option<PoolCard> {
@@ -185,9 +189,9 @@ fn place(
             page,
             &Phrase::DraftPackShort.fill(lang, &[&round, &pick, &size]),
             kit.m.text,
-            palette::INK,
+            tokens::INK,
         );
-        icon(c, line, page, arrow, kit.m.text, palette::MUTED);
+        icon(c, line, page, arrow, kit.m.text, tokens::MUTED);
         return;
     }
     label(
@@ -200,11 +204,11 @@ fn place(
             Phrase::DraftPickOf.fill(lang, &[&pick, &size])
         ),
         kit.m.text,
-        palette::INK,
+        tokens::INK,
     );
     if let Some(next) = neighbour(view) {
-        icon(c, line, page, arrow, kit.m.text, palette::MUTED);
-        let name = chair(&table.room, next);
+        icon(c, line, page, arrow, kit.m.text, tokens::MUTED);
+        let name = shortened(&chair(&table.room, next), PLAYER);
         let phrase = if left {
             Phrase::DraftPassLeft
         } else {
@@ -216,7 +220,7 @@ fn place(
             page,
             &phrase.fill(lang, &[&name]),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
 }
@@ -234,7 +238,7 @@ fn waiting(c: &mut Commands, area: Entity, page: Page, view: &DraftView) {
         page,
         page.say(Phrase::DraftNextPack),
         page.kit.m.head,
-        palette::INK,
+        tokens::INK,
     );
     if picking > 0 {
         label(
@@ -243,7 +247,7 @@ fn waiting(c: &mut Commands, area: Entity, page: Page, view: &DraftView) {
             page,
             &Phrase::DraftStillPicking.text_count(page.lang(), picking),
             page.kit.m.text,
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
 }
@@ -339,11 +343,21 @@ fn offer(c: &mut Commands, page: Page, slot: Slot, card: CardIndex, size: Vec2) 
         .id();
     if chosen {
         ring(c, held, size);
+    } else if page.state.draft.sending() {
+        shade(c, held, radius);
     }
     orders::item(c, held, &orders::DRAFT, "pack", slot.index);
+    face(c, held, page, card, size);
+    held
+}
+
+/// Fills `held` with a card: its text, and its print over it once it is
+/// there. Whoever points at it sees it large.
+pub(super) fn face(c: &mut Commands, held: Entity, page: Page, card: CardIndex, size: Vec2) {
     let Some(data) = data(page.state, card) else {
-        return held;
+        return;
     };
+    let radius = BorderRadius::all(px_fixed(size.x * CORNER));
     let hover = preview::hover_of_card(&data);
     let text = cell(c, page, &data, size);
     c.entity(held).add_child(text);
@@ -367,7 +381,31 @@ fn offer(c: &mut Commands, page: Page, slot: Slot, card: CardIndex, size: Vec2) 
         c.entity(held).add_child(print);
     }
     c.entity(held).insert(hover);
-    held
+}
+
+/// Lies over the cards that cannot be chosen while a pick is on its way.
+#[derive(Component)]
+pub(super) struct Shade;
+
+fn shade(c: &mut Commands, held: Entity, radius: BorderRadius) {
+    let shade = c
+        .spawn((
+            Shade,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px_fixed(0.),
+                top: px_fixed(0.),
+                width: percent(100),
+                height: percent(100),
+                border_radius: radius,
+                ..default()
+            },
+            BackgroundColor(Color::BLACK.with_alpha(0.5)),
+            ZIndex(1),
+            Pickable::IGNORE,
+        ))
+        .id();
+    c.entity(held).add_child(shade);
 }
 
 /// Stands round the chosen card. A node of its own: a stop's outline belongs
@@ -389,7 +427,7 @@ fn ring(c: &mut Commands, held: Entity, size: Vec2) {
                 border_radius: BorderRadius::all(px_fixed(size.x * CORNER + RING)),
                 ..default()
             },
-            BorderColor::all(palette::ACCENT),
+            BorderColor::all(tokens::ACCENT),
             // Over the text and the print, which come after it.
             ZIndex(1),
             Pickable::IGNORE,
@@ -417,8 +455,8 @@ fn cell(c: &mut Commands, page: Page, data: &PoolCard, size: Vec2) -> Entity {
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(palette::PANEL),
-            BorderColor::all(palette::PANEL_HOT),
+            BackgroundColor(tokens::PANEL),
+            BorderColor::all(tokens::SELECTED),
             parts::identity_gradient(&data.identity),
             Pickable::IGNORE,
         ))
@@ -426,11 +464,11 @@ fn cell(c: &mut Commands, page: Page, data: &PoolCard, size: Vec2) -> Entity {
     if let Some(cost) = crate::manaui::spawn_cost_or_text(c, kit.fonts, &data.mana_cost, text) {
         c.entity(cell).add_child(cost);
     }
-    words(c, cell, page, &data.name, text, palette::INK);
-    words(c, cell, page, &data.type_line, small, palette::MUTED);
+    words(c, cell, page, &data.name, text, tokens::INK);
+    words(c, cell, page, &data.type_line, small, tokens::MUTED);
     grow(c, cell);
     if let Some(stats) = &data.stats {
-        let stats = label(c, cell, page, stats, text, palette::INK);
+        let stats = label(c, cell, page, stats, text, tokens::INK);
         c.entity(stats)
             .entry::<Node>()
             .and_modify(|mut n| n.align_self = AlignSelf::FlexEnd);
@@ -465,34 +503,31 @@ fn foot(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable, view: &
     let chosen = desk
         .card
         .and_then(|at| view.pack.get(at))
-        .map(|card| title(page.state, *card));
+        .map(|card| shortened(&title(page.state, *card), NAME));
     grow(c, line);
-    let live = if desk.line_down() {
-        Live::No(page.say(Phrase::DraftNoConnection))
-    } else if chosen.is_some() {
+    // A button that cannot be pressed says why itself, and its hint would
+    // say the same words again right over it.
+    let live = if chosen.is_some() && !desk.line_down() && !desk.sending() {
         Live::Yes
     } else {
-        Live::No(page.say(Phrase::DraftChoose))
+        Live::No("")
     };
     let said = if desk.line_down() {
         page.say(Phrase::DraftNoConnection).to_owned()
     } else if view.pack.is_empty() {
         return;
+    } else if desk.sending() {
+        page.say(Phrase::DraftSending).to_owned()
     } else if page.phone() {
         // One sentence has room: what went wrong comes before the hint.
         let quiet = !desk.moved && desk.error.is_empty();
         let hint = page.say(Phrase::DraftChoose);
         let name = match &chosen {
-            Some(name) => Some((name.as_str(), palette::INK)),
-            None => quiet.then_some((hint, palette::MUTED)),
+            Some(name) => Some((name.as_str(), tokens::INK)),
+            None => quiet.then_some((hint, tokens::MUTED)),
         };
         if let Some((name, ink)) = name {
-            let name = label(c, line, page, name, kit.m.text, ink);
-            c.entity(name).entry::<Node>().and_modify(|mut n| {
-                n.flex_shrink = 1.;
-                n.min_width = px_fixed(0.);
-                n.overflow = Overflow::clip();
-            });
+            label(c, line, page, name, kit.m.text, ink);
         }
         page.say(Phrase::DraftPick).to_owned()
     } else {

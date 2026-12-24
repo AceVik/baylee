@@ -192,7 +192,7 @@ pub(super) fn head_of(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardText
     }
     let targets = matches!(interaction.pending(), Pending::ChooseTargets { .. });
     let mut detail = if targets {
-        crate::choices::target_question(interaction, view, lang, texts, duel.display_statics())
+        crate::choices::target_question(interaction, view, lang, texts, duel.told_statics())
     } else {
         Vec::new()
     };
@@ -243,7 +243,7 @@ pub(in crate::hud) fn spawn_head(
     )
 }
 
-pub(in crate::hud) fn spawn_choice_head(
+pub(super) fn spawn_choice_head(
     commands: &mut Commands,
     fonts: &UiFonts,
     head: &Head,
@@ -263,7 +263,7 @@ pub(in crate::hud) fn spawn_choice_head(
                 border: UiRect::bottom(px(1)),
                 ..default()
             },
-            BorderColor::all(crate::shellkit::tokens::BORDER),
+            BorderColor::all(crate::shellkit::tokens::dusk::BORDER),
             Pickable::IGNORE,
         ))
         .id();
@@ -295,7 +295,7 @@ pub(in crate::hud) fn spawn_choice_head(
             SheetTitle,
             Text::new(head.title.clone()),
             tf_bold(fonts, controls.size(TITLE_PT)),
-            TextColor(crate::shellkit::tokens::INK),
+            TextColor(crate::shellkit::tokens::dusk::INK),
             Pickable::IGNORE,
         ))
         .id();
@@ -306,7 +306,7 @@ pub(in crate::hud) fn spawn_choice_head(
             fonts,
             line,
             controls.size(DETAIL_PT),
-            crate::shellkit::tokens::MUTED,
+            crate::shellkit::tokens::dusk::MUTED,
         );
         commands.entity(said).insert(Pickable::IGNORE);
         commands.entity(words).add_child(said);
@@ -395,7 +395,7 @@ pub(in crate::hud) fn footer_button(
             .spawn((
                 Text::new(cap.to_string()),
                 tf(fonts, 10.0),
-                TextColor(crate::shellkit::tokens::MUTED),
+                TextColor(crate::shellkit::tokens::dusk::MUTED),
                 Pickable::IGNORE,
             ))
             .id();
@@ -445,7 +445,7 @@ fn thumbnail(
                 ..default()
             },
             BackgroundColor(palette::DOCK_GROUND),
-            BorderColor::all(crate::shellkit::tokens::BORDER),
+            BorderColor::all(crate::shellkit::tokens::dusk::BORDER),
             palette::elevation_pill(),
         ))
         .id();
@@ -468,7 +468,7 @@ fn thumbnail(
 
 /// The fold control: a down chevron on an open sheet, an up one on the pill,
 /// with its key cap under a pointer.
-fn fold_button(
+pub(in crate::hud) fn fold_button(
     commands: &mut Commands,
     fonts: &UiFonts,
     action: MenuAction,
@@ -512,7 +512,7 @@ fn fold_button(
             .spawn((
                 Text::new(cap.to_string()),
                 tf(fonts, 10.0),
-                TextColor(crate::shellkit::tokens::MUTED),
+                TextColor(crate::shellkit::tokens::dusk::MUTED),
                 Pickable::IGNORE,
             ))
             .id();
@@ -545,13 +545,13 @@ pub(in crate::hud) fn spawn_pill(
                 padding: UiRect::axes(px(6), px(4)),
                 margin,
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(crate::shellkit::tokens::RADIUS_PILL)),
+                border_radius: BorderRadius::all(px(crate::shellkit::tokens::dusk::RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(crate::shellkit::tokens::OPAQUE),
+            BackgroundColor(crate::shellkit::tokens::dusk::OPAQUE),
             BorderColor::all(palette::CANDLE.with_alpha(0.75)),
             crate::shellkit::surfaces::elevation_control(),
-            Feel::new(crate::shellkit::tokens::OPAQUE),
+            Feel::new(crate::shellkit::tokens::dusk::OPAQUE),
             crate::ambience::FeelShadow,
         ))
         .id();
@@ -610,7 +610,7 @@ pub(in crate::hud) fn fill_pill(
             .spawn((
                 Text::new(cap.to_string()),
                 tf(fonts, 10.0),
-                TextColor(crate::shellkit::tokens::MUTED),
+                TextColor(crate::shellkit::tokens::dusk::MUTED),
                 Pickable::IGNORE,
             ))
             .id();

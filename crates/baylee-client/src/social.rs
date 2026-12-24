@@ -128,6 +128,8 @@ pub(crate) enum UiAsk {
         game: String,
         invite: Option<String>,
     },
+    /// Take a chair in a draft (an invite's Join).
+    JoinDraft { draft: String, invite: String },
     /// Watch a table.
     Watch { game: String },
     /// Open the friends drawer.
@@ -364,16 +366,9 @@ pub struct ChatUi {
     pub search_all: bool,
     /// Explicit, account-bound preview before sending a deck or replay.
     share: Option<share::Selection>,
-    /// The chat stands at the foot of the table (`window::dock`), which is
-    /// not the open window: a table opens the one and never the other.
-    pub docked: bool,
-    /// It may stand there: a table with a chat, and room beside the hand.
-    pub may_dock: bool,
     /// Where it stands in the waiting room's page (`window::room`), in the
     /// interface's pixels; `None` anywhere else.
     pub(crate) room: Option<Rect>,
-    /// Asked to fold it away or to take it out again.
-    pub fold: Option<bool>,
     /// What of the tables sat at before stands in the place of the tab.
     pub(crate) older: Option<window::Older>,
     /// The delete button pressed once there (the inner: of one table, or of
@@ -437,10 +432,7 @@ impl Default for ChatUi {
             history_find: None,
             search_all: false,
             share: None,
-            docked: false,
-            may_dock: false,
             room: None,
-            fold: None,
             older: None,
             older_armed: None,
             shown_group: None,
@@ -481,11 +473,10 @@ impl ChatUi {
         self.typing || self.swallow || self.vault_open
     }
 
-    /// Whether a list is in front of the player: the window, or the chat at
-    /// the foot of the table.
+    /// Whether a list is in front of the player.
     #[must_use]
     pub fn shown(&self) -> bool {
-        self.open && !self.minimised || self.docked
+        self.open && !self.minimised
     }
 
     /// The head's minimise button: it folds the open window to its head and,
@@ -644,7 +635,10 @@ fn lobby_side(
     mut fired: MessageReader<crate::shellkit::keys::ShellFired>,
     mut typed: MessageReader<bevy::input::keyboard::KeyboardInput>,
     stack: Option<Res<crate::shellkit::keys::ShellStack>>,
-    focus: Option<Res<bevy::input_focus::InputFocusVisible>>,
+    (focus, codes): (
+        Option<Res<bevy::input_focus::InputFocusVisible>>,
+        Option<Res<ButtonInput<KeyCode>>>,
+    ),
     phase: Option<Res<State<crate::DuelPhase>>>,
 ) {
     use baylee_client_core::shellkeys::ShellAction;
@@ -704,7 +698,20 @@ fn lobby_side(
         let free = stack.as_ref().is_some_and(|s| {
             s.live && !s.stack.field && !s.stack.modal && !s.stack.menu && !s.stack.typeahead
         });
-        if entered && free && header.is_some() && !focus.as_ref().is_some_and(|f| f.0) {
+        // A chord is another control's (`Ctrl`+`Enter` starts the table).
+        let plain = !codes.is_some_and(|codes| {
+            codes.any_pressed([
+                KeyCode::ControlLeft,
+                KeyCode::ControlRight,
+                KeyCode::SuperLeft,
+                KeyCode::SuperRight,
+                KeyCode::AltLeft,
+                KeyCode::AltRight,
+                KeyCode::ShiftLeft,
+                KeyCode::ShiftRight,
+            ])
+        });
+        if entered && plain && free && header.is_some() && !focus.as_ref().is_some_and(|f| f.0) {
             header_ask(&mut host, &mut ui, crate::lobby::ShellAsk::Chat);
             ui.swallow = true;
         }
@@ -804,17 +811,15 @@ pub(crate) fn waiting(
         detail: None,
         about: About::FriendRequest(person.tag.clone()),
     }));
-    notices.extend(view.invites.iter().map(|held| {
-        let invite = &held.invite;
-        let (glyph, phrase) = match invite.kind {
-            baylee_protocol::social::InviteKind::Join => (glyph::PLAY, ChatPhrase::ToastJoinInvite),
-            baylee_protocol::social::InviteKind::Watch => {
-                (glyph::EYE, ChatPhrase::ToastWatchInvite)
-            }
-        };
+    notices.extend(view.invites.iter().map(|invite| {
         Notice {
-            glyph,
-            text: phrase.fill(lang, &[&invite.from.handle, &invite.table.name]),
+            glyph: match invite.to {
+                social::Invited::Watch(_) => glyph::EYE,
+                social::Invited::Join(_) | social::Invited::Draft(_) => glyph::PLAY,
+            },
+            text: invite
+                .asks()
+                .fill(lang, &[&invite.from.handle, &invite.table]),
             detail: None,
             about: About::TableInvite(invite.id.clone()),
         }
@@ -1015,6 +1020,12 @@ fn table_context(
     let next = context_of(&lobby, duel.as_deref().filter(|_| at_table), at_table);
     #[cfg(feature = "dev-control")]
     let next = next.or_else(|| host.staged_table.clone().filter(|_| at_table));
+    let draft = lobby.draft_takes_friends();
+    if host.machine().and_then(social::Social::draft) != draft.as_deref()
+        && let Some(machine) = host.machine.as_mut()
+    {
+        machine.on_draft(draft);
+    }
     if host.table.as_ref() == Some(&next) {
         return;
     }
@@ -1048,6 +1059,17 @@ fn context_of(
 ) -> Option<TableContext> {
     use baylee_client_core::lobby::{Screen, SeatHandover};
     let (game_id, watching) = match lobby.lobby.screen() {
+        // Whoever follows a game unseen is at no table: they join no chat and
+        // Central tells their contacts of none.
+        Screen::Seated(handover)
+            if handover.watching()
+                && lobby
+                    .unseen
+                    .as_ref()
+                    .is_some_and(|followed| followed.game == handover.game_id) =>
+        {
+            return None;
+        }
         Screen::Seated(handover) if !handover.local => (
             handover.game_id.clone(),
             handover.seat == SeatHandover::WATCH,
@@ -1156,7 +1178,6 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
         "device": machine.device_id(),
         "key_home": format!("{:?}", machine.encryption_note().home),
         "open": ui.open,
-        "docked": ui.docked,
         "tab": ui.tab.name(),
         "tabs": tabs,
         "typing": ui.typing,
@@ -1180,7 +1201,14 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
         "outgoing": friends.outgoing.iter().map(|p| p.handle.clone()).collect::<Vec<_>>(),
         "groups": machine.contacts().groups.iter().map(|g| serde_json::json!({"id": g.id, "name": g.name, "members": g.members.len()})).collect::<Vec<_>>(),
         "group_invites": machine.contacts().group_invites.iter().map(|i| serde_json::json!({"group": i.group, "name": i.name, "from": i.inviter.handle})).collect::<Vec<_>>(),
-        "invites": machine.contacts().invites.iter().map(|i| serde_json::json!({"id": i.invite.id, "from": i.invite.from.handle, "game": i.invite.game})).collect::<Vec<_>>(),
+        "invites": machine.contacts().invites.iter().map(|i| {
+            let (kind, to) = match &i.to {
+                social::Invited::Join(game) => ("game", game),
+                social::Invited::Watch(game) => ("watch", game),
+                social::Invited::Draft(draft) => ("draft", draft),
+            };
+            serde_json::json!({"id": i.id, "from": i.from.handle, kind: to})
+        }).collect::<Vec<_>>(),
         "conversations": machine.conversations().iter().map(|c| serde_json::json!({
             "id": c.id.to_string(),
             "title": c.title,

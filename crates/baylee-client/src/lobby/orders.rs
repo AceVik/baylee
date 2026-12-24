@@ -8,6 +8,71 @@
 use crate::shellkit::focus::{Stop, TabOrder};
 use bevy::prelude::*;
 
+/// The home (§1.3 "Home"): what waits for the player, the six things on the
+/// table, then the top line from left to right.
+pub(crate) const HOME: TabOrder = TabOrder {
+    name: "home",
+    stops: &[
+        "return",
+        "play",
+        "ranked",
+        "adventure",
+        "profile",
+        "tower",
+        "tasks",
+        "baylee",
+        "lobby",
+        "decks",
+        "replays",
+        "advent",
+        "gateway",
+        "chat",
+        "friends",
+        "bell",
+        "settings",
+        "quit",
+    ],
+    modal: false,
+};
+
+/// Play's step (§1.3 "Play's step"): what waits for the player, the three
+/// things, the tables on the sheet, then the top line from left to right.
+pub(crate) const STEP: TabOrder = TabOrder {
+    name: "step",
+    stops: &[
+        "return", "table", "draft", "house", "find", "sort", "chips", "open", "pages", "all",
+        "baylee", "back", "advent", "gateway", "chat", "friends", "bell", "settings", "quit",
+    ],
+    modal: false,
+};
+
+/// The opened guest book (§1.3 "Guest book"): the left page, the right one, then
+/// the top line from left to right.
+pub(crate) const BOOK: TabOrder = TabOrder {
+    name: "book",
+    stops: &[
+        "return",
+        "waits",
+        "choose",
+        "news",
+        "records",
+        "games",
+        "your-decks",
+        "customize",
+        "connect",
+        "baylee",
+        "back",
+        "advent",
+        "gateway",
+        "chat",
+        "friends",
+        "bell",
+        "settings",
+        "quit",
+    ],
+    modal: false,
+};
+
 /// Play (§1.3 "Play"), in the order its lane and its tables are read: what
 /// the lane is there for first (the offline start, or finding and opening a
 /// table), then the other ways to play, then the tables beside or under it.
@@ -31,7 +96,6 @@ pub(crate) const PLAY: TabOrder = TabOrder {
         "weekly",
         "adventure",
         "draft",
-        "planes",
         "recent",
         "search",
         "chips",
@@ -73,7 +137,6 @@ pub(crate) const PLAY_TABLES_FIRST: TabOrder = TabOrder {
         "weekly",
         "adventure",
         "draft",
-        "planes",
         "recent",
         "baylee",
         "donate",
@@ -108,6 +171,20 @@ pub(crate) const DECKS: TabOrder = TabOrder {
         "quit",
     ],
     modal: false,
+};
+
+/// A gateway administrator's page (`manage`).
+pub(crate) const MANAGE: TabOrder = TabOrder {
+    name: "manage",
+    stops: &["close", "tabs", "find", "sort", "follow", "end", "switch"],
+    modal: true,
+};
+
+/// Its question before a game is ended.
+pub(crate) const MANAGE_END: TabOrder = TabOrder {
+    name: "manage-end",
+    stops: &["reason", "cancel", "end"],
+    modal: true,
 };
 
 /// Global tasks: the task and ranking rows are arrow-walked composites.
@@ -166,12 +243,16 @@ pub(crate) const DRAFT: TabOrder = TabOrder {
         "pack",
         "pick",
         "pool-sheet",
+        "last",
         "order",
         "pool",
+        "fan",
         "seats",
+        "password",
         "create",
         "decks",
         "pods",
+        "friends",
         "baylee",
         "donate",
         "quit",
@@ -179,11 +260,13 @@ pub(crate) const DRAFT: TabOrder = TabOrder {
     modal: false,
 };
 
-/// A sheet of the draft: the chosen set, or the pool where it has no room
-/// beside the pack.
+/// A sheet of the draft: the chosen set, the pool where it has no room
+/// beside the pack, or the question for a locked pod's password.
 pub(crate) const DRAFT_SHEET: TabOrder = TabOrder {
     name: "draft-sheet",
-    stops: &["seats", "create", "order", "pool", "close"],
+    stops: &[
+        "fan", "seats", "password", "create", "last", "order", "pool", "cancel", "open", "close",
+    ],
     modal: true,
 };
 
@@ -215,6 +298,8 @@ pub(crate) const ROOM: TabOrder = TabOrder {
         "team-targets",
         "team-name",
         "team-actions",
+        "assist-lines",
+        "assist-decide",
         "start-options",
         "start-prompt",
         "start-actions",
@@ -255,6 +340,7 @@ pub(crate) const CREATE: TabOrder = TabOrder {
         "mulligan-value",
         "mulligan-more",
         "loops",
+        "rules",
         "cancel",
         "open",
     ],
@@ -317,7 +403,10 @@ pub(crate) const MENU: TabOrder = TabOrder {
 };
 
 /// Every table this module holds ([`register`] adds them to the walker's).
-pub(crate) const ALL: [&TabOrder; 13] = [
+pub(crate) const ALL: [&TabOrder; 16] = [
+    &HOME,
+    &STEP,
+    &BOOK,
     &PLAY,
     &DECKS,
     &CHALLENGES,
@@ -352,6 +441,9 @@ pub(crate) fn register(app: &mut App) {
             &super::invites::ORDER,
             #[cfg(not(target_arch = "wasm32"))]
             &super::invites::CONFIRM,
+            &MANAGE,
+            &MANAGE_END,
+            &super::lan::ORDER,
             &super::front::keys::GATEWAY,
             &super::front::keys::SIGN_IN,
             &super::front::keys::CREATE,
@@ -360,6 +452,7 @@ pub(crate) fn register(app: &mut App) {
             &super::front::keys::TERMS,
             &super::front::keys::ABOUT,
             &super::memorial::ALBUM_ORDER,
+            &super::bans::ORDER,
             &crate::settingsui::keys::SETTINGS,
             &crate::settingsui::keys::PROFILE_SHEET,
             #[cfg(not(target_arch = "wasm32"))]

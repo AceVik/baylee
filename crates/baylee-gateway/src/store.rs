@@ -280,7 +280,8 @@ impl From<deck::Model> for Deck {
             account_id: row.account_id.map_or_default(id),
             kind: row.kind,
             name: row.name,
-            format: row.format,
+            // A format stored under a second name is one format from here on.
+            format: baylee_cards::formats::canonical_format(&row.format).to_owned(),
             description: row.description,
             // Both halves or neither: the column pair can hold one without
             // the other and that would be an origin nobody can read.

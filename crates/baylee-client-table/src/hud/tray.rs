@@ -599,6 +599,8 @@ pub struct TrayRevision {
     browser: super::BrowserGate,
     /// The snapshot the rows describe.
     seq: Option<u64>,
+    /// The cards that stand first in a search, and how often they were found.
+    often: Vec<(ObjectId, u16)>,
     /// Which rows are ticked — and, in an ordering, their place numbers.
     selected: Vec<ObjectId>,
     /// Where the keyboard is standing, as `(position, count)`.
@@ -785,6 +787,7 @@ pub fn sync_tray(
         && revision.facts == duel.pool_facts.is_some()
         && revision.lists == lists_lent(&duel)
         && revision.window == canvas
+        && revision.often == duel.browser.often()
         && revision.syntax == syntax_open
         && revision.stack_open == stack_open
         && showing == browser.sheet.open()
@@ -808,6 +811,7 @@ pub fn sync_tray(
     revision.stale = false;
     revision.browser = browser.clone();
     revision.seq = seq;
+    revision.often = duel.browser.often().to_vec();
     revision.selected.clone_from(&selected);
     revision.aim = aim;
     revision.arrangement = arrangement.cloned();
@@ -843,7 +847,7 @@ pub fn sync_tray(
     }
     reveal.arrives(!drawn, !browser.sheet.for_choice());
 
-    let (Some(view), Some(statics)) = (duel.view.as_ref(), duel.display_statics()) else {
+    let (Some(view), Some(statics)) = (duel.view.as_ref(), duel.told_statics()) else {
         return;
     };
 
@@ -1015,10 +1019,10 @@ pub fn carry_the_rows(
     carry.0.clear();
 }
 
-/// Every card in a graveyard, an exile pile or a command zone that this seat
-/// is offered, and by whom — [`crate::Duel::reach_of`], the predicate the
-/// table lights the same cards by, so a card cannot be lit on the felt and
-/// dark in the sheet.
+/// Every card in a graveyard, an exile pile or a command zone, or shown from
+/// outside the game, that this seat is offered, and by whom —
+/// [`crate::Duel::reach_of`], the predicate the table lights the same cards
+/// by, so a card cannot be lit on the felt and dark in the sheet.
 fn pile_reach(duel: &crate::Duel) -> Vec<(ObjectId, crate::Reach)> {
     let Some(view) = duel.view.as_ref() else {
         return Vec::new();
@@ -1027,6 +1031,7 @@ fn pile_reach(duel: &crate::Duel) -> Vec<(ObjectId, crate::Reach)> {
         .iter()
         .chain(&view.exile)
         .chain(&view.command)
+        .chain(core::iter::once(&view.looking_at))
         .flatten()
         .filter_map(|o| duel.reach_of(o.id).map(|reach| (o.id, reach)))
         .collect()
@@ -1550,6 +1555,9 @@ struct GridCtx<'a> {
     measure: f32,
     /// Whether to head each pile's run with its name.
     headed: bool,
+    /// What heads the cards a search found often before, where some stand
+    /// first. The rest of the list is headed too then.
+    often: Option<&'a str>,
     /// Which rows' cards this seat is offered, and by whom ([`pile_reach`]).
     lit: &'a [(ObjectId, crate::Reach)],
 }

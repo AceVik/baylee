@@ -418,7 +418,7 @@ fn status_ink(progress: &Progress) -> Color {
         | Status::Paused(_)
         | Status::Stopped(Stop::Budget) => tokens::GOLD,
         Status::Stopped(_) => tokens::DANGER,
-        _ => tokens::ACCENT,
+        _ => tokens::READY,
     }
 }
 

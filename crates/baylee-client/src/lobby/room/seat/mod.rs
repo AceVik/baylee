@@ -1,6 +1,7 @@
 //! An individual chair in the waiting room.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::hud::glyph::{AI_MODEL, HOUSE, PERSON};
 use crate::lobby::parts;
 
 mod deck;
@@ -16,6 +17,25 @@ pub(super) mod picker;
 pub(in crate::lobby) mod reasons;
 pub(in crate::lobby) use deck::fit_set_faces;
 pub(super) use identity::display_name;
+
+/// Font Awesome's cloud: a model the gateway runs.
+const HOSTED: char = '\u{f0c2}';
+
+/// The sign of whoever plays the chair, where no portrait stands.
+pub(in crate::lobby) fn figure(seat: &client_core::lobby::GameSeat) -> char {
+    let hosted = seat
+        .hosted
+        .as_ref()
+        .is_some_and(client_core::lobby::hosted::HostedChair::standing);
+    if hosted || seat.delegated_by.is_some() {
+        AI_MODEL
+    } else if seat.kind == SeatKind::Ai {
+        HOUSE
+    } else {
+        PERSON
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Chair<'a> {
     state: &'a LobbyState,
@@ -25,12 +45,38 @@ struct Chair<'a> {
     at: u8,
     compact: bool,
     two_rows: bool,
+    /// The low card ([`low_cards`]).
+    low: bool,
 }
 
 pub(super) fn two_touch_rows(kit: Kit, game: &GameSummary) -> bool {
     kit.m.touch()
         && game.seats.len() > 4
         && matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast)
+}
+
+/// Whether the seats stand in several rows where the window has not the height
+/// for full cards: each is then as low as its picture beside its name, with
+/// one row for its deck, and all of them are in sight above the chat. A
+/// finger's targets do not shrink.
+pub(super) fn low_cards(kit: Kit, game: &GameSummary) -> bool {
+    let across = match kit.m.frame {
+        ShellFrame::Wide | ShellFrame::Vast => 4,
+        ShellFrame::Narrow => 2,
+        ShellFrame::Phone | ShellFrame::Compact => return false,
+    };
+    kit.m.low && !kit.m.touch() && game.seats.len() > across
+}
+
+/// This kit with controls `side` high.
+pub(super) fn sized(kit: Kit, side: f32) -> Kit {
+    let side = kit.m.scaled(side);
+    let m = crate::shellkit::ShellMetrics {
+        hit: side,
+        control: side,
+        ..kit.m
+    };
+    Kit { m, ..kit }
 }
 
 /// One seat's card: number, who, deck, the fit or the warning, Ready on the
@@ -89,29 +135,40 @@ fn seat_card(
         at,
         compact,
         two_rows: two_touch_rows(kit, game),
+        low: low_cards(kit, game),
+    };
+    // A low card's deck row, and the small controls beside its name.
+    let (chair, kit) = if chair.low {
+        let deck = sized(kit, 40.);
+        (Chair { kit: deck, ..chair }, sized(kit, 28.))
+    } else {
+        (chair, kit)
     };
     let card = frame::card(commands, parent, chair, accent);
     let header = parts::row(commands, kit, false);
-    let left = frame::side(commands, chair, true);
-    let tools = frame::side(commands, chair, false);
-    let (empty, name) = identity::draw(commands, left, header, card, chair, accent, online_status);
+    let sides = frame::Sides::of(commands, chair);
+    let (empty, name) = identity::draw(commands, sides, header, card, chair, accent, online_status);
     teams::drag::source(commands, card, state, game, seat, &name);
-    commands.entity(header).add_children(&[left, tools]);
+    commands.entity(header).add_child(sides.number);
+    if !chair.low {
+        commands.entity(header).add_child(sides.tools);
+    }
+    let tools = sides.tools;
     let line = frame::deck_row(commands, chair, accent);
     commands.entity(card).add_child(line);
     if game.places.is_some() {
         let map = places::map_button(commands, kit, game, at);
         walk(commands, map);
-        commands.entity(left).add_child(map);
+        commands.entity(sides.map).add_child(map);
     }
-    let agents = parts::row(commands, kit, true);
+    let agents = parts::row(commands, kit, !chair.low);
     commands
         .entity(agents)
         .entry::<Node>()
         .and_modify(|mut n| n.justify_content = JustifyContent::Center);
     if empty {
         // An open chair: the host may give it to the house or a model.
-        if game.yours && !lobby.offline() {
+        if game.yours && !crate::lobby::lan::alone(state) {
             let ai = parts::icon_button(
                 commands,
                 kit,
@@ -127,9 +184,9 @@ fn seat_card(
             let press = Press::Room(RoomPress::OpenChair(index, seat.seat));
             let llm = match state.llm.offer() {
                 crate::tableseats::Offer::Absent => None,
-                crate::tableseats::Offer::Ready | crate::tableseats::Offer::Missing => Some(
-                    parts::icon_button(commands, kit, crate::hud::glyph::AI_MODEL, press),
-                ),
+                crate::tableseats::Offer::Ready | crate::tableseats::Offer::Missing => {
+                    Some(parts::icon_button(commands, kit, AI_MODEL, press))
+                }
             };
             if let Some(llm) = llm {
                 let hint = if matches!(state.llm.offer(), crate::tableseats::Offer::Missing) {
@@ -145,13 +202,15 @@ fn seat_card(
             // A model the gateway runs: any platform, registered hosts only,
             // and only when one is open to this account.
             if lobby.offers_hosted() {
-                let hosted = crate::lobby::parts::menu_button(
-                    commands,
-                    kit,
-                    Phrase::HostedEntry.text(lang),
-                    Weight::Secondary,
-                    Press::Room(RoomPress::HostedOpen(index, seat.seat)),
-                );
+                let press = Press::Room(RoomPress::HostedOpen(index, seat.seat));
+                let name = Phrase::HostedEntry.text(lang);
+                let hosted = if chair.low {
+                    let sign = parts::icon_button(commands, kit, HOSTED, press);
+                    controls::attach_tooltip(commands, sign, kit, name);
+                    sign
+                } else {
+                    parts::menu_button(commands, kit, name, Weight::Secondary, press)
+                };
                 walk(commands, hosted);
                 commands.entity(agents).add_child(hosted);
             }
@@ -169,7 +228,7 @@ fn seat_card(
         }
     }
 
-    deck::summary(commands, line, chair, &mut walk);
+    deck::summary(commands, card, line, chair, &mut walk);
     if let Some(drawn) = state.ai_decks.drawn(&game.id, seat.seat) {
         let said = parts::line(
             commands,
@@ -215,13 +274,16 @@ fn seat_card(
         walk(commands, toggle);
         // A localized deck action can use the entire row, especially before
         // the guest has picked a deck. Never shrink it under the ready switch.
+        // A low card has no row to spare and no menu for a guest: it stands
+        // where the host's controls would.
         let readiness = parts::row(commands, kit, false);
         commands
             .entity(readiness)
             .add_children(&[words, toggle])
             .entry::<Node>()
             .and_modify(|mut n| n.justify_content = JustifyContent::Center);
-        commands.entity(card).add_child(readiness);
+        let holder = if chair.low { tools } else { card };
+        commands.entity(holder).add_child(readiness);
     }
     let setup = if game.yours {
         lobby.room_draft().map_or(&game.setup, |d| &d.setup)
@@ -235,10 +297,10 @@ fn seat_card(
         let pos = controls::hit(commands, kit, hp, Press::Room(RoomPress::Position(at)));
         controls::attach_tooltip(commands, pos, kit, Phrase::RoomStartingPosition.text(lang));
         walk(commands, pos);
-        commands.entity(tools).add_child(pos);
+        commands.entity(sides.life).add_child(pos);
     } else {
         let hp = parts::badge_with(commands, kit, '\u{f004}', &life.to_string(), tokens::GOLD);
-        commands.entity(tools).add_child(hp);
+        commands.entity(sides.life).add_child(hp);
     }
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let offer_online = mcp::online::can_offer(state, game, seat) && online_status.is_none();
@@ -258,8 +320,9 @@ fn seat_card(
     let pair_shortcut = setup
         || offer_online
         || (!chair.two_rows
+            && !chair.low
             && game.yours
-            && state.offline.is_some()
+            && crate::lobby::lan::alone(state)
             && at != 0
             && !seat.you
             && seat.kind == SeatKind::Ai);
@@ -267,23 +330,23 @@ fn seat_card(
     let pair_shortcut = false;
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if pair_shortcut {
-        let link = controls::button_with_icon(
+        let press = Press::Room(RoomPress::Mcp(if setup {
+            mcp::Press::Setup(at)
+        } else {
+            mcp::Press::Pair(at)
+        }));
+        let caption = if !compact && !empty {
+            Phrase::McpSetupTitle.text(lang)
+        } else {
+            "MCP"
+        };
+        let link = agent_button(
             commands,
             kit,
-            '\u{f0c1}',
-            if !compact && !empty {
-                Phrase::McpSetupTitle.text(lang)
-            } else {
-                "MCP"
-            },
+            chair.low,
+            ('\u{f0c1}', caption),
             Weight::Ghost,
-            Live::Yes,
-            None,
-            Press::Room(RoomPress::Mcp(if setup {
-                mcp::Press::Setup(at)
-            } else {
-                mcp::Press::Pair(at)
-            })),
+            press,
         );
         controls::attach_tooltip(
             commands,
@@ -319,33 +382,39 @@ fn seat_card(
         } else {
             ("MCP / API".into(), Phrase::AgentPropose.text(lang))
         };
-        let link = controls::button_with_icon(
+        let link = agent_button(
             commands,
             kit,
-            if seat.mcp_offer.is_some_and(|o| o.approved) {
-                '\u{f00c}'
-            } else {
-                '\u{f0c1}'
-            },
-            &caption,
+            chair.low,
+            (
+                if seat.mcp_offer.is_some_and(|o| o.approved) {
+                    '\u{f00c}'
+                } else {
+                    '\u{f0c1}'
+                },
+                &caption,
+            ),
             if seat.mcp_offer.is_some() {
                 Weight::Primary
             } else {
                 Weight::Ghost
             },
-            Live::Yes,
-            None,
             Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(at))),
         );
-        controls::attach_tooltip(commands, link, kit, hint);
+        if chair.low {
+            controls::attach_tooltip(commands, link, kit, &format!("{caption}\n{hint}"));
+        } else {
+            controls::attach_tooltip(commands, link, kit, hint);
+        }
         walk(commands, link);
         commands.entity(agents).add_child(link);
         if state.menu == Some(ShellMenu::Seat(at)) {
             anchor = Some((at, link, false));
         }
     }
-    if (game.yours && empty && !lobby.offline()) || pair_shortcut || proposal {
-        commands.entity(card).add_child(agents);
+    if (game.yours && empty && !crate::lobby::lan::alone(state)) || pair_shortcut || proposal {
+        let holder = if chair.low { tools } else { card };
+        commands.entity(holder).add_child(agents);
     } else {
         commands.entity(agents).despawn();
     }
@@ -532,4 +601,21 @@ fn seat_card(
         commands.entity(card).add_child(note);
     }
     anchor
+}
+
+/// A chair's way to an agent: named, or its sign alone where the card is low
+/// and the tooltip names it.
+fn agent_button(
+    commands: &mut Commands,
+    kit: Kit,
+    low: bool,
+    (sign, caption): (char, &str),
+    weight: Weight,
+    press: Press,
+) -> Entity {
+    if low {
+        parts::icon_button(commands, kit, sign, press)
+    } else {
+        controls::button_with_icon(commands, kit, sign, caption, weight, Live::Yes, None, press)
+    }
 }

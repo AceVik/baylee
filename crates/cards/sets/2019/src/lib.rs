@@ -345,6 +345,8 @@ pub mod chandra_flame_s_fury;
 pub mod chandra_novice_pyromancer;
 #[path = "m20/chandra_s_embercat.rs"]
 pub mod chandra_s_embercat;
+#[path = "m20/chandra_s_flame_wave.rs"]
+pub mod chandra_s_flame_wave;
 #[path = "m20/chandra_s_regulator.rs"]
 pub mod chandra_s_regulator;
 #[path = "war/chandra_s_triumph.rs"]
@@ -1705,6 +1707,8 @@ pub mod scuttling_sliver;
 pub mod searing_barrage;
 #[path = "m20/season_of_growth.rs"]
 pub mod season_of_growth;
+#[path = "mh1/seasoned_pyromancer.rs"]
+pub mod seasoned_pyromancer;
 #[path = "mh1/segovian_angel.rs"]
 pub mod segovian_angel;
 #[path = "c19/selesnya_eulogist.rs"]

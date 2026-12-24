@@ -1,4 +1,5 @@
 use super::*;
+use rows::Verdicts;
 
 /// A name predicate and a rules-text predicate in one `OR` is the defect
 /// this projection exists to undo: no index can satisfy both at once, so

@@ -73,7 +73,7 @@ pub(crate) fn push_row(sql: &mut String, columns: &str, base: usize) {
         }
         let at = base + k + 1;
         let _ = match column {
-            "scryfall_id" | "oracle_id" => write!(sql, "${at}::uuid"),
+            "scryfall_id" | "oracle_id" | "run" => write!(sql, "${at}::uuid"),
             // An omitted `released_at` binds as null and the cast is what
             // tells Postgres which kind of null; an *empty* one would be
             // `''::date`, which is an error and not a null.
@@ -238,10 +238,11 @@ pub(crate) fn merge_verdicts(held: &mut Verdicts, other: &Verdicts) {
 
 /// The `INSERT` for one chunk of `(oracle_id, verdicts)` rows.
 ///
-/// An earlier batch of this ingest may have written the card already, so a
-/// conflict merges rather than replaces; [`Catalog::forget_verdicts`] is what
-/// keeps a lifted ban from standing for ever. The `WHERE` leaves the row alone
-/// when the two agree, which all but a few hundred cards always do.
+/// A card may be stored already, by another of its printings, so a conflict
+/// merges rather than replaces. An import goes past this table
+/// ([`staged_statement`]), or a lifted ban would stand for ever. The `WHERE`
+/// leaves the row alone when the two agree, which all but a few hundred cards
+/// always do.
 pub(crate) fn legalities_statement(rows: &[(&str, Verdicts)]) -> (String, Vec<Value>) {
     let mut sql = format!("INSERT INTO card_legalities ({LEGALITY_INSERT_COLUMNS}) VALUES ");
     let mut values: Vec<Value> = Vec::with_capacity(rows.len() * LEGALITY_COLUMNS);
@@ -259,6 +260,32 @@ pub(crate) fn legalities_statement(rows: &[(&str, Verdicts)]) -> (String, Vec<Va
         " ON CONFLICT (oracle_id) DO UPDATE \
          SET legalities = catalog_verdicts(card_legalities.legalities, EXCLUDED.legalities) \
          WHERE card_legalities.legalities <> EXCLUDED.legalities",
+    );
+    (sql, values)
+}
+
+/// The `INSERT` for one chunk of the verdicts an import collects under `run`,
+/// merged with what an earlier batch of it said about the same card.
+pub(crate) fn staged_statement(run: &str, rows: &[(&str, Verdicts)]) -> (String, Vec<Value>) {
+    const COLUMNS: &str = "run, oracle_id, legalities";
+    let columns = column_count(COLUMNS);
+    let mut sql = format!("INSERT INTO card_legalities_next ({COLUMNS}) VALUES ");
+    let mut values: Vec<Value> = Vec::with_capacity(rows.len() * columns);
+    for (n, (oracle_id, verdicts)) in rows.iter().enumerate() {
+        if n > 0 {
+            sql.push(',');
+        }
+        push_row(&mut sql, COLUMNS, n * columns);
+        values.push(Value::from(run.to_string()));
+        values.push(Value::from((*oracle_id).to_string()));
+        values.push(Value::from(
+            serde_json::to_string(verdicts).unwrap_or_else(|_| "{}".to_string()),
+        ));
+    }
+    sql.push_str(
+        " ON CONFLICT (run, oracle_id) DO UPDATE \
+         SET legalities = catalog_verdicts(card_legalities_next.legalities, EXCLUDED.legalities) \
+         WHERE card_legalities_next.legalities <> EXCLUDED.legalities",
     );
     (sql, values)
 }

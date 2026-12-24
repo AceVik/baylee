@@ -134,6 +134,8 @@ pub struct State {
     /// Central refused to reserve the selected task because an open attempt
     /// of the same cadence holds the account's slot ([`Self::holder`]).
     held_elsewhere: bool,
+    /// The tasks this account is known to have solved.
+    solved: std::collections::BTreeSet<[u8; 16]>,
     serial: u64,
     begin: std::collections::BTreeMap<[u8; 16], [u8; 16]>,
 }
@@ -167,6 +169,7 @@ impl Default for State {
             show_rules: false,
             selected_badge: None,
             held_elsewhere: false,
+            solved: std::collections::BTreeSet::new(),
             serial: 0,
             begin: std::collections::BTreeMap::new(),
         }
@@ -174,6 +177,13 @@ impl Default for State {
 }
 
 impl State {
+    /// Whether this account is known to have solved a task: what its
+    /// progress said the last time it was read.
+    #[must_use]
+    pub fn solved(&self, task: [u8; 16]) -> bool {
+        self.solved.contains(&task)
+    }
+
     /// The selected task's resumable attempt.
     #[must_use]
     pub fn attempt(&self) -> Option<&Attempt> {
@@ -563,6 +573,9 @@ impl State {
                 }
                 Response::Personal { progress } if Some(progress.challenge) == self.selected => {
                     self.listed = progress.listed;
+                    if progress.completed_at.is_some() {
+                        self.solved.insert(progress.challenge);
+                    }
                     self.personal = Some(progress);
                 }
                 Response::Attempt { attempt } => {

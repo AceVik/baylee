@@ -336,6 +336,7 @@ pub(super) fn harness() -> (App, Sender<Job>) {
         .add_message::<CursorMoved>()
         .add_message::<bevy::input::mouse::MouseWheel>()
         .init_resource::<Time<Virtual>>()
+        .init_resource::<super::hand::Hand>()
         .insert_resource(DevControl {
             jobs: Mutex::new(rx),
             held: Vec::new(),

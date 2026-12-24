@@ -47,7 +47,7 @@ const SEND_WITHIN: Duration = Duration::from_secs(10);
 
 /// The socket's frame allowance: 40 at once, then 10 a second.
 const FRAME_RATE: u32 = 10;
-const FRAME_BURST: u32 = 40;
+pub(crate) const FRAME_BURST: u32 = 40;
 
 /// What the transport reads at most: a frame between this and
 /// [`wire::MAX_SOCIAL_FRAME`] is read and refused with 1008, anything
@@ -83,7 +83,8 @@ const TRANSPORT_LIMIT: usize = 64 * 1024;
 /// the socket with 1008 (over 64 KiB the transport drops the connection),
 /// and so do more than 40 frames at once or more than 10 a second after
 /// that, or, pings and pongs included, more than 512 at once or 240 a second;
-/// its bytes are read as a seat's are (`/games/{id}/ws`); a binary frame closes it with 1003. It also closes with 1008 when
+/// its bytes are read at 256 KiB a second at most, 2 MiB at once, and more has
+/// to wait; a binary frame closes it with 1003. It also closes with 1008 when
 /// the first frame is not a `hello` and when a frame is not one of the client's
 /// frames; with a refusal (close code 4000, `docs/protocol.md` §"Refusals") the
 /// moment the session is signed out, revoked or banned, or it lapses, which
@@ -94,8 +95,8 @@ const TRANSPORT_LIMIT: usize = 64 * 1024;
 /// with 1000 when the account is deleted. The gateway pings every 20
 /// seconds and drops a socket that has said nothing for 50. An open social
 /// socket counts its account as online and keeps its waiting-room chairs,
-/// as a lobby socket does. An account holding 32 sockets is refused `429`
-/// until one closes.
+/// as a lobby socket does. An account holding 32 sockets, or an address
+/// holding 256 of players', is refused `429` until one closes.
 /// @ws-query ticket: String required "A single-use ticket bought for the social socket with `POST /ws-ticket`"
 /// @ws-query protocol: u32 required "The protocol the client speaks (`PROTOCOL_VERSION`, as `GET /info` answers it); another, or none, is refused"
 /// @ws-query social: u32 required "The chat protocol the client speaks (`SOCIAL_VERSION`, as `GET /info` answers it in `social.version`); another, or none, is refused"
@@ -143,6 +144,7 @@ pub(crate) async fn social_ws(
     Ok(ws
         .max_message_size(TRANSPORT_LIMIT)
         .max_frame_size(TRANSPORT_LIMIT)
+        .read_buffer_size(crate::routes::PLAYER_READ_BUFFER)
         .on_upgrade(move |socket| async move {
             let _place = place;
             run(state, account_id, live, socket).await;
@@ -262,6 +264,10 @@ pub(crate) async fn snapshot(state: &Shared, account: &str) -> anyhow::Result<Sn
             requests_open: s.requests_open,
             share_table: s.share_table,
         });
+    let tables = presence::tables_of(state, account).await;
+    let open = state.social.invites.lock();
+    let (invites, draft_invites) = open.open_for(account, Instant::now());
+    drop(open);
     Ok(Snapshot {
         friends,
         incoming,
@@ -269,12 +275,9 @@ pub(crate) async fn snapshot(state: &Shared, account: &str) -> anyhow::Result<Sn
         blocked,
         groups,
         group_invites,
-        tables: presence::tables_of(state, account).await,
-        invites: state
-            .social
-            .invites
-            .lock()
-            .open_for(account, Instant::now()),
+        tables,
+        invites,
+        draft_invites,
         settings,
     })
 }
@@ -457,7 +460,7 @@ async fn serve(
                 }
                 heard = tokio::time::Instant::now();
                 if !frames.admit(Instant::now()) {
-                    close(socket, close_code::POLICY, "too many frames").await;
+                    crate::routes::close_over_count(socket).await;
                     return;
                 }
                 let text = match frame {
@@ -471,7 +474,7 @@ async fn serve(
                 };
                 if !allowance.admit(Instant::now()) {
                     tracing::debug!("social: a socket over its frame allowance was closed");
-                    close(socket, close_code::POLICY, "too many frames").await;
+                    crate::routes::close_over_count(socket).await;
                     return;
                 }
                 if text.len() > wire::MAX_SOCIAL_FRAME {

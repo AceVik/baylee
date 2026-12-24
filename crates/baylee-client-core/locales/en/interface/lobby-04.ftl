@@ -27,6 +27,8 @@ RoomStartingPosition = Starting position…
 
 # A seat's menu: the house or a model out, a person's chair again.
 RoomMakeOpen = Make it an open seat
+# The host takes the chair back from the player in it.
+RoomRemovePlayer = Remove from the table…
 
 # Under the house AI's name.
 RoomHouseAi = house AI
@@ -57,6 +59,8 @@ RoomOffList = refused by the list
 RoomDeckWarnings = Deck warnings
 # The same in one short word, where eight seats leave no room for more.
 RoomDeckWarned = Warning
+# One line for the whole table in the rules, where the card catalog is missing; its tooltip is `RoomDeckNoCatalog`.
+RoomRulesPartly = Ban list and legality only partly checked
 RoomDeckUnchecked = The format and ban list check is incomplete.
 RoomDeckNoCatalog = No catalog is available for this format. Bans and eligibility could not be fully checked.
 # Arguments: reasons
@@ -124,9 +128,7 @@ RoomListTitle = What this table holds a deck to
 
 # A format the Decks screen filters by.
 PlayFormatHighlander = Highlander
-PlayFormatBayleeHighlander = Baylee Highlander
 PlayFormatEuropeanHighlander = European Highlander
-CheckBayleeHighlander = Ranked · 100 cards · Sideboard up to 15 · Vintage pool
 CheckEuropeanHighlander = 100+ cards · No sideboard · European Highlander ban list
 
 ## A friend invite from a link (docs/client.md §"Taking up an invite from a link")

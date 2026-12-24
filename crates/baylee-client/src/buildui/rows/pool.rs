@@ -446,7 +446,7 @@ pub(crate) fn pool_compact_row(
                 Text::new("\u{f005}"),
                 icon_tf(kit.fonts, m.small * 0.85),
                 TextColor(if is_deck_fav {
-                    tokens::ACCENT
+                    tokens::READY
                 } else {
                     tokens::GOLD
                 }),
@@ -674,7 +674,7 @@ pub(crate) fn pool_grid_row(
                     Text::new("\u{f005}"),
                     icon_tf(kit.fonts, m.small * 0.82),
                     TextColor(if is_deck_fav {
-                        tokens::ACCENT
+                        tokens::READY
                     } else {
                         tokens::GOLD
                     }),

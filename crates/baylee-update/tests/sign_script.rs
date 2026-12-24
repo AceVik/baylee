@@ -319,7 +319,7 @@ fn the_release_workflow_signs_before_it_publishes() {
             // A release, with or without the client's profile, builds `dist`.
             && build.contains("PACKAGE_PROFILE: ${{ (inputs.release || inputs.client-profile != '') && 'dist' || 'package-check' }}")
             && config.contains(
-                "build-client = \"build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-seat --bin baylee-engine-local\""
+                "build-client = \"build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-party --bin baylee-seat --bin baylee-engine-local\""
             ),
         "{build}"
     );

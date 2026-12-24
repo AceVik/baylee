@@ -255,7 +255,7 @@ fn paint_tile(
             art_size,
             &deck.identity,
             !deck.commanders.is_empty(),
-            matches!(deck.format.as_str(), "highlander" | "euhighlander"),
+            deck.format == baylee_cards::formats::HIGHLANDER,
         )
     };
     let words = commands

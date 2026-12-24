@@ -77,6 +77,13 @@ ContinueRemovingCounters =
        *[other] 카운터를 최대 { $count }개 더 제거할까요?
     } 아니요를 선택하면 제거를 멈춥니다.
 UseTheOptionalAbility = 이 능력은 선택 사항입니다. 사용할까요?
+TokenOffer = { $declined } 대신 { $accepted }를 만들까요?
+TokenOfferCopy = 지속물을 선택하면 { $declined } 대신 { $accepted }를 만듭니다. 선택하지 않아도 됩니다.
+TokenOfferAgain = { $question } (거절하면 다른 대체 효과 다음에 다시 묻습니다.)
+TokenOfferKind = { $token } 토큰 { $count }개
+TokenOfferCard = { $card } 복사본 { $count }개
+TokenOfferChosen = 그 복사본 { $count }개
+TokenOfferOthers = 다른 토큰 { $count }개
 TopOfLibraryOrBottom = 카드가 서고로 들어갑니다. 맨 위에 놓을까요? (아니요를 선택하면 맨 밑에 놓습니다.)
 SecondFromTopOrBottom = 카드가 서고로 들어갑니다. 맨 위에서 두 번째에 놓을까요? (아니요를 선택하면 맨 밑에 놓습니다.)
 ClashPutOnBottom = 공개된 카드를 서고 맨 밑에 놓을까요? (아니요를 선택하면 맨 위에 둡니다.)

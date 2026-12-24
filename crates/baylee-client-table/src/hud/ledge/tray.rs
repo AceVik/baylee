@@ -713,6 +713,7 @@ mod tests {
             serif_italic: Handle::default(),
             icons: Handle::default(),
             mana: Handle::default(),
+            signs: Handle::default(),
         };
         let mut queue = bevy::ecs::world::CommandQueue::default();
         let (held, free) = {
@@ -768,6 +769,7 @@ mod tests {
                 serif_italic: Handle::default(),
                 icons: Handle::default(),
                 mana: Handle::default(),
+                signs: Handle::default(),
             })
             .init_resource::<StripRevision>()
             .add_systems(Update, sync_tray_strip);

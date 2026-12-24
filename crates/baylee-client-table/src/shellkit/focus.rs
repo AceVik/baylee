@@ -30,7 +30,9 @@ use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 use bevy::prelude::*;
+use bevy::ui::UiGlobalTransform;
 
+use super::look::Kept;
 use super::metrics::px_fixed;
 use super::tokens;
 
@@ -90,6 +92,11 @@ pub use baylee_client_kit::focus::{FieldWords, ShellField, Stop};
 /// without one, at the first item.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Current(pub bool);
+
+/// A stop whose screen moves the arrows itself, along its lists too, like the
+/// lobby's painted table. The walker keeps Tab, Home and End there.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct OwnArrows;
 
 /// A screen's own editor has the keys (the settings screen's seat panel,
 /// whose boxes walk with Tab themselves): the walker leaves Tab alone.
@@ -303,6 +310,17 @@ fn held(codes: &ButtonInput<KeyCode>, keys: [KeyCode; 2]) -> bool {
     codes.any_pressed(keys)
 }
 
+/// The stops of one composite, in their order.
+fn beside(drawn: &[(Entity, Stop)], here: Stop) -> Vec<(Entity, Stop)> {
+    let mut items: Vec<(Entity, Stop)> = drawn
+        .iter()
+        .copied()
+        .filter(|(_, s)| s.table == here.table && s.id == here.id)
+        .collect();
+    items.sort_by_key(|(_, s)| s.item);
+    items
+}
+
 /// Command modifiers reserve navigation and activation for shortcuts.
 fn command_held(codes: Option<&ButtonInput<KeyCode>>) -> bool {
     codes.is_some_and(|c| {
@@ -326,7 +344,7 @@ fn walk(
     phase: Option<Res<State<crate::DuelPhase>>>,
     stops: StopQuery<'_, '_>,
     current: Query<&Current>,
-    fields: Query<(), With<ShellField>>,
+    own: Query<(Has<ShellField>, Has<OwnArrows>)>,
     mut focus: ResMut<InputFocus>,
     mut visible: ResMut<InputFocusVisible>,
     mut remembered: ResMut<Remembered>,
@@ -415,18 +433,15 @@ fn walk(
                 if !ctrl_alt_meta =>
             {
                 let Some(here) = here else { continue };
-                if focus.get().is_some_and(|f| fields.contains(f)) {
+                let along = !matches!(key.logical_key, Key::Home | Key::End);
+                let own = focus.get().and_then(|f| own.get(f).ok());
+                if own.is_some_and(|(field, arrows)| field || arrows && along) {
                     continue;
                 }
-                let mut items: Vec<(Entity, Stop)> = drawn
-                    .iter()
-                    .copied()
-                    .filter(|(_, s)| s.table == here.table && s.id == here.id)
-                    .collect();
+                let items = beside(&drawn, here);
                 if items.len() < 2 {
                     continue;
                 }
-                items.sort_by_key(|(_, s)| s.item);
                 let at = items
                     .iter()
                     .position(|(_, s)| s.item == here.item)
@@ -613,15 +628,15 @@ fn activate(
 fn draw_ring(
     focus: Res<InputFocus>,
     visible: Res<InputFocusVisible>,
-    mut rings: Query<(Entity, &mut Outline), With<Stop>>,
+    mut rings: Query<(Entity, &mut Outline, Option<&Kept>), With<Stop>>,
     changed: Query<(&ShellField, &Children), Changed<ShellField>>,
-    mut edges: Query<(Entity, &mut BorderColor), With<ShellField>>,
+    mut edges: Query<(Entity, &mut BorderColor, Option<&Kept>), With<ShellField>>,
     mut words: Query<(&mut Text, &mut TextColor), With<FieldWords>>,
 ) {
     if focus.is_changed() || visible.is_changed() {
-        for (entity, mut ring) in &mut rings {
+        for (entity, mut ring, kept) in &mut rings {
             let want = if visible.0 && focus.get() == Some(entity) {
-                tokens::ACCENT
+                Kept::look(kept).accent
             } else {
                 Color::NONE
             };
@@ -629,11 +644,11 @@ fn draw_ring(
                 ring.color = want;
             }
         }
-        for (entity, mut edge) in &mut edges {
+        for (entity, mut edge, kept) in &mut edges {
             let want = BorderColor::all(if focus.get() == Some(entity) {
-                tokens::ACCENT
+                Kept::look(kept).accent
             } else {
-                tokens::BORDER
+                Kept::look(kept).border
             });
             if *edge != want {
                 *edge = want;
@@ -679,6 +694,24 @@ fn report(
     };
     if *out != now {
         *out = now;
+    }
+}
+
+/// How far a list has to be scrolled, in its own pixels, until a control in it
+/// stands in view: below it is more, above it less, and `0` where it does.
+/// What is higher than the list comes to stand in its middle.
+#[must_use]
+pub fn out_of_view(
+    (control, at): (&ComputedNode, &UiGlobalTransform),
+    (list, middle): (&ComputedNode, &UiGlobalTransform),
+) -> f32 {
+    let room = ((list.size().y - control.size().y) * 0.5).max(0.0);
+    let off = at.translation.y - middle.translation.y;
+    let hidden = off - off.clamp(-room, room);
+    if hidden.abs() > 0.5 {
+        hidden * list.inverse_scale_factor()
+    } else {
+        0.0
     }
 }
 
@@ -818,5 +851,22 @@ mod tests {
             commands.entity(transient).try_despawn();
         });
         app.update();
+    }
+
+    /// A control wholly in the list leaves it lying; one past an edge scrolls it by
+    /// just what is hidden.
+    #[test]
+    fn a_control_out_of_the_list_is_scrolled_in_by_what_is_hidden() {
+        let node = |high| ComputedNode {
+            size: Vec2::new(10.0, high),
+            ..ComputedNode::DEFAULT
+        };
+        let at = |y| UiGlobalTransform::from_xy(0.0, y);
+        let of = |y, high| out_of_view((&node(high), &at(y)), (&node(100.0), &at(100.0)));
+        let by = |y| of(y, 20.0);
+        assert!(by(100.0).abs() < 1e-3 && by(60.0).abs() < 1e-3 && by(140.0).abs() < 1e-3);
+        assert!((by(155.0) - 15.0).abs() < 1e-3, "below: down");
+        assert!((by(45.0) + 15.0).abs() < 1e-3, "above: up");
+        assert!((of(110.0, 160.0) - 10.0).abs() < 1e-3, "higher: its middle");
     }
 }

@@ -207,3 +207,4 @@ ChoosePileDestroyed = Scegli la pila che verrà distrutta
 ChoosePileSacrificed = Scegli la pila che verrà sacrificata
 ChoosePileExiled = Scegli la pila che verrà esiliata; l’altra va sul campo di battaglia
 ChooseOnePile = Scegli una delle due pile
+RestToYourGraveyard = { $selection }; ciò che non scegli va nel tuo cimitero

@@ -28628,6 +28628,8 @@ Gollum, Riddle Master
 Master's Councillors
 Sphinx's Approach
 Temple of Khonshu
+Hela, Mistress of Darkness // Dark Tutor
+The Holodeck
 Abby, Merciless Soldier
 Abomination of Llanowar
 Absolver Thrull
@@ -29583,6 +29585,7 @@ Zagorka, Mother of Sanctum
 Cityscape Leveler
 Verdant Command
 Kuroki, Thief of Talents
+Flitwing, Lyev Detective
 Selenia, the Cursed Heart
 Pearl Collector
 Commander Spock
@@ -29697,3 +29700,28 @@ Quinjet Technician
 Ronin, Shadow Stalker
 Sahir, Visitor in Darkness
 The Unluckiest Planeswalker
+Chandra's Flame Wave
+Wave of Vitriol
+Kinzu of the Bleak Coven
+Case of the Gateway Express
+Najeela, the Blade-Blossom
+Phelia, Exuberant Shepherd
+Karn, Scion of Urza
+Delver of Secrets // Insectile Aberration
+Spider-Punk
+Thousand-Faced Shadow
+Satoru Umezawa
+Seasoned Pyromancer
+Combat Celebrant
+Steel Hellkite
+Myr Battlesphere
+Coveted Jewel
+Brimaz, King of Oreskos
+Tyvar the Bellicose
+Mosswood Dreadknight // Dread Whispers
+Crackling Drake
+Gifts Ungiven
+Kaito, Bane of Nightmares
+Utopia Sprawl
+Skrelv, Defector Mite
+Siren Stormtamer

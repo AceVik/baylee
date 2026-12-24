@@ -35,6 +35,41 @@ fn relay_seats_have_separate_reconnect_allowances_behind_one_address() {
     assert_eq!(stub.sign_in(gw.port, 1).0, 200);
 }
 
+/// The host rejects malformed registrations before asking Central to compare
+/// commitments, even if a client skipped its own queue checks.
+fn assert_refused_decks(claim: impl Fn(&str) -> (u16, String)) {
+    let deck = |format: &str, cards: &[&str], side: &[&str]| {
+        let deck = serde_json::json!({
+            "format": format, "cards": cards, "sideboard": side, "commanders": []
+        });
+        claim(&deck.to_string())
+    };
+    for (format, cards) in [
+        ("standard", "59 Forest"),
+        ("highlander", "99 Forest"),
+        ("commander", "100 Forest"),
+    ] {
+        assert_eq!(deck(format, &[cards], &[]).0, 400, "{format}");
+    }
+    // Highlander is the European council's: no sideboard, and Sol Ring is
+    // banned though Vintage only restricts it. The deck's player reads why.
+    for (cards, side, why) in [
+        (
+            &["99 Forest", "1 Sol Ring"][..],
+            &[][..],
+            "Sol Ring is banned",
+        ),
+        (&["100 Forest"], &["1 Forest"], "the sideboard holds 1 card"),
+    ] {
+        let (out, answer) = deck("highlander", cards, side);
+        assert_eq!(out, 400, "{answer}");
+        assert!(answer.contains(why), "{answer}");
+    }
+    // 100 is the least and not the size: this one is refused for not being
+    // the deck in the queue, and for nothing else.
+    assert_eq!(deck("highlander", &["101 Forest"], &[]).0, 409);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn ranked_duel_claims_both_seats_and_delivers_after_retry() {
     let stub = stub_central::Stub::serve(Duration::ZERO);
@@ -65,18 +100,7 @@ async fn ranked_duel_claims_both_seats_and_delivers_after_retry() {
         |seat: usize, deck: &str| common::http(gw.port, "POST", &path, Some(&accounts[seat]), deck);
     let (out, _) = claim(2, &body);
     assert_eq!(out, 409, "Central refuses the third account");
-    // The host rejects malformed registrations before asking Central to
-    // compare commitments, even if a client skipped its own queue checks.
-    for (format, cards) in [
-        ("standard", "59 Forest"),
-        ("highlander", "99 Forest"),
-        ("commander", "100 Forest"),
-    ] {
-        let invalid = serde_json::json!({
-            "format": format, "cards": [cards], "sideboard": [], "commanders": []
-        });
-        assert_eq!(claim(0, &invalid.to_string()).0, 400, "{format}");
-    }
+    assert_refused_decks(|deck| claim(0, deck));
     let changed = body.replace("60 Forest", "61 Forest");
     assert_eq!(claim(0, &changed).0, 409, "cannot change the queued deck");
     let (out, message) = claim(0, &body);
@@ -187,6 +211,24 @@ async fn a_person_facing_an_ai_is_shown_no_clock() {
     })
     .await
     .expect("the game is scored");
+    // The record says which seat was an AI's, and links neither chair to an
+    // account: both sat under a pseudonym of this match alone.
+    let recorded = format!(
+        "SELECT count(*) FROM game_record_seat WHERE game_id = '{game}' AND account_id IS NULL \
+         AND (seat, seated) IN ((0, 'person'), (1, 'model'))"
+    );
+    tokio::time::timeout(common::WAIT_BUDGET, async {
+        while gw.scalar(&recorded) != 2 {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+    })
+    .await
+    .expect("the record keeps who was an AI");
+    // So no list of replays names the match, the person's own neither.
+    let (out, list) = common::http(gw.port, "GET", "/replays", Some(&home[0]), "");
+    assert_eq!(out, 200, "{list}");
+    let list: serde_json::Value = serde_json::from_str(&list).expect("json");
+    assert_eq!(list["total"], 0, "{list}");
 }
 
 /// How long a seat is told it has to answer, from its opening payload.

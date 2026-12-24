@@ -10,8 +10,8 @@
 //! the same accessible words. The table draws the mark in its plate's own
 //! mark slot ([`glyph`]). What a kind wears and what it is called is decided
 //! in `client_core::aiplayers`; the marks come from the icon face the client
-//! already ships (Font Awesome Free, `docs/legal.md`), so nothing new is
-//! licensed for them.
+//! already ships (Font Awesome Free, `docs/legal.md`), and the spark is our
+//! own drawing (`art/baylee/ai-mark`), so nothing new is licensed for them.
 
 use crate::hud::{glyph as marks, icon_tf, tf_bold};
 use crate::shellkit::{controls::Kit, px_fixed, tokens};
@@ -30,16 +30,27 @@ pub const fn glyph(kind: AiKind) -> char {
     }
 }
 
-/// The ink a kind's badge wears: the house the interface's own accent, a
+/// The ink a kind's badge wears: the house a clear teal, a
 /// language model a quiet violet, Baylee AI the candle's gold, an unknown
 /// kind muted. Each passes on the shell's panel ground.
 #[must_use]
 pub fn ink(kind: AiKind) -> Color {
     match Mark::of(kind) {
-        Mark::House => tokens::ACCENT,
+        Mark::House => tokens::READY,
         Mark::Model => MODEL_INK,
         Mark::Net => tokens::GOLD,
         Mark::Other => tokens::MUTED,
+    }
+}
+
+/// The ink of a figure where a portrait would stand at the table: a person's
+/// and the house's are the plate's own, the spark keeps its violet.
+#[must_use]
+pub fn portrait_ink(mark: char) -> Color {
+    if mark == marks::AI_MODEL {
+        MODEL_INK
+    } else {
+        Color::srgb(0.73, 0.81, 0.91)
     }
 }
 
@@ -219,7 +230,10 @@ pub fn disc(commands: &mut Commands, kit: Kit, badge: &AiBadge, diameter: f32) -
     let mark = commands
         .spawn((
             Text::new(glyph(badge.kind).to_string()),
-            icon_tf(kit.fonts, diameter * 0.34),
+            icon_tf(
+                kit.fonts,
+                baylee_client_kit::fonts::mark_size(glyph(badge.kind), diameter, 0.34),
+            ),
             TextColor(tint),
             Pickable::IGNORE,
         ))

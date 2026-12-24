@@ -43,6 +43,9 @@ AiKindModel = Sprachmodell
 AiKindNet = Baylee AI
 AiKindOther = KI
 AiBadgeSpoken = KI-Spieler: { $label } ({ $kind })
+# An AI account's name in a sentence.
+# Arguments: name
+AiNamed = { $name } (KI)
 AiPlaysFair = Er spielt aus seiner eigenen Sicht, wie du.
 AiModelProvider = Sein Anbieter erhält die Züge der Partien, die er spielt.
 AssistName = Assistent

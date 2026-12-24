@@ -6,7 +6,7 @@ use baylee_engine::choice::Pending;
 use baylee_engine::object::GameObject;
 use baylee_engine::state::GameState;
 use baylee_engine::zone::{Zone, ZoneLocation};
-use baylee_view::PublicObject;
+use baylee_view::{PlayerView, PublicObject};
 
 /// A controller may inspect what the controlled player can inspect (CR 724.4).
 pub(super) fn entitled_viewer(obj: &GameObject, seat: PlayerId, controlled: SeatSet) -> PlayerId {
@@ -187,6 +187,47 @@ pub(super) fn shown_elsewhere(obj: &GameObject, seat: PlayerId) -> bool {
     }
 }
 
+/// Whether `card` lies outside the game and is `seat`'s.
+pub(super) fn own_outside(card: &GameObject, seat: PlayerId) -> bool {
+    card.zone == Zone::OutsideGame && card.owner == seat
+}
+
+/// Shows `seat` the card it is casting from outside the game. It is on no
+/// stack before its price is paid and in no zone of the view, so without this
+/// neither its name nor its price could be read while the seat chooses X or
+/// pays for it. `view` already names the cast ([`PlayerView::casting`]).
+pub(crate) fn show_the_cast(state: &GameState, seat: PlayerId, view: &mut PlayerView) {
+    let Some(card) = view.casting else {
+        return;
+    };
+    let mine = state.object(card).is_some_and(|it| own_outside(it, seat));
+    if mine && view.looking_at.is_empty() {
+        view.looking_at
+            .extend(public_object(&ViewBoard::new(state), card, seat));
+    }
+}
+
+/// The cards from outside the game that the seat holding priority may play, now
+/// or once their mana is made. A permission offers them (The Holodeck), and no
+/// zone of the view has them.
+fn playable_outside<'a>(
+    board: &'a ViewBoard<'_>,
+    legal: &'a baylee_engine::choice::LegalActions,
+) -> impl Iterator<Item = ObjectId> + 'a {
+    let mut cards = [&legal.castable, &legal.payable, &legal.lands]
+        .into_iter()
+        .flatten()
+        .copied()
+        .filter(|&id| {
+            let card = board.state.object(id);
+            card.is_some_and(|card| card.zone == Zone::OutsideGame)
+        })
+        .collect::<Vec<_>>();
+    cards.sort_unstable();
+    cards.dedup();
+    cards.into_iter()
+}
+
 /// The hidden cards this seat is being shown, if any.
 ///
 /// The entitlement rule is one sentence and it is the whole safety argument:
@@ -211,6 +252,18 @@ pub(super) fn looking_at(
     };
     if pending_player(pending) != Some(seat) && ctx.awaiting != Some(seat) {
         return Vec::new();
+    }
+    if let Pending::Priority { player, legal } = pending
+        && ctx.inspected_cards.is_empty()
+    {
+        // Only their owner looks outside the game, never who controls them
+        // (CR 724.4).
+        if *player != seat {
+            return Vec::new();
+        }
+        return playable_outside(board, legal)
+            .filter_map(|id| public_object(board, id, seat))
+            .collect();
     }
     let shown = if ctx.inspected_cards.is_empty() {
         offered(pending, state.rules_revision)

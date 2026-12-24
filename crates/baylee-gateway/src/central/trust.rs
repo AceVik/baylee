@@ -305,6 +305,7 @@ mod tests {
             purpose: Purpose::Admit,
             ranked_match: None,
             ranked_generation: None,
+            act: None,
             name: None,
             tag: None,
             legacy_id: None,

@@ -74,7 +74,7 @@ fn icon(commands: &mut Commands, kit: Kit, mark: char, ink: Color) -> Entity {
 
 /// At narrow widths the player's count takes the old reach dot's footprint.
 pub(super) fn compact(commands: &mut Commands, kit: Kit, look: &HeaderLook) -> Entity {
-    let group = icon(commands, kit, glyph::FRIENDS, tokens::ACCENT);
+    let group = icon(commands, kit, glyph::FRIENDS, tokens::READY);
     let online = GatewayMetric::Compact.spawn(commands, kit, look, tokens::INK);
     commands
         .spawn((
@@ -133,7 +133,7 @@ pub(super) fn wide(commands: &mut Commands, kit: Kit, look: &HeaderLook) -> Enti
         return row;
     }
     for (metric, mark, ink) in [
-        (GatewayMetric::Online, glyph::FRIENDS, tokens::ACCENT),
+        (GatewayMetric::Online, glyph::FRIENDS, tokens::READY),
         (GatewayMetric::Waiting, glyph::CHAIR, tokens::MUTED),
         (GatewayMetric::Running, glyph::PLAY, tokens::GOLD),
     ] {

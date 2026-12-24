@@ -138,6 +138,14 @@ pub enum Grant {
         /// A specific invitation on the spectator's active Adventure socket.
         world: Option<crate::world::WatchPass>,
     },
+    /// An administrator's unseen view of one game (`manage.rs`), asked for with
+    /// an `admin` session and a token Central had just signed.
+    Unseen {
+        /// The game.
+        game_id: String,
+        /// The `admin` session's key.
+        session: Vec<u8>,
+    },
     /// One open chair of one waiting room, handed by its host to a seat
     /// bridge (`chair.rs`): whoever redeems it sits there as the host's
     /// delegate, with no account of its own.
@@ -165,7 +173,10 @@ impl Grant {
         match (self, door) {
             (Self::Lobby { .. }, Door::Lobby) | (Self::Social { .. }, Door::Social) => true,
             (Self::Seat { game_id, .. }, Door::Seat { game_id: asked })
-            | (Self::Watch { game_id, .. }, Door::Watch { game_id: asked }) => game_id == asked,
+            | (
+                Self::Watch { game_id, .. } | Self::Unseen { game_id, .. },
+                Door::Watch { game_id: asked },
+            ) => game_id == asked,
             (
                 Self::Chair { game_id, seat, .. },
                 Door::Chair {
@@ -187,6 +198,7 @@ impl Grant {
             } => format!("seat:{seat_token_hash}"),
             Self::Chair { host, .. } => format!("chair:{host}"),
             Self::Watch { session, .. } => format!("watch:{}", hex(session)),
+            Self::Unseen { session, .. } => format!("unseen:{}", hex(session)),
             Self::Social { session, .. } => format!("social:{}", hex(session)),
         }
     }

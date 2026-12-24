@@ -140,7 +140,7 @@ pub(super) fn text_box(
             // keystroke does not throw a long text back to its first line.
             ScrollPosition(Vec2::new(0.0, desk.box_scroll)),
             BorderColor::all(tokens::ACCENT),
-            BackgroundColor(crate::hud::palette::PANEL_LIT),
+            BackgroundColor(crate::shellkit::tokens::CONTROL),
         ))
         .id();
     let page = commands
@@ -301,7 +301,7 @@ fn paragraph(
             }
             if part == 1 {
                 span.insert(bevy::text::TextBackgroundColor(
-                    crate::hud::palette::SELECTION,
+                    crate::shellkit::tokens::SELECTION,
                 ));
             }
             spans.push(span.id());

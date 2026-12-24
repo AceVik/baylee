@@ -201,7 +201,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
                     tokens::BORDER
                 }),
                 surfaces::elevation_control(),
-                crate::ambience::Feel::new(crate::hud::palette::PANEL),
+                crate::ambience::Feel::new(crate::shellkit::tokens::PANEL),
                 crate::ambience::FeelShadow,
                 hover,
                 Pickable::default(),
@@ -241,7 +241,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
 fn land_split(commands: &mut Commands, kit: Kit, groups: [f64; 3]) -> Entity {
     let mut columns = Vec::new();
     for (i, label) in ["0–1", "2–4", "5–7"].into_iter().enumerate() {
-        let colour = if i == 1 { tokens::ACCENT } else { tokens::GOLD };
+        let colour = if i == 1 { tokens::READY } else { tokens::GOLD };
         let title = words(commands, kit, label, kit.m.small, tokens::MUTED);
         let value = cell(
             commands,

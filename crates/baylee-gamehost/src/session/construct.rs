@@ -135,6 +135,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
                 revealed: vec![false; preset.prints.len()],
                 ..spectators::Gallery::default()
             },
+            unseen: spectators::Unseen::default(),
             fair_scouting: preset.house_rules.challenge_policy_seed.is_some(),
             #[cfg(any(test, feature = "foresight"))]
             foresight: foresight::Desk::new(preset.seats.len()),

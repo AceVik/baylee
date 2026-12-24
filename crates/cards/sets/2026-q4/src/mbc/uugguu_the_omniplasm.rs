@@ -32,18 +32,12 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::Dies(&TRIGGER1),
-        &[Effect::CreateTokenCopy {
-            target: TargetSpec::EventObject,
-            controller: PlayerRel::You,
+        &[Effect::CreateTokenCopyOfDeparted {
             amount: Amount::Fixed(2),
             mods: &[
                 CopyMod::RemoveSupertype(SupertypeSet::LEGENDARY),
                 CopyMod::SetPT(2, 2)
-            ],
-            tapped: false,
-            attacking: false,
-            haste_until_eot: false,
-            cleanup: CopyCleanup::None
+            ]
         }]
     ),],
 );

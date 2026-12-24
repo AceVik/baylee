@@ -4,6 +4,7 @@ use super::clicks::sign_out;
 use super::press::Cx;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::shellkit::tokens;
 
 /// The signed-in screen: decks and tables, side by side or stacked.
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // the screen's inputs, passed down in order
@@ -92,7 +93,7 @@ pub(super) fn table(
                     padding: UiRect::axes(px(metrics.pad), px(metrics.pad * 0.5)),
                     ..default()
                 },
-                BackgroundColor(palette::PANEL_LIT),
+                BackgroundColor(tokens::CONTROL),
                 BoxShadow::new(
                     Color::srgba(0.0, 0.0, 0.0, 0.34),
                     Val::Px(0.0),
@@ -129,7 +130,7 @@ pub(super) fn table(
     // the account and its decks go when its session lapses, about thirty
     // days after its last visit (the expiry slides on every request, not
     // only on a game), or at once when it signs out.
-    if lobby.guest() {
+    if lobby.guest() && !super::home::painted(state) {
         let banner = commands
             .spawn((
                 Node {
@@ -139,7 +140,7 @@ pub(super) fn table(
                     padding: UiRect::axes(px(metrics.pad), px(metrics.pad * 0.5)),
                     ..default()
                 },
-                BackgroundColor(palette::PANEL_LIT),
+                BackgroundColor(tokens::CONTROL),
                 BoxShadow::new(
                     Color::srgba(0.0, 0.0, 0.0, 0.34),
                     Val::Px(0.0),
@@ -154,7 +155,7 @@ pub(super) fn table(
             .spawn((
                 Text::new(Phrase::GuestNotice.text(lang)),
                 tf(fonts, metrics.small),
-                TextColor(palette::MUTED),
+                TextColor(tokens::MUTED),
                 Pickable::IGNORE,
             ))
             .id();
@@ -162,6 +163,10 @@ pub(super) fn table(
         commands.entity(root).add_child(banner);
     }
 
+    // The home draws itself, under this tree (`super::home`).
+    if super::home::in_front(state) {
+        return;
+    }
     // The two screens under the header (WP2, WP3): the header's nav is
     // the way between them.
     match state.hub {
@@ -212,6 +217,8 @@ pub(crate) enum HubPress {
     RetryAdventure,
     /// Show one of the hub's two screens.
     Tab(Hub),
+    /// The opened guest book, and what a line of it asks for.
+    Book(super::home::BookPress),
     /// Forget the account.
     SignOut,
     /// Re-read decks and tables (F5, the shell's Refresh).
@@ -276,6 +283,7 @@ impl HubPress {
                     }
                 }
             }
+            HubPress::Book(press) => super::home::on_the_book(press, state),
             // A guest is asked first: signed out, it is gone (#269).
             HubPress::SignOut if state.lobby.guest() => {
                 state.confirmation =

@@ -173,7 +173,6 @@ impl Duel {
             // chat window is the session's, which a jump does not change.
             chat_door: None,
             chat_panel: old.chat_panel,
-            chat_dock: old.chat_dock,
             ai_log_open: old.ai_log_open,
             ai_log_heard: old.ai_log_heard,
             report_asked: old.report_asked,
@@ -184,6 +183,11 @@ impl Duel {
             leave_asked: old.leave_asked,
             // ---- kept: facts of this table, not of a moment in it.
             ability_orders_applied: old.ability_orders_applied,
+            searches: {
+                let mut searches = old.searches;
+                searches.let_go();
+                searches
+            },
             recall: {
                 let mut recall = old.recall;
                 recall.let_go();

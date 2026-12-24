@@ -397,7 +397,7 @@ pub(super) fn shelf_headline(
     }
     let headline = base_shelf_headline(duel, lang, texts)?;
     if let Some(player) = duel.deciding_for() {
-        let who = baylee_client_core::i18n::seat_name(lang, duel.display_statics(), player);
+        let who = baylee_client_core::i18n::seat_name(lang, duel.told_statics(), player);
         return Some(Phrase::ForPlayer.fill(lang, &[&who, &headline]));
     }
     Some(headline)
@@ -473,7 +473,8 @@ pub(super) fn confirmation_row(duel: &Duel, lang: Lang) -> Vec<(Says, String)> {
         Phrase::ConfirmOk
     };
     let mut answers = vec![say(PromptAction::Confirm, confirm)];
-    // On a dungeon's map the button says where it leads.
+    // Under a dungeon's map folded away the button says where it leads; the
+    // open map has it on its paper.
     if let Some((_, question)) =
         baylee_client_core::dungeonmap::Question::asked(interaction.pending())
         && let Some(place) = interaction.chosen_index().and_then(|at| question.place(at))

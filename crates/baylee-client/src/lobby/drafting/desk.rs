@@ -77,6 +77,17 @@ impl std::fmt::Debug for Slot {
     }
 }
 
+/// A card that stands in a list and can be read large there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Spot {
+    /// One of the cards the chosen set is shown by.
+    Fan(usize),
+    /// The newest card of the pool.
+    Last,
+    /// A row of the pool, or of the deck that stands.
+    Row(usize),
+}
+
 /// A question that has to be answered before its action happens
 /// (`confirm::Destructive::Draft`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -105,6 +116,8 @@ pub(super) struct Door {
     pub cube: Vec<String>,
     /// The pod that would not take the player, and why.
     pub refused: Option<(String, String)>,
+    /// The locked pod whose password is asked for: its id and its name.
+    pub asks: Option<(String, String)>,
 }
 
 /// What was asked of the gateway.
@@ -118,6 +131,8 @@ pub(super) enum What {
     Join(String),
     /// The way out, for good.
     Leave,
+    /// The deck, handed in by the player or for them in the last seconds.
+    Deck,
     /// Everything else the player pressed.
     Act,
 }
@@ -166,7 +181,11 @@ pub(in crate::lobby) struct Desk {
     pub(super) version: u64,
     pub(super) edit: DraftDesk,
     pub(super) door: Door,
+    /// The pod a friend invited to and the invite, until they are sent.
+    pub(super) invited: Option<(String, String)>,
     pub(super) shelf: SetShelf,
+    /// The newest complete set: the one the door shows until another is chosen.
+    pub(super) newest: Option<SetCode>,
     pub(super) shelf_side: Side,
     pub(super) board: Board,
     pub(super) paste: bool,
@@ -195,6 +214,10 @@ pub(in crate::lobby) struct Desk {
     pub(super) card: Option<usize>,
     /// The chosen card is shown large without a pointer over it.
     pub(super) look: bool,
+    /// The card of a list that is shown large without a pointer over it.
+    pub(super) reading: Option<Spot>,
+    /// The player was somewhere else since the last reading of the draft.
+    pub(super) turned_away: bool,
     /// A pick came too late for its pack.
     pub(super) moved: bool,
     /// The pod is gone from the gateway.
@@ -228,6 +251,16 @@ pub(in crate::lobby) struct Desk {
     pub(super) saved: bool,
 }
 
+impl LobbyState {
+    /// The draft this player waits in, while a friend can be invited to it.
+    pub(crate) fn draft_takes_friends(&self) -> Option<String> {
+        self.draft
+            .takes_friends()
+            .filter(|_| self.draft.owned(self) && Desk::reachable(self))
+            .map(str::to_owned)
+    }
+}
+
 impl Desk {
     pub(super) fn owned(&self, state: &LobbyState) -> bool {
         self.epoch == state.gateway_epoch && self.session == state.lobby.session_serial()
@@ -252,6 +285,32 @@ impl Desk {
             && self.data.current.is_none()
             && matches!(self.door.tab, Tab::Sets | Tab::Baylee)
             && !self.sheet_up()
+            && self.door.asks.is_none()
+    }
+
+    /// Whether a password box is on the page: a new pod's, or the one that
+    /// asks for a locked pod's. A gateway from before passwords has neither.
+    pub(in crate::lobby) fn takes_a_password(&self, state: &LobbyState) -> bool {
+        self.visible(state)
+            && !self.absent
+            && self.data.doors
+            && self.data.current.is_none()
+            && (self.door.asks.is_some()
+                || match self.door.tab {
+                    Tab::Cube => true,
+                    Tab::Sets | Tab::Baylee => !self.single || self.door.sheet,
+                    Tab::Pods => false,
+                })
+    }
+
+    /// The pod this player waits in, while a friend can be invited to it.
+    fn takes_friends(&self) -> Option<&str> {
+        let table = self.data.current.as_ref()?;
+        (self.data.doors
+            && !self.absent
+            && table.view.is_none()
+            && table.room.players.len() < table.room.seats)
+            .then_some(table.room.id.as_str())
     }
 
     /// Whether `game` is this draft's own match: what follows it is the next
@@ -285,7 +344,9 @@ impl Desk {
 
     /// Whether a sheet of the draft stands over its page.
     pub(in crate::lobby) fn sheet(&self) -> Option<&'static str> {
-        if self.sheet_up() {
+        if self.door.asks.is_some() {
+            Some("draft_password")
+        } else if self.sheet_up() {
             Some("draft_set")
         } else if self.pool_up() {
             Some("draft_pool")
@@ -302,6 +363,7 @@ impl Desk {
             Self {
                 open: false,
                 look: false,
+                reading: None,
                 pool_open: false,
                 door: Door::default(),
                 error: String::new(),
@@ -359,6 +421,17 @@ impl Desk {
         self.visible(state) && self.data.current.is_some()
     }
 
+    /// Whether something the player asked for is on its way. Nothing else can
+    /// be asked until it is answered.
+    pub(super) fn sending(&self) -> bool {
+        self.request.as_ref().is_some_and(InFlight::writing)
+    }
+
+    /// Whether the draft is over and only its table of results is left.
+    pub(in crate::lobby) fn finished(&self) -> bool {
+        self.data.current.as_ref().is_some_and(|table| table.done)
+    }
+
     /// Whether the line to the gateway is down in a running draft.
     pub(super) fn line_down(&self) -> bool {
         self.failures > 0 && self.data.current.is_some()
@@ -401,6 +474,7 @@ impl Desk {
             self.saved = false;
             self.card = None;
             self.look = false;
+            self.reading = None;
             self.moved = false;
             self.pool_open = false;
             self.size = 0;
@@ -412,6 +486,15 @@ impl Desk {
         if let Some(table) = &data.current {
             self.note(table, known, before == after);
         }
+        // A match or a round that ended is in the table at once, and not when
+        // its next reading is due: the last one names the winner.
+        let match_of = |data: &DraftLobby| {
+            let table = data.current.as_ref()?;
+            Some((table.round, table.done, table.game_id.clone()))
+        };
+        if match_of(&self.data) != match_of(&data) {
+            self.board.side.age = f32::INFINITY;
+        }
         let step = |data: &DraftLobby| {
             data.current
                 .as_ref()
@@ -421,6 +504,7 @@ impl Desk {
         if step(&self.data) != step(&data) {
             self.card = None;
             self.look = false;
+            self.reading = None;
             self.along = 0.;
             self.moved = false;
             self.clock = None;
@@ -431,7 +515,7 @@ impl Desk {
 
     fn note(&mut self, table: &DraftTable, known: Option<(String, usize)>, same: bool) {
         let known = known.and_then(|(id, n)| (id == table.room.id).then_some(n));
-        self.journey.read(table, known);
+        self.journey.read(table, known, !self.turned_away);
         let Some(view) = &table.view else { return };
         if view.phase == DraftPhase::Picking && !view.pack.is_empty() {
             self.size = view.pack.len() + usize::from(view.pick) - 1;
@@ -480,8 +564,15 @@ impl Desk {
         sets
     }
 
+    /// The chosen set. The door opens with the newest one, so that it shows
+    /// what a draft is made of before anything was pressed.
+    pub(super) fn choice(&self) -> Option<SetCode> {
+        let newest = self.newest.filter(|_| self.door.tab == Tab::Sets);
+        self.door.chosen.or(newest)
+    }
+
     pub(super) fn chosen_set(&self) -> Option<&DraftSet> {
-        self.shelf.get(self.door.chosen.as_ref()?.as_str())
+        self.shelf.get(self.choice()?.as_str())
     }
 
     /// Cards in the chosen cube, copies counted.

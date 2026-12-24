@@ -87,6 +87,62 @@ fn house_chips_put_the_robot_in_the_portrait_and_keep_the_seat_number() {
     assert_eq!(facts.short_name(Tier::Pip), "S3");
 }
 
+/// An AI's account at the reader's ranked table: its figure instead of a
+/// portrait and at its name, a person's portrait beside it.
+#[test]
+fn an_ai_accounts_chip_has_the_figure_and_no_portrait() {
+    use crate::participant_names::Roster;
+    use baylee_client_core::aiplayers::AiBadge;
+    let view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    let board = baylee_client_core::BoardModel::from_view(
+        &view,
+        baylee_client_core::board::Openings::none(),
+        &[],
+        crate::cardart::registry(),
+    );
+    let seats = ["Bob#0012", "Seat 1"].into_iter().enumerate();
+    let seats = seats.map(|(at, name)| baylee_view::SeatIdentity {
+        player: PlayerId::new(u8::try_from(at).unwrap()),
+        display_name: name.into(),
+        is_ai: false,
+        away: false,
+        team: None,
+        guest: false,
+    });
+    let game = baylee_view::GameStatic {
+        view_version: baylee_view::VIEW_VERSION,
+        game_id: "g".into(),
+        your_seat: PlayerId::new(0),
+        seats: seats.collect(),
+        prints: Vec::new(),
+        decision_secs: None,
+        reconnect_secs: None,
+        table_seed: 0,
+    };
+    let mut duel = Duel {
+        view: Some(view),
+        board: Some(board),
+        statics: Some(game),
+        ..Duel::default()
+    };
+    let badge = AiBadge {
+        kind: AiKind::Model,
+        label: String::new(),
+    };
+    duel.participant_labels(Some(Roster {
+        game: "g".into(),
+        handles: [Some("Bob#0012".into()), Some("Nova#0a02".into())],
+        ai: [None, Some(badge)],
+    }));
+    let chips = roster(&duel, Lang::En);
+    let chip = |at: u8| chips.iter().find(|c| c.player.get() == at).unwrap();
+    assert_eq!(chip(0).portrait.as_deref(), Some("Bob#0012"));
+    assert_eq!(chip(0).name_mark(Tier::Full), None);
+    assert_eq!(chip(1).portrait, None);
+    assert_eq!(chip(1).portrait_mark(), glyph::AI_MODEL);
+    assert_eq!(chip(1).name_mark(Tier::Full), Some(glyph::AI_MODEL));
+}
+
 /// A name is cut with an ellipsis at the tier's length, never past it,
 /// and the narrowest keeps two initials.
 #[test]
@@ -229,6 +285,7 @@ fn seat_facts(view: &mut PlayerView, at: u8, name: &str, busy: bool) -> SeatFact
             SeatRole::House
         },
         ai: None,
+        mark: None,
         own: at == 0,
         turn: at == 0,
     }

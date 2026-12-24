@@ -21,6 +21,8 @@ fn rules(online: bool) -> Rules {
         decision_secs: None,
         reconnect_secs: None,
         ban_list: None,
+        admitted_formats: Vec::new(),
+        deck_rules_strict: false,
         seats: vec![],
     }
 }

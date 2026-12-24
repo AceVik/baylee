@@ -12,6 +12,7 @@ fn fonts() -> UiFonts {
         serif: default(),
         serif_italic: default(),
         icons: default(),
+        signs: default(),
         mana: default(),
     }
 }
@@ -119,11 +120,11 @@ fn the_crown_is_on_the_monarchs_plate() {
     assert_eq!(crowns(&view), [PlayerId::new(2)]);
 }
 
-/// The Ring's circle and its level stand on the plate of every player it
+/// The Ring's emblem and its level stand on the plate of every player it
 /// tempted and on no other, at any count of seats.
 #[test]
 fn the_ring_is_on_the_plate_of_whom_it_tempted() {
-    use crate::hud::ringmark::{RingItem, RingMark};
+    use crate::hud::ringmark::{RingMark, RingNumber};
     for seats in 1..=8_u8 {
         let mut view = baylee_client_core::test_support::ViewBuilder::new(seats).build();
         let rings = |view: &PlayerView| -> Vec<PlayerId> {
@@ -136,10 +137,10 @@ fn the_ring_is_on_the_plate_of_whom_it_tempted() {
                 .collect();
             let items = app
                 .world_mut()
-                .query::<&RingItem>()
+                .query::<&RingNumber>()
                 .iter(app.world())
                 .count();
-            assert_eq!(items, marks.len(), "a circle, a number");
+            assert_eq!(items, marks.len(), "an emblem, a number");
             marks.sort_unstable();
             marks
         };
@@ -745,6 +746,17 @@ fn a_seat_across_the_table_has_its_bar_upright() {
 /// its `UiTransform`, so what fits at one step fits at all of them.)
 #[test]
 fn the_plate_holds_its_widest_lines() {
+    the_lines_fit(0);
+}
+
+/// With every counter there is the plate leaves out piles that say their own
+/// number on the table, and what is left still fits.
+#[test]
+fn the_plate_holds_every_counter_at_once() {
+    the_lines_fit(20);
+}
+
+fn the_lines_fit(more: u8) {
     let (mut app, fonts) = crate::face::tests::layout_app();
     let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
     view.monarch = Some(PlayerId::new(1));
@@ -757,6 +769,8 @@ fn the_plate_holds_its_widest_lines() {
     seat.poison = 9;
     seat.energy = 99;
     seat.ring_temptations = 4;
+    (seat.rad, seat.experience) = (more.into(), more.into());
+    seat.speed = more.min(4);
     seat.commander_damage.push(baylee_view::CommanderDamage {
         source: ObjectId::new(9, 0),
         amount: 20,

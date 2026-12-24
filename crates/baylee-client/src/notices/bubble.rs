@@ -1,0 +1,403 @@
+//! What is said at the table while its chat is shut: a speech bubble at the
+//! chat's button in the tray, with who and the first words. It comes up softly,
+//! stands a moment, longer under the pointer, and goes; the button's count is
+//! what stays. The one notice of a table's messages in a game: the lane shows
+//! none of them ([`super::from_the_chat`]).
+//!
+//! It stands over the hand's ledge and so never on its buttons, and a card under
+//! it keeps its click.
+
+#[allow(clippy::wildcard_imports)] // the lane's own vocabulary
+use super::*;
+use crate::hud::{HAND_ZONE_H, MenuAction, MenuButton, UI_SCALE, palette, tf_bold};
+use baylee_protocol::social::Conv;
+use bevy::picking::hover::{HoverMap, Hovered, PreviousHoverMap};
+use bevy::ui::UiGlobalTransform;
+
+/// How long it stands, comes and goes, in seconds.
+const STANDS: f32 = 5.0;
+const COMES: f32 = 0.18;
+const GOES: f32 = 0.45;
+/// Its greatest width, and its corners.
+const WIDTH: f32 = 264.0;
+const CORNER: f32 = 9.0;
+/// The side of the square whose corner is its tail, and how far that reaches.
+const TAIL: f32 = 12.0;
+const REACH: f32 = 8.0;
+
+/// The bubble, and what it says.
+#[derive(Resource, Default)]
+pub(crate) struct Bubble {
+    said: Option<Said>,
+    drawn: Option<Look>,
+}
+
+struct Said {
+    toast: ChatToast,
+    /// How many messages it stands for, this one included.
+    count: u32,
+    /// How long it still stands, and how much of it is to be seen.
+    left: f32,
+    shown: f32,
+}
+
+/// What it was drawn from.
+#[derive(Clone, PartialEq)]
+struct Look {
+    toast: ChatToast,
+    count: u32,
+    lang: Lang,
+    quote: bool,
+    m: ShellMetrics,
+    at: Place,
+}
+
+/// Where it stands: from the window's right edge and foot, and its tail from
+/// its own right end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Place {
+    pub(super) right: f32,
+    pub(super) bottom: f32,
+    pub(super) tail: f32,
+}
+
+/// A press on it opens the chat.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct SpeechBubble;
+
+/// The colours of a part of it, before it fades.
+#[derive(Component, Clone, Copy)]
+pub(super) struct Full {
+    ground: Option<Color>,
+    edge: Option<Color>,
+    ink: Option<Color>,
+}
+
+/// Whether this is about the table's own conversation, or the team's.
+pub(super) fn is_the_tables(about: &About) -> bool {
+    matches!(about, About::Chat(Conv::Table { .. } | Conv::Team { .. }))
+}
+
+impl Bubble {
+    /// Says it, and counts on where it still says the one before.
+    pub(super) fn say(&mut self, toast: ChatToast) {
+        let before = self.said.take().filter(|said| said.left > 0.0);
+        self.said = Some(Said {
+            toast,
+            count: before.as_ref().map_or(0, |said| said.count) + 1,
+            left: STANDS,
+            shown: before.map_or(0.0, |said| said.shown),
+        });
+    }
+
+    /// Takes it away once what it says is read, or the table is left.
+    pub(super) fn settle(&mut self, gone: impl Fn(&About) -> bool) {
+        if self
+            .said
+            .as_ref()
+            .is_some_and(|said| gone(&said.toast.about))
+        {
+            self.said = None;
+        }
+    }
+}
+
+/// Where it stands over the chat's button on a canvas of this size.
+pub(super) fn place(button: Rect, canvas: Vec2) -> Place {
+    let right = crate::hud::EDGE;
+    let foot = canvas.y - button.min.y + REACH + 1.0;
+    let tail = canvas.x - right - button.center().x - TAIL / 2.0;
+    Place {
+        right,
+        bottom: foot.max(HAND_ZONE_H + 2.0).round(),
+        tail: tail.clamp(CORNER, WIDTH - CORNER - TAIL).round(),
+    }
+}
+
+/// Its time: it runs while nobody points at it.
+pub(super) fn step(
+    time: Res<Time>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    pointed: Query<&Hovered, With<SpeechBubble>>,
+    mut bubble: ResMut<Bubble>,
+) {
+    let Some(said) = bubble.bypass_change_detection().said.as_mut() else {
+        return;
+    };
+    let dt = time.delta_secs().min(0.05);
+    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    if !pointed.iter().any(|over| over.0) {
+        said.left -= dt;
+    }
+    said.shown = match (said.left > 0.0, still) {
+        (true, true) => 1.0,
+        (false, true) => 0.0,
+        (true, false) => (said.shown + dt / COMES).min(1.0),
+        (false, false) => said.shown - dt / GOES,
+    };
+    if said.left <= 0.0 && said.shown <= 0.0 {
+        bubble.said = None;
+    }
+}
+
+/// What is no part of the interface: a card or a pile on the table.
+type OnTheTable = (Without<Node>, Without<TextSpan>, Without<Window>);
+
+/// Opens the chat on what it says. A card or a pile that lies under the
+/// pointer has the click, and it is not taken twice.
+pub(super) fn presses(
+    mut clicks: Clicks<SpeechBubble>,
+    (now, before): (Option<Res<HoverMap>>, Option<Res<PreviousHoverMap>>),
+    things: Query<(), OnTheTable>,
+    hand: Query<(), With<crate::hud::HandCardVisual>>,
+    mut host: Option<ResMut<SocialHost>>,
+    mut ui: Option<ResMut<ChatUi>>,
+    mut bubble: ResMut<Bubble>,
+) {
+    if clicks.read().is_empty() {
+        return;
+    }
+    // A finger is gone from the map of the frame it lets go in.
+    let under = now
+        .iter()
+        .flat_map(|map| map.values())
+        .chain(before.iter().flat_map(|map| map.values()))
+        .flat_map(|over| over.keys())
+        .any(|entity| things.contains(*entity) || hand.contains(*entity));
+    if under {
+        return;
+    }
+    if let Some(said) = bubble.said.take() {
+        go(
+            &said.toast.about,
+            host.as_deref_mut(),
+            ui.as_deref_mut(),
+            None,
+        );
+    }
+}
+
+/// Draws it at the button, when what it says or the button's place changes.
+#[allow(clippy::too_many_arguments)] // a Bevy system: the bubble, its button and what it is drawn with
+pub(super) fn draw(
+    mut commands: Commands,
+    mut bubble: ResMut<Bubble>,
+    host: Option<Res<SocialHost>>,
+    fonts: Option<Res<UiFonts>>,
+    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
+    input: Option<Res<crate::shellkit::InputClass>>,
+    settings: Option<Res<crate::settings::ClientSettings>>,
+    buttons: Query<(&MenuButton, &ComputedNode, &UiGlobalTransform)>,
+    roots: Query<Entity, With<SpeechBubble>>,
+) {
+    let machine = host.as_deref().and_then(SocialHost::machine);
+    let window = windows.iter().next();
+    let button = buttons
+        .iter()
+        .find(|(button, node, _)| button.action == MenuAction::ToggleChat && node.size().x > 0.0)
+        .map(|(_, node, at)| {
+            let scale = node.inverse_scale_factor();
+            Rect::from_center_size(at.translation * scale, node.size() * scale)
+        });
+    let look = bubble
+        .said
+        .as_ref()
+        .zip(button.zip(window))
+        .map(|(said, (button, window))| Look {
+            toast: said.toast.clone(),
+            count: said.count,
+            lang: settings.as_deref().map_or(Lang::En, |s| Lang::of(&s.lang)),
+            quote: machine.is_none_or(|m| m.prefs().toast_text),
+            m: crate::update::overlay_metrics(
+                Some(window),
+                ui.as_deref(),
+                settings.as_deref(),
+                input.as_deref(),
+            ),
+            at: place(button, crate::hud::scale::space(window, ui.as_deref())),
+        });
+    if look == bubble.drawn && (look.is_none() || !roots.is_empty()) {
+        return;
+    }
+    let Some(fonts) = fonts else {
+        return;
+    };
+    for root in &roots {
+        commands.entity(root).try_despawn();
+    }
+    if let Some(look) = &look {
+        let kit = Kit {
+            fonts: &fonts,
+            m: look.m,
+            language: look.lang,
+        };
+        spawn(&mut commands, kit, look, machine);
+    }
+    bubble.drawn = look;
+}
+
+fn spawn(
+    commands: &mut Commands,
+    kit: Kit,
+    look: &Look,
+    machine: Option<&baylee_client_core::social::Social>,
+) {
+    let words = card::social(commands, kit, machine, &look.toast);
+    // The whole bubble is one press: no name or link of its own in it.
+    commands.entity(words).insert(Pickable::IGNORE);
+    let said = commands
+        .spawn((
+            Node {
+                flex_shrink: 1.0,
+                min_width: px_fixed(0.0),
+                // Two lines, and nothing of a third.
+                max_height: px_fixed((kit.m.small * UI_SCALE * 2.4).ceil()),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(words)
+        .id();
+    let root = commands
+        .spawn((
+            SpeechBubble,
+            crate::ui_button::UiButton,
+            Hovered::default(),
+            crate::social::window::ChatSurface,
+            Node {
+                position_type: PositionType::Absolute,
+                right: px_fixed(look.at.right),
+                bottom: px_fixed(look.at.bottom),
+                max_width: px_fixed(WIDTH),
+                min_width: px_fixed(look.at.tail + TAIL + CORNER),
+                align_items: AlignItems::Center,
+                column_gap: px_fixed(8.0),
+                padding: UiRect::axes(px_fixed(11.0), px_fixed(7.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(CORNER)),
+                ..default()
+            },
+            BackgroundColor(palette::DIALOG),
+            BorderColor::all(palette::DIALOG_LINE),
+            // On the table's own rung, under whatever the game puts up.
+            GlobalZIndex(0),
+            ZIndex(1),
+            // What lies under it is asked as well.
+            Pickable {
+                should_block_lower: false,
+                is_hoverable: true,
+            },
+        ))
+        .add_child(said)
+        .id();
+    if look.count > 1 {
+        let more = commands
+            .spawn((
+                Text::new(format!("+{}", look.count - 1)),
+                tf_bold(kit.fonts, kit.m.small),
+                TextColor(palette::CANDLE),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(root).add_child(more);
+    }
+    let tail = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: px_fixed(look.at.tail),
+                bottom: px_fixed(-TAIL / 2.0),
+                width: px_fixed(TAIL),
+                height: px_fixed(TAIL),
+                border: UiRect {
+                    right: px_fixed(1.0),
+                    bottom: px_fixed(1.0),
+                    ..UiRect::ZERO
+                },
+                ..default()
+            },
+            UiTransform::from_rotation(Rot2::degrees(45.0)),
+            BackgroundColor(palette::DIALOG),
+            BorderColor::all(palette::DIALOG_LINE),
+            ZIndex(-1),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(root).add_child(tail);
+}
+
+type Part<'a> = (
+    Option<&'a Full>,
+    Option<&'a mut BackgroundColor>,
+    Option<&'a mut BorderColor>,
+    Option<&'a mut TextColor>,
+);
+
+/// Lets every part of it come and go together: `bevy_ui` has no opacity for a
+/// whole tree.
+pub(super) fn fade(
+    mut commands: Commands,
+    bubble: Res<Bubble>,
+    roots: Query<Entity, With<SpeechBubble>>,
+    children: Query<&Children>,
+    mut parts: Query<Part>,
+) {
+    let Some(said) = &bubble.said else {
+        return;
+    };
+    let alpha = said.shown.clamp(0.0, 1.0);
+    let thin = |color: Color| color.with_alpha(color.alpha() * alpha);
+    for root in &roots {
+        for part in std::iter::once(root).chain(children.iter_descendants(root)) {
+            let Ok((full, ground, edge, ink)) = parts.get_mut(part) else {
+                continue;
+            };
+            let full = full.copied().unwrap_or_else(|| {
+                let full = Full {
+                    ground: ground.as_ref().map(|c| c.0),
+                    edge: edge.as_ref().map(|c| c.top),
+                    ink: ink.as_ref().map(|c| c.0),
+                };
+                commands.entity(part).insert(full);
+                full
+            });
+            if let (Some(mut ground), Some(was)) = (ground, full.ground) {
+                ground.set_if_neq(BackgroundColor(thin(was)));
+            }
+            if let (Some(mut edge), Some(was)) = (edge, full.edge) {
+                edge.set_if_neq(BorderColor::all(thin(was)));
+            }
+            if let (Some(mut ink), Some(was)) = (ink, full.ink) {
+                ink.set_if_neq(TextColor(thin(was)));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Over the ledge with its buttons, inside the window, its tail on the
+    /// chat's button, wherever that stands in the row.
+    #[test]
+    fn it_stands_over_the_ledge_with_its_tail_on_the_button() {
+        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (900.0, 600.0)] {
+            for from_right in [60.0, 120.0, 180.0] {
+                let centre = Vec2::new(w - from_right, h - HAND_ZONE_H + 20.0);
+                let button = Rect::from_center_size(centre, Vec2::splat(26.0));
+                let at = place(button, Vec2::new(w, h));
+                assert!(at.bottom >= HAND_ZONE_H, "never on the ledge: {at:?}");
+                let tail = w - at.right - at.tail - TAIL / 2.0;
+                assert!((tail - centre.x).abs() <= 1.0, "{tail} {centre}");
+                assert!(at.right >= 0.0 && at.right + WIDTH <= w);
+            }
+        }
+    }
+}

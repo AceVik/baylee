@@ -82,6 +82,29 @@ ContinueRemovingCounters =
        *[other] mais { $count } marcadores
     }? Não encerra a remoção.
 UseTheOptionalAbility = Esta habilidade é opcional. Usá-la?
+TokenOffer = Criar { $accepted } em vez de { $declined }?
+TokenOfferCopy = Escolha uma permanente para criar { $accepted } em vez de { $declined }, ou não escolha nenhuma.
+TokenOfferAgain = { $question } (Se você recusar, a pergunta volta depois das outras substituições.)
+TokenOfferKind =
+    { $count ->
+        [one] { $count } ficha de { $token }
+       *[other] { $count } fichas de { $token }
+    }
+TokenOfferCard =
+    { $count ->
+        [one] { $count } cópia de { $card }
+       *[other] { $count } cópias de { $card }
+    }
+TokenOfferChosen =
+    { $count ->
+        [one] { $count } cópia dela
+       *[other] { $count } cópias dela
+    }
+TokenOfferOthers =
+    { $count ->
+        [one] { $count } outra ficha
+       *[other] { $count } outras fichas
+    }
 TopOfLibraryOrBottom = Seu card vai para o grimório. No topo? (Não coloca no fundo.)
 SecondFromTopOrBottom = Seu card vai para o grimório. Na segunda posição a partir do topo? (Não coloca no fundo.)
 ClashPutOnBottom = Colocar o card revelado no fundo do grimório? (Não o deixa no topo.)

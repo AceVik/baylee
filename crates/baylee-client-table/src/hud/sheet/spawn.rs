@@ -160,6 +160,7 @@ pub(super) fn spawn_sheet(
 
     let rim = commands
         .spawn(crate::chatglass::layer(
+            crate::shellkit::look::Hour::Dusk,
             crate::chatglass::Glass::Panel,
             px(sheet_radius),
         ))

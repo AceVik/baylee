@@ -82,10 +82,13 @@ pub fn full(scope: Scope) -> Result<i32> {
     steps.run("fmt", &mut cargo_with(["fmt", "--all", "--check"]));
     steps.run(
         "clippy",
+        // Every error in one run: without this the first one hid the others,
+        // and each cost a gate of its own (23.12.2026).
         &mut cargo_with([
             "clippy",
             "--workspace",
             "--all-targets",
+            "--keep-going",
             "--",
             "-D",
             "warnings",
@@ -183,6 +186,7 @@ pub fn wasm() -> i32 {
         "baylee-cardtext",
         "baylee-core",
         "baylee-deckio",
+        "baylee-party-wire",
         "baylee-protocol",
         "baylee-seal",
         "baylee-view",

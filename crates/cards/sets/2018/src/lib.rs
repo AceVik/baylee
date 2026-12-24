@@ -341,6 +341,10 @@ pub mod corrosive_ooze;
 pub mod cosmotronic_wave;
 #[path = "m19/court_cleric.rs"]
 pub mod court_cleric;
+#[path = "c18/coveted_jewel.rs"]
+pub mod coveted_jewel;
+#[path = "grn/crackling_drake.rs"]
+pub mod crackling_drake;
 #[path = "prix/crafty_cutpurse.rs"]
 pub mod crafty_cutpurse;
 #[path = "c18/crash_of_rhino_beetles.rs"]
@@ -869,6 +873,8 @@ pub mod kamahl_s_druidic_vow;
 pub mod kargan_dragonrider;
 #[path = "dom/karn_s_temporal_sundering.rs"]
 pub mod karn_s_temporal_sundering;
+#[path = "dom/karn_scion_of_urza.rs"]
+pub mod karn_scion_of_urza;
 #[path = "dom/karplusan_hound.rs"]
 pub mod karplusan_hound;
 #[path = "med/kaya_orzhov_usurper.rs"]
@@ -1091,6 +1097,8 @@ pub mod muse_drake;
 pub mod mystic_archaeologist;
 #[path = "dom/naban_dean_of_iteration.rs"]
 pub mod naban_dean_of_iteration;
+#[path = "bbd/najeela_the_blade_blossom.rs"]
+pub mod najeela_the_blade_blossom;
 #[path = "dom/naru_meha_master_wizard.rs"]
 pub mod naru_meha_master_wizard;
 #[path = "grn/necrotic_wound.rs"]

@@ -116,8 +116,11 @@ fn copy_exceptions(effect: &Effect) -> &'static [CopyMod] {
         | Effect::BecomeCopyOfTarget { mods, .. }
         | Effect::CreateTokenCopiesOfGraveyard { mods, .. }
         | Effect::CreateTokenCopy { mods, .. }
+        | Effect::CreateTokenCopyOfDeparted { mods, .. }
         | Effect::ChooseAndCreateTokenCopy { mods, .. }
         | Effect::BecomeCopy { mods, .. }
+        | Effect::BecomeCopyUntilYourNextTurn { mods, .. }
+        | Effect::BecomeCopyWhile { mods, .. }
         | Effect::CopySpellOrAbility { mods, .. } => mods,
         _ => &[],
     }

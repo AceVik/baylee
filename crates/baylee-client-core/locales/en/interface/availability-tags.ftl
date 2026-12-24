@@ -91,6 +91,19 @@ LeaveHostingQuestion = Leave “{ $name }”?
 # Under it: what leaving does to the table.
 LeaveHostingHint = You host this table: it passes to the player seated longest, or closes if nobody else is seated.
 
+# The host removes a player from their waiting table.
+# Arguments: name
+RemovePlayerQuestion = Remove { $name } from the table?
+RemovePlayerHint = The seat becomes free. The player is told and can sit down again.
+
+# It could not be done: somebody else sits there by now, or nobody.
+# Arguments: player
+RemovePlayerGone = { $player } no longer has this seat.
+
+# What the removed player reads.
+# Arguments: table
+RemovedFromTable = The host removed you from “{ $table }”. You are back in the lobby.
+
 # A deck's format: Commander.
 FormatCommander = Commander
 

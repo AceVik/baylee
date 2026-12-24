@@ -91,7 +91,7 @@ pub(crate) fn spawn_sized(
             border_radius: BorderRadius::all(radius),
             ..default()
         },
-        BackgroundColor(crate::hud::palette::PANEL),
+        BackgroundColor(crate::shellkit::tokens::PANEL),
         Pickable::IGNORE,
     ));
     if let Some(url) = &card.url {

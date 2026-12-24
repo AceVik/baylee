@@ -185,11 +185,36 @@ pub(crate) fn open_on_chat(host: &mut SocialHost, ui: &mut ChatUi, duel: Option<
     select_tab(host, ui, tab);
 }
 
+/// Where the table's button leads: to what is unread, the table's own first
+/// and then the most personal, else to the table.
+fn waiting(machine: &Social, ui: &ChatUi) -> Option<ChatTab> {
+    let drawn = drawn_tabs(machine, true);
+    let order = [
+        ChatTab::Table,
+        ChatTab::Team,
+        ChatTab::Private,
+        ChatTab::Group,
+        ChatTab::Global,
+    ];
+    let mut tabs = order.into_iter().filter(|tab| drawn.contains(tab));
+    tabs.clone()
+        .find(|tab| machine.unread_where(&tab_filter(machine, ui, *tab)).0 > 0)
+        .or_else(|| tabs.next().filter(|tab| *tab == ChatTab::Table))
+}
+
+/// Shuts the window; what was begun in its field waits there.
+pub(crate) fn shut(host: &mut SocialHost, ui: &mut ChatUi) {
+    ui.open = false;
+    ui.typing = false;
+    ui.walking = false;
+    ui.filters = None;
+    ui.group_menu = false;
+    host.act(Intent::Panel(None));
+}
+
 /// The doors at the table (§4.1): the log's scroll and `L` open/close the
 /// standalone game log panel (and shut the chat if it stood open); the
-/// bubble folds the chat at the foot of the table and takes it out again,
-/// or opens the window: on what waits unread elsewhere, and where the foot
-/// has no room for the chat.
+/// bubble opens the chat's window over the table and shuts it again.
 pub(super) fn doors(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
@@ -205,9 +230,7 @@ pub(super) fn doors(
         duel.chat_panel = active;
     }
     if active && duel.game_menu && ui.open {
-        ui.open = false;
-        ui.typing = false;
-        host.act(Intent::Panel(None));
+        shut(&mut host, &mut ui);
     }
     // Asked before it is taken: `take` borrows the duel mutably, which marks
     // it changed on every frame and reruns every `duel.is_changed()` guard.
@@ -227,27 +250,18 @@ pub(super) fn doors(
             // standalone game log panel; if it opened, close the chat window
             // so the two right-hand panels never overlap.
             if duel.log_open && ui.open {
-                ui.open = false;
-                ui.typing = false;
-                host.act(Intent::Panel(None));
+                shut(&mut host, ui);
             }
         }
         ChatDoor::Chat => {
             if ui.open && !ui.minimised {
-                ui.open = false;
-                ui.typing = false;
-                host.act(Intent::Panel(None));
-            } else if let Some(tab) = host
-                .machine()
-                .filter(|_| ui.may_dock)
-                .and_then(|machine| dock::waiting_elsewhere(machine, ui))
-            {
-                open_on_chat(&mut host, ui, Some(&mut duel));
-                select_tab(&mut host, ui, tab);
-            } else if ui.may_dock {
-                ui.fold = Some(ui.docked);
+                shut(&mut host, ui);
             } else {
+                let waiting = host.machine().and_then(|m| waiting(m, ui));
                 open_on_chat(&mut host, ui, Some(&mut duel));
+                if let Some(tab) = waiting {
+                    select_tab(&mut host, ui, tab);
+                }
                 ui.typing = true;
                 ui.field = Field::Composer;
             }

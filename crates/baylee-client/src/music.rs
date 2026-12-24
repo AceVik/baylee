@@ -5,9 +5,10 @@
 //! independently of the user's volume. The recordings are decoded on a worker
 //! thread; the browser build plays the same files through the browser, by what
 //! [`Heard`] and [`Gain`] say.
+use crate::lobby::{LobbyState, home};
 use crate::standalone::opening::FirstPaint;
 use crate::ui_button::UiButton;
-use crate::{Duel, DuelPhase, lobby::LobbyState, settings::ClientSettings};
+use crate::{Duel, DuelPhase, settings::ClientSettings};
 use baylee_client_core::lobby::Screen;
 use baylee_client_core::music::{self, Ending, Memory, Place, ScoreControl, ScoreRequest, Tune};
 use bevy::audio::{
@@ -183,6 +184,8 @@ pub fn install(app: &mut App) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Hub(crate::lobby::Hub),
+    /// One of the lobby's painted tables, with no page over it.
+    Painted(baylee_client_core::lobby::home::View),
     Editor,
     Settings(baylee_client_core::settings_map::Section),
     Other,
@@ -202,6 +205,7 @@ fn navigation(
         Page::Settings(state.settings_section())
     } else {
         match state.lobby.screen() {
+            Screen::Table if home::painted(&state) => Page::Painted(home::view_of(&state)),
             Screen::Table => Page::Hub(state.hub),
             Screen::Build => Page::Editor,
             _ => Page::Other,
@@ -214,12 +218,16 @@ fn navigation(
         return;
     }
     match (before, page) {
-        (Page::Settings(_), Page::Settings(_)) | (Page::Hub(_), Page::Hub(_)) => {
+        // The thing that was pressed there has sounded.
+        (Page::Painted(view), Page::Painted(_) | Page::Hub(_))
+            if home::opened_from(view, &state) => {}
+        (Page::Settings(_), Page::Settings(_))
+        | (Page::Hub(_) | Page::Painted(_), Page::Hub(_) | Page::Painted(_)) => {
             effects.navigate(false);
         }
         (Page::Settings(_), _)
         | (_, Page::Settings(_))
-        | (Page::Editor, Page::Hub(_))
+        | (Page::Editor, Page::Hub(_) | Page::Painted(_))
         | (Page::Hub(_), Page::Editor) => effects.navigate(true),
         _ => {}
     }
@@ -430,6 +438,7 @@ fn fill_the_menu(
         tap,
         pad,
         gap,
+        hour: crate::shellkit::look::Hour::Dusk,
     };
     controls_on(&mut commands, add.entity, &fonts, metrics, lang);
 }

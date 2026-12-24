@@ -758,7 +758,11 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::FirstAttackWithTotalPower(_)
         | T::AttackersDeclaredAtTarget { .. }
         | T::AttackersDeclaredAgainst { .. }
-        | T::AttackersNumber { .. } => &["attack"],
+        | T::AttackersNumber { .. }
+        | T::AtOnce { .. } => &["attack"],
+        // Tyvar the Bellicose, "Whenever a mana ability of this creature
+        // resolves".
+        T::ManaAbilityResolves(_) => &["mana ability"],
         T::AttacksAlone(_) => &["exalted", "attacks alone"],
         // Cockatrice, "Whenever this creature blocks or becomes blocked by
         // a non-Wall creature". Its filter is the *other* creature, so it
@@ -1244,6 +1248,10 @@ fn says_what_it_does(ability: &AbilityDef, line: &str) -> bool {
                 && !(mana_has_no_symbol(effects) && body.contains('{'))
         }
         A::Triggered { effects, .. } => effects_said(effects),
+        // Its effects are sentences of their own, so its event has to do.
+        A::ModalTriggered { trigger, .. } => {
+            trigger_fits(trigger, &without_reminder(line).to_lowercase())
+        }
         _ => true,
     }
 }

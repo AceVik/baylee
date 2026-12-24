@@ -193,6 +193,7 @@ fn main() {
         ("effect/counters.rs", "effect::"),
         ("effect/division.rs", "effect::"),
         ("effect/entry.rs", "effect::"),
+        ("effect/hidden.rs", "effect::"),
         ("effect/mana.rs", "effect::"),
         ("effect/play.rs", "effect::"),
         ("effect/search.rs", "effect::"),

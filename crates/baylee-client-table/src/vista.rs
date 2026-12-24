@@ -204,6 +204,11 @@ pub struct VistaParams {
     /// (`vista::loops::light` writes x). Y fades out detail reconstruction. Z is
     /// 1 when its pictures are RGB, not three planes.
     pub moving: Vec4,
+    /// Where the scene is set into a larger picture of the same place
+    /// ([`Inset`]): how much of its width fades at either side, how much of
+    /// its height at the foot, 1, and how much of it is there. Zero for a
+    /// scene of its own.
+    pub inset: Vec4,
 }
 
 /// The scene, as a UI material.
@@ -297,6 +302,22 @@ pub enum Vista {
     Interior,
     /// A wait's, which schedules itself by its age.
     Wait,
+}
+
+/// The scene is set into a larger still picture that already holds it (the
+/// lobby's home): only its moving picture is drawn, without the camera's own
+/// step nearer, and it fades out towards the sides and the foot, so that the
+/// two pictures meet without an edge. The surface's node is the rectangle it
+/// is set into, which whoever inserts this keeps in place.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub struct Inset {
+    /// How much of the width fades out at the left and at the right.
+    pub sides: f32,
+    /// How much of the height fades out at the foot.
+    pub foot: f32,
+    /// How much of the whole is there: 1, but while something else shows
+    /// through it.
+    pub shown: f32,
 }
 
 /// The node a scene of this kind frames: the front door's panels, or the
@@ -558,6 +579,7 @@ pub fn paint(
         &MaterialNode<VistaMaterial>,
         &mut Visibility,
         Option<&mut GlobalZIndex>,
+        Option<&Inset>,
     )>,
     materials: Option<ResMut<Assets<VistaMaterial>>>,
     quality: Option<Res<crate::quality::InUse>>,
@@ -583,7 +605,7 @@ pub fn paint(
         next.advance(raw_ns, frozen, is_resting);
         clock_res.set_if_neq(next);
     }
-    for (kind, mut settled, computed, handle, mut visibility, z) in &mut surfaces {
+    for (kind, mut settled, computed, handle, mut visibility, z, inset) in &mut surfaces {
         let size = computed.size();
         if size.y <= 0.0 {
             continue;
@@ -701,6 +723,7 @@ pub fn paint(
                 settled.presence * backdrop,
                 1.0 / (1.0 - 0.35 * stage.dolly),
             ),
+            inset: inset.map_or(Vec4::ZERO, |i| Vec4::new(i.sides, i.foot, 1.0, i.shown)),
         };
         if materials
             .get(&handle.0)

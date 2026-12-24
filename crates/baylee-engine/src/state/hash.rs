@@ -128,6 +128,7 @@ impl GameState {
             face_down_copied_bases,
             numeric_failure,
             token_offer,
+            owed_tokens,
             constrained_payments,
             replacement_rules,
             shields,
@@ -447,6 +448,10 @@ impl GameState {
         if let Some(offer) = token_offer {
             h.u16(1380);
             offer.hash(&mut h);
+        }
+        if !owed_tokens.is_empty() {
+            h.u16(1383);
+            owed_tokens.hash(&mut h);
         }
         h.finish()
     }
@@ -4482,6 +4487,25 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(1061);
         }
+        // League cards: 905 and up.
+        F::ExertedThisTurn => {
+            h.u8(255);
+            h.u16(905);
+        }
+        F::ControllerIs(what) => {
+            h.u8(255);
+            h.u16(906);
+            std::hash::Hash::hash(what, h);
+        }
+        F::CmcAtMostItsControllers(amount) => {
+            h.u8(255);
+            h.u16(908);
+            hash_filter_amount(h, amount);
+        }
+        F::TargetsYou => {
+            h.u8(255);
+            h.u16(909);
+        }
         F::NthMatchingSpellThisTurn(n, inner) => {
             h.u8(255);
             h.u16(1062);
@@ -4620,7 +4644,8 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::PowerEqualsAmount(amt)
         | F::ToughnessEqualsAmount(amt)
         | F::ToughnessAtMostAmount(amt)
-        | F::ToughnessAtLeastAmount(amt) => amount_filter_depth_exceeds(amt, depth + 1),
+        | F::ToughnessAtLeastAmount(amt)
+        | F::CmcAtMostItsControllers(amt) => amount_filter_depth_exceeds(amt, depth + 1),
         F::ByGift { ordinary, promised } => {
             filter_amount_depth_exceeds(ordinary, depth)
                 || filter_amount_depth_exceeds(promised, depth)

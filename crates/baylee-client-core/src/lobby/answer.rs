@@ -206,6 +206,10 @@ impl Lobby {
                 self.busy = true;
                 Some(LobbyRequest::ListBanlists)
             }
+            LobbyEvent::Bans(body) => {
+                self.bans.read(body);
+                None
+            }
             LobbyEvent::RoomList(body) => {
                 self.room_list = body;
                 None
@@ -270,6 +274,12 @@ impl Lobby {
                 self.list()
             }
             LobbyEvent::Games(mut listing) => {
+                let removed = self.removed_from(&listing.games);
+                if removed.is_some() {
+                    self.awaiting = None;
+                    self.room_edit = None;
+                    self.room_saving = false;
+                }
                 self.keep_local_team_names(&mut listing.games);
                 if let Some(edit) = &self.room_edit
                     && let Some(hand) = &self.awaiting
@@ -321,6 +331,11 @@ impl Lobby {
                 if started && let Some(handover) = self.awaiting.take() {
                     self.note(Phrase::TakingTheSeat);
                     self.screen = Screen::Seated(handover);
+                }
+                // The list so far was the one table's.
+                if let Some(table) = removed {
+                    self.tell_refusal(Phrase::RemovedFromTable, &[&table]);
+                    return self.list();
                 }
                 // Tables close while somebody is reading page three of them.
                 // A page past the end of the list is an empty screen with a
@@ -454,6 +469,8 @@ impl Lobby {
             }
             LobbyEvent::Failed(why) => {
                 self.room_saving = false;
+                // Nothing opened, so the next seat is not that table's.
+                self.asked_for = None;
                 // A refused deletion leaves the session good: the refusal is
                 // the confirmation's, and the typed password goes with it.
                 if let Some(deletion) = self.deleting.as_mut().filter(|d| d.sent) {

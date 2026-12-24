@@ -83,7 +83,9 @@
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
 use crate::hud::Hint;
+use crate::participant_names::AiSign;
 use crate::ui_button::UiButton;
+use baylee_client_core::aiplayers::AiKind;
 use baylee_client_core::board::SeatRole;
 use baylee_client_core::seatplate::{Detail, SeatPlate};
 use baylee_view::SeatView;
@@ -146,6 +148,9 @@ const NUMBER_PT: f32 = 11.0;
 
 /// An icon beside a number, and the status mark.
 const ICON_PT: f32 = 9.0;
+/// The Ring's emblem, a picture that needs more room than a glyph. It is laid
+/// out as one and reaches into the gaps beside it, which hold no ink.
+const RING_PT: f32 = 13.0;
 
 /// The ground a chip rests on: the lobby's blue hour, a little translucent
 /// so the shelf's cloth still reads through it.
@@ -352,9 +357,11 @@ pub(in crate::hud) struct SeatFacts {
     plate: SeatPlate,
     /// Who answers for the chair.
     role: SeatRole,
-    /// The AI player's kind, where Central said the seat is one: its
-    /// mark stands where a house chair's robot does.
+    /// What Central says of the AI player, where it said the seat is one.
     ai: Option<baylee_client_core::aiplayers::AiBadge>,
+    /// The kind of AI in the seat ([`Duel::ai_mark`]), whose figure stands
+    /// where a person has a portrait.
+    mark: Option<AiKind>,
     /// The reader's own seat.
     own: bool,
     /// Whose turn it is. The line on top is the glow's; this is the name's
@@ -384,6 +391,7 @@ impl SeatFacts {
             && self.team == next.team
             && self.role == next.role
             && self.ai == next.ai
+            && self.mark == next.mark
             && self.own == next.own
             && self.turn == next.turn
             && self.plate.life == next.plate.life
@@ -412,8 +420,8 @@ impl SeatFacts {
             icon
         } else if glyph::model_seat(&self.name) {
             glyph::AI_MODEL
-        } else if let Some(ai) = &self.ai {
-            crate::aibadge::glyph(ai.kind)
+        } else if let Some(kind) = self.mark {
+            crate::aibadge::glyph(kind)
         } else if self.role == SeatRole::House {
             glyph::HOUSE
         } else {
@@ -428,15 +436,8 @@ impl SeatFacts {
             None
         } else if self.role == SeatRole::Away {
             Some(glyph::AWAY)
-        } else if glyph::model_seat(&self.name)
-            || self
-                .ai
-                .as_ref()
-                .is_some_and(|ai| crate::aibadge::glyph(ai.kind) == glyph::AI_MODEL)
-        {
+        } else if glyph::model_seat(&self.name) || self.mark == Some(AiKind::Model) {
             Some(glyph::AI_MODEL)
-        } else if self.portrait.is_some() && self.ai.is_some() {
-            Some(self.portrait_mark())
         } else {
             None
         }
@@ -448,14 +449,12 @@ impl SeatFacts {
 
     /// The chip's hint: the plate's words, and an AI player's badge read out.
     fn describe(&self, lang: Lang) -> String {
-        let plate = self.plate.describe(lang, &self.name);
-        match &self.ai {
-            Some(badge) => format!(
-                "{plate}\n{}",
-                baylee_client_core::aiplayers::spoken(badge, lang)
-            ),
-            None => plate,
-        }
+        let words = |name: &str| self.plate.describe(lang, name);
+        let badge = self.ai.as_ref();
+        self.mark.map_or_else(
+            || words(&self.name),
+            |kind| AiSign { kind, badge }.hint(&self.name, lang, words),
+        )
     }
 }
 
@@ -713,6 +712,8 @@ pub(in crate::hud) fn roster(duel: &Duel, lang: Lang) -> Vec<SeatFacts> {
             let role = crate::hud::seatbar::role_of(duel, player);
             let mut facts = facts(duel.reader(), view, statics, seat, role, team(player), lang)?;
             facts.ai = duel.ai_badge(player).cloned();
+            facts.mark = duel.ai_mark(player);
+            facts.portrait = facts.portrait.filter(|_| facts.mark.is_none());
             Some(facts)
         })
         .collect()
@@ -737,6 +738,7 @@ fn facts(
         plate: SeatPlate::of(view, seat.player)?,
         role,
         ai: None,
+        mark: None,
         own: seat.player == view.seat,
         turn: view.is_active(seat.player),
     })
@@ -1094,7 +1096,7 @@ pub fn show_the_control_badges(
         let said = control_badge(
             view,
             &duel.perspective,
-            duel.display_statics(),
+            duel.told_statics(),
             lang,
             badge.player,
         );
@@ -1574,8 +1576,19 @@ fn write(
                     step,
                 )
             } else {
-                let size = ICON_PT * step;
-                crate::hud::ringmark::outline(commands, facts.player, size, ICON_GAP)
+                let level = facts
+                    .plate
+                    .ring
+                    .map_or(0, baylee_client_core::seatplate::Ring::level);
+                let over = (ICON_PT - RING_PT) * step * 0.5;
+                let margin = UiRect::new(px(over), px(ICON_GAP + over), px(0), px(0));
+                crate::hud::ringmark::mark(
+                    commands,
+                    facts.player,
+                    level,
+                    RING_PT * step,
+                    Some(margin),
+                )
             });
             let unlimited = matches!(
                 detail,

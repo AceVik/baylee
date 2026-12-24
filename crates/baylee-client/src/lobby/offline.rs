@@ -23,6 +23,7 @@
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 use crate::settings::Refused;
+use client_core::lobby::local_table;
 use client_core::lobby::shelf::portrait::Portrait;
 use client_core::lobby::{DeckSummary, GameListing, GameSeat, SeatHandover};
 
@@ -41,6 +42,7 @@ const PORTRAITS: &str = "offline-portraits.json";
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod migrate;
+mod rules;
 mod sets;
 #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
 mod showcase;
@@ -115,9 +117,11 @@ impl StoredDeck {
     /// What it plays: what it says, else the gateway's reading of a deck
     /// that says nothing.
     fn format(&self) -> String {
-        self.format
-            .clone()
-            .unwrap_or_else(|| baylee_cards::decks::format_of(&self.commanders).to_string())
+        let format = match &self.format {
+            Some(format) => baylee_cards::formats::canonical_format(format),
+            None => baylee_cards::decks::format_of(&self.commanders),
+        };
+        format.to_string()
     }
 
     /// The save timestamp for sorting (`Sort::LastSaved`). If `updated_at` was
@@ -234,6 +238,9 @@ struct Room {
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pairing: Option<mcp::Opening>,
     setup: baylee_core::preset::RoomSetup,
+    /// What the host holds decks to. It names no list: those are a gateway's,
+    /// and a format's own bans are the ones compiled in.
+    rules: baylee_cardtext::RulesPick,
     name: String,
     chairs: Vec<Chair>,
     /// Set by the start button. The lobby watches for it through the game
@@ -312,6 +319,8 @@ type Keep = fn(&str, &str) -> Result<(), Refused>;
 
 /// Everything offline play holds.
 pub(crate) struct Offline {
+    /// The LAN party this client hosts or joined. Dropping it leaves it.
+    pub(super) lan: Option<super::lan::party::Party>,
     /// Decks the player built here, plus the two the acceptance file carries.
     decks: Vec<StoredDeck>,
     room: Option<Room>,
@@ -338,6 +347,7 @@ impl Offline {
             decks: builtin_decks(),
             room: None,
             started: None,
+            lan: None,
             keep: None,
         }
     }
@@ -352,6 +362,7 @@ impl Offline {
             decks,
             room: None,
             started: None,
+            lan: None,
             keep: Some(crate::settings::store::keep_named),
         }
     }
@@ -389,6 +400,9 @@ impl Offline {
     /// `started` goes with the room rather than being left to be taken later:
     /// a preset for a table that no longer exists is a duel nobody asked for.
     pub(crate) fn close_table(&mut self) {
+        if let Some(party) = self.lan.as_mut() {
+            party.stood_up();
+        }
         self.room = None;
         self.started = None;
     }
@@ -438,6 +452,9 @@ impl Offline {
     /// account names.
     #[allow(clippy::too_many_lines)] // one arm per request, as `http::build`
     pub(crate) fn perform(&mut self, request: LobbyRequest, lang: Lang) -> LobbyEvent {
+        if let Some(event) = self.at_the_party(&request, lang) {
+            return event;
+        }
         match request {
             LobbyRequest::Library(request) => self.library(request, lang),
             LobbyRequest::ListDecks => {
@@ -543,6 +560,7 @@ impl Offline {
             | LobbyRequest::ChooseRoomList { .. } => {
                 LobbyEvent::Failed(Phrase::ListNeedsGateway.text(lang).to_string())
             }
+            LobbyRequest::ChooseRoomRules { rules, .. } => self.rule(rules, lang),
             LobbyRequest::CreateGame {
                 deck_id,
                 mode,
@@ -634,6 +652,7 @@ impl Offline {
             | LobbyRequest::DeleteAccount { .. }
             | LobbyRequest::JoinGame { .. }
             | LobbyRequest::HandOver { .. }
+            | LobbyRequest::RemovePlayer { .. }
             // Nothing here can be handed back: the table lives in this
             // process, so a client that restarts has lost the game itself and
             // not merely the ticket to it.
@@ -648,6 +667,19 @@ impl Offline {
     }
 
     /// One stored deck by id.
+    /// A deck as a LAN party's host gets it, unless it is past what one takes.
+    pub(super) fn sent_deck(&self, id: &str) -> Option<baylee_party_client::room::SentDeck> {
+        let deck = self.deck(id)?;
+        let sent = baylee_party_client::room::SentDeck {
+            name: deck.name.clone(),
+            format: deck.format(),
+            cards: deck.cards.clone(),
+            sideboard: deck.sideboard.clone(),
+            commanders: deck.commanders.clone(),
+        };
+        sent.measured().is_ok().then_some(sent)
+    }
+
     fn deck(&self, id: &str) -> Option<&StoredDeck> {
         self.decks.iter().find(|d| d.id == id)
     }
@@ -842,6 +874,7 @@ impl Offline {
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             pairing: None,
             setup: baylee_core::preset::RoomSetup::default(),
+            rules: baylee_cardtext::RulesPick::default(),
             name,
             chairs: seats,
             playing: false,
@@ -997,6 +1030,14 @@ impl Offline {
         if room.places.offers.iter().any(|o| o.setup) {
             return LobbyEvent::Failed(Phrase::RoomResolveSeats.text(lang).into());
         }
+        if let Some(at) = self.turned_away(room) {
+            let deck = self.deck_line(room, at, &room.chairs[at]);
+            return LobbyEvent::Failed(format!(
+                "{deck}: {} {}",
+                Phrase::RulesStrictHelp.text(lang),
+                Phrase::RulesRefusedAdvice.text(lang)
+            ));
+        }
         // Drawn here and kept only with the start itself: a start refused
         // below leaves the sets as they were.
         let drawn: Vec<Option<String>> = room.chairs.iter().map(Chair::draw).collect();
@@ -1022,24 +1063,22 @@ impl Offline {
                 Err(why) => return LobbyEvent::Failed(format!("{}: {why}", deck.name)),
             }
         }
-        let refs: Vec<&baylee_cards::decks::LoadedDeck> = loaded.iter().collect();
-        let mut preset = baylee_cards::decks::preset_for_all(crate::host::fresh_seed(), &refs);
-        // A table asks the order of triggers and how a trampler divides its
-        // damage, this one too (`docs/protocol.md`).
-        preset.house_rules = baylee_core::preset::HouseRules::new_table();
-        for (spec, chair) in preset.seats.iter_mut().zip(&room.chairs) {
-            spec.controller = match chair.kind {
-                SeatKind::Human => SeatController::Open,
-                SeatKind::Ai => SeatController::Ai(profile(&chair.ai)),
-            };
-            spec.team = chair.team;
-        }
-        if let Err(why) = baylee_cards::decks::apply_room_setup(&mut preset, &room.setup) {
-            return LobbyEvent::Failed(why);
-        }
-        if let Err(why) = preset.validate() {
-            return LobbyEvent::Failed(why.to_string());
-        }
+        let chairs: Vec<local_table::Seated<'_>> = loaded
+            .iter()
+            .zip(&room.chairs)
+            .map(|(deck, chair)| local_table::Seated {
+                deck,
+                controller: match chair.kind {
+                    SeatKind::Human => SeatController::Open,
+                    SeatKind::Ai => SeatController::Ai(profile(&chair.ai)),
+                },
+                team: chair.team,
+            })
+            .collect();
+        let preset = match local_table::new_game(crate::host::fresh_seed(), &chairs, &room.setup) {
+            Ok(preset) => preset,
+            Err(why) => return LobbyEvent::Failed(why),
+        };
         if let Some(room) = self.room.as_mut() {
             for (chair, drawn) in room.chairs.iter_mut().zip(drawn) {
                 if drawn.is_some() {
@@ -1064,91 +1103,36 @@ impl Offline {
             .or_else(|| chair.deck.as_ref().and_then(|id| self.deck(id)))
     }
 
-    fn team_problems(
-        &self,
-        room: &Room,
-        at: usize,
-        deck: &StoredDeck,
-        format: &str,
-    ) -> Vec<baylee_cardtext::Problem> {
-        if !room.setup.two_headed_giant {
-            return Vec::new();
-        }
-        let chair = &room.chairs[at];
-        let resolve = |d: &StoredDeck| {
-            client_core::deckcheck::saved_deck(&d.cards, &d.sideboard, &d.commanders)
-        };
-        let Some(deck) = resolve(deck) else {
-            return Vec::new();
-        };
-        let partner = room
+    /// What the table's format finds wrong with the decks of the chair at `at`.
+    fn deck_warning(&self, room: &Room, at: usize) -> Option<baylee_cardtext::DeckWarning> {
+        let decks: Vec<Vec<_>> = room
             .chairs
             .iter()
             .enumerate()
-            .find(|(i, other)| *i != at && chair.team.is_some() && other.team == chair.team)
-            .map_or_else(Vec::new, |(i, other)| self.possible_decks(room, i, other));
-        // Beside each deck the partner may bring; with none, by itself.
-        let mut beside: Vec<_> = partner
-            .into_iter()
-            .filter(|other| room.setup.format.is_host() || other.format() == format)
-            .map(resolve)
+            .map(|(at, chair)| {
+                self.possible_decks(room, at, chair)
+                    .into_iter()
+                    .map(|deck| (deck, deck.format()))
+                    .collect()
+            })
             .collect();
-        if beside.is_empty() {
-            beside.push(None);
-        }
-        let mut problems = Vec::new();
-        for partner in &beside {
-            for problem in baylee_cards::formats::two_headed_giant(
-                &deck,
-                partner.as_ref(),
-                format,
-                room.setup.starting_life == 60,
-            ) {
-                if !problems.contains(&problem) {
-                    problems.push(problem);
-                }
-            }
-        }
-        problems
-    }
-
-    /// Offline the registry still knows deck shape, colour identity and
-    /// compiled bans. Missing catalog verdicts remain visibly unchecked.
-    fn warning_of(
-        &self,
-        room: &Room,
-        at: usize,
-        deck: &StoredDeck,
-    ) -> Option<baylee_cardtext::DeckWarning> {
-        let host = room
-            .chairs
-            .get(room.keyboard)
-            .filter(|_| room.setup.format.is_host())
-            .and_then(|host| self.chair_deck(room, room.keyboard, host));
-        let mut format = host
-            .map(StoredDeck::format)
-            .filter(|f| f != baylee_cards::formats::FREEFORM)
-            .unwrap_or_else(|| deck.format());
-        if room.setup.two_headed_giant {
-            if room.setup.starting_life == 60 {
-                format = "commander".into();
-            } else if format == "commander" {
-                format = "freeform".into();
-            }
-        }
-        let mut report = client_core::deckcheck::saved_report(
-            &format,
-            &deck.cards,
-            &deck.sideboard,
-            &deck.commanders,
-            None,
-        );
-        for problem in self.team_problems(room, at, deck, &format) {
-            if !report.problems.contains(&problem) {
-                report.problems.push(problem);
-            }
-        }
-        baylee_cardtext::DeckWarning::from_report(&format, report)
+        let chairs: Vec<_> = decks
+            .iter()
+            .zip(&room.chairs)
+            .map(|(decks, chair)| local_table::Chair {
+                decks: decks
+                    .iter()
+                    .map(|(deck, format)| local_table::Rows {
+                        format,
+                        cards: &deck.cards,
+                        sideboard: &deck.sideboard,
+                        commanders: &deck.commanders,
+                    })
+                    .collect(),
+                team: chair.team,
+            })
+            .collect();
+        local_table::deck_warning(&room.setup, &room.rules, &chairs, Some(room.keyboard), at)
     }
 
     /// The room as the game list describes it.
@@ -1157,7 +1141,15 @@ impl Offline {
             places: (!room.playing).then(|| room.places.clone()),
             team_names: Some(room.team_names.clone()),
             local_team_names: None,
-            rules: client_core::lobby::TableRules::default(),
+            rules: client_core::lobby::TableRules {
+                format: None,
+                list: None,
+                terms: Some(client_core::lobby::tablerules::terms_of(
+                    &room.rules,
+                    &[],
+                    None,
+                )),
+            },
             id: ROOM.to_string(),
             name: room.name.clone(),
             host: Some(Phrase::You.text(lang).to_string()),
@@ -1169,13 +1161,15 @@ impl Offline {
                 || baylee_core::preset::two_headed_giant_teams(room.chairs.iter().map(|c| c.team)))
                 && room.chairs.iter().enumerate().all(|(at, c)| {
                     room.ready(at, c) && !self.possible_decks(room, at, c).is_empty()
-                }),
+                })
+                && self.turned_away(room).is_none(),
             rematch: false,
             setup: room.setup.clone(),
             clock: None,
             running_secs: None,
             spectators_allowed: false,
             spectators: 0,
+            removed: None,
             seats: room
                 .chairs
                 .iter()
@@ -1183,8 +1177,12 @@ impl Offline {
                 .map(|(at, chair)| GameSeat {
                     seat: at as u32,
                     guest: false,
-                    off_list: false,
-                    deck_warning: self.deck_warning(room, at, chair),
+                    removable: false,
+                    off_list: room.rules.strict
+                        && self
+                            .deck_warning(room, at)
+                            .is_some_and(|warning| !warning.problems.is_empty()),
+                    deck_warning: self.deck_warning(room, at),
                     kind: chair.kind,
                     ai: (chair.kind == SeatKind::Ai).then(|| chair.ai.clone()),
                     // `taken` means a human owns the chair. Marking AI
@@ -1462,6 +1460,7 @@ impl Offline {
             decks: builtin_decks(),
             room: None,
             started: None,
+            lan: None,
             keep: None,
         }
     }
@@ -1760,6 +1759,7 @@ mod tests {
             decks: offline.decks.clone(),
             room: offline.room.clone(),
             started: None,
+            lan: None,
             keep: None,
         }
     }

@@ -52,3 +52,5 @@ RecallEmpty = まだありません。答えの横の「記憶する」を押す
 RecallHow = クライアントがこれらの答えを代わりに返し、条件が変われば質問します。
 RecallForgetAll = すべて削除
 RecallForgetSure = 本当にすべて削除しますか？
+OftenSearchedWith = { $card }でよく探すカード
+ForgetDeckSearches = このデッキの検索記録をすべて削除

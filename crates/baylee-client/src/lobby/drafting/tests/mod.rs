@@ -20,8 +20,11 @@ use std::time::Duration;
 use web_time::Instant;
 
 mod acceptance;
+mod doors;
 mod journey;
 mod layout;
+mod reading;
+mod telling;
 
 fn lobby(app: &App) -> &LobbyState {
     app.world().resource::<LobbyState>()
@@ -70,6 +73,7 @@ fn table(draft: &Draft) -> DraftLobby {
                 seats: 2,
                 players: vec!["Host".into(), "AI".into()],
                 product: None,
+                locked: false,
             },
             host: true,
             view: draft.view(0),
@@ -81,6 +85,7 @@ fn table(draft: &Draft) -> DraftLobby {
             waiting: false,
             done: false,
         }),
+        doors: true,
     }
 }
 
@@ -193,7 +198,7 @@ fn the_clock_reads_as_minutes_and_warns_twice() {
     assert_eq!(live::countdown(599.2), "10:00");
     assert_eq!(live::countdown(9.1), "0:10");
     assert_eq!(live::countdown(-3.), "0:00");
-    assert_eq!(live::urgency(10.5), palette::INK);
+    assert_eq!(live::urgency(10.5), crate::shellkit::tokens::INK);
     assert_eq!(live::urgency(9.9), palette::ACTIVE);
     assert_eq!(live::urgency(5.), palette::DANGER);
 }
@@ -334,6 +339,7 @@ fn a_changed_draft_deck_is_submitted_wherever_the_player_is() {
         text: "too late".into(),
         line: false,
         absent: false,
+        many: false,
     };
     answer(&mut app, What::Act, Err(late));
     assert_eq!(lobby(&app).lobby.status(), "too late");

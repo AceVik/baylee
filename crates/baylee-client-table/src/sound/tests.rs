@@ -615,3 +615,49 @@ fn chat_and_rewards_share_the_bank_and_drain_bursts_without_replaying() {
     assert_eq!(players(&mut app), 3, "both paths honour the device mix");
     assert_eq!(app.world().resource::<Voices>().handles.len(), 2);
 }
+
+/// Every place on the lobby's table opens with a sound of its own but for the
+/// Tower, whose page brings one, and all of them stay quieter than a duel.
+#[test]
+fn the_lobbys_things_have_sounds_of_their_own() {
+    use baylee_client_core::lobby::home::{Place, Thing};
+    let mut used = Vec::new();
+    for thing in Thing::ALL {
+        let Some(voice) = bank::thing(thing) else {
+            assert_eq!(thing, Thing::Place(Place::Tower));
+            continue;
+        };
+        assert!((0.05..=0.2).contains(&voice.gain), "{thing:?}");
+        used.push((thing, voice.clip));
+    }
+    let of = |place| {
+        used.iter()
+            .find(|(t, _)| *t == Thing::Place(place))
+            .map(|(_, c)| *c)
+    };
+    let places = [Place::Play, Place::Ranked, Place::Profile, Place::Tasks].map(of);
+    for (i, clip) in places.iter().enumerate() {
+        assert!(clip.is_some() && !places[..i].contains(clip), "{places:?}");
+    }
+}
+
+/// A thing that opens is one sound, and so is one that refuses.
+#[test]
+fn a_thing_opens_or_refuses_once() {
+    use baylee_client_core::lobby::home::{Place, Thing};
+    let mut app = sink(ClientSettings::default());
+    app.add_systems(Update, |mut effects: Effects| {
+        effects.open(Thing::Place(Place::Play));
+        effects.open(Thing::Place(Place::Tower));
+        effects.refuse();
+    });
+    app.update();
+    assert_eq!(players(&mut app), 2);
+    let bank = &app.world().resource::<Voices>().handles;
+    for clip in [Clip::Cards, Clip::Refused] {
+        assert!(
+            bank.contains_key(&Recording(clip, Pan::default())),
+            "{clip:?}"
+        );
+    }
+}

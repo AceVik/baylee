@@ -72,8 +72,17 @@ pub struct Table {
     pub decision_secs: Option<u32>,
     /// How long the online game holds a disconnected seat, or no deadline.
     pub reconnect_secs: Option<u32>,
-    /// Official ban-list title, or `custom` for a host-defined list.
+    /// Official ban-list title, or `custom` for a host-defined list. Of
+    /// several the first, and then every admitted format has its own.
     pub ban_list: Option<String>,
+    /// The formats whose decks may play here, by key. Empty, the table goes
+    /// by `format_policy`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub admitted_formats: Vec<String>,
+    /// Whether a deck that breaks its format or its ban list is turned away;
+    /// else its seat is warned and plays.
+    #[serde(default)]
+    pub deck_rules_strict: bool,
     /// Players and teams in seat order, without account names or deck lists.
     pub seats: Vec<Chair>,
 }

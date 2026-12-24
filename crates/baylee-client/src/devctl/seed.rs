@@ -39,6 +39,11 @@ struct Seed {
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
     chat_preview: bool,
+    /// Who the player is in the seeded social session, `Seeded` unless named.
+    me: String,
+    /// A conversation in the lobby's chat, who and what in order:
+    /// `[["Mira","Is anybody up for a long one?"],["Wanderer","Me!"]]`.
+    said: Vec<(String, String)>,
     /// Messages that arrive while the chat is closed: each is filed unread
     /// with its toast, as a sealed one would be (no keys here to seal).
     arrivals: Vec<Arrival>,
@@ -58,9 +63,172 @@ struct Seed {
     table_theme: Option<String>,
     /// `ranked_1v1`, `ffa_N`, `teams_N`, `seats:12132000` (0 = solo) or `clear`.
     arrival_preview: Option<String>,
+    /// The lobby's painted home, laid out by hand.
+    home: Option<SeededHome>,
     /// Optional seat names in order and team names indexed from team 1.
     arrival_names: Vec<String>,
     arrival_teams: Vec<String>,
+}
+
+/// The home for `/seed`: `{"name":"Wanderer","rank":"Gold II · 1712",
+/// "tables":2,"tasks":"new","tower":"closed","news":"draft"}`. Every place is
+/// open unless it is said to be `closed`, `sign-in`, `unreachable` or
+/// `missing`. `"sheet":[["The long table","Commander · 2 of 4"]]` are the
+/// lines on Play's step, and `"book"` the guest book's pages.
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct SeededHome {
+    name: String,
+    rank: Option<String>,
+    tables: usize,
+    /// `new`, `week` or `done`.
+    tasks: String,
+    ranked: String,
+    tower: String,
+    adventure: String,
+    challenges: String,
+    /// `game`, `table`, `draft`, `sign-in`, `connect`, `version` or a deck's
+    /// name.
+    news: String,
+    /// Lines of the sheet of open tables: a name and what is said of it.
+    sheet: Option<Vec<(String, String)>>,
+    /// The pages of the opened guest book.
+    book: Option<SeededBook>,
+}
+
+/// The guest book's pages for `/seed`, beside what the home says already:
+/// `{"tag":"#0042","deck":["Elves of the Glade","Commander"],
+/// "record":[48,27,6],"seals":[12,3,2],"portrait":true}`. The three seals are
+/// for daily and weekly challenges and for the Tower; `"offline":true` is the
+/// book of somebody who is not connected.
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct SeededBook {
+    offline: bool,
+    tag: Option<String>,
+    deck: Option<(String, String)>,
+    record: Option<(u32, u32, u32)>,
+    seals: Option<(u64, u64, u64)>,
+    portrait: bool,
+}
+
+impl SeededBook {
+    fn book(
+        self,
+        page: Option<&baylee_client_core::lobby::home::Page>,
+    ) -> baylee_client_core::lobby::home::book::Book {
+        use baylee_client_core::challenges::api::Tier;
+        use baylee_client_core::lobby::home::News;
+        use baylee_client_core::lobby::home::book::{Book, Deck, Honour, Line, Record, Seal};
+        let news = page.and_then(|page| page.news.clone());
+        let seal = |of, tier, count| Seal { of, tier, count };
+        Book {
+            connected: !self.offline,
+            name: page.map_or_default(|page| page.name.clone()),
+            tag: self.tag,
+            rank: page.and_then(|page| page.rank.clone()),
+            waits: news
+                .clone()
+                .filter(|news| matches!(news, News::Game | News::Table | News::Draft)),
+            deck: self.deck.map(|(name, format)| Deck { name, format }),
+            news: news
+                .filter(|news| matches!(news, News::Version(_)))
+                .map(|news| news.text(baylee_client_core::i18n::Lang::En)),
+            seals: self.seals.map_or_else(Vec::new, |(day, week, tower)| {
+                vec![
+                    seal(Honour::Daily, Tier::Gold, day),
+                    seal(Honour::Weekly, Tier::Silver, week),
+                    seal(Honour::Tower, Tier::Obsidian, tower),
+                ]
+            }),
+            record: self
+                .record
+                .map(|(games, won, streak)| Record { games, won, streak }),
+            ways: if self.offline {
+                vec![Line::Decks, Line::Connect]
+            } else {
+                vec![Line::Profile, Line::Games, Line::Decks, Line::Customize]
+            },
+        }
+    }
+}
+
+impl SeededHome {
+    fn staged(mut self) -> crate::lobby::home::Staged {
+        use baylee_client_core::lobby::home::step::{Leads, Waiting};
+        let line = |(at, (name, facts))| Waiting {
+            to: Leads::Table(at),
+            name,
+            facts,
+            locked: false,
+        };
+        let sheet = self.sheet.take();
+        let book = self.book.take();
+        let says = self.says();
+        crate::lobby::home::Staged {
+            sheet: sheet.map(|lines| lines.into_iter().enumerate().map(line).collect()),
+            face: book
+                .as_ref()
+                .is_some_and(|book| book.portrait)
+                .then_some("scenes/baylee-guardian.png"),
+            book: book.map(|book| book.book(says.page.as_ref())),
+            says,
+        }
+    }
+
+    fn says(self) -> baylee_client_core::lobby::home::Says {
+        use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
+        let stand = |word: &str| match word {
+            "closed" => Stand::Closed,
+            "sign-in" => Stand::Barred(Why::SignIn),
+            "unreachable" => Stand::Barred(Why::Unreachable),
+            "missing" => Stand::Missing,
+            _ => Stand::Open,
+        };
+        let mut says = Says {
+            stands: [Stand::Open; 6],
+            kinds: [Stand::Open; 3],
+            back: None,
+            tables: self.tables,
+            tasks: match self.tasks.as_str() {
+                "new" => Some(Tasks::New(Left::Hours(9))),
+                "week" => Some(Tasks::Week(Left::Days(3))),
+                "done" => Some(Tasks::Done),
+                _ => None,
+            },
+            page: (!self.name.is_empty()).then_some(Page {
+                name: self.name,
+                rank: self.rank,
+                news: match self.news.as_str() {
+                    "" => None,
+                    "game" => Some(News::Game),
+                    "table" => Some(News::Table),
+                    "draft" => Some(News::Draft),
+                    "sign-in" => Some(News::SignIn),
+                    "connect" => Some(News::Connect),
+                    "version" => Some(News::Version(baylee_build::VERSION.to_owned())),
+                    deck => Some(News::Deck(deck.to_owned())),
+                },
+            }),
+        };
+        for (place, word) in [
+            (Place::Ranked, &self.ranked),
+            (Place::Tower, &self.tower),
+            (Place::Adventure, &self.adventure),
+            (Place::Tasks, &self.challenges),
+        ] {
+            says.stands[place as usize] = stand(word);
+        }
+        says
+    }
+}
+
+/// Lays the lobby's home out as `/seed` says it.
+pub(super) fn lay_the_home(body: &str) -> Option<crate::lobby::home::Staged> {
+    serde_json::from_str::<Seed>(body)
+        .ok()?
+        .home
+        .map(SeededHome::staged)
 }
 
 /// A table for `/seed`: who else sits there, and whether the player only
@@ -181,6 +349,7 @@ pub(super) fn answer(
     }
     if seed.friends > 0
         || seed.lines > 0
+        || !seed.said.is_empty()
         || seed.chat_preview
         || seed.table.is_some()
         || !seed.arrivals.is_empty()
@@ -400,11 +569,16 @@ fn seated(machine: &Social, kind: &str) -> Option<Person> {
 
 fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
     let mut frames = Vec::with_capacity(seed.lines + 1);
-    if seed.friends > 0 || seed.chat_preview || !seed.arrivals.is_empty() {
+    let me = if seed.me.is_empty() {
+        "Seeded"
+    } else {
+        &seed.me
+    };
+    if seed.friends > 0 || seed.chat_preview || !seed.arrivals.is_empty() || !seed.said.is_empty() {
         // A guest has no search over its friends, and offline everyone is one.
         frames.push(Down::Welcome {
             tag: machine.me().tag.clone(),
-            handle: "Seeded#0001".to_owned(),
+            handle: format!("{me}#0001"),
             device: machine.device_id().to_owned(),
             guest: false,
         });
@@ -437,6 +611,7 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
         }));
     }
     frames.extend((0..seed.lines).map(line));
+    frames.extend(said(&seed.said, me));
     if seed.chat_preview {
         frames.extend(chat::lines());
     }
@@ -499,6 +674,33 @@ fn line(n: usize) -> Down {
         })
         .unwrap_or_default(),
     }
+}
+
+/// The seed's own words in the lobby's chat, half a minute apart.
+fn said<'a>(lines: &'a [(String, String)], me: &'a str) -> impl Iterator<Item = Down> + 'a {
+    lines.iter().enumerate().map(move |(n, (who, text))| {
+        let first = lines.iter().position(|(name, _)| name == who).unwrap_or(n);
+        let tag = if who == me {
+            "0001".to_owned()
+        } else {
+            format!("{:04x}", 0x3000 + first)
+        };
+        Down::Global {
+            id: line_id(50_000 + n),
+            at: SEEDED_AT_MS + n as u64 * 30_000,
+            from: Sender {
+                handle: format!("{who}#{tag}"),
+                tag,
+                device: "seed".to_owned(),
+                guest: false,
+            },
+            body: serde_json::to_string(&Body {
+                text: text.clone(),
+                ..Body::default()
+            })
+            .unwrap_or_default(),
+        }
+    })
 }
 
 /// Marks `seat` away in the roster the table holds and shows: the house

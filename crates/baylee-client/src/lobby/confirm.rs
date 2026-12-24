@@ -24,6 +24,14 @@ pub(crate) enum Destructive {
     /// The host leaving their table, which passes it on or closes it
     /// (DESIGN-v5 §5 "Leaving"), by game id.
     LeaveHosting(String),
+    /// The host sending a player away from their waiting table: the game, the
+    /// chair, and who sat in it as the question was asked. The gateway
+    /// removes nobody else.
+    RemovePlayer {
+        game: String,
+        seat: u32,
+        player: String,
+    },
     /// A gateway a `baylee:` link proposes, by its origin: not destructive,
     /// but asked the same way, with "Not now" as what `Esc` and a tap beside
     /// the panel do. Carried out by the press itself, which has the mailbox
@@ -70,6 +78,7 @@ impl Destructive {
             Destructive::ForgetGateway(_) => "forget-gateway",
             Destructive::SignOutGuest { .. } => "sign-out-guest",
             Destructive::LeaveHosting(_) => "leave-hosting",
+            Destructive::RemovePlayer { .. } => "remove-player",
             Destructive::AddGateway(_) => "add-gateway",
             Destructive::FriendInvite(_) => "friend-invite",
             Destructive::Draft(_) => "draft",
@@ -129,6 +138,19 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
             None
         }
         Destructive::LeaveHosting(game) => state.lobby.leave_table(&game),
+        Destructive::RemovePlayer { game, seat, player } => {
+            let request = state.lobby.remove_player(&game, seat, &player);
+            if request.is_none() && state.lobby.busy() {
+                // Something else is under way, the list's own reading for
+                // one: the question stands until it can be answered.
+                state.confirmation = Some(Destructive::RemovePlayer { game, seat, player });
+            } else if request.is_none() {
+                state
+                    .lobby
+                    .tell_refusal(Phrase::RemovePlayerGone, &[&player]);
+            }
+            request
+        }
         Destructive::RemovePicture => {
             crate::account::remove_picture(state);
             None
@@ -224,6 +246,11 @@ pub(super) fn draw(
                 .map_or("", |g| g.name.as_str()),
             Phrase::LeaveHostingHint,
         ),
+        Destructive::RemovePlayer { player, .. } => (
+            Phrase::RemovePlayerQuestion,
+            player.as_str(),
+            Phrase::RemovePlayerHint,
+        ),
         Destructive::ResetSettingsSection(section) => (
             Phrase::SettingsResetSectionQuestion,
             section.name().text(lang),
@@ -284,7 +311,7 @@ pub(super) fn draw(
         true,
     );
     let yes_phrase = match action {
-        Destructive::ForgetGateway(_) => Phrase::SeatRemove,
+        Destructive::ForgetGateway(_) | Destructive::RemovePlayer { .. } => Phrase::SeatRemove,
         Destructive::DeleteBuildDeck(_) => Phrase::Delete,
         Destructive::SignOutGuest { to_gateways: true } => Phrase::ShellSwitchGateway,
         Destructive::RemovePicture => Phrase::PictureRemove,
@@ -327,6 +354,15 @@ fn draw_draft(
     let lang = state.lobby.lang();
     let dealt = state.draft.dealt();
     let (kind, tone, title, said, stay, go) = match ask {
+        // Nothing is given up any more, only the way back to the results.
+        Ask::Leave if state.draft.finished() => (
+            DialogKind::Proposal,
+            SplitTone::Accent,
+            Phrase::DraftDone,
+            Phrase::DraftLeaveDone,
+            Phrase::DraftStay,
+            Phrase::DraftLeave,
+        ),
         Ask::Leave => (
             DialogKind::Destructive,
             SplitTone::Danger,
@@ -703,6 +739,13 @@ pub(super) fn draw_refusal(
         let said = note(commands, fonts, metrics, &line);
         commands.entity(reasons).add_child(said);
     }
+    let advice = note(
+        commands,
+        fonts,
+        metrics,
+        Phrase::RulesRefusedAdvice.text(lang),
+    );
+    commands.entity(reasons).add_child(advice);
     commands.entity(reasons).insert(Pickable::default());
     let reasons_band = super::scrollbars::band_when_needed(
         commands,
@@ -921,8 +964,8 @@ fn dialog_body(commands: &mut Commands, fonts: &UiFonts, metrics: Metrics, text:
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.018, 0.038, 0.068, 0.46)),
-            BorderColor::all(Color::srgba(0.64, 0.70, 0.78, 0.26)),
+            BackgroundColor(Color::srgba(0.058, 0.040, 0.024, 0.52)),
+            BorderColor::all(tokens::BORDER),
             Pickable::IGNORE,
         ))
         .with_child((

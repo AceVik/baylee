@@ -16,6 +16,7 @@ mod account;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod adventure;
 mod ai_decks;
+mod bans;
 mod builder;
 mod builder_wp4;
 mod card_fill;
@@ -35,6 +36,8 @@ mod front_terms;
 mod gateway;
 mod guests;
 mod header;
+mod home;
+mod lan;
 mod legality;
 mod perf;
 mod play_lane;
@@ -127,6 +130,7 @@ pub(in crate::lobby) fn headless() -> App {
             serif_italic: Handle::default(),
             icons: Handle::default(),
             mana: Handle::default(),
+            signs: Handle::default(),
         })
         // `MinimalPlugins` brings no `InputPlugin`, and `leave_keys` reads the
         // key state the way every other handler does. The resource alone and

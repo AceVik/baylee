@@ -13,6 +13,8 @@ use bevy::prelude::*;
 
 use crate::hud::logpanel::{SWATCH_GAP, SWATCH_W, TEXT_OWN_HEIGHT};
 use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
+use crate::shellkit::look::Hour;
+use crate::shellkit::tokens::{self, dusk};
 
 mod links;
 
@@ -20,7 +22,7 @@ mod links;
 pub(crate) const GLOBAL_INK: Color = Color::srgb(0.52, 0.82, 0.96);
 /// Sage: team chat (§7).
 pub(crate) const TEAM_INK: Color = Color::srgb(0.612, 0.796, 0.561);
-pub(crate) use crate::chatglass::{WHISPER_INK, head_glass};
+pub(crate) use crate::chatglass::WHISPER_INK;
 /// Periwinkle: groups.
 pub(crate) const GROUP_INK: Color = Color::srgb(0.663, 0.722, 0.949);
 
@@ -44,41 +46,70 @@ pub(crate) struct Inks {
     pub accent: Color,
     /// A line's size.
     pub pt: f32,
+    /// The edge of the chat's pills and of the light rules inside it.
+    pub edge: Color,
+    /// A field's ground, opaque: what is typed is read on it alone.
+    pub field: Color,
+    /// The family its glass is of.
+    pub hour: Hour,
 }
 
-/// The table's inks: unified with the lobby's kit panel so in-game chat and
-/// lobby chat share the exact same visual design.
-pub(crate) const TABLE_INKS: Inks = LOBBY_INKS;
-
-/// The lobby's chat surfaces: the kit's panel navy, opaque (the kit's own
-/// token is a hair translucent, and over the vista a list must not show
-/// the picture through it).
-pub(crate) const LOBBY_GROUND: Color = Color::srgb(0.035, 0.075, 0.105);
-
-/// The lobby's inks: the kit's panel, translucent so the tavern lobby and
-/// the game table shine through behind the chat.
-pub(crate) const LOBBY_INKS: Inks = Inks {
+/// The chat over the game table: the blue hour, as the table has it.
+pub(crate) const TABLE_INKS: Inks = Inks {
     ground: Color::srgba(0.035, 0.075, 0.105, 0.66),
     lit: Color::srgba(0.07, 0.13, 0.17, 0.34),
-    line: GLASS_RULE,
-    ink: crate::shellkit::tokens::INK,
+    line: dusk::BORDER,
+    ink: dusk::INK,
     soft: Color::srgb(0.63, 0.68, 0.72),
     link: palette::CANDLE,
-    accent: crate::shellkit::tokens::ACCENT,
+    accent: dusk::ACCENT,
     pt: crate::hud::logpanel::LOG_LINE_PT,
+    edge: Color::srgba(0.40, 0.54, 0.62, 0.38),
+    field: Color::srgb(0.015, 0.036, 0.054),
+    hour: Hour::Dusk,
+};
+
+/// The lobby's chat surfaces: the kit's walnut, opaque (the kit's own token
+/// is a hair translucent, and over the vista a list must not show the
+/// picture through it).
+pub(crate) const LOBBY_GROUND: Color = tokens::OPAQUE;
+
+/// The lobby's inks: the same window in the tavern's colours, translucent so
+/// the room shines through behind the chat.
+pub(crate) const LOBBY_INKS: Inks = Inks {
+    ground: Color::srgba(0.106, 0.076, 0.050, 0.66),
+    lit: Color::srgba(0.26, 0.19, 0.11, 0.34),
+    line: GLASS_RULE,
+    ink: tokens::INK,
+    soft: Color::srgb(0.74, 0.69, 0.59),
+    link: palette::CANDLE,
+    accent: tokens::ACCENT,
+    pt: crate::hud::logpanel::LOG_LINE_PT,
+    edge: GLASS_EDGE,
+    field: Color::srgb(0.050, 0.034, 0.021),
+    hour: Hour::Tavern,
 };
 
 /// The edge of the chat's pills, and of the light rules inside its surfaces:
 /// the kit's sheet edge. The surfaces themselves (the window, the contacts
 /// drawer, the chat's sheets) wear the client's glass and its rim
 /// (`shellkit::glass`).
-pub(crate) const GLASS_EDGE: Color = crate::shellkit::tokens::SHEET_EDGE;
+pub(crate) const GLASS_EDGE: Color = tokens::SHEET_EDGE;
 /// The rule between a chat surface's bands, and round its fields: the kit's
 /// own hairline, the one under a sheet's head and over its foot.
-pub(crate) const GLASS_RULE: Color = crate::shellkit::tokens::BORDER;
+pub(crate) const GLASS_RULE: Color = tokens::BORDER;
 /// Smoked-glass fill for interactive pills (`chat_pill`, `FriendsDoor`) whose
 /// hover lift animates [`BackgroundColor`] directly without a second quad.
-pub(crate) const PILL_GLASS: Color = Color::srgba(0.036, 0.078, 0.112, 0.89);
+pub(crate) const PILL_GLASS: Color = Color::srgba(0.110, 0.079, 0.051, 0.89);
+
+/// The light on the head of the chat's own sheets, lit from above. The chat
+/// window and the drawer have a sheet's head: no ground, one rule under it.
+pub(crate) fn head_glass() -> BackgroundGradient {
+    BackgroundGradient::from(LinearGradient::to_bottom(vec![
+        Color::srgba(0.30, 0.215, 0.125, 0.56).into(),
+        Color::srgba(0.15, 0.105, 0.062, 0.24).into(),
+    ]))
+}
 
 /// The ink a conversation's lines are drawn in (the channel's colour).
 pub(crate) fn channel_ink(conv: &ConvId, inks: &Inks) -> Color {
@@ -127,9 +158,6 @@ pub(crate) enum Room {
     Full,
     /// A tight single line with a seat indicator, during a game.
     Tight,
-    /// That, and names without their account tag: the small chat at the
-    /// table.
-    Dock,
 }
 
 impl Room {
@@ -490,10 +518,7 @@ pub(crate) fn fill_row(
                     );
                 }
             }
-            let mut name = machine.shown_name(from);
-            if style.room == Room::Dock {
-                name = short_name(&name);
-            }
+            let name = machine.shown_name(from);
             let name = if from.guest && !*mine {
                 ChatPhrase::GuestNamed.fill(lang, &[&name])
             } else {
@@ -847,7 +872,7 @@ mod glass_tests {
                 .iter()
                 .all(|glass| glass.alpha() < crate::shellkit::tokens::PANEL.alpha())
         );
-        let flat = Color::srgba(0.035, 0.075, 0.105, 0.66);
+        let flat = super::LOBBY_INKS.ground;
         assert!(contrast(super::LOBBY_INKS.soft, flat) < 3.0);
     }
 }

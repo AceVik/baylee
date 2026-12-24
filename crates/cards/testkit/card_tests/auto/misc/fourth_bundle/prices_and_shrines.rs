@@ -400,6 +400,15 @@ fn mundungu_asks_for_a_mana_and_a_life() {
         activate(&mut e, P0, card, 0);
         lk::aim(&mut e, &[shock], &[]);
         assert_eq!(lk::until_asked(&mut e), P1, "its controller pays");
+        // Both parts are in the question: nothing asks for the life later.
+        let Pending::YesNo {
+            prompt: YesNoPrompt::PayManaAndLife { cost, life: 1 },
+            ..
+        } = e.pending()
+        else {
+            panic!("a mana and a life are asked for: {:?}", e.pending())
+        };
+        assert_eq!(cost.cmc(), 1);
         lk::yes_no(&mut e, pays);
         lk::settle(&mut e);
         assert_eq!([P0, P1].map(|seat| lk::life(&e, seat)), life);

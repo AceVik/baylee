@@ -161,11 +161,9 @@ fn enter_local_lobby(client: &mut Client) -> Result<()> {
         .devctl()
         .post("shell", &serde_json::json!({"ranked_lobby":true}))?;
     client.wait_until("local lobby", |s| {
-        s.control("Play(CreateTable)").is_some()
-            && s.at_rest()
-            && !s.flag("/account/entrance_active")
-            && !s.flag("/account/journey_active")
+        s.at_rest() && !s.flag("/account/entrance_active") && !s.flag("/account/journey_active")
     })?;
+    client.open_the_tables()?;
     Ok(())
 }
 
@@ -289,11 +287,9 @@ fn table_value_editors_align_and_confirm_without_opening_a_room() {
             .devctl()
             .post("shell", &serde_json::json!({"ranked_lobby": true}))?;
         client.wait_until("local lobby ready for input", |s| {
-            s.control("Play(CreateTable)").is_some()
-                && s.at_rest()
-                && !s.flag("/account/entrance_active")
-                && !s.flag("/account/journey_active")
+            s.at_rest() && !s.flag("/account/entrance_active") && !s.flag("/account/journey_active")
         })?;
+        client.open_the_tables()?;
         client.click(press("Play(CreateTable)"))?;
         client.wait_until("table settings", |s| {
             s.control("Shared(Focus(TableLife))").is_some()

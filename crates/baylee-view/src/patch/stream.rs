@@ -124,6 +124,12 @@ impl ViewSender {
         Written::Snapshot(view).encode()
     }
 
+    /// The view the seat was last told: what its next patch is a patch on.
+    #[must_use]
+    pub fn last(&self) -> Option<&PlayerView> {
+        self.last.as_deref()
+    }
+
     /// The seat holds nothing any more: a new socket. Its next frame is whole.
     pub fn forget(&mut self) {
         self.last = None;

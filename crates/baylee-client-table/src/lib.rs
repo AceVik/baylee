@@ -108,6 +108,7 @@ pub mod journey;
 #[cfg(windows)]
 pub mod keyboard_focus;
 pub mod keys;
+pub mod lan;
 mod lifecycle;
 pub mod lifeflash;
 pub mod loading;
@@ -134,6 +135,7 @@ pub mod recall;
 pub mod records;
 pub mod replay;
 pub mod rowbar;
+pub mod searched;
 pub mod settings;
 pub mod sheen;
 pub mod shellkit;
@@ -580,6 +582,8 @@ pub struct Duel {
     /// What the client remembers of the player's answers, and the runs of
     /// equal triggers being answered.
     pub recall: recall::Recall,
+    /// What this seat found in its own library, by deck and searching card.
+    pub searches: searched::Searches,
     /// The one-shot automatic combat instruction the player gave, if any.
     pub combat_auto: Option<baylee_client_core::combat_auto::CombatAuto>,
     /// "Keep all remaining" on a copy's new-target questions (report 10).
@@ -1112,10 +1116,6 @@ pub struct Duel {
     /// Whether the panel is the chat window this frame (a social session):
     /// `Esc` then never closes it (§2.3).
     pub chat_panel: bool,
-    /// How much of the hand's band the chat stands on at its right end, 0
-    /// while it does not. The chat writes it (`crate::social::window`), and
-    /// the hand keeps clear of it ([`hud::hand_beside`]).
-    pub chat_dock: f32,
     /// Whether the AI log's panel is open.
     pub ai_log_open: bool,
     /// Whether an AI seat's mind has said anything this game: the AI log's
@@ -1510,6 +1510,7 @@ fn poll_host(
                     journey.fail(reason.clone());
                 }
                 duel.recall.refused();
+                duel.searches.refused();
                 duel.last_error = Some(Refusal::Verbatim(reason.clone()));
                 reports.write(DuelReport::Failed(reason));
             }
@@ -2262,6 +2263,9 @@ mod log_feed_tests;
 /// Leaving a table despawns what it drew once each (#321).
 #[cfg(test)]
 mod teardown_tests;
+
+#[cfg(test)]
+mod token_offer_tests;
 
 /// A [`baylee_view::PublicObject`] carrying the registry card of that name.
 ///

@@ -5,6 +5,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
+use baylee_metered::{Accepting, Switch};
 use bytes::Bytes;
 use central_api::{Token, tower_access::Identity};
 use http_body_util::{BodyExt as _, Full, Limited};
@@ -40,7 +41,8 @@ impl Server {
         let address = listener.local_addr().unwrap();
         let (stop, closed) = oneshot::channel();
         let task = tokio::spawn(async move {
-            axum::serve(listener, router)
+            let router = router.into_make_service_with_connect_info::<Switch>();
+            axum::serve(Accepting(listener), router)
                 .with_graceful_shutdown(async {
                     let _ = closed.await;
                 })

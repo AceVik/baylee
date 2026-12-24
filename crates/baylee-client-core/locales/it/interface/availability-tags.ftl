@@ -1,4 +1,4 @@
-PlaceAvailable = Apri
+PlaceAvailable = Libero
 ChairAbout = Scegli con calma: nulla inizia finché non premi Prendi posto.
 ChairAboutSeated = Le modifiche hanno effetto quando premi Applica.
 ChairEmpty = Nessun modello linguistico è ancora configurato su questo computer. Aggiungi qui un adattatore API oppure associa un agente tramite MCP.
@@ -29,6 +29,13 @@ ChairSeatNoAdapter = Aggiungi prima un adattatore: un programma trovato su quest
 ChairNothingChanged = Nessuna modifica.
 LeaveHostingQuestion = Lasci «{ $name }»?
 LeaveHostingHint = Ospiti questo tavolo: passerà al giocatore seduto da più tempo o si chiuderà se non c’è nessun altro.
+# Arguments: name
+RemovePlayerQuestion = Rimuovi { $name } dal tavolo?
+RemovePlayerHint = Il posto si libera. La persona viene avvisata e può sedersi di nuovo.
+# Arguments: player
+RemovePlayerGone = { $player } non è più a quel posto.
+# Arguments: table
+RemovedFromTable = L’host ha liberato il tuo posto a «{ $table }». Sei di nuovo nella lobby.
 FormatCommander = Commander
 FormatFreeform = Libero
 FormatMixed = Misto

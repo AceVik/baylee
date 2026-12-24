@@ -52,3 +52,5 @@ RecallEmpty = 還沒有內容。按回答旁的「記住」，它就會出現在
 RecallHow = 用戶端會替你給出這些回答，情況有變時會詢問。
 RecallForgetAll = 全部忘記
 RecallForgetSure = 確定全部忘記？
+OftenSearchedWith = 常用{ $card }搜尋的牌
+ForgetDeckSearches = 忘記這副套牌的所有搜尋

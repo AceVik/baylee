@@ -756,6 +756,10 @@ pub(crate) fn amount_with_event_amount(
             turn_history_seats(*who, state, you, Some(context.source))
                 .map_or(0, |seats| highest_life_lost_for_seats(state, &seats))
         }
+        Amount::PlayersWhoLostLifeThisTurn(who) => {
+            turn_history_seats(*who, state, you, Some(context.source))
+                .map_or(0, |seats| seats_that_lost_life(state, &seats))
+        }
         Amount::CardsDiscardedThisTurn(who) => {
             turn_history_seats(*who, state, you, Some(context.source))
                 .map_or(0, |seats| cards_discarded_for_seats(state, &seats))
@@ -2173,6 +2177,14 @@ pub(crate) fn highest_life_lost_for_seats(state: &GameState, seats: &[PlayerId])
         })
         .max()
         .unwrap_or(0)
+}
+
+/// How many of `seats` lost any life this turn.
+pub(crate) fn seats_that_lost_life(state: &GameState, seats: &[PlayerId]) -> u32 {
+    let lost = seats
+        .iter()
+        .filter(|&&seat| highest_life_lost_for_seats(state, &[seat]) > 0);
+    u32::try_from(lost.count()).unwrap_or(u32::MAX)
 }
 
 /// Total cards discarded this turn summed across `seats`.

@@ -1433,7 +1433,7 @@ fn syntax(commands: &mut Commands, env: &Env) -> Entity {
             Node::default(),
             BackgroundColor(tokens::OPAQUE),
             BackgroundGradient::from(LinearGradient::to_bottom(vec![
-                Color::srgb(0.075, 0.115, 0.165).into(),
+                crate::shellkit::look::TAVERN.toast.with_alpha(1.0).into(),
                 tokens::OPAQUE.into(),
             ])),
             BorderColor::all(tokens::PRIMARY_EDGE.with_alpha(0.45)),

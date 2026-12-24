@@ -7,22 +7,36 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+use std::any::Any;
 use std::io;
 use std::pin::Pin;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, ready};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::{Instant, Sleep, sleep_until};
 
+#[cfg(feature = "axum")]
+mod served;
+#[cfg(feature = "axum")]
+pub use served::{Accepting, keep_pace};
+
+/// What a read counts for at least, in bytes. Reading a few of them is as much
+/// work as reading many, so whoever sends each by itself is slowed by that.
+/// A message that comes in one read and is no shorter costs nothing more.
+pub const LEAST_A_READ: u32 = 256;
+
+/// How many reads below [`LEAST_A_READ`] in a row a connection is given while
+/// more than half of what may come at once is used up. The next one is an
+/// error and ends it: whoever is within the pace is long back below the half.
+pub const SHORT_READS: u32 = 4096;
+
 /// How fast somebody may send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pace {
-    /// What one byte takes, to the nanosecond.
-    byte: Duration,
-    /// How far ahead of that they may be.
-    ahead: Duration,
+    kib_a_second: u32,
+    kib_at_once: u32,
 }
 
 impl Pace {
@@ -34,62 +48,99 @@ impl Pace {
     #[must_use]
     pub const fn new(kib_a_second: u32, kib_at_once: u32) -> Self {
         assert!(kib_a_second > 0 && kib_a_second <= 1 << 20 && kib_at_once <= 1 << 20);
-        let Some(byte) = Duration::from_secs(1).checked_div(kib_a_second * 1024) else {
-            unreachable!()
-        };
         Self {
-            byte,
-            ahead: byte.saturating_mul(kib_at_once * 1024),
+            kib_a_second,
+            kib_at_once,
         }
     }
-}
 
-/// Starts the measuring of a connection that began without it, for whoever
-/// learns only later what is spoken on it.
-#[derive(Clone, Debug)]
-pub struct Switch(Arc<AtomicBool>);
+    /// What one byte takes, to the nanosecond.
+    fn byte(self) -> Duration {
+        Duration::from_secs(1) / (self.kib_a_second * 1024)
+    }
 
-impl Switch {
-    /// Measures from the next read on, for as long as the connection lasts.
-    pub fn on(&self) {
-        self.0.store(true, Ordering::Release);
+    /// How far ahead of the pace somebody may be.
+    fn ahead(self) -> Duration {
+        self.byte().saturating_mul(self.kib_at_once * 1024)
     }
 }
 
-/// A stream that is written as it is and read at a [`Pace`].
+/// Begins and ends the measuring of a connection, for whoever learns only
+/// later what is spoken on it and by whom.
+#[derive(Clone, Debug, Default)]
+pub struct Switch(Arc<Connection>);
+
+#[derive(Debug, Default)]
+struct Connection {
+    /// The two numbers of its [`Pace`], or nought while nothing is measured.
+    pace: AtomicU64,
+    kept: Mutex<Vec<Box<dyn Any + Send>>>,
+}
+
+impl Switch {
+    /// Measures at `pace` from the next read on.
+    pub fn on(&self, pace: Pace) {
+        let both = u64::from(pace.kib_a_second) << 32 | u64::from(pace.kib_at_once);
+        self.0.pace.store(both, Ordering::Release);
+    }
+
+    /// Reads as it comes from the next read on.
+    pub fn off(&self) {
+        self.0.pace.store(0, Ordering::Release);
+    }
+
+    /// Keeps `what` for as long as the connection lasts, or a clone of its
+    /// switch if that is longer.
+    pub fn keep(&self, what: impl Any + Send) {
+        let mut kept = self.0.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.push(Box::new(what));
+    }
+
+    fn pace(&self) -> Option<Pace> {
+        let both = self.0.pace.load(Ordering::Acquire);
+        (both != 0).then_some(Pace {
+            kib_a_second: (both >> 32) as u32,
+            kib_at_once: (both & u64::from(u32::MAX)) as u32,
+        })
+    }
+}
+
+/// A stream that is written as it is and read at the [`Pace`] of its
+/// [`Switch`].
 #[derive(Debug)]
 pub struct Metered<S> {
     stream: S,
-    pace: Pace,
     switch: Switch,
-    /// When everything read so far would have been sent at that pace.
+    /// When everything measured so far would have been sent at its pace.
     paid: Instant,
     /// Nothing is read before this.
     pause: Pin<Box<Sleep>>,
+    /// The reads counted towards [`SHORT_READS`].
+    short: u32,
 }
 
 impl<S> Metered<S> {
     /// Measures from now on. Needs a runtime with a clock.
     pub fn new(stream: S, pace: Pace) -> Self {
-        let metered = Self::later(stream, pace);
-        metered.switch.on();
+        let metered = Self::later(stream);
+        metered.switch.on(pace);
         metered
     }
 
     /// Read as it comes until its [`Switch`] is on. Needs a runtime with a
     /// clock.
-    pub fn later(stream: S, pace: Pace) -> Self {
+    pub fn later(stream: S) -> Self {
         let now = Instant::now();
         Self {
             stream,
-            pace,
-            switch: Switch(Arc::default()),
+            switch: Switch::default(),
             paid: now,
             pause: Box::pin(sleep_until(now)),
+            short: 0,
         }
     }
 
-    /// What starts the measuring.
+    /// What begins and ends the measuring.
     #[must_use]
     pub fn switch(&self) -> Switch {
         self.switch.clone()
@@ -103,17 +154,28 @@ impl<S: AsyncRead + Unpin> AsyncRead for Metered<S> {
         into: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
         let this = &mut *self;
-        if !this.switch.0.load(Ordering::Acquire) {
+        let Some(pace) = this.switch.pace() else {
             return Pin::new(&mut this.stream).poll_read(context, into);
+        };
+        if this.short > SHORT_READS {
+            return Poll::Ready(Err(io::Error::other("too many short reads in a row")));
         }
         ready!(this.pause.as_mut().poll(context));
         let before = into.filled().len();
         ready!(Pin::new(&mut this.stream).poll_read(context, into))?;
         let read = u32::try_from(into.filled().len() - before).unwrap_or(u32::MAX);
         let now = Instant::now();
-        this.paid = this.paid.max(now) + this.pace.byte.saturating_mul(read);
-        if this.paid > now + this.pace.ahead {
-            this.pause.as_mut().reset(this.paid - this.pace.ahead);
+        // By what is used up and not by whether this read had to wait: a timer
+        // wakes late, and what comes right after it does not wait.
+        if this.paid.saturating_duration_since(now) <= pace.ahead() / 2 {
+            this.short = 0;
+        } else if read < LEAST_A_READ {
+            this.short += 1;
+        }
+        let read = read.max(LEAST_A_READ);
+        this.paid = this.paid.max(now) + pace.byte().saturating_mul(read);
+        if this.paid > now + pace.ahead() {
+            this.pause.as_mut().reset(this.paid - pace.ahead());
         }
         Poll::Ready(Ok(()))
     }
@@ -173,21 +235,98 @@ mod tests {
         }
     }
 
+    /// What reading `kib` takes, in seconds.
+    async fn time(stream: &mut Metered<tokio::io::DuplexStream>, kib: usize) -> f64 {
+        let started = Instant::now();
+        stream.read_exact(&mut vec![0; kib * 1024]).await.unwrap();
+        started.elapsed().as_secs_f64()
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn nothing_is_measured_before_the_switch_is_on() {
+    async fn only_what_comes_while_the_switch_is_on_is_measured() {
         let (mut sender, stream) = duplex(64 * 1024);
         tokio::spawn(async move { while sender.write_all(&[0; 4096]).await.is_ok() {} });
-        let mut stream = Metered::later(stream, Pace::new(256, 2048));
-        let mut started = Instant::now();
-        let mut before = vec![0; 40 * 256 * 1024];
-        stream.read_exact(&mut before).await.unwrap();
-        assert!(started.elapsed() < Duration::from_millis(100));
-        stream.switch().on();
-        started = Instant::now();
-        let mut after = vec![0; (2048 + 4 * 256) * 1024];
-        stream.read_exact(&mut after).await.unwrap();
-        let took = started.elapsed().as_secs_f64();
+        let mut stream = Metered::later(stream);
+        assert!(time(&mut stream, 10_240).await < 0.1);
+        stream.switch().on(Pace::new(256, 2048));
+        let took = time(&mut stream, 2048 + 4 * 256).await;
         assert!((3.5..4.5).contains(&took), "{took}");
+        // Another pace, from where the last one left it.
+        stream.switch().on(Pace::new(64, 0));
+        let took = time(&mut stream, 4 * 64).await;
+        assert!(took > 3.5, "{took}");
+        // Not even what was still to be waited for.
+        stream.switch().off();
+        assert!(time(&mut stream, 10_240).await < 0.1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn bytes_that_come_one_by_one_are_no_cheaper_to_send() {
+        let (mut sender, stream) = duplex(1);
+        tokio::spawn(async move { while sender.write_all(&[0]).await.is_ok() {} });
+        let mut stream = Metered::new(stream, Pace::new(1, 1));
+        let at_once = 1024 / LEAST_A_READ as usize;
+        let started = Instant::now();
+        stream.read_exact(&mut vec![0; 9 * at_once]).await.unwrap();
+        let took = started.elapsed().as_secs_f64();
+        assert!((7.5..8.5).contains(&took), "{took}");
+    }
+
+    /// The pace of a seat at the gateway.
+    const SEAT: Pace = Pace::new(512, 4096);
+
+    /// Reads `messages` of `bytes` each, one every `apart`, and whether the
+    /// connection was still read at the end of them.
+    async fn lasts(messages: u32, bytes: usize, apart: Duration) -> bool {
+        let (mut sender, stream) = duplex(bytes);
+        tokio::spawn(async move {
+            let mut next = Instant::now();
+            for _ in 0..messages {
+                if sender.write_all(&vec![0; bytes]).await.is_err() {
+                    return;
+                }
+                next += apart;
+                sleep_until(next).await;
+            }
+        });
+        let mut stream = Metered::new(stream, SEAT);
+        let mut into = vec![0; 8 << 10];
+        loop {
+            match stream.read(&mut into).await {
+                Ok(0) => return true,
+                Ok(_) => {}
+                Err(_) => return false,
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_connection_that_goes_on_with_short_reads_above_the_pace_ends() {
+        // At once 16,384 of them, half of that until they count.
+        assert!(lasts(8192 + SHORT_READS, 6, Duration::ZERO).await);
+        assert!(!lasts(100_000, 6, Duration::ZERO).await);
+        // Longer ones only wait.
+        assert!(lasts(100_000, LEAST_A_READ as usize, Duration::ZERO).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_seat_within_its_limits_never_gets_there() {
+        // 240 messages a second for ten minutes, short and of a kibibyte.
+        let apart = Duration::from_secs(1) / 240;
+        for bytes in [6, 40, 1024] {
+            assert!(lasts(240 * 600, bytes, apart).await, "{bytes}");
+        }
+    }
+
+    #[tokio::test]
+    async fn what_is_kept_with_a_connection_goes_with_it() {
+        let (_other, stream) = duplex(64);
+        let stream = Metered::later(stream);
+        let place = Arc::new(());
+        stream.switch().keep(Arc::clone(&place));
+        assert_eq!(Arc::strong_count(&place), 2);
+        drop(stream);
+        assert_eq!(Arc::strong_count(&place), 1);
     }
 
     #[tokio::test]

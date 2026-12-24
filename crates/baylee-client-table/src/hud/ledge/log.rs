@@ -761,6 +761,7 @@ fn draw_all(
     commands.entity(body).add_children(&[list, track, pill]);
     let rim = commands
         .spawn(crate::chatglass::layer(
+            crate::shellkit::look::Hour::Dusk,
             crate::chatglass::Glass::Panel,
             px(STRIP_R),
         ))
@@ -1057,7 +1058,7 @@ pub fn wording<'a>(duel: &'a Duel, lang: Lang, texts: &'a dyn CardTextLookup) ->
     Wording {
         lang,
         seat: duel.reader(),
-        statics: duel.display_statics(),
+        statics: duel.told_statics(),
         texts,
     }
 }

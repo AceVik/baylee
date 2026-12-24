@@ -63,6 +63,7 @@ LibraryCounts =
     }
 ChooseNewPassword = 選擇新密碼
 HandingOver = 正在移交房間…
+RemovingPlayer = 正在空出席位…
 CombatShareTitle = 分配戰鬥傷害
 CombatShareRecipient = 受到傷害的生物
 CombatShareConfirm = 分配此傷害

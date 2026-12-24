@@ -1,0 +1,28 @@
+[package]
+name = "baylee-banlists"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Reads a format's official ban list from its own web page, as untrusted input: the page's lines, the list in them, and the guards a new list has to pass"
+
+[lints]
+workspace = true
+
+[features]
+default = ["compiled"]
+# `List::compiled`, the council's list as the card registry holds it. Off for
+# `cargo tools`, which reads it from the source: the registry takes minutes to
+# compile.
+compiled = ["dep:baylee-cards"]
+
+[dependencies]
+baylee-core.workspace = true
+baylee-cards = { workspace = true, optional = true }
+# Every card there is, by name: a list names cards the pool lacks.
+baylee-cards-index.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time = { workspace = true, features = ["formatting", "macros", "parsing"] }
+unicode-normalization.workspace = true
+ureq.workspace = true

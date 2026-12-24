@@ -14,4 +14,3 @@ DeleteTableChat = 刪除此聊天
 DeleteTableChats = 全部刪除
 DeleteForGood = 永久刪除？
 FoldTableChat = 收合聊天
-LargerTableChat = 放大聊天

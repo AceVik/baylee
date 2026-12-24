@@ -41,7 +41,8 @@ pub fn sync_ledge(
     // the other half of.
     let over = duel.ending().is_some();
     let waiting = !duel.is_my_turn_to_act();
-    let elsewhere = duel.browser.answers_here(duel.interaction.as_ref());
+    let elsewhere = duel.browser.answers_here(duel.interaction.as_ref())
+        || crate::hud::dungeonmap::answers_here(&duel);
     // Under a decision sheet the question is the sheet's head, and the shelf
     // under it is the sheet's foot: its answers, without the sentence again.
     // A replay asks nothing, and the transport bar stands in the middle

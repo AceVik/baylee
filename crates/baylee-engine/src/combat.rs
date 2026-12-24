@@ -284,6 +284,10 @@ pub struct CombatState {
     pub(crate) declared_against_players: Vec<(baylee_core::ids::DamageSourceRef, PlayerId)>,
     /// Some attacker's defender was reselected this combat (CR 508.7).
     reselected: bool,
+    /// Creatures put onto the battlefield blocking this combat (CR 509.4),
+    /// as the objects they entered as: they block and never "blocked".
+    /// Cleared with the combat.
+    entered_blocking: Vec<baylee_core::ids::DamageSourceRef>,
 }
 
 /// The declared lists and the chosen divisions: `attacking` is derived
@@ -303,6 +307,10 @@ impl std::hash::Hash for CombatState {
         self.defender_contexts.hash(state);
         if !self.unblocked_damage_choices.is_empty() {
             self.unblocked_damage_choices.hash(state);
+        }
+        if !self.entered_blocking.is_empty() {
+            907_u16.hash(state);
+            self.entered_blocking.hash(state);
         }
     }
 }
@@ -613,6 +621,19 @@ impl CombatState {
             }
         }
         self.blockers.push(BlockerInfo { blocker, attacker });
+    }
+
+    /// Notes that `blocker` enters the battlefield blocking (CR 509.4).
+    pub(crate) fn note_entered_blocking(&mut self, blocker: baylee_core::ids::DamageSourceRef) {
+        if !self.entered_blocking.contains(&blocker) {
+            self.entered_blocking.push(blocker);
+        }
+    }
+
+    /// Whether this creature was put onto the battlefield blocking, so that
+    /// nothing hears it block (CR 509.3a, 509.3b).
+    pub(crate) fn entered_blocking(&self, blocker: baylee_core::ids::DamageSourceRef) -> bool {
+        self.entered_blocking.contains(&blocker)
     }
 
     /// Marks an attacking creature blocked without assigning blockers (e.g. Fog Patch).

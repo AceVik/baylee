@@ -147,7 +147,16 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 23.12.2026 Baylee pins Central `1b0d09b7aa4140cd026ec76d83fe956b215c546b`
+On 23.12.2026 Baylee pins Central `c69deb6593bd709f9daf3f8d5fc738fbd8d93aae`
+(Central #194, #195 and #196) for the room's assistant and the administrator's
+acts at a gateway. The central-crypto tree is now
+`58e1a6378dc0e5bc015882e9bf3111a671b2a1d6`: what changed in it is the claims of a
+gateway token, which name one act on one game and last 60 seconds then, and
+their tests. The password exchange and everything that reaches the bigint
+crates is as reviewed. The manifests, the locked dependencies, the migrations
+and the database grants are unchanged from the pin below.
+
+Earlier on 23.12.2026 Baylee pinned Central `1b0d09b7aa4140cd026ec76d83fe956b215c546b`
 (Central #191, #193 and #192). The client's account page needs #191: its
 picture, display name, sessions and public page. The others change Central's
 own ranked rules and its administration; on the wire they add four optional
@@ -775,9 +784,12 @@ projections follow `BAYLEE_REGISTRATION`; existing users and explicitly named
 gateway admins remain subject to local bans and forced-reset policy.
 
 Gateway admin SSO exchanges a purpose-bound Admin ticket at
-`/auth/central/admin` for a separate local bearer. That bearer works only on the
-existing loopback admin listener, whose browser/header restrictions still apply.
-Every admin request checks both the active Central session and current gateway
+`/auth/central/admin` for a separate local bearer. That bearer works on the
+loopback admin listener, whose browser/header restrictions still apply, and on
+the smaller set of `/manage/…` routes the game client asks
+(`docs/protocol.md` §"Administration from the client"). On the official gateway
+Central's own administrators get such a token, and it opens `/manage/…` only:
+the official gateway's console takes none. Every admin request checks both the active Central session and current gateway
 admin membership. Removing a member invalidates existing admin bearers. The
 audit actor is the Central UUID, not an asserted header. The operator bootstrap
 token remains a separate administrative route; neither mode receives a Central
@@ -803,7 +815,10 @@ within seconds where it cannot.
   session, gateway and purpose, so two gateways cannot correlate a session (`sub`,
   `name` and `tag` are the same at every gateway, so they can correlate an account). It says
   who the account is, the name and tag, and the newest terms of this gateway the
-  account accepted; Central's own terms are a condition of issue. It is good at no
+  account accepted; Central's own terms are a condition of issue. What an
+  administrator does to one game takes a token for that act and that game, which
+  lives a minute at most and opens no session (`GatewayActToken`,
+  `docs/protocol.md` §"Administration from the client"). It is good at no
   other gateway and never at Central.
 - **Session token.** What the client presents from then on. It is known only to this
   gateway, by its digest, and renews without Central (`POST /auth/session/renew`).

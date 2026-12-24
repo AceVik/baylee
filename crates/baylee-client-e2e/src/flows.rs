@@ -4,18 +4,50 @@
 //! screen it arrives at, at rest.
 use crate::{
     client::Client,
-    screen::{Screen, press, text},
+    screen::{Screen, at, press, text},
 };
 use anyhow::Result;
 use std::time::Duration;
 
+/// What only the tables' page has, with or without a connection.
+const TABLES: &str = "Play(CreateTable)";
+/// The way there from the home, in the windows that show one.
+const HOME_PLAY: &str = "Hub(Tab(Tables))";
+/// The house on Play's painted table, and the button that starts its game.
+const BELL: &str = "Play(House)";
+const HOUSE: &str = "Play(PlayHouse)";
+
 impl Client {
-    /// From the front door to the offline lobby: no account, no gateway.
+    /// From the front door to the offline tables: no account, no gateway.
     pub fn play_offline(&self) -> Result<Screen> {
         self.click(press("Front(PlayOffline)"))?;
-        self.wait_until("the offline lobby", |s| {
-            s.flag("/account/offline") && s.control("Play(PlayHouse)").is_some()
+        self.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
+        self.open_the_tables()
+    }
+
+    /// From the lobby to where a table is opened. A window that shows the
+    /// painted home goes through its Play and, without a connection, by the
+    /// house's bell; a smaller one has the tables from the start.
+    pub fn open_the_tables(&self) -> Result<Screen> {
+        let there = |s: &Screen| s.at_rest() && s.control(TABLES).is_some();
+        let lobby = self.wait_until("the lobby", |s| {
+            there(s) || (s.at_rest() && s.control(HOME_PLAY).is_some())
         })?;
+        if there(&lobby) {
+            return self.settled();
+        }
+        if let Some(play) = lobby.control(HOME_PLAY) {
+            // Its cards and its plate are two rectangles of one press.
+            let (x, y) = play.rect.centre();
+            self.click(at(x, y))?;
+        }
+        let step = self.wait_until("Play's step", |s| {
+            there(s) || (s.at_rest() && s.control(BELL).is_some())
+        })?;
+        if !there(&step) {
+            self.click(press(BELL))?;
+            self.wait_until("the house's page", there)?;
+        }
         self.settled()
     }
 
@@ -26,9 +58,16 @@ impl Client {
         self.sit_down_with_the_house()
     }
 
-    /// From the offline lobby to the same place.
+    /// From the offline tables to the same place. On the painted table the
+    /// house has a page of its own, behind its bell.
     pub fn sit_down_with_the_house(&self) -> Result<Screen> {
-        self.click(press("Play(PlayHouse)"))?;
+        if self.screen()?.control(BELL).is_some() {
+            self.click(press(BELL))?;
+            self.wait_until("the house's page", |s| {
+                s.at_rest() && s.control(HOUSE).is_some()
+            })?;
+        }
+        self.click(press(HOUSE))?;
         self.wait_for(
             "the house game's first view",
             Duration::from_secs(60),
@@ -87,6 +126,27 @@ impl Client {
         self.settled()?;
         self.click(text("Concede"))?;
         self.wait_until("confirm", |s| s.shows("Concede? Press again"))?;
+        Ok(())
+    }
+
+    /// Gives the game up and waits for its result. The menu moves down when
+    /// a spell opens the stack above it, so a press can meet the place the
+    /// button just left; it is made again while the question still stands.
+    pub fn concede(&self) -> Result<()> {
+        self.arm_concession()?;
+        let over = |s: &Screen| s.control("End(Leave)").is_some();
+        for _ in 0..3 {
+            if self.screen()?.shows("Concede? Press again") {
+                self.click(text("Concede? Press again"))?;
+            }
+            if self
+                .wait_for("the result", Duration::from_secs(8), over)
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        self.wait_until("the result", over)?;
         Ok(())
     }
 }

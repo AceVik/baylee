@@ -17,15 +17,13 @@
 //! gateway handed to the agent and the agent handed to the process it
 //! started. A player's seat token opens neither.
 
+use crate::connection::Stranger;
 use crate::{Shared, auth, lobby::LobbyState};
-use axum::Extension;
+use axum::extract::State;
 use axum::extract::ws::{WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse as _, Response};
+use axum::response::Response;
 use baylee_protocol::v1::{self, Envelope};
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
@@ -33,10 +31,11 @@ pub(crate) mod execution;
 mod lifecycle;
 mod replica;
 mod tower;
+mod usage;
 mod wire;
 use wire::{
     Incoming, as_current_view, hello_of, next_envelope, outbox_of, refusal, send, send_queued,
-    spectator_outbox_of,
+    watchers_of,
 };
 
 /// How often a connected agent is asked to say it is still there.
@@ -67,9 +66,18 @@ pub struct Agent {
     pub tx: mpsc::UnboundedSender<Envelope>,
     /// Games it was asked to run.
     pub games: Vec<String>,
+    /// What it last said its machine and its engines use.
+    pub usage: Option<usage::Usage>,
 }
 
 impl Agent {
+    /// What it said of its machine, while that is not old.
+    pub(crate) fn fresh_usage(&self) -> Option<&usage::Usage> {
+        self.usage
+            .as_ref()
+            .filter(|usage| usage.at.elapsed() < usage::STALE)
+    }
+
     /// Whether one more game fits.
     fn has_room(&self) -> bool {
         self.capacity == 0 || self.games.len() < self.capacity as usize
@@ -177,7 +185,8 @@ pub(crate) fn stop_engine(state: &Shared, game_id: &str) {
 /// 64 KiB, a larger one ends the connection, and there is no rate bound. An
 /// address that is not this machine may hold 16 sockets here, on `/engine/ws`
 /// and on `/seathost/ws` that have said no hello yet; past that the upgrade
-/// is refused with `429`.
+/// is refused with `429`. Until its hello a socket is read at 64 KiB a second
+/// at most, 64 KiB at once, and after it as it comes.
 /// An agent silent for 90 seconds loses this link. Disconnect closes only
 /// its assigned games and replay jobs; a new link cannot reclaim them.
 /// An ordered game engine must attach within 30 seconds. Exit before its
@@ -185,6 +194,7 @@ pub(crate) fn stop_engine(state: &Shared, game_id: &str) {
 /// record on its own link before its exit is acted on.
 /// @receive `AgentHello`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `agent_hello`, first: `token` (the gateway's `BAYLEE_AGENT_TOKEN`), `name` (for logs and the operator), `capacity` (engines at once, 0 for no bound) and `protocol_version` (the protocol it was built with; another, or 0, is refused)."
 /// @receive `EngineStatus`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `engine_status`: what became of one engine, by `game_id`. `kind` is `KIND_STARTED`, `KIND_EXITED` or `KIND_FAILED` (it never started, which ends the game), and `detail` says why."
+/// @receive `EngineUsage`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `engine_usage`, every 5 seconds from an agent whose engines the gateway cannot read itself: what each engine process and the machine use, sizes and shares only. Shown to an administrator; an agent from before it sends none, and those numbers are then not known."
 /// @receive `Heartbeat`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `heartbeat`, every `heartbeat_secs`: still here. It needs no answer."
 /// @send `AgentWelcome`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `agent_welcome`: accepted. `agent_id` is the gateway's id for this link, and `heartbeat_secs` how often to send a `Heartbeat`."
 /// @send `Error`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `error`, `code` 1: the agent's protocol is not the gateway's, and `message` names both. The only frame; the socket closes after it."
@@ -192,18 +202,12 @@ pub(crate) fn stop_engine(state: &Shared, game_id: &str) {
 /// @send `StopEngine`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `stop_engine`: the game `game_id` is over and its engine can go."
 pub async fn agent_ws(
     State(state): State<Shared>,
-    via_unix: Option<Extension<ViaUnix>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
+    stranger: Stranger,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let local = via_unix.is_some();
-    let Ok(place) = hello_place(&state, peer, &headers, local) else {
-        return StatusCode::TOO_MANY_REQUESTS.into_response();
-    };
     ws.max_message_size(MAX_AGENT_FRAME)
         .max_frame_size(MAX_AGENT_FRAME)
-        .on_upgrade(move |socket| run_agent_socket(state, socket, local, place))
+        .on_upgrade(move |socket| run_agent_socket(state, socket, stranger))
 }
 
 /// The biggest frame an agent sends: a hello, a heartbeat, or an engine's
@@ -217,34 +221,17 @@ const MAX_AGENT_FRAME: usize = 64 * 1024;
 const MAX_ENGINE_FRAME: usize = 16 << 20;
 
 /// How many sockets one address may hold on the control and engine planes
-/// before they said hello.
+/// before they said hello (`connection::Stranger`).
 ///
-/// These doors are public and read a frame before anything about the sender
-/// is known, so this is what a stranger's frames can cost: a bound on the
-/// memory one address holds, not on a real peer, whose hello follows its
-/// dial at once. An agent starting a burst of engines has this many in
+/// A bound on the memory one address holds, not on a real peer, whose hello
+/// follows its dial at once. An agent starting a burst of engines has this many in
 /// flight only if every one of them is slower than the next is started.
 pub(crate) const HELLOS_PER_ADDRESS: usize = 16;
 
-/// A place among the sockets that have said no hello yet, or `Err` while
-/// the dialling address holds all of its own.
-pub(crate) fn hello_place(
-    state: &crate::AppState,
-    peer: SocketAddr,
-    headers: &HeaderMap,
-    local: bool,
-) -> Result<Option<auth::Held>, ()> {
-    crate::address_place(&state.hellos, &state.trusted_proxies, peer, headers, local)
-}
-
-async fn run_agent_socket(
-    state: Shared,
-    mut socket: WebSocket,
-    local: bool,
-    place: Option<auth::Held>,
-) {
+async fn run_agent_socket(state: Shared, mut socket: WebSocket, stranger: Stranger) {
+    let local = stranger.local;
     let hello = hello_of(&mut socket).await;
-    drop(place);
+    drop(stranger);
     let Some(v1::envelope::Msg::AgentHello(hello)) = hello else {
         return;
     };
@@ -292,6 +279,7 @@ async fn run_agent_socket(
                 engines,
                 tx,
                 games: Vec::new(),
+                usage: None,
             },
         );
         first
@@ -363,6 +351,12 @@ async fn pump_agent(
                 match next_envelope(frame) {
                     Incoming::Msg(v1::envelope::Msg::EngineStatus(status)) => {
                         report(state, agent_id, &status);
+                    }
+                    Incoming::Msg(v1::envelope::Msg::EngineUsage(said)) => {
+                        let now = std::time::Instant::now();
+                        if let Some(agent) = state.agents.lock().connected.get_mut(agent_id) {
+                            agent.usage = Some(usage::heard(said, &agent.games, now));
+                        }
                     }
                     Incoming::Msg(_) | Incoming::Ignored => {}
                     Incoming::Closed => return,
@@ -486,23 +480,18 @@ fn report(state: &Shared, agent_id: &str, status: &v1::EngineStatus) {
 /// @send `Error`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `error`, `code` 1: the engine's protocol is not the gateway's, and `message` names both. The only frame; the socket closes after it."
 pub async fn engine_ws(
     State(state): State<Shared>,
-    via_unix: Option<Extension<ViaUnix>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
+    stranger: Stranger,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let Ok(place) = hello_place(&state, peer, &headers, via_unix.is_some()) else {
-        return StatusCode::TOO_MANY_REQUESTS.into_response();
-    };
     ws.max_message_size(MAX_ENGINE_FRAME)
         .max_frame_size(MAX_ENGINE_FRAME)
         .read_buffer_size(ENGINE_READ_BUFFER)
-        .on_upgrade(move |socket| run_engine_socket(state, socket, place))
+        .on_upgrade(move |socket| run_engine_socket(state, socket, stranger))
 }
 
 /// How much an engine's socket reads from the network at once: a view is
 /// tens of KiB, and tungstenite zeroes the whole buffer before each read
-/// (see `SEAT_READ_BUFFER`), so its 128 KiB default cost more than it saved.
+/// (see `PLAYER_READ_BUFFER`), so its 128 KiB default cost more than it saved.
 const ENGINE_READ_BUFFER: usize = 32 << 10;
 
 mod game;

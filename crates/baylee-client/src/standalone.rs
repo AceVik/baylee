@@ -417,6 +417,7 @@ fn seated_host() -> Result<Option<Box<dyn DuelHost>>, BevyError> {
                 started: None,
                 viewer: baylee_core::ids::PlayerId::new(0),
                 unshared: Vec::new(),
+                ai_seats: Vec::new(),
             },
         );
         return Ok(Some(Box::new(host)));

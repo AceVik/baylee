@@ -55,7 +55,10 @@ pub(crate) async fn read(
         .sessions
         .by_bearer(&auth::token_digest(bearer), crate::sessions::now())
         .filter(|live| live.account() == local)
-        .and_then(|live| live.signed().map(|signed| Uuid::from_bytes(signed.central)))
+        .and_then(|live| {
+            let signed = live.signed().filter(|signed| !signed.admin)?;
+            Some(Uuid::from_bytes(signed.central))
+        })
         .ok_or_else(forbidden)?;
     let owner = Uuid::parse_str(&local).map_err(|_| forbidden())?;
     if cursor.after.is_some() && cursor.deck.is_some()

@@ -239,7 +239,7 @@ pub(super) fn deck(commands: &mut Commands, ctx: Drawn, chair: u32, game: &GameS
         Some(seat) if !seat.deck.is_empty() => seat.deck.clone(),
         _ => Phrase::ChairDeckBuiltIn.fill(lang, &[state.llm.deck(chair).unwrap_or(DECKS[0])]),
     };
-    if !seat.is_some_and(|seat| can_pick_deck(game, seat, state.offline.is_some())) {
+    if !seat.is_some_and(|seat| can_pick_deck(game, seat, crate::lobby::lan::alone(state))) {
         let said = form::said(commands, kit, Tone::Plain, &text);
         return form::row(commands, kit, Phrase::ChairDeck.text(lang), &[said]);
     }

@@ -35,6 +35,9 @@ pub struct ShellStack {
     pub stack: Stack,
     /// A shell screen is on show.
     pub live: bool,
+    /// One of the lobby's sheets stands over its page. Told also while
+    /// something else has the keys and the stack above stands down.
+    pub sheet: bool,
 }
 
 /// The systems that write [`ShellStack`]; the resolver runs after them.
@@ -257,6 +260,7 @@ mod tests {
                 ..Stack::default()
             },
             live: true,
+            ..ShellStack::default()
         });
         app
     }

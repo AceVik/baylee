@@ -10,6 +10,7 @@ use super::*;
 use crate::shellkit::controls::{FocusTooltip, Tooltip, TooltipHold};
 use baylee_cardtext::HiddenViolation;
 use baylee_client_core::deckcheck::format_name;
+use baylee_client_core::lobby::tablerules;
 use bevy::input::keyboard::Key;
 use bevy::picking::events::PointerPress;
 use bevy::picking::hover::PickingInteraction;
@@ -18,6 +19,46 @@ use bevy::picking::hover::PickingInteraction;
 /// them, and the most columns.
 const ROWS: usize = 14;
 const COLUMNS: usize = 3;
+
+/// How long the triangle takes to fade and come back, in seconds, and the least
+/// that is seen of it.
+const BREATH: f32 = 2.4;
+const LEAST: f32 = 0.42;
+
+/// A plate whose triangle breathes.
+#[derive(Component)]
+struct Breathes;
+
+/// How much of the triangle is seen at `at` seconds.
+fn breath(at: f32, still: bool) -> f32 {
+    if still {
+        return 1.0;
+    }
+    let swing = (at / BREATH * std::f32::consts::TAU).cos();
+    LEAST + (1.0 - LEAST) * (0.5 + 0.5 * swing)
+}
+
+/// All of them together, by the client's own clock: a page drawn again does
+/// not start one over.
+fn breathe(
+    time: Res<Time<Real>>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    plates: Query<&Children, With<Breathes>>,
+    mut inks: Query<&mut TextColor>,
+) {
+    let still = prefs.is_some_and(|prefs| prefs.all().reduce_motion);
+    let seen = breath(time.elapsed_secs_wrapped() % BREATH, still);
+    for glyph in plates.iter().flatten() {
+        if let Ok(mut ink) = inks.get_mut(*glyph) {
+            let color = ink.0.with_alpha(seen);
+            ink.set_if_neq(TextColor(color));
+        }
+    }
+}
+
+pub(in crate::lobby) fn install(app: &mut App) {
+    app.add_systems(Update, breathe);
+}
 
 /// The tab at this chair's deck.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -69,6 +110,7 @@ pub(super) fn tab(
     let plate = parts::warning_plate(commands, kit);
     commands
         .entity(plate)
+        .insert(Breathes)
         .entry::<Node>()
         .and_modify(|mut node| {
             node.width = percent(100);
@@ -114,12 +156,8 @@ fn sheet(commands: &mut Commands, chair: Chair, label: &str) -> Entity {
     } = chair;
     let lang = kit.lang();
     let game = &state.lobby.games()[index];
-    let listed = game.rules.list.is_some()
-        || seat.off_list
-        || seat
-            .deck_warning
-            .as_ref()
-            .is_some_and(|report| report.hidden.contains(&HiddenViolation::RoomList));
+    // At a table that only warns a deck with something against it plays.
+    let strict = game.rules.all().strict || seat.off_list;
     let format = seat
         .deck_warning
         .as_ref()
@@ -128,7 +166,7 @@ fn sheet(commands: &mut Commands, chair: Chair, label: &str) -> Entity {
     if !seat.deck.is_empty() {
         title = format!("{} · {title}", seat.deck);
     }
-    if listed
+    if strict
         && seat
             .deck_warning
             .as_ref()
@@ -160,8 +198,8 @@ fn sheet(commands: &mut Commands, chair: Chair, label: &str) -> Entity {
     };
     let body = listing(commands, kit, &said, columns, size);
     let mut lines = vec![title, body];
-    if !listed {
-        let note = Phrase::RoomDeckStillPlays.text(lang);
+    if !strict {
+        let note = Phrase::RulesLenientHelp.text(lang);
         lines.push(parts::line(commands, kit, note, size, tokens::MUTED));
     }
     let wide = match columns {
@@ -250,11 +288,11 @@ fn reasons(
     if !(game.yours || game.seated()) {
         return Vec::new();
     }
-    let list = game
-        .rules
-        .list
-        .as_ref()
-        .and_then(|list| lobby.table_list_name(list));
+    let rules = game.rules.all();
+    let (_, list) = rules.bans_of(&report.format);
+    let list = list
+        .map(|list| tablerules::list_words(lang, Some(list)))
+        .or_else(|| lobby.table_list_name(game.rules.list.as_ref()?));
     let mut lines = lobby.problem_lines(
         &report.problems,
         &report.format,

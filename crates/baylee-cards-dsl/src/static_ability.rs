@@ -2713,6 +2713,9 @@ pub enum Modifier {
     /// phase in for as long as you control …"). It reaches permanents that are
     /// phased out; what phased out with one stays out with it (CR 702.26g).
     CantPhaseIn,
+    // League cards.
+    /// Gains toxic N (CR 702.164), beside any toxic it already has.
+    GainToxic(u8),
 }
 
 /// What is done another way ([`Modifier::DoesInstead`]).
@@ -3184,6 +3187,10 @@ pub enum AltCastZones {
     // Lane "zones", 22.12.2026.
     /// Cards in exile the casting player owns ("its owner may play it").
     OwnExile,
+    /// "From outside the game or from your graveyard": a card the casting player
+    /// owns in either (*The Holodeck*), where the format lets a card in from
+    /// outside at all (CR 903.11). Appended to preserve replay identities.
+    OwnGraveyardOrOutside,
 }
 
 /// Alternative price paid rather than a spell's mana cost under
@@ -3503,6 +3510,7 @@ impl Modifier {
             | Self::HexproofFrom(_)
             | Self::HexproofFromOwnColors
             | Self::HexproofFromAbilities
+            | Self::GainToxic(_)
             | Self::GrantTriggered { .. }
             | Self::GrantTriggeredUpToOne { .. }
             | Self::GrantTriggeredDefinition(_)
@@ -4811,6 +4819,7 @@ mod tests {
             (Modifier::HexproofFrom(&Filter::INSTANT), Layer::Ability),
             (Modifier::HexproofFromOwnColors, Layer::Ability),
             (Modifier::HexproofFromAbilities, Layer::Ability),
+            (Modifier::GainToxic(1), Layer::Ability),
             (
                 Modifier::GrantTriggered {
                     trigger: crate::ability::Trigger::ETB,

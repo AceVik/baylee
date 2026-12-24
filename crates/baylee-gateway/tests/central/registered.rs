@@ -180,7 +180,17 @@ fn check_access(
         common::http(admin_port, "GET", "/admin/stats", Some(&player), "").0,
         401
     );
+    // The game client's own door, on the public port (`/manage/…`).
+    let overview =
+        |bearer: &str| common::http(gateway.port, "GET", "/manage/overview", Some(bearer), "");
+    assert_eq!(overview(&player).0, 401, "a player administers nothing");
     let admin = admit(gateway.port, owner, http, origin, true);
+    let (status, body) = overview(&admin);
+    assert_eq!(status, 200, "{body}");
+    assert!(
+        body.contains("\"role\":\"gateway\""),
+        "whoever is on the gateway's own list looks as its administrator: {body}"
+    );
     assert_eq!(
         common::http(admin_port, "GET", "/admin/stats", Some(&admin), "").0,
         200
@@ -202,6 +212,7 @@ fn check_access(
         401,
         "removing an admin ends its existing gateway bearer"
     );
+    assert_eq!(overview(&admin).0, 401, "and on the client's door as well");
     let listing = sdk::gateway_directory(http, None).unwrap();
     assert!(
         listing.iter().any(|item| item.id == registered

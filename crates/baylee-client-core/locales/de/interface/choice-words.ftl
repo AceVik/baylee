@@ -195,3 +195,4 @@ ChoosePileDestroyed = Wähle den Haufen, der zerstört wird
 ChoosePileSacrificed = Wähle den Haufen, der geopfert wird
 ChoosePileExiled = Wähle den Haufen, der ins Exil geht; der andere kommt ins Spiel
 ChooseOnePile = Wähle einen der beiden Haufen
+RestToYourGraveyard = { $selection }; was du nicht wählst, kommt auf deinen Friedhof

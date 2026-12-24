@@ -3,7 +3,7 @@
 use super::*;
 use crate::hud::glyph::DICE;
 use crate::lobby::room::aidecks::{self, Press as Pick};
-use client_core::lobby::ListedDeck;
+use client_core::lobby::{ListedDeck, tablerules};
 
 /// Font Awesome's thumbtack: one deck, always the same.
 const PIN: char = '\u{f08d}';
@@ -48,20 +48,19 @@ pub(super) fn local_deck(chair: Chair<'_>) -> Option<&client_core::lobby::DeckSu
     found.next().is_none().then_some(deck)
 }
 
-fn warning(chair: Chair, format: Option<&str>) -> Option<String> {
+fn warning(chair: Chair, game: &GameSummary, format: Option<&str>) -> Option<String> {
     let lang = chair.kit.lang();
     if chair.seat.off_list {
         return Some(Phrase::RoomOffList.text(lang).into());
     }
-    if chair.seat.deck_warning.is_some() {
+    let warned = chair.seat.deck_warning.as_ref();
+    if warned.is_some_and(baylee_cardtext::DeckWarning::against_the_deck) {
         return Some(Phrase::RoomDeckWarnings.text(lang).into());
     }
-    let format = format?;
-    (!client_core::lobby::play::fits(format, &chair.seat.format)).then(|| {
-        Phrase::RoomOtherFormat.fill(
-            lang,
-            &[&client_core::lobby::shelf::format_label(lang, format)],
-        )
+    format?;
+    (!tablerules::admits(game, &chair.seat.format)).then(|| {
+        let theirs = tablerules::table_words(lang, game).unwrap_or_default();
+        Phrase::RoomOtherFormat.fill(lang, &[&theirs])
     })
 }
 
@@ -131,7 +130,13 @@ fn gap(chair: Chair) -> f32 {
 
 /// How tall the deck field stands.
 fn field_height(chair: Chair) -> f32 {
-    let tall = if chair.compact { 58. } else { 68. };
+    let tall = if chair.low {
+        40.
+    } else if chair.compact {
+        58.
+    } else {
+        68.
+    };
     chair.kit.m.hit.max(chair.kit.m.scaled(tall))
 }
 
@@ -166,7 +171,7 @@ fn deck_face(commands: &mut Commands, chair: Chair, mine: bool) -> Entity {
         ))
         .id();
     if mine {
-        controls::attach_live_feel(commands, face, ground, Weight::Secondary);
+        controls::attach_live_feel(commands, kit.look(), face, ground, Weight::Secondary);
     }
     face
 }
@@ -373,7 +378,8 @@ fn second_line(
             tokens::GOLD,
         ));
     }
-    if chair.seat.format.is_empty() {
+    // A low card names the deck alone where nothing is wrong with it.
+    if chair.low || chair.seat.format.is_empty() {
         return None;
     }
     let format = client_core::lobby::shelf::format_label(kit.lang(), &chair.seat.format);
@@ -509,6 +515,7 @@ fn opener(commands: &mut Commands, chair: Chair, face: Entity, marks: Entity, ti
 
 pub(super) fn summary(
     commands: &mut Commands,
+    card: Entity,
     line: Entity,
     chair: Chair,
     walk: &mut impl FnMut(&mut Commands, Entity),
@@ -522,7 +529,7 @@ pub(super) fn summary(
     } = chair;
     let game = &state.lobby.games()[index];
     let lang = kit.lang();
-    let mine = can_pick_deck(game, seat, state.offline.is_some());
+    let mine = can_pick_deck(game, seat, crate::lobby::lan::alone(state));
     let set = if aidecks::unmanned(seat) {
         state.lobby.chair_decks(&game.id, seat.seat)
     } else {
@@ -542,7 +549,7 @@ pub(super) fn summary(
     let format = client_core::lobby::play::table_format(game).filter(|&f| {
         !seat.deck.is_empty() && !seat.format.is_empty() && f != client_core::lobby::play::DUEL
     });
-    let warning = warning(chair, format);
+    let warning = warning(chair, game, format);
     let face = deck_face(commands, chair, mine);
     if warning.is_some() {
         super::reasons::make_room(commands, face, kit);
@@ -579,7 +586,7 @@ pub(super) fn summary(
             marks,
             kit,
             crate::hud::glyph::CHECK,
-            tokens::ACCENT,
+            tokens::READY,
         );
     }
     let deck_line = if mine {
@@ -596,6 +603,8 @@ pub(super) fn summary(
     if let Some(label) = &warning {
         let height = field_height(chair);
         let tab = super::reasons::tab(commands, line, chair, label, height);
+        // The reasons stand under their own seat, also at the right edge.
+        commands.entity(tab).insert(controls::TooltipFrame(card));
         walk(commands, tab);
     }
     if mine && (several || aidecks::has_ai(state, seat)) {

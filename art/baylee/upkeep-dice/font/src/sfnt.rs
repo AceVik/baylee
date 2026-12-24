@@ -1,4 +1,4 @@
-use crate::{ASCENT, DESCENT, EM, FIRST, NAMES, Result};
+use crate::{ASCENT, DESCENT, EM, Face, Result};
 use write_fonts::{
     FontBuilder,
     tables::{
@@ -15,7 +15,7 @@ use write_fonts::{
     types::{Fixed, GlyphId, LongDateTime, NameId, Tag},
 };
 
-pub fn compile(glyphs: &[SimpleGlyph]) -> Result<Vec<u8>> {
+pub fn compile(face: &Face, glyphs: &[SimpleGlyph]) -> Result<Vec<u8>> {
     let mut builder = GlyfLocaBuilder::new();
     builder.add_glyph(&Glyph::Empty)?;
     let mut metrics = vec![LongMetric::new(EM, 0)];
@@ -36,7 +36,7 @@ pub fn compile(glyphs: &[SimpleGlyph]) -> Result<Vec<u8>> {
     let count = u16::try_from(metrics.len())?;
     let cmap = Cmap::from_mappings((0..count - 1).map(|i| {
         (
-            char::from_u32(u32::from(FIRST + i)).unwrap(),
+            char::from_u32(u32::from(face.first + i)).unwrap(),
             GlyphId::new(u32::from(i + 1)),
         )
     }))?;
@@ -85,27 +85,29 @@ pub fn compile(glyphs: &[SimpleGlyph]) -> Result<Vec<u8>> {
         ach_vend_id: Tag::new(b"BAYL"),
         ul_unicode_range_2: 1 << (60 - 32), // Private Use Area
         fs_selection: SelectionFlags::REGULAR,
-        us_first_char_index: FIRST,
-        us_last_char_index: FIRST + count - 2,
+        us_first_char_index: face.first,
+        us_last_char_index: face.first + count - 2,
         s_typo_ascender: ASCENT,
         s_typo_descender: DESCENT,
         us_win_ascent: ASCENT as u16,
         us_win_descent: DESCENT.unsigned_abs(),
         ..Default::default()
     };
+    let family = format!("Baylee {}", face.family);
+    let ps = format!("{}-Regular", family.replace(' ', ""));
     let name = Name::new(
         [
-            (1, "Baylee Upkeep Dice"),
-            (2, "Regular"),
-            (3, "BayleeUpkeepDice-Regular-1.0"),
-            (4, "Baylee Upkeep Dice Regular"),
-            (5, "Version 1.0"),
-            (6, "BayleeUpkeepDice-Regular"),
+            (1, family.clone()),
+            (2, "Regular".into()),
+            (3, format!("{ps}-1.0")),
+            (4, format!("{family} Regular")),
+            (5, "Version 1.0".into()),
+            (6, ps),
         ]
-        .map(|(id, text)| NameRecord::new(3, 1, 0x409, NameId::new(id), text.to_owned().into()))
+        .map(|(id, text)| NameRecord::new(3, 1, 0x409, NameId::new(id), text.into()))
         .to_vec(),
     );
-    let mut post = Post::new_v2([".notdef"].into_iter().chain(NAMES));
+    let mut post = Post::new_v2([".notdef"].into_iter().chain(face.names.iter().copied()));
     post.is_fixed_pitch = 1;
     Ok(FontBuilder::new()
         .add_table(&head)?

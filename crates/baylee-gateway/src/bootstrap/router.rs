@@ -28,50 +28,20 @@ fn lobby_tables() -> Router<Shared> {
         .route("/lobby/draft/{id}/standings", get(routes::draft::standings))
 }
 
-/// Every socket a player opens but the Adventure's, which its own routes hold.
-fn player_sockets() -> Router<Shared> {
+/// Replays (`docs/protocol.md` §"Replays"): the games an account sat at, and
+/// one of them played again as a tape.
+fn replays() -> Router<Shared> {
     Router::new()
-        .route("/social/ws", get(social::socket::social_ws))
-        .route("/lobby/ws", get(lobby_ws))
-        .route("/games/{id}/ws", get(game_ws))
-        .route("/games/{id}/watch", get(watch_ws))
-        .route_layer(axum::middleware::from_fn(crate::connection::keep_pace))
-}
-
-pub(super) fn build(state: &Shared) -> Router {
-    discovery()
-        .merge(account_routes())
-        .merge(deck_routes())
-        .merge(banlists::routes())
-        .merge(report::routes())
-        .merge(report::direct::routes())
-        .merge(routes::mana::routes())
-        .merge(social::routes::routes())
-        .merge(player_sockets())
-        .merge(lobby_tables())
-        .route("/lab/tables", post(crate::lab::create))
-        .route("/lab/tables/{id}", get(crate::lab::status))
-        .route("/challenges/{attempt}/play", post(challenges::play))
-        .route(
-            "/v1/advent/complete",
-            post(routes::advent::complete).layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
-        )
-        .route(
-            "/ranked/{match_id}/play",
-            post(crate::ranked::play).layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
-        )
-        .route("/tower", get(tower::routes::available))
-        .route("/tower/{run}/play", post(tower::routes::play))
-        .merge(crate::world::routes())
-        .route("/lobby/seats", get(list_seats))
-        .route("/lobby/stats", get(lobby_stats))
-        // Replays (`docs/protocol.md` §"Replays"): the games an account sat
-        // at, and one of them played again as a tape.
         .route("/replays", get(list_replays))
         .route("/replays/{game}/tape", post(replay_tape))
         .route("/replays/{game}/share", put(share_replay))
         .route("/replays/{game}/archived", put(archive_replay))
-        .route("/lobby/depart", post(departure::depart))
+}
+
+/// A table that is made and waits for its players: who sits where, the start,
+/// and the way out.
+fn rooms() -> Router<Shared> {
+    Router::new()
         .route("/lobby/games/{id}/join", post(join_game))
         .route("/lobby/games/{id}/configure", post(room::configure))
         .route(
@@ -89,7 +59,69 @@ pub(super) fn build(state: &Shared) -> Router {
         .route("/lobby/games/{id}/start", post(start_room))
         .route("/lobby/games/{id}/host", post(hand_over))
         .route("/lobby/games/{id}/leave", post(leave_game))
+        .route(
+            "/lobby/games/{id}/remove",
+            post(routes::remove_player::remove_player).layer(axum::extract::DefaultBodyLimit::max(
+                routes::remove_player::MAX_BODY,
+            )),
+        )
         .route("/lobby/games/{id}/rematch", post(rematch))
+}
+
+/// Every socket a player opens but the Adventure's, which its own routes hold.
+fn player_sockets(state: &Shared) -> Router<Shared> {
+    use crate::connection::{LISTENER, SEAT, SOCIAL, players};
+    let places = &state.player_sockets;
+    let seat = Router::new().route("/games/{id}/ws", get(game_ws));
+    let social = Router::new().route("/social/ws", get(social::socket::social_ws));
+    let listeners = Router::new()
+        .route("/lobby/ws", get(lobby_ws))
+        .route("/games/{id}/watch", get(watch_ws));
+    players(places, SEAT, seat)
+        .merge(players(places, SOCIAL, social))
+        .merge(players(places, LISTENER, listeners))
+}
+
+/// Everything the public port answers.
+///
+/// The administration stands beside the CORS layer, not under it: no page may
+/// read an answer of it or be told that it could ask (`manage.rs`). The public
+/// router is merged into it, not the other way round, because axum then keeps
+/// the public router's answer to a path nobody has.
+pub(super) fn build(state: &Shared) -> Router {
+    manage_routes(state).merge(public(state))
+}
+
+fn public(state: &Shared) -> Router {
+    discovery()
+        .merge(account_routes())
+        .merge(deck_routes())
+        .merge(banlists::routes())
+        .merge(report::routes())
+        .merge(report::direct::routes())
+        .merge(routes::mana::routes())
+        .merge(social::routes::routes())
+        .merge(player_sockets(state))
+        .merge(lobby_tables())
+        .route("/lab/tables", post(crate::lab::create))
+        .route("/lab/tables/{id}", get(crate::lab::status))
+        .route("/challenges/{attempt}/play", post(challenges::play))
+        .route(
+            "/v1/advent/complete",
+            post(routes::advent::complete).layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
+            "/ranked/{match_id}/play",
+            post(crate::ranked::play).layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route("/tower", get(tower::routes::available))
+        .route("/tower/{run}/play", post(tower::routes::play))
+        .merge(crate::world::routes(state))
+        .route("/lobby/seats", get(list_seats))
+        .route("/lobby/stats", get(lobby_stats))
+        .merge(replays())
+        .route("/lobby/depart", post(departure::depart))
+        .merge(rooms())
         .merge(chair_routes())
         .route(
             "/lobby/games/{id}/chairs/{seat}/hosted",
@@ -159,6 +191,21 @@ pub(super) fn build(state: &Shared) -> Router {
         ))
         .layer(axum::middleware::from_fn(cors))
         .with_state(state.clone())
+}
+
+/// The administration's door, with the two layers above that are no
+/// browser's business: a body is read whole, a request is counted. Layers of
+/// its routes alone: an unknown path is the public router's to answer.
+fn manage_routes(state: &Shared) -> Router {
+    crate::manage::routes(state)
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            whole_body,
+        ))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            metrics::count,
+        ))
 }
 
 fn chair_routes() -> Router<Shared> {

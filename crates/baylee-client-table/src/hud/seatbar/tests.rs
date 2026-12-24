@@ -55,6 +55,7 @@ fn draw(mut commands: Commands, asked: Res<Asked>, fonts: Res<UiFonts>) {
         Some(&asked.statics),
         seat,
         asked.role,
+        None,
         &fonts,
         240.0,
         22.0,
@@ -252,6 +253,7 @@ fn fonts() -> UiFonts {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     }
 }
 

@@ -16,7 +16,7 @@ use baylee_client_core::deckcheck::format_name;
 /// A standing's mark and ink.
 fn sign(standing: Standing) -> (char, Color) {
     match standing {
-        Standing::Legal => (mark::CHECK, tokens::ACCENT),
+        Standing::Legal => (mark::CHECK, tokens::READY),
         Standing::Illegal => (mark::WARN, tokens::DANGER),
         Standing::Unknown => (mark::HELP, tokens::GOLD),
     }
@@ -224,8 +224,8 @@ fn problem_line(commands: &mut Commands, kit: Kit, problem: &Line, id: &'static 
     }
 }
 
-/// The word a deck row wears, drawn as a small plate of danger ink.
-pub(super) fn badge(commands: &mut Commands, kit: Kit, word: &str) -> Entity {
+/// The word a deck row wears, drawn as a small plate of `ink`.
+pub(super) fn badge(commands: &mut Commands, kit: Kit, word: &str, ink: Color) -> Entity {
     let m = kit.m;
     let plate = commands
         .spawn((
@@ -236,11 +236,11 @@ pub(super) fn badge(commands: &mut Commands, kit: Kit, word: &str) -> Entity {
                 flex_shrink: 0.0,
                 ..default()
             },
-            BorderColor::all(tokens::DANGER),
+            BorderColor::all(ink),
             Pickable::IGNORE,
         ))
         .id();
-    let words = controls::label(commands, kit, word, m.small * 0.9, tokens::DANGER);
+    let words = controls::label(commands, kit, word, m.small * 0.9, ink);
     commands.entity(plate).add_child(words);
     plate
 }
@@ -323,13 +323,9 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         let fmt_head = caption(commands, kit, Phrase::CheckFormat.text(lang));
         let fmt_wrap = wrapped(commands, kit, &chips);
         let mut format_items = vec![fmt_head, fmt_wrap];
-        let note = match chosen {
-            baylee_cards::formats::HIGHLANDER => Some(Phrase::CheckBayleeHighlander),
-            baylee_cards::formats::EUROPEAN_HIGHLANDER => Some(Phrase::CheckEuropeanHighlander),
-            _ => None,
-        };
-        if let Some(note) = note {
-            format_items.push(surfaces::prose(commands, kit, note.text(lang), false));
+        if chosen == baylee_cards::formats::HIGHLANDER {
+            let note = Phrase::CheckEuropeanHighlander.text(lang);
+            format_items.push(surfaces::prose(commands, kit, note, false));
         }
         body.push(section_card(commands, kit, &format_items));
 

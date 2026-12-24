@@ -45,7 +45,6 @@ mod cards;
 mod chooser;
 mod compact;
 mod damage;
-mod dungeon;
 mod kept;
 pub(in crate::hud) mod place;
 mod review;
@@ -200,8 +199,6 @@ pub struct DrawerRevision {
     /// The value of the number being chosen, when one is.
     number: Option<u32>,
     damage: Option<damage::Share>,
-    /// The map a dungeon's question is answered on, in place of rows.
-    map: Option<crate::hud::dungeonmap::Page>,
     review: Option<review::Review>,
     /// What has been typed into the creature-type filter, when it is open.
     /// `Some("")` is an open and empty box, which is not the same as no box.
@@ -291,7 +288,6 @@ impl DrawerRevision {
             && self.lines.len() <= 1
             && self.number.is_none()
             && self.damage.is_none()
-            && self.map.is_none()
             && self.review.is_none()
             && self.filter.is_none()
             && self.rows.is_empty()
@@ -305,7 +301,6 @@ impl DrawerRevision {
             && self.lines.is_empty()
             && self.number.is_none()
             && self.damage.is_none()
-            && self.map.is_none()
             && self.review.is_none()
             && self.filter.is_none()
             // Rows are drawn even when the list is empty *if* a filter is
@@ -411,11 +406,7 @@ pub fn sync_drawer(
     mut zooms: Query<(&mut DrawerZoom, &mut Node, Has<SheetPill>), Without<DrawerRoot>>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
-    (texts, prefs, sheets): (
-        Res<crate::cardtext::CardTexts>,
-        Res<crate::prefs::Prefs>,
-        Option<Res<UiSheets>>,
-    ),
+    (texts, prefs): (Res<crate::cardtext::CardTexts>, Res<crate::prefs::Prefs>),
     (mut textures, assets): (Option<ResMut<CardTextures>>, Option<Res<AssetServer>>),
     mut cloth: Option<ResMut<crate::frontal::Cloth>>,
     mut materials: Option<ResMut<Assets<crate::frontal::FrontalMaterial>>>,
@@ -465,7 +456,6 @@ pub fn sync_drawer(
             input,
             &duel,
         );
-        next.fit_the_map(crate::hud::scale::space(w, ui.as_deref()).x);
         if let Some(room) = &mut next.room {
             *room = (*room - rise).max(64.);
         }
@@ -499,14 +489,11 @@ pub fn sync_drawer(
     let open = asked != Asked::Nothing;
     let asking = match (open, one_row(asked, &next)) {
         (false, _) => place::Asking::Nothing,
-        (true, None) if next.map.is_some() => place::Asking::Map,
         (true, None) => place::Asking::Sheet,
         (true, Some(need)) => place::Asking::Row(need),
     };
     let clear = match windows.single() {
-        // A map is as wide as the window, and a duel's strip too stands where
-        // it would be.
-        Ok(w) if (ring || next.map.is_some()) && (open || !kids.is_empty()) => {
+        Ok(w) if ring && (open || !kids.is_empty()) => {
             let window = crate::hud::scale::space(w, ui.as_deref());
             let stood = held.stood();
             let clear = held.place(window, super::players::laid_out(&strips), foot, asking);
@@ -646,9 +633,6 @@ pub fn sync_drawer(
                     .and_modify(move |node| lip(node, lifted, false));
                 panel
             });
-            if revision.map.is_some() {
-                dungeon::back(&mut commands, panel);
-            }
             let body = cards::bounded_body(&mut commands, panel, &revision, reset_scroll);
             fill_panel(
                 &mut commands,
@@ -657,7 +641,6 @@ pub fn sync_drawer(
                 (&revision, &duel),
                 body,
                 picture,
-                sheets.as_deref(),
             );
             if pictures {
                 commands.run_system_cached(cards::load);
@@ -676,7 +659,6 @@ fn fill_panel(
     (revision, duel): (&DrawerRevision, &Duel),
     panel: Entity,
     picture: Option<Handle<Image>>,
-    sheets: Option<&UiSheets>,
 ) {
     let gestures = revision.gestures(commands, fonts, lang);
     if let Some(head) = revision.head.as_ref() {
@@ -741,11 +723,6 @@ fn fill_panel(
             TextLayout::justify(Justify::Center),
         ));
         crate::hud::add_child_if_alive(commands, panel, written);
-    }
-
-    if let Some(map) = &revision.map {
-        let page = map.spawn(commands, fonts, sheets, lang);
-        crate::hud::add_child_if_alive(commands, panel, page);
     }
 
     if let Some(share) = &revision.damage {
@@ -857,7 +834,7 @@ fn quick_list(
         fonts,
         Phrase::TypesInDeck.text(lang),
         HINT_PT,
-        crate::shellkit::tokens::MUTED,
+        crate::shellkit::tokens::dusk::MUTED,
     );
     if !caption_shown {
         commands
@@ -1009,7 +986,8 @@ fn choice_rows(
     texts: &crate::cardtext::CardTexts,
     waiting: bool,
 ) -> Vec<crate::choices::ChoiceOption> {
-    duel.interaction
+    let mut rows = duel
+        .interaction
         .as_ref()
         .filter(|_| !waiting)
         .map(baylee_client_core::Interaction::prompt)
@@ -1018,7 +996,7 @@ fn choice_rows(
             crate::choices::options(
                 &p,
                 lang,
-                duel.display_statics(),
+                duel.told_statics(),
                 duel.chooser_search(),
                 crate::choices::FaceNames {
                     view: duel.view.as_ref(),
@@ -1026,7 +1004,19 @@ fn choice_rows(
                 },
             )
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let prompt = duel
+        .interaction
+        .as_ref()
+        .map(baylee_client_core::Interaction::prompt);
+    if let Some(Prompt::ChoosePlayer { options }) = prompt {
+        for (row, player) in rows.iter_mut().zip(options) {
+            if let Some(mark) = &mut row.glyph {
+                mark.glyph = duel.figure(player);
+            }
+        }
+    }
+    rows
 }
 
 fn resolving_lines(
@@ -1039,7 +1029,7 @@ fn resolving_lines(
         && matches!(i.prompt(), Prompt::TextReplacement { .. })
     {
         lines.extend(
-            crate::choices::target_question(i, view, lang, texts, duel.display_statics())
+            crate::choices::target_question(i, view, lang, texts, duel.told_statics())
                 .into_iter()
                 .map(|text| Line {
                     text,
@@ -1100,6 +1090,10 @@ fn reading(
             compact: duel.interaction.as_ref().map(compact::Summary::of),
             ..DrawerRevision::default()
         };
+    }
+    if crate::hud::dungeonmap::answers_here(duel) {
+        // The map is a sheet of its own and holds the whole answer.
+        return DrawerRevision::default();
     }
     let mut lines = Vec::new();
 
@@ -1221,12 +1215,6 @@ fn reading(
     // and a drawer that dropped one and kept the other would draw one question
     // in two different places depending on how it had arrived.
     let mut rows = choice_rows(duel, lang, texts, waiting);
-    let map = (!waiting && !elsewhere)
-        .then(|| dungeon::page(duel))
-        .flatten();
-    if map.is_some() {
-        rows.clear();
-    }
     let (quick, group) = type_reading(duel, lang, waiting, &mut rows);
     if !waiting && !elsewhere {
         target_reading(duel, lang, texts, head.is_some(), &mut lines, &mut rows);
@@ -1308,7 +1296,6 @@ fn reading(
         lines,
         number,
         damage,
-        map,
         review,
         filter,
         rows,
@@ -1377,7 +1364,7 @@ fn combat_lines(
         .interaction
         .as_ref()
         .filter(|i| i.is_combat() && !waiting)
-        .and_then(|i| crate::hud::rail::combat_line(i, view, duel.display_statics(), texts, lang))
+        .and_then(|i| crate::hud::rail::combat_line(i, view, duel.told_statics(), texts, lang))
     {
         lines.push(Line {
             text: aim,
@@ -1403,7 +1390,7 @@ fn combat_lines(
         duel.reader(),
         view,
         duel.interaction.as_ref(),
-        duel.display_statics(),
+        duel.told_statics(),
         texts,
         lang,
     ) {
@@ -2013,13 +2000,7 @@ pub(crate) fn target_seat_name(
         .as_ref()
         .and_then(|s| s.seats.iter().find(|s| s.player == seat))
         .map_or(SeatRole::Present, SeatRole::of);
-    let called =
-        crate::hud::seatbar::called(lang, duel.reader(), duel.display_statics(), seat, role);
-    if duel.ai_badge(seat).is_some() {
-        baylee_client_core::aiplayers::display_name(&called).to_owned()
-    } else {
-        called
-    }
+    crate::hud::seatbar::called(lang, duel.reader(), duel.told_statics(), seat, role)
 }
 
 fn prevention_line(
@@ -2040,7 +2021,7 @@ fn prevention_line(
                 &effect,
                 &[],
                 lang,
-                duel.display_statics(),
+                duel.told_statics(),
                 crate::choices::FaceNames {
                     view: duel.view.as_ref(),
                     texts: Some(texts),

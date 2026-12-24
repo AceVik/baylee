@@ -751,6 +751,7 @@ fn draw(
         .id();
     let rim = commands
         .spawn(super::glass::layer(
+            crate::shellkit::look::Hour::Tavern,
             super::glass::Glass::Panel,
             px(tokens::RADIUS_PANEL),
         ))

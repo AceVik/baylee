@@ -13,6 +13,7 @@ mod features;
 mod fixture;
 mod gate;
 mod keyring;
+mod lan_network;
 mod land;
 mod mobile;
 mod mobile_release;
@@ -130,6 +131,12 @@ enum Task {
         /// Further arguments for `cargo test`.
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
+    },
+    /// The LAN party over a real network, in a network namespace (Linux).
+    LanNetwork {
+        /// Make the namespace with `sudo`, where the system gives none to everybody.
+        #[arg(long)]
+        sudo: bool,
     },
     /// Writes the API documents in `docs/api/` from the servers' sources.
     Api {
@@ -395,6 +402,7 @@ fn main() -> ExitCode {
             Task::ServeLan { print } => ("serve-lan", mobile::serve_lan(print)),
             Task::WebStaging => ("web-staging", web_staging::run()),
             Task::KeyringLinux { inside, args } => ("keyring-linux", keyring::run(inside, &args)),
+            Task::LanNetwork { sudo } => ("lan-network", lan_network::run(sudo)),
             Task::Central { check } => central_task(check),
         },
     };

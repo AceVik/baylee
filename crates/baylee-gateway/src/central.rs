@@ -25,7 +25,7 @@ mod transport;
 mod trust;
 mod webplay;
 pub(crate) use link::{console_routes, restore};
-pub(crate) use routes::router;
+pub(crate) use routes::{Word, proves, router};
 pub(crate) use sync::spawn as spawn_sync;
 pub(crate) use webplay::{Door as CodeDoor, NextKey, spawn as spawn_web_play_look};
 
@@ -280,6 +280,34 @@ impl Bridge {
             .await;
         drop((turn, queued));
         answer.map_err(AdventRefusal::Central)
+    }
+
+    /// Has Central's assistant read a ban list the gateway could not
+    /// (`POST /v1/assistant/ban-list`), under the official gateway's own
+    /// credential. It takes no turn from the players' business: it is asked
+    /// at most once a day and may take long.
+    pub(crate) async fn read_ban_list(
+        &self,
+        question: &baylee_banlists::ask::Question,
+    ) -> Result<baylee_banlists::ask::Answer, String> {
+        /// What Central promises, and a little for the way.
+        const PATIENCE: Duration = Duration::from_secs(95);
+        if !self.official() {
+            return Err("only the official gateway may ask the assistant".to_owned());
+        }
+        self.transport
+            .post_json_once(
+                "/v1/assistant/ban-list",
+                question,
+                &self.credential,
+                PATIENCE,
+                baylee_banlists::ask::MAX_ANSWER,
+            )
+            .await
+            .map_err(|failure| match failure {
+                transport::Failure::TimedOut => "the assistant did not answer in time".to_owned(),
+                other => format!("the assistant did not read it: {other}"),
+            })
     }
 
     #[cfg(test)]
@@ -846,7 +874,8 @@ pub(crate) async fn resolve_digest(
             .await
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE);
     };
-    // An admin session works on the admin listener and nowhere else.
+    // An admin session works on the admin listener and at `/manage`, and
+    // nowhere else.
     if live.signed().is_none_or(|signed| signed.admin) {
         return Ok(None);
     }
@@ -944,14 +973,42 @@ pub(crate) async fn admin_actor(
     state: &Shared,
     bearer: &str,
 ) -> Result<Option<String>, StatusCode> {
+    // The official gateway is administered from the client alone
+    // (`manage.rs`): its console on this machine knows no Central session.
+    if state.central.get().is_none_or(|bridge| bridge.legacy) {
+        return Ok(None);
+    }
     let digest = crate::auth::token_digest(bearer);
     let Some(live) = state.sessions.by_bearer(&digest, crate::sessions::now()) else {
         return Ok(None);
     };
-    let Some(signed) = live.signed().filter(|signed| signed.admin) else {
+    Ok(administrator(state, live).await?.map(|admin| admin.central))
+}
+
+/// A gateway administrator, as Central vouched for them.
+#[derive(Clone)]
+pub(crate) struct Administrator {
+    /// Their `admin` session.
+    pub(crate) live: Arc<crate::sessions::Live>,
+    /// Their account at Central, which an audit line names.
+    pub(crate) central: String,
+}
+
+/// Who administers this gateway with the session `live`: `None` for a session
+/// that is no `admin` one, for an account that is gone, banned here or owes a
+/// new password, and for a gateway without Central.
+pub(crate) async fn administrator(
+    state: &Shared,
+    live: Arc<crate::sessions::Live>,
+) -> Result<Option<Administrator>, StatusCode> {
+    let Some(central) = live
+        .signed()
+        .filter(|signed| signed.admin)
+        .map(|signed| signed.central)
+    else {
         return Ok(None);
     };
-    if state.central.get().is_none_or(|bridge| bridge.legacy) {
+    if !state.central.is_some() {
         return Ok(None);
     }
     let account = crate::store::account(&state.db, live.account())
@@ -963,7 +1020,10 @@ pub(crate) async fn admin_actor(
     if account.ban_in_force(crate::auth::now_secs()).is_some() || account.must_change_password {
         return Ok(None);
     }
-    Ok(Some(uuid::Uuid::from_bytes(signed.central).to_string()))
+    Ok(Some(Administrator {
+        live,
+        central: uuid::Uuid::from_bytes(central).to_string(),
+    }))
 }
 
 /// Bind a seat capability to the session which authorized its creation: a
@@ -1000,6 +1060,68 @@ pub(crate) async fn barrier(State(state): State<Shared>, request: Request, next:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Central whose assistant answers every page with `status` and `body`,
+    /// once it has seen the question it was promised.
+    async fn assistant(token: &Token, status: u16, body: String) -> Endpoint {
+        use axum::http::StatusCode;
+        let expected = token.bearer().as_str().to_owned();
+        let app = axum::Router::new().route(
+            "/v1/assistant/ban-list",
+            axum::routing::post(
+                move |headers: axum::http::HeaderMap,
+                      question: axum::Json<baylee_banlists::ask::Question>| async move {
+                    assert_eq!(headers["authorization"], expected.as_str());
+                    assert_eq!(headers["baylee-central-protocol"], "3");
+                    assert_eq!(question.text, "# Ban list\n- Mind Stone\n");
+                    let status = StatusCode::from_u16(status).unwrap();
+                    (status, [("content-type", "application/json")], body)
+                },
+            ),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        Endpoint::development(&format!("http://127.0.0.1:{port}")).unwrap()
+    }
+
+    /// The assistant's answer is read as it was agreed, and everything else
+    /// Central can say is a sentence for the administrators.
+    #[tokio::test]
+    async fn the_assistant_is_asked_about_a_ban_list_by_the_official_gateway_alone() {
+        use baylee_banlists::ask::{Answer, Question, Unreadable};
+        let question = Question {
+            format: "highlander".into(),
+            source: "https://example.com/".into(),
+            read: "2026-12-26".into(),
+            text: "# Ban list\n- Mind Stone\n".into(),
+        };
+        let long = format!("{{\"unreadable\":\"unsure\"{}}}", " ".repeat(17_000));
+        for (status, body, said) in [
+            (200, r#"{"unreadable":"no_list"}"#, Ok(Unreadable::NoList)),
+            (404, "{}", Err("the assistant did not read it: ")),
+            (429, "{}", Err("the assistant did not read it: ")),
+            (
+                200,
+                r#"{"unreadable":"bored"}"#,
+                Err("the assistant did not read it: "),
+            ),
+            (200, long.as_str(), Err("the assistant did not read it: ")),
+        ] {
+            let token = Token::generate().unwrap();
+            let endpoint = assistant(&token, status, body.to_owned()).await;
+            let bridge = Bridge::for_test(endpoint, token, true);
+            match (bridge.read_ban_list(&question).await, said) {
+                (Ok(answer), Ok(why)) => assert_eq!(answer, Answer::Unreadable(why)),
+                (Err(why), Err(start)) => assert!(why.starts_with(start), "{why}"),
+                (answer, _) => panic!("{status}: {answer:?}"),
+            }
+        }
+        let nowhere = Endpoint::development("http://127.0.0.1:9").unwrap();
+        let bridge = Bridge::for_test(nowhere, Token::generate().unwrap(), false);
+        let refused = bridge.read_ban_list(&question).await.unwrap_err();
+        assert!(refused.contains("official"), "{refused}");
+    }
 
     fn registered() -> Settings {
         Settings {

@@ -6,7 +6,7 @@ impl HeaderPress {
     /// What a press on the header or a strip does.
     pub(in crate::lobby) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
         match self {
-            HeaderPress::Gateway => toggle(cx.state, HeaderMenu::Gateway),
+            HeaderPress::Gateway => gateway(cx.state),
             HeaderPress::Language => toggle(cx.state, HeaderMenu::Language),
             HeaderPress::Account => toggle(cx.state, HeaderMenu::Account),
             HeaderPress::CardFill => toggle(cx.state, HeaderMenu::CardFill),
@@ -143,7 +143,12 @@ fn navigate_hub(n: u8, cx: Cx<'_, '_, '_, '_, '_>) {
     let hub = match offered_nav(cx.state).get(usize::from(n)) {
         Some(NavTab::Decks) => Hub::Decks,
         Some(NavTab::Replays) => Hub::Replays,
-        _ => Hub::Play,
+        // The lobby itself, and not what lies open there.
+        _ => {
+            cx.state.book.open = false;
+            crate::lobby::drafting::put_away(cx.state);
+            Hub::Play
+        }
     };
     HubPress::Tab(hub).handle(cx);
 }
@@ -184,5 +189,17 @@ fn back_to_the_table(cx: Cx<'_, '_, '_, '_, '_>) {
             dispatch(cx.state, cx.mailbox, request);
         }
         None => {}
+    }
+}
+
+/// What a press on the gateway's pill opens. An administrator's page says all
+/// the popover does and more; a gateway that does not answer has only the
+/// popover's Retry.
+fn gateway(state: &mut LobbyState) {
+    if state.administers && super::activity::reach(state) == Reach::Up {
+        state.header_menu = None;
+        state.administration = true;
+    } else {
+        toggle(state, HeaderMenu::Gateway);
     }
 }

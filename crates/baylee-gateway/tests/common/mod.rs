@@ -426,6 +426,8 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         // without any test mentioning it, and a suite that writes
         // files into the working directory leaves a mess.
         .env("BAYLEE_DECK_IMAGE_PATH", "off")
+        // Nor the council's page: its reading is `bans::update`'s own test.
+        .env("BAYLEE_BANLIST_UPDATES", "off")
         // Nor terms of use: unset is the default terms every gateway ships,
         // and a Central-bound session that has not accepted them is refused.
         // The terms tests name their own.

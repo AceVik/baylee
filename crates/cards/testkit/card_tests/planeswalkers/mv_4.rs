@@ -3,5 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+mod kaito_bane_of_nightmares;
+mod karn_scion_of_urza;
 mod serra_the_benevolent;
 mod zariel_archduke_of_avernus;

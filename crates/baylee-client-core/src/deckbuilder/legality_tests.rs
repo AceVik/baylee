@@ -473,15 +473,14 @@ fn a_picker_offers_none_first_and_then_what_the_table_holds() {
     assert!(offline.contains(&super::legality::HIGHLANDER.to_string()));
 
     b.set_pool_facts(table("brawl", &[("Island", "legal")]));
-    assert_eq!(
-        b.format_choices(),
-        [FREEFORM, "brawl", "highlander", "euhighlander"]
-    );
-    assert_eq!(
-        crate::deckcheck::format_name("highlander", Lang::En),
-        "Baylee Highlander",
-        "and it reads as its name"
-    );
+    assert_eq!(b.format_choices(), [FREEFORM, "brawl", "highlander"]);
+    for key in ["highlander", "euhighlander"] {
+        assert_eq!(
+            crate::deckcheck::format_name(key, Lang::En),
+            "European Highlander",
+            "and it reads as its name"
+        );
+    }
 }
 
 #[test]
@@ -495,6 +494,8 @@ fn european_highlander_shows_the_minimum_and_checks_the_same_bans_on_save() {
         &[],
     );
     b.keep_format("euhighlander");
+    assert_eq!(b.format(), "highlander", "both names are one format");
+    assert!(!b.dirty(), "and reading a deck is no edit");
     let facts = table(
         "vintage",
         &[("Island", "legal"), ("Sol Ring", "restricted")],
@@ -523,7 +524,7 @@ fn european_highlander_shows_the_minimum_and_checks_the_same_bans_on_save() {
 
 #[test]
 fn restored_highlander_keeps_its_shape_and_checks_the_vintage_pool() {
-    let rows = ["99 Island".to_owned(), "1 Sol Ring".to_owned()];
+    let rows = ["99 Island".to_owned(), "1 Counterspell".to_owned()];
     let mut b = DeckBuilder::new();
     b.load("d1", "Singleton", &rows, &[], &[]);
     b.keep_format("highlander");
@@ -531,14 +532,14 @@ fn restored_highlander_keeps_its_shape_and_checks_the_vintage_pool() {
     assert_eq!(b.standing(), Standing::Unknown);
     b.set_pool_facts(table(
         "vintage",
-        &[("Island", "legal"), ("Sol Ring", "restricted")],
+        &[("Island", "legal"), ("Counterspell", "restricted")],
     ));
     assert_eq!(b.standing(), Standing::Legal);
     assert_eq!(b.format(), "highlander");
     assert!(!b.dirty());
     let variant = crate::prefs::DeckFormatVariant {
         label: "Singleton".into(),
-        format: b.format().into(),
+        format: "euhighlander".into(),
         banlist_id: None,
         cards: rows.to_vec(),
         sideboard: Vec::new(),
@@ -547,7 +548,7 @@ fn restored_highlander_keeps_its_shape_and_checks_the_vintage_pool() {
     assert_eq!(b.validate_variant(&variant).standing(), Standing::Legal);
     b.set_pool_facts(table(
         "vintage",
-        &[("Island", "legal"), ("Sol Ring", "banned")],
+        &[("Island", "legal"), ("Counterspell", "banned")],
     ));
     assert_eq!(b.standing(), Standing::Illegal);
     assert_eq!(b.validate_variant(&variant).standing(), Standing::Illegal);

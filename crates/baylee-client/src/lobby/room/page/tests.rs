@@ -39,6 +39,7 @@ fn page(width: f32, height: f32, warned: usize, chat: Option<bool>) -> Page {
             host: i == 0,
             deck_warning: ((i as usize) < warned).then(|| baylee_cardtext::DeckWarning {
                 format: "commander".into(),
+                problems: vec![baylee_cardtext::Problem::Leaders { have: 0 }],
                 catalog_missing: true,
                 ..default()
             }),

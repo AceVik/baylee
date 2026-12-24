@@ -185,6 +185,7 @@ mod r5_cabal_shrine;
 mod r5_cabaretti_confluence;
 mod r5_cadaverous_bloom;
 mod r5_calming_licid;
+mod r5_captain_kirk_boldly_going;
 mod r5_carrion_cruiser;
 mod r5_cephalid_shrine;
 mod r5_chandra_flameshaper;
@@ -193,6 +194,7 @@ mod r5_charmed_griffin;
 mod r5_chatterfang_squirrel_general;
 mod r5_chimeric_coils;
 mod r5_chrome_dome;
+mod r5_chronozoa;
 mod r5_cinder_seer;
 mod r5_city_of_solitude;
 mod r5_cleansing_wildfire;
@@ -223,6 +225,7 @@ mod r5_dominion_infiltration;
 mod r5_domri_s_nodorog;
 mod r5_draco;
 mod r5_dream_cache;
+mod r5_drown_in_the_loch;
 mod r5_dusk_legion_sergeant;
 mod r5_dwarven_shrine;
 mod r5_earth_king_s_lieutenant;
@@ -245,11 +248,13 @@ mod r5_feldon_of_the_third_path;
 mod r5_felhide_spiritbinder;
 mod r5_ferocity;
 mod r5_final_fortune;
+mod r5_firecat_blitz;
 mod r5_firewake_sliver;
 mod r5_flagstones_of_trokair;
 mod r5_flame_of_anor;
 mod r5_flamekin_harbinger;
 mod r5_flameshadow_conjuring;
+mod r5_flash_of_insight;
 mod r5_footsteps_of_the_goryo;
 mod r5_forbidden_crypt;
 mod r5_forging_the_anchor;
@@ -258,6 +263,7 @@ mod r5_gaea_s_blessing;
 mod r5_gallifrey_stands;
 mod r5_garruk_s_warsteed;
 mod r5_general_tazri;
+mod r5_genestealer_patriarch;
 mod r5_geomancer_s_gambit;
 mod r5_ghost_quarter;
 mod r5_gideon_s_resolve;
@@ -294,6 +300,7 @@ mod r5_indentured_djinn;
 mod r5_information_dealer;
 mod r5_insidious_dreams;
 mod r5_intrepid_paleontologist;
+mod r5_intuition;
 mod r5_ivory_gargoyle;
 mod r5_ivory_mask;
 mod r5_ivy_seer;
@@ -320,6 +327,7 @@ mod r5_krovikan_vampire;
 mod r5_ledev_champion;
 mod r5_leeching_licid;
 mod r5_lightning_reflexes;
+mod r5_lim_dul_s_vault;
 mod r5_living_wish;
 mod r5_longhorn_firebeast;
 mod r5_lowland_oaf;
@@ -328,6 +336,7 @@ mod r5_mach_1_swooping_scoundrel;
 mod r5_marshaling_the_troops;
 mod r5_martha_jones;
 mod r5_meddle;
+mod r5_metalworker;
 mod r5_millikin;
 mod r5_minas_tirith_garrison;
 mod r5_mind_maggots;
@@ -343,6 +352,7 @@ mod r5_murderous_betrayal;
 mod r5_mwonvuli_ooze;
 mod r5_mystic_veil;
 mod r5_nantuko_shrine;
+mod r5_necromancy;
 mod r5_new_frontiers;
 mod r5_niambi_faithful_healer;
 mod r5_nightshade_seer;
@@ -385,6 +395,7 @@ mod r5_quash;
 mod r5_quicksilver_dragon;
 mod r5_ranger_captain_of_eos;
 mod r5_rapid_decay;
+mod r5_ratadrabik_of_urborg;
 mod r5_raven_clan_war_axe;
 mod r5_recantation;
 mod r5_recruiter_of_the_guard;
@@ -412,6 +423,7 @@ mod r5_sandworm;
 mod r5_scalding_salamander;
 mod r5_scour;
 mod r5_scouting_trek;
+mod r5_scroll_rack;
 mod r5_seascape_aerialist;
 mod r5_serene_sunset;
 mod r5_serra_avatar;
@@ -429,6 +441,7 @@ mod r5_skyclave_apparition;
 mod r5_skyshroud_cutter;
 mod r5_slave_of_bolas;
 mod r5_sneak_attack;
+mod r5_snort;
 mod r5_soar;
 mod r5_soldevi_sage;
 mod r5_solemn_simulacrum;
@@ -448,11 +461,14 @@ mod r5_storm_cauldron;
 mod r5_streambed_aquitects;
 mod r5_sun_blessed_mount;
 mod r5_supernatural_rescue;
+mod r5_tale_of_momo;
+mod r5_tangle_wire;
 mod r5_teferi_s_puzzle_box;
 mod r5_teferi_s_wavecaster;
 mod r5_temper;
 mod r5_tempestra_dame_of_games;
 mod r5_temporary_insanity;
+mod r5_tempt_with_bunnies;
 mod r5_tempting_licid;
 mod r5_tempting_wurm;
 mod r5_thought_devourer;
@@ -473,6 +489,7 @@ mod r5_turf_wound;
 mod r5_upwelling;
 mod r5_urge_to_feed;
 mod r5_uugguu_the_omniplasm;
+mod r5_vaultborn_tyrant;
 mod r5_venser_fervent_forger;
 mod r5_veteran_explorer;
 mod r5_vile_requiem;
@@ -488,6 +505,8 @@ mod r5_warped_devotion;
 mod r5_weird_harvest;
 mod r5_wheel_and_deal;
 mod r5_white_orchid_phantom;
+mod r5_white_plume_adventurer;
+mod r5_windfall;
 mod r5_yanling_s_harbinger;
 mod r5_yavimaya_granger;
 mod r5_zuberi_golden_feather;
@@ -758,6 +777,11 @@ static ROWS: &[Row] = &[
         old: &r5_calming_licid::CARD,
     },
     Row {
+        card: baylee_core::generated::index::CAPTAIN_KIRK_BOLDLY_GOING,
+        fixed_in: 6,
+        old: &r5_captain_kirk_boldly_going::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CAROM,
         fixed_in: 3,
         old: &r2_carom::CARD,
@@ -801,6 +825,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CHROME_DOME,
         fixed_in: 6,
         old: &r5_chrome_dome::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CHRONOZOA,
+        fixed_in: 6,
+        old: &r5_chronozoa::CARD,
     },
     Row {
         card: baylee_core::generated::index::CINDER_SEER,
@@ -921,6 +950,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CUNNING_WISH,
         fixed_in: 6,
         old: &r5_cunning_wish::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::DROWN_IN_THE_LOCH,
+        fixed_in: 6,
+        old: &r5_drown_in_the_loch::CARD,
     },
     Row {
         card: baylee_core::generated::index::D_7_BATTLE_CRUISER,
@@ -1153,6 +1187,11 @@ static ROWS: &[Row] = &[
         old: &r2_fire_of_orthanc::CARD,
     },
     Row {
+        card: baylee_core::generated::index::FIRECAT_BLITZ,
+        fixed_in: 6,
+        old: &r5_firecat_blitz::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::FIREWAKE_SLIVER,
         fixed_in: 6,
         old: &r5_firewake_sliver::CARD,
@@ -1186,6 +1225,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::FLASH_OF_DEFIANCE,
         fixed_in: 3,
         old: &r2_flash_of_defiance::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::FLASH_OF_INSIGHT,
+        fixed_in: 6,
+        old: &r5_flash_of_insight::CARD,
     },
     Row {
         card: baylee_core::generated::index::FLUMPH,
@@ -1246,6 +1290,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::GENERAL_TAZRI,
         fixed_in: 6,
         old: &r5_general_tazri::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::GENESTEALER_PATRIARCH,
+        fixed_in: 6,
+        old: &r5_genestealer_patriarch::CARD,
     },
     Row {
         card: baylee_core::generated::index::GEOMANCER_S_GAMBIT,
@@ -1493,6 +1542,11 @@ static ROWS: &[Row] = &[
         old: &r5_intrepid_paleontologist::CARD,
     },
     Row {
+        card: baylee_core::generated::index::INTUITION,
+        fixed_in: 6,
+        old: &r5_intuition::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::IVORY_GARGOYLE,
         fixed_in: 6,
         old: &r5_ivory_gargoyle::CARD,
@@ -1618,6 +1672,11 @@ static ROWS: &[Row] = &[
         old: &r5_krovikan_vampire::CARD,
     },
     Row {
+        card: baylee_core::generated::index::LIM_DUL_S_VAULT,
+        fixed_in: 6,
+        old: &r5_lim_dul_s_vault::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::L_RELL_FIERCE_VISIONARY,
         fixed_in: 1,
         old: &r0_l_rell_fierce_visionary::CARD,
@@ -1723,6 +1782,11 @@ static ROWS: &[Row] = &[
         old: &r2_mesmeric_fiend::CARD,
     },
     Row {
+        card: baylee_core::generated::index::METALWORKER,
+        fixed_in: 6,
+        old: &r5_metalworker::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MILLIKIN,
         fixed_in: 6,
         old: &r5_millikin::CARD,
@@ -1816,6 +1880,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NANTUKO_SHRINE,
         fixed_in: 6,
         old: &r5_nantuko_shrine::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::NECROMANCY,
+        fixed_in: 6,
+        old: &r5_necromancy::CARD,
     },
     Row {
         card: baylee_core::generated::index::NEW_FRONTIERS,
@@ -2083,6 +2152,11 @@ static ROWS: &[Row] = &[
         old: &r5_rapid_decay::CARD,
     },
     Row {
+        card: baylee_core::generated::index::RATADRABIK_OF_URBORG,
+        fixed_in: 6,
+        old: &r5_ratadrabik_of_urborg::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RAVEN_CLAN_WAR_AXE,
         fixed_in: 6,
         old: &r5_raven_clan_war_axe::CARD,
@@ -2273,6 +2347,11 @@ static ROWS: &[Row] = &[
         old: &r5_scouting_trek::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SCROLL_RACK,
+        fixed_in: 6,
+        old: &r5_scroll_rack::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SEASCAPE_AERIALIST,
         fixed_in: 6,
         old: &r5_seascape_aerialist::CARD,
@@ -2386,6 +2465,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SNEAK_ATTACK,
         fixed_in: 6,
         old: &r5_sneak_attack::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SNORT,
+        fixed_in: 6,
+        old: &r5_snort::CARD,
     },
     Row {
         card: baylee_core::generated::index::SOAR,
@@ -2518,6 +2602,16 @@ static ROWS: &[Row] = &[
         old: &r2_tail_swipe::CARD,
     },
     Row {
+        card: baylee_core::generated::index::TALE_OF_MOMO,
+        fixed_in: 6,
+        old: &r5_tale_of_momo::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TANGLE_WIRE,
+        fixed_in: 6,
+        old: &r5_tangle_wire::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::TAYAM_LUMINOUS_ENIGMA,
         fixed_in: 3,
         old: &r2_tayam_luminous_enigma::CARD,
@@ -2551,6 +2645,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TEMPORARY_INSANITY,
         fixed_in: 6,
         old: &r5_temporary_insanity::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TEMPT_WITH_BUNNIES,
+        fixed_in: 6,
+        old: &r5_tempt_with_bunnies::CARD,
     },
     Row {
         card: baylee_core::generated::index::TEMPTING_LICID,
@@ -2713,6 +2812,11 @@ static ROWS: &[Row] = &[
         old: &r5_uugguu_the_omniplasm::CARD,
     },
     Row {
+        card: baylee_core::generated::index::VAULTBORN_TYRANT,
+        fixed_in: 6,
+        old: &r5_vaultborn_tyrant::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::VEDALKEN_ENGINEER,
         fixed_in: 3,
         old: &r2_vedalken_engineer::CARD,
@@ -2806,6 +2910,16 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::WHITE_ORCHID_PHANTOM,
         fixed_in: 6,
         old: &r5_white_orchid_phantom::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::WHITE_PLUME_ADVENTURER,
+        fixed_in: 6,
+        old: &r5_white_plume_adventurer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::WINDFALL,
+        fixed_in: 6,
+        old: &r5_windfall::CARD,
     },
     Row {
         card: baylee_core::generated::index::YANLING_S_HARBINGER,
@@ -2919,6 +3033,64 @@ mod tests {
                 .any(|other| other.card == row.card && other.fixed_in != row.fixed_in)),
             "no card was fixed twice, so nothing here proves which row wins"
         );
+    }
+
+    /// The order is the code's own: a table with one card's two rows newest
+    /// first, a lower card after a higher one and one row filed twice answers
+    /// as the sorted one would, and the first of the twins wins.
+    #[test]
+    fn a_table_in_any_order_is_searched_sorted() {
+        const LOW: CardIndex = CardIndex::new(3);
+        const HIGH: CardIndex = CardIndex::new(8);
+        static MIXED: [Row; 5] = [
+            Row {
+                card: HIGH,
+                fixed_in: 5,
+                old: &r5_abeyance::CARD,
+            },
+            Row {
+                card: HIGH,
+                fixed_in: 2,
+                old: &r5_abundance::CARD,
+            },
+            Row {
+                card: LOW,
+                fixed_in: 4,
+                old: &r5_volcanic_wind::CARD,
+            },
+            Row {
+                card: HIGH,
+                fixed_in: 5,
+                old: &r5_warped_devotion::CARD,
+            },
+            Row {
+                card: LOW,
+                fixed_in: 1,
+                old: &r5_zuberi_golden_feather::CARD,
+            },
+        ];
+        let table = ByCard::of(&MIXED);
+        let answers = |card| {
+            (0..=6)
+                .map(|revision| table.before(card, revision).map(CardDef::name))
+                .collect::<Vec<_>>()
+        };
+        let [abeyance, abundance, wind, zuberi] = [
+            r5_abeyance::CARD.name(),
+            r5_abundance::CARD.name(),
+            r5_volcanic_wind::CARD.name(),
+            r5_zuberi_golden_feather::CARD.name(),
+        ]
+        .map(Some);
+        assert_eq!(answers(LOW), [zuberi, wind, wind, wind, None, None, None]);
+        assert_eq!(
+            answers(HIGH),
+            [
+                abundance, abundance, abeyance, abeyance, abeyance, None, None
+            ]
+        );
+        assert_eq!(answers(CardIndex::new(5)), [None; 7]);
+        assert_eq!(answers(CardIndex::new(9)), [None; 7]);
     }
 
     /// Every copy names the card its row is for, no fix is written for a

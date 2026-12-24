@@ -9,3 +9,11 @@ description = "Private worker progress and resource budgets outside the determin
 
 [lints]
 workspace = true
+
+[features]
+# Measures an owned child from its parent; the child itself needs none of it.
+watch = ["dep:sysinfo", "dep:tokio"]
+
+[dependencies]
+sysinfo = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }

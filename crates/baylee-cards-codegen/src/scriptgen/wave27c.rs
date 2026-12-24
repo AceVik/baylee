@@ -1416,8 +1416,8 @@ impl Tx<'_> {
                 cursor = next_sub;
                 continue;
             }
-            if let Some((effect, next)) = self.lane_faults_captured_step(&api, &sp) {
-                then_chain.effects.push(effect);
+            if let Some((effects, next)) = self.lane_faults_captured_step(&api, &sp) {
+                then_chain.effects.extend(effects);
                 cursor = next;
                 continue;
             }

@@ -120,6 +120,9 @@ pub fn group_battlefield_permanents(
     let unmergeable = collect_unmergeable_permanents(view, pending);
     let action_offers = collect_offered_actions_by_permanent(view, pending);
 
+    // COMPAT(rules_revision 6): below it the marks part no group.
+    let without_marks = knowledge.is_some_and(SeatKnowledge4::groups_without_marks);
+
     let mut groups = Vec::<PermanentGroup7>::with_capacity(view.battlefield.len());
     let mut key_to_group = std::collections::HashMap::<PermanentGroupKey7, usize>::new();
 
@@ -142,7 +145,10 @@ pub fn group_battlefield_permanents(
         }
 
         let offers = action_offers.get(&obj.id).cloned().unwrap_or_default();
-        let key = build_group_key(obj, entered_this_turn, offers);
+        let mut key = build_group_key(obj, entered_this_turn, offers);
+        if without_marks {
+            key.marks = baylee_view::PermanentMarks::NONE;
+        }
 
         if let Some(&group_idx) = key_to_group.get(&key) {
             let group = &mut groups[group_idx];
@@ -419,3 +425,6 @@ const fn counter_sort_key(kind: CounterKind) -> (u8, u8, u8, u32) {
         CounterKind::Vigilance => (29, 0, 0, 0),
     }
 }
+
+#[cfg(test)]
+mod tests;

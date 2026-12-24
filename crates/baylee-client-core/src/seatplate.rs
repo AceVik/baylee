@@ -232,6 +232,28 @@ impl SeatPlate {
         })
     }
 
+    /// What the plate's one line has room for: everything while that is
+    /// [`Self::ROOM`] things, and past it without the piles that lie on the
+    /// table beside it and say their own number. The sheet and the plate's
+    /// spoken name leave nothing out.
+    #[must_use]
+    pub fn on_the_line(&self) -> Vec<Detail> {
+        let mut shown = self.details.clone();
+        for pile in [
+            |detail: &Detail| matches!(detail, Detail::Exile(_)),
+            |detail: &Detail| matches!(detail, Detail::Graveyard(_)),
+            |detail: &Detail| matches!(detail, Detail::Library(_)),
+        ] {
+            if shown.len() > Self::ROOM {
+                shown.retain(|detail| !pile(detail));
+            }
+        }
+        shown
+    }
+
+    /// See [`Self::on_the_line`].
+    pub const ROOM: usize = 8;
+
     /// How many lines the table's plate draws: two, or three while mana
     /// floats.
     #[must_use]
@@ -292,6 +314,27 @@ const fn letter(color: baylee_core::mana::ManaColor) -> &'static str {
 mod tests {
     use super::*;
     use crate::test_support::ViewBuilder;
+
+    /// The line leaves out as many piles as it must and no counter.
+    #[test]
+    fn a_crowded_line_leaves_out_piles_only() {
+        let mut view = ViewBuilder::new(2).build();
+        let seat = &mut view.seats[1];
+        (seat.poison, seat.energy, seat.rad, seat.experience) = (1, 2, 3, 4);
+        let plate = |view: &PlayerView| SeatPlate::of(view, PlayerId::new(1)).unwrap();
+        assert_eq!(plate(&view).on_the_line(), plate(&view).details);
+        view.seats[1].ring_temptations = 2;
+        let nine = plate(&view);
+        assert_eq!(nine.details.len(), 9);
+        let shown = nine.on_the_line();
+        assert_eq!(shown.len(), SeatPlate::ROOM);
+        assert!(
+            !shown
+                .iter()
+                .any(|detail| matches!(detail, Detail::Exile(_)))
+        );
+        assert_eq!(shown.last(), Some(&Detail::Ring(2)));
+    }
 
     #[test]
     fn speed_is_hidden_until_started_and_max_speed_is_explicit() {

@@ -1,5 +1,7 @@
 //! Synthetic real gateway + Central + PostgreSQL migration, never production services.
 #![forbid(unsafe_code)]
+#[path = "central/administration.rs"]
+mod administration;
 #[path = "central/advent_ui.rs"]
 mod advent_ui;
 #[path = "central/aliases.rs"]
@@ -373,6 +375,7 @@ fn integration(scenario: Scenario) {
         aliases::run(gateway, endpoint, &served.bridge);
         revocation::run(&runtime, gateway, endpoint, origin, &served.bridge);
         official::run(&runtime, &operator, endpoint, &served.bridge, origin);
+        administration::run(&runtime, &served, endpoint, &operator);
         personal::run(&runtime, &operator, endpoint);
         token::run(&runtime, &store, &operator, endpoint);
         held::run(&runtime, &store, &legacy, &operator);

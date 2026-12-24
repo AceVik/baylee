@@ -142,6 +142,29 @@ pub(super) fn keyboard(
         }
         return;
     }
+    // The page of ban lists: Esc clears its search, then closes it.
+    if state.lobby.bans_open() {
+        if codes.just_pressed(KeyCode::Escape) {
+            if state.lobby.field(Field::BanSearch).is_empty() {
+                super::bans::close(&mut state);
+            } else {
+                state.lobby.set_field(Field::BanSearch, "");
+            }
+        } else if !keys.is_empty() && !SoftKeyboard::owns_typing() {
+            text_field_keys(
+                &mut keys,
+                &codes,
+                &mut state,
+                &mut prefs,
+                &mailbox,
+                Form::Settings,
+                clipboard.as_deref_mut(),
+                &mut form_paste,
+            );
+        }
+        keys.clear();
+        return;
+    }
     if state.confirmation.is_some() {
         keys.clear();
         if codes.just_pressed(KeyCode::Escape) {
@@ -502,6 +525,9 @@ pub(super) fn keyboard(
 /// whether the keys are the layer's (nothing under it hears them); the
 /// Create-table sheet keeps its two fields typing.
 fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>) -> bool {
+    if super::lan::keys(codes, state) {
+        return true;
+    }
     let escape = codes.just_pressed(KeyCode::Escape);
     if state.menu.is_some() {
         if escape {
@@ -532,7 +558,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
     }
     if state.lists_sheet {
         if escape {
-            state.lists_sheet = false;
+            super::room::table_rules::close(state);
         }
         return true;
     }
@@ -598,7 +624,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
             return true;
         }
     }
-    false
+    escape && super::home::come_back(state)
 }
 
 /// Whether the focused field is one the table screen draws now: the
@@ -618,14 +644,16 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
         Field::TableAssist => matches!(state.play.sheet, Some((_, false))),
         Field::RoomAssist => super::room::presets::here(state),
         Field::TeamName => room && super::room::teams::editing(state),
-        Field::RoomPassword => sheet,
+        Field::RoomPassword => sheet || (!room && state.draft.takes_a_password(state)),
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
         Field::DeckSearch => (!room && !sheet) || state.room_deck_seat.is_some(),
         Field::DeckFolder | Field::DeckTags => {
             !room && !sheet && state.hub == Hub::Decks && state.decks.filing.editing.is_some()
         }
-        Field::Search | Field::ReplaySearch => !room && !sheet,
+        // The folded sheet on Play's step has no field.
+        Field::Search => !room && !sheet && (state.play.unfolded || !super::home::in_step(state)),
+        Field::ReplaySearch => !room && !sheet,
         Field::DraftSearch => !room && !sheet && state.draft.searches(state),
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,
@@ -770,7 +798,7 @@ enum Form {
     /// The table screen: Play, Decks, the room.
     Table,
     /// The settings screen: its search, which filters as it is typed, and the
-    /// account page's name.
+    /// account page's name. And the search of the ban lists' page.
     Settings,
 }
 
@@ -970,7 +998,8 @@ fn text_field_keys(
                     }
                 }
             }
-            // In an existing room only the explicit AI button shares text.
+            // In an existing room Enter shares text only where the host's
+            // words have no other way to go and the sheet says who gets them.
             Key::Enter if table && state.lobby.focus() == Field::TeamName => {
                 super::room::teams::save(state, mailbox, false);
             }
@@ -986,6 +1015,13 @@ fn text_field_keys(
                     let request = state.lobby.join(&game);
                     dispatch(state, mailbox, request);
                 }
+            }
+            Key::Enter
+                if table
+                    && state.lobby.focus() == Field::RoomPassword
+                    && state.draft.takes_a_password(state) =>
+            {
+                super::drafting::password_entered(state, mailbox);
             }
             Key::Enter if table && state.play.sheet.is_some() => {
                 let field = state.lobby.focus();

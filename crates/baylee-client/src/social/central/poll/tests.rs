@@ -18,7 +18,7 @@ fn answer(generation: u64) -> Reply {
     });
     Reply::Poll {
         generation,
-        metadata: Metadata::Read(snapshot),
+        metadata: Metadata::Read(Box::new(snapshot)),
         keys: vec![],
         messages: vec![],
         after: 99,

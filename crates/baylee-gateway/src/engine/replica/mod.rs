@@ -197,6 +197,7 @@ fn forward(state: &Shared, run: &Run, published: &projections::Releases, frame: 
             b.replica.is_some_and(|r| r.generation() == view.generation) && b.seats_live()
         })
     {
+        game.traffic.seat_told(frame.seat as usize, &frame.envelope);
         let _ = game.outbox(frame.seat as usize).send(frame.envelope);
     }
 }

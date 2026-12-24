@@ -26,6 +26,11 @@ struct Chair {
 }
 
 impl Online {
+    /// Whether the host's own program has, or is promised, this chair.
+    pub(in crate::lobby::room) fn seats(&self, game: &str, seat: u8) -> bool {
+        self.chair(game, seat).is_some()
+    }
+
     fn chair(&self, game: &str, seat: u8) -> Option<&OnlineSeat> {
         let room = self.room.as_ref().filter(|room| room.id == game)?;
         room.seats.get(&seat).map(|chair| &chair.network)

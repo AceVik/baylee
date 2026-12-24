@@ -99,11 +99,17 @@ fn doors_by_key(
     // The settings over the table (`lobby::table_settings`) have every key:
     // an `R` typed into their search is a letter, not a reply.
     if desk.is_some_and(|d| d.holds_keyboard())
-        || lobby.is_some_and(|l| l.settings_over_table())
+        || lobby.is_some_and(|l| l.sheet_over_table())
         || duel.browser.is_typing()
         || duel.arrangement_menu.is_some()
         || duel.ending().is_some()
     {
+        return;
+    }
+    // `Esc` shuts the window over the table before the game hears it.
+    if ui.open && ui.sheet.is_none() && !ui.walking && codes.just_pressed(KeyCode::Escape) {
+        window::shut(&mut host, &mut ui);
+        ui.swallow = true;
         return;
     }
     let slash = typed.read().any(|k| {
@@ -129,9 +135,7 @@ fn doors_by_key(
     };
     let ui = &mut *ui;
     ui.close_older();
-    if ui.docked {
-        ui.follow = true;
-    } else if ui.open && ui.tab.is_chat() {
+    if ui.open && ui.tab.is_chat() {
         duel.log_open = false;
         duel.ai_log_open = false;
     } else {
@@ -266,6 +270,10 @@ fn typing(
                 ComposerOutcome::Close => {
                     ui.typing = false;
                     ui.swallow = true;
+                    if at_table {
+                        window::shut(&mut host, ui);
+                        return;
+                    }
                 }
                 ComposerOutcome::SwitchTab(n) => {
                     if let Some(machine) = host.machine() {
@@ -335,7 +343,7 @@ fn walking(
         || !host.active()
         || questions.is_some_and(|held| held.0)
         || desk.is_some_and(|desk| desk.holds_keyboard())
-        || lobby.is_some_and(|lobby| lobby.settings_over_table())
+        || lobby.is_some_and(|lobby| lobby.sheet_over_table())
     {
         ui.walking = false;
         typed.clear();

@@ -189,8 +189,15 @@ fn receive_frame(host: &mut SocialHost, frame: Down) {
             bridge.game.invites.push(invite.clone());
             Some(frame)
         }
+        Down::DraftInvite(ref invite) => {
+            let held = &mut bridge.game.draft_invites;
+            held.retain(|old| old.id != invite.id);
+            held.push(invite.clone());
+            Some(frame)
+        }
         Down::InviteGone { ref id, .. } => {
             bridge.game.invites.retain(|old| old.id != *id);
+            bridge.game.draft_invites.retain(|old| old.id != *id);
             Some(frame)
         }
         _ => Some(frame),

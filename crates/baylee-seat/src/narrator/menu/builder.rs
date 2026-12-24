@@ -294,6 +294,17 @@ impl Builder<'_, '_> {
                             words::choice_prompt(*prompt)
                         ))
                     }
+                    baylee_engine::choice::ChoicePrompt::PutIntoHand
+                        if baylee_client_core::interaction::rest_to_graveyard(
+                            &self.request.pending,
+                            self.table.view,
+                        ) =>
+                    {
+                        self.table.for_decider(&format!(
+                            "{}; what is not chosen goes to your graveyard",
+                            words::choice_prompt(*prompt)
+                        ))
+                    }
                     baylee_engine::choice::ChoicePrompt::Delve => self.delve_prompt(),
                     // Whose library a search or a put-back is about: the
                     // cards' owner's (Bribery searches an opponent's). A
@@ -688,7 +699,7 @@ impl Builder<'_, '_> {
         let table = self.table;
         let view = table.view;
         for &land in &legal.lands {
-            let label = format!("Play land {}", table.named(land));
+            let label = format!("Play land {}{}", table.named(land), self.from(land));
             self.offer(label, Act::Now(PlayerAction::PlayLand { card: land }), None);
         }
         let reached = reachable(view, legal);
@@ -1283,6 +1294,11 @@ impl Builder<'_, '_> {
                 "Cast {} from the top of your library",
                 table.named(reach.object)
             ),
+            ReachFrom::OutsideGame => format!(
+                "Cast {} from outside the game for {}",
+                table.named(reach.object),
+                display_cost
+            ),
         };
         if !reach.plan.steps.is_empty() || reach.delve > 0 || x {
             let mut notes = Vec::new();
@@ -1515,6 +1531,10 @@ impl Builder<'_, '_> {
         }
         if view.command.iter().flatten().any(|o| o.id == card) {
             return " from the command zone".into();
+        }
+        // What it may cast of the cards shown to it (The Holodeck).
+        if view.looking_at.iter().any(|o| o.id == card) {
+            return " from outside the game".into();
         }
         String::new()
     }
@@ -2053,6 +2073,9 @@ impl Builder<'_, '_> {
                 let keep = if min == 0 { " Choose no targets to keep this target." } else { "" };
                 self.line(format!("QUESTION: Target {} of {of} for {what} is {current}. Choose a new target.{keep}", u64::from(*index) + 1));
             },
+            TargetPrompt::CopyOf if let Some(offer) = self.token_offer() => {
+                self.line(format!("QUESTION: {offer}"));
+            }
             TargetPrompt::CopyOf => self.line(format!(
                 "QUESTION: Choose what {what} enters as a copy of (a choice, not a target), or none."
             )),
@@ -2167,10 +2190,48 @@ impl Builder<'_, '_> {
         self.answer_pick("pick=[one option id]");
     }
 
+    /// An offer of other tokens than those about to be created, asked as a
+    /// yes or no or as the permanent to copy, in the client's words: which
+    /// permanent makes it and every token of a yes and of a no. The plain
+    /// question says none of that.
+    fn token_offer(&self) -> Option<String> {
+        let note = self.request.note.as_ref()?;
+        let line = baylee_client_core::interaction::token_offer_line(
+            &self.request.pending,
+            note.tokens_instead.as_ref()?,
+            baylee_client_core::Lang::En,
+            TokensInsteadNote::MAX_KINDS,
+            &offered_token_name,
+        )?;
+        Some(match note.source {
+            Some(source) => format!("{} offers: {line}", self.table.named(source)),
+            None => line,
+        })
+    }
+
+    /// [`Self::token_offer`] with what each answer creates.
+    fn token_offer_answers(&self) -> Option<(String, String, String)> {
+        let question = self.token_offer()?;
+        let offer = self.request.note.as_ref()?.tokens_instead.as_ref()?;
+        let (accepted, declined) = baylee_client_core::interaction::token_offer_words(
+            offer,
+            baylee_client_core::Lang::En,
+            TokensInsteadNote::MAX_KINDS,
+            &offered_token_name,
+        )?;
+        Some((
+            question,
+            format!("create {accepted}"),
+            format!("create {declined}"),
+        ))
+    }
+
     pub(super) fn yes_no(&mut self, prompt: &YesNoPrompt, source: Option<AbilityRef>) {
         let table = self.table;
         let about = source.and_then(ability_ref_sentence);
-        let (question, yes, no) = yes_no_words(table, prompt, source);
+        let (question, yes, no) = self
+            .token_offer_answers()
+            .unwrap_or_else(|| yes_no_words(table, prompt, source));
         self.line(format!("QUESTION: {question}"));
         let kicker = matches!(
             prompt,

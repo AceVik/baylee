@@ -353,6 +353,9 @@ pub struct BulkEntry {
     pub kind: String,
     /// Gzipped JSONL download.
     pub jsonl_download_uri: String,
+    /// When it was made: the same feed has the same words.
+    #[serde(default)]
+    pub updated_at: String,
     /// Compressed size in bytes, for progress reporting.
     #[serde(default)]
     pub compressed_size: u64,

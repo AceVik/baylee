@@ -85,6 +85,7 @@ ToastFriendRequest
 ToastFriendAccepted
 ToastJoinInvite
 ToastWatchInvite
+ToastDraftInvite
 ToastGroupInvite
 ToastGroupInvited
 ToastReported
@@ -371,6 +372,5 @@ DeleteTableChat
 DeleteTableChats
 DeleteForGood
 FoldTableChat
-LargerTableChat
 OlderTablesStayHere
 AndTheNext

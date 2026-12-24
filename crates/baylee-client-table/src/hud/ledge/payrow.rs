@@ -501,7 +501,10 @@ fn spawn_capsule(
                 border_radius: BorderRadius::all(px(BUTTON_H / 2.0)),
                 ..default()
             },
-            crate::shellkit::glass::pane(crate::shellkit::glass::Density::Reading),
+            crate::shellkit::glass::pane_of(
+                &crate::shellkit::look::DUSK,
+                crate::shellkit::glass::Density::Reading,
+            ),
             crate::hud::Hint(Phrase::PayCostHint.text(lang).to_string()),
         ))
         .id();

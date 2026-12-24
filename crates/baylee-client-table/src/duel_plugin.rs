@@ -319,11 +319,18 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // Cards another seat revealed, after the shelf for the
                     // log's reason (both hang off the overlay's root).
                     hud::revealed::sync.after(hud::sync_ledge),
-                    // The map of a dungeon, on the same terms; its marker and
-                    // its words after either sheet that may hold one.
+                    // The map of a dungeon, on the same terms, and then what
+                    // moves and changes on it.
                     (
+                        hud::dungeonmap::art::fetch
+                            .run_if(not(resource_exists::<hud::dungeonmap::art::MapArt>)),
                         hud::dungeonmap::sheet::sync,
                         hud::dungeonmap::walk_the_marker,
+                        (
+                            hud::dungeonmap::motion::move_the_map,
+                            hud::dungeonmap::motion::close_the_map,
+                            hud::dungeonmap::seal::press_the_seal,
+                        ),
                         hud::dungeonmap::read_the_room,
                     )
                         .chain()
@@ -654,6 +661,17 @@ impl Plugin for DuelPlugin {
                     .after(bevy::text::load_font_assets_into_font_collection)
                     .before(bevy::text::detect_text_needs_rerender),
             )
+            .add_systems(
+                PostUpdate,
+                baylee_client_kit::fonts::dress_signs.before(bevy::ui::UiSystems::Prepare),
+            )
+            // The roster's words follow what the host said of it this frame.
+            .add_systems(
+                Update,
+                crate::participant_names::tell_the_names
+                    .after(DuelSet::Sync)
+                    .before(DuelSet::Present),
+            )
             // The one door between a symbol's glyph and its fallback letters,
             // before UI and text layout so nothing flashes the other form.
             .add_systems(
@@ -670,6 +688,7 @@ impl Plugin for DuelPlugin {
                     textures::setup,
                     hud::setup_fonts,
                     hud::setup_sheets,
+                    hud::ringmark::hang_the_picture,
                     // The shared recording cache is empty until first playback.
                     sound::voice_the_cues,
                 ),
@@ -696,6 +715,7 @@ impl Plugin for DuelPlugin {
                     // The same for the life or mana chosen on the pay row.
                     answer_the_chosen_life,
                     recall::answer_what_is_known,
+                    searched::keep_searches,
                     run_autopilot,
                     flush_outbox,
                     // After the answer went out, so a question answered by

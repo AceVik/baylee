@@ -81,6 +81,12 @@ fn names_player(
     crate::casting::player_locks::affects_player(state, effect, who, player)
 }
 
+/// Whether an ability on the stack can be countered at all (CR 101.2).
+pub(crate) fn abilities_can_be_countered(state: &GameState) -> bool {
+    let rule = StaticRule::AbilitiesCantBeCountered;
+    of_kind(state, rule).next().is_none()
+}
+
 /// Whether `blocker` may block a creature with shadow though it has none
 /// itself (CR 702.28b, 609.4).
 pub(crate) fn blocks_despite_shadow(state: &GameState, blocker: &GameObject) -> bool {

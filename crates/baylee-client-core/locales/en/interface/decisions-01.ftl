@@ -168,6 +168,8 @@ ChooseNewPassword = Choose a new password
 
 # Handing the room on.
 HandingOver = handing the room over…
+# A removed player's chair becomes free.
+RemovingPlayer = freeing the seat…
 
 CombatShareTitle = Assign combat damage
 CombatShareRecipient = Creature receiving damage

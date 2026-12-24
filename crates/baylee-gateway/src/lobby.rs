@@ -15,7 +15,11 @@ use tokio::sync::{broadcast, mpsc, watch};
 pub(crate) mod giant;
 pub(crate) mod lineup;
 pub(crate) mod pool;
+mod removal;
+pub(crate) mod rules;
 pub(crate) mod warnings;
+
+pub(crate) use removal::NotRemoved;
 
 /// Lobby state of a game.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
@@ -387,6 +391,13 @@ pub struct RoomList {
     pub rules: std::sync::Arc<baylee_cardtext::ListRules>,
 }
 
+/// Two copies of one version of a list say the same.
+impl PartialEq for RoomList {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.body.row.version == other.body.row.version
+    }
+}
+
 impl RoomList {
     /// A copy of `list` as a room holds it.
     #[must_use]
@@ -444,6 +455,8 @@ pub struct LobbyGame {
     pub(crate) places: baylee_protocol::seating::SeatLayout,
     /// Display names for this room only. Never copied into the engine preset.
     pub(crate) team_names: baylee_protocol::seating::TeamNames,
+    /// Whom the host removed from it (`removal.rs`).
+    pub(crate) removals: removal::Removals,
     /// The preset the engine is asked to build the game from (present once
     /// both seats are decided).
     pub preset: Option<GamePreset>,
@@ -455,14 +468,11 @@ pub struct LobbyGame {
     pub house_rules: baylee_core::preset::HouseRules,
     /// The custom starting state, visible to every participant.
     pub setup: baylee_core::preset::RoomSetup,
-    /// The format the host says the table plays, by Scryfall's key. Without
-    /// a list its deck checks are advisory.
-    pub format: Option<String>,
-    /// The list a deck must keep to here; `None` and everything may sit
-    /// down. While the room waits it is read again before every check; from
-    /// the moment the game starts it stays the version the decks passed, so
-    /// neither a refresh nor an edit can reach a running game.
-    pub list: Option<RoomList>,
+    /// What a deck is held to here. While the room waits its lists are read
+    /// again before every check; from the moment the game starts they stay
+    /// the versions the decks passed, so neither a refresh nor an edit can
+    /// reach a running game.
+    pub rules: rules::RoomRules,
     /// SHA-256 of the token the engine proves itself with. One game's worth
     /// of authority: it is issued when the engine is ordered and is useless
     /// for anything but attaching to this game.
@@ -479,11 +489,15 @@ pub struct LobbyGame {
     pub engine_local: bool,
     /// The engine process, once it has dialled in.
     pub engine: Option<EngineLink>,
+    /// The engine link that process speaks (`EngineHello.link`).
+    pub engine_link: u32,
     /// That process's id, from its hello, kept only when the engine runs on
     /// this machine (`engine_local`): the server metrics read its CPU and
     /// memory off `/proc` for the admin console (`metrics.rs`). A pid on
     /// another machine names nothing here, so it is not kept.
     pub engine_pid: Option<u32>,
+    /// What passes through this game, counted (`metrics/traffic.rs`).
+    pub traffic: std::sync::Arc<crate::metrics::Traffic>,
     /// Flips to true when an engine is attached. A seat socket may open the
     /// moment the lobby says "playing", which is before the engine exists;
     /// this is what it waits on rather than polling.
@@ -542,8 +556,10 @@ pub struct LobbyGame {
     pub parent: Option<String>,
     /// Whether people who hold no chair may watch the table
     /// (`docs/protocol.md` §"Spectators"). The host's choice; on unless
-    /// they say otherwise.
+    /// they say otherwise or lock the room.
     pub allow_spectators: bool,
+    /// What the host said about it, if anything ([`Self::settle_spectators`]).
+    pub(crate) spectators_said: Option<bool>,
     /// Whether the decks' warnings are those of the table as it stands.
     pub(crate) judged: warnings::Judged,
     /// What the engine sends every spectator, one stream for all of them.
@@ -551,6 +567,26 @@ pub struct LobbyGame {
     /// How many spectator sockets are open: the listing's count and the
     /// number the seats are told.
     pub watching: u32,
+    /// The accounts of the administrators who follow this game unseen, one
+    /// entry per socket (`manage.rs`). In no listing, count, log or record.
+    pub(crate) unseen: Vec<String>,
+    /// What the engine sends those: the spectators' stream, and what brings
+    /// one of them up to it.
+    pub(crate) unseen_outbox: broadcast::Sender<Bytes>,
+    /// How far this game is on its way to its end.
+    pub(crate) ending: Ending,
+}
+
+/// What is known of a game's end before its engine says `GameEnded`.
+#[derive(Default)]
+pub(crate) struct Ending {
+    /// An administrator's order to end the game while its engine has it
+    /// (`moderation::close`): told whether the order ended it, or dropped when
+    /// the game is over without a word of the engine.
+    pub(crate) ordered: Option<tokio::sync::oneshot::Sender<bool>>,
+    /// Whether the engine sent the last piece of its record, behind which only
+    /// `GameEnded` comes.
+    pub(crate) recorded: bool,
 }
 
 impl LobbyGame {
@@ -812,6 +848,13 @@ impl LobbyGame {
         }
     }
 
+    /// Whether it may be watched, after its password changed: what the host
+    /// said, and else only an open room.
+    pub(crate) fn settle_spectators(&mut self) {
+        let open = self.password_hash.is_none();
+        self.allow_spectators = self.spectators_said.unwrap_or(open);
+    }
+
     /// The fields every game starts with, whatever else is true of it.
     pub(crate) fn blank(id: String, created_at: u64) -> Self {
         Self {
@@ -833,17 +876,19 @@ impl LobbyGame {
             seats: Vec::new(),
             places: baylee_protocol::seating::SeatLayout::default(),
             team_names: baylee_protocol::seating::TeamNames::default(),
+            removals: removal::Removals::default(),
             preset: None,
             house_rules: baylee_core::preset::HouseRules::new_table(),
             setup: baylee_core::preset::RoomSetup::default(),
-            format: None,
-            list: None,
+            rules: rules::RoomRules::default(),
             engine_token_hash: None,
             engine_job: None,
             agent_id: None,
             engine_local: false,
             engine: None,
+            engine_link: 0,
             engine_pid: None,
+            traffic: std::sync::Arc::default(),
             ready: watch::channel(false).0,
             outboxes: Vec::new(),
             created_at,
@@ -854,9 +899,13 @@ impl LobbyGame {
             rematch: None,
             parent: None,
             allow_spectators: true,
+            spectators_said: None,
             judged: warnings::Judged::Yes,
             spectator_outbox: broadcast::channel(OUTBOX_DEPTH).0,
             watching: 0,
+            unseen: Vec::new(),
+            unseen_outbox: broadcast::channel(OUTBOX_DEPTH).0,
+            ending: Ending::default(),
         }
     }
 
@@ -894,14 +943,14 @@ impl LobbyGame {
             // which anybody could have said otherwise.
             house_rules: parent.house_rules.clone(),
             setup: parent.setup.clone(),
-            // The rules travel too. It is a new game, so the list is read
+            // The rules travel too. It is a new game, so its lists are read
             // again before it starts: what froze was the last game's.
-            format: parent.format.clone(),
-            list: parent.list.clone(),
+            rules: parent.rules.clone(),
             password_hash: parent.password_hash.clone(),
             next_seq: parent.next_seq,
             parent: Some(parent.id.clone()),
             allow_spectators: parent.allow_spectators,
+            spectators_said: parent.spectators_said,
             ..Self::blank(id, created_at)
         }
     }
@@ -915,6 +964,7 @@ impl LobbyGame {
             self.finished_at = Some(now);
         }
         self.engine = None;
+        self.ending.ordered = None;
         // The socket drains its queued views before broadcast reports
         // Closed. Retaining a sender here would leave a read-only seat
         // waiting for another view after the engine died without a result.
@@ -1180,6 +1230,7 @@ impl Lobby {
     pub fn forget_account(&mut self, account_id: &str, now: u64) -> bool {
         let mut sat = false;
         for game in self.games.values_mut() {
+            game.removals.forget(account_id);
             for chair in &mut game.seats {
                 if chair.mcp_offer.as_ref().is_some_and(|o| o.by == account_id) {
                     chair.mcp_offer = None;
@@ -1375,6 +1426,7 @@ impl Lobby {
                 .flatten()
                 .and_then(|i| u8::try_from(i).ok())
                 .map(|i| g.places.visible(i, g.hosted_by(me))),
+            removed: g.removals.of(me),
             name: g.name.clone(),
             setup: g.setup.clone(),
             rules: TableRules::of(g, me),
@@ -1436,6 +1488,7 @@ impl Lobby {
                 .seats
                 .iter()
                 .map(|s| LobbyChair {
+                    removable: g.hosted_by(me) && g.removable(s),
                     mcp_deck_locked: g.state == LobbyState::Waiting
                         && s.account_id.is_none()
                         && s.mcp_deck_locked(),
@@ -1512,6 +1565,11 @@ pub struct LobbyTable {
     /// @description Seating controls and decisions for a seated reader in a waiting room.
     #[serde(skip_serializing_if = "Option::is_none")]
     places: Option<baylee_protocol::seating::SeatLayout>,
+    /// @description Present when the host removed the caller from this table
+    /// and they have not sat down there since: which removal it was, a later
+    /// one having a higher number. Nobody else is told.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    removed: Option<u64>,
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
     /// @description The pace the table plays at.
     clock: TableClock,
@@ -1575,16 +1633,21 @@ pub struct TableClock {
 
 /// What a table holds a deck to, as the caller sees it.
 ///
-/// @description What a table holds a deck to. A table with a list turns a
-/// deck it rejects away; one without takes every deck.
+/// @description What a table holds a deck to. `terms` says all of it;
+/// `format` and `list` say it to a client before 0.5.0, as far as one format
+/// and one list that must be kept can.
 /// @openapi
 #[derive(serde::Serialize)]
 pub struct TableRules {
-    /// @description The format the host says the table plays, by Scryfall's
-    /// key; `null` for none.
+    /// @description The one format the host says the table plays, by
+    /// Scryfall's key; `null` for none, and for several.
     format: Option<String>,
-    /// @description The list a deck must keep to; `null` for none.
+    /// @description The one list every deck must keep to; `null` for none,
+    /// for several, and where the table only warns.
     list: Option<TableList>,
+    /// @description The formats admitted, the bans that hold for each and
+    /// whether they must be kept.
+    terms: baylee_cardtext::TableTerms,
 }
 
 /// The list a table holds decks to, as the caller sees it.
@@ -1616,9 +1679,10 @@ impl TableRules {
                 .seats
                 .iter()
                 .any(|seat| seat.account_id.as_deref() == Some(me));
+        let (format, list) = game.rules.pair();
         Self {
-            format: game.format.clone(),
-            list: game.list.as_ref().map(|list| {
+            format: format.map(str::to_owned),
+            list: list.map(|list| {
                 let row = &list.body.row;
                 TableList {
                     builtin: row.builtin,
@@ -1627,6 +1691,7 @@ impl TableRules {
                     frozen: game.state != LobbyState::Waiting,
                 }
             }),
+            terms: game.table_terms(me),
         }
     }
 }
@@ -1647,6 +1712,11 @@ pub struct LobbyChair {
     /// @description Local agent offered by a seated player, visible to that player and the host.
     #[serde(skip_serializing_if = "Option::is_none")]
     mcp_offer: Option<crate::chair::McpOffer>,
+    /// @description Whether the caller, who hosts the table, may remove the
+    /// player in this chair now (`POST /lobby/games/{id}/remove`). Absent
+    /// everywhere else, and from a gateway that has no such call.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    removable: bool,
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
     /// @description The AI's difficulty, for an AI chair; `null` for a
     /// person's. `seer` alone reads the other chairs' hidden cards.
@@ -1846,7 +1916,7 @@ mod tests {
         assert!(warning(&game, "observer").is_none());
         // A host cannot repeatedly change a seated player's format to
         // discover what cards a different catalog would have rejected.
-        game.format = Some("commander".into());
+        game.rules = rules::RoomRules::of_pair(Some("commander".into()), None);
         game.review_decks(None, None);
         assert_eq!(warning(&game, "guest").unwrap()["format"], "commander");
         let changed = warning(&game, "host").unwrap();
@@ -1894,7 +1964,7 @@ mod tests {
         ];
         game.review_decks(Some(&facts), Some(1));
         for key in ["standard", "commander", "highlander"] {
-            game.format = Some(key.into());
+            game.rules = rules::RoomRules::of_pair(Some(key.into()), None);
             game.review_decks(Some(&facts), None);
             let guest = &game.seats[1];
             let private = game.warning_for(guest, "guest").unwrap();

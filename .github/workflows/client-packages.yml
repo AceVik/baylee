@@ -390,7 +390,7 @@ jobs:
           PACKAGE_TARGET: ${{ matrix.target }}
         run: |
           dir="target/$PACKAGE_TARGET/$PACKAGE_PROFILE"
-          cargo tools release glibc-floor 2.35 "$dir/baylee-client" "$dir/baylee-launch" "$dir/baylee-seat" "$dir/baylee-engine-local"
+          cargo tools release glibc-floor 2.35 "$dir/baylee-client" "$dir/baylee-launch" "$dir/baylee-party" "$dir/baylee-seat" "$dir/baylee-engine-local"
       - &check
         if: env.PACK == 'true' && env.BAYLEE_CLIENT_CHECKED != '1'
         name: Check client and engine targets (no half did)

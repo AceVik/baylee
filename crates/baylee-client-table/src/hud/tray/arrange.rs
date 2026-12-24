@@ -226,6 +226,7 @@ mod tests {
             serif_italic: Handle::default(),
             icons: Handle::default(),
             mana: Handle::default(),
+            signs: Handle::default(),
         };
         let mut queue = bevy::ecs::world::CommandQueue::default();
         let end = {

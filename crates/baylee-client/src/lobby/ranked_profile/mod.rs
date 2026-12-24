@@ -2,7 +2,7 @@
 use super::{LobbyState, central};
 use crate::DuelPhase;
 use crate::rank_art::RankArt;
-use crate::shellkit::avatar::Avatar;
+use crate::shellkit::avatar::{Avatar, Portraits};
 use crate::shellkit::focus::{Activated, Stop, TabOrder};
 use crate::ui_button::Clicks;
 use baylee_account::ranked::{Format, Id, Request, Standing, Track};
@@ -293,7 +293,61 @@ const CAPACITY: usize = 512;
 const LIFETIME: f64 = 120.0;
 const RETRY: f64 = 30.0;
 
+/// The player's best rank and rating and the seals for their medals, for the
+/// home's guest book.
+fn tell_the_home(
+    book: Res<Book>,
+    state: Res<LobbyState>,
+    mut rank: ResMut<super::home::Rank>,
+    mut seals: ResMut<super::home::Seals>,
+    mut told: Local<Option<(u64, baylee_client_core::i18n::Lang)>>,
+) {
+    let now = (book.revision, state.lobby.lang());
+    if *told == Some(now) {
+        return;
+    }
+    *told = Some(now);
+    let lang = state.lobby.lang();
+    let line = book
+        .own_profile()
+        .and_then(model::Profile::best_standing)
+        .map(|s| format!("{} · {}", model::rank_name(s.rank, lang), s.elo));
+    rank.set_if_neq(super::home::Rank(line));
+    seals.set_if_neq(super::home::Seals(book.private.seals()));
+}
+
+/// Opens the own profile on its look, which the guest book leads to.
+fn customize(
+    mut state: ResMut<LobbyState>,
+    mut page: ResMut<Page>,
+    mut book: ResMut<Book>,
+    mailbox: Res<crate::lobby::Mailbox>,
+) {
+    if !state.book.customize {
+        return;
+    }
+    state.book.customize = false;
+    page.open_own(&state);
+    if page.visible() {
+        book.journal.open_the_look(&mut state, &mailbox);
+    }
+}
+
 pub(super) fn install(app: &mut App) {
+    app.init_resource::<super::home::Rank>()
+        .init_resource::<super::home::Seals>()
+        .add_systems(Update, (tell_the_home, customize.before(act)));
+    let mut ways = app.world_mut().get_resource_or_init::<super::home::Ways>();
+    ways.profile = Some(|state| {
+        let page = state.central_ready();
+        (
+            baylee_client_core::lobby::home::Stand::Open,
+            page.then_some(super::Press::Header(
+                super::header::HeaderPress::PlayerProfile,
+            )),
+        )
+    });
+    ways.customize = Some(LobbyState::central_ready);
     app.init_resource::<Book>()
         .init_resource::<Page>()
         .init_resource::<NewDiscs>()
@@ -321,7 +375,7 @@ pub(super) fn install(app: &mut App) {
         })
         .add_systems(
             PostUpdate,
-            (wear_frames, compact_ranks, ribbon::refresh)
+            (wear_figures, wear_frames, compact_ranks, ribbon::refresh)
                 .before(crate::rank_art::Dress)
                 .before(bevy::ui::UiSystems::Prepare),
         );
@@ -757,6 +811,23 @@ type FramedDiscs<'w, 's> = Query<
         Without<crate::rank_art::table::TablePortrait>,
     ),
 >;
+
+/// An account whose profile says an AI plays it wears that AI's figure in
+/// every disc, a chat's and a list's too, which know the handle alone.
+fn wear_figures(book: Res<Book>, mut seen: Local<u64>, mut portraits: ResMut<Portraits>) {
+    if *seen == book.revision {
+        return;
+    }
+    *seen = book.revision;
+    for (handle, entry) in &book.known {
+        let ai = entry.profile.as_ref().and_then(|p| p.ai.as_ref());
+        if let Some(kind) = ai.map(|badge| badge.kind)
+            && portraits.is_ai(handle) != Some(kind)
+        {
+            portraits.wear_figure(handle, kind);
+        }
+    }
+}
 
 fn wear_frames(
     mut commands: Commands,

@@ -3,6 +3,7 @@
 use super::*;
 use crate::hud::{btn_radius, palette};
 use crate::lobby::{FieldLook, List, SharedPress, button, chip, note, row, spacer, text_field};
+use crate::shellkit::tokens;
 use baylee_client_core::deckbuilder::{BuildField, Picker, PoolCard};
 
 /// The printing picker: the carousel, the language, the finish.
@@ -63,8 +64,8 @@ pub(crate) fn printing_picker(
                 border_radius: BorderRadius::all(px(14)),
                 ..default()
             },
-            BackgroundColor(palette::PANEL.with_alpha(0.98)),
-            BorderColor::all(palette::DOCK_EDGE),
+            BackgroundColor(tokens::PANEL.with_alpha(0.98)),
+            BorderColor::all(tokens::BORDER),
             crate::shellkit::surfaces::elevation_card(),
             // Swallows the tap so a press inside the dialog is not also a
             // press on the shade behind it.
@@ -82,7 +83,7 @@ pub(crate) fn printing_picker(
         .spawn((
             Text::new(name),
             tf(fonts, metrics.head),
-            TextColor(palette::INK),
+            TextColor(tokens::INK),
             Pickable::IGNORE,
         ))
         .id();
@@ -214,7 +215,7 @@ pub(crate) fn printing_picker(
                 ..default()
             },
             tf(fonts, metrics.small),
-            TextColor(palette::INK),
+            TextColor(tokens::INK),
             Pickable::IGNORE,
         ))
         .id();
@@ -224,14 +225,14 @@ pub(crate) fn printing_picker(
             .spawn((
                 TextSpan::new(crate::hud::glyph::ARTIST.to_string()),
                 crate::hud::icon_tf(fonts, metrics.small * 0.8),
-                TextColor(crate::shellkit::tokens::GOLD),
+                TextColor(tokens::GOLD),
             ))
             .id();
         let artist = commands
             .spawn((
                 TextSpan::new(format!(" {}", printing.artist)),
                 crate::hud::tf_italic(fonts, metrics.small),
-                TextColor(palette::INK),
+                TextColor(tokens::INK),
             ))
             .id();
         commands.entity(label).add_children(&[brush, artist]);
@@ -300,9 +301,9 @@ pub(crate) fn printing_picker(
             Press::Build(BuildPress::PickerGo(at)),
             Pickable::default(),
             BorderColor::all(if at == picker.at() {
-                palette::ACCENT
+                tokens::ACCENT
             } else {
-                palette::DOCK_EDGE
+                tokens::BORDER
             }),
             Node {
                 width: px(48),
@@ -366,7 +367,7 @@ pub(crate) fn printing_picker(
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            BorderColor::all(palette::INK),
+            BorderColor::all(tokens::INK),
             Pickable::IGNORE,
         ))
         .id();
@@ -374,7 +375,7 @@ pub(crate) fn printing_picker(
         commands.entity(check).with_child((
             Text::new("\u{f00c}"),
             crate::hud::icon_tf(fonts, 12.0),
-            TextColor(palette::INK),
+            TextColor(tokens::INK),
             Pickable::IGNORE,
         ));
     }
@@ -399,9 +400,9 @@ pub(crate) fn printing_picker(
             label,
             Press::Build(BuildPress::PickerFinish(finish)),
             if sold && picker.finish() == finish {
-                palette::ACCENT
+                tokens::ACCENT
             } else {
-                palette::PANEL_LIT
+                tokens::CONTROL
             },
             sold,
         );
@@ -446,9 +447,9 @@ pub(crate) fn printing_picker(
                     &label,
                     Press::Build(BuildPress::PickerCircles(pair)),
                     if picker.circles() == Some(pair) {
-                        palette::ACCENT
+                        tokens::ACCENT
                     } else {
-                        palette::PANEL_LIT
+                        tokens::CONTROL
                     },
                     allowed,
                 );
@@ -850,7 +851,7 @@ fn icon_button(
                 border_radius: btn_radius(),
                 ..default()
             },
-            BackgroundColor(palette::PANEL_LIT),
+            BackgroundColor(tokens::CONTROL),
         ))
         .id();
     if loading {
@@ -865,13 +866,13 @@ fn icon_button(
             .insert((
                 press,
                 crate::shellkit::surfaces::elevation_control(),
-                crate::ambience::Feel::new(palette::PANEL_LIT),
+                crate::ambience::Feel::new(tokens::CONTROL),
                 crate::ambience::FeelShadow,
             ))
             .with_child((
                 Text::new(icon),
                 crate::hud::icon_tf(fonts, 18.0),
-                TextColor(palette::INK),
+                TextColor(tokens::INK),
                 Pickable::IGNORE,
             ));
     }
@@ -950,14 +951,14 @@ pub(super) fn set_popup(
                 width: initial_width.map_or(Val::Auto, px_fixed),
                 padding: UiRect::all(px(4)),
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px_fixed(crate::shellkit::tokens::RADIUS_CONTROL)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
             BackgroundColor(Color::NONE),
             crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
             crate::shellkit::glass::rim(),
             crate::shellkit::surfaces::elevation_popover(),
-            GlobalZIndex(crate::shellkit::tokens::z::SHEET + 5),
+            GlobalZIndex(tokens::z::SHEET + 5),
             Press::Shared(SharedPress::PickerNothing),
         ))
         .id();
@@ -1072,6 +1073,7 @@ mod tests {
                 serif_italic: Handle::default(),
                 icons: Handle::default(),
                 mana: Handle::default(),
+                signs: Handle::default(),
             })
             .add_systems(Update, (draw, face_lost_art).chain());
         {
@@ -1224,6 +1226,7 @@ mod tests {
                 serif_italic: Handle::default(),
                 icons: Handle::default(),
                 mana: Handle::default(),
+                signs: Handle::default(),
             })
             .add_systems(Update, draw)
             .add_systems(

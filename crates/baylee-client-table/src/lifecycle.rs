@@ -80,6 +80,7 @@ impl Duel {
         self.combat_auto = None;
         self.keep_targets = None;
         self.recall.let_go();
+        self.searches.let_go();
         self.trigger_answer = None;
         self.trigger_sheet = None;
     }

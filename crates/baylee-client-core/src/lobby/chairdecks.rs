@@ -55,7 +55,7 @@ pub struct ListedDeck {
     #[serde(default)]
     pub deck_id: Option<String>,
     /// What it plays.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "super::format_key")]
     pub format: String,
     /// Its name.
     pub name: String,

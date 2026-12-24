@@ -6,7 +6,7 @@ pub use presets::StartChange;
 
 #[derive(Clone, Debug)]
 pub(super) struct Draft {
-    id: String,
+    pub(super) id: String,
     pub(super) host: bool,
     pub update: RoomUpdate,
 }
@@ -45,7 +45,6 @@ impl Lobby {
         let game = game.clone();
         self.set_field(Field::RoomName, &game.name);
         self.room_password.clear();
-        self.room_assist.clear();
         self.room_boards
             .iter_mut()
             .for_each(super::TextBuffer::clear);
@@ -152,6 +151,30 @@ impl Lobby {
                     }
                 }
             }
+        }
+    }
+
+    /// Puts a whole set of rules in the draft that the host has just agreed
+    /// to, for the next save. Refused over edits of their own that are not
+    /// saved yet. The password stays as it is.
+    pub fn stage_room(&mut self, chairs: usize, name: &str, setup: RoomSetup) -> bool {
+        if self.busy || self.room_dirty() || setup.validate(chairs).is_err() {
+            return false;
+        }
+        let Some(draft) = self.room_edit.as_mut().filter(|d| d.host) else {
+            return false;
+        };
+        draft.update.chairs = chairs;
+        draft.update.setup = setup;
+        self.set_field(Field::RoomName, name);
+        true
+    }
+
+    /// Puts the rules the host has not saved back to the room's.
+    pub fn drop_room_draft(&mut self) {
+        if !self.room_saving {
+            self.room_edit = None;
+            self.sync_room_edit();
         }
     }
 

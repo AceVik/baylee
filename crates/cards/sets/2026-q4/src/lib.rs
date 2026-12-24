@@ -473,6 +473,8 @@ pub mod first_contact;
 pub mod fleet_captain_christopher_pike;
 #[path = "fra/flickering_hound.rs"]
 pub mod flickering_hound;
+#[path = "mbc/flitwing_lyev_detective.rs"]
+pub mod flitwing_lyev_detective;
 #[path = "fra/flourishing_grapple.rs"]
 pub mod flourishing_grapple;
 #[path = "fra/formidable_commons.rs"]
@@ -1339,6 +1341,8 @@ pub mod the_echoverse_fulcrum;
 pub mod the_everforger;
 #[path = "trc/the_guardian_of_forever.rs"]
 pub mod the_guardian_of_forever;
+#[path = "trk/the_holodeck.rs"]
+pub mod the_holodeck;
 #[path = "trk/the_inner_light.rs"]
 pub mod the_inner_light;
 #[path = "mbc/the_madcap_jester.rs"]

@@ -270,6 +270,8 @@ pub(crate) fn schema_statements() -> Vec<String> {
         ),
     ];
     statements.extend(projection_schema());
+    // After the projection's, which makes `catalog_meta`.
+    statements.extend(crate::verdicts::schema().map(str::to_string));
     statements
 }
 

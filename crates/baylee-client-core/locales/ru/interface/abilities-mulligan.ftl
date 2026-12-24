@@ -92,6 +92,13 @@ ContinueRemovingCounters =
        *[other] { $count } жетона
     }? «Нет» прекращает удаление.
 UseTheOptionalAbility = Эта способность необязательна. Использовать её?
+TokenOffer = Создать фишки: { $accepted } вместо { $declined }?
+TokenOfferCopy = Выберите перманент, чтобы создать фишки: { $accepted } вместо { $declined }. Можно не выбирать ничего.
+TokenOfferAgain = { $question } (Если откажетесь, вопрос повторится после других замен.)
+TokenOfferKind = { $count }× «{ $token }»
+TokenOfferCard = { $count }× копия «{ $card }»
+TokenOfferChosen = { $count }× его копия
+TokenOfferOthers = { $count }× «другая фишка»
 TopOfLibraryOrBottom = Ваша карта отправляется в библиотеку. Положить её наверх? («Нет» кладёт её вниз.)
 SecondFromTopOrBottom = Ваша карта отправляется в библиотеку. Положить её второй сверху? («Нет» кладёт её вниз.)
 ClashPutOnBottom = Положить показанную карту вниз библиотеки? («Нет» оставляет её сверху.)

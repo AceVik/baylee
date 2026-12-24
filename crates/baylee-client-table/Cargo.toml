@@ -37,6 +37,8 @@ baylee-engine.workspace = true
 # Reads list metadata without hosting or reconstructing the game.
 baylee-record.workspace = true
 baylee-local-link.workspace = true
+# A game at a LAN party: the page's crate got the seat, the table only calls it.
+baylee-party-client.workspace = true
 baylee-protocol.workspace = true
 baylee-view.workspace = true
 # The header logo's accessible name (`shellkit::header::brand_mark`); bevy_a11y
@@ -64,6 +66,12 @@ half.workspace = true
 prost.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The dungeon map's and the Ring's pictures on every target
+# (`src/hud/dungeonmap/art.rs`), and natively the report form's screenshot
+# (`src/report/shot.rs`, #309), the `dev-control` harness's and the size a card
+# picture says it has (`src/artreader.rs`). bevy links the same crate with the
+# same decoders into the browser build, so it adds no second one there.
+image = { workspace = true, features = ["jpeg", "webp"] }
 # Card text over HTTP. Works unchanged on native and wasm, which bevy's
 # asset server does not do for anything that is not an asset.
 ehttp.workspace = true
@@ -79,6 +87,12 @@ baylee-avif.workspace = true
 baylee-engine-local.workspace = true
 
 [dev-dependencies]
+# A whole party in one process, with the engine a real one starts as its child.
+baylee-engine-table.workspace = true
+baylee-party.workspace = true
+baylee-party-client = { workspace = true, features = ["test-support"] }
+baylee-party-wire.workspace = true
+tokio.workspace = true
 baylee-gamehost.workspace = true
 baylee-client-table = { path = ".", features = ["embedded-host"] }
 baylee-engine-local.workspace = true
@@ -128,10 +142,6 @@ dev-control = []
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 baylee-account = { workspace = true, features = ["client"] }
-# The report form's screenshot (`src/report/shot.rs`, #309) and the
-# `dev-control` harness's, and the size a card picture says it has
-# (`src/artreader.rs`), which is why it reads JPEG too.
-image = { workspace = true, features = ["jpeg", "webp"] }
 # Card art over HTTP(S) with a disk cache (`src/artreader.rs`, #250).
 # `platform-verifier` so a gateway's mirror is trusted the way the system
 # trusts it, as bevy's reader did.

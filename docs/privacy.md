@@ -201,7 +201,7 @@ from sync and normal history pruning and remain until removed locally.
 | Friends, friend requests, groups (name, members, invites) from before Central | were Postgres `friendship`, `friend_request`, `chat_group`, `group_member`, `group_invite`; the tables stay, empty | deleted by migration 35 (`m20261125_000035_drop_old_friends`, owner 25.11.2026), with the groups' undelivered messages | — (contacts and groups are Central's) |
 | Undelivered messages (encrypted; the gateway can't read them) and who they're for | Postgres `chat_message`, `chat_delivery` | until delivered, at most `BAYLEE_SOCIAL_KEEP_DAYS` (14 unless set, 1 to 30; 1 day to a guest) | delivery, the sweep, the sender's or recipient's deletion |
 | Whisper and request settings, "show my table to friends" | Postgres `account` (`whispers_from`, `requests_open`, `share_table`) | until changed | the account's deletion |
-| Presence (status, where, which social sockets are open), table invites, chat rate limits | gateway memory | while connected, 10 minutes for an invite | disconnecting, a restart |
+| Presence (status, where, which social sockets are open, since when somebody has been here), table invites, chat rate limits | gateway memory | while connected, 10 minutes for an invite | disconnecting, a restart |
 | Chat keys | registered native accounts: password-encrypted `vault/<scope>/password.vault` beside settings; guests/browser tabs: memory only ([design and recovery](password-vault.md)) | encrypted envelope until the player removes it; device revocation archives it; memory until sign-out/process or tab exit | the player; explicit legacy imports preserve their source key file/OS entry |
 | Chat history and state (encrypted) | registered native accounts: `vault/<scope>/chat/` beside settings; guests/browser tabs: memory only; legacy `chat/` sources remain after import | 30 days by default (the player chooses off, 7, 30 or 365), bounded by memory-session lifetime for guests/browser tabs | the client's pruning, or the player; legacy import sources require explicit removal |
 | Who sat at an older table (their handles) and its format, for the list of older tables (encrypted) | registered native accounts: `vault/<scope>/chat/tables.bin` on this device only, never in the account's archive; guests/browser tabs: memory only | as long as something of that table's chat is kept | the client's pruning; the player (Delete this chat, Delete all, "Forget this device") |
@@ -232,6 +232,14 @@ from sync and normal history pruning and remain until removed locally.
 | Update check (#326) | leaves a desktop client for `api.github.com` and GitHub's download hosts | GitHub's own terms | switching "Check for updates automatically" off |
 | Update choice and payloads | the player's device: `update.json`; per-user updater state (paths below) | choices until changed; active and previous payload retained; older payloads removed on a safe next launch | the player; the launcher when no runtime is using them |
 | Where the player was, across "Restart to update" (no secret) | the player's device, `resume.json` beside the settings (desktop only) | until the next start reads it; ignored after ten minutes | the client, at the next start |
+
+## LAN party
+
+A LAN party is only between the players' own computers (`docs/lan-party.md`). We
+learn nothing of it, and it needs no account. The game runs on the host's computer: the
+host could look at every hand, sees the network addresses of their guests while the
+party runs, and keeps the records of the last 20 games. Everybody in the same network
+sees the name of the party and of its host.
 
 ## Friends and chat (beta.8)
 
@@ -501,6 +509,11 @@ configured. What goes out, by place:
 - **A new table**: the sentence and the clocks the form lists (and the house
   AI's levels, a list the form sends empty today); never the table's name,
   password or anything else already typed into the form.
+- **The table assistant**: the host's words and the room in numbers (who has
+  each chair by kind, teams, readiness, starting life, rules). A name of a
+  player, deck, model or ban list goes along only where the host's words
+  have it. Words in which this device finds a password, or a word for one,
+  are not sent.
 - **The import dialog** sends the text, up to 60,000 characters, only
   when the player presses "Read with the assistant". An optional preceding
   **Load file** action contacts GitHub directly for a public export. GitHub
@@ -682,6 +695,31 @@ service's UI).
 - **Seen by:** the feedback service's signed-in admins only. The
   gateway's e2e test holds the answers free of password hashes, tokens
   and addresses.
+
+## What an administrator sees from the game client
+
+`/manage/…` on the gateway's public port (owner, 22.12.2026; `docs/protocol.md`
+§"Administration from the client"), for the accounts that administer this
+gateway: Baylee Central's administrators on the official one, the owner's list
+at Central on any other.
+
+- **What it reveals:** the numbers of `/admin/stats`, and who is online: the
+  handle, whether it is a guest, since when they have been here, and where (the
+  lobby, a table, or which game they watch); the running and waiting tables with
+  who sits at them; what the machine, the gateway and each game's process use.
+  Not the client's version or platform, which the gateway does not know, and no
+  address.
+- **Watching a game:** an administrator can follow a running game, also one
+  whose host allows no spectators, unless the gateway's operator switched it off
+  (`BAYLEE_ADMIN_WATCH=off`). They see what a spectator sees: the open
+  table, no hand and no face-down card, no chat. Nobody at the table is shown
+  that they do.
+- **Kept:** nothing. "Since when" is a moment in memory that goes when the
+  person does; the measurements are one hour in memory and name games, not
+  people.
+- **Logs:** ending a game, with the administrator's account at Central and the
+  game's id, never the reason. Reading and watching are not logged (owner,
+  18.12.2026).
 
 ## What an admin may do to an account (beta.8)
 

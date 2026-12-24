@@ -62,6 +62,9 @@ pub enum LobbyEvent {
     Banlists(Vec<baylee_cardtext::ListRow>),
     /// One list, and what it was asked for.
     Banlist(baylee_cardtext::ListBody, ListFor),
+    /// The formats' lists and their changes (`GET /bans`); `None` where the
+    /// gateway did not answer, or has none to give.
+    Bans(Option<std::sync::Arc<baylee_cardtext::BansBody>>),
     /// The list of a table; `None` for a table that has none.
     RoomList(Option<baylee_cardtext::ListBody>),
     /// Which decks a table's AIs draw from.

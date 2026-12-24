@@ -235,6 +235,32 @@ fn localized_token_name(english: &str, texts: &crate::cardtext::CardTexts, lang:
     baylee_client_core::type_names::token_name(english, lang)
 }
 
+/// What an offer of other tokens calls one of them in `lang`: a registry
+/// token by its name, a copy of a card by the card's. `None` for the
+/// permanent still to choose and for what the engine keeps nameless.
+#[must_use]
+pub fn offered_token_name(
+    token: baylee_engine::engine::NotedToken,
+    texts: &crate::cardtext::CardTexts,
+    lang: Lang,
+) -> Option<String> {
+    use baylee_engine::engine::NotedToken;
+    match token {
+        NotedToken::Token(id) => {
+            crate::tokenart::name(id).map(|name| localized_token_name(name, texts, lang))
+        }
+        NotedToken::Card(card, face) => texts
+            .face(card, face)
+            .map(|text| text.name)
+            .filter(|name| !name.is_empty())
+            .or_else(|| {
+                let printed = baylee_cards::by_index(card)?.faces.get(usize::from(face))?;
+                Some(printed.name.to_string())
+            }),
+        NotedToken::Chosen | NotedToken::Unnamed => None,
+    }
+}
+
 /// Localized display name for an emblem whose projected name is the source
 /// card's English name (e.g. `"Venser, the Sojourner"`).
 fn localized_emblem_name(english: &str, texts: &crate::cardtext::CardTexts) -> String {

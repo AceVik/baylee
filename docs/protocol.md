@@ -112,7 +112,7 @@ every client, so `wire::decode` and `apply` hold both to the same rules:
 - `apply` does work of `n log n` in what the view and the patch already hold.
 
 `tests.rs` and `stream_tests.rs` beside the code prove the rest on damaged and
-made-up patches, and `engine-server/src/tests/hostile.rs` sends the frames through
+made-up patches, and `engine-runner/src/tests/hostile.rs` sends the frames through
 the engine's own door.
 
 ## Playing the library top for life (view 91)
@@ -318,12 +318,16 @@ the permanent is phased out. Suspected and the Ring-bearer have fields of
 their own, and goaded is no mark on the object but an effect, which a view does
 not tell yet.
 
-On the wire it is one number, a bit for each mark in the order of
-`PermanentMark`. A mark added later is a new bit at the end and moves no
-layout; a reader that does not know a bit ignores it. JSON leaves the field
-out where there is none, and the version-113 layout never has it, by the gate
-of `experience`. The seats' narrator names the marks on the board line, and the
-house AI reads them from generation 38 on (`docs/house-ai.md`).
+On the wire it is one number, a bit for each mark: monstrous 1, renowned 2,
+saddled 4, solved 8, harnessed 16. A mark added later is a new bit at the end
+and moves no layout. A bit a reader does not know names nothing there and
+tells no two permanents apart, neither compared nor in a pile; the reader
+keeps it, because a patch is checked against the whole view the sender
+counted. JSON leaves the field out where no bit is set, and the version-113
+layout never has it, by the gate of `experience`. The seats' narrator names the
+marks on the board line, and the house AI reads them from generation 38 on
+(`docs/house-ai.md`). The trained AI's encoder 7 parts a group of permanents by
+them from rules revision 6 on, so a record from before it converts as it did.
 
 ## Colorless mana pays generic costs first (view 116)
 
@@ -584,10 +588,19 @@ shows a card as suspended where it has suspend, is in exile and has a time
 counter (CR 702.62b), whatever put it there; the views of a game below
 revision 6 show only what its own suspend action exiled.
 From revision 6 "if this is on the battlefield" inside an ability
-(`Condition::SourceInZone` in `Effect::IfCondition`: Blitz Hellion, Cerulean
-Sphinx, Gandalf, Wandering Wizard, Lightning Shrieker) is no for a permanent
-that left while the ability waited and came back: that one is a new object
-(CR 400.7, 610.3b). Below it the new one was taken for the old.
+(`Condition::SourceInZone` in `Effect::IfCondition`, such as Deep-Cavern Bat) is
+no for a permanent that left and came back: that one is a new object (CR 400.7,
+610.3b). Below it the new one was taken for the old.
+The same words as a trigger's own condition, and a permanent that is put into a
+library after them, knew the difference at every revision. Also from revision 6
+"until this leaves the battlefield" (`ExileUntil::SourceLeavesBattlefield`,
+`Effect::PhaseOutUntilSourceLeaves`) is over for a trigger whose source left
+after it triggered and before it was put on the stack, and so is "for as long as
+this remains tapped" where it is a pump or doubles power or toughness
+(such as `Effect::PumpTarget` and `Effect::DoublePT`). Below it only a source
+that left while the ability waited on the stack counted. "For as long as you
+control this" (`source_still_yours`) and the other effects that last while the
+source is tapped knew such a source at every revision.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
 Souls) or several targets (such as Ever After and Relive the Past, with
@@ -647,7 +660,15 @@ are in `docs/set-progress.md`, 23.12.2026, and the old definitions in
 - "Sacrifice it" at the next end step is said to the controller of the ability,
   who can't sacrifice what another player controls by then (CR 701.21a).
 
-The questions are the existing ones.
+White Plume Adventurer, Tangle Wire, Scroll Rack, Windfall and Intuition play in
+full from revision 6 as well (`legacy/r5_*`); below it they are the plain or
+partial cards they were. The questions are the existing ones.
+
+Drown in the Loch, Necromancy, Lim-Dûl's Vault and Metalworker play in full from
+revision 6 too. From it a mana ability counts what it did "this way" (Metalworker,
+Sacellum Godspeaker made no mana before), and a permanent put onto the
+battlefield attacking may be a creature only by its own static ability.
+
 A trigger that works in a graveyard looks at the board as it was right before
 the event from revision 6 (CR 603.10a), so a card that went to the graveyard
 together with the creature does not see it die; and a card that was given
@@ -696,6 +717,15 @@ Below revision 6 nobody is asked and the effect that began first applies.
 A question the state asks and no spell or ability (these, and the order of
 counters) is asked again from the board a leaving player left behind; below
 revision 6 one that was another player's stood as it was.
+"A copy of that creature" said of a creature that died is a copy of the creature
+as it last was on the battlefield (CR 608.2h,
+`Effect::CreateTokenCopyOfDeparted`) from revision 6: Chronozoa, Genestealer
+Patriarch, Ratadrabik of Urborg, Uugguu, the Omniplasm and Vaultborn Tyrant.
+Below it they copied its card in the graveyard, which for a Clone is a Clone.
+"Search your library and/or graveyard" with no "may"
+is an order and asks no `YesNoPrompt::MayDo` first: Captain Kirk, Boldly Going
+and Tale of Momo, which asked below revision 6. Firecat Blitz and Flash of
+Insight, stubs below it, play.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
@@ -877,6 +907,16 @@ resolved life cost and sends the ordinary `PlayerAction::YesNo` answer.
 It must not automatically answer this optional payment. Protocol 7 refuses
 older clients, which cannot decode this enum; deploy the engine, gateway,
 agent and clients together in the next release. No view fields changed.
+
+## LAN party (no gateway)
+
+People on one network play without a gateway. Its messages are not this
+protocol's: `docs/lan-party.md` is normative for them and
+`crates/baylee-party-wire` holds the types. What is the same is a seat: a table
+of a LAN party speaks to a seated client in the `Envelope`s of a gateway's seat
+socket, views and questions included, and holds it to the same frame limits
+(`baylee_protocol::seatrate`). A change of those messages reaches it by itself.
+The releases of host and guest must be the same (`Versions`).
 
 ## Is it up? (`GET /health`)
 
@@ -1227,7 +1267,11 @@ GET /pool/facts?have=<version>   304 with no body while that is the table
   not the catalog's stamp, because the stamp goes back when a catalog is
   restored and two gateways on two catalogs can hold the same one.
 - `formats` are Scryfall's keys, sorted, as the catalog stores them. They follow
-  the feed: a new format needs no release of anything.
+  the feed: a new format needs no release of anything. From 0.5.0 on
+  `highlander` is among them where `vintage` is: European Highlander, which no
+  feed has, with the council's list as this gateway holds it
+  (`docs/banlists-and-formats.md` §"European Highlander"). A reader without
+  that column takes Vintage's verdict and the bans it was built with.
 - `sets` are the sets the pool was printed in, newest first.
 - `verdicts` are the distinct verdict strings, one letter per format in
   `formats` order: `l` legal, `b` banned, `r` restricted, `n` not legal, `-`
@@ -2643,10 +2687,16 @@ A seat socket has a burst allowance of 512 frames and then 240 frames per
 second (#284), counted across game and transport frames. Exceeding the
 allowance closes the socket with code 1008. The lobby, spectator and chat
 sockets count their frames the same way. Beneath the frames, every socket a
-player opens is read at 512 KiB a second at most, after 4 MiB at once, in
-whatever pieces a message comes. That is above what any socket's own limits
-allow, so a client within them never waits, and one that sends more is read
-later and not closed. Changing a sharing setting still
+player opens is read at a pace, in whatever pieces a message comes: a seat's
+at 512 KiB a second at most, after 4 MiB at once; the chat's at 256 KiB, after
+2 MiB; the Adventure's at 128 KiB, after 256 KiB; the lobby's and a
+spectator's, which have nothing to say, at 16 KiB, after 256 KiB. What comes
+in one read counts for 256 bytes at least. A client
+that sends more is read later and not closed, unless some 4,000 reads in a row
+above the pace bring less than that. A seat or an Adventure link
+within its own limits never waits, nor does a chat within what it may send at
+once. An address may hold 256 players' sockets, beside the 32 of an account
+or seat token; past that the upgrade is refused with 429. Changing a sharing setting still
 builds the teammate's views; only settings that change nothing are free.
 
 Tests: the hidden-information guarantees are in `crates/baylee-gamehost/src/view.rs`,
@@ -3026,7 +3076,7 @@ messages, invalid envelopes and excess input close the offending socket.
   token. A missing or wrong credential returns 401. A second coordinator gets
   409. A worker needs an attached coordinator, a player needs a ready realm
   (503 while unavailable). Player links count against the 32 sockets per
-  account (429). One relay admits up to 160 player and 16 worker links.
+  account and the 256 per address (429). One relay admits up to 160 player and 16 worker links.
 - A fresh UUIDv7 labels each connection. `Join` carries a gateway-derived
   pseudonym and public display name. The gateway attaches the source link
   to every player command and worker update. Neither peer can send an
@@ -3625,7 +3675,7 @@ turns 13 and 16):
   it goes with the record as stored until then. A flush moves nothing in the
   game: no pump, no clock, no frame to a seat.
 - **Time passes.** Record that has waited `RECORD_FLUSH_MS` (2 s of wall
-  time, `crates/baylee-engine-server/src/lib.rs`; 30 s until 26.11.2026) goes
+  time, `crates/baylee-engine-runner/src/lib.rs`; 30 s until 26.11.2026) goes
   without being asked, counted from when those bytes began to wait rather
   than from the last piece, so a quiet game sends no piece per action. It
   keeps a game lost with its engine, or reported on after it ended that way,
@@ -3897,8 +3947,12 @@ ones it archived; newest first (`started_at desc, game_id`), `limit` at most
 ```
 
 - `who`: `you`, `player`, `former` (a person whose account is gone),
-  `house`, `model` (a seat bridge). Names are handles as the gateway names
-  them now; the house is "House AI", a bridge "Language model", a former
+  `house`, `model` (a seat bridge, or an AI's own account at a ranked table
+  as Central named it at the start). No list holds a ranked match today: its
+  chairs sit under pseudonyms, and its record links no account. Names are
+  handles as the gateway names
+  them now, an AI account's too; the house is "House AI", a bridge "Language
+  model", a former
   player "Former player". `colours` (the deck's colour identity, `WUBRG`) only
   for `you`; `commander` (a `CardIndex`) for every seat, public at the table.
 - `result` for the account's seat: `won`, `lost`, `draw`, `unfinished` (the
@@ -4075,8 +4129,10 @@ client <──200 tape── gateway         (the engine exits; the agent report
 ## Spectators (protocol 26)
 
 A signed-in player may watch a running table whose host allowed it
-(`allow_spectators` on `POST /lobby/games`, default on; the listing says
-`spectators_allowed` and `spectators`, the count of open watch sockets).
+(`allow_spectators` on `POST /lobby/games`; when it is absent, an open room may
+be watched and one with a password may not, also when `configure` sets or takes
+the password later; the listing says `spectators_allowed` and `spectators`, the
+count of open watch sockets).
 
 - **Door.** `POST /ws-ticket` with the session and
   `{"socket":"watch","game":"<id>"}`: `403` at a table that allows no
@@ -4100,6 +4156,8 @@ A signed-in player may watch a running table whose host allowed it
   gateway tells the engine its count (`SpectatorsChanged { count, joined }`);
   `joined` asks for a whole snapshot (payload, view, every log line, and an
   open curtain). A lagging watch socket asks the same.
+  From engine link 2 it also says how many administrators follow the game
+  unseen (`unseen`, `unseen_joined`; §"Watching as an administrator").
 - **What it is.** The view is built as a `SpectatorView`
   (`baylee-view`): a type with no field for a private hand,
   a question, a looked-at card, a clock or a policy. `revealed_hands` holds
@@ -4121,6 +4179,55 @@ A signed-in player may watch a running table whose host allowed it
 - **Spectators are told too.** The watch socket is sent the same
   `Spectators { count }` after a snapshot and whenever the count moves while
   anybody watches.
+
+### Watching as an administrator
+
+An administrator of a gateway may follow a running game there without anybody
+at the table being told (owner, 22.12.2026), a table closed to spectators
+included. They are shown what a spectator is shown, built from the same
+`SpectatorView`: no hand, no face-down card, no chat, and nothing they send
+is read.
+
+**It is on unless the gateway's operator sets `BAYLEE_ADMIN_WATCH=off`** (owner,
+23.12.2026), apart from the rest of the administration: then
+`POST /manage/games/{id}/watch` answers `409` to everybody, `/manage/live` says
+`switched_off` for every table, and no socket opens this way.
+
+- **Door.** `POST /manage/games/{id}/watch` (§"Administration from the
+  client") answers the ticket; `POST /ws-ticket` gives none. The socket is
+  `/games/{id}/watch`, as a spectator's.
+- **Nobody is told.** The gateway counts these sockets apart
+  (`SpectatorsChanged.unseen`): they are in no `Spectators { count }`, no
+  listing, no presence and no friends list, not even in `/admin/live`.
+  Beside a spectator they are sent the spectators' stream, and the snapshot that
+  brings them up to it is a `SpectatorFrame` marked `unseen`, which the gateway
+  hands to these sockets alone. **While no spectator is counted every such frame
+  is marked so**, from a stream of its own: the spectators' channel stays
+  silent, and whoever arrives next begins with a snapshot, as at any table (a
+  watch socket passes over whatever comes before its `GameStatic`). The rules,
+  the record, the clocks and every engine hash are what they would have been.
+- **No trace in the log.** A line that was told somebody no longer takes a
+  repeat in (`GameLog::seal`), and the record notes how far that went. Telling
+  the unseen settles nothing: when a line they hold grows, they are told it
+  again. `an_unseen_watcher_changes_no_byte_for_anybody_else`,
+  `an_unseen_watcher_leaves_no_trace_in_the_record` and
+  `nobody_notices_an_administrator_who_follows_a_game` hold all this byte for
+  byte.
+- **Not every game.** `409` for a game that is not being played or whose
+  engine is still coming, one whose engine speaks an engine link below 2
+  (started before the update that brought this: it would count the socket as
+  a spectator), one the administrator has a chair in, a ranked match two hosts
+  run together, and an Adventure encounter, a Tower run or a challenge, whose
+  own rules say who sees them.
+- **Bounds.** Two games for an administrator, two administrators for a game,
+  eight sockets for a gateway (`429`).
+- **The end of the right.** The socket is bound to the administrator's
+  session: it closes when Central revokes that, and when Central's last word on
+  it is 15 minutes old. A frame waits five seconds for a watcher who does not
+  read, so they do not outlast it either. Every dial takes a new ticket, and with
+  it Central's word of that moment.
+- Watching this way is not logged, as no reading by an administrator is
+  (owner, 18.12.2026).
 
 ## The curtain: prepare together, enter together (#256)
 
@@ -4303,7 +4410,9 @@ how an engine is started. `EngineHello.link` says which revision an engine
 speaks (`ENGINE_LINK`): from 1 it resumes a game from its record, and a
 restored game is not given to an engine below that (it would start the game
 anew), which ends the game with "this engine cannot pick a game up from its
-record". A client from before #271
+record"; from 2 it knows a spectator nobody is told of
+(`SpectatorsChanged.unseen`, §"Watching as an administrator"), which a game on
+an engine below that does not get. A client from before #271
 says no protocol and is refused. It does not know `HelloAck`, so it sees a
 socket that closed, dials again on its schedule and gives up as unreachable.
 A client that is already shipped cannot be taught more than that.
@@ -4652,7 +4761,10 @@ the port, written before `BAYLEE_PORT_FILE`, for tests with
    (1–64 of `A–Z a–z 0–9 . - _`, the feedback service's rule for an admin's
    name); without one, `400`.
 
-Every answer is `Cache-Control: no-store`. Bodies are at most 16 KiB.
+Every answer is `Cache-Control: no-store`. Bodies are at most 16 KiB; only
+`POST /admin/terms` takes 260 KiB, two texts at their limit of 64 KiB however
+JSON escapes them. The guard above reads the head alone, so a request it
+refuses is answered before its body is read.
 
 | route | answer |
 | --- | --- |
@@ -4776,6 +4888,23 @@ engine on another machine is read nowhere). **No protocol bump** for the
 field, as for `GameRecordChunk` above: only an engine sends it and only a
 gateway reads it, and an older engine says 0.
 
+Since 22.12.2026 a sample also says what the gateway's own process uses
+(`gateway_cpu` in cores, `gateway_rss`), how long its database took to answer
+`SELECT 1` and how many of its connections are busy (`db_ms`, `db_busy`; never
+two such questions at once), the frames and bytes a second between engines and
+players (`frames`, `frame_bytes`), the mean time a game took from a player's
+answer to its next frame (`answer_ms`), and per game the same three in `relay`
+(`[{"game_id", "frames", "bytes", "answer_ms"}]`). `history` has a column for
+each but `relay`, and `host.db_size` is the database's size, read every ten
+minutes. An engine on another machine is measured by its agent, which sends its
+engines' processor time and memory every five seconds (`EngineUsage`, envelope
+field 54, at most 512 engines a message; an older gateway passes over it, and a
+gateway hears nothing from an older agent and shows no number). Nothing is
+counted inside an engine. A round over 200 games takes the gateway 9 ms of one
+core and an agent 15 ms (23.12.2026, unoptimized builds), 0.2 and 0.3 percent of
+it; a test holds each below one percent. `?since=<unix secs>` answers only the
+samples after that moment, and `?game=<id>` only that game's column.
+
 **The pool** (`GET /admin/sets`, `crates/baylee-gateway/src/sets.rs`):
 how far this build is through each set, from one source of truth in two
 halves the gateway already links, the ledger (`baylee_cards_index::ROWS`,
@@ -4812,6 +4941,12 @@ confirmed), a deck's cards or a record's bytes (`baylee_db::console`).
   are the table's id. `tables` are the waiting rooms first, then the
   running games, newest first. `locked` says whether a room has a
   password, never what.
+  Also `since` for a player (when their first socket of this visit opened;
+  absent for somebody who is only seated) and `watching` (the games they watch
+  as spectators); for a table its `kind` (`room`, `ranked`, `adventure`,
+  `challenge`, `tower` or `lab`), `started_at` and `spectators`; for an agent
+  the machine's `cores`, `cpu`, `mem_total` and `mem_used`. `since` is kept in
+  memory for as long as the visit lasts and nowhere else.
 - `GET /admin/accounts`: `{"total", "online", "accounts": [{"id",
   "username", "display_name", "tag", "handle", "guest", "created_at",
   "has_email", "confirmed", "lang", "terms_version",
@@ -4907,17 +5042,24 @@ owner hands that player a new client.
 `POST /admin/games/{id}/close {"reason"}` (1–200 characters, one line)
 ends a running game the way games end, through its engine and never by a
 process killed by hand: `404` for no such table, `409` for one that is
-not being played, else `202`. The gateway sends the game's engine
+not being played. The gateway sends the game's engine
 `CloseGame { game_id, reason }` (envelope field 38, engine link only). The
 engine (`EngineRunner::close`) sends every attached seat and the
 spectators `GameClosed { reason }` (field 39), the rest of the record as
 its last piece, and `GameEnded` with no winners and the reason `closed by
 an admin`; the gateway then ends the game and stops the engine as for any
-other end. The rules are not asked: nobody won or lost, nothing is
+other end. The answer says what came of it: `202` once the game ended by this
+order, and only then is there an audit line; `409` when it had ended by its
+rules before the order came, whose result stands, or when another order for it
+is on its way; `504` when the engine has not answered within seven seconds,
+which changes nothing about the order. The rules are not asked: nobody won or lost, nothing is
 journaled, and the record ends where the game was closed. An engine that
-has not ended the game after 10 seconds (one from before `CloseGame`
-passes over it), or a game with no engine attached, is ended by the
-gateway itself, as a lost engine's is.
+has not ended the game after two minutes, or a game with no engine attached,
+is ended by the gateway itself, as a lost engine's is; one that sent the last
+piece of its record has as long again, for its `GameEnded` is next on the link. A ranked match two hosts run together
+is `409`: one of them cannot end it for both. An administrator's client asks
+for the same, for fewer kinds of game, through `POST /manage/games/{id}/close`
+(§"Administration from the client").
 
 The client shows `GameClosed` on the end screen: "The game was ended",
 and under it "An admin ended it: <reason>" (`HostMessage::Closed`), with
@@ -4925,6 +5067,93 @@ the end screen's way back to the lobby. `PROTOCOL_VERSION` does not move,
 as it did not for `AiLog`: a client or engine from before these messages
 decodes an envelope with no message and passes over it (that client sees
 its table's socket go quiet and the game marked over in the lobby).
+
+## Administration from the client
+
+What an administrator of a gateway sees and does from the game client (owner,
+22.12.2026; `crates/baylee-gateway/src/manage.rs`; the client's page is
+`docs/client-lobby.md` §"Administration"). It is a door of its own on the public
+port, and a smaller one than the console's: the console stays on its loopback
+listener as strict as it was, and `/admin/…` on the public port still names
+nothing. **This is deliberate**: what is reachable from the internet is only the
+list below. Accounts, bans, card blocks, who may come in, the link to Central,
+model keys and terms are not in it, and nothing in it answers a hand, a chat
+line, an e-mail or an address.
+
+**Who.** On the official gateway Baylee Central's administrators; on any other
+the accounts its owner lists as administrators at Central. Central says so in an
+`admin` gateway token, which `POST /auth/central/admin` trades for a session of
+its own (`docs/central-login.md`). A player's session is never one, and
+`BAYLEE_ADMIN_TOKEN` opens nothing here.
+
+**Checks, in order.** Each on every request, by the gateway; the client only
+shows or hides.
+
+1. `Origin` or any `Sec-Fetch-*` present: `403`. No page drives this door, and
+   no answer carries a CORS header. So the client in a browser does not have the
+   page yet.
+2. A bearer this gateway does not know: `401`, and after ten of them from one
+   address in five minutes `429`. Nothing else counts there, and a bearer it
+   knows is looked at whatever else came from that address, so junk behind a
+   shared address locks no administrator out.
+3. 240 requests a minute for a session: `429`.
+4. The bearer is a live `admin` session, and Central vouched for it within the
+   last 15 minutes: `401` otherwise. The client renews the session with a new
+   token every few minutes while its page is open
+   (`POST /auth/central/refresh`), so a stolen bearer is worth minutes. A member
+   removed at Central, a disabled account and a sign-out everywhere revoke it at
+   once.
+
+Ending a game and following one ask for more: a `token` in the body, which
+Central signed for this very session, **for this act and this game**
+(`Request::GatewayActToken`, purpose `admin_act`), **within the last 30
+seconds**, and which was not used before, else `403`. **One token, one act, one
+game**: one signed for following ends nothing, one for another game does nothing
+here, the `admin` token of a sign-in does neither, and a token for an act opens
+and renews no session. Central looks at the account, its session and its right
+as it signs, so an administrator whose account was disabled or who was signed
+out everywhere gets no such token from that moment on, and one signed just before
+is worth nothing half a minute later, even where the revocation has not reached
+this gateway. Ten such acts a minute (`429`). Bodies are at most
+4 KiB, unknown fields are `400`, and every answer is `Cache-Control: no-store`.
+
+| route | answer |
+| --- | --- |
+| `GET /manage/overview` | `{"role", "stats"}`: as what the caller looks (`central` or `gateway`) and the numbers of `GET /admin/stats` |
+| `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
+| `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
+| `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says; `202`; `404`, `409` as there, and `409` for a game the caller has a chair in, an Adventure encounter and a Tower run |
+| `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in"}` for §"Watching as an administrator" |
+
+One reading of the lobby or of the measurements answers everybody who asks
+within the next second; what the caller may do at a table (`acts`) is looked up
+for each answer. So however many pages are open, the lobby's lock is taken for a
+list once a second.
+
+**What may be ended**, by what it does to the players:
+
+| kind | from the client | what becomes of it |
+| --- | --- | --- |
+| a room, a table of the lab | yes | nobody wins or loses |
+| a ranked match | yes, where one host runs it | it has no result, and Central voids it within two minutes; nobody's rating moves |
+| a Daily or Weekly challenge | yes | the engine reports it `VOID`, not `ABANDONED`, and Central counts a void attempt as none |
+| an Adventure encounter, a Tower run | no (`own_rules`) | the player would lose what they carry through it |
+
+The console may end those two as well: it is the operator's means for a game that
+hangs.
+
+**A ranked match of one's own.** The chairs of a ranked match hold pseudonyms, so
+a gateway cannot see that an administrator plays there. Central can: it knows the
+match by the game's id, signs neither act for one of its two players
+(`Conflict`), and names the match in every token it does sign for it
+(`ranked_match`). The gateway takes a token for a ranked game only with that
+match's name, and one that names a match only for a ranked game (`403`).
+
+**Audit.** Ending a game is a line on `baylee_gateway::audit` with
+`action=game.close`, the game and `admin=<the account's id at Central>`, never
+the reason. Reading is not logged, and neither is following a game (owner,
+18.12.2026: reading by administrators is not logged, changes are).
+
 ## Blocked cards
 
 The operator may take a card out of play on one gateway, for good or until
@@ -5329,7 +5558,7 @@ built only by `baylee_protocol::social::social_socket_path`. JSON text
 frames, tagged by `"t"`: `Up` from the client (`hello`, `send`, `ack`,
 `presence`), `Down` from the gateway (`welcome`, `snapshot`, `msg`, `sent`,
 `refused`, `presence`, `friend`, `group`, `members`, `keys_changed`,
-`invite`, `invite_gone`, `notice`).
+`invite`, `draft_invite`, `invite_gone`, `notice`).
 
 The client's **first frame is `hello`** `{device, presence}`, naming one of
 its account's registered devices; nothing else is accepted before it, and a
@@ -5337,7 +5566,7 @@ device that is not this account's is answered `refused {why:"device"}` and
 the socket closes (the client registers again). The gateway answers
 `welcome`, then a whole `snapshot` (friends with their presence, requests
 both ways, blocks, groups, group invites, the table and team conversations
-the account is in, open table invites, settings), then up to 256 pending
+the account is in, open invites to tables and to drafts, settings), then up to 256 pending
 deliveries.
 
 - **One socket per device.** A second `hello` for a device closes the older
@@ -5491,6 +5720,7 @@ its one device, fetch keys, block, set its settings and report.
 | `POST /social/groups/{id}/owner` | `{tag}` | `204` | `403`, `404` |
 | `DELETE /social/groups/{id}` | — | `204` | `403` anyone but the owner |
 | `POST /social/invites` | `{tag, game}` | `201 {id}` | `403` unless friends and the caller sits in `game`: a waiting room with an open person's chair (`join`) or a running table that allows spectators (`watch`); `429` past 30 an hour |
+| `POST /social/invites/draft` | `{tag, draft}` | `201 {id}` | `403` unless friends and the caller sits in `draft`, a waiting one with a free seat; `429` past the same 30 an hour; `405` from a gateway without invites to drafts (`doors` of `GET /lobby/draft` says so before) |
 | `DELETE /social/invites/{id}` | `{"answer":"declined"}` or nothing | `204` | `404` |
 | `POST /social/reports` | `{conv, sealed, mk, body, note}` | `201 {report_id}` | `400`; `429` past 10 an hour; `503` without reports configured |
 
@@ -5508,12 +5738,23 @@ joined first; a group nobody is left in is deleted.
 `join` invite for the caller and this room stands in for the room's password
 and is spent by the join (`invite_gone {answer:"accepted"}` to both). Any
 join, with or without one named, also spends every other live `join` invite
-the caller holds to that room, each answered the same way. Once the room
-starts, its remaining `join` invites are closed: `invite_gone {answer:null}`
-to both ends. `watch` invites and invites to other rooms are left as they
-are. A
+the caller holds to that room, each answered the same way. `watch` invites
+and invites to other rooms are left as they are. An invite also ends with
+what it stands on, as `invite_gone {answer:null}` to both ends: a room's
+`join` invites once it starts or is given up, those of a player who gives up
+their chair in it, on purpose or because their client stayed away, and every invite between two players, both ways, when
+their friendship ends or one blocks the other. A
 `watch` invite is only a pointer: watching uses the spectator door as
 always.
+
+An invite to a **draft** follows the rules of a `join` invite, with `Join` at
+`POST /lobby/draft` in place of the room's route. It is a message of its own,
+`draft_invite` (`DraftInvite`: `draft`, `table` and in `opens` what the packs
+are of), and a list of its own in the snapshot, `draft_invites`, absent when
+empty. It is never an `invite` or in `invites`: a client up to 0.4.4 passes
+over a message it does not know, but would lose the whole snapshot over an
+unknown `kind`, and would join a game that is none. That client's player is
+not told of the invite. `invite_gone` ends both sorts.
 
 ### Reporting a message
 
@@ -5784,6 +6025,7 @@ from a curl recipe into a contract:
 | arrange a chair | `POST /lobby/games/{id}/seats/{seat}` `{kind?, ai?, deck_id?, team?}` | the seat |
 | choose or assign a seat | `POST /lobby/games/{id}/seating` `{revision,from,to,action}` | the caller's listing |
 | stand up | `POST /lobby/games/{id}/leave` | `204` |
+| remove a player (the host) | `POST /lobby/games/{id}/remove` `{seat, player}` (§"The host removes a player") | the caller's listing |
 | hand a chair to a seat bridge | `POST /lobby/games/{id}/chairs/{seat}/ticket` (§"A host's chair for a seat bridge") | `{ticket, expires_in}` |
 
 Everything but `/info`, the three auth calls and `/auth/config` takes
@@ -6190,6 +6432,35 @@ which already knows every seat's deck — with the seat token it is already
 holding. `VIEW_VERSION` is untouched by any of this, and a client that does
 not ask simply plays with generated backs.
 
+### The host removes a player
+
+The host of a waiting room may take a seated player's chair back
+(owner, 23.12.2026): `POST /lobby/games/{id}/remove` with
+`{"seat":2,"player":"Alice#af03"}`. `player` is the handle the listing gives
+for that chair. A chair is only a place, so a player who moved, or left and
+was followed by somebody else, is not removed by mistake: `409`.
+
+- **Where.** A room that waits and has a host. Never once the game has
+  started, never the host's own chair, never one an AI or a seat bridge
+  plays (the host arranges those), and never a ranked match, a Tower run, a
+  challenge, an Adventure encounter or a lab table. A draft's matches are
+  made running, so they never wait. The listing says it chair by chair:
+  `seats[].removable`, only to the host and only when true. A gateway from
+  before this call never says it, and a client then offers nothing.
+- **What happens** is what happens when the player stands up
+  (`LobbyGame::leave`): the chair is open, its seat token is dead, a seat
+  bridge they had seated goes with them, and the table's chat ends for them.
+  A reserved chair of a rematch room can be freed the same way.
+- **What the player is told.** Their own listing, and nobody else's, carries
+  `removed` on the table's row, a number a later removal at the same table
+  exceeds. It goes when they sit down there again. A client whose player
+  waits at that table gives the seat up and says that the host did it. It
+  never concludes that from a chair that is merely gone: a listing can be
+  older than the seat.
+- **No list of people kept out.** They may sit down again. What bounds the
+  loop is the limit on chair actions: 30 removals a minute for each host
+  (`429`).
+
 ### Leaving, and losing the connection
 
 Closing the application and explicitly leaving a table are different
@@ -6276,8 +6547,8 @@ POST   /banlists                   {name, format, copy_of?, entries?}: a new lis
 GET    /banlists/{id}              a list and every card on it
 PUT    /banlists/{id}              {name?, format?, entries?}: all of it or none
 DELETE /banlists/{id}              204
-POST   /lobby/games/{id}/list      {list_id?, format?}: the host picks
-GET    /lobby/games/{id}/list      the table's list, for those at the table
+POST   /lobby/games/{id}/list      {rules} or {list_id?, format?}: the host picks
+GET    /lobby/games/{id}/list      the table's list (`?format=` of several), for those at the table
 ```
 
 ```json
@@ -6299,7 +6570,9 @@ read from that one answer; a list with none leaves the key out.
 **An official list** (`builtin`) is one row per format the feed names, brought in
 step with `card_legalities` when the catalog's stamp moves: the pool's cards it bans
 or restricts, read by whoever asks, written by nobody. `PUT` answers `403`,
-and `DELETE` `404`, because it is nobody's. Without a catalog there are none.
+and `DELETE` `404`, because it is nobody's. European Highlander's (`highlander`)
+follows its council instead of the feed: the pool's cards the council bans, and
+those of the categories it bans. Without a catalog it is the only one.
 
 **An own list** is its owner's alone. A list that is not the caller's and one that
 does not exist answer alike, `404 no such list`, on every route, so an id proves
@@ -6311,20 +6584,63 @@ name is 1 to 60 characters; a format reads as a key (`freeform` for none).
 `version` counts up with the cards and the format, not with a rename, and an
 ingest that changes nothing moves nothing.
 
-**A table.** `POST …/list` is the host's: a list the host may read, or `null` for
-none, and the format (absent: the list's; with a list it must be the list's unless
-that is `freeform`). A change takes back every chair's ready. The listing says, on
-every row:
+**A table.** `POST …/list` is the host's. It says which formats the table admits,
+whose bans hold for each, and whether they must be kept:
 
 ```json
-"rules": {"format": "commander",
-          "list": {"builtin": false, "name": null, "version": null, "frozen": false}}
+{"rules": {"formats": [{"format": "modern"},
+                       {"format": "commander", "bans": "list", "list_id": "019…"},
+                       {"format": "pauper", "bans": "none"}],
+           "bans": "format", "strict": false}}
 ```
+
+- `formats`: at most 8, each once. None leaves the table to its setup, as it always
+  was: every deck to the format of the host's deck, or at a `mixed` table each to its
+  own.
+- `bans` (`baylee_cardtext::BansFrom`): `format`, the format's own; `none`, only its
+  size and card pool; `list`, what `list_id` says in the place of the format's bans.
+  It stands for every format without a `bans` of its own. A format's own list is for
+  that format or for `freeform`; the one for all may be any.
+- `strict`: a deck that breaks them is turned away. Off, its chair warns and the game
+  starts all the same.
+- A list is one the host may read, or one the table already has: a room handed on
+  with its first host's list stays as it is when the next one changes the rest.
+
+`{list_id?, format?}` is the same from a client before 0.5.0, and never sent beside
+`rules` (`400`): a list is one format, strict (absent, the format is the list's; it
+must be the list's unless that is `freeform`), a format alone only warns, and neither
+takes it all away. A change of any kind takes back every chair's ready. The listing
+says, on every row:
+
+```json
+"rules": {"format": null, "list": null,
+          "terms": {"formats": [{"format": "modern"},
+                                {"format": "commander", "bans": "list",
+                                 "list": {"builtin": false}}],
+                    "bans": "format", "strict": false}}
+```
+
+`terms` (`baylee_cardtext::TableTerms`) is all of it; an absent field is left out. A
+gateway before 0.5.0 has no `terms` and takes no `rules`: it passes over the field
+and takes the table's list away, so a client that finds no `terms` on a row sends the
+two old fields. `format` and `list` stay for the clients that read only those:
+`format` is the one format admitted and `list`
+(`{"builtin": false, "name": null, "version": null, "frozen": false}`) the one list
+every deck must keep to. At a table they cannot describe (several formats, a list
+that only warns) they are `null`, which such a client reads as a table that takes
+every deck, and the gateway tells it at the door where that is not so.
+
+**Which format a deck is held to.** The one its player gave it, where the table admits
+it; any other deck to the first admitted format whose sizes it has (cards, sideboard,
+a commander or none), in the host's order. Its cards and the host's lists decide
+nothing here: a deck that moved to another format as a list is edited would tell the
+host what is in it. Two-Headed Giant reads every deck as Commander with sixty life and
+a Commander deck as `freeform` with thirty.
 
 Anyone who can see the table sees that it has a list and whether it is official,
 because deciding to sit down means knowing that. What an own list is called, its
 `version` and its cards are for those at the table (`GET …/list`, a `403` for
-anyone else). A room holds its own copy, read again before every check while it
+anyone else); its `id` is for the host alone, to send it again. A room holds its own copy, read again before every check while it
 waits: its owner editing the list reaches a waiting room, and deleting the list
 or the account leaves the room the copy it last read.
 
@@ -6332,15 +6648,14 @@ or the account leaves the room the copy it last read.
 format, the gateway's own and the one that counts. It stands at every door a deck
 comes through: `POST …/join` (after the password, so a locked room says nothing to
 a stranger), `POST …/seats/{seat}`, a seat bridge's own deck as it redeems its chair,
-`POST …/ready` and the start. Without a list, format violations are advisory.
+`POST …/ready` and the start. Only a `strict` table turns a deck away there.
 Missing catalog verdicts and an unknown shape do not refuse a casual seat.
 
 **Casual format warnings.** A claimed participant in a waiting room can see
 `seats[].deck_warning` in the HTTP and socket listings. A clean check omits
-the field. The gateway checks the format named for the table or, in a host
-room, the host deck's format. Mixed tables and tables without a named format
-use each deck's own format. A freeform host deck leaves that choice to the
-other seats. Two-Headed Giant supplies its variant's additional checks.
+the field. The gateway checks the format the deck is held to (above). A
+freeform host deck leaves that choice to the other seats. Two-Headed Giant
+supplies its variant's additional checks.
 
 ```json
 {"deck_warning":{"format":"standard","problems":[{"kind":"too_many_copies","card":229,"have":5,"limit":4}],"unchecked":false}}
@@ -6353,8 +6668,9 @@ command zone. `unchecked` signals incomplete catalog or shape coverage
 without sending any unchecked card identities. When the entire format
 column is unavailable, the response also sets `catalog_missing: true`.
 
-The public warning uses the ordinary format, independent of custom list
-overrides. Participants see the offending cards in the deck's declared
+Under a list its host wrote, the public warning holds a deck to the format's
+size and pool alone: that list stands in for the format's bans, and what it
+says of a deck goes to the deck's player only. Participants see the offending cards in the deck's declared
 format or one the player confirmed by selecting a deck or saying ready.
 After a host changes formats, the owner immediately sees the new card
 details. Other participants see size and leader counts, plus the reasons
@@ -6362,7 +6678,8 @@ in `hidden` once per category. Its possible values are `banned`, `restricted`,
 `not_legal`, `too_many_copies`, `outside_identity`, `leader` and `room_list`.
 The array is omitted when empty. A private house list can only add
 `room_list` to other participants' warnings, regardless of which cards or
-how many it affects. This gives no more information than `off_list`.
+how many it affects. `off_list` is `true` only where the table is `strict`
+and would turn the chair's deck away.
 Observers, unclaimed rematch reservations and running games receive none.
 
 A deck turned away is a `409` that says why, to the player whose deck it is:
@@ -6378,10 +6695,10 @@ A deck turned away is a `409` that says why, to the player whose deck it is:
 for one that cannot. A seated deck the list later rejects stays in its chair and is
 refused at its next ready. At the start a deck that no longer passes loses its
 chair's ready and the `409` names the seat and never the cards: the host does not
-read another player's deck.
+read another player's deck. A table that only warns starts.
 
 **Frozen.** `POST …/start` writes the version the decks passed onto the game, and
-nothing reads the list for it again: an edit, a deletion or an ingest cannot reach
+nothing reads its lists for it again: an edit, a deletion or an ingest cannot reach
 a running game, whose row says `"frozen": true` and whose `GET …/list` answers that
 version. A rematch is a new game and reads the list afresh.
 
@@ -6397,6 +6714,80 @@ that became illegal later is told:
 
 `standing` is `legal`, `illegal` or `unknown` (no catalog, or a format whose shape
 this build does not know). A deck of `freeform` has nothing to keep to.
+
+### The formats' lists and their changes (`GET /bans`)
+
+What each paper format takes, bans, restricts or has on trial today, and what
+changed since this gateway began to watch. It is for the client's "Ban lists"
+page, for the website and for the runner that asks before each game whether a
+language model's deck still stands. It needs **no session**, writes nothing and
+holds nothing about a person. New with 0.5.0; a gateway before it answers `404`.
+
+```
+GET /bans                        everything, about 60 kB
+If-None-Match: "<version>"       304 with no body while nothing changed
+```
+
+```json
+{"version": "b768281be93d5f67",
+ "formats": [
+   {"key": "highlander", "name": "European Highlander",
+    "version": "03d1c8a94e77b2f0",
+    "rule": "Cards from every paper set, one copy each except basic lands.",
+    "deck": {"cards": 100, "exact": false, "copies": 1, "sideboard": 0},
+    "changed": "2026-11-15",
+    "source": {"name": "European Highlander Council",
+               "url": "https://europeanhighlander.eu/rules/"},
+    "read": "2026-12-24", "history_from": "2026-11-15",
+    "banned": [{"name": "Ancestral Recall", "index": 229},
+               {"name": "Chaos Orb", "group": "dexterity"}],
+    "restricted": [],
+    "trial": [{"name": "Skullclamp", "index": 4711,
+               "since": "2026-11-15", "until": "2027-02-15"}]}],
+ "changes": [
+   {"format": "highlander", "name": "Skullclamp", "index": 4711,
+    "was": "banned", "now": "trial",
+    "since": "2026-11-15", "until": "2027-02-15", "seen": "2026-11-15"},
+   {"format": "modern", "name": "Example Card",
+    "was": "legal", "now": "banned", "seen": "2027-01-20"}]}
+```
+
+`baylee_cardtext::BansBody` is the one type both ends link. An absent field is
+left out and never `null`; a reader passes over a field it does not know. Every
+date is a UTC day, `YYYY-MM-DD`.
+
+| Field | Says |
+| --- | --- |
+| `version` | 16 hex digits of a hash of the rest, and the `ETag` |
+| `formats` | in the order to offer them: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `duel` (Duel Commander), `highlander` (European Highlander), then any other paper format. No digital format, and not Old School, whose verdict hangs on the printing. |
+| `name` | the format's English name, for a reader that has no word of its own for `key` |
+| `version` (of a format) | the same kind of hash over this format alone: it moves when its rule, a card or a day of it does, and not when it was only read again |
+| `rule` | which cards the format takes, in one English sentence of our own, for a reader the list is too long for: "Cards from sets since Eighth Edition (2003), except the banned ones." Standard's names its oldest and newest set and follows the rotation. |
+| `deck` | the size of the main deck with its commanders, whether that is the exact size or the least, the copies a card without a text of its own may have, and the most a sideboard holds; left out for a format whose shape this gateway does not check |
+| `changed` | the day of the newest change of this format in `changes`: its `since`, else its `seen`; left out while there is none |
+| `source` | who the list was read from, by name and address, to be shown with it. `official`, of the same shape, is the format's own page where that is another one. |
+| `read` | the day the source was last read and said this; left out until it was read once |
+| `history_from` | the first day a change of this format could be seen. **What came before is not known here and is not in `changes`:** a card without `since` or `seen` was on the list on that day already. Left out by a gateway whose catalog was last filled before 0.5.0. |
+| `banned`, `restricted`, `trial` | the cards, by English name. `restricted` is one copy a deck. `trial` is legal for now and says until when. |
+| `banned_as_commander` | cards a deck may hold and not be led by; left out where there are none. Only `duel` has them. The card feed calls them "restricted" there; it is not one copy a deck. |
+| `index` | the registry index `GET /pool` numbers the card by, where this gateway plays it |
+| `group` | why the list bans a card where it says so: `dexterity`, `policy` (cards taken out of every format for what they depict) or `category` (ante, Conspiracy, stickers and Attractions). Only `highlander` has them. |
+| `changes` | the newest first, at most 200, over all formats |
+| `was`, `now` | `legal`, `banned`, `restricted`, `banned_as_commander` or `trial` |
+| `since`, `until` | a day **the source itself names**. Neither the card feed nor the council gives one for an ordinary ban, so most changes have none. |
+| `seen` | the day this gateway first read the change. Say "seen on", and not "banned since", where `since` is missing. |
+| `read_by` | `assistant` where Central's assistant read the page because the gateway's own reader could not. The answer passed the same checks. Left out otherwise. |
+
+A list holds every card its source names, with `index` left out for one this
+gateway has no card for, so it is the whole list and not the pool's part of it.
+Names, verdicts and days are all it sends: no Scryfall id, picture, text, set or
+price (`docs/legal.md` §3). A card that enters a format with a new set or leaves
+it by rotation is no change of a list and is not in `changes`.
+
+The answer is the same for every caller: `Cache-Control: public, max-age=300`,
+`Access-Control-Allow-Origin: *`, no cookie read or set. An address (an IPv6
+address per /64) has 60 requests a minute, then `429` with `Retry-After`. A
+gateway without a card catalog answers `highlander` alone.
 
 ### Which clock a table plays at
 
@@ -6512,8 +6903,8 @@ externally tagged object, for example
 
 | Command | Accepted fields and effect |
 |---|---|
-| `Create` | `name`, `seats` (2, 4, 6 or 8), `source`. The gateway validates and shuffles independently before publishing the table. |
-| `Join` | `id`. Take a free seat in a waiting draft. |
+| `Create` | `name`, `seats` (2, 4, 6 or 8), `source` and optionally `password`. The gateway validates and shuffles independently before publishing the table. |
+| `Join` | `id` and optionally `password` or `invite`. Take a free seat in a waiting draft. |
 | `Start` | `id`. Only the host can start. The house fills empty chairs. |
 | `Leave` | `id`. A waiting host hands the table to the next player. After dealing the house takes the chair for the remainder of the draft. Leaving a draft does not concede a running duel. |
 | `Act` | `id`, `action`. Send `{"Pick":{"round":1,"pick":1,"index":0}}` with the current one-based booster and pick and zero-based card position. During construction send `{"Submit":{"main":[…]}}` with one card index per copy, or `"AutoBuild"` to register the suggestion. |
@@ -6527,7 +6918,8 @@ and deals the boosters that set was sold in: three per seat, or six where a
 booster holds fewer than twelve cards. The gateway refuses it with 400 unless every card
 those boosters can hold is playable in its build and not blocked. A gateway
 from before the list of sets below refuses `Booster` as an invalid request. The request limit is
-64 KiB. Up to 128 pods can be held concurrently. Each account can make 60
+64 KiB. Up to 128 pods can be held concurrently, up to 64
+of them opened by guests. Each account can make 60
 requests in ten seconds. Creating a draft and launching a game each use the
 normal game allowance.
 
@@ -6535,7 +6927,9 @@ normal game allowance.
 newest first (`DraftSets`): code, name, release day, the kind and size of its booster, what
 one booster holds, how many cards are `missing` in this gateway's build (the
 first 40 by name) and which cards are `replaced` because no table can play them
-as printed. A set without missing cards is opened with `Booster`, the others
+as printed. `faces` names up to five of its cards to show the set by, one of
+each colour where it has them; gateways from before it send none. A set
+without missing cards is opened with `Booster`, the others
 with `Baylee` where `baylee` says so. The answer also names the whole time of a
 pick and of deck construction. `GET /lobby/draft/{id}/standings` gives a
 participant the round robin (`DraftStandings`): every chair, best first, with
@@ -6544,8 +6938,15 @@ its match in every round. No release up to 0.4.4 has drafts, so its gateway answ
 these two routes is a build from before them: a client then offers Baylee packs
 of every card, the two editions and cubes, and shows no standings.
 
+A draft has a room's door (§"Rooms"): open, or locked with a `password`, which
+is kept, checked and counted the same way and gives way to an invite of the
+caller to this draft. `DraftLobby.doors` is `true` where a draft takes both. A
+gateway of 0.5.0 does not send it; it knows neither field and refuses a command
+that has one with 400, so it never opens a table its host wanted locked.
+
 `DraftLobby.rooms` gives the identifier, name, size and handles in seating
-order, and in `product` what the table opens. A cube's product names no card.
+order, in `locked` whether joining needs a password, and in `product` what the
+table opens. A cube's product names no card.
 Only a participant receives `current`, including `room` and `host`.
 After the deal, `current.view` carries only that chair's pack, pool and main
 deck beside the basic lands, progress and ready flags. No request chooses
@@ -6595,12 +6996,20 @@ falls back to the host's display name. Eight is `GamePreset::validate`'s own
 bound, so a room the gateway opens is never one the engine would then refuse
 to build.
 
-`password` locks the room: a non-empty one is stored as a SHA-256 hash and
+`password` locks the room: a non-empty one, of at most 128 bytes (a longer one
+is `400`), is stored as a SHA-256 hash and
 every `POST …/join` has to carry it or get a `403` — checked before anything
 else about the room, so a stranger with the wrong password cannot learn how
 full it is. Argon2 guards an account; this guards a table for an evening and
 is checked on every join, which is a different trade. The listing says only
 `"locked": true`.
+
+Wrong passwords are counted over five minutes, for rooms and drafts together:
+eight by one account at one table, 32 from one address at all tables (this
+machine has no such count), 96 at one table from everybody. Past any of them
+the answer is `429` `too many attempts`, to the right password as well, until
+the oldest are five minutes old. An invite opens the table all the same. Seven
+friends behind one connection may each mistype four times.
 
 `GET /lobby/games` describes a room completely, because deciding whether to sit
 down means seeing what is already at the table. It answers **one page**:
@@ -7734,7 +8143,15 @@ ability has run (`done`), the cast route (`cast_mode`, `alternative_cost`,
 `cost`), the X (`x`, `life_x`, `x_targets`), the second instance of
 "target" and what the first chose (`second_instance`, `first_targets`),
 and whether the question is what a clone enters as a copy of (`copying`,
-`copy_mods`). A seat that answers as the house does rebuilds the context
+`copy_mods`). An offer of other tokens than those about to be created
+(`YesNoPrompt::MayDo`, or `TargetPrompt::CopyOf` where the original is chosen)
+has `tokens_instead`: everything that is created after a no (`declined`) and
+after a yes (`accepted`), what the other replacements of the same tokens add
+included, and whether the offer stands alone, `Before` those (a no brings it
+once more behind them) or `After` them. A kind of token is a registry number as
+in `PublicObject::token`, a card face it is a copy of, the permanent chosen with
+the question, or unnamed; each stands once with its count, first what the offer
+is about. A seat that answers as the house does rebuilds the context
 from the card registry (`baylee_ai::noted`), so `baylee-seat --mind house`
 and its house fallback answer from the context the table's own house reads
 (`docs/house-ai.md` §"The seated house").
@@ -7755,7 +8172,8 @@ It tells the seat nothing its view does not:
   source: in a zone its view shows, read as the player entitled to look
   (its own hand, a controlled player's hand, the public zones), and not
   face down to it (`view::may_name`). And only where the seat is shown every
-  card the note points into (`view::card_shown`): a granted ability's text
+  card the note points into (`view::card_shown`; a card in `tokens_instead` it
+  is not shown reads as unnamed): a granted ability's text
   is printed on its grantor, a copy's modifications on the copy's card, so
   a grantor in an opponent's hand is never named through the ability it
   granted. Otherwise the note keeps the route, the X and the targets the
@@ -7763,9 +8181,13 @@ It tells the seat nothing its view does not:
   (`DecisionNote::without_identity`). The targeting context of the view
   (`targeting`) follows the same two rules.
 - **What a reader accepts.** A note that does not read is no note; the
-  question stands as before. `first_targets` reads at most
-  `DecisionNote::MAX_FIRST_TARGETS` (64) and a frame that names more does
-  not read; the house reads an X or a target count past `u16::MAX` as that,
+  question stands as before. `tokens_instead` is the last field, and an engine
+  from before it (the frozen version-113 workers among them) ends its note ahead
+  of it: `DecisionNote::from_wire` reads both, and every reader goes through it.
+  `first_targets` reads at most `DecisionNote::MAX_FIRST_TARGETS` (64) and a
+  list of tokens at most `TokensInsteadNote::MAX_KINDS` (16, past which the
+  writer puts the rest together as one unnamed kind); a frame that names more
+  does not read; the house reads an X or a target count past `u16::MAX` as that,
   and an index past its list, a card or token the registry does not hold or
   a card with no face as nothing (`baylee_ai::noted::Noted`).
 
@@ -7918,6 +8340,10 @@ bounded to 256 KiB independently of the 128-KiB mutable run state limit.
 The native client ignores stale run revisions and never treats a pushed snapshot
 as acknowledgment of an uncertain command.
 
+A socket is read at 16 KiB a second at most, after 272 KiB at once, in whatever
+pieces a message comes, and what comes in one read counts for 256 bytes at
+least; more is read later and closes nothing, unless some 4,000 reads in a row
+above the pace bring less than that.
 There are at most 256 sockets and two per account; ordinary operation admission
 and account budgets still apply. Identity is rechecked on every request/push and
 every 15-second heartbeat. Unresponsive peers expire after 45 seconds; sends have

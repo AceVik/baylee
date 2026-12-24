@@ -319,6 +319,8 @@ pub mod moment_of_valor;
 pub mod monstrous_rage;
 #[path = "pwoe/moonshaker_cavalry.rs"]
 pub mod moonshaker_cavalry;
+#[path = "pwoe/mosswood_dreadknight.rs"]
+pub mod mosswood_dreadknight;
 #[path = "woc/nettling_nuisance.rs"]
 pub mod nettling_nuisance;
 #[path = "woe/neva_stalked_by_nightmares.rs"]

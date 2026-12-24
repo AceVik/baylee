@@ -76,7 +76,7 @@ pub(super) fn caption(commands: &mut Commands, line: Entity, chair: Chair) {
     commands.entity(line).insert(Readout {
         selection: Selection::new(chair),
         detail: Detail::Caption {
-            brief: chair.two_rows,
+            brief: chair.two_rows || chair.low,
         },
     });
 }

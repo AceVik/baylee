@@ -12,6 +12,9 @@ Run this command from the repository root to regenerate
 cargo run --locked --manifest-path art/baylee/upkeep-dice/font/Cargo.toml --target-dir target/upkeep-dice-font
 ```
 
+The same run bakes [`BayleeSigns.ttf`](../../../../crates/baylee-client/assets/fonts/BayleeSigns.ttf)
+from [the AI players' sign](../../ai-mark/README.md), by the same rules.
+
 The generator is a separate Rust workspace. Its dependencies stay out of the
 game build. It uses fixed font timestamps and only writes the font when the
 verified bytes change.

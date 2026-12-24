@@ -242,8 +242,8 @@ fn table_button(
         T::Seating if game.places.is_some() => {
             action(Phrase::PlaceOpen, Button::Places(places::Action::Toggle))
         }
-        T::Lists if state.can_use_banlists() => action(Phrase::RoomRulesChoose, Button::OpenLists),
-        T::ClearList if state.can_use_banlists() && game.rules.list.is_some() => {
+        T::Lists if state.can_use_banlists() => action(Phrase::RulesOpen, Button::OpenLists),
+        T::ClearList if state.can_use_banlists() && game.rules.all().strict => {
             action(Phrase::ListNone, Button::ChooseList(index, None))
         }
         T::Invite if state.can_play_online() => {
@@ -350,7 +350,7 @@ fn resolve(state: &LobbyState, game: &GameSummary, plan: &RoomPlan) -> Option<Re
             let at = unique(db.lists().iter().map(|r| db.list_name(r, lang)), name)?;
             Some(
                 Resolved::new(
-                    format!("{} · {name}", Phrase::RoomRulesChoose.text(lang)),
+                    format!("{} · {name}", Phrase::RulesBans.text(lang)),
                     Button::ChooseList(index, Some(at)),
                 )
                 .bind(&db.lists()[at].id),

@@ -141,3 +141,4 @@ ChoosePileDestroyed = 破壊する山を選ぶ
 ChoosePileSacrificed = 生け贄に捧げる山を選ぶ
 ChoosePileExiled = 追放する山を選ぶ。もう一方は戦場に出す
 ChooseOnePile = 2つの山から1つを選ぶ
+RestToYourGraveyard = { $selection }。選ばなかったカードは墓地に置く

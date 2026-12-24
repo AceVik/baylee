@@ -50,7 +50,7 @@ pub(super) fn sync_context_menu(
     };
     let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
-    let my_table = machine.table().is_some_and(|t| !t.watching);
+    let my_table = machine.has_a_chair_to_offer();
     let visit = Visit::offered(machine, target, lobby.as_deref(), at_table);
     // Unrelated presence updates must not replace the button between
     // pointer down and release. Only hash the open contact's visible state.

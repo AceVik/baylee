@@ -75,7 +75,7 @@ impl LobbyGame {
             other.seat != at
                 && other.team == Some(team)
                 && (self.setup.format.is_host()
-                    || self.format.is_some()
+                    || self.rules.formats.len() == 1
                     || other.deck_format() == seat.deck_format())
         })
     }

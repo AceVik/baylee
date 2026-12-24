@@ -45,6 +45,10 @@ pub fn screen_scale(view: Viewport, step: TextSize) -> f32 {
     (raw * 8.0).round() / 8.0
 }
 
+/// The least height, at the default step, with room for two rows of a room's
+/// full seat cards over five lines of its chat.
+pub const TWO_ROWS_FROM: f32 = 1024.0;
+
 /// What a shell screen is sized by.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ShellMetrics {
@@ -52,6 +56,8 @@ pub struct ShellMetrics {
     pub frame: Frame,
     /// Finger or pointer.
     pub input: InputClass,
+    /// Lower than [`TWO_ROWS_FROM`]: what stands in rows is drawn lower.
+    pub low: bool,
     /// The text step.
     pub step: TextSize,
     /// The step's factor times [`Self::scale`]: what every scaled length is
@@ -89,9 +95,19 @@ pub struct ShellMetrics {
     pub body_max: f32,
     /// The widest a collection (tiles, rows) grows.
     pub collection_max: f32,
+    /// Which family of colours a kit of these sizes draws in.
+    pub hour: crate::look::Hour,
 }
 
 impl ShellMetrics {
+    /// The same sizes in the blue hour's colours: the front door, the advent
+    /// calendar and what the kit draws over the game table.
+    #[must_use]
+    pub const fn at_dusk(mut self) -> Self {
+        self.hour = crate::look::Hour::Dusk;
+        self
+    }
+
     /// The metrics for a window at a text step.
     #[must_use]
     pub fn of(view: Viewport, step: TextSize) -> Self {
@@ -159,6 +175,7 @@ impl ShellMetrics {
         Self {
             frame,
             input: view.input,
+            low: view.height < TWO_ROWS_FROM * f,
             step,
             factor: f,
             scale,
@@ -176,6 +193,7 @@ impl ShellMetrics {
             header: if phone { 44.0 } else { 56.0_f32.max(44.0 * f) },
             body_max: 1480.0 * f,
             collection_max: 2400.0 * f,
+            hour: crate::look::Hour::Tavern,
         }
     }
 
@@ -277,6 +295,18 @@ mod tests {
             let s = at(w as f32, 2160.0, TextSize::M, p).scale;
             assert!(s >= last, "{w}");
             last = s;
+        }
+    }
+
+    /// A full HD window has the height at the default step and at no larger
+    /// one; the big-screen scale never makes a large window a low one.
+    #[test]
+    fn a_window_is_low_by_its_height_and_the_text_step() {
+        let low = |w, h, step| at(w, h, step, InputClass::Pointer).low;
+        assert!(low(1280.0, 720.0, TextSize::M) && low(1600.0, 900.0, TextSize::M));
+        assert!(!low(1920.0, 1080.0, TextSize::M) && low(1920.0, 1080.0, TextSize::Xl));
+        for (w, h) in [(2194.0, 1234.0), (2560.0, 1440.0), (3840.0, 2160.0)] {
+            assert!(!low(w, h, TextSize::M), "{w}x{h}");
         }
     }
 

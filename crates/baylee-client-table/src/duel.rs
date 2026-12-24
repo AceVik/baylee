@@ -97,7 +97,7 @@ impl Duel {
         let mut headline = prompt.headline_naming_targets(
             lang,
             turn,
-            self.display_statics(),
+            self.told_statics(),
             self.view.as_ref().is_some_and(|v| v.owed.is_some()),
             &name,
             &|source| {
@@ -108,10 +108,13 @@ impl Duel {
                         view: self.view.as_ref(),
                         texts: Some(texts),
                     },
-                    self.display_statics(),
+                    self.told_statics(),
                 ))
             },
         );
+        if let Some(offer) = self.token_offer(lang, texts) {
+            headline = offer;
+        }
         if self
             .cast_menu
             .as_ref()
@@ -135,7 +138,7 @@ impl Duel {
                 lang,
                 self.reader(),
                 view,
-                self.display_statics(),
+                self.told_statics(),
                 &name,
             ) {
                 headline = format!("{headline} {ballots}");
@@ -144,13 +147,28 @@ impl Duel {
                 lang,
                 self.reader(),
                 view,
-                self.display_statics(),
+                self.told_statics(),
                 &name,
             ) {
                 headline = format!("{headline} {held}");
             }
         }
         Some(headline)
+    }
+
+    /// The line of an offer of other tokens than those about to be created:
+    /// the note beside the question names both.
+    fn token_offer(
+        &self,
+        lang: baylee_client_core::i18n::Lang,
+        texts: &crate::cardtext::CardTexts,
+    ) -> Option<String> {
+        self.interaction
+            .as_ref()
+            .filter(|_| self.cast_menu.is_none())?
+            .token_offer(lang, &|token| {
+                crate::face::offered_token_name(token, texts, lang)
+            })
     }
 
     /// Whether the stack entry currently at the top of the stack (resolving
@@ -191,6 +209,7 @@ impl Duel {
             self.trigger_answer = piles.first().cloned();
         }
         self.note_answer(&action);
+        self.note_search(&action);
         if !action.is_automation_setting()
             && self
                 .interaction
@@ -364,8 +383,11 @@ impl Duel {
         self.strikes.extend(strikes);
         let changes = self.life_flash.read(&view.seats);
         self.cues.note_life(&changes, view.seat);
-        self.ring_signs.read(&view.seats);
-        self.dungeons.walks.read(&view);
+        let tempted = self.ring_signs.read(&view.seats);
+        let steps = self.dungeons.walks.read(&view);
+        let map = self.dungeons.open.is_some() || crate::hud::dungeonmap::answers_here(self);
+        self.cues.note_journeys(&tempted, &steps, view.seat, map);
+        self.dungeons.sealed.extend(steps.completed);
         // The same edge, the second reading: a card that arrived in this hand
         // and a creature that grew exist only as the difference between this
         // view and the last, and a frame later the last one is gone. Unlike
@@ -426,6 +448,9 @@ impl Duel {
             .responses
             .see(&view, |a, b| crate::hud::same_team(statics, a, b));
         self.view = Some(view);
+        self.settle_search();
+        // The view and the question arrive in either order.
+        self.list_the_often();
         if self.ending().is_some() {
             self.hovered = None;
             self.hovered_at = None;
@@ -433,6 +458,12 @@ impl Duel {
         let was_choosing = self.browser.for_choice();
         if let Some(v) = self.view.as_ref() {
             self.browser.saw_reveal(v);
+            if baylee_client_core::browser::Browser::asks_nothing_of_the_shown(
+                v,
+                self.interaction.as_ref(),
+            ) {
+                self.browser.follow(v, self.interaction.as_ref());
+            }
             // If no decision is pending and no cards are being shown to this
             // seat, a `ForChoice` browser has nothing left to answer and must
             // not stay stranded un-dismissible on screen (report 01a23111).
@@ -1726,6 +1757,7 @@ impl Duel {
         if let Some(v) = self.view.as_ref() {
             self.browser.follow(v, self.interaction.as_ref());
         }
+        self.list_the_often();
         self.clear_hover_for_new_browser(was_choosing);
         self.hover_the_river_label(label_before);
         // A chooser belongs to the choice it was opened under. It

@@ -1,6 +1,6 @@
 //! "Target opponent may draw four cards. If they do, look at that player's
 //! hand and you may cast a spell from their hand without paying its mana
-//! cost. If they don't, …" (`AskNeeds::Draw`).
+//! cost. If they don't, …" (`AskNeeds::Draw(n)`).
 
 use super::*;
 use baylee_cards_dsl::effect::{AskNeeds, PlayCount};

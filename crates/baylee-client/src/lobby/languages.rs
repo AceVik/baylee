@@ -30,7 +30,7 @@ pub(super) fn badge(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
         .spawn((
             Text::new(lang.code()[..2].to_ascii_uppercase()),
             crate::hud::tf_bold(kit.fonts, kit.m.small * 0.76),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -46,8 +46,8 @@ pub(super) fn badge(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
                 border_radius: BorderRadius::all(kit.m.px(4.0)),
                 ..default()
             },
-            BackgroundColor(tokens::ACCENT.with_alpha(0.13)),
-            BorderColor::all(tokens::ACCENT.with_alpha(0.36)),
+            BackgroundColor(kit.look().accent.with_alpha(0.13)),
+            BorderColor::all(kit.look().accent.with_alpha(0.36)),
             Pickable::IGNORE,
         ))
         .add_child(text)
@@ -97,7 +97,7 @@ pub(super) fn front(
             Visibility::Hidden
         },
         BackgroundColor(Color::srgba(0.05, 0.09, 0.14, 0.98)),
-        BorderColor::all(tokens::PRIMARY_EDGE.with_alpha(0.65)),
+        BorderColor::all(kit.look().primary_edge.with_alpha(0.65)),
         surfaces::popover_shadow(),
         GlobalZIndex(tokens::z::POPOVER),
         Press::Shared(SharedPress::PickerNothing),
@@ -139,7 +139,7 @@ fn contents(
         .spawn((
             Text::new("\u{f0ac}"),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.78),
-            TextColor(tokens::ACCENT),
+            TextColor(kit.look().accent),
             Pickable::IGNORE,
         ))
         .id();
@@ -147,7 +147,7 @@ fn contents(
         .spawn((
             Text::new(Phrase::Language.text(lang)),
             crate::hud::tf_bold(kit.fonts, kit.m.small * 0.84),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -201,12 +201,12 @@ fn lang_menu_item(
     on: bool,
 ) -> Entity {
     let row_bg = if on {
-        tokens::SELECTED
+        kit.look().selected
     } else {
         Color::srgba(1.0, 1.0, 1.0, 0.02)
     };
     let row_border = if on {
-        tokens::ACCENT.with_alpha(0.45)
+        kit.look().accent.with_alpha(0.45)
     } else {
         Color::NONE
     };
@@ -227,13 +227,13 @@ fn lang_menu_item(
             BackgroundColor(row_bg),
             BorderColor::all(row_border),
             BoxShadow::default(),
-            crate::ambience::Feel::tinting_to(row_bg, tokens::HOVER),
+            crate::ambience::Feel::tinting_to(row_bg, kit.look().hover),
             crate::ambience::FeelBorder {
                 rest: row_border,
-                hot: tokens::ACCENT.with_alpha(0.60),
-                press: tokens::ACCENT,
+                hot: kit.look().accent.with_alpha(0.60),
+                press: kit.look().accent,
             },
-            crate::ambience::ClickPulse::ghost(),
+            crate::ambience::ClickPulse::ghost(kit.look()),
         ))
         .id();
     let item_words = commands
@@ -244,7 +244,7 @@ fn lang_menu_item(
             } else {
                 crate::hud::tf(kit.fonts, kit.m.small)
             },
-            TextColor(if on { tokens::INK } else { tokens::MUTED }),
+            TextColor(if on { kit.look().ink } else { kit.look().muted }),
             // At a large text size a phone has no room for the longest name
             // on one line.
             if narrow(kit) {
@@ -276,7 +276,7 @@ fn lang_menu_item(
             .spawn((
                 Text::new(crate::hud::glyph::CHECK.to_string()),
                 crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
-                TextColor(tokens::ACCENT),
+                TextColor(kit.look().accent),
                 Pickable::IGNORE,
             ))
             .id();
@@ -338,8 +338,8 @@ pub(super) fn header(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim(),
+            crate::shellkit::glass::ground_of(kit.look(), crate::shellkit::glass::Density::Solid),
+            crate::shellkit::glass::rim_of(kit.look()),
             surfaces::popover_shadow(),
             GlobalZIndex(tokens::z::POPOVER),
             Press::Shared(SharedPress::PickerNothing),

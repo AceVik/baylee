@@ -410,6 +410,7 @@ mod running {
             serif_italic: Handle::default(),
             icons: Handle::default(),
             mana: Handle::default(),
+            signs: Handle::default(),
         });
         app.add_systems(Update, flash_life_changes);
         app.world_mut()

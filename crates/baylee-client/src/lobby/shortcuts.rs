@@ -80,7 +80,18 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
             typeahead: false,
         },
         live: true,
+        sheet: modal,
     }
+}
+
+/// The stack as the lobby writes it, for the tests of what reads it.
+#[cfg(test)]
+pub(crate) fn install_stack(app: &mut App) {
+    app.init_resource::<crate::shellkit::focus::WalkerYields>()
+        .init_resource::<crate::shellkit::focus::FocusReport>()
+        .init_resource::<super::entrance::Entrance>()
+        .init_resource::<ShellStack>()
+        .add_systems(Update, write_stack);
 }
 
 /// What stands over the screen as a sheet and so makes the stack modal, by
@@ -110,6 +121,7 @@ pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str>
         ("terms", state.terms.up()),
         ("about", state.about_open),
         ("memorial", state.memorial.open),
+        ("ban_lists", state.lobby.bans_open()),
         (
             "profile_sheet",
             state.settings_open() && state.settings_view.profile_sheet,
@@ -230,11 +242,13 @@ pub(super) fn write_stack(
     if yields.0 != seat {
         yields.0 = seat;
     }
-    let mut now = if held {
-        ShellStack::default()
-    } else {
-        stack_of(&state)
-    };
+    let mut now = stack_of(&state);
+    if held {
+        now = ShellStack {
+            sheet: now.sheet,
+            ..ShellStack::default()
+        };
+    }
     // Settings' nav takes letters as type-ahead (`KEYBOARD.md` §1.5);
     // digits and `?` stay shortcuts.
     if state.settings_open()
@@ -262,6 +276,7 @@ fn hub_sheet_open(state: &LobbyState) -> bool {
 
 /// The press a shell action means on the lobby's current screen, if it has
 /// a door there yet.
+#[allow(clippy::too_many_lines)] // one arm per action, read top to bottom
 pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press> {
     #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked && state.ranked.show_decks {
@@ -280,7 +295,9 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
     let hub = table && !in_room && state.lobby.awaiting().is_none_or(|_| state.room_away);
     let sheet = hub_sheet_open(state);
     let play = hub
-        && (state.hub == Hub::Tables || (state.hub == Hub::Play && !state.can_enter_challenges()))
+        && (state.hub == Hub::Tables
+            || super::home::painted(state)
+            || (state.hub == Hub::Play && !state.can_enter_challenges()))
         && !sheet;
     let decks = hub && state.hub == Hub::Decks && !sheet;
     let builder = matches!(state.lobby.screen(), Screen::Build)
@@ -291,7 +308,9 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
     match action {
         // The screens a key goes to: through the header's nav, which steps
         // away from a room and keeps the seat (M-7).
-        ShellAction::GoPlay if table && (in_room || state.hub != Hub::Play) => {
+        ShellAction::GoPlay
+            if table && (in_room || state.hub != Hub::Play || super::home::in_book(state)) =>
+        {
             Some(Press::Header(super::header::HeaderPress::Nav(0)))
         }
         ShellAction::GoDecks if table && (in_room || state.hub != Hub::Decks) => {
@@ -334,6 +353,10 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
                     || state.can_enter_challenges()) =>
         {
             Some(Press::Hub(HubPress::Refresh))
+        }
+        // From the painted tables the list is a page away.
+        ShellAction::Search if play && super::home::painted(state) => {
+            Some(Press::Play(super::play::PlayPress::FindTable))
         }
         ShellAction::Search if play && state.can_play_online() => {
             Some(Press::Shared(SharedPress::Focus(Field::Search)))

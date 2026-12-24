@@ -4,17 +4,21 @@ use super::*;
 use crate::hud::glyph;
 use baylee_client_core::social::ChatPhrase;
 
-struct Summary {
-    name: String,
-    subtitle: String,
-    occupancy: String,
-    hint: String,
+/// What is said of a table, wherever it is listed.
+pub(in crate::lobby) struct Summary {
+    pub(in crate::lobby) name: String,
+    /// Its game, life, clock, AI seats and host.
+    pub(in crate::lobby) subtitle: String,
+    /// Its chairs, or how long it has been playing.
+    pub(in crate::lobby) occupancy: String,
+    /// All of it, for the pointer that rests on the line.
+    pub(in crate::lobby) hint: String,
     icon: char,
     accent: Color,
 }
 
 impl Summary {
-    fn new(game: &GameSummary, state: &LobbyState, compact: bool) -> Self {
+    pub(in crate::lobby) fn new(game: &GameSummary, state: &LobbyState, compact: bool) -> Self {
         let lobby = &state.lobby;
         let lang = lobby.lang();
         let name = strips::table_name(game);
@@ -23,7 +27,7 @@ impl Summary {
         } else if game.locked {
             (parts::LOCK, tokens::GOLD, Phrase::DiscoveryProtected)
         } else if game.joinable() {
-            (glyph::CHAIR, tokens::ACCENT, Phrase::DiscoveryOpen)
+            (glyph::CHAIR, tokens::READY, Phrase::DiscoveryOpen)
         } else {
             ('\u{f0c0}', tokens::MUTED, Phrase::DiscoveryFull)
         };
@@ -58,9 +62,7 @@ impl Summary {
         if game.setup.two_headed_giant {
             details.push(Phrase::TemplateGiant.text(lang).to_owned());
         }
-        if let Some(format) = model::table_format(game) {
-            details.push(shelf::format_label(lang, format));
-        }
+        details.extend(client_core::lobby::tablerules::table_words(lang, game));
         details.push(model::life_label(
             lang,
             game.setup.starting_life,
@@ -261,6 +263,27 @@ fn action_slot(
     }
 }
 
+/// What a press on this table does, and the word for it: the one answer for the
+/// row of panels and for the line on the parchment.
+pub(in crate::lobby) fn way_in(game: &GameSummary, index: usize) -> Option<(Phrase, PlayPress)> {
+    Some(if game.seated() && game.rematch && !game.i_am_ready() {
+        (Phrase::PlayAgain, PlayPress::PlayAgain(index))
+    } else if game.seated() || game.yours {
+        let back = if game.state == "playing" {
+            Phrase::ShellReturnToGame
+        } else {
+            Phrase::ShellReturnToTable
+        };
+        (back, PlayPress::Return)
+    } else if game.watchable() {
+        (Phrase::Watch, PlayPress::Watch(index))
+    } else if game.joinable() {
+        (Phrase::Join, PlayPress::Join(index))
+    } else {
+        return None;
+    })
+}
+
 /// One room action, with a compact return to the player's own table.
 fn action(
     commands: &mut Commands,
@@ -271,55 +294,32 @@ fn action(
     held_reason: Option<&str>,
 ) -> Option<Entity> {
     let lang = kit.lang();
-    let (icon, label, weight, press) = if game.seated() && game.rematch && !game.i_am_ready() {
-        (
-            glyph::PLAY,
-            Phrase::PlayAgain,
-            Weight::Primary,
-            PlayPress::PlayAgain(index),
-        )
-    } else if game.seated() || game.yours {
-        let back = controls::button_compact(
-            commands,
-            kit,
-            None,
-            if game.state == "playing" {
-                Phrase::ShellReturnToGame
-            } else {
-                Phrase::ShellReturnToTable
-            }
-            .text(lang),
-            Weight::Gold,
-            Live::Yes,
-            Press::Play(PlayPress::Return),
-        );
-        let padding = kit.m.px(6.);
-        commands.queue(move |world: &mut World| {
-            if let Some(face) = world
-                .get::<Children>(back)
-                .and_then(|kids| kids.first().copied())
-                && let Some(mut node) = world.get_mut::<Node>(face)
-            {
-                node.padding = UiRect::axes(padding, px_fixed(0.));
-            }
-        });
-        return Some(back);
-    } else if game.watchable() {
-        (
-            glyph::EYE,
-            Phrase::Watch,
-            Weight::Secondary,
-            PlayPress::Watch(index),
-        )
-    } else if game.joinable() {
-        (
-            glyph::PLAY,
-            Phrase::Join,
-            Weight::Primary,
-            PlayPress::Join(index),
-        )
-    } else {
-        return None;
+    let (label, press) = way_in(game, index)?;
+    let (icon, weight) = match press {
+        PlayPress::Return => {
+            let back = controls::button_compact(
+                commands,
+                kit,
+                None,
+                label.text(lang),
+                Weight::Gold,
+                Live::Yes,
+                Press::Play(press),
+            );
+            let padding = kit.m.px(6.);
+            commands.queue(move |world: &mut World| {
+                if let Some(face) = world
+                    .get::<Children>(back)
+                    .and_then(|kids| kids.first().copied())
+                    && let Some(mut node) = world.get_mut::<Node>(face)
+                {
+                    node.padding = UiRect::axes(padding, px_fixed(0.));
+                }
+            });
+            return Some(back);
+        }
+        PlayPress::Watch(_) => (glyph::EYE, Weight::Secondary),
+        _ => (glyph::PLAY, Weight::Primary),
     };
     let live = if matches!(press, PlayPress::Join(_))
         && let Some(reason) = held_reason

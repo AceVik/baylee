@@ -22,6 +22,7 @@ use baylee_engine::choice::{
     CastModeDesc, CastModeKind, LegalActions, NumberPrompt, Pending, PlayerAction, TargetPrompt,
     YesNoPrompt,
 };
+use baylee_engine::engine::{NotedToken, TokensInsteadNote};
 use baylee_view::{ManaPoolView, PublicObject, StackItem};
 use serde_json::Value;
 use std::fmt::Write as _;
@@ -1796,6 +1797,7 @@ fn yes_no_words(
             .and_then(|source| baylee_cards::by_index(source.card))
             .map(|card| unspent_mana_words(card.faces[0].name))
             .or_else(|| offered_search::words(source))
+            .or_else(|| may_pay_words(source))
             .unwrap_or_else(|| may_do_words(table)),
         YesNoPrompt::TopOfLibrary { card }
             if baylee_client_core::interaction::puts_second_from_the_top(table.view) =>
@@ -1945,6 +1947,20 @@ fn reveal_guess_words(
     )
 }
 
+/// The English name of a token an offer lists: a registry token's, or the
+/// card's a copy is made of.
+fn offered_token_name(token: NotedToken) -> Option<String> {
+    let name = match token {
+        NotedToken::Token(id) => baylee_cards::tokens::by_token_id(id)?.name,
+        NotedToken::Card(card, face) => {
+            let faces = baylee_cards::by_index(card)?.faces;
+            faces.get(usize::from(face))?.name
+        }
+        NotedToken::Chosen | NotedToken::Unnamed => return None,
+    };
+    Some(name.to_string())
+}
+
 /// Which of several effects says what unspent mana becomes (CR 616.1).
 fn unspent_mana_words(card: &str) -> (String, String, String) {
     (
@@ -1969,6 +1985,18 @@ fn may_do_words(table: &Table<'_>) -> (String, String, String) {
         "do it".into(),
         "don't".into(),
     )
+}
+
+/// "Sacrifice it unless you sacrifice three creatures and pay 3 life": the
+/// creatures are asked for next, the life is not, so the question says it.
+fn may_pay_words(source: Option<AbilityRef>) -> Option<(String, String, String)> {
+    use baylee_client_core::interaction::{may_cost_life, whole_price};
+    let price = whole_price(baylee_client_core::Lang::En, may_cost_life(source?)?);
+    Some((
+        format!("Pay what the ability asks, all of it as one price: {price}?"),
+        format!("pay all of it: {price}"),
+        "pay no part of it".into(),
+    ))
 }
 
 fn mixed_payment_words(cost: &ManaCost, life: u32) -> (String, String, String) {

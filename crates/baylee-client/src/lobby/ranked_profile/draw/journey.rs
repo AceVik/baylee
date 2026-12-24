@@ -331,7 +331,7 @@ fn chart(c: &mut Commands, parent: Entity, kit: Kit, slice: &[Game], game: Game)
         } else if g.delta < 0 {
             tokens::DANGER
         } else {
-            tokens::ACCENT
+            tokens::READY
         };
         label(c, box_, kit, &g.elo.to_string(), tint);
         let bar = c

@@ -186,6 +186,13 @@ pub(super) async fn freeze(
     Ok(Uuid::from_bytes(match_id).to_string())
 }
 
+/// Whether the match has not begun: only then is a deck held to its format's
+/// list again. An engine that takes a running match over (a restart, a new
+/// primary) plays it as it was registered, whatever was banned since.
+const fn may_still_be_refused(phase: Phase) -> bool {
+    matches!(phase, Phase::Preparing)
+}
+
 async fn reconstruct(
     state: &Shared,
     work: &Work,
@@ -199,14 +206,8 @@ async fn reconstruct(
             if reg.format()? != work.format {
                 return Err(invalid());
             }
-            let (deck, digest, pool) = deck::validate(
-                state,
-                work.format,
-                &reg.cards,
-                &reg.sideboard,
-                &reg.commanders,
-            )
-            .await?;
+            let zones = [&*reg.cards, &reg.sideboard, &reg.commanders];
+            let (deck, digest, pool) = deck::resolve(state, work.format, zones).await?;
             if digest != work.decks[i] || pool != pools[i] {
                 return Err(invalid());
             }
@@ -214,7 +215,25 @@ async fn reconstruct(
         }
     };
     let (first, second) = tokio::try_join!(check(0), check(1))?;
+    let decks = [&first, &second];
     // A replicated duel is two people; its engines hold it to the plain
     // ranked rules (`deck::safe_setup`).
-    deck::preset(state, work.format, [&first, &second], work.seed, 0).await
+    if may_still_be_refused(work.phase) {
+        deck::preset(state, work.format, decks, work.seed, 0).await
+    } else {
+        deck::begun(state, work.format, decks, work.seed, 0).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ban_touches_no_match_that_has_begun() {
+        assert!(may_still_be_refused(Phase::Preparing));
+        for begun in [Phase::Playing, Phase::Paused, Phase::Disputed] {
+            assert!(!may_still_be_refused(begun), "{begun:?}");
+        }
+    }
 }

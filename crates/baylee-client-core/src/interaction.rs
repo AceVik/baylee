@@ -48,7 +48,8 @@ mod block;
 pub use block::BlockRow;
 mod cost_choice;
 pub use cost_choice::{
-    cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
+    cost_choice_labels, cost_words, either_cost_branch, may_cost_life, nonmana_price,
+    sacrifice_words, whole_price,
 };
 mod combat_and_fate;
 mod opening_hand;
@@ -62,11 +63,14 @@ pub use sum::SumTally;
 pub use symbol_price::SymbolTally;
 mod two_piles;
 pub use two_piles::{PileUse, first_pile_lies_face_down, pile_use};
+mod token_offer;
+pub use token_offer::{token_offer_line, token_offer_words};
 mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
 };
 mod headline;
+mod leftover;
 mod library_end;
 pub use library_end::{puts_second_from_the_top, second_from_the_top_line};
 mod mulligan;
@@ -77,6 +81,7 @@ pub use headline::{
     ballots_line, buyback_price, card_type_phrase, counter_label, counter_label_counted,
     held_choices_line, payment_line, view_counter_label_counted,
 };
+pub use leftover::{left_to_graveyard, rest_to_graveyard};
 pub use mulligan::MulliganTally;
 pub use series::Series;
 pub use undo::UNDO;
@@ -252,6 +257,10 @@ pub enum Prompt {
         /// (Bribery), named by the line; `None` for the deciding player's
         /// own, and wherever [`Interaction::prompt_in`] was not asked.
         library: Option<PlayerId>,
+        /// The cards not chosen go to the graveyard (Dark Tutor), which the
+        /// line says; `false` wherever [`Interaction::prompt_in`] was not
+        /// asked.
+        rest_to_graveyard: bool,
         /// The total power the chosen creatures have to reach, where the
         /// question states one: a teamwork cost's reason does not say it.
         power: Option<i32>,
@@ -404,6 +413,12 @@ pub enum Prompt {
     MayDoWithCounters {
         /// The counters, by kind.
         counters: Vec<baylee_view::CounterEntry>,
+    },
+    /// Whether a price of several parts is paid, life among them: the whole of
+    /// it is said, because the life is asked for nowhere else.
+    MayPay {
+        /// The price, all of it paid at once.
+        cost: &'static baylee_cards_dsl::Cost,
     },
     /// Which of these a creature that enters attacking attacks, none for the
     /// player. Only [`Interaction::prompt_in`] says so: it is read off what
@@ -960,6 +975,7 @@ impl Interaction {
             max: *max,
             reason: *prompt,
             library: None,
+            rest_to_graveyard: false,
             power: total
                 .as_ref()
                 .filter(|total| total.of == baylee_engine::choice::Measure::Power)
@@ -1064,10 +1080,22 @@ impl Interaction {
 
     /// A yes or no that is none of the questions with words of their own.
     fn yes_no_prompt(&self, question: YesNoPrompt) -> Prompt {
-        combat_and_fate::named_by_its_card(&self.pending).unwrap_or(Prompt::YesNo {
-            question,
-            whose: None,
-        })
+        combat_and_fate::named_by_its_card(&self.pending)
+            .or_else(|| {
+                let Pending::YesNo {
+                    prompt: YesNoPrompt::MayDo,
+                    source: Some(source),
+                    ..
+                } = &self.pending
+                else {
+                    return None;
+                };
+                cost_choice::may_cost_life(*source).map(|cost| Prompt::MayPay { cost })
+            })
+            .unwrap_or(Prompt::YesNo {
+                question,
+                whose: None,
+            })
     }
 
     /// [`Self::prompt`], with whose library the question is about where
@@ -1098,8 +1126,14 @@ impl Interaction {
         }
         let mut prompt = self.prompt();
         match &mut prompt {
-            Prompt::Arrange { library, .. } | Prompt::ChooseCards { library, .. } => {
+            Prompt::Arrange { library, .. } => *library = self.library_in(view),
+            Prompt::ChooseCards {
+                library,
+                rest_to_graveyard: buried,
+                ..
+            } => {
                 *library = self.library_in(view);
+                *buried = rest_to_graveyard(&self.pending, view);
             }
             Prompt::YesNo { whose, .. } => *whose = self.permanent_in(view),
             Prompt::ChooseNumber { min, max, reason }

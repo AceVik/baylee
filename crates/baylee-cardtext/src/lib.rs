@@ -56,16 +56,19 @@
 //! client without a translated gateway builds it from Scryfall's answer.
 
 mod align;
+mod bans;
 mod cost;
 mod deckcheck;
 mod entry;
 mod pick;
 mod poolfacts;
+mod tablerules;
 mod text;
 mod verify;
 mod wire;
 
 pub use align::{Aligned, Stage, align, untranslated};
+pub use bans::{BanChange, BanEntry, BanSource, BansBody, DeckSize, FormatBans, MAX_CHANGES};
 pub use cost::{Split, licensed, split_cost};
 pub use deckcheck::{
     DeckRefusal, DeckWarning, HiddenViolation, ListBody, ListEntry, ListRow, ListRules, ListStatus,
@@ -76,6 +79,9 @@ pub use entry::{TextFace, TextPrinting, card_entry};
 pub use pick::{Layer, Printing, pick};
 pub use poolfacts::{
     CardFacts, CardLine, Legality, PoolFacts, PoolFactsBody, PoolSet, Printed, Rarity,
+};
+pub use tablerules::{
+    BansFrom, FormatPick, FormatTerms, HeldList, MAX_ADMITTED_FORMATS, RulesPick, TableTerms,
 };
 pub use text::{repair_braces, repair_printed_symbols, sentence_count, sentences, symbols};
 pub use verify::{Verdict, localized, localized_lines, verify};

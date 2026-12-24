@@ -622,6 +622,11 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "PutOntoBattlefieldAttacking { subject: Spec(EventObject),",
     // The same reader, for "it's attacking" (Winota, Joiner of Forces).
     "JoinAttack(Spec(EventObject))",
+    // `resolve::put_blocking::join_block`: the attacker the new tokens block
+    // (Brimaz, King of Oreskos).
+    "JoinBlock { creatures: Found, attacker: EventObject }",
+    // `resolve::exile_counters::exec`: the card left over (Karn, Scion of Urza).
+    "ExileTargetsWithCounters { target: EventObject,",
     // `resolve::exile_counters::cards_in_exile` (Epochrasite, Suspend).
     "CountersInExile { card: EventObject,",
     "GainSuspend { card: EventObject }",

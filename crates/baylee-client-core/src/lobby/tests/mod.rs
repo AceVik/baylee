@@ -8,12 +8,14 @@ mod hosted;
 mod lists;
 mod moderation;
 mod offline;
+mod removal;
 mod rooms;
 mod seating;
 mod sign_in;
 mod statements;
 mod status;
 mod table_list;
+mod table_rules;
 mod visibility;
 
 use super::*;

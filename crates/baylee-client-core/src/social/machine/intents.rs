@@ -1,10 +1,11 @@
 //! What the player asks for: intents, the composer's submit, and the slash
 //! commands it runs (§10.2, §12.2).
 
-use baylee_protocol::social::{ChatReport, Conv, InviteAnswer, InviteDecline, InviteKind, Person};
+use baylee_protocol::social::{ChatReport, Conv, InviteAnswer, InviteDecline, Person};
 use baylee_seal::Entropy;
 
 use super::super::commands::{self, Command, CommandFault, GroupRef, Target};
+use super::super::contacts::Invited;
 use super::super::convs::{ConvId, ConvKind, LineState};
 use super::super::table::tag_of;
 use super::super::words::ChatPhrase;
@@ -186,35 +187,39 @@ impl Social {
                 if guest_refused(self) {
                     return;
                 }
-                let Some(table) = self.table.as_ref().filter(|t| !t.watching) else {
-                    self.answer(ChatPhrase::NoTable, Vec::new(), now_ms);
-                    return;
+                let (path, body) = match (&self.table, &self.draft) {
+                    (Some(table), _) if !table.watching => (
+                        "/social/invites",
+                        serde_json::json!({ "tag": tag, "game": table.game }),
+                    ),
+                    (_, Some(draft)) => (
+                        "/social/invites/draft",
+                        serde_json::json!({ "tag": tag, "draft": draft }),
+                    ),
+                    _ => {
+                        self.answer(ChatPhrase::NoTable, Vec::new(), now_ms);
+                        return;
+                    }
                 };
                 out.push(http(
                     HttpTag::TableInvite(tag.clone()),
                     Method::Post,
-                    "/social/invites".into(),
-                    Some(serde_json::json!({ "tag": tag, "game": table.game })),
+                    path.into(),
+                    Some(body),
                 ));
             }
             Intent::AnswerInvite { id, accept } => {
-                let held = self
-                    .contacts
-                    .invites
-                    .iter()
-                    .find(|i| i.invite.id == id)
-                    .cloned();
-                self.contacts.invites.retain(|i| i.invite.id != id);
+                let held = self.contacts.invites.iter().find(|i| i.id == id).cloned();
+                self.contacts.invites.retain(|i| i.id != id);
                 if accept {
                     if let Some(held) = held {
-                        out.push(match held.invite.kind {
-                            InviteKind::Join => Effect::JoinTable {
-                                game: held.invite.game,
+                        out.push(match held.to {
+                            Invited::Join(game) => Effect::JoinTable {
+                                game,
                                 invite: Some(id),
                             },
-                            InviteKind::Watch => Effect::WatchTable {
-                                game: held.invite.game,
-                            },
+                            Invited::Watch(game) => Effect::WatchTable { game },
+                            Invited::Draft(draft) => Effect::JoinDraft { draft, invite: id },
                         });
                     }
                 } else {

@@ -10,6 +10,7 @@ use crate::shellkit::{Frame as ShellFrame, Role, px_fixed, tokens};
 use baylee_client_core::lobby::room::Adjustment;
 use baylee_client_core::social::ChatPhrase;
 pub(super) mod aidecks;
+pub(super) mod assist;
 mod cards;
 mod hosted;
 use hosted::hosted_sheet;
@@ -18,12 +19,15 @@ pub(super) mod api;
 mod chair;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) mod mcp;
+#[cfg(test)]
+pub(crate) use page::testing as page_testing;
 mod page;
 pub(super) mod panes;
 pub(super) mod places;
 pub(super) mod presets;
 mod rules;
 mod seat;
+pub(super) mod table_rules;
 pub(super) use seat::fit_set_faces;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use seat::install_deck_frames;
@@ -125,7 +129,7 @@ pub(super) fn deck_request(
 ) -> Option<LobbyRequest> {
     let game = state.lobby.games().get(index)?;
     let seat = game.seats.iter().find(|seat| seat.seat == chair)?;
-    if !can_pick_deck(game, seat, state.offline.is_some())
+    if !can_pick_deck(game, seat, super::lan::alone(state))
         || !state.lobby.decks().get(deck)?.blocked.is_empty()
     {
         return None;
@@ -222,7 +226,8 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
     };
     let mut items = Vec::new();
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if state.offline.is_some() && game.yours && !chair.you && seat != 0 && game.state == "waiting" {
+    if super::lan::alone(state) && game.yours && !chair.you && seat != 0 && game.state == "waiting"
+    {
         let api = state
             .offline
             .as_ref()
@@ -273,10 +278,16 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
         Phrase::RoomStartingPosition.text(lang),
         Press::Room(RoomPress::RoomSetup(seat)),
     ));
-    if !person && !lobby.offline() && !mcp_owned && !chair.open() {
+    if !person && !super::lan::alone(state) && !mcp_owned && !chair.open() {
         items.push(super::menus::danger(
             Phrase::RoomMakeOpen.text(lang),
             Press::Room(RoomPress::SeatKind(index, chair.seat, SeatKind::Human)),
+        ));
+    }
+    if chair.removable {
+        items.push(super::menus::danger(
+            Phrase::RoomRemovePlayer.text(lang),
+            Press::Room(RoomPress::RemovePlayer(index, chair.seat)),
         ));
     }
     items
@@ -340,6 +351,8 @@ pub(crate) enum RoomPress {
     Options,
     CloseDetail,
     Preset(presets::Action),
+    /// The assistant's proposal for the whole room.
+    Assist(assist::Press),
     Balance(u8),
     /// The decks of an AI's chair, and the picker that chooses them.
     AiDecks(aidecks::Press),
@@ -360,14 +373,20 @@ pub(crate) enum RoomPress {
     RoomDeck(usize, u32, usize),
     #[cfg(not(target_arch = "wasm32"))]
     PreviewSeat(u32),
-    /// Open the host's choice of a list.
+    /// Open the host's choice of formats and ban lists.
     OpenLists,
     /// Put it away.
     CloseLists,
-    /// Hold the room at this place to the list at that one, or to none.
+    /// A press on it.
+    Rules(table_rules::RulesTap),
+    /// Send what it says of this room.
+    ApplyRules,
+    /// Hold the room at this place, which this player hosts, to the list at
+    /// that one, or to none.
     ChooseList(usize, Option<usize>),
-    /// Read the table's list.
-    ReadList(usize),
+    /// Read the list of the table at this place, for the admitted format at
+    /// that one.
+    ReadList(usize, Option<usize>),
     /// Put the table's list away.
     CloseList,
     /// Toggle the deck choices for a seat.
@@ -391,6 +410,8 @@ pub(crate) enum RoomPress {
     StartRoom(usize),
     /// Hand the room to the player in a chair.
     HandOver(usize, u32),
+    /// Ask whether the player in a chair is to leave the table.
+    RemovePlayer(usize, u32),
     /// Make a chair a person's or the AI's.
     SeatKind(usize, u32, SeatKind),
     /// Move a chair onto a side. `0` puts it back on its own.
@@ -442,7 +463,6 @@ fn leave_table(state: &mut LobbyState, mailbox: &Mailbox, index: usize) {
 
 impl RoomPress {
     /// What a click on this control does.
-    #[allow(clippy::too_many_lines)] // one flat match, read top to bottom
     pub(super) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
         if crate::buildui::reader::room_slot(cx.state).is_some() {
             return;
@@ -463,7 +483,14 @@ impl RoomPress {
             scrolled,
             ..
         } = cx;
-        match action {
+        action.act(state, mailbox, scrolled);
+    }
+
+    /// What the control does, for a press and for a step the host accepted
+    /// from the assistant ([`assist`]).
+    #[allow(clippy::too_many_lines)] // one flat match, read top to bottom
+    fn act(self, state: &mut ResMut<LobbyState>, mailbox: &Mailbox, scrolled: &mut Scrolled) {
+        match self {
             RoomPress::Places(action) => places::handle(action, state, mailbox, scrolled),
             RoomPress::Inspect(at) => {
                 let Some(ticket) = state.lobby.awaiting() else {
@@ -489,6 +516,7 @@ impl RoomPress {
                 scrolled.set(List::Table, 0.);
             }
             RoomPress::Preset(action) => presets::handle(action, state, mailbox, scrolled),
+            RoomPress::Assist(press) => assist::handle(press, state, scrolled),
             RoomPress::Balance(count) => teams::arrange(state, mailbox, count),
             RoomPress::AiDecks(press) => aidecks::handle(press, state, mailbox, scrolled),
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -634,6 +662,21 @@ impl RoomPress {
                     dispatch(state, mailbox, request);
                 }
             }
+            RoomPress::RemovePlayer(index, seat) => {
+                let game = state.lobby.games().get(index);
+                let asked = game.and_then(|game| {
+                    let chair = game.seats.iter().find(|chair| chair.seat == seat)?;
+                    let player = chair.player.clone().filter(|_| chair.removable)?;
+                    Some(super::confirm::Destructive::RemovePlayer {
+                        game: game.id.clone(),
+                        seat,
+                        player,
+                    })
+                });
+                if asked.is_some() {
+                    state.confirmation = asked;
+                }
+            }
             RoomPress::Chair(index, press) => chair::press(state, mailbox, index, press),
             RoomPress::SeatKind(index, seat, kind) => {
                 let game = state.lobby.games().get(index).map(|g| g.id.clone());
@@ -761,38 +804,39 @@ impl RoomPress {
                 // the file's first choice. Nothing is planned and no bridge
                 // starts until Seat.
                 state.llm.open_draft(seat);
-                if let Self::OpenAdapter(_, _, at) = action {
+                if let Self::OpenAdapter(_, _, at) = self {
                     state
                         .llm
                         .draft_press(crate::tableseats::ChairPress::Adapter(at));
                 }
             }
             RoomPress::OpenLists => {
-                state.lists_sheet = true;
-                dispatch(state, mailbox, Some(LobbyRequest::ListBanlists));
+                scrolled.set(List::Check, 0.);
+                table_rules::open(state, mailbox);
             }
-            RoomPress::CloseLists => state.lists_sheet = false,
+            RoomPress::CloseLists => table_rules::close(state),
+            RoomPress::Rules(tap) => table_rules::press(state, tap),
+            RoomPress::ApplyRules => table_rules::apply(state, mailbox),
             RoomPress::ChooseList(index, at) => {
-                state.lists_sheet = false;
-                let id = at.and_then(|at| {
-                    state
-                        .lobby
-                        .builder()
-                        .lists()
-                        .get(at)
-                        .map(|row| row.id.clone())
+                let ours = state.lobby.games().get(index).is_some_and(|g| g.yours);
+                let draft = state.lobby.room_as_draft().filter(|_| ours);
+                let request = draft.and_then(|mut draft| {
+                    let list = at.and_then(|at| state.lobby.builder().lists().get(at));
+                    draft.hold_to(list);
+                    state.lobby.apply_rules(&draft)
                 });
-                let game = state.lobby.games().get(index).map(|g| g.id.clone());
-                let request = game.and_then(|game| state.lobby.choose_room_list(&game, id));
                 dispatch(state, mailbox, request);
             }
-            RoomPress::ReadList(index) => {
-                let game = state.lobby.games().get(index).map(|g| g.id.clone());
-                dispatch(
-                    state,
-                    mailbox,
-                    game.map(|game_id| LobbyRequest::LoadRoomList { game_id }),
-                );
+            RoomPress::ReadList(index, at) => {
+                let request = state.lobby.games().get(index).map(|game| {
+                    let rules = game.rules.all();
+                    let one = at.and_then(|at| rules.formats.get(at));
+                    LobbyRequest::LoadRoomList {
+                        game_id: game.id.clone(),
+                        format: one.map(|one| one.format.clone()),
+                    }
+                });
+                dispatch(state, mailbox, request);
             }
             RoomPress::CloseList => state.lobby.close_room_list(),
             RoomPress::CloseChair => state.close_chair(),

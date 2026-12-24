@@ -9,7 +9,7 @@ use crate::shellkit::{Role, glass};
 use baylee_client_kit::scroll::WheelScrolls;
 use bevy::prelude::*;
 
-pub(super) fn reach(state: &LobbyState) -> Reach {
+pub(in crate::lobby) fn reach(state: &LobbyState) -> Reach {
     if state.lobby.offline() || state.central_without_gateway() {
         Reach::Offline
     } else if state.feed_down || state.lobby.unreachable() {
@@ -19,7 +19,7 @@ pub(super) fn reach(state: &LobbyState) -> Reach {
     }
 }
 
-pub(super) fn name(state: &LobbyState) -> String {
+pub(in crate::lobby) fn name(state: &LobbyState) -> String {
     let lang = state.lobby.lang();
     if reach(state) == Reach::Offline {
         return Phrase::ChallengeConnection.text(lang).to_owned();
@@ -181,6 +181,15 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         totals(commands, content, kit, snapshot);
         opportunities(commands, content, kit, snapshot);
     }
+    if let Some(behind) = state.version_behind().filter(|_| state.covered) {
+        let sentence = text(
+            commands,
+            tf(kit.fonts, kit.m.small),
+            behind.strip().text(lang),
+            tokens::DANGER,
+        );
+        commands.entity(content).add_child(sentence);
+    }
     diagnostics(commands, content, kit, state);
     if state.central_ready() {
         let switch = controls::button_compact(
@@ -310,7 +319,7 @@ fn band(
         .id();
     for (i, (mark, label, value)) in entries.into_iter().enumerate() {
         let ink = match (primary, i) {
-            (true, 0) => tokens::ACCENT,
+            (true, 0) => tokens::READY,
             (true, 2) => tokens::GOLD,
             _ => tokens::INK,
         };

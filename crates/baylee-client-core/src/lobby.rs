@@ -13,6 +13,7 @@
 
 mod account;
 mod answer;
+mod bans;
 mod chairdecks;
 mod challenge;
 mod debug;
@@ -20,8 +21,10 @@ pub mod draft;
 pub mod gateway_info;
 pub mod gateway_list;
 pub mod gateway_use;
+pub mod home;
 pub mod hosted;
 pub mod library;
+pub mod local_table;
 pub mod observations;
 pub mod play;
 pub mod resume;
@@ -29,6 +32,7 @@ pub mod room;
 mod seating;
 pub mod shelf;
 pub mod strips;
+pub mod tablerules;
 mod team_names;
 
 use crate::deckbuilder::DeckBuilder;
@@ -75,6 +79,8 @@ pub struct ReplayHandover {
     /// Opened from a game's end screen (leaving it still goes to the
     /// Replays tab).
     pub from_end_screen: bool,
+    /// The seats an AI's account or a language model held.
+    pub ai_seats: Vec<u8>,
 }
 
 /// Where a replay's tape comes from.
@@ -170,6 +176,8 @@ pub enum Field {
     /// search did not behave like the username). Typed into only while the
     /// settings screen is open ([`Lobby::set_settings_open`]).
     SettingsSearch,
+    /// What the page of ban lists is searched for ([`Lobby::open_bans`]).
+    BanSearch,
     /// The display name an account without one chooses, on the account page of
     /// the settings. Its own box and not the registration form's, whose rules
     /// it shares.
@@ -216,6 +224,7 @@ pub const QUIET: &[Phrase] = &[
     Phrase::PlayingAgain,
     Phrase::LeavingTable,
     Phrase::HandingOver,
+    Phrase::RemovingPlayer,
     Phrase::OpeningDeck,
     Phrase::LoadingPool,
     Phrase::SavingDeck,
@@ -326,6 +335,15 @@ impl DeckLegality {
     }
 }
 
+/// Reads a format's key as the client compares it: a deck stored as
+/// `euhighlander` plays `highlander`, wherever its row comes from. The stored
+/// deck keeps its word until its player saves it again.
+pub(crate) fn format_key<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    let said = String::deserialize(from)?;
+    let key = baylee_cards::formats::canonical_format(&said);
+    Ok(if key == said { said } else { key.to_owned() })
+}
+
 /// What a table holds a deck to, as the listing says (`rules`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct TableRules {
@@ -335,6 +353,11 @@ pub struct TableRules {
     /// The list a deck must keep to.
     #[serde(default)]
     pub list: Option<TableList>,
+    /// All of it: every format admitted, whose bans hold for each and whether
+    /// they must be kept. `None` from a gateway before 0.5.0, which has only
+    /// the two above ([`Self::all`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<baylee_cardtext::TableTerms>,
 }
 
 /// The list a table holds decks to, as the caller may see it.
@@ -367,8 +390,9 @@ pub struct DeckSummary {
     /// The name the owner gave it.
     pub name: String,
     /// What the deck plays, in the store's spelling (`commander`,
-    /// `freeform`, …).
-    #[serde(default)]
+    /// `freeform`, …), and one key where the store has had two
+    /// ([`format_key`]).
+    #[serde(default, deserialize_with = "format_key")]
     pub format: String,
     /// Number of stored *lines* ("4 Llanowar Elves" is one), not cards.
     #[serde(default)]
@@ -555,7 +579,7 @@ pub struct GameSeat {
     #[serde(default)]
     pub deck: String,
     /// Deck format alongside its chosen name.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "format_key")]
     pub format: String,
     /// Whether the chair is settled enough for the game to start.
     #[serde(default)]
@@ -578,6 +602,11 @@ pub struct GameSeat {
     /// says it stands; `None` for every other chair.
     #[serde(default)]
     pub hosted: Option<hosted::HostedChair>,
+    /// Whether the player reading the list, who hosts the room, may remove
+    /// who sits here ([`Lobby::remove_player`]). The gateway's word alone: an
+    /// older one never gives it.
+    #[serde(default)]
+    pub removable: bool,
 }
 
 impl GameSeat {
@@ -664,6 +693,11 @@ pub struct GameSummary {
     /// How many watch it now.
     #[serde(default)]
     pub spectators: u32,
+    /// The host removed the player reading the list from this table, and
+    /// they have not sat down there since: which removal it was, a later one
+    /// having a higher number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed: Option<u64>,
 }
 
 impl GameSummary {
@@ -1027,10 +1061,19 @@ pub enum LobbyRequest {
         /// The list, or `None` for a table that takes every deck.
         list_id: Option<String>,
     },
+    /// `POST /lobby/games/{id}/list` with all a host can say of it.
+    ChooseRoomRules {
+        /// The room.
+        game_id: String,
+        /// The formats, whose bans and whether they must be kept.
+        rules: baylee_cardtext::RulesPick,
+    },
     /// `GET /lobby/games/{id}/list`: the table's list, for those at it.
     LoadRoomList {
         /// The room.
         game_id: String,
+        /// For which of several admitted formats.
+        format: Option<String>,
     },
     /// `GET /lobby/games/{id}/decks`: which decks its AIs draw from.
     LoadChairDecks {
@@ -1193,6 +1236,16 @@ pub enum LobbyRequest {
         /// The chair that takes it over.
         seat: u32,
     },
+    /// `POST /lobby/games/{id}/remove` — take a seated player's chair back.
+    RemovePlayer {
+        /// The table.
+        game_id: String,
+        /// The chair.
+        seat: u32,
+        /// Who sits there, as the listing the host read had it: a chair
+        /// that has changed hands since is left alone.
+        player: String,
+    },
     /// `POST /lobby/games/{id}/leave` — give up a chair, or close the room.
     LeaveGame {
         /// The table to get up from.
@@ -1351,6 +1404,8 @@ pub struct Lobby {
     clocks: Vec<play::ClockPreset>,
     /// Rules the Create-table sheet chose, applied once the room is open.
     pending_setup: Option<baylee_core::preset::RoomSetup>,
+    /// What that table holds a deck to, sent after its setup.
+    pending_rules: Option<baylee_cardtext::RulesPick>,
     screen: Screen,
     focus: Field,
     username: TextBuffer,
@@ -1398,6 +1453,8 @@ pub struct Lobby {
     /// The settings screen stands over whatever screen this is: its search
     /// is then the one box typed into.
     settings_open: bool,
+    /// The page of ban lists, which stands over any screen as well.
+    bans: bans::Bans,
     performer: Performer,
     decks: Vec<DeckSummary>,
     games: Vec<GameSummary>,
@@ -1453,6 +1510,9 @@ pub struct Lobby {
     lang: crate::i18n::Lang,
     /// A table of ours that is open and has nobody in the other chair yet.
     awaiting: Option<SeatHandover>,
+    /// The last removal this player was told of, by table and number: a list
+    /// older than the seat they have taken since still carries it.
+    removal: Option<(String, u64)>,
     /// The tables whose chairs we have already asked to be handed back.
     ///
     /// One request per table, not one per listing: the ask fires off a
@@ -1667,6 +1727,7 @@ impl Lobby {
             | Field::ReplaySearch
             | Field::DraftSearch
             | Field::SettingsSearch
+            | Field::BanSearch
             | Field::RoomName
             | Field::TableAssist
             | Field::RoomAssist
@@ -1721,6 +1782,7 @@ impl Lobby {
             Field::ReplaySearch => &self.replay_search,
             Field::DraftSearch => &self.draft_search,
             Field::SettingsSearch => &self.settings_search,
+            Field::BanSearch => &self.bans.search,
             Field::OwnName => &self.own_name,
             Field::AccountPassword => &self.account_password,
         }
@@ -2447,6 +2509,10 @@ impl Lobby {
         if self.settings_open || of_settings {
             return self.settings_open && of_settings;
         }
+        // So does the page of ban lists, and has its search.
+        if self.bans_open() || self.focus == Field::BanSearch {
+            return self.bans_open() && self.focus == Field::BanSearch;
+        }
         match self.screen {
             // One form at a time: the address without a gateway, the
             // account's fields with one.
@@ -2478,6 +2544,7 @@ impl Lobby {
                 | Field::ReplaySearch
                 | Field::DraftSearch
                 | Field::SettingsSearch
+                | Field::BanSearch
                 | Field::OwnName
                 | Field::AccountPassword => false,
             },
@@ -2798,6 +2865,17 @@ impl Lobby {
         }
     }
 
+    /// [`Self::played_deck`], where it is certain which deck that is: two
+    /// decks may carry one name, and then only the picked one is known. For
+    /// what is kept by deck, where a wrong one is worse than none.
+    #[must_use]
+    pub fn certain_deck(&self) -> Option<&DeckSummary> {
+        let deck = self.played_deck()?;
+        let picked = self.next_deck().is_some_and(|next| next.id == deck.id);
+        let mut named = self.decks.iter().filter(|other| other.name == deck.name);
+        (picked || (named.next().is_some() && named.next().is_none())).then_some(deck)
+    }
+
     /// Takes a deck off the shelf until its Undo runs out (S-10): it is
     /// hidden at once and deleted only by [`Self::flush_delete`]. A deck
     /// already waiting is flushed first, and that request is handed back.
@@ -3043,6 +3121,7 @@ impl Lobby {
             Field::ReplaySearch => &mut self.replay_search,
             Field::DraftSearch => &mut self.draft_search,
             Field::SettingsSearch => &mut self.settings_search,
+            Field::BanSearch => &mut self.bans.search,
             Field::OwnName => &mut self.own_name,
             Field::AccountPassword => &mut self.account_password,
         }

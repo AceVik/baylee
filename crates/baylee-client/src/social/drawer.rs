@@ -12,7 +12,7 @@ use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::presence::Choice;
-use baylee_client_core::social::{ChatPhrase, ChatTab, Intent, place_name};
+use baylee_client_core::social::{ChatPhrase, ChatTab, Intent, Invited, place_name};
 use baylee_protocol::social::{Place, Shown};
 use bevy::prelude::*;
 use bevy::ui::{RelativeCursorPosition, ScrollPosition};
@@ -547,7 +547,7 @@ fn slide_the_drawer(
 
 /// What the machine asked of the shell: open a conversation, the drawer,
 /// join or watch a table.
-fn asks(
+pub(super) fn asks(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     mut duel: Option<ResMut<crate::Duel>>,
@@ -580,7 +580,16 @@ fn asks(
                 if let Some(joins) = joins.as_deref_mut()
                     && !at_table
                 {
-                    joins.0.push((game, invite));
+                    joins.0.push(crate::lobby::ChatJoin::Table(game, invite));
+                    ui.drawer = false;
+                    ui.typing = false;
+                }
+            }
+            UiAsk::JoinDraft { draft, invite } => {
+                if let Some(joins) = joins.as_deref_mut()
+                    && !at_table
+                {
+                    joins.0.push(crate::lobby::ChatJoin::Draft(draft, invite));
                     ui.drawer = false;
                     ui.typing = false;
                 }
@@ -1000,7 +1009,11 @@ fn sync_door(
         ))
         .id();
     let rim = commands
-        .spawn(super::glass::layer(super::glass::Glass::Panel, zpx(18.0)))
+        .spawn(super::glass::layer(
+            crate::shellkit::look::Hour::Tavern,
+            super::glass::Glass::Panel,
+            zpx(18.0),
+        ))
         .id();
     commands.entity(door).add_children(&[icon, count, rim]);
     if waiting {
@@ -1294,8 +1307,8 @@ fn icon_button(
 /// list reads as a list and not as a stack of boxes (owner, 12.11.2026:
 /// "verschönere die Optik vom Chat und Kontakte"). Under the pointer it is
 /// the card it was, with the accent's rim.
-const ROW_REST: Color = Color::srgba(0.06, 0.11, 0.15, 0.40);
-const ROW_HOT: Color = Color::srgba(0.11, 0.20, 0.28, 0.96);
+const ROW_REST: Color = Color::srgba(0.17, 0.12, 0.075, 0.40);
+const ROW_HOT: Color = Color::srgba(0.27, 0.195, 0.115, 0.96);
 /// How strongly a row's rim is drawn at rest.
 const ROW_RIM: f32 = 0.20;
 
@@ -1851,23 +1864,20 @@ fn sync_drawer(
         }
     }
     // Table invites.
-    for held in view.invites {
-        let invite = &held.invite;
-        let phrase = match invite.kind {
-            baylee_protocol::social::InviteKind::Join => ChatPhrase::ToastJoinInvite,
-            baylee_protocol::social::InviteKind::Watch => ChatPhrase::ToastWatchInvite,
-        };
+    for invite in view.invites {
         let line = row(&mut commands);
         let text = label(
             &mut commands,
             &fonts,
-            phrase.fill(lang, &[&invite.from.handle, &invite.table.name]),
+            invite
+                .asks()
+                .fill(lang, &[&invite.from.handle, &invite.table]),
             tokens::INK,
             true,
         );
-        let go = match invite.kind {
-            baylee_protocol::social::InviteKind::Join => ChatPhrase::JoinButton,
-            baylee_protocol::social::InviteKind::Watch => ChatPhrase::WatchButton,
+        let go = match invite.to {
+            Invited::Watch(_) => ChatPhrase::WatchButton,
+            Invited::Join(_) | Invited::Draft(_) => ChatPhrase::JoinButton,
         };
         let yes = small_button(
             &mut commands,
@@ -2126,7 +2136,7 @@ fn sync_drawer(
                         flex_shrink: 0.0,
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.11, 0.19, 0.25, 0.95)),
+                    BackgroundColor(tokens::SELECTED),
                     BorderColor::all(super::rows::GROUP_INK.with_alpha(0.75)),
                     Pickable::IGNORE,
                     children![(
@@ -2394,7 +2404,11 @@ fn sync_drawer(
         commands.entity(foot).add_child(row);
     }
     let rim = commands
-        .spawn(super::glass::layer(super::glass::Glass::Panel, zpx(0.0)))
+        .spawn(super::glass::layer(
+            crate::shellkit::look::Hour::Tavern,
+            super::glass::Glass::Panel,
+            zpx(0.0),
+        ))
         .id();
     commands
         .entity(root)

@@ -127,9 +127,11 @@ fn touched(ability: &StaticAbility) -> &'static [Field] {
         Modifier::BecomeCopyOf(_) => EVERYTHING,
         Modifier::AddType(_) | Modifier::RemoveType(_) => &[Field::Types],
         Modifier::AddSupertype(_) | Modifier::RemoveSupertype(_) => &[Field::Supertypes],
-        Modifier::BecomeType { .. } | Modifier::BecomeTypes { .. } => {
-            &[Field::Types, Field::Subtypes]
-        }
+        // Kaito, Bane of Nightmares is only a Ninja creature on his player's
+        // turn while he has loyalty, and this board is one.
+        Modifier::BecomeType { .. }
+        | Modifier::BecomeTypes { .. }
+        | Modifier::BecomeOnly { .. } => &[Field::Types, Field::Subtypes],
         Modifier::AddSubtype(_)
         | Modifier::AllCreatureTypes
         | Modifier::ReplaceCreatureTypes(_)

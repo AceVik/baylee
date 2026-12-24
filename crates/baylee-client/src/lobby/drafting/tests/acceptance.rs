@@ -68,7 +68,7 @@ fn a_complete_set_and_an_unfinished_one_never_share_a_tab() {
     );
 }
 
-fn picking() -> (App, Pod) {
+pub(super) fn picking() -> (App, Pod) {
     let pod = Pod::default();
     let mut app = desk_at(Some(&pod));
     for _ in 0..4 {
@@ -101,13 +101,19 @@ fn one_click_only_chooses_and_escape_takes_it_back() {
     assert_eq!(lobby(&app).draft.card, None);
     assert!(lobby(&app).draft.open, "Escape cleared the choice alone");
     assert!(acts(&pod).is_empty());
-    // A press that was meant for another pack does nothing.
+    // A press that was meant for another pack does nothing, even on the card
+    // that is chosen in this one.
+    press(&mut app, Press::Draft(Action::Choose(slot(1, 1, 0))));
     let stale = Press::Draft(Action::Take(slot(1, 2, 0)));
     app.world_mut().spawn(stale);
     press(&mut app, stale);
     app.update();
     assert!(acts(&pod).is_empty());
+    // Nor does a slow second click of a mouse take anything.
+    lobby_mut(&mut app).draft.since = 10.;
     press(&mut app, Press::Draft(Action::Choose(slot(1, 1, 0))));
+    app.update();
+    assert!(acts(&pod).is_empty());
     press(&mut app, Press::Draft(Action::Confirm));
     app.update();
     assert_eq!(acts(&pod).len(), 1);
@@ -275,6 +281,7 @@ fn a_guest_joins_an_open_pod_and_waits() {
     let pod = Pod::default();
     pod.invite("Dominaria");
     let mut app = desk_at(Some(&pod));
+    crate::lobby::tests::sized(&mut app, 1280.);
     lobby_mut(&mut app).draft.interval = f32::MAX;
     for _ in 0..4 {
         app.update();

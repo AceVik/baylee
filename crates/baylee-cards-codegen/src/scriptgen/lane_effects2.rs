@@ -493,7 +493,7 @@ impl Tx<'_> {
         let read = self.lane_effects2_offer(&step, sub, &mut then);
         self.capture_scope = saved_scope;
         self.lane_effects2_yes = saved_yes;
-        read?;
+        let needs = read?;
         if then.target != chain.target || then.second_target != chain.second_target {
             return None;
         }
@@ -501,7 +501,7 @@ impl Tx<'_> {
         chain.moves_library |= then.moves_library;
         chain.effects.push(format!(
             "Effect::CaptureAffected {{ first: &[Effect::AskPlayers {{ players: {players}, \
-             needs: AskNeeds::Nothing }}], then: &[{}] }}",
+             needs: AskNeeds::{needs} }}], then: &[{}] }}",
             then.effects.join(", ")
         ));
         Some(())
@@ -544,13 +544,15 @@ impl Tx<'_> {
     }
 
     /// What everybody who said yes does, from `step` on, and what follows,
-    /// from `sub` on, in which the number of them may be counted.
+    /// from `sub` on, in which the number of them may be counted. Returns what
+    /// a player needs to be asked (`AskNeeds`): nobody chooses to draw who may
+    /// not (CR 121.3).
     fn lane_effects2_offer(
         &mut self,
         step: &str,
         sub: Option<&str>,
         then: &mut Chain,
-    ) -> Option<()> {
+    ) -> Option<String> {
         let mut count = self
             .svars
             .iter()
@@ -596,6 +598,16 @@ impl Tx<'_> {
         if then.effects.is_empty() {
             return None;
         }
+        // How many cards whoever says yes draws; one, of a number told later.
+        let draws = then.effects.iter().filter_map(|effect| {
+            let amount = effect.strip_prefix("Effect::DrawCardsFor { amount: ")?;
+            let fixed = amount.strip_prefix("Amount::Fixed(");
+            let fixed = fixed.and_then(|n| n.split_once(')')?.0.parse::<u8>().ok());
+            Some(fixed.unwrap_or(1))
+        });
+        let needs = draws
+            .max()
+            .map_or_else(|| "Nothing".to_string(), |n| format!("Draw({n})"));
         self.lane_effects2_yes = count;
         cursor = sub.map(str::to_string);
         while let Some(name) = cursor.take() {
@@ -609,14 +621,14 @@ impl Tx<'_> {
             match api.as_str() {
                 "Cleanup" => {
                     p.take("ClearRemembered");
-                    return (p.exhausted() && cursor.is_none()).then_some(());
+                    return (p.exhausted() && cursor.is_none()).then_some(needs);
                 }
                 // The count goes back to nothing.
                 "StoreSVar" => {
                     let same = p.take("SVar") == self.lane_effects2_yes;
                     let none = p.take("Type").as_deref() == Some("Number")
                         && p.take("Expression").as_deref() == Some("0");
-                    return (same && none && p.exhausted() && cursor.is_none()).then_some(());
+                    return (same && none && p.exhausted() && cursor.is_none()).then_some(needs);
                 }
                 "Effect" => {
                     let restriction = self.lane_effects2_cant_attack_next_turn(&mut p)?;
@@ -637,7 +649,7 @@ impl Tx<'_> {
                 }
             }
         }
-        Some(())
+        Some(needs)
     }
 
     /// "Each opponent who does can't attack you during their next turn": an

@@ -40,6 +40,7 @@ pub(crate) enum Press {
     Play(super::play::PlayPress),
     Draft(super::drafting::Action),
     Planes(super::planes::Press),
+    Lan(super::lan::Act),
     /// The Replays tab.
     Replays(super::replays::ReplaysPress),
     /// Central's global Daily and Weekly tasks.
@@ -83,6 +84,8 @@ pub(crate) enum SharedPress {
     OpenMenu(super::menus::ShellMenu),
     /// The scrim behind an open menu: close it.
     CloseMenu,
+    /// The page of ban lists, and what opens it.
+    Bans(super::bans::BansPress),
 }
 
 /// What a press's handler may touch: the resources the `clicks` system
@@ -101,6 +104,10 @@ impl SharedPress {
     /// What a click on this control does.
     #[allow(clippy::too_many_lines)] // one arm per press
     pub(super) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
+        if let Self::Bans(press) = self {
+            press.handle(cx);
+            return;
+        }
         let Cx {
             state,
             prefs,
@@ -237,6 +244,7 @@ impl SharedPress {
                     state.menu = None;
                 }
             }
+            SharedPress::Bans(_) => {}
         }
     }
 }
@@ -264,6 +272,7 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         Press::Play(press) => press.handle(cx),
         Press::Draft(action) => action.handle(cx),
         Press::Planes(action) => action.handle(cx),
+        Press::Lan(act) => super::lan::press(act, cx.state, cx.mailbox),
         Press::Replays(press) => press.handle(cx),
         Press::Challenges(action) => super::challenges::press(action, cx),
         Press::Echoes(action) => super::echoes::press(action, cx),

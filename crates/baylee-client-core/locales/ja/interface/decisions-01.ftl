@@ -63,6 +63,7 @@ LibraryCounts =
     }
 ChooseNewPassword = 新しいパスワードを選択
 HandingOver = 部屋を引き継ぎ中…
+RemovingPlayer = 席を空けています…
 CombatShareTitle = 戦闘ダメージを割り振る
 CombatShareRecipient = ダメージを受けるクリーチャー
 CombatShareConfirm = このダメージを割り振る

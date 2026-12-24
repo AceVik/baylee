@@ -20,6 +20,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::shellkit::tokens;
 use baylee_client_core::resume::{
     self, Account, Front, Game, Handoff, Place, RESUME_ARG, RESUME_FILE, ResumeState, TableLook,
 };
@@ -435,14 +436,14 @@ fn show_the_note(
             ..default()
         },
         UiTransform::from_translation(Val2::percent(-50.0, 0.0)),
-        BackgroundColor(crate::hud::palette::PANEL_LIT),
-        BorderColor::all(crate::hud::palette::MUTED.with_alpha(0.35)),
+        BackgroundColor(tokens::CONTROL),
+        BorderColor::all(tokens::MUTED.with_alpha(0.35)),
         GlobalZIndex(40),
         Pickable::IGNORE,
         children![(
             Text::new(note.text.clone()),
             crate::hud::tf(&fonts, 16.0),
-            TextColor(crate::hud::palette::INK),
+            TextColor(tokens::INK),
             Pickable::IGNORE,
         )],
     ));

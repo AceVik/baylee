@@ -108,6 +108,7 @@ fn damage_row_selection_rebuilds_confirm_without_a_new_board_snapshot() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     });
     app.init_resource::<LedgeRevision>()
         .init_resource::<LedgeLayout>()
@@ -180,6 +181,7 @@ fn source_row_selection_rebuilds_confirm_without_a_new_board_snapshot() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     });
     app.init_resource::<LedgeRevision>()
         .init_resource::<LedgeLayout>()
@@ -264,6 +266,7 @@ fn retarget_confirmation_rebuilds_when_only_the_original_version_changes() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: Handle::default(),
+        signs: Handle::default(),
     });
     app.init_resource::<LedgeRevision>()
         .init_resource::<LedgeLayout>()
@@ -377,6 +380,7 @@ fn payment_questions_draw_symbols_in_the_mana_font_and_keep_asides_quiet() {
         serif_italic: Handle::default(),
         icons: Handle::default(),
         mana: mana.clone(),
+        signs: Handle::default(),
     };
     sentence(
         &mut app.world_mut().commands(),

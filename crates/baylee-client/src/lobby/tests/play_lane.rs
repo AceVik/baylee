@@ -98,11 +98,8 @@ fn a_guest_and_an_account_find_a_table_first_then_ranked_and_the_small_ones_last
         let both = shared(&ours);
         assert_eq!(both, shared(&theirs), "at {width} by {height}");
         let lane: Vec<_> = both.into_iter().filter(|id| *id != "adventure").collect();
-        assert_eq!(
-            lane[..5],
-            ["create", "refresh", "ranked", "draft", "planes"]
-        );
-        assert_eq!(lane[5], "search", "the tables beside it");
+        assert_eq!(lane[..4], ["create", "refresh", "ranked", "draft"]);
+        assert_eq!(lane[4], "search", "the tables beside it");
     }
 }
 

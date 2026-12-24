@@ -1,13 +1,17 @@
 //! The door of the draft: which set, how many chairs, and the pods that are
 //! open already.
 use super::act::Action;
-use super::bits::{Page, button, column, disc, grow, label, row, words};
+use super::bits::{Page, button, clipped, column, disc, grow, label, mark, row, words};
 use super::desk::{CUBE_EACH, SetCode, TILES, Tab};
 use crate::hud::{glyph, palette};
 use crate::lobby::{
-    Field, FieldLook, FieldTail, List, Scrollable, SharedPress, front, menus, orders, parts,
+    Field, FieldLook, FieldTail, List, Masked, Scrollable, SharedPress, front, menus, orders,
+    parts,
+    play::discovery::{Protected, password_sheet},
     press::Press,
+    text_field,
 };
+use crate::shellkit::tokens;
 use crate::shellkit::{
     Role, controls,
     controls::{Live, Weight},
@@ -16,8 +20,11 @@ use crate::shellkit::{
     surfaces::{self, SheetHeader, SheetWidth},
 };
 use baylee_cards::draft::{DraftRoom, DraftSet, PackKind, PackSlot, SlotKind};
-use baylee_client_core::i18n::Phrase;
+use baylee_client_core::{i18n::Phrase, textbuf::TextBuffer};
 use bevy::prelude::*;
+
+/// The least width of what stands beside the list.
+const SIDE: f32 = 340.;
 
 /// The decades sets were sold in, newest first.
 const DECADES: [u16; 4] = [2020, 2010, 2000, 1990];
@@ -39,7 +46,7 @@ fn head(c: &mut Commands, panel: Entity, page: Page) -> Entity {
         page,
         page.say(Phrase::DraftTitle),
         page.kit.m.head,
-        palette::INK,
+        tokens::INK,
     );
     head
 }
@@ -92,51 +99,76 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
         Tab::Cube => cube(c, main, page),
         Tab::Pods => pods(c, main, page),
     }
+    let of_a_set = matches!(desk.door.tab, Tab::Sets | Tab::Baylee);
     if page.one_column() {
         if desk.sheet_up() {
             sheet(c, root, page);
         }
-    } else {
+    } else if of_a_set || !pods_apart(page) {
         let side = pane(c, body, page, 1.);
         c.entity(side)
             .entry::<Node>()
-            .and_modify(|mut n| n.min_width = px_fixed(340.));
-        if desk.door.tab != Tab::Cube {
+            .and_modify(|mut n| n.min_width = px_fixed(SIDE));
+        if of_a_set {
             about(c, side, page);
             create(c, side, page);
         }
-        let caption = parts::caption(
-            c,
-            kit,
-            &format!(
-                "{} · {}",
-                page.say(Phrase::DraftOpen),
-                desk.data.rooms.len()
-            ),
-        );
-        c.entity(side).add_child(caption);
-        pods(c, side, page);
+        if !pods_apart(page) {
+            let caption = parts::caption(c, kit, &open_pods(page));
+            c.entity(side).add_child(caption);
+            pods(c, side, page);
+        }
     }
     if page.state.menu == Some(menus::ShellMenu::DraftYear)
         && let Some(anchor) = year
     {
         years(c, root, page, anchor);
     }
+    if let Some((id, name)) = &desk.door.asks {
+        let ask = Protected {
+            name,
+            refused: desk
+                .door
+                .refused
+                .as_ref()
+                .filter(|(at, _)| at == id)
+                .map(|(_, why)| why.as_str()),
+            live: page.free(),
+            join: Press::Draft(Action::Unlock),
+            close: Press::Draft(Action::CloseQuestion),
+            order: &orders::DRAFT_SHEET,
+        };
+        let metrics = front::faces::field_metrics(kit);
+        password_sheet(c, root, page.state, metrics, kit, ask);
+    }
+}
+
+/// Whether the open drafts have a part of their own: beside the list there is
+/// no room for them under what the chosen set says.
+fn pods_apart(page: Page) -> bool {
+    page.one_column() || page.state.draft.window.y < 800.
+}
+
+/// `Open drafts · 2`.
+fn open_pods(page: Page) -> String {
+    let count = page.state.draft.data.rooms.len();
+    format!("{} · {count}", page.say(Phrase::DraftOpen))
 }
 
 /// The parts of the door, and what narrows the list. The decade's button is
 /// what its menu hangs from.
 fn tools(c: &mut Commands, panel: Entity, page: Page) -> Option<Entity> {
     let mut tabs = vec![
-        (Tab::Sets, Phrase::DraftSets),
-        (Tab::Baylee, Phrase::DraftBaylee),
-        (Tab::Cube, Phrase::DraftCube),
+        (Tab::Sets, page.say(Phrase::DraftSets)),
+        (Tab::Baylee, page.say(Phrase::DraftBaylee)),
+        (Tab::Cube, page.say(Phrase::DraftCube)),
     ];
-    if page.one_column() {
-        tabs.push((Tab::Pods, Phrase::DraftOpen));
+    let open = open_pods(page);
+    if pods_apart(page) {
+        tabs.push((Tab::Pods, &open));
     }
     let tools = row(c, panel, page, true);
-    let names: Vec<_> = tabs.iter().map(|(_, name)| page.say(*name)).collect();
+    let names: Vec<_> = tabs.iter().map(|(_, name)| *name).collect();
     let at = tabs
         .iter()
         .position(|(tab, _)| *tab == page.state.draft.door.tab)
@@ -353,6 +385,15 @@ fn sets(c: &mut Commands, parent: Entity, page: Page) {
     }
 }
 
+/// The width of what stands beside the list, or of the sheet it is in.
+pub(super) fn side(page: Page) -> f32 {
+    if page.one_column() {
+        return 400.;
+    }
+    let m = page.kit.m;
+    ((page.state.draft.window.x - 2. * m.body - m.body) / 3.).max(SIDE)
+}
+
 /// Tiles beside each other in the list.
 pub(super) fn columns(page: Page) -> u16 {
     if page.one_column() {
@@ -368,8 +409,7 @@ fn kind(kind: PackKind) -> Phrase {
     match kind {
         PackKind::Play => Phrase::DraftPackPlay,
         PackKind::Draft => Phrase::DraftPackDraft,
-        PackKind::Classic => Phrase::DraftPackClassic,
-        PackKind::Other => Phrase::DraftPackOther,
+        PackKind::Classic | PackKind::Other => Phrase::DraftPackOther,
     }
 }
 
@@ -390,22 +430,19 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
     let kit = page.kit;
     let desk = &page.state.draft;
     let code = set.and_then(|set| SetCode::of(&set.code));
-    let chosen = desk.door.chosen == code && (set.is_some() || desk.door.tab == Tab::Baylee);
+    let chosen = desk.choice() == code && (set.is_some() || desk.door.tab == Tab::Baylee);
     let ground = if chosen {
         // Over the tile's own dark, or the pane would shine through it.
-        parts::tinted(
-            palette::SELECTION.with_alpha(1.),
-            palette::SELECTION.alpha(),
-        )
+        parts::tinted(tokens::SELECTION.with_alpha(1.), tokens::SELECTION.alpha())
     } else {
-        palette::PANEL_LIT
+        tokens::CONTROL
     };
     let action = code.map_or(Action::AllSets, Action::Set);
     let face = c
         .spawn((
             Role::Tile,
             Node {
-                height: px_fixed(if page.phone() { 56. } else { kit.m.scaled(72.) }),
+                height: px_fixed(kit.m.scaled(if page.phone() { 56. } else { 72. })),
                 min_width: px_fixed(0.),
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
@@ -417,10 +454,10 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
                 ..default()
             },
             BackgroundColor(ground),
-            BorderColor::all(if chosen { palette::ACCENT } else { Color::NONE }),
+            BorderColor::all(if chosen { tokens::ACCENT } else { Color::NONE }),
             crate::ambience::Feel::rising_to(
                 ground,
-                if chosen { ground } else { palette::PANEL_HOT },
+                if chosen { ground } else { tokens::SELECTED },
             ),
             Press::Draft(action),
             Current(chosen),
@@ -437,35 +474,17 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
         n.flex_basis = px_fixed(0.);
         n.overflow = Overflow::clip();
     });
-    let first = row(c, text, page, false);
-    c.entity(first)
-        .entry::<Node>()
-        .and_modify(|mut n| n.align_items = AlignItems::Baseline);
     let name = set.map_or_else(
         || page.say(Phrase::DraftAllSets).to_owned(),
         |set| set.name.clone(),
     );
-    // A long name gives way, the year never does.
-    let name = label(c, first, page, &name, kit.m.text, palette::INK);
-    c.entity(name).entry::<Node>().and_modify(|mut n| {
-        n.flex_shrink = 1.;
-        n.min_width = px_fixed(0.);
-        n.overflow = Overflow::clip();
-    });
-    if let Some(set) = set {
-        let year = label(c, first, page, set.year(), kit.m.small, palette::MUTED);
-        c.entity(year)
-            .entry::<Node>()
-            .and_modify(|mut n| n.flex_shrink = 0.);
-    }
-    label(
-        c,
-        text,
-        page,
-        &pack_line(page, set),
-        kit.m.small,
-        palette::MUTED,
-    );
+    // The name has its line to itself: the longest ones fill it.
+    let first = row(c, text, page, false);
+    clipped(c, first, page, &name, kit.m.text, tokens::INK);
+    let second = row(c, text, page, false);
+    let pack = pack_line(page, set);
+    let pack = set.map_or_else(|| pack.clone(), |set| format!("{} · {pack}", set.year()));
+    clipped(c, second, page, &pack, kit.m.small, tokens::MUTED);
     let Some(set) = set else { return };
     let (said, ink) = if set.complete() {
         (page.say(Phrase::DraftComplete).to_owned(), palette::HEAL)
@@ -496,7 +515,7 @@ fn letters_fit(c: &mut Commands, page: Page, round: Entity, letters: &str) {
         if let Some(text) = text
             && let Ok(mut entity) = world.get_entity_mut(text)
         {
-            entity.insert((font, TextColor(palette::INK)));
+            entity.insert((font, TextColor(tokens::INK)));
         }
     });
 }
@@ -518,7 +537,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
         } else {
             Phrase::DraftChooseSet
         };
-        words(c, card, page, page.say(title), kit.m.head, palette::INK);
+        words(c, card, page, page.say(title), kit.m.head, tokens::INK);
         if baylee {
             words(
                 c,
@@ -530,7 +549,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
                     Phrase::DraftPacksEach.text_count(lang, 3)
                 ),
                 kit.m.text,
-                palette::MUTED,
+                tokens::MUTED,
             );
         }
         return;
@@ -541,18 +560,12 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
         page,
         &format!("{} · {}", set.name, set.year()),
         kit.m.head,
-        palette::INK,
+        tokens::INK,
     );
+    super::fan::draw(c, card, page, &set.faces);
     let real = desk.shelf.real(set);
     if real && !set.slots.is_empty() {
-        words(
-            c,
-            card,
-            page,
-            &contents(page, set),
-            kit.m.text,
-            palette::INK,
-        );
+        words(c, card, page, &contents(page, set), kit.m.text, tokens::INK);
     } else {
         words(
             c,
@@ -560,7 +573,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
             page,
             &pack_line(page, Some(set)),
             kit.m.text,
-            palette::INK,
+            tokens::INK,
         );
     }
     let packs = if real { usize::from(set.packs) } else { 3 };
@@ -570,16 +583,16 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
         page,
         &Phrase::DraftPacksEach.text_count(lang, packs),
         kit.m.text,
-        palette::MUTED,
+        tokens::MUTED,
     );
     if real && !set.replaced.is_empty() {
         words(
             c,
             card,
             page,
-            &Phrase::DraftReplaced.fill(lang, &[&set.replaced.join(", ")]),
+            &Phrase::DraftReplaced.fill(lang, &[&set.replaced.join(" · ")]),
             kit.m.small,
-            palette::MUTED,
+            tokens::MUTED,
         );
     }
     if !set.complete() {
@@ -636,7 +649,7 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
         page,
         page.say(Phrase::DraftSeats),
         kit.m.text,
-        palette::MUTED,
+        tokens::MUTED,
     );
     let counts = [2, 4, 6, 8];
     let at = counts.iter().position(|n| *n == desk.seats()).unwrap_or(3);
@@ -644,11 +657,34 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
         (Press::Draft(Action::Seats(counts[i])), Current(i == at))
     });
     // Four numbers stand beside each other or not at all.
-    c.entity(chairs)
-        .entry::<Node>()
-        .and_modify(|mut n| n.flex_shrink = 0.);
+    c.entity(chairs).entry::<Node>().and_modify(|mut n| {
+        n.flex_shrink = 0.;
+        // Rounding on a canvas drawn smaller took the last one down a line.
+        n.flex_wrap = FlexWrap::NoWrap;
+    });
     orders::items_of(c, chairs, table(page), "seats");
     c.entity(line).add_child(chairs);
+    if desk.data.doors {
+        // A phone on its side has the room beside the seats, not under them.
+        let boxed = password(c, page);
+        if page.phone() {
+            let beside = c
+                .spawn((
+                    Node {
+                        flex_grow: 1.,
+                        flex_basis: px_fixed(0.),
+                        min_width: kit.m.px(180.),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id();
+            c.entity(beside).add_child(boxed);
+            c.entity(line).add_child(beside);
+        } else {
+            c.entity(parent).add_child(boxed);
+        }
+    }
     let short;
     let reason = if desk.door.tab == Tab::Cube {
         let need = desk.seats() * CUBE_EACH;
@@ -663,7 +699,7 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
         page.say(Phrase::DraftChooseSet)
     };
     let live = if desk.product(page.state).is_some() {
-        Live::Yes
+        page.free()
     } else {
         Live::No(reason)
     };
@@ -680,8 +716,38 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
     c.entity(parent).add_child(go);
 }
 
+/// Who may join: everybody, or whoever knows the password.
+fn password(c: &mut Commands, page: Page) -> Entity {
+    let kit = page.kit;
+    let lobby = &page.state.lobby;
+    let field = Field::RoomPassword;
+    // What is typed into the question in front is not this box's.
+    let behind = page.state.draft.door.asks.is_some();
+    let empty = TextBuffer::default();
+    let boxed = text_field(
+        c,
+        kit.fonts,
+        front::faces::field_metrics(kit),
+        "",
+        &FieldLook {
+            buffer: if behind { &empty } else { lobby.buffer(field) },
+            focused: !behind && lobby.focus() == field && lobby.typing_here(),
+            mask: Some(Masked {
+                field: Some(field),
+                shown: lobby.showing(field),
+            }),
+            press: Press::Shared(SharedPress::Focus(field)),
+            lead: Some(glyph::LOCK),
+            hint: Some(page.say(Phrase::SheetNoPassword)),
+            tail: None,
+        },
+    );
+    orders::field(c, boxed, table(page), "password");
+    boxed
+}
+
 /// The chosen set stands in a sheet where there is one column.
-fn table(page: Page) -> &'static crate::shellkit::focus::TabOrder {
+pub(super) fn table(page: Page) -> &'static crate::shellkit::focus::TabOrder {
     if page.state.draft.sheet_up() {
         &orders::DRAFT_SHEET
     } else {
@@ -730,7 +796,7 @@ fn cube(c: &mut Commands, parent: Entity, page: Page) {
         page,
         page.say(Phrase::DraftCubeHelp),
         kit.m.text,
-        palette::MUTED,
+        tokens::MUTED,
     );
     let line = row(c, parent, page, true);
     button(
@@ -760,7 +826,7 @@ fn cube(c: &mut Commands, parent: Entity, page: Page) {
             if cards < need {
                 palette::ACTIVE
             } else {
-                palette::INK
+                tokens::INK
             },
         );
     }
@@ -801,18 +867,15 @@ fn deck_row(
     let kit = page.kit;
     let on = page.state.draft.door.deck.as_deref() == Some(deck.id.as_str());
     let ground = if on {
-        parts::tinted(
-            palette::SELECTION.with_alpha(1.),
-            palette::SELECTION.alpha(),
-        )
+        parts::tinted(tokens::SELECTION.with_alpha(1.), tokens::SELECTION.alpha())
     } else {
-        palette::PANEL_LIT
+        tokens::CONTROL
     };
     let face = c
         .spawn((
             Role::Row,
             Node {
-                height: px_fixed(44.),
+                height: px_fixed(kit.m.scaled(44.).max(44.)),
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 column_gap: px_fixed(10.),
@@ -823,16 +886,15 @@ fn deck_row(
                 ..default()
             },
             BackgroundColor(ground),
-            BorderColor::all(if on { palette::ACCENT } else { Color::NONE }),
-            crate::ambience::Feel::rising_to(ground, if on { ground } else { palette::PANEL_HOT }),
+            BorderColor::all(if on { tokens::ACCENT } else { Color::NONE }),
+            crate::ambience::Feel::rising_to(ground, if on { ground } else { tokens::SELECTED }),
             Press::Draft(Action::Deck(at)),
             Current(on),
         ))
         .id();
     orders::item(c, face, &orders::DRAFT, "decks", at);
     c.entity(list).add_child(face);
-    label(c, face, page, &deck.name, kit.m.text, palette::INK);
-    grow(c, face);
+    clipped(c, face, page, &deck.name, kit.m.text, tokens::INK);
     let cards = (deck.copies + deck.side_copies) as usize;
     label(
         c,
@@ -840,7 +902,7 @@ fn deck_row(
         page,
         &Phrase::DraftCards.text_count(page.lang(), cards),
         kit.m.small,
-        palette::MUTED,
+        tokens::MUTED,
     );
 }
 
@@ -855,7 +917,7 @@ fn pods(c: &mut Commands, parent: Entity, page: Page) {
             page,
             page.say(Phrase::DraftNoPod),
             kit.m.text,
-            palette::MUTED,
+            tokens::MUTED,
         );
         return;
     }
@@ -894,34 +956,36 @@ fn pod(c: &mut Commands, parent: Entity, page: Page, index: usize, room: &DraftR
         n.flex_basis = px_fixed(0.);
         n.overflow = Overflow::clip();
     });
+    let first = row(c, text, page, false);
+    if room.locked {
+        mark(c, first, page, glyph::LOCK, kit.m.small);
+    }
+    clipped(c, first, page, &room.name, kit.m.text, tokens::INK);
     label(
         c,
-        text,
+        first,
         page,
-        &format!("{} · {}/{}", room.name, room.players.len(), room.seats),
+        &format!("{}/{}", room.players.len(), room.seats),
         kit.m.text,
-        palette::INK,
+        tokens::MUTED,
     );
-    label(
-        c,
-        text,
-        page,
-        &room.players.join(", "),
-        kit.m.small,
-        palette::MUTED,
-    );
+    let second = row(c, text, page, false);
+    let players = room.players.join(", ");
+    clipped(c, second, page, &players, kit.m.small, tokens::MUTED);
     let join = controls::button(
         c,
         kit,
         page.say(Phrase::DraftJoin),
         Weight::Secondary,
-        Live::Yes,
+        page.free(),
         None,
         Press::Draft(Action::Join(index, desk.version)),
     );
     orders::item(c, join, &orders::DRAFT, "pods", index);
     c.entity(line).add_child(join);
-    if let Some((_, why)) = desk.door.refused.as_ref().filter(|(id, _)| *id == room.id) {
+    if desk.door.asks.is_none()
+        && let Some((_, why)) = desk.door.refused.as_ref().filter(|(id, _)| *id == room.id)
+    {
         words(c, card, page, why, kit.m.small, palette::DANGER);
     }
 }

@@ -1,5 +1,16 @@
 # Legal & Licensing Policy
 
+### LAN party · 23 December 2026
+
+`baylee-party` lets people on one network play without a server (`docs/lan-party.md`).
+What passes between their computers is names, decks as rows of text, moves and the
+views of the game, which name cards by number. No picture, no card text and no
+sleeve or mat goes from one player to another: every client draws what it has or
+fetches it itself, as at an online table. Nothing about it is sold or advertised,
+and it adds no asset. The guardrails below are met; no new third-party licence
+comes in with it (`tokio-rustls` and `socket2`, MIT or Apache-2.0, were in the
+tree).
+
 ### Starhaven · 17 December 2026
 
 The five districts use original geography, architecture, writing and
@@ -123,6 +134,13 @@ The gallery uses no third-party game artwork or card data. The
 [Scryfall API](https://scryfall.com/docs/api) and
 [image terms](https://scryfall.com/docs/api/images) both returned HTTP 403
 during this review.
+
+The Ring's emblem and the painted dungeon map (23 December 2026) are generated
+from text prompts alone: a plain gold band without inscription, and scenes of
+the kind of a room (a cave, a forge). No printed dungeon card, film or game was
+a reference or is imitated; room names and effects are the game's data and
+stand in no picture. Prompts and job numbers are beside the pictures, in
+`art/baylee/table/ring/README.md` and `art/baylee/table/dungeon/README.md`.
 
 The 16 November run-ending/editor pass rechecked the same
 [Fan Content Policy and FAQ](https://company.wizards.com/en/legal/fancontentpolicy).
@@ -419,6 +437,28 @@ not a broader legal approval.
    The official ban lists (`GET /banlists`, `docs/banlists-and-formats.md`)
    say no more than this table does: the pool's cards a format bans or
    restricts, for the same signed-in sessions, and no card outside the pool.
+
+   **`GET /bans` is public, and says facts with their source** (23.12.2026,
+   the owner's order: the website and the client show that a card is banned,
+   or on trial until a day). It answers without a session, unlike every route
+   above, because of how little it holds: the names of the cards a paper
+   format bans, restricts or has on trial, the days of the changes, and each
+   format's rule in a sentence of our own. That a card is banned in a format is
+   a decision its keeper publishes; the name and the day state it, and no text
+   of the announcement or of the council's page is copied. No other field of
+   Scryfall's feed is in it (no id, set, price, picture or card text), no list
+   of the cards a format takes, and no count or list of this game's pool, so
+   it neither repackages nor republishes their data. Every list names who it
+   was read from and links there, and the format's own page where that is
+   another one. The answer is cached and an address may ask sixty times a
+   minute. A field more needs this look again
+   (`crates/baylee-cardtext/src/bans.rs`).
+
+   **What the lists are read from.** Scryfall's bulk files, once a day at most
+   (`baylee-catalog refresh`), as their documentation asks. And the European
+   Highlander council's rules page, once a day per gateway
+   (`crates/baylee-banlists`): its `robots.txt` allows it, the request is one
+   person's worth, and only names, groups and days are kept of it.
 
    **The feedback service's admin UI shows card pictures, and fetches none
    of them** (beta.7, 10.10.2026). A report names cards (`[Lightning
@@ -738,6 +778,10 @@ not a broader legal approval.
    19.12.2026), so no attribution is required and the free plan's
    non-commercial limit does not apply; keep the provider terms and use
    restrictions above with the files. The music below is unchanged.
+
+   On 23 December 2026 three further takes were made with Mirelo on
+   Higgsfield from text alone, for the Ring's temptation and the dungeons;
+   the same register describes them.
 
    [Higgsfield's terms](https://higgsfield.ai/terms-of-use-agreement),
    checked 13 December 2026, §4.4 allow users to “transfer or sublicense
@@ -2045,3 +2089,20 @@ Higgsfield were **not** read. The clips are therefore recorded, like the
 that the owner may use here, not as works we hold exclusive rights in. They
 add no Scryfall request, card image, symbol or font, and no Wizards video or
 music. This records the change; it is not a broader legal approval.
+
+### The lobby's painted home · 23 December 2026
+
+The lobby's home (`docs/client-lobby.md` §"The home") is our tavern still,
+continued downwards by a round table with six objects. The pictures were made
+on Higgsfield with the owner's account as edits of that still (shown there as
+"Seedream 5.5"; the beam from words alone, "Nano Banana 3"), then cut, blended
+and encoded here. Every job, request and step is in
+`art/baylee/lobby/README.md`. The only reference pictures were our own. The
+cards on the table lie with their backs up; the back is an invented grey
+ornament and not Magic's. The plates and labels are painted empty, and the
+client writes on them with its own fonts. The view of the same table from close
+behind Play, with a deck box, wrapped packs without a mark and a bell, was made
+the same way from that picture, and so was the open guest book seen from above,
+whose pages are painted blank. Terms and limits are those of the
+section above: material of uncertain copyright status that may be used here,
+no exclusive right claimed, and none of it trains a model.

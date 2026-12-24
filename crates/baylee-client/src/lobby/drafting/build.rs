@@ -1,6 +1,6 @@
 //! The deck of a draft is built in the lobby's own deck builder. This is the
 //! wire between the two: the builder edits, the draft's desk registers.
-use super::desk::Ask;
+use super::{desk::Ask, kept};
 use crate::buildui::{BuildUi, DeckTab};
 use crate::lobby::{BuildPress, LobbyState, Mailbox, Screen, confirm::Destructive};
 use baylee_cards::draft::DraftPhase;
@@ -80,6 +80,25 @@ pub(super) fn sync(state: &mut LobbyState) {
     let main = state.lobby.builder().drafted_main();
     if main != state.draft.edit.main() {
         state.draft.edit.compose(main);
+        keep(state);
+    }
+}
+
+/// The deck as it stands is there again after a restart of the client.
+fn keep(state: &LobbyState) {
+    let desk = &state.draft.edit;
+    if desk.editable() {
+        kept::keep_deck(desk.room(), desk.main());
+    }
+}
+
+/// Goes on with the deck that was being built when the client was closed.
+pub(super) fn take_up(state: &mut LobbyState) {
+    let desk = &mut state.draft.edit;
+    if desk.editable()
+        && let Some(main) = kept::deck(desk.room())
+    {
+        desk.restore(main);
     }
 }
 
@@ -87,6 +106,7 @@ pub(super) fn sync(state: &mut LobbyState) {
 pub(super) fn suggest(state: &mut LobbyState) {
     state.draft.undo = None;
     state.draft.edit.reset();
+    keep(state);
     if standing(state) {
         let main = state.draft.edit.main().to_vec();
         state.lobby.builder_mut().lay_out(&main);

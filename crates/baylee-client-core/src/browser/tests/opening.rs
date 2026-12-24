@@ -607,3 +607,120 @@ fn a_mixed_card_question_opens_the_sheet_only_where_the_table_cannot_answer() {
     sheet.follow(&view, Some(&asked(vec![obj(2), obj(3), obj(5)])));
     assert!(sheet.is_open(), "a click on the Bears is the Bears");
 }
+
+/// Cards from outside the game that a permission lets the seat play (The
+/// Holodeck) are shown while it has priority, and they ask nothing: no sheet
+/// opens over the board for them, the one the player has open stays as they
+/// left it, and the cards have a tab to be looked up in.
+#[test]
+fn an_offer_from_outside_the_game_opens_no_sheet() {
+    use baylee_engine::choice::LegalActions;
+
+    let offer = |slot: u32| {
+        let view = ViewBuilder::new(2)
+            .with_looking_at(vec![printed(slot, 0, "Grizzly Bears", 1)])
+            .with_graveyard(0, vec![printed(7, 0, "Llanowar Elves", 2)])
+            .build();
+        let legal = Box::new(LegalActions {
+            castable: vec![view.looking_at[0].id],
+            ..LegalActions::default()
+        });
+        let pending = Pending::Priority {
+            player: me(),
+            legal,
+        };
+        (view, Interaction::new(pending, me()))
+    };
+    let mut b = Browser::new();
+    let arrives = |b: &mut Browser, slot: u32| {
+        let (view, interaction) = offer(slot);
+        assert!(Browser::offers_the_shown(&view, Some(&interaction)));
+        assert!(!Browser::about_the_shown(&view, &interaction));
+        b.saw_reveal(&view);
+        b.follow(&view, Some(&interaction));
+        assert!(b.zones(&view).contains(&BrowseZone::Looking));
+    };
+    arrives(&mut b, 10);
+    assert!(!b.is_open(), "nothing was asked");
+
+    b.open_at(BrowseZone::Graveyard(me()));
+    arrives(&mut b, 11);
+    assert!(b.is_open() && !b.for_choice(), "it is the player's sheet");
+    assert_eq!(ticks(&b), vec![BrowseZone::Graveyard(me())]);
+}
+
+/// The card the seat is casting from outside the game is shown while it
+/// chooses X for it and pays for it: no sheet opens for that either, and the
+/// target it asks for opens the one its question needs.
+#[test]
+fn a_card_being_cast_from_outside_the_game_opens_no_sheet() {
+    use baylee_engine::choice::NumberPrompt;
+
+    let card = printed(10, 0, "Walking Ballista", 1);
+    let casting = Some(card.id);
+    let mut view = ViewBuilder::new(2).with_looking_at(vec![card]).build();
+    view.casting = casting;
+    let pending = Pending::ChooseNumber {
+        player: me(),
+        min: 0,
+        max: 3,
+        reason: NumberPrompt::X,
+    };
+    let interaction = Interaction::new(pending, me());
+    assert!(!Browser::wanted(&view, &interaction));
+    let mut b = Browser::new();
+    b.saw_reveal(&view);
+    b.follow(&view, Some(&interaction));
+    assert!(!b.is_open(), "the question is about a number");
+    // The view before its question.
+    let mut b = Browser::new();
+    b.saw_reveal(&view);
+    assert!(Browser::asks_nothing_of_the_shown(&view, None));
+    b.follow(&view, None);
+    assert!(!b.is_open());
+}
+
+/// The tab of cards the seat may play from outside the game, or is casting
+/// from there, says where they are; cards a question is about stay "Shown".
+#[test]
+fn a_tab_of_cards_from_outside_the_game_says_so() {
+    use crate::Phrase;
+    use baylee_engine::choice::{LegalActions, NumberPrompt};
+
+    let mut view = ViewBuilder::new(2)
+        .with_looking_at(vec![printed(10, 0, "Walking Ballista", 1)])
+        .build();
+    let card = view.looking_at[0].id;
+    let names = |view: &PlayerView, pending| {
+        let it = Interaction::new(pending, me());
+        let zone = BrowseZone::Looking;
+        (
+            zone.label_in(view, Some(&it)),
+            zone.badge_in(view, Some(&it)),
+        )
+    };
+    let outside = (Phrase::BrowseOutside, Phrase::BrowseOutsideShort);
+    let priority = Pending::Priority {
+        player: me(),
+        legal: Box::new(LegalActions {
+            castable: vec![card],
+            ..LegalActions::default()
+        }),
+    };
+    assert_eq!(names(&view, priority), outside);
+
+    let number = || Pending::ChooseNumber {
+        player: me(),
+        min: 0,
+        max: 3,
+        reason: NumberPrompt::X,
+    };
+    let shown = (Phrase::BrowseLooking, Phrase::BrowseLooking);
+    assert_eq!(names(&view, number()), shown);
+    view.casting = Some(card);
+    assert_eq!(names(&view, number()), outside);
+    assert_eq!(
+        BrowseZone::Graveyard(me()).label_in(&view, None),
+        Phrase::BrowseGraveyard
+    );
+}

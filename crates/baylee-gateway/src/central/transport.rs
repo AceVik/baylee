@@ -224,12 +224,7 @@ impl Transport {
     {
         let encoded = serde_json::to_vec(request).map_err(|_| Failure::Malformed)?;
         let body = Bytes::from_owner(Zeroizing::new(encoded));
-        let bearer = HeaderValue::from_str(bearer.bearer().as_str())
-            .map(|mut value| {
-                value.set_sensitive(true);
-                value
-            })
-            .map_err(|_| Failure::Malformed)?;
+        let bearer = json_bearer(bearer)?;
         let url = format!("{}{}", self.origin, path);
         for wait in BUSY_WAITS {
             match self
@@ -243,6 +238,29 @@ impl Transport {
         self.attempt_json(&url, body, &bearer, accept_framing).await
     }
 
+    /// One authenticated JSON POST that Central may take `patience` over, for
+    /// an answer of at most `most` bytes. Not asked again: whoever waits this
+    /// long has set work going.
+    ///
+    /// # Errors
+    /// What went wrong, as [`Failure`].
+    pub(super) async fn post_json_once<Req: serde::Serialize, Resp: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        request: &Req,
+        bearer: &Token,
+        patience: Duration,
+        most: usize,
+    ) -> Result<Resp, Failure> {
+        let body = serde_json::to_vec(request).map_err(|_| Failure::Malformed)?;
+        let bearer = json_bearer(bearer)?;
+        let url = format!("{}{}", self.origin, path);
+        let sent = self.send_json(&url, Bytes::from(body), &bearer, false, most);
+        tokio::time::timeout(patience, sent)
+            .await
+            .unwrap_or(Err(Failure::TimedOut))
+    }
+
     async fn attempt_json<Resp: serde::de::DeserializeOwned>(
         &self,
         url: &str,
@@ -252,7 +270,13 @@ impl Transport {
     ) -> Result<Resp, Failure> {
         tokio::time::timeout(
             ONE_ATTEMPT,
-            self.send_json(url, body, bearer, accept_framing),
+            self.send_json(
+                url,
+                body,
+                bearer,
+                accept_framing,
+                central_api::MAX_WIRE_BYTES,
+            ),
         )
         .await
         .unwrap_or(Err(Failure::TimedOut))
@@ -264,6 +288,7 @@ impl Transport {
         body: Bytes,
         bearer: &HeaderValue,
         accept_framing: bool,
+        most: usize,
     ) -> Result<Resp, Failure> {
         let mut builder = hyper::Request::post(url)
             .header(CONTENT_TYPE, "application/json")
@@ -287,7 +312,7 @@ impl Transport {
         if parts.headers.get(CONTENT_TYPE).map(HeaderValue::as_bytes) != Some(b"application/json") {
             return Err(Failure::Malformed);
         }
-        let bytes = Limited::new(body, central_api::MAX_WIRE_BYTES)
+        let bytes = Limited::new(body, most)
             .collect()
             .await
             .map_err(|_| Failure::Unreachable)?
@@ -295,6 +320,15 @@ impl Transport {
         serde_json::from_slice(&bytes).map_err(|_| Failure::Malformed)
     }
 }
+
+/// The `Authorization` of a direct JSON route.
+fn json_bearer(bearer: &Token) -> Result<HeaderValue, Failure> {
+    let mut value =
+        HeaderValue::from_str(bearer.bearer().as_str()).map_err(|_| Failure::Malformed)?;
+    value.set_sensitive(true);
+    Ok(value)
+}
+
 /// A request's body and its `Authorization`.
 fn sealed(
     request: &wire::Request,
