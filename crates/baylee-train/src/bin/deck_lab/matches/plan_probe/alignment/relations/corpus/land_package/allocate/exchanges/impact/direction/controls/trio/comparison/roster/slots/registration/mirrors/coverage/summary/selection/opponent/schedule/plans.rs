@@ -2,6 +2,7 @@
 //! gets only an admission position. It never receives an original deck.
 use super::super::super::{Conditions, Plan, Triples};
 use super::super::TrainingMain;
+use super::resolve::Copies;
 use super::{BTreeSet, Identity, LISTS, Result, Schedule, Table, ensure};
 
 mod survey;
@@ -18,12 +19,13 @@ impl<'a> Schedule<'a> {
         &self,
         ordered: &[Identity<'a>],
         sources: impl IntoIterator<Item = &'s TrainingMain>,
+        copies: Copies,
         mut proposals: impl FnMut(usize) -> Result<(Identity<'a>, Triples)>,
-        ready: impl FnOnce(&[PreparedTable<'_>]) -> Result<T>,
+        ready: impl FnOnce(&[PreparedTable<'_>], &str) -> Result<T>,
     ) -> Result<T> {
         // resolve checks this schedule against the complete admission
         // order before it registers any opponent.
-        let conditions = self.resolve(ordered, sources)?;
+        let (conditions, digest) = self.resolve_bound(ordered, sources, copies)?;
         ensure!(conditions.len() == 2 * LISTS);
         let mut lists = Vec::with_capacity(LISTS);
         for (index, &expected) in ordered.iter().enumerate() {
@@ -57,7 +59,7 @@ impl<'a> Schedule<'a> {
                 ensure!(x.main == y.main && x.seat == y.seat && x != y);
             }
         }
-        ready(&prepared)
+        ready(&prepared, &digest)
     }
 }
 
@@ -76,6 +78,7 @@ mod tests {
         let totals = schedule.with_plans(
             &ordered,
             sources(&ordered).iter().rev(),
+            Copies::Fixture,
             |i| {
                 calls.push(i);
                 let rows = if matches!(i, 1 | 42) {
@@ -85,7 +88,8 @@ mod tests {
                 };
                 Ok((ordered[i], rows))
             },
-            |tables| {
+            |tables, digest| {
+                assert_eq!(digest.len(), 64);
                 let (mut starts, mut direct) = (0, 0);
                 assert_eq!(tables.len(), 86);
                 for (i, t) in tables.iter().enumerate() {
@@ -128,6 +132,7 @@ mod tests {
             let result: Result<()> = schedule.with_plans(
                 &ordered,
                 &data,
+                Copies::Fixture,
                 |i| {
                     calls += 1;
                     if i != 42 {
@@ -143,7 +148,7 @@ mod tests {
                         }
                     }
                 },
-                |_| panic!("released a partial schedule"),
+                |_, _| panic!("released a partial schedule"),
             );
             assert!(result.is_err());
             assert_eq!(calls, if fault == 0 { 0 } else { 43 });
