@@ -3,7 +3,7 @@
 use super::super::coverage::{Coverage, coverage};
 use super::{Result, Source, command_zone, samples};
 
-fn enumerate(
+pub(super) fn enumerate(
     population: &[Option<Source>],
     pips: [u8; 6],
     value: usize,
