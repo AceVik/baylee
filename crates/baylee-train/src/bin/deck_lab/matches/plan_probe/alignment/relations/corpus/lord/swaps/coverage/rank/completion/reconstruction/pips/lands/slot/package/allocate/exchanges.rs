@@ -5,6 +5,8 @@ use super::{
     BASICS, CardIndex, Counts, Package, Result, Rule, check_shape, checked_fill, ensure, prepare,
 };
 
+mod impact;
+
 #[derive(Debug, PartialEq, Eq)]
 struct Exchange {
     removed: CardIndex,
