@@ -30,6 +30,9 @@ mod system;
 #[cfg(test)]
 mod tests;
 
+/// Whether this system has a firewall that asks before others may join: Windows alone.
+pub use system::ASKS;
+
 use baylee_party_wire::limits::PORT;
 use list::{Found, Ours};
 use std::fmt::Debug;
@@ -49,7 +52,7 @@ pub enum Rule {
     Missing,
     /// Another rule keeps guests from this program, whatever ours says. Mostly
     /// Windows made it when somebody closed its question. [`Firewall::allow`] takes it
-    /// away.
+    /// away, with every other rule for what comes in to this program.
     Blocked,
     /// A rule keeps everybody from our port. A person made it on purpose, so it is
     /// theirs to take away, and [`Firewall::allow`] does nothing and asks nothing.
@@ -197,7 +200,7 @@ impl Firewall {
     /// Lets guests through. Windows asks the player for an administrator's yes, and
     /// this waits for it. Each change is one question: mostly one in all, one more when
     /// [`Self::rule`] said [`Rule::Blocked`], and one more when our own rule is there
-    /// and was changed by hand. `Ok` means that the rules were read again afterwards
+    /// and was changed by hand. So a player is told no number. `Ok` means that the rules were read again afterwards
     /// and let guests in.
     ///
     /// # Errors
@@ -213,6 +216,10 @@ impl Firewall {
             return Err(Unchanged::Failed);
         }
         if found.blocked {
+            // `netsh` picks rules by name, direction, program, address, port and
+            // protocol, and not by what they do. Windows calls the ones it makes for a
+            // program all the same, so those that let somebody in go too, and the page
+            // says so before the press.
             let words =
                 format!("advfirewall firewall delete rule name=all dir=in program=\"{program}\"");
             system.netsh(&words).done()?;

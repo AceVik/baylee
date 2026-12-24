@@ -33,7 +33,7 @@ LanEnd = End party
 
 LanNeedsName = Enter your name first.
 
-LanNotHere = On Windows, Baylee cannot open a party to your network yet. You can join one that somebody else hosts.
+LanNotHere = Baylee cannot open a party on this computer. You can join one that somebody else hosts.
 
 LanKnocking = Connecting to the party…
 
@@ -109,7 +109,7 @@ LanVpnMeans = Through a VPN, people outside your home could reach your party.
 
 LanNetworkGone = The party's network is gone. Choose another, or wait until it is back.
 
-LanWall = This computer's firewall keeps guests out. Baylee needs TCP port 28799.
+LanWall = Windows does not let guests through any more. End the party and open it again: Windows will ask you then.
 
 LanNobodyComes = If nobody can join, a firewall may be in the way: Baylee needs TCP port 28799. Your system may also ask whether Baylee may use the local network.
 
@@ -172,3 +172,43 @@ LanRefusedEngine = The game could not be started. Try again.
 LanLetHousePlay = Let the house play
 
 LanAwayWaits = The game waits for whoever is away. If the house plays for them, it does so until this game is over.
+
+# The step before a party on Windows: its firewall lets nobody in yet.
+LanLetThrough = So that others can join, Windows has to let them through to your party.
+
+# Quotes the button `LanAllow` and Windows' own question. “Network Command Shell” is what
+# an English Windows calls the program that asks; “Microsoft Windows” stands there in every
+# language.
+LanAsksOnce = When you press “Allow”, Windows asks whether the “Network Command Shell” by “Microsoft Windows” may make changes to this computer. Answer “Yes”. This is needed only once.
+
+# The same step where a rule of Windows keeps this program out.
+LanShutOut = Windows keeps guests away from Baylee, mostly because its own question was closed once.
+
+# As `LanAsksOnce`, with two or three questions. Windows cannot be told to remove only the
+# rules that keep somebody out, so it says that all of them go.
+LanAsksMore = When you press “Allow”, Baylee first has every rule removed that Windows has for incoming connections to its party program, also one that lets somebody in. Windows asks more than once whether the “Network Command Shell” by “Microsoft Windows” may make changes to this computer. Answer “Yes” each time.
+
+# Under either. Quotes the settings' section `SectionNetwork`.
+LanOpensPort = This opens TCP port 28799 to the other computers in every network that Windows counts as private, for whatever program on this computer listens there. Nobody can join in any other network. You can turn it off again in the settings, under “Gateway & downloads”.
+
+LanAsking = Windows is asking now. Its question may be behind this window.
+
+LanSaidNo = Windows did not allow it, so there is no party. Try again, or let somebody else host and join them.
+
+# Nothing to press but Try again, here and in the four below.
+LanBarred = A firewall rule on this computer blocks TCP port 28799. Whoever set it up can remove it.
+
+# Quotes the names in Windows' own settings, here and in the next.
+LanShut = Windows is set to block all incoming connections. You can change that under “Windows Security”, “Firewall & network protection”, “Private network”.
+
+LanNotPrivate = Windows counts this network as public, and lets guests in only on a private one. If it is your own network, you can change that: in the Windows settings under “Network & internet”, open the network's properties and choose “Private network”. Baylee never changes this itself.
+
+LanUnsaid = Windows does not say whether guests can come in.
+
+# A button.
+LanAllow = Allow
+
+# A switch in the settings, on Windows only.
+RowLanGuests = Let others on my private networks join my parties
+
+HelpLanGuests = Opening a LAN party turns this on. When you turn it off, Windows asks you once and then lets nobody in any more. Turn it off before you uninstall Baylee; otherwise the rule stays in Windows.

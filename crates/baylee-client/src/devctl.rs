@@ -649,6 +649,9 @@ fn shell_knobs(
             gallery.open = open == "true";
             said.push(format!("\"gallery\":{}", gallery.open));
         }
+        if let (Some(page), Some(lobby)) = (field(body, "lan"), lobby.as_mut()) {
+            said.push(format!("\"lan\":{}", crate::lobby::lan::stage(lobby, page)));
+        }
         if let (Some(scene), Some(lobby)) = (field(body, "draft"), lobby.as_mut()) {
             let shown = crate::lobby::ranked::visual_fixture::fixture_session(lobby)
                 && crate::lobby::drafting::fixture::stage(lobby, scene);

@@ -5938,3 +5938,17 @@ ManageHostIs
 ManageOpenFor
 ManageBarWaits
 TableClosedByAdmin
+LanLetThrough
+LanAsksOnce
+LanShutOut
+LanAsksMore
+LanOpensPort
+LanAsking
+LanSaidNo
+LanBarred
+LanShut
+LanNotPrivate
+LanUnsaid
+LanAllow
+RowLanGuests
+HelpLanGuests

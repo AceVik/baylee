@@ -35,7 +35,7 @@ use uuid::Uuid;
 pub enum Hosting {
     /// It does.
     Yes,
-    /// Not yet, but it will: Windows before its trial. It joins one.
+    /// Not on this system yet ([`host::HEARD_ON_NETWORKS`]). It joins one.
     NotYet,
     /// It has no program to do it with: a phone, a page in a browser.
     No,

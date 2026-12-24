@@ -361,14 +361,25 @@ fn listener(address: SocketAddr) -> io::Result<TcpListener> {
         Type::STREAM,
         Some(Protocol::TCP),
     )?;
-    // A party opened again finds its port, although old connections linger. On
-    // Windows the same option would let another program take it over.
-    #[cfg(not(windows))]
-    socket.set_reuse_address(true)?;
+    keep_the_address(&socket)?;
     socket.set_nonblocking(true)?;
     socket.bind(&address.into())?;
     socket.listen(WAITING)?;
     TcpListener::from_std(socket.into())
+}
+
+/// On Windows any program could take an address that is in use, unless its owner says
+/// that it is theirs alone.
+#[cfg(windows)]
+fn keep_the_address(socket: &socket2::Socket) -> io::Result<()> {
+    socket.set_exclusive_address(true)
+}
+
+/// Everywhere else nobody can while we listen, and a party opened again finds its port,
+/// although old connections linger.
+#[cfg(not(windows))]
+fn keep_the_address(socket: &socket2::Socket) -> io::Result<()> {
+    socket.set_reuse_address(true)
 }
 
 /// Windows hands an accepted socket on to every process started later. An engine
@@ -608,6 +619,39 @@ mod tests {
         }
     }
 
+    /// Neither of the party's two sockets: both come out of `listener`.
+    #[tokio::test]
+    async fn no_other_program_takes_the_port_over() {
+        use socket2::{Domain, Protocol, Socket, Type};
+        let door = Door::of_this_computer(0).unwrap();
+        let there = SocketAddr::from((Ipv4Addr::LOCALHOST, door.port().unwrap()));
+        let other = Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP)).unwrap();
+        // What such a program would ask for.
+        other.set_reuse_address(true).unwrap();
+        assert!(other.bind(&there.into()).is_err());
+        #[cfg(windows)]
+        assert!(
+            socket2::SockRef::from(&door.socket)
+                .exclusive_address()
+                .unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_party_opened_again_finds_its_port() {
+        let door = Door::of_this_computer(0).unwrap();
+        let there = (Ipv4Addr::LOCALHOST, door.port().unwrap());
+        let (guest, accepted) = tokio::join!(TcpStream::connect(there), door.accept());
+        let (mut guest, (accepted, _)) = (guest.unwrap(), accepted.unwrap().unwrap());
+        // The party hangs up first, so its end is the one that lingers.
+        drop((accepted, door));
+        let mut rest = Vec::new();
+        let end = tokio::io::AsyncReadExt::read_to_end(&mut guest, &mut rest);
+        end.await.unwrap();
+        drop(guest);
+        Door::of_this_computer(there.1).unwrap();
+    }
+
     /// Windows gives a child what it inherits, an accepted connection too. Then the
     /// guest would wait for as long as the child lives.
     #[tokio::test]
@@ -645,5 +689,7 @@ mod tests {
         assert_eq!(allowed_where(false, Reach::Network), Err(Failure::System));
         assert_eq!(allowed_where(false, Reach::Computer), Ok(()));
         assert_eq!(allowed_where(true, Reach::Network), Ok(()));
+        // Every system is tried, Windows too.
+        assert_eq!(allowed(Reach::Network), Ok(()));
     }
 }

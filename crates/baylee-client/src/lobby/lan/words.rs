@@ -4,7 +4,10 @@
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_party_client::host::Heard;
 use baylee_party_client::room::{Refusal, SentDeck, TableState};
-use baylee_party_client::{Answered, Door, NoAnswer, NotIn, NotOpen, Over, Page, Standing, Way};
+use baylee_party_client::{
+    Answered, Door, Firewall, InTheWay, NoAnswer, NotIn, NotOpen, Over, Page, Question, Standing,
+    Way,
+};
 
 /// Why the last question changed nothing.
 pub(super) fn refusal(why: Refusal, deck: Option<&SentDeck>, lang: Lang) -> String {
@@ -39,15 +42,13 @@ pub(super) fn refusal(why: Refusal, deck: Option<&SentDeck>, lang: Lang) -> Stri
 /// A page that is one sentence. `None` is a page with more on it.
 pub(super) fn page(page: &Page, lang: Lang) -> Option<String> {
     let phrase = match page {
-        Page::Inside(_) => return None,
+        Page::Inside(_) | Page::Firewall(_) => return None,
         Page::Answered(answered) => return answer(answered, lang),
         Page::Knocking => Phrase::LanKnocking,
         Page::NoAnswer(NoAnswer::Address) => Phrase::LanNoAddress,
         Page::NoAnswer(NoAnswer::Nobody) => Phrase::LanNobody,
         Page::NoAnswer(NoAnswer::NoParty) => Phrase::LanNoParty,
-        // The step before a party on Windows, where none is opened yet
-        // (`host::HEARD_ON_NETWORKS`): its own sentences come with that.
-        Page::Firewall(_) | Page::NotOpen(NotOpen::System) => Phrase::LanNotHere,
+        Page::NotOpen(NotOpen::System) => Phrase::LanNotHere,
         Page::Opening => Phrase::LanOpening,
         Page::NotOpen(NotOpen::Name) => Phrase::LanBadName,
         Page::NotOpen(NotOpen::Port) => Phrase::LanPort,
@@ -81,11 +82,42 @@ fn answer(answered: &Answered, lang: Lang) -> Option<String> {
     Some(phrase.text(lang).to_owned())
 }
 
+/// What keeps guests out, where the player can only change it in the system.
+const fn wall_says(wall: InTheWay) -> Phrase {
+    match wall {
+        InTheWay::Barred => Phrase::LanBarred,
+        InTheWay::Shut => Phrase::LanShut,
+        InTheWay::NotPrivate => Phrase::LanNotPrivate,
+        // The first two are asked about, before a party opens.
+        InTheWay::Missing | InTheWay::Blocked | InTheWay::Unknown => Phrase::LanUnsaid,
+    }
+}
+
+/// What the host reads before the party opens, where the system lets nobody in yet:
+/// what to know first, and under it what it means.
+pub(super) fn firewall(step: Firewall) -> (Vec<Phrase>, Option<Phrase>) {
+    let first = match step.rule {
+        InTheWay::Missing => [Phrase::LanLetThrough, Phrase::LanAsksOnce],
+        InTheWay::Blocked => [Phrase::LanShutOut, Phrase::LanAsksMore],
+        wall => return (vec![wall_says(wall)], None),
+    };
+    match step.question {
+        Question::NotYet => (first.to_vec(), Some(Phrase::LanOpensPort)),
+        Question::Asking => (vec![Phrase::LanAsking], None),
+        Question::No => (vec![Phrase::LanSaidNo], Some(Phrase::LanOpensPort)),
+    }
+}
+
 /// What the host reads about the door, the most urgent first.
 pub(super) fn door(door: &Door, alone: bool, lang: Lang) -> Vec<String> {
     let mut said = Vec::new();
-    if door.wall.is_some() {
-        said.push(Phrase::LanWall);
+    match door.wall {
+        None => {}
+        // Windows is asked before a party opens, not while it goes on.
+        Some(InTheWay::Missing | InTheWay::Blocked) => {
+            said.extend([Phrase::LanLockedHere, Phrase::LanWall]);
+        }
+        Some(wall) => said.extend([Phrase::LanLockedHere, wall_says(wall)]),
     }
     match door.heard {
         Heard::Network => {}
@@ -96,6 +128,8 @@ pub(super) fn door(door: &Door, alone: bool, lang: Lang) -> Vec<String> {
     }
     match door.way {
         Way::Open(_) | Way::NewCode => {}
+        // What keeps guests out has said it already.
+        Way::Locked if door.wall.is_some() => {}
         Way::Locked => said.push(Phrase::LanLockedHere),
         Way::Guessed => said.push(Phrase::LanGuessed),
     }
