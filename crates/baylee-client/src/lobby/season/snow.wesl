@@ -171,7 +171,7 @@ fn flakes(at: vec2<f32>, t: f32, i: i32, outdoors: bool) -> f32 {
     let least = max(own_size, params.size.y * 0.85);
     let size = least * (0.35 + 0.65 * left);
     // Loose at its rim, and the nearest are out of focus.
-    let blurred = i == 4 || i == 2 && !outdoors;
+    let blurred = i == 4 || (i == 2 && !outdoors);
     let soft = select(params.size.y * 0.8 + size * 0.7, size * 1.1, blurred);
     let there = 1.0 - smoothstep(max(size - soft, 0.0), size + soft * 0.6, length(to));
     return there * depth.w * (own_size / least) * left * (0.45 + 0.55 * own.z) * (0.85 + 0.15 * dance);
