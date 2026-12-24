@@ -74,14 +74,22 @@ pub(in super::super) struct Places {
 }
 
 impl Inventory {
+    fn basic_index(land: CardIndex) -> Result<usize> {
+        BASICS
+            .iter()
+            .position(|&id| id == land)
+            .ok_or_else(|| anyhow::anyhow!("expected an ordinary basic"))
+    }
+
+    pub(in super::super) fn fixed_in_main(&self, land: CardIndex) -> Result<bool> {
+        Ok(self.main.reasons[Self::basic_index(land)?].contains(&Reason::Fixed))
+    }
+
     /// Check the color even if fixed main symbols already use it.
     /// The disjoint reporting buckets in `count` intentionally give
     /// those symbols precedence and cannot answer this question.
     pub(in super::super) fn other_demand(&self, land: CardIndex) -> Result<OtherDemand> {
-        let i = BASICS
-            .iter()
-            .position(|&id| id == land)
-            .ok_or_else(|| anyhow::anyhow!("expected an ordinary basic"))?;
+        let i = Self::basic_index(land)?;
         if !self.leaders.reasons[i].is_empty()
             || self.main.reasons[i].iter().any(|r| *r != Reason::Fixed)
         {
