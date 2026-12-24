@@ -1083,25 +1083,7 @@ impl PlayPress {
                 values::write(state, Field::TableTime);
             }
             PlayPress::Open => submit_sheet(state, mailbox),
-            PlayPress::CloseSheet => {
-                state.play.sheet = None;
-                if state.play.picker {
-                    super::deck_picker::finish(state);
-                }
-                state.play.picker = false;
-                state.play.password_for = None;
-                if matches!(
-                    state.lobby.focus(),
-                    Field::RoomName
-                        | Field::RoomPassword
-                        | Field::TableLife
-                        | Field::TableTime
-                        | Field::TableMulligans
-                        | Field::TableAssist
-                ) {
-                    state.lobby.park_caret();
-                }
-            }
+            PlayPress::CloseSheet => close_sheet(state),
             PlayPress::ClearSearch => {
                 state.play.filter = TableFilter::default();
                 state.lobby.set_field(Field::Search, "");
@@ -1168,6 +1150,28 @@ pub(super) fn ask_for_house(
     if state.lobby.library().page.is_none() && state.decks.tab == super::decks::DecksTab::House {
         // Coming back to the house tab later asks again.
         *asked = false;
+    }
+}
+
+/// Puts the page's sheet away: Create table, the password's question, the
+/// deck picker. The caret goes with it.
+pub(super) fn close_sheet(state: &mut LobbyState) {
+    state.play.sheet = None;
+    if state.play.picker {
+        super::deck_picker::finish(state);
+    }
+    state.play.picker = false;
+    state.play.password_for = None;
+    if matches!(
+        state.lobby.focus(),
+        Field::RoomName
+            | Field::RoomPassword
+            | Field::TableLife
+            | Field::TableTime
+            | Field::TableMulligans
+            | Field::TableAssist
+    ) {
+        state.lobby.park_caret();
     }
 }
 

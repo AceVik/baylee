@@ -28,8 +28,10 @@ use baylee_seat::deckbuild::work::{self, Base, Task};
 use baylee_seat::keys;
 use baylee_seat::llm::deckchat::DeckChat;
 use baylee_seat::llm::{self, AnswerMode, Spec};
+use baylee_seat::ranked::{DeckJob, change};
 use baylee_seat::spend::{self, Booked};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 #[derive(clap::Args)]
@@ -384,9 +386,7 @@ struct Reached {
 /// reserved in its spend book.
 fn chain_of(
     args: &ModelArgs,
-    format: Format,
-    job: Job,
-    rank: League,
+    system: &str,
     env: &dyn Fn(&str) -> Option<String>,
     keys: &dyn KeyStore,
 ) -> anyhow::Result<(Chain, Vec<Booked>)> {
@@ -425,14 +425,13 @@ fn chain_of(
     } else {
         args.fallback_profiles.clone()
     };
-    let system = brief::system(format, job, args.rounds, rank);
     // No caps for an AI's deck work (owner, 27.11.2026): the book still
     // records each reservation and what it spent, under no day or month
     // cap, and the work's own budget is its profile's game budget.
     let caps = baylee_client_core::llmseat::Caps::default();
     let book = paths.book(file.is_some());
     let book = book.as_ref();
-    let mut reached = vec![reach(plan.clone(), &system, book, &caps, env, keys)?];
+    let mut reached = vec![reach(plan.clone(), system, book, &caps, env, keys)?];
     for name in fallbacks {
         let fallback = config::plan(
             None,
@@ -443,7 +442,7 @@ fn chain_of(
         )
         .map_err(anyhow::Error::msg)
         .and_then(|p| p.ok_or_else(|| anyhow!("no profile «{name}»")));
-        match fallback.and_then(|p| reach(p, &system, book, &caps, env, keys)) {
+        match fallback.and_then(|p| reach(p, system, book, &caps, env, keys)) {
             Ok(one) => reached.push(one),
             Err(why) => say!("the fallback {name} does not stand by: {why:#}"),
         }
@@ -605,6 +604,67 @@ fn report_handoffs(chain: &Chain) {
     }
 }
 
+/// The replies a ranked AI's model has for one look at its deck.
+const LOOK_ROUNDS: u32 = 24;
+
+/// Has the model behind `profile` look at one of its account's decks at
+/// Central ([`DeckJob`]): the job of `deck improve`, over the cards the
+/// account's administrator lets it put in, with the administrator's
+/// guidelines after the task's own rules.
+///
+/// # Errors
+/// No model that can be reached, or no deck that passes.
+pub async fn look(
+    profile: String,
+    config: Option<PathBuf>,
+    ledger: Option<PathBuf>,
+    job: DeckJob,
+    keys: Arc<dyn KeyStore>,
+) -> anyhow::Result<work::Made> {
+    let improve = Job::Improve(u32::from(job.most) * 2);
+    let mut system = brief::system(job.format, improve, LOOK_ROUNDS, job.league);
+    system.push_str("\n\n");
+    system.push_str(&change::told(&job.rules, job.most));
+    if let Some(text) = &job.guidance {
+        system.push_str(&baylee_seat::llm::prompt::guided(text));
+    }
+    let args = ModelArgs {
+        at: Where {
+            format: job.format.as_str().to_owned(),
+            dir: PathBuf::new(),
+            facts: None,
+            exclude: None,
+        },
+        ranked_account: None,
+        profile: Some(profile),
+        mind: None,
+        config,
+        ledger,
+        effort: None,
+        fallback_profiles: Vec::new(),
+        no_fallback: false,
+        rounds: LOOK_ROUNDS,
+        reply_secs: 300,
+    };
+    let (chain, mut booked) = chain_of(&args, &system, &|name| std::env::var(name).ok(), &*keys)?;
+    let checker = Checker::new(&job.facts).excluding(&change::forbidden(&job.rules));
+    let now = facts::now_utc();
+    let pool = change::pool_within(&job.rules, &checker, job.format, &now);
+    let task = Task {
+        format: job.format,
+        job: improve,
+        rounds: LOOK_ROUNDS,
+        reply: Duration::from_secs(args.reply_secs),
+        base: Some(job.base),
+        now,
+    };
+    let mut log = |line: &str| tracing::info!("{line}");
+    let made = work::run(&chain, &checker, &pool, &task, &mut log).await;
+    report_handoffs(&chain);
+    settle(&mut booked);
+    made.map_err(anyhow::Error::msg)
+}
+
 async fn model_deck(
     args: &ModelArgs,
     improve: Option<&ImproveArgs>,
@@ -631,7 +691,8 @@ async fn model_deck(
         }
     };
     let rank = player_league(args.ranked_account.clone(), format).await?;
-    let (chain, mut booked) = chain_of(args, format, job, rank, env, keys)?;
+    let system = brief::system(format, job, args.rounds, rank);
+    let (chain, mut booked) = chain_of(args, &system, env, keys)?;
     let task = Task {
         format,
         job,

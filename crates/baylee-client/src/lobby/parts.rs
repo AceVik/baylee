@@ -446,7 +446,7 @@ pub(super) fn title_lockup(
             Pickable::IGNORE,
         ))
         .id();
-    let badge_bg = Color::srgba(0.09, 0.22, 0.25, 0.92);
+    let badge_bg = kit.look().plate.on.with_alpha(0.92);
     let badge_rim = tokens::ACCENT.with_alpha(0.50);
     let badge = commands
         .spawn((

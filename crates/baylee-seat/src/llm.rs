@@ -238,6 +238,13 @@ pub struct Settings {
     /// Scryfall, a card's rulings and a card neither this build nor the
     /// gateway knows. Without it, the card text of both only.
     pub lookup: Option<LookupSource>,
+    /// What the administrator of an AI account asks of its model: said after
+    /// the seat's own rules, and replacing none of them
+    /// ([`prompt::system_with`]).
+    pub guidance: Option<Arc<str>>,
+    /// The notes of the models that played the seat before this one took it
+    /// over in the middle of a match ([`prompt::handed_over`]).
+    pub before: Option<Arc<str>>,
 }
 
 impl Settings {
@@ -264,6 +271,8 @@ impl Settings {
             hard_limit: false,
             profile: None,
             lookup: None,
+            guidance: None,
+            before: None,
         }
     }
 
@@ -1492,7 +1501,12 @@ impl SeatState {
         let (mut messages, results) = if fresh {
             let start = match api {
                 Api::Anthropic => Vec::new(),
-                Api::OpenAi => vec![openai::system(settings.answer, settings.extras())],
+                Api::OpenAi => vec![openai::system(
+                    settings.answer,
+                    settings.extras(),
+                    settings.guidance.as_deref(),
+                    settings.before.as_deref(),
+                )],
             };
             (start, Vec::new())
         } else {

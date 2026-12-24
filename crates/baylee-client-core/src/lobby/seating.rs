@@ -1,8 +1,40 @@
 //! The tables: the list and its pages, opening, joining and configuring a
 //! room, the chairs, and leaving a seat.
 
+use super::gateway_info::shown;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+
+/// The most closed tables one list is believed. Nobody sits at more.
+pub(super) const MOST_CLOSED: usize = 16;
+
+/// The most characters of a closed table's name and of the reason that are
+/// shown. The reason's is the gateway's own bound.
+const CLOSED_NAME_CHARS: usize = 64;
+const CLOSED_REASON_CHARS: usize = 200;
+
+/// What a list makes of the table this player waits at
+/// ([`Lobby::own_table`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum OwnTable {
+    /// It is listed, or the list says nothing about it.
+    Stays,
+    /// It is missing for the first time, and to be asked for again.
+    Missed,
+    /// The host took the chair away, at the table of this name.
+    Removed(String),
+    /// An administrator closed it. The player was told why.
+    Closed,
+    /// It no longer exists, by its id.
+    Gone(String),
+}
+
+impl OwnTable {
+    /// Whether the player no longer waits there.
+    pub(super) const fn over(&self) -> bool {
+        matches!(self, Self::Removed(_) | Self::Closed | Self::Gone(_))
+    }
+}
 
 impl Lobby {
     /// What the next read of the table list asks for.
@@ -31,6 +63,12 @@ impl Lobby {
             offset: self.offset,
             limit: PAGE,
         }
+    }
+
+    /// Whether a list is a part of all tables: found by a search, or one page
+    /// of several.
+    pub(super) fn narrowed(&self, listing: &super::GameListing) -> bool {
+        !self.search.text().trim().is_empty() || listing.games.len() < listing.total
     }
 
     /// Asks for the current page of the table list.
@@ -503,6 +541,55 @@ impl Lobby {
         })
     }
 
+    /// What a list says of the waiting room this player holds a ticket for:
+    /// the one verdict on it, so that only one reason is ever told. An
+    /// administrator's comes first, then the host's.
+    ///
+    /// A gateway that restarted knows nothing of its waiting rooms, and no
+    /// answer ever says so: the room is only missing. One list without it may
+    /// be older than the seat, so the room counts as gone when it was listed
+    /// with this player in it and is then missing twice, the second time
+    /// after it was asked for again.
+    pub(super) fn own_table(&mut self, listing: &super::GameListing) -> OwnTable {
+        let removed = self.removed_from(&listing.games);
+        let missed = std::mem::take(&mut self.room_missed);
+        if self.hear_of_the_closed(&listing.closed) {
+            return OwnTable::Closed;
+        }
+        if let Some(table) = removed {
+            return OwnTable::Removed(table);
+        }
+        let Some(id) = self.awaiting.as_ref().map(|ticket| &ticket.game_id) else {
+            return OwnTable::Stays;
+        };
+        if listing.games.iter().any(|g| g.id == *id) {
+            return OwnTable::Stays;
+        }
+        let known = self.games.iter().find(|g| g.id == *id);
+        let waited = known.is_some_and(|g| g.state == "waiting" && g.mine().is_some());
+        if !waited || self.leaving || self.narrowed(listing) {
+            return OwnTable::Stays;
+        }
+        if missed {
+            let id = id.clone();
+            self.resume_candidates.retain(|seat| seat.game_id != id);
+            return OwnTable::Gone(id);
+        }
+        self.room_missed = true;
+        OwnTable::Missed
+    }
+
+    /// Says that a table no longer exists, unless the player was told already
+    /// how it ended for them: by an administrator's reason, by the host's, or
+    /// by this.
+    pub fn say_gone(&mut self, id: &str) {
+        if self.ended.as_deref() == Some(id) || self.closed.iter().any(|c| c == id) {
+            return;
+        }
+        self.ended = Some(id.to_owned());
+        self.tell_refusal(Phrase::ReturnTableGone, &[]);
+    }
+
     /// The seat this player waited on, where a listing says that the host
     /// took it from them. A chair that is merely gone says nothing: the list
     /// may be older than the seat, and so may the word about an earlier
@@ -516,10 +603,36 @@ impl Lobby {
             return None;
         }
         self.removal = Some((waited.clone(), number));
+        self.ended = Some(waited.clone());
         // Asking for the chair again would only be refused.
         self.resume_candidates
             .retain(|seat| seat.game_id != *waited);
         Some(super::strips::table_name(game))
+    }
+
+    /// Gives up the chair at a table that a list says an administrator closed,
+    /// and answers whether it had one. Each table is told of once, whether or
+    /// not it is the one waited at: a draft is none, and neither is a room this
+    /// client had already left.
+    ///
+    /// The gateway may be anybody's, so no more than the newest
+    /// [`MOST_CLOSED`] are heard of, and what they say is cut as every text of
+    /// a gateway's is.
+    pub(super) fn hear_of_the_closed(&mut self, closed: &[super::ClosedTable]) -> bool {
+        let closed = &closed[closed.len().saturating_sub(MOST_CLOSED)..];
+        let before = std::mem::take(&mut self.closed);
+        for table in closed.iter().filter(|table| !before.contains(&table.id)) {
+            let known = self.games.iter().find(|game| game.id == table.id);
+            let name = known.map_or_else(|| table.name.clone(), super::strips::table_name);
+            let name = shown(&name, CLOSED_NAME_CHARS);
+            let reason = shown(&table.reason, CLOSED_REASON_CHARS);
+            self.tell_refusal(Phrase::TableClosedByAdmin, &[&name, &reason]);
+        }
+        self.closed = closed.iter().map(|table| table.id.clone()).collect();
+        self.resume_candidates
+            .retain(|seat| !self.closed.contains(&seat.game_id));
+        let held = self.awaiting.as_ref().map(|chair| &chair.game_id);
+        held.is_some_and(|at| self.closed.contains(at))
     }
 
     /// Submit a participant's proposal or a decision on the displayed proposal.
@@ -670,6 +783,7 @@ impl Lobby {
         }
         self.busy = true;
         self.asked_for = None;
+        self.leaving = true;
         self.note(Phrase::LeavingTable);
         Some(LobbyRequest::LeaveGame {
             game_id: game_id.to_string(),
@@ -745,6 +859,22 @@ impl Lobby {
         self.leave_the_seat(why, Tone::Note);
     }
 
+    /// The chair asked for on the way back was refused: its row goes, and with
+    /// it what offered the way, until the list says what is there now.
+    pub(super) fn no_way_back(&mut self) -> Option<String> {
+        let id = self.returning_to.take()?;
+        self.games.retain(|g| g.id != id);
+        Some(id)
+    }
+
+    /// The chairs the last listing gave this player are given up, before the
+    /// next one says so: a narrowed list keeps the player's own table.
+    pub(super) fn forget_own_chairs(&mut self) {
+        for seat in self.games.iter_mut().flat_map(|g| &mut g.seats) {
+            seat.you = false;
+        }
+    }
+
     /// What both of the above do, differing only in how it should read.
     fn leave_the_seat(&mut self, why: String, tone: Tone) {
         if matches!(self.screen, Screen::Seated(_)) {
@@ -756,6 +886,11 @@ impl Lobby {
         self.refreshing = false;
         self.awaiting = None;
         self.asked_for = None;
+        // A game that ended has no way back to it. One whose connection failed
+        // may still be played.
+        if tone == Tone::Note {
+            self.forget_own_chairs();
+        }
         self.write(why, tone, None);
     }
 }

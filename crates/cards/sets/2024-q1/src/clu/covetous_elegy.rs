@@ -8,44 +8,46 @@ use baylee_cards_dsl::prelude::*;
 
 static CHOOSE1: Filter = Filter::And(&[Filter::CREATURE, Filter::ControlledByChooser]);
 
+static REST2: Filter = Filter::And(&[Filter::CREATURE, Filter::NotRemembered]);
+
 card!(
     index = index::COVETOUS_ELEGY,
     oracle_id = "dd69ef80-d30c-4b15-aec8-4154dc20cb25",
     scryfall_id = "f8f1f5e8-c1bf-405f-b8e3-655d5558e18d",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Covetous Elegy",
         mana_cost = mana!("{4}{W}{B}"),
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(&[
-        Effect::RepeatEach {
-            domain: RepeatDomain::EachPlayer,
-            effects: &[Effect::ChooseCardEx {
-                chooser: PlayerRel::EventPlayer,
-                zone: ChooseZone::Battlefield,
-                filter: &CHOOSE1,
-                min: 0,
-                max: Amount::Fixed(2),
-                reveal_chosen: false,
-                movement: ChooseMove::None,
-                not_chosen_movement: ChooseMove::None,
-                then: &[],
-                for_unchosen: &[Effect::RepeatEachObject {
-                    zone: ZoneSel::Battlefield,
-                    filter: &Filter::Any,
-                    only_found: true,
-                    then: &[Effect::SacrificeEvent]
+        Effect::CaptureAffected {
+            first: &[Effect::RepeatEach {
+                domain: RepeatDomain::EachPlayer,
+                effects: &[Effect::ChooseCardEx {
+                    chooser: PlayerRel::EventPlayer,
+                    zone: ChooseZone::Battlefield,
+                    filter: &CHOOSE1,
+                    min: 0,
+                    max: Amount::Fixed(2),
+                    reveal_chosen: false,
+                    movement: ChooseMove::None,
+                    not_chosen_movement: ChooseMove::None,
+                    then: &[],
+                    for_unchosen: &[]
                 }]
-            }]
+            }],
+            then: &[Effect::SacrificeAll { filter: &REST2 }]
         },
-        Effect::CreateTokenN {
+        Effect::CreateTokenModified {
             token: &generated_tokens::TREASURE,
             amount: Amount::CountOf {
                 filter: &Filter::OPPONENT_CREATURE,
                 zone: ZoneSel::Battlefield
-            }
+            },
+            tapped: true,
+            haste: false
         }
     ]),],
 );

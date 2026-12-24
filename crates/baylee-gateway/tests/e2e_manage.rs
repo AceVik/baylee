@@ -21,24 +21,24 @@ use stub_central::{Settings, Stub, linked};
 use tokio_tungstenite::tungstenite::Message;
 
 /// Whose administration a test is about; they play too, as key 1.
-const ADMIN: u8 = 1;
-const PLAYER: u8 = 2;
-const SPECTATOR: u8 = 3;
-const COLLEAGUE: u8 = 4;
+pub(crate) const ADMIN: u8 = 1;
+pub(crate) const PLAYER: u8 = 2;
+pub(crate) const SPECTATOR: u8 = 3;
+pub(crate) const COLLEAGUE: u8 = 4;
 
 /// A game's id that no game has.
-const NO_GAME: &str = "01890000-0000-7000-8000-000000000000";
+pub(crate) const NO_GAME: &str = "01890000-0000-7000-8000-000000000000";
 
 const CONSOLE_TOKEN: &str = "fixture-console-token-0123456789abcdef";
 
-struct House {
-    gw: Gateway,
-    stub: Stub,
+pub(crate) struct House {
+    pub(crate) gw: Gateway,
+    pub(crate) stub: Stub,
     _settings: Settings,
 }
 
 impl House {
-    fn new(label: &str) -> Self {
+    pub(crate) fn new(label: &str) -> Self {
         Self::with(label, &[])
     }
 
@@ -57,20 +57,20 @@ impl House {
         }
     }
 
-    fn port(&self) -> u16 {
+    pub(crate) fn port(&self) -> u16 {
         self.gw.port
     }
 
-    fn admin(&self) -> String {
+    pub(crate) fn admin(&self) -> String {
         self.stub.sign_in_admin(self.port(), ADMIN, 0)
     }
 
-    fn get(&self, bearer: Option<&str>, path: &str) -> (u16, String) {
+    pub(crate) fn get(&self, bearer: Option<&str>, path: &str) -> (u16, String) {
         http(self.port(), "GET", path, bearer, "")
     }
 
     /// A read that must be answered, as JSON.
-    fn read(&self, bearer: &str, path: &str) -> Value {
+    pub(crate) fn read(&self, bearer: &str, path: &str) -> Value {
         let (status, body) = self.get(Some(bearer), path);
         assert_eq!(status, 200, "{path}: {body}");
         serde_json::from_str(&body).expect("json")
@@ -85,21 +85,33 @@ impl House {
         http(self.port(), "POST", &path, Some(bearer), &body)
     }
 
-    fn end(&self, bearer: &str, game: &str, key: u8, reason: &str) -> (u16, String) {
+    pub(crate) fn end(&self, bearer: &str, game: &str, key: u8, reason: &str) -> (u16, String) {
         let token = self.stub.act_token(self.port(), key, 0, Act::Close, game);
         let body = serde_json::json!({ "token": token.as_str(), "reason": reason }).to_string();
         let path = format!("/manage/games/{game}/close");
         http(self.port(), "POST", &path, Some(bearer), &body)
     }
 
-    /// A game of `player`'s against the house: its id and the seat's token.
-    fn game(&self, player: &str, extra: &str) -> (String, String) {
+    /// A deck of `player`'s: its id.
+    pub(crate) fn deck(&self, player: &str) -> String {
         let deck = r#"{"name":"d","cards":["40 Forest","20 Swamp"]}"#;
         let (status, body) = http(self.port(), "POST", "/decks", Some(player), deck);
         assert_eq!(status, 200, "create deck: {body}");
+        json_field(&body, "deck_id").to_owned()
+    }
+
+    /// A token of `key`'s to close `game` with.
+    pub(crate) fn close_token(&self, key: u8, game: &str) -> String {
+        self.stub
+            .act_token(self.port(), key, 0, Act::Close, game)
+            .to_string()
+    }
+
+    /// A game of `player`'s against the house: its id and the seat's token.
+    fn game(&self, player: &str, extra: &str) -> (String, String) {
         let create = format!(
             "{{\"deck_id\":\"{}\",\"mode\":\"ai\"{extra}}}",
-            json_field(&body, "deck_id")
+            self.deck(player)
         );
         let (status, body) = http(self.port(), "POST", "/lobby/games", Some(player), &create);
         assert_eq!(status, 200, "a game against the house: {body}");

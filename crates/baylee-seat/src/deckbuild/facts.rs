@@ -178,6 +178,21 @@ pub async fn fetch(gateway: &str, have: Option<&Facts>) -> anyhow::Result<Facts>
 }
 
 fn fetch_blocking(origin: &str, kept: Option<&Facts>) -> anyhow::Result<Facts> {
+    let (pool, blocked) = as_guest(origin, |http, token| read_both(http, token, kept))?;
+    Ok(Facts {
+        gateway: origin.to_string(),
+        fetched: now_utc(),
+        pool,
+        blocked,
+    })
+}
+
+/// Signs in at `origin` as a guest, reads what `read` reads and signs out
+/// again.
+pub(super) fn as_guest<T>(
+    origin: &str,
+    read: impl FnOnce(&Http<'_>, &str) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
     let builder = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .max_redirects(0)
@@ -195,7 +210,7 @@ fn fetch_blocking(origin: &str, kept: Option<&Facts>) -> anyhow::Result<Facts> {
     let (status, signed) = http.send("POST", "/auth/guest", None, Some(&body))?;
     if status == 403 {
         anyhow::bail!(
-            "{origin} takes no guests ({}), so its legality facts cannot be read here",
+            "{origin} takes no guests ({}), so nothing can be read there",
             said(&signed)
         );
     }
@@ -210,16 +225,10 @@ fn fetch_blocking(origin: &str, kept: Option<&Facts>) -> anyhow::Result<Facts> {
         .and_then(|v| v.get("token").and_then(|t| t.as_str()).map(str::to_string))
         .ok_or_else(|| anyhow::anyhow!("{origin} signed the guest in without a token"))?;
     let token = zeroize::Zeroizing::new(token);
-    let read = read_both(&http, &token, kept);
+    let read = read(&http, &token);
     // Signed out whatever was read: the guest goes with its session.
     let _ = http.send("POST", "/auth/logout", Some(&token), None);
-    let (pool, blocked) = read?;
-    Ok(Facts {
-        gateway: origin.to_string(),
-        fetched: now_utc(),
-        pool,
-        blocked,
-    })
+    read
 }
 
 fn read_both(
@@ -274,14 +283,14 @@ fn said(body: &[u8]) -> String {
         .map_or_default(|error| error.chars().take(200).collect())
 }
 
-struct Http<'a> {
+pub(super) struct Http<'a> {
     agent: ureq::Agent,
     origin: &'a str,
 }
 
 impl Http<'_> {
     /// One request: its status and its body. A redirect is not followed.
-    fn send(
+    pub(super) fn send(
         &self,
         method: &str,
         path: &str,

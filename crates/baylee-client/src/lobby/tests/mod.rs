@@ -56,6 +56,7 @@ mod table_settings;
 mod tables;
 mod transfer;
 mod visibility;
+mod way_back;
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
@@ -502,6 +503,6 @@ fn fills(app: &mut App) -> usize {
     let mut query = app.world_mut().query::<&BackgroundColor>();
     query
         .iter(app.world())
-        .filter(|fill| fill.0 == palette::SELECTION)
+        .filter(|fill| fill.0 == crate::shellkit::tokens::SELECTION)
         .count()
 }

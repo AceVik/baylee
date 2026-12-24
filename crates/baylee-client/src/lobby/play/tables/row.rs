@@ -265,10 +265,13 @@ fn action_slot(
 
 /// What a press on this table does, and the word for it: the one answer for the
 /// row of panels and for the line on the parchment.
+///
+/// Only a chair leads back: whoever arranges a table without one can watch it or
+/// sit down at it like anybody else.
 pub(in crate::lobby) fn way_in(game: &GameSummary, index: usize) -> Option<(Phrase, PlayPress)> {
-    Some(if game.seated() && game.rematch && !game.i_am_ready() {
+    Some(if game.keeps_my_chair() {
         (Phrase::PlayAgain, PlayPress::PlayAgain(index))
-    } else if game.seated() || game.yours {
+    } else if game.seated() {
         let back = if game.state == "playing" {
             Phrase::ShellReturnToGame
         } else {

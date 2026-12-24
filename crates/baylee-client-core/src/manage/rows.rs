@@ -1,9 +1,9 @@
-//! The page's two tables: who is here and which games run, searched and
-//! sorted.
+//! The page's two tables: who is here and which tables there are, searched
+//! and sorted.
 
 use std::cmp::Ordering;
 
-use super::answers::{Barred, Kind, Live, Sample, Seat, Table};
+use super::answers::{Barred, Kind, Live, Sample, Seat, Stage, Table};
 use crate::replay::library::rfc3339_ms;
 
 /// Where somebody is, by the name of the table where there is one.
@@ -46,18 +46,30 @@ pub enum PlayerSort {
     Place,
 }
 
-/// A running game.
+/// A table: one that waits, a draft, or a running game.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GameRow {
     /// Its id.
     pub id: String,
-    /// The table's name.
+    /// The table's name, else its host's.
     pub name: String,
     /// What kind it is.
     pub kind: Kind,
-    /// Who plays, in the order of the chairs.
+    /// How far it is.
+    pub stage: Stage,
+    /// Who opened it.
+    pub host: Option<String>,
+    /// Whether one needs its password.
+    pub locked: bool,
+    /// Whether it plays an earlier table again.
+    pub rematch: bool,
+    /// The formats it admits, or those of the decks that were brought.
+    pub formats: Vec<String>,
+    /// What a draft opens.
+    pub opens: Option<String>,
+    /// Who sits there, in the order of the chairs.
     pub seats: Vec<Seat>,
-    /// For how many seconds it is being played.
+    /// For how many seconds it is being played, or open while it is not.
     pub age: Option<u64>,
     /// How many spectators the players are told of.
     pub spectators: u32,
@@ -165,8 +177,8 @@ pub fn player_rows(live: &Live, asked: &str, sort: PlayerSort) -> Vec<PlayerRow>
     rows
 }
 
-/// The running games, as `asked` and `sort` want them, with what `sample`
-/// measured of each.
+/// The tables, as `asked` and `sort` want them, with what `sample` measured of
+/// each: first those that wait, then the drafts, then the running games.
 #[must_use]
 pub fn game_rows(
     live: &Live,
@@ -177,22 +189,28 @@ pub fn game_rows(
     let mut rows: Vec<GameRow> = live
         .tables
         .iter()
-        .filter(|table| table.playing())
         .filter(|table| {
-            let sitting = table.seats.iter().filter_map(|seat| seat.player.as_deref());
+            let sitting = table
+                .seats
+                .iter()
+                .flat_map(|seat| [&seat.player, &seat.bridge])
+                .chain([&table.host])
+                .filter_map(Option::as_deref);
             finds(asked, &std::iter::once(table.name.as_str()).chain(sitting))
         })
         .map(|table| game_row(live, sample, table))
         .collect();
     rows.sort_by(|a, b| {
-        match sort {
-            GameSort::Newest => Ordering::Equal,
-            GameSort::Cpu => most_first(a.cpu, b.cpu),
-            GameSort::Memory => b.rss.cmp(&a.rss),
-            GameSort::Slowest => most_first(a.answer_ms, b.answer_ms),
-        }
-        .then_with(|| a.age.cmp(&b.age))
-        .then_with(|| a.id.cmp(&b.id))
+        b.stage
+            .cmp(&a.stage)
+            .then_with(|| match sort {
+                GameSort::Newest => Ordering::Equal,
+                GameSort::Cpu => most_first(a.cpu, b.cpu),
+                GameSort::Memory => b.rss.cmp(&a.rss),
+                GameSort::Slowest => most_first(a.answer_ms, b.answer_ms),
+            })
+            .then_with(|| a.age.cmp(&b.age))
+            .then_with(|| a.id.cmp(&b.id))
     });
     rows
 }
@@ -203,12 +221,34 @@ fn game_row(live: &Live, sample: Option<&Sample>, table: &Table) -> GameRow {
     let acts = live.acts.iter().find(|acts| acts.id == table.id);
     // Without the gateway's word nothing is offered.
     let unsaid = Some(Barred::NotPlaying);
+    let begun = if table.state == Stage::Playing {
+        table.started_at.as_deref()
+    } else {
+        Some(table.created_at.as_str())
+    };
+    let mut formats = table.formats.clone();
+    if formats.is_empty() {
+        for format in table.seats.iter().filter_map(|seat| seat.format.as_ref()) {
+            if !formats.contains(format) {
+                formats.push(format.clone());
+            }
+        }
+    }
+    let host = table.host.clone();
     GameRow {
         id: table.id.clone(),
-        name: table.name.clone(),
+        name: Some(table.name.trim())
+            .filter(|name| !name.is_empty())
+            .map_or_else(|| host.clone().unwrap_or_default(), str::to_owned),
         kind: table.kind,
+        stage: table.state,
+        host,
+        locked: table.locked,
+        rematch: table.rematch,
+        formats,
+        opens: table.opens.clone(),
         seats: table.seats.clone(),
-        age: seconds_between(table.started_at.as_deref(), &live.at),
+        age: seconds_between(begun, &live.at),
         spectators: table.spectators,
         cpu: used.and_then(|used| used.cpu),
         rss: used.map(|used| used.rss),

@@ -382,20 +382,25 @@ pub(super) struct RowWords {
     pub(super) warning: Option<Warning>,
 }
 
-pub(super) fn row_words(url: &str, probe: Option<&Probe>, lang: Lang) -> RowWords {
+pub(super) fn row_words(
+    look: &crate::shellkit::look::Look,
+    url: &str,
+    probe: Option<&Probe>,
+    lang: Lang,
+) -> RowWords {
     let warning = probe
         .and_then(|p| p.warning(baylee_protocol::PROTOCOL_VERSION, baylee_view::VIEW_VERSION))
         .filter(|w| *w != Warning::Silent);
     let ink = match warning {
-        None if matches!(probe, Some(Probe::Known(_))) => palette::HEAL,
-        None => palette::MUTED,
+        None if matches!(probe, Some(Probe::Known(_))) => look.ready,
+        None => look.muted,
         Some(w) if w.refuses_games() => palette::DANGER,
         Some(_) => palette::ACTIVE,
     };
     let (reach, reach_said) = match probe {
-        Some(Probe::Known(_) | Probe::Older) => (palette::HEAL, Phrase::GatewayAnswering),
+        Some(Probe::Known(_) | Probe::Older) => (look.ready, Phrase::GatewayAnswering),
         Some(Probe::Silent) => (palette::DANGER, Phrase::GatewayNotAnswering),
-        Some(Probe::Asking) | None => (palette::MUTED, Phrase::GatewayCheckingShort),
+        Some(Probe::Asking) | None => (look.muted, Phrase::GatewayCheckingShort),
     };
     let (name, version, version_in_full, detail, protocol_tag, stats) = match probe {
         Some(Probe::Known(info)) => {
@@ -551,9 +556,9 @@ fn group_stop_id(group: gateway_list::GatewayGroup) -> &'static str {
     }
 }
 
-fn group_dot_color(group: gateway_list::GatewayGroup) -> Color {
+fn group_dot_color(look: &crate::shellkit::look::Look, group: gateway_list::GatewayGroup) -> Color {
     match group {
-        gateway_list::GatewayGroup::Compatible => palette::HEAL,
+        gateway_list::GatewayGroup::Compatible => look.ready,
         gateway_list::GatewayGroup::Incompatible => palette::ACTIVE,
         gateway_list::GatewayGroup::Offline => palette::DANGER,
     }
@@ -589,9 +594,9 @@ fn toolbar_icon_btn(
     use crate::shellkit::tokens;
 
     let side = kit.m.control;
-    let rest_bg = Color::srgba(0.055, 0.095, 0.145, 0.78);
-    let hot_bg = Color::srgba(0.13, 0.23, 0.33, 0.94);
-    let rest_border = Color::srgba(0.46, 0.62, 0.74, 0.48);
+    let rest_bg = kit.look().control;
+    let hot_bg = kit.look().control_hot;
+    let rest_border = kit.look().control_rim;
     let btn = commands
         .spawn((
             Node {
@@ -1108,6 +1113,7 @@ fn empty_matches(
 ) -> Entity {
     let lang = state.lobby.lang();
     let no_gateways = state.displayed_gateways().is_empty();
+    let look = metrics.hour.look();
     let box_node = commands
         .spawn((
             Node {
@@ -1121,8 +1127,8 @@ fn empty_matches(
                 border_radius: BorderRadius::all(px(10)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.024, 0.050, 0.088, 0.44)),
-            BorderColor::all(Color::srgba(0.64, 0.70, 0.78, 0.28)),
+            BackgroundColor(look.plate.pane[1]),
+            BorderColor::all(look.plate.rim),
             Pickable::IGNORE,
         ))
         .id();
@@ -1139,8 +1145,8 @@ fn empty_matches(
                 margin: UiRect::bottom(px(2)),
                 ..default()
             },
-            BackgroundColor(palette::ACCENT.with_alpha(0.14)),
-            BorderColor::all(palette::ACCENT.with_alpha(0.35)),
+            BackgroundColor(look.accent.with_alpha(0.14)),
+            BorderColor::all(look.accent.with_alpha(0.35)),
             Pickable::IGNORE,
         ))
         .id();
@@ -1149,7 +1155,7 @@ fn empty_matches(
         .spawn((
             Text::new(glyph.to_string()),
             crate::hud::icon_tf(fonts, metrics.text),
-            TextColor(palette::ACCENT),
+            TextColor(metrics.hour.look().accent),
             Pickable::IGNORE,
         ))
         .id();
@@ -1171,7 +1177,7 @@ fn empty_matches(
         .spawn((
             Text::new(heading_str.to_string()),
             crate::hud::tf_bold(fonts, metrics.text),
-            TextColor(palette::INK),
+            TextColor(metrics.hour.look().ink),
             TextLayout::justify(Justify::Center),
             Pickable::IGNORE,
         ))
@@ -1180,7 +1186,7 @@ fn empty_matches(
         .spawn((
             Text::new(sub_str.to_string()),
             tf(fonts, metrics.small),
-            TextColor(palette::MUTED),
+            TextColor(metrics.hour.look().muted),
             TextLayout::justify(Justify::Center),
             Pickable::IGNORE,
         ))
@@ -1204,8 +1210,9 @@ fn group_header(
     first: bool,
 ) -> Entity {
     let lang = state.lobby.lang();
+    let look = metrics.hour.look();
     let chevron = if collapsed { "\u{f054}" } else { "\u{f078}" };
-    let dot_color = group_dot_color(group);
+    let dot_color = group_dot_color(metrics.hour.look(), group);
     let header = commands
         .spawn((
             Node {
@@ -1224,14 +1231,11 @@ fn group_header(
                 column_gap: px(8),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.030, 0.060, 0.105, 0.36)),
+            BackgroundColor(look.plate.rest),
             crate::shellkit::surfaces::elevation_control(),
             Press::Front(FrontPress::ToggleGatewayGroup(group)),
             super::front::keys::stop(state, group_stop_id(group)),
-            crate::ambience::Feel::tinting_to(
-                Color::srgba(0.030, 0.060, 0.105, 0.36),
-                Color::srgba(0.085, 0.155, 0.240, 0.64),
-            ),
+            crate::ambience::Feel::tinting_to(look.plate.rest, look.plate.hot),
             crate::ambience::FeelShadow,
         ))
         .id();
@@ -1249,7 +1253,7 @@ fn group_header(
         .spawn((
             Text::new(chevron),
             crate::hud::icon_tf(fonts, metrics.small),
-            TextColor(palette::MUTED),
+            TextColor(metrics.hour.look().muted),
             Pickable::IGNORE,
         ))
         .id();
@@ -1269,7 +1273,7 @@ fn group_header(
         .spawn((
             Text::new(group_phrase(group).text(lang).to_string()),
             crate::hud::tf_bold(fonts, metrics.small),
-            TextColor(palette::INK),
+            TextColor(metrics.hour.look().ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -1310,7 +1314,7 @@ fn group_count_badge(
         .spawn((
             Text::new(count.to_string()),
             crate::hud::tf_bold(fonts, (metrics.small - 1.0).max(10.0)),
-            TextColor(palette::INK),
+            TextColor(metrics.hour.look().ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -1338,16 +1342,12 @@ fn style_gateway_control(
     let look = metrics.hour.look();
     let right_pad = bin_side(metrics) + 16.0;
     let rest_bg = if marked {
-        Color::srgba(0.12, 0.22, 0.33, 0.78)
+        look.plate.row[2]
     } else {
-        Color::srgba(0.055, 0.105, 0.175, 0.58)
+        look.plate.row[0]
     };
-    let hot_bg = Color::srgba(0.14, 0.25, 0.38, 0.86);
-    let rest_border = if marked {
-        palette::ACCENT
-    } else {
-        Color::srgba(0.64, 0.70, 0.78, 0.32)
-    };
+    let hot_bg = look.plate.row[1];
+    let rest_border = if marked { look.accent } else { look.plate.rim };
     commands
         .entity(control)
         .entry::<Node>()
@@ -1384,8 +1384,8 @@ fn style_gateway_control(
             crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
             crate::ambience::FeelBorder {
                 rest: rest_border,
-                hot: palette::ACCENT.with_alpha(0.95),
-                press: palette::ACCENT,
+                hot: look.accent.with_alpha(0.95),
+                press: look.accent,
             },
             crate::ambience::FeelShadow,
             crate::ambience::ClickPulse::secondary(look),
@@ -1417,14 +1417,15 @@ fn gateway_row(
     url: &str,
 ) -> Entity {
     let lang = state.lobby.lang();
-    let words = row_words(url, state.probes.get(url), lang);
+    let look = metrics.hour.look();
+    let words = row_words(look, url, state.probes.get(url), lang);
     let enabled = picker_ready(state);
     let marked = state.gateway_cursor == Some(index);
     let last_used = index == 0 && state.uses.of(url).count > 0;
     let rest_bg = if marked {
-        Color::srgba(0.12, 0.22, 0.33, 0.78)
+        look.plate.row[2]
     } else {
-        Color::srgba(0.055, 0.105, 0.175, 0.58)
+        look.plate.row[0]
     };
     let control = button(
         commands,
@@ -1494,7 +1495,8 @@ fn version_pill(
                 border_radius: BorderRadius::all(px(8)),
                 ..default()
             },
-            BackgroundColor(words.ink.with_alpha(0.12)),
+            // Dark, so that the ink that says something is read on a lit row.
+            BackgroundColor(metrics.hour.look().plate.well),
             BorderColor::all(words.ink.with_alpha(0.35)),
             super::hint::HoverHint(words.version_in_full.clone()),
             passes_presses(),
@@ -1514,7 +1516,7 @@ fn version_pill(
             .spawn((
                 Text::new(proto.clone()),
                 tf(fonts, (metrics.small - 2.0).max(9.0)),
-                TextColor(words.ink.with_alpha(0.72)),
+                TextColor(words.ink.with_alpha(0.85)),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1610,7 +1612,7 @@ fn row_texts(
         .spawn((
             Text::new(words.title.clone()),
             crate::hud::tf_bold(fonts, metrics.text),
-            TextColor(palette::INK),
+            TextColor(metrics.hour.look().ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -1621,7 +1623,7 @@ fn row_texts(
             fonts,
             metrics,
             Phrase::GatewayLastUsedBadge.text(lang),
-            palette::MUTED,
+            metrics.hour.look().muted,
         );
         commands.entity(top_line).add_child(used);
     }
@@ -1643,7 +1645,7 @@ fn row_texts(
             .spawn((
                 Text::new(address.clone()),
                 tf(fonts, metrics.small),
-                TextColor(palette::MUTED),
+                TextColor(metrics.hour.look().muted),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1661,7 +1663,7 @@ fn row_texts(
             .spawn((
                 Text::new(stats_text),
                 tf(fonts, (metrics.small - 0.5).max(10.0)),
-                TextColor(palette::INK.with_alpha(0.75)),
+                TextColor(metrics.hour.look().muted),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1749,7 +1751,7 @@ fn bin(
         .spawn((
             Text::new(BIN_GLYPH.to_string()),
             crate::hud::icon_tf(fonts, metrics.small),
-            TextColor(palette::MUTED),
+            TextColor(metrics.hour.look().muted),
             Pickable::IGNORE,
         ))
         .id();
@@ -1795,7 +1797,8 @@ fn mark_cell(
 
 /// A saved gateway's name, or its address when it has none.
 pub(super) fn title_of(state: &LobbyState, url: &str) -> String {
-    row_words(url, state.probes.get(url), state.lobby.lang()).title
+    let look = &crate::shellkit::look::TAVERN;
+    row_words(look, url, state.probes.get(url), state.lobby.lang()).title
 }
 
 /// Font Awesome's triangle-exclamation.
@@ -1817,7 +1820,12 @@ mod tests {
                 players_online,
                 ..default()
             });
-            let row = row_words("https://gateway.invalid", Some(&probe), Lang::En);
+            let row = row_words(
+                &crate::shellkit::look::TAVERN,
+                "https://gateway.invalid",
+                Some(&probe),
+                Lang::En,
+            );
             assert_eq!(row.stats, Some((players_online, 2, 3)));
         }
     }

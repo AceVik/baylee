@@ -47,7 +47,7 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
     // The house list is the Decks screen's data, not a sheet (WP3); a
     // deck's history, a house deck's cards, the Create-table sheet and the
     // deck picker are.
-    let modal = !modal_by(state, screen).is_empty();
+    let modal = !super::over::modal_by(state, screen).is_empty();
     let menu = state.front_menu
         || state.header_menu.is_some()
         || state.menu.is_some()
@@ -94,83 +94,6 @@ pub(crate) fn install_stack(app: &mut App) {
         .add_systems(Update, write_stack);
 }
 
-/// What stands over the screen as a sheet and so makes the stack modal, by
-/// name: the one list `stack_of` reads, which `/state` reports beside the
-/// flag (a modal nothing draws looked like a frozen client, 09.10.).
-pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str> {
-    [
-        ("confirmation", state.confirmation.is_some()),
-        (
-            "tower_starter_preview",
-            screen == Context::Play
-                && state.hub == Hub::Challenges
-                && state.can_enter_tower()
-                && state.echoes.inspecting(),
-        ),
-        (
-            "tower_reward",
-            state.hub == Hub::Challenges && state.echoes.rewarding(),
-        ),
-        (
-            "tower_confirmation",
-            state.hub == Hub::Challenges
-                && state.echoes.opened
-                && state.echoes.confirmation.is_some(),
-        ),
-        ("pairing", state.pairing_up()),
-        ("terms", state.terms.up()),
-        ("about", state.about_open),
-        ("memorial", state.memorial.open),
-        ("ban_lists", state.lobby.bans_open()),
-        (
-            "profile_sheet",
-            state.settings_open() && state.settings_view.profile_sheet,
-        ),
-        ("deleting_account", state.lobby.deleting_account().is_some()),
-        (
-            "history",
-            matches!(
-                state.lobby.library().page,
-                Some(client_core::lobby::library::Page::History(_))
-            ),
-        ),
-        ("deck_preview", state.decks.preview.is_some()),
-        (
-            state.draft.sheet().unwrap_or("draft_set"),
-            screen == Context::Play && state.draft.visible(state) && state.draft.sheet().is_some(),
-        ),
-        (
-            "create_sheet",
-            state.play.sheet.is_some() || state.play.password_for.is_some(),
-        ),
-        ("deck_picker", state.play.picker),
-        #[cfg(not(target_arch = "wasm32"))]
-        (
-            "ranked_deck_picker",
-            state.hub == Hub::Ranked && state.ranked.show_decks,
-        ),
-        ("chair_sheet", state.chair_sheet.is_some()),
-        (
-            "room_sheet",
-            screen == Context::Room
-                && (state.room_detail.is_some()
-                    || state.mcp_sheet_open()
-                    || state.room_target.is_some()
-                    || state.room_deck_seat.is_some()
-                    || state.room_setup_seat.is_some()
-                    || state.place_picker.is_some()
-                    || super::room::presets::here(state)),
-        ),
-        (
-            "builder",
-            screen == Context::Builder && builder_modal(state),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(name, holds)| holds.then_some(name))
-    .collect()
-}
-
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 fn api_typing(state: &LobbyState) -> bool {
     state
@@ -188,7 +111,7 @@ fn api_typing(_: &LobbyState) -> bool {
 /// Whether something of the builder's stands over it as a sheet: the
 /// printing picker, import or export, the card, "Discard changes?", the
 /// phone's Stats.
-fn builder_modal(state: &LobbyState) -> bool {
+pub(super) fn builder_modal(state: &LobbyState) -> bool {
     let deck = state.lobby.builder();
     deck.picker().is_some()
         || deck.transfer().is_some()

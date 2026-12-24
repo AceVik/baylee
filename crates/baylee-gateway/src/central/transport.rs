@@ -16,12 +16,13 @@
 use baylee_account::{Endpoint, Error, Token, wire};
 use bytes::Bytes;
 use http_body_util::{BodyExt as _, Full, Limited};
+use hyper::body::Incoming;
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::{TokioExecutor, TokioTimer};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 /// How long one attempt may take, as `CentralHttp`'s.
@@ -92,6 +93,8 @@ pub(super) struct Transport {
     client: Client<HttpsConnector<HttpConnector>, Full<Bytes>>,
     origin: String,
     url: String,
+    /// When Central last could not be reached; `None` once it is again.
+    unreached: parking_lot::Mutex<Option<Instant>>,
 }
 
 impl Transport {
@@ -118,7 +121,26 @@ impl Transport {
                 .build(connector),
             origin: endpoint.origin().to_owned(),
             url: endpoint.native_url(),
+            unreached: parking_lot::Mutex::default(),
         }
+    }
+
+    /// Whether the last request sent, whoever's it was, did not reach Central
+    /// and that is less than `lately` ago. An answer that refuses is one.
+    pub(super) fn unreached(&self, lately: Duration) -> bool {
+        self.unreached
+            .lock()
+            .is_some_and(|since| since.elapsed() < lately)
+    }
+
+    /// Sends `request`; `None` when no answer to it began.
+    async fn reach(
+        &self,
+        request: hyper::Request<Full<Bytes>>,
+    ) -> Option<hyper::Response<Incoming>> {
+        let response = self.client.request(request).await.ok();
+        *self.unreached.lock() = response.is_none().then(Instant::now);
+        response
     }
 
     /// One request under `bearer`, asked again while Central is busy.
@@ -179,11 +201,7 @@ impl Transport {
         if let Some(bearer) = bearer {
             request.headers_mut().insert(AUTHORIZATION, bearer.clone());
         }
-        let response = self
-            .client
-            .request(request)
-            .await
-            .map_err(|_| Error::Unavailable)?;
+        let response = self.reach(request).await.ok_or(Error::Unavailable)?;
         let (parts, body) = response.into_parts();
         match parts.status.as_u16() {
             200 => {}
@@ -300,11 +318,7 @@ impl Transport {
         let request = builder
             .body(Full::new(body))
             .map_err(|_| Failure::Malformed)?;
-        let response = self
-            .client
-            .request(request)
-            .await
-            .map_err(|_| Failure::Unreachable)?;
+        let response = self.reach(request).await.ok_or(Failure::Unreachable)?;
         let (parts, body) = response.into_parts();
         if parts.status.as_u16() != 200 {
             return Err(Failure::Status(parts.status.as_u16()));

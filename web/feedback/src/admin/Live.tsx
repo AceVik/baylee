@@ -35,6 +35,25 @@ export function tableName(lang: Lang, table: LiveTable): string {
   return sitters.join(" vs. ");
 }
 
+/** What the table's state is called. */
+function stateWord(lang: Lang, table: LiveTable): string {
+  if (table.state === "playing") return t(lang, "live.playing");
+  return t(lang, table.state === "drafting" ? "live.drafting" : "live.waiting");
+}
+
+/**
+ * The way to end a game or to close a table that is not being played. A table
+ * of another kind that waits is not closed, and says so; a gateway that does
+ * not name the kind refuses it itself.
+ */
+function CloseTable({ lang, table }: { lang: Lang; table: LiveTable }) {
+  const waits = table.state !== "playing";
+  if (waits && table.kind !== undefined && table.kind !== "room" && table.kind !== "draft") {
+    return <span className="muted small">{t(lang, "live.keptWaiting")}</span>;
+  }
+  return <EndGame lang={lang} gameId={table.id} waits={waits} />;
+}
+
 export function TableCard({ lang, table, compact = false }: { lang: Lang; table: LiveTable; compact?: boolean }) {
   const now = useNow();
   const taken = table.seats.filter((s) => s.kind === "ai" || s.account_id !== null || s.bridge !== null).length;
@@ -43,7 +62,7 @@ export function TableCard({ lang, table, compact = false }: { lang: Lang; table:
       <header className="table-card-head">
         <h3>{tableName(lang, table)}</h3>
         <Badge tone={table.state === "playing" ? "ok" : "warn"} dot>
-          {t(lang, table.state === "playing" ? "live.playing" : "live.waiting")}
+          {stateWord(lang, table)}
         </Badge>
         {table.locked && <Badge>🔒 {t(lang, "live.locked")}</Badge>}
         {table.rematch && <Badge tone="info">{t(lang, "live.rematch")}</Badge>}
@@ -51,7 +70,7 @@ export function TableCard({ lang, table, compact = false }: { lang: Lang; table:
       <p className="muted small table-meta">
         {t(lang, "live.opened", { when: formatAgo(lang, table.created_at, now) })} ·{" "}
         {t(lang, "live.seats", { taken: formatCount(lang, taken), total: formatCount(lang, table.seats.length) })}
-        {!compact && (
+        {!compact && table.kind !== "draft" && (
           <>
             {" · "}
             {table.decide_secs > 0
@@ -100,9 +119,9 @@ export function TableCard({ lang, table, compact = false }: { lang: Lang; table:
           {table.engine_local && ` · ${t(lang, "live.local")}`}
         </p>
       )}
-      {!compact && table.state === "playing" && (
+      {!compact && (
         <p className="row-actions">
-          <EndGame lang={lang} gameId={table.id} />
+          <CloseTable lang={lang} table={table} />
         </p>
       )}
     </article>
@@ -156,13 +175,16 @@ export function Live({ lang }: { lang: Lang }) {
   }, [lang]);
   const shown = useVisibleInterval(load, LIVE_MS);
 
-  const tables = (live?.tables ?? []).filter((table) => filter === "all" || table.state === filter);
+  // A draft that has begun is no table one can still sit down at.
+  const among = (table: LiveTable, state: TableFilter) =>
+    state === "all" || (table.state === "waiting") === (state === "waiting");
+  const tables = (live?.tables ?? []).filter((table) => among(table, filter));
   const needle = search.trim().toLowerCase();
   const players = (live?.players ?? [])
     .filter((p) => needle === "" || (p.handle ?? "").toLowerCase().includes(needle))
     .sort((a, b) => (a.handle ?? "").localeCompare(b.handle ?? ""));
   const count = (state: TableFilter) =>
-    (live?.tables ?? []).filter((table) => state === "all" || table.state === state).length;
+    (live?.tables ?? []).filter((table) => among(table, state)).length;
 
   return (
     <>

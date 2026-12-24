@@ -820,9 +820,7 @@ fn discarding_a_new_profile_clears_the_profile_sheet_modal_flag() {
     {
         let state = app.world().resource::<LobbyState>();
         assert!(state.settings_view.profile_sheet);
-        assert!(
-            super::super::shortcuts::modal_by(state, Context::Settings).contains(&"profile_sheet")
-        );
+        assert!(super::super::over::modal_by(state, Context::Settings).contains(&"profile_sheet"));
     }
 
     press(&mut app, Press::Settings(SettingsPress::Seat(Act::Revert)));
@@ -839,9 +837,7 @@ fn discarding_a_new_profile_clears_the_profile_sheet_modal_flag() {
             !state.settings_view.profile_sheet,
             "discarding the unsaved profile clears the sheet's modal flag"
         );
-        assert!(
-            !super::super::shortcuts::modal_by(state, Context::Settings).contains(&"profile_sheet")
-        );
+        assert!(!super::super::over::modal_by(state, Context::Settings).contains(&"profile_sheet"));
     }
 
     // One Escape immediately closes Front Door Settings instead of being swallowed.

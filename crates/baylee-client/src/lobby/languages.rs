@@ -96,7 +96,7 @@ pub(super) fn front(
         } else {
             Visibility::Hidden
         },
-        BackgroundColor(Color::srgba(0.05, 0.09, 0.14, 0.98)),
+        BackgroundColor(kit.look().opaque),
         BorderColor::all(kit.look().primary_edge.with_alpha(0.65)),
         surfaces::popover_shadow(),
         GlobalZIndex(tokens::z::POPOVER),
@@ -203,7 +203,7 @@ fn lang_menu_item(
     let row_bg = if on {
         kit.look().selected
     } else {
-        Color::srgba(1.0, 1.0, 1.0, 0.02)
+        kit.look().hover.with_alpha(0.02)
     };
     let row_border = if on {
         kit.look().accent.with_alpha(0.45)

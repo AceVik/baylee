@@ -100,7 +100,7 @@ pub enum InTheWay {
     /// No rule lets them in yet. Windows asks once.
     Missing,
     /// A rule against this program, mostly from a question that was closed. Windows
-    /// asks twice.
+    /// asks more than once, and every rule for this program's guests goes first.
     Blocked,
     /// A rule against the port that somebody made. Nothing for Windows to ask, here and
     /// below: the player changes it, and [`Press::Again`](crate::Press::Again) looks again.
@@ -177,10 +177,12 @@ pub struct Inside {
 pub struct Door {
     /// Who can come in.
     pub way: Way,
-    /// What keeps new guests out whatever `way` says: this goes first on the page. Looked
-    /// at every few seconds, so it goes by itself once the player has changed it. For
-    /// [`InTheWay::Missing`] and [`InTheWay::Blocked`] the party has to be opened anew:
-    /// Windows is asked before one opens. Always `None` but on Windows.
+    /// What keeps new guests out: this goes first on the page. The door is locked with
+    /// it, whoever would get past it, and opens again with a new code when it is gone,
+    /// unless the host locked it. Looked at every few seconds, so it goes by itself once
+    /// the player has changed it. For [`InTheWay::Missing`] and [`InTheWay::Blocked`] the
+    /// party has to be opened anew: Windows is asked before one opens. Always `None` but
+    /// on Windows.
     pub wall: Option<InTheWay>,
     /// Whether more people knock than it opens for.
     pub crowded: bool,
@@ -201,7 +203,7 @@ pub enum Way {
     Open(ShownCode),
     /// Nobody for a moment: a new code is being made.
     NewCode,
-    /// Nobody: the host locked it.
+    /// Nobody: the host locked it, or it is locked for [`Door::wall`].
     Locked,
     /// Nobody: it locked itself because somebody was guessing.
     Guessed,

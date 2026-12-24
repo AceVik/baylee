@@ -13,7 +13,7 @@ use crate::shellkit::{
 };
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_party_client::room::{PartyView, Sitter, TableState, TableView};
-use baylee_party_client::{Door, Inside, Page, Standing, Way};
+use baylee_party_client::{Door, Firewall, InTheWay, Inside, Page, Question, Standing, Way};
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
 use std::net::Ipv4Addr;
@@ -206,9 +206,34 @@ impl Sheet<'_, '_, '_> {
                     self.main(Phrase::UpdateTryAgain, Act::Again, "again", None);
                 }
             }
-            Some(Page::Knocking | Page::Opening | Page::Firewall(_)) => {
+            Some(Page::Firewall(step)) => self.firewall(*step),
+            Some(Page::Knocking | Page::Opening) => {
                 self.say(&said.unwrap_or_default(), tokens::INK);
                 self.back();
+            }
+        }
+    }
+
+    /// The step before a party where the system lets nobody in yet.
+    fn firewall(&mut self, step: Firewall) {
+        let (said, means) = words::firewall(step);
+        for phrase in said {
+            self.say(phrase.text(self.lang), tokens::INK);
+        }
+        if let Some(means) = means {
+            self.quiet(means);
+        }
+        let to_allow = matches!(step.rule, InTheWay::Missing | InTheWay::Blocked);
+        match step.question {
+            Question::Asking => self.back(),
+            Question::NotYet | Question::No if to_allow => {
+                let later = Phrase::LinkNotNow;
+                self.footer(later, Weight::Secondary, Act::Leave, "leave", None);
+                self.main(Phrase::LanAllow, Act::Allow, "allow", None);
+            }
+            Question::NotYet | Question::No => {
+                self.back();
+                self.main(Phrase::UpdateTryAgain, Act::Again, "again", None);
             }
         }
     }
@@ -382,6 +407,11 @@ impl Sheet<'_, '_, '_> {
             if door.networks.iter().any(|network| network.tunnel) {
                 self.quiet(Phrase::LanVpnMeans);
             }
+        }
+        // Behind a wall the door is locked, and neither button would change that.
+        if door.wall.is_some() {
+            self.rule();
+            return;
         }
         let row = self.row();
         let shut = matches!(door.way, Way::Locked | Way::Guessed);

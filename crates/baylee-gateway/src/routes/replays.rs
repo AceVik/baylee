@@ -3,8 +3,9 @@
 //! played again for it as a tape.
 //!
 //! The seat a tape is drawn from is the one the table says the account
-//! played (`records::seat_of`), never one the request names: the body has no
-//! seat field and refuses fields it does not know. The public view is any
+//! played ([`place`]: the record's link, or for a ranked game Baylee
+//! Central's word, `ranked/played.rs`), never one the request names: the
+//! body has no seat field and refuses fields it does not know. The public view is any
 //! seated account's. The record stays on the gateway; the job that projects
 //! it is in `replays.rs`.
 
@@ -18,6 +19,7 @@ use baylee_db::records::{ListedSeat, Seated, SeatedGame};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::ranked::played::{self, Own};
 use crate::replays::{self, JobError, Refused};
 use crate::{ErrorBody, Shared, err};
 
@@ -41,6 +43,8 @@ const HOUSE: &str = "House AI";
 const MODEL: &str = "Language model";
 /// What a seat is called whose account link was cut (the account left).
 const FORMER: &str = "Former player";
+/// What a ranked opponent without a public name is called.
+const NAMELESS: &str = "Player";
 
 type Refusal = (StatusCode, Json<ErrorBody>);
 
@@ -191,6 +195,58 @@ fn name_of(seat: &ListedSeat, who: &str) -> String {
     }
 }
 
+/// A seat as the asking account is shown it.
+struct Told {
+    seat: ListedSeat,
+    who: &'static str,
+    name: String,
+}
+
+impl Told {
+    fn shared(&self) -> bool {
+        shared(&self.seat, self.who)
+    }
+}
+
+/// The seats of a game as `me` is shown them. `ranked` is my place at a
+/// ranked game and my handle: its record links no account, so who sat where
+/// is what Central said.
+fn told(seats: Vec<ListedSeat>, me: Uuid, ranked: Option<(&Own, &str)>) -> Vec<Told> {
+    seats
+        .into_iter()
+        .map(|seat| {
+            let (who, name) = match ranked {
+                Some((own, handle)) if seat.seat == own.seat => ("you", handle.to_owned()),
+                Some((Own { opponent, .. }, _)) => {
+                    let (who, unnamed) = if opponent.ai {
+                        ("model", MODEL)
+                    } else {
+                        ("player", NAMELESS)
+                    };
+                    let name = opponent.handle.clone();
+                    (who, name.unwrap_or_else(|| unnamed.to_owned()))
+                }
+                None => {
+                    let who = who(&seat, me);
+                    (who, name_of(&seat, who))
+                }
+            };
+            Told { seat, who, name }
+        })
+        .collect()
+}
+
+/// What `me` is called now, for a seat whose record does not link it.
+async fn handle_of(state: &Shared, me: Uuid) -> Result<String, Refusal> {
+    let named = baylee_db::console::named(&state.db, &[me])
+        .await
+        .map_err(|e| crate::db_down(&anyhow::Error::from(e)))?;
+    Ok(named.first().map_or_else(
+        || NAMELESS.to_owned(),
+        |(_, named)| crate::handle::handle(&named.display_name, named.tag),
+    ))
+}
+
 /// How far today's build is known to play the game as it was played.
 fn check_of(game: &SeatedGame) -> &'static str {
     if game.build.as_deref() == Some(baylee_build::short()) {
@@ -212,26 +268,27 @@ fn result_of(game: &SeatedGame, seat: u8) -> &'static str {
     }
 }
 
-fn game_out(game: SeatedGame, me: Uuid, archived: bool) -> ReplayGame {
-    let seat = game
-        .seats
+fn game_out(
+    mut game: SeatedGame,
+    me: Uuid,
+    archived: bool,
+    ranked: Option<(&Own, &str)>,
+) -> ReplayGame {
+    let seats = told(std::mem::take(&mut game.seats), me, ranked);
+    let seat = seats
         .iter()
-        .find(|s| s.account == Some(me))
-        .map_or(0, |s| s.seat);
-    let seats = game
-        .seats
-        .iter()
-        .map(|s| {
-            let who = who(s, me);
-            ReplaySeat {
-                seat: s.seat,
-                who,
-                name: name_of(s, who),
-                colours: (who == "you").then(|| s.colours.clone()).flatten(),
-                commander: s.commander,
-                shared: shared(s, who),
-                mine: who == "you",
-            }
+        .find(|s| s.who == "you")
+        .map_or(0, |s| s.seat.seat);
+    let seats = seats
+        .into_iter()
+        .map(|s| ReplaySeat {
+            seat: s.seat.seat,
+            who: s.who,
+            shared: s.shared(),
+            mine: s.who == "you",
+            name: s.name,
+            colours: s.seat.colours.filter(|_| s.who == "you"),
+            commander: s.seat.commander,
         })
         .collect();
     ReplayGame {
@@ -259,7 +316,9 @@ fn game_out(game: SeatedGame, me: Uuid, archived: bool) -> ReplayGame {
 /// @description The games on this gateway the signed-in account played a
 /// seat of (guests too), newest first, a page at a time: the ones it has
 /// not archived, or with `archived=true` only the ones it has. Each says
-/// how it went, who sat where, and how far this build can replay it.
+/// how it went, who sat where, and how far this build can replay it. On
+/// the official gateway the account's own finished ranked games are among
+/// them, unless Baylee Central cannot be asked.
 /// @tag Replays
 /// @security bearer
 /// @insert `SessionRefusals`
@@ -273,14 +332,25 @@ pub(crate) async fn list_replays(
     let session = crate::authed_session(&state, &headers).await?;
     let me = account_of(&session)?;
     let limit = page.limit.unwrap_or(DEFAULT_PAGE).clamp(1, MAX_PAGE);
+    let ranked = played::games(&state, &session).await;
+    let ids: Vec<String> = ranked.keys().cloned().collect();
     let (games, total) =
-        baylee_db::records::seated_games(&state.db, me, page.archived, page.offset, limit)
+        baylee_db::records::seated_games(&state.db, me, &ids, page.archived, page.offset, limit)
             .await
             .map_err(|e| crate::db_down(&anyhow::Error::from(e)))?;
+    let handle = if games.iter().any(|g| ranked.contains_key(&g.game_id)) {
+        handle_of(&state, me).await?
+    } else {
+        String::new()
+    };
     Ok(Json(ReplayListing {
         games: games
             .into_iter()
-            .map(|g| game_out(g, me, page.archived))
+            .map(|g| {
+                let own = ranked.get(&g.game_id).filter(|_| unlinked(&g.seats));
+                let own = own.map(|own| (own, handle.as_str()));
+                game_out(g, me, page.archived, own)
+            })
             .collect(),
         total,
     }))
@@ -348,19 +418,17 @@ struct Lens {
 }
 
 impl Lens {
-    /// The lens `ask` asks of a game with `seats`, for `me` at seat `mine`.
+    /// The lens `ask` asks of a game with `seats`, for the account whose
+    /// seat is `mine`.
     /// A seat's hidden cards are shown only where it is mine, an AI seat, or
     /// shared (the set S).
-    fn of(seats: &[ListedSeat], me: Uuid, ask: &TapeAsk, mine: u8) -> Result<Self, Refusal> {
+    fn of(seats: &[Told], ask: &TapeAsk, mine: u8) -> Result<Self, Refusal> {
         use baylee_protocol::v1::project_record::Perspective;
-        let names = seats.iter().map(|s| name_of(s, who(s, me))).collect();
+        let names = seats.iter().map(|s| s.name.clone()).collect();
         let shown: Vec<u8> = seats
             .iter()
-            .filter(|s| {
-                let who = who(s, me);
-                who == "you" || shared(s, who)
-            })
-            .map(|s| s.seat)
+            .filter(|s| s.who == "you" || s.shared())
+            .map(|s| s.seat.seat)
             .collect();
         let perspective = match ask.perspective {
             TapePerspective::Seat => Perspective::Seat,
@@ -396,7 +464,7 @@ impl Lens {
             others: if seat == mine {
                 seats
                     .iter()
-                    .map(|s| s.seat)
+                    .map(|s| s.seat.seat)
                     .filter(|&s| s != seat)
                     .collect()
             } else {
@@ -461,7 +529,7 @@ fn just_ended(state: &Shared, game_id: &str) -> bool {
 /// @return 200: { type: string, format: binary } application/gzip
 /// @return 400: `$ErrorBody` "The body is not a tape request, or names a seat the table lacks"
 /// @return 403: `$ErrorBody` "The account sat at no seat of that game; or it is banned (`ban`) or must accept the terms in force first (`terms_required`)"
-/// @return 404: `$ErrorBody` "No record of that game"
+/// @return 404: `$ErrorBody` "No record of that game, or a ranked game the account did not play"
 /// @return 409: `$ErrorBody` "The game is still being played"
 /// @return 413: `$ErrorBody` "The game's record is over 8 mebibytes compressed"
 /// @return 429: `$ErrorBody` "More than 6 tapes a minute, or 2 at once, for the account"
@@ -507,33 +575,22 @@ pub(crate) async fn replay_tape(
                 .map_err(db_down)?;
         }
     }
-    if size.is_none() {
+    let Some((bytes, _)) = size else {
         return Err(err(StatusCode::NOT_FOUND, "no such game"));
-    }
-    let Some(seat) = baylee_db::records::seat_of(&state.db, &game_id, me)
-        .await
-        .map_err(db_down)?
-    else {
-        return Err(err(StatusCode::FORBIDDEN, "you did not sit at that game"));
     };
+    let Place { seat, seats } = place(&state, &session, me, &game_id).await?;
     // Whoever sat at it: a player the table took a chair from still has a row
     // in the record, and the hands of a game going on are not for a tape.
     if goes_on(&state, &game_id) {
         return Err(err(StatusCode::CONFLICT, "the game is still being played"));
     }
-    let Some((bytes, _)) = size else {
-        return Err(err(StatusCode::NOT_FOUND, "no such game"));
-    };
     if bytes > replays::MAX_RECORD_BYTES {
         return Err(err(
             StatusCode::PAYLOAD_TOO_LARGE,
             "that game's record is too large to replay",
         ));
     }
-    let seats = baylee_db::records::seats_of(&state.db, &game_id)
-        .await
-        .map_err(db_down)?;
-    let lens = Lens::of(&seats, me, &ask, seat)?;
+    let lens = Lens::of(&seats, &ask, seat)?;
     if state.admission.held() {
         return Err(err(StatusCode::SERVICE_UNAVAILABLE, crate::admission::HELD));
     }
@@ -598,21 +655,61 @@ pub(crate) struct ReplayShare {
     shared: bool,
 }
 
-/// The asking account's seat at `game_id`: `404` for a game with no
-/// record, `403` for one it sat at no seat of.
-async fn own_seat(state: &Shared, game_id: &str, me: Uuid) -> Result<u8, Refusal> {
+/// Whether a game's record links nobody to it, as a ranked one's: only then
+/// is what Central names believed (`records::seated_games` asks the same).
+fn unlinked(seats: &[ListedSeat]) -> bool {
+    seats
+        .iter()
+        .all(|s| s.account.is_none() && s.delegated_by.is_none())
+}
+
+/// The asking account's place at a recorded game.
+struct Place {
+    /// The seat it played.
+    seat: u8,
+    /// Every seat, as the account is shown them.
+    seats: Vec<Told>,
+}
+
+/// Where the asking account sat at `game_id`, the one answer every route of
+/// a game goes by: the seat the record links to it, or for a ranked game,
+/// whose record links nobody, the one Central names. `404` for a game with
+/// no record, `403` for one the account sat at no seat of. A game nobody is
+/// linked to answers a stranger like one that does not exist: it may be a
+/// ranked one, and that it was played here is its players' to know.
+async fn place(
+    state: &Shared,
+    session: &crate::store::Session,
+    me: Uuid,
+    game_id: &str,
+) -> Result<Place, Refusal> {
     let db_down = |e: sea_orm::DbErr| crate::db_down(&anyhow::Error::from(e));
-    if baylee_db::records::stored_size(&state.db, game_id)
+    let unknown = || err(StatusCode::NOT_FOUND, "no such game");
+    let seats = baylee_db::records::seats_of(&state.db, game_id)
         .await
-        .map_err(db_down)?
-        .is_none()
-    {
-        return Err(err(StatusCode::NOT_FOUND, "no such game"));
+        .map_err(db_down)?;
+    if seats.is_empty() {
+        return Err(unknown());
     }
-    baylee_db::records::seat_of(&state.db, game_id, me)
+    let linked = baylee_db::records::seat_of(&state.db, game_id, me)
         .await
-        .map_err(db_down)?
-        .ok_or_else(|| err(StatusCode::FORBIDDEN, "you did not sit at that game"))
+        .map_err(db_down)?;
+    if let Some(seat) = linked {
+        return Ok(Place {
+            seat,
+            seats: told(seats, me, None),
+        });
+    }
+    if !unlinked(&seats) {
+        return Err(err(StatusCode::FORBIDDEN, "you did not sit at that game"));
+    }
+    let ranked = played::games(state, session).await;
+    let own = ranked.get(game_id).ok_or_else(unknown)?;
+    let handle = handle_of(state, me).await?;
+    Ok(Place {
+        seat: own.seat,
+        seats: told(seats, me, Some((own, &handle))),
+    })
 }
 
 /// `PUT /replays/{game}/share` `{"shared": bool}`: whether the asking
@@ -634,7 +731,7 @@ async fn own_seat(state: &Shared, game_id: &str, me: Uuid) -> Result<u8, Refusal
 /// @body `$ReplayShareAsk`
 /// @return 400: `$ErrorBody` "The body is not a sharing choice"
 /// @return 403: `$ErrorBody` "The account sat at no seat of that game; or it is banned (`ban`) or must accept the terms in force first (`terms_required`)"
-/// @return 404: `$ErrorBody` "No record of that game"
+/// @return 404: `$ErrorBody` "No record of that game, or a ranked game the account did not play"
 pub(crate) async fn share_replay(
     State(state): State<Shared>,
     Path(game_id): Path<String>,
@@ -645,7 +742,7 @@ pub(crate) async fn share_replay(
     let me = account_of(&session)?;
     let ask: ReplayShareAsk = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "the body is not a sharing choice"))?;
-    let seat = own_seat(&state, &game_id, me).await?;
+    let seat = place(&state, &session, me, &game_id).await?.seat;
     baylee_db::records::set_share(&state.db, &game_id, seat, ask.shared)
         .await
         .map_err(|e| crate::db_down(&anyhow::Error::from(e)))?;
@@ -683,7 +780,7 @@ pub(crate) struct ReplayArchived {
 /// @body `$ReplayArchived`
 /// @return 400: `$ErrorBody` "The body is not an archive choice"
 /// @return 403: `$ErrorBody` "The account sat at no seat of that game; or it is banned (`ban`) or must accept the terms in force first (`terms_required`)"
-/// @return 404: `$ErrorBody` "No record of that game"
+/// @return 404: `$ErrorBody` "No record of that game, or a ranked game the account did not play"
 pub(crate) async fn archive_replay(
     State(state): State<Shared>,
     Path(game_id): Path<String>,
@@ -694,7 +791,7 @@ pub(crate) async fn archive_replay(
     let me = account_of(&session)?;
     let ask: ReplayArchived = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "the body is not an archive choice"))?;
-    own_seat(&state, &game_id, me).await?;
+    place(&state, &session, me, &game_id).await?;
     baylee_db::records::set_archived(&state.db, me, &game_id, ask.archived)
         .await
         .map_err(|e| crate::db_down(&anyhow::Error::from(e)))?;

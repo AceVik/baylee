@@ -15,7 +15,10 @@ use parking_lot::Mutex;
 
 use crate::{
     ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, authed_session,
-    connection::Address, door, err, err_saying, social::Social,
+    closing::{ClosedTable, Closings},
+    connection::Address,
+    door, err, err_saying,
+    social::Social,
 };
 use pod::{Player, Pod};
 
@@ -50,6 +53,22 @@ impl Default for Host {
     }
 }
 
+/// A draft as an administrator sees it.
+pub(crate) struct Shown {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) locked: bool,
+    pub(crate) started: bool,
+    pub(crate) created: u64,
+    /// What it opens, if that has a name.
+    pub(crate) opens: Option<String>,
+    /// How many chairs it has.
+    pub(crate) chairs: usize,
+    /// The accounts in the first of them. The house has the chair of a player
+    /// who is `None`.
+    pub(crate) players: Vec<Option<String>>,
+}
+
 impl Host {
     /// Ends the drafts that lasted too long, and the invites to them.
     pub(crate) fn expire(&self, social: &Social, now: u64) {
@@ -81,6 +100,50 @@ impl Host {
             .find(|pod| pod.id == id && !pod.expired(now))
             .filter(|pod| pod.open() && pod.seat(account).is_some())
             .map(Pod::brief)
+    }
+
+    /// Every draft, for an administrator: those that wait and those that go on.
+    pub(crate) fn shown(&self) -> Vec<Shown> {
+        let now = auth::now_secs();
+        let pods = self.pods.lock();
+        pods.iter()
+            .filter(|pod| !pod.expired(now))
+            .map(Pod::shown)
+            .collect()
+    }
+
+    /// Whether `account` sits in the draft `id`; `None` for no such draft.
+    pub(crate) fn seats(&self, id: &str, account: &str) -> Option<bool> {
+        let pods = self.pods.lock();
+        let pod = pods.iter().find(|pod| pod.id == id)?;
+        Some(pod.seat(account).is_some())
+    }
+
+    /// The draft `account` sits in.
+    pub(crate) fn at(&self, account: &str) -> Option<String> {
+        let pods = self.pods.lock();
+        let pod = pods.iter().find(|pod| pod.seat(account).is_some())?;
+        Some(pod.id.clone())
+    }
+
+    /// Takes the draft `id` away, whether it waits or goes on, and tells who
+    /// sits in it why. The answer is the games its players are in, which run on
+    /// without it; `None` for no such draft.
+    pub(crate) fn close(&self, id: &str, reason: &str, closings: &Closings) -> Option<Vec<String>> {
+        let mut pods = self.pods.lock();
+        let at = pods.iter().position(|pod| pod.id == id)?;
+        let pod = pods.remove(at);
+        let shown = pod.shown();
+        let table = ClosedTable {
+            id: shown.id,
+            name: shown.name,
+            reason: reason.to_owned(),
+        };
+        closings.note(table, shown.players.into_iter().flatten().collect());
+        let mut games: Vec<String> = pod.round.games.into_iter().flatten().collect();
+        games.sort_unstable();
+        games.dedup();
+        Some(games)
     }
 
     /// The engine named the winners of a game. Call without the lobby lock.

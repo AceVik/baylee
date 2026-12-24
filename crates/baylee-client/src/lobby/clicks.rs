@@ -407,6 +407,18 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         {
             return;
         }
+        // The way back to the table puts all of the following away itself. A
+        // card in the lane of notices offers it above any of them.
+        if super::over::leads_back(*press) {
+            super::over::back(Cx {
+                state,
+                prefs,
+                scrolled,
+                mailbox,
+                settings,
+            });
+            return;
+        }
         if state.memorial.open && !matches!(press, Press::Memorial(_)) {
             return;
         }

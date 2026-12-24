@@ -28,10 +28,16 @@ pub fn models_url(base: &str) -> String {
 }
 
 /// The conversation's first message: the system prompt for a seat with
-/// `extras`.
+/// `extras`, its administrator's `guidance` and the notes of the models
+/// `before` it.
 #[must_use]
-pub fn system(mode: AnswerMode, extras: Extras) -> Value {
-    let mut text = super::prompt::system(extras);
+pub fn system(
+    mode: AnswerMode,
+    extras: Extras,
+    guidance: Option<&str>,
+    before: Option<&str>,
+) -> Value {
+    let mut text = super::prompt::system_with(extras, guidance, before);
     if mode.is_json() {
         text.push_str(JSON_MODE);
     }
@@ -106,6 +112,25 @@ pub fn user(messages: &mut Vec<Value>, results: &[ToolResult], prefix: Option<&s
     messages.push(json!({"role": "user", "content": content}));
 }
 
+/// The words of one `kind` in a message's content: `text`, which is also what
+/// a plain string is, or `thinking`. Mistral sends a list of parts where the
+/// model reasons, a thinking part's words again as parts of text
+/// (docs.mistral.ai, "Reasoning", read 2026-12-23).
+fn parts(content: &Value, kind: &str) -> String {
+    match content {
+        Value::String(text) if kind == "text" => text.clone(),
+        Value::Array(parts_of) => parts_of
+            .iter()
+            .filter(|part| part["type"] == kind)
+            .map(|part| match &part[kind] {
+                Value::String(words) => words.clone(),
+                inner => parts(inner, "text"),
+            })
+            .collect(),
+        _ => String::new(),
+    }
+}
+
 /// Reads a response.
 ///
 /// # Errors
@@ -119,17 +144,14 @@ pub fn parse(body: &Value, mode: AnswerMode) -> Result<Reply, String> {
     let message = choice
         .get("message")
         .ok_or_else(|| "the response's choice has no message".to_string())?;
-    let text = message
-        .get("content")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let content = message.get("content").unwrap_or(&Value::Null);
+    let text = parts(content, "text").trim().to_string();
     let reasoning = message
         .get("reasoning_content")
         .or_else(|| message.get("reasoning"))
         .and_then(Value::as_str)
-        .map(str::trim)
+        .map_or_else(|| parts(content, "thinking"), str::to_string);
+    let reasoning = Some(reasoning.trim())
         .filter(|r| !r.is_empty())
         .map(str::to_string);
     let raw_calls = message
@@ -189,7 +211,8 @@ pub fn parse(body: &Value, mode: AnswerMode) -> Result<Reply, String> {
     });
     let stop = match choice.get("finish_reason").and_then(Value::as_str) {
         Some("stop" | "tool_calls" | "function_call") | None => Stop::Done,
-        Some("length") => Stop::MaxTokens,
+        // Mistral's second name for it: the model's own limit.
+        Some("length" | "model_length") => Stop::MaxTokens,
         Some("content_filter") => Stop::Refusal,
         Some(other) => Stop::Other(other.to_string()),
     };

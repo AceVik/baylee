@@ -35,6 +35,8 @@ RemovePlayerHint = 자리가 비게 됩니다. 해당 플레이어에게 알려�
 RemovePlayerGone = { $player } 님은 더 이상 그 자리에 없습니다.
 # Arguments: table
 RemovedFromTable = 호스트가 “{ $table }”에서 나를 내보냈습니다. Lobby로 돌아왔습니다.
+# Arguments: table, reason
+TableClosedByAdmin = 관리자가 “{ $table }”을(를) 닫았습니다. Lobby로 돌아왔습니다. 사유: { $reason }
 FormatCommander = Commander
 FormatFreeform = 자유 형식
 FormatMixed = 혼합

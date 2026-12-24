@@ -529,7 +529,7 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
             counts: state.lobby.stats().copied(),
             unread: state.bell.unread() + state.social_unread,
             handle: handle.as_deref(),
-            return_pill: seated.then(|| Phrase::ShellReturn.text(lang)),
+            return_pill: seated.then(|| return_words(state).text(lang)),
             tools: &bar_tools,
         };
         let gateway_press = if state.central_without_gateway() {
@@ -870,6 +870,16 @@ pub(super) fn badge(
     commands.entity(icon).add_child(badge);
 }
 
+/// What the way back is called: a chair kept for the next game is taken by
+/// playing again.
+fn return_words(state: &LobbyState) -> Phrase {
+    if strips::plays_again(&state.lobby) {
+        Phrase::PlayAgain
+    } else {
+        Phrase::ShellReturn
+    }
+}
+
 /// The strips under the header: seated (not on a Phone, where the header's
 /// Return pill stands for it), update required, reconnecting.
 fn strips(
@@ -886,7 +896,7 @@ fn strips(
             commands,
             kit,
             Some('\u{f053}'),
-            Phrase::ShellReturn.text(lang),
+            return_words(state).text(lang),
             Weight::Gold,
             Live::Yes,
             Press::Header(HeaderPress::Return),
@@ -1200,7 +1210,12 @@ impl LobbyState {
     /// The gateway in words, for Settings › Network & Gateway: its name
     /// (or address), the address, its version with the verdict.
     pub(crate) fn gateway_facts(&self, lang: Lang) -> String {
-        let words = super::gateway::row_words(&self.gateway, self.probes.get(&self.gateway), lang);
+        let words = super::gateway::row_words(
+            &crate::shellkit::look::TAVERN,
+            &self.gateway,
+            self.probes.get(&self.gateway),
+            lang,
+        );
         let verdict = match self.probes.get(&self.gateway) {
             None => Phrase::SettingsConnectionUnchecked.text(lang).to_string(),
             Some(Probe::Asking) => Phrase::SettingsConnectionChecking.text(lang).to_string(),

@@ -9873,3 +9873,25 @@ their Oracle text, and what they needed from the engine.
   the chain was refused still changes a card whose trigger-level reader comes
   after the chain (Herald of Amity). "Nothing lost" is not enough: compare the
   bodies.
+
+## 2026-12-24 — Two cards as old as their scripts
+
+- **A generated card is as old as the script it was read from.** Aggressive
+  Sabotage aimed at an opponent only and Covetous Elegy made untapped Treasures,
+  because the scripts said so when the cards were written. The scripts were
+  corrected later, and nothing tells a finished card about that. The reader was
+  right: `codegen --promote-generated` with the new scripts gave both. Before a
+  reader is changed for a wrong card, read today's script.
+- **An untested generated card is a claim nobody has checked.** Both faults show
+  in the first test that plays the printed sentence.
+- **"Each player chooses …, then sacrifices the rest" is two steps, not a loop.**
+  Seven cards sacrificed or destroyed one player's rest before the next player was
+  asked. The board after it looked right in every simple test. A creature borrowed
+  from the second player showed it: with its keeper gone it was home before they
+  chose, and they had to give it up. Assert at the second question that nothing has
+  left yet.
+- **Review (Claude Sonnet, 24.12.2026).** It read both cards, their legacy copies and
+  their tests. It confirmed Aggressive Sabotage, the copies and the tests, and found the
+  order of the sacrifices in Covetous Elegy, which the author had seen and left. The test
+  it asked for, a creature that watches deaths and leaves early, passes in both forms;
+  the borrowed creature is the one that fails.

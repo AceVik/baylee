@@ -268,23 +268,32 @@ const SONNET: Price = Price {
     cache_read: 0.2,
 };
 
+/// Opus's price.
+const OPUS: Price = Price {
+    input: 4.0,
+    output: 20.0,
+    cache_write: 5.0,
+    cache_write_hour: 8.0,
+    cache_read: 0.2,
+};
+
 /// The models this build knows a price for, with their provider: the one
 /// table [`price`] reads, and the models a settings panel suggests. A
 /// snapshot: the provider's price list is the authority.
 pub const PRICED: &[(Provider, &str, Price)] = &[
-    (Provider::Anthropic, "claude-sonnet-5-5", SONNET),
-    (Provider::Anthropic, "claude-sonnet-5", SONNET),
+    // Claude Sonnet 5.6 and Opus 5.6: their model pages, read 2026-12-23.
     (
         Provider::Anthropic,
-        "claude-opus-5-5",
+        "claude-sonnet-5-6",
         Price {
-            input: 4.0,
-            output: 20.0,
-            cache_write: 5.0,
-            cache_write_hour: 8.0,
-            cache_read: 0.2,
+            cache_read: 0.1,
+            ..SONNET
         },
     ),
+    (Provider::Anthropic, "claude-opus-5-6", OPUS),
+    (Provider::Anthropic, "claude-sonnet-5-5", SONNET),
+    (Provider::Anthropic, "claude-sonnet-5", SONNET),
+    (Provider::Anthropic, "claude-opus-5-5", OPUS),
     // The rate for a prompt of at most 100K tokens. Anthropic bills a
     // longer one at five times this, which a seat's request, tens of
     // kilobytes, does not reach.

@@ -2,11 +2,11 @@ ManageRoleCentral = Администратор Baylee Central
 ManageRoleGateway = Администратор этого шлюза
 ManageTabOverview = Обзор
 ManageTabPlayers = Игроки
-ManageTabGames = Партии
+ManageTabGames = Столы
 ManageTabServer = Сервер
 ManageTabGateways = Шлюзы
 ManageFindPlayer = Найти игрока или стол…
-ManageFindGame = Найти партию или игрока…
+ManageFindGame = Найти стол или игрока…
 ManageSortName = Имя
 ManageSortLongest = Дольше всех здесь
 ManageSortPlace = Место
@@ -76,7 +76,7 @@ ManageBusy = Слишком много запросов. Подождите не
 ManageRefused = Baylee Central не подтвердил ваше право. Повторите попытку.
 ManageFull = Сейчас смотрят уже слишком много партий.
 ManageNobody = Сейчас здесь никого нет.
-ManageNoGames = Сейчас нет идущих партий.
+ManageNoGames = Открытых столов нет.
 ManageNotFound = Ничего не найдено.
 ManageUnseenNote = Игроки не узнают, что вы смотрите.
 ManageOnline = В сети
@@ -85,3 +85,18 @@ ManageClaims = Что шлюзы сообщают о себе сами.
 ManagePlayersCount = Игроки: { $count }
 ManageGamesCount = Партии: { $count }
 ManageAsOf = Показано состояние { $span } назад.
+ManageCloseTable = Закрыть стол
+# Arguments: table
+ManageCloseTitle = Закрыть «{ $table }»?
+ManageCloseBody = Сесть за этот стол или начать партию больше никто не сможет. Все, кто за ним сидит, вернутся в лобби и прочтут вашу причину. Если партия начнётся в этот самый момент, она закончится без победителя.
+ManageCloseDraft = Драфт закончится для всех, как и партии, которые сейчас в нём идут. Никто не выиграет и не проиграет. Игроки прочтут вашу причину.
+# Arguments: table
+ManageClosed = Стол «{ $table }» закрыт.
+ManageDrafting = Идёт драфт
+# Arguments: count
+ManageFreeChairs = Свободных мест: { $count }
+# Arguments: player
+ManageHostIs = Хозяин: { $player }
+# Arguments: span
+ManageOpenFor = Открыт уже { $span }
+ManageBarWaits = Стол такого вида можно завершить, только когда за ним уже играют.

@@ -47,6 +47,8 @@ pub(super) struct Host {
     watch: Watch,
     records: Records,
     door: Option<Door>,
+    /// Who keeps it locked.
+    bolt: Bolt,
     /// The door as it was last shown.
     shown: Option<Door>,
     /// Since when the party is between two networks.
@@ -57,6 +59,17 @@ pub(super) struct Host {
     others: BTreeSet<(u32, u32)>,
     /// They pressed the end.
     ending: bool,
+}
+
+/// Who keeps the door locked. While something keeps guests out it is locked as well, so
+/// that nobody comes in past it by a way the look at the firewall does not know. It opens
+/// again by itself, unless the host wants it locked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Bolt {
+    /// The host locked it, and has not opened it since.
+    by_host: bool,
+    /// It is locked for the wall, and for nothing else.
+    by_wall: bool,
 }
 
 struct Stay {
@@ -189,6 +202,9 @@ impl Stay {
             if let Some(over) = over {
                 return Ok(over);
             }
+            if let Some(host) = &mut self.host {
+                host.guard().await;
+            }
             self.same = self.question();
             self.sit(desk);
             self.show(desk);
@@ -262,6 +278,9 @@ impl Stay {
         // A guest has nobody to give one to.
         let Some(host) = &mut self.host else { return };
         host.ending |= order == Order::End;
+        if !host.pressed(&order) {
+            return;
+        }
         // Without a number the program is gone, and its last news says so.
         if let Some(id) = host.helm.order(order).await {
             self.asked.insert((To::Program, id));
@@ -414,6 +433,7 @@ impl Host {
             watch: Watch::new(firewall),
             records,
             door: None,
+            bolt: Bolt::default(),
             shown: None,
             between: None,
             came: BTreeMap::new(),
@@ -451,6 +471,48 @@ impl Host {
         });
     }
 
+    /// What an order of the host's does to the bolt, and whether the program hears of it.
+    fn pressed(&mut self, order: &Order) -> bool {
+        match order {
+            Order::Lock => {
+                self.bolt = Bolt {
+                    by_host: true,
+                    by_wall: false,
+                };
+            }
+            // Each opens the door. Behind a wall it stays shut, and opens with a new code
+            // when the wall is gone.
+            Order::Unlock | Order::NewCode => {
+                let walled = self.bolt.by_wall || self.watch.wall().is_some();
+                self.bolt = Bolt {
+                    by_host: false,
+                    by_wall: walled,
+                };
+                return !walled;
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// Locks the door while something keeps guests out, and opens it afterwards. Until
+    /// it is known how it stands at another address, it stays as it is.
+    async fn guard(&mut self) {
+        let Some(door) = self.door.as_ref().filter(|_| self.watch.knows()) else {
+            return;
+        };
+        let locked = locked(&door.way);
+        let order = match (self.watch.wall(), self.bolt) {
+            // One that locked itself needs nothing, and nothing opens it but its host.
+            (Some(_), bolt) if !locked && bolt == Bolt::default() => Order::Lock,
+            (None, Bolt { by_wall: true, .. }) => Order::Unlock,
+            _ => return,
+        };
+        self.bolt.by_wall = order == Order::Lock;
+        // The host pressed nothing, so nobody waits for the answer.
+        self.helm.order(order).await;
+    }
+
     /// When the page changes without anything being said: the network counts as gone, or
     /// a newcomer is new no longer and their address is forgotten.
     fn due(&self) -> Option<Instant> {
@@ -465,10 +527,13 @@ impl Host {
     }
 
     /// The door to show, once it is known whether guests get to it. While the party moves
-    /// it stays where it was.
+    /// it stays where it was, and what keeps guests out is shown with the door locked.
     fn door(&mut self) -> Option<Door> {
         let mut door = self.door.clone().filter(|_| self.watch.knows())?;
         door.wall = self.watch.wall();
+        if door.wall.is_some() && !locked(&door.way) {
+            return self.shown.clone();
+        }
         if self.settles().is_some() {
             let before = self.shown.as_ref()?;
             door.heard = before.heard;
@@ -477,6 +542,11 @@ impl Host {
         self.shown = Some(door.clone());
         Some(door)
     }
+}
+
+/// Whether nobody new comes in, whoever locked it.
+const fn locked(way: &Way) -> bool {
+    matches!(way, Way::Locked | Way::Guessed)
 }
 
 /// Whether two people typed the same name. The party gives the second a number.

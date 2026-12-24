@@ -87,3 +87,19 @@ fn keldon_firebombers_trims_each_player_to_three_lands_and_spares_fewer() {
     assert_eq!(mine(&e_few, lk::P1, island(), Zone::Battlefield).len(), 2);
     assert_eq!(mine(&e_few, lk::P1, island(), Zone::Graveyard).len(), 0);
 }
+
+/// Both players choose before a land is sacrificed (CR 101.4).
+/// `COMPAT(rules_revision 7)`: below it player 0's went before player 1 was asked.
+#[test]
+fn keldon_firebombers_sacrifices_nothing_before_both_have_chosen() {
+    use baylee_core::preset::RULES_REVISION;
+    for (revision, waits) in [(RULES_REVISION, true), (6, false), (0, false)] {
+        let hand = [keldon_firebombers()];
+        let mut e = lk::game_at(revision, SEED, &[forest(); 5], &[island(); 4], &hand, &[]);
+        lk::float(&mut e, lk::P0, &[(ManaColor::Red, 5)]);
+        cast_with_floating(&mut e, lk::P0, keldon_firebombers());
+        assert_eq!(lk::each_keeps(&mut e, [5, 4], 3), waits, "{revision}");
+        assert_eq!(all_on_battlefield(&e, lk::P0, forest()).len(), 3);
+        assert_eq!(all_on_battlefield(&e, lk::P1, island()).len(), 3);
+    }
+}

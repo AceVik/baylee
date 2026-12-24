@@ -143,7 +143,7 @@ fn section_card(commands: &mut Commands, kit: Kit, glyph: char, title: &str) -> 
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.028, 0.052, 0.088, 0.56)),
+            BackgroundColor(kit.look().plate.well.with_alpha(0.56)),
             BorderColor::all(kit.look().border.with_alpha(0.78)),
             Pickable::IGNORE,
         ))
@@ -543,7 +543,7 @@ fn build_version_footer(commands: &mut Commands, kit: Kit) -> Entity {
                 border: UiRect::top(px_fixed(1.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.015, 0.030, 0.055, 0.45)),
+            BackgroundColor(kit.look().plate.well.with_alpha(0.45)),
             BorderColor::all(kit.look().border.with_alpha(0.75)),
             Pickable::IGNORE,
         ))

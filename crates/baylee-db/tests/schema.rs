@@ -3256,7 +3256,9 @@ async fn a_players_games_are_listed_newest_first_with_what_the_engine_said() {
 
     // Alice: the two she sat at, the newer first; the bridge game is not
     // hers, and what she is told of each is what was stored.
-    let (games, total) = records::seated_games(db, a, false, 0, 10).await.unwrap();
+    let (games, total) = records::seated_games(db, a, &[], false, 0, 10)
+        .await
+        .unwrap();
     assert_eq!(total, 2);
     assert_eq!(
         games.iter().map(|g| g.game_id.as_str()).collect::<Vec<_>>(),
@@ -3333,26 +3335,99 @@ async fn a_players_games_are_listed_newest_first_with_what_the_engine_said() {
     assert_eq!(new.seats[1].name, None);
 
     // Pages: offset and limit, the total of all of them.
-    let (page, total) = records::seated_games(db, a, false, 1, 1).await.unwrap();
+    let (page, total) = records::seated_games(db, a, &[], false, 1, 1)
+        .await
+        .unwrap();
     assert_eq!((page.len(), total), (1, 2));
     assert_eq!(page[0].game_id, "old");
-    let (page, total) = records::seated_games(db, a, false, 2, 10).await.unwrap();
+    let (page, total) = records::seated_games(db, a, &[], false, 2, 10)
+        .await
+        .unwrap();
     assert_eq!((page.len(), total), (0, 2));
 
     // Bob has the one; Carol three, the two begun together by id.
-    let (games, total) = records::seated_games(db, b, false, 0, 10).await.unwrap();
+    let (games, total) = records::seated_games(db, b, &[], false, 0, 10)
+        .await
+        .unwrap();
     assert_eq!((games.len(), total), (1, 1));
-    let (games, total) = records::seated_games(db, c, false, 0, 10).await.unwrap();
+    let (games, total) = records::seated_games(db, c, &[], false, 0, 10)
+        .await
+        .unwrap();
     assert_eq!(total, 3);
     assert_eq!(
         games.iter().map(|g| g.game_id.as_str()).collect::<Vec<_>>(),
         ["tie-a", "tie-b", "bridge-only"]
     );
     // And somebody who sat nowhere has none.
-    let (games, total) = records::seated_games(db, Uuid::now_v7(), false, 0, 10)
+    let (games, total) = records::seated_games(db, Uuid::now_v7(), &[], false, 0, 10)
         .await
         .unwrap();
     assert_eq!((games.len(), total), (0, 0));
+
+    // Games named as an account's own though their records link nobody (a
+    // ranked chair's): one list with the linked one, and what the store does
+    // not have is not counted. Neither is one whose record says who sat there,
+    // an account or a bridge's host: named or not, it lists as it is linked.
+    for (game, at) in [("duel-1", "2026-10-03"), ("duel-2", "2026-09-30")] {
+        records::open(db, game, &[Seat::default(); 2])
+            .await
+            .unwrap();
+        db.execute_unprepared(&format!(
+            "UPDATE game_record SET started_at = '{at}T12:00:00Z' WHERE game_id = '{game}'"
+        ))
+        .await
+        .unwrap();
+    }
+    let bridged = Seat {
+        account: None,
+        delegated_by: Some(a),
+    };
+    records::open(db, "bridged", &[Seat::default(), bridged])
+        .await
+        .unwrap();
+    let named: Vec<String> = [
+        "duel-1", "old", "new", "tie-b", "bridged", "duel-2", "nowhere",
+    ]
+    .map(str::to_owned)
+    .into();
+    let listed = |archived: bool, offset: u64, limit: u64| {
+        let named = &named;
+        async move {
+            let (games, total) = records::seated_games(db, b, named, archived, offset, limit)
+                .await
+                .unwrap();
+            let ids: Vec<String> = games.iter().map(|g| g.game_id.clone()).collect();
+            assert!(games.iter().all(|g| !g.seats.is_empty()));
+            (ids, total)
+        }
+    };
+    let ids = |games: &[&str]| games.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        listed(false, 0, 10).await,
+        (ids(&["duel-1", "old", "duel-2"]), 3)
+    );
+    assert_eq!(listed(false, 1, 1).await, (ids(&["old"]), 3));
+    // Archiving one is a row of the account's own, and goes with it.
+    records::set_archived(db, b, "duel-1", true).await.unwrap();
+    assert_eq!(listed(true, 0, 10).await, (ids(&["duel-1"]), 1));
+    assert_eq!(listed(false, 0, 10).await, (ids(&["old", "duel-2"]), 2));
+    assert_eq!(
+        records::seats_of(db, "duel-1").await.unwrap()[0].account,
+        None
+    );
+    let leaving = an_account("leaving@example.com");
+    let gone = leaving.id.clone().unwrap();
+    Account::insert(leaving).exec(db).await.expect("an account");
+    records::set_archived(db, gone, "duel-1", true)
+        .await
+        .unwrap();
+    baylee_db::accounts::delete(db, gone).await.unwrap();
+    assert_eq!(
+        count(db, "SELECT 1 FROM replay_archived").await,
+        1,
+        "only the other's is left"
+    );
+    records::set_archived(db, b, "duel-1", false).await.unwrap();
 
     // The seat an account played, never a bridge's, and the lowest of two.
     assert_eq!(records::seat_of(db, "old", a).await.unwrap(), Some(0));
@@ -3411,7 +3486,9 @@ async fn a_players_games_are_listed_newest_first_with_what_the_engine_said() {
     // Alice goes: Bob's list keeps the game, her seat a person's with no
     // account and no name, and the deck's colours stay (card data).
     baylee_db::accounts::delete(db, a).await.unwrap();
-    let (games, total) = records::seated_games(db, b, false, 0, 10).await.unwrap();
+    let (games, total) = records::seated_games(db, b, &[], false, 0, 10)
+        .await
+        .unwrap();
     assert_eq!(total, 1);
     let gone = &games[0].seats[0];
     assert_eq!(gone.account, None);
@@ -3490,7 +3567,7 @@ async fn the_opening_is_kept_the_end_is_noted_and_bad_values_are_refused() {
     )
     .await
     .unwrap();
-    let (games, _) = records::seated_games(db, me_id, false, 0, 10)
+    let (games, _) = records::seated_games(db, me_id, &[], false, 0, 10)
         .await
         .unwrap();
     assert_eq!(games[0].build.as_deref(), Some("first"));
@@ -3506,7 +3583,7 @@ async fn the_opening_is_kept_the_end_is_noted_and_bad_values_are_refused() {
         .unwrap();
     records::finish(db, "g", &[], None, "Draw").await.unwrap();
     let ended = |game: &'static str| async move {
-        records::seated_games(db, me_id, false, 0, 10)
+        records::seated_games(db, me_id, &[], false, 0, 10)
             .await
             .unwrap()
             .0
@@ -3716,7 +3793,9 @@ async fn a_seats_consent_is_one_row_per_game_and_seat_and_none_follows_the_cutof
     assert_eq!(rows_of(db, "game_record_share", "g").await, 2);
 
     // The list reads the same.
-    let (games, _) = records::seated_games(db, a, false, 0, 10).await.unwrap();
+    let (games, _) = records::seated_games(db, a, &[], false, 0, 10)
+        .await
+        .unwrap();
     let g = games.iter().find(|g| g.game_id == "g").unwrap();
     assert_eq!(
         g.seats.iter().map(|s| s.shared).collect::<Vec<_>>(),
@@ -3810,7 +3889,9 @@ async fn a_seat_that_never_said_is_shared_from_the_cutoff_on_and_not_before() {
     assert_eq!(shared("exact").await, [true, true], "at the cutoff: shared");
     assert_eq!(shared("late").await, [true, true], "after: shared");
     // And in the list, which is the other reader of the same column.
-    let (games, _) = records::seated_games(db, a, false, 0, 10).await.unwrap();
+    let (games, _) = records::seated_games(db, a, &[], false, 0, 10)
+        .await
+        .unwrap();
     let flags = |id: &str| -> Vec<bool> {
         games
             .iter()
@@ -4012,7 +4093,7 @@ async fn archiving_a_game_moves_it_between_one_accounts_lists_and_nothing_else()
         .unwrap();
     }
     let listed = |who: Uuid, archived: bool, offset: u64, limit: u64| async move {
-        let (games, total) = records::seated_games(db, who, archived, offset, limit)
+        let (games, total) = records::seated_games(db, who, &[], archived, offset, limit)
             .await
             .unwrap();
         (
@@ -4152,7 +4233,9 @@ async fn a_consent_stays_when_its_account_goes() {
         "his archive went"
     );
     // A game he left is still Alice's.
-    let (games, total) = records::seated_games(db, a, false, 0, 10).await.unwrap();
+    let (games, total) = records::seated_games(db, a, &[], false, 0, 10)
+        .await
+        .unwrap();
     assert_eq!((games.len(), total), (2, 2));
     assert!(!games.iter().find(|g| g.game_id == "g").unwrap().seats[1].shared);
 

@@ -1,6 +1,7 @@
 //! The lobby listing, as one account sees it.
 
 use super::LobbyStats;
+use crate::closing::ClosedTable;
 use crate::{
     ErrorBody, HeaderMap, Json, Query, Serialize, Shared, State, StatusCode, authed, lobby,
 };
@@ -16,6 +17,11 @@ pub(crate) struct LobbyListing {
     /// game can start at all: without one the lobby still lists rooms, and
     /// opening or starting a game answers `503`.
     agents_available: bool,
+    /// @description The waiting rooms and drafts an administrator closed
+    /// within the last two minutes while the caller sat there, with the reason;
+    /// absent for none. A client says each once and holds that chair no more.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    closed: Vec<ClosedTable>,
     /// @description The tables: rooms waiting for players and games being
     /// played. A finished game is in no listing.
     games: Vec<lobby::LobbyTable>,
@@ -57,6 +63,7 @@ pub(crate) async fn listing(state: &Shared, account_id: &str) -> LobbyListing {
     let lobby = state.lobby.lock();
     LobbyListing {
         agents_available,
+        closed: state.closings.of(account_id),
         games: lobby.tables(account_id, &names),
     }
 }
@@ -72,10 +79,14 @@ pub(crate) async fn lobby_page(
     // still lists rooms, and creating or starting one answers 503. Said here
     // so a client can say so first, and pushed again whenever it changes.
     let agents_available = state.agents.lock().any_connected();
-    let (games, total) = state.lobby.lock().page(account_id, &names, query);
+    let lobby = state.lobby.lock();
+    let (games, total) = lobby.page(account_id, &names, query);
+    let closed = state.closings.of(account_id);
+    drop(lobby);
     LobbyPage {
         listing: LobbyListing {
             agents_available,
+            closed,
             games,
         },
         limit: query.page(),

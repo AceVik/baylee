@@ -652,11 +652,9 @@ pub(super) fn ui(
     };
     // Gateway probes repaint the cards. The buttons retain their hover
     // and inherited camera while the surrounding page is redrawn.
-    // The front door and what lies on it keep the blue hour.
-    let door = crate::shellkit::controls::Kit {
-        m: shell_m.at_dusk(),
-        ..kit
-    };
+    // The front door has its own hour: Baylee's sign-in keeps the blue one.
+    let mut door = kit;
+    door.m.hour = super::front::hour(&state);
     let uses_door = !state.settings.is_open()
         && match state.lobby.screen() {
             Screen::SignIn { .. } if !state.central_ready() => !is_ranked,

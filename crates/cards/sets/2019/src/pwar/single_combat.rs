@@ -10,37 +10,37 @@ static CHOOSE1: Filter = Filter::And(&[
     Filter::ControlledByChooser,
 ]);
 
+static REST2: Filter = Filter::And(&[Filter::CREATURE_OR_PLANESWALKER, Filter::NotRemembered]);
+
 card!(
     index = index::SINGLE_COMBAT,
     oracle_id = "822ef47e-3f1b-40a6-8c5c-fea3d7deba5b",
     scryfall_id = "ce0e7c6a-e628-4327-a16f-2062c5a662df",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Single Combat",
         mana_cost = mana!("{3}{W}{W}"),
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(&[
-        Effect::RepeatEach {
-            domain: RepeatDomain::EachPlayer,
-            effects: &[Effect::ChooseCardEx {
-                chooser: PlayerRel::EventPlayer,
-                zone: ChooseZone::Battlefield,
-                filter: &CHOOSE1,
-                min: 1,
-                max: Amount::Fixed(1),
-                reveal_chosen: false,
-                movement: ChooseMove::None,
-                not_chosen_movement: ChooseMove::None,
-                then: &[],
-                for_unchosen: &[Effect::RepeatEachObject {
-                    zone: ZoneSel::Battlefield,
-                    filter: &Filter::Any,
-                    only_found: true,
-                    then: &[Effect::SacrificeEvent]
+        Effect::CaptureAffected {
+            first: &[Effect::RepeatEach {
+                domain: RepeatDomain::EachPlayer,
+                effects: &[Effect::ChooseCardEx {
+                    chooser: PlayerRel::EventPlayer,
+                    zone: ChooseZone::Battlefield,
+                    filter: &CHOOSE1,
+                    min: 1,
+                    max: Amount::Fixed(1),
+                    reveal_chosen: false,
+                    movement: ChooseMove::None,
+                    not_chosen_movement: ChooseMove::None,
+                    then: &[],
+                    for_unchosen: &[]
                 }]
-            }]
+            }],
+            then: &[Effect::SacrificeAll { filter: &REST2 }]
         },
         Effect::continuous(
             &Filter::Any,

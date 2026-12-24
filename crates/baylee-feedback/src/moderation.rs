@@ -211,19 +211,20 @@ struct CloseOrder {
 
 /// @route POST /ui/api/admin/games/{id}/close
 /// @scope feedback
-/// @summary End a running game
+/// @summary End a running game or close a waiting table
 /// @description The gateway's `POST /admin/games/{id}/close`, passed on
-/// with its status: the gateway ends the game through its engine. A game
-/// ended is an audit row, never with its reason.
+/// with its status: the gateway ends a game through its engine, and closes a
+/// waiting room or a draft at once. Either is an audit row, never with its
+/// reason.
 /// @tag Moderation
 /// @security session + csrf
 /// @path-param id: String format=uuid "The game's id"
 /// @body `$CloseOrder`
 /// @insert `ConsoleChangeRefusals`
-/// @return 202: "The game ended by this order"
+/// @return 202: "The table was closed, or the game ended, by this order"
 /// @return 400: `$ErrorBody` "Not a game's id, not a reason, or the gateway's own refusal of it"
 /// @return 404: `$ErrorBody` "No gateway console is configured, or the gateway has no such table"
-/// @return 409: `$ErrorBody` "That table is not being played, or its game ended by its rules before the order came (the gateway's)"
+/// @return 409: `$ErrorBody` "That table is neither being played nor a waiting room, or its game ended by its rules before the order came (the gateway's)"
 /// @return 504: `$ErrorBody` "The game's engine has the order and has not answered yet (the gateway's)"
 async fn close_game(
     State(shared): State<Shared>,

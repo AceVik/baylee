@@ -2,11 +2,11 @@ ManageRoleCentral = Baylee Central 管理员
 ManageRoleGateway = 此 Gateway 的管理员
 ManageTabOverview = 概览
 ManageTabPlayers = 玩家
-ManageTabGames = 对局
+ManageTabGames = 牌桌
 ManageTabServer = 服务器
 ManageTabGateways = Gateway
 ManageFindPlayer = 搜索玩家或牌桌…
-ManageFindGame = 搜索对局或玩家…
+ManageFindGame = 搜索牌桌或玩家…
 ManageSortName = 名称
 ManageSortLongest = 停留最久
 ManageSortPlace = 位置
@@ -76,7 +76,7 @@ ManageBusy = 请求过多。请稍候。
 ManageRefused = Baylee Central 未确认你的权限。请重试。
 ManageFull = 当前被观战的对局过多。
 ManageNobody = 现在没有人。
-ManageNoGames = 没有正在进行的对局。
+ManageNoGames = 没有开放的牌桌。
 ManageNotFound = 没有找到结果。
 ManageUnseenNote = 玩家不会得知你正在观战。
 ManageOnline = 在线
@@ -85,3 +85,18 @@ ManageClaims = 各 Gateway 自行报告的数据。
 ManagePlayersCount = 玩家：{ $count }
 ManageGamesCount = 对局：{ $count }
 ManageAsOf = 显示的是 { $span } 前的内容。
+ManageCloseTable = 关闭牌桌
+# Arguments: table
+ManageCloseTitle = 关闭“{ $table }”？
+ManageCloseBody = 任何人都无法再在此入座或开始对局。牌桌上的所有人都会回到大厅并看到你的理由。如果对局恰好在此时开始，它将结束且没有获胜者。
+ManageCloseDraft = 选牌将对所有人结束，其中正在进行的对局也会结束。没有人获胜或落败。玩家会看到你的理由。
+# Arguments: table
+ManageClosed = “{ $table }”已关闭。
+ManageDrafting = 选牌中
+# Arguments: count
+ManageFreeChairs = 空位：{ $count }
+# Arguments: player
+ManageHostIs = 房主：{ $player }
+# Arguments: span
+ManageOpenFor = 已开放 { $span }
+ManageBarWaits = 此类牌桌只有在对局开始后才能结束。

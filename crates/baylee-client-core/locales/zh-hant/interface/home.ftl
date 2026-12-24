@@ -54,3 +54,5 @@ BookDecks = 你的 Deck
 BookAway = 階級、戰績與榮譽保存在你的帳號中，連線後即可再次查看。
 BookHere = 從這裡
 BookOffline = 你尚未連線。與內建 AI 的對局照常可用。
+
+ReturnTableGone = 這張牌桌已不存在。

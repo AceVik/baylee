@@ -510,6 +510,14 @@ mod r5_windfall;
 mod r5_yanling_s_harbinger;
 mod r5_yavimaya_granger;
 mod r5_zuberi_golden_feather;
+mod r6_aggressive_sabotage;
+mod r6_covetous_elegy;
+mod r6_divine_reckoning;
+mod r6_keldon_firebombers;
+mod r6_limited_resources;
+mod r6_planetary_annihilation;
+mod r6_razia_s_purification;
+mod r6_single_combat;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -535,6 +543,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ACADEMY_WALL,
         fixed_in: 6,
         old: &r5_academy_wall::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::AGGRESSIVE_SABOTAGE,
+        fixed_in: 7,
+        old: &r6_aggressive_sabotage::CARD,
     },
     Row {
         card: baylee_core::generated::index::AGONIZING_MEMORIES,
@@ -937,6 +950,11 @@ static ROWS: &[Row] = &[
         old: &r5_courier_of_comestibles::CARD,
     },
     Row {
+        card: baylee_core::generated::index::COVETOUS_ELEGY,
+        fixed_in: 7,
+        old: &r6_covetous_elegy::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CRAWLSPACE,
         fixed_in: 6,
         old: &r5_crawlspace::CARD,
@@ -950,11 +968,6 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CUNNING_WISH,
         fixed_in: 6,
         old: &r5_cunning_wish::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::DROWN_IN_THE_LOCH,
-        fixed_in: 6,
-        old: &r5_drown_in_the_loch::CARD,
     },
     Row {
         card: baylee_core::generated::index::D_7_BATTLE_CRUISER,
@@ -1032,6 +1045,11 @@ static ROWS: &[Row] = &[
         old: &r5_discordant_dirge::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DIVINE_RECKONING,
+        fixed_in: 7,
+        old: &r6_divine_reckoning::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::DOMINION_INFILTRATION,
         fixed_in: 6,
         old: &r5_dominion_infiltration::CARD,
@@ -1055,6 +1073,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::DREAM_CACHE,
         fixed_in: 6,
         old: &r5_dream_cache::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::DROWN_IN_THE_LOCH,
+        fixed_in: 6,
+        old: &r5_drown_in_the_loch::CARD,
     },
     Row {
         card: baylee_core::generated::index::DUSK_LEGION_SERGEANT,
@@ -1647,6 +1670,11 @@ static ROWS: &[Row] = &[
         old: &r5_kazuul_warlord::CARD,
     },
     Row {
+        card: baylee_core::generated::index::KELDON_FIREBOMBERS,
+        fixed_in: 7,
+        old: &r6_keldon_firebombers::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::KILLER_INSTINCT,
         fixed_in: 6,
         old: &r5_killer_instinct::CARD,
@@ -1672,11 +1700,6 @@ static ROWS: &[Row] = &[
         old: &r5_krovikan_vampire::CARD,
     },
     Row {
-        card: baylee_core::generated::index::LIM_DUL_S_VAULT,
-        fixed_in: 6,
-        old: &r5_lim_dul_s_vault::CARD,
-    },
-    Row {
         card: baylee_core::generated::index::L_RELL_FIERCE_VISIONARY,
         fixed_in: 1,
         old: &r0_l_rell_fierce_visionary::CARD,
@@ -1700,6 +1723,16 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::LIGHTNING_REFLEXES,
         fixed_in: 6,
         old: &r5_lightning_reflexes::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::LIM_DUL_S_VAULT,
+        fixed_in: 6,
+        old: &r5_lim_dul_s_vault::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::LIMITED_RESOURCES,
+        fixed_in: 7,
+        old: &r6_limited_resources::CARD,
     },
     Row {
         card: baylee_core::generated::index::LION_SASH,
@@ -2057,6 +2090,11 @@ static ROWS: &[Row] = &[
         old: &r5_planebound_accomplice::CARD,
     },
     Row {
+        card: baylee_core::generated::index::PLANETARY_ANNIHILATION,
+        fixed_in: 7,
+        old: &r6_planetary_annihilation::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::PLARGG_DEAN_OF_CHAOS,
         fixed_in: 6,
         old: &r5_plargg_dean_of_chaos::CARD,
@@ -2165,6 +2203,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::RAZIA_BOROS_ARCHANGEL,
         fixed_in: 3,
         old: &r2_razia_boros_archangel::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::RAZIA_S_PURIFICATION,
+        fixed_in: 7,
+        old: &r6_razia_s_purification::CARD,
     },
     Row {
         card: baylee_core::generated::index::REALITY_SCRAMBLE,
@@ -2420,6 +2463,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SIGARDA_CHAMPION_OF_LIGHT,
         fixed_in: 6,
         old: &r5_sigarda_champion_of_light::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SINGLE_COMBAT,
+        fixed_in: 7,
+        old: &r6_single_combat::CARD,
     },
     Row {
         card: baylee_core::generated::index::SKELETAL_SWARMING,

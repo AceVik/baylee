@@ -8,9 +8,8 @@ places = 21
 unmarked = 19
 
 [baylee-client]
-places = 798
-unmarked = 749
-raised = "the administrator's page asks through Central's account worker, which the browser does not have, and the gateway refuses a page of the browser there"
+places = 797
+unmarked = 746
 
 [baylee-client-core]
 places = 27
@@ -51,7 +50,6 @@ unmarked = 0
 [baylee-party-client]
 places = 1
 unmarked = 0
-raised = "A LAN party needs sockets and a second process; the crate answers for every platform, so its callers have no condition."
 
 [baylee-seat]
 places = 0

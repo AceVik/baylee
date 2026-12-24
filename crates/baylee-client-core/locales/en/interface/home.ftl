@@ -184,3 +184,7 @@ BookHere = From here
 
 # The guest book without a connection: what can be played all the same.
 BookOffline = You are not connected. Games against the house work as always.
+
+# A passing notice: the player pressed "Return to table", and the table had
+# ended or was closed before the lobby could take them there.
+ReturnTableGone = This table no longer exists.

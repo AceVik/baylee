@@ -178,6 +178,7 @@ impl Scope {
 }
 
 /// Which mechanisms the running build has.
+#[allow(clippy::struct_excessive_bools)] // independent of each other
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Builds {
     /// A desktop build: the updater, the window, the language-model seat.
@@ -186,6 +187,8 @@ pub struct Builds {
     pub web: bool,
     /// A phone: anti-aliasing locked off (`docs/mobile.md`).
     pub phone: bool,
+    /// A system that asks before others may join a LAN party here: Windows.
+    pub guests_ask: bool,
 }
 
 impl Builds {
@@ -194,18 +197,26 @@ impl Builds {
         desktop: true,
         web: false,
         phone: false,
+        guests_ask: false,
+    };
+    /// A desktop build on Windows.
+    pub const WINDOWS: Self = Self {
+        guests_ask: true,
+        ..Self::DESKTOP
     };
     /// A browser build.
     pub const WEB: Self = Self {
         desktop: false,
         web: true,
         phone: false,
+        guests_ask: false,
     };
     /// A phone build.
     pub const PHONE: Self = Self {
         desktop: false,
         web: false,
         phone: true,
+        guests_ask: false,
     };
 }
 
@@ -335,6 +346,8 @@ pub enum Row {
     SwitchGateway,
     /// The connection's state, as text to copy.
     Diagnostics,
+    /// Whether others on this network may join a LAN party here.
+    LanGuests,
     /// The card cache's background fill: its switch and how it goes.
     CardFill,
     /// How fast it goes.
@@ -790,6 +803,13 @@ pub const ROWS: &[RowDef] = &[
         P::HelpDiagnostics,
     ),
     def(
+        Row::LanGuests,
+        S::Network,
+        D,
+        P::RowLanGuests,
+        P::HelpLanGuests,
+    ),
+    def(
         Row::CardFill,
         S::Network,
         D,
@@ -929,6 +949,7 @@ pub fn offered(row: Row, builds: Builds) -> bool {
         Row::CardFill | Row::CardFillPace | Row::CardFillReach | Row::CardFillBudget => {
             builds.desktop
         }
+        Row::LanGuests => builds.guests_ask,
         _ => of(row).section.offered(builds),
     }
 }
@@ -1076,6 +1097,11 @@ mod tests {
         ] {
             assert!(!offered(row, Builds::WEB), "{row:?} on the web");
             assert!(offered(row, Builds::DESKTOP), "{row:?} on a desktop");
+        }
+        // Where the system does not ask, there is nothing to take back.
+        assert!(offered(Row::LanGuests, Builds::WINDOWS));
+        for builds in [Builds::DESKTOP, Builds::WEB, Builds::PHONE] {
+            assert!(!offered(Row::LanGuests, builds), "{builds:?}");
         }
         // The browser plays the same soundtrack and has the same levels.
         for builds in [Builds::WEB, Builds::PHONE] {

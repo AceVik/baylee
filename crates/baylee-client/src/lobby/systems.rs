@@ -1452,6 +1452,7 @@ mod tests {
                         games_running: 4,
                     }),
                     agents_available: true,
+                    closed: Vec::new(),
                 }))),
             ));
             box_.push(Reply::Gateway {

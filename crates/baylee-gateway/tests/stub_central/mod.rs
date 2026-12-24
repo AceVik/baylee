@@ -45,6 +45,8 @@ pub struct Shared {
     /// What it answers.
     says: Mutex<Says>,
     ranked: Mutex<Option<ranked::Reservation>>,
+    /// The ranked matches that were finished.
+    history: Mutex<ranked::History>,
     ranked_capacity: AtomicU64,
     web: Mutex<webplay::Web>,
     /// The account each first byte names.
@@ -79,7 +81,7 @@ fn fresh_id() -> String {
 }
 
 /// The session `key` stands for, in Central's form.
-fn sid_of(key: u8) -> String {
+pub(crate) fn sid_of(key: u8) -> String {
     format!("{key:02x}").repeat(16)
 }
 
@@ -164,6 +166,7 @@ impl Stub {
             key: SigningKey::from_seed(&seed),
             says: Mutex::new(Says::Good),
             ranked: Mutex::default(),
+            history: Mutex::default(),
             ranked_capacity: AtomicU64::new(0),
             web: Mutex::default(),
             accounts: Mutex::default(),
@@ -431,7 +434,9 @@ fn good_answer(line: &str, body: &[u8], shared: &Shared) -> Answer {
 
 /// What one request is answered.
 fn answer_to(line: &str, body: &[u8], shared: &Shared) -> Answer {
-    match *shared.says.lock().expect("the answer") {
+    // Not held while it answers: a late answer keeps nobody else waiting.
+    let says = *shared.says.lock().expect("the answer");
+    match says {
         Says::Good => good_answer(line, body, shared),
         Says::Refused => ("401 Unauthorized", "text/plain", Vec::new()),
         Says::Down => ("503 Service Unavailable", "text/plain", Vec::new()),

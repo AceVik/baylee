@@ -96,7 +96,7 @@ async fn join(address: &str) -> Result<(), Box<dyn Error>> {
     println!("the code:");
     let mut code = String::new();
     std::io::stdin().read_line(&mut code)?;
-    let code = JoinCode::typed(&code).ok_or("not a code")?;
+    let code = JoinCode::typed(code.trim()).ok_or("not a code")?;
     let inside = prove(address, code, "Guest", &baylee_party::versions()).await?;
     let mut room = enter(address, &inside, Place::Room).await?;
     let first = room.next().await.ok_or("closed")??;

@@ -179,8 +179,18 @@ pub struct Table {
     pub id: String,
     /// Its name.
     pub name: String,
-    /// `waiting` or `playing`.
-    pub state: String,
+    /// How far it is.
+    pub state: Stage,
+    /// `Name#Tag` of whoever opened it.
+    pub host: Option<String>,
+    /// Whether one needs its password.
+    pub locked: bool,
+    /// Whether it plays an earlier table again.
+    pub rematch: bool,
+    /// The formats it admits, by Scryfall's keys.
+    pub formats: Vec<String>,
+    /// What a draft opens, by its English name.
+    pub opens: Option<String>,
     /// What kind it is.
     pub kind: Kind,
     /// When it was opened.
@@ -195,12 +205,18 @@ pub struct Table {
     pub seats: Vec<Seat>,
 }
 
-impl Table {
-    /// Whether it is being played.
-    #[must_use]
-    pub fn playing(&self) -> bool {
-        self.state == "playing"
-    }
+/// How far a table is. The page lists the later ones first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    /// It is being played.
+    Playing,
+    /// A draft that has begun.
+    Drafting,
+    /// It waits for players, or is something this client does not know.
+    #[default]
+    #[serde(other)]
+    Waiting,
 }
 
 /// What kind of table it is.
@@ -217,6 +233,8 @@ pub enum Kind {
     Tower,
     /// A table of the evaluation lab.
     Lab,
+    /// A draft.
+    Draft,
     /// A room of the lobby.
     #[default]
     #[serde(other)]
@@ -237,6 +255,30 @@ pub struct Seat {
     pub player: Option<String>,
     /// What plays it, where a bridge does.
     pub bridge: Option<String>,
+    /// The model ordered for it, which may not have come yet.
+    pub hosted: Option<Hosted>,
+    /// The format of the deck brought to it.
+    pub format: Option<String>,
+}
+
+impl Seat {
+    /// Whether nobody has it.
+    #[must_use]
+    pub fn free(&self) -> bool {
+        self.kind != "ai"
+            && self.account_id.is_none()
+            && self.player.is_none()
+            && self.bridge.is_none()
+            && self.hosted.is_none()
+    }
+}
+
+/// A model the gateway seats.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Hosted {
+    /// What it is called.
+    pub label: String,
 }
 
 /// An engine host.

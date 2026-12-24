@@ -252,6 +252,10 @@ impl SharedPress {
 /// Carries out a press, whatever made it: a click (`clicks`), a key on a
 /// focused control (`focusing`), a shell key (`shortcuts`).
 pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
+    // A player who does something else no longer waits for the table.
+    if cx.state.returning != super::over::Returning::No && !super::over::leaves_the_way(press) {
+        cx.state.returning = super::over::Returning::No;
+    }
     match press {
         Press::Memorial(press) => press.handle(cx),
         Press::Front(press) => press.handle(cx),

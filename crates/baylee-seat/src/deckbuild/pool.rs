@@ -119,6 +119,11 @@ impl Pool {
         Self { format, cards }
     }
 
+    /// Keeps only the cards `keep` says yes to.
+    pub fn narrow(&mut self, keep: impl FnMut(&Card) -> bool) {
+        self.cards.retain(keep);
+    }
+
     /// How many cards it holds.
     #[must_use]
     pub fn len(&self) -> usize {

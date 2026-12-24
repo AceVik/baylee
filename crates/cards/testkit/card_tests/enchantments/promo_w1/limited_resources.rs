@@ -128,3 +128,20 @@ fn limited_resources_caps_to_five_on_etb_and_locks_land_drops_at_ten() {
     play_land(&mut engine, p1, forest());
     assert_eq!(all_on_battlefield(&engine, p1, forest()).len(), 5);
 }
+
+/// Both players choose before a land is sacrificed (CR 101.4).
+/// `COMPAT(rules_revision 7)`: below it player 0's went before player 1 was asked.
+#[test]
+fn limited_resources_sacrifices_nothing_before_both_have_chosen() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    use baylee_core::preset::RULES_REVISION;
+    for (revision, waits) in [(RULES_REVISION, true), (6, false), (0, false)] {
+        let hand = [limited_resources()];
+        let mut e = lk::game_at(revision, SEED, &[plains(); 7], &[forest(); 6], &hand, &[]);
+        lk::float(&mut e, lk::P0, &[(ManaColor::White, 1)]);
+        cast_with_floating(&mut e, lk::P0, limited_resources());
+        assert_eq!(lk::each_keeps(&mut e, [7, 6], 5), waits, "{revision}");
+        assert_eq!(all_on_battlefield(&e, lk::P0, plains()).len(), 5);
+        assert_eq!(all_on_battlefield(&e, lk::P1, forest()).len(), 5);
+    }
+}

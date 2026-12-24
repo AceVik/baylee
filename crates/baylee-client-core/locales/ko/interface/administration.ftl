@@ -2,11 +2,11 @@ ManageRoleCentral = Baylee Central 관리자
 ManageRoleGateway = 이 Gateway의 관리자
 ManageTabOverview = 개요
 ManageTabPlayers = 플레이어
-ManageTabGames = 게임
+ManageTabGames = 테이블
 ManageTabServer = 서버
 ManageTabGateways = Gateway
 ManageFindPlayer = 플레이어 또는 테이블 검색…
-ManageFindGame = 게임 또는 플레이어 검색…
+ManageFindGame = 테이블 또는 플레이어 검색…
 ManageSortName = 이름
 ManageSortLongest = 오래 머문 순
 ManageSortPlace = 위치
@@ -76,7 +76,7 @@ ManageBusy = 요청이 너무 많습니다. 잠시 기다려 주세요.
 ManageRefused = Baylee Central이 권한을 확인하지 않았습니다. 다시 시도하세요.
 ManageFull = 이미 너무 많은 게임을 관전하고 있습니다.
 ManageNobody = 지금은 아무도 없습니다.
-ManageNoGames = 진행 중인 게임이 없습니다.
+ManageNoGames = 열린 테이블이 없습니다.
 ManageNotFound = 찾은 결과가 없습니다.
 ManageUnseenNote = 관전 중이라는 사실은 플레이어에게 알려지지 않습니다.
 ManageOnline = 온라인
@@ -85,3 +85,18 @@ ManageClaims = 각 Gateway가 스스로 보고한 내용입니다.
 ManagePlayersCount = 플레이어: { $count }
 ManageGamesCount = 게임: { $count }
 ManageAsOf = { $span } 전 상태입니다.
+ManageCloseTable = 테이블 닫기
+# Arguments: table
+ManageCloseTitle = “{ $table }”을(를) 닫을까요?
+ManageCloseBody = 더 이상 아무도 이 테이블에 앉거나 게임을 시작할 수 없습니다. 테이블의 모두가 Lobby로 돌아가며 사유가 표시됩니다. 바로 이 순간 게임이 시작되면 승패 없이 끝납니다.
+ManageCloseDraft = 드래프트가 모두에게 끝나며, 진행 중인 게임도 함께 끝납니다. 승패는 없습니다. 플레이어에게 사유가 표시됩니다.
+# Arguments: table
+ManageClosed = “{ $table }”을(를) 닫았습니다.
+ManageDrafting = 드래프트 중
+# Arguments: count
+ManageFreeChairs = 빈자리: { $count }
+# Arguments: player
+ManageHostIs = 호스트: { $player }
+# Arguments: span
+ManageOpenFor = 열린 시간 { $span }
+ManageBarWaits = 이 종류의 테이블은 플레이가 시작된 뒤에만 종료할 수 있습니다.

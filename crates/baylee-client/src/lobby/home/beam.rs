@@ -20,7 +20,7 @@ use crate::shellkit::{Role, px_fixed, tokens};
 use crate::social::HeaderCount;
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::gateway_info::Behind;
-use baylee_client_core::lobby::strips::Strip;
+use baylee_client_core::lobby::strips;
 use bevy::prelude::*;
 
 // PLATFORM-TODO(browser): the calendar comes with the account code, so a page's beam keeps no
@@ -144,10 +144,9 @@ pub(in crate::lobby) fn waits(state: &LobbyState) -> Option<(&'static str, Press
         ));
     }
     let back = Press::Header(HeaderPress::Return);
-    match header::seated(state) {
-        Some(Strip::Playing { .. }) => return Some((Phrase::HomeBack.text(lang), back)),
-        Some(Strip::Seated { .. }) => return Some((Phrase::HomeTableWaits.text(lang), back)),
-        None => {}
+    if let Some(strip) = header::seated(state) {
+        let words = strips::painted_words(&state.lobby, &strip);
+        return Some((words.text(lang), back));
     }
     if let Some(draft) = super::super::drafting::waits(state) {
         return Some(draft);

@@ -103,6 +103,8 @@ RemovePlayerGone = { $player } no longer has this seat.
 # What the removed player reads.
 # Arguments: table
 RemovedFromTable = The host removed you from “{ $table }”. You are back in the lobby.
+# Arguments: table, reason
+TableClosedByAdmin = An administrator closed “{ $table }”. You are back in the lobby. Reason: { $reason }
 
 # A deck's format: Commander.
 FormatCommander = Commander

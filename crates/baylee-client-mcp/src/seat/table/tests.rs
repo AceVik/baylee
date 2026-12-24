@@ -561,3 +561,80 @@ async fn seat_stops_reads_sets_and_survives_ready() {
     assert_eq!(ready["priority_rail"], false);
     assert!(ready["stops"].is_null());
 }
+
+/// A Ranked seat's model is heard by the runner alone: that it plays, what
+/// it would tell a model after it, and the fault it noticed, each with the
+/// turn and the question it belongs to. Nothing is written here.
+#[cfg(feature = "hosted-http")]
+#[tokio::test]
+async fn a_ranked_seat_tells_its_runner_what_the_model_noticed() {
+    use baylee_seat::ranked::mcp::Event;
+    static SAID: std::sync::Mutex<Vec<Value>> = std::sync::Mutex::new(Vec::new());
+    fn say(event: &Event) {
+        SAID.lock()
+            .unwrap()
+            .push(serde_json::to_value(event).unwrap());
+    }
+    let (table, binding) = Table::hosted(1, Some(ReportDestination::Runner(Runner::new(say))));
+    let game = setup();
+    let seat = PlayerId::new(1);
+    let (choice, view) = game.view_for(seat).unwrap();
+    let turn = view.turn;
+    table.events([
+        ExternalEvent::Static {
+            seat,
+            generation: 1,
+            statics: Box::new(game.game_static(seat)),
+        },
+        ExternalEvent::State {
+            seat,
+            generation: 1,
+            view: Box::new(view),
+            decision: Some((20, Box::new(choice))),
+        },
+    ]);
+    for full in [true, false] {
+        let read = Read {
+            full,
+            ..Read::default()
+        };
+        let next = table.call_hosted(binding, Call::Next(read)).await;
+        assert_eq!(next["decision_id"], 20, "{next}");
+    }
+    let report = |request: u64| {
+        Call::Report(
+            serde_json::from_value(json!({
+                "decision_id": 20, "request_id": request, "kind": "not_offered",
+                "cards": ["Island"], "observed": "no choice", "expected": "a choice",
+                "rule": "103.5",
+            }))
+            .unwrap(),
+        )
+    };
+    let receipt = table.call_hosted(binding, report(1)).await;
+    assert_eq!(receipt["status"], "reported", "{receipt}");
+    // The same call again is no second report.
+    table.call_hosted(binding, report(1)).await;
+    let submit = Submit {
+        decision_id: 20,
+        request_id: 1,
+        answer: serde_json::from_value(json!({"pick": ["keep"]})).unwrap(),
+        wait_ms: 0,
+        note: Some(format!("  keep\nthis {}", "x".repeat(400))),
+    };
+    let _ = timeout(
+        Duration::from_millis(50),
+        table.call_hosted(binding, Call::Submit(submit)),
+    )
+    .await;
+    let said = SAID.lock().unwrap();
+    assert_eq!(said[0], json!({"event": "playing", "turn": turn}));
+    assert_eq!(said[1]["event"], "fault");
+    assert_eq!(said[1]["claim"]["turn"], turn);
+    assert_eq!(said[1]["claim"]["kind"], "not_offered");
+    assert!(!said[1]["claim"]["question"].as_str().unwrap().is_empty());
+    assert_eq!(said[2]["event"], "note");
+    let note = said[2]["text"].as_str().unwrap();
+    assert!(note.starts_with("keep this x") && note.chars().count() == 300);
+    assert_eq!(said.len(), 3, "{said:?}");
+}

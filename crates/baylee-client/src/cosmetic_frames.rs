@@ -20,7 +20,8 @@ mod planes;
 use planes::Layout;
 pub(crate) use planes::Packed;
 
-const FLAG: &str = "--cosmetic-frames";
+/// First, makes this executable the decoder ([`helper_if_asked`]).
+pub const FLAG: &str = "--cosmetic-frames";
 const NEXT: u8 = 1;
 const MAX_ADVANCE: u8 = 8;
 const MIN_HOLD: Duration = Duration::from_micros(33_333);

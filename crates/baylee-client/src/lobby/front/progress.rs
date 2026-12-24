@@ -11,7 +11,7 @@
 use super::super::*;
 use crate::shellkit::controls::Kit;
 use crate::shellkit::metrics::px_fixed;
-use crate::shellkit::{surfaces, tokens::dusk as tokens};
+use crate::shellkit::{surfaces, tokens};
 use bevy::ui::{UiTransform, Val2};
 
 /// Active step inside the in-card authentication & connection view.
@@ -145,7 +145,7 @@ pub(crate) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
     let accent = if is_queued {
         tokens::GOLD
     } else {
-        tokens::ACCENT
+        kit.look().accent
     };
 
     let (glyph, title_str, desc_str, active_idx) = match step {
@@ -204,8 +204,8 @@ pub(crate) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
         .id();
 
     // 1. Glowing orbital emblem medallion (`56 × 56`).
-    let orb_top = crate::ambience::blend(Color::srgba(0.12, 0.24, 0.34, 0.94), accent, 0.26);
-    let orb_bot = crate::ambience::blend(Color::srgba(0.03, 0.07, 0.12, 0.94), accent, 0.10);
+    let orb_top = crate::ambience::blend(kit.look().badge[0], accent, 0.26);
+    let orb_bot = crate::ambience::blend(kit.look().badge[2], accent, 0.10);
     let orb = commands
         .spawn((
             AuthOrb { accent },
@@ -263,7 +263,7 @@ pub(crate) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
         .spawn((
             Text::new(title_str),
             crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.head * 1.06)),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             TextLayout::justify(Justify::Center),
             bevy::ui::LayoutConfig {
                 use_rounding: false,
@@ -285,7 +285,7 @@ pub(crate) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.04, 0.09, 0.15, 0.68)),
+                BackgroundColor(kit.look().plate.rest),
                 BorderColor::all(accent.with_alpha(0.36)),
                 Pickable::IGNORE,
             ))
@@ -302,7 +302,7 @@ pub(crate) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
             .spawn((
                 Text::new(typed_user),
                 crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.small)),
-                TextColor(tokens::INK),
+                TextColor(kit.look().ink),
                 Pickable::IGNORE,
             ))
             .id();
@@ -314,7 +314,7 @@ pub(crate) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
         .spawn((
             Text::new(desc_str),
             crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.small)),
-            TextColor(tokens::MUTED),
+            TextColor(kit.look().muted),
             TextLayout::justify(Justify::Center),
             Node {
                 max_width: kit.m.px(500.0),
@@ -340,8 +340,8 @@ pub(crate) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.78)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.65)),
+            BackgroundColor(kit.look().plate.well),
+            BorderColor::all(kit.look().border.with_alpha(0.65)),
             Pickable::IGNORE,
         ))
         .id();
@@ -400,9 +400,9 @@ pub(crate) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
                     Text::new("\u{f054}"),
                     crate::hud::icon_tf(kit.fonts, kit.m.small * 0.68),
                     TextColor(if idx <= active_idx {
-                        tokens::ACCENT.with_alpha(0.62)
+                        kit.look().accent.with_alpha(0.62)
                     } else {
-                        tokens::MUTED.with_alpha(0.38)
+                        kit.look().muted.with_alpha(0.38)
                     }),
                     Pickable::IGNORE,
                 ))
@@ -449,23 +449,23 @@ fn step_pill(
     let current = idx == active_idx;
     let (bg, border, ink, icon_opt) = if done {
         (
-            Color::srgba(0.06, 0.19, 0.18, 0.65),
-            tokens::ACCENT.with_alpha(0.50),
-            tokens::ACCENT,
+            kit.look().plate.on,
+            kit.look().accent.with_alpha(0.50),
+            kit.look().accent,
             Some('\u{f00c}'),
         )
     } else if current {
         (
-            crate::ambience::blend(Color::srgba(0.06, 0.13, 0.21, 0.80), accent, 0.18),
+            crate::ambience::blend(kit.look().plate.row[0], accent, 0.18),
             accent.with_alpha(0.68),
-            tokens::INK,
+            kit.look().ink,
             None,
         )
     } else {
         (
-            Color::srgba(0.03, 0.06, 0.10, 0.45),
-            tokens::BORDER.with_alpha(0.42),
-            tokens::MUTED.with_alpha(0.75),
+            kit.look().plate.rest,
+            kit.look().border.with_alpha(0.42),
+            kit.look().muted.with_alpha(0.75),
             None,
         )
     };
@@ -585,7 +585,7 @@ fn spawn_queue_banner(
             .spawn((
                 Text::new(Phrase::AuthQueueEstimate.fill(lang, &[&est.to_string()])),
                 crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.small * 0.90)),
-                TextColor(tokens::INK.with_alpha(0.85)),
+                TextColor(kit.look().ink.with_alpha(0.85)),
                 bevy::ui::LayoutConfig {
                     use_rounding: false,
                 },
@@ -606,7 +606,7 @@ fn spawn_queue_banner(
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.03, 0.05, 0.08, 0.72)),
+            BackgroundColor(kit.look().plate.well),
             BorderColor::all(tokens::GOLD.with_alpha(0.38)),
             Pickable::IGNORE,
         ))
@@ -624,7 +624,7 @@ fn spawn_queue_banner(
             AuthElapsedLabel,
             Text::new("00:00"),
             crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.small * 0.90)),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Pickable::IGNORE,
         ))
         .id();

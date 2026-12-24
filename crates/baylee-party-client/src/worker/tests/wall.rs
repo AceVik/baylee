@@ -1,13 +1,14 @@
 //! A host on Windows, whose answers to Windows the test plays: a party opens after a yes
 //! that worked and never without one, and its host reads what keeps guests out.
 
-use super::{Evening, behind, code, inside, until};
-use crate::page::{Firewall, InTheWay, Page, Question};
+use super::{Evening, behind, code, come_in, inside, until};
+use crate::page::{Firewall, InTheWay, Page, Question, Standing, Way};
 use crate::worker::rule_of;
 use crate::worker::wall::Watch;
 use crate::{Lan, Permission, Permitted, Press};
 use baylee_party_firewall::played::{Answer, HOME, Windows, program};
 use baylee_party_firewall::{self as wall, Rule};
+use baylee_party_wire::host::Order;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 
@@ -127,8 +128,6 @@ async fn a_host_reads_what_keeps_guests_out_while_the_party_is_open() {
     // Somebody takes our rule away.
     firewall.forget().unwrap();
     says(host, Some(InTheWay::Missing)).await;
-    // The party goes on, and the code is still there for when it is back.
-    assert!(code(host.page()).is_some());
     windows.own_question_closed(&program());
     says(host, Some(InTheWay::Blocked)).await;
     windows.state().networks = Some(vec![(HOME, false)]);
@@ -137,6 +136,117 @@ async fn a_host_reads_what_keeps_guests_out_while_the_party_is_open() {
     windows.state().answers = [Answer::Yes, Answer::Yes].into();
     firewall.allow().unwrap();
     says(host, None).await;
+    evening.ends().await;
+}
+
+fn way(page: &Page) -> Option<Way> {
+    Some(inside(page)?.door.as_ref()?.way.clone())
+}
+
+/// Opens this table, after which the program has done all it was told before.
+async fn with_table(host: &mut Lan, number: usize) {
+    host.press(Press::Order(Order::OpenTable { chairs: 2 }));
+    until(host, "the table", |page| {
+        inside(page).is_some_and(|now| now.party.tables.len() == number && !now.waiting)
+    })
+    .await;
+}
+
+/// What a guest who asks finds, whatever the host's page says.
+fn finds(standing: Standing) -> impl Fn(&Page) -> bool {
+    move |page| matches!(page, Page::Answered(now) if now.standing == standing)
+}
+
+/// The guests of these tests are on this computer, where no firewall stands. So they do
+/// what one would who gets past it: by a rule for the program, or with the firewall off.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_gets_past_a_wall_the_host_reads_of() {
+    let windows = Windows::new([Answer::Yes]);
+    firewall(&windows).allow().unwrap();
+    let mut evening = hosted(&windows);
+    evening.opens().await;
+    let before = code(evening.host.page()).unwrap();
+    let mut mira = Lan::knock(evening.address.to_string());
+    until(&mut mira, "an open door", finds(Standing::Open)).await;
+
+    windows.state().networks = Some(vec![(HOME, false)]);
+    says(&mut evening.host, Some(InTheWay::NotPrivate)).await;
+    assert_eq!(way(evening.host.page()), Some(Way::Locked));
+    mira.press(come_in("Mira", &before));
+    until(&mut mira, "a locked door", finds(Standing::Locked)).await;
+    assert!(inside(mira.page()).is_none());
+
+    // It opens again by itself, with another code.
+    windows.state().networks = Some(vec![(HOME, true)]);
+    says(&mut evening.host, None).await;
+    until(&mut evening.host, "a new code", |page| {
+        code(page).is_some_and(|new| new != before)
+    })
+    .await;
+    mira.press(Press::Again);
+    until(&mut mira, "an open door", finds(Standing::Open)).await;
+    mira.press(come_in("Mira", &code(evening.host.page()).unwrap()));
+    until(&mut mira, "the room", |page| inside(page).is_some()).await;
+    evening.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_door_the_host_locked_stays_locked_when_the_wall_is_gone() {
+    let windows = Windows::new([Answer::Yes]);
+    firewall(&windows).allow().unwrap();
+    let mut evening = hosted(&windows);
+    evening.opens().await;
+    let host = &mut evening.host;
+    let wall = |there: bool| windows.state().networks = Some(vec![(HOME, !there)]);
+    let locked = Some(Way::Locked);
+    let mut tables = 0;
+    // They lock it before the wall is there, and behind it.
+    for before in [true, false] {
+        if before {
+            host.press(Press::Order(Order::Lock));
+            until(host, "the lock", |page| way(page) == locked).await;
+        }
+        wall(true);
+        says(host, Some(InTheWay::NotPrivate)).await;
+        assert_eq!(way(host.page()), locked);
+        if !before {
+            host.press(Press::Order(Order::Lock));
+        }
+        tables += 1;
+        with_table(host, tables).await;
+        wall(false);
+        says(host, None).await;
+        tables += 1;
+        with_table(host, tables).await;
+        assert_eq!(way(host.page()), locked, "locked before the wall: {before}");
+        host.press(Press::Order(Order::Unlock));
+        until(host, "a code", |page| code(page).is_some()).await;
+    }
+    evening.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_door_opened_behind_a_wall_opens_when_the_wall_is_gone() {
+    let windows = Windows::new([Answer::Yes]);
+    firewall(&windows).allow().unwrap();
+    let mut evening = hosted(&windows);
+    evening.opens().await;
+    let address = evening.address.to_string();
+    let host = &mut evening.host;
+    let locked = Some(Way::Locked);
+    for (tables, order) in [(1, Order::Unlock), (2, Order::NewCode)] {
+        host.press(Press::Order(Order::Lock));
+        until(host, "the lock", |page| way(page) == locked).await;
+        windows.state().shut = true;
+        says(host, Some(InTheWay::Shut)).await;
+        host.press(Press::Order(order));
+        with_table(host, tables).await;
+        assert_eq!(way(host.page()), locked);
+        let mut guest = Lan::knock(address.clone());
+        until(&mut guest, "a locked door", finds(Standing::Locked)).await;
+        windows.state().shut = false;
+        until(host, "a code", |page| code(page).is_some()).await;
+    }
     evening.ends().await;
 }
 

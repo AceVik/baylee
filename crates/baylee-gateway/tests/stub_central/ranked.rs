@@ -16,7 +16,60 @@ pub struct Reservation {
     ai_seats: Option<u8>,
 }
 
+/// A finished match, as the stub names it to its players.
+struct Finished {
+    game: Uuid,
+    keys: [u8; 2],
+    /// One bit per seat an AI plays.
+    ai: u8,
+}
+
+/// How `HostRequest::Played` is answered.
+#[derive(Clone, Copy, Default)]
+pub enum Names {
+    /// As Central does.
+    #[default]
+    Matches,
+    /// Refused, as by a Central built before the question.
+    Refused,
+    /// Later than anybody waits.
+    Late,
+    /// With what was not asked for.
+    Other,
+}
+
+#[derive(Default)]
+pub struct History {
+    finished: Vec<Finished>,
+    names: Names,
+    /// How often it was asked.
+    asked: usize,
+}
+
+/// The stub's page: small, so that a few games need several.
+const PLAYED: usize = 2;
+
+/// What the player of session `key` is called.
+pub fn handle_of(key: u8) -> String {
+    format!("Rival{key}#{:04x}", 0x1000 + u32::from(key))
+}
+
 impl Stub {
+    /// A match between the home sessions `keys` that was finished as `game`.
+    pub fn name_finished(&self, game: Uuid, keys: [u8; 2]) {
+        let ai = 0;
+        let finished = Finished { game, keys, ai };
+        self.shared.history.lock().unwrap().finished.push(finished);
+    }
+
+    pub fn played_is(&self, names: Names) {
+        self.shared.history.lock().unwrap().names = names;
+    }
+
+    pub fn played_asked(&self) -> usize {
+        self.shared.history.lock().unwrap().asked
+    }
+
     pub fn game_login(&self, port: u16, account: u8, id: Uuid) -> String {
         let mut claims = self.claims(port, account);
         let alias = self
@@ -115,8 +168,58 @@ impl Stub {
     }
 }
 
+/// The finished matches of the person whose home session `proof` is, newest
+/// first and a page at a time.
+fn played(
+    shared: &Shared,
+    proof: &central_api::ranked::SeatProof,
+    before: Option<central_api::ranked::Id>,
+) -> Option<HostResponse> {
+    use central_api::ranked::{PlayedMatch, PlayedOpponent, SeatProof, ai::AiKind};
+    let names = {
+        let mut history = shared.history.lock().unwrap();
+        history.asked += 1;
+        history.names
+    };
+    match names {
+        Names::Matches => {}
+        Names::Refused => return None,
+        Names::Late => std::thread::sleep(std::time::Duration::from_secs(6)),
+        Names::Other => return Some(HostResponse::Done),
+    }
+    let mine = |key: u8| SeatProof::from_sid(&super::sid_of(key)).ok().as_ref() == Some(proof);
+    let history = shared.history.lock().unwrap();
+    let mut matches: Vec<PlayedMatch> = history
+        .finished
+        .iter()
+        .filter(|played| before.is_none_or(|before| *played.game.as_bytes() < before))
+        .filter_map(|played| {
+            let seat = played.keys.iter().position(|key| mine(*key))?;
+            let opponent = 1 - seat;
+            let handle = handle_of(played.keys[opponent]);
+            let (name, tag) = handle.split_once('#')?;
+            Some(PlayedMatch {
+                game: *played.game.as_bytes(),
+                seat: u8::try_from(seat).ok()?,
+                opponent: PlayedOpponent {
+                    name: Some(name.to_owned()),
+                    tag: u32::from_str_radix(tag, 16).ok(),
+                    ai: (played.ai & (1 << opponent) != 0).then_some(AiKind::Model),
+                },
+            })
+        })
+        .collect();
+    matches.sort_by_key(|played| std::cmp::Reverse(played.game));
+    let more = matches.len() > PLAYED;
+    matches.truncate(PLAYED);
+    Some(HostResponse::Played { matches, more })
+}
+
 pub(super) fn reply(shared: &Shared, request: HostRequest) -> Option<HostResponse> {
     use central_api::ranked::replica;
+    if let HostRequest::Played { proof, before } = &request {
+        return played(shared, proof, *before);
+    }
     if let HostRequest::Replicate { request } = request {
         let response = match request {
             replica::HostRequest::Ready { capacity, .. } => {
@@ -186,6 +289,13 @@ pub(super) fn reply(shared: &Shared, request: HostRequest) -> Option<HostRespons
                 return None;
             }
             assert!(r.finished.is_none_or(|old| old == outcome));
+            if r.finished.is_none() {
+                shared.history.lock().unwrap().finished.push(Finished {
+                    game: Uuid::from_bytes(game),
+                    keys: r.aliases.map(|(key, _)| key),
+                    ai: r.ai_seats.unwrap_or(0),
+                });
+            }
             r.finished = Some(outcome);
             Some(HostResponse::Done)
         }

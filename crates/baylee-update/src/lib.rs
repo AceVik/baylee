@@ -23,6 +23,8 @@
 //!   where updates may be installed.
 //! - [`relaunch`]: "Restart now": a helper that starts the client again
 //!   once the old one and its launcher have ended.
+//! - [`question`]: `--help` and `--version`, which the launcher passes on to
+//!   the client it would start.
 //! - [`link`]: the running client's door for `baylee:` links, which a
 //!   second launcher knocks on instead of opening a second window.
 //! - [`check`]: the HTTP half: asking GitHub, downloading, verifying,
@@ -53,6 +55,7 @@ pub mod launch;
 pub mod link;
 pub mod plan;
 pub mod progress;
+pub mod question;
 pub mod relaunch;
 pub mod release;
 pub mod relocate;

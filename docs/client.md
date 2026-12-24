@@ -5629,15 +5629,22 @@ shadow. The material comes in three densities of the same hues
 look, and the painted tavern wins over the navy panels, the teal and the cool
 blue that stood on it). *Tavern* is the shell: walnut grounds, worn brass
 edges, a brass primary, a candle's gold for focus and selection, the
-parchment's cream for ink (`shellkit::tokens`). *Dusk* is the blue hour of the
-sign-in with its sheets, the advent calendar and everything over the game
-table (the hand ledge's drawer, the tower's panel, the chat while it floats
+parchment's cream for ink (`shellkit::tokens`). *Dusk* is the blue hour of
+Baylee's own sign-in with its sheets, the advent calendar and everything over
+the game table (the hand ledge's drawer, the tower's panel, the chat while it floats
 there), which keep the colours they were tuned in (`tokens::dusk`). What
 is written on a sheet of the tavern's paper takes `look::PAPER`, dark ink in a
 thin frame. A builder asks its kit, `kit.look()`; a screen of the blue hour is given a kit made
 `ShellMetrics::at_dusk`, and the systems that repaint a control later (sheen,
 focus ring, field edge) read the family off its `look::Kept`. A file that is
-always blue imports `tokens::dusk as tokens`. Colours that say something are
+always blue imports `tokens::dusk as tokens`. The front door has both:
+`front::hour` keeps Baylee's sign-in blue and gives the choice of a gateway,
+with all that is asked at one (sign-in, account, guest, the way in, its
+refusals), the shell's colours (owner, 24.12.2026), so its files name no
+family. What stands on its painting (tools, pills, boxes, rows, links) is in
+`Look::plate`; the walnut plates hold their floors over white sky
+(`the_plates_hold_the_floors`), for which the card there wears the denser
+reading glass. Colours that say something are
 no family's: danger, gain, mana, rank and `tokens::READY`, the one teal left
 in the shell (online, ready, legal, a free seat, won, done), which must be
 told from the gold (`ready_is_told_from_gold_and_from_the_accent`). The
@@ -5695,7 +5702,26 @@ Below it, the seated strip ("Seated at … · 3 of 4 seated · 1 ready",
 Return, Leave at a waiting table; "Playing at …", Return alone) stands on
 every screen but the room itself (`strips::in_the_room`); on a Phone it
 folds into the header as the gold Return pill in the gateway dot's place.
-`r` is its Return. The reconnecting strip stands while a feed that was
+`r` is its Return. What can lie over the room or over the
+lobby's first page is one list (`lobby/over.rs`, `OVER`): the key stack reads
+from it what takes the keys, the header's tabs put away what the player leaves
+behind, and every way back to the table puts away all of it. A new page or
+sheet is entered there first; `tests/way_back.rs` goes to every entry and back.
+Return is never a dead press: while the lobby waits for an answer it is kept
+and carried out right after (`over::go_on`), the builder's question about
+unsaved changes is asked on the way, doing something else takes it off again,
+and a table that is gone by then is said to be in a passing notice. A chair
+this client holds no ticket for is asked for again, and one kept for the next
+game (somebody else pressed *Play again* first) is claimed: the button says
+*Play again* there. A search or one page
+of several keeps the player's own table (`Lobby::narrowed`), and with
+it the strip. A waiting room does not outlive a restart of its gateway, and only
+its absence from the list tells: missing twice, the second time asked for on
+purpose, the ticket goes, whoever sat there is back in the lobby and the same
+notice says why. One verdict covers every end of the own table
+(`Lobby::own_table`), and one ending has one notice: an administrator's reason
+where there is one, else the host's removal, else that the table no longer
+exists (`Lobby::say_gone`). The reconnecting strip stands while a feed that was
 live is down (`feed::follow_the_feed`), with Retry now. The bell rings for
 somebody sitting down at or leaving the player's waiting table and for the
 table filling (`strips::table_news`); each ring is a notice (§"Notices").
@@ -5727,7 +5753,9 @@ when the lane stands back is pure (`client_core::notices`).
   about the same takes the first one's place, with a count in the head. It
   stands 12 s, or until it is answered where it asks something. A press on it
   leads there, and so does the bell's line about it; its cross takes away
-  that card, named by its number, never by its place.
+  that card, named by its number, never by its place. Its words stand five lines
+  high at most, so that no sender makes a taller card; what the lobby itself says
+  has twelve, for an administrator's reason is read to its end.
 - **The table's own chat** has no card in a game. It comes up as a speech bubble
   at the tray's chat button (`notices/bubble.rs`): who, and the words on up to
   two lines. It stands 5 s, longer under the pointer; a further line takes its
@@ -9318,9 +9346,9 @@ carries.
 In a replay the list's row says which seat was an AI's account (`who:
 model` with a handle; `docs/protocol.md`), the opened tape carries it in
 `Origin::ai_seats`, and the seat wears the spark, for the gateway does not
-know the kind. A game recorded before 0.5.0 says nothing. No list holds a
-ranked match today (its chairs sit under pseudonyms), so nobody sees this
-until one does. Ranked tables have no watchers; at a watched room `is_ai`
+know the kind. A game recorded before 0.5.0 says nothing, except a ranked
+one: there Central says whether the opponent was an AI's account
+(`docs/protocol.md` §"A person's own ranked games"). Ranked tables have no watchers; at a watched room `is_ai`
 marks its AI chairs.
 
 Delegated models carry the spark before their name in the room, loading
@@ -13923,6 +13951,39 @@ empty, and a browser guest kept on the old host stays there. Tests:
 `lobby::central` (the account's list). The gateway's side is in
 `docs/central-login.md` §"The official gateway's aliases" (#402 is the switch that ends it).
 
+## What the client can be started with
+
+Until 24.12.2026 the client passed over an argument it did not know and
+started the game with the player's own profile, so `baylee-client --help`
+opened a window. `src/started.rs` now reads the arguments before anything is
+opened, read or written, and `started/arguments.rs` decides, as a pure function
+over the list:
+
+- `--help`, `-h`, `--version` and `-V` print and end with 0, wherever they
+  stand.
+- The game takes a `baylee:` link in any case (§"Links from the website"),
+  `--console` (Windows' log), `--auto-login-env <file>` and `--resume` (§"Restarting
+  into an update"). As the first argument, `--mcp-seat`, a `dev-control` build's
+  `--mcp-dev`, `--check-local-engine` and the client's own helpers
+  (`--picture-frames`, `--cosmetic-frames`, `--baylee-relaunch`) make the
+  process something other than the game.
+- What a system may add by itself is passed over, since nobody typed it and
+  nobody would see why the game did not start: an empty argument, a placeholder
+  left standing (`%u`, `%U`, `%1`), `-psn_…` from older versions of macOS, and Cocoa's
+  defaults (`-NS… value`, `-Apple… value`).
+- Anything else is named in one line on stderr, without what follows a `=`
+  (it can be a secret), and the client ends with 2.
+
+A new argument goes into that function as well, or the client refuses it.
+The program in a package is the launcher, which passes every argument on and
+refuses none: it is never replaced and would refuse what a later client takes.
+It passes `--help` and `--version` to the client it would start
+(`baylee_update::launch::ask`), without a lock or a write, and hands on that
+client's exit status. On Windows, where a release build has no console, both
+print in the console the launcher was started from; the line about a refused
+argument is seen only where stderr is redirected or `baylee-runtime.exe` is
+started directly. A phone and a page have no arguments.
+
 ## Links from the website
 
 The owner, 30.10.2026: baylee.app's gateway list links into the client,
@@ -14073,7 +14134,7 @@ Central's state (`central::State::pairing`): whatever ends the form ends
 it, and its worker reads the dropped channel as a no and signs out a
 session it redeemed. A client that quits while the question stands sends
 nothing; that session runs out at Central, as a password session does. While the panel stands it takes every press and key
-but its own (`clicks::run`, `keyboard`, `shortcuts::modal_by`), and other
+but its own (`clicks::run`, `keyboard`, `over::modal_by`), and other
 links wait. dev-control's `/state` names its stage (`pairing-waiting`,
 `pairing-question`, …), never the code or the name. A unit test's Central
 is a loopback port nobody answers on (`central::endpoint`), so no test

@@ -358,7 +358,8 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 
 `HouseRules.rules_revision` names the rules a game plays by
 (`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026,
-3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026, 6 from 20.12.2026).
+3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026, 6 from 20.12.2026,
+7 from 24.12.2026).
 A rule or card fix that changes play is written for a revision, and a game
 below it plays as
 before, so a record replays exactly, every engine hash included (owner,
@@ -727,6 +728,16 @@ is an order and asks no `YesNoPrompt::MayDo` first: Captain Kirk, Boldly Going
 and Tale of Momo, which asked below revision 6. Firecat Blitz and Flash of
 Insight, stubs below it, play.
 
+Revision 7 plays eight cards as printed. Aggressive Sabotage targets any player,
+its caster too, and the Treasures of Covetous Elegy enter tapped. Below it only
+an opponent could be targeted, and the Treasures entered untapped. Where each
+player chooses what they keep of their own and the rest is sacrificed or
+destroyed, that happens at once after the last choice (CR 101.4): Covetous Elegy,
+Divine Reckoning, Keldon Firebombers, Limited Resources, Planetary Annihilation,
+Razia's Purification and Single Combat. Below it one player's rest went before the
+next player was asked. All eight keep their old definitions in
+`crates/cards/src/legacy`, and no question is new.
+
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
 `stack_hold_tracks_objects`), carries a comment starting
@@ -734,8 +745,8 @@ a table with a compatibility switch off (`colorless_pays_generic_first`,
 (owner, 08.12.2026; in a doc comment the marker stands in backticks, for
 Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
 together once the records below that revision are retired. A revision that
-has not shipped yet (5 until the next release; 1 shipped with 0.4.0, 2 with
-0.4.1, 3 with 0.4.2, 4 with 0.4.3) may still
+has not shipped yet (7 until the next release; 1 shipped with 0.4.0, 2 with
+0.4.1, 3 with 0.4.2, 4 with 0.4.3, 5 and 6 with 0.5.0) may still
 take further fixes; one that has shipped is closed, and a later fix is written
 for the next.
 
@@ -3947,9 +3958,9 @@ ones it archived; newest first (`started_at desc, game_id`), `limit` at most
 ```
 
 - `who`: `you`, `player`, `former` (a person whose account is gone),
-  `house`, `model` (a seat bridge, or an AI's own account at a ranked table
-  as Central named it at the start). No list holds a ranked match today: its
-  chairs sit under pseudonyms, and its record links no account. Names are
+  `house`, `model` (a seat bridge, or an AI's own account at a ranked
+  table). In a ranked game (§"A person's own ranked games") `you` and the
+  opponent are as Central names them. Names are
   handles as the gateway names
   them now, an AI account's too; the house is "House AI", a bridge "Language
   model", a former
@@ -3970,6 +3981,38 @@ ones it archived; newest first (`started_at desc, game_id`), `limit` at most
   `true` for `house` and `model`. `mine`: the asking account played this
   seat. `archived`: which of the two lists this is.
 
+### A person's own ranked games
+
+A ranked chair sits under a pseudonym made for the match and the game's
+record links no account, so the store cannot say whose a ranked game was.
+On the official gateway the list has the account's own ranked games all the
+same (owner, 23.12.2026), older ones included:
+
+- The gateway presents the session the person signed in with to Baylee
+  Central (`HostRequest::Played`; baylee-central `docs/ranked.md` §"Own
+  finished matches in the gateway's replay list") and is told that person's
+  **finished** matches this gateway ran: the game, their seat, and the
+  opponent's public handle and whether it is an AI's account. A running
+  match is never among them. No other gateway is answered, and a session
+  Central did not sign in is not asked about.
+- They stand in one list with the others: paged and counted together, each
+  once, archived and shared the same way. One whose record this gateway does
+  not have is left out.
+- The tape, the share and the archive of a game go by the same answer: the
+  seat is the one Central names, never the request's. Hidden cards follow
+  the rule every replay follows (§"Sharing a seat's hidden cards").
+- To anybody else a ranked game is `404`, like one that does not exist, and
+  so is any game whose record links nobody.
+- Only a game whose record links nobody is taken from Central's answer. Any
+  other says itself who sat there.
+- The answer is kept in memory for a minute at most, and until a ranked result
+  is delivered. The record never says who played. One thing does get written,
+  by the player's own choice: archiving a ranked game writes the account and
+  the game, as for any other (§"Archiving a game").
+- When Central gives no answer, the list falls back to the list without ranked
+  games. That concerns the person who asked and nobody else. At most 4,096 of
+  a person's ranked games are named, the newest.
+
 ### Archiving a game
 
 `PUT /replays/{game}/archived` `{"archived": true|false}` (any other field is
@@ -3977,8 +4020,12 @@ ones it archived; newest first (`started_at desc, game_id`), `limit` at most
 /replays?archived=true`) or back, and nothing else: the record stays (it is
 never deleted), other players' lists are unchanged, and an archived game's
 tapes are answered as before. `200 {"archived": bool}` (also when it already
-was); `403` the account sat at no seat of that game; `404` no such game. One
-`replay_archived` row while archived, which goes with the account.
+was); `403` the account sat at no seat of that game; `404` no such game, or
+a ranked one the account did not play. One
+`replay_archived` row (account, game, when) while archived, which goes when the
+game is taken out of the archive or the account is deleted. For a ranked game,
+whose record links nobody, that row is the only one here that says the account
+played it.
 
 ### Sharing a seat's hidden cards
 
@@ -3987,9 +4034,10 @@ was); `403` the account sat at no seat of that game; `404` no such game. One
 seat's hidden cards in that game's replays: its whole seat view (the list
 under §"`POST /replays/{game}/tape`", "What a shown seat reveals").
  The seat is the
-one `game_record_seat` names for the account, never the request's. `200
+one `game_record_seat` names for the account, or Central for a ranked game,
+never the request's. `200
 {"seat": n, "shared": bool}`; `403` the account sat at no seat of that game;
-`404` no such game. Any time, also while the game is played (the end-of-game
+`404` no such game, or a ranked one the account did not play. Any time, also while the game is played (the end-of-game
 dialog shows it ticked). A seat that never said is **shared in a game
 recorded from the beta.7 deploy on** (the box is ticked; a player unticks
 it) and **not shared in one recorded before** (the terms those games were
@@ -4063,7 +4111,7 @@ and `hands` (the other seats whose hands are shown; absent = `[]`). Every
 | `200` | the tape; one that stops early (diverged, refused) says why on its `stop` line |
 | `400` | a body that is not a tape request, or a seat the table lacks |
 | `403` | the account sat at no seat of that game |
-| `404` | no record of that game |
+| `404` | no record of that game, or a ranked one the account did not play |
 | `409` | the game is still being played |
 | `413` | the record is over 8 MiB compressed |
 | `429` | more than 6 asks a minute, or 2 at once, for the account |
@@ -4777,7 +4825,7 @@ refuses is answered before its body is read.
 | `GET /admin/accounts/{id}` | one account, below; `404` for none, `400` for an id that is not a UUID |
 | `DELETE /admin/accounts/{id}` | deletes the account as `DELETE /account` does; §"Acting on an account" |
 | `PUT /admin/accounts/{id}/ban` | `{"reason", "until"?}`: bans it; `DELETE` the same path lifts the ban; §"Acting on an account" |
-| `POST /admin/games/{id}/close` | `{"reason"}`: ends a running game through its engine; `202`; §"Acting on a game" |
+| `POST /admin/games/{id}/close` | `{"reason"}`: ends a running game through its engine, or closes a waiting room or a draft (§"Closing a waiting table"); `202`; §"Acting on a game" |
 | `GET /admin/cards/search?q=` | `{"cards": [{"index", "name", "type_line", "mana_cost", "coverage", "scryfall_id", "blocked"}]}`: the pool's cards whose English name holds `q` (any case) or whose index is `q`, those starting with it first, then by name, at most 25; `blocked` is `null` or the block in force (§"Blocked cards"); an empty `q` finds nothing, one over 100 characters is `400` |
 | `GET /admin/cards/blocks` | every card block made, newest first: `[{"id", "index", "name", "reason", "created_at", "created_by", "until", "lifted_at", "lifted_by", "state"}]`, `state` `active`, `expired` (its `until` passed) or `lifted` |
 | `POST /admin/cards/blocks` | `{"index", "reason", "until"?}`: blocks a card of the pool. `reason` 1–200 characters after trimming, one line; `until` RFC 3339, in the future and at most ten years ahead, absent or `null` for a block without an end; unknown fields `400`. `201` with the block as listed; `404` for an index the pool has not; `409` when the card already has a block in force (lift it first) |
@@ -4944,9 +4992,14 @@ confirmed), a deck's cards or a record's bytes (`baylee_db::console`).
   Also `since` for a player (when their first socket of this visit opened;
   absent for somebody who is only seated) and `watching` (the games they watch
   as spectators); for a table its `kind` (`room`, `ranked`, `adventure`,
-  `challenge`, `tower` or `lab`), `started_at` and `spectators`; for an agent
+  `challenge`, `tower`, `lab` or `draft`), `started_at`, `spectators`, the
+  `formats` it admits (Scryfall's keys; empty for any) and what a draft `opens`;
+  for an agent
   the machine's `cores`, `cpu`, `mem_total` and `mem_used`. `since` is kept in
   memory for as long as the visit lasts and nowhere else.
+  Drafts are among the tables from 0.5.1 on, with the draft's id: `state` is
+  `waiting` until it begins and `drafting` from then on, and the matches of its
+  players are running games beside it.
 - `GET /admin/accounts`: `{"total", "online", "accounts": [{"id",
   "username", "display_name", "tag", "handle", "guest", "created_at",
   "has_email", "confirmed", "lang", "terms_version",
@@ -4989,8 +5042,8 @@ the service as the keyed pseudonym only, and no route of the service turns
 it back into an account (the gateway's operator, who holds the key, can). Every act is a change, so it names its admin
 (`X-Baylee-Admin`) and is an audit line on `baylee_gateway::audit`:
 `action=account.ban` (with `until` and whether it is a guest),
-`account.unban`, `account.delete` or `game.close`, the admin and the
-account's or game's id; **never a token or a ban's reason**, which may name a
+`account.unban`, `account.delete`, `game.close`, `table.close` (a waiting room)
+or `draft.close`, the admin and the account's, game's or draft's id; **never a token or a ban's reason**, which may name a
 person. There is no password to reset: accounts are Baylee Central's. A domain refusal is `400`, `404`
 or `409`, never `403`, which the feedback service reads as its token
 refused.
@@ -5042,7 +5095,7 @@ owner hands that player a new client.
 `POST /admin/games/{id}/close {"reason"}` (1–200 characters, one line)
 ends a running game the way games end, through its engine and never by a
 process killed by hand: `404` for no such table, `409` for one that is
-not being played. The gateway sends the game's engine
+neither being played nor one §"Closing a waiting table" closes. The gateway sends the game's engine
 `CloseGame { game_id, reason }` (envelope field 38, engine link only). The
 engine (`EngineRunner::close`) sends every attached seat and the
 spectators `GameClosed { reason }` (field 39), the rest of the record as
@@ -5067,6 +5120,40 @@ the end screen's way back to the lobby. `PROTOCOL_VERSION` does not move,
 as it did not for `AiLog`: a client or engine from before these messages
 decodes an envelope with no message and passes over it (that client sees
 its table's socket go quiet and the game marked over in the lobby).
+
+### Closing a waiting table
+
+The same call closes a table that has no engine yet (owner, 24.12.2026;
+`crates/baylee-gateway/src/moderation.rs`): a waiting room of the lobby, a
+rematch room among them, and a draft, which goes by its own id. It takes the
+same reason, answers the same `202` and leaves an audit line of its own
+(`table.close`, `draft.close`), without the reason.
+
+- **At once.** The table is in no list any more, its invites are closed, and
+  joining, starting or picking there finds none. A seat bridge or a hosted model
+  in a chair is let go.
+- **A draft** goes whether it waits or is being drafted. The matches its players
+  are in by then end with it, each through its engine as above.
+- **What else waits is left alone** (`409`): a ranked match, a challenge, an
+  Adventure encounter, a Tower run and a table of the lab wait for what made
+  them. Such a table can be ended once it is being played, by the rules for its
+  kind.
+- **A start in the same moment** has one of two results, for both take the
+  lobby's lock. Either the room is closed and the start is refused, or the game
+  began and is ended as a running one. The table is closed after a `202` in both.
+  A start that fails afterwards does not bring a closed room back.
+
+### A table an administrator closed
+
+There is no socket to a waiting room, so the lobby's listing says it. For two
+minutes the listing of everybody who had a chair there, answered for a seat
+bridge there or was its host carries
+`closed`: `[{"id", "name", "reason"}]`, pushed or asked for. Nobody else's does,
+and it is absent when there is nothing to say. It is kept in memory only. The
+client tells its player each table once, gives up the chair it waited in and is
+back in the lobby. As with `removed`, it never concludes this from a table that
+is merely gone. An older gateway never says it, an older client passes over it,
+and `PROTOCOL_VERSION` does not move.
 
 ## Administration from the client
 
@@ -5122,7 +5209,7 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 | `GET /manage/overview` | `{"role", "stats"}`: as what the caller looks (`central` or `gateway`) and the numbers of `GET /admin/stats` |
 | `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
 | `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
-| `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says; `202`; `404`, `409` as there, and `409` for a game the caller has a chair in, an Adventure encounter and a Tower run |
+| `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says, or closes it as §"Closing a waiting table" does; `202`; `404`, `409` as there, and `409` for a table the caller has a chair in, an Adventure encounter and a Tower run |
 | `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in"}` for §"Watching as an administrator" |
 
 One reading of the lobby or of the measurements answers everybody who asks
@@ -5134,6 +5221,8 @@ list once a second.
 
 | kind | from the client | what becomes of it |
 | --- | --- | --- |
+| a waiting room, a rematch room, a draft | yes | it is gone, and whoever sat there reads why |
+| any other table that waits | no (`not_playing`) | what made it still counts on it |
 | a room, a table of the lab | yes | nobody wins or loses |
 | a ranked match | yes, where one host runs it | it has no result, and Central voids it within two minutes; nobody's rating moves |
 | a Daily or Weekly challenge | yes | the engine reports it `VOID`, not `ABANDONED`, and Central counts a void attempt as none |
@@ -5150,7 +5239,8 @@ match by the game's id, signs neither act for one of its two players
 match's name, and one that names a match only for a ranked game (`403`).
 
 **Audit.** Ending a game is a line on `baylee_gateway::audit` with
-`action=game.close`, the game and `admin=<the account's id at Central>`, never
+`action=game.close` (`table.close` for a waiting room, `draft.close` for a
+draft), the game and `admin=<the account's id at Central>`, never
 the reason. Reading is not logged, and neither is following a game (owner,
 18.12.2026: reading by administrators is not logged, changes are).
 

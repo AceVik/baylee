@@ -27,6 +27,16 @@ pub enum Permitted {
 }
 
 impl Permission {
+    /// Whether this system asks, so that there is a switch to show.
+    pub const HERE: bool = worker::ASKS;
+
+    /// One that stands like this and asks nobody, for a screen's test.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub const fn shown(state: Permitted) -> Self {
+        Self { state, work: None }
+    }
+
     /// Looks how it stands.
     #[must_use]
     pub fn look() -> Self {

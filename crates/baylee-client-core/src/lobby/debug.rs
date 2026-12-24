@@ -127,6 +127,7 @@ impl fmt::Debug for LobbyEvent {
             Self::PasswordChangeNeeded => "PasswordChangeNeeded",
             Self::Banned { .. } => "Banned",
             Self::Failed(_) => "Failed",
+            Self::TableGone => "TableGone",
             Self::GatewayLost => "GatewayLost",
         };
         f.debug_struct(name).finish_non_exhaustive()

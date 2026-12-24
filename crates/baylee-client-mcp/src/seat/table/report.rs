@@ -1,6 +1,8 @@
 //! Route claims for decisions delivered to the assigned seat.
 use super::{Hub, MAX_REPORTS, ipc, narrator, receipt_status, status};
 use crate::seat::Report;
+#[cfg(feature = "hosted-http")]
+use baylee_seat::ranked::mcp::{Claim, Event, NOTE_CHARS};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,6 +16,43 @@ pub(in crate::seat) enum Destination {
         lobby: baylee_seat::lobby::Lobby,
         chair: baylee_seat::lobby::Chair,
     },
+    /// The Ranked runner that supervises this worker: it hears what the
+    /// model says and passes it on to Central, never in the game's way.
+    #[cfg(feature = "hosted-http")]
+    Runner(Arc<Runner>),
+}
+
+/// The way to the supervising runner.
+#[cfg(feature = "hosted-http")]
+pub(in crate::seat) struct Runner {
+    say: fn(&Event),
+    playing: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(feature = "hosted-http")]
+impl Runner {
+    pub(in crate::seat) fn new(say: fn(&Event)) -> Arc<Self> {
+        Arc::new(Self {
+            say,
+            playing: std::sync::atomic::AtomicBool::new(false),
+        })
+    }
+
+    /// The model's first question tells the runner that it plays.
+    fn asked(&self, turn: u32) {
+        if !self.playing.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            (self.say)(&Event::Playing { turn });
+        }
+    }
+
+    /// A model's note, one line of at most [`NOTE_CHARS`].
+    pub(super) fn note(&self, turn: u32, text: &str) {
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text: String = text.chars().take(NOTE_CHARS).collect();
+        if !text.is_empty() {
+            (self.say)(&Event::Note { turn, text });
+        }
+    }
 }
 
 pub(super) struct ReportReceipt {
@@ -26,12 +65,19 @@ pub(super) enum Evidence {
     Draft(Arc<baylee_seat::Request>),
     #[cfg(feature = "hosted-http")]
     Decision,
+    #[cfg(feature = "hosted-http")]
+    Asked {
+        turn: u32,
+        question: String,
+    },
 }
 
 enum Outcome {
     Draft(Uuid),
     #[cfg(feature = "hosted-http")]
     Forwarded(String),
+    #[cfg(feature = "hosted-http")]
+    Reported,
 }
 
 impl Outcome {
@@ -40,6 +86,8 @@ impl Outcome {
             Self::Draft(id) => json!({"status":"saved_locally","report_id":id}),
             #[cfg(feature = "hosted-http")]
             Self::Forwarded(id) => json!({"status":"forwarded","report_id":id}),
+            #[cfg(feature = "hosted-http")]
+            Self::Reported => json!({"status":"reported"}),
         }
     }
 }
@@ -50,6 +98,14 @@ impl Destination {
             Self::Draft(_) => Evidence::Draft(Arc::new(request.clone())),
             #[cfg(feature = "hosted-http")]
             Self::Gateway { .. } => Evidence::Decision,
+            #[cfg(feature = "hosted-http")]
+            Self::Runner(runner) => {
+                runner.asked(request.view.turn);
+                Evidence::Asked {
+                    turn: request.view.turn,
+                    question: baylee_seat::scripted::kind(&request.pending).to_owned(),
+                }
+            }
         }
     }
 
@@ -88,6 +144,22 @@ impl Destination {
                 lobby.chair_report(&chair, body).await.map(Outcome::Forwarded).map_err(|_| "report_not_forwarded")
             }
             #[cfg(feature = "hosted-http")]
+            (Self::Runner(runner), Evidence::Asked { turn, question }) => {
+                (runner.say)(&Event::Fault {
+                    claim: Box::new(Claim {
+                        turn,
+                        question,
+                        kind: claim.kind,
+                        cards: claim.cards,
+                        observed: claim.observed,
+                        expected: claim.expected,
+                        rule: claim.rule,
+                        citation: claim.citation,
+                    }),
+                });
+                Ok(Outcome::Reported)
+            }
+            #[cfg(feature = "hosted-http")]
             _ => Err("unknown_evidence"),
         }
     }
@@ -100,6 +172,9 @@ impl Hub {
             || !valid(&report.expected, 3000)
             || report.citation.as_ref().is_some_and(|s| !valid(s, 800))
             || report.rule.as_ref().is_some_and(|s| !valid(s, 24))
+            || report.kind.as_ref().is_some_and(|s| !valid(s, 24))
+            || report.cards.len() > 4
+            || report.cards.iter().any(|s| !valid(s, 200))
         {
             return status("invalid_report");
         }

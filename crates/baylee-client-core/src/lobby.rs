@@ -775,6 +775,16 @@ impl GameSummary {
         self.mine().is_some_and(|s| s.ready)
     }
 
+    /// Whether this is the room of the next game and keeps a chair for this
+    /// player, who has not taken it: somebody else pressed *play again* first.
+    /// There is no ticket to ask back for it. The chair is claimed
+    /// ([`LobbyRequest::Rematch`]), which also says *ready*, so what leads
+    /// there is called *play again*.
+    #[must_use]
+    pub fn keeps_my_chair(&self) -> bool {
+        self.rematch && self.seated() && !self.i_am_ready()
+    }
+
     /// Whether this player is at the table at all.
     #[must_use]
     pub fn seated(&self) -> bool {
@@ -832,6 +842,23 @@ pub struct GameListing {
     /// `tables_waiting`, `games_running`), pushed with every `/lobby/ws` page.
     #[serde(default)]
     pub stats: Option<strips::LobbyStats>,
+    /// The tables an administrator closed while this player sat there, for a
+    /// while after.
+    #[serde(default)]
+    pub closed: Vec<ClosedTable>,
+}
+
+/// A waiting room or a draft an administrator closed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ClosedTable {
+    /// The id it had.
+    pub id: String,
+    /// Its name, empty for a room without one.
+    #[serde(default)]
+    pub name: String,
+    /// Why, in the administrator's words.
+    #[serde(default)]
+    pub reason: String,
 }
 
 /// What the lobby last heard about the gateway itself, as opposed to its
@@ -860,6 +887,7 @@ impl Default for GameListing {
             limit: 0,
             agents_available: true,
             stats: None,
+            closed: Vec::new(),
         }
     }
 }
@@ -877,6 +905,7 @@ impl GameListing {
             limit: PAGE,
             agents_available: true,
             stats: None,
+            closed: Vec::new(),
         }
     }
 }
@@ -1513,6 +1542,19 @@ pub struct Lobby {
     /// The last removal this player was told of, by table and number: a list
     /// older than the seat they have taken since still carries it.
     removal: Option<(String, u64)>,
+    /// The last list lacked the waiting room this player holds a ticket for
+    /// ([`Self::own_table`]).
+    room_missed: bool,
+    /// Getting up from a table is asked for and not answered yet: the feed may
+    /// show the room closed first, which is then no news.
+    leaving: bool,
+    /// The table whose chair was asked for in vain: the next list says what
+    /// became of it.
+    vanished: Option<String>,
+    /// The table whose end this player was told of last, whatever ended it.
+    ended: Option<String>,
+    /// The closed tables the last list named, which this player was told of.
+    closed: Vec<String>,
     /// The tables whose chairs we have already asked to be handed back.
     ///
     /// One request per table, not one per listing: the ask fires off a
@@ -1531,6 +1573,9 @@ pub struct Lobby {
     /// ([`Lobby::resume_seat`]), asked for before any other, and whether
     /// its game was being played (a table) or not yet (a waiting room).
     resuming: Option<(String, bool)>,
+    /// The table whose chair was asked for by [`Lobby::return_to_game`], until
+    /// the answer is here.
+    returning_to: Option<String>,
     /// What the seat now being granted was asked for.
     asked_for: Option<GameMode>,
     /// A game the player has asked to play again, not yet asked for.

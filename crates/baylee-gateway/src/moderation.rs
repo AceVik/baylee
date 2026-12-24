@@ -12,7 +12,9 @@
 //!   does, through [`crate::account::depart`].
 //! - **Ending a game** (`POST /admin/games/{id}/close`): the engine is told
 //!   (`CloseGame`), tells every seat why (`GameClosed`) and ends the game
-//!   as it ends any other. Never a process killed by hand.
+//!   as it ends any other. Never a process killed by hand. A waiting room and
+//!   a draft have no engine and are gone at once; the lobby's listing says why
+//!   ([`crate::closing`]).
 //!
 //! Every act is an audit line on `baylee_gateway::audit`: the admin, the
 //! act and the account or game, never a token or a ban's reason, which may
@@ -173,7 +175,11 @@ pub(crate) fn reason_of(text: &str, max: usize) -> Result<String, Refusal> {
             format!("a reason is at most {max} characters"),
         ));
     }
-    if text.chars().any(char::is_control) {
+    // Nor what would show the players another line than was written.
+    if text
+        .chars()
+        .any(|c| c.is_control() || crate::is_bidi_control(c))
+    {
         return Err(err(StatusCode::BAD_REQUEST, "a reason is one line of text"));
     }
     Ok(text.to_owned())
@@ -361,30 +367,33 @@ struct CloseOrder {
 }
 
 /// `POST /admin/games/{id}/close {"reason"}`: ends a running game through
-/// its engine (`CloseGame`); `202` once it ended by that. `404` for no such
-/// table, `409` for one that is not being played or that ended by its rules
-/// before the order came ([`close`]).
+/// its engine (`CloseGame`), or closes a waiting room or a draft; `202` once
+/// that is done. `404` for no such table, `409` for one that is neither, or
+/// that ended by its rules before the order came ([`close`]).
 ///
 /// @route POST /admin/games/{id}/close
 /// @scope admin
-/// @summary End a running game
-/// @description Ends a running game the way games end, through its
-/// engine: every seat is told why, nobody wins or loses, and the record
-/// ends there. A game that ended by its rules before the order came keeps its
+/// @summary End a running game or close a waiting table
+/// @description Closes a table. A running game ends the way games end, through
+/// its engine: every seat is told why, nobody wins or loses, and the record
+/// ends there. A waiting room of the lobby and a draft are gone at once: nobody
+/// can join or start them, and for two minutes the lobby's listing says why to
+/// whoever sat there (`closed`). The matches a draft's players are in end with
+/// it. A game that ended by its rules before the order came keeps its
 /// result. An engine that has not ended it after two minutes, or a game with
 /// no engine attached, is ended by the gateway itself.
 /// @tag Admin
 /// @security `adminToken`
 /// @server <http://127.0.0.1:28767> "The admin listener (loopback only)"
 /// @header-param X-Baylee-Admin: String required `pattern=^[\w.-]{1,64}$` "The acting admin's name, for the audit line; ignored when the bearer is a Central admin session, whose account acts"
-/// @path-param id: String "The game's id"
+/// @path-param id: String "The game's id, or the draft's"
 /// @body `$CloseOrder`
-/// @return 202: "The game ended by this order"
+/// @return 202: "The table was closed, or the game ended, by this order"
 /// @return 400: `$ErrorBody` "No valid `X-Baylee-Admin`, not a reason to close (an unknown field included), or no reason, one over 200 characters or of two lines"
 /// @return 401: `$ErrorBody` "The bearer token is neither `BAYLEE_ADMIN_TOKEN` nor a live Central admin session"
 /// @return 403: `$ErrorBody` "A browser's request (`Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode`) or a `Host` that is not this machine, refused before the token is read"
 /// @return 404: `$ErrorBody` "No such table"
-/// @return 409: `$ErrorBody` "The table is not being played, the game ended by its rules before the order came, or another order for it is on its way"
+/// @return 409: `$ErrorBody` "The table is neither being played nor a waiting room, the game ended by its rules before the order came, or another order for it is on its way"
 /// @return 413: "The body is over 16 KiB"
 /// @return 429: `$ErrorBody` "Ten wrong tokens in five minutes, or 600 requests in a minute; the right token is refused too until the window passes"
 /// @return-header 429 Retry-After: u64 "Seconds to wait: 300"
@@ -408,6 +417,7 @@ async fn close_game(
 }
 
 /// Who ends a game, and at which door of the administration.
+#[derive(Clone)]
 pub(crate) struct By {
     /// The account's id at Central, or the name the console's caller gave.
     pub(crate) admin: String,
@@ -415,16 +425,32 @@ pub(crate) struct By {
     pub(crate) door: &'static str,
 }
 
+/// What an administrator closed, for the audit.
+#[derive(Clone, Copy)]
+enum Closed {
+    /// A game that was being played.
+    Game,
+    /// A waiting room.
+    Room,
+    /// A draft.
+    Draft,
+}
+
 impl By {
-    /// Says that they ended `game`: after it ended, and by their order.
-    fn ended(&self, game: &str) {
+    /// Says that they closed `game`: once it is closed, and by their order.
+    fn closed(&self, what: Closed, game: &str) {
+        let action = match what {
+            Closed::Game => "game.close",
+            Closed::Room => "table.close",
+            Closed::Draft => "draft.close",
+        };
         tracing::info!(
             target: "baylee_gateway::audit",
             admin = %self.admin,
-            action = "game.close",
+            action,
             game = %game,
             door = self.door,
-            "an administrator ended a game"
+            "an administrator closed a table"
         );
     }
 }
@@ -434,9 +460,39 @@ pub(crate) fn two_hosts(game: &crate::lobby::LobbyGame) -> bool {
     game.ranked.is_some_and(|binding| binding.replica.is_some())
 }
 
-/// Ends the running game `game_id` through its engine, telling the players
-/// `reason`, and answers once it is known what came of it. Both doors of the
-/// administration end games here and nowhere else.
+/// Whether `game` is a room of the lobby that still waits for its players, and
+/// so may be closed. The other kinds that wait (a table of the lab, a ranked
+/// match) wait for what they were made with, and are left to it.
+pub(crate) fn waiting_room(game: &crate::lobby::LobbyGame) -> bool {
+    game.state == crate::lobby::LobbyState::Waiting
+        && crate::admin::TableKind::of(game) == crate::admin::TableKind::Room
+}
+
+/// What an order to close a table found there.
+enum Found {
+    /// A waiting room, which is gone now, and who sat in it.
+    Room(Vec<String>),
+    /// A game its engine was told to end, and will say what came of it.
+    Told(tokio::sync::oneshot::Receiver<bool>),
+    /// A game nothing runs, or not yet.
+    Unrun,
+}
+
+/// Closes the table `game_id`, telling the people there `reason`, and answers
+/// once it is known what came of it. Both doors of the administration close
+/// tables here and nowhere else.
+///
+/// - A waiting room of the lobby is gone at once: nobody can join or start it.
+///   The people in it are told through the lobby's listing
+///   ([`crate::closing`]).
+/// - A draft goes the same way, whether it waits or has begun, and the matches
+///   its players are in end with it, each as a running game.
+/// - A game being played ends through its engine.
+///
+/// What it finds is decided under the lobby's lock, which a start takes as
+/// well. So a room that is started in the same moment is closed before the
+/// start, which then finds none, or its game is ended right after; either way
+/// the table is closed.
 ///
 /// A game that ended by its rules before the order reached its engine keeps its
 /// result: the engine passes over the order, and that is a `409`, not a game
@@ -452,55 +508,147 @@ pub(crate) async fn close(
     reason: &str,
     by: By,
 ) -> Result<(), Refusal> {
-    let word = {
+    if let Some(matches) = app.drafts.close(game_id, reason, &app.closings) {
+        by.closed(Closed::Draft, game_id);
+        dissolved(app, game_id, &[]);
+        for game in matches {
+            let (app, reason, by) = (app.clone(), reason.to_owned(), by.clone());
+            // One that is over by now has its result.
+            tokio::spawn(async move { end(&app, &game, &reason, by).await });
+        }
+        return Ok(());
+    }
+    end(app, game_id, reason, by).await
+}
+
+/// Closes the room or ends the game `game_id`.
+async fn end(app: &Shared, game_id: &str, reason: &str, by: By) -> Result<(), Refusal> {
+    let found = {
         let mut lobby = app.lobby.lock();
         let game = lobby
             .games
             .get_mut(game_id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such table"))?;
-        if game.state != crate::lobby::LobbyState::Playing {
-            return Err(err(StatusCode::CONFLICT, "that table is not being played"));
+        if waiting_room(game) {
+            let seated = told(app, game, reason);
+            lobby.games.remove(game_id);
+            Found::Room(seated)
+        } else if let Some(word) = order(game, reason)? {
+            Found::Told(word)
+        } else {
+            // No engine to say why.
+            told(app, game, reason);
+            Found::Unrun
         }
-        // Its two hosts agree on every step, so neither can end it alone: the
-        // other would only take the match over.
-        if two_hosts(game) {
-            return Err(err(
-                StatusCode::CONFLICT,
-                "that match runs on two hosts and only Baylee Central can end it",
-            ));
-        }
-        if game.ending.ordered.is_some() {
-            return Err(err(
-                StatusCode::CONFLICT,
-                "that game is being ended already",
-            ));
-        }
-        let (tell, word) = tokio::sync::oneshot::channel();
-        game.ending.ordered = Some(tell);
-        let order = baylee_protocol::v1::Envelope {
-            msg: Some(baylee_protocol::v1::envelope::Msg::CloseGame(
-                baylee_protocol::v1::CloseGame {
-                    game_id: game_id.to_owned(),
-                    reason: reason.to_owned(),
-                },
-            )),
-        };
-        game.engine
-            .as_ref()
-            .is_some_and(|link| link.send(order).is_ok())
-            .then_some(word)
     };
-    let Some(word) = word else {
-        // No engine to tell: nothing is running the game.
-        crate::engine::end_game(app, game_id);
-        by.ended(game_id);
-        return Ok(());
+    match found {
+        Found::Room(seated) => {
+            by.closed(Closed::Room, game_id);
+            dissolved(app, game_id, &seated);
+            Ok(())
+        }
+        Found::Unrun => {
+            crate::engine::end_game(app, game_id);
+            by.closed(Closed::Game, game_id);
+            Ok(())
+        }
+        Found::Told(word) => settled(app, game_id, word, by).await,
+    }
+}
+
+/// Whose table `game` is: who sits there, who answers for a seat bridge there,
+/// and its host. Each once.
+fn people(game: &crate::lobby::LobbyGame) -> Vec<String> {
+    let bridged = |seat: &crate::lobby::LobbySeat| seat.delegate.as_ref().map(|d| d.by.clone());
+    let mut people: Vec<String> = game
+        .seats
+        .iter()
+        .flat_map(|seat| [seat.account_id.clone(), bridged(seat)])
+        .flatten()
+        .chain(game.host.clone())
+        .collect();
+    people.sort_unstable();
+    people.dedup();
+    people
+}
+
+/// Notes for the [`people`] of `game` that it was closed and why, and says who
+/// they are.
+fn told(app: &Shared, game: &crate::lobby::LobbyGame, reason: &str) -> Vec<String> {
+    let seated = people(game);
+    let table = crate::closing::ClosedTable {
+        id: game.id.clone(),
+        name: game.name.clone(),
+        reason: reason.to_owned(),
     };
+    app.closings.note(table, seated.clone());
+    seated
+}
+
+/// What else goes with a room or a draft that is gone: the invites to it, the
+/// chair tickets of who sat there and the hosted models in its chairs. Then
+/// every list is told.
+fn dissolved(app: &Shared, id: &str, seated: &[String]) {
+    let tell = app.social.invites.lock().close_started(id);
+    app.social.tell(tell);
+    for account in seated {
+        crate::chair::revoke(app, id, account);
+    }
+    crate::seathost::stop_unseated(app);
+    app.lobby_moved();
+}
+
+/// Tells the engine of the running `game` to end it. `None` if it has none to
+/// tell.
+fn order(
+    game: &mut crate::lobby::LobbyGame,
+    reason: &str,
+) -> Result<Option<tokio::sync::oneshot::Receiver<bool>>, Refusal> {
+    if game.state != crate::lobby::LobbyState::Playing {
+        return Err(err(StatusCode::CONFLICT, "that table is not being played"));
+    }
+    // Its two hosts agree on every step, so neither can end it alone: the
+    // other would only take the match over.
+    if two_hosts(game) {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "that match runs on two hosts and only Baylee Central can end it",
+        ));
+    }
+    if game.ending.ordered.is_some() {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "that game is being ended already",
+        ));
+    }
+    let (tell, word) = tokio::sync::oneshot::channel();
+    game.ending.ordered = Some(tell);
+    let order = baylee_protocol::v1::Envelope {
+        msg: Some(baylee_protocol::v1::envelope::Msg::CloseGame(
+            baylee_protocol::v1::CloseGame {
+                game_id: game.id.clone(),
+                reason: reason.to_owned(),
+            },
+        )),
+    };
+    let link = game.engine.as_ref();
+    Ok(link
+        .is_some_and(|link| link.send(order).is_ok())
+        .then_some(word))
+}
+
+/// Waits for `word` of what came of an order to end `game_id`.
+async fn settled(
+    app: &Shared,
+    game_id: &str,
+    word: tokio::sync::oneshot::Receiver<bool>,
+    by: By,
+) -> Result<(), Refusal> {
     let (app, game_id) = (app.clone(), game_id.to_owned());
     let settled = tokio::spawn(async move {
         let ended = came_of(word, |last| give_up(&app, &game_id, last)).await;
         if ended {
-            by.ended(&game_id);
+            by.closed(Closed::Game, &game_id);
         }
         ended
     });
@@ -564,6 +712,27 @@ mod tests {
         assert!(reason_of(&"x".repeat(11), 10).is_err());
         assert!(reason_of(&"ü".repeat(10), 10).is_ok());
         assert!(reason_of("two\nlines", 100).is_err());
+        assert!(reason_of("a \u{202e}reversed\u{202c} one", 100).is_err());
+    }
+
+    /// Whoever answers for a seat bridge has a stake in the table without a
+    /// chair of their own.
+    #[test]
+    fn the_owner_of_a_seat_bridge_is_among_a_tables_people() {
+        use crate::lobby::{Delegate, LobbyGame, LobbySeat};
+        let mut game = LobbyGame::blank("waiting".into(), 0);
+        game.host = Some("ava".into());
+        game.seats = (0..4).map(LobbySeat::open).collect();
+        game.seats[0].account_id = Some("ava".into());
+        game.seats[1].account_id = Some("bruno".into());
+        game.seats[2].delegate = Some(Delegate {
+            mcp: false,
+            by: "clio".into(),
+            name: "LLM-bot".into(),
+            ready: true,
+            reported: false,
+        });
+        assert_eq!(people(&game), ["ava", "bruno", "clio"]);
     }
 
     #[test]

@@ -54,3 +54,5 @@ BookDecks = 你的 Deck
 BookAway = 段位、战绩与荣誉保存在你的账号中，连接后即可再次查看。
 BookHere = 从这里
 BookOffline = 你尚未连接。与系统 AI 的对局照常可用。
+
+ReturnTableGone = 这张牌桌已不存在。

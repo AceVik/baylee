@@ -688,7 +688,7 @@ fn shell_keys_json(believed: &Believed) -> String {
         .map_or_else(|| "null".to_string(), |c| format!("\"{c:?}\""));
     // Which of the lobby's sheets holds the stack modal, by name.
     let modal_by = match (believed.lobby.as_deref(), stack.stack.screen) {
-        (Some(lobby), Some(screen)) => crate::lobby::shortcuts::modal_by(lobby, screen)
+        (Some(lobby), Some(screen)) => crate::lobby::over::modal_by(lobby, screen)
             .into_iter()
             .map(quoted)
             .collect::<Vec<_>>()

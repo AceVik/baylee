@@ -52,6 +52,7 @@ use super::systems::keep_gateways;
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::*;
 use crate::shellkit::controls::Kit;
+use crate::shellkit::look::Hour;
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
 use bevy::ui::{UiTransform, Val2};
@@ -84,7 +85,7 @@ const VIEW_DISTANCE: f32 = 2.2;
 const SHADE: f32 = 0.45;
 
 /// A panel's corner radius, all four corners: the kit's.
-pub(super) const CARD_RADIUS: f32 = crate::shellkit::tokens::dusk::RADIUS_PANEL;
+pub(super) const CARD_RADIUS: f32 = crate::shellkit::tokens::RADIUS_PANEL;
 
 /// The notice the Fan Content Policy asks of fan content, word for word.
 ///
@@ -149,6 +150,23 @@ impl Panel {
             Self::Gateway
         }
     }
+}
+
+/// The colours a panel wears. Baylee's own sign-in, the first thing there is,
+/// keeps the blue hour (owner, 23.12.2026). Choosing a gateway, and everything
+/// asked at one, is the way into the lobby and wears the lobby's (owner,
+/// 24.12.2026).
+fn hour_of(state: &LobbyState, panel: Panel) -> Hour {
+    if panel != Panel::Gateway && faces::is_central_sign_in(state) {
+        Hour::Dusk
+    } else {
+        Hour::Tavern
+    }
+}
+
+/// The colours of the front door as a whole: those of the panel it goes to.
+pub(super) fn hour(state: &LobbyState) -> Hour {
+    hour_of(state, Panel::of(state))
 }
 
 /// What is moving: the panel going, the one coming, and how far, `0` to
@@ -966,6 +984,8 @@ pub(super) fn stage(
     commands.entity(room).add_child(stage);
     let panels = [Some(cast.shown), cast.going];
     for panel in panels.into_iter().flatten() {
+        let mut kit = kit;
+        kit.m.hour = hour_of(state, panel);
         let card = card(commands, state, panel, kit, scrolled_to, music_on);
         commands.entity(stage).add_child(card);
     }
@@ -1007,10 +1027,14 @@ fn card(
             },
             BackgroundColor(Color::NONE),
             crate::shellkit::glass::ground_of(
-                &crate::shellkit::look::DUSK,
-                crate::shellkit::glass::Density::Clear,
+                kit.look(),
+                match kit.m.hour {
+                    // Words on walnut need the denser glass over a bright sky.
+                    Hour::Tavern | Hour::Paper => crate::shellkit::glass::Density::Reading,
+                    Hour::Dusk => crate::shellkit::glass::Density::Clear,
+                },
             ),
-            crate::shellkit::glass::rim_of(&crate::shellkit::look::DUSK),
+            crate::shellkit::glass::rim_of(kit.look()),
             card_shadow(),
             UiTransform::default(),
             ZIndex(1),

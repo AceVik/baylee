@@ -544,8 +544,8 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
     } else {
         kit.m.px(238.0)
     };
-    let bg = Color::srgba(0.05, 0.08, 0.14, 0.72);
-    let hot = Color::srgba(0.16, 0.09, 0.14, 0.90);
+    let bg = kit.look().plate.rest;
+    let hot = kit.look().plate.hot;
     let border = ROSE.with_alpha(0.50);
     let radius = tokens::RADIUS_CONTROL + 2.0;
 
@@ -687,7 +687,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.74)),
+            BackgroundColor(kit.look().plate.well),
             BorderColor::all(kit.look().border.with_alpha(0.55)),
             DonateAura::bar(share, 3.0, Some(face)),
             Pickable::IGNORE,
@@ -893,7 +893,7 @@ pub(in crate::lobby) fn sheet(
     );
     commands.entity(scrim).insert((
         surfaces::ModalKey(0x0000_D04A),
-        BackgroundColor(Color::srgb(0.035, 0.043, 0.069)),
+        BackgroundColor(kit.look().opaque),
     ));
 
     let head_wrap = commands
@@ -1082,8 +1082,8 @@ fn icon_action_button(
     ink: Color,
     press: Press,
 ) -> Entity {
-    let bg = Color::srgba(0.10, 0.14, 0.21, 0.72);
-    let hot = Color::srgba(0.20, 0.28, 0.38, 0.92);
+    let bg = kit.look().plate.rest;
+    let hot = kit.look().plate.hot;
     let rim = kit.look().border.with_alpha(0.55);
     let btn = commands
         .spawn((
@@ -1348,7 +1348,7 @@ fn milestones_strip(commands: &mut Commands, kit: Kit, lang: Lang, month: Option
             )
         } else {
             (
-                Color::srgba(0.03, 0.06, 0.11, 0.55),
+                kit.look().plate.rest,
                 kit.look().border.with_alpha(0.55),
                 ROSE.with_alpha(0.85),
                 '\u{f192}',
@@ -1572,7 +1572,7 @@ fn ways(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
     for platform in Platform::ALL {
         let accent = colour(platform);
         let card_bg = kit.look().control.with_alpha(0.48);
-        let card_hot = Color::srgba(0.11, 0.16, 0.24, 0.72);
+        let card_hot = kit.look().plate.hot;
         let card_rim = accent.with_alpha(0.32);
         let card = commands
             .spawn((
@@ -1707,7 +1707,7 @@ fn compact_copy_button(
     let bg = if copied {
         accent.with_alpha(0.18)
     } else {
-        Color::srgba(0.06, 0.10, 0.16, 0.42)
+        kit.look().plate.rest
     };
     let hot = accent.with_alpha(0.24);
     let rim = if copied {

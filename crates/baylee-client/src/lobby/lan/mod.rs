@@ -14,9 +14,10 @@ mod words;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 use crate::shellkit::focus::{FocusSystems, ShellField, TabOrder};
+use baylee_client_core::settings_map;
 use baylee_party_client::host::Order;
 use baylee_party_client::room::{Ask, Sitter};
-use baylee_party_client::{Code, Hosted, Hosting, Lan, Page, Press as Said};
+use baylee_party_client::{Code, Hosted, Hosting, Lan, Page, Permission, Permitted, Press as Said};
 use bevy::input_focus::InputFocus;
 
 /// The sheet's stops.
@@ -24,7 +25,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
     name: "lan-party",
     stops: &[
         "close", "name", "party", "seats", "open", "address", "look", "code", "come-in", "again",
-        "same", "networks", "door", "sit", "house", "people", "leave",
+        "allow", "same", "networks", "door", "sit", "house", "people", "leave",
     ],
     modal: true,
 };
@@ -85,6 +86,8 @@ pub(crate) enum Act {
     ComeIn,
     /// Once more.
     Again,
+    /// Lets Windows ask whether guests may come in.
+    Allow,
     /// Leaves the party, which ends one's own, or gives up coming in.
     Leave,
     /// Takes a free chair at the table with this number.
@@ -107,7 +110,7 @@ pub(crate) enum Act {
 /// The sheet.
 #[derive(Default)]
 pub(crate) struct Desk {
-    open: bool,
+    pub(super) open: bool,
     /// Whether it stands over a running game now ([`at_table`]).
     pub(crate) over_table: bool,
     /// What each field holds, kept while the sheet is drawn anew.
@@ -116,6 +119,8 @@ pub(crate) struct Desk {
     seats: Option<u8>,
     /// What is missing before anything can be asked.
     missing: Option<Phrase>,
+    /// Whether others may join here, while the settings show it ([`guests`]).
+    guests: Option<Permission>,
 }
 
 impl Desk {
@@ -125,6 +130,24 @@ impl Desk {
 
     fn seats(&self) -> u8 {
         self.seats.unwrap_or(2)
+    }
+
+    /// Whether others may join a party here, for the settings.
+    pub(crate) fn guests(&self) -> Option<Permitted> {
+        self.guests.as_ref().map(Permission::state)
+    }
+
+    /// Lets it stand like this, for a test of the settings.
+    #[cfg(test)]
+    pub(crate) fn stands(&mut self, guests: Permission) {
+        self.guests = Some(guests);
+    }
+
+    /// Takes that away. The system asks once.
+    pub(crate) fn let_nobody_join(&mut self) {
+        if let Some(guests) = &mut self.guests {
+            guests.forget();
+        }
     }
 }
 
@@ -251,6 +274,7 @@ fn at_the_party(act: Act, state: &mut LobbyState) {
             code: Code(code),
         }),
         Act::Again => Some(Said::Again),
+        Act::Allow => Some(Said::Allow),
         Act::Lock(true) => Some(Said::Order(Order::Lock)),
         Act::Lock(false) => Some(Said::Order(Order::Unlock)),
         Act::NewCode => Some(Said::Order(Order::NewCode)),
@@ -349,6 +373,27 @@ pub(super) fn follow(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
     }
 }
 
+/// Looks whether others may join here for as long as the settings show it.
+fn guests(mut state: ResMut<LobbyState>) {
+    let row = settings_map::Row::LanGuests;
+    let shown = Permission::HERE
+        && state.settings.is_open()
+        && state.settings_section() == settings_map::of(row).section;
+    let guests = &mut state.bypass_change_detection().lan.guests;
+    let news = match guests {
+        Some(guests) if shown => guests.poll(),
+        Some(_) => {
+            *guests = None;
+            false
+        }
+        None if shown => guests.insert(Permission::look()).state() != Permitted::Looking,
+        None => false,
+    };
+    if news {
+        state.set_changed();
+    }
+}
+
 /// Keeps what is typed, within its bound.
 fn keep(
     mut state: ResMut<LobbyState>,
@@ -399,12 +444,33 @@ fn enter(
     press(act, &mut state, &mailbox);
 }
 
+/// Puts one of the ready-made pages on the sheet, for a picture of it. Whether there is
+/// one of that name, and an offline lobby to stand in.
+#[cfg(feature = "dev-control")]
+pub(crate) fn stage(state: &mut LobbyState, name: &str) -> bool {
+    let mut pages = baylee_party_client::samples::every().into_iter();
+    let page = pages.find(|(of, _)| *of == name).map(|(_, page)| page);
+    let (Some(page), Some(offline)) = (page, state.offline.as_mut()) else {
+        return false;
+    };
+    offline.lan = Some(party::Party::new(Lan::shown(page), 2));
+    state.lan.open = true;
+    true
+}
+
+/// The sheet alone, for a test that lays it out.
+#[cfg(test)]
+pub(super) fn install_sheet(app: &mut App) {
+    app.add_systems(Update, draw::draw);
+}
+
 /// Installs the sheet and what follows a party.
 pub(super) fn install(app: &mut App) {
     app.add_systems(
         Update,
         (
             follow.after(super::systems::poll),
+            guests,
             at_table::call.after(follow).before(draw::draw),
             at_table::escape.before(super::keyboard::keyboard),
             keep.after(FocusSystems).before(enter),

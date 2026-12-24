@@ -782,6 +782,11 @@ pub(super) fn refresh(state: &mut LobbyState) {
     let request = state.ranked.board_request();
     native::board(state, request);
 }
+/// Puts the open deck list away.
+pub(super) fn put_away_picker(state: &mut LobbyState) {
+    inline::escape(state);
+}
+
 pub(super) fn escape(state: &mut ResMut<LobbyState>) {
     if inline::escape(state.bypass_change_detection()) {
         return;

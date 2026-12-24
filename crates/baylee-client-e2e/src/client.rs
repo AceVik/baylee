@@ -572,11 +572,14 @@ impl Client {
 
     /// Resizes the window and waits for the new layout to come to rest.
     pub fn resize(&mut self, viewport: Viewport) -> Result<Screen> {
-        self.devctl.post(
-            "window",
-            &json!({"width": viewport.width, "height": viewport.height}),
-        )?;
-        self.confirm_size(viewport)?;
+        let size = json!({"width": viewport.width, "height": viewport.height});
+        self.devctl.post("window", &size)?;
+        if self.confirm_size(viewport).is_err() {
+            // A size event already on its way may put the window back.
+            eprintln!("{viewport} was dropped by the window, asked for again");
+            self.devctl.post("window", &size)?;
+            self.confirm_size(viewport)?;
+        }
         self.settled()
     }
 
