@@ -161,7 +161,13 @@ fn large(c: &mut Commands, pen: &Pen, row: Entity, w: f32, (s, facts): (&Standin
         }
     } else {
         let name = rank_name(s.rank, pen.lang);
-        pen.name(c, row, (Hand::Name, 36.0, pen.ink), &name, (x, 10.0, room));
+        pen.name(
+            c,
+            row,
+            (Hand::Name, 36.0, pen.bright),
+            &name,
+            (x, 10.0, room),
+        );
         let elo = Phrase::RankedElo.fill(pen.lang, &[&pen.lang.grouped(positive(s.elo))]);
         pen.name(c, row, (Hand::Strong, 26.0, INK), &elo, (x, 60.0, room));
         if let Some(next) = ranks::next(s.rank) {

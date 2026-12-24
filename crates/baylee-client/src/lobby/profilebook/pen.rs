@@ -154,6 +154,9 @@ pub(super) struct Pen<'a> {
     pub touch: bool,
     /// The rank whose metal the ways on are written in.
     pub ink: Color,
+    /// The same metal in more light, for large heavy letters and ornaments
+    /// only: 3 : 1 on the darkest of the paper, the measure for large type.
+    pub bright: Color,
     /// The metal itself, for the bookmark and the ribbon.
     pub metal: Color,
     pub order: &'static str,
@@ -165,9 +168,20 @@ pub(super) struct Pen<'a> {
 /// A metal dark enough to be read on the page: its own colour in less light,
 /// 4.5 : 1 on the darkest of the paper.
 pub(super) fn league_ink(metal: Color) -> Color {
-    const BRIGHTEST: f32 = 0.027;
+    dimmed(metal, 0.027)
+}
+
+/// The metal for letters 24 units high and more in the heavy hand, and for
+/// ornaments: 3 : 1 on the darkest of the paper, so the league's colour is
+/// still seen in it.
+pub(super) fn league_ink_large(metal: Color) -> Color {
+    dimmed(metal, 0.066)
+}
+
+/// A colour in so much less light that it is no brighter than `BRIGHTEST`.
+fn dimmed(metal: Color, brightest: f32) -> Color {
     let light = metal.to_linear();
-    let share = (BRIGHTEST / light.luminance().max(0.001)).min(1.0);
+    let share = (brightest / light.luminance().max(0.001)).min(1.0);
     Color::LinearRgba(LinearRgba::rgb(
         light.red * share,
         light.green * share,
@@ -194,6 +208,7 @@ impl<'f> Pen<'f> {
             point: 1.0,
             touch: false,
             ink: INK,
+            bright: INK,
             metal: INK,
             order: super::ORDER.name,
             page: Cell::new(Side::Left),
@@ -737,7 +752,7 @@ impl Pen<'_> {
                 ..default()
             },
             UiTransform::from_rotation(Rot2::degrees(45.0)),
-            BackgroundColor(self.ink),
+            BackgroundColor(self.bright),
             Pickable::IGNORE,
         ));
     }
@@ -1050,6 +1065,11 @@ mod tests {
                 .luminance();
             let ratio = (paper + 0.05) / (ink + 0.05);
             assert!(ratio >= 4.5, "tier {tier}: {ratio}");
+            let large = league_ink_large(RankArt::tier_metal(tier))
+                .to_linear()
+                .luminance();
+            let ratio = (paper + 0.05) / (large + 0.05);
+            assert!(ratio >= 3.0, "tier {tier}, large: {ratio}");
         }
         for ink in [INK, FADED, RED] {
             let ratio = (paper + 0.05) / (ink.to_linear().luminance() + 0.05);

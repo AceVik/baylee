@@ -863,6 +863,7 @@ fn write(
     let lang = reading.lang;
     let pen = || Pen {
         ink: pen::league_ink(metal),
+        bright: pen::league_ink_large(metal),
         metal,
         order,
         page: Cell::new(Side::Left),

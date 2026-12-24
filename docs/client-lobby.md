@@ -1214,7 +1214,10 @@ name have the colour of the player's league.
   lighter as well as red, so neither is told by colour alone. What matters
   less is written smaller and lighter in weight, never paler: every ink
   (`INK`, `FADED`, `RED`, `league_ink`) stands 4.5 : 1 on the paper at its
-  darkest, the shade beside the fold (`DARKEST_PAPER`).
+  darkest, the shade beside the fold (`DARKEST_PAPER`). Only heavy letters
+  of 24 units and more (the name's initial, a rank's name) and ornaments
+  take the league's metal in more light (`Pen::bright`, 3 : 1, the measure
+  for large type), so the league's colour is still seen on the page.
 - **Air.** What a column has left under its last row is shared out between
   its groups, at most 30 units each (`breathe`); no group changes its leaf,
   column or order.

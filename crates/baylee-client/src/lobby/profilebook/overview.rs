@@ -76,7 +76,7 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
     // Its first letter in the league's ink, as a scribe would set it off.
     let mut letters = facts.name.chars();
     let first: String = letters.next().into_iter().collect();
-    pen.run(c, line, (Hand::Name, size, pen.ink), &first);
+    pen.run(c, line, (Hand::Name, size, pen.bright), &first);
     pen.run(c, line, (Hand::Name, size, INK), letters.as_str());
     if !under.is_empty() {
         pen.word(
@@ -117,7 +117,7 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
                 ))
                 .id();
             let elo = Phrase::RankedElo.fill(pen.lang, &[&pen.lang.grouped(positive(best.elo))]);
-            pen.run(c, line, (Hand::Name, 25.0, pen.ink), &rank);
+            pen.run(c, line, (Hand::Name, 25.0, pen.bright), &rank);
             pen.run(c, line, (Hand::Strong, 18.0, INK), &elo);
             pen.run(
                 c,
