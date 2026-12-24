@@ -5626,7 +5626,10 @@ shadow. The material comes in three densities of the same hues
   every stop (`the_reading_glass_keeps_quiet_ink_over_the_fire`).
 - **Solid** (α .985 / .98 / .985): menus, popovers, the header's popovers,
   the bell's list, the donation sheet and the chat window while it floats,
-  where the glass stands over words with nothing dimming them.
+  where the glass stands over words with nothing dimming them. Sheets and
+  dialogs too in a window narrower than the painted lobby (Phone, Compact
+  and Narrow): they lie over panels full of words there, and dimmed words
+  still shone through (`surfaces::over_a_page`).
 
 **It is glass of two families** (`shellkit::look`; owner, 23.12.2026: one
 look, and the painted tavern wins over the navy panels, the teal and the cool
