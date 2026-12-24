@@ -3947,9 +3947,9 @@ ones it archived; newest first (`started_at desc, game_id`), `limit` at most
 ```
 
 - `who`: `you`, `player`, `former` (a person whose account is gone),
-  `house`, `model` (a seat bridge, or an AI's own account at a ranked table
-  as Central named it at the start). No list holds a ranked match today: its
-  chairs sit under pseudonyms, and its record links no account. Names are
+  `house`, `model` (a seat bridge, or an AI's own account at a ranked
+  table). In a ranked game (§"A person's own ranked games") `you` and the
+  opponent are as Central names them. Names are
   handles as the gateway names
   them now, an AI account's too; the house is "House AI", a bridge "Language
   model", a former
@@ -3970,6 +3970,38 @@ ones it archived; newest first (`started_at desc, game_id`), `limit` at most
   `true` for `house` and `model`. `mine`: the asking account played this
   seat. `archived`: which of the two lists this is.
 
+### A person's own ranked games
+
+A ranked chair sits under a pseudonym made for the match and the game's
+record links no account, so the store cannot say whose a ranked game was.
+On the official gateway the list has the account's own ranked games all the
+same (owner, 23.12.2026), older ones included:
+
+- The gateway presents the session the person signed in with to Baylee
+  Central (`HostRequest::Played`; baylee-central `docs/ranked.md` §"Own
+  finished matches in the gateway's replay list") and is told that person's
+  **finished** matches this gateway ran: the game, their seat, and the
+  opponent's public handle and whether it is an AI's account. A running
+  match is never among them. No other gateway is answered, and a session
+  Central did not sign in is not asked about.
+- They stand in one list with the others: paged and counted together, each
+  once, archived and shared the same way. One whose record this gateway does
+  not have is left out.
+- The tape, the share and the archive of a game go by the same answer: the
+  seat is the one Central names, never the request's. Hidden cards follow
+  the rule every replay follows (§"Sharing a seat's hidden cards").
+- To anybody else a ranked game is `404`, like one that does not exist, and
+  so is any game whose record links nobody.
+- Only a game whose record links nobody is taken from Central's answer. Any
+  other says itself who sat there.
+- The answer is kept in memory for a minute at most, and until a ranked result
+  is delivered. The record never says who played. One thing does get written,
+  by the player's own choice: archiving a ranked game writes the account and
+  the game, as for any other (§"Archiving a game").
+- When Central gives no answer, the list falls back to the list without ranked
+  games. That concerns the person who asked and nobody else. At most 4,096 of
+  a person's ranked games are named, the newest.
+
 ### Archiving a game
 
 `PUT /replays/{game}/archived` `{"archived": true|false}` (any other field is
@@ -3977,8 +4009,12 @@ ones it archived; newest first (`started_at desc, game_id`), `limit` at most
 /replays?archived=true`) or back, and nothing else: the record stays (it is
 never deleted), other players' lists are unchanged, and an archived game's
 tapes are answered as before. `200 {"archived": bool}` (also when it already
-was); `403` the account sat at no seat of that game; `404` no such game. One
-`replay_archived` row while archived, which goes with the account.
+was); `403` the account sat at no seat of that game; `404` no such game, or
+a ranked one the account did not play. One
+`replay_archived` row (account, game, when) while archived, which goes when the
+game is taken out of the archive or the account is deleted. For a ranked game,
+whose record links nobody, that row is the only one here that says the account
+played it.
 
 ### Sharing a seat's hidden cards
 
@@ -3987,9 +4023,10 @@ was); `403` the account sat at no seat of that game; `404` no such game. One
 seat's hidden cards in that game's replays: its whole seat view (the list
 under §"`POST /replays/{game}/tape`", "What a shown seat reveals").
  The seat is the
-one `game_record_seat` names for the account, never the request's. `200
+one `game_record_seat` names for the account, or Central for a ranked game,
+never the request's. `200
 {"seat": n, "shared": bool}`; `403` the account sat at no seat of that game;
-`404` no such game. Any time, also while the game is played (the end-of-game
+`404` no such game, or a ranked one the account did not play. Any time, also while the game is played (the end-of-game
 dialog shows it ticked). A seat that never said is **shared in a game
 recorded from the beta.7 deploy on** (the box is ticked; a player unticks
 it) and **not shared in one recorded before** (the terms those games were
@@ -4063,7 +4100,7 @@ and `hands` (the other seats whose hands are shown; absent = `[]`). Every
 | `200` | the tape; one that stops early (diverged, refused) says why on its `stop` line |
 | `400` | a body that is not a tape request, or a seat the table lacks |
 | `403` | the account sat at no seat of that game |
-| `404` | no record of that game |
+| `404` | no record of that game, or a ranked one the account did not play |
 | `409` | the game is still being played |
 | `413` | the record is over 8 MiB compressed |
 | `429` | more than 6 asks a minute, or 2 at once, for the account |
