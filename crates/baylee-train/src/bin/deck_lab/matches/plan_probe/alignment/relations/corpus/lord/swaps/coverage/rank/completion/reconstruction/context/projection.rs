@@ -3,6 +3,7 @@ use super::{Features, Result, ensure};
 
 pub(in super::super) mod fixture;
 mod objective;
+pub(in super::super) use objective::copies;
 
 pub(in super::super) fn rank_trial(
     deck: &super::TrainingMain,

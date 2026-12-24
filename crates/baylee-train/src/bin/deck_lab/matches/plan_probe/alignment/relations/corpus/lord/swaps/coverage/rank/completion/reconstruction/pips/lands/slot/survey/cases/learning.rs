@@ -3,6 +3,8 @@
 use super::super::{BTreeMap, Support, partition};
 use super::{Case, Result, cases, ensure};
 
+mod fit;
+
 struct Registration {
     family: u64,
     cases: Vec<Case>,

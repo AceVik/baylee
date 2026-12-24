@@ -3,7 +3,7 @@
 use super::{Projection, Result, ensure};
 use std::collections::BTreeMap;
 
-mod copies;
+pub(in super::super::super) mod copies;
 mod learn;
 mod newton;
 mod tests;
