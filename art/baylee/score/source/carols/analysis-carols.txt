@@ -4,17 +4,19 @@ at 128 kbit/s free VBR. All at -19.0 LUFS. Nobody's ears went into these figures
 "Tune over the rest" is the melody's level over all other voices together, the median of each verse.
 "Found" is how surely a melody finder (z, 5.0 is enough; a tool outside this repository) hears the
 tune in the finished file. ensemble/ found the melody whole in every verse of every score and no
-fault in the notes: no voice in parallel fifths or octaves with another, every note in its chord or
-resolved by step, every instrument within its range.
+fault in the notes: every note in its chord or resolved by step, every instrument within its range,
+no parallel fifths or octaves between the melody, the inner voices and the bass. That last check
+leaves out parts that double another and the chords of guitar, harp and plucked violins and violas.
+Every sharp attack found in a part lies at a note's beginning: no clicks between notes.
 
                     length   true peak   loudness range   found    tune over the rest, verse by verse
-stille-nacht        124.3 s  -5.0 dBFS    7.4 LU          22.6     +4.3  +2.5  +5.3  -0.7 dB
+stille-nacht        124.3 s  -5.0 dBFS    7.7 LU          22.6     +4.3  +2.5  +5.3  -0.7 dB
 o-tannenbaum        110.2 s  -3.8 dBFS    9.1 LU          13.5     +5.7  +3.2  +3.3  +3.3 dB
-es-ist-ein-ros      113.2 s  -4.1 dBFS    8.1 LU          11.8     +2.1  +3.0  +0.7 dB
+es-ist-ein-ros      113.2 s  -4.1 dBFS    8.3 LU          11.8     +2.1  +3.0  +0.7 dB
 god-rest-ye         126.1 s  -3.4 dBFS   10.0 LU          10.6     +4.4  +3.0  +2.4 dB
-greensleeves        120.0 s  -2.8 dBFS   10.4 LU          24.3     +2.5  +1.8  +5.6 dB
-deck-the-halls      126.5 s  -3.1 dBFS    9.8 LU          11.7     +2.8  +2.9  +4.1  +0.7 dB
-auld-lang-syne      119.6 s  -2.6 dBFS   10.1 LU          10.2     +4.3  +0.3 dB
+greensleeves        120.0 s  -2.8 dBFS    9.6 LU          24.3     +2.5  +1.8  +5.6 dB
+deck-the-halls      126.5 s  -4.1 dBFS    9.8 LU          14.7     +3.0  +2.9  +3.6  +1.0 dB
+auld-lang-syne      119.5 s  -2.3 dBFS    9.2 LU          10.1     +5.5  +1.6 dB
 
 Only greensleeves needs the limiter, for at most 0.6 dB. Against christmas-round-dance.opus the
-carols are darker above 4 kHz: at 8 kHz -22 to -32 dB of the whole against -19 dB.
+carols are darker above 4 kHz: at 8 kHz -23 to -32 dB of the whole against -19 dB.

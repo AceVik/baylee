@@ -38,6 +38,7 @@ part flute    flute        gain=1    pan=0.05  depth=0.18 voice=1 lag=4
 part violin   violin       gain=0.5    pan=-0.28 depth=0.12 voice=1 lag=4
 part violins  violins      gain=-3   pan=-0.45 depth=0.45 voice=1
 part oboe     oboe         gain=1    pan=-0.10 depth=0.22 voice=1
+part reed     clarinet     gain=1    pan=-0.04 depth=0.20 voice=1 lag=-36
 part clarinet clarinet     gain=-6   pan=0.18  depth=0.30 voice=2
 part seconds  violins      gain=-8   pan=-0.20 depth=0.55 voice=2
 part violas   violas       gain=-9   pan=0.26  depth=0.55 voice=3
@@ -45,7 +46,7 @@ part celli    celli        gain=-7   pan=0.42  depth=0.45 voice=4
 part pluck    bass.pizz    gain=-6   pan=0.12  depth=0.40 voice=4
 part guitar   guitar       gain=-8   pan=0.22  depth=0.05
 part harp     harp         gain=-7   pan=-0.45 depth=0.35
-part glock    glock        gain=3   pan=0.30  depth=0.45
+part glock    glock        gain=-6   pan=0.30  depth=0.45
 part vlp      violins.pizz gain=-9   pan=-0.40 depth=0.50
 part sleigh   sleigh       gain=-9   pan=-0.50 depth=0.80
 part tamb     tamb         gain=-8  pan=0.45  depth=0.75
@@ -82,11 +83,12 @@ pluck: !mf d2:2 r a1 r | b1 r d2 r | g1 r a1 r | a1 r d2 r | d2 r f#2 r | b1 r a
 guitar: !mf %a1 %a2 %a3 %a4
 tamb: !p x31[ r:2 x:2 ] r:4 |
 
-section box upm=252 lead=glock+oboe+flute slow=112-128:1.15
+section box upm=252 lead=reed+oboe+flute slow=112-128:1.15
 chords: D:8 Bm:4 D:4 Em7:4 D:4 A7sus4:2 A7:2 D:4 D:8 Bm7:8 Em7:4 D:4 A7sus4:2 A7:2 D:4
   A7:8 D:6 A7:2 D:4 Bm:4 A:2 E7:2 A:4 D:8 Bm:4 D7:4 G:4 D:4 D:2 A7:2 D:4
-# A music box: the tune on the bells, the harp turning under it.
-glock: !mf a6:3 g6:1 f#6:2 e6 | d6 e6 f#6 d6 | e6:1 f#6 g6 e6 f#6:3 e6:1 | d6:2 c#6 d6:4 | !mp a6:3 g6:1 f#6:2 e6 | d6 e6 f#6 d6 | e6:1 f#6 g6 e6 f#6:3 e6:1 | d6:2 c#6 d6:4 | r:64 |
+# Three winds in turn over the harp, the bells only on the main beats.
+reed: !mp ( a5:3 g5:1 f#5:2 e5 ) | ( d5 e5 f#5 ) d5 | ( e5:1 f#5 g5 e5 f#5:3 e5:1 ) | ( d5:2 c#5 ) d5:4' | ( a5:3 g5:1 f#5:2 e5 ) | ( d5 e5 f#5 ) d5 | ( e5:1 f#5 g5 e5 f#5:3 e5:1 ) | ( d5:2 c#5 ) d5:4' | r:64 |
+glock: !mp a6:4 f#6 | d6 f#6 | g6 f#6 | r:4 d6 | a6 f#6 | d6 f#6 | g6 f#6 | r:4 d6 | r:64 |
 harp: !mp d3:1 a3 d4 f#4 a3 d4 f#4 a4 | b2 f#3 b3 d4 d3 a3 d4 f#4 | g2 e3 b3 d4 a2 f#3 a3 d4 | a2 d4 c#4 g4 d3 a3 d4 f#4 | d3 a3 d4 f#4 f#3 a3 d4 f#4 | b2 f#3 b3 d4 a2 f#3 a3 d4 | g2 e3 b3 d4 f#2 d3 a3 d4 | a2 d4 c#4 g4 d3 a3 d4 f#4 |
   a2 e3 g3 c#4 e3 g3 c#4 e4 | d3 a3 d4 f#4 a3 d4 c#3 g3 | d3 a3 d4 f#4 b2 f#3 b3 d4 | c#3 a3 e3 g#3 a2 e3 a3 c#4 | d3 a3 d4 f#4 a3 d4 f#4 a4 | b2 f#3 b3 d4 c3 a3 d4 f#4 | b2 g3 g2 d3 a2 f#3 a3 d4 | a2 f#3 a2 g3 d3 a3 d4 f#4 |
 vlp: !p r:32 | <f#4 d5>:4 <d4 a4> | <d4 b4> <d4 a4> | <e4 b4> <f#4 d5> | <e4 g4> <d4 f#4> | r:64 |

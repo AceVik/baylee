@@ -155,8 +155,9 @@ melody with plain chords, `<name>.arr` the arrangement note by note, written by
 Claude. Our own program, `score/source/carols/ensemble/`, plays it with
 recordings of real instruments, one recorded note for each written one, in one
 computed room. Before it plays it checks the score: every note against its
-chord, no parallel fifths or octaves between the voices, each instrument within
-its range, and the melody whole in every verse. Only the finished files are in
+chord, each instrument within its range, the melody whole in every verse, and no
+parallel fifths or octaves between the melody, the inner voices and the bass
+(parts that double another, and the chords of guitar and harp, are left out). Only the finished files are in
 the game. `analysis-carols.txt` has the measurements.
 
 | Recordings | From | Version | Licence |
@@ -183,7 +184,7 @@ rustc --edition 2024 -O finish.rs -o /tmp/finish
 | `god-rest-ye.opus` | God Rest Ye Merry, Gentlemen | 126.1 s | traditional, in print 1855 |
 | `greensleeves.opus` | Greensleeves | 120.0 s | anonymous, registered 1580 |
 | `deck-the-halls.opus` | Deck the Halls | 126.5 s | Welsh tune, in print 1794 |
-| `auld-lang-syne.opus` | Auld Lang Syne | 119.6 s | Scots tune, in print 1799 |
+| `auld-lang-syne.opus` | Auld Lang Syne | 119.5 s | Scots tune, in print 1799 |
 
 **The others** are small ensembles with a guitar, made with ElevenLabs Music v2.5
 through the owner's Higgsfield account (`elevenlabs_music_v2_5`, 120 s,
@@ -210,4 +211,4 @@ Each was cut to its first note and half a second after its last ring, faded over
 0.45 s, brought to -19.0 LUFS like `lobby.opus` and encoded as Ogg-Opus with
 `score/source/carols/finish.rs`: the carols at 128 kbit/s free VBR (146 to
 153 kbit/s real), the others at 96 kbit/s constrained. The true peaks are at
-most -2.6 dBFS.
+most -2.3 dBFS.

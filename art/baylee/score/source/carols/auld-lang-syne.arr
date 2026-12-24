@@ -26,15 +26,15 @@ pat h2 = @G/B %four @Em %four | @Am7 %four @D7 %two @Am/C %two | @G/B %four @G7 
 part cello    celli     gain=1    pan=0.12  depth=0.15 voice=1 lag=5
 part violin   violin    gain=1    pan=-0.26 depth=0.12 voice=1 lag=5
 part flute    flute     gain=-2   pan=0.06  depth=0.25 voice=1
-part violins  violins   gain=-1   pan=-0.45 depth=0.45 voice=1
+part violins  violins   gain=-0.5   pan=-0.45 depth=0.45 voice=1
 part clarinet clarinet  gain=-5   pan=0.16  depth=0.30 voice=2
 part seconds  violins   gain=-8   pan=-0.18 depth=0.55 voice=2
-part violas   violas    gain=-8.5   pan=0.26  depth=0.55 voice=3
-part celli    celli     gain=-7.5   pan=0.42  depth=0.45 voice=4
+part violas   violas    gain=-9.5   pan=0.26  depth=0.55 voice=3
+part celli    celli     gain=-9   pan=0.42  depth=0.45 voice=4
 part bass     bass      gain=-9   pan=0.14  depth=0.55 voice=4
 part pluck    bass.pizz gain=-7   pan=0.12  depth=0.40 voice=4
-part guitar   guitar    gain=-6.5   pan=0.22  depth=0.05
-part harp     harp      gain=-9.5   pan=-0.50 depth=0.40
+part guitar   guitar    gain=-8   pan=0.22  depth=0.05
+part harp     harp      gain=-11   pan=-0.50 depth=0.40
 part glock    glock     gain=-8   pan=0.45  depth=0.75
 
 section intro upm=152
