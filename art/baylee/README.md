@@ -144,7 +144,7 @@ Opus pre-skip; `music::recorded::tests` holds them to the sample).
 
 ### The lobby's playlists (24.12.2026)
 
-Fifteen pieces of 24 December 2026, with `lobby.opus` the lobby's three lists. Which list each is in,
+Nineteen pieces of 24 December 2026, with `lobby.opus` the lobby's three lists. Which list each is in,
 and after which, is a table in `crates/baylee-client-core/src/music/track.rs`:
 a piece joins or leaves a list with its line there and its file here. Terms:
 `docs/legal.md` §"The holidays in the lobby".
@@ -175,6 +175,10 @@ not in this repository.
 | `christmas-round-dance.opus` | a round dance: guitar, fiddle, flute, hand drum, tambourine | `christmas-round-dance-08ba3c3c` | 117.8 s |
 | `christmas-lullaby.opus` | a lullaby: guitar, cello, recorder, sleigh bells | `christmas-lullaby-f8447292` | 117.5 s |
 | `christmas-old-hymn.opus` | an old hymn: guitar like a lute, cello, viola, low flute | `christmas-old-hymn-1fba6e6f` | 114.5 s |
+| `christmas-eve-in-the-tavern.opus` | a waltz: two guitars, fiddle, cello, flute, upright bass, frame drum, bells | `christmas-eve-in-the-tavern-ddc0aec2` | 119.4 s |
+| `christmas-snow-and-hearth.opus` | a tender piece: guitar, harp, strings, oboe, violin, horn, celesta | `christmas-snow-and-hearth-8f18adcd` | 116.9 s |
+| `christmas-market-dance.opus` | a market dance: guitar, bouzouki, two fiddles, accordion, recorder, dulcimer, drums | `christmas-market-dance-737488dc` | 119.0 s |
+| `christmas-winter-hymn.opus` | a winter hymn: guitar, lute, gamba, violins, flute, small organ, handbells | `christmas-winter-hymn-64724d20` | 116.8 s |
 | `new-year-dance.opus` | a tavern dance: guitar, fiddle, whistle, frame drum, claps | `new-year-dance-e2c0689e` | 118.0 s |
 | `new-year-morning-b.opus` | a hopeful morning: guitar, harp, fiddle, upright bass | `new-year-morning-b-b1a68bfe` | 119.7 s |
 | `lobby-fireside.opus` | an evening by the fire: guitar, flute, upright bass | `lobby-fireside-1acd063c` | 118.0 s |

@@ -2126,7 +2126,7 @@ fireworks, and plays lists of its own (`docs/client-lobby.md` §"The home").
   1833), *O Tannenbaum* (1799), *Es ist ein Ros entsprungen* (1599), *God Rest Ye
   Merry, Gentlemen* (1855), *Greensleeves* (1580), *Deck the Halls* (1794) and
   *Auld Lang Syne* (1799). Read on 24 December 2026 on each tune's Wikipedia page.
-- **Generated music.** Eight pieces for small ensembles with a guitar, made with
+- **Generated music.** Twelve pieces for small ensembles with a guitar, made with
   ElevenLabs Music v2.5 through the same account (`art/baylee/README.md` §"The
   lobby's playlists"). No prompt names a tune, an artist, a composer or a game.
 - **Terms.** ElevenLabs' [Music Terms](https://elevenlabs.io/music-terms) of

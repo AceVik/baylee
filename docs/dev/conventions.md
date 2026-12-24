@@ -64,6 +64,33 @@ work adds `docs/cards.md`.
 - LLM delegation learnings are recorded in `docs/llm-learnings.md` — update
   it after every card batch.
 
+## The Rust version
+
+`rust-toolchain.toml` pins one whole version, and rustup installs and uses it
+in this checkout by itself. The gates, CI, the release builds and the client
+profiles all use it. Every gate prints its compiler on the first line and
+refuses to run with another one, for example under `RUSTUP_TOOLCHAIN` or
+`cargo +stable`. GitHub's workflows repeat the version, because the action that
+installs Rust does not read the file; a test in
+`crates/baylee-dev/src/toolchain.rs` fails when one of them differs or names
+none.
+
+A new Rust is one change of its own, never part of another and not on the day
+of a release:
+
+1. Set the version in `rust-toolchain.toml` and at every `toolchain:` in
+   `.github/workflows/` (the test names a place you missed). Leave
+   `rust-version` in `Cargo.toml` alone; it is the minimum and moves for its
+   own reasons.
+2. Read the release's compatibility notes, and repair what its new lints find.
+   `cargo clippy --workspace --all-targets --keep-going` without `-D warnings`
+   shows every finding in one run; with it, a crate that fails hides the ones
+   that depend on it.
+3. Run both gates, then CI with the label `ci:full`. A lint that only fires on
+   macOS shows in a Mac's gate alone, since CI's `clippy` runs on Linux.
+4. Client profiles belong to the compiler that made them, so a release after
+   the change trains new ones, as every release does.
+
 ## Keeping work on `main`
 
 Owner, 19.11.2026, for every agent and session. Much runs in parallel here,
