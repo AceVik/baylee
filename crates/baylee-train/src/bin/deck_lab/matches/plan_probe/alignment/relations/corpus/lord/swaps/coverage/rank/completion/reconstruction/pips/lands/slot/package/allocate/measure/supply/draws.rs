@@ -19,11 +19,15 @@ enum Row {
 }
 
 fn paired(rest: &Counts, open: u32, format: &str, leaders: &[CardIndex]) -> Result<Row> {
+    from_comparison(rest, open, compare(rest, open, format, leaders)?)
+}
+
+fn from_comparison(rest: &Counts, open: u32, comparison: Comparison) -> Result<Row> {
     let read = |proposal: Proposal| {
         ensure!(proposal.fill.iter().sum::<u32>() == open);
         DrawList::read(rest, proposal.fill, &proposal.after)
     };
-    Ok(match compare(rest, open, format, leaders)? {
+    Ok(match comparison {
         Comparison::Excluded(reason) => Row::Excluded(reason),
         Comparison::Forced { only, .. } => Row::Forced(Box::new(read(only)?)),
         Comparison::Choice {

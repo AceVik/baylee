@@ -4,6 +4,8 @@
 use super::{DrawList, Result, Row, ensure};
 use std::collections::BTreeMap;
 
+mod survey;
+
 type Rates<const N: usize> = [[f64; 2]; N];
 
 #[derive(Default)]
