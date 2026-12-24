@@ -5,6 +5,7 @@ use super::{
     printed,
 };
 
+mod coverage;
 mod tests;
 
 struct Donors(Pool);

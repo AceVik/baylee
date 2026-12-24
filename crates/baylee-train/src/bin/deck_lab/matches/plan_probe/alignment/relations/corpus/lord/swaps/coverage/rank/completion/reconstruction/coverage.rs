@@ -1,0 +1,133 @@
+//! Count each distinct main-deck name once per registration. Classes
+//! partition names, but a list or family can contribute to several classes.
+use super::super::{super::survey::Support, partition};
+use super::{BTreeMap, Donors, Partition, Result, Trial, ensure};
+
+mod tests;
+
+#[derive(Default, Debug)]
+struct Options {
+    sum: usize,
+    min: Option<usize>,
+    max: Option<usize>,
+    bins: [usize; 5],
+}
+
+impl Options {
+    fn record(&mut self, n: usize) -> Result<()> {
+        let bin = match n {
+            0 | 1 => anyhow::bail!("ready slot lacks an alternative"),
+            2 => 0,
+            3..=5 => 1,
+            6..=10 => 2,
+            11..=20 => 3,
+            _ => 4,
+        };
+        self.bins[bin] += 1;
+        self.sum += n;
+        self.min = Some(self.min.unwrap_or(n).min(n));
+        self.max = Some(self.max.unwrap_or(n).max(n));
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct Group {
+    total: Support,
+    classes: [Support; 4],
+    options: Options,
+}
+
+impl Group {
+    fn record(&mut self, family: u64, counts: [usize; 4], sizes: &[usize]) -> Result<()> {
+        self.total.record(counts.iter().sum(), family);
+        for (support, n) in self.classes.iter_mut().zip(counts) {
+            support.record(n, family);
+        }
+        for &n in sizes {
+            self.options.record(n)?;
+        }
+        Ok(())
+    }
+
+    fn check(&self) -> Result<()> {
+        let (names, lists, families) = self.total.totals();
+        let mut sum = 0;
+        for class in &self.classes {
+            let (n, l, f) = class.totals();
+            ensure!(f <= l && l <= n && l <= lists && f <= families);
+            sum += n;
+        }
+        ensure!(sum == names);
+        let ready = self.classes[3].totals().0;
+        ensure!(self.options.bins.iter().sum::<usize>() == ready);
+        ensure!(self.options.sum >= 2 * ready);
+        Ok(())
+    }
+}
+
+fn census(split: &Partition) -> Result<BTreeMap<String, [Group; 2]>> {
+    let donors = Donors::new(split)?;
+    let mut groups = BTreeMap::<String, [Group; 2]>::new();
+    for (side, rows) in [&split.learn, &split.diagnose].into_iter().enumerate() {
+        for (deck, zones) in rows {
+            ensure!(!deck.format.is_empty() && deck.format != "all" && !deck.main.is_empty());
+            let mut counts = [0; 4];
+            let mut sizes = Vec::new();
+            for &observed in deck.main.keys() {
+                let class = match donors.trial(deck, zones, observed)? {
+                    Trial::Ineligible => 0,
+                    Trial::MissingTarget => 1,
+                    Trial::NoAlternative => 2,
+                    Trial::Ready { options, target } => {
+                        ensure!(target == observed && options.contains_key(&observed));
+                        sizes.push(options.len());
+                        3
+                    }
+                };
+                counts[class] += 1;
+            }
+            ensure!(counts.iter().sum::<usize>() == deck.main.len());
+            for key in ["all", deck.format.as_str()] {
+                groups.entry(key.to_owned()).or_default()[side].record(
+                    deck.family,
+                    counts,
+                    &sizes,
+                )?;
+            }
+        }
+    }
+    for group in groups.values().flatten() {
+        group.check()?;
+    }
+    Ok(groups)
+}
+
+#[test]
+#[ignore = "read only the fixed training families, without scoring the candidates"]
+fn training_reconstruction_coverage() -> Result<()> {
+    let split = partition::pinned()?;
+    let groups = census(&split)?;
+    for (side, (rows, families)) in [(&split.learn, 760), (&split.diagnose, 190)]
+        .into_iter()
+        .enumerate()
+    {
+        let names = rows.iter().map(|(d, _)| d.main.len()).sum::<usize>();
+        ensure!(groups["all"][side].total.totals() == (names, rows.len(), families));
+    }
+    println!(
+        "Triples count names per registration, lists and families. Classes in order are ineligible, missing target, no alternative and ready."
+    );
+    println!("Ready sizes include the target. Bins cover 2, 3-5, 6-10, 11-20 and 21+ options.");
+    for (format, sides) in groups {
+        for (side, g) in ["learn", "diagnose"].into_iter().zip(sides) {
+            println!(
+                "{format} {side} total={:?} classes={:?} sizes={:?}",
+                g.total.totals(),
+                g.classes.each_ref().map(Support::totals),
+                g.options
+            );
+        }
+    }
+    Ok(())
+}
