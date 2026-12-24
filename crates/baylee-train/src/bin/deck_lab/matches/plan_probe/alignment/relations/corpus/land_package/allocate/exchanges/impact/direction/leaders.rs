@@ -13,6 +13,8 @@ mod batch;
 mod conflicts;
 #[cfg(test)]
 mod decision;
+#[cfg(test)]
+mod magnitude;
 mod windows;
 
 use windows::Draws;
@@ -63,7 +65,9 @@ fn sampled(
     })
 }
 
-fn leader_effect(before: FirstCast, after: FirstCast) -> Result<Effect<Draws>> {
+type Sampler<D> = fn(Coverage, Coverage, [(u128, u128); 2], [(u128, u128); 2]) -> Result<Effect<D>>;
+
+fn leader_effect<D>(before: FirstCast, after: FirstCast, sample: Sampler<D>) -> Result<Effect<D>> {
     use FirstCast::{AboveFour, Fixed, Outside, ZeroValue};
     Ok(match (before, after) {
         (Outside, Outside) => Effect::Outside,
@@ -89,7 +93,7 @@ fn leader_effect(before: FirstCast, after: FirstCast) -> Result<Effect<Draws>> {
                 capacity: y,
                 counts: second,
             },
-        ) if a == b => sampled(x, y, first, second)?,
+        ) if a == b => sample(x, y, first, second)?,
         _ => anyhow::bail!("leader cost changed"),
     })
 }
@@ -132,6 +136,18 @@ fn compare_windows(
     alt: &Alternative,
     before: &BTreeMap<CardIndex, FirstCast>,
 ) -> Result<Contrast<Draws>> {
+    compare_using(rest, places, command, report, alt, before, sampled)
+}
+
+fn compare_using<D>(
+    rest: &Counts,
+    places: u32,
+    command: &[CardIndex],
+    report: &Report,
+    alt: &Alternative,
+    before: &BTreeMap<CardIndex, FirstCast>,
+    sample: Sampler<D>,
+) -> Result<Contrast<D>> {
     let mut main = BTreeMap::new();
     for (&id, &window) in &report.windows {
         let payment = || {
@@ -153,7 +169,7 @@ fn compare_windows(
                     anyhow::bail!("missing matching main window")
                 };
                 let (x, y) = payment();
-                sampled(x, y, counts, after)?
+                sample(x, y, counts, after)?
             }
         };
         main.insert(id, effect);
@@ -162,7 +178,7 @@ fn compare_windows(
     ensure!(before.keys().eq(after.keys()));
     let mut changes = BTreeMap::new();
     for (&id, &row) in before {
-        changes.insert(id, leader_effect(row, after[&id])?);
+        changes.insert(id, leader_effect(row, after[&id], sample)?);
     }
     // Effects are keyed by identity. Count physical cards independently,
     // including the open slots and all retained copies of the same name.
