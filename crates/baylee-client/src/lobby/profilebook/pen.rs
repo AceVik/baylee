@@ -22,8 +22,8 @@ use std::cell::Cell;
 
 /// Ink, faded ink, the red of what waits or was lost, and a hairline.
 pub(super) const INK: Color = Color::srgb(0.200, 0.153, 0.110);
-pub(super) const FADED: Color = Color::srgb(0.396, 0.325, 0.239);
-pub(super) const RED: Color = Color::srgb(0.612, 0.165, 0.118);
+pub(super) const FADED: Color = Color::srgb(0.220, 0.170, 0.122);
+pub(super) const RED: Color = Color::srgb(0.370, 0.050, 0.040);
 pub(super) const HAIR: Color = Color::srgba(0.541, 0.451, 0.333, 0.5);
 /// What a progress line runs on, and the wash under a pointed row.
 const PALE: Color = Color::srgba(0.200, 0.153, 0.110, 0.18);
@@ -71,7 +71,7 @@ pub(super) struct Group<'a> {
     /// What stands at the heading's end, and where it leads.
     pub aside: Option<(String, Option<Lead>)>,
     pub gap: f32,
-    /// Its rows are one table and keep one width, also beside the ribbon.
+    /// Its rows are one table and keep one width.
     pub even: bool,
     /// The one line it says instead of its content.
     #[cfg(test)]
@@ -127,6 +127,13 @@ impl<'a> Group<'a> {
     }
 }
 
+/// The paper at its darkest where anything is written: in the shade beside
+/// the fold, measured in the running client. Every ink is read against it,
+/// so what is less important is written smaller and lighter in weight, not
+/// paler.
+#[cfg(test)]
+const DARKEST_PAPER: Color = Color::srgb(0.671, 0.565, 0.451);
+
 /// The paper itself, in the middle of a page.
 pub(super) const PAPER: Color = Color::srgb(0.855, 0.769, 0.620);
 
@@ -158,7 +165,7 @@ pub(super) struct Pen<'a> {
 /// A metal dark enough to be read on the page: its own colour in less light,
 /// 4.5 : 1 on the darkest of the paper.
 pub(super) fn league_ink(metal: Color) -> Color {
-    const BRIGHTEST: f32 = 0.078;
+    const BRIGHTEST: f32 = 0.027;
     let light = metal.to_linear();
     let share = (BRIGHTEST / light.luminance().max(0.001)).min(1.0);
     Color::LinearRgba(LinearRgba::rgb(
@@ -1036,7 +1043,7 @@ mod tests {
     /// 4.5 : 1 on the darkest of the paper, for every league.
     #[test]
     fn every_leagues_ink_can_be_read_on_the_page() {
-        let paper = Color::srgb_u8(214, 192, 152).to_linear().luminance();
+        let paper = DARKEST_PAPER.to_linear().luminance();
         for tier in 0..=11 {
             let ink = league_ink(RankArt::tier_metal(tier))
                 .to_linear()
@@ -1046,7 +1053,7 @@ mod tests {
         }
         for ink in [INK, FADED, RED] {
             let ratio = (paper + 0.05) / (ink.to_linear().luminance() + 0.05);
-            assert!(ratio >= 4.0, "{ink:?}: {ratio}");
+            assert!(ratio >= 4.5, "{ink:?}: {ratio}");
         }
     }
 

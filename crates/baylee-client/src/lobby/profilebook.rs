@@ -633,7 +633,8 @@ fn places(facts: &Facts, deck: Option<usize>, pen: &Pen, mount: &Mount) -> Vec<P
                 gap: group.gap,
             })
             .collect();
-        let leaves = core::flow(&blocks, mount.flow());
+        let mut leaves = core::flow(&blocks, mount.flow());
+        breathe(&mut leaves, mount.flow());
         let count = leaves.len();
         for (leaf, lines) in leaves.into_iter().enumerate() {
             let mut heads: Vec<String> = Vec::new();
@@ -652,6 +653,42 @@ fn places(facts: &Facts, deck: Option<usize>, pen: &Pen, mount: &Mount) -> Vec<P
     all
 }
 
+/// The most a group is moved down for air, at a master 1080 high.
+const AIR: f32 = 30.0;
+
+/// Lets the groups of a column breathe over its height: what the page has
+/// left under its last row is shared out before the groups after the first,
+/// and under the last one, never more than [`AIR`] each. Nothing changes its
+/// leaf, its column or its order.
+fn breathe(leaves: &mut [Leaf], flow: Flow) {
+    let (columns, high) = match flow {
+        Flow::Spread(high) => (2, high),
+        Flow::Pages(columns, high) => (columns, high),
+    };
+    for leaf in leaves {
+        for column in 0..columns {
+            let mut blocks: Vec<usize> = Vec::new();
+            let mut foot = 0.0_f32;
+            for line in leaf.iter().filter(|line| line.column == column) {
+                if !blocks.contains(&line.block) {
+                    blocks.push(line.block);
+                }
+                foot = foot.max(line.y + line.h);
+            }
+            if blocks.len() < 2 || foot >= high {
+                continue;
+            }
+            #[allow(clippy::cast_precision_loss)] // a handful of groups
+            let air = ((high - foot) / blocks.len() as f32).min(AIR);
+            for line in leaf.iter_mut().filter(|line| line.column == column) {
+                let nth = blocks.iter().position(|b| *b == line.block).unwrap_or(0);
+                #[allow(clippy::cast_precision_loss)] // a handful of groups
+                let down = air * nth as f32;
+                line.y += down;
+            }
+        }
+    }
+}
 /// Presses, by the pointer and by the keys.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn act(
@@ -1229,7 +1266,11 @@ fn point(
                 _ if keyed == Some(entity) => Mark::Ink,
                 _ => Mark::Wash,
             },
-            (keyed == Some(entity), mount.point),
+            (
+                keyed == Some(entity),
+                mount.point,
+                paper::TONGUE_RIM * paper::stitch_of(mount.s, mount.point),
+            ),
         );
     }
 }
@@ -1248,7 +1289,13 @@ enum Mark {
     Brass,
 }
 
-fn mark(c: &mut Commands, on: Entity, size: Vec2, how: Mark, (keyed, point): (bool, f32)) {
+fn mark(
+    c: &mut Commands,
+    on: Entity,
+    size: Vec2,
+    how: Mark,
+    (keyed, point, rim): (bool, f32, f32),
+) {
     let whole = |c: &mut Commands, outset: f32, edge: Color, width: f32, wash: Color| {
         let (outset, width) = (outset * point, width * point);
         c.spawn((
@@ -1273,7 +1320,29 @@ fn mark(c: &mut Commands, on: Entity, size: Vec2, how: Mark, (keyed, point): (bo
         Mark::Wash => whole(c, 0.0, Color::NONE, 0.0, pen::INK.with_alpha(0.08)),
         Mark::Ink => whole(c, 0.0, pen::INK, 1.5, Color::NONE),
         Mark::Brass if keyed => {
-            whole(c, 2.0, Color::srgb(0.96, 0.82, 0.50), 2.0, Color::NONE);
+            // A line of brass round the tongue itself: its rounded head and
+            // its sides, open below where it goes in behind the page.
+            let (line, out) = (2.0 * point, rim - 3.0 * point);
+            let round = px(rim * 2.0 + 3.0 * point);
+            c.spawn((
+                ChildOf(on),
+                Brackets,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(out),
+                    top: px(out),
+                    width: px(size.x - out * 2.0),
+                    height: px(size.y - out),
+                    border: UiRect {
+                        bottom: px(0),
+                        ..UiRect::all(px(line))
+                    },
+                    border_radius: BorderRadius::top(round),
+                    ..default()
+                },
+                BorderColor::all(Color::srgb(0.96, 0.82, 0.50)),
+                Pickable::IGNORE,
+            ));
         }
         Mark::Brackets => {
             let (leg, line) = (10.0 * point, if keyed { 2.0 } else { 1.5 } * point);

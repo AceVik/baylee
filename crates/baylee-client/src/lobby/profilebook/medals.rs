@@ -351,8 +351,8 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
                 .max_by(|a, b| breadth(a).total_cmp(&breadth(b)))
                 .unwrap_or("");
             group = group.row(CELL, move |c, pen, row, w| {
-                // Beside the ribbon a page is narrower, and its cells keep
-                // their width.
+                // On a narrow page the cells keep
+                // their width, and fewer stand in a line.
                 #[allow(clippy::cast_precision_loss)] // five at most
                 let pitch = (w / across as f32)
                     .max(pen.px(if across == 5 { 90.0 } else { 150.0 }))

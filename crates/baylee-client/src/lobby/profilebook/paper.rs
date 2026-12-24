@@ -295,10 +295,7 @@ pub(super) fn tabs(
             height: px(high),
             ..default()
         },
-        BackgroundGradient::from(LinearGradient::to_bottom(vec![
-            LEATHER_DARK.into(),
-            LEATHER_DARK.darker(0.05).into(),
-        ])),
+        BackgroundColor(LEATHER_DARK),
         ZIndex(z - 1),
         Pickable::IGNORE,
     ));
@@ -374,8 +371,17 @@ pub(super) fn edge(c: &mut Commands, layer: Entity, mount: &Mount) {
 /// One length of a bookmark's making: its seam, its rounding, its rim. It
 /// grows with the book and stays workable in a small one.
 fn stitch(pen: &Pen) -> f32 {
-    pen.s.max(0.72 * pen.point)
+    stitch_of(pen.s, pen.point)
 }
+
+/// The same from a mount's measures, for what is drawn round a tongue.
+pub(super) fn stitch_of(s: f32, point: f32) -> f32 {
+    s.max(0.72 * point)
+}
+
+/// How far inside its node a tongue's leather begins, in stitches: the room
+/// its shadow has (`tongue.wesl` knows the same number as `rim`).
+pub(super) const TONGUE_RIM: f32 = 5.0;
 
 /// One bookmark of leather, or of cloth in the league's metal while it is
 /// open.
@@ -412,7 +418,7 @@ fn bookmark(
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 padding: UiRect {
-                    top: px(5.0 * unit),
+                    top: px(TONGUE_RIM * unit),
                     bottom: px(high * (1.0 - sewn.seen)),
                     ..node.padding
                 },
@@ -445,7 +451,7 @@ fn bookmark(
     let name = chapter.name().text(pen.lang);
     // A long word is set smaller before it is cut: it has to be read.
     let body = match node_wide {
-        Some(wide) => (wide - 2.0 * 9.5 * unit) * 0.9,
+        Some(wide) => (wide - 2.0 * 9.5 * unit) * 0.92,
         None => f32::MAX,
     };
     let size = pen.fitting(std::iter::once(name), body, if open { 20.0 } else { 18.0 });
@@ -920,8 +926,8 @@ mod tests {
                 assert!(top + high < mount.columns[0].y0, "it reaches the writing");
                 if tab.open {
                     assert!(tilt.0.abs() < f32::EPSILON);
-                    let seen = |node: &Node| pixels(node.height) - pixels(node.padding.bottom);
-                    assert!(marks.iter().all(|other| seen(node) >= seen(other.2)));
+                    // Its head stands above every other, though the edge bows.
+                    assert!(marks.iter().all(|other| top <= pixels(other.2.top)));
                 } else {
                     assert!((0.3..=1.5).contains(&tilt.0.abs()), "{tilt:?}");
                     shortest = shortest.min(high - hidden);
@@ -976,6 +982,6 @@ mod tests {
             ribbon(c, root, &small, None, 0);
         });
         assert_eq!(world.query::<&Node>().iter(&world).count(), 0);
-        assert!(RIBBON_END.y0 > LEFT.y1 && RIBBON_END.y0 > RIGHT.y1);
+        const { assert!(RIBBON_END.y0 > LEFT.y1 && RIBBON_END.y0 > RIGHT.y1) };
     }
 }

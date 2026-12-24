@@ -1195,8 +1195,10 @@ name have the colour of the player's league.
   shadow on the leather behind, and `leaf.wesl` (`edge`) then draws the pages'
   own painted upper edge over their ends, with the shade the paper throws.
   The edge bows, so each tongue starts from where the page ends above its
-  middle (`page_top`); each has a slight tilt and length of its own
-  (`TAB_SEWN`). The open chapter's is cloth in the league's metal, upright
+  middle (`page_top`) but follows the bow by a third only (`TAB_LEVEL`), so
+  the heads stand nearly in a line under the beam (`TAB_TOP`); each has a
+  slight tilt and length of its own (`TAB_SEWN`). A word too long for its
+  tongue is set smaller before it is cut. The open chapter's is cloth in the league's metal, upright
   and furthest out. Under the pointer or the keys a tongue is drawn out a
   little further and keeps its tilt (`rise`). On a small page they stand in
   their row on a band of leather and end behind the paper's straight edge.
@@ -1209,7 +1211,13 @@ name have the colour of the player's league.
   slanted. A heading is in the league's ink over a double rule. A result is
   a shape with the language's letter in it (`Pen::outcome`: a filled disc
   won, a ring lost, a half-filled disc drawn), and a lost game's Elo is
-  lighter as well as red, so neither is told by colour alone.
+  lighter as well as red, so neither is told by colour alone. What matters
+  less is written smaller and lighter in weight, never paler: every ink
+  (`INK`, `FADED`, `RED`, `league_ink`) stands 4.5 : 1 on the paper at its
+  darkest, the shade beside the fold (`DARKEST_PAPER`).
+- **Air.** What a column has left under its last row is shared out between
+  its groups, at most 30 units each (`breathe`); no group changes its leaf,
+  column or order.
 - **The story.** Beside the portrait the book tells in one or two whole
   sentences when it was begun and how many games were played and won
   (`overview::story`, `BookStoryBegan`, `BookStoryGames`). Each sentence

@@ -127,8 +127,15 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
             );
         }
     }
+    tell(c, pen, row, facts, (x, room), ai.is_some());
+    pen.flourish(c, row, (pen.px(HEADER - 3.0), w));
+}
+
+/// What stands under the rank: an artificial player's introduction, the
+/// story where it has room, or else only when the book began.
+fn tell(c: &mut Commands, pen: &Pen, row: Entity, facts: &Facts, (x, room): (f32, f32), ai: bool) {
     let told = (x, STORY_FROM, room);
-    if ai.is_some() {
+    if ai {
         let intro = Phrase::ProfileAiIntro.text(pen.lang);
         pen.long(c, row, (Hand::Slant, 14.0, FADED), intro, told);
     } else if let Some(story) = story(facts, pen).filter(|s| fits(pen, s, room)) {
@@ -145,14 +152,13 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
         let since = Phrase::BookSince.fill(pen.lang, &[month, &year.to_string()]);
         pen.name(c, row, (Hand::Slant, 16.0, FADED), &since, told);
     }
-    pen.flourish(c, row, (pen.px(HEADER - 3.0), w));
 }
 
 /// The height of the first row: the portrait and what stands beside it.
-const HEADER: f32 = 196.0;
+const HEADER: f32 = 200.0;
 /// The size the story is written in, and where it begins in the first row.
 const STORY: f32 = 15.5;
-const STORY_FROM: f32 = 108.0;
+const STORY_FROM: f32 = 104.0;
 
 /// Whether the story has room beside the portrait: its letters keep their
 /// least size in a small book, where the row itself is lower.
