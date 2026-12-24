@@ -40,32 +40,7 @@ fn survey(split: &Partition) -> Result<BTreeMap<String, [Report; 2]>> {
 #[ignore = "read only the fixed training families and compare the two predeclared references"]
 fn training_reconstruction_references() -> Result<()> {
     let reports = survey(&partition::pinned()?)?;
-    // Frozen before scoring. Each side gives slots, lists, families, options.
-    let support = [
-        ("all", [(7783, 537, 537, 738127), (1939, 135, 135, 187763)]),
-        (
-            "commander",
-            [(6377, 225, 225, 678590), (1580, 60, 60, 171216)],
-        ),
-        ("constructed", [(601, 266, 266, 32468), (136, 61, 61, 8048)]),
-        ("highlander", [(804, 45, 45, 27064), (222, 13, 13, 8495)]),
-        ("starter_limited", [(1, 1, 1, 5), (1, 1, 1, 4)]),
-    ];
-    ensure!(
-        reports
-            .keys()
-            .map(String::as_str)
-            .eq(support.iter().map(|x| x.0))
-    );
-    for (name, expected) in support {
-        for (report, pin) in reports[name].iter().zip(expected) {
-            let (n, lists, families) = report.scores.support();
-            ensure!(
-                (n, lists, families, report.options) == pin,
-                "coverage changed for {name}"
-            );
-        }
-    }
+    coverage::verify_ready(&reports, |report| (report.scores.support(), report.options))?;
 
     println!("Conditional on ready slots. Columns are top1, top5, MRR and NLL in nats.");
     for (format, sides) in reports {
