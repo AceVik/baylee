@@ -4,6 +4,8 @@ use super::{BASICS, BTreeMap, CardIndex, Main, Result, ensure};
 use baylee_cards::formats::{self, Shape};
 
 mod frozen;
+// Keep checkout paths short on Windows while preserving the original test names.
+#[path = "../../../../../../../../land_package/mod.rs"]
 mod package;
 mod projection;
 mod survey;
