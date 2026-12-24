@@ -6,6 +6,11 @@ use super::*;
 impl Plugin for LobbyPlugin {
     #[allow(clippy::too_many_lines)] // one plugin: every system the lobby runs, in order
     fn build(&self, app: &mut App) {
+        // A press on any of these outlives a redraw of what it landed on.
+        crate::ui_button::install(app);
+        crate::ui_button::know::<Press>(app.world_mut());
+        crate::ui_button::know::<crate::filterui::FilterAct>(app.world_mut());
+        crate::ui_button::know::<crate::filterui::FilterDone>(app.world_mut());
         app.init_state::<Destination>()
             .add_computed_state::<LobbyShown>();
         // The keymap is the account's, and the account is signed into here —

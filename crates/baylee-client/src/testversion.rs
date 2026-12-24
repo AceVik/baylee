@@ -59,7 +59,7 @@ fn unseen(file: Option<&str>, version: &str) -> bool {
 
 /// The chip. The row it stands in is rebuilt with its screen, so nothing
 /// keeps its entity.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TestBadge;
 
 /// What a press on the notice's own parts does.
@@ -116,6 +116,8 @@ pub(crate) struct TestVersionPlugin;
 
 impl Plugin for TestVersionPlugin {
     fn build(&self, app: &mut App) {
+        crate::ui_button::know::<Does>(app.world_mut());
+        crate::ui_button::know::<TestBadge>(app.world_mut());
         let file = store::read_named(SEEN_FILE);
         app.insert_resource(if unseen(file.as_deref(), baylee_build::VERSION) {
             Open::Warning

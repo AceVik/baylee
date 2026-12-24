@@ -152,7 +152,7 @@ impl ReportAnchor {
 }
 
 /// What a control on the form does.
-#[derive(Component, Clone, Copy, Debug)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DeskPress {
     Review(u64),
     RemoveReview,

@@ -7,9 +7,11 @@
 use super::*;
 
 use crate::shellkit::focus::{FocusReport, Stop};
+use crate::ui_button::testing;
 use baylee_client_core::lobby::Face;
 use bevy::input::ButtonState;
 use bevy::input_focus::InputFocus;
+use bevy::picking::pointer::{PointerAction, PointerId};
 
 /// One key as a keyboard sends it, then two frames.
 pub(in crate::lobby) fn press_key(app: &mut App, code: KeyCode, logical: Key, held: &[KeyCode]) {
@@ -288,57 +290,29 @@ fn enter_on_a_front_door_toggle_turns_it_once() {
     assert_ne!(heard(&app), before, "Enter turned the music once");
 }
 
-/// The primary button going down on a control: what a mouse sends before
-/// bevy decides whether it was a `Click` (only on the entity pressed).
-fn button_down(app: &mut App, entity: Entity) {
-    app.world_mut().write_message(aimed(
-        entity,
-        crate::test_pointer::Press {
-            button: PointerButton::Primary,
-            hit: bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
-            count: 1,
-        },
-    ));
+const DOWN: PointerAction = PointerAction::Press(PointerButton::Primary);
+const UP: PointerAction = PointerAction::Release(PointerButton::Primary);
+
+/// The door with Bevy's own pointer dispatch, a field holding the caret, and
+/// the button to press.
+fn a_button_beside_a_caret() -> (App, Entity) {
+    let mut app = at_the_door();
+    app.insert_resource(crate::settings::ClientSettings::default());
+    testing::install(&mut app);
+    app.update();
+    assert_eq!(
+        focused_id(&app),
+        Some("username"),
+        "the form focused a field"
+    );
+    let button = press_target(&mut app, CREATE);
+    (app, button)
 }
 
-/// The primary button coming up with the pointer over `over`, as bevy
-/// delivers it: the pointer's own release ([`PointerInput`]), this frame's
-/// hover over `over`, and the `Release` sent to `last`, the entity hovered
-/// the frame *before* (bevy's rule), which is the pressed button itself on a
-/// release the very next frame.
-///
-/// [`PointerInput`]: bevy::picking::pointer::PointerInput
-fn button_up_after(app: &mut App, last: Entity, over: Entity) {
-    use bevy::picking::hover::HoverMap;
-    use bevy::picking::pointer::{PointerAction, PointerId, PointerInput};
-    let hit = bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
-    let mut hover = HoverMap::default();
-    hover
-        .entry(PointerId::Mouse)
-        .or_default()
-        .insert(over, hit.clone());
-    app.world_mut().insert_resource(hover);
-    let location = aimed(over, crate::test_pointer::Over { hit: hit.clone() })
-        .pointer
-        .location();
-    app.world_mut().write_message(PointerInput::new(
-        PointerId::Mouse,
-        location,
-        PointerAction::Release(PointerButton::Primary),
-    ));
-    app.world_mut().write_message(aimed(
-        last,
-        crate::test_pointer::Release {
-            button: PointerButton::Primary,
-            hit,
-        },
-    ));
-}
+const CREATE: Press = Press::Front(FrontPress::ToggleRegistering);
 
-/// The primary button coming up on whatever the pointer is over by then,
-/// held long enough for the hover to have caught up with it.
-fn button_up(app: &mut App, entity: Entity) {
-    button_up_after(app, entity, entity);
+fn face(app: &App) -> Face {
+    app.world().resource::<LobbyState>().lobby.face()
 }
 
 /// The owner's "two clicks" (09.10.2026): with the username holding the
@@ -348,30 +322,18 @@ fn button_up(app: &mut App, entity: Entity) {
 /// the release on the button drawn again in its place is the click.
 #[test]
 fn one_click_on_a_button_while_a_field_has_the_caret_is_enough() {
-    let mut app = at_the_door();
-    assert_eq!(
-        focused_id(&app),
-        Some("username"),
-        "the form focused a field"
-    );
-    let create = Press::Front(FrontPress::ToggleRegistering);
-    let pressed = press_target(&mut app, create);
-    button_down(&mut app, pressed);
-    app.update();
+    let (mut app, pressed) = a_button_beside_a_caret();
+    testing::frame(&mut app, PointerId::Mouse, Some(pressed), &[DOWN]);
     app.update();
     assert!(
         app.world().get_entity(pressed).is_err(),
         "the press rebuilt the face (the case this is about)"
     );
-    let again = press_target(&mut app, create);
-    button_up(&mut app, again);
+    let again = press_target(&mut app, CREATE);
+    testing::frame(&mut app, PointerId::Mouse, Some(again), &[]);
+    testing::frame(&mut app, PointerId::Mouse, Some(again), &[UP]);
     app.update();
-    app.update();
-    assert_eq!(
-        app.world().resource::<LobbyState>().lobby.face(),
-        Face::Create,
-        "one click opened Create account"
-    );
+    assert_eq!(face(&app), Face::Create, "one click opened Create account");
 }
 
 /// The fast click (the Windows session, 09.10.2026): the press rebuilt the
@@ -381,23 +343,14 @@ fn one_click_on_a_button_while_a_field_has_the_caret_is_enough() {
 /// It is one click, answered once.
 #[test]
 fn a_fast_click_while_a_field_has_the_caret_is_answered_once() {
-    let mut app = at_the_door();
-    assert_eq!(focused_id(&app), Some("username"));
-    let create = Press::Front(FrontPress::ToggleRegistering);
-    let pressed = press_target(&mut app, create);
-    button_down(&mut app, pressed);
-    app.update();
-    app.update();
-    assert!(
-        app.world().get_entity(pressed).is_err(),
-        "the press rebuilt the face (the case this is about)"
-    );
-    let again = press_target(&mut app, create);
-    button_up_after(&mut app, pressed, again);
+    let (mut app, pressed) = a_button_beside_a_caret();
+    testing::frame(&mut app, PointerId::Mouse, Some(pressed), &[DOWN]);
+    let again = press_target(&mut app, CREATE);
+    testing::frame(&mut app, PointerId::Mouse, Some(again), &[UP]);
     app.update();
     app.update();
     assert_eq!(
-        app.world().resource::<LobbyState>().lobby.face(),
+        face(&app),
         Face::Create,
         "one fast click opened Create account"
     );
@@ -408,42 +361,31 @@ fn a_fast_click_while_a_field_has_the_caret_is_answered_once() {
 /// the release does not count a second time (twice would toggle back).
 #[test]
 fn a_press_and_release_in_one_frame_is_answered_once() {
-    let mut app = at_the_door();
-    let create = Press::Front(FrontPress::ToggleRegistering);
-    let pressed = press_target(&mut app, create);
-    button_down(&mut app, pressed);
-    button_up(&mut app, pressed);
-    tap(&mut app, pressed);
+    let (mut app, pressed) = a_button_beside_a_caret();
+    testing::frame(&mut app, PointerId::Mouse, Some(pressed), &[]);
+    testing::frame(&mut app, PointerId::Mouse, Some(pressed), &[DOWN, UP]);
     app.update();
     app.update();
-    app.update();
-    assert_eq!(
-        app.world().resource::<LobbyState>().lobby.face(),
-        Face::Create,
-        "pressed once, answered once"
-    );
+    assert_eq!(face(&app), Face::Create, "pressed once, answered once");
 }
 
 /// A click bevy does send (nothing was rebuilt) is answered once, not once
 /// for the click and again for the release.
 #[test]
 fn a_click_that_survived_is_answered_once() {
-    let mut app = at_the_door();
-    let create = Press::Front(FrontPress::ToggleRegistering);
-    // A first press puts focus on the button, so the second rebuilds nothing.
-    let target = press_target(&mut app, create);
-    button_down(&mut app, target);
+    let (mut app, pressed) = a_button_beside_a_caret();
+    // A press let go beside the button puts focus on it, so the next one
+    // rebuilds nothing.
+    testing::frame(&mut app, PointerId::Mouse, Some(pressed), &[DOWN]);
+    testing::frame(&mut app, PointerId::Mouse, None, &[UP]);
     app.update();
-    app.update();
-    let target = press_target(&mut app, create);
-    button_down(&mut app, target);
-    app.update();
-    button_up(&mut app, target);
-    tap(&mut app, target);
+    assert_eq!(face(&app), Face::SignIn);
+    let target = press_target(&mut app, CREATE);
+    testing::click(&mut app, target);
     app.update();
     app.update();
     assert_eq!(
-        app.world().resource::<LobbyState>().lobby.face(),
+        face(&app),
         Face::Create,
         "pressed once, not twice (twice would toggle back)"
     );

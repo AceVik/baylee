@@ -300,6 +300,7 @@ enum Answer {
 
 /// Installs the form, the courier and the start-up check.
 pub(crate) fn install(app: &mut App) {
+    crate::ui_button::know::<form::DeskPress>(app.world_mut());
     if app.world().contains_resource::<ReportDesk>() {
         return;
     }

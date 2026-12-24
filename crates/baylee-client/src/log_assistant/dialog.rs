@@ -20,6 +20,7 @@ mod links;
 mod motion;
 
 pub(super) fn install(app: &mut App) {
+    crate::ui_button::know::<Action>(app.world_mut());
     motion::install(app);
     entry::install::<Editor>(app);
     app.add_systems(Update, links::tint);
@@ -143,7 +144,7 @@ fn claim(
     held.set_if_neq(Held(q.open));
 }
 
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum Action {
     Template(Phrase, Lang),
     CopyAnswer,

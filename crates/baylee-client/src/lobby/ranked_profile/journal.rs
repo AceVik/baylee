@@ -22,7 +22,7 @@ pub(super) enum Panel {
     Showcase,
 }
 
-#[derive(Clone, Copy, Component)]
+#[derive(Clone, Copy, Component, PartialEq, Eq)]
 #[require(crate::ui_button::UiButton)]
 pub(super) enum Choice {
     Open(Format),

@@ -6040,10 +6040,27 @@ an AI").
 A press on a button while a field held the caret moved the kit's focus
 onto the button, which parked the caret, which rebuilt the face before the
 button came up; bevy's `Click` goes only to the entity pressed, so the
-first click was lost. `clicks::Pressing` answers a release on the control
-drawn again in its place, with the same `Press`, when the pressed entity is
-gone; a click bevy does send is answered once
-(`one_click_on_a_button_while_a_field_has_the_caret_is_enough`).
+first click was lost. The same happens wherever a panel is drawn anew while a
+button is down: news of the room under its open menu, an unread line on the
+chat's tabs, a toast. The lobby alone has some hundred such places, so none
+of them is asked to wait for the pointer. One rule holds for all
+(`ui_button::redrawn`): **a control is what it does, not the entity that
+draws it.** What a press began on is remembered by the control's own action
+component, and a release over a control with the equal component is a click
+on that one: a real `PointerClick`, raised once, so every reader hears it
+(the lobby's `clicks`, `ui_button::Clicks`, observers). A release beside it,
+or over a control that by now does something else, is no click. A click bevy
+sends to the entity that is gone is told apart from a click on nothing
+(`Clicked::stale`), so it closes no menu. An action joins by deriving
+`PartialEq`: `ui_button::Clicks<T>` registers what it reads, and a reader of
+its own says `ui_button::know::<T>(world)`. The table's own questions are
+not registered on purpose: a *Pass* drawn anew between press and release
+answers another question than the one that was pressed.
+
+The first press of a finger after a mouse is the other half: it changes
+`InputClass`, by which controls are measured, and so redrew the very tray it
+was on. The class changes only once nothing is down any more
+(`kit::size::follow_the_input`), so no reader has to hold it back itself.
 
 **Keys.** Each face is built from its `TabOrder` (`lobby/front/keys.rs`)
 and walked by the kit's walker. The fields stay the lobby's own editor (a
@@ -11548,8 +11565,8 @@ the next window too). `crate::chatter` drops the echo before anything can
 read it: `drop_chatter` filters bevy's `PointerInput` in `First`
 (`PickingSystems::PostInput`), after the backends wrote it and before
 `pointer_events` turns it into `Pointer<Press>` and `Pointer<Click>`, so
-`ButtonClick`, `pointing::pointer`, every observer and the lobby's
-`Pressing` see one click without knowing why. A mouse press less than
+`ButtonClick`, `pointing::pointer`, every observer and
+`ui_button::redrawn` see one click without knowing why. A mouse press less than
 `CHATTER` (35 ms) after the same button came up, within `SAME_PLACE` (4 px)
 of it, is swallowed with its release; nothing here reads a double click, and
 a hand clicking as fast as it can leaves some 50 ms between letting go and

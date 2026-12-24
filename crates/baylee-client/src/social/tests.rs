@@ -3048,6 +3048,7 @@ mod table_chat;
 /// A game followed unseen is no table for the chat and for Central: nobody
 /// hears that somebody is there.
 #[test]
+mod presses;
 fn whoever_follows_a_game_unseen_is_at_no_table() {
     use baylee_client_core::lobby::{GameListing, LobbyEvent};
     let mut lobby =

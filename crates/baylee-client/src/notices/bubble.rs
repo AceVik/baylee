@@ -62,7 +62,7 @@ pub(super) struct Place {
 }
 
 /// A press on it opens the chat.
-#[derive(Component, Clone, Copy, Debug)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SpeechBubble;
 
 /// The colours of a part of it, before it fades.

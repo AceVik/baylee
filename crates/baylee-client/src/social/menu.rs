@@ -52,7 +52,7 @@ pub(crate) struct MenuAt(Vec2);
 
 /// Consume the tap outside a floating menu. It must not also tap a card or
 /// the game controls behind it. Mouse users keep their one-click switching.
-#[derive(Component, Clone)]
+#[derive(Component, Clone, PartialEq, Eq)]
 struct DismissMenu;
 
 fn touch_backdrop(
@@ -93,6 +93,7 @@ fn dismiss(mut clicks: Clicks<DismissMenu>, mut ui: ResMut<ChatUi>) {
 /// Installs the row menu and the history's selection.
 pub(crate) fn install(app: &mut App) {
     crate::ui_button::install(app);
+    crate::ui_button::know::<ChatName>(app.world_mut());
     app.init_resource::<MenuAt>()
         .init_resource::<Selected>()
         .add_systems(PostUpdate, touch_backdrop.before(super::window::restack))

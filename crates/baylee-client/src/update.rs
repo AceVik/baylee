@@ -772,6 +772,8 @@ pub struct UpdatePlugin;
 
 impl Plugin for UpdatePlugin {
     fn build(&self, app: &mut App) {
+        crate::ui_button::know::<UpdateButton>(app.world_mut());
+        crate::ui_button::know::<UpdateFold>(app.world_mut());
         app.init_resource::<UpdateNotice>()
             .init_resource::<UpdatePlace>()
             .insert_resource(UpdatePrefs::load())
