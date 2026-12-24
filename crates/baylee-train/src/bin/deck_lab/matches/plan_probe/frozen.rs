@@ -229,29 +229,48 @@ fn frozen_deck_projection_on_an_accepted_decision() -> Result<()> {
 fn frozen_subtype_transfer() -> Result<()> {
     run_frozen(
         "test_subtype_transfer.SubtypeTransferTests.test_e11_transfer",
+        |net| transfer_fixture(net, "deck_plan_subtype_transfer_v1", transfer::positions()),
+    )
+}
+
+#[test]
+#[ignore = "requires a trusted local V5/E11 checkpoint, matching FP32 graphs and PyTorch"]
+fn frozen_subtype_switch() -> Result<()> {
+    run_frozen(
+        "test_subtype_transfer.SubtypeTransferTests.test_e11_switch",
         |net| {
-            let (_, base) = casts::payoff::lord::frozen_positions()
-                .find(|(name, _)| *name == "archdruid")
-                .context("missing reference")?;
-            let reference = fixture(net, base, Some(casts::Choice::BearElf))?;
-            let mut cases = serde_json::Map::new();
-            for position in transfer::positions() {
-                let value = capture_fixture(
-                    net,
-                    &position.plan,
-                    &position.preset,
-                    Some(casts::Choice::BearElf),
-                    Some(&position),
-                )
-                .with_context(|| position.name.clone())?;
-                ensure!(cases.insert(position.name, value).is_none());
-            }
-            ensure!(cases.len() == 12);
-            Ok(
-                json!({"schema": "deck_plan_subtype_transfer_v1", "reference": reference, "cases": cases}),
+            transfer_fixture(
+                net,
+                "deck_plan_subtype_switch_v1",
+                transfer::switched_positions(),
             )
         },
     )
+}
+
+fn transfer_fixture(
+    net: &mut NetPlayer4,
+    schema: &str,
+    positions: impl Iterator<Item = transfer::Position>,
+) -> Result<Value> {
+    let (_, base) = casts::payoff::lord::frozen_positions()
+        .find(|(name, _)| *name == "archdruid")
+        .context("missing reference")?;
+    let reference = fixture(net, base, Some(casts::Choice::BearElf))?;
+    let mut cases = serde_json::Map::new();
+    for position in positions {
+        let value = capture_fixture(
+            net,
+            &position.plan,
+            &position.preset,
+            Some(casts::Choice::BearElf),
+            Some(&position),
+        )
+        .with_context(|| position.name.clone())?;
+        ensure!(cases.insert(position.name, value).is_none());
+    }
+    ensure!(cases.len() == 12);
+    Ok(json!({"schema": schema, "reference": reference, "cases": cases}))
 }
 
 fn run_frozen(test_name: &str, build: fn(&mut NetPlayer4) -> Result<Value>) -> Result<()> {

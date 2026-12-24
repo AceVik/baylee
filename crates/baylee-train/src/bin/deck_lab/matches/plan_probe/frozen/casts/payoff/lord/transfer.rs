@@ -33,7 +33,8 @@ pub(in crate::matches::plan_probe::frozen) fn positions() -> impl Iterator<Item 
     with_partner("warrior", ELVISH_WARRIOR, "1 Elvish Warrior")
 }
 
-fn switched_positions() -> impl Iterator<Item = Position> {
+pub(in crate::matches::plan_probe::frozen) fn switched_positions() -> impl Iterator<Item = Position>
+{
     with_partner(
         "kudro",
         GENERAL_KUDRO_OF_DRANNITH,

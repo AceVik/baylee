@@ -39,14 +39,20 @@ def margins(logits, indices):
 @unittest.skipUnless(os.getenv("BAYLEE_DECK_FROZEN_ROOT"), "requires a sealed Rust fixture")
 class SubtypeTransferTests(unittest.TestCase):
     def test_e11_transfer(self):
+        self._compare("deck_plan_subtype_transfer_v1", "warrior")
+
+    def test_e11_switch(self):
+        self._compare("deck_plan_subtype_switch_v1", "kudro")
+
+    def _compare(self, schema, second_partner):
         ort.disable_telemetry_events()
         torch.set_num_threads(1)
         root = Path(os.environ["BAYLEE_DECK_FROZEN_ROOT"])
         self.assertTrue(root.is_absolute())
         payload = json.load(sys.stdin)
         self.assertEqual(set(payload), {"schema", "reference", "cases"})
-        self.assertEqual(payload["schema"], "deck_plan_subtype_transfer_v1")
-        keys = [f"{partner}_{order}" for partner in ("archdruid", "warrior") for order in ORDERS]
+        self.assertEqual(payload["schema"], schema)
+        keys = [f"{partner}_{order}" for partner in ("archdruid", second_partner) for order in ORDERS]
         self.assertEqual(set(payload["cases"]), set(keys))
         self.helpers = frozen.FrozenDeckPlanTests()
         self.net = self.helpers._load_player(root)
@@ -66,7 +72,17 @@ class SubtypeTransferTests(unittest.TestCase):
 
     def _check_rows(self, key, case, inputs):
         reference = key == "reference"
-        archdruid = reference or key.startswith("archdruid_")
+        # Expected shared types and actual bonus recipients in fixed cast
+        # order. Woodland Druid shares Druid with Archdruid but only gets
+        # the Human bonus from Kudro. The reference order is Bear, Elf.
+        source = key.split("_")[0]
+        shared_ids, recipient = {
+            "reference": ({1}, 1),
+            "archdruid": ({0, 1}, 0),
+            "warrior": ({0}, None),
+            "kudro": ({1}, 1),
+        }[source]
+        vanilla = source == "warrior"
         size = 2 if reference else 3
         casts = case["casts"]
         self.assertEqual(len(casts), size)
@@ -98,17 +114,17 @@ class SubtypeTransferTests(unittest.TestCase):
         counts, mana, bonus = ([None] * n for _ in range(3))
         for link in links:
             idx = link["candidate"]
-            elf = idx == candidates[1 if reference else 0]
-            shared = elf or (not reference and archdruid and idx == candidates[1])
-            hit = elf and archdruid
+            spell = candidates.index(idx)
+            shared = spell in shared_ids
+            hit = spell == recipient
             self.assertEqual(link["partner"], partner)
             self.assertEqual(link["copies"], 1)
             self.assertIs(link["shared_type"], shared)
-            self.assertIs(link["entry_counter"], None if archdruid else False)
-            self.assertIs(link["mana_cast_counter"], None if archdruid else False)
+            self.assertIs(link["entry_counter"], False if vanilla else None)
+            self.assertIs(link["mana_cast_counter"], False if vanilla else None)
             self.assertIs(link["subtype_bonus"], hit)
-            counts[idx] = [1, int(shared), int(not archdruid), 0]
-            mana[idx] = None if archdruid else [1, 0]
+            counts[idx] = [1, int(shared), int(vanilla), 0]
+            mana[idx] = [1, 0] if vanilla else None
             bonus[idx] = [1, int(hit)]
         self.assertEqual(case["counts"], counts)
         self.assertEqual(case["mana_counts"], mana)
