@@ -33,7 +33,9 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use baylee_pgo::{ClientBuild, ClientPlan, EngineArtifact, Failure, Plan, TrainingPlan};
+use baylee_pgo::{
+    ClientBuild, ClientPlan, EngineArtifact, Failure, Plan, SHIPPED_PROGRAMS, TrainingPlan,
+};
 
 pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let target = root.join("target");
@@ -320,14 +322,9 @@ fn ship(root: &Path, target: &Path, profile: &Path, triple: &str) -> Result<()> 
 /// Copies what a package takes: the desktop binaries and their symbols.
 fn stand_binaries(from: &Path, to: &Path, copy_engine: bool) -> Result<()> {
     fs::create_dir_all(to)?;
-    for name in [
-        "baylee-client",
-        "baylee-launch",
-        "baylee-party",
-        "baylee-seat",
-    ]
-    .into_iter()
-    .chain(copy_engine.then_some("baylee-engine-local"))
+    for name in SHIPPED_PROGRAMS
+        .into_iter()
+        .chain(copy_engine.then_some("baylee-engine-local"))
     {
         let binary = format!("{name}{}", std::env::consts::EXE_SUFFIX);
         fs::copy(from.join(&binary), to.join(&binary))

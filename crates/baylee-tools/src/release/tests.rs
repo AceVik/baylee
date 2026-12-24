@@ -465,8 +465,9 @@ fn cargo_alias(root: &Path, name: &str) -> String {
 }
 
 /// A package row builds its two halves apart (`client-packages.yml`): the
-/// renderer's three programs and the engine are together what `build-client`
-/// builds, each with the whole workspace as the selection.
+/// renderer's programs and the engine are together what `build-client`
+/// builds, each with the whole workspace as the selection. A row built from a
+/// profile builds the first half's programs without the alias.
 #[test]
 fn the_two_halves_build_what_build_client_builds() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -496,6 +497,10 @@ fn the_two_halves_build_what_build_client_builds() {
     assert_eq!(
         (front.as_str(), back.as_str()),
         (whole.as_str(), whole.as_str())
+    );
+    assert_eq!(
+        renderer,
+        baylee_pgo::SHIPPED_PROGRAMS.map(str::to_owned).into()
     );
     assert!(renderer.is_disjoint(&engine));
     assert_eq!(

@@ -2095,6 +2095,13 @@ A release with a profile, from the top:
    (`release.yml`'s `client-profile`, which proves the run again and holds
    no write token), and `release verify-run --release --profiled`
    refuses a run without them.
+   Where a second version commit changes nothing a client is built from (only
+   `baylee-tools`, `baylee-pgo`, tests or documents, the same `Cargo.lock`),
+   the first one's profiles hold: fetch them from its run (`gh run download
+   <run> -n client-profile`), upload each to the draft under the new commit's
+   name, and leave the training runner's switch off until the new run's `pgo`
+   jobs have ended. Each row still measures how much of the profile its build
+   took (0.5.0-beta.o1).
 4. The rows with a `profile` (today `aarch64-apple-darwin` and, since 0.3.2,
    `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`) run
    `cargo tools pgo client ship <profile> --target <row's target>`, which stops the

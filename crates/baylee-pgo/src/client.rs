@@ -50,6 +50,15 @@ pub struct ClientPlan {
     pub triple: String,
 }
 
+/// The programs a package takes from the renderer's build, as `cargo
+/// build-client-front` builds them. The engine is built apart.
+pub const SHIPPED_PROGRAMS: [&str; 4] = [
+    "baylee-client",
+    "baylee-launch",
+    "baylee-party",
+    "baylee-seat",
+];
+
 /// What a finished [`ClientPlan`] made and what the compiler said of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClientBuild {
@@ -267,7 +276,7 @@ impl ClientPlan {
         Ok((functions, crates))
     }
 
-    /// The scenes run the client. Only a shipping build links the launcher and seat.
+    /// The scenes run the client. Only a shipping build links the programs beside it.
     fn cargo(&self, target: &Path, flags: &[&str], harness: bool) -> Result<String, Failure> {
         let what = format!("building in {}", target.display());
         let mut build = Command::new(&self.cargo);
@@ -281,17 +290,8 @@ impl ClientPlan {
                 .env_remove("BAYLEE_RELEASE_BUILD");
         } else {
             build
-                .args([
-                    "build",
-                    "--locked",
-                    "--workspace",
-                    "--bin",
-                    "baylee-client",
-                    "--bin",
-                    "baylee-launch",
-                    "--bin",
-                    "baylee-seat",
-                ])
+                .args(["build", "--locked", "--workspace"])
+                .args(SHIPPED_PROGRAMS.iter().flat_map(|name| ["--bin", *name]))
                 .env("BAYLEE_RELEASE_BUILD", "1");
         }
         self.compile(&mut build, target, flags, &what)
