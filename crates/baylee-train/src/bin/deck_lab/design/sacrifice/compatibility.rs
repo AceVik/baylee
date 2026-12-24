@@ -7,6 +7,9 @@ use super::{
 };
 use baylee_cards::dsl::{ActivationLimit, ActivationTiming, ActivationZone, TriggerZone};
 
+mod survey;
+pub(crate) use survey::report;
+
 /// Unsupported clauses mask the whole expression, even inside a disjunction.
 fn accepts(filter: &Filter, types: TypeSet) -> Option<bool> {
     Some(match filter {
@@ -134,14 +137,31 @@ fn produced(id: CardIndex) -> Option<TypeSet> {
     token.back_face.is_none().then_some(token.types)
 }
 
-fn compatible([source, outlet, observer]: [CardIndex; 3]) -> Option<bool> {
+#[derive(Debug, Clone, Copy)]
+struct Links {
+    creature: bool,
+    payment: Option<bool>,
+    death: Option<bool>,
+}
+
+impl Links {
+    fn compatible(self) -> Option<bool> {
+        let payment = self.payment?;
+        let death = self.death?;
+        Some(self.creature && payment && death)
+    }
+}
+
+fn links([source, outlet, observer]: [CardIndex; 3]) -> Option<Links> {
     if source == outlet || source == observer || outlet == observer {
         return None;
     }
     let types = produced(source)?;
-    let payment = spends(front(outlet)?, types)?;
-    let death = observes(front(observer)?, types)?;
-    Some(types.contains(TypeSet::CREATURE) && payment && death)
+    Some(Links {
+        creature: types.contains(TypeSet::CREATURE),
+        payment: front(outlet).and_then(|abilities| spends(abilities, types)),
+        death: front(observer).and_then(|abilities| observes(abilities, types)),
+    })
 }
 
 mod tests {
@@ -149,7 +169,39 @@ mod tests {
         ATOG, BLOOD_ARTIST, DEATH_CULTIST, FOREST, KRENKO_MOB_BOSS, MIDNIGHT_REAPER,
         SOLEMN_SIMULACRUM, STRIKE_IT_RICH, VISCERA_SEER, face,
     };
-    use super::{Filter, TypeSet, accepts, compatible, observes, spends};
+    use super::{CardIndex, Filter, Links, TypeSet, accepts, links, observes, spends};
+    use baylee_core::generated::index::{
+        BLOOD_BAIRN, BLOODTHRONE_VAMPIRE, CALL_OF_THE_CONCLAVE, CALL_OF_THE_HERD,
+        CHATTER_OF_THE_SQUIRREL, GRISMOLD_THE_DREADSOWER, JOEL_RESOLUTE_SURVIVOR,
+        PITILESS_PLUNDERER, VINDICTIVE_VAMPIRE,
+    };
+
+    fn compatible(trio: [CardIndex; 3]) -> Option<bool> {
+        links(trio).and_then(Links::compatible)
+    }
+
+    #[test]
+    fn spell_tokens_match_other_outlets_and_observers() {
+        for spell in [
+            CALL_OF_THE_CONCLAVE,
+            CALL_OF_THE_HERD,
+            CHATTER_OF_THE_SQUIRREL,
+        ] {
+            for outlet in [BLOOD_BAIRN, BLOODTHRONE_VAMPIRE] {
+                for observer in [PITILESS_PLUNDERER, VINDICTIVE_VAMPIRE] {
+                    assert_eq!(compatible([spell, outlet, observer]), Some(true));
+                    assert_eq!(compatible([spell, ATOG, observer]), Some(false));
+                    assert_eq!(compatible([STRIKE_IT_RICH, outlet, observer]), Some(false));
+                }
+                for observer in [GRISMOLD_THE_DREADSOWER, JOEL_RESOLUTE_SURVIVOR] {
+                    let partial = links([spell, outlet, observer]).unwrap();
+                    assert_eq!(partial.payment, Some(true));
+                    assert_eq!(partial.death, None);
+                    assert_eq!(partial.compatible(), None);
+                }
+            }
+        }
+    }
 
     #[test]
     fn real_fronts_distinguish_all_four_role_collisions_and_self_payment() {

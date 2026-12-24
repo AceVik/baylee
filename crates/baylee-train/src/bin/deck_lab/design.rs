@@ -25,6 +25,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) mod plan;
 #[cfg(test)]
 mod sacrifice;
+#[cfg(test)]
+pub(crate) use sacrifice::report as report_sacrifice_coverage;
 mod swaps;
 
 #[derive(Clone)]
