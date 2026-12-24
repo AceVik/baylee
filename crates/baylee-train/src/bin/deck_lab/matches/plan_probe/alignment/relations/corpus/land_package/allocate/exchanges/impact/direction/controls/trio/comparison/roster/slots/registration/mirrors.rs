@@ -43,6 +43,18 @@ struct Scope {
     table: u32,
 }
 
+// Admission already checked the source identities. Pass only the family
+// pairing and the exact registered game inputs to the evaluator.
+#[derive(Clone)]
+struct PreparedTable<'a> {
+    scope: Scope,
+    family: u64,
+    opponent_family: u64,
+    conditions: &'a Conditions,
+    rows: &'a Triples,
+    plan: Plan<'a>,
+}
+
 // Policies follow their decks across seats. Highlander registration
 // already excluded command and sideboard cards from these examples.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -174,6 +186,53 @@ mod tests {
             shuffle_seed: 517,
             table_seed: SCOPE.table,
         })
+    }
+
+    // Independent synthetic copy of the precommitted table order.
+    // Each opposing family has a distinguishable library in both games.
+    pub(super) fn with_synthetic_tables<T>(
+        run: impl FnOnce(&[PreparedTable<'_>]) -> Result<T>,
+    ) -> Result<T> {
+        use baylee_core::generated::index::{FOREST, ISLAND};
+        let (base, proposals) = fixture(5)?;
+        let empty = Triples::new();
+        let mut inputs = Vec::new();
+        for i in 0..86_u32 {
+            let other = (i / 2 + if i % 2 == 0 { 7 } else { 19 }) % 43;
+            let [opponent, _] =
+                register(&Counts::from([(FOREST, other + 1), (ISLAND, 99 - other)]))?;
+            inputs.push((
+                u64::from(other),
+                Conditions {
+                    opponent,
+                    table_seed: i + 4,
+                    shuffle_seed: u64::from(i) + 519,
+                    ..base.clone()
+                },
+            ));
+        }
+        let mut tables = Vec::new();
+        for (i, (other, conditions)) in inputs.iter().enumerate() {
+            let list = u64::try_from(i / 2)?;
+            let scope = Scope {
+                list,
+                table: conditions.table_seed,
+            };
+            let rows = if matches!(list, 1 | 42) {
+                &proposals
+            } else {
+                &empty
+            };
+            tables.push(PreparedTable {
+                scope,
+                family: 100 - list,
+                opponent_family: 100 - other,
+                rows,
+                conditions,
+                plan: Plan::build(scope, conditions, rows)?,
+            });
+        }
+        run(&tables)
     }
 
     #[test]

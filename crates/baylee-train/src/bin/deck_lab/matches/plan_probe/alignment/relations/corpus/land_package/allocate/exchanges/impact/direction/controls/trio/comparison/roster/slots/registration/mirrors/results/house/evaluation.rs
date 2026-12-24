@@ -5,6 +5,8 @@ use super::{
     score,
 };
 
+mod round;
+
 struct Played<'a> {
     start: Start<'a>,
     outcome: Outcome,
@@ -19,13 +21,12 @@ struct Evaluation {
     frozen: Option<TableScore>,
 }
 
-fn evaluate<'a>(
+fn preflight<'a>(
     plan: &'a Plan<'a>,
     scope: Scope,
     conditions: &Conditions,
     rows: &Triples,
-    mut play: impl FnMut([Start<'a>; 2]) -> Result<[Played<'a>; 2]>,
-) -> Result<Evaluation> {
+) -> Result<(&'a [[Start<'a>; 2]], usize)> {
     plan.check(scope, conditions, rows)?;
     let pairs = paired_starts(plan)?;
     // Even a consistent permutation of starts and links would change the
@@ -42,7 +43,18 @@ fn evaluate<'a>(
         .len()
         .checked_mul(6)
         .ok_or_else(|| anyhow::anyhow!("too many roles"))?;
-    let mut receipts = Vec::with_capacity(next);
+    Ok((pairs, references))
+}
+
+fn evaluate<'a>(
+    plan: &'a Plan<'a>,
+    scope: Scope,
+    conditions: &Conditions,
+    rows: &Triples,
+    mut play: impl FnMut([Start<'a>; 2]) -> Result<[Played<'a>; 2]>,
+) -> Result<Evaluation> {
+    let (pairs, references) = preflight(plan, scope, conditions, rows)?;
+    let mut receipts = Vec::with_capacity(plan.starts.len());
     let mut decisions = 0u128;
     for &pair in pairs {
         let results = play(pair).map_err(|_| anyhow::anyhow!("mirror pair failed"))?;
@@ -77,7 +89,7 @@ mod tests {
     use super::super::{SCOPE, fixture};
     use super::*;
 
-    fn synthetic(pair: [Start<'_>; 2]) -> [Played<'_>; 2] {
+    pub(super) fn synthetic(pair: [Start<'_>; 2]) -> [Played<'_>; 2] {
         pair.map(|start| Played {
             start,
             outcome: match direct(start.main, start.conditions)[start.seat] {

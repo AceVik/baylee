@@ -1,18 +1,12 @@
 //! Prepare every table before exposing any of them. The proposal provider
 //! gets only an admission position. It never receives an original deck.
-use super::super::super::{Conditions, Plan, Triples};
+use super::super::super::super::super::super::PreparedTable;
+use super::super::super::{Plan, Triples};
 use super::super::TrainingMain;
 use super::resolve::Copies;
-use super::{BTreeSet, Identity, LISTS, Result, Schedule, Table, ensure};
+use super::{BTreeSet, Identity, LISTS, Result, Schedule, ensure};
 
 mod survey;
-
-struct PreparedTable<'a> {
-    table: Table<'a>,
-    conditions: &'a Conditions,
-    rows: &'a Triples,
-    plan: Plan<'a>,
-}
 
 impl<'a> Schedule<'a> {
     fn with_plans<'s, T>(
@@ -46,14 +40,19 @@ impl<'a> Schedule<'a> {
             let plan = Plan::build(table.scope, c, rows)?;
             ensure!(rows.is_empty() == plan.starts.is_empty());
             prepared.push(PreparedTable {
-                table: *table,
+                scope: table.scope,
+                family: table.tested.family,
+                opponent_family: table.opponent.family,
                 conditions: c,
                 rows,
                 plan,
             });
         }
         for [a, b] in prepared.as_chunks::<2>().0 {
-            ensure!(a.table.tested == b.table.tested, "mixed admissions");
+            ensure!(
+                a.family == b.family && a.scope.list == b.scope.list,
+                "mixed admissions"
+            );
             ensure!(a.plan.links == b.plan.links && a.plan.starts.len() == b.plan.starts.len());
             for (x, y) in a.plan.starts.iter().zip(&b.plan.starts) {
                 ensure!(x.main == y.main && x.seat == y.seat && x != y);
@@ -93,8 +92,9 @@ mod tests {
                 let (mut starts, mut direct) = (0, 0);
                 assert_eq!(tables.len(), 86);
                 for (i, t) in tables.iter().enumerate() {
-                    t.plan.check(t.table.scope, t.conditions, t.rows)?;
-                    assert!(t.table.tested == ordered[i / 2]);
+                    t.plan.check(t.scope, t.conditions, t.rows)?;
+                    assert_eq!(t.family, ordered[i / 2].family);
+                    assert_eq!(t.opponent_family, schedule.tables[i].opponent.family);
                     assert_eq!(t.conditions.table_seed, 4 + u32::try_from(i)?);
                     assert_eq!(
                         t.plan.links.len(),

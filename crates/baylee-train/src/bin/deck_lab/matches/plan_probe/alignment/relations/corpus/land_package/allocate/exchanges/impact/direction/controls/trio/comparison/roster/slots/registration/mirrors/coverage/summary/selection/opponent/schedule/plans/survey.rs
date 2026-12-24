@@ -22,9 +22,9 @@ fn verify(tables: &[PreparedTable<'_>]) -> Result<Pass> {
     ensure!(tables.len() == 86);
     let mut passes = [Pass::default(), Pass::default()];
     for (index, t) in tables.iter().enumerate() {
-        t.plan.check(t.table.scope, t.conditions, t.rows)?;
+        t.plan.check(t.scope, t.conditions, t.rows)?;
         let pass = &mut passes[index % 2];
-        let family = t.table.tested.family;
+        let family = t.family;
         if t.rows.is_empty() {
             pass.empty += 1;
         } else {
