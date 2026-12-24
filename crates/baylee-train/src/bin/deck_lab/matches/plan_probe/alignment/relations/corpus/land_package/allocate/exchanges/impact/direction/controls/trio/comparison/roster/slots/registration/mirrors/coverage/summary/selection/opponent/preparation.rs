@@ -151,6 +151,20 @@ fn learning_highlander_house_mirrors() -> Result<()> {
     learning_check(&plan, &prepared.conditions, &prepared.rows)
 }
 
+#[test]
+#[ignore = "one fixed second learning table, 8 recorded starts then 12 direct references"]
+fn learning_highlander_recorded_mirrors() -> Result<()> {
+    use super::super::super::super::super::super::super::super::super::super::super::super::super::super::partition;
+    use super::super::super::super::super::results::house::recorded_check;
+
+    let learn = partition::pinned()?.learn;
+    let decks: Vec<_> = learn.iter().map(|(deck, _)| deck).collect();
+    let prepared = prepare(&decks)?;
+    let conditions = prepared.second_conditions();
+    let plan = prepared.second_plan(&conditions)?;
+    recorded_check(&plan, &conditions, &prepared.rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::super::super::super::super::super::super::super::usage::synthetic_learning;
