@@ -51,12 +51,12 @@ impl Schedule<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::tests::identities;
     use super::*;
     use baylee_core::generated::index::{FOREST, ISLAND};
 
-    fn sources(ordered: &[Identity<'_>]) -> Vec<TrainingMain> {
+    pub(in super::super) fn sources(ordered: &[Identity<'_>]) -> Vec<TrainingMain> {
         ordered
             .iter()
             .zip(1..=43u32)
