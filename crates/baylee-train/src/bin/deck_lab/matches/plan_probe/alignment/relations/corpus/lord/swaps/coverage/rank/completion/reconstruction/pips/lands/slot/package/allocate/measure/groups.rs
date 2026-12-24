@@ -1,7 +1,8 @@
 //! Descriptive counts for whole-package transfer. Hold out every ordinary
 //! basic together. The original distribution is never a feature or a target.
-use super::super::super::super::super::{Group, partition};
-use super::super::super::survey::LEARNING_TOTALS;
+use super::super::super::super::super::Group;
+pub(super) use super::super::super::super::super::partition;
+pub(super) use super::super::super::survey::LEARNING_TOTALS;
 use super::{BASICS, CardIndex, Counts, Observation, Package, Result, ensure, observe};
 use baylee_core::decklimits;
 use std::collections::BTreeMap;
@@ -12,7 +13,7 @@ struct Row {
     result: Observation,
 }
 
-fn strip(full: &Counts, format: &str, leaders: &[CardIndex]) -> Result<Row> {
+pub(super) fn strip_basics(full: &Counts) -> Result<(Counts, u32)> {
     let mut rest = full.clone();
     let mut places = 0;
     for land in BASICS {
@@ -21,22 +22,27 @@ fn strip(full: &Counts, format: &str, leaders: &[CardIndex]) -> Result<Row> {
             places = decklimits::copies(places, n)?;
         }
     }
+    Ok((rest, places))
+}
+
+fn strip(full: &Counts, format: &str, leaders: &[CardIndex]) -> Result<Row> {
+    let (rest, places) = strip_basics(full)?;
     let result = observe(&rest, places, format, leaders)?;
     Ok(Row { places, result })
 }
 
 #[derive(Default)]
-struct Count {
+pub(super) struct Count {
     places: u64,
     group: Group,
 }
 
 impl Count {
-    fn add(&mut self, family: u64, places: u32) {
+    pub(super) fn add(&mut self, family: u64, places: u32) {
         self.places += u64::from(places);
         self.group.record(family);
     }
-    fn totals(&self) -> (u64, usize, usize) {
+    pub(super) fn totals(&self) -> (u64, usize, usize) {
         let (lists, families) = self.group.totals();
         (self.places, lists, families)
     }
