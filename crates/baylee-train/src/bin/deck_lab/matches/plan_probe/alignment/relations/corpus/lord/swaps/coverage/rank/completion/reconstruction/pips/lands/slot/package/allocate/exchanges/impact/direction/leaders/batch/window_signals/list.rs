@@ -3,6 +3,8 @@
 use super::super::super::super::super::super::BASICS;
 use super::{BTreeSet, Exchange, Exchanges, Result, Signals, decklimits, ensure};
 
+mod paired;
+
 #[derive(Debug, PartialEq, Eq)]
 struct Bounds {
     min: usize,
