@@ -50,8 +50,51 @@ fn every_mark_is_told_alike_to_every_seat_and_a_spectator() {
         carried = carried.with(mark);
         assert_eq!(told(&engine, bears), carried, "{mark:?}");
     }
+    // Goaded lies in the state and not on the object (CR 701.15b).
+    let state = engine.dev_state_mut(me).expect("dev commands");
+    baylee_engine::combat::goad::goad_creature(state, bears, PlayerId::new(1));
+    carried = carried.with(PermanentMark::Goaded);
+    assert_eq!(told(&engine, bears), carried);
+    assert_eq!(carried.iter().count(), PermanentMark::ALL.len(), "every mark");
+
     let state = engine.dev_state_mut(me).expect("dev commands");
     let object = state.object_mut(bears).expect("in play");
     object.status.insert(Status::PHASED_OUT);
     assert_eq!(told(&engine, bears), PermanentMarks::NONE, "phased out");
+}
+
+/// A permanent that says a creature is goaded makes it so, for as long as it
+/// says it.
+#[test]
+fn a_permanent_that_goads_marks_the_creature_it_is_attached_to() {
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let entry = |name| DeckEntry {
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+        card: baylee_cards::decks::by_name(name).expect("a card of that name"),
+        print: PrintRef::new(0),
+    };
+    let mut preset = mixed_print_preset();
+    preset.seats[0].starting_battlefield = vec![entry("Bloodthirsty Blade")];
+    preset.seats[1].starting_battlefield = vec![entry("Grizzly Bears")];
+    let mut engine = Engine::new(&preset, Registry).expect("game starts");
+    settle(&mut engine, None);
+    let of = |engine: &Engine<Registry>, seat| {
+        let state = engine.state();
+        let all = state.zones.list(ZoneLocation::Battlefield);
+        let mut own = all.iter().copied().filter(|&id| {
+            state
+                .object(id)
+                .is_some_and(|object| object.controller == seat)
+        });
+        own.next().expect("one permanent each")
+    };
+    let (blade, bears) = (of(&engine, me), of(&engine, them));
+    assert_eq!(told(&engine, bears), PermanentMarks::NONE);
+    let state = engine.dev_state_mut(me).expect("dev commands");
+    state.attach(blade, bears);
+    assert_eq!(
+        told(&engine, bears),
+        PermanentMarks::NONE.with(PermanentMark::Goaded)
+    );
 }

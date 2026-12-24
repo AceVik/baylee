@@ -864,7 +864,7 @@ fn a_greatest_power_below_zero_is_left_to_the_engine() {
 }
 
 /// What the view says is answered, what only the engine keeps is unknown:
-/// a goaded, renowned or transformed permanent carries no mark there.
+/// a transformed permanent carries no mark there.
 #[test]
 fn parity_and_suspension_are_read_and_unmarked_states_stay_unknown() {
     let mut even = printed(1, 0, "Even", 1);
@@ -890,6 +890,7 @@ fn parity_and_suspension_are_read_and_unmarked_states_stay_unknown() {
         (&Filter::Renowned, baylee_view::PermanentMark::Renowned),
         (&Filter::Saddled, baylee_view::PermanentMark::Saddled),
         (&Filter::Solved, baylee_view::PermanentMark::Solved),
+        (&Filter::Goaded, baylee_view::PermanentMark::Goaded),
     ] {
         for carried in baylee_view::PermanentMark::ALL {
             let mut marked = even.clone();
@@ -897,11 +898,7 @@ fn parity_and_suspension_are_read_and_unmarked_states_stay_unknown() {
             assert_eq!(matches(&view, &marked, filter), Some(carried == mark));
         }
     }
-    for filter in [
-        &Filter::Goaded,
-        &Filter::Transformed,
-        &Filter::Not(&Filter::Goaded),
-    ] {
+    for filter in [&Filter::Transformed, &Filter::Not(&Filter::Transformed)] {
         assert_eq!(matches(&view, &even, filter), None, "{filter:?}");
     }
 }

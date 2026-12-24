@@ -63,9 +63,13 @@ fn a_filter_that_asks_for_a_mark_is_answered() {
         (Filter::Renowned, PermanentMark::Renowned),
         (Filter::Saddled, PermanentMark::Saddled),
         (Filter::Solved, PermanentMark::Solved),
+        (Filter::Goaded, PermanentMark::Goaded),
     ];
-    let before = AIProfile::EXPERT.at_generation(AIProfile::RING_BEARER);
     for (filter, mark) in &filters {
+        let before = AIProfile::EXPERT.at_generation(match mark {
+            PermanentMark::Goaded => AIProfile::PERMANENT_MARKS,
+            _ => AIProfile::RING_BEARER,
+        });
         for carried in PermanentMark::ALL {
             let v = alone(PermanentMarks::NONE.with(carried));
             let read = |profile| {

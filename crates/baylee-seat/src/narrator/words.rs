@@ -208,6 +208,7 @@ pub const fn mark(mark: PermanentMark) -> &'static str {
         PermanentMark::Saddled => "saddled",
         PermanentMark::Solved => "solved",
         PermanentMark::Harnessed => "harnessed",
+        PermanentMark::Goaded => "goaded",
     }
 }
 

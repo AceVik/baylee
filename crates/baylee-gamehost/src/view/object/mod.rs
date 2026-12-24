@@ -492,7 +492,7 @@ pub(super) fn public_object(
             && obj
                 .riders
                 .contains(&baylee_engine::object::Rider::Suspected),
-        marks: marks_of(obj),
+        marks: marks_of(state, obj),
         class_level: (obj.zone == Zone::Battlefield)
             .then(|| obj.class_level())
             .filter(|&level| {
@@ -596,10 +596,10 @@ pub(super) fn public_object(
     })
 }
 
-/// The marks a permanent carries, all of them public (CR 701.37b, 701.64b,
-/// 702.112b, 702.171b, 720.3b), read as the engine's own filters read them:
-/// on the battlefield and not phased out.
-fn marks_of(obj: &GameObject) -> baylee_view::PermanentMarks {
+/// The marks a permanent carries, all of them public (CR 701.15b, 701.37b,
+/// 701.64b, 702.112b, 702.171b, 720.3b), read as the engine's own filters read
+/// them: on the battlefield and not phased out.
+fn marks_of(state: &GameState, obj: &GameObject) -> baylee_view::PermanentMarks {
     use baylee_engine::object::Rider;
     use baylee_view::PermanentMark as Mark;
     if obj.zone != Zone::Battlefield
@@ -619,6 +619,12 @@ fn marks_of(obj: &GameObject) -> baylee_view::PermanentMarks {
             Rider::Harnessed => Some(Mark::Harnessed),
             _ => None,
         })
+        // Not on the object: a player's goading (`GameState::goaded`) and a
+        // permanent that says so (Bloodthirsty Blade) both make it goaded.
+        .chain(
+            (!baylee_engine::combat::goad::goaders_of(state, obj.id).is_empty())
+                .then_some(Mark::Goaded),
+        )
         .collect()
 }
 

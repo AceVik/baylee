@@ -61,6 +61,10 @@ HudRenowned = Renowned
 HudSaddled = Saddled
 HudSolved = Solved
 HudHarnessed = Harnessed
+HudGoaded = Goaded
+
+# The same with the pointer on the creature: what goaded means (CR 701.15b).
+HudGoadedRule = Goaded: attacks each combat if able, and a player other than the one who goaded it if able
 
 # Under an ability that would put on a mark the permanent has already (CR 701.37b, 701.64b).
 AlreadyMonstrous = Already monstrous: this does nothing

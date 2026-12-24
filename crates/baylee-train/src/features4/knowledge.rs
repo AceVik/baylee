@@ -383,6 +383,10 @@ pub struct SeatKnowledge4 {
     /// a preset says so; a socket's game plays today's rules.
     #[serde(default, skip_serializing_if = "core::ops::Not::not")]
     groups_without_marks: bool,
+    /// `COMPAT(rules_revision 7)`: the same below revision 7 about goaded
+    /// alone, which no view told before.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    groups_without_goaded: bool,
 }
 
 impl SeatKnowledge4 {
@@ -488,6 +492,7 @@ impl SeatKnowledge4 {
             cursor: 0,
             last_frame_digest: 0,
             groups_without_marks: preset.house_rules.rules_revision < 6,
+            groups_without_goaded: preset.house_rules.rules_revision < 7,
         }
     }
 
@@ -511,13 +516,21 @@ impl SeatKnowledge4 {
             cursor: 0,
             last_frame_digest: 0,
             groups_without_marks: false,
+            groups_without_goaded: false,
         }
     }
 
-    /// Whether the marks of a permanent part no group: a game below rules
-    /// revision 6.
-    pub(crate) const fn groups_without_marks(&self) -> bool {
-        self.groups_without_marks
+    /// The marks of a permanent that part a group: none below rules revision
+    /// 6, and not goaded below revision 7.
+    pub(crate) fn marks_that_part(&self) -> baylee_view::PermanentMarks {
+        use baylee_view::PermanentMark;
+        PermanentMark::ALL
+            .into_iter()
+            .filter(|mark| {
+                !self.groups_without_marks
+                    && !(self.groups_without_goaded && *mark == PermanentMark::Goaded)
+            })
+            .collect()
     }
 
     /// Number of turns `id` has been continuously present on the battlefield.

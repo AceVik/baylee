@@ -2852,7 +2852,7 @@ fn class_level_and_level_counters_are_narrated_independently() {
         .text;
     assert!(text.contains("Class level 3, 1 level counter"), "{text}");
     assert!(
-        text.contains("monstrous, renowned, saddled, solved, harnessed"),
+        text.contains("monstrous, renowned, saddled, solved, harnessed, goaded"),
         "{text}"
     );
 }

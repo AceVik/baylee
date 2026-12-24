@@ -48,17 +48,24 @@ fn counter_icon(object: &baylee_view::PublicObject) -> Option<char> {
 
 #[cfg(test)]
 fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option<String> {
-    words_with(object, lang, detail, true)
+    words_with(object, lang, detail, detail, true)
 }
 
 /// What the rules made of a permanent beside its characteristics: suspected, and
-/// the marks it carries.
-fn designations(object: &baylee_view::PublicObject, lang: Lang) -> impl Iterator<Item = String> {
+/// the marks it carries. `asked` of this permanent, goaded says what it does.
+fn designations(
+    object: &baylee_view::PublicObject,
+    lang: Lang,
+    asked: bool,
+) -> impl Iterator<Item = String> {
     object
         .suspected
         .then_some(Phrase::HudSuspected)
         .into_iter()
-        .chain(object.marks.iter().map(mark_name))
+        .chain(object.marks.iter().map(move |mark| match mark {
+            baylee_view::PermanentMark::Goaded if asked => Phrase::HudGoadedRule,
+            _ => mark_name(mark),
+        }))
         .map(move |name| name.text(lang).to_string())
 }
 
@@ -71,10 +78,13 @@ const fn mark_name(mark: baylee_view::PermanentMark) -> Phrase {
         PermanentMark::Saddled => Phrase::HudSaddled,
         PermanentMark::Solved => Phrase::HudSolved,
         PermanentMark::Harnessed => Phrase::HudHarnessed,
+        PermanentMark::Goaded => Phrase::HudGoaded,
     }
 }
 
-/// The label's words. `own_types` says whether it says the permanent's
+/// The label's words. `asked` is this permanent under the pointer, or every
+/// one while the reading key is held: what a word means is said then.
+/// `own_types` says whether it says the permanent's
 /// changed card types itself ("Now: Artifact — Treasure"): not where a
 /// notice at the table's middle already says the whole change
 /// (`typechange::TypeChanges::explained`, report 01a280a4).
@@ -82,6 +92,7 @@ fn words_with(
     object: &baylee_view::PublicObject,
     lang: Lang,
     detail: bool,
+    asked: bool,
     own_types: bool,
 ) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
@@ -90,7 +101,7 @@ fn words_with(
     if object.status.has_no_abilities() {
         parts.push(Phrase::NoAbilities.text(lang).to_string());
     }
-    parts.extend(designations(object, lang));
+    parts.extend(designations(object, lang, asked));
     // Card types its print no longer says (report 01a27b3afa14): a creature
     // card Vraska, the Silencer brought back as a Treasure artifact stood in
     // the artifacts' row with a creature's print and nothing to say why.
@@ -629,9 +640,9 @@ fn wanted_labels(
             // A change the table's notice says whole is said here only where
             // the player asks about this card: hovered, or every card while
             // the reading key is held (report 01a280a4).
-            let own_types =
-                detail || duel.hovered == Some(object.id) || !changes.explained(object.id);
-            let mut parts: Vec<_> = words_with(object, lang, detail, own_types)
+            let asked = detail || duel.hovered == Some(object.id);
+            let own_types = asked || !changes.explained(object.id);
+            let mut parts: Vec<_> = words_with(object, lang, detail, asked, own_types)
                 .into_iter()
                 .collect();
             if !own_types && let Some(types) = changes.mark(object.id) {
@@ -925,15 +936,36 @@ mod tests {
         let named = [
             (
                 Lang::En,
-                ["Monstrous", "Renowned", "Saddled", "Solved", "Harnessed"],
+                [
+                    "Monstrous",
+                    "Renowned",
+                    "Saddled",
+                    "Solved",
+                    "Harnessed",
+                    "Goaded",
+                ],
             ),
             (
                 Lang::De,
-                ["Monströs", "Berühmt", "Aufgesattelt", "Gelöst", "Gebändigt"],
+                [
+                    "Monströs",
+                    "Berühmt",
+                    "Aufgesattelt",
+                    "Gelöst",
+                    "Gebändigt",
+                    "Angestachelt",
+                ],
             ),
             (
                 Lang::Fr,
-                ["Monstrueuse", "Renommée", "Sellée", "Résolue", "Maîtrisée"],
+                [
+                    "Monstrueuse",
+                    "Renommée",
+                    "Sellée",
+                    "Résolue",
+                    "Maîtrisée",
+                    "Incitée",
+                ],
             ),
             (
                 Lang::Es,
@@ -943,15 +975,30 @@ mod tests {
                     "Ensillada",
                     "Resuelto",
                     "Dominado",
+                    "Incitada",
                 ],
             ),
             (
                 Lang::It,
-                ["Mostruosa", "Rinomata", "Sellata", "Risolto", "Imbrigliato"],
+                [
+                    "Mostruosa",
+                    "Rinomata",
+                    "Sellata",
+                    "Risolto",
+                    "Imbrigliato",
+                    "Spronata",
+                ],
             ),
             (
                 Lang::PtBr,
-                ["Monstruosa", "Renomada", "Selada", "Resolvido", "Dominado"],
+                [
+                    "Monstruosa",
+                    "Renomada",
+                    "Selada",
+                    "Resolvido",
+                    "Dominado",
+                    "Atiçada",
+                ],
             ),
             (
                 Lang::Ru,
@@ -961,20 +1008,31 @@ mod tests {
                     "Оседлано",
                     "Раскрыто",
                     "Обуздано",
+                    "Разъярено",
                 ],
             ),
-            (Lang::Ja, ["怪物的", "高名", "鞍乗", "解決済み", "制御済み"]),
+            (
+                Lang::Ja,
+                ["怪物的", "高名", "鞍乗", "解決済み", "制御済み", "使嗾"],
+            ),
             (
                 Lang::Ko,
-                ["괴수화됨", "명성을 얻음", "안장됨", "해결됨", "제어됨"],
+                [
+                    "괴수화됨",
+                    "명성을 얻음",
+                    "안장됨",
+                    "해결됨",
+                    "제어됨",
+                    "선동됨",
+                ],
             ),
             (
                 Lang::ZhHans,
-                ["已蜕化", "具威名", "已上鞍", "已解决", "已启用"],
+                ["已蜕化", "具威名", "已上鞍", "已解决", "已启用", "被煽惑"],
             ),
             (
                 Lang::ZhHant,
-                ["已蛻化", "具威名", "已鞍乘", "已解決", "已啟用"],
+                ["已蛻化", "具威名", "已鞍乘", "已解決", "已啟用", "被煽惑"],
             ),
         ];
         assert_eq!(named.map(|(lang, _)| lang), Lang::ALL);
@@ -989,7 +1047,7 @@ mod tests {
             }
         }
         object.marks = PermanentMark::ALL.into_iter().collect();
-        let said = words(&object, Lang::En, false).expect("five words");
+        let said = words(&object, Lang::En, false).expect("six words");
         let mut at = 0;
         for name in named[0].1 {
             at += said[at..].find(name).expect(name);

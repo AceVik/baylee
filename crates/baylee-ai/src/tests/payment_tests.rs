@@ -948,8 +948,8 @@ fn one_prism_token_pays_for_one_kaleidoscope_mana() {
     );
 }
 
-/// Parity of the mana value and suspension are in the view; goaded, renowned
-/// and transformed are not, and the house AI says it does not know.
+/// Parity of the mana value and suspension are in the view; transformed is
+/// not, and the house AI says it does not know.
 #[test]
 fn parity_and_suspension_are_known_and_unmarked_states_are_not() {
     use baylee_cards_dsl::{Filter, ZoneRef};
@@ -971,7 +971,5 @@ fn parity_and_suspension_are_known_and_unmarked_states_are_not() {
         Some(false)
     );
     assert_eq!(read(&Filter::Suspended, &card), Some(true));
-    for filter in [Filter::Goaded, Filter::Transformed] {
-        assert_eq!(read(&filter, &card), None, "{filter:?}");
-    }
+    assert_eq!(read(&Filter::Transformed, &card), None);
 }

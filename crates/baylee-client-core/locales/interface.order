@@ -1319,6 +1319,8 @@ HudRenowned
 HudSaddled
 HudSolved
 HudHarnessed
+HudGoaded
+HudGoadedRule
 AlreadyMonstrous
 AlreadyHarnessed
 HudDoesNotUntap
