@@ -1,0 +1,109 @@
+//! The Undo of a deck taken off the shelf or of a restored version, and the
+//! deletion that waits for it.
+
+use super::*;
+
+/// Counts the Undo down, and sends what it was holding back when it runs
+/// out or the player leaves the Decks screen (S-10). The countdown itself
+/// marks nothing changed: a rebuild a frame would be a flicker a second.
+pub(in crate::lobby) fn undo_clock(
+    time: Res<Time>,
+    mut state: ResMut<LobbyState>,
+    mailbox: Res<Mailbox>,
+    scrims: Query<
+        Entity,
+        (
+            With<crate::shellkit::surfaces::ModalScrim>,
+            Without<crate::shellkit::controls::FloatingTooltip>,
+        ),
+    >,
+    parents: Query<&ChildOf>,
+    vis: Query<&Visibility, Without<crate::shellkit::controls::FloatingTooltip>>,
+    nodes: Query<&Node, Without<crate::shellkit::controls::FloatingTooltip>>,
+) {
+    // A restore that landed offers its Undo.
+    if state.undo.is_none() && state.lobby.library().restored.is_some() {
+        state.undo = Some(Undo {
+            kind: UndoKind::Restore,
+            left: UNDO_SECS,
+        });
+    }
+    let Some(undo) = state.undo else {
+        return;
+    };
+    if scrims.iter().any(|scrim| {
+        crate::shellkit::controls::tooltip_owner_visible(scrim, &parents, &vis, &nodes)
+    }) {
+        return;
+    }
+    let on_decks = !state.settings_open()
+        && matches!(state.lobby.screen(), Screen::Table)
+        && state.lobby.awaiting().is_none()
+        && state.hub == Hub::Decks;
+    let left = undo.left - time.delta_secs();
+    let over = left <= 0.0 || (undo.kind == UndoKind::Delete && !on_decks);
+    if !over {
+        if let Some(u) = state.bypass_change_detection().undo.as_mut() {
+            u.left = left;
+        }
+        return;
+    }
+    state.undo = None;
+    match undo.kind {
+        UndoKind::Delete => {
+            let request = state.lobby.flush_delete();
+            dispatch(&mut state, &mailbox, request);
+        }
+        UndoKind::Restore => state.lobby.forget_restore(),
+    }
+}
+
+/// The client is closing: a deletion still waiting for its Undo goes out
+/// now, on this thread, so a deck the player saw go does not come back
+/// (S-10). Natively only: a browser tab that closes takes its requests with
+/// it, and the deck stays.
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::lobby) fn flush_on_exit(
+    mut exits: MessageReader<AppExit>,
+    mut state: ResMut<LobbyState>,
+) {
+    if exits.read().next().is_none() {
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::buildui::draft::Drafts::bind_private_owner(&mut state);
+    // An edit younger than its save's wait has no copy but this one, and no
+    // save will go out for it now: it comes back with the deck.
+    let deck = state.lobby.builder();
+    if deck.dirty() {
+        let draft = deck.draft();
+        if !draft.is_empty() {
+            let visit = state.lobby.builder().visit();
+            state.drafts.keep_visit(visit, &draft);
+        }
+    }
+    let Some(request) = state.lobby.flush_delete() else {
+        return;
+    };
+    if let LobbyRequest::DeleteDeck { deck_id } = &request
+        && state.has_central_account()
+        && let Some(handle) = state.central_handle()
+    {
+        if let Err(error) = handle.flush_deck_delete(deck_id) {
+            bevy::log::warn!(%error, "could not finish the Central deck deletion");
+        }
+        return;
+    }
+    let lang = state.lobby.lang();
+    if let Some(offline) = state.offline.as_mut() {
+        let _ = offline.perform(request, lang);
+        return;
+    }
+    let token = state.lobby.token().map(str::to_string);
+    let (http, _) = super::http::build(&state.gateway, token.as_deref(), &state.lang, request);
+    let outcome = crate::transport::fetch_blocking(&http);
+    bevy::log::info!(
+        "a deletion waiting for its Undo was sent on the way out: {}",
+        outcome.map_or_else(|e| e, |r| r.status.to_string())
+    );
+}
