@@ -11,7 +11,7 @@ use baylee_client_core::lobby::home::{
     CARDS_BREATH, Curve, FLAME, Fit, Flame, LANTERN, Page, Place, SAND, Stand, Stir, TOWER_LIGHT,
     Touch, Tween, flicker, step,
 };
-use baylee_client_kit::motion::ReduceMotion;
+use baylee_client_kit::motion::{ReduceMotion, sanitize_dt};
 use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
@@ -47,6 +47,10 @@ const CLOSER: f32 = 0.075;
 const SEATED: f32 = 2.17;
 const SEAT: (f32, f32) = (50.0, 100.0);
 const SITS: f32 = 0.45;
+/// The longest a frame counts for. A frame that took longer, because a page
+/// was built in it, must not swallow a movement: after it everything goes on
+/// from where it was seen last.
+const LONGEST: f32 = 0.05;
 /// How much a word near the flame brightens with it.
 const WARMTH: f32 = 0.06;
 /// A page waits for the camera and then comes up through the table.
@@ -405,7 +409,7 @@ pub(super) fn feel(
         .then(|| places::focused(focus.as_deref(), &stops))
         .flatten()
         .map(|(_, thing)| thing);
-    let seconds = time.delta_secs();
+    let seconds = passed(&time);
     for thing in Thing::ALL {
         let touch = heat.touch(thing, &home, &said, quiet);
         let i = thing.index();
@@ -431,6 +435,11 @@ pub(super) fn feel(
     let read = pictures.is_none_or(|pictures| pictures.read(home.view));
     heat.follow_the_page(&home, &state, read, still, seconds);
     heat.pass(seconds);
+}
+
+/// How much time a frame moves what lies on the table by.
+pub(super) fn passed(time: &Time) -> f32 {
+    sanitize_dt(time.delta_secs()).min(LONGEST)
 }
 
 impl Heat {

@@ -3,7 +3,7 @@
 
 use super::Home;
 use super::invitation::Invitation;
-use super::light::Heat;
+use super::light::{Heat, passed};
 use super::words::{Face, INK, font_of};
 use crate::hud::UiFonts;
 use crate::lobby::{LobbyScreen, LobbyState, Press, lan, orders};
@@ -279,7 +279,7 @@ pub(super) fn lift(
         down: pointed.is_some() && held == Some(&PickingInteraction::Pressed),
         ..Touch::NONE
     };
-    stir.pass(&touch, still, time.delta_secs());
+    stir.pass(&touch, still, passed(&time));
     let there = heat.words(View::Close);
     let (light, u) = (stir.attention(), way.fit.u);
     let (up, down) = if still {

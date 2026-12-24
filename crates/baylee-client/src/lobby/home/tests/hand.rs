@@ -399,6 +399,34 @@ fn a_waiting_room_sits_down_at_the_table() {
     }
 }
 
+/// A frame that took a second, because a room was built in it, does not
+/// swallow the way to the seat: it goes on from where it was seen last.
+#[test]
+fn a_long_frame_swallows_no_movement() {
+    let stall = |seconds| {
+        bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(seconds))
+    };
+    let mut app = lit(open(), false);
+    let fit = fit((1920.0, 1080.0));
+    let sat = |app: &App| app.world().resource::<Heat>().stands(&fit).0;
+    frames(&mut app, 3);
+    let mut home = app.world_mut().resource_mut::<Home>();
+    *home = Home {
+        fit: Some(fit),
+        view: View::Close,
+        room: true,
+        ..Home::default()
+    };
+    app.insert_resource(stall(1.0));
+    app.update();
+    app.insert_resource(stall(0.02));
+    app.update();
+    let soon = sat(&app);
+    assert!(soon < 1.6, "one frame took it to {soon}");
+    frames(&mut app, 60);
+    assert!(sat(&app) > 2.1, "and then it never came");
+}
+
 /// The lantern calls once when the first table opens, and not for a second
 /// one, nor while a page lies over the table.
 #[test]
