@@ -1,8 +1,9 @@
 //! Private operator side of the Android handoff, and the release preflight.
 //! No directory uploads.
-use super::{digest, files, lower_hex, stage};
+use super::{CERTIFICATE, digest, files, lower_hex, record, recorded, stage, unsigned_files};
 use crate::release::policy;
 use anyhow::{Context, Result, ensure};
+use baylee_update::Version;
 use serde_json::Value;
 use std::{
     fs,
@@ -54,47 +55,98 @@ fn draft() -> Result<Value> {
     Ok(draft)
 }
 
-/// The signed build's two files in `<directory>/android`, copied and checked
-/// as `android.yml` will check them.
-fn stage_private(
-    directory: &Path,
-    sha: &str,
-    version: &str,
-    work: &Path,
-) -> Result<([PathBuf; 2], String)> {
-    let input = work.join("input");
-    fs::create_dir(&input)?;
-    let paths = files(sha).map(|name| input.join(name));
-    for path in &paths {
-        let src = directory
-            .join("android")
-            .join(path.file_name().context("package name")?);
+/// Copies a build's two files under the names the draft has for them.
+fn copied(sources: [PathBuf; 2], names: [String; 2], to: &Path) -> Result<[PathBuf; 2]> {
+    fs::create_dir(to)?;
+    let paths = names.map(|name| to.join(name));
+    for (src, path) in sources.iter().zip(&paths) {
         ensure!(
             src.symlink_metadata()
-                .with_context(|| format!("no signed Android build at {}", src.display()))?
+                .with_context(|| format!("no Android build at {}", src.display()))?
                 .is_file(),
             "invalid handoff input"
         );
         fs::copy(src, path)?;
     }
-    let record: Value = serde_json::from_slice(&fs::read(&paths[1])?)?;
-    let certificate = record["certificate_sha256"]
-        .as_str()
-        .context("the build record names no certificate")?
-        .to_owned();
-    // The signing step verified this APK's signature a moment ago.
-    let signer = |_: &Path| Ok(certificate.clone());
-    let out = work.join("verify");
-    stage(&input, &out, sha, version, &certificate, &signer)?;
-    Ok((paths, certificate))
+    Ok(paths)
 }
 
-/// Sends the signed APK and its build record to the private draft: the last
-/// thing the owner's one command does. A file already there must be the same.
+/// The signed build's two files in `<directory>/android`, copied and checked
+/// as `android.yml` will check them.
+fn stage_signed(directory: &Path, sha: &str, version: &str, work: &Path) -> Result<[PathBuf; 2]> {
+    let input = work.join("input");
+    let place = directory.join("android");
+    let sources = files(sha).map(|name| place.join(name));
+    let paths = copied(sources, files(sha), &input)?;
+    // The signing step wrote into the record who signed this APK, and
+    // verified it, a moment ago.
+    let record: Value = serde_json::from_slice(&fs::read(&paths[1])?)?;
+    let signer = |_: &Path| {
+        let certificate = record["certificate_sha256"].as_str();
+        Ok(certificate.context("no certificate")?.to_owned())
+    };
+    let out = work.join("verify");
+    stage(&input, &out, sha, version, CERTIFICATE, &signer)?;
+    Ok(paths)
+}
+
+/// The unsigned build's two files in `<directory>/android-unsigned`, copied
+/// and checked as far as a package without a signature can be.
+fn stage_unsigned(directory: &Path, sha: &str, version: &str, work: &Path) -> Result<[PathBuf; 2]> {
+    let place = directory.join("android-unsigned");
+    let [_, json] = files(sha);
+    let sources = [place.join("unsigned.apk"), place.join(json)];
+    let paths = copied(sources, unsigned_files(sha), &work.join("input"))?;
+    let version = Version::parse(version).context("invalid release version")?;
+    let record = record(&paths[1], sha, &version)?;
+    ensure!(
+        record.certificate_sha256.is_none(),
+        "the record of an unsigned package names a certificate"
+    );
+    recorded(&paths[0], &record)?;
+    Ok(paths)
+}
+
+/// Sends the APK the owner signed and its build record to the private draft:
+/// the last thing `--sign` does.
 pub(in crate::release) fn upload(directory: &Path) -> Result<()> {
     let sha = head()?;
     let work = tempfile::tempdir()?;
-    let (paths, certificate) = stage_private(&directory.join(&sha), &sha, VERSION, work.path())?;
+    put(stage_signed(
+        &directory.join(&sha),
+        &sha,
+        VERSION,
+        work.path(),
+    )?)?;
+    said("signed");
+    Ok(())
+}
+
+/// Sends the unsigned APK and its build record to the private draft, where
+/// `android.yml` takes them to sign: what `--send` does.
+pub(in crate::release) fn send(directory: &Path) -> Result<()> {
+    let sha = head()?;
+    let work = tempfile::tempdir()?;
+    put(stage_unsigned(
+        &directory.join(&sha),
+        &sha,
+        VERSION,
+        work.path(),
+    )?)?;
+    said("unsigned");
+    Ok(())
+}
+
+fn said(kind: &str) {
+    println!(
+        "Done: the {kind} Android package of Baylee {VERSION} is in the private draft {DRAFT}.\n\
+         Nothing is published yet. Once release v{VERSION} is out, this adds it:\n\n\
+         gh workflow run android.yml --repo {REPOSITORY} --ref v{VERSION}"
+    );
+}
+
+/// Puts files into the private draft. One already there must be the same.
+fn put(paths: [PathBuf; 2]) -> Result<()> {
     let existing = draft()?;
     let mut upload = release("upload");
     let mut changed = false;
@@ -121,11 +173,6 @@ pub(in crate::release) fn upload(directory: &Path) -> Result<()> {
     ensure!(
         !changed || upload.status()?.success(),
         "uploading the Android handoff failed"
-    );
-    println!(
-        "Done: the signed Android package of Baylee {VERSION} is in the private draft {DRAFT}.\n\
-         Nothing is published yet. Once release v{VERSION} is out, this adds it:\n\n\
-         gh workflow run android.yml --repo {REPOSITORY} --ref v{VERSION} -f certificate={certificate}"
     );
     Ok(())
 }

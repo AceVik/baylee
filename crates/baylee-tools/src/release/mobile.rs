@@ -1,12 +1,14 @@
 //! The Android test build's way into a published release.
 //!
-//! A tag ships without it: the APK is signed by the owner's hand, hours after
-//! the desktop packages may be out. The operator's signed build goes to the
-//! private draft `client-profiles` ([`handoff::upload`]); the workflow
-//! `android.yml`, started at the tag, takes it from there, checks it against
-//! its build record and the tag's commit here ([`stage`]), signs it like an
-//! archive and adds it to that release (`docs/mobile.md` §"The Android
-//! package of a release"). iOS has no part in it.
+//! A tag ships without it: the APK is built on the owner's Mac and may come
+//! hours after the desktop packages are out. It goes unsigned to the private
+//! draft `client-profiles` ([`handoff::send`]); the workflow `android.yml`,
+//! started at the tag, takes it from there, signs it with the Android key,
+//! checks the result against the build's record and the tag's commit here
+//! ([`stage`]), signs it like an archive and adds it to that release
+//! (`docs/mobile.md` §"The Android package of a release"). A package signed by
+//! the owner's hand goes the same way ([`handoff::upload`]) and is not signed
+//! again. iOS has no part in it.
 
 use super::artifacts::{checksum, digest};
 use anyhow::{Context, Result, ensure};
@@ -15,13 +17,31 @@ use serde::Deserialize;
 use std::{collections::BTreeSet, fs, io::Write as _, path::Path, process::Command};
 use tempfile::NamedTempFile;
 
+mod contents;
 pub(super) mod handoff;
 
 #[cfg(test)]
 mod tests;
 
-/// What the operator's machine says about the package it signed
-/// (`baylee-dev`'s `mobile_release::output::record`).
+/// The SHA-256 of the certificate every published Android package of Baylee
+/// is signed with, first `0.4.4-beta.o1`. It is public, and the one place it
+/// is written down: a phone replaces the installed app only by a package of
+/// the same certificate, so a package of another one must not go out.
+const CERTIFICATE: &str = "6d0fe9099304533ff71fc23d2e599d0e001c697b11f628c389de60c0d0dc9f8b";
+
+/// The certificate a package has to have: the pinned one. Whoever starts the
+/// workflow may name it too, and naming another stops the run.
+pub(super) fn certificate(named: &str) -> Result<&'static str> {
+    ensure!(
+        named.is_empty() || named == CERTIFICATE,
+        "that is not the certificate of Baylee's Android packages, which is {CERTIFICATE}"
+    );
+    Ok(CERTIFICATE)
+}
+
+/// What the building machine says about a package (`baylee-dev`'s
+/// `mobile_release::output::record`): about the unsigned one, or, with the
+/// certificate, about the one the owner signed there.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
@@ -31,7 +51,7 @@ struct Record {
     version: String,
     build: u32,
     sha256: String,
-    certificate_sha256: String,
+    certificate_sha256: Option<String>,
     profile_sha256: String,
     functions: usize,
     unmatched: usize,
@@ -45,10 +65,9 @@ fn lower_hex(value: &str, len: usize) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-fn record(input: &Path, commit: &str, version: &Version) -> Result<Record> {
-    let path = input.join(format!("mobile-android-{commit}.json"));
+fn record(path: &Path, commit: &str, version: &Version) -> Result<Record> {
     ensure!(
-        fs::metadata(&path)?.len() <= 16_384,
+        fs::metadata(path)?.len() <= 16_384,
         "oversized Android build record"
     );
     // Keep untrusted fields out of CI logs, including serde's unknown-field errors.
@@ -68,7 +87,10 @@ fn record(input: &Path, commit: &str, version: &Version) -> Result<Record> {
     ensure!(
         record.bytes > 0
             && lower_hex(&record.sha256, 64)
-            && lower_hex(&record.certificate_sha256, 64)
+            && record
+                .certificate_sha256
+                .as_ref()
+                .is_none_or(|certificate| lower_hex(certificate, 64))
             && lower_hex(&record.profile_sha256, 64),
         "invalid Android build size or SHA-256"
     );
@@ -80,9 +102,23 @@ fn record(input: &Path, commit: &str, version: &Version) -> Result<Record> {
     Ok(record)
 }
 
-/// The draft's two files for `commit`.
+/// The draft's two files for `commit`, signed by the owner's hand.
 fn files(commit: &str) -> [String; 2] {
     ["apk", "json"].map(|ext| format!("mobile-android-{commit}.{ext}"))
+}
+
+/// The draft's two files for `commit` that `android.yml` has yet to sign.
+fn unsigned_files(commit: &str) -> [String; 2] {
+    ["apk", "json"].map(|ext| format!("mobile-android-{commit}-unsigned.{ext}"))
+}
+
+/// Whether `apk` is the file its record describes.
+fn recorded(apk: &Path, record: &Record) -> Result<()> {
+    ensure!(
+        apk.metadata()?.len() == record.bytes && digest(apk)? == record.sha256,
+        "the APK differs from its build record"
+    );
+    Ok(())
 }
 
 /// The SHA-256 of the one certificate that signed `apk`, as the Android
@@ -128,7 +164,12 @@ fn certificate_of(report: &str) -> Result<String> {
 /// Checks an isolated handoff for exactly one commit and one signer, writes
 /// the APK under its public name with its checksum into `out`, and answers
 /// the paragraph the release's notes gain. `certificate` is the SHA-256 the
-/// owner's signing step printed; `signer` reads the APK's own.
+/// APK has to be signed with; `signer` reads the APK's own.
+///
+/// The handoff is the APK the owner signed with its record, or the unsigned
+/// one with its record and beside them the APK the workflow made of it. The
+/// record then describes the unsigned file, so the signed one has to hold
+/// the same files and nothing else but its signature.
 pub(super) fn stage(
     input: &Path,
     out: &Path,
@@ -143,7 +184,14 @@ pub(super) fn stage(
     );
     let version = Version::parse(version).context("invalid release version")?;
     let [apk, json] = files(commit);
-    let mut expected = BTreeSet::from([apk.clone(), json]);
+    let [unsigned, unsigned_json] = unsigned_files(commit);
+    let by_workflow = input.join(&unsigned_json).try_exists()?;
+    let (built, json) = if by_workflow {
+        (unsigned, unsigned_json)
+    } else {
+        (apk.clone(), json)
+    };
+    let mut expected = BTreeSet::from([apk.clone(), built.clone(), json.clone()]);
     for entry in fs::read_dir(input)? {
         let entry = entry?;
         ensure!(
@@ -156,9 +204,9 @@ pub(super) fn stage(
         );
     }
     ensure!(expected.is_empty(), "incomplete Android handoff");
-    let record = record(input, commit, &version)?;
+    let record = record(&input.join(json), commit, &version)?;
     ensure!(
-        record.certificate_sha256 == certificate,
+        record.certificate_sha256.as_deref() == (!by_workflow).then_some(certificate),
         "the build record names another signing certificate"
     );
 
@@ -172,17 +220,21 @@ pub(super) fn stage(
         );
     }
     let mut app = NamedTempFile::new_in(out)?;
-    let bytes = std::io::copy(&mut fs::File::open(input.join(apk))?, &mut app)?;
-    ensure!(
-        bytes == record.bytes && digest(app.path())? == record.sha256,
-        "the APK differs from its build record"
-    );
+    std::io::copy(&mut fs::File::open(input.join(apk))?, &mut app)?;
+    if by_workflow {
+        let built = input.join(built);
+        recorded(&built, &record)?;
+        contents::only_signed(&built, app.path())?;
+    } else {
+        recorded(app.path(), &record)?;
+    }
     ensure!(
         signer(app.path())? == certificate,
         "the APK is signed with another certificate"
     );
+    let sha = digest(app.path())?;
     let mut receipt = NamedTempFile::new_in(out)?;
-    receipt.write_all(checksum(&record.sha256, &name).as_bytes())?;
+    receipt.write_all(checksum(&sha, &name).as_bytes())?;
     app.persist_noclobber(out.join(&name))?;
     receipt.persist_noclobber(out.join(&sum))?;
 
@@ -193,9 +245,8 @@ pub(super) fn stage(
          [{name}]({url}/{name}) for phones and tablets with 64-bit ARM and Android 8 or \
          later. Allow your browser to install apps when Android asks. A newer version \
          installs over this one.\n\n\
-         SHA-256 `{}`\\\n\
-         Signing certificate, SHA-256 `{}`\n",
-        record.sha256, record.certificate_sha256
+         SHA-256 `{sha}`\\\n\
+         Signing certificate, SHA-256 `{certificate}`\n"
     ))
 }
 

@@ -1,31 +1,38 @@
-# Adds the Android test package to a release that is already out
-# (docs/mobile.md §"The Android package of a release"). The APK is signed by
-# the owner's hand, so a tag neither waits for it nor builds it: whenever it
-# lies in the private draft `client-profiles`
-# (`baylee-dev mobile-release android --sign` puts it there), one command at
-# the tag does the rest:
+# Signs the Android test package and adds it to a release that is already out
+# (docs/mobile.md §"The Android package of a release"). A tag neither waits
+# for it nor builds it: whenever the unsigned package lies in the private
+# draft `client-profiles` (`baylee-dev mobile-release android --send` puts it
+# there), one command at the tag does the rest:
 #
-#     gh workflow run android.yml --ref v<version> -f certificate=<SHA-256>
+#     gh workflow run android.yml --ref v<version>
 #
 # Started at the tag, every step, tool and key list here is the tagged
-# commit's, and the `release` environment, whose secret signs the updates,
-# admits it as it admits the release itself. It takes only the package built
-# from exactly this commit and signed with the certificate it is told, which
-# the owner's signing step printed, publishes it as
-# `Baylee-<version>-android-arm64-test.apk` with its `.sha256` and `.sig`
-# (the Ed25519 signature every archive has), checks the uploaded bytes, and
-# adds a section to the release's notes. It can be started again after a
-# failure: what is there already must be the same file, and nothing is ever
-# replaced. A package that turns out bad is followed by the next version,
-# because phones compare version codes.
+# commit's. Two environments admit it there: `mobile-release` with the Android
+# key, and `release`, whose secret signs the updates as it does for the
+# release itself. It takes only the package built from exactly this commit,
+# has it signed in a job that runs nothing of ours (`android-sign`), checks
+# that the result is that package and is signed with the certificate this
+# repository names (`CERTIFICATE`, crates/baylee-tools/src/release/mobile.rs),
+# publishes it as `Baylee-<version>-android-arm64-test.apk` with its `.sha256`
+# and `.sig` (the Ed25519 signature every archive has), checks the uploaded
+# bytes, and adds a section to the release's notes. A package the owner signed
+# by hand (`--sign`) and put in the draft is taken as it is, and the Android
+# key is not touched. It can be started again after a failure: what is there
+# already must be the same file, which signing the same package again makes,
+# and nothing is ever replaced. A package that turns out bad is followed by
+# the next version, because phones compare version codes.
+#
+# No `run:` here holds an expression: what an input or a job passes on
+# reaches a script as a variable, never as its text.
 name: android
 
 on:
   workflow_dispatch:
     inputs:
       certificate:
-        description: The SHA-256 of the signing certificate, as the signing step printed it
-        required: true
+        description: May be left out. The SHA-256 of the signing certificate; one that is not the repository's stops the run
+        required: false
+        default: ''
         type: string
 
 concurrency:
@@ -37,7 +44,9 @@ permissions:
 
 jobs:
   # The draft is readable with write access only, so this job holds it,
-  # checks nothing out and compiles nothing.
+  # checks nothing out and compiles nothing. An unsigned package is taken only
+  # if the repository's owner uploaded it: what lies there is what gets
+  # signed, and a workflow's token could write there too.
   input:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
@@ -47,15 +56,34 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+    outputs:
+      commit: ${{ steps.take.outputs.commit }}
+      signed: ${{ steps.take.outputs.signed }}
     steps:
       - name: Check that the release is out
         run: |
           [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = false ] || { echo "::error::$GITHUB_REF_NAME is not published"; exit 1; }
       - name: Take the package built from this commit
+        id: take
         run: |
-          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
-          gh release download client-profiles --pattern "mobile-android-$commit.apk" --dir android-input
-          gh release download client-profiles --pattern "mobile-android-$commit.json" --dir android-input
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)
+          draft=$(gh release view client-profiles --json databaseId --jq .databaseId)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$draft/assets" --jq '.[] | "\(.name) \(.id) \(.uploader.login)"' > there.txt
+          package="mobile-android-$commit"
+          signed=true
+          if ! { grep -q "^$package\.apk " there.txt && grep -q "^$package\.json " there.txt; }; then
+            package="$package-unsigned"
+            signed=false
+          fi
+          mkdir android-input
+          for file in "$package.apk" "$package.json"; do
+            asset=$(grep "^$file " there.txt) || { echo "::error::the draft client-profiles holds no package built from $commit; send it with baylee-dev mobile-release android --send"; exit 1; }
+            read -r _ id uploader <<< "$asset"
+            [ "$signed" = true ] || [ "$uploader" = "$GITHUB_REPOSITORY_OWNER" ] || { echo "::error::$file was not uploaded by $GITHUB_REPOSITORY_OWNER"; exit 1; }
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "android-input/$file"
+          done
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-input
@@ -64,10 +92,67 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-  # The check and the signer are compiled here, with no secret and a token
-  # that reads: every build script runs in this job and no other.
-  package:
+  # The one job with the Android key, skipped for a package signed by hand.
+  # It runs the SDK's signer from the runner's image and nothing of ours: no
+  # checkout, no compiler, no action but the two that carry files. Each secret
+  # is in the one step that needs it, and the keystore is off the disk before
+  # another action runs. What the signer says stays out of the log but for
+  # the few words below. The same flags, key and version of the signer as by
+  # hand make the same file, byte for byte.
+  android-sign:
     needs: input
+    if: startsWith(github.ref, 'refs/tags/v') && needs.input.outputs.signed == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: mobile-release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-input
+          path: android-input
+      - name: Write the keystore
+        env:
+          KEYSTORE: ${{ secrets.BAYLEE_ANDROID_KEYSTORE }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "::error::the environment mobile-release has no secret BAYLEE_ANDROID_KEYSTORE"; exit 1; }
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/baylee-release.p12"
+      - name: Sign the package
+        env:
+          COMMIT: ${{ needs.input.outputs.commit }}
+          STORE_PASSWORD: ${{ secrets.BAYLEE_ANDROID_STORE_PASSWORD }}
+        run: |
+          [ -n "$STORE_PASSWORD" ] || { echo "::error::the environment mobile-release has no secret BAYLEE_ANDROID_STORE_PASSWORD"; exit 1; }
+          mkdir android-signed
+          if ! "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --v4-signing-enabled false \
+            --ks "$RUNNER_TEMP/baylee-release.p12" --ks-key-alias baylee-release --ks-pass env:STORE_PASSWORD \
+            --out "android-signed/mobile-android-$COMMIT.apk" "android-input/mobile-android-$COMMIT-unsigned.apk" \
+            > "$RUNNER_TEMP/apksigner.txt" 2>&1; then
+            why=$(grep -oE 'password was incorrect|does not contain a key|No such file or directory|[A-Za-z]+(Exception|Error)' "$RUNNER_TEMP/apksigner.txt" | sort -u | paste -sd ' ' -) || true
+            echo "::error::apksigner did not sign the package (${why:-no known reason})"
+            exit 1
+          fi
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/baylee-release.p12" "$RUNNER_TEMP/apksigner.txt"
+      - name: Check the alignment Android asks for
+        run: '"$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 android-signed/*.apk'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-signed
+          path: android-signed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  # The check and the signer are compiled here, with no secret and a token
+  # that reads: every build script runs in this job and no other. GitHub
+  # skips whatever comes after a skipped job unless it is told otherwise, so
+  # this job and the two after it say what they need.
+  package:
+    needs: [input, android-sign]
+    if: ${{ !cancelled() && needs.input.result == 'success' && (needs.input.outputs.signed == 'true' || needs.android-sign.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -82,6 +167,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-input
+          path: android-input
+      - if: needs.input.outputs.signed == 'false'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-signed
           path: android-input
       - name: Check the package against its build record, this commit and its signer
         env:
@@ -107,10 +197,11 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # The one job with the signing key: it runs the finished signer, which
+  # The one job with the updates' key: it runs the finished signer, which
   # also verifies what it signed against the keys clients are built with.
   sign:
     needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
@@ -140,6 +231,7 @@ jobs:
 
   publish:
     needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

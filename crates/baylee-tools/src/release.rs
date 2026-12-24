@@ -67,11 +67,14 @@ Commands:
                                   the rows built from them (under BUILDS), write their
                                   .sha256 and print the notes on rebuilding; an empty
                                   COMMIT is a release without a profile
-  android-upload PRIVATE_ROOT      Check the signed Android build of HEAD and send it to the private draft
+  android-upload [--unsigned] PRIVATE_ROOT
+                                  Check the Android build of HEAD, signed by hand or still
+                                  unsigned, and send it to the private draft
   preflight                       Verify main CI and every package before tagging HEAD
-  android-assets INPUT OUT COMMIT VERSION CERTIFICATE
+  android-assets INPUT OUT COMMIT VERSION [CERTIFICATE]
                                   Check the signed Android build and its signer, write the APK and its
-                                  checksum to OUT and print the release notes' section
+                                  checksum to OUT and print the release notes' section; a CERTIFICATE
+                                  that is not the pinned one is refused
   assets DIR                      List what a release publishes from DIR, a path a line
   timings OWNER/REPO RUN [ATTEMPT] Show workflow, queue, job and step durations
   pe-icon FILE...                 Verify Windows executable icon resources
@@ -125,16 +128,24 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             "{}",
             profile::notes(&root.join(directory), &root.join(builds), commit, tag)?
         ),
+        ["android-upload", "--unsigned", dir] => mobile::handoff::send(&root.join(dir))?,
         ["android-upload", dir] => mobile::handoff::upload(&root.join(dir))?,
         ["preflight"] => mobile::handoff::preflight()?,
-        ["android-assets", input, out, commit, version, certificate] => print!(
+        [
+            "android-assets",
+            input,
+            out,
+            commit,
+            version,
+            certificate @ ..,
+        ] if certificate.len() <= 1 => print!(
             "{}",
             mobile::stage(
                 &root.join(input),
                 &root.join(out),
                 commit,
                 version,
-                certificate,
+                mobile::certificate(certificate.first().copied().unwrap_or_default())?,
                 &mobile::signer
             )?
         ),
@@ -158,7 +169,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET PACKAGES VERSION|profiles-await DIR COMMIT|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|android-assets INPUT OUT COMMIT VERSION CERTIFICATE|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
+            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET PACKAGES VERSION|profiles-await DIR COMMIT|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|android-assets INPUT OUT COMMIT VERSION [CERTIFICATE]|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
         ),
     }
     Ok(())
