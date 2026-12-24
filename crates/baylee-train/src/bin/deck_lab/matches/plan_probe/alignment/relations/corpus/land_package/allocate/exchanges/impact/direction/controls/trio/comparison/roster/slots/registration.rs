@@ -6,6 +6,8 @@ use super::{Aligned, Counts, DeckCard, Key, Result, Roster, align, ensure, order
 use baylee_cards::{decks::LoadedDeck, formats, ranked};
 use baylee_core::generated::index::{LIGHTNING_BOLT, SWORDS_TO_PLOWSHARES, WASTES};
 
+mod mirrors;
+
 fn check(deck: &LoadedDeck, expected: &Counts) -> Result<()> {
     ensure!(deck.commanders.is_empty() && deck.sideboard.is_empty());
     ensure!(deck.main.len() == formats::SINGLETON_SIZE);
