@@ -396,7 +396,8 @@ pub fn run() -> i32 {
     steps.finish()
 }
 
-/// A step whose output is kept back and shown, last 40 lines, only on failure.
+/// A step whose output is kept back and shown only on failure: the red tests
+/// and the last 40 lines ([`run::why`]).
 fn quiet_step(steps: &mut Steps, label: &str, command: &mut Command) {
     let started = Instant::now();
     let output = run::captured(command);
@@ -409,7 +410,7 @@ fn quiet_step(steps: &mut Steps, label: &str, command: &mut Command) {
         other => {
             println!("STEP {label} FAILED ({secs}s)");
             if let Some(out) = other {
-                println!("{}", run::tail(&run::text(&out), 40));
+                println!("{}", run::why(&out, 40));
             }
             steps.record(false);
         }
@@ -430,7 +431,7 @@ fn client_tests(steps: &mut Steps) {
         other => {
             println!("STEP client-features-test FAILED ({secs}s)");
             if let Some(out) = other {
-                println!("{}", run::tail(&run::text(&out), 40));
+                println!("{}", run::why(&out, 40));
             }
             steps.record(false);
             return;

@@ -152,6 +152,40 @@ pub fn tail(text: &str, n: usize) -> String {
     lines[lines.len().saturating_sub(n)..].join("\n")
 }
 
+/// What a failed step shows of a captured program: the last `n` lines and,
+/// before them, what the red tests said. Cargo's build log is on the other
+/// stream and alone fills the last lines, so without this a red run named none
+/// of its tests.
+pub fn why(output: &Output, n: usize) -> String {
+    let red = failures(&String::from_utf8_lossy(&output.stdout), 120);
+    let end = tail(&text(output), n);
+    if red.is_empty() {
+        end
+    } else {
+        format!("{red}\n{end}")
+    }
+}
+
+/// The part of a test run's log that names its red tests and repeats their
+/// output (from the first `failures:` to that binary's result), at most `n`
+/// lines of it.
+fn failures(log: &str, n: usize) -> String {
+    let mut shown: Vec<&str> = Vec::new();
+    for line in log.lines().skip_while(|l| *l != "failures:") {
+        shown.push(line);
+        if line.starts_with("test result:") {
+            break;
+        }
+    }
+    if shown.len() > n {
+        // The names stand at the end, so the middle is what goes.
+        let keep = n / 2;
+        let end = shown.len() - keep;
+        shown.splice(keep..end, ["…"]);
+    }
+    shown.join("\n")
+}
+
 /// The exit code the gates print: the process's own, or 1 when it was
 /// killed by a signal or could not start.
 pub fn code(status: Option<ExitStatus>) -> i32 {
@@ -194,5 +228,26 @@ pub fn require_env(name: &str, why: &str) -> Result<String> {
     match std::env::var(name) {
         Ok(value) if !value.is_empty() => Ok(value),
         _ => bail!("set {name} - {why}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_red_run_names_its_tests_before_the_build_log() {
+        let log = "running 2 tests\ntest a ... ok\ntest b ... FAILED\n\nfailures:\n\n\
+                   ---- b stdout ----\npanicked at b.rs:1\n\nfailures:\n    b\n\n\
+                   test result: FAILED. 1 passed; 1 failed\nrunning 3 tests\n";
+        let red = failures(log, 120);
+        assert!(red.starts_with("failures:\n\n---- b stdout ----"), "{red}");
+        assert!(red.contains("    b\n"), "{red}");
+        assert!(red.ends_with("1 passed; 1 failed"), "{red}");
+        // The middle goes, never the names at the end.
+        let short = failures(log, 4);
+        assert_eq!(short.lines().count(), 5, "{short}");
+        assert!(short.ends_with("1 passed; 1 failed"), "{short}");
+        assert_eq!(failures("test result: ok. 3 passed\n", 120), "");
     }
 }
