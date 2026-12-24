@@ -184,6 +184,31 @@ fn webp(pixels: &[u8], size: [usize; 2], kind: ExtendedColorType) -> Result<Vec<
     Ok(bytes)
 }
 
+/// Writes a layer's two blurs and its distance into the coarse atlas, `across`
+/// cells wide, with the layer's corner at the cell `[left, up]`.
+fn soften(shape: &Grey, soft: &mut [u8], across: usize, [left, up]: [usize; 2]) {
+    let (tight, loose) = (shape.blurred(TIGHT), shape.blurred(WIDE));
+    let (out, within) = (shape.far_from(|v| v >= 0.5), shape.far_from(|v| v < 0.5));
+    for y in 0..shape.high / CELL {
+        for x in 0..shape.wide / CELL {
+            let mean = |of: &dyn Fn(usize) -> f32| {
+                let mut sum = 0.0;
+                for dy in 0..CELL {
+                    for dx in 0..CELL {
+                        sum += of((y * CELL + dy) * shape.wide + x * CELL + dx);
+                    }
+                }
+                sum / (CELL * CELL) as f32
+            };
+            let at = ((y + up) * across + x + left) * 3;
+            soft[at] = byte(mean(&|i| tight.at[i]));
+            soft[at + 1] = byte(mean(&|i| loose.at[i]));
+            let far = mean(&|i| out.at[i] - within.at[i]);
+            soft[at + 2] = (128.0 + far * STEPS).clamp(0.0, 255.0).round() as u8;
+        }
+    }
+}
+
 pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
     let source = root.join(SOURCE);
     let plan: Plan = serde_json::from_slice(&std::fs::read(source.join("layers.json"))?)?;
@@ -194,7 +219,7 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
     );
     let mut shapes = vec![0_u8; wide * high * 3];
     let mut soft = vec![0_u8; (wide / CELL) * (high / CELL) * 3];
-    for pixel in soft.chunks_exact_mut(3) {
+    for pixel in soft.as_chunks_mut::<3>().0 {
         pixel[2] = 255;
     }
     let [_, top, across, down] = plan.strip;
@@ -233,26 +258,7 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
                 shapes[at..at + 3].fill(byte(shape.at[y * shape.wide + x]));
             }
         }
-        let (tight, loose) = (shape.blurred(TIGHT), shape.blurred(WIDE));
-        let (out, within) = (shape.far_from(|v| v >= 0.5), shape.far_from(|v| v < 0.5));
-        for y in 0..shape.high / CELL {
-            for x in 0..shape.wide / CELL {
-                let mean = |of: &dyn Fn(usize) -> f32| {
-                    let mut sum = 0.0;
-                    for dy in 0..CELL {
-                        for dx in 0..CELL {
-                            sum += of((y * CELL + dy) * shape.wide + x * CELL + dx);
-                        }
-                    }
-                    sum / (CELL * CELL) as f32
-                };
-                let at = ((y + up / CELL) * (wide / CELL) + x + left / CELL) * 3;
-                soft[at] = byte(mean(&|i| tight.at[i]));
-                soft[at + 1] = byte(mean(&|i| loose.at[i]));
-                let far = mean(&|i| out.at[i] - within.at[i]);
-                soft[at + 2] = (128.0 + far * STEPS).clamp(0.0, 255.0).round() as u8;
-            }
-        }
+        soften(&shape, &mut soft, wide / CELL, [left / CELL, up / CELL]);
         if let Some(bit) = MET.iter().position(|name| *name == layer.name) {
             for (i, cell) in cells.iter_mut().enumerate() {
                 let (x, y) = (i % (across / CELL) * CELL, i / (across / CELL) * CELL + top);
