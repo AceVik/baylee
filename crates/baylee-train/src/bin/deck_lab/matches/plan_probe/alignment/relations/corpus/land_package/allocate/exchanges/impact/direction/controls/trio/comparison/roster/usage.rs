@@ -3,12 +3,14 @@
 use super::super::Overlap;
 use super::{Comparison, Links, Result, Roster, ensure};
 
+mod summary;
+
 #[derive(Debug, Default, PartialEq, Eq)]
-struct Keys {
-    even_only: usize,
-    frozen_only: usize,
-    same_baseline: usize,
-    different_baselines: usize,
+struct Keys<T = usize> {
+    even_only: T,
+    frozen_only: T,
+    same_baseline: T,
+    different_baselines: T,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -65,11 +67,11 @@ fn method(links: &Links, size: usize) -> Result<Method> {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-struct Mains {
-    even_only: usize,
-    frozen_only: usize,
-    shared_same_role: usize,
-    shared_changed_role: usize,
+struct Mains<T = usize> {
+    even_only: T,
+    frozen_only: T,
+    shared_same_role: T,
+    shared_changed_role: T,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
