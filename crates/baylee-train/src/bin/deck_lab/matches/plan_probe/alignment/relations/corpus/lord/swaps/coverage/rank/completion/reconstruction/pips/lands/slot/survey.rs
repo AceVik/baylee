@@ -3,6 +3,7 @@
 use super::super::{Group, partition};
 use super::{BASICS, BTreeMap, CardIndex, Counts, Result, Shape, Slot, build, ensure, remove_one};
 
+mod cases;
 mod contrasts;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -49,6 +50,17 @@ fn visit(
     format: &str,
     mut on_mixed: impl FnMut(&Slot, u64) -> Result<()>,
 ) -> Result<[u64; 6]> {
+    visit_labeled(main, leaders, format, |slot, _, n| {
+        on_mixed(slot, u64::from(n))
+    })
+}
+
+fn visit_labeled(
+    main: &Counts,
+    leaders: &[CardIndex],
+    format: &str,
+    mut on_mixed: impl FnMut(&Slot, usize, u32) -> Result<()>,
+) -> Result<[u64; 6]> {
     let shape = shape(format)?;
     let mut groups = [0u64; 6];
     for answer in BASICS {
@@ -60,7 +72,12 @@ fn visit(
             let slot = build(&rest, mode, leaders)?;
             let class = classify(&slot, answer);
             if class == Class::MixedDemand {
-                on_mixed(&slot, u64::from(n))?;
+                let target = slot
+                    .menu
+                    .iter()
+                    .position(|&id| id == answer)
+                    .ok_or_else(|| anyhow::anyhow!("eligible slot lacks target"))?;
+                on_mixed(&slot, target, n)?;
             }
             class
         } else {

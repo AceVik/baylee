@@ -4,12 +4,12 @@ use super::{BASICS, Main, Result, Slot, ensure};
 mod fixture;
 
 #[derive(Clone, Copy)]
-enum Model {
+pub(super) enum Model {
     Remaining,
     Both,
 }
 
-fn rows(slot: &Slot, model: Model) -> Result<Vec<[f64; 2]>> {
+pub(super) fn rows(slot: &Slot, model: Model) -> Result<Vec<[f64; 2]>> {
     let n = slot.menu.len();
     ensure!((2..=5).contains(&n));
     let mut values = [[0.0; 2]; 5];
