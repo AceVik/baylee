@@ -8,7 +8,7 @@ use crate::host::{HostMessage, LinkState};
 use crate::records::LiveRecord;
 use baylee_client_core::Phrase;
 use baylee_client_core::bugreport::{gzip, inflate};
-use baylee_engine::choice::PlayerAction;
+use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_party::{Engines, Started};
 use baylee_party_client::{Code, Hosted, Inside, Lan, Page, Press, Way};
 use baylee_party_wire::host::Order;
@@ -116,6 +116,8 @@ struct Player {
     views: usize,
     /// Whether the curtain is up. Before that the engine takes no move.
     plays: bool,
+    /// Whether the table has said how the game ended.
+    over: bool,
 }
 
 impl Player {
@@ -126,6 +128,7 @@ impl Player {
             own: None,
             views: 0,
             plays: false,
+            over: false,
         }
     }
 
@@ -141,6 +144,9 @@ impl Player {
                     }
                 }
                 HostMessage::Curtain => self.plays = true,
+                HostMessage::Choice(asked, _) => {
+                    self.over |= matches!(*asked, Pending::GameOver(_));
+                }
                 HostMessage::View(view, _) => {
                     assert_eq!(Some(view.seat.get()), self.own);
                     self.views += 1;
@@ -231,7 +237,12 @@ fn two_tables_play_at_a_party_and_one_comes_back_after_each_cut() {
 
     // They give up, and the game is over for both.
     second.host.0.submit(PlayerAction::Concede);
-    first.sees("the end");
+    // The table hangs up right behind its last word. Both can come in one look,
+    // so nobody waits for the end on a line that is up.
+    wait("the end", || {
+        first.look();
+        first.over
+    });
     until(&mut alva, "the end in the room", |inside| {
         inside.playing.is_none()
     });
