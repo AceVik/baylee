@@ -260,9 +260,10 @@ fn less_motion_keeps_the_wish_and_leaves_the_fireworks_out() {
         .resource_mut::<crate::prefs::Prefs>()
         .edit()
         .reduce_motion = true;
-    pass(&mut app, 3.0);
+    pass(&mut app, 4.0);
     assert_eq!(count::<Sky>(&mut app), 0);
     assert_eq!(count::<Wish>(&mut app), 1);
+    assert_eq!(count::<Pane>(&mut app), 0, "no frost is behind the wish");
 }
 
 #[test]

@@ -5,8 +5,8 @@
 //! along the lower edge and on the panels. In the tavern one looks in from
 //! outside: there is frost in the pane's corners with flakes before it, and what
 //! is warm in the room keeps both off (`Room::warm`). None is before a face,
-//! there or here (`Room::quiet`, `faces`). While fireworks burst in the room, the
-//! pane before it is clear.
+//! there or here (`Room::quiet`, `faces`). While the wish for the new year
+//! is there, the pane is clear.
 //!
 //! It is always under every page: at the sign-in right over the painting, and
 //! in the tavern among what is painted there, over the tree and under the words
@@ -219,8 +219,9 @@ fn glaze(
     };
     let still = calm(reduce.as_deref(), in_use.as_deref());
     let detail = detail(in_use.as_deref(), film.as_deref());
-    // It clears for the fireworks, which are drawn where things may move.
-    let clears = detail.is_none() || holidays.show().is_some() && !still;
+    // It clears for the fireworks and for the wish, which reaches the frosted
+    // corner and is there without them too.
+    let clears = detail.is_none() || holidays.show().is_some();
     let step = time.delta_secs() / CLEARS;
     let clear = match (clears, panes.is_empty()) {
         (true, true) => 1.0,

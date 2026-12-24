@@ -140,7 +140,7 @@ of the room; what is warm there, the hearth, the tree and the lit table, melts
 both. At the sign-in, which is outdoors, snow falls with the wind, and lies along
 the lower edge and on the panels. No flake is before a face, before the cards in a
 hand or behind a word. Snow and frost stay as long as a tree does, until 6 January,
-and the window is clear while fireworks burst. On 31 December a small countdown
+and the window is clear while the wish for the new year is there. On 31 December a small countdown
 hangs on the chimney breast from 06:00; at 23:50 it grows, and it counts the last
 minute in seconds. On the stroke of twelve it shows the new year, the fireworks
 begin under the rafters behind the guests (four minutes: a salvo, a calmer middle
