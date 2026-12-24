@@ -7,8 +7,8 @@ use super::{
     printed_cost,
 };
 
-#[derive(Debug, PartialEq, Eq)]
-enum FirstCast {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super::super) enum FirstCast {
     Outside,
     ZeroValue,
     AboveFour {
@@ -23,7 +23,7 @@ enum FirstCast {
     },
 }
 
-fn leaders(
+pub(in super::super::super) fn leaders(
     rest: &BTreeMap<CardIndex, u32>,
     fill: [u32; 5],
     command: &[CardIndex],
@@ -123,6 +123,20 @@ mod tests {
                 capacity: Coverage::Reserve(94)
             }
         );
+        Ok(())
+    }
+
+    #[test]
+    fn identical_printed_costs_keep_both_leader_ids() -> Result<()> {
+        use baylee_core::generated::index::YOSHIMARU_EVER_FAITHFUL as SECOND;
+        let rows = leaders(
+            &BTreeMap::from([(WASTES, 97)]),
+            [1, 0, 0, 0, 0],
+            &[WHITE, SECOND],
+        )?;
+        assert_eq!(rows.len(), 2);
+        assert!(matches!(rows[&WHITE], FirstCast::Fixed { value: 1, .. }));
+        assert_eq!(rows[&WHITE], rows[&SECOND]);
         Ok(())
     }
 
