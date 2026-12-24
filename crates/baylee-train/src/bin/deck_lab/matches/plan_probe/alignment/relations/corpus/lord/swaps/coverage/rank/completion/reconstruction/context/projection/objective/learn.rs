@@ -5,7 +5,7 @@ use super::super::super::super::{
     Partition, coverage,
 };
 use super::super::{super::encode_trial, normalized, score};
-use super::{BTreeMap, Families, Result, Stats, ensure, observation};
+use super::{BTreeMap, Families, Result, Stats, ensure, newton, observation};
 
 mod tests;
 
@@ -24,6 +24,10 @@ struct Training {
 }
 
 impl Training {
+    fn fit(&self) -> Result<newton::Fit> {
+        newton::optimize(|weights| self.objective(weights))
+    }
+
     fn objective(&self, weights: [f64; 2]) -> Result<Stats> {
         let mut families = Families::default();
         for list in &self.lists {
@@ -127,5 +131,36 @@ fn check_prepared_context_training() -> Result<()> {
             r.distinct.totals()
         );
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "two independent zero starts on the same immutable learning rows"]
+fn reproduce_context_training() -> Result<()> {
+    let training = verified_learning_set()?.training;
+    let zero = training.objective([0.0; 2])?;
+    // The independently calculated uniform reference is printed at eight decimals.
+    ensure!(
+        format!("{:.8}", zero.nll) == "3.86696896",
+        "changed zero start"
+    );
+    let first = training.fit()?;
+    let second = training.fit()?;
+    ensure!(first.iterations == second.iterations);
+    ensure!(first.weights.map(f64::to_bits) == second.weights.map(f64::to_bits));
+    ensure!(first.objective == second.objective);
+    let data = training.objective(first.weights)?;
+    ensure!(data == training.objective(second.weights)?);
+    ensure!(data.nll <= first.objective.nll && first.objective.nll <= zero.nll);
+    println!(
+        "learn runs=2 iterations={} weights={:?} bits={:x?} zero_nll={} nll={} delta={} regularized={:?}",
+        first.iterations,
+        first.weights,
+        first.weights.map(f64::to_bits),
+        zero.nll,
+        data.nll,
+        data.nll - zero.nll,
+        first.objective,
+    );
     Ok(())
 }
