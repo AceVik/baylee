@@ -177,8 +177,9 @@ pub fn balance(score: &Score, clock: &Clock, stems: &[(String, Vec<[f32; 2]>)]) 
     }
 }
 
-/// Jumps in the wave: a millisecond above 6 kHz far louder than what is around it.
-pub fn clicks(name: &str, x: &[[f32; 2]]) -> Vec<f64> {
+/// Jumps in the wave: a millisecond above 6 kHz far louder than what is around it. A plucked note
+/// begins with one; anywhere else, more than 0.1 s after a note's start, it is a fault.
+pub fn clicks(name: &str, x: &[[f32; 2]], starts: &[f64]) {
     let mut f = [Biquad::high_pass(RATE, 6000.0, 0.7), Biquad::high_pass(RATE, 6000.0, 0.7)];
     let hop = (RATE * 0.001) as usize;
     let e: Vec<f64> = x
@@ -206,9 +207,9 @@ pub fn clicks(name: &str, x: &[[f32; 2]]) -> Vec<f64> {
         }
     }
     if !found.is_empty() {
-        println!("  {name}: {} sharp places, first at {:?}", found.len(), &found[..found.len().min(6)]);
+        let stray: Vec<f64> = found.iter().copied().filter(|t| !starts.iter().any(|s| (-0.01..0.1).contains(&(t - s)))).collect();
+        println!("  {name}: {} sharp places, {} away from a note's beginning {:?}", found.len(), stray.len(), &stray[..stray.len().min(6)]);
     }
-    found
 }
 
 /// Level in octave bands (31 Hz to 16 kHz) relative to the whole, dB.

@@ -97,13 +97,14 @@ fn render(args: &[String]) {
         let peak = room::true_peaks(&mix).into_iter().fold(0.0, f64::max);
         write_wav(&out.join(format!("{name}.wav")), &mix);
         println!("  {} parts, {:.1} s, {faults} faults in the notes; room {wet:.1} dB under the direct sound; peaks leaned on by at most {leaned:.1} dB, true peak {:.1} dBFS", score.parts.len(), clock.end(), dsp::db(peak));
+        let starts: Vec<Vec<f64>> = played.iter().map(|p| p.2.iter().map(|n| n.start).collect()).collect();
         let stems: Vec<(String, Vec<[f32; 2]>)> = played.into_iter().map(|(i, x, _)| (score.parts[i].name.clone(), x)).collect();
         check::balance(&score, &clock, &stems);
-        for (p, x) in &stems {
+        for ((p, x), starts) in stems.iter().zip(&starts) {
             if std::env::var("STEMS").is_ok() {
                 check::picture(p, x, player::RATE);
             }
-            check::clicks(p, x);
+            check::clicks(p, x, starts);
             let part = score.parts.iter().find(|q| q.name == *p).unwrap();
             if player::hand(&part.instrument).kind == player::Kind::Held {
                 check::sung(part, &score.lines[p], &clock, x);
