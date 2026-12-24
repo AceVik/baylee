@@ -1,7 +1,9 @@
 //! Propose a small number of distinct swaps. Compare entrants to the deck
 //! *after* removal so they cannot profit from a partner they would displace.
 
-use super::{BTreeSet, CardIndex, CardProfile, Designer, Edit, Format, List, name, strategy};
+use super::{
+    BTreeMap, BTreeSet, CardIndex, CardProfile, Designer, Edit, Format, List, Roles, name, strategy,
+};
 use crate::series::Series;
 use anyhow::{Result, ensure};
 use baylee_cards::deckgen::Rng;
@@ -18,7 +20,58 @@ fn compatible(old: &CardProfile, new: &CardProfile) -> bool {
             .all(|(available, required)| required <= *available)
 }
 
+fn structural_choices(
+    cards: &BTreeMap<CardIndex, &CardProfile>,
+    counts: &BTreeMap<CardIndex, u32>,
+    roles: Roles,
+    cut: CardIndex,
+    proposed: CardIndex,
+    max_copies: u32,
+) -> Vec<CardIndex> {
+    let mut choices = Vec::new();
+    for (&id, &card) in cards {
+        if id == proposed
+            || card.land
+            || card.mana_value != cards[&proposed].mana_value
+            || !compatible(cards[&cut], card)
+            || card.named_partners.contains(&cut)
+            || (card.has_external_named_dependency
+                && !card.named_partners.iter().any(|a| counts.contains_key(a)))
+            || counts.get(&id).copied().unwrap_or(0) >= max_copies
+        {
+            continue;
+        }
+        let mut after = roles;
+        after.add(cards[&cut], -1);
+        after.add(card, 1);
+        if after.preserves(roles) {
+            choices.push(id);
+        }
+    }
+    choices
+}
+
 impl Designer<'_> {
+    /// Ordered candidates before the seeded draw. The caller must still check
+    /// the complete replacement list with the ranked checker.
+    pub(in super::super) fn structural_controls(
+        &self,
+        parent: &List,
+        cut: CardIndex,
+        proposed: CardIndex,
+    ) -> Vec<CardIndex> {
+        let roles = self.roles(&self.spells(parent));
+        let counts = strategy::compute_multiset(&parent.main, &parent.leaders);
+        structural_choices(
+            &self.cards,
+            &counts,
+            roles,
+            cut,
+            proposed,
+            self.max_copies(),
+        )
+    }
+
     /// Replace the very same copy with another legal card at the proposed
     /// mana value. Draw without replacement, independently of affinity scores.
     pub(in super::super) fn control(
@@ -41,28 +94,7 @@ impl Designer<'_> {
             "a matched control needs exactly one swap"
         );
         let (slot, (&cut, &proposed)) = changed[0];
-        let roles = self.roles(&self.spells(parent));
-        let counts = strategy::compute_multiset(&parent.main, &parent.leaders);
-        let mut choices = Vec::new();
-        for (&id, &card) in &self.cards {
-            if id == proposed
-                || card.land
-                || card.mana_value != self.cards[&proposed].mana_value
-                || !compatible(self.cards[&cut], card)
-                || card.named_partners.contains(&cut)
-                || (card.has_external_named_dependency
-                    && !card.named_partners.iter().any(|a| counts.contains_key(a)))
-                || counts.get(&id).copied().unwrap_or(0) >= self.max_copies()
-            {
-                continue;
-            }
-            let mut after = roles;
-            after.add(self.cards[&cut], -1);
-            after.add(card, 1);
-            if after.preserves(roles) {
-                choices.push(id);
-            }
-        }
+        let mut choices = self.structural_controls(parent, cut, proposed);
         let mut rng = Rng::new(seed ^ 0x5bad_f039_a94e_02fc);
         let mut control = parent.clone();
         while !choices.is_empty() {
@@ -221,8 +253,10 @@ impl Designer<'_> {
 }
 
 #[cfg(test)]
+mod control_tests;
+
+#[cfg(test)]
 mod tests {
-    use super::super::Roles;
     use super::*;
     use baylee_cards::decks::by_name;
     fn profile(s: &str) -> CardProfile {
