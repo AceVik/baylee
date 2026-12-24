@@ -27,6 +27,8 @@ mod shelf;
 mod tests;
 mod words;
 
+// Most of these names are for `ranked_profile`, which a browser leaves out.
+#[cfg_attr(target_arch = "wasm32", allow(unused_imports))]
 pub(crate) use facts::{Best, DeckRating, Listed, Machines, Moving, Person, Played, Pointed, Told};
 
 use super::{Field, LobbyScreen, LobbyState, Mailbox, Press};
@@ -70,6 +72,7 @@ const NOTE_ABOVE: f32 = 10.0;
 
 /// The localized anonymous portrait wears the frame belonging to its public ID.
 #[derive(Component)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Read by `ranked_profile`.
 pub(crate) struct PortraitKey(pub(crate) String);
 
 /// What the book asks of whoever owns its facts.
@@ -356,6 +359,7 @@ impl Reading {
     }
 
     /// The chapter of the reader's own book, while that is open.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Asked by `ranked_profile`.
     pub(crate) fn own_chapter(&self) -> Option<Chapter> {
         (self.mount.is_some() && self.facts.whose != facts::Whose::Other).then(|| self.chapter())
     }

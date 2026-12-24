@@ -3,6 +3,8 @@ use crate::release::profile::assets;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
+mod by_workflow;
+
 /// [`super::stage`] with the certificate the owner's step printed, and an
 /// APK that one signed.
 fn stage(input: &Path, out: &Path, commit: &str, version: &str) -> Result<String> {
@@ -144,6 +146,18 @@ fn a_package_of_another_signer_is_refused() -> Result<()> {
     Ok(())
 }
 
+/// The certificate is the repository's: left out it is taken from here, and
+/// whoever names another is refused.
+#[test]
+fn another_certificate_than_the_pinned_one_is_refused() {
+    assert!(lower_hex(CERTIFICATE, 64));
+    assert_eq!(certificate("").unwrap(), CERTIFICATE);
+    assert_eq!(certificate(CERTIFICATE).unwrap(), CERTIFICATE);
+    for other in ["d".repeat(64), CERTIFICATE.to_uppercase(), " ".into()] {
+        assert!(certificate(&other).is_err(), "{other:?}");
+    }
+}
+
 #[test]
 fn a_report_names_one_certificate_or_none() {
     let line = |n: u32, hex: &str| {
@@ -186,7 +200,8 @@ fn the_notes_and_the_client_say_the_same_about_the_test_version() {
 /// workflow that adds it later runs at the tag alone, reads the draft in a
 /// job that compiles nothing, compiles where no token or secret is, signs
 /// and uploads where nothing is compiled, replaces no file of the release
-/// and checks what it uploaded.
+/// and checks what it uploaded. The Android key has a job of its own, which
+/// a package signed by hand skips without taking the later jobs with it.
 #[test]
 fn the_android_package_joins_a_published_release_and_holds_no_tag_up() {
     let workflows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
@@ -215,23 +230,66 @@ fn the_android_package_joins_a_published_release_and_holds_no_tag_up() {
         rest.split("\n\n  ").next().unwrap().to_owned()
     };
     let (input, package) = (job("input"), job("package"));
-    let (sign, publish) = (job("sign"), job("publish"));
+    let (key, sign, publish) = (job("android-sign"), job("sign"), job("publish"));
     assert!(input.contains("if: startsWith(github.ref, 'refs/tags/v')"));
-    assert!(input.contains("mobile-android-$commit.apk"));
+    assert!(input.contains("commits/$GITHUB_REF\"") && input.contains("$GITHUB_REPOSITORY_OWNER"));
+    assert!(key.contains(
+        "if: startsWith(github.ref, 'refs/tags/v') && needs.input.outputs.signed == 'false'"
+    ));
+    assert!(key.contains("environment: mobile-release") && key.contains("permissions: {}"));
+    for (held, needs) in [
+        (
+            &package,
+            "needs.input.result == 'success' && (needs.input.outputs.signed == 'true' || \
+             needs.android-sign.result == 'success')",
+        ),
+        (&sign, "needs.package.result == 'success'"),
+        (&publish, "needs.sign.result == 'success'"),
+    ] {
+        let condition = format!("\n    if: ${{{{ !cancelled() && {needs} }}}}\n");
+        assert!(held.contains(&condition), "{condition} in {held}");
+    }
     assert!(package.contains(
         "release android-assets android-input out \"$(git rev-parse HEAD)\" \"$version\" \"$CERTIFICATE\""
     ));
     assert!(sign.contains("environment: release") && sign.contains("sign release out"));
-    for (name, held) in [("input", &input), ("sign", &sign), ("publish", &publish)] {
+    for (name, held) in [
+        ("input", &input),
+        ("android-sign", &key),
+        ("sign", &sign),
+        ("publish", &publish),
+    ] {
         for compiles in ["cargo ", "rust-toolchain", "actions/checkout"] {
             assert!(!held.contains(compiles), "{compiles} in {name}");
         }
+    }
+    // Each secret of the Android key is in one step of one job, and the
+    // keystore is gone before an action runs after it.
+    assert_eq!(code.matches("secrets.BAYLEE_ANDROID_").count(), 2);
+    let steps: Vec<_> = key.split("\n      - ").skip(1).collect();
+    let at = |what: &str| {
+        let found: Vec<_> = (0..steps.len())
+            .filter(|&i| steps[i].contains(what))
+            .collect();
+        assert_eq!(found.len(), 1, "one step holds {what}");
+        found[0]
+    };
+    let keystore = at("KEYSTORE: ${{ secrets.BAYLEE_ANDROID_KEYSTORE }}");
+    let password = at("STORE_PASSWORD: ${{ secrets.BAYLEE_ANDROID_STORE_PASSWORD }}");
+    let removal = at("if: always()\n        run: rm -f \"$RUNNER_TEMP/baylee-release.p12\"");
+    assert_eq!((password, removal), (keystore + 1, keystore + 2));
+    assert_eq!(at("actions/download-artifact@"), 0);
+    assert_eq!(at("actions/upload-artifact@"), steps.len() - 1);
+    assert_eq!(key.matches("uses: ").count(), 2);
+    for line in code.lines().filter(|line| line.contains("uses: ")) {
+        let pinned = line.split_once('@').expect(line).1;
+        assert!(lower_hex(&pinned[..40], 40), "{line}");
     }
     assert!(!package.contains("secrets.") && !package.contains("contents: write"));
     assert!(!sign.contains("contents: write"));
     assert!(!publish.contains("secrets.") && !publish.contains("--clobber"));
     assert!(publish.contains("sha256sum --check") && publish.contains("cmp \"out/$file\""));
-    for ios in ["ios", "IOS", "ipa"] {
+    for ios in ["ios", "IOS", ".ipa"] {
         assert!(!code.contains(ios), "{ios}");
     }
 }
@@ -258,20 +316,7 @@ fn ci_checks_that_the_client_compiles_for_android() {
 #[test]
 fn the_publishing_step_adds_three_files_once_and_replaces_none() {
     use std::os::unix::fs::PermissionsExt as _;
-    let workflow =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/android.yml");
-    let workflow = fs::read_to_string(workflow).unwrap();
-    let step = workflow
-        .split_once(
-            "- name: Add the package to the release and check what arrived\n        run: |\n",
-        )
-        .expect("the step")
-        .1;
-    let script: String = step
-        .lines()
-        .take_while(|line| line.is_empty() || line.starts_with("          "))
-        .flat_map(|line| [line.trim_start_matches("          "), "\n"])
-        .collect();
+    let script = by_workflow::script("Add the package to the release and check what arrived");
 
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name);

@@ -124,15 +124,19 @@ library! {
         }
         // Christmas.
         {
-            RoundDance => "score/out/christmas-round-dance.opus",
+            TavernEve => "score/out/christmas-eve-in-the-tavern.opus",
             StilleNacht => "score/out/stille-nacht.opus",
-            Lullaby => "score/out/christmas-lullaby.opus",
+            RoundDance => "score/out/christmas-round-dance.opus",
             DeckTheHalls => "score/out/deck-the-halls.opus",
-            EsIstEinRos => "score/out/es-ist-ein-ros.opus",
-            OldHymn => "score/out/christmas-old-hymn.opus",
+            SnowAndHearth => "score/out/christmas-snow-and-hearth.opus",
             OTannenbaum => "score/out/o-tannenbaum.opus",
-            Greensleeves => "score/out/greensleeves.opus",
+            MarketDance => "score/out/christmas-market-dance.opus",
+            EsIstEinRos => "score/out/es-ist-ein-ros.opus",
+            Lullaby => "score/out/christmas-lullaby.opus",
             GodRestYe => "score/out/god-rest-ye.opus",
+            WinterHymn => "score/out/christmas-winter-hymn.opus",
+            Greensleeves => "score/out/greensleeves.opus",
+            OldHymn => "score/out/christmas-old-hymn.opus",
         }
         // The new year.
         {

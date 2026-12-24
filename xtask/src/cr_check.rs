@@ -486,7 +486,7 @@ fn doubles(word: &str) -> bool {
         return false;
     };
     !is_vowel(last)
-        && !matches!(last, 'w' | 'x' | 'y')
+        && !matches!(last, 'w'..='y')
         && is_vowel(second)
         && !is_vowel(third)
         && letters.len() <= 6

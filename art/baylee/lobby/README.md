@@ -143,11 +143,20 @@ for the client into `crates/baylee-client/assets/scenes/lobby/holiday/`.
 | `front-home.png` (612 x 384), `front-close.png` (768 x 768) | the same | What stands before the tree: the table, the chair and the dwarf. They cover the master's pixels 0..1224 x 768..1536 and the close view's -432..1104 x 0..1536 |
 | `people.png` (680 x 384) | `../figure-mask.svg` | The people of the whole painting, softened: the fireworks burst behind them |
 | `countdown.webp` (720 x 720) | `countdown.png` | The frame of the countdown, a brass ring with a bell and fir; its opening is empty |
+| `christmas-glimmer.webp` (663 x 1381), `christmas-branches-glimmer.webp` (992 x 897), lossless | computed from `christmas.png`, `christmas-branches.png` | What glimmers on the tree of December, as numbers and not as colours: red the halo of a painted fairy light, blue the small star of a painted highlight, green a number that belongs to either, alpha how glossy it is there |
+| `frost.webp` (1360 x 768, grey) | `frost.png` | The frost in the corners of the pane the tavern is seen through |
+| `snow.webp` (2048 x 480, q86 with alpha) | `snow-bank.png`, `snow-cap.png` | What lies at the sign-in: in the rows 0..349 the bank along the lower edge, in 366..480 the cap a panel has |
 
 `christmas.json` and `new-year.json` are the 48 lights on each tree: what it is
-(`candle`, `ball`, `lamp`, `star`), its place in per cent of the tree's picture,
-its size in per cent of the picture's width, its tint and its phase. No halo is
-painted; the client's shader draws them all.
+(`candle`, `ball`, `lamp`, `star`, `spark`), its place in per cent of the tree's
+picture, its size in per cent of the picture's width, its tint and its phase. No
+halo is painted; the client's shader draws them all. December's are measured in
+its painting: 18 flames, 15 balls, the star, and as `spark` the 14 strongest
+highlights, one of which flashes every few seconds. Its fairy lights are not in
+the table but in `christmas-glimmer.webp`: `prepare.rs` finds each bright spot of
+the painting, tells by colour and surroundings what it lies on, and leaves out
+what is no light. A flame that stood before the room was cut out with a piece of
+its painted glow, which `prepare.rs` fades (`bare_flames`).
 
 Where the tree stands, by the middle of its picture's lower edge in per cent of
 the master and its scale against the master's pixels
@@ -162,5 +171,8 @@ painting as the only reference: the tree painted into the room's corner, then
 alone on a flat ground with its hidden parts completed (jobs efcc2315 and
 2c268071), then redecorated (bb403e07), the foregrounds alone (11efc88e,
 3939593a), all with Seedream 5.5; the frame from words alone (33305987, Nano
-Banana 3). `holiday/source/prompts.json` has every request. Cut-outs, masks,
+Banana 3). The frost (0899178c) and the snow (afad5bf8 the bank, 4b04d334 the cap),
+each painted before black, were made there the same day from words alone, with Nano
+Banana 3 too; `prepare.rs` cuts the snow off its ground.
+`holiday/source/prompts.json` has every request. Cut-outs, masks,
 glow, shadow and the light tables were computed from these.

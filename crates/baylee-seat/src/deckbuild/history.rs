@@ -230,65 +230,6 @@ pub fn save(
     Ok(version)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_is_read_only_as_this_module_writes_it() {
-        assert_eq!(
-            parse_name("v0007-20261127T031500Z.txt"),
-            Some((7, "20261127T031500Z".into()))
-        );
-        assert_eq!(
-            parse_name("v12345-20261127T031500Z.txt"),
-            Some((12345, "20261127T031500Z".into()))
-        );
-        for other in [
-            "v7-20261127T031500Z.txt",
-            "v0007-20261127T031500Z.json",
-            "v0007-2026112T031500Z.txt",
-            "v0007-20261127X031500Z.txt",
-            "deck.txt",
-            ".lock",
-        ] {
-            assert_eq!(parse_name(other), None, "{other}");
-        }
-        assert_eq!(stamp_of("2026-11-27T03:15:00Z"), "20261127T031500Z");
-    }
-
-    #[test]
-    fn versions_count_up_and_the_newest_is_the_highest() {
-        let dir = std::env::temp_dir().join(format!("baylee-deck-history-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(newest(&dir, Format::Standard), None);
-        let mut first = Record {
-            made: "2026-11-27T03:15:00Z".into(),
-            name: "One".into(),
-            how: "lend".into(),
-            ..Record::default()
-        };
-        let one = save(&dir, Format::Standard, "60 Forest\n", &mut first).unwrap();
-        assert_eq!((one.number, first.version), (1, 1));
-        let mut second = Record {
-            made: "2026-11-27T03:10:00Z".into(),
-            ..first.clone()
-        };
-        let two = save(&dir, Format::Standard, "60 Island\n", &mut second).unwrap();
-        assert_eq!(
-            two.number, 2,
-            "a number, not the clock, says which is newer"
-        );
-        assert_eq!(newest(&dir, Format::Standard), Some(two.deck.clone()));
-        assert_eq!(newest(&dir, Format::Commander), None, "each format its own");
-        assert_eq!(two.read_record().unwrap().format, "standard");
-        // A deck without its record is no version.
-        std::fs::remove_file(&two.record).unwrap();
-        assert_eq!(newest(&dir, Format::Standard), Some(one.deck));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
 /// The file each format's games are written to, one JSON line a game, in
 /// the format's directory: what `deck improve` reads.
 pub const GAMES: &str = "games.jsonl";
@@ -368,5 +309,64 @@ impl Game {
             self.delta.map_or_default(|d| format!(" · Elo {d:+}")),
             self.note.as_deref().map_or_default(|n| format!(" · {n}")),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_is_read_only_as_this_module_writes_it() {
+        assert_eq!(
+            parse_name("v0007-20261127T031500Z.txt"),
+            Some((7, "20261127T031500Z".into()))
+        );
+        assert_eq!(
+            parse_name("v12345-20261127T031500Z.txt"),
+            Some((12345, "20261127T031500Z".into()))
+        );
+        for other in [
+            "v7-20261127T031500Z.txt",
+            "v0007-20261127T031500Z.json",
+            "v0007-2026112T031500Z.txt",
+            "v0007-20261127X031500Z.txt",
+            "deck.txt",
+            ".lock",
+        ] {
+            assert_eq!(parse_name(other), None, "{other}");
+        }
+        assert_eq!(stamp_of("2026-11-27T03:15:00Z"), "20261127T031500Z");
+    }
+
+    #[test]
+    fn versions_count_up_and_the_newest_is_the_highest() {
+        let dir = std::env::temp_dir().join(format!("baylee-deck-history-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(newest(&dir, Format::Standard), None);
+        let mut first = Record {
+            made: "2026-11-27T03:15:00Z".into(),
+            name: "One".into(),
+            how: "lend".into(),
+            ..Record::default()
+        };
+        let one = save(&dir, Format::Standard, "60 Forest\n", &mut first).unwrap();
+        assert_eq!((one.number, first.version), (1, 1));
+        let mut second = Record {
+            made: "2026-11-27T03:10:00Z".into(),
+            ..first.clone()
+        };
+        let two = save(&dir, Format::Standard, "60 Island\n", &mut second).unwrap();
+        assert_eq!(
+            two.number, 2,
+            "a number, not the clock, says which is newer"
+        );
+        assert_eq!(newest(&dir, Format::Standard), Some(two.deck.clone()));
+        assert_eq!(newest(&dir, Format::Commander), None, "each format its own");
+        assert_eq!(two.read_record().unwrap().format, "standard");
+        // A deck without its record is no version.
+        std::fs::remove_file(&two.record).unwrap();
+        assert_eq!(newest(&dir, Format::Standard), Some(one.deck));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

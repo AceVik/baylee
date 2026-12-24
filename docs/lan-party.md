@@ -422,7 +422,7 @@ $t = "$PWD\target\release\examples\by_hand.exe"
 
 - Every test passes. Two are about Windows: `a_child_holds_no_connection_open` (it must
   fail once `set_no_inherit(true)` in `reach.rs` is `false`, so try that too) and
-  `windows_joins_a_party_but_does_not_host_one_yet`.
+  `windows_joins_a_party`.
 - The list of networks has the room's with the address `ipconfig` shows and `Ordinary`; a
   VPN is `Tunnel` or `Doubtful`. If it is `Ordinary`, the host is asked: no failure, but
   note its name and `getmac /v`.
@@ -495,14 +495,19 @@ with its network `Public`, came into a party on the Mac. Step 3's line
 is `OURS` in `list.rs`. Steps 4 to 6 were left out, because they add or change rules by
 hand; no rule with `Action=Block` was there for step 8.
 
-**Not proven this way**, because it takes somebody at the screen: that Windows asks nothing
-of its own while our rule is there, and what it writes when its question is closed. If it
-does ask and somebody closes it, the rule it makes is found within five seconds and the
-host reads that nobody can join. A standard user's account is not tried either: for them
-the same question wants an administrator's password, and without one it is a no. Since
-that day the party asks Windows for its port alone. On the next trial, end a party with a
-guest in it and open one again at once: it must open, and `cargo test -p baylee-party`
-(`a_party_opened_again_finds_its_port`) must say the same.
+**With somebody at the screen, on the same day** (1bab024bc9, the same computer, the client
+itself, a Mac as the guest): in a public network no party opened and the page said why; once
+the network was private, *Allow* and a yes to Windows' question let the guest in, and the two
+played; a party ended with the guest in it opened again at once. Every party test passed
+there, `a_party_opened_again_finds_its_port` among them. This walk is the shortest way to try
+the whole path again: a client with a profile of its own (`XDG_CONFIG_HOME`,
+`XDG_CACHE_HOME`), started by whoever sits there.
+
+**Not proven yet**: what Windows writes when its own question is closed. If it does ask and
+somebody closes it, the rule it makes is found within five seconds and the host reads that
+nobody can join. The switch that takes the rule back was not pressed by hand; `forget` in
+step 7 is what it runs. A standard user's account is not tried either: for them the same
+question wants an administrator's password, and without one it is a no.
 
 **Passed** when every line says what it must. The lines of steps 3 and 8 are `OURS` and
 `DECLINED` in `crates/baylee-party-firewall/src/list.rs`. The second is still written from

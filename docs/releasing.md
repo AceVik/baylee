@@ -644,8 +644,8 @@ runs held runners at once that day. It is off
 uploads while it is on.
 
 Desktop CI and landing cover Windows, macOS and Linux. The Android test
-package is signed by hand, or by the release Mac where its agent is on, and
-added to the published release by `android.yml`
+package is built on the release Mac and signed and added to the published
+release by `android.yml`
 ([its steps](mobile.md#the-android-package-of-a-release)); no tag and no
 landing waits for it. iOS is not released.
 The browser client ships in the server package (§"The server package"), and
@@ -808,6 +808,22 @@ runner").
 Three jobs (bench, msrv, features) hung on 07.10.2026 for 228, 361 and 360
 minutes, all in `apt-get update` against a mirror that stopped answering; apt
 is now bounded in `.github/actions/linux-deps` and every job has a timeout.
+
+Every job installs the Rust version `rust-toolchain.toml` pins, and the local
+gates refuse to run with another, so a lint or a compiler change is met in the
+gate and not first in CI. Until 24.12.2026 both followed `stable`: Rust 1.101.0
+came out that afternoon, CI took it at once, and `main` turned red on lints no
+gate had shown. A new Rust reaches us only by a change of ours
+(`docs/dev/conventions.md` §"The Rust version"). The job `msrv` checks the
+declared minimum (`rust-version` in `Cargo.toml`) instead, and the job
+`changes`, which only sorts paths, uses the runner's own Rust.
+
+The Central integration builds each test program before the tests' time limit
+starts and gives the build one of its own (15 minutes, `BUILD_LIMIT` in
+`crates/baylee-dev/src/central.rs`). The gateway's test program had 5 minutes
+and needs 3 to over 5 on GitHub's runner, so it failed run 51478730994 (Rust
+1.100.1, cache restored) and run 51609084718 (1.101.0, no cache) for being
+slow. A timeout now names the process, its limit and its last lines.
 
 Every action is pinned to a full commit SHA with its version in a comment,
 which Dependabot (`.github/dependabot.yml`) moves weekly. Since 30.10.2026
@@ -1356,6 +1372,11 @@ published; `notes` also refuses an archive without its `.sig`. A dry run from
 signatures; one dispatched from another branch is refused before anything is
 built. Only the build step sets `BAYLEE_RELEASE_BUILD=1`, which is what lets a
 client replace itself; a build made anywhere else only checks and links.
+
+The Android package has a second signature inside it, by a key of its own in
+the environment `mobile-release`, which `android.yml` uses before it signs
+the file like every archive
+([where that key is](mobile.md#where-the-android-key-is)).
 
 `crates/baylee-update/tests/sign_script.rs` runs `release` against a test
 key and holds the workflow's wiring; `cargo run -p baylee-update --bin
@@ -1916,10 +1937,12 @@ The server builds each release itself, as the deploy user, in its checkout
 (§"The server package"). Even then it keeps all of this, for
 `--from-source`, and the runtime libraries the programs link. It needs:
 
-- `rustup`'s `stable` at least the workspace's `rust-version` (`Cargo.toml`).
-  A release that raises it needs `rustup update stable` there first; the
-  deploy otherwise stops at "is not supported by the following packages"
-  (22.10.2026).
+- `rustup`. The checkout's `rust-toolchain.toml` pins the Rust version
+  (`docs/dev/conventions.md` §"The Rust version"), and the first `cargo` in it
+  downloads that version, so a release that raises it needs the network once and
+  nothing by hand. If the build stops at "is not supported by the following
+  packages" (22.10.2026), another toolchain was chosen over the file: run
+  `rustup toolchain install` in the checkout.
 - A C toolchain, `pkg-config` and the headers of `libsecret-1` (Debian and
   Ubuntu: `libsecret-1-dev`, which brings GLib's). `baylee-keyring` links
   libsecret on Linux, and the engine server, the seat bridge and the seat

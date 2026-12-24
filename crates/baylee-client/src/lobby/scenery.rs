@@ -44,8 +44,8 @@ pub(crate) struct Scenery {
     pub(crate) progress: f32,
     /// What the cover is drawn with, once it hides everything else.
     opaque: [Option<Entity>; 2],
-    /// The trees that hang in the cover (`lobby/season/tree.rs`).
-    pub(super) trees: Vec<Entity>,
+    /// What of the season hangs in the cover (`lobby/season/snow.rs`).
+    pub(super) season: Vec<Entity>,
     /// Whether more of the season lies over the cover than those: nothing is
     /// left out then.
     pub(super) crowded: bool,
@@ -381,7 +381,7 @@ fn omit_covered_ui(
         {
             phase.items.retain(|_, ui| {
                 cover()
-                    .chain(&view.trees)
+                    .chain(&view.season)
                     .any(|part| ui.entity.1.id() == *part)
             });
         }

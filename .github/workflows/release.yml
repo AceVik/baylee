@@ -1,6 +1,6 @@
 # Publishes the desktop packages. The Android test package is no part of it and
-# holds no tag up: `android.yml` adds it to the published release once the
-# owner has signed it (docs/mobile.md §"The Android package of a release").
+# holds no tag up: `android.yml` signs it and adds it to the published release
+# once it is built (docs/mobile.md §"The Android package of a release").
 #
 # A tag `v<version>` publishes; it must name the workspace version and a
 # commit `ci` passed on, or nothing is published. `workflow_dispatch` is the dry
@@ -131,7 +131,7 @@ jobs:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
       - id: v
         shell: bash
         env:
@@ -216,7 +216,7 @@ jobs:
       - if: needs.version.outputs.client-profile != ''
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
       - if: needs.version.outputs.client-profile != ''
         name: Prove the run the profiles come from
         shell: bash
@@ -291,7 +291,7 @@ jobs:
       # The same pinned toolchain as the builds.
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
       - run: cargo build --locked -q -p baylee-update --bin baylee-update-sign --profile tools
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -316,7 +316,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
       - run: cargo build --locked -q -p baylee-ops --bin baylee-server-package --profile tools
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -351,7 +351,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
       - name: Prove the version commit's run built the server package
         shell: bash
         env:
@@ -485,7 +485,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: client-*

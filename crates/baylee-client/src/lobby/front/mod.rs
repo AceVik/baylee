@@ -51,6 +51,7 @@ use super::press::Cx;
 use super::systems::keep_gateways;
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::*;
+use crate::lobby::season::snow::Glass;
 use crate::shellkit::controls::Kit;
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
@@ -960,6 +961,7 @@ pub(super) fn stage(
             // place while the panels on it move, and is as tall as the
             // panels on it, not as the room kept for them (#295).
             crate::vista::Framed(crate::vista::Vista::Front),
+            Glass::ledge(CARD_RADIUS),
             Pickable::IGNORE,
         ))
         .id();

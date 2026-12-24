@@ -359,7 +359,7 @@ impl Meter {
         #[allow(clippy::cast_precision_loss)] // bytes of this attempt
         let fetched = received.saturating_sub(self.resumed) as f64;
         let average = (settled && at > Duration::ZERO)
-            .then(|| fetched / at.as_secs_f64())
+            .then_some(fetched / at.as_secs_f64())
             .filter(|average| *average >= 1.0);
         Transfer {
             received,

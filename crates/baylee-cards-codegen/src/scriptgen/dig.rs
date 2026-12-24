@@ -2383,13 +2383,13 @@ impl Tx<'_> {
                 change_type.as_str(),
                 "Card.IsRemembered" | "Card.IsRemembered+!IsImprinted"
             )
-        } else if parsed.imprint_revealed && parsed.remember_found {
-            matches!(
-                change_type.as_str(),
-                "Card.IsImprinted" | "Card.IsImprinted+!IsRemembered"
-            )
         } else {
-            false
+            parsed.imprint_revealed
+                && parsed.remember_found
+                && matches!(
+                    change_type.as_str(),
+                    "Card.IsImprinted" | "Card.IsImprinted+!IsRemembered"
+                )
         };
         if !valid_change {
             return None;

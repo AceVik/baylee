@@ -222,11 +222,11 @@ impl ProbabilityCoverage4 {
         let mut cells: Vec<_> = self.cells.iter().collect();
         cells.sort_by(|a, b| b.1.decisions.cmp(&a.1.decisions).then(a.0.cmp(b.0)));
         #[allow(clippy::cast_precision_loss, reason = "counts far below 2^52")]
-        let per_game = |count: u64| (self.games > 0).then(|| count as f64 / self.games as f64);
+        let per_game = |count: u64| (self.games > 0).then_some(count as f64 / self.games as f64);
         let certified_total: u64 = self.certified_kinds.values().sum();
         #[allow(clippy::cast_precision_loss, reason = "counts far below 2^52")]
         let share =
-            |count: u64| (certified_total > 0).then(|| count as f64 / certified_total as f64);
+            |count: u64| (certified_total > 0).then_some(count as f64 / certified_total as f64);
         serde_json::json!({
             "contract": ProbabilityContract::COLLECTED.name(),
             "games": self.games,

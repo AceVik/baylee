@@ -901,22 +901,22 @@ impl Tx<'_> {
         let is_divided_damage =
             is_activated && api == "DealDamage" && probe.has("DividedAsYouChoose");
         let is_excess_damage = api == "DealDamage" && probe.has("ExcessSVar");
-        let same_controller_targets = if is_divided_counters || is_divided_damage {
-            match probe.take("TargetsWithSameController").as_deref() {
-                None | Some("False") => false,
-                Some("True") => {
-                    if !probe.has("ValidTgts") {
-                        return self
-                            .deny("`TargetsWithSameController$` without `ValidTgts$`".to_string());
-                    }
-                    true
+        // Read, and so consumed, only for the two divided effects.
+        let same_controller = (is_divided_counters || is_divided_damage)
+            .then(|| probe.take("TargetsWithSameController"))
+            .flatten();
+        let same_controller_targets = match same_controller.as_deref() {
+            None | Some("False") => false,
+            Some("True") => {
+                if !probe.has("ValidTgts") {
+                    return self
+                        .deny("`TargetsWithSameController$` without `ValidTgts$`".to_string());
                 }
-                Some(other) => {
-                    return self.deny(format!("`TargetsWithSameController$ {other}`"));
-                }
+                true
             }
-        } else {
-            false
+            Some(other) => {
+                return self.deny(format!("`TargetsWithSameController$ {other}`"));
+            }
         };
         let mut drop_keys: Vec<&'static str> = [
             (true, "Cost$"),
