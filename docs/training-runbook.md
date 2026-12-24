@@ -1635,6 +1635,14 @@ to 1/2 when the source leaves. With Elvish Warrior as the partner all
 three stay 1/2. These are checks of E11 alignment and rules outcomes.
 They provide no evidence of a learned preference.
 
+For the independent transfer check, keep Seal of Removal in the library.
+The twelve Rust fixtures use the partner name (`archdruid` or `warrior`)
+and the hand permutation as their key. For example, `archdruid_201`
+starts with Jackal, Ranger and Druid. The three cast rows always use
+Ranger, Druid and Jackal order. Verify their current object IDs, legal
+actions and distinct candidate and entity rows before any projection.
+Keep the original 21 decisions and the v12 fixture format unchanged.
+
 For new trials pass `--require-subtype-menus` to `verify_deck_plan`.
 This also requires the frame and mana menu checks. In the new per-game
 `e11_cast_coverage.subtype_bonus` section, count a menu once if a legal
