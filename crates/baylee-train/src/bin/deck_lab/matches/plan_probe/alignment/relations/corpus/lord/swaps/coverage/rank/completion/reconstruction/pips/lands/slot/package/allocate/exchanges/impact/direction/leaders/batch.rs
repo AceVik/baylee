@@ -1,18 +1,21 @@
 //! One assessment per list and rule. Recreate only the cheap neighborhood
 //! to check the starting fill and every exchange before comparing effects.
 use super::super::super::super::{Exchange, Neighborhood, generate};
-use super::{CardIndex, Contrast, Counts, Report, Result, Rule, assess, compare, ensure, leaders};
+use super::{
+    CardIndex, Contrast, Counts, Direction, Draws, Report, Result, Rule, assess, compare_windows,
+    ensure, leaders,
+};
 use std::collections::BTreeSet;
 
 mod reach;
 
 #[derive(Debug, PartialEq, Eq)]
-enum Batch {
+enum Batch<D = Direction> {
     Abstained,
     Forced([u32; 5]),
     Choice {
         original: [u32; 5],
-        rows: Vec<(Exchange, Contrast)>,
+        rows: Vec<(Exchange, Contrast<D>)>,
     },
 }
 
@@ -34,6 +37,31 @@ fn verify(report: Option<&Report>, expected: Option<&Neighborhood>) -> Result<()
 }
 
 fn batch(rest: &Counts, places: u32, command: &[CardIndex], rule: Rule) -> Result<Batch> {
+    Ok(batch_windows(rest, places, command, rule)?.folded())
+}
+
+impl Batch<Draws> {
+    fn folded(self) -> Batch {
+        match self {
+            Self::Abstained => Batch::Abstained,
+            Self::Forced(fill) => Batch::Forced(fill),
+            Self::Choice { original, rows } => Batch::Choice {
+                original,
+                rows: rows
+                    .into_iter()
+                    .map(|(swap, effects)| (swap, effects.folded()))
+                    .collect(),
+            },
+        }
+    }
+}
+
+fn batch_windows(
+    rest: &Counts,
+    places: u32,
+    command: &[CardIndex],
+    rule: Rule,
+) -> Result<Batch<Draws>> {
     let report = assess(rest, places, "commander", command, rule)?;
     let expected = generate(rest, places, "commander", command, rule)?;
     verify(report.as_ref(), expected.as_ref())?;
@@ -46,7 +74,7 @@ fn batch(rest: &Counts, places: u32, command: &[CardIndex], rule: Rule) -> Resul
     let before = leaders(rest, report.fill, command)?;
     let mut rows = Vec::with_capacity(report.alternatives.len());
     for alt in &report.alternatives {
-        let effects = compare(rest, places, command, &report, alt, &before)?;
+        let effects = compare_windows(rest, places, command, &report, alt, &before)?;
         rows.push((alt.exchange, effects));
     }
     Ok(Batch::Choice {
@@ -57,11 +85,12 @@ fn batch(rest: &Counts, places: u32, command: &[CardIndex], rule: Rule) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use super::super::contrast;
+    use super::super::{Effect, contrast};
     use super::*;
     use baylee_core::generated::index::{
-        COUNTERSPELL, ESIOR_WARDWING_FAMILIAR as ESIOR, KEDISS_EMBERCLAW_FAMILIAR as KEDISS,
-        KRENKO_MOB_BOSS as KRENKO, LIGHTNING_BOLT as BOLT, WASTES,
+        COUNTERSPELL, ESIOR_WARDWING_FAMILIAR as ESIOR, ISLAND,
+        KEDISS_EMBERCLAW_FAMILIAR as KEDISS, KRENKO_MOB_BOSS as KRENKO, LIGHTNING_BOLT as BOLT,
+        WASTES,
     };
 
     #[test]
@@ -69,7 +98,11 @@ mod tests {
         let rest = Counts::from([(COUNTERSPELL, 1), (BOLT, 1), (WASTES, 90)]);
         let partners = &[ESIOR, KEDISS];
         for rule in [Rule::Even, Rule::Pips, Rule::Frozen] {
-            let Batch::Choice { original, rows } = batch(&rest, 6, partners, rule)? else {
+            let detailed = batch_windows(&rest, 6, partners, rule)?;
+            assert_eq!(detailed, batch_windows(&rest, 6, &[KEDISS, ESIOR], rule)?);
+            let folded = detailed.folded();
+            assert_eq!(folded, batch(&rest, 6, partners, rule)?);
+            let Batch::Choice { original, rows } = folded else {
                 anyhow::bail!("expected choice")
             };
             assert_eq!(original.iter().sum::<u32>(), 6);
@@ -81,11 +114,49 @@ mod tests {
                 );
             }
             let red = Counts::from([(BOLT, 1)]);
+            assert_eq!(batch_windows(&red, 0, &[KRENKO], rule)?, Batch::Abstained);
             assert_eq!(batch(&red, 0, &[KRENKO], rule)?, Batch::Abstained);
+            assert_eq!(
+                batch_windows(&red, 98, &[KRENKO], rule)?,
+                Batch::Forced([0, 0, 0, 98, 0])
+            );
             assert_eq!(
                 batch(&red, 98, &[KRENKO], rule)?,
                 Batch::Forced([0, 0, 0, 98, 0])
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn each_exchange_keeps_one_row_per_identity_and_both_windows() -> Result<()> {
+        use std::cmp::Ordering::{Greater, Less};
+        let rest = Counts::from([(COUNTERSPELL, 1), (BOLT, 1), (WASTES, 90)]);
+        let partners = &[ESIOR, KEDISS];
+        let Batch::Choice { rows, .. } = batch_windows(&rest, 6, partners, Rule::Even)? else {
+            anyhow::bail!("expected choice")
+        };
+        assert_eq!(rows.len(), 2);
+        for (swap, effects) in rows {
+            let (blue, red) = if swap.added == ISLAND {
+                (Greater, Less)
+            } else {
+                (Less, Greater)
+            };
+            let measured = |order| Effect::Measured {
+                reserve: order,
+                draws: Draws {
+                    earlier: order,
+                    later: order,
+                },
+            };
+            assert_eq!(effects.main.len(), 3);
+            assert_eq!(effects.command.len(), 2);
+            assert_eq!(effects.main[&WASTES], Effect::Outside);
+            assert_eq!(effects.main[&COUNTERSPELL], measured(blue));
+            assert_eq!(effects.main[&BOLT], measured(red));
+            assert_eq!(effects.command[&ESIOR], measured(blue));
+            assert_eq!(effects.command[&KEDISS], measured(red));
         }
         Ok(())
     }
