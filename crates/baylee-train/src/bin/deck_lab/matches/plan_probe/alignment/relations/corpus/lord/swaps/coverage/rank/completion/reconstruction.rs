@@ -5,6 +5,7 @@ use super::{
     printed,
 };
 
+mod baseline;
 mod coverage;
 mod tests;
 

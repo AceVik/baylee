@@ -1,0 +1,44 @@
+//! Two fixed references for the same masked slot. The ID locates the
+//! observed option only. Every ordering within a tie is equally likely.
+use super::{BTreeMap, CardIndex, Result, ensure};
+use anyhow::Context as _;
+
+mod tests;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Metrics {
+    top1: f64,
+    top5: f64,
+    reciprocal_rank: f64,
+    nll: f64,
+}
+
+fn metrics(higher: usize, tied: usize, weight: usize, total: usize) -> Metrics {
+    let hit = |k: usize| k.saturating_sub(higher).min(tied) as f64 / tied as f64;
+    let reciprocal_sum = (1..=tied).map(|i| 1.0 / (higher + i) as f64).sum::<f64>();
+    Metrics {
+        top1: hit(1),
+        top5: hit(5),
+        reciprocal_rank: reciprocal_sum / tied as f64,
+        nll: -(weight as f64 / total as f64).ln(),
+    }
+}
+
+/// Uniform, then proportional to the number of independent donor families.
+fn references(options: &BTreeMap<CardIndex, usize>, target: CardIndex) -> Result<[Metrics; 2]> {
+    ensure!(options.len() >= 2, "a reconstruction needs an alternative");
+    let &observed = options.get(&target).context("target absent from options")?;
+    let mut total = 0usize;
+    let mut higher = 0;
+    let mut tied = 0;
+    for &weight in options.values() {
+        ensure!(weight > 0, "missing independent donor");
+        total = total.checked_add(weight).context("donor count overflow")?;
+        higher += usize::from(weight > observed);
+        tied += usize::from(weight == observed);
+    }
+    Ok([
+        metrics(0, options.len(), 1, options.len()),
+        metrics(higher, tied, observed, total),
+    ])
+}
