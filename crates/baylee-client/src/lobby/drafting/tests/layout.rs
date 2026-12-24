@@ -647,7 +647,7 @@ fn the_next_match_stands_at_the_head_of_the_table() {
     );
     assert!(rank.min.y - play.max.y < 24., "{play:?} {rank:?}");
     assert!(play.min.x < name.max.x + 200., "{play:?} {name:?}");
-    let legend = bench.words("W won · L lost · D drawn")[0];
+    let legend = bench.words("W won · L lost · D drawn · – not played")[0];
     assert!(legend.min.y - bench.words("AI 2")[0].max.y < 40.);
 }
 

@@ -132,7 +132,7 @@ DraftLost = 负 { $name }
 # Arguments: name
 DraftLostAway = 负 { $name } (缺席)
 DraftDrawn = 平 { $name }
-DraftLegend = 胜：获胜 · 负：落败 · 平：平局
+DraftLegend = 胜：获胜 · 负：落败 · 平：平局 · –：未进行
 DraftPlaying = 正与 { $name } 对局
 DraftVersus = 对 { $name }
 DraftLineLost = 连接中断。正在重试…

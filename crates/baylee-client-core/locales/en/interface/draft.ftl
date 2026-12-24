@@ -232,7 +232,7 @@ DraftLostAway = L { $name } (away)
 # Arguments: name
 DraftDrawn = D { $name }
 # What the letters before the names mean, under the table.
-DraftLegend = W won · L lost · D drawn
+DraftLegend = W won · L lost · D drawn · – not played
 # Arguments: name
 DraftPlaying = playing { $name }
 # Arguments: name
