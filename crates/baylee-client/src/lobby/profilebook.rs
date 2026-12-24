@@ -32,7 +32,7 @@ use crate::rank_art::RankArt;
 use crate::shellkit::focus::{Activated, Stop, TabOrder};
 use crate::ui_button::Clicks;
 use baylee_client_core::i18n::Lang;
-use baylee_client_core::lobby::home::{Area, Fit, Place as HomePlace, Thing};
+use baylee_client_core::lobby::home::{Area, Fit, Place as HomePlace, Thing, View};
 use baylee_client_core::lobby::profilebook::{
     self as core, Block, Chapter, Flow, Leaf, Look, Side, Style, Turner,
 };
@@ -511,7 +511,11 @@ fn follow(
     state: Option<Res<LobbyState>>,
     told: Res<Told>,
     staged: Res<StagedFacts>,
-    (art, server): (Res<art::Art>, Option<Res<AssetServer>>),
+    (art, server, paintings): (
+        Res<art::Art>,
+        Option<Res<AssetServer>>,
+        Option<Res<super::home::scene::Pictures>>,
+    ),
     prefs: Option<Res<crate::prefs::Prefs>>,
     update: Option<Res<crate::update::UpdateNotice>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
@@ -559,7 +563,11 @@ fn follow(
         (None, None) => (None, String::new()),
     };
     // It opens once it has its paper.
-    let mount = mount.filter(|_| server.is_none_or(|server| art.ready(&server)));
+    let mount = mount.filter(|mount| {
+        let drawn = mount.kind != Kind::Home
+            || paintings.is_none_or(|paintings| paintings.read(View::Book));
+        server.is_none_or(|server| art.ready(&server, drawn))
+    });
     if mount.is_none() {
         // Behind a page that was opened out of it the book stays open where
         // it was.

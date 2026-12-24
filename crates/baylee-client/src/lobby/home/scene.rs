@@ -149,7 +149,7 @@ pub(super) struct Reel;
 /// The pictures of the paintings, once they were asked for, and how far
 /// they are.
 #[derive(Resource, Default)]
-pub(super) struct Pictures {
+pub(in crate::lobby) struct Pictures {
     asked: [Option<[Handle<Image>; 4]>; 3],
     /// The shapes of the things on the table (`super::table`).
     shapes: Handle<Image>,
@@ -168,7 +168,7 @@ impl Pictures {
     }
 
     /// Whether a painting can be shown.
-    pub(super) fn read(&self, view: View) -> bool {
+    pub(in crate::lobby) fn read(&self, view: View) -> bool {
         self.settled[view as usize] > 0
     }
 }

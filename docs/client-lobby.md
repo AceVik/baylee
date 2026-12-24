@@ -1135,6 +1135,8 @@ The ribbon and the open bookmark have the colour of the player's league.
   names what is on the next. A guest and somebody without a connection get one
   spread without bookmarks: what the book would hold, the chosen deck and the
   way to sign in or to connect.
+  It opens once its paper has loaded (`art.rs`), so its ink is never read
+  against the dark.
 - **What it says.** `profilebook::facts` gathers it as plain values, each an
   `Option`: a number that is not known is left out and never shown as 0. What
   only a native account knows is told by `ranked_profile::tell` (`Told`), and

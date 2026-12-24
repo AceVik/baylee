@@ -11,14 +11,12 @@ pub(super) const RIBBON: &str = "scenes/lobby/book-ribbon.webp";
 pub(super) struct Art(Option<[Handle<Image>; 2]>);
 
 impl Art {
-    /// Whether the paper is there to write on, or will never come.
-    pub(super) fn ready(&self, server: &AssetServer) -> bool {
+    /// Whether the paper is there to write on, or will never come. In the
+    /// home it is the home that draws it: `drawn` says whether it can.
+    pub(super) fn ready(&self, server: &AssetServer, drawn: bool) -> bool {
         self.0.as_ref().is_none_or(|[plate, _]| {
-            server.is_loaded(plate.id())
-                || matches!(
-                    server.get_load_state(plate.id()),
-                    Some(LoadState::Failed(_))
-                )
+            let state = server.get_load_state(plate.id());
+            matches!(state, Some(LoadState::Failed(_))) || drawn && server.is_loaded(plate.id())
         })
     }
 }
@@ -73,5 +71,30 @@ pub(super) fn arrive(
                     ..default()
                 });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A book waits for a plate that is on its way, and for the home to have
+    /// it on the wall; it doesn't wait for one nobody asked for.
+    #[test]
+    fn a_book_waits_for_its_paper() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>();
+        let server = app.world().resource::<AssetServer>();
+        assert!(Art::default().ready(server, false));
+        let here = server.add(Image::default());
+        let coming = app.world().resource::<Assets<Image>>().reserve_handle();
+        let art = Art(Some([coming.clone(), coming]));
+        assert!(!art.ready(server, true));
+        app.update();
+        let server = app.world().resource::<AssetServer>();
+        let art = Art(Some([here.clone(), here]));
+        assert!(art.ready(server, true));
+        assert!(!art.ready(server, false));
     }
 }

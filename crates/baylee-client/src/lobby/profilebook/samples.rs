@@ -433,6 +433,13 @@ pub(crate) fn speak(facts: &mut Facts, lang: baylee_client_core::i18n::Lang) {
     if facts.waits.is_some() {
         facts.waits = Some(baylee_client_core::lobby::home::News::Table.text(lang));
     }
+    if facts.whose == Whose::Nobody && !facts.connected {
+        facts.tag = Some(
+            baylee_client_core::i18n::Phrase::HomeNotConnected
+                .text(lang)
+                .into(),
+        );
+    }
 }
 
 /// The book of this name.
