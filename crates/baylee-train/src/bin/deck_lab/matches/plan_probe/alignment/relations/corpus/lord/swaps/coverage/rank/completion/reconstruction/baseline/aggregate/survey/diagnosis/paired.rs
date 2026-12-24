@@ -3,6 +3,7 @@
 use super::{Report, Result, ensure};
 use anyhow::Context as _;
 
+mod land;
 mod tests;
 
 const TIE: f64 = 1e-12;
