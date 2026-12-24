@@ -8,6 +8,7 @@ use super::{
 use Group::{CompleteOriginal, CompleteWithAdded, IncompleteWithoutAdded, PartialWithAdded};
 
 mod report;
+mod survey;
 
 type Registered = registration::Registered<Extended>;
 const GROUPS: [Group; 4] = [
@@ -24,6 +25,7 @@ fn complete(group: Group) -> bool {
 #[derive(Default)]
 pub(super) struct Breakdown {
     pub(super) all: Method,
+    originally_missing: Hits,
     complete: Method,
     groups: [Method; GROUPS.len()],
 }
@@ -44,6 +46,14 @@ impl Breakdown {
             ensure!((row.later == Relation::IncompleteCommand) == missing);
         }
         let pair = |r: &Classified| (r.earlier, r.later);
+        // The three groups outside CompleteOriginal may share lists.
+        self.originally_missing.add(
+            family,
+            places,
+            rows.values()
+                .filter(|r| r.group != CompleteOriginal)
+                .count(),
+        );
         self.all.record(family, places, rows.values().map(pair));
         self.complete.record(
             family,
