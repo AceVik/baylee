@@ -794,7 +794,14 @@ async fn nobody_follows_a_game_where_it_is_switched_off() {
 fn the_reads_say_since_when_and_only_what_is_new() {
     let house = House::new("manage_reads");
     let admin = house.admin();
-    let metrics = house.read(&admin, "/manage/metrics");
+    // The first sample is taken as the gateway starts and asks the database
+    // for its size: a read can be there before it, and `now` is null then.
+    let since = std::time::Instant::now();
+    let mut metrics = house.read(&admin, "/manage/metrics");
+    while metrics["now"].is_null() && since.elapsed() < Duration::from_secs(30) {
+        std::thread::sleep(Duration::from_millis(50));
+        metrics = house.read(&admin, "/manage/metrics");
+    }
     assert!(metrics["now"].is_object(), "{metrics}");
     let later = house.read(&admin, "/manage/metrics?since=99999999999");
     assert_eq!(later["history"]["at"], serde_json::json!([]), "{later}");
