@@ -6,6 +6,7 @@ use super::{
 };
 
 mod round;
+pub(in super::super::super) use round::paired_report;
 
 struct Played<'a> {
     start: Start<'a>,

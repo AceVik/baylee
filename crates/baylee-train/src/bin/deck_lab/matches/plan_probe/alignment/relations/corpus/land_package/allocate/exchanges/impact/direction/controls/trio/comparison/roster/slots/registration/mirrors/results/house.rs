@@ -12,6 +12,7 @@ use std::fmt::Write;
 use std::time::{Duration, Instant};
 
 mod evaluation;
+pub(in super::super) use evaluation::paired_report;
 
 fn both(c: &Conditions, main: &[DeckCard], record_house: bool) -> Result<[Game; 2]> {
     let deck = |cards: &[DeckCard]| LoadedDeck {

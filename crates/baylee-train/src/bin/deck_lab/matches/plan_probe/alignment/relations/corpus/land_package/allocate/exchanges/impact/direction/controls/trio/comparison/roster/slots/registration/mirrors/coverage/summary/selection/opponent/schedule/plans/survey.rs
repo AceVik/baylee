@@ -121,6 +121,15 @@ fn with_learning_tables<T>(
 }
 
 #[test]
+#[ignore = "one fixed Highlander learning round, 892 EXPERT house games"]
+fn learning_highlander_paired_round() -> Result<()> {
+    use super::super::super::super::super::super::super::results::house::paired_report;
+    let report = with_learning_tables(|tables, _, digest| paired_report(tables, digest))?;
+    print!("\n{report}");
+    Ok(())
+}
+
+#[test]
 #[ignore = "one fixed learning schedule, reference-print registration and counts only"]
 fn learning_highlander_bound_starts() -> Result<()> {
     with_learning_tables(|tables, pass, digest| {
