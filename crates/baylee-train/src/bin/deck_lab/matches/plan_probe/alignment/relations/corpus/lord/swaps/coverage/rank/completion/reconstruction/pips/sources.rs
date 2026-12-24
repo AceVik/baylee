@@ -9,6 +9,8 @@ use baylee_cards::{
 use baylee_core::types::TypeSet;
 
 mod coverage;
+#[cfg(test)]
+mod draws;
 mod menus;
 mod retained;
 
