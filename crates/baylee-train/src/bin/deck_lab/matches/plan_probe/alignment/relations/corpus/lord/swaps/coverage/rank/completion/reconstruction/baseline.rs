@@ -4,14 +4,21 @@ use super::{BTreeMap, CardIndex, Result, TrainingMain, Trial, context, ensure};
 use anyhow::Context as _;
 
 mod aggregate;
+pub(super) use aggregate::Aggregate;
 mod tests;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-struct Metrics {
-    top1: f64,
+pub(super) struct Metrics {
+    pub(super) top1: f64,
     top5: f64,
     reciprocal_rank: f64,
-    nll: f64,
+    pub(super) nll: f64,
+}
+
+pub(super) fn conditional(rows: &[[f64; 2]], target: usize, weights: [f64; 2]) -> Result<Metrics> {
+    let p = context::projection::score(rows, weights)?;
+    let (higher, tied, nll) = context::projection::rank(&p, target)?;
+    metrics(higher, tied, nll)
 }
 
 fn metrics(higher: usize, tied: usize, nll: f64) -> Result<Metrics> {

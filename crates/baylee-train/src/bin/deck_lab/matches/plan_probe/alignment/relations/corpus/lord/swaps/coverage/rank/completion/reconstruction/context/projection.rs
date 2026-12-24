@@ -12,6 +12,13 @@ pub(in super::super) fn rank_trial(
 ) -> Result<(usize, usize, f64)> {
     let (input, count, target) = super::encode_trial(deck, trial)?;
     let p = project(&input, count, weights)?;
+    rank(&p, target)
+}
+
+pub(in super::super) fn rank<R: AsRef<[[f64; 2]]>>(
+    p: &Projection<R>,
+    target: usize,
+) -> Result<(usize, usize, f64)> {
     let (nll, _) = p.loss(target)?;
     // Rank finite logits directly. Tiny softmax probabilities may round to zero.
     let observed = p.logits[target];
