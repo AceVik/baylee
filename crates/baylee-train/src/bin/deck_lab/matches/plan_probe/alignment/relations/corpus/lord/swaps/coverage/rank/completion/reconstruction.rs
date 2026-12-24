@@ -6,6 +6,7 @@ use super::{
 };
 
 mod baseline;
+mod context;
 mod coverage;
 mod tests;
 
