@@ -35,6 +35,8 @@ RemovePlayerHint = 席位會空出。對方會收到通知，並可重新入座�
 RemovePlayerGone = { $player } 已不在該席位。
 # Arguments: table
 RemovedFromTable = 房主已將你移出「{ $table }」。你已回到 Lobby。
+# Arguments: table, reason
+TableClosedByAdmin = 管理員關閉了「{ $table }」。你已回到 Lobby。理由：{ $reason }
 FormatCommander = Commander
 FormatFreeform = 自由構築
 FormatMixed = 混合

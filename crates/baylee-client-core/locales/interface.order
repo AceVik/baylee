@@ -5927,3 +5927,14 @@ LanRefusedSetup
 LanRefusedEngine
 LanLetHousePlay
 LanAwayWaits
+ManageCloseTable
+ManageCloseTitle
+ManageCloseBody
+ManageCloseDraft
+ManageClosed
+ManageDrafting
+ManageFreeChairs
+ManageHostIs
+ManageOpenFor
+ManageBarWaits
+TableClosedByAdmin

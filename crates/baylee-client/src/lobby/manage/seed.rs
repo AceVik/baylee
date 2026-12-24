@@ -76,6 +76,44 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
             })
         })
         .collect();
+    // What waits: a room with a free chair, a rematch and a draft.
+    let mut tables = tables;
+    let seated = |s: usize| json!({"kind": "human", "player": handle(s), "format": "modern"});
+    let free = json!({"kind": "human"});
+    let house = json!({"kind": "ai", "ai": "steady"});
+    let model = json!({"kind": "human", "bridge": "LLM-Merlin"});
+    for (id, name, kind, state, seats) in [
+        (
+            "room",
+            "Kitchen table",
+            "room",
+            "waiting",
+            json!([seated(0), model, house, free]),
+        ),
+        (
+            "rematch",
+            "",
+            "room",
+            "waiting",
+            json!([seated(1), seated(2)]),
+        ),
+        (
+            "draft",
+            "Friday draft",
+            "draft",
+            "drafting",
+            json!([seated(3), {"kind": "ai"}]),
+        ),
+        ("lab", "Lab table", "lab", "waiting", json!([house, free])),
+    ] {
+        tables.push(json!({
+            "id": id, "name": name, "state": state, "kind": kind, "seats": seats,
+            "host": handle(tables.len() % 4), "locked": id == "room", "rematch": id == "rematch",
+            "opens": (id == "draft").then_some("Dominaria United"),
+            "formats": if id == "room" { json!(["commander"]) } else { json!([]) },
+            "created_at": "2026-12-22T17:48:00Z",
+        }));
+    }
     let off = spec.split_whitespace().any(|word| word == "unwatched");
     let bars: Vec<_> = (0..games)
         .map(|n| {
@@ -92,6 +130,13 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
             };
             json!({"id": format!("game-{n}"), "watch": watch, "close": close})
         })
+        .collect();
+    let bars: Vec<_> = bars
+        .into_iter()
+        .chain(["room", "rematch", "draft", "lab"].map(|id| {
+            let close = (id == "lab").then_some("not_playing");
+            json!({"id": id, "watch": "not_playing", "close": close})
+        }))
         .collect();
     let live = json!({
         "at": "2026-12-22T18:00:00Z", "players": people, "tables": tables, "acts": bars,

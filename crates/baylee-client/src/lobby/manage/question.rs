@@ -1,5 +1,5 @@
-//! "End this game?": what it does, why the players are told it ends, and the
-//! two answers.
+//! "End this game?" or "Close this table?": what it does, why the players are
+//! told it ends, and the two answers.
 
 use super::super::orders::MANAGE_END;
 use super::{Action, Ending, Field, Page, draw::metrics_of};
@@ -10,8 +10,18 @@ use crate::shellkit::focus::{ShellField, Stop};
 use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
 use crate::shellkit::{InputClass, ShellMetrics, px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::manage::{Kind, Stage};
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
+
+/// What the button is called that ends a game, or closes a table that is not
+/// being played.
+pub(super) const fn act_of(stage: Stage) -> Phrase {
+    match stage {
+        Stage::Playing => Phrase::ManageEnd,
+        Stage::Waiting | Stage::Drafting => Phrase::ManageCloseTable,
+    }
+}
 
 /// The question's root.
 #[derive(Component)]
@@ -91,13 +101,13 @@ pub(super) fn draw(
 
 fn ask(commands: &mut Commands, kit: Kit, ending: &Ending, typed: &str) -> (Entity, Entity) {
     let lang = kit.lang();
-    let mut body = vec![surfaces::prose(
-        commands,
-        kit,
-        Phrase::ManageEndBody.text(lang),
-        false,
-    )];
-    if ending.ranked {
+    let (title, does) = match (ending.stage, ending.kind) {
+        (Stage::Playing, _) => (Phrase::ManageEndTitle, Phrase::ManageEndBody),
+        (_, Kind::Draft) => (Phrase::ManageCloseTitle, Phrase::ManageCloseDraft),
+        _ => (Phrase::ManageCloseTitle, Phrase::ManageCloseBody),
+    };
+    let mut body = vec![surfaces::prose(commands, kit, does.text(lang), false)];
+    if ending.kind == Kind::Ranked {
         body.push(surfaces::prose(
             commands,
             kit,
@@ -134,7 +144,7 @@ fn ask(commands: &mut Commands, kit: Kit, ending: &Ending, typed: &str) -> (Enti
             Pickable::IGNORE,
         ))
         .id();
-    let title = Phrase::ManageEndTitle.fill(lang, &[&ending.name]);
+    let title = title.fill(lang, &[&ending.name]);
     let header = SheetHeader::new(&title).close((Action::Cancel, ()));
     let surface = surfaces::sheet_box_headed(
         commands,
@@ -180,7 +190,7 @@ fn answer(commands: &mut Commands, at: Entity, kit: Kit, ending: &Ending, ready:
         (Action::Cancel, Stop::new(MANAGE_END.name, "cancel")),
     );
     let live = if ending.sent {
-        Live::No(Phrase::ManageEnd.text(lang))
+        Live::No(act_of(ending.stage).text(lang))
     } else if ready {
         Live::Yes
     } else {
@@ -189,7 +199,7 @@ fn answer(commands: &mut Commands, at: Entity, kit: Kit, ending: &Ending, ready:
     let end = controls::button(
         commands,
         kit,
-        Phrase::ManageEnd.text(lang),
+        act_of(ending.stage).text(lang),
         Weight::Danger,
         live,
         None,

@@ -17,7 +17,7 @@ use crate::ui_button::{Clicks, UiButton};
 use baylee_account::ListedGateway;
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::manage::{
-    GameSort, History, Kind, Live, Overview, PlayerSort, Role, Table, answers::Host,
+    GameSort, History, Kind, Live, Overview, PlayerSort, Role, Stage, Table, answers::Host,
     answers::Sample,
 };
 use baylee_client_core::wsticket::TicketAnswer;
@@ -134,12 +134,14 @@ pub(crate) enum Field {
     Reason,
 }
 
-/// A game somebody is about to end.
+/// A game somebody is about to end, or a table to close.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Ending {
     pub(crate) game: String,
     pub(crate) name: String,
-    pub(crate) ranked: bool,
+    pub(crate) kind: Kind,
+    /// How far it was when they asked. The order closes it however far it is.
+    pub(crate) stage: Stage,
     /// The order is on its way.
     pub(crate) sent: bool,
     /// Why it was turned down.
@@ -196,7 +198,7 @@ pub(crate) struct Page {
     pub(crate) ending: Option<Ending>,
     /// The orders to end a game that are on their way, with its name: also when
     /// the question was put away before the answer.
-    ordered: Vec<(String, String)>,
+    ordered: Vec<(String, (String, Stage))>,
     /// The game whose first ticket is on its way.
     following: Option<String>,
     /// Counts what changed, for the drawing.
@@ -524,7 +526,8 @@ fn act(
                 let asked = page.table(&game).map(|table| Ending {
                     game: table.id.clone(),
                     name: table.name.clone(),
-                    ranked: table.kind == Kind::Ranked,
+                    kind: table.kind,
+                    stage: table.state,
                     sent,
                     trouble: None,
                 });
@@ -567,8 +570,8 @@ fn end(page: &mut Page, reason: String) {
     if reason.is_empty() {
         return;
     }
-    let (game, name) = (ending.game.clone(), ending.name.clone());
-    let order = (game.clone(), name);
+    let game = ending.game.clone();
+    let order = (game.clone(), (ending.name.clone(), ending.stage));
     let asked = page
         .worker
         .as_ref()
@@ -660,6 +663,20 @@ fn hear(time: Res<Time>, state: Option<ResMut<LobbyState>>, mut page: ResMut<Pag
     }
 }
 
+/// The line for an order that was carried out: which game ended, or which table
+/// is closed.
+fn carried_out(ordered: Option<(String, Stage)>) -> Line {
+    let (about, stage) = ordered.unzip();
+    Line {
+        text: match stage {
+            Some(Stage::Waiting | Stage::Drafting) => Phrase::ManageClosed,
+            Some(Stage::Playing) | None => Phrase::ManageEnded,
+        },
+        about,
+        good: true,
+    }
+}
+
 fn take(page: &mut Page, state: Option<&mut LobbyState>, now: f64, said: Said) {
     page.revision = page.revision.wrapping_add(1);
     let answered = |page: &mut Page, what: usize, next: f64| {
@@ -725,7 +742,7 @@ fn take(page: &mut Page, state: Option<&mut LobbyState>, now: f64, said: Said) {
                 .ordered
                 .iter()
                 .position(|(ordered, _)| *ordered == game);
-            let name = at.map(|at| page.ordered.swap_remove(at).1);
+            let ordered = at.map(|at| page.ordered.swap_remove(at).1);
             let asked = page.ending.as_mut().filter(|asked| asked.game == game);
             match (done, asked) {
                 (Err(trouble), Some(asked)) if trouble != Trouble::NotNow => {
@@ -736,12 +753,7 @@ fn take(page: &mut Page, state: Option<&mut LobbyState>, now: f64, said: Said) {
                     if asked.is_some() {
                         page.ending = None;
                     }
-                    let line = done.map_or_else(line_of, |()| Line {
-                        text: Phrase::ManageEnded,
-                        about: name,
-                        good: true,
-                    });
-                    page.say(now, line);
+                    page.say(now, done.map_or_else(line_of, |()| carried_out(ordered)));
                 }
             }
         }

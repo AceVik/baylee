@@ -522,6 +522,24 @@ impl Lobby {
         Some(super::strips::table_name(game))
     }
 
+    /// Gives up the chair at a table that a list says an administrator closed,
+    /// and answers whether it had one. Each table is told of once, whether or
+    /// not it is the one waited at: a draft is none, and neither is a room this
+    /// client had already left.
+    pub(super) fn hear_of_the_closed(&mut self, closed: &[super::ClosedTable]) -> bool {
+        let before = std::mem::take(&mut self.closed);
+        for table in closed.iter().filter(|table| !before.contains(&table.id)) {
+            let known = self.games.iter().find(|game| game.id == table.id);
+            let name = known.map_or_else(|| table.name.clone(), super::strips::table_name);
+            self.tell_refusal(Phrase::TableClosedByAdmin, &[&name, &table.reason]);
+        }
+        self.closed = closed.iter().map(|table| table.id.clone()).collect();
+        self.resume_candidates
+            .retain(|seat| !self.closed.contains(&seat.game_id));
+        let held = self.awaiting.as_ref().map(|chair| &chair.game_id);
+        held.is_some_and(|at| self.closed.contains(at))
+    }
+
     /// Submit a participant's proposal or a decision on the displayed proposal.
     pub fn mcp_offer(&mut self, seat: u8, command: super::McpOfferAction) -> Option<LobbyRequest> {
         if self.busy || self.offline() || self.guest() || self.token().is_none() {

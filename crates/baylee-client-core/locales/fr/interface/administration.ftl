@@ -2,11 +2,11 @@ ManageRoleCentral = Administrateur de Baylee Central
 ManageRoleGateway = Administrateur de ce gateway
 ManageTabOverview = Vue d’ensemble
 ManageTabPlayers = Joueurs
-ManageTabGames = Parties
+ManageTabGames = Tables
 ManageTabServer = Serveur
 ManageTabGateways = Gateways
 ManageFindPlayer = Chercher un joueur ou une table…
-ManageFindGame = Chercher une partie ou un joueur…
+ManageFindGame = Chercher une table ou un joueur…
 ManageSortName = Nom
 ManageSortLongest = Présents depuis longtemps
 ManageSortPlace = Lieu
@@ -76,7 +76,7 @@ ManageBusy = Trop de requêtes. Patientez un instant.
 ManageRefused = Baylee Central n’a pas confirmé votre droit. Réessayez.
 ManageFull = Trop de parties sont déjà regardées.
 ManageNobody = Personne n’est là pour le moment.
-ManageNoGames = Aucune partie en cours.
+ManageNoGames = Aucune table ouverte.
 ManageNotFound = Rien trouvé.
 ManageUnseenNote = Les joueurs ne savent pas que vous regardez.
 ManageOnline = En ligne
@@ -85,3 +85,18 @@ ManageClaims = Ce que les gateways déclarent sur eux-mêmes.
 ManagePlayersCount = Joueurs : { $count }
 ManageGamesCount = Parties : { $count }
 ManageAsOf = Affiché tel qu’il y a { $span }.
+ManageCloseTable = Fermer la table
+# Arguments: table
+ManageCloseTitle = Fermer « { $table } » ?
+ManageCloseBody = Plus personne ne peut s’asseoir ici ni y lancer une partie. Tous les joueurs de la table reviennent dans le lobby et lisent votre motif. Si la partie commence à cet instant, elle se termine sans vainqueur.
+ManageCloseDraft = Le draft s’arrête pour tous, ainsi que les parties en cours qui en font partie. Personne ne gagne ni ne perd. Les joueurs lisent votre motif.
+# Arguments: table
+ManageClosed = « { $table } » a été fermée.
+ManageDrafting = Draft en cours
+# Arguments: count
+ManageFreeChairs = Places libres : { $count }
+# Arguments: player
+ManageHostIs = Hôte : { $player }
+# Arguments: span
+ManageOpenFor = Ouverte depuis { $span }
+ManageBarWaits = Une table de ce type ne peut être arrêtée qu’une fois la partie commencée.

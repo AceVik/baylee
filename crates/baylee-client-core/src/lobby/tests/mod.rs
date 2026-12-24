@@ -1,4 +1,5 @@
 mod chair_decks;
+mod closing;
 mod decks;
 mod deletion;
 mod diagnostics;

@@ -832,6 +832,23 @@ pub struct GameListing {
     /// `tables_waiting`, `games_running`), pushed with every `/lobby/ws` page.
     #[serde(default)]
     pub stats: Option<strips::LobbyStats>,
+    /// The tables an administrator closed while this player sat there, for a
+    /// while after.
+    #[serde(default)]
+    pub closed: Vec<ClosedTable>,
+}
+
+/// A waiting room or a draft an administrator closed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ClosedTable {
+    /// The id it had.
+    pub id: String,
+    /// Its name, empty for a room without one.
+    #[serde(default)]
+    pub name: String,
+    /// Why, in the administrator's words.
+    #[serde(default)]
+    pub reason: String,
 }
 
 /// What the lobby last heard about the gateway itself, as opposed to its
@@ -860,6 +877,7 @@ impl Default for GameListing {
             limit: 0,
             agents_available: true,
             stats: None,
+            closed: Vec::new(),
         }
     }
 }
@@ -877,6 +895,7 @@ impl GameListing {
             limit: PAGE,
             agents_available: true,
             stats: None,
+            closed: Vec::new(),
         }
     }
 }
@@ -1513,6 +1532,8 @@ pub struct Lobby {
     /// The last removal this player was told of, by table and number: a list
     /// older than the seat they have taken since still carries it.
     removal: Option<(String, u64)>,
+    /// The closed tables the last list named, which this player was told of.
+    closed: Vec<String>,
     /// The tables whose chairs we have already asked to be handed back.
     ///
     /// One request per table, not one per listing: the ask fires off a
