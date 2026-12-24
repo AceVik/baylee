@@ -7,6 +7,7 @@ use super::{
 };
 use baylee_cards::dsl::{ActivationLimit, ActivationTiming, ActivationZone, TriggerZone};
 
+mod contrast;
 mod entry;
 mod mana;
 mod survey;
