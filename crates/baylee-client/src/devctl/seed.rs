@@ -230,7 +230,6 @@ pub(super) fn open_the_book(
         if let (Some(facts), Some(lang)) = (&mut book.0, lang) {
             crate::lobby::profilebook::samples::speak(facts, lang);
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(facts) = &book.0
             && let Some(profile) = facts.person.profile.clone()
             && let Some(mut known) = world.get_resource_mut::<crate::lobby::ranked_profile::Book>()

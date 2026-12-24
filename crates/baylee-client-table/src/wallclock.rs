@@ -1,9 +1,9 @@
 //! The clock on the player's wall: what time it is, and how far from UTC this
 //! device says it stands. One source for every screen and every platform.
 //!
-// PLATFORM(all): `time` asks `localtime_r` on the desktops and the phones,
-// the zone information on Windows, and the page's `Date` in a browser
-// (`wasm-bindgen`, `Cargo.toml`).
+//! `time` asks `localtime_r` on the desktops and the phones, the zone
+//! information on Windows, and the page's `Date` in a browser
+//! (`wasm-bindgen`, `Cargo.toml`), so nothing here differs by platform.
 
 /// Milliseconds of Unix time now.
 #[must_use]
