@@ -4,14 +4,17 @@ use super::{Features, Result, ensure};
 mod fixture;
 mod objective;
 
-struct Projection {
-    rows: Vec<[f64; 2]>,
+struct Projection<R = Vec<[f64; 2]>> {
+    rows: R,
     logits: Vec<f64>,
 }
 
 fn project(input: &Features, count: usize, weights: [f64; 2]) -> Result<Projection> {
+    score(normalized(input, count)?, weights)
+}
+
+fn normalized(input: &Features, count: usize) -> Result<Vec<[f64; 2]>> {
     super::coverage::classify(input, count)?;
-    ensure!(weights.iter().all(|w| w.is_finite()), "invalid weight");
     let mut rows = vec![[0.0; 2]; count];
     for (column, axis) in [&input.outgoing, &input.incoming].into_iter().enumerate() {
         if let Some(hits) = &axis.hits {
@@ -20,7 +23,13 @@ fn project(input: &Features, count: usize, weights: [f64; 2]) -> Result<Projecti
             }
         }
     }
+    Ok(rows)
+}
+
+fn score<R: AsRef<[[f64; 2]]>>(rows: R, weights: [f64; 2]) -> Result<Projection<R>> {
+    ensure!(weights.iter().all(|w| w.is_finite()), "invalid weight");
     let logits: Vec<_> = rows
+        .as_ref()
         .iter()
         .map(|x| x[0] * weights[0] + x[1] * weights[1])
         .collect();
@@ -28,15 +37,16 @@ fn project(input: &Features, count: usize, weights: [f64; 2]) -> Result<Projecti
     Ok(Projection { rows, logits })
 }
 
-impl Projection {
+impl<R: AsRef<[[f64; 2]]>> Projection<R> {
     fn loss(&self, target: usize) -> Result<(f64, [f64; 2])> {
         let (nll, grad, _) = self.loss_terms(target)?;
         Ok((nll, grad))
     }
 
     fn loss_terms(&self, target: usize) -> Result<(f64, [f64; 2], Vec<f64>)> {
+        let rows = self.rows.as_ref();
         ensure!(
-            self.rows.len() == self.logits.len() && self.rows.len() >= 2,
+            rows.len() == self.logits.len() && rows.len() >= 2,
             "invalid projection"
         );
         ensure!(target < self.logits.len(), "invalid target index");
@@ -51,10 +61,10 @@ impl Projection {
         let nll = (max - self.logits[target]) + sum.ln();
         ensure!(nll.is_finite(), "loss overflow");
         let mut grad = [0.0; 2];
-        for (row, prob) in self.rows.iter().zip(&mut probabilities) {
+        for (row, prob) in rows.iter().zip(&mut probabilities) {
             *prob /= sum;
             for i in 0..2 {
-                grad[i] += (row[i] - self.rows[target][i]) * *prob;
+                grad[i] += (row[i] - rows[target][i]) * *prob;
             }
         }
         Ok((nll, grad, probabilities))

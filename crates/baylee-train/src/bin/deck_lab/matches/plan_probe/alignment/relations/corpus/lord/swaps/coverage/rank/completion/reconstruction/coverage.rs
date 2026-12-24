@@ -70,21 +70,24 @@ impl Group {
     }
 }
 
+// Frozen before scoring. Each side gives slots, lists, families, options.
+type Pin = (usize, usize, usize, usize);
+pub(super) const READY: [(&str, [Pin; 2]); 5] = [
+    ("all", [(7783, 537, 537, 738127), (1939, 135, 135, 187763)]),
+    (
+        "commander",
+        [(6377, 225, 225, 678590), (1580, 60, 60, 171216)],
+    ),
+    ("constructed", [(601, 266, 266, 32468), (136, 61, 61, 8048)]),
+    ("highlander", [(804, 45, 45, 27064), (222, 13, 13, 8495)]),
+    ("starter_limited", [(1, 1, 1, 5), (1, 1, 1, 4)]),
+];
+
 pub(super) fn verify_ready<R>(
     reports: &BTreeMap<String, [R; 2]>,
     totals: impl Fn(&R) -> ((usize, usize, usize), usize),
 ) -> Result<()> {
-    // Frozen before scoring. Each side gives slots, lists, families, options.
-    let support = [
-        ("all", [(7783, 537, 537, 738127), (1939, 135, 135, 187763)]),
-        (
-            "commander",
-            [(6377, 225, 225, 678590), (1580, 60, 60, 171216)],
-        ),
-        ("constructed", [(601, 266, 266, 32468), (136, 61, 61, 8048)]),
-        ("highlander", [(804, 45, 45, 27064), (222, 13, 13, 8495)]),
-        ("starter_limited", [(1, 1, 1, 5), (1, 1, 1, 4)]),
-    ];
+    let support = READY;
     ensure!(
         reports
             .keys()
@@ -109,11 +112,32 @@ fn census(split: &Partition) -> Result<BTreeMap<String, [Group; 2]>> {
 
 pub(super) fn census_with(
     split: &Partition,
+    on_list: impl FnMut(usize, &super::TrainingMain, &[Trial]) -> Result<()>,
+) -> Result<BTreeMap<String, [Group; 2]>> {
+    census_scoped(split, true, on_list)
+}
+
+pub(super) fn learning_only(
+    split: &Partition,
+    mut on_list: impl FnMut(&super::TrainingMain, &[Trial]) -> Result<()>,
+) -> Result<BTreeMap<String, [Group; 2]>> {
+    census_scoped(split, false, |side, deck, ready| {
+        ensure!(side == 0);
+        on_list(deck, ready)
+    })
+}
+
+fn census_scoped(
+    split: &Partition,
+    include_diagnosis: bool,
     mut on_list: impl FnMut(usize, &super::TrainingMain, &[Trial]) -> Result<()>,
 ) -> Result<BTreeMap<String, [Group; 2]>> {
     let donors = Donors::new(split)?;
     let mut groups = BTreeMap::<String, [Group; 2]>::new();
     for (side, rows) in [&split.learn, &split.diagnose].into_iter().enumerate() {
+        if side == 1 && !include_diagnosis {
+            break;
+        }
         for (deck, zones) in rows {
             ensure!(!deck.format.is_empty() && deck.format != "all" && !deck.main.is_empty());
             let mut counts = [0; 4];
