@@ -7,7 +7,7 @@ use baylee_core::generated::index::{
     SAVANNAH_LIONS, VETERAN_ARMORSMITH, WOODLAND_DRUID,
 };
 
-fn row(family: u64, main: &[CardIndex], outside: &[CardIndex]) -> (TrainingMain, Zones) {
+pub(super) fn row(family: u64, main: &[CardIndex], outside: &[CardIndex]) -> (TrainingMain, Zones) {
     let source = TrainingMain {
         format: "commander".into(),
         family,

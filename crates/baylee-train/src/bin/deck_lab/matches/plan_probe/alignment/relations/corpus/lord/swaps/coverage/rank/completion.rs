@@ -6,6 +6,7 @@ use anyhow::{Context as _, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod printed;
+mod survey;
 mod tests;
 
 // Whole name first, with CardIndex as the stable final tie-breaker.
