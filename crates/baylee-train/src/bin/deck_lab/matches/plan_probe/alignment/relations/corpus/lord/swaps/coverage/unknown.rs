@@ -41,7 +41,7 @@ fn excluded(def: Option<&CardDef>) -> Option<Reason> {
     }
 }
 
-fn unsupported(abilities: &[AbilityDef]) -> Result<Reason> {
+pub(super) fn unsupported(abilities: &[AbilityDef]) -> Result<Reason> {
     ensure!(!abilities.is_empty(), "a vanilla source is a known miss");
     ensure!(
         lord_type(abilities).is_none(),
