@@ -1,6 +1,9 @@
 //! Contrast coverage only, using the unchanged reconstruction menus.
 use super::{super::partition, BTreeMap, Result, Trial, context, coverage, ensure};
 use crate::design::sacrifice_contrasts;
+use anyhow::Context as _;
+
+mod observed;
 
 type Flags = [[[bool; 2]; 2]; 3];
 type Triple = (usize, usize, usize);
@@ -35,6 +38,7 @@ struct Report {
     ready: Support,
     options: usize,
     cells: [[[Support; 2]; 3]; 4],
+    observed: observed::Counts,
 }
 
 impl Report {
@@ -71,6 +75,7 @@ fn training_sacrifice_menus() -> Result<()> {
     let mut reports = BTreeMap::<String, Report>::new();
     let census = coverage::learning_only(&split, |deck, ready| {
         let mut cases = Vec::with_capacity(ready.len());
+        let mut classes = Vec::with_capacity(ready.len());
         let mut size = 0;
         for trial in ready {
             let Trial::Ready { options, target } = trial else {
@@ -78,18 +83,26 @@ fn training_sacrifice_menus() -> Result<()> {
             };
             let rest = context::residual(deck, *target)?;
             let menu: Vec<_> = options.keys().copied().collect();
-            cases.push(sacrifice_contrasts(&rest, &menu)?);
+            let (flags, evidence) = sacrifice_contrasts(&rest, &menu)?;
+            ensure!(evidence.len() == menu.len());
+            // Look up the external label only after every option was checked.
+            let index = menu
+                .binary_search(target)
+                .ok()
+                .context("missing observed card")?;
+            classes.push(observed::classify(&flags, &evidence, index)?);
+            cases.push(flags);
             size += menu.len();
         }
         for key in ["all", deck.format.as_str()] {
-            reports
-                .entry(key.to_owned())
-                .or_default()
-                .record(deck.family, &cases, size);
+            let report = reports.entry(key.to_owned()).or_default();
+            report.record(deck.family, &cases, size);
+            report.observed.record(deck.family, &classes);
         }
         Ok(())
     })?;
     ensure!(reports.keys().eq(census.keys()) && reports.len() == coverage::READY.len());
+    ensure!(reports["all"].cells[3][2][0].counts().0 == (327, 31, 31));
     println!(
         "Triples are slots, lists and families, before and after dropping the largest family per cell."
     );
@@ -112,6 +125,11 @@ fn training_sacrifice_menus() -> Result<()> {
                 );
             }
         }
+    }
+    for (name, report) in &reports {
+        report
+            .observed
+            .print(name, &report.ready, &report.cells[3][2][0])?;
     }
     Ok(())
 }
