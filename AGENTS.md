@@ -138,6 +138,7 @@ unofficial, non-commercial fan project.
 | Every environment variable, by process | `docs/dev/environment.md` |
 | PostgreSQL, the gateway's store, the card catalog | `docs/dev/database.md` |
 | How code is written and committed here | `docs/dev/conventions.md` |
+| Guides for players and for gateway operators, English and German: installing, playing, language models, a gateway of your own (the README links them) | `docs/guide/` |
 | Development and release tools (`cargo dev`, `cargo tools`) | `docs/dev-tools.md` |
 | Local PC/GPU monitoring dashboard (Baylee Pulse) | `docs/workstation-monitor.md` |
 | Crates, engine, hidden information and seats, the gateway | `docs/architecture.md` |
