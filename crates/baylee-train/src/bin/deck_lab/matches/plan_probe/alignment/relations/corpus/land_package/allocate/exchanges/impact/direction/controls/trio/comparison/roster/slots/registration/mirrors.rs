@@ -5,6 +5,7 @@ use super::{Aligned, DeckCard, Key, Result, Roster, arrange, ensure, formats, re
 use baylee_core::preset::{AIProfile, FormatId, HouseRules};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod coverage;
 mod results;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
