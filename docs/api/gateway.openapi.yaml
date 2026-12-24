@@ -2120,13 +2120,16 @@ paths:
               description: Seconds to wait
   "/manage/games/{id}/close":
     post:
-      summary: End a running game, as its gateway's administrator
+      summary: End a running game or close a waiting table, as its gateway's administrator
       description: |-
-        Ends a running game the way `POST /admin/games/{id}/close`
-        does: through its engine, every seat told why, nobody winning or losing. A
-        ranked match ended so has no result and moves no rating, and the attempt at
+        Closes a table the way `POST /admin/games/{id}/close` does. A
+        running game ends through its engine, every seat told why, nobody winning or
+        losing. A waiting room of the lobby and a draft are gone at once, and whoever
+        sat there reads why in the lobby's listing (`closed`); the matches a draft's
+        players are in end with it. A ranked match ended so has no result and moves no rating, and the attempt at
         a challenge becomes void and counts for nothing. An Adventure encounter and a
-        Tower run are not ended from here: the player would lose by it. Asked for with a
+        Tower run are not ended from here: the player would lose by it. A waiting table
+        of any other kind than a room is not closed. Asked for with a
         token Central signed at that moment, so an administrator whose account was
         disabled or signed out everywhere cannot. Whoever sits at the table cannot
         end it from here, a player of a ranked match gets no such token for it, and
@@ -2139,7 +2142,7 @@ paths:
       - name: id
         in: path
         required: true
-        description: The game's id
+        description: The game's id, or the draft's
         schema:
           type: string
       security:
@@ -2152,7 +2155,7 @@ paths:
         required: true
       responses:
         "202":
-          description: The game ended by this order
+          description: The table was closed, or the game ended, by this order
         "400":
           description: >-
             Not an order to close (an unknown field included), or no reason, one over 200
@@ -2186,9 +2189,9 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: >-
-            The table is not being played, the game ended by its rules before the order
-            came, another order for it is on its way, the caller sits at it, two hosts run it,
-            or it is an Adventure encounter or a Tower run
+            The table is neither being played nor a waiting room, the game ended by its
+            rules before the order came, another order for it is on its way, the caller sits at
+            it, two hosts run it, or it is an Adventure encounter or a Tower run
           content:
             application/json:
               schema:
@@ -9466,6 +9469,25 @@ components:
       - reconnect_secs
       - blurb
       description: One clock a room may be opened at.
+    ClosedTable:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The id the room or the draft had.
+        name:
+          type: string
+          description: The name it had; empty for a room without one.
+        reason:
+          type: string
+          description: "Why, in the administrator's words: one line of at most 200 characters."
+      required:
+      - id
+      - name
+      - reason
+      description: >-
+        A waiting room or a draft that an administrator of this gateway closed while
+        the caller sat there.
     Color:
       type: string
       enum:
@@ -9750,7 +9772,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LiveTable"
-          description: The waiting rooms first, then the running games, newest first.
+          description: >-
+            The waiting rooms and waiting drafts first, then the drafts that have begun,
+            then the running games, each newest first.
         agents:
           type: array
           items:
@@ -13363,7 +13387,7 @@ components:
           type:
           - string
           - "null"
-          description: The id of the waiting room it sits in, or `null`.
+          description: The id of the waiting room or the draft it sits in, or `null`.
         watching:
           type: array
           items:
@@ -13490,16 +13514,13 @@ components:
       properties:
         id:
           type: string
-          description: The game's id.
+          description: The game's id, or the draft's.
         name:
           type: string
-          description: The room's name.
+          description: The room's name, or the draft's.
         state:
-          type: string
-          description: Whether it is waiting for players or being played.
-          enum:
-          - waiting
-          - playing
+          $ref: "#/components/schemas/TableState"
+          description: Whether it waits for players, is a draft that has begun, or is being played.
         host:
           type:
           - string
@@ -13535,6 +13556,20 @@ components:
         rematch:
           type: boolean
           description: Whether it is a rematch of an earlier game.
+        formats:
+          type: array
+          items:
+            type: string
+          description: >-
+            The formats the host admits, by Scryfall's keys, in the host's order; empty for
+            a table that goes by its decks, and for a draft.
+        opens:
+          type:
+          - string
+          - "null"
+          description: >-
+            What a draft opens, by its English name; `null` for a cube, for packs of every
+            card, and for every other table.
         decide_secs:
           type: integer
           format: int64
@@ -13569,6 +13604,8 @@ components:
       - spectators
       - locked
       - rematch
+      - formats
+      - opens
       - decide_secs
       - engine
       - engine_local
@@ -13692,6 +13729,14 @@ components:
         agents_available:
           type: boolean
           description: "Whether any engine agent is connected, so whether a game can start at all: without one the lobby still lists rooms, and opening or starting a game answers `503`."
+        closed:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClosedTable"
+          description: >-
+            The waiting rooms and drafts an administrator closed within the last two
+            minutes while the caller sat there, with the reason; absent for none. A client says
+            each once and holds that chair no more.
         games:
           type: array
           items:
@@ -16819,7 +16864,7 @@ components:
           anyOf:
           - $ref: "#/components/schemas/Barred"
           - type: "null"
-          description: Why the caller may not end it; `null` when they may.
+          description: "Why the caller may not end or close it; `null` when they may. `not_playing` at a waiting table: it is no room of the lobby."
       required:
       - id
       - watch
@@ -16883,6 +16928,7 @@ components:
       - challenge
       - tower
       - lab
+      - draft
       description: What a table is, as an administrator tells them apart.
     TableList:
       type: object
@@ -16945,6 +16991,13 @@ components:
         What a table holds a deck to. `terms` says all of it; `format` and `list` say
         it to a client before 0.5.0, as far as one format and one list that must be kept
         can.
+    TableState:
+      type: string
+      enum:
+      - waiting
+      - drafting
+      - playing
+      description: How far a table is.
     TableTerms:
       type: object
       properties:

@@ -344,3 +344,21 @@ fn a_start_parses_no_deck_that_was_read_when_it_was_chosen() {
     game.review_decks(None, None);
     assert_eq!(parsed(&mut game), 0);
 }
+
+/// No engine was ordered: the room waits again, unless an administrator closed
+/// the table in the same moment.
+#[test]
+fn a_table_closed_while_it_started_does_not_come_back() {
+    let mut lobby = lobby::Lobby::default();
+    let mut started = |state| {
+        let mut game = waiting();
+        game.state = state;
+        game.started_at = Some(1);
+        lobby.games.insert("table".into(), game);
+        let back = back_to_waiting(&mut lobby, "table");
+        (back, lobby.games["table"].state)
+    };
+    assert_eq!(started(LobbyState::Playing), (true, LobbyState::Waiting));
+    assert_eq!(started(LobbyState::Over), (false, LobbyState::Over));
+    assert!(!back_to_waiting(&mut lobby, "gone"));
+}

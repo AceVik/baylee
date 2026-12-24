@@ -50714,6 +50714,25 @@ components:
       - list
       default: format
       description: "Which bans hold for a deck: `format`, the ones its format has itself; `none`, only the format's size and card pool; `list`, what a list says instead of the format's own bans."
+    ClosedTable:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The id the room or the draft had.
+        name:
+          type: string
+          description: The name it had; empty for a room without one.
+        reason:
+          type: string
+          description: "Why, in the administrator's words: one line of at most 200 characters."
+      required:
+      - id
+      - name
+      - reason
+      description: >-
+        A waiting room or a draft that an administrator of this gateway closed while
+        the caller sat there.
     ControlAction:
       type: string
       enum:
@@ -51890,6 +51909,14 @@ components:
         agents_available:
           type: boolean
           description: "Whether any engine agent is connected, so whether a game can start at all: without one the lobby still lists rooms, and opening or starting a game answers `503`."
+        closed:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClosedTable"
+          description: >-
+            The waiting rooms and drafts an administrator closed within the last two
+            minutes while the caller sat there, with the reason; absent for none. A client says
+            each once and holds that chair no more.
         games:
           type: array
           items:

@@ -574,12 +574,8 @@ pub(crate) async fn try_start(
     // route starts waiting on Scryfall.
     state.art.warm(prints);
     if let Err(reason) = engine::start_engine(state, id) {
-        let mut lobby = state.lobby.lock();
-        if let Some(game) = lobby.games.get_mut(id) {
-            game.state = LobbyState::Waiting;
-            game.undeal();
-            game.preset = None;
-            game.started_at = None;
+        if !back_to_waiting(&mut state.lobby.lock(), id) {
+            return Err(err(StatusCode::CONFLICT, "this table was closed"));
         }
         tracing::error!(game_id = id, reason, "could not start a game");
         return Err(err(StatusCode::SERVICE_UNAVAILABLE, unavailable(reason)));
@@ -587,6 +583,21 @@ pub(crate) async fn try_start(
     let tell = state.social.invites.lock().close_started(id);
     state.social.tell(tell);
     Ok(true)
+}
+
+/// Puts the game `id`, for which no engine was ordered, back among the waiting
+/// rooms, and says whether it did: one an administrator closed in between is
+/// over and stays so.
+fn back_to_waiting(lobby: &mut lobby::Lobby, id: &str) -> bool {
+    let game = lobby.games.get_mut(id);
+    let Some(game) = game.filter(|game| game.state == LobbyState::Playing) else {
+        return false;
+    };
+    game.state = LobbyState::Waiting;
+    game.undeal();
+    game.preset = None;
+    game.started_at = None;
+    true
 }
 
 /// What a player is told when no engine was ordered: the admission hold

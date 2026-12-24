@@ -419,8 +419,8 @@ async fn an_ended_game_tells_every_seat_why_and_is_over() {
     let _agent = attach_agent(&c.gw).await;
     let player = login(port, "hana", "Hana");
 
-    // A table still waiting for its players cannot be ended; a stranger's
-    // id finds nothing.
+    // A table still waiting for its players is closed as well; an id nobody
+    // has finds nothing.
     let room = format!(
         r#"{{"deck_id":"{}","seats":2,"name":"Kitchen"}}"#,
         deck(port, &player)
@@ -434,7 +434,11 @@ async fn an_ended_game_tells_every_seat_why_and_is_over() {
         &format!("/admin/games/{waiting}/close"),
         r#"{"reason":"too soon"}"#,
     );
-    assert_eq!(status, 409, "{body}");
+    assert_eq!(status, 202, "{body}");
+    let (_, list) = http(port, "GET", "/lobby/games", Some(&player), "");
+    let list = json(&list);
+    assert_eq!(list["games"], serde_json::json!([]), "{list}");
+    assert_eq!(list["closed"][0]["reason"], "too soon", "{list}");
     let (status, _) = admin(
         &c,
         "POST",

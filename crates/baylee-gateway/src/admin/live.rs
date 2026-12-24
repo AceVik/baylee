@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 
 use super::{Admin, Refusal, db_failed, iso, iso_secs};
 use crate::lobby::LobbyGame;
+use crate::routes::draft::Shown;
 
 /// How many people and tables an answer lists at most.
 #[derive(Clone, Copy, Debug)]
@@ -51,7 +52,7 @@ struct Whereabouts {
 }
 
 /// What a table is, as an administrator tells them apart.
-/// @openapi enum: [room, ranked, adventure, challenge, tower, lab]
+/// @openapi enum: [room, ranked, adventure, challenge, tower, lab, draft]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TableKind {
@@ -67,6 +68,8 @@ pub(crate) enum TableKind {
     Tower,
     /// A table of the evaluation lab.
     Lab,
+    /// A draft, from its waiting room to its last match.
+    Draft,
 }
 
 impl TableKind {
@@ -85,6 +88,19 @@ impl TableKind {
             Self::Room
         }
     }
+}
+
+/// How far a table is.
+/// @openapi enum: [waiting, drafting, playing]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TableState {
+    /// It waits for players.
+    Waiting,
+    /// A draft that has begun: packs, decks and the matches between them.
+    Drafting,
+    /// It is being played.
+    Playing,
 }
 
 /// A chair as the live view shows it, before names are known.
@@ -110,7 +126,7 @@ struct ChairNow {
 struct TableNow {
     id: String,
     name: String,
-    playing: bool,
+    state: TableState,
     host: Option<String>,
     created_at: u64,
     started_at: Option<u64>,
@@ -118,6 +134,8 @@ struct TableNow {
     spectators: u32,
     locked: bool,
     rematch: bool,
+    formats: Vec<String>,
+    opens: Option<String>,
     decide_secs: u32,
     engine: bool,
     engine_local: bool,
@@ -133,8 +151,8 @@ struct Sitter {
     playing: bool,
 }
 
-/// What the lobby holds now, copied out under its lock: the first `most`
-/// tables, how many more there are, and who sits at any of them.
+/// What the lobby and the drafts hold now, copied out under their locks: the
+/// first `most` tables, how many more there are, and who sits at any of them.
 fn tables_now(app: &crate::AppState, most: usize) -> (Vec<TableNow>, usize, Vec<Sitter>) {
     let agent_names: std::collections::HashMap<String, String> = app
         .agents
@@ -143,7 +161,84 @@ fn tables_now(app: &crate::AppState, most: usize) -> (Vec<TableNow>, usize, Vec<
         .iter()
         .map(|(id, agent)| (id.clone(), agent.name.clone()))
         .collect();
-    first(&app.lobby.lock(), &agent_names, most)
+    let drafts = app.drafts.shown();
+    let mut now = first(&app.lobby.lock(), &agent_names, most);
+    with_drafts(&mut now, &drafts, most);
+    now
+}
+
+/// Puts `drafts` among the lobby's tables, in the same order and up to the same
+/// `most`.
+fn with_drafts(
+    (tables, more, sitters): &mut (Vec<TableNow>, usize, Vec<Sitter>),
+    drafts: &[Shown],
+    most: usize,
+) {
+    for draft in drafts {
+        // Whoever plays one of its matches sits there as well.
+        sitters.extend(draft.players.iter().flatten().map(|account| Sitter {
+            account: account.clone(),
+            game: draft.id.clone(),
+            playing: false,
+        }));
+    }
+    tables.extend(drafts.iter().map(draft_now));
+    tables.sort_by(|a, b| {
+        a.state
+            .cmp(&b.state)
+            .then(b.created_at.cmp(&a.created_at))
+            .then(a.id.cmp(&b.id))
+    });
+    *more += tables.len().saturating_sub(most);
+    tables.truncate(most);
+}
+
+fn draft_now(draft: &Shown) -> TableNow {
+    TableNow {
+        id: draft.id.clone(),
+        name: draft.name.clone(),
+        state: if draft.started {
+            TableState::Drafting
+        } else {
+            TableState::Waiting
+        },
+        // The first chair deals.
+        host: draft.players.first().cloned().flatten(),
+        created_at: draft.created,
+        started_at: None,
+        kind: TableKind::Draft,
+        spectators: 0,
+        locked: draft.locked,
+        rematch: false,
+        formats: Vec::new(),
+        opens: draft.opens.clone(),
+        decide_secs: 0,
+        engine: false,
+        engine_local: false,
+        agent: None,
+        chairs: (0..draft.chairs)
+            .map(|seat| {
+                let player = draft.players.get(seat);
+                let house = player.is_some_and(Option::is_none);
+                ChairNow {
+                    seat,
+                    kind: if house {
+                        crate::lobby::SeatKind::Ai
+                    } else {
+                        crate::lobby::SeatKind::Human
+                    },
+                    ai: None,
+                    account: player.cloned().flatten(),
+                    delegate: None,
+                    hosted: serde_json::Value::Null,
+                    deck: String::new(),
+                    format: None,
+                    ready: true,
+                    team: None,
+                }
+            })
+            .collect(),
+    }
 }
 
 /// [`tables_now`] of `lobby`, naming its agents by `agent_names`.
@@ -183,7 +278,11 @@ fn first(
         .map(|game| TableNow {
             id: game.id.clone(),
             name: game.name.clone(),
-            playing: playing(game),
+            state: if playing(game) {
+                TableState::Playing
+            } else {
+                TableState::Waiting
+            },
             host: game.host.clone(),
             created_at: game.created_at,
             started_at: game.started_at,
@@ -191,6 +290,13 @@ fn first(
             spectators: game.watching,
             locked: game.password_hash.is_some(),
             rematch: game.parent.is_some(),
+            formats: game
+                .rules
+                .formats
+                .iter()
+                .map(|one| one.format.clone())
+                .collect(),
+            opens: None,
             decide_secs: game.house_rules.decision_timeout_secs,
             engine: game.engine.is_some(),
             engine_local: game.engine_local,
@@ -228,8 +334,8 @@ fn first(
 /// @scope admin
 /// @summary Who is here now, and at which table
 /// @description Every account with a lobby socket open or a chair at a
-/// table, by handle; the waiting rooms and then the running games, newest
-/// first, with their chairs; and the engine agents connected.
+/// table, by handle; the waiting rooms, the drafts and the running games, each
+/// newest first, with their chairs; and the engine agents connected.
 /// @tag Admin
 /// @security `adminToken`
 /// @server <http://127.0.0.1:28767> "The admin listener (loopback only)"
@@ -349,8 +455,8 @@ pub(crate) struct ConsoleLive {
     /// @description Every account with a lobby socket open or a chair at a
     /// waiting or running table.
     pub(crate) players: Vec<LivePlayer>,
-    /// @description The waiting rooms first, then the running games,
-    /// newest first.
+    /// @description The waiting rooms and waiting drafts first, then the drafts
+    /// that have begun, then the running games, each newest first.
     pub(crate) tables: Vec<LiveTable>,
     /// @description The engine agents connected now, by id.
     pub(crate) agents: Vec<LiveAgent>,
@@ -371,7 +477,8 @@ pub(crate) struct LivePlayer {
     in_lobby: bool,
     /// @description The id of the running game it sits in, or `null`.
     playing: Option<String>,
-    /// @description The id of the waiting room it sits in, or `null`.
+    /// @description The id of the waiting room or the draft it sits in, or
+    /// `null`.
     waiting: Option<String>,
     /// @description The running games it follows as a spectator.
     watching: Vec<String>,
@@ -388,13 +495,13 @@ pub(crate) struct LivePlayer {
 )]
 #[derive(Serialize)]
 pub(crate) struct LiveTable {
-    /// @description The game's id.
+    /// @description The game's id, or the draft's.
     pub(crate) id: String,
-    /// @description The room's name.
+    /// @description The room's name, or the draft's.
     name: String,
-    /// @description Whether it is waiting for players or being played.
-    /// @openapi enum: [waiting, playing]
-    state: &'static str,
+    /// @description Whether it waits for players, is a draft that has begun,
+    /// or is being played.
+    state: TableState,
     /// @description The host's handle, or `null`.
     host: Option<String>,
     /// @description The host's account id, or `null`.
@@ -406,13 +513,19 @@ pub(crate) struct LiveTable {
     /// @openapi format: date-time
     started_at: Option<String>,
     /// @description What kind of table it is.
-    kind: TableKind,
+    pub(crate) kind: TableKind,
     /// @description How many spectators the players are told of.
     spectators: u32,
     /// @description Whether the room has a password (never what).
     locked: bool,
     /// @description Whether it is a rematch of an earlier game.
     rematch: bool,
+    /// @description The formats the host admits, by Scryfall's keys, in the
+    /// host's order; empty for a table that goes by its decks, and for a draft.
+    formats: Vec<String>,
+    /// @description What a draft opens, by its English name; `null` for a cube,
+    /// for packs of every card, and for every other table.
+    opens: Option<String>,
     /// @description Seconds a player has for each decision.
     decide_secs: u32,
     /// @description Whether its engine is attached.
@@ -532,7 +645,7 @@ fn table_json(
     LiveTable {
         id: t.id.clone(),
         name: t.name.clone(),
-        state: if t.playing { "playing" } else { "waiting" },
+        state: t.state,
         host: t.host.as_deref().and_then(handle),
         host_id: t.host.clone(),
         created_at: iso_secs(t.created_at),
@@ -541,6 +654,8 @@ fn table_json(
         spectators: t.spectators,
         locked: t.locked,
         rematch: t.rematch,
+        formats: t.formats.clone(),
+        opens: t.opens.clone(),
         decide_secs: t.decide_secs,
         engine: t.engine,
         engine_local: t.engine_local,
@@ -575,7 +690,7 @@ fn agent_list(app: &crate::AppState) -> Vec<LiveAgent> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lobby::{LobbySeat, LobbyState};
+    use crate::lobby::{LobbySeat, LobbyState, SeatKind};
 
     /// Past the bound a table is counted and not copied, and whoever sits there
     /// is here all the same.
@@ -606,6 +721,50 @@ mod tests {
             (ids.join(" "), more)
         };
         assert_eq!(listed(3), ("room newer new".to_owned(), 1));
+
+        // The drafts stand among them: those that wait, then those that began.
+        let draft = |id: &str, created, started| Shown {
+            id: id.into(),
+            name: "Friday".into(),
+            locked: true,
+            started,
+            created,
+            opens: None,
+            chairs: 3,
+            players: vec![Some(format!("{id}-player")), None],
+        };
+        let drafts = [draft("late", 9, true), draft("open", 1, false)];
+        let with = |most| {
+            let mut now = first(&lobby, &std::collections::HashMap::new(), most);
+            with_drafts(&mut now, &drafts, most);
+            now
+        };
+        let (tables, more, sitters) = with(4);
+        let ids: Vec<_> = tables.iter().map(|table| table.id.as_str()).collect();
+        assert_eq!(
+            (ids.join(" "), more),
+            ("room open late newer".to_owned(), 2)
+        );
+        assert_eq!(sitters.len(), 6, "whoever drafts is here as well");
+        let late = &tables[2];
+        assert_eq!(
+            (late.kind, late.state),
+            (TableKind::Draft, TableState::Drafting)
+        );
+        assert!(late.locked);
+        let chairs: Vec<_> = late
+            .chairs
+            .iter()
+            .map(|chair| (chair.kind, chair.account.is_some()))
+            .collect();
+        assert_eq!(
+            chairs,
+            [
+                (SeatKind::Human, true),
+                (SeatKind::Ai, false),
+                (SeatKind::Human, false)
+            ]
+        );
         assert_eq!(
             listed(Most::ALL.tables),
             ("room newer new old".to_owned(), 0)
