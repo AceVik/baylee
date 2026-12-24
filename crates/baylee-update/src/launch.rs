@@ -7,6 +7,7 @@
 
 use crate::apply::{self, Claim, Install, Staged};
 use crate::plan::{NEW, Os};
+use crate::question::{Question, REFUSED};
 use crate::translocation::{self, Status, Translocation};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -314,38 +315,45 @@ pub fn placement(
     translocation: &dyn Translocation,
     appimage: Option<&Path>,
 ) -> Placement {
-    let package = install.base.join(&install.program);
-    let in_place = |package: PathBuf| {
-        let folder = package.parent().unwrap_or(&install.base).to_path_buf();
-        Placement {
-            original: Some(package),
-            blocked: probe(&folder).err().map(|err| Blocked::ReadOnly {
+    let (original, translocated) = package_of(install, translocation, appimage);
+    let blocked = match &original {
+        None => Some(Blocked::Translocated),
+        Some(_) if translocated => None,
+        Some(package) => {
+            let folder = package.parent().unwrap_or(&install.base).to_path_buf();
+            probe(&folder).err().map(|err| Blocked::ReadOnly {
                 folder,
                 error: err.to_string(),
-            }),
-            translocated: false,
+            })
         }
     };
+    Placement {
+        original,
+        blocked,
+        translocated,
+    }
+}
+
+/// Where the package at `install` really is, `None` when macOS would not say, and
+/// whether macOS runs it from a translocation mount. Reads, and writes nothing.
+fn package_of(
+    install: &Install,
+    translocation: &dyn Translocation,
+    appimage: Option<&Path>,
+) -> (Option<PathBuf>, bool) {
+    let package = install.base.join(&install.program);
     // An AppImage runs from a fresh read-only mount each start; the file
     // the player keeps is the package, and its folder is what is probed.
     if let Some(image) = appimage.filter(|_| install.os == Os::Linux) {
-        return in_place(image.to_path_buf());
+        return (Some(image.to_path_buf()), false);
     }
     if install.os != Os::MacOs {
-        return in_place(package);
+        return (Some(package), false);
     }
     match translocation.status(&package) {
-        Status::InPlace => in_place(package),
-        Status::From(original) => Placement {
-            original: Some(original),
-            blocked: None,
-            translocated: true,
-        },
-        Status::Unknown => Placement {
-            original: None,
-            blocked: Some(Blocked::Translocated),
-            translocated: true,
-        },
+        Status::InPlace => (Some(package), false),
+        Status::From(original) => (Some(original), true),
+        Status::Unknown => (None, true),
     }
 }
 
@@ -588,6 +596,41 @@ pub(crate) fn placed(install: &Install) -> io::Result<(Install, Placement)> {
     Ok((managed, place))
 }
 
+/// Asks the client a start would run a question, and waits for its answer: its own
+/// words on the terminal this launcher was started from, and its exit status.
+///
+/// No game starts, so nothing is written: no lock is taken, no update recovered, the
+/// package's folder is not probed, and a client that runs already is left alone.
+///
+/// # Errors
+/// No state root, a pointer that cannot be read, or a client that does not start.
+pub fn ask(
+    install: &Install,
+    version: &semver::Version,
+    question: Question,
+) -> io::Result<ExitStatus> {
+    let image = appimage_of(install, &|name| std::env::var_os(name));
+    let managed = if install.state.is_none() {
+        let (original, _) = package_of(install, &translocation::System, image.as_deref());
+        in_state_root_of(install, &state_root()?, original.as_deref())?
+    } else {
+        install.clone()
+    };
+    // Neither this program nor a release client has a console on Windows. The client
+    // joins the one of the program that started it, so that has to be this terminal's.
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        // SAFETY: no pointers; without a console to join it fails and changes nothing.
+        unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+    Command::new(chosen(&managed, version)?)
+        .arg(question.argument())
+        .env_remove(ENV)
+        .env_remove(crate::bootstrap::ENV)
+        .status()
+}
+
 /// Run one client of the package at `install`, which is of `version`. A second
 /// launch is refused while either the launcher or its child still holds a lease.
 /// `handed_on` says a package's first stage started this launcher
@@ -664,7 +707,13 @@ pub fn run(
     }
     let mut child = command.spawn()?;
     drop(entry);
-    child.wait()
+    let status = child.wait()?;
+    // A client that refuses its arguments ends before it joins the session, which is
+    // where a start of a generation's launcher is otherwise found to have gone well.
+    if handed_on && status.code() == Some(i32::from(REFUSED)) {
+        crate::bootstrap::went_well(install);
+    }
+    Ok(status)
 }
 
 /// How long a second launcher tries the running client's door: long

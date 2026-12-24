@@ -1378,7 +1378,7 @@ pub(crate) mod advent;
 mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod auto_login;
+pub mod auto_login;
 pub(crate) mod bans;
 mod build_press;
 pub(crate) mod card_fill;

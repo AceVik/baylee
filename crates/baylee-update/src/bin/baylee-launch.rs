@@ -15,8 +15,15 @@ fn main() -> std::process::ExitCode {
         baylee_update::bootstrap::start(&exe, os, std::env::args_os().skip(1).collect())
     });
     match result {
-        Ok(status) if status.success() => std::process::ExitCode::SUCCESS,
-        Ok(_) => std::process::ExitCode::FAILURE,
+        // The client's own: a terminal learns that it refused its arguments. A client a
+        // signal ended has none.
+        Ok(status) => status
+            .code()
+            .and_then(|code| u8::try_from(code).ok())
+            .map_or(
+                std::process::ExitCode::FAILURE,
+                std::process::ExitCode::from,
+            ),
         Err(err) => {
             eprintln!("Baylee could not start (another instance may be running): {err}");
             std::process::ExitCode::FAILURE

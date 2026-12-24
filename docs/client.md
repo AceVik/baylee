@@ -13923,6 +13923,39 @@ empty, and a browser guest kept on the old host stays there. Tests:
 `lobby::central` (the account's list). The gateway's side is in
 `docs/central-login.md` §"The official gateway's aliases" (#402 is the switch that ends it).
 
+## What the client can be started with
+
+Until 24.12.2026 the client passed over an argument it did not know and
+started the game with the player's own profile, so `baylee-client --help`
+opened a window. `src/started.rs` now reads the arguments before anything is
+opened, read or written, and `started/arguments.rs` decides, as a pure function
+over the list:
+
+- `--help`, `-h`, `--version` and `-V` print and end with 0, wherever they
+  stand.
+- The game takes a `baylee:` link in any case (§"Links from the website"),
+  `--console` (Windows' log), `--auto-login-env <file>` and `--resume` (§"Restarting
+  into an update"). As the first argument, `--mcp-seat`, a `dev-control` build's
+  `--mcp-dev`, `--check-local-engine` and the client's own helpers
+  (`--picture-frames`, `--cosmetic-frames`, `--baylee-relaunch`) make the
+  process something other than the game.
+- What a system may add by itself is passed over, since nobody typed it and
+  nobody would see why the game did not start: an empty argument, a placeholder
+  left standing (`%u`, `%U`, `%1`), `-psn_…` from older versions of macOS, and Cocoa's
+  defaults (`-NS… value`, `-Apple… value`).
+- Anything else is named in one line on stderr, without what follows a `=`
+  (it can be a secret), and the client ends with 2.
+
+A new argument goes into that function as well, or the client refuses it.
+The program in a package is the launcher, which passes every argument on and
+refuses none: it is never replaced and would refuse what a later client takes.
+It passes `--help` and `--version` to the client it would start
+(`baylee_update::launch::ask`), without a lock or a write, and hands on that
+client's exit status. On Windows, where a release build has no console, both
+print in the console the launcher was started from; the line about a refused
+argument is seen only where stderr is redirected or `baylee-runtime.exe` is
+started directly. A phone and a page have no arguments.
+
 ## Links from the website
 
 The owner, 30.10.2026: baylee.app's gateway list links into the client,

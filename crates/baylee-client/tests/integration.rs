@@ -16,4 +16,6 @@ mod duel_flow;
 mod mana;
 mod network_host;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+mod arguments;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod picture_frames;
