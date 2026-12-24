@@ -349,7 +349,7 @@ fn choice_footer_controls(it: &baylee_client_core::Interaction) -> (bool, bool) 
             Lang::En,
             Some(it),
             &baylee_client_core::test_support::ViewBuilder::new(2).build(),
-            None,
+            &SaidKeys::default(),
         )
         .expect("a question has one")
     };
@@ -437,32 +437,6 @@ fn the_footer_offers_only_what_the_question_allows() {
         (false, true),
         "taking none has its own button, and Confirm waits for a card"
     );
-    // Evidence has to add up, so taking none is no way out of it.
-    let evidence = |picks: &[u32]| {
-        let mut it = baylee_client_core::Interaction::new(
-            Pending::ChooseCards {
-                player: PlayerId::new(0),
-                options: (1..4).map(|n| ObjectId::new(n, 0)).collect(),
-                min: 0,
-                max: 3,
-                prompt: ChoicePrompt::Generic,
-                total: Some(baylee_engine::choice::CardTotal {
-                    of: baylee_engine::choice::Measure::ManaValue,
-                    weights: vec![2, 4, 1],
-                    at_least: Some(4),
-                    at_most: None,
-                }),
-            },
-            PlayerId::new(0),
-        );
-        for id in picks {
-            it.toggle(ObjectId::new(*id, 0));
-        }
-        it
-    };
-    assert_eq!(choice_footer_controls(&evidence(&[])), (false, false));
-    assert_eq!(choice_footer_controls(&evidence(&[1])), (false, false));
-    assert_eq!(choice_footer_controls(&evidence(&[2])), (true, false));
     assert_eq!(
         choice_footer_controls(&asked(0, &[1])),
         (true, true),
@@ -1000,7 +974,7 @@ fn a_retarget_footers_confirm_carries_the_questions_own_identity() {
             Lang::En,
             Some(&it),
             &baylee_client_core::test_support::ViewBuilder::new(2).build(),
-            None,
+            &SaidKeys::default(),
         )
         .expect("a question has a footer");
     }
@@ -1165,7 +1139,7 @@ fn spawn_test_tray(app: &mut App, view: &PlayerView, syntax_open: bool) -> Entit
             None,
             None,
             None,
-            None,
+            &SaidKeys::default(),
         )
     };
     queue.apply(app.world_mut());
@@ -1387,7 +1361,15 @@ fn footer_buttons_share_width_symmetrically_and_hover_hint_explains_unready_conf
         let mut queue = bevy::ecs::world::CommandQueue::default();
         let foot = {
             let mut commands = Commands::new(&mut queue, app.world());
-            spawn_footer(&mut commands, &fonts, Lang::En, Some(&it), &view, None).unwrap()
+            spawn_footer(
+                &mut commands,
+                &fonts,
+                Lang::En,
+                Some(&it),
+                &view,
+                &SaidKeys::default(),
+            )
+            .unwrap()
         };
         queue.apply(app.world_mut());
         (app, foot)
@@ -1451,8 +1433,15 @@ fn a_confirm_held_back_for_a_sum_says_what_is_missing() {
         {
             let mut commands = Commands::new(&mut queue, app.world());
             let fonts = UiFonts::default();
-            spawn_footer(&mut commands, &fonts, Lang::En, Some(it), &view, None)
-                .expect("a question has a footer");
+            spawn_footer(
+                &mut commands,
+                &fonts,
+                Lang::En,
+                Some(it),
+                &view,
+                &SaidKeys::default(),
+            )
+            .expect("a question has a footer");
         }
         queue.apply(app.world_mut());
         let world = app.world_mut();
@@ -1626,7 +1615,10 @@ fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
             Lang::En,
             Some(&it),
             &ViewBuilder::new(2).build(),
-            keys_hint(&prefs, Lang::En).as_deref(),
+            &SaidKeys {
+                hint: keys_hint(&prefs, Lang::En),
+                none: None,
+            },
         )
         .expect("a question has a footer");
     }
@@ -1669,7 +1661,10 @@ fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
             Lang::En,
             Some(&ordering),
             &ViewBuilder::new(2).build(),
-            keys_hint(&prefs, Lang::En).as_deref(),
+            &SaidKeys {
+                hint: keys_hint(&prefs, Lang::En),
+                none: None,
+            },
         )
         .expect("an ordering has a footer");
     }
@@ -1827,4 +1822,107 @@ fn a_row_keeps_its_name_at_every_width() {
         );
         assert!(kind.height() + name.height() <= TRAY_ROW_H || beside);
     }
+}
+
+/// Up to three cards of mana value 2, 4 and 1 as evidence for at least 4
+/// (CR 701.59a), `picks` of them ticked.
+fn evidence(picks: &[u32]) -> baylee_client_core::Interaction {
+    use baylee_core::ids::{ObjectId, PlayerId};
+    use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure, Pending};
+    let mut it = baylee_client_core::Interaction::new(
+        Pending::ChooseCards {
+            player: PlayerId::new(0),
+            options: (1..4).map(|n| ObjectId::new(n, 0)).collect(),
+            min: 0,
+            max: 3,
+            prompt: ChoicePrompt::Generic,
+            total: Some(CardTotal {
+                of: Measure::ManaValue,
+                weights: vec![2, 4, 1],
+                at_least: Some(4),
+                at_most: None,
+            }),
+        },
+        PlayerId::new(0),
+    );
+    for id in picks {
+        it.toggle(ObjectId::new(*id, 0));
+    }
+    it
+}
+
+/// Evidence has to add up, so taking none is no way out of it.
+#[test]
+fn evidence_is_not_declined_from_the_footer() {
+    for (picks, ready) in [(&[][..], false), (&[1], false), (&[2], true)] {
+        assert_eq!(choice_footer_controls(&evidence(picks)), (ready, false));
+    }
+}
+
+/// The button that takes none names its key, and while the filter box holds
+/// the caret, where that key is a letter, the one that leaves the box first.
+#[test]
+fn the_none_button_names_its_key() {
+    let prefs = crate::prefs::Prefs::default();
+    assert_eq!(none_keys(&prefs, false, false).as_deref(), Some("N"));
+    assert_eq!(none_keys(&prefs, false, true).as_deref(), Some("N"));
+    assert_eq!(none_keys(&prefs, true, false).as_deref(), Some("Enter, N"));
+    // There `Enter` sends the card.
+    assert_eq!(none_keys(&prefs, true, true), None);
+
+    let search = baylee_client_core::Interaction::new(
+        baylee_engine::choice::Pending::ChooseCards {
+            player: PlayerId::new(0),
+            options: vec![baylee_core::ids::ObjectId::new(5, 0)],
+            min: 0,
+            max: 1,
+            prompt: baylee_engine::choice::ChoicePrompt::SearchLibrary,
+            total: None,
+        },
+        PlayerId::new(0),
+    );
+    let said = |it, typing| none_button(it, none_keys(&prefs, typing, false));
+    let named = search.nothing_answer().expect("a search may find nothing");
+    let named = named.text(Lang::En);
+    assert_eq!(said(&search, false), Some(format!("{named} · N")));
+    assert_eq!(said(&search, true), Some(format!("{named} · Enter, N")));
+    assert_eq!(said(&evidence(&[]), true), None);
+}
+
+/// What the footer's button that takes none says, if it has one.
+fn none_button(it: &baylee_client_core::Interaction, none: Option<String>) -> Option<String> {
+    let mut app = App::new();
+    let mut queue = bevy::ecs::world::CommandQueue::default();
+    {
+        let mut commands = Commands::new(&mut queue, app.world());
+        spawn_footer(
+            &mut commands,
+            &UiFonts::default(),
+            Lang::En,
+            Some(it),
+            &ViewBuilder::new(2).build(),
+            &SaidKeys { hint: None, none },
+        )
+        .expect("a question has a footer");
+    }
+    queue.apply(app.world_mut());
+    let world = app.world_mut();
+    let button = world
+        .query_filtered::<Entity, With<TrayNone>>()
+        .single(world)
+        .ok()?;
+    let mut said = String::new();
+    let mut next = vec![button];
+    while let Some(entity) = next.pop() {
+        if let Some(text) = world.get::<Text>(entity) {
+            said.push_str(&text.0);
+        }
+        if let Some(span) = world.get::<TextSpan>(entity) {
+            said.push_str(&span.0);
+        }
+        if let Some(kids) = world.get::<Children>(entity) {
+            next.extend(kids.iter().rev());
+        }
+    }
+    Some(said)
 }

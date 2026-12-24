@@ -523,7 +523,8 @@ else reads a key.
 consume the frame even when they change nothing. While the sheet's filter box
 holds the caret, `Space` into an empty box and `Enter` into an empty box or
 once a row is ticked let go of the box and answer as above; with words in the
-box they are the box's (a blank, letting go). An `Enter` with nothing
+box they are the box's (a blank, letting go). `N`, which takes none, is a letter
+there until `Enter` has let go of the box, and the button says so. An `Enter` with nothing
 ticked leaves the dialog standing rather than falling through, because what it
 fell through to was the card the pointer happened to be resting on behind the
 sheet — and opening *that* card's pile is not an answer to the question on the

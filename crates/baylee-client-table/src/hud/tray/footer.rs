@@ -23,7 +23,7 @@ pub(super) fn spawn_footer(
     lang: Lang,
     interaction: Option<&baylee_client_core::Interaction>,
     view: &PlayerView,
-    keys: Option<&str>,
+    keys: &SaidKeys,
 ) -> Option<Entity> {
     let it = interaction?;
     let (min, max) = it.bounds()?;
@@ -53,8 +53,8 @@ pub(super) fn spawn_footer(
     // Which key ticks and which sends (`tray::keys_hint`, #4), first in the
     // footer, where the answer it is about is. Not on an ordering, where
     // `Space` takes a card up rather than ticking it (`docs/keyboard-map.md`).
-    if let Some(keys) = keys.filter(|_| !it.is_ordering()) {
-        let said = dialog_label(commands, fonts, keys, 12.0, palette::DIALOG_INK);
+    if let Some(hint) = keys.hint.as_deref().filter(|_| !it.is_ordering()) {
+        let said = dialog_label(commands, fonts, hint, 12.0, palette::DIALOG_INK);
         commands.entity(said).insert((FooterKeys, Pickable::IGNORE));
         commands.entity(foot).add_child(said);
     }
@@ -188,13 +188,13 @@ pub(super) fn spawn_footer(
 
     // Inspection has no alternative answer.
     if min == 0 && max > 0 && !acknowledges && it.nothing_adds_up() {
-        let out = dialog_label(
-            commands,
-            fonts,
-            none.unwrap_or(Phrase::BrowseNone).text(lang),
-            13.0,
-            palette::DIALOG_SOFT,
-        );
+        // The key that does the same, where there is one.
+        let name = none.unwrap_or(Phrase::BrowseNone).text(lang);
+        let said = match keys.none.as_deref().filter(|_| none.is_some()) {
+            Some(key) => format!("{name} · {key}"),
+            None => name.to_string(),
+        };
+        let out = dialog_label(commands, fonts, &said, 13.0, palette::DIALOG_SOFT);
         let cancel = commands
             .spawn((
                 TrayNone,

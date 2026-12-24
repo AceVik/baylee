@@ -160,3 +160,32 @@ fn no_leaves_the_evidence_picked_so_far_alone() {
             .is_selected(obj(3))
     );
 }
+
+/// While the sheet's filter box holds the caret `N` is a letter of a name.
+/// `Enter` leaves the box and `N` then takes none, which is what the button
+/// says there (`tray::none_keys`).
+#[test]
+fn enter_leaves_the_filter_box_and_no_then_takes_none() {
+    for typed in [false, true] {
+        let mut duel = duel_searching(0);
+        duel.browser.start_typing();
+        let (mut app, window) = under_the_keyboard(duel);
+        let no = |app: &mut App| {
+            let letter = Key::Character("n".into());
+            a_key(app, window, KeyCode::KeyN, letter, Some("n"));
+        };
+        if typed {
+            no(&mut app);
+            let duel = app.world().resource::<crate::Duel>();
+            assert_eq!(duel.browser.filter(), "n");
+            assert!(duel.outbox().is_empty(), "a letter is no answer");
+        }
+        a_key(&mut app, window, KeyCode::Enter, Key::Enter, None);
+        assert!(!app.world().resource::<crate::Duel>().browser.is_typing());
+        no(&mut app);
+        assert_eq!(
+            app.world().resource::<crate::Duel>().outbox(),
+            &[PlayerAction::ChooseObjects { objects: vec![] }]
+        );
+    }
+}
