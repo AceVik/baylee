@@ -4,6 +4,8 @@ NounArmiesToAmass =
        *[other] Armeen für den Aufmarsch
     }
 EnterTappedForCounters = Getappt ins Spiel kommen und { $count } { $counter } erhalten?
+RevealToEnterUntapped = Eine dieser Karten aus deiner Hand vorzeigen, damit das Land ungetappt ins Spiel kommt?
+RevealNothing = Nichts vorzeigen
 ChooseEntryOrder = Für welches Permanent möchtest du die Ersatzeffekte zuerst anwenden?
 ChooseEntryReplacement = Welchen Ersatzeffekt möchtest du als Nächstes anwenden?
 ChooseDredge = Eine Karte ausgraben, statt zu ziehen? Wähle eine aus deinem Friedhof oder bestätige ohne Auswahl, um normal zu ziehen.

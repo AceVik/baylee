@@ -28,14 +28,18 @@ fn two_bears(marks: PermanentMarks) -> PlayerView {
 /// 6 on, and in a socket's game. A record from before it converts as it did
 /// when the view told no marks.
 #[test]
-fn a_mark_parts_a_group_from_revision_six_on() {
+fn a_mark_parts_a_group_from_the_revision_that_told_it_on() {
     let plain = two_bears(PermanentMarks::NONE);
     for mark in PermanentMark::ALL {
         let marked = two_bears(PermanentMarks::NONE.with(mark));
         let groups = |known: Option<&SeatKnowledge4>| {
             group_battlefield_permanents(&marked, None, known).len()
         };
-        for revision in 0..6 {
+        let told = match mark {
+            PermanentMark::Goaded | PermanentMark::Returning => 7,
+            _ => 6,
+        };
+        for revision in 0..told {
             let known = recorded_at(revision);
             assert_eq!(groups(Some(&known)), 1, "{mark:?} at {revision}");
             let row = |view| {
@@ -43,7 +47,7 @@ fn a_mark_parts_a_group_from_revision_six_on() {
             };
             assert_eq!(row(&marked), row(&plain), "{mark:?} at {revision}");
         }
-        for revision in 6..=RULES_REVISION {
+        for revision in told..=RULES_REVISION {
             let known = recorded_at(revision);
             assert_eq!(groups(Some(&known)), 2, "{mark:?} at {revision}");
         }
@@ -56,10 +60,13 @@ fn a_mark_parts_a_group_from_revision_six_on() {
 /// one stored before the switch reads as a game of today's rules.
 #[test]
 fn a_stored_memory_keeps_its_games_rule() {
-    for (revision, without) in [(5, true), (6, false)] {
+    for (revision, marks, goaded) in [(5, false, false), (6, true, false), (7, true, true)] {
         let stored = serde_json::to_value(recorded_at(revision)).unwrap();
-        assert_eq!(stored.get("groups_without_marks").is_some(), without);
+        assert_eq!(stored.get("groups_without_marks").is_none(), marks);
+        assert_eq!(stored.get("groups_without_goaded").is_none(), goaded);
         let read: SeatKnowledge4 = serde_json::from_value(stored).unwrap();
-        assert_eq!(read.groups_without_marks(), without);
+        let parting = read.marks_that_part();
+        assert_eq!(parting.has(PermanentMark::Monstrous), marks);
+        assert_eq!(parting.has(PermanentMark::Goaded), goaded);
     }
 }

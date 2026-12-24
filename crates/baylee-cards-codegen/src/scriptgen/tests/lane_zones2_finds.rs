@@ -78,7 +78,7 @@ fn cards_found_onto_the_battlefield_go_at_the_end_step() {
             "count: Amount::Fixed(2)",
             "RevealUntilFound::Battlefield { tapped: false, under_your_control: true }, rest: RevealUntilRest::BottomRandom",
             "step: DelayedStep::EndStep, whose: Some(PlayerRel::You)",
-            "filter: &Filter::ControlledByYou, then: &[Effect::SacrificeEvent]",
+            "remember: TriggerRemember::FoundTogether, effects: &[Effect::SacrificeDelayedObjects]",
         ],
         &[
             ("RememberObjects$ Remembered", "RememberObjects$ Self"),

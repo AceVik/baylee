@@ -10943,10 +10943,20 @@ sends. **Confirm is lit only when the answer is complete, and Cancel is drawn
 only when the minimum is zero**, which is `Interaction::bounds` answering both
 questions: there is no cancel action on the wire, so a question that will take
 an empty answer is answered by *sending* one and a question that will not has
-no way out to offer. Cancel is not Confirm with different words, though —
-`Interaction::cancel` clears the answer first, because a player who ticked a
-card and then changed their mind must not have that card sent under the word
-"Cancel".
+no way out to offer. Over cards none of which has to be taken Confirm waits
+for one of them, here and on the ledge's row: the confirm key also passes
+priority, and it declined a reveal land, a discard or a land from the hand
+before its player had read the question. Taking none is an answer with its own
+words, its own button and `N` (`Interaction::nothing_answer`); where nothing is
+offered Confirm goes on as before. Cards that must add up to something
+(evidence, CR 701.59a) have no such answer: none of them is refused, so
+neither the button nor `N` offers it. The sheet's button names its key, and
+while the filter box holds the caret, where `N` is a letter, the key that
+leaves the box before it: "None · Enter, N" (`tray::none_keys`), or no key once
+a card is ticked, which that `Enter` would send. Cancel is not Confirm with
+different words, though — `Interaction::cancel` clears the answer first,
+because a player who ticked a card and then changed their mind must not have
+that card sent under the word "Cancel".
 
 Two sizes are derived from all of that rather than chosen. `TRAY_PANEL_W` is
 **one row** — the fixed columns plus a measure for the name and one for the

@@ -393,7 +393,8 @@ fn a_permanent_another_player_put_onto_the_battlefield_is_not_their_action() {
 /// +2/+1; once it controls none, the Banner is sacrificed.
 #[test]
 fn a_chosen_colour_and_opponent_are_read_back_by_an_anthem_and_a_state_trigger() {
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         7501,
         cards(),
         [

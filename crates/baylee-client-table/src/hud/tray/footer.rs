@@ -9,6 +9,9 @@ use super::*;
 /// Two buttons, and both of them send what [`PromptAction::Confirm`] sends,
 /// which is the whole shape of §6's footer: **Confirm is lit only when the
 /// answer is complete, and Cancel is drawn only when the minimum is zero.**
+/// Over cards none of which has to be taken Confirm waits for one of them,
+/// and Cancel is the answer that takes none. Where the cards must add up to
+/// something, none of them is no answer, and there is no Cancel.
 /// There is no cancel on the wire — a question that will take an empty answer
 /// is answered by sending one, and a question that will not has no way out to
 /// offer, so a dialog that drew the button anyway would be promising what the
@@ -20,7 +23,7 @@ pub(super) fn spawn_footer(
     lang: Lang,
     interaction: Option<&baylee_client_core::Interaction>,
     view: &PlayerView,
-    keys: Option<&str>,
+    keys: &SaidKeys,
 ) -> Option<Entity> {
     let it = interaction?;
     let (min, max) = it.bounds()?;
@@ -50,8 +53,8 @@ pub(super) fn spawn_footer(
     // Which key ticks and which sends (`tray::keys_hint`, #4), first in the
     // footer, where the answer it is about is. Not on an ordering, where
     // `Space` takes a card up rather than ticking it (`docs/keyboard-map.md`).
-    if let Some(keys) = keys.filter(|_| !it.is_ordering()) {
-        let said = dialog_label(commands, fonts, keys, 12.0, palette::DIALOG_INK);
+    if let Some(hint) = keys.hint.as_deref().filter(|_| !it.is_ordering()) {
+        let said = dialog_label(commands, fonts, hint, 12.0, palette::DIALOG_INK);
         commands.entity(said).insert((FooterKeys, Pickable::IGNORE));
         commands.entity(foot).add_child(said);
     }
@@ -59,7 +62,19 @@ pub(super) fn spawn_footer(
     // Lit only when the answer is complete. An unlit Confirm carries no
     // `Button` and no `Feel`, so it never lights under the pointer to promise
     // a click it will refuse, while exposing why it is held as a hover tooltip.
-    let ready = it.can_confirm();
+    // Nor is it lit over cards none of which has to be taken while none is:
+    // that answer has the button beside this one.
+    let none = it.nothing_answer();
+    let ready = it.can_confirm() && !it.nothing_picked_yet();
+    // An Illusionary Mask with no creature it could cast: one button.
+    let acknowledges = matches!(
+        it.pending(),
+        baylee_engine::choice::Pending::ChooseCards {
+            options,
+            prompt: baylee_engine::choice::ChoicePrompt::CastFaceDown { .. },
+            ..
+        } if options.is_empty()
+    );
     let confirm = commands
         .spawn((
             Node {
@@ -102,10 +117,10 @@ pub(super) fn spawn_footer(
                 ..
             }
         ) {
-            if it.selected().next().is_some() {
-                Phrase::ConfirmFaceDown.text(lang)
-            } else {
+            if acknowledges {
                 Phrase::DeclineCast.text(lang)
+            } else {
+                Phrase::ConfirmFaceDown.text(lang)
             }
         } else {
             Phrase::BrowseConfirm.text(lang)
@@ -171,34 +186,15 @@ pub(super) fn spawn_footer(
         commands.entity(foot).add_child(batch);
     }
 
-    // Inspection has no alternative answer. An empty Mask selection already
-    // labels the primary action "Do not cast", so a second decline duplicates it.
-    let primary_declines = matches!(
-        it.pending(),
-        baylee_engine::choice::Pending::ChooseCards {
-            prompt: baylee_engine::choice::ChoicePrompt::CastFaceDown { .. },
-            ..
-        }
-    ) && it.selected().next().is_none();
-    if min == 0 && max > 0 && !primary_declines {
-        let out = dialog_label(
-            commands,
-            fonts,
-            if matches!(
-                it.pending(),
-                baylee_engine::choice::Pending::ChooseCards {
-                    prompt: baylee_engine::choice::ChoicePrompt::CastFaceDown { .. },
-                    ..
-                }
-            ) {
-                Phrase::DeclineCast
-            } else {
-                Phrase::BrowseNone
-            }
-            .text(lang),
-            13.0,
-            palette::DIALOG_SOFT,
-        );
+    // Inspection has no alternative answer.
+    if min == 0 && max > 0 && !acknowledges && it.nothing_adds_up() {
+        // The key that does the same, where there is one.
+        let name = none.unwrap_or(Phrase::BrowseNone).text(lang);
+        let said = match keys.none.as_deref().filter(|_| none.is_some()) {
+            Some(key) => format!("{name} · {key}"),
+            None => name.to_string(),
+        };
+        let out = dialog_label(commands, fonts, &said, 13.0, palette::DIALOG_SOFT);
         let cancel = commands
             .spawn((
                 TrayNone,

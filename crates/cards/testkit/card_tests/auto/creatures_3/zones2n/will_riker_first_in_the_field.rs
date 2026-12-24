@@ -31,3 +31,32 @@ fn riker_lends_two_lands_until_the_end_step() {
     kit::second_main(&mut e);
     assert_eq!(kit::library(&e, lk::P0).len(), library, "on your turn");
 }
+
+/// "Sacrifice those lands" is one ability about both (CR 603.7), so one
+/// answer to it saves both.
+///
+/// `COMPAT(rules_revision 7)`: below it there was one for each land.
+#[test]
+fn riker_has_one_ability_for_both_lands() {
+    for (revision, abilities) in [(6, 2), (baylee_core::preset::RULES_REVISION, 1)] {
+        let mut e = kit::table_at(
+            revision,
+            SEED,
+            &[(&[index::WILL_RIKER_FIRST_IN_THE_FIELD], &[]), (&[], &[])],
+        );
+        kit::second_main(&mut e);
+        let lands = |e: &Engine<RegistryLookup>| {
+            let battlefield = e.state().zones.list(ZoneLocation::Battlefield);
+            battlefield.len() - 1
+        };
+        assert_eq!(lands(&e), 2, "Riker and two lands, revision {revision}");
+        pass_until(&mut e, |e| !e.state().zones.stack_is_empty());
+        assert_eq!(
+            e.state().zones.list(ZoneLocation::Stack).len(),
+            abilities,
+            "revision {revision}"
+        );
+        pass_until(&mut e, |e| e.state().turn.active == lk::P1);
+        assert_eq!(lands(&e), 0, "revision {revision}");
+    }
+}

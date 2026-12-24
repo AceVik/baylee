@@ -735,3 +735,64 @@ fn a_controlled_players_question_is_named_for_them() {
         "my own priority on their turn is a response, named for nobody"
     );
 }
+
+/// A reveal land's question says what showing a card is for, and shows
+/// nothing on the confirm key until a card is picked: that key is the one
+/// that passes, and it brought a Necroblossom Snarl in tapped without its
+/// player ever reading the question.
+#[test]
+fn a_reveal_land_asks_in_words_and_declines_with_a_button_of_its_own() {
+    use baylee_engine::choice::{ChoicePrompt, Pending};
+    let mut duel = Duel::default();
+    duel.receive_view(baylee_client_core::test_support::ViewBuilder::new(2).build());
+    let card = ObjectId::new(40, 0);
+    duel.receive_choice(Pending::ChooseCards {
+        player: PlayerId::new(0),
+        options: vec![card],
+        min: 0,
+        max: 1,
+        prompt: ChoicePrompt::RevealOrEnterTapped,
+        total: None,
+    });
+    let texts = crate::cardtext::CardTexts::default();
+    for lang in Lang::ALL {
+        assert_eq!(
+            shelf_headline(&duel, lang, &texts).unwrap(),
+            Phrase::RevealToEnterUntapped.text(lang)
+        );
+    }
+    let nothing = (
+        Says::Answer(PromptAction::No),
+        Phrase::RevealNothing.text(Lang::En).to_string(),
+    );
+    assert_eq!(
+        answers_for(&duel, Lang::En, false, false, false),
+        vec![nothing.clone()]
+    );
+    duel.interaction.as_mut().unwrap().toggle(card);
+    let row = answers_for(&duel, Lang::En, false, false, false);
+    assert_eq!(row[0].0, Says::Answer(PromptAction::Confirm));
+    assert_eq!(row[1..], [nothing]);
+
+    // Every other "you may" about cards is answered on the same row.
+    duel.receive_choice(Pending::ChooseCards {
+        player: PlayerId::new(0),
+        options: vec![card],
+        min: 0,
+        max: 1,
+        prompt: ChoicePrompt::Discard,
+        total: None,
+    });
+    let none = (
+        Says::Answer(PromptAction::No),
+        Phrase::BrowseNone.text(Lang::En).to_string(),
+    );
+    assert_eq!(
+        answers_for(&duel, Lang::En, false, false, false),
+        vec![none.clone()]
+    );
+    duel.interaction.as_mut().unwrap().toggle(card);
+    let row = answers_for(&duel, Lang::En, false, false, false);
+    assert_eq!(row[0].0, Says::Answer(PromptAction::Confirm));
+    assert_eq!(row[1..], [none]);
+}

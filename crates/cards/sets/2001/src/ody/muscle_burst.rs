@@ -3,7 +3,7 @@
 //! Set: ODY #252 — Odyssey | Scryfall ID: 217dada5-7ffc-488b-8062-34c034906ea9 | Oracle ID: 97487ea5-2bbd-4ef6-a870-7e9f2db5e5e0
 // IMPLEMENTED — +X/+X until end of turn, X = 3 plus the copies of this card
 // in every graveyard. The spell itself is still on the stack while it
-// resolves (CR 608.2m), so it never counts itself.
+// resolves (CR 608.2n), so it never counts itself.
 
 use baylee_cards_dsl::prelude::*;
 

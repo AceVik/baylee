@@ -21,6 +21,7 @@ use super::*;
 fn banishing_stroke_offers_its_miracle_only_over_a_target() {
     for (board, targets) in [(vec![], false), (vec![ondu_cleric()], true)] {
         let mut engine = Duel::new(31, banishing_stroke())
+            .at_revision(0)
             .battlefield(1, &board)
             .start();
         keep_mulligans(&mut engine);

@@ -64,7 +64,8 @@ fn suspend_creature_gains_haste_and_loses_it_permanently_when_control_changes() 
         &SUSPEND_ABILS,
     );
 
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         8200,
         vec![beast],
         [
@@ -242,7 +243,8 @@ fn suspend_instant_speed_and_prohibitions_and_external_counter_removal() {
         &LOCK_ABILS,
     );
 
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         8201,
         vec![susp_inst, susp_flash, susp_beast, lock],
         [
@@ -750,7 +752,8 @@ fn miracle_keeps_hand_hidden_until_revealed_and_only_first_draw_triggers() {
         &DRAW_ABILS,
     );
 
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         8208,
         vec![miracle_card, drawer],
         [

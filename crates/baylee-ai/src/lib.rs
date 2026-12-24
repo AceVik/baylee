@@ -1331,6 +1331,16 @@ impl HeuristicAgent {
                 {
                     PlayerAction::YesNo(pays)
                 }
+                // The return finds nothing in the command zone (CR 400.7), and
+                // the next cast costs the tax.
+                YesNoPrompt::CommanderZone { card }
+                    if self.profile.plays(crate::AIProfile::COMMANDER_COMES_BACK)
+                        && view.object(card).is_some_and(|object| {
+                            object.marks.has(baylee_view::PermanentMark::Returning)
+                        }) =>
+                {
+                    PlayerAction::YesNo(false)
+                }
                 YesNoPrompt::SacrificeToEnter { .. }
                 | YesNoPrompt::CommanderZone { .. }
                 | YesNoPrompt::TopOfLibrary { .. }

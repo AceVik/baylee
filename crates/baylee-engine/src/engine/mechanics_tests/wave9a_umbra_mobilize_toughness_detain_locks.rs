@@ -183,7 +183,8 @@ fn umbra_armor_consumes_one_aura_and_saves_host_from_simultaneous_destroy_all() 
         KeywordSet::EMPTY,
         RIG_AB,
     );
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         2,
         vec![bear, umbra_a, umbra_b, rig],
         [Seat::with(&[C0, C3]).holding(&[C1, C2]), Seat::default()],
@@ -263,7 +264,8 @@ fn umbra_armor_ignores_indestructible_and_regeneration_saved_hosts() {
         KeywordSet::EMPTY,
         RIG_AB,
     );
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         3,
         vec![titan, troll, umbra, rig],
         [

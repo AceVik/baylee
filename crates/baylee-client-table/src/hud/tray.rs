@@ -897,7 +897,16 @@ pub fn sync_tray(
         ),
         settings.zone_browser,
     );
-    let keys = prefs.as_deref().and_then(|prefs| keys_hint(prefs, lang));
+    let keys = prefs.as_deref().map_or_default(|prefs| SaidKeys {
+        hint: keys_hint(prefs, lang),
+        none: none_keys(
+            prefs,
+            duel.browser.is_typing(),
+            duel.interaction
+                .as_ref()
+                .is_some_and(|it| it.pick_count() > 0),
+        ),
+    });
     let tray = spawn_tray(
         &mut commands,
         lang,
@@ -918,7 +927,7 @@ pub fn sync_tray(
         duel.pool_facts.as_deref(),
         duel.list_shelf.as_deref(),
         duel.trigger_sheet.as_ref(),
-        keys.as_deref(),
+        &keys,
     );
     super::add_child_if_alive(&mut commands, root, tray);
 }
@@ -941,6 +950,41 @@ pub fn keys_hint(prefs: &crate::prefs::Prefs, lang: Lang) -> Option<String> {
     let tick = cap(baylee_client_core::prefs::Action::Confirm)?;
     let send = cap(baylee_client_core::prefs::Action::Primary)?;
     Some(Phrase::BrowseKeysHint.fill(lang, &[&tick, &send]))
+}
+
+/// The keys a sheet that asks a question names in its footer.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct SaidKeys {
+    /// Which key ticks and which sends ([`keys_hint`]).
+    pub hint: Option<String>,
+    /// What takes none of the cards ([`none_keys`]).
+    pub none: Option<String>,
+}
+
+/// The key on the button that takes none of the cards. While the filter box
+/// holds the caret that key is a letter of a card's name, so the one that
+/// leaves the box is named before it: a player who pressed `N` had an `n` in
+/// the box and a question that stood. With a card ticked that key sends it,
+/// so there the button names none.
+#[must_use]
+pub fn none_keys(prefs: &crate::prefs::Prefs, typing: bool, ticked: bool) -> Option<String> {
+    let cap = |action| {
+        prefs
+            .keymap()
+            .chords(action)
+            .first()
+            .map(baylee_client_core::prefs::Chord::display)
+    };
+    let none = cap(baylee_client_core::prefs::Action::AnswerNo)?;
+    if !typing {
+        return Some(none);
+    }
+    if ticked {
+        return None;
+    }
+    // The box is left with `Enter`, whatever the primary key is bound to.
+    let leave = baylee_client_core::prefs::Chord::key("Enter").display();
+    Some(format!("{leave}, {none}"))
 }
 
 /// Whether the zone browser's `?` search syntax sheet is open.

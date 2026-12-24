@@ -1466,10 +1466,12 @@ Untargeted self-effects now carry an exact resolution subject. Direct
 `Filter::This` pumps/continuous effects and self regeneration, prevention,
 untap, counters and sacrifice cannot affect a returned incarnation. Actual
 public-zone moves by this effect or its cost establish an explicit successor
-(CR 400.7j), retained through nested and suspended instructions. Damage source
-LKI is separate. Per-turn ability counts key by incarnation, and delayed
-sacrifices retain that incarnation. Focused behavioral coverage includes the
-four Alpha pumpers, Dragon Whelp's activation timing and delayed sacrifices,
+(CR 400.7j), retained through nested and suspended instructions. From rules
+revision 7 a card still waiting to enter (with the others of its instruction, or
+for an answer about its own entry) is noted and followed as soon as it has
+entered (`subjects::follow_entered`). Damage source LKI is separate. Per-turn
+ability counts key by incarnation, and delayed sacrifices retain that
+incarnation. Focused behavioral coverage includes the four Alpha pumpers, Dragon Whelp's activation timing and delayed sacrifices,
 Drudge Skeletons, Sedge Troll, Rock Hydra, Basalt Monolith and Enduring Vitality.
 
 The current pool source census found 31 literal composite `This` occurrences

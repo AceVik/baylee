@@ -598,6 +598,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if self.offer_queued_draw() || self.offer_queued_life_gain() {
                 return;
             }
+            if self.state.gains_wait_behind_draws() {
+                continue;
+            }
             // Likewise tokens a death or a draw made where nobody could be
             // asked whether to create others instead.
             if self.state.owes_tokens() {

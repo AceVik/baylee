@@ -795,7 +795,8 @@ fn self_resuspending_spell_ticks_down_and_recasts_per_cr_702_62b() {
         KeywordSet::EMPTY,
         &RESUSPEND_AB,
     );
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         9,
         vec![arc],
         [Seat::default().holding(&[BASE + 80]), Seat::default()],

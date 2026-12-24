@@ -297,7 +297,7 @@ pub fn pointer(
                     duel.stop_remembered(stop);
                     None
                 }
-                PromptAction::No if duel.decline_target() => None,
+                PromptAction::No if duel.decline_target() || take_none(&mut duel) => None,
                 PromptAction::No => {
                     duel.recall.mays = baylee_client_core::recall::mays::MayRun::default();
                     duel.interaction

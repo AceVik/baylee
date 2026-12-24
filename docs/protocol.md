@@ -309,25 +309,34 @@ writes the line.
 ## The marks of a permanent (view 118)
 
 `PublicObject.marks` says which marks a permanent carries: monstrous (CR
-701.37b), renowned (CR 702.112b), saddled (CR 702.171b), solved (CR 720.3b)
-and harnessed (CR 701.64b). None of them is a characteristic, a counter or a
-status, and nothing else in a view tells them: a player could not see that The
-Soul Stone was harnessed, and paid for it again. They are public, the same for
-every seat and for spectators, and none is told off the battlefield or while
-the permanent is phased out. Suspected and the Ring-bearer have fields of
-their own, and goaded is no mark on the object but an effect, which a view does
-not tell yet.
+701.37b), renowned (CR 702.112b), saddled (CR 702.171b), solved (CR 720.3b),
+harnessed (CR 701.64b) and goaded (CR 701.15b). None of them is a
+characteristic, a counter or a status, and nothing else in a view tells them: a
+player could not see that The Soul Stone was harnessed, and paid for it again.
+They are public, the same for every seat and for spectators, and none is told
+off the battlefield or while the permanent is phased out. Suspected and the
+Ring-bearer have fields of their own. One mark is of a card in exile and of no
+permanent: returning, where a delayed ability still to come puts it back onto
+the battlefield under its owner's control (CR 603.7). A commander's owner is
+asked about the command zone meanwhile, and moving it there ends the return.
+Goaded says that somebody goaded the creature, or that a permanent says so
+(Bloodthirsty Blade), and not who: it is an effect in the engine and ends with
+it. Both are told from rules revision 7 (`COMPAT(rules_revision 7)`): the
+view of a game below it stays what it was, because the trained AI's observation
+hashes are counted over the whole view.
 
 On the wire it is one number, a bit for each mark: monstrous 1, renowned 2,
-saddled 4, solved 8, harnessed 16. A mark added later is a new bit at the end
-and moves no layout. A bit a reader does not know names nothing there and
-tells no two permanents apart, neither compared nor in a pile; the reader
-keeps it, because a patch is checked against the whole view the sender
-counted. JSON leaves the field out where no bit is set, and the version-113
-layout never has it, by the gate of `experience`. The seats' narrator names the
-marks on the board line, and the house AI reads them from generation 38 on
-(`docs/house-ai.md`). The trained AI's encoder 7 parts a group of permanents by
-them from rules revision 6 on, so a record from before it converts as it did.
+saddled 4, solved 8, harnessed 16, goaded 32, returning 64. A mark added later
+is a new bit at the end and moves no layout. A bit a reader does not know names
+nothing there and tells no two permanents apart, neither compared nor in a pile;
+the reader keeps it, because a patch is checked against the whole view the
+sender counted. JSON leaves the field out where no bit is set, and the
+version-113 layout never has it, by the gate of `experience`. The seats'
+narrator names the marks on the board line, and the house AI reads them from
+generation 38 on (`docs/house-ai.md`), goaded from generation 39, where it also
+leaves a returning commander in exile. The trained AI's encoder 7 parts a group
+of permanents by them from rules revision 6 on, by goaded and returning from
+revision 7, so a record from before converts as it did.
 
 ## Colorless mana pays generic costs first (view 116)
 
@@ -581,6 +590,28 @@ From revision 6 a spell cast "from among cards exiled with" its source is asked
 face by face whether it qualifies (CR 601.3e): Jeleva, Nephalia's Scourge,
 Boiling Rock Rioter, Summon: Esper Valigarmanda, Kylox's Voltstrider and Kaho,
 Minamo Historian. Below it the front of the card answered for every face.
+From revision 7 the same holds for every offer to cast "a spell" out of a hand,
+a graveyard or exile: a side with mana value 2 can be cast with Kari Zev's
+Expertise whichever side of the card it is, and the other side cannot. Where the
+words are about the card ("if it's a creature card …, you may cast it":
+Descendants' Path, Chaos Wand, Dazzling Sphinx, Gríma, Saruman's Footman and
+Reversal of Fortune), the front still answers for the card.
+From revision 7 a life gain that became draws which ask something is settled,
+with every gain waiting behind it, before anybody looks for losses or goes on to
+the next instruction (CR 704.3). Below it a player at 0 or less life lost while
+their own gain still waited.
+From revision 7 a ward whose spell or ability has left the stack asks nobody for
+its price and counters nothing (CR 701.6a); below it the second of two wards
+asked about a spell the first had countered, and a refusal "countered" the card
+in the graveyard once more.
+From revision 7 the lands Will Riker, First in the Field finds are sacrificed by
+one delayed trigger; below it each land had a trigger of its own.
+From revision 7 an ability that would ask a player who has left ten thousand
+times and more is carried through (CR 608.2c); below it the rest was lost.
+From revision 7 the rest of an effect finds what the effect returned to the
+battlefield (CR 400.7j) also where several cards enter together or the card
+asks something as it enters; below it a counter, haste or a later sacrifice
+missed those cards.
 From revision 6 "that many" of a trigger on counters being put is the number
 put (none was known below it), "you may remove a time counter from this card"
 is asked for a card in exile (below it the question was skipped), and a

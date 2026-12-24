@@ -92,7 +92,7 @@ book, and the book for the home.
 | Walk the ability sheet: its column / its mana pips | `W` `S` / `A` `D` | implemented |
 | Turn the ability sheet's page | `0` | implemented |
 | Mulligan keep / bottom | `K` / `B` | implemented |
-| Yes / no; `N` is also *Don't pay* in a payment window that pays for no cast (an echo, a tax), pressed twice: the first press says that the card's consequence follows; and "Don't" where a trigger may go without a target | `Y` / `N` | implemented |
+| Yes / no; `N` is also *Don't pay* in a payment window that pays for no cast (an echo, a tax), pressed twice: the first press says that the card's consequence follows; and "Don't" where a trigger may go without a target, and the answer that takes none where a question offers cards and none of them has to be taken (`Space` and `Enter` wait for a card there) | `Y` / `N` | implemented |
 | Remember this answer: this turn, this game, this deck, always, off (the bookmark beside the answers) | `⇧R` | implemented |
 | Take over from a remembered answer: hold any key to keep it waiting, `Esc` or *Stop* to answer everything yourself this turn | `Esc` | implemented |
 | Let the stack resolve (stop asking me) | `F6` | implemented |
@@ -523,7 +523,8 @@ else reads a key.
 consume the frame even when they change nothing. While the sheet's filter box
 holds the caret, `Space` into an empty box and `Enter` into an empty box or
 once a row is ticked let go of the box and answer as above; with words in the
-box they are the box's (a blank, letting go). An `Enter` with nothing
+box they are the box's (a blank, letting go). `N`, which takes none, is a letter
+there until `Enter` has let go of the box, and the button says so. An `Enter` with nothing
 ticked leaves the dialog standing rather than falling through, because what it
 fell through to was the card the pointer happened to be resting on behind the
 sheet — and opening *that* card's pile is not an answer to the question on the

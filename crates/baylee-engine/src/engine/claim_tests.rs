@@ -391,9 +391,13 @@ fn says_if(sentence: &str) -> bool {
 /// they say "this may not happen", here they say "if it happens, it happens
 /// with a different number". The second is the stronger claim and switches
 /// off a different arm.
+///
+/// "1 damage to each nonblack creature and an additional 1 damage to each
+/// green creature" is the same to a reader of numbers: one source deals a
+/// green creature 2 at once, and neither number printed is that one.
 fn says_instead(sentence: &str) -> bool {
     let padded = format!(" {} ", sentence.to_lowercase());
-    [" instead ", " rather than "]
+    [" instead ", " rather than ", " an additional "]
         .iter()
         .any(|word| padded.contains(word))
 }

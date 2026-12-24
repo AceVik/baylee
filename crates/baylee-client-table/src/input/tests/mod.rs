@@ -45,6 +45,7 @@ mod hover;
 mod keep_targets;
 mod keyboard;
 mod menu;
+mod optional_cards;
 mod pay_keys;
 mod recall_keys;
 mod taps;

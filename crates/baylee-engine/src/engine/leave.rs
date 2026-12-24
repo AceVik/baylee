@@ -33,8 +33,13 @@ use crate::resolve::{AwaitingOp, Flow, Resolution};
 use crate::state::CardLookup;
 use baylee_core::ids::{ObjectId, PlayerId};
 
-/// How many questions in a row a resolution skips for players who have left.
-const QUESTIONS_SKIPPED: usize = 10_000;
+/// How many questions in a row a resolution skips for players who have left:
+/// more than the most often anything is repeated (`REPEAT_CAP`), with dozens
+/// of questions each time.
+const QUESTIONS_SKIPPED: usize = 64 * crate::resolve::REPEAT_CAP as usize;
+/// `COMPAT(rules_revision 7)`: below it three questions repeated often enough
+/// were more than this, and the rest of the ability was lost.
+const QUESTIONS_SKIPPED_BEFORE: usize = 10_000;
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// `player` concedes (CR 104.3a).
@@ -572,7 +577,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // Nor does a later question of a chain wait for somebody who has left.
         // Each one skipped is an instruction or an object further, so the
         // bound is only there for a chain that would ask the same for ever.
-        for _ in 0..QUESTIONS_SKIPPED {
+        let skipped = if self.state.rules_revision >= 7 {
+            QUESTIONS_SKIPPED
+        } else {
+            QUESTIONS_SKIPPED_BEFORE
+        };
+        for _ in 0..skipped {
             let Flow::Wait(question) = &flow else { break };
             if !question.asked().is_some_and(|p| self.state.has_left(p)) {
                 break;
@@ -582,7 +592,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Flow::Wait(question) = &flow
             && question.asked().is_some_and(|p| self.state.has_left(p))
         {
-            debug_assert!(false, "a resolution waits for a player who left");
+            debug_assert!(
+                self.state.rules_revision < 7,
+                "a resolution waits for a player who left"
+            );
             flow = Flow::Complete;
         }
         match flow {

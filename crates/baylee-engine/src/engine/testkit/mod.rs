@@ -213,6 +213,14 @@ impl Duel {
         self
     }
 
+    /// The duel at rules revision `revision` whatever the run plays, for a
+    /// test that shows how one revision played.
+    #[must_use]
+    pub const fn at_revision(mut self, revision: u16) -> Self {
+        self.rules.rules_revision = revision;
+        self
+    }
+
     /// Builds the duel the way a lobby would: no seat may touch the state.
     #[must_use]
     pub const fn without_capabilities(mut self) -> Self {

@@ -32,7 +32,7 @@ pub(super) fn spawn_tray(
     facts: Option<&baylee_client_core::cardquery::PoolFacts>,
     lists: Option<&baylee_client_core::cardquery::ListShelf>,
     trigger_sheet: Option<&baylee_client_core::triggerorder::sheet::Sheet>,
-    keys: Option<&str>,
+    keys: &SaidKeys,
 ) -> Entity {
     // The catalog reaching the panel's own decisions, which is the half
     // `Browser` cannot do for itself: it decides in `baylee-client-core`,

@@ -2241,12 +2241,18 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
 }
 
 /// The targets of "counter target spell" and of "counter up to two target
-/// spells" that can be countered, all told before the first one leaves.
+/// spells" that can be countered, all told before the first one leaves. What
+/// has left the stack cannot be (`CR 701.6a`).
 fn counterable_targets(state: &GameState, res: &Resolution) -> smallvec::SmallVec<[ObjectId; 2]> {
+    // COMPAT(rules_revision 7): below it one that had left was countered again.
+    let must_be_there = state.rules_revision >= 7;
     res.targets
         .iter()
         .copied()
-        .filter(|&id| state.spell_can_be_countered(id))
+        .filter(|&id| {
+            state.spell_can_be_countered(id)
+                && (!must_be_there || super::unless_paid::still_on_stack(state, res, id))
+        })
         .collect()
 }
 

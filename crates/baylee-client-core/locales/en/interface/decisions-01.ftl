@@ -10,6 +10,12 @@ NounArmiesToAmass =
 # Arguments: count, counter
 EnterTappedForCounters = Enter tapped and get { $count } { $counter }?
 
+# A reveal land's question (Necroblossom Snarl, Secluded Glen): one of the lit cards in hand is shown and the land enters untapped.
+RevealToEnterUntapped = Reveal one of these cards from your hand so that the land enters untapped?
+
+# Its other answer: no card is shown. Some of these lands enter untapped all the same, so the button says only what the player does.
+RevealNothing = Reveal nothing
+
 # Order for interacting simultaneous entry replacements.
 ChooseEntryOrder = Which permanent’s entry replacements will you apply first?
 
