@@ -3,6 +3,7 @@
 use super::{Projection, Result, ensure};
 use std::collections::BTreeMap;
 
+mod newton;
 mod tests;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
