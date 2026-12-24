@@ -289,12 +289,10 @@ mod steps {
     /// What the draft holds, a line a file: name, asset and uploader.
     fn taking(assets: &[(&str, &str)]) -> (tempfile::TempDir, Output) {
         let dir = tempfile::tempdir().unwrap();
-        let there: String = assets
-            .iter()
-            .enumerate()
-            .map(|(id, (name, by))| format!("mobile-android-{name} {id} {by}\n"))
-            .collect();
-        fs::write(dir.path().join("draft"), there).unwrap();
+        let mut draft = fs::File::create(dir.path().join("draft")).unwrap();
+        for (id, (name, by)) in assets.iter().enumerate() {
+            writeln!(draft, "mobile-android-{name} {id} {by}").unwrap();
+        }
         program(
             &dir.path().join("bin/gh"),
             &format!(

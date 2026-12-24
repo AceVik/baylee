@@ -56,7 +56,7 @@ fn draft() -> Result<Value> {
 }
 
 /// Copies a build's two files under the names the draft has for them.
-fn copied(sources: [PathBuf; 2], names: [String; 2], to: &Path) -> Result<[PathBuf; 2]> {
+fn copied(sources: &[PathBuf; 2], names: [String; 2], to: &Path) -> Result<[PathBuf; 2]> {
     fs::create_dir(to)?;
     let paths = names.map(|name| to.join(name));
     for (src, path) in sources.iter().zip(&paths) {
@@ -77,7 +77,7 @@ fn stage_signed(directory: &Path, sha: &str, version: &str, work: &Path) -> Resu
     let input = work.join("input");
     let place = directory.join("android");
     let sources = files(sha).map(|name| place.join(name));
-    let paths = copied(sources, files(sha), &input)?;
+    let paths = copied(&sources, files(sha), &input)?;
     // The signing step wrote into the record who signed this APK, and
     // verified it, a moment ago.
     let record: Value = serde_json::from_slice(&fs::read(&paths[1])?)?;
@@ -96,7 +96,7 @@ fn stage_unsigned(directory: &Path, sha: &str, version: &str, work: &Path) -> Re
     let place = directory.join("android-unsigned");
     let [_, json] = files(sha);
     let sources = [place.join("unsigned.apk"), place.join(json)];
-    let paths = copied(sources, unsigned_files(sha), &work.join("input"))?;
+    let paths = copied(&sources, unsigned_files(sha), &work.join("input"))?;
     let version = Version::parse(version).context("invalid release version")?;
     let record = record(&paths[1], sha, &version)?;
     ensure!(
