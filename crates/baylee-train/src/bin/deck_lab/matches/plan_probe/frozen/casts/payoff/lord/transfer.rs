@@ -12,6 +12,8 @@ use baylee_core::generated::index::{
 use baylee_train::features4::{EncodedCandidates4, EncodedState4};
 use baylee_view::PlayerView;
 
+mod dual;
+
 const SPELLS: [CardIndex; 3] = [NORWOOD_RANGER, WOODLAND_DRUID, TRAINED_JACKAL];
 
 pub(in crate::matches::plan_probe::frozen) struct Position {
