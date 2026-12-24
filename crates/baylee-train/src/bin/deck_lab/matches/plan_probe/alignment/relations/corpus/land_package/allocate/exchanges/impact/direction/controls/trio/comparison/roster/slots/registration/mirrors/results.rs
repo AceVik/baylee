@@ -3,6 +3,8 @@
 use super::{Conditions, Key, Method, Plan, Result, Scope, Start, Triples, ensure};
 use crate::matches::Outcome;
 
+mod house;
+
 struct Receipt<'a> {
     scope: Scope,
     id: usize,
