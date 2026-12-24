@@ -309,6 +309,36 @@ fn a_button_that_does_something_else_now_is_not_pressed() {
     assert!(done(&app).is_empty());
 }
 
+/// A reader of Bevy's own clicks (the lobby's) asks what a clicked node that
+/// is gone by now did. Bevy clicks a control out of use as well: it did
+/// nothing, and a redraw in the frame of the click does not make it do it.
+#[test]
+fn a_control_out_of_use_did_nothing_when_it_is_gone_either() {
+    use bevy::picking::events::PointerClick;
+    #[derive(Resource, Default)]
+    struct Told(Vec<Option<u8>>);
+    let read = |mut clicks: MessageReader<PointerClick>,
+                clicked: super::Clicked,
+                mut told: ResMut<Told>| {
+        let did = |click: &PointerClick| clicked.gone::<Deed>(click.entity).map(|deed| deed.0);
+        told.0.extend(clicks.read().map(did));
+    };
+    for (out_of_use, did) in [(false, Some(1)), (true, None)] {
+        let mut app = app();
+        app.init_resource::<Told>().add_systems(PostUpdate, read);
+        if out_of_use {
+            let button = at(&mut app, 1, false);
+            app.world_mut()
+                .entity_mut(button)
+                .insert(InteractionDisabled);
+        }
+        frame(&mut app, PointerId::Mouse, (1, false), Redraw::No, &[DOWN]);
+        let up = Redraw::BeforeTheReader;
+        frame(&mut app, PointerId::Mouse, (1, false), up, &[UP]);
+        assert_eq!(app.world().resource::<Told>().0, [did], "{out_of_use}");
+    }
+}
+
 /// An observer on the control hears the click as well as a reader does.
 #[test]
 fn the_click_is_a_real_one() {
