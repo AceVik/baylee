@@ -10,22 +10,25 @@ use std::collections::BTreeMap;
 mod batch;
 #[cfg(test)]
 mod conflicts;
+mod windows;
+
+use windows::Draws;
 
 #[derive(Debug, PartialEq, Eq)]
-enum Effect {
+enum Effect<D = Direction> {
     Outside,
     ZeroValue,
     // No draw windows for costs above four. None means neither set
     // of recognized sources proves the printed payment possible.
     StaticOnly(Option<Ordering>),
     Unconfirmed,
-    Measured { reserve: Ordering, draws: Direction },
+    Measured { reserve: Ordering, draws: D },
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Contrast {
-    main: BTreeMap<CardIndex, Effect>,
-    command: BTreeMap<CardIndex, Effect>,
+struct Contrast<D = Direction> {
+    main: BTreeMap<CardIndex, Effect<D>>,
+    command: BTreeMap<CardIndex, Effect<D>>,
 }
 
 fn reserve(before: Coverage, after: Coverage) -> Result<Option<Ordering>> {
@@ -45,9 +48,8 @@ fn sampled(
     after: Coverage,
     first: [(u128, u128); 2],
     second: [(u128, u128); 2],
-) -> Result<Effect> {
-    let mut draws = Direction::Unchanged;
-    draws.windows(first, second)?;
+) -> Result<Effect<Draws>> {
+    let draws = Draws::read(first, second)?;
     for (capacity, counts) in [(before, first), (after, second)] {
         let feasible = matches!(capacity, Coverage::Reserve(_));
         ensure!(counts.into_iter().all(|(hits, _)| (hits > 0) == feasible));
@@ -58,7 +60,7 @@ fn sampled(
     })
 }
 
-fn leader_effect(before: FirstCast, after: FirstCast) -> Result<Effect> {
+fn leader_effect(before: FirstCast, after: FirstCast) -> Result<Effect<Draws>> {
     use FirstCast::{AboveFour, Fixed, Outside, ZeroValue};
     Ok(match (before, after) {
         (Outside, Outside) => Effect::Outside,
@@ -116,6 +118,17 @@ fn compare(
     alt: &Alternative,
     before: &BTreeMap<CardIndex, FirstCast>,
 ) -> Result<Contrast> {
+    Ok(compare_windows(rest, places, command, report, alt, before)?.folded())
+}
+
+fn compare_windows(
+    rest: &Counts,
+    places: u32,
+    command: &[CardIndex],
+    report: &Report,
+    alt: &Alternative,
+    before: &BTreeMap<CardIndex, FirstCast>,
+) -> Result<Contrast<Draws>> {
     let mut main = BTreeMap::new();
     for (&id, &window) in &report.windows {
         let payment = || {
