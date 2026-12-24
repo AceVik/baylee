@@ -573,6 +573,28 @@ fn a_refused_argument_is_told_on_and_held_against_no_launcher() {
     assert_eq!(fixture.result()["handed_on"], true);
 }
 
+/// Everything below `folder`, with when it was last changed: a file made and removed
+/// again shows in its folder's time.
+fn tree(folder: &Path) -> Vec<(PathBuf, std::time::SystemTime)> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let changed = fs::metadata(&folder).unwrap().modified().unwrap();
+        found.push((folder.clone(), changed));
+        for entry in fs::read_dir(&folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                folders.push(entry.path());
+            } else {
+                let changed = entry.metadata().unwrap().modified().unwrap();
+                found.push((entry.path(), changed));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 /// `--help` through the package is the client's answer: the installed update's where
 /// there is one, though a client may be running, and nothing is written for it. A
 /// runtime here is this test program, whose own help names the file it runs from.
@@ -591,12 +613,14 @@ fn a_question_is_answered_by_the_client_that_would_start() {
         assert!(answer.status.success(), "{question}: {answer:?}");
         String::from_utf8(answer.stdout).unwrap()
     };
+    let before = tree(&fixture.root);
     for question in ["--help", "-h"] {
         let words = ask(question);
         assert!(words.starts_with("Usage: "), "{words}");
         assert!(!words.contains("versions"), "the package's own: {words}");
     }
     assert!(!state.exists(), "nothing is written for an answer");
+    assert_eq!(tree(&fixture.root), before);
 
     fixture.stage_whole("9.0.0");
     launch::activate(&fixture.install, "original").unwrap();

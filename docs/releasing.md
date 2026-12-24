@@ -1720,6 +1720,12 @@ variable and its record, the attempts file, and where a generation keeps its
 launcher. A package from before the first stage goes on using its own logic, and
 a player gets this by installing a new package by hand once.
 
+The client in such a package is as old as its launcher, and it is what starts when
+an update's launcher fails. From 0.5.1 on it refuses an argument it does not know.
+So whatever a later release passes on a restart or with a link has to be one this
+client takes (`docs/client.md` §"What the client can be started with"), or that
+way out ends with 2 instead of a game.
+
 The updater's target is fixed at compile time. Both historical x86 target
 names can install the common v2 build (§"The fallback build").
 

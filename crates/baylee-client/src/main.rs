@@ -32,6 +32,7 @@ static ALLOCATOR: baylee_client::devctl::CountingAlloc = baylee_client::devctl::
 mod started;
 
 fn main() {
+    // PLATFORM(browser, mobile): see `started`.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if started::for_something_else() {
         return;
