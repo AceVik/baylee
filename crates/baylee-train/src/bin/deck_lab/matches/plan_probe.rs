@@ -141,6 +141,8 @@ impl Coverage {
 pub(super) struct Observations<'a> {
     pub names: Vec<Sighting>,
     pub probe: Option<(&'a Plan, Coverage)>,
+    #[cfg(test)]
+    pub(super) record_house: bool,
     #[cfg(feature = "onnx")]
     pub trace: Option<trace::Writer>,
 }
@@ -148,6 +150,8 @@ pub(super) struct Observations<'a> {
 impl<'a> Observations<'a> {
     pub fn new(names: &[Sighting], plan: Option<&'a Plan>) -> Self {
         Self {
+            #[cfg(test)]
+            record_house: false,
             #[cfg(feature = "onnx")]
             trace: None,
             names: names.to_vec(),
@@ -163,6 +167,10 @@ impl<'a> Observations<'a> {
         &self,
         preset: &baylee_core::preset::GamePreset,
     ) -> Option<baylee_gamehost::Session> {
+        #[cfg(test)]
+        if self.record_house {
+            return baylee_gamehost::Session::new_recorded(preset, baylee_build::short());
+        }
         #[cfg(feature = "onnx")]
         if self.trace.is_some() {
             return baylee_gamehost::Session::new_recorded(preset, baylee_build::short());

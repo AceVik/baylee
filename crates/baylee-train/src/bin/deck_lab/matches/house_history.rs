@@ -2,7 +2,7 @@
 //! `Session::new_recorded` records both chairs, including accepted fallback
 //! actions. A refused proposal is not an input. Never export record bytes,
 //! parse errors or the resulting fingerprint to a policy or report.
-use super::{AIProfile, CAP, Outcome, Result, SeatController, ensure};
+use super::{AIProfile, CAP, Game, Outcome, Result, SeatController, ensure};
 use baylee_gamehost::record::{Line, RECORD_VERSION, Source};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -11,6 +11,36 @@ use zeroize::Zeroizing;
 pub(super) struct History {
     tested: u8,
     digest: [u8; 32],
+}
+
+impl Game {
+    // Take the record only once, after the final result and both counters
+    // have been read from the same session. Never consume a neural trace.
+    pub(super) fn finish_history(
+        mut self,
+        seat: u8,
+        requested: bool,
+        take: impl FnOnce() -> Vec<u8>,
+    ) -> Result<Self> {
+        ensure!(self.history.is_none(), "repeated house history");
+        if requested {
+            self.history = Some(History::read(
+                seat,
+                self.turn,
+                self.decisions,
+                &self.outcome,
+                take(),
+            )?);
+        }
+        Ok(self)
+    }
+
+    pub(super) fn house_history(&self, seat: u8) -> Result<&History> {
+        self.history
+            .as_ref()
+            .filter(|history| history.tested == seat)
+            .ok_or_else(|| anyhow::anyhow!("missing house history for seat"))
+    }
 }
 
 impl History {
@@ -164,6 +194,67 @@ mod tests {
             out.push(b'\n');
         }
         out
+    }
+
+    fn game() -> Game {
+        Game {
+            outcome: Outcome::Draw,
+            turn: 9,
+            decisions: 3,
+            history: None,
+            changed_names: vec![],
+            plan_probe: None,
+        }
+    }
+
+    #[test]
+    fn recording_is_opt_in_private_and_bound_to_each_seat() -> Result<()> {
+        let defaults = super::super::Observations::new(&[], None);
+        let normal =
+            game().finish_history(0, defaults.record_house, || panic!("unexpected take"))?;
+        assert!(normal.house_history(0).is_err());
+        let expected = serde_json::to_vec(&normal)?;
+        let rows = example();
+        for seat in [0, 1] {
+            let recorded = game().finish_history(seat, true, || bytes(&rows))?;
+            recorded.house_history(seat)?.check(&History::read(
+                seat,
+                9,
+                3,
+                &Outcome::Draw,
+                bytes(&rows),
+            )?)?;
+            assert!(recorded.house_history(1 - seat).is_err());
+            assert!(serde_json::to_vec(&recorded)? == expected);
+            assert!(
+                recorded
+                    .finish_history(seat, true, || panic!("second take"))
+                    .is_err()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn requested_history_cannot_silently_disappear_or_mismatch_the_game() {
+        let rows = example();
+        assert!(game().finish_history(0, true, Vec::new).is_err());
+        assert!(
+            game()
+                .finish_history(0, true, || bytes(&rows[..4]))
+                .is_err()
+        );
+        for fault in 0..5 {
+            let mut bad = game();
+            match fault {
+                0 => bad.turn += 1,
+                1 => bad.decisions -= 1,
+                2 => bad.outcome = Outcome::Win,
+                3 => bad.outcome = Outcome::AnswerCap,
+                _ => bad.outcome = Outcome::Error("private".into()),
+            }
+            assert!(bad.finish_history(0, true, || bytes(&rows)).is_err());
+        }
     }
 
     #[test]
