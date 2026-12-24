@@ -1,10 +1,12 @@
 //! Establish the Commander denominator before computing any exchange.
 //! The caller supplies verified learning registrations. No corpus access.
 use super::super::super::super::super::super::super::{
-    LEARNING_TOTALS, Package, prepare, strip_basics,
+    LEARNING_TOTALS, Package, partition, prepare, strip_basics,
 };
 use super::{BTreeMap, BTreeSet, Count, Kind, Result, Summary, ensure};
 use crate::synergy::TrainingMain;
+
+mod survey;
 
 type Roster = BTreeMap<String, (u64, u32, Kind)>;
 
@@ -74,7 +76,7 @@ mod tests {
         FIREBALL, KRENKO_MOB_BOSS, LIGHTNING_BOLT, MOUNTAIN, NIV_MIZZET_PARUN, WASTES,
     };
 
-    fn fixture() -> Vec<TrainingMain> {
+    pub(super) fn fixture() -> Vec<TrainingMain> {
         let mut decks = Vec::new();
         for (format, n, slots, repeat) in [
             ("commander", 19, 0, false),
