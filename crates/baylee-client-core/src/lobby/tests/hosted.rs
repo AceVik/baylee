@@ -51,6 +51,16 @@ fn available_profiles_come_first_and_the_rest_say_when_they_are_back() {
     );
 }
 
+/// A profile that carries its maker's name said it twice (#389).
+#[test]
+fn a_model_named_like_its_maker_is_named_once() {
+    let row = HostedProfile {
+        vendor: "DeepSeek".into(),
+        ..profile("one", "Deepseek ", true, None)
+    };
+    assert_eq!(answered(vec![row]).hosted_offer(0)[0].words, "Deepseek");
+}
+
 #[test]
 fn disabled_models_explain_their_status_and_cannot_be_ordered() {
     for (state, reason) in [
