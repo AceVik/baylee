@@ -8,6 +8,8 @@ use super::{
     BASICS, CardIndex, Counts, Package, Result, Slot, decklimits, ensure, formats, prepare, survey,
 };
 
+mod measure;
+
 #[derive(Clone, Copy)]
 enum Rule {
     Even,
@@ -17,11 +19,20 @@ enum Rule {
 
 fn masses(slot: &Slot, rule: Rule) -> Result<[f64; 5]> {
     ensure!(slot.features.basics == [0; 5]);
-    let input = rows(slot, Model::Both)?;
-    let logits = score(input, frozen::BOTH)?.logits;
-    let max = logits.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    ensure!((2..=5).contains(&slot.menu.len()));
+    let projected = if matches!(rule, Rule::Frozen) {
+        let logits = score(rows(slot, Model::Both)?, frozen::BOTH)?.logits;
+        let max = logits.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        logits
+            .into_iter()
+            .map(|x| (x - max).exp())
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     let mut mass = [0.0; 5];
-    for (&land, logit) in slot.menu.iter().zip(logits) {
+    for (j, &land) in slot.menu.iter().enumerate() {
+        ensure!(!slot.menu[..j].contains(&land));
         let i = BASICS
             .iter()
             .position(|&b| b == land)
@@ -29,7 +40,7 @@ fn masses(slot: &Slot, rule: Rule) -> Result<[f64; 5]> {
         mass[i] = match rule {
             Rule::Even => 1.0,
             Rule::Pips => f64::from(u32::try_from(slot.features.demand[i])?),
-            Rule::Frozen => (logit - max).exp(),
+            Rule::Frozen => projected[j],
         };
     }
     Ok(mass)
@@ -73,9 +84,21 @@ fn propose(
     leaders: &[CardIndex],
     rule: Rule,
 ) -> Result<Option<[u32; 5]>> {
-    let fill = match prepare(rest, places, format, leaders)? {
-        Package::Choice(slot) => apportion(masses(&slot, rule)?, places)?,
-        Package::Forced(land) => BASICS.map(|b| if b == land { places } else { 0 }),
+    let package = prepare(rest, places, format, leaders)?;
+    checked_fill(&package, rest, places, format, leaders, rule)
+}
+
+fn checked_fill(
+    package: &Package,
+    rest: &Counts,
+    places: u32,
+    format: &str,
+    leaders: &[CardIndex],
+    rule: Rule,
+) -> Result<Option<[u32; 5]>> {
+    let fill = match package {
+        Package::Choice(slot) => apportion(masses(slot, rule)?, places)?,
+        Package::Forced(land) => BASICS.map(|b| if b == *land { places } else { 0 }),
         _ => return Ok(None),
     };
     let shape = survey::shape(format)?.ok_or_else(|| anyhow::anyhow!("unsupported shape"))?;
@@ -99,6 +122,20 @@ mod tests {
         COUNTERSPELL, FOREST, ISLAND, KARN_SILVER_GOLEM, KRENKO_MOB_BOSS, LIGHTNING_BOLT, MOUNTAIN,
         NIV_MIZZET_PARUN, SNOW_COVERED_MOUNTAIN, WASTES,
     };
+
+    #[test]
+    fn uniform_control_never_evaluates_the_pip_projection() -> Result<()> {
+        let rest = Counts::from([(LIGHTNING_BOLT, 1)]);
+        let Package::Choice(mut slot) = prepare(&rest, 59, "constructed", &[])? else {
+            anyhow::bail!("no menu")
+        };
+        slot.features.demand.fill(u64::MAX);
+        assert!(masses(&slot, Rule::Frozen).is_err());
+        assert_eq!(apportion(masses(&slot, Rule::Even)?, 5)?, [1; 5]);
+        slot.menu[0] = slot.menu[1];
+        assert!(masses(&slot, Rule::Even).is_err());
+        Ok(())
+    }
 
     #[test]
     fn zero_inventory_leaves_a_smoothed_pip_ratio() -> Result<()> {
