@@ -5,6 +5,8 @@ use super::super::{Counts, Rule};
 use super::{BTreeSet, CardIndex, Decisions, Result, Tally, ensure};
 use baylee_core::decklimits;
 
+mod roster;
+
 struct Proposal<'a> {
     rest: &'a Counts,
     places: u32,

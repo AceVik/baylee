@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 mod decisions;
 mod reach;
+mod registration;
 mod window_signals;
 
 #[derive(Debug, PartialEq, Eq)]
