@@ -223,6 +223,31 @@ GRANT SELECT, INSERT, UPDATE (checked_at, commitment, earlier, problems)
 GRANT SELECT, INSERT ON central_identity.ai_guidance, central_identity.ai_rating_changes TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.ai_offer_decks, central_identity.ai_minds TO central_runtime;
 GRANT SELECT, INSERT, DELETE, UPDATE (name, cards, seen_at) ON central_identity.ai_templates TO central_runtime;
+-- League AIs (docs/ai-players.md section 13, migration 000080): an
+-- administrator keeps the models, the leagues' places, what a provider may be
+-- used for and who holds a place; the leagues and providers themselves are
+-- the migration's, their ready decks the operator's. When a model or its
+-- effort changed, who else finished a match and what AIs noticed is written
+-- once; how the ways to a model stand is the runner's to replace. What a deck
+-- may take in, what a model may exchange and the names it proposed stand
+-- beside the older tables, whose rights stay as they were.
+GRANT SELECT, INSERT, DELETE, UPDATE (model, label, from_league, paths, plays, substitute, changed_at,
+  changed_by) ON central_identity.ai_models TO central_runtime;
+GRANT SELECT, UPDATE (players, effort, changed_at, changed_by) ON central_identity.ai_leagues TO central_runtime;
+GRANT SELECT, UPDATE (subscription_daily, subscription_at_once, month_cents, day_cents, changed_at,
+  changed_by) ON central_identity.ai_providers TO central_runtime;
+GRANT SELECT, INSERT, DELETE, UPDATE (league, model, start_elo, named)
+  ON central_identity.ai_league_players TO central_runtime;
+GRANT SELECT ON central_identity.ai_league_decks TO central_runtime;
+GRANT SELECT, INSERT, DELETE, UPDATE (state, until, games_today, month_cents, seen_at)
+  ON central_identity.ai_paths TO central_runtime;
+GRANT SELECT, INSERT ON central_identity.ai_mind_changes, central_identity.ai_match_substitutes,
+  central_identity.ai_match_houses, central_identity.ai_fault_sightings TO central_runtime;
+GRANT SELECT, INSERT, UPDATE (cards) ON central_identity.ai_deck_reserves TO central_runtime;
+GRANT SELECT, INSERT, DELETE, UPDATE (after_loss, after_drop)
+  ON central_identity.ai_exchange_rules TO central_runtime;
+GRANT SELECT, INSERT, UPDATE (wanted, ideas) ON central_identity.ai_names TO central_runtime;
+GRANT SELECT, INSERT, UPDATE (report_id) ON central_identity.ai_faults TO central_runtime;
 -- AI runner tokens (docs/ai-players.md section 2): stored by digest with the
 -- accounts they list; afterwards only their revocation and last use change,
 -- and none is deleted. Each exchange is kept 90 days and then pruned.
