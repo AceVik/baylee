@@ -6,6 +6,8 @@ use super::super::draws::samples;
 use super::{BTreeMap, CardIndex, Result, completed, printed_cost};
 use std::collections::btree_map::Entry;
 
+mod list;
+
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 enum Window {
     Outside,
@@ -58,9 +60,9 @@ mod tests {
         ORNITHOPTER, SNOW_COVERED_ISLAND, SOL_RING, THOUGHT_KNOT_SEER, TUNDRA, WASTES,
     };
 
-    const FILL: [u32; 5] = [1, 1, 0, 0, 0];
+    pub(super) const FILL: [u32; 5] = [1, 1, 0, 0, 0];
 
-    fn rest(extra: CardIndex) -> BTreeMap<CardIndex, u32> {
+    pub(super) fn rest(extra: CardIndex) -> BTreeMap<CardIndex, u32> {
         BTreeMap::from([
             (TUNDRA, 1),
             (extra, 1),
