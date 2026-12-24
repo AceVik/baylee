@@ -1942,6 +1942,16 @@ summed gradients with their single-decision equivalents.
 These synthetic decisions provide no training labels or play-strength
 estimate.
 
+Run `frozen_subtype_switch` with the same pins for the separate
+`deck_plan_subtype_switch_v1` sample. Keep the two-spell Archdruid
+reference and its perturbation fixed across both sources. For this
+three-spell list, only Woodland Druid shares a type with Kudro and only
+it receives his bonus. Leave the unrelated trigger columns unknown for
+both sources. Repeat all 36 derivative comparisons, including both hand
+orders for every pair within the six permutations, and check both padding
+conventions again. Keep the earlier Warrior sample separate. A missing
+rule reference still fails the test.
+
 ### Checking gradients before a catalog refresh
 
 The CPU test `test_card_stage_gradients` checks the card stage separately
