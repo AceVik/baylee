@@ -3029,6 +3029,15 @@ mod badge {
     }
 
     #[test]
+    fn the_friends_button_counts_nobody_as_nothing() {
+        use super::super::friends_words;
+        assert_eq!(friends_words(0, false), "");
+        assert_eq!(friends_words(0, true), "\u{2022}");
+        assert_eq!(friends_words(3, false), "3");
+        assert_eq!(friends_words(3, true), "3 \u{2022}");
+    }
+
+    #[test]
     fn a_beat_starts_and_ends_at_rest_and_swells_between() {
         assert!((BadgePulse::scale(0.0) - 1.0).abs() < 1e-5);
         assert!((BadgePulse::scale(BadgePulse::SECONDS) - 1.0).abs() < 1e-5);
@@ -3039,6 +3048,7 @@ mod badge {
 
 mod notices;
 mod older;
+mod presses;
 mod room;
 mod stops;
 mod table_chat;
@@ -3048,7 +3058,6 @@ mod table_chat;
 /// A game followed unseen is no table for the chat and for Central: nobody
 /// hears that somebody is there.
 #[test]
-mod presses;
 fn whoever_follows_a_game_unseen_is_at_no_table() {
     use baylee_client_core::lobby::{GameListing, LobbyEvent};
     let mut lobby =
