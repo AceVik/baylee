@@ -1981,6 +1981,18 @@ two-spell direction fixed for all 18 pairwise contrasts and repeat both
 padding checks. Keep every result, including ties. These synthetic probes
 measure the projection's sensitivity and cannot establish learned synergy.
 
+Run `frozen_subtype_masks` with the same pins for
+`deck_plan_subtype_masks_v1`. Reuse each dual-source position and the
+same reference direction. Keep the entire board and menu fixed. Rust
+recounts the extra links for Archdruid alone, Kudro alone and neither
+source. Compare each with the two-source input in PyTorch. The two
+single-source weight gradients must sum to the two-source gradient at
+zero, for each contrast and both padded batches (relative 1e-5, absolute
+1e-7). With all links masked, require zero gradients and unchanged logits.
+Check the 72 directional derivatives separately at ±1/64. Finite changes
+in the logits need not add. Masking the projection leaves both creatures
+in play.
+
 ### Checking gradients before a catalog refresh
 
 The CPU test `test_card_stage_gradients` checks the card stage separately

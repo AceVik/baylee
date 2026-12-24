@@ -19,6 +19,7 @@ from dataset4 import padded_stack
 ORDERS = ("012", "120", "201", "102", "021", "210")
 CONTRASTS = ("ranger_minus_druid", "ranger_minus_jackal", "druid_minus_jackal")
 STEP = 1 / 64
+MASKS = ("both", "archdruid", "kudro", "neither")
 
 
 class Sample(NamedTuple):
@@ -47,7 +48,10 @@ class SubtypeTransferTests(unittest.TestCase):
     def test_e11_dual(self):
         self._compare("deck_plan_subtype_dual_v1", "dual")
 
-    def _compare(self, schema, second_partner):
+    def test_e11_masks(self):
+        self._compare("deck_plan_subtype_masks_v1", "dual", masks=True)
+
+    def _compare(self, schema, second_partner, *, masks=False):
         ort.disable_telemetry_events()
         torch.set_num_threads(1)
         root = Path(os.environ["BAYLEE_DECK_FROZEN_ROOT"])
@@ -70,9 +74,44 @@ class SubtypeTransferTests(unittest.TestCase):
         # before computing any three-spell logits or gradients.
         direction = reference.gradients[0, :, 1].detach().clone()
         self.assertGreater(direction.norm().item(), 0)
-        samples = [self._sample(key, payload["cases"][key], direction) for key in keys]
-        self._batch(reference, samples, direction)
+        if masks:
+            groups = [self._masked_samples(key, payload["cases"][key], direction) for key in keys]
+            gradients = []
+            for name, samples in zip(MASKS, zip(*groups, strict=True), strict=True):
+                print(f"batch_mask={name}", flush=True)
+                gradients.append(self._batch(reference, samples, direction))
+            self._check_additivity("batch", *gradients)
+        else:
+            samples = [self._sample(key, payload["cases"][key], direction) for key in keys]
+            self._batch(reference, samples, direction)
         self.assertTrue(all(p.grad is None for p in self.net.parameters()))
+
+    def _masked_samples(self, key, case, direction):
+        # The same frozen inputs, including both battlefield objects and the
+        # entire legal menu, are reused for every auxiliary count mask.
+        inputs = self.helpers._inputs(case["tensors"])
+        ids = self._check_rows(key, case, inputs)
+        both = case["lord_counts"]
+        expected = [[None] * len(both) for _ in range(3)]
+        for link in case["links"]:
+            column = case["sources"].index(link["partner"])
+            expected[column][link["candidate"]] = [1, int(link["subtype_bonus"])]
+        self.assertEqual(case["mask_counts"], expected)
+        baseline = self.net(*(inputs[name] for name in M4.INPUT_NAMES))
+        error = self.helpers._check_export(self.session, inputs, baseline)
+        rows = [self._score(f"{key} mask={name}", inputs, ids, counts, direction, baseline, error)
+                for name, counts in zip(MASKS, [both, *case["mask_counts"]], strict=True)]
+        self._check_additivity(key, *(row.gradients for row in rows))
+        return rows
+
+    def _check_additivity(self, key, both, archdruid, kudro, neither):
+        # At zero the upstream derivative is shared. Only the linear weight
+        # gradients must add, not the perturbed logits of the pooled menu.
+        self.assertEqual(neither.count_nonzero().item(), 0, key)
+        combined = archdruid + kudro
+        torch.testing.assert_close(both, combined, rtol=1e-5, atol=1e-7)
+        print(f"case={key} additivity_error={(both - combined).abs().max().item():.8g}",
+              flush=True)
 
     def _check_rows(self, key, case, inputs):
         reference = key == "reference"
@@ -175,7 +214,9 @@ class SubtypeTransferTests(unittest.TestCase):
         ids = self._check_rows(key, case, inputs)
         baseline = self.net(*(inputs[name] for name in M4.INPUT_NAMES))
         error = self.helpers._check_export(self.session, inputs, baseline)
-        counts = case["lord_counts"]
+        return self._score(key, inputs, ids, case["lord_counts"], direction, baseline, error)
+
+    def _score(self, key, inputs, ids, counts, direction, baseline, error):
         logits, layer, projected, x, score = self.helpers._score_casts(
             self.net, inputs, [counts], SubtypeBonusProjection)
         self.assertTrue(torch.equal(logits.view(torch.int32), baseline[1].view(torch.int32)))
@@ -184,12 +225,16 @@ class SubtypeTransferTests(unittest.TestCase):
             values = (logits[0, ids[1]] - logits[0, ids[0]]).reshape(1)
         else:
             values = margins(logits[0], ids)
+        known = torch.tensor([counts[idx] is not None for idx in ids], dtype=torch.bool)
+        # Unobserved counts carry NaNs. Zero their rows before the independent
+        # gradient calculation, including the all-unknown negative control.
+        clean = x[0, ids].masked_fill(~known[:, None], 0)
         gradients = []
         for i, value in enumerate(values):
             grad, signal = torch.autograd.grad(value, (layer.weight, projected),
                                                retain_graph=i + 1 < len(values))
             self.assertTrue(torch.isfinite(grad).all().item())
-            torch.testing.assert_close(grad, signal[0, ids].T @ x[0, ids], rtol=1e-5, atol=1e-8)
+            torch.testing.assert_close(grad, signal[0, ids].T @ clean, rtol=1e-5, atol=1e-8)
             gradients.append(grad)
         grads = torch.stack(gradients)
         print(f"case={key} max_onnx_error={error:.8g}", flush=True)
@@ -204,7 +249,7 @@ class SubtypeTransferTests(unittest.TestCase):
                 perturbed = (plus[0], minus[0])
                 for result in (plus, minus):
                     self.assertTrue(torch.isfinite(result).all().item())
-                    if key.startswith("warrior_"):
+                    if key.startswith("warrior_") or not known.any().item():
                         self.assertTrue(torch.equal(result, logits))
                         self.assertEqual(grads[:, :, 1].count_nonzero().item(), 0)
                 response = (margins(plus[0], ids) - margins(minus[0], ids)) / (2 * STEP)
@@ -229,6 +274,7 @@ class SubtypeTransferTests(unittest.TestCase):
         missing = ~inputs["cand_mask"]
         self.assertTrue(missing.any().item())
         expected = torch.stack([row.gradients for row in samples]).sum(0)
+        batch_gradients = []
         for sentinel in (0, -1):
             for name in ("cand_entity_idx", "cand_seat_idx"):
                 inputs[name][missing] = sentinel
@@ -242,11 +288,14 @@ class SubtypeTransferTests(unittest.TestCase):
                 torch.testing.assert_close(logits[i, mask[i]], ref[active], rtol=1e-5, atol=2e-5)
             totals = torch.stack([margins(logits[i], row.ids)
                                   for i, row in enumerate(samples, 1)]).sum(0)
+            gradients = []
             for i, total in enumerate(totals):
                 grad, = torch.autograd.grad(total, layer.weight, retain_graph=i + 1 < len(totals))
+                gradients.append(grad)
                 torch.testing.assert_close(grad, expected[i], rtol=1e-4, atol=1e-7)
                 print(f"sentinel={sentinel} contrast={CONTRASTS[i]} "
                       f"gradient_error={(grad - expected[i]).abs().max().item():.8g}", flush=True)
+            batch_gradients.append(torch.stack(gradients))
             with torch.no_grad():
                 for index, step in enumerate((STEP, -STEP)):
                     layer.weight[:, 1].copy_(step * direction)
@@ -259,6 +308,7 @@ class SubtypeTransferTests(unittest.TestCase):
                             active = row.inputs["cand_mask"][0, :ref.numel()]
                             torch.testing.assert_close(result[i, mask[i]], ref[active],
                                                        rtol=1e-5, atol=2e-5)
-                            if row.key.startswith("warrior_"):
+                            if row.key.startswith("warrior_") or all(c is None for c in row.counts):
                                 self.assertTrue(torch.equal(result[i], logits[i]))
                 layer.weight.zero_()
+        return torch.stack(batch_gradients)

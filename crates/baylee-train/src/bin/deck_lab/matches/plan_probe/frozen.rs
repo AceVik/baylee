@@ -82,7 +82,13 @@ fn fixture(
 
 enum Trio<'a> {
     Single(&'a transfer::Position),
-    Dual(&'a transfer::dual::DualPosition),
+    Dual(&'a transfer::dual::DualPosition, DualProbe),
+}
+
+#[derive(Clone, Copy)]
+enum DualProbe {
+    Both,
+    Masks,
 }
 
 fn capture_fixture(
@@ -130,12 +136,13 @@ fn capture_fixture(
     ensure!(answer.provenance.source == SourceKind4::Net);
     let (state, menu) = net.policy_encoding(&view, &pending, &[None, None]);
     let frame = project(plan, &view, &state);
+    let masks = matches!(trio, Some(Trio::Dual(_, DualProbe::Masks)));
     let (casts, sources) = match trio {
         Some(Trio::Single(position)) => (
             json!(position.locate(&pending, &view, &state, &menu)?),
             None,
         ),
-        Some(Trio::Dual(position)) => {
+        Some(Trio::Dual(position, _)) => {
             let rows = position.locate(&pending, &view, &state, &menu)?;
             (json!(rows.casts), Some(rows.sources))
         }
@@ -188,6 +195,21 @@ fn capture_fixture(
         &view, &pending, &state, &menu
     ));
     value["links"] = json!(links);
+    if masks {
+        let [first, second] = sources.context("missing source rows")?;
+        ensure!(first != second && links.iter().all(|l| [first, second].contains(&l.partner)));
+        // Keep the board, menu and baseline untouched. Only the extra
+        // projection receives a different subset of the original links.
+        let (archdruid, kudro): (Vec<_>, Vec<_>) =
+            links.into_iter().partition(|l| l.partner == first);
+        ensure!(archdruid.len() == 3 && kudro.len() == 3);
+        let n = menu.candidates.len();
+        value["mask_counts"] = json!([
+            relations::lord_counts(&archdruid, n),
+            relations::lord_counts(&kudro, n),
+            relations::lord_counts(&[], n),
+        ]);
+    }
     Ok(value)
 }
 
@@ -270,26 +292,39 @@ fn frozen_subtype_switch() -> Result<()> {
 fn frozen_subtype_dual() -> Result<()> {
     run_frozen(
         "test_subtype_transfer.SubtypeTransferTests.test_e11_dual",
-        |net| {
-            let reference = transfer_reference(net)?;
-            let mut cases = serde_json::Map::new();
-            for position in transfer::dual::positions() {
-                let value = capture_fixture(
-                    net,
-                    &position.plan,
-                    &position.preset,
-                    Some(casts::Choice::BearElf),
-                    Some(Trio::Dual(&position)),
-                )
-                .with_context(|| position.name.clone())?;
-                ensure!(cases.insert(position.name, value).is_none());
-            }
-            ensure!(cases.len() == 6);
-            Ok(
-                json!({"schema": "deck_plan_subtype_dual_v1", "reference": reference, "cases": cases}),
-            )
-        },
+        |net| dual_fixture(net, DualProbe::Both),
     )
+}
+
+#[test]
+#[ignore = "requires a trusted local V5/E11 checkpoint, matching FP32 graphs and PyTorch"]
+fn frozen_subtype_masks() -> Result<()> {
+    run_frozen(
+        "test_subtype_transfer.SubtypeTransferTests.test_e11_masks",
+        |net| dual_fixture(net, DualProbe::Masks),
+    )
+}
+
+fn dual_fixture(net: &mut NetPlayer4, probe: DualProbe) -> Result<Value> {
+    let schema = match probe {
+        DualProbe::Both => "deck_plan_subtype_dual_v1",
+        DualProbe::Masks => "deck_plan_subtype_masks_v1",
+    };
+    let reference = transfer_reference(net)?;
+    let mut cases = serde_json::Map::new();
+    for position in transfer::dual::positions() {
+        let value = capture_fixture(
+            net,
+            &position.plan,
+            &position.preset,
+            Some(casts::Choice::BearElf),
+            Some(Trio::Dual(&position, probe)),
+        )
+        .with_context(|| position.name.clone())?;
+        ensure!(cases.insert(position.name, value).is_none());
+    }
+    ensure!(cases.len() == 6);
+    Ok(json!({"schema": schema, "reference": reference, "cases": cases}))
 }
 
 fn transfer_reference(net: &mut NetPlayer4) -> Result<Value> {
