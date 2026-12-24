@@ -430,6 +430,9 @@ $t = "$PWD\target\release\examples\by_hand.exe"
   Set-NetConnectionProfile -InterfaceAlias "<its InterfaceAlias>" -NetworkCategory Private
   ```
 
+  Windows then drops every connection that is open, the SSH one too, and takes new ones.
+  So give this command a call of its own, and connect again for the rest.
+
 - The second line is what Windows' question calls `netsh`, in the language of this Windows.
   The page has to call it the same.
 
@@ -478,6 +481,16 @@ cargo run -p baylee-party --example party_by_hand -- join <address>
 A guest on Windows, while hosting is refused: `party_by_hand host` on a macOS or Linux
 computer, then `target\release\examples\party_by_hand.exe join <address>` here says
 `in: 2 people are here`. Then delete the checkout.
+
+**Done on 24.12.2026** on Windows 11 (10.0.26100) with 4e8fdc87db, a Mac as the guest:
+steps 1 to 3 and 7 to 15 said what they must, and `NotPrivate` before the network was made
+private. Beyond the steps, a host that runs in the signed-in session without
+administrator rights opened a party once the rule was there, a guest came in, and Windows
+asked nothing and wrote no rule of its own; when the network became `Public` during that
+party, the host read `NOBODY COMES IN: NotPrivate` and the guest found nobody. A guest on Windows,
+with its network `Public`, came into a party on the Mac. Step 3's line
+is `OURS` in `list.rs`. Steps 4 to 6 were left out, because they add or change rules by
+hand; no rule with `Action=Block` was there for step 8.
 
 **Not proven this way**, because it takes somebody at the screen: that Windows asks nothing
 of its own while our rule is there, and what it writes when its question is closed. If it
