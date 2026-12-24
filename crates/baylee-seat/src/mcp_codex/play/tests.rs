@@ -168,9 +168,13 @@ fn a_used_up_quota_ends_the_game_at_once() {
 #[test]
 fn a_game_ends_before_the_plan_does() {
     let state = scratch();
-    let body = r#"[ "$1" = app-server ] && echo '{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":96,"resetsAt":9}}}}' && exit 0
+    // The first time it is asked it says nothing.
+    let first = state.join("asked-before").display().to_string();
+    let body = r#"[ "$1" = app-server ] && [ ! -e FIRST ] && : > FIRST && exit 0
+[ "$1" = app-server ] && echo '{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":96,"resetsAt":9}}}}' && exit 0
 exec sleep 60"#;
-    let (config, session, listener) = game(fake_codex_that(&state, body), &state, 3);
+    let body = body.replace("FIRST", &first);
+    let (config, session, listener) = game(fake_codex_that(&state, &body), &state, 3);
     let dir = session.dir.clone();
     let pane = std::thread::spawn(move || pane::run(&dir));
     let stream = accept_within(&listener, QUICK.accept).unwrap();

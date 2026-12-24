@@ -72,7 +72,8 @@ pub(crate) fn read(config: &Config) -> Option<Quota> {
             }
         }
     });
-    let asked = [
+    // A client that answered and left before it read everything has answered.
+    let _ = [
         json!({"id": 0, "method": "initialize", "params": {"clientInfo": {
             "name": "baylee-ranked", "title": null, "version": "1"
         }}}),
@@ -82,9 +83,7 @@ pub(crate) fn read(config: &Config) -> Option<Quota> {
     .iter()
     .try_for_each(|message| writeln!(input, "{message}"))
     .and_then(|()| input.flush());
-    let answer = asked
-        .ok()
-        .and_then(|()| answered.recv_timeout(PATIENCE).ok());
+    let answer = answered.recv_timeout(PATIENCE).ok();
     let _ = child.kill();
     let _ = child.wait();
     let (percent, until) = fullest(&answer?["result"]["rateLimits"])?;

@@ -1,7 +1,7 @@
 //! `baylee-mcp-codex play`: what the runner starts for one game.
 
 use super::{
-    Config, invitation,
+    Client, Config, invitation,
     log::Log,
     pane::read_line,
     prune, quota, session,
@@ -303,14 +303,15 @@ fn watch(stream: &UnixStream, config: &Config, every: Duration) -> Arc<AtomicBoo
     let (Ok(stream), config, said) = (stream.try_clone(), config.clone(), Arc::clone(&full)) else {
         return full;
     };
+    // Claude Code says it while it plays; Codex is asked.
+    if matches!(config.client, Client::Claude { .. }) {
+        return full;
+    }
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(every);
-            // Claude Code says it while it plays; the others are asked.
-            let Some(quota) = quota::read(&config) else {
-                return;
-            };
-            if quota.used_percent >= FULL {
+            // One that did not answer is asked again.
+            if quota::read(&config).is_some_and(|quota| quota.used_percent >= FULL) {
                 said.store(true, Ordering::Release);
                 let _ = stream.shutdown(std::net::Shutdown::Both);
                 return;
