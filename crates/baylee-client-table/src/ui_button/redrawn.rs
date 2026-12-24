@@ -241,8 +241,14 @@ pub(super) fn follow(
             presses
                 .told
                 .clear(world.resource::<Messages<PointerClick>>());
+            // Bevy clicks a control out of use too. It did nothing, and it
+            // does nothing either once it is gone (`Clicked::gone`).
+            let in_use =
+                |control: &Control| world.get::<InteractionDisabled>(control.entity).is_none();
             let told = told.into_iter().map(|(_, node, control)| (node, control));
-            presses.clicked.extend(told);
+            presses
+                .clicked
+                .extend(told.filter(|(_, control)| in_use(control)));
         });
     });
 }
