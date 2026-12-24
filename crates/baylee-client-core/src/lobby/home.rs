@@ -8,6 +8,7 @@
 
 pub mod book;
 mod fit;
+mod flame;
 mod motion;
 mod outline;
 mod places;
@@ -18,6 +19,7 @@ mod stir;
 mod thing;
 
 pub use fit::{Area, FILM, Fit, MASTER, WING};
+pub use flame::Flame;
 pub use motion::{Curve, Pull, Spring, Tween, flicker};
 pub use outline::{STRIP, place_at};
 pub use places::{

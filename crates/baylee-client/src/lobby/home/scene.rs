@@ -89,7 +89,7 @@ pub(super) struct HomeParams {
     /// breath, from the invitation.
     pub(super) powers: [Vec4; LIGHTS],
     /// When the wait for the next invitation began, and how much of the words
-    /// is there.
+    /// is there, and how far the flame leans.
     pub(super) since: Vec4,
     /// Where raised letters stand on brass ([`plates`]).
     pub(super) plates: [Vec4; PLATES],
@@ -396,7 +396,16 @@ pub(super) fn paint(
             ),
             shapes,
             powers,
-            since: Vec4::new(heat.waiting_since(), heat.words(picture.0), 0.0, 0.0),
+            since: Vec4::new(
+                heat.waiting_since(),
+                heat.words(picture.0),
+                if picture.0 == View::Home {
+                    heat.leans()
+                } else {
+                    0.0
+                },
+                0.0,
+            ),
             plates,
             turns,
             band: band(picture.0),

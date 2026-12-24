@@ -36,18 +36,18 @@ pub(super) struct Pointed {
     pub(super) at: (f32, f32),
 }
 
-/// What lies on the table and can be met there now.
-fn met(
-    fit: &Fit,
-    view: View,
-    said: &Said,
-    // From the node's middle, in shares of its size.
-    from_the_middle: Vec2,
-) -> Option<Pointed> {
-    let at = fit.on_the_picture((
+/// The point of the picture that lies this far from the node's middle, in
+/// shares of its size.
+fn on_the_picture(fit: &Fit, from_the_middle: Vec2) -> (f32, f32) {
+    fit.on_the_picture((
         (from_the_middle.x + 0.5) * fit.window.0,
         (from_the_middle.y + 0.5) * fit.window.1,
-    ));
+    ))
+}
+
+/// What lies on the table and can be met there now.
+fn met(fit: &Fit, view: View, said: &Said, from_the_middle: Vec2) -> Option<Pointed> {
+    let at = on_the_picture(fit, from_the_middle);
     Thing::at(view, at)
         .filter(|thing| said.0.of(*thing).offered())
         .map(|thing| Pointed { thing, at })
@@ -184,6 +184,12 @@ pub(super) fn follow(
         heat.held = None;
     }
     let held = heat.held.map(|held| held.pointer);
+    heat.hand = table.as_ref().zip(hover.as_deref()).and_then(|(fit, map)| {
+        let hits = map.values().flat_map(|hits| hits.iter());
+        let mut tops = hits.filter(|(entity, _)| tops.contains(**entity));
+        let from = tops.next()?.1.position?.truncate();
+        Some(on_the_picture(fit, from))
+    });
     heat.pointed = hover.as_deref().and_then(|map| {
         map.keys()
             // A finger that is not down is nowhere.

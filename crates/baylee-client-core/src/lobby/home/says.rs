@@ -183,7 +183,7 @@ impl League {
     pub fn ink(&self) -> [f32; 3] {
         const INK: [f32; 3] = [51.0, 39.0, 28.0];
         const TINT: f32 = 0.45;
-        const LIGHTEST: f32 = 0.2;
+        const LIGHTEST: f32 = 0.09;
         let mixed: [f32; 3] =
             std::array::from_fn(|i| (INK[i] + (f32::from(self.metal[i]) - INK[i]) * TINT) / 255.0);
         let bright =

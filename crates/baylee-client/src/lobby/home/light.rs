@@ -8,8 +8,8 @@ use super::{Home, Said, Thing, View, places};
 use crate::lobby::{Hub, LobbyState, Press, Screen};
 use crate::shellkit::focus::Stop;
 use baylee_client_core::lobby::home::{
-    CARDS_BREATH, Curve, FLAME, LANTERN, Page, Place, SAND, Stand, Stir, TOWER_LIGHT, Touch, Tween,
-    flicker, step,
+    CARDS_BREATH, Curve, FLAME, Flame, LANTERN, Page, Place, SAND, Stand, Stir, TOWER_LIGHT, Touch,
+    Tween, flicker, step,
 };
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
@@ -23,6 +23,8 @@ const SLIP_OUT: f32 = 0.24;
 const KINDLES: f32 = 0.4;
 /// The ribbon takes its colour in this many seconds.
 const DYES: f32 = 0.5;
+/// How much of its colour it loses without a connection.
+const FADES: f32 = 0.55;
 const CAMERA_IN: f32 = 0.26;
 const CAMERA_OUT: f32 = 0.16;
 const WORDS_IN: f32 = 0.2;
@@ -79,6 +81,8 @@ pub(in crate::lobby) struct Heat {
     pub(super) pointed: Option<Pointed>,
     /// The thing the keys are on, while the focus shows.
     pub(super) keyed: Option<Thing>,
+    /// Where the pointer is over the table, on a thing or beside it.
+    pub(super) hand: Option<(f32, f32)>,
     /// The pointer that went down on a thing and has not come up yet, and
     /// what it does there.
     pub(super) held: Option<Held>,
@@ -89,6 +93,8 @@ pub(in crate::lobby) struct Heat {
     slip: [Tween; THINGS],
     /// How much of the light in the Tower's window is there.
     window: Tween,
+    /// The lantern's flame in the wind of the hand.
+    flame: Flame,
     /// The league's metal on the book's ribbon, and how much of it is there:
     /// the ribbon is painted red.
     metal: Vec3,
@@ -125,6 +131,8 @@ impl Default for Heat {
         Self {
             pointed: None,
             keyed: None,
+            hand: None,
+            flame: Flame::default(),
             held: None,
             sounds: None,
             stirs: [Stir::default(); THINGS],
@@ -180,29 +188,34 @@ impl Heat {
         self.stirs[thing.index()].refuse();
     }
 
+    /// How far the flame's tip leans to the right, in its own heights.
+    pub(super) fn leans(&self) -> f32 {
+        self.flame.lean()
+    }
+
     /// The colour of the book's ribbon and how much of it is there.
     pub(super) fn ribbon(&self) -> Vec4 {
         self.metal.extend(self.dye.now())
     }
 
-    /// Dyes the ribbon in the metal of the league the page tells of, half as
-    /// strongly for somebody who is away.
-    fn dye(&mut self, page: Option<&Page>, still: bool) {
+    /// Dyes the ribbon in the metal of the league the page tells of, and in a
+    /// faded one for somebody who is away: half gold over red would be another
+    /// league's bronze.
+    fn dye(&mut self, page: Option<&Page>, still: bool, seconds: f32) {
         let league = page.and_then(|page| Some((page.league?.metal, page.away())));
-        let much = match league {
-            Some(([r, g, b], away)) => {
-                let metal = Color::srgb_u8(r, g, b).to_linear().to_vec3();
-                if self.dye.now() <= 0.0 {
-                    self.metal = metal;
-                } else if self.metal != metal {
-                    // Another league: the red comes back in between.
-                    self.dye.send(0.0, DYES, Curve::Out);
-                    return;
-                }
-                if away { 0.5 } else { 1.0 }
-            }
-            None => 0.0,
-        };
+        if let Some(([r, g, b], away)) = league {
+            let metal = Color::srgb_u8(r, g, b).to_linear();
+            let grey = Vec3::splat(metal.luminance());
+            let metal = metal.to_vec3().lerp(grey, if away { FADES } else { 0.0 });
+            // From one colour into the other, and never by way of the red.
+            let near = self.metal.abs_diff_eq(metal, 0.002);
+            self.metal = if still || near || self.dye.now() <= 0.0 {
+                metal
+            } else {
+                self.metal.lerp(metal, 1.0 - (-seconds * 4.0 / DYES).exp())
+            };
+        }
+        let much = f32::from(u8::from(league.is_some()));
         self.dye
             .send(much, if still { 0.0 } else { DYES }, Curve::Out);
     }
@@ -372,7 +385,9 @@ pub(super) fn feel(
     let kindles = if still { 0.0 } else { KINDLES };
     heat.window
         .send(f32::from(u8::from(lit)), kindles, Curve::Out);
-    heat.dye(said.0.page.as_ref(), still);
+    heat.dye(said.0.page.as_ref(), still, seconds);
+    let hand = heat.hand;
+    heat.flame.pass(hand, still, seconds);
     if !was_cold && heat.all_cold() {
         heat.cold = time.elapsed_secs_wrapped();
     }

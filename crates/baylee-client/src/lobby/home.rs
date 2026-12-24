@@ -36,6 +36,7 @@ pub(super) use facts::{Rank, Worn};
 pub(super) use light::Heat;
 pub(super) use places::Ways;
 pub(crate) use sounds::opened_from;
+#[cfg(feature = "dev-control")]
 pub(crate) use table::Restless;
 
 use super::play::StepPage;

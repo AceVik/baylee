@@ -104,7 +104,7 @@ used. The six outlines come from `image_background_remover`, without a prompt,
 on crops of the master: c935fe25 (shield), 4d8658da (box), 2e923fa6 (tower),
 44d8aa0d (hourglass), eb38810f (map), 2c13479e (book). Their alpha was then
 hardened (below 35 % to 0, above 82 % to 1) and limited to the thing itself.
-The ribbon's shape is a red key over the book, and the cards' a colour key
+The ribbon's shape is a red key over the book, without the redder leather, and the cards' a colour key
 over the box. That was done by hand with `ffmpeg`; the finished files are kept
 here, and nothing in the repository makes them again.
 

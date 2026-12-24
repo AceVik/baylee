@@ -18,7 +18,7 @@ use bevy::shader::ShaderRef;
 /// The painted oval and the seal: their middles and their radii, in the
 /// master's pixels.
 const OVAL: ((f32, f32), (f32, f32)) = ((1211.8, 1429.2), (30.6, 28.4));
-const SEAL: ((f32, f32), (f32, f32)) = ((1598.0, 1478.4), (15.0, 15.0));
+const SEAL: ((f32, f32), (f32, f32)) = ((1632.0, 1473.0), (15.0, 15.0));
 /// The ring's width.
 const RING: f32 = 5.0;
 /// The room for the ring, its stone and their shadow on every side.

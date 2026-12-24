@@ -30,7 +30,7 @@ struct HomeParams {
     // what the slow breath adds, and what the invitation adds.
     powers: array<vec4<f32>, 10>,
     // When the wait for the next invitation began, in the renderer's clock,
-    // and how much of the words is there.
+    // how much of the words is there, and how far the flame leans.
     since: vec4<f32>,
     // Where raised letters stand on brass: the plate's middle and half its
     // size in the master's pixels (nothing: no letters), and the rows of the
@@ -62,6 +62,8 @@ const WING_WIDTH: f32 = 572.0;
 // not reach they end in the dark over this width.
 const WING_GIVES: f32 = 60.0;
 const WING_ENDS: f32 = 170.0;
+// The flame's foot, its height, and how far beside it nothing moves.
+const FLAME: vec4<f32> = vec4<f32>(1649.0, 1243.0, 40.0, 38.0);
 // The width over which a painting without wings ends in the dark.
 const EDGE_ENDS: f32 = 163.0;
 // #0d0907 in linear light: what stands beyond the wings.
@@ -129,7 +131,24 @@ fn behind_letters(rgb: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
     return taken_down(rgb, bright, kept);
 }
 
-fn painted(at: vec2<f32>, shown: f32) -> vec3<f32> {
+// The lantern's flame in the wind of a hand: where its picture comes from at
+// this point. It stands on its foot, sways a little by itself, and the glass
+// round it keeps still.
+fn bent(at: vec2<f32>) -> vec2<f32> {
+    let up = (FLAME.y - at.y) / FLAME.z;
+    let aside = abs(at.x - FLAME.x);
+    if params.band.z < 0.5 || up <= 0.0 || up >= 1.3 || aside >= FLAME.w {
+        return at;
+    }
+    let t = globals.time;
+    let sways = 0.03 * sin(2.3 * t) + 0.02 * sin(5.9 * t + 0.8);
+    let lean = params.since.z + params.look.y * sways;
+    let much = (1.0 - smoothstep(5.0, FLAME.w, aside)) * (1.0 - smoothstep(1.1, 1.3, up));
+    return at - vec2<f32>(lean * up * up * FLAME.z * much, 0.0);
+}
+
+fn painted(on_the_glass: vec2<f32>, shown: f32) -> vec3<f32> {
+    let at = bent(on_the_glass);
     var rgb = room(at);
     if shown > 0.0 {
         let y = clamp(at.y - params.band.x, 0.5, params.band.y - 0.5) / params.band.y;

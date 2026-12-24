@@ -47,6 +47,9 @@ moves the words on the plates along.
   `/hide {"what":"rest"}` draws all of them at rest to compare. The node is
   hidden while nothing moves, except for its first thirty frames, which warm
   the pipeline before the first touch.
+- *The lantern's flame* is part of the painting and leans away from a hand that
+  goes by (`home::Flame`, `bent` in `scene.wesl`), swings back twice and sways
+  a little by itself; its light grows while anything on the table is touched.
 - *States.* What asks a question first is lit at 0.6, what cannot be entered
   at 0.25, greyed, and it shakes its head when pressed. What is new breathes
   in its own light and gleams once every six seconds; the cards peek out of
@@ -73,7 +76,7 @@ does it as well) says whether they are current.
 **What the lying book wears** (`home/face.rs`, `face.wesl`): the player's
 picture in the painted oval, moving if it is a moving one, in a ring of their
 league's metal with its stone; the rank in an ink tinted by that metal; the
-ribbon dyed in it (`painting.wesl`, `dyed`); and the seal of their best award
+ribbon dyed in it (`painting.wesl`, `dyed`; faded without a connection); and the seal of their best award
 in its metal's wax. Without a league the ring is plain brass and the ribbon
 the painted red, an account that has not played says that its first game
 waits, a guest's oval stays empty, and without a connection the last known
