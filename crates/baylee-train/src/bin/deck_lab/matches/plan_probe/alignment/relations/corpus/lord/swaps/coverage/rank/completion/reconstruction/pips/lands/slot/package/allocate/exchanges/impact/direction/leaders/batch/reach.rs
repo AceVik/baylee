@@ -3,6 +3,8 @@
 use super::super::{Direction, Effect, Ordering, conflicts::conflicts};
 use super::{BTreeSet, Batch, CardIndex, Contrast, Counts, Result, Rule, batch};
 
+mod summary;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Observation {
     StaticLeader,
