@@ -62,6 +62,10 @@ fn pack(path: &Path, files: &[&[(&str, &str)]], method: CompressionMethod) {
     let mut zip = ZipWriter::new(fs::File::create(path).unwrap());
     let options = SimpleFileOptions::default().compression_method(method);
     for (name, content) in files.concat() {
+        if let Some(directory) = name.strip_suffix('/') {
+            zip.add_directory(directory, options).unwrap();
+            continue;
+        }
         zip.start_file(name, options).unwrap();
         zip.write_all(content.as_bytes()).unwrap();
     }
@@ -74,7 +78,10 @@ fn made(root: &Path) -> (PathBuf, PathBuf, [PathBuf; 3]) {
     let (input, out) = handoff(root).unwrap();
     let [signed, hand] = files(COMMIT).map(|name| input.join(name));
     let [unsigned, json] = unsigned_files(COMMIT).map(|name| input.join(name));
-    pack(&unsigned, &[&BUILT], CompressionMethod::Deflated);
+    // `jar` packs the library's directory too, and the signer leaves it out.
+    let directory = [("lib/arm64-v8a/", "")];
+    let built = [&BUILT[..2], &directory, &BUILT[2..]];
+    pack(&unsigned, &built, CompressionMethod::Deflated);
     pack(&signed, &[&BUILT, &SIGNATURE], CompressionMethod::Deflated);
     let mut record: Value = serde_json::from_slice(&fs::read(&hand).unwrap()).unwrap();
     let fields = record.as_object_mut().unwrap();

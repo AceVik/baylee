@@ -13,25 +13,30 @@ const SIGNATURE: [&str; 3] = [
 
 /// Refuses a `signed` package that is not the `built` one: every file of it
 /// under its name, in its order and byte by byte as it was packed, and
-/// nothing else but the signature.
+/// nothing else but the signature. The signer leaves out the entries `jar`
+/// makes for directories, which hold nothing.
 pub(super) fn only_signed(built: &Path, signed: &Path) -> Result<()> {
     let mut built = open(built)?;
     let mut signed = open(signed)?;
-    let mut added = Vec::new();
-    let mut next = 0;
+    let mut files = Vec::new();
+    for index in 0..built.len() {
+        if !built.by_index_raw(index)?.is_dir() {
+            files.push(index);
+        }
+    }
+    let mut files = files.into_iter();
+    let mut added = 0;
     for index in 0..signed.len() {
         let after = signed.by_index_raw(index)?;
         let name = after.name()?.into_owned();
         if SIGNATURE.contains(&name.as_str()) {
-            added.push(name);
+            added += 1;
             continue;
         }
-        ensure!(
-            next < built.len(),
-            "the signed APK holds a file that was not built"
-        );
-        let before = built.by_index_raw(next)?;
-        next += 1;
+        let before = files
+            .next()
+            .context("the signed APK holds a file that was not built")?;
+        let before = built.by_index_raw(before)?;
         ensure!(
             before.name()? == name
                 && before.compression() == after.compression()
@@ -42,11 +47,11 @@ pub(super) fn only_signed(built: &Path, signed: &Path) -> Result<()> {
         );
     }
     ensure!(
-        next == built.len(),
+        files.next().is_none(),
         "the signed APK lacks a file that was built"
     );
     ensure!(
-        added.len() == SIGNATURE.len(),
+        added == SIGNATURE.len(),
         "the signed APK lacks a file of its signature"
     );
     Ok(())

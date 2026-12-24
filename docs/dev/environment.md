@@ -3,8 +3,8 @@
 ## Mobile release
 
 `cargo dev mobile-release` reads these on the signing host
-([the steps](../mobile.md#the-android-package-of-a-release)). No workflow
-and no server has any of them.
+([the steps](../mobile.md#the-android-package-of-a-release)). No server has
+any of them, and a workflow only the two secrets named below the table.
 
 | Environment variables | Value |
 |---|---|
@@ -14,10 +14,17 @@ and no server has any of them.
 | `BAYLEE_IOS_TRAIN_PROFILE`, `BAYLEE_IOS_PROFILE` | Absolute paths to the Development and Ad Hoc mobileprovision files |
 | `BAYLEE_IOS_TRAIN_IDENTITY`, `BAYLEE_IOS_IDENTITY` | 40-hex public fingerprints of the Development and Distribution certificates |
 
-`--sign --interactive` asks for the password in the SDK's signer and needs
-no other variable. Without it, `BAYLEE_ANDROID_STORE_PASSWORD` and the
-optional `BAYLEE_ANDROID_KEY_PASSWORD` (default: the store password) hold it.
-Keep passwords out of command lines and files.
+`--send` needs none of them. `--sign` lets the SDK's signer ask for the
+password, unless `BAYLEE_ANDROID_STORE_PASSWORD` and the optional
+`BAYLEE_ANDROID_KEY_PASSWORD` (default: the store password) hold it. Keep
+passwords out of command lines and files.
+
+GitHub's environment `mobile-release` has two secrets for `android.yml`, and
+no process here reads them
+([what protects them](../mobile.md#where-the-android-key-is)):
+`BAYLEE_ANDROID_STORE_PASSWORD`, the same password, and
+`BAYLEE_ANDROID_KEYSTORE`, which there is the keystore itself in base64 and
+not its path.
 
 ## Process configuration
 

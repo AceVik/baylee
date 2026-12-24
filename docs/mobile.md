@@ -9,14 +9,14 @@ test version for 64-bit ARM and Android 8 or later:
 `docs/releasing.md` §"Signing"). iOS is not released and nothing here asks
 for it.
 
-**It holds no release up.** The package is signed by the owner's hand,
-since its key is on no server, so it may come hours after the tag; the
-release Mac can be set up to do it
-([below](#optional-let-the-release-mac-do-it)). A tag
-neither builds nor waits for it nor mentions a missing one; the workflow
-`android.yml` adds it to the published release, from the same commit,
-whenever it is there. Three steps, at the release commit in a clean
-checkout, on the Mac:
+**It holds no release up.** The package is built on the owner's Mac, where
+the training runs, so it may come hours after the tag. A tag neither builds
+nor waits for it nor mentions a missing one; the workflow `android.yml`
+signs it and adds it to the published release, from the same commit,
+whenever it is there. Nobody types a password (owner, 24.12.2026): the key
+is in GitHub's environment `mobile-release`
+([what that protects](#where-the-android-key-is)). Three steps, at the
+release commit in a clean checkout, on the Mac:
 
 1. **Build it** (nobody's key; two long builds with a training between them,
    so start it as soon as the release commit stands):
@@ -38,36 +38,102 @@ checkout, on the Mac:
    It took 34 minutes on the M1 Max (20.12.2026: 19:30 for the instrumented
    build, 1:12 for the training, 13:34 for the profiled build) and prints
    when each phase began. The last lines are the command for step 2.
-2. **Sign and send it** (the owner, under a minute). One command, from any
-   directory, in a terminal:
+2. **Send it**, from any directory:
 
    ```text
-   (cd '<that checkout>' && target/tools/baylee-dev mobile-release android --sign)
+   (cd '<that checkout>' && target/tools/baylee-dev mobile-release android --send)
    ```
 
-   The SDK's signer asks for the keystore's password; this tool never gets it.
-   The result is verified and goes with its record to the private draft
-   `client-profiles`. Then it prints the command for step 3, with the
-   certificate's SHA-256 in it. A wrong password signs and sends nothing.
-   The command can be repeated as often as it takes: what is signed is not
-   signed again, what is sent is not sent again. The keystore is
-   `~/.config/baylee/signing/baylee-release.p12` with the key
-   `baylee-release`, unless `BAYLEE_ANDROID_KEYSTORE` and
-   `BAYLEE_ANDROID_ALIAS` say otherwise. `--sign --check` looks whether the
-   package and the keystore are there, without a password.
+   It checks the package against its build record and puts both into the
+   private draft `client-profiles`, as `mobile-android-<commit>-unsigned.apk`
+   and `.json`. The command can be repeated as often as it takes: what is
+   sent is not sent again, and another file under one of the names stops it.
+   `gh` has to be signed in as the repository's owner, because the workflow
+   signs no package that anybody else uploaded. `--send --check` only looks
+   whether the package is there and is what its record says.
 3. **Add it to the release**, once the tag's release is published:
 
    ```text
-   gh workflow run android.yml --repo AceVik/baylee --ref v<version> -f certificate=<SHA-256>
+   gh workflow run android.yml --repo AceVik/baylee --ref v<version>
    ```
 
-   It takes the package built from exactly the tag's commit, checks it
-   against its record, checks with the SDK's own verifier that the APK is
-   signed with exactly that certificate, signs it with the update key in a job that compiles
-   nothing, uploads the three files, downloads them again, compares them and
-   adds the section "Android test version" to the release's notes. Started
-   again after a failure it goes on where it stopped; it never replaces a
-   file. A package that turns out bad is followed by the next version.
+   It takes the package built from exactly the tag's commit, signs it with
+   the Android key in a job that runs only the SDK's `apksigner`, and checks
+   in another that the build record belongs to this version, that the signed
+   APK holds the built files byte for byte and nothing else but its
+   signature, and that it is signed with the one certificate Baylee's
+   packages have. Then it signs the APK with the update key, uploads the
+   three files, downloads them again, compares them and adds the section
+   "Android test version" to the release's notes. Started again after a
+   failure it goes on where it stopped; it never replaces a file. (Signing
+   the same package with the same key again makes the same bytes, so a
+   second run meets its own files.) A package that turns out bad is followed
+   by the next version.
+
+**The certificate** is public, and its SHA-256 is written down once, in
+`CERTIFICATE` in `crates/baylee-tools/src/release/mobile.rs`, as
+`apksigner verify --print-certs` reads it from the published 0.4.4 package.
+The workflow's input `certificate` may be left out; one that names another
+certificate stops the run, and so does a package signed with another.
+
+**Signing by hand, the fallback.** If GitHub cannot sign, the owner does, in
+the place of step 2 and in under a minute, in a terminal:
+
+```text
+(cd '<that checkout>' && target/tools/baylee-dev mobile-release android --sign)
+```
+
+The SDK's signer asks for the keystore's password; this tool never gets it.
+The result is verified and goes with its record to the same draft, as
+`mobile-android-<commit>.apk` and `.json`. Step 3 stays the same: a package
+signed by hand comes before an unsigned one, and the run then never enters
+the environment with the Android key. A wrong password signs and sends
+nothing. The command can be repeated: what is signed is not signed again,
+what is sent is not sent again. The keystore is
+`~/.config/baylee/signing/baylee-release.p12` with the key `baylee-release`,
+unless `BAYLEE_ANDROID_KEYSTORE` and `BAYLEE_ANDROID_ALIAS` say otherwise.
+`--sign --check` looks whether the package and the keystore are there,
+without a password. The release Mac can also be set up to build, sign and
+start the workflow by itself ([below](#optional-let-the-release-mac-do-it)).
+
+### Where the Android key is
+
+The keystore and its password are two secrets of GitHub's environment
+`mobile-release`, `BAYLEE_ANDROID_KEYSTORE` (the `.p12` in base64) and
+`BAYLEE_ANDROID_STORE_PASSWORD`. The keystore itself stays on the owner's
+Mac and in the backup. The environment admits tags `v*` and the branch
+`main`. It was stored with this, which shows nothing:
+
+```text
+base64 -i ~/.config/baylee/signing/baylee-release.p12 | gh secret set BAYLEE_ANDROID_KEYSTORE --repo AceVik/baylee --env mobile-release
+```
+
+**What this protects.** GitHub gives the two secrets only to a job that names
+the environment and runs at a `v*` tag or on `main`. A pull request, from a
+fork or not, gets neither, and neither does a changed workflow on any other
+branch, also when the branch is named like the tag. In `android.yml` one job
+has them, `android-sign`. It checks nothing out, compiles nothing and runs
+no action but the two that carry files; each secret is in one step, the
+password reaches `apksigner` by the name of a variable and never as an
+argument, the keystore is a file only that job's user can read, and it is
+deleted before the next action runs. The signer's own output never reaches
+the log, only the kind of its error. Inputs, names and commits reach the
+scripts as variables and never as program text.
+
+**What it does not.**
+
+- Whoever can push a `v*` tag can reach the key, as with the other release
+  keys (`release`, `server-release`): the workflow that runs is the tag's
+  own. The ruleset "release tags: admin only" leaves that to the
+  administrators. While the environment also admits `main`, the same holds
+  for whoever can push to `main`; `android.yml` does not need that.
+- The key signs what lies in the draft for the tag's commit, and nobody can
+  tell from an unsigned package who built it. So the workflow takes one only
+  if the owner's account uploaded it. That keeps out a workflow's own token,
+  which may write to the draft (`ci.yml`'s `client-profile` holds one for
+  hours). It does not keep out somebody who has the owner's account or Mac.
+- A key that got out cannot be exchanged like the update key: every
+  installed app accepts only packages of its certificate.
 
 **Which build replaces which.** Android installs a package over another only
 when both are signed with the same key, have the same id
@@ -80,13 +146,13 @@ it; every later version is higher. The word "test" is in the file name and
 the app's label, never in the id, so a finished version installs over this
 one.
 
-**A lost password.** As long as no Android package was ever published,
-nothing is lost: move the old keystore aside, make a new one as below, and
-run step 2 again; the new certificate's SHA-256 goes into step 3. Once a
-package is out, a new key makes every installed one refuse the next version
-(the player has to uninstall first, and loses what is only on the device).
-So keep the password in a password manager and the keystore in an encrypted
-offline backup before the first package is published.
+**A lost password or keystore.** Packages are out, so a new key makes every
+installed one refuse the next version (the player has to uninstall first,
+and loses what is only on the device). Neither can be read back from
+GitHub's secrets. So keep the password in a password manager and the
+keystore in an encrypted offline backup. If a new key has to be made after
+all, as below, its certificate goes into `CERTIFICATE` before the next
+version's tag, and both secrets are set anew.
 
 **The signing host, once.** Install the Rust target and LLVM tools, the
 Android dependencies below, SDK platform 35, build tools 35.0.0 and JDK 17,
@@ -100,7 +166,7 @@ rustup component add llvm-tools
 keytool -genkeypair -storetype PKCS12 -keystore baylee-release.p12 -alias baylee-release -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity 12000 -dname "CN=Baylee Android Release"
 ```
 
-The training app uses the SDK's debug key. `--check` on either step verifies
+The training app uses the SDK's debug key. `--check` on any step verifies
 what that step needs and stops. If Android times out waiting for the first
 frame of the training activity, the host still waits up to ten minutes for
 the completed profile.
@@ -157,8 +223,8 @@ client updates itself.
 
 ## Optional: let the release Mac do it
 
-For versions after 0.4.4 a Mac set up for the three steps above can do them
-itself. `android-follow` looks every 15 minutes, while the owner is logged
+For versions after 0.4.4 a Mac set up for the steps above, signing by hand
+included, can do them itself. `android-follow` looks every 15 minutes, while the owner is logged
 in, for the newest published release without an APK, and builds, signs,
 uploads and dispatches it. It is off until the owner sets it up, and the
 steps by hand stay as they are.
@@ -200,7 +266,7 @@ where the job will run, and SIGNERS is an absolute path:
    regular file that only its owner can write (`chmod 600`).
 3. In Keychain Access, add a password item to the login keychain: service
    `app.baylee.android.release`, account `baylee-release`, the password of
-   the keystore of step 2 above (store and key share it).
+   the release keystore (store and key share it).
 4. Set the two addresses every release client is built with, as GitHub has
    them (`gh variable list --repo AceVik/baylee`).
 
@@ -214,8 +280,8 @@ where the job will run, and SIGNERS is an absolute path:
    use one shell for 4 and 5. It finds programs only in `~/.cargo/bin`,
    Homebrew's directories and the system's.
 
-   Check everything. PIN is the certificate's SHA-256 the last signing
-   printed. `--keychain` reads the password, so macOS asks now, while
+   Check everything. PIN is the certificate's SHA-256
+   ([above](#the-android-package-of-a-release)). `--keychain` reads the password, so macOS asks now, while
    somebody is there: allow it always for this program. It then compares
    the key's certificate with PIN.
 
@@ -262,7 +328,7 @@ days).
 **Agent and hand.** Stop the agent before working on a version by hand: two
 builds of one commit differ, and the draft takes only one. To finish what it
 built, build the two tools in a clean checkout of the tag as in step 1, run
-step 2 there with `--output
+step 2 or `--sign` there with `--output
 ~/.local/share/baylee/mobile-release/agent`, then step 3. The agent
 dispatches a package already sent by hand, if it has the pinned certificate,
 and leaves a release alone once it has its APK. After the dispatch it deletes
