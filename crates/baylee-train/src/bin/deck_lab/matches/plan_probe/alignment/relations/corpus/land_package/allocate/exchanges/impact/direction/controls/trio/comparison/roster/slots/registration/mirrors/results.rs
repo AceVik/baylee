@@ -4,6 +4,7 @@ use super::{Conditions, Key, Method, Plan, Result, Scope, Start, Triples, ensure
 use crate::matches::Outcome;
 
 pub(super) mod house;
+mod table;
 
 struct Receipt<'a> {
     scope: Scope,
