@@ -79,6 +79,10 @@ BookStoryGames =
     { $count ->
        *[other] Сыграно партий: { $n }, из них выиграно: { $share }.
     }
+BookStoryRanked =
+    { $count ->
+       *[other] Сыграно рейтинговых партий: { $n }, из них выиграно: { $share }.
+    }
 BookPlacement = Отбор: { $n } из 10
 BookToTier = → { $tier }
 

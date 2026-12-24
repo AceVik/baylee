@@ -1227,7 +1227,14 @@ name have the colour of the player's league.
   stands by itself and is left out when its fact is not known; the month and
   the numbers stand where no language has to bend them, and the count picks
   each language's plural form. Where a small page has no room for it, the
-  short "with us since" line stands there.
+  short "with us since" line stands there. The story and the figures count
+  the same games (`overview::played`): this device's own count, or the
+  ranked record where that holds more (a new computer, a visitor), and then
+  the sentence says that they are ranked games (`BookStoryRanked`).
+- **The name** has its line but for the short tag; it is written smaller
+  where it is long (`Pen::fitting`, never under 24 units) and ends in its
+  three dots where even that is not enough. What an artificial player is
+  stands in a line of its own under the rank.
 - **Where it lies.** In the home's picture (`Kind::Home`), over any other page
   of the lobby (`Kind::Over`, with a plate of its own), or as one page in
   leather that fills a small window (`Kind::Page`), with the bookmarks in a row
