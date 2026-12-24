@@ -1,6 +1,9 @@
 //! Enumerate the legal alternatives to the pinned Commander proposal without
 //! selecting a new control or changing the historical sample.
-use super::super::{CardIndex, swaps::census::count};
+use super::super::{
+    CardIndex,
+    swaps::{census::count, coverage},
+};
 use super::{Designer, Format, List, checked_edits, checked_lists};
 use anyhow::{Context as _, Result, ensure};
 use serde_json::json;
@@ -90,6 +93,7 @@ fn check_training_lord_census() -> Result<()> {
             "registered replacement failed the full deck check"
         );
         let all = count(base, cut, &legal)?;
+        let coverage = coverage::report(base, slot, &legal, proposal.add)?;
         legal.retain(|&id| id != proposal.add);
         let controls = count(base, cut, &legal)?;
         let proposed = count(base, cut, &[proposal.add])?;
@@ -113,6 +117,7 @@ fn check_training_lord_census() -> Result<()> {
         let totals = json!({
             "structural": choices.len(), "refused": refused,
             "legal": all, "controls": controls, "proposal": proposed,
+            "coverage": coverage,
         });
         println!("{totals}");
         Ok(())
