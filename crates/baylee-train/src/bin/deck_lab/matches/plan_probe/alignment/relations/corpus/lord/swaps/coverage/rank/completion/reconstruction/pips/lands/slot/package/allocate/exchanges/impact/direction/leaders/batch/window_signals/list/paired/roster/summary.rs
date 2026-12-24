@@ -24,9 +24,17 @@ impl Coverage {
 }
 
 #[derive(Default)]
-struct Method {
+struct Group {
+    choices: Count,
     known_static: Coverage,
     both_windows: Coverage,
+}
+
+#[derive(Default)]
+struct Method {
+    combined: Group,
+    single: Group,
+    partners: Group,
 }
 
 impl Method {
@@ -40,8 +48,39 @@ impl Method {
         else {
             anyhow::bail!("missing choice")
         };
-        self.known_static.add(row, *leaders, known_static);
-        self.both_windows.add(row, *leaders, both_windows);
+        let group = match *leaders {
+            1 => &mut self.single,
+            2 => &mut self.partners,
+            _ => anyhow::bail!("unexpected commander count"),
+        };
+        for g in [&mut self.combined, group] {
+            g.choices.add(row.family, row.places);
+            g.known_static.add(row, *leaders, known_static);
+            g.both_windows.add(row, *leaders, both_windows);
+        }
+        Ok(())
+    }
+
+    fn check(&self, choices: &Count) -> Result<()> {
+        ensure!(self.combined.choices.totals() == choices.totals());
+        let counts = |g: &Group| {
+            [
+                g.choices.totals(),
+                g.known_static.some_swap.totals(),
+                g.known_static.every_swap.totals(),
+                g.both_windows.some_swap.totals(),
+                g.both_windows.every_swap.totals(),
+            ]
+        };
+        let single = counts(&self.single);
+        let partners = counts(&self.partners);
+        for (i, (slots, lists, families)) in counts(&self.combined).into_iter().enumerate() {
+            ensure!(slots == single[i].0 + partners[i].0 && lists == single[i].1 + partners[i].1);
+            // A family can contain both a single-commander and a partner list.
+            ensure!(
+                (single[i].2.max(partners[i].2)..=single[i].2 + partners[i].2).contains(&families)
+            );
+        }
         Ok(())
     }
 }
@@ -85,6 +124,9 @@ pub(super) fn summarize(rows: &BTreeMap<String, Registered>) -> Result<Summary> 
     let (places, lists, families) = out.all.totals();
     ensure!(places == parts.iter().map(|p| p.totals().0).sum::<u64>());
     ensure!(lists == rows.len() && lists == parts.iter().map(|p| p.totals().1).sum::<usize>());
+    for method in [&out.even, &out.pips, &out.frozen] {
+        method.check(&out.choices)?;
+    }
     ensure!(
         families
             == rows
@@ -151,17 +193,20 @@ mod tests {
         assert_eq!(s.choices.totals(), (14, 2, 1));
         let both = (14, 2, 1);
         let none = (0, 0, 0);
-        assert_eq!(s.even.known_static.every_swap.totals(), none);
-        assert_eq!(s.even.both_windows.some_swap.totals(), none);
-        assert_eq!(s.pips.known_static.some_swap.totals(), both);
-        assert_eq!(s.pips.known_static.every_swap.totals(), none);
-        assert_eq!(s.pips.both_windows.some_swap.totals(), both);
-        assert_eq!(s.pips.both_windows.every_swap.totals(), none);
-        assert_eq!(s.frozen.both_windows.every_swap.totals(), both);
+        assert_eq!(s.even.combined.known_static.every_swap.totals(), none);
+        assert_eq!(s.even.combined.both_windows.some_swap.totals(), none);
+        assert_eq!(s.pips.combined.known_static.some_swap.totals(), both);
+        assert_eq!(s.pips.combined.known_static.every_swap.totals(), none);
+        assert_eq!(s.pips.combined.both_windows.some_swap.totals(), both);
+        assert_eq!(s.pips.combined.both_windows.every_swap.totals(), none);
+        assert_eq!(s.frozen.combined.both_windows.every_swap.totals(), both);
         rows.get_mut("b").unwrap().family = 8;
         let s = summarize(&rows)?;
         assert_eq!(s.all.totals(), (14, 3, 2));
-        assert_eq!(s.frozen.both_windows.every_swap.totals(), (14, 2, 2));
+        assert_eq!(
+            s.frozen.combined.both_windows.every_swap.totals(),
+            (14, 2, 2)
+        );
         rows.get_mut("a").unwrap().kind = Kind::Forced;
         assert!(summarize(&rows).is_err());
         Ok(())
@@ -188,9 +233,54 @@ mod tests {
         }
         let s = summarize(&BTreeMap::from([("a".into(), row)]))?;
         for method in [s.even, s.pips, s.frozen] {
-            assert_eq!(method.known_static.every_swap.totals(), (6, 1, 1));
-            assert_eq!(method.both_windows.some_swap.totals(), (0, 0, 0));
+            assert_eq!(method.combined.known_static.every_swap.totals(), (6, 1, 1));
+            assert_eq!(method.combined.both_windows.some_swap.totals(), (0, 0, 0));
+            assert_eq!(method.partners.known_static.every_swap.totals(), (6, 1, 1));
+            assert_eq!(method.partners.both_windows.some_swap.totals(), (0, 0, 0));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn one_observed_leader_only_completes_the_single_commander_group() -> Result<()> {
+        let mut single = choice(5);
+        for result in [
+            &mut single.methods.even,
+            &mut single.methods.pips,
+            &mut single.methods.frozen,
+        ] {
+            *result = List::Choice {
+                leaders: 1,
+                known_static: Bounds::new(1),
+                both_windows: Bounds::new(1),
+                main: Signals::default(),
+                command: Signals::default(),
+            };
+        }
+        let rows = BTreeMap::from([("single".into(), single), ("partners".into(), choice(6))]);
+        let s = summarize(&rows)?;
+        for method in [&s.even, &s.pips, &s.frozen] {
+            assert_eq!(method.combined.choices.totals(), (11, 2, 1));
+            assert_eq!(method.single.choices.totals(), (5, 1, 1));
+            assert_eq!(method.partners.choices.totals(), (6, 1, 1));
+            assert_eq!(method.single.both_windows.every_swap.totals(), (5, 1, 1));
+        }
+        // Even always sees only one of two partners. Pips observes both
+        // on some exchanges. Frozen observes both on every exchange.
+        assert_eq!(s.even.partners.known_static.some_swap.totals(), (0, 0, 0));
+        assert_eq!(s.even.partners.both_windows.some_swap.totals(), (0, 0, 0));
+        assert_eq!(s.even.combined.both_windows.some_swap.totals(), (5, 1, 1));
+        assert_eq!(s.pips.partners.both_windows.some_swap.totals(), (6, 1, 1));
+        assert_eq!(s.pips.partners.both_windows.every_swap.totals(), (0, 0, 0));
+        assert_eq!(s.pips.combined.both_windows.some_swap.totals(), (11, 2, 1));
+        assert_eq!(
+            s.frozen.partners.both_windows.every_swap.totals(),
+            (6, 1, 1)
+        );
+        assert_eq!(
+            s.frozen.combined.both_windows.every_swap.totals(),
+            (11, 2, 1)
+        );
         Ok(())
     }
 }
