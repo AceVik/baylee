@@ -100,8 +100,8 @@ pub struct ShellMetrics {
 }
 
 impl ShellMetrics {
-    /// The same sizes in the blue hour's colours: the front door, the advent
-    /// calendar and what the kit draws over the game table.
+    /// The same sizes in the blue hour's colours: the advent calendar and what
+    /// the kit draws over the game table.
     #[must_use]
     pub const fn at_dusk(mut self) -> Self {
         self.hour = crate::look::Hour::Dusk;

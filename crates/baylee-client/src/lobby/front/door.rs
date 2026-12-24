@@ -1383,7 +1383,8 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
             .spawn((
                 Text::new(format!("#{}", baylee_build::BUILD_NUMBER)),
                 crate::hud::tf(kit.fonts, kit.m.small * 0.86),
-                TextColor(kit.look().muted),
+                // The caption's ink: these pills stand on the picture itself.
+                TextColor(kit.look().field[3]),
                 TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
@@ -1559,10 +1560,6 @@ pub(super) fn community_dialog(
     );
     commands
         .entity(dialog)
-        .insert(crate::shellkit::glass::ground_of(
-            kit.look(),
-            crate::shellkit::glass::Density::Clear,
-        ))
         .entry::<Node>()
         .and_modify(move |mut node| {
             node.align_items = AlignItems::Center;

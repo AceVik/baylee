@@ -391,3 +391,61 @@ fn a_pairing_link_shows_its_code_and_esc_cancels_it() {
             .expect_not_shown("Continue on baylee.app")
     });
 }
+
+/// A stand-in for Baylee Central that answers a sign-in with the status the
+/// test hands it, and holds the sign-in open until it does.
+fn a_central_that_waits() -> Result<(String, std::sync::mpsc::Sender<&'static str>)> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let origin = format!("http://{}", listener.local_addr()?);
+    let (answer, answers) = std::sync::mpsc::channel();
+    let answers = std::sync::Arc::new(std::sync::Mutex::new(answers));
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let answers = answers.clone();
+            std::thread::spawn(move || {
+                let asked = read_post(&mut stream, 65_536).unwrap_or_default();
+                let sign_in = String::from_utf8_lossy(&asked).contains(r#""operation":"discover""#);
+                let status = sign_in
+                    .then(|| answers.lock().ok()?.recv().ok())
+                    .flatten()
+                    .unwrap_or("503 Service Unavailable");
+                let _ = respond(&mut stream, status, "");
+            });
+        }
+    });
+    Ok((origin, answer))
+}
+
+/// Baylee's own sign-in says how far it is while Central is asked, and then
+/// what stopped it: a name or password that is wrong, or a client too old.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn the_sign_in_says_how_far_it_is_and_what_stopped_it() {
+    let (central, answer) = a_central_that_waits().expect("a loopback port");
+    let launch = Launch::new()
+        .viewport(Viewport::FULL_HD)
+        .env("BAYLEE_CENTRAL_DEV_ENDPOINT", &central);
+    e2e::run_with(launch, |client| {
+        for viewport in [Viewport::FULL_HD, Viewport::PHONE] {
+            client.resize(viewport)?.expect_layout_ok()?;
+            client.screenshot(&format!("{}-sign-in", viewport.name))?;
+            for (status, why, name) in [
+                ("401 Unauthorized", "Sign-in or restore failed.", "refused"),
+                ("426 Upgrade Required", "Update required", "too-old"),
+            ] {
+                for (field, words) in [("Username", "synthetic"), ("Password", "not a real one")] {
+                    client.click(press(format!("Shared(Focus({field}))")))?;
+                    client.type_text(words)?;
+                }
+                client.click(press("Front(Submit)"))?;
+                client.wait_until("the sign-in under way", |s| s.shows("Signing in"))?;
+                client.screenshot(&format!("{}-{name}-asked", viewport.name))?;
+                answer.send(status)?;
+                client.wait_until(name, |s| s.shows(why) && s.at_rest())?;
+                client.settled()?.expect_layout_ok()?;
+                client.screenshot(&format!("{}-{name}", viewport.name))?;
+            }
+        }
+        Ok(())
+    });
+}

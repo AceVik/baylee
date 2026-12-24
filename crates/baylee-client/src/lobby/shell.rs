@@ -652,19 +652,14 @@ pub(super) fn ui(
     };
     // Gateway probes repaint the cards. The buttons retain their hover
     // and inherited camera while the surrounding page is redrawn.
-    // The front door has its own hour: Baylee's sign-in keeps the blue one.
-    let mut door = kit;
-    door.m.hour = super::front::hour(&state);
     let uses_door = !state.settings.is_open()
         && match state.lobby.screen() {
             Screen::SignIn { .. } if !state.central_ready() => !is_ranked,
             Screen::SignIn { .. } | Screen::Table => state.showing_gateway_hub(),
             _ => false,
         };
-    // The dialogs both open wear the colours of the page below them.
-    let over = if uses_door { door } else { kit };
     let kept_community = uses_door
-        .then(|| super::front::door::CommunityRow::identity(&state, door, height))
+        .then(|| super::front::door::CommunityRow::identity(&state, kit, height))
         .and_then(|key| community_rows.iter().find(|(_, old, ..)| **old == key))
         .map(|(entity, _, camera, target)| {
             commands.entity(entity).try_remove::<ChildOf>();
@@ -760,7 +755,7 @@ pub(super) fn ui(
             nav_scroll: scrolled_to.get(List::SettingsNav),
         };
         crate::settingsui::screen(&mut commands, root, &view, kit);
-        super::front::donate::sheet(&mut commands, root, &state, over, &scrolled_to);
+        super::front::donate::sheet(&mut commands, root, &state, kit, &scrolled_to);
         super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
         // Reset this section asks here, over the settings.
         super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
@@ -808,7 +803,7 @@ pub(super) fn ui(
                 root,
                 &state,
                 &cast,
-                door,
+                kit,
                 &scrolled_to,
                 assets.as_deref(),
                 cloud.as_deref(),
@@ -816,7 +811,7 @@ pub(super) fn ui(
                 height,
                 kept_community.as_ref(),
             );
-            super::front::door::about(&mut commands, root, &state, door, &scrolled_to);
+            super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
         }
         Screen::Table if state.showing_gateway_hub() => {
             commands.entity(root).insert((
@@ -830,7 +825,7 @@ pub(super) fn ui(
                 root,
                 &state,
                 &cast,
-                door,
+                kit,
                 &scrolled_to,
                 assets.as_deref(),
                 cloud.as_deref(),
@@ -838,7 +833,7 @@ pub(super) fn ui(
                 height,
                 kept_community.as_ref(),
             );
-            super::front::door::about(&mut commands, root, &state, door, &scrolled_to);
+            super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
         }
         Screen::Table => {
             table(
@@ -906,8 +901,8 @@ pub(super) fn ui(
         );
         commands.entity(root).add_child(dialog);
     }
-    super::front::donate::sheet(&mut commands, root, &state, over, &scrolled_to);
-    super::bans::sheet(&mut commands, root, &state, over, metrics, &scrolled_to);
+    super::front::donate::sheet(&mut commands, root, &state, kit, &scrolled_to);
+    super::bans::sheet(&mut commands, root, &state, kit, metrics, &scrolled_to);
     super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
     #[cfg(not(target_arch = "wasm32"))]
     super::confirm::draw_pairing(&mut commands, root, &state, &fonts, metrics);
@@ -917,7 +912,7 @@ pub(super) fn ui(
     }
     // The terms stand over whatever the sign-in led to, until answered;
     // their Decline's confirmation stands over them.
-    super::front::terms::sheet(&mut commands, root, &state, over, &scrolled_to);
+    super::front::terms::sheet(&mut commands, root, &state, kit, &scrolled_to);
     if state.terms.up() {
         super::confirm::draw_deletion(&mut commands, root, &state, &fonts, metrics);
     }

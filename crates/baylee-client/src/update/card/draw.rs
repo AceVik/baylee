@@ -466,7 +466,8 @@ fn step_row(commands: &mut Commands, kit: Kit, lang: Lang, at: Step, accent: Col
                 },
                 Text::new(look::step_label(step, lang)),
                 tf_bold(kit.fonts, kit.m.small * 0.92),
-                TextColor(tint),
+                // On its lit ground the accent is too faint for a word.
+                TextColor(if current { tokens::INK } else { tint }),
                 TextLayout::new(Justify::Center, LineBreak::WordOrCharacter),
                 Pickable::IGNORE,
             ))

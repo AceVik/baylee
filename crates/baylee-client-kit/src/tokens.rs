@@ -145,9 +145,9 @@ pub const TAB_BUDGET: Budget = Budget { en: 16, de: 16 };
 pub const NAV_BUDGET: Budget = Budget { en: 12, de: 13 };
 
 /// The blue hour: navy glass, steel blue and teal, the shell's colours until
-/// 23.12.2026 and still those of the front door, the advent calendar and the
-/// game table. The same names as the shell's own, so a file changes sides
-/// with one import; whatever is no colour of the family is the shell's.
+/// 23.12.2026 and still those of the advent calendar and the game table. The
+/// same names as the shell's own, so a file changes sides with one import;
+/// whatever is no colour of the family is the shell's.
 pub mod dusk {
     use crate::palette;
     use bevy::prelude::*;

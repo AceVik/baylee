@@ -1196,9 +1196,9 @@ plus buttons add a copy, with the second opening the edition and finish
 chooser for that copy. The reader does not alter the seat or an open deck.
 
 Every container wears one glass, the walnut and brass of the painted tavern
-(owner, 26.11.2026 and 23.12.2026; Baylee's own sign-in, the advent
-calendar and what lies over the game table keep the blue hour, the choice of a
-gateway does not (24.12.2026); `shellkit::glass` and
+(owner, 26.11.2026 and 23.12.2026; the advent calendar and what lies over the
+game table keep the blue hour, the front door does not (24.12.2026);
+`shellkit::glass` and
 `shellkit::look`, docs/client.md §"One glass for every container"). The leather the account screens once borrowed from the hand HUD
 (`lobby/dock.rs`, seven material slots) is gone with it. Decorative children
 ignore picking. Native/browser text editing, selection, paste and IME continue

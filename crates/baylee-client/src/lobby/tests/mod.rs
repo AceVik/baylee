@@ -33,6 +33,8 @@ mod feed;
 mod frame;
 pub(in crate::lobby) mod front_keys;
 mod front_terms;
+#[cfg(not(target_arch = "wasm32"))]
+mod front_warm;
 mod gateway;
 mod guests;
 mod header;

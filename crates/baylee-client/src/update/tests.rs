@@ -1702,3 +1702,50 @@ fn settings_status_shows_last_checked_timestamp() {
         "Baylee is up to date. · Last checked just now"
     );
 }
+
+/// The card stands over the sign-in's sky too: whatever it says is warm and
+/// can be read, and a download that waits says so as clearly as one that runs.
+#[test]
+fn every_card_is_warm_and_can_be_read() {
+    let version = || "0.1.0-beta.9".to_string();
+    let page = || "https://example.invalid/".to_string();
+    let failed = |fault| Shown::Failed {
+        version: version(),
+        page: page(),
+        reason: "connection reset".into(),
+        fault,
+    };
+    let disk = Fault::Disk { need: 42, free: 18 };
+    let mut cards = vec![ready(), failed(Fault::Network), failed(disk)];
+    cards.extend([Fetch::Paused, Fetch::Verifying, Fetch::Downloading].map(fetching));
+    cards.push(Shown::Available {
+        version: version(),
+        page: page(),
+        why: Why::Off,
+    });
+    cards.push(Shown::Updated {
+        version: version(),
+        page: Some(page()),
+    });
+    let mut wrong = Vec::new();
+    for shown in cards {
+        for waits in [false, matches!(shown, Shown::Fetching { .. })] {
+            let mut app = headless();
+            let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+            notice.shown = Some(shown.clone());
+            notice.progress = Some(reading(45_000_000));
+            notice.retry = waits.then(|| Retrying {
+                attempt: 2,
+                of: 6,
+                wait_secs: 2,
+                why: "HTTP 503".into(),
+                at: 45_000_000,
+            });
+            app.update();
+            app.update();
+            let found = crate::colourcheck::faults(&mut app, |_, _| false);
+            wrong.extend(found.into_iter().map(|one| format!("{shown:?}: {one}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
