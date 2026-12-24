@@ -320,6 +320,7 @@ mod catastrophe;
 mod certain_death;
 mod collective_unconscious;
 mod corrupt;
+mod covetous_elegy;
 mod crisis_of_conscience;
 mod dark_offering;
 mod defibrillating_current;

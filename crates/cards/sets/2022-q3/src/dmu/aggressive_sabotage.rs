@@ -11,7 +11,7 @@ card!(
     oracle_id = "a47ff11e-dbcf-45b1-a13d-fff677ea42c9",
     scryfall_id = "ac809fca-664a-4e7d-a39f-2bc1dea0fbd8",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aggressive Sabotage",
         mana_cost = mana!("{2}{B}"),
@@ -32,6 +32,6 @@ card!(
                 otherwise: &[]
             }
         ],
-        targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
+        targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
     ),],
 );

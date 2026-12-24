@@ -9873,3 +9873,14 @@ their Oracle text, and what they needed from the engine.
   the chain was refused still changes a card whose trigger-level reader comes
   after the chain (Herald of Amity). "Nothing lost" is not enough: compare the
   bodies.
+
+## 2026-12-24 — Two cards as old as their scripts
+
+- **A generated card is as old as the script it was read from.** Aggressive
+  Sabotage aimed at an opponent only and Covetous Elegy made untapped Treasures,
+  because the scripts said so when the cards were written. The scripts were
+  corrected later, and nothing tells a finished card about that. The reader was
+  right: `codegen --promote-generated` with the new scripts gave both. Before a
+  reader is changed for a wrong card, read today's script.
+- **An untested generated card is a claim nobody has checked.** Both faults show
+  in the first test that plays the printed sentence.
