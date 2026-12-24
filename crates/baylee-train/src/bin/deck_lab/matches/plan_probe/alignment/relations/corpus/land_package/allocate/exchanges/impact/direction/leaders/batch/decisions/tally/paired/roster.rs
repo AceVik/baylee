@@ -4,6 +4,7 @@ use super::super::super::super::{reach::Kind, registration};
 use super::{CardIndex, Counts, Paired, Result, Tally, decklimits, ensure, paired};
 
 mod summary;
+mod survey;
 
 type Join<'a> = registration::Join<'a, Paired>;
 
