@@ -2,6 +2,7 @@
 use super::{Features, Result, ensure};
 
 mod fixture;
+mod objective;
 
 struct Projection {
     rows: Vec<[f64; 2]>,
@@ -29,6 +30,15 @@ fn project(input: &Features, count: usize, weights: [f64; 2]) -> Result<Projecti
 
 impl Projection {
     fn loss(&self, target: usize) -> Result<(f64, [f64; 2])> {
+        let (nll, grad, _) = self.loss_terms(target)?;
+        Ok((nll, grad))
+    }
+
+    fn loss_terms(&self, target: usize) -> Result<(f64, [f64; 2], Vec<f64>)> {
+        ensure!(
+            self.rows.len() == self.logits.len() && self.rows.len() >= 2,
+            "invalid projection"
+        );
         ensure!(target < self.logits.len(), "invalid target index");
         let max = self
             .logits
@@ -36,16 +46,18 @@ impl Projection {
             .copied()
             .fold(f64::NEG_INFINITY, f64::max);
         let mass = |logit: f64| (logit - max).exp();
-        let sum: f64 = self.logits.iter().copied().map(mass).sum();
+        let mut probabilities: Vec<_> = self.logits.iter().copied().map(mass).collect();
+        let sum: f64 = probabilities.iter().sum();
         let nll = (max - self.logits[target]) + sum.ln();
         ensure!(nll.is_finite(), "loss overflow");
         let mut grad = [0.0; 2];
-        for (row, &logit) in self.rows.iter().zip(&self.logits) {
+        for (row, prob) in self.rows.iter().zip(&mut probabilities) {
+            *prob /= sum;
             for i in 0..2 {
-                grad[i] += (row[i] - self.rows[target][i]) * (mass(logit) / sum);
+                grad[i] += (row[i] - self.rows[target][i]) * *prob;
             }
         }
-        Ok((nll, grad))
+        Ok((nll, grad, probabilities))
     }
 }
 
