@@ -1,5 +1,5 @@
 //! Equal cost and printed size. Only one of the two shared types matters.
-use super::super::super::setup_hand;
+use super::super::super::{Cast, setup_hand};
 use super::{
     BearElf, CardIndex, ELVISH_ARCHDRUID, ELVISH_WARRIOR, GamePreset, PILOT, PLUS_ONE, Pending,
     Plan, PlayerAction, PlayerId, SEAL_OF_REMOVAL, Session, bounce, encode_candidates11,
@@ -7,126 +7,187 @@ use super::{
 };
 use anyhow::{Context as _, Result, ensure};
 use baylee_core::generated::index::{NORWOOD_RANGER, TRAINED_JACKAL, WOODLAND_DRUID};
+use baylee_train::features4::{EncodedCandidates4, EncodedState4};
+use baylee_view::PlayerView;
 
 const SPELLS: [CardIndex; 3] = [NORWOOD_RANGER, WOODLAND_DRUID, TRAINED_JACKAL];
 
+pub(in crate::matches::plan_probe::frozen) struct Position {
+    pub name: String,
+    pub partner: CardIndex,
+    pub plan: Plan,
+    pub preset: GamePreset,
+}
+
+fn place(preset: &mut GamePreset, id: CardIndex) {
+    let seat = &mut preset.seats[0];
+    let index = seat.deck.iter().position(|c| c.card == id).unwrap();
+    seat.starting_battlefield.push(seat.deck.remove(index));
+}
+
+// Each suffix describes the hand as indices into the fixed R/D/J order.
+// The seal stays in the registered library outside the removal test.
+pub(in crate::matches::plan_probe::frozen) fn positions() -> impl Iterator<Item = Position> {
+    [("archdruid", ELVISH_ARCHDRUID), ("warrior", ELVISH_WARRIOR)]
+        .into_iter()
+        .flat_map(|(name, partner)| {
+            [
+                [0, 1, 2],
+                [1, 2, 0],
+                [2, 0, 1],
+                [1, 0, 2],
+                [0, 2, 1],
+                [2, 1, 0],
+            ]
+            .into_iter()
+            .map(move |order @ [a, b, c]| {
+                let (plan, mut preset) = opening_preset(&[
+                    "24 Forest".into(),
+                    "11 Norwood Ranger".into(),
+                    "11 Woodland Druid".into(),
+                    "11 Trained Jackal".into(),
+                    "1 Elvish Archdruid".into(),
+                    "1 Elvish Warrior".into(),
+                    "1 Seal of Removal".into(),
+                ]);
+                setup_hand(&mut preset, &order.map(|index| SPELLS[index]));
+                place(&mut preset, partner);
+                Position {
+                    name: format!("{name}_{a}{b}{c}"),
+                    partner,
+                    plan,
+                    preset,
+                }
+            })
+        })
+}
+
 #[test]
 fn one_mana_elf_druid_and_jackal_separate_matching_from_sharing() -> Result<()> {
-    let (plan, base) = opening_preset(&[
-        "24 Forest".into(),
-        "11 Norwood Ranger".into(),
-        "11 Woodland Druid".into(),
-        "11 Trained Jackal".into(),
-        "1 Elvish Archdruid".into(),
-        "1 Elvish Warrior".into(),
-        "1 Seal of Removal".into(),
-    ]);
-    for partner in [ELVISH_ARCHDRUID, ELVISH_WARRIOR] {
-        for mut order in [SPELLS, [SPELLS[1], SPELLS[0], SPELLS[2]]] {
-            for _ in 0..3 {
-                let mut preset = base.clone();
-                setup_hand(&mut preset, &order);
-                let seat = &mut preset.seats[0];
-                for id in [partner, SEAL_OF_REMOVAL] {
-                    let index = seat
-                        .deck
-                        .iter()
-                        .position(|c| c.card == id)
-                        .context("partner")?;
-                    seat.starting_battlefield.push(seat.deck.remove(index));
-                }
-                for spell in SPELLS {
-                    play(&plan, &preset, partner, spell).with_context(|| {
-                        format!("partner={partner:?}, order={order:?}, cast={spell:?}")
-                    })?;
-                }
-                order.rotate_left(1);
-            }
+    for mut position in positions() {
+        place(&mut position.preset, SEAL_OF_REMOVAL);
+        for spell in SPELLS {
+            play(&position, spell).with_context(|| format!("{}, cast={spell:?}", position.name))?;
         }
     }
     Ok(())
 }
 
-fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: CardIndex) -> Result<()> {
-    let mut game = Session::new(preset).context("one-mana comparison")?;
+impl Position {
+    pub fn locate(
+        &self,
+        pending: &Pending,
+        view: &PlayerView,
+        state: &EncodedState4,
+        menu: &EncodedCandidates4,
+    ) -> Result<[Cast; 3]> {
+        let Pending::Priority { legal, .. } = pending else {
+            anyhow::bail!("missing cast menu")
+        };
+        ensure!(legal.can_pass && legal.castable.len() == SPELLS.len());
+        let order = self.preset.seats[0]
+            .starting_hand
+            .as_ref()
+            .context("hand")?;
+        ensure!(
+            view.hand
+                .iter()
+                .map(|h| h.card.index)
+                .eq(order.iter().map(|c| c.card)),
+            "unexpected transfer hand order"
+        );
+        let frame = project(&self.plan, view, state);
+        let source = permanent(view, self.partner)?;
+        let row = state.find_entity(source.id).context("source entity")?;
+        let archdruid = self.partner == ELVISH_ARCHDRUID;
+        let links = relations::links(view, pending, state, menu);
+        ensure!(links.len() == SPELLS.len(), "expected three aligned links");
+        let mut counts = vec![None; menu.candidates.len()];
+        let mut casts = Vec::new();
+        for spell in SPELLS {
+            let card = view
+                .hand
+                .iter()
+                .find(|h| h.card.index == spell)
+                .context("spell")?
+                .id;
+            assert!(legal.castable.contains(&card));
+            let action = PlayerAction::CastSpell { card };
+            let (candidate, item) = menu
+                .candidates
+                .iter()
+                .enumerate()
+                .find(|(_, item)| item.action.as_ref() == Some(&action))
+                .context("E11 cast")?;
+            let entity = state.find_entity(card).context("spell entity")?;
+            ensure!(
+                usize::try_from(item.entity_idx)? == entity && item.card_id == spell.get(),
+                "misaligned transfer candidate"
+            );
+            assert_eq!(
+                frame.entities[entity].context("features")?,
+                self.plan.features(spell).unwrap()
+            );
+            let hit = archdruid && spell == NORWOOD_RANGER;
+            assert!(links.contains(&relations::Link {
+                candidate,
+                partner: row,
+                copies: 1,
+                shared_type: spell == NORWOOD_RANGER || (archdruid && spell == WOODLAND_DRUID),
+                entry_counter: (!archdruid).then_some(false),
+                mana_cast_counter: (!archdruid).then_some(false),
+                subtype_bonus: Some(hit),
+            }));
+            counts[candidate] = Some([1, usize::from(hit)]);
+            ensure!(
+                casts
+                    .iter()
+                    .all(|other: &Cast| other.candidate != candidate && other.entity != entity)
+            );
+            casts.push(Cast { candidate, entity });
+        }
+        assert_eq!(
+            relations::lord_counts(&links, menu.candidates.len()),
+            counts
+        );
+        let mut coverage = relations::CastCoverage::default();
+        coverage.observe(view, pending, state, menu)?;
+        let matches = u64::from(archdruid);
+        assert_eq!(
+            serde_json::to_value(coverage)?["subtype_bonus"],
+            serde_json::json!({
+                "menus_with_match": matches, "menus_with_contrast": matches,
+                "casts_with_match": matches, "matched_copies": matches,
+                "unmatched_copies": 3 - matches, "unknown_copies": 0
+            })
+        );
+        casts
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("expected three spells"))
+    }
+}
+
+fn play(position: &Position, selected: CardIndex) -> Result<()> {
+    let mut game = Session::new(&position.preset).context("one-mana comparison")?;
     ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
     BearElf.tap_forests(&mut game, PILOT, |_| Ok(()))?;
     let (pending, view) = game
         .view_for_with_announcement_context(PILOT)
         .context("priority")?;
-    let Pending::Priority { legal, .. } = &pending else {
-        anyhow::bail!("missing cast menu")
-    };
-    let order = preset.seats[0].starting_hand.as_ref().context("hand")?;
-    assert!(
-        view.hand
-            .iter()
-            .map(|h| h.card.index)
-            .eq(order.iter().map(|c| c.card))
-    );
     let state = encode_state11(&view, Some(&pending), None, &[None, None]);
     let menu = encode_candidates11(&state, &view, &pending);
-    let frame = project(plan, &view, &state);
-    let source = permanent(&view, partner)?;
-    let row = state.find_entity(source.id).context("source entity")?;
-    let archdruid = partner == ELVISH_ARCHDRUID;
-    let links = relations::links(&view, &pending, &state, &menu);
-    assert_eq!(links.len(), SPELLS.len());
-    let mut counts = vec![None; menu.candidates.len()];
-    let mut chosen = None;
-    for spell in SPELLS {
-        let card = view
-            .hand
-            .iter()
-            .find(|h| h.card.index == spell)
-            .context("spell")?
-            .id;
-        assert!(legal.castable.contains(&card));
-        let action = PlayerAction::CastSpell { card };
-        let (candidate, item) = menu
-            .candidates
-            .iter()
-            .enumerate()
-            .find(|(_, item)| item.action.as_ref() == Some(&action))
-            .context("E11 cast")?;
-        let entity = state.find_entity(card).context("spell entity")?;
-        assert_eq!(usize::try_from(item.entity_idx)?, entity);
-        assert_eq!(item.card_id, spell.get());
-        assert_eq!(
-            frame.entities[entity].context("features")?,
-            plan.features(spell).unwrap()
-        );
-        let hit = archdruid && spell == NORWOOD_RANGER;
-        assert!(links.contains(&relations::Link {
-            candidate,
-            partner: row,
-            copies: 1,
-            shared_type: spell == NORWOOD_RANGER || (archdruid && spell == WOODLAND_DRUID),
-            entry_counter: (!archdruid).then_some(false),
-            mana_cast_counter: (!archdruid).then_some(false),
-            subtype_bonus: Some(hit),
-        }));
-        counts[candidate] = Some([1, usize::from(hit)]);
-        if spell == selected {
-            chosen = Some((card, action));
-        }
-    }
-    assert_eq!(
-        relations::lord_counts(&links, menu.candidates.len()),
-        counts
-    );
-    let mut coverage = relations::CastCoverage::default();
-    coverage.observe(&view, &pending, &state, &menu)?;
-    let matches = u64::from(archdruid);
-    assert_eq!(
-        serde_json::to_value(coverage)?["subtype_bonus"],
-        serde_json::json!({
-            "menus_with_match": matches, "menus_with_contrast": matches,
-            "casts_with_match": matches, "matched_copies": matches,
-            "unmatched_copies": 3 - matches, "unknown_copies": 0
-        })
-    );
-    let (card, action) = chosen.context("chosen spell")?;
+    let source = permanent(&view, position.partner)?;
+    let archdruid = position.partner == ELVISH_ARCHDRUID;
+    let casts = position.locate(&pending, &view, &state, &menu)?;
+    let index = SPELLS
+        .iter()
+        .position(|&id| id == selected)
+        .context("spell")?;
+    let Some(action @ PlayerAction::CastSpell { card }) =
+        menu.candidates[casts[index].candidate].action.clone()
+    else {
+        anyhow::bail!("missing cast")
+    };
     game.act_slice(PILOT, action, 0)
         .map_err(anyhow::Error::msg)?;
     let after = resolve(&mut game)?;
@@ -144,5 +205,43 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: CardInde
     assert_eq!(returned.id, card);
     assert_eq!((returned.power, returned.toughness), (Some(1), Some(2)));
     assert_eq!(returned.counter_count(PLUS_ONE), 0);
+    Ok(())
+}
+
+#[test]
+fn twelve_transfer_menus_bind_all_three_casts_without_a_removal_source() -> Result<()> {
+    let mut keys = std::collections::BTreeSet::new();
+    let mut hands = std::collections::BTreeSet::new();
+    for position in positions() {
+        let mut game = Session::new(&position.preset).context("transfer setup")?;
+        game.set_fair_scouting(true);
+        game.discard_frames();
+        ensure!(game.take_over(PILOT));
+        BearElf.tap_forests(&mut game, PILOT, |_| Ok(()))?;
+        let (pending, view) = game
+            .view_for_with_announcement_context(PILOT)
+            .context("priority")?;
+        assert_eq!(view.battlefield.len(), 3);
+        assert!(
+            !view
+                .battlefield
+                .iter()
+                .any(|obj| obj.card.is_some_and(|c| c.index == SEAL_OF_REMOVAL))
+        );
+        assert!(keys.insert(position.name.clone()));
+        let hand: Vec<_> = view.hand.iter().map(|h| h.card.index).collect();
+        assert!(hands.insert((position.partner, hand)));
+        let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+        let menu = encode_candidates11(&state, &view, &pending);
+        let casts = position.locate(&pending, &view, &state, &menu)?;
+        for (cast, spell) in casts.iter().zip(SPELLS) {
+            assert_eq!(menu.candidates[cast.candidate].card_id, spell.get());
+        }
+        let mut stale = menu.clone();
+        stale.candidates[casts[0].candidate].entity_idx =
+            menu.candidates[casts[1].candidate].entity_idx;
+        assert!(position.locate(&pending, &view, &state, &stale).is_err());
+    }
+    assert_eq!((keys.len(), hands.len()), (12, 12));
     Ok(())
 }

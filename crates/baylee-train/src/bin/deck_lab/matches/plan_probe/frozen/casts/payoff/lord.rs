@@ -10,7 +10,7 @@ use baylee_core::ids::ObjectId;
 use baylee_engine::choice::Pending;
 
 mod sequence;
-mod transfer;
+pub(in crate::matches::plan_probe::frozen) mod transfer;
 
 fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
     let (plan, mut preset) = opening_preset(&[
