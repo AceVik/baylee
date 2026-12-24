@@ -11,6 +11,13 @@ mod reconstruction;
 mod survey;
 mod tests;
 
+#[test]
+#[ignore = "read only the learning side of the pinned partition"]
+fn training_sacrifice_coverage() -> Result<()> {
+    let rows = partition::pinned()?.learn;
+    crate::design::report_sacrifice_coverage(rows.iter().map(|(deck, _)| deck))
+}
+
 // Whole name first, with CardIndex as the stable final tie-breaker.
 // Multiple copies or registrations in a family cannot increase its weight.
 type Names = BTreeMap<(&'static str, CardIndex), BTreeSet<u64>>;
