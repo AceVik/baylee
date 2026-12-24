@@ -6,13 +6,13 @@ use baylee_core::decklimits;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Zone {
+pub(super) enum Zone {
     Command,
     Main,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Reason {
+pub(super) enum Reason {
     IncompleteCommand,
     UnknownMainReserve,
     NoCommandWindowGain,
@@ -22,12 +22,16 @@ enum Reason {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Decision {
+pub(super) enum Decision {
     Candidate,
     Abstain(BTreeSet<Reason>),
 }
 
-fn decide(rest: &Counts, command: &[CardIndex], row: &Contrast<Draws>) -> Result<Decision> {
+pub(super) fn decide(
+    rest: &Counts,
+    command: &[CardIndex],
+    row: &Contrast<Draws>,
+) -> Result<Decision> {
     use Ordering::{Greater, Less};
     use Reason::*;
     use Zone::{Command, Main};

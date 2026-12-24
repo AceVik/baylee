@@ -7,6 +7,7 @@ use super::{
 };
 use std::collections::BTreeSet;
 
+mod decisions;
 mod reach;
 mod window_signals;
 
