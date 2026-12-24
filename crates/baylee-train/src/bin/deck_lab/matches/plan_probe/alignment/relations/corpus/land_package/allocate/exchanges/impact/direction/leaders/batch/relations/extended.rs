@@ -5,6 +5,8 @@ use super::{
     BTreeMap, CardIndex, Counts, Evaluation, Kind, Methods, Proposal, Result, ensure, registration,
 };
 
+mod summary;
+
 type Join<'a> = registration::Join<'a, Extended>;
 type Exchanges = BTreeMap<(CardIndex, CardIndex), Classified>;
 
@@ -156,6 +158,13 @@ mod tests {
         assert!(join.record(&decks[19]).is_err());
         let rows = join.finish()?;
         assert_eq!(rows.len(), 225);
+        let counts = summary::summarize(&rows)?;
+        assert_eq!(counts.all.totals(), (5648, 225, 225));
+        assert_eq!(counts.abstained.totals(), (0, 19, 19));
+        assert_eq!(counts.forced.totals(), (1707, 51, 51));
+        assert_eq!(counts.choices.totals(), (3941, 155, 155));
+        assert_eq!(counts.even.all.total.swaps, 310);
+        assert_eq!(counts.pips.all.total.swaps, 155);
         for (index, expected) in [
             (0, Grouped::Abstained),
             (19, Grouped::Forced([0, 0, 0, 34, 0])),
