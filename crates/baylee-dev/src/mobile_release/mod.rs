@@ -1,9 +1,10 @@
 //! Build twice from one clean commit. Only the instrumented client installed
 //! on a selected device can produce the profile used for the signed package.
 //!
-//! On Android that takes hours and no key, so it ends in an unsigned package
-//! beside its build record. `--sign` is a step of its own, over in a minute:
-//! it needs the release key and no build, and sends the result on.
+//! On Android that takes half an hour and no key, so it ends in an unsigned
+//! package beside its build record. `--send` hands it to the workflow that
+//! signs it. `--sign` signs it here instead, with the owner's keystore, and
+//! hands over the result.
 mod android;
 #[cfg(all(target_os = "macos", feature = "android-agent"))]
 pub use android::agent::Follow;
@@ -23,6 +24,10 @@ use std::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a switch of the command line"
+)]
 #[derive(Args)]
 pub struct Options {
     platform: Platform,
@@ -36,7 +41,12 @@ pub struct Options {
     /// Verify what the chosen step needs (tools, device, key) and stop.
     #[arg(long)]
     check: bool,
-    /// Android: sign the package built from HEAD and send it to the private draft.
+    /// Android: send the unsigned package built from HEAD to the private draft, where
+    /// `android.yml` signs it.
+    #[arg(long, conflicts_with_all = ["sign", "trial"])]
+    send: bool,
+    /// Android: sign the package built from HEAD with the keystore on this machine and send
+    /// it to the private draft.
     #[arg(long, conflicts_with = "trial")]
     sign: bool,
     /// Android: the release client without a profile, signed with the SDK's debug key, to try
@@ -50,7 +60,7 @@ pub struct Options {
 enum Kind {
     /// The instrumented client: a random id, the debug key, no network.
     Training,
-    /// The release. Android leaves it unsigned for `--sign`.
+    /// The release. Android leaves it unsigned for `--send` or `--sign`.
     Release,
     /// The release as it will look, signed with the debug key (Android).
     Trial,
@@ -226,8 +236,8 @@ fn commit_by(git: impl Fn() -> Command) -> Result<String> {
 pub fn run(args: &Options) -> Result<i32> {
     let android = matches!(args.platform, Platform::Android);
     ensure!(
-        android || !(args.sign || args.trial),
-        "--sign and --trial are for Android only"
+        android || !(args.send || args.sign || args.trial),
+        "--send, --sign and --trial are for Android only"
     );
     let root = env::current_dir()?;
     let destination = match &args.output {
@@ -235,6 +245,9 @@ pub fn run(args: &Options) -> Result<i32> {
         None => output::default_directory()?,
     };
     let destination = output::private_directory(&destination, &root)?;
+    if args.send {
+        return android::send(args, &destination);
+    }
     if args.sign {
         return android::finish(args, &destination);
     }
@@ -330,8 +343,9 @@ fn build(args: &Options, root: PathBuf, profdata: PathBuf, destination: &Path) -
     clock.phase("done");
     if android {
         eprintln!(
-            "It is unsigned. The owner signs it and sends it on with this one command, from \
-             anywhere, as often as it takes:\n\n(cd '{}' && '{}' mobile-release android --sign{})",
+            "It is unsigned. This sends it to where android.yml signs it, from any directory, as \
+             often as it takes:\n\n(cd '{}' && '{}' mobile-release android --send{})\n\n\
+             The owner can sign it here instead, with --sign in the place of --send.",
             env::current_dir()?.display(),
             env::current_exe()?.display(),
             args.output

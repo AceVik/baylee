@@ -644,8 +644,8 @@ runs held runners at once that day. It is off
 uploads while it is on.
 
 Desktop CI and landing cover Windows, macOS and Linux. The Android test
-package is signed by hand, or by the release Mac where its agent is on, and
-added to the published release by `android.yml`
+package is built on the release Mac and signed and added to the published
+release by `android.yml`
 ([its steps](mobile.md#the-android-package-of-a-release)); no tag and no
 landing waits for it. iOS is not released.
 The browser client ships in the server package (§"The server package"), and
@@ -1372,6 +1372,11 @@ published; `notes` also refuses an archive without its `.sig`. A dry run from
 signatures; one dispatched from another branch is refused before anything is
 built. Only the build step sets `BAYLEE_RELEASE_BUILD=1`, which is what lets a
 client replace itself; a build made anywhere else only checks and links.
+
+The Android package has a second signature inside it, by a key of its own in
+the environment `mobile-release`, which `android.yml` uses before it signs
+the file like every archive
+([where that key is](mobile.md#where-the-android-key-is)).
 
 `crates/baylee-update/tests/sign_script.rs` runs `release` against a test
 key and holds the workflow's wiring; `cargo run -p baylee-update --bin

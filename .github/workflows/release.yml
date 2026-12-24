@@ -1,6 +1,6 @@
 # Publishes the desktop packages. The Android test package is no part of it and
-# holds no tag up: `android.yml` adds it to the published release once the
-# owner has signed it (docs/mobile.md §"The Android package of a release").
+# holds no tag up: `android.yml` signs it and adds it to the published release
+# once it is built (docs/mobile.md §"The Android package of a release").
 #
 # A tag `v<version>` publishes; it must name the workspace version and a
 # commit `ci` passed on, or nothing is published. `workflow_dispatch` is the dry
