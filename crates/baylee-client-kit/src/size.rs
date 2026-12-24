@@ -340,25 +340,42 @@ pub fn touch_first() -> bool {
 pub struct PinnedInput(pub InputClass);
 
 /// Follows the last kind of input: a touch makes it Touch, a mouse move
-/// Pointer. Written only when it changes, so screens can rebuild on it.
+/// Pointer. Written only when it changes, so screens can rebuild on it, and
+/// never during a press: the first touch after a mouse would otherwise have
+/// every screen laid out anew between the finger's coming down and its
+/// lifting, and the tap lost with the button it was on. The frame of the
+/// lift still belongs to the tap it ends.
 pub fn follow_the_input(
     mut touches: MessageReader<TouchInput>,
     mut motion: MessageReader<MouseMotion>,
+    fingers: Option<Res<Touches>>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
     pinned: Option<Res<PinnedInput>>,
     mut class: ResMut<InputClass>,
+    mut next: Local<Option<InputClass>>,
 ) {
     let touched = touches.read().count() > 0;
     let moved = motion.read().count() > 0;
-    let want = if let Some(pinned) = pinned {
-        pinned.0
-    } else if touched {
-        InputClass::Touch
+    if let Some(pinned) = pinned {
+        *next = None;
+        class.set_if_neq(pinned.0);
+        return;
+    }
+    if touched {
+        *next = Some(InputClass::Touch);
     } else if moved && !Platform::current().is_mobile() {
-        InputClass::Pointer
-    } else {
-        *class
-    };
-    class.set_if_neq(want);
+        *next = Some(InputClass::Pointer);
+    }
+    let pressing = fingers.is_some_and(|fingers| {
+        fingers.iter().next().is_some()
+            || fingers.any_just_released()
+            || fingers.any_just_canceled()
+    }) || mouse.is_some_and(|mouse| {
+        mouse.get_pressed().next().is_some() || mouse.get_just_released().next().is_some()
+    });
+    if !pressing && let Some(next) = next.take() {
+        class.set_if_neq(next);
+    }
 }
 
 #[cfg(test)]
@@ -479,5 +496,56 @@ mod tests {
             assert!((ratio - 1.125).abs() < 0.002, "{pair:?}: {ratio}");
         }
         assert_eq!(TextSize::default(), TextSize::M);
+    }
+
+    /// The first touch after a mouse, and the first click after a finger:
+    /// the screens keep their layout until the press is over, its last frame
+    /// included, and are laid out for the new kind of input after it.
+    #[test]
+    fn the_input_class_never_changes_during_a_press() {
+        use bevy::input::touch::TouchPhase::{Canceled, Ended, Moved, Started};
+        use bevy::input::{InputPlugin, InputSystems, mouse::MouseButtonInput};
+        let mut app = App::new();
+        app.add_plugins(InputPlugin)
+            .insert_resource(InputClass::Pointer)
+            .add_systems(PreUpdate, follow_the_input.after(InputSystems));
+        let class = |app: &mut App| {
+            app.update();
+            *app.world().resource::<InputClass>()
+        };
+        let (mouse, finger) = (InputClass::Pointer, InputClass::Touch);
+        for lift in [Ended, Canceled] {
+            app.insert_resource(mouse);
+            assert_eq!(class(&mut app), mouse);
+            for phase in [Started, Moved, lift] {
+                app.world_mut().write_message(TouchInput {
+                    phase,
+                    position: Vec2::ONE,
+                    window: Entity::PLACEHOLDER,
+                    force: None,
+                    id: 1,
+                });
+                assert_eq!(class(&mut app), mouse, "{phase:?}");
+                if phase != lift {
+                    assert_eq!(class(&mut app), mouse, "after {phase:?}");
+                }
+            }
+            assert_eq!(class(&mut app), finger, "after the lift");
+        }
+        // The mouse moves with its button already down.
+        let button = |app: &mut App, state| {
+            app.world_mut().write_message(MouseButtonInput {
+                button: MouseButton::Left,
+                state,
+                window: Entity::PLACEHOLDER,
+            });
+        };
+        button(&mut app, bevy::input::ButtonState::Pressed);
+        app.world_mut()
+            .write_message(MouseMotion { delta: Vec2::ONE });
+        assert_eq!(class(&mut app), finger);
+        button(&mut app, bevy::input::ButtonState::Released);
+        assert_eq!(class(&mut app), finger);
+        assert_eq!(class(&mut app), mouse);
     }
 }

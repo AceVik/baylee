@@ -3,8 +3,8 @@
 //! Room still locked (CR 709.5); for Class levels and level counters, and
 //! for a permanent that has lost all its abilities (report 21) or that an
 //! effect keeps from untapping (report 01a23845).
+use super::ledge::Controls;
 use super::ledge::players::PlayersStrip;
-use super::ledge::{Controls, HeldInput, InputNow};
 use super::type_notice::{self, NoticeWords, TypeNotice, type_words};
 use super::{UiFonts, glyph, icon_tf, palette, tf};
 use crate::{Duel, settings::ClientSettings, table};
@@ -338,7 +338,7 @@ pub fn sync(
     )>,
     mut icons: Query<&mut TextSpan, With<ChargeIcon>>,
     (mut notices, mut notice_text): Notices<'_, '_>,
-    (input, mut held): (InputNow, Local<HeldInput>),
+    input: Option<Res<crate::shellkit::InputClass>>,
 ) {
     let lang = Lang::of(&settings.lang);
     let detail = mode.as_ref().is_some_and(|m| m.held);
@@ -495,7 +495,7 @@ pub fn sync(
         .view
         .as_ref()
         .map_or_default(baylee_client_core::dungeonmap::travellers);
-    let touch = held.of(&input) == crate::shellkit::InputClass::Touch;
+    let touch = input.as_deref().copied().unwrap_or_default() == crate::shellkit::InputClass::Touch;
     let finger = touch.then(|| Controls::touch(ui.as_deref().map_or(1.0, |ui| ui.0)).finger());
     for (id, label, icon_glyph) in wanted {
         let walker = walkers.iter().find(|walker| walker.object == id);

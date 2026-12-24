@@ -10037,7 +10037,8 @@ stands, in every window and with a finger.
 - **With a finger** (a phone, or a table squeezed into a phone's window)
   every room and control is 44 px on the glass and a tag that tall. The first
   tap after a mouse changes the sheet once the finger has lifted
-  (`HeldInput`): redrawn under it, the sheet would lose the tap.
+  (`kit::size::follow_the_input`): redrawn under it, the sheet would lose
+  the tap.
 
 `/state.journeys.map` reports the map standing: every room's state and box,
 the marker and the words; `/state.journeys.badges` the box of every badge
