@@ -532,7 +532,9 @@ same set (`docs/protocol.md` §"Several decks for an AI's chair").
 
 **Remembered.** The client keeps each AI's last choice on this device
 (`ai-decks.json`: deck ids only, by server and account; nothing before the
-server has said whose session it is). The AIs are the six
+server has said whose session it is). A file that
+does not read whole is put aside before the next choice writes it again, and
+what reads of it is kept. The AIs are the six
 house levels, each adapter of the language models, each model a gateway
 runs, and MCP companions together. When one of them comes to a new table of
 this player's, its chair gets those decks once (`aidecks::tend`). The chair
