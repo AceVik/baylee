@@ -1644,6 +1644,18 @@ check the printed size again. Check the twelve E11 menus separately
 with Seal of Removal still in the library. Keep these positions outside
 the original frozen transfer sample.
 
+For the simultaneous-source control use the same list, put both sources
+on the battlefield and move a third Forest into play. The six hand orders,
+three choices of first spell and two possible removals give 36 scenarios.
+Check six links in the initial E11 menu. Ranger and Druid each have one
+bonus match and Jackal has none. Keep the unrelated trigger fields unknown.
+Resolve all three spells before removing one source. Only its recipient
+must lose the bonus. Check the surviving source, object identities and
+counter counts in the same turn. Corrupt the E11 card ID for each source
+in a separate copy. Only the other source's three links should survive.
+Masking the Jackal candidate instead must leave both matching spells and
+remove the menu's sole unmatched alternative.
+
 For the independent transfer check, keep Seal of Removal in the library.
 The twelve Rust fixtures use the partner name (`archdruid` or `warrior`)
 and the hand permutation as their key. For example, `archdruid_201`
