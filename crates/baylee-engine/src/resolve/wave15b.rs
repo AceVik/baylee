@@ -258,9 +258,11 @@ pub(super) fn card_can_attach_as(
                 !state.has_left(p) && crate::aura_bindings::can_attach_player(state, id, p)
             }
         }
-    } else if is_eq || is_fort {
+    } else {
         match host {
-            TargetRef::Object(h) if h.object != id && subjects::on_battlefield(state, h) => {
+            TargetRef::Object(h)
+                if (is_eq || is_fort) && h.object != id && subjects::on_battlefield(state, h) =>
+            {
                 let required = if is_eq {
                     TypeSet::CREATURE
                 } else {
@@ -275,8 +277,6 @@ pub(super) fn card_can_attach_as(
             }
             _ => false,
         }
-    } else {
-        false
     };
     if let Some(obj) = state.object_mut(id) {
         obj.controller = old_ctrl;

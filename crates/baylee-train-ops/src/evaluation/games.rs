@@ -166,7 +166,7 @@ pub fn game_counts(summary: &Value) -> Result<Value> {
     Ok(
         json!({"games": games.len(), "game_wins": wins, "game_draws": draws,
         "game_losses": losses, "game_answer_caps": caps, "game_splits": splits,
-        "game_utility_mean": (scored > 0).then(|| sum / scored as f64)}),
+        "game_utility_mean": (scored > 0).then_some(sum / scored as f64)}),
     )
 }
 
