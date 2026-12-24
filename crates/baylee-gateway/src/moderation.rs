@@ -175,7 +175,11 @@ pub(crate) fn reason_of(text: &str, max: usize) -> Result<String, Refusal> {
             format!("a reason is at most {max} characters"),
         ));
     }
-    if text.chars().any(char::is_control) {
+    // Nor what would show the players another line than was written.
+    if text
+        .chars()
+        .any(|c| c.is_control() || crate::is_bidi_control(c))
+    {
         return Err(err(StatusCode::BAD_REQUEST, "a reason is one line of text"));
     }
     Ok(text.to_owned())
@@ -421,16 +425,32 @@ pub(crate) struct By {
     pub(crate) door: &'static str,
 }
 
+/// What an administrator closed, for the audit.
+#[derive(Clone, Copy)]
+enum Closed {
+    /// A game that was being played.
+    Game,
+    /// A waiting room.
+    Room,
+    /// A draft.
+    Draft,
+}
+
 impl By {
-    /// Says that they ended `game`: after it ended, and by their order.
-    fn ended(&self, game: &str) {
+    /// Says that they closed `game`: once it is closed, and by their order.
+    fn closed(&self, what: Closed, game: &str) {
+        let action = match what {
+            Closed::Game => "game.close",
+            Closed::Room => "table.close",
+            Closed::Draft => "draft.close",
+        };
         tracing::info!(
             target: "baylee_gateway::audit",
             admin = %self.admin,
-            action = "game.close",
+            action,
             game = %game,
             door = self.door,
-            "an administrator ended a game"
+            "an administrator closed a table"
         );
     }
 }
@@ -489,7 +509,7 @@ pub(crate) async fn close(
     by: By,
 ) -> Result<(), Refusal> {
     if let Some(matches) = app.drafts.close(game_id, reason, &app.closings) {
-        by.ended(game_id);
+        by.closed(Closed::Draft, game_id);
         dissolved(app, game_id, &[]);
         for game in matches {
             let (app, reason, by) = (app.clone(), reason.to_owned(), by.clone());
@@ -523,30 +543,39 @@ async fn end(app: &Shared, game_id: &str, reason: &str, by: By) -> Result<(), Re
     };
     match found {
         Found::Room(seated) => {
+            by.closed(Closed::Room, game_id);
             dissolved(app, game_id, &seated);
-            by.ended(game_id);
             Ok(())
         }
         Found::Unrun => {
             crate::engine::end_game(app, game_id);
-            by.ended(game_id);
+            by.closed(Closed::Game, game_id);
             Ok(())
         }
         Found::Told(word) => settled(app, game_id, word, by).await,
     }
 }
 
-/// Notes for everybody at `game` that it was closed and why, and says who they
-/// are.
-fn told(app: &Shared, game: &crate::lobby::LobbyGame, reason: &str) -> Vec<String> {
-    let mut seated: Vec<String> = game
+/// Whose table `game` is: who sits there, who answers for a seat bridge there,
+/// and its host. Each once.
+fn people(game: &crate::lobby::LobbyGame) -> Vec<String> {
+    let bridged = |seat: &crate::lobby::LobbySeat| seat.delegate.as_ref().map(|d| d.by.clone());
+    let mut people: Vec<String> = game
         .seats
         .iter()
-        .filter_map(|seat| seat.account_id.clone())
+        .flat_map(|seat| [seat.account_id.clone(), bridged(seat)])
+        .flatten()
         .chain(game.host.clone())
         .collect();
-    seated.sort_unstable();
-    seated.dedup();
+    people.sort_unstable();
+    people.dedup();
+    people
+}
+
+/// Notes for the [`people`] of `game` that it was closed and why, and says who
+/// they are.
+fn told(app: &Shared, game: &crate::lobby::LobbyGame, reason: &str) -> Vec<String> {
+    let seated = people(game);
     let table = crate::closing::ClosedTable {
         id: game.id.clone(),
         name: game.name.clone(),
@@ -619,7 +648,7 @@ async fn settled(
     let settled = tokio::spawn(async move {
         let ended = came_of(word, |last| give_up(&app, &game_id, last)).await;
         if ended {
-            by.ended(&game_id);
+            by.closed(Closed::Game, &game_id);
         }
         ended
     });
@@ -683,6 +712,27 @@ mod tests {
         assert!(reason_of(&"x".repeat(11), 10).is_err());
         assert!(reason_of(&"ü".repeat(10), 10).is_ok());
         assert!(reason_of("two\nlines", 100).is_err());
+        assert!(reason_of("a \u{202e}reversed\u{202c} one", 100).is_err());
+    }
+
+    /// Whoever answers for a seat bridge has a stake in the table without a
+    /// chair of their own.
+    #[test]
+    fn the_owner_of_a_seat_bridge_is_among_a_tables_people() {
+        use crate::lobby::{Delegate, LobbyGame, LobbySeat};
+        let mut game = LobbyGame::blank("waiting".into(), 0);
+        game.host = Some("ava".into());
+        game.seats = (0..4).map(LobbySeat::open).collect();
+        game.seats[0].account_id = Some("ava".into());
+        game.seats[1].account_id = Some("bruno".into());
+        game.seats[2].delegate = Some(Delegate {
+            mcp: false,
+            by: "clio".into(),
+            name: "LLM-bot".into(),
+            ready: true,
+            reported: false,
+        });
+        assert_eq!(people(&game), ["ava", "bruno", "clio"]);
     }
 
     #[test]

@@ -16,7 +16,8 @@ use serde::Serialize;
 /// just broke to dial again.
 const TOLD_FOR: Duration = Duration::from_mins(2);
 
-/// Notes held at once. An administrator closes ten tables a minute at most.
+/// Notes held at once. The client's door lets an administrator close ten
+/// tables a minute, the console's any number: past this many the oldest go.
 const MOST: usize = 256;
 
 /// A table an administrator closed.
@@ -61,6 +62,7 @@ impl Closings {
 
     fn note_at(&self, at: Instant, table: ClosedTable, seated: Vec<String>) {
         let mut notes = self.0.lock();
+        notes.retain(|note| at.saturating_duration_since(note.at) < TOLD_FOR);
         if notes.len() >= MOST {
             notes.remove(0);
         }
@@ -113,5 +115,7 @@ mod tests {
         let told = closings.of_at(now, "ava");
         assert_eq!(told.len(), MOST);
         assert_eq!(told[0].id, "1", "the oldest goes first");
+        closings.note_at(now + TOLD_FOR, table("next"), vec!["ava".into()]);
+        assert_eq!(closings.0.lock().len(), 1, "what is told no longer goes");
     }
 }

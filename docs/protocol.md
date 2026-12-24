@@ -4994,8 +4994,8 @@ the service as the keyed pseudonym only, and no route of the service turns
 it back into an account (the gateway's operator, who holds the key, can). Every act is a change, so it names its admin
 (`X-Baylee-Admin`) and is an audit line on `baylee_gateway::audit`:
 `action=account.ban` (with `until` and whether it is a guest),
-`account.unban`, `account.delete` or `game.close`, the admin and the
-account's or game's id; **never a token or a ban's reason**, which may name a
+`account.unban`, `account.delete`, `game.close`, `table.close` (a waiting room)
+or `draft.close`, the admin and the account's, game's or draft's id; **never a token or a ban's reason**, which may name a
 person. There is no password to reset: accounts are Baylee Central's. A domain refusal is `400`, `404`
 or `409`, never `403`, which the feedback service reads as its token
 refused.
@@ -5078,8 +5078,8 @@ its table's socket go quiet and the game marked over in the lobby).
 The same call closes a table that has no engine yet (owner, 24.12.2026;
 `crates/baylee-gateway/src/moderation.rs`): a waiting room of the lobby, a
 rematch room among them, and a draft, which goes by its own id. It takes the
-same reason, answers the same `202` and leaves the same audit line, without the
-reason.
+same reason, answers the same `202` and leaves an audit line of its own
+(`table.close`, `draft.close`), without the reason.
 
 - **At once.** The table is in no list any more, its invites are closed, and
   joining, starting or picking there finds none. A seat bridge or a hosted model
@@ -5098,7 +5098,8 @@ reason.
 ### A table an administrator closed
 
 There is no socket to a waiting room, so the lobby's listing says it. For two
-minutes the listing of everybody who had a chair there, or was its host, carries
+minutes the listing of everybody who had a chair there, answered for a seat
+bridge there or was its host carries
 `closed`: `[{"id", "name", "reason"}]`, pushed or asked for. Nobody else's does,
 and it is absent when there is nothing to say. It is kept in memory only. The
 client tells its player each table once, gives up the chair it waited in and is
@@ -5190,7 +5191,8 @@ match by the game's id, signs neither act for one of its two players
 match's name, and one that names a match only for a ranked game (`403`).
 
 **Audit.** Ending a game is a line on `baylee_gateway::audit` with
-`action=game.close`, the game and `admin=<the account's id at Central>`, never
+`action=game.close` (`table.close` for a waiting room, `draft.close` for a
+draft), the game and `admin=<the account's id at Central>`, never
 the reason. Reading is not logged, and neither is following a game (owner,
 18.12.2026: reading by administrators is not logged, changes are).
 

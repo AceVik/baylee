@@ -134,7 +134,7 @@ async fn a_waiting_room_is_closed_and_everybody_in_it_told_why() {
     assert_ne!(next, id);
 
     let logs = house.gw.logs();
-    let lines: Vec<&str> = logs.lines().filter(|l| l.contains("game.close")).collect();
+    let lines: Vec<&str> = logs.lines().filter(|l| l.contains("table.close")).collect();
     let account = house.stub.account(ADMIN).to_string();
     assert_eq!(
         lines.len(),
@@ -232,4 +232,8 @@ async fn a_draft_is_closed_with_the_match_its_player_is_in() {
     assert!(ended.contains("a rule dispute"), "{ended}");
     let list = listing(&house, &player);
     assert_eq!(list["closed"][1]["id"], id, "{list}");
+    let logs = house.gw.logs();
+    let lines: Vec<&str> = logs.lines().filter(|l| l.contains("draft.close")).collect();
+    assert_eq!(lines.len(), 2, "one for each draft: {lines:?}");
+    assert!(lines[0].contains(&waiting) && lines[1].contains(&id));
 }
