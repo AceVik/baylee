@@ -4,10 +4,10 @@
 use super::{BTreeSet, CardIndex, Changes, Contrast, Extrema, Ordering, Result, Window, ensure};
 use baylee_core::decklimits;
 
-mod proposal;
+pub(in super::super) mod proposal;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Relation {
+pub(in super::super::super) enum Relation {
     IncompleteCommand,
     CommandLoss,
     NoCommandGain,
