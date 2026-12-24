@@ -369,7 +369,7 @@ fn came_from_the_step(state: &LobbyState) -> Thing {
 
 /// Which thing on the home's table the page in front came out of.
 fn came_from(state: &LobbyState) -> Option<Place> {
-    if state.book.open {
+    if state.book_open() {
         return Some(Place::Profile);
     }
     if state.lobby.awaiting().is_some() && !state.room_away {

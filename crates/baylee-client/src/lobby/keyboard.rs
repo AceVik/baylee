@@ -655,7 +655,13 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
             !room && !sheet && state.reads(Chapter::Decks) && state.decks.filing.editing.is_some()
         }
         // The folded sheet on Play's step has no field.
-        Field::Search => !room && !sheet && (state.play.unfolded || !super::home::in_step(state)),
+        Field::Search => {
+            // Nor does the open book, which lies over the list.
+            !room
+                && !sheet
+                && !state.book_open()
+                && (state.play.unfolded || !super::home::in_step(state))
+        }
         Field::ReplaySearch => !room && !sheet && state.reads(Chapter::Games),
         Field::DraftSearch => !room && !sheet && state.draft.searches(state),
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
@@ -1040,6 +1046,16 @@ fn text_field_keys(
                 } else {
                     play::submit_sheet(state, mailbox);
                 }
+            }
+            // The lists of the open book: Enter goes from the word that was
+            // written to what it found.
+            Key::Enter
+                if table
+                    && state.book_open()
+                    && matches!(state.lobby.focus(), Field::DeckSearch | Field::ReplaySearch) =>
+            {
+                state.lobby.park_caret();
+                state.book.found = true;
             }
             // The shelf's search filters as it is typed; Enter has nothing
             // more to ask.

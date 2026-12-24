@@ -13,18 +13,11 @@ fn a_deck_can_be_opened_edited_and_thrown_away_from_the_list() {
     for wanted in [
         Press::Decks(DecksPress::NewDeck),
         Press::Decks(DecksPress::Edit(0)),
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
+        Press::Decks(DecksPress::Delete(0)),
         Press::Decks(DecksPress::Tab(super::decks::DecksTab::House)),
     ] {
         assert!(found.contains(&wanted), "{wanted:?} missing from {found:?}");
     }
-    // Delete is in the tile's `⋯` (§6), last, after a rule.
-    press(
-        &mut app,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
-    );
-    app.update();
-    assert!(presses(&mut app).contains(&Press::Decks(DecksPress::Delete(0))));
 }
 
 /// The builder keeps its brand clear of the build version and omits the gateway dot.
@@ -937,11 +930,6 @@ fn issue_191_a_deleted_deck_leaves_the_shelf_and_undo_never_dispatches_a_delete(
     stocked(&mut app);
     app.update();
     to_decks(&mut app);
-    press(
-        &mut app,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
-    );
-    app.update();
     press(&mut app, Press::Decks(DecksPress::Delete(0)));
     // No confirm sheet (S-10): the deck leaves the shelf at once, an Undo
     // toast stands, and nothing has gone to the gateway.
@@ -965,7 +953,7 @@ fn issue_191_a_deleted_deck_leaves_the_shelf_and_undo_never_dispatches_a_delete(
 }
 
 /// The Undo runs out on its own and only then is the deletion sent; leaving
-/// the Decks screen sends it at once (S-10).
+/// the decks sends it at once (S-10).
 #[test]
 fn a_waiting_deletion_is_sent_when_its_undo_runs_out_or_the_screen_changes() {
     for leave in [false, true] {
@@ -973,15 +961,10 @@ fn a_waiting_deletion_is_sent_when_its_undo_runs_out_or_the_screen_changes() {
         stocked(&mut app);
         app.update();
         to_decks(&mut app);
-        press(
-            &mut app,
-            Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
-        );
-        app.update();
         press(&mut app, Press::Decks(DecksPress::Delete(0)));
         assert!(!app.world().resource::<LobbyState>().lobby.busy());
         if leave {
-            app.world_mut().resource_mut::<LobbyState>().hub = Hub::Play;
+            app.world_mut().resource_mut::<LobbyState>().shut_the_book();
             app.update();
         } else {
             app.world_mut()

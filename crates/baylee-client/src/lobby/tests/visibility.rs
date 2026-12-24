@@ -141,6 +141,7 @@ fn offline_play_and_create_table_sheet_hide_online_only_controls() {
 #[test]
 fn offline_replays_omit_server_source_tabs_while_online_replays_offer_them() {
     let mut offline = offline_app();
+    in_a_window(&mut offline);
     offline
         .world_mut()
         .resource_mut::<LobbyState>()
@@ -165,6 +166,7 @@ fn offline_replays_omit_server_source_tabs_while_online_replays_offer_them() {
     let mut online = headless();
     sized(&mut online, 1400.0);
     stocked(&mut online);
+    in_a_window(&mut online);
     online
         .world_mut()
         .resource_mut::<LobbyState>()
@@ -276,6 +278,7 @@ fn a_first_page_of_replays_that_was_missed_leaves_a_button_to_ask_again() {
         let (base, heard) = replay_gateway(vec![missed, (200, r#"{"games":[],"total":0}"#)]);
         let mut app = headless();
         sized(&mut app, 1400.0);
+        in_a_window(&mut app);
         stocked(&mut app);
         {
             let mut state = app.world_mut().resource_mut::<LobbyState>();
@@ -303,31 +306,23 @@ fn a_first_page_of_replays_that_was_missed_leaves_a_button_to_ask_again() {
 }
 
 #[test]
-fn deck_history_menu_item_requires_online_gateway_session() {
+fn a_decks_history_requires_online_gateway_session() {
     let mut offline = offline_app();
     to_decks(&mut offline);
-    press(
-        &mut offline,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
-    );
     let off_presses = presses(&mut offline);
     assert!(
         !off_presses.contains(&Press::Decks(DecksPress::History(0))),
-        "offline deck menu must hide gateway-backed History: {off_presses:?}"
+        "an offline deck must hide gateway-backed History: {off_presses:?}"
     );
 
     let mut online = headless();
     sized(&mut online, 1400.0);
     stocked(&mut online);
     to_decks(&mut online);
-    press(
-        &mut online,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
-    );
     let on_presses = presses(&mut online);
     assert!(
         on_presses.contains(&Press::Decks(DecksPress::History(0))),
-        "online deck menu offers History: {on_presses:?}"
+        "an online deck offers History: {on_presses:?}"
     );
 }
 

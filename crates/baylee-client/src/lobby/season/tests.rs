@@ -221,7 +221,12 @@ fn whoever_comes_later_is_greeted_once_that_day() {
 fn the_wish_leaves_a_page_early() {
     let mut app = lobby((1920.0, 1080.0), "2026-12-31T23:59:58");
     let open = |app: &mut App, open| {
-        app.world_mut().resource_mut::<LobbyState>().book.open = open;
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        if open {
+            state.read_book(crate::lobby::Chapter::Overview);
+        } else {
+            state.shut_the_book();
+        }
     };
     open(&mut app, true);
     pass(&mut app, 5.0);

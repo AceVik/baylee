@@ -511,8 +511,8 @@ fn the_book_opens_and_closes() {
     }
 }
 
-/// A page opened over the book leads back to the book, and from there to the
-/// table; the pages Play leads to do not.
+/// The header's words turn the open book to their chapter, and what is opened
+/// from a chapter leads back to it.
 #[test]
 fn a_page_out_of_the_book_leads_back_to_it() {
     let mut app = opened();
@@ -522,22 +522,24 @@ fn a_page_out_of_the_book_leads_back_to_it() {
         in_book(&app),
         "a digit is a bookmark here, not the lobby's own"
     );
-    press_key(&mut app, KeyCode::Digit4, Key::Character("4".into()), &[]);
-    app.update();
-    app.world_mut()
-        .resource_mut::<LobbyState>()
-        .read_book(Chapter::Decks);
+    press_key(&mut app, KeyCode::Digit3, Key::Character("3".into()), &[]);
+    looked_at(&mut app);
     app.update();
     app.update();
-    assert!(!in_book(&app));
-    let back = Press::Hub(HubPress::Book(home::BookPress::Open));
-    assert!(presses(&mut app).contains(&back), "the plate on the beam");
+    assert!(in_book(&app), "it is a chapter, not another page");
+    press(&mut app, Press::Decks(DecksPress::Edit(0)));
+    app.update();
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert!(*state.lobby.screen() == Screen::Build && state.reads(Chapter::Decks));
     press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     app.update();
     app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert!(*state.lobby.screen() == Screen::Table && state.reads(Chapter::Decks));
     assert!(in_book(&app), "Escape goes back one page");
-    assert_eq!(focused_id(&app), Some("mark-4"), "at the chapter left");
     press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    app.update();
     app.update();
     assert!(in_front(&app), "and from the book to the table");
 }
@@ -589,8 +591,8 @@ fn the_keys_walk_the_book() {
     }
 }
 
-/// Without a connection the book has one spread and no bookmarks, and leads
-/// to a gateway.
+/// Without a connection the book has the chapters of what is on this device,
+/// and leads to a gateway.
 #[test]
 fn the_book_without_an_account() {
     let mut app = lobby((1280.0, 720.0), everything());
@@ -605,7 +607,8 @@ fn the_book_without_an_account() {
     assert!(in_book(&app));
     assert!(presses(&mut app).contains(&Press::Hub(HubPress::SignOut)));
     let there = stops_of(&mut app, &orders::BOOK);
-    assert!(!there.iter().any(|id| id.starts_with("mark")), "{there:?}");
+    let marks = there.iter().filter(|id| id.starts_with("mark"));
+    assert_eq!(marks.count(), 3, "{there:?}");
 }
 
 /// The harness can send the home away, so that what it costs is read against

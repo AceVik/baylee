@@ -1061,7 +1061,7 @@ impl LobbyState {
     /// Lobby entry selects a gateway before showing its tables and activities.
     pub(crate) fn showing_gateway_hub(&self) -> bool {
         self.central_without_gateway()
-            && !self.book.open
+            && !self.book_open()
             && matches!(self.hub, Hub::Play | Hub::Tables | Hub::Gateways)
             && matches!(self.lobby.screen(), Screen::SignIn { .. } | Screen::Table)
     }
@@ -1074,6 +1074,8 @@ impl LobbyState {
     #[must_use]
     pub(crate) fn showing_play(&self) -> bool {
         match self.hub {
+            // The open book is a page of its own.
+            Hub::Play if self.book_open() => false,
             Hub::Play | Hub::Tables | Hub::Gateways => !self.showing_gateway_hub(),
             Hub::Challenges => !self.can_enter_challenges(),
             _ => false,

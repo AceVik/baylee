@@ -5,11 +5,12 @@ use super::{Deck, Told};
 use crate::lobby::decks::{DecksTab, filtered_house_indices, filtered_mine_indices, organizer};
 use crate::lobby::{Field, LobbyState, Press, parts};
 use crate::prefs::Prefs;
-use baylee_client_core::i18n::Phrase;
+use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::DeckSummary;
 use baylee_client_core::lobby::library::HouseDeck;
 use baylee_client_core::lobby::shelf::labels::Banner;
 use baylee_client_core::lobby::shelf::{self, Sort};
+use baylee_client_core::prefs::DeckPlayStats;
 use baylee_client_core::textbuf::TextBuffer;
 use uuid::Uuid;
 
@@ -138,12 +139,24 @@ fn led_by(commanders: &[String], signature: Option<&str>) -> Option<String> {
     }
 }
 
+/// How far a deck has come, and what the next step takes.
+pub(in crate::lobby::profilebook) fn how_far(stats: DeckPlayStats, lang: Lang) -> (String, String) {
+    let step = stats.rank_tier();
+    let mut far = vec![
+        Phrase::DecksRankStep.fill(lang, &[&step.level().to_string()]),
+        step.title(lang).to_owned(),
+    ];
+    if stats.best_streak >= 2 {
+        far.push(Phrase::DecksStreak.fill(lang, &[&stats.best_streak.to_string()]));
+    }
+    (far.join(" \u{b7} "), step.tooltip(stats, lang))
+}
+
 fn mine(at: usize, deck: &DeckSummary, state: &LobbyState, told: &Told, kept: &Prefs) -> Shown {
     let lang = state.lobby.lang();
     let prefs = kept.all();
     let stats = prefs.stats_for_deck(&deck.id);
     let labels = prefs.deck_labels.get(&deck.id);
-    let step = stats.rank_tier();
     // The first badge is the format, which stands in a place of its own.
     let notices = shelf::badges(lang, deck, false).into_iter().skip(1);
     let variants = prefs.variants_for_deck(&deck.id).len();
@@ -154,13 +167,6 @@ fn mine(at: usize, deck: &DeckSummary, state: &LobbyState, told: &Told, kept: &P
     if let Some(labels) = labels {
         filed.extend(Some(labels.folder.clone()).filter(|name| !name.is_empty()));
         filed.extend(labels.tags.iter().map(|tag| format!("#{tag}")));
-    }
-    let mut far = vec![
-        Phrase::DecksRankStep.fill(lang, &[&step.level().to_string()]),
-        step.title(lang).to_owned(),
-    ];
-    if stats.best_streak >= 2 {
-        far.push(Phrase::DecksStreak.fill(lang, &[&stats.best_streak.to_string()]));
     }
     Shown {
         deck: super::deck(at, deck, state, told, Some(kept)),
@@ -177,7 +183,7 @@ fn mine(at: usize, deck: &DeckSummary, state: &LobbyState, told: &Told, kept: &P
             .map(|style| style.text(lang)),
         notices: notices.collect(),
         filed,
-        step: Some((far.join(" \u{b7} "), step.tooltip(stats, lang))),
+        step: Some(how_far(stats, lang)),
         unplayed: stats.games_played == 0,
         about: String::new(),
         banner: labels.and_then(|labels| labels.banner),

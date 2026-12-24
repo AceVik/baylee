@@ -15,6 +15,8 @@ use bevy::prelude::*;
 /// How a word is set.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Set {
+    /// What the line is there for: a way on, larger than the others.
+    Main,
     /// A way on, in the league's ink with its small sign.
     Way,
     /// A way that takes something away.
@@ -46,6 +48,10 @@ impl Word {
         Self::new(text, Set::Way, Lead::Press(press))
     }
 
+    pub fn main(text: impl Into<String>, press: Press) -> Self {
+        Self::new(text, Set::Main, Lead::Press(press))
+    }
+
     pub fn choice(text: impl Into<String>, on: bool, press: Press) -> Self {
         Self::new(text, Set::Choice(on), Lead::Press(press))
     }
@@ -56,14 +62,14 @@ impl Word {
 
     fn written(&self) -> String {
         match self.set {
-            Set::Way | Set::Away => format!("{} \u{203a}", self.text),
+            Set::Main | Set::Way | Set::Away => format!("{} \u{203a}", self.text),
             _ => self.text.clone(),
         }
     }
 
     fn hand(&self) -> (Hand, Option<Color>) {
         match self.set {
-            Set::Way => (Hand::Bold, None),
+            Set::Main | Set::Way => (Hand::Bold, None),
             Set::Away => (Hand::Bold, Some(RED)),
             Set::Choice(true) => (Hand::Bold, Some(INK)),
             Set::Choice(false) => (Hand::Sans, Some(FADED)),
@@ -71,13 +77,25 @@ impl Word {
         }
     }
 
+    fn size(&self) -> f32 {
+        if self.set == Set::Main { 18.5 } else { SIZE }
+    }
+
+    /// The room at each side of it: the signs of the colours stand closer.
+    fn air(&self, pen: &Pen) -> f32 {
+        match self.set {
+            Set::Colour(..) if !pen.touch => gap(pen) * 0.55,
+            _ => gap(pen),
+        }
+    }
+
     /// About how wide it lies, its room included.
     fn wide(&self, pen: &Pen) -> f32 {
-        let (gap, sign) = (gap(pen), pip(pen));
+        let gap = self.air(pen);
         match self.set {
-            Set::Colour(..) => sign + gap * 2.0,
+            Set::Colour(..) => pip(pen) + gap * 2.0,
             // The measure is a round one, and a line must not run off the page.
-            _ => pen.breadth_of(&self.written(), SIZE) * 1.06 + gap * 2.0,
+            _ => pen.breadth_of(&self.written(), self.size()) * 1.06 + gap * 2.0,
         }
     }
 }
@@ -99,41 +117,88 @@ pub(super) fn high(pen: &Pen) -> f32 {
     pen.least(29.0, if pen.touch { 44.0 } else { 21.0 }) / pen.s
 }
 
+/// The word that lays open what cuts a list down, where that is folded away.
+pub(super) fn fold(pen: &Pen) -> Word {
+    let name = Phrase::ShowFilters.text(pen.lang);
+    Word::new(name, Set::Choice(!pen.folded), Lead::Unfold)
+}
+
 /// Writes the words into as many lines as they take.
 pub(super) fn lines<'a>(mut group: Group<'a>, pen: &Pen, words: Vec<Word>) -> Group<'a> {
     let room = pen.wide + gap(pen) * 2.0;
     let mut line: Vec<Word> = Vec::new();
     let mut full = 0.0;
     let mut all = Vec::new();
-    for word in words {
+    for (at, word) in words.iter().enumerate() {
         let wide = word.wide(pen);
-        if !line.is_empty() && full + wide > room {
+        // The colours are one thing and stay on one line.
+        let colour = |word: &&Word| matches!(word.set, Set::Colour(..));
+        let kin = if at > 0 && colour(&&words[at - 1]) {
+            wide
+        } else {
+            let run = words[at..].iter().take_while(colour);
+            run.map(|word| word.wide(pen)).sum::<f32>().max(wide)
+        };
+        if !line.is_empty() && full + kin > room {
             all.push(std::mem::take(&mut line));
             full = 0.0;
         }
         full += wide;
-        line.push(word);
+        line.push(word.clone());
     }
     if !line.is_empty() {
         all.push(line);
     }
     for line in all {
         group = group.row(high(pen), move |c, pen, row, w| {
-            let hold = c
-                .spawn((
-                    ChildOf(row),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(-gap(pen)),
-                        width: px(w + gap(pen) * 2.0),
-                        height: percent(100),
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
+            let hold = beside(c, row, -gap(pen), w + gap(pen) * 2.0);
             for word in &line {
+                one(c, pen, hold, word);
+            }
+        });
+    }
+    group
+}
+
+/// Room for words in a row, one after another.
+fn beside(c: &mut Commands, row: Entity, x: f32, w: f32) -> Entity {
+    c.spawn((
+        ChildOf(row),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(x),
+            width: px(w),
+            height: percent(100),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .id()
+}
+
+/// Writes the words under one another in columns of one width, as many as
+/// their page has room for.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)] // a handful of words
+pub(super) fn grid<'a>(mut group: Group<'a>, pen: &Pen, words: &[Word]) -> Group<'a> {
+    let widest = words.iter().map(|word| word.wide(pen)).fold(1.0, f32::max);
+    let room = pen.wide + gap(pen) * 2.0;
+    let most = ((room / widest).floor() as usize).clamp(1, words.len().max(1));
+    // Rows as even as they go: five words stand three and two, not four and one.
+    let columns = words
+        .len()
+        .div_ceil(words.len().div_ceil(most).max(1))
+        .max(1);
+    let cell = room / columns as f32;
+    for line in words.chunks(columns) {
+        let line = line.to_vec();
+        group = group.row(high(pen), move |c, pen, row, _| {
+            for (at, word) in line.iter().enumerate() {
+                let hold = beside(c, row, cell * at as f32 - gap(pen), cell);
                 one(c, pen, hold, word);
             }
         });
@@ -147,7 +212,7 @@ fn one(c: &mut Commands, pen: &Pen, line: Entity, word: &Word) {
             ChildOf(line),
             Node {
                 height: percent(100),
-                padding: UiRect::horizontal(px(gap(pen))),
+                padding: UiRect::horizontal(px(word.air(pen))),
                 align_items: AlignItems::Center,
                 flex_shrink: 0.0,
                 ..default()
@@ -160,7 +225,12 @@ fn one(c: &mut Commands, pen: &Pen, line: Entity, word: &Word) {
         c.entity(at).add_child(sign);
     } else {
         let (hand, ink) = word.hand();
-        pen.run(c, at, (hand, SIZE, ink.unwrap_or(pen.ink)), &word.written());
+        pen.run(
+            c,
+            at,
+            (hand, word.size(), ink.unwrap_or(pen.ink)),
+            &word.written(),
+        );
     }
     let on = match word.set {
         Set::Choice(on) | Set::Colour(_, on) => Some(on),
@@ -172,8 +242,8 @@ fn one(c: &mut Commands, pen: &Pen, line: Entity, word: &Word) {
             ChildOf(at),
             Node {
                 position_type: PositionType::Absolute,
-                left: px(gap(pen)),
-                right: px(gap(pen)),
+                left: px(word.air(pen)),
+                right: px(word.air(pen)),
                 bottom: px(pen.least(2.0, if pen.touch { 7.0 } else { 1.0 })),
                 height: px(pen.least(2.0, 1.4)),
                 ..default()
@@ -269,7 +339,10 @@ pub(super) fn prose<'a>(
     text: impl Into<String>,
 ) -> Group<'a> {
     let text = text.into();
-    let high = tall(pen, look.1) * pen.lines(&text, look.1, pen.wide) + 6.0;
+    // The slanted face runs narrower than the measure, in the letters it has.
+    let narrow = look.0 == Hand::Slant && text.chars().all(|c| c < '\u{370}' || c == '’');
+    let size = if narrow { look.1 * 0.9 } else { look.1 };
+    let high = tall(pen, look.1) * pen.lines(&text, size, pen.wide) + 6.0;
     group.row(high, move |c, pen, row, w| {
         pen.long(c, row, look, &text, (0.0, 2.0, w));
     })

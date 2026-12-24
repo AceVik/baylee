@@ -50,7 +50,12 @@ pub(super) fn groups<'a>(
             ReplayPhrase::SearchHint.text(pen.lang),
             Some(Press::Replays(ReplaysPress::ClearSearch)),
         );
-        list = lines(list, pen, filters(story, pen));
+        let cuts = if pen.folded {
+            cleared(story, pen)
+        } else {
+            filters(story, pen)
+        };
+        list = lines(list, pen, cuts);
     }
     list = if story.games.is_empty() {
         none(list, facts, pen)
@@ -97,6 +102,7 @@ fn sources(story: &Story, pen: &Pen) -> Vec<Word> {
                 press(ReplaysPress::Source(source)),
             )
         })
+        .chain(pen.touch.then(|| words::fold(pen)))
         .collect()
 }
 
@@ -141,11 +147,15 @@ fn filters(story: &Story, pen: &Pen) -> Vec<Word> {
         story.order != Order::Newest,
         press(ReplaysPress::CycleSort),
     ));
-    if story.filtered {
-        let clear = Phrase::FilterClear.text(lang);
-        words.push(Word::way(clear, press(ReplaysPress::ClearFilters)));
-    }
+    words.extend(cleared(story, pen));
     words
+}
+
+/// The way back to every game, while the list is cut down.
+fn cleared(story: &Story, pen: &Pen) -> Vec<Word> {
+    let clear = Phrase::FilterClear.text(pen.lang);
+    let clear = Word::way(clear, press(ReplaysPress::ClearFilters));
+    story.filtered.then_some(clear).into_iter().collect()
 }
 
 /// Why no game stands here, and what can be done.
@@ -397,6 +407,11 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
     if let Some(recorded) = &game.recorded {
         group = words::line(group, pen, None, quiet, how_long(recorded, pen));
         if !facts.aside {
+            if recorded.watch {
+                let watch = press(ReplaysPress::Watch(recorded.entry));
+                let watch = Word::main(ReplayPhrase::Watch.text(lang), watch);
+                group = lines(group, pen, vec![watch]);
+            }
             ways = replay(recorded, pen);
         }
     }
@@ -408,7 +423,7 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
             Lead::Ask(Ask::Player(handle.clone())),
         ));
     }
-    group = lines(group, pen, ways);
+    group = words::grid(group, pen, &ways);
     let sharing = game
         .recorded
         .as_ref()
@@ -474,13 +489,11 @@ fn how_long(game: &Recorded, pen: &Pen) -> String {
     .join(" \u{b7} ")
 }
 
-/// What can be done with a kept game.
+/// What else can be done with a kept game.
 fn replay(game: &Recorded, pen: &Pen) -> Vec<Word> {
     let lang = pen.lang;
     let mut words = Vec::new();
     if game.watch {
-        let watch = ReplayPhrase::Watch.text(lang);
-        words.push(Word::way(watch, press(ReplaysPress::Watch(game.entry))));
         for (from, name) in &game.from {
             let from = press(ReplaysPress::WatchFrom(game.entry, *from));
             words.push(Word::way(name.text(lang), from));
@@ -507,10 +520,21 @@ fn numbers<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     }
     if let Some(all) = &story.figures {
         for (name, value) in figures(all, story.online, pen) {
-            group = group.row(tall(pen, 15.0) * 2.0 + 5.0, move |c, pen, row, w| {
-                let half = tall(pen, 15.0);
-                pen.name(c, row, (Hand::Sans, 14.0, FADED), name, (0.0, 0.0, w));
-                pen.name(c, row, (Hand::Serif, 16.0, INK), &value, (0.0, half, w));
+            // A table where the page is wide enough for one.
+            let beside = pen.wide / pen.s > 430.0;
+            let high = tall(pen, 16.0) + if beside { 3.0 } else { tall(pen, 14.0) + 6.0 };
+            group = group.row(high, move |c, pen, row, w| {
+                let of = (Hand::Sans, 14.0, FADED);
+                let is = (Hand::Serif, 16.0, INK);
+                if beside {
+                    let first = w * 0.32;
+                    let x = first + pen.px(10.0);
+                    pen.name(c, row, of, name, (0.0, 2.0, first));
+                    pen.name(c, row, is, &value, (x, 0.0, w - x));
+                } else {
+                    pen.name(c, row, of, name, (0.0, 0.0, w));
+                    pen.name(c, row, is, &value, (0.0, tall(pen, 14.0), w));
+                }
             });
         }
     }
@@ -521,9 +545,10 @@ fn numbers<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     }
     if !story.matchups.is_empty() {
         let head = Phrase::ReplayCommanderMatchups.text(lang);
-        group = prose(group, pen, (Hand::Slant, 14.0, FADED), head);
+        group = group.space(6.0);
+        group = words::line(group, pen, None, (Hand::Strong, 15.0, INK), head);
         let columns = Phrase::ReplayMatchupRecord.text(lang);
-        group = prose(group, pen, (Hand::Slant, 14.0, FADED), columns);
+        group = words::line(group, pen, None, (Hand::Sans, 14.0, FADED), columns);
         for pair in &story.matchups {
             group = words::line(group, pen, None, (Hand::Sans, 14.0, INK), pair.as_str());
         }

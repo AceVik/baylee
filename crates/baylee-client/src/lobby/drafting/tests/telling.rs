@@ -107,7 +107,7 @@ fn every_card_the_house_took_meanwhile_is_named() {
         app.update();
         app.update();
     }
-    lobby_mut(&mut app).hub = Hub::Play;
+    lobby_mut(&mut app).shut_the_book();
     app.update();
     press(&mut app, Press::Draft(Action::Open));
     app.update();

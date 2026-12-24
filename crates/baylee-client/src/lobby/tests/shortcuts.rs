@@ -180,7 +180,8 @@ fn closing_create_table_returns_focus_to_opener_and_keeps_shortcuts_alive() {
     }
 
     // Closing via Cancel restores the Create table stop too.
-    key(&mut app, KeyCode::Digit1, "1", &[]);
+    // The digits are the open book's bookmarks, and Escape leaves it.
+    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     settle(&mut app);
     press(&mut app, Press::Play(PlayPress::CreateTable));
     settle(&mut app);

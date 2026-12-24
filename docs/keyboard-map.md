@@ -686,8 +686,9 @@ its own resolve to nothing at a live table, and are removed in
 | Stop waiting for a tape | `Esc` | while it is being made |
 | Leave | the game menu's *Leave replay* | `Esc` keeps its live rungs and never leaves |
 
-The hub's Replays tab is `3` (`ShellAction::GoReplays`, desktop only); `/`
-focuses its search. Settings is `Ctrl+,` (`Cmd+,` on macOS, `ShellAction::OpenSettings`).
+The player's games are the book's Games chapter, `3` from the lobby
+(`ShellAction::GoReplays`); in the open book the digits are its bookmarks. `/`
+goes to the chapter's search. Settings is `Ctrl+,` (`Cmd+,` on macOS, `ShellAction::OpenSettings`).
 On Ranked play and Tower Echoes, `Esc` dismisses any open inner drawer/popover
 first and then returns to the previous screen, matching their Back buttons.
 

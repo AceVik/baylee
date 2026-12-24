@@ -114,7 +114,7 @@ pub(super) fn fit_of(window: &Window, ui: Option<&UiScale>) -> Option<Fit> {
 /// it does not cover: the one question the lobby's tree, the rectangles, the
 /// keys and the camera all ask.
 pub(super) fn in_front(state: &LobbyState) -> bool {
-    state.hub != Hub::Tables && state.showing_play() && !state.book.open && at_the_table(state)
+    state.hub != Hub::Tables && state.showing_play() && at_the_table(state)
 }
 
 /// Whether Play's step is in front: the page of the tables, which in a window
@@ -147,7 +147,7 @@ fn at_the_table(state: &LobbyState) -> bool {
 /// page itself in a window the home does not cover. A deck's history lies over
 /// it and it stays written below.
 pub(super) fn reads_the_book(state: &LobbyState) -> bool {
-    state.book.open && state.hub == Hub::Play && takes_the_book(state)
+    state.book_open() && takes_the_book(state)
 }
 
 /// Whether the book lies open in the home's picture.
@@ -160,33 +160,25 @@ pub(crate) fn painted(state: &LobbyState) -> bool {
     in_front(state) || in_step(state) || in_book(state)
 }
 
-/// Whether the book stays open behind what is in front now: whoever leaves the
-/// editor or a replay comes back to the leaf they went from.
-fn keeps_the_book(state: &LobbyState) -> bool {
-    matches!(
-        state.lobby.screen(),
-        Screen::Table | Screen::Build | Screen::Replay(_)
-    ) && state.hub == Hub::Play
-        && (state.room_away || !strips::in_the_room(&state.lobby, false))
-}
-
 /// What a press that belongs to the book does.
 pub(super) fn on_the_book(press: BookPress, state: &mut LobbyState, mailbox: &Mailbox) {
-    let was = state.book.open.then_some(state.book.chapter);
-    match press {
-        BookPress::Open => state.read_book(Chapter::Overview),
-        BookPress::Chapter(chapter) => state.read_book(chapter),
-        BookPress::News => super::table_settings::open_at(
-            state,
-            baylee_client_core::settings_map::Section::Updates,
-        ),
-    }
-    if state.book.open {
-        // The home of an account without a gateway has a library and no table.
-        state.ensure_central_lobby(mailbox);
-        if was != Some(state.book.chapter) {
-            read_again(state, mailbox);
+    let was = state.book_open().then_some(state.book.chapter);
+    let chapter = match press {
+        BookPress::Open => Chapter::Overview,
+        BookPress::Chapter(chapter) => chapter,
+        BookPress::News => {
+            super::table_settings::open_at(
+                state,
+                baylee_client_core::settings_map::Section::Updates,
+            );
+            return;
         }
+    };
+    state.read_book(chapter);
+    // The home of an account without a gateway has a library and no table.
+    state.ensure_central_lobby(mailbox);
+    if was != Some(chapter) {
+        read_again(state, mailbox);
     }
 }
 
@@ -208,7 +200,7 @@ pub(super) fn read_again(state: &mut LobbyState, mailbox: &Mailbox) {
 pub(crate) fn view_of(state: &LobbyState) -> View {
     if in_the_room(state) || state.covered && state.hub == Hub::Tables {
         View::Close
-    } else if state.covered && state.book.open {
+    } else if state.covered && state.book_open() {
         View::Book
     } else {
         View::Home
@@ -225,7 +217,7 @@ fn in_the_room(state: &LobbyState) -> bool {
 /// own pages, with nothing open on it and no caret in a field. Challenges,
 /// the Tower and Ranked answer their own Escape.
 fn escapes(state: &LobbyState) -> bool {
-    (state.covered || state.book.open)
+    (state.covered || state.book_open())
         && !in_front(state)
         && matches!(state.lobby.screen(), Screen::Table)
         && (state.hub == Hub::Tables || reads_the_book(state))
@@ -249,7 +241,7 @@ pub(super) fn come_back(state: &mut LobbyState) -> bool {
         if state.book.deep {
             state.book.back = true;
         } else {
-            state.book.open = false;
+            state.shut_the_book();
         }
     } else if state.hub == Hub::Tables && state.play.page != StepPage::Step {
         state.play.page = StepPage::Step;
@@ -285,9 +277,7 @@ fn measure(
         state.play.page = StepPage::Step;
         state.play.unfolded = false;
     }
-    if state.book.open && !keeps_the_book(&state) {
-        state.book = Opened::default();
-    }
+    book::follow(&mut state);
     home.set_if_neq(Home {
         book: in_book(&state),
         fit,

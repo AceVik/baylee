@@ -240,7 +240,6 @@ impl ReplaysPress {
                 state.replays.seats = Seats::default();
             }
             Self::GoPlay => {
-                state.book.open = false;
                 state.planes = None;
                 state.hub = Hub::Tables;
             }

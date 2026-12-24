@@ -37,6 +37,8 @@ pub(super) struct Over {
     /// screen alone, where it is not on all.
     keys: Keys,
     pub(super) up: fn(&LobbyState) -> bool,
+    /// What becomes of the player's own book when it comes up.
+    book: Book,
     away: fn(&mut LobbyState),
 }
 
@@ -50,6 +52,16 @@ enum Keys {
     TakesOn(Context),
 }
 
+/// What a thing that comes up is to the player's own book, if that lies open.
+#[derive(Clone, Copy)]
+enum Book {
+    /// It lies over the book, or on another page, and leaves it as it is.
+    Stays,
+    /// It is a page of its own, and the book closes for it. The question is
+    /// whether it is up at all, and must not depend on the book.
+    Closes(fn(&LobbyState) -> bool),
+}
+
 /// Nothing to do: see [`Goes::Never`].
 const STAYS: fn(&mut LobbyState) = |_| {};
 
@@ -57,6 +69,7 @@ const STAYS: fn(&mut LobbyState) = |_| {};
 pub(super) static OVER: &[Over] = &[
     Over {
         name: "confirmation",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.confirmation.is_some(),
@@ -64,6 +77,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "tower_starter_preview",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::TakesOn(Context::Play),
         up: |s| s.hub == Hub::Challenges && s.can_enter_tower() && s.echoes.inspecting(),
@@ -71,6 +85,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "tower_reward",
+        book: Book::Stays,
         // The page under it goes, and the reward waits on the next visit.
         goes: Goes::Never,
         keys: Keys::Takes,
@@ -79,6 +94,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "tower_confirmation",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.hub == Hub::Challenges && s.echoes.opened && s.echoes.confirmation.is_some(),
@@ -86,6 +102,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "tower",
+        book: Book::Closes(|s| s.echoes.opened),
         goes: Goes::Always,
         keys: Keys::Leaves,
         up: |s| s.echoes.opened,
@@ -93,6 +110,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "pairing",
+        book: Book::Stays,
         // Another window waits for the answer.
         goes: Goes::Never,
         keys: Keys::Takes,
@@ -101,6 +119,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "terms",
+        book: Book::Stays,
         // No table without them.
         goes: Goes::Never,
         keys: Keys::Takes,
@@ -109,6 +128,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "about",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.about_open,
@@ -116,6 +136,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "memorial",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.memorial.open,
@@ -126,6 +147,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "community",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Leaves,
         up: |s| s.community_dialog.is_some(),
@@ -133,6 +155,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "giving",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Leaves,
         up: |s| s.giving.open,
@@ -140,6 +163,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "ban_lists",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.lobby.bans_open(),
@@ -151,6 +175,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "table_rules",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Leaves,
         up: |s| s.lists_sheet,
@@ -158,6 +183,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "lan",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Leaves,
         up: |s| s.lan.open,
@@ -165,6 +191,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "profile_sheet",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.settings_open() && s.settings_view.profile_sheet,
@@ -172,6 +199,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "deleting_account",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.lobby.deleting_account().is_some(),
@@ -179,6 +207,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "settings",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Leaves,
         up: LobbyState::settings_open,
@@ -186,6 +215,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "history",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: LobbyState::library_open,
@@ -196,6 +226,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "deck_preview",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.decks.preview.is_some(),
@@ -203,6 +234,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "draft_sheet",
+        book: Book::Stays,
         goes: Goes::InTheLobby,
         keys: Keys::TakesOn(Context::Play),
         up: |s| s.draft.visible(s) && s.draft.sheet().is_some(),
@@ -210,6 +242,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "draft",
+        book: Book::Closes(|s| s.draft.opened_page()),
         goes: Goes::InTheLobby,
         keys: Keys::Leaves,
         up: |s| s.draft.visible(s),
@@ -217,6 +250,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "create_sheet",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.play.sheet.is_some() || s.play.password_for.is_some(),
@@ -224,6 +258,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "deck_picker",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.play.picker,
@@ -232,6 +267,7 @@ pub(super) static OVER: &[Over] = &[
     #[cfg(not(target_arch = "wasm32"))]
     Over {
         name: "ranked_deck_picker",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.hub == Hub::Ranked && s.ranked.show_decks,
@@ -239,6 +275,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "chair_sheet",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Takes,
         up: |s| s.chair_sheet.is_some(),
@@ -246,6 +283,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "room_sheet",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::TakesOn(Context::Room),
         up: |s| {
@@ -264,6 +302,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "builder",
+        book: Book::Stays,
         // It goes with the builder, which may ask first ([`back`]).
         goes: Goes::Never,
         keys: Keys::TakesOn(Context::Builder),
@@ -272,6 +311,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "header_menu",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Leaves,
         up: |s| s.header_menu.is_some(),
@@ -279,6 +319,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "languages",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Leaves,
         up: |s| s.front_menu,
@@ -286,6 +327,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "menu",
+        book: Book::Stays,
         goes: Goes::Always,
         keys: Keys::Leaves,
         up: |s| s.menu.is_some(),
@@ -293,13 +335,15 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "book",
+        book: Book::Stays,
         goes: Goes::InTheLobby,
         keys: Keys::Leaves,
-        up: |s| s.book.open,
-        away: |s| s.book.open = false,
+        up: LobbyState::book_open,
+        away: LobbyState::shut_the_book,
     },
     Over {
         name: "planes",
+        book: Book::Closes(|s| s.planes.is_some()),
         goes: Goes::InTheLobby,
         keys: Keys::Leaves,
         up: |s| s.planes.is_some(),
@@ -307,6 +351,7 @@ pub(super) static OVER: &[Over] = &[
     },
     Over {
         name: "page",
+        book: Book::Closes(|s| s.hub != Hub::Play),
         goes: Goes::IsThePage,
         keys: Keys::Leaves,
         up: |s| s.hub != Hub::Play,
@@ -320,6 +365,15 @@ pub(super) fn covers_the_page(state: &LobbyState) -> bool {
     const ON_IT: [&str; 6] = ["header_menu", "languages", "menu", "book", "planes", "page"];
     OVER.iter()
         .any(|over| !ON_IT.contains(&over.name) && (over.up)(state))
+}
+
+/// The pages that are up, a bit for each: the player's own book closes when
+/// another one comes ([`LobbyState::book_open`]).
+pub(super) fn pages(state: &LobbyState) -> u64 {
+    OVER.iter()
+        .zip(0u32..)
+        .filter(|(over, _)| matches!(over.book, Book::Closes(up) if up(state)))
+        .fold(0, |all, (_, at)| all | 1 << at)
 }
 
 /// What takes the keys from this screen, by name.

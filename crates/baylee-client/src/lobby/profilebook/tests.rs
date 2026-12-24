@@ -11,15 +11,23 @@ fn spread(w: f32, h: f32) -> Mount {
 }
 
 fn book(facts: &Facts, mount: &Mount, lang: Lang) -> Vec<Place> {
+    opened(facts, mount, lang, mount.kind == Kind::Page)
+}
+
+/// The same, with what cuts the lists down folded away or laid open.
+fn opened(facts: &Facts, mount: &Mount, lang: Lang, folded: bool) -> Vec<Place> {
     let fonts = UiFonts::default();
-    let pen = super::pen::Pen::on(&fonts, lang, mount);
+    let mut pen = super::pen::Pen::on(&fonts, lang, mount);
+    pen.folded = folded;
     places(facts, &|_| None, &pen, mount)
 }
 
-fn all() -> [Facts; 6] {
+fn all() -> [Facts; 8] {
     [
         samples::own(),
         samples::veteran(),
+        samples::templates(),
+        samples::filed(),
         samples::visitor(),
         samples::newcomer(),
         samples::nobody(true),
@@ -40,7 +48,8 @@ fn everything_written_lies_on_a_page_in_every_window_and_language() {
     for facts in all() {
         for mount in &mounts {
             for lang in Lang::ALL {
-                let places = book(&facts, mount, lang);
+                let places = opened(&facts, mount, lang, false);
+                let places = [places, book(&facts, mount, lang)].concat();
                 assert!(!places.is_empty());
                 for place in &places {
                     assert!(
@@ -241,17 +250,20 @@ fn somebody_with_a_rank_and_no_medal_shows_the_rank() {
 fn no_page_has_more_stops_than_names() {
     use crate::shellkit::focus::Stop;
     for facts in all() {
-        for mount in [
-            spread(1920.0, 1080.0),
-            Mount::page((390.0, 844.0), Vec2::ZERO, 2.0),
+        for (mount, folded) in [
+            (spread(1920.0, 1080.0), false),
+            (Mount::page((390.0, 844.0), Vec2::ZERO, 2.0), true),
+            (Mount::page((844.0, 390.0), Vec2::ZERO, 2.0), true),
+            (Mount::page((844.0, 390.0), Vec2::ZERO, 2.0), false),
         ] {
             let mut open = reading(facts.clone());
-            open.places = book(&facts, &mount, Lang::De);
+            open.places = opened(&facts, &mount, Lang::De, folded);
             for place in 0..open.places.len() {
                 let mut world = World::new();
                 let root = world.spawn_empty().id();
                 let fonts = UiFonts::default();
-                let pen = super::pen::Pen::on(&fonts, Lang::De, &mount);
+                let mut pen = super::pen::Pen::on(&fonts, Lang::De, &mount);
+                pen.folded = folded;
                 let key = super::Page {
                     order: super::ORDER.name,
                     place,

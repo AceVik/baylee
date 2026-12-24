@@ -22,8 +22,8 @@ use std::cell::Cell;
 
 /// Ink, faded ink, the red of what waits or was lost, and a hairline.
 pub(super) const INK: Color = Color::srgb(0.200, 0.153, 0.110);
-pub(super) const FADED: Color = Color::srgb(0.396, 0.325, 0.239);
-pub(super) const RED: Color = Color::srgb(0.612, 0.165, 0.118);
+pub(super) const FADED: Color = Color::srgb(0.220, 0.170, 0.122);
+pub(super) const RED: Color = Color::srgb(0.370, 0.050, 0.040);
 pub(super) const HAIR: Color = Color::srgba(0.541, 0.451, 0.333, 0.5);
 /// What a progress line runs on, and the wash under a pointed row.
 const PALE: Color = Color::srgba(0.200, 0.153, 0.110, 0.18);
@@ -108,6 +108,11 @@ impl<'a> Group<'a> {
         self
     }
 
+    /// Bare paper between two things.
+    pub fn space(self, h: f32) -> Self {
+        self.row(h, |_, _, _, _| {})
+    }
+
     pub fn row(mut self, h: f32, draw: impl Fn(&mut Commands, &Pen, Entity, f32) + 'a) -> Self {
         self.rows.push(Row {
             h,
@@ -168,6 +173,9 @@ pub(super) struct Pen<'a> {
     pub wide: f32,
     pub tall: f32,
     pub columns: usize,
+    /// Whether what cuts a list down is folded away: where a finger's room
+    /// for every word would leave none for the list.
+    pub folded: bool,
     /// The rank whose metal the ways on are written in.
     pub ink: Color,
     /// The metal itself, for the bookmark and the ribbon.
@@ -201,6 +209,7 @@ impl<'f> Pen<'f> {
             wide: mount.columns[0].width(),
             tall: mount.high(),
             columns: mount.columns.len(),
+            folded: mount.kind == super::Kind::Page,
             ..Self::plain(fonts, lang, mount.s)
         }
     }
@@ -213,6 +222,7 @@ impl<'f> Pen<'f> {
             s,
             point: 1.0,
             touch: false,
+            folded: false,
             wide: 0.0,
             tall: 0.0,
             columns: 1,

@@ -86,7 +86,7 @@ fn the_decks_word_pressed_on_the_decks_asks_nothing_and_leaving_them_neither() {
     let mut app = on(Some(Chapter::Decks));
     click_now(&mut app, Press::Hub(HubPress::Tab(Hub::Play)));
     let state = app.world().resource::<LobbyState>();
-    assert!(state.hub == Hub::Play && !state.book.open);
+    assert!(state.hub == Hub::Play && !state.book_open());
     assert!(
         !state.lobby.busy(),
         "leaving the decks for Play asked for something"

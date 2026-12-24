@@ -1,0 +1,304 @@
+//! The decks in the profile's book: that everything a player does with them
+//! can be done there, by hand and by the keys, in a large window and on a
+//! phone, and that a long shelf is as quick as a short one.
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+
+use super::front_keys::press_key;
+
+use crate::lobby::decks::{DecksTab, organizer};
+use baylee_client_core::i18n::Phrase;
+use baylee_client_core::lobby::library::{HouseDeck, Reply};
+use bevy::window::PrimaryWindow;
+
+/// The sizes the book has a form of its own for: a spread, one column with a
+/// picture behind it, and a phone as it is held.
+const SIZES: [(f32, f32); 3] = [(1600.0, 960.0), (1000.0, 760.0), (844.0, 390.0)];
+
+/// So many decks on the shelf, in a window of this size, and the book open at
+/// them.
+fn shelf(size: (f32, f32), decks: usize) -> App {
+    let mut app = headless();
+    let mut window = Window::default();
+    window.resolution.set(size.0, size.1);
+    app.world_mut().spawn((window, PrimaryWindow));
+    stocked(&mut app);
+    let decks = (0..decks)
+        .map(|n| DeckSummary {
+            id: format!("d{n}"),
+            name: format!("Deck number {n}"),
+            cards: 60,
+            ..Default::default()
+        })
+        .collect();
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .apply(LobbyEvent::Decks(decks));
+    settle(&mut app);
+    to_decks(&mut app);
+    app
+}
+
+fn state(app: &App) -> &LobbyState {
+    app.world().resource::<LobbyState>()
+}
+
+/// The name of the deck a press belongs to.
+fn deck(app: &App, at: usize) -> &str {
+    &state(app).lobby.decks()[at].name
+}
+
+/// What can be pressed on the leaf that lies open and on the ones after it.
+fn over_the_leaves(app: &mut App) -> Vec<Press> {
+    // On a phone what cuts the list down is folded away first.
+    if let Some(word) = crate::lobby::profilebook::word_for_the_filters(app.world_mut()) {
+        tap(app, word);
+        looked_at(app);
+    }
+    let mut all = presses(app);
+    for _ in 0..40 {
+        press_key(app, KeyCode::PageDown, Key::PageDown, &[]);
+        looked_at(app);
+        if !state(app).reads(Chapter::Decks) {
+            break;
+        }
+        all.extend(presses(app));
+    }
+    all
+}
+
+/// Every control the page of decks had stands in the chapter, whatever the
+/// window: nothing was lost with the page.
+#[test]
+fn everything_the_decks_page_did_is_done_in_the_book() {
+    use DecksPress as D;
+    let of_the_shelf = [
+        D::Tab(DecksTab::Mine),
+        D::Tab(DecksTab::House),
+        D::NewDeck,
+        D::Import,
+        D::Filing(organizer::Action::Open),
+        D::ToggleColor(0),
+        D::ToggleColor(5),
+        D::ToggleFavouritesOnly,
+        D::TogglePlayableOnly,
+    ];
+    let of_the_deck = [
+        D::Edit(0),
+        D::Rename(0),
+        D::Duplicate(0),
+        D::History(0),
+        D::Favourite(0),
+        D::Filing(organizer::Action::File(0)),
+        D::Delete(0),
+    ];
+    for size in SIZES {
+        let mut app = shelf(size, 1);
+        let there = over_the_leaves(&mut app);
+        for wanted in of_the_shelf.into_iter().chain(of_the_deck) {
+            let wanted = Press::Decks(wanted);
+            assert!(there.contains(&wanted), "{wanted:?} missing at {size:?}");
+        }
+        assert!(there.contains(&Press::Shared(SharedPress::Focus(Field::DeckSearch))));
+        assert!(
+            there
+                .iter()
+                .any(|press| matches!(press, Press::Decks(D::Sort(_)))),
+            "the order at {size:?}"
+        );
+    }
+}
+
+/// The house's decks are read, taken and taken to play, and none of them can
+/// be written.
+#[test]
+fn a_house_deck_is_looked_at_and_taken_and_never_written() {
+    use DecksPress as D;
+    for size in SIZES {
+        let mut app = shelf(size, 1);
+        let house = HouseDeck {
+            id: "h1".into(),
+            name: "Starter".into(),
+            format: "commander".into(),
+            version: 1,
+            cards: 100,
+            commanders: vec!["Marwyn, the Nurturer".into()],
+            ..Default::default()
+        };
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.lobby.browse_house();
+            let house = LobbyEvent::Library(Reply::House(vec![house]));
+            state.lobby.apply(house);
+        }
+        press(&mut app, Press::Decks(D::Tab(DecksTab::House)));
+        looked_at(&mut app);
+        let there = over_the_leaves(&mut app);
+        for wanted in [D::Preview(0), D::Add(0), D::AddAndUse(0)] {
+            let wanted = Press::Decks(wanted);
+            assert!(there.contains(&wanted), "{wanted:?} missing at {size:?}");
+        }
+        assert!(!there.iter().any(|press| matches!(
+            press,
+            Press::Decks(D::Edit(_) | D::Delete(_) | D::Rename(_) | D::Duplicate(_))
+        )));
+    }
+}
+
+/// A deck is found, pointed at and opened in as few presses as it took on the
+/// page: a word in the search, then Enter for the keys and one press on the
+/// pencil for the hand.
+#[test]
+fn one_of_eighty_decks_is_found_and_opened_at_once() {
+    for by_key in [true, false] {
+        let mut app = shelf(SIZES[0], 80);
+        // The search is a press of its own key away, wherever the keys are.
+        press_key(&mut app, KeyCode::Slash, Key::Character("/".into()), &[]);
+        looked_at(&mut app);
+        for ch in "number 73".chars() {
+            app.world_mut()
+                .resource_mut::<Messages<KeyboardInput>>()
+                .write(typed(ch));
+        }
+        looked_at(&mut app);
+        let at = state(&app)
+            .lobby
+            .decks()
+            .iter()
+            .position(|deck| deck.name == "Deck number 73")
+            .expect("the deck");
+        assert!(presses(&mut app).contains(&Press::Decks(DecksPress::Edit(at))));
+        if by_key {
+            // Out of the search onto the first row, and into it.
+            press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
+            looked_at(&mut app);
+            press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
+        } else {
+            press(&mut app, Press::Decks(DecksPress::Edit(at)));
+        }
+        looked_at(&mut app);
+        assert_eq!(state(&app).lobby.screen(), &Screen::Build, "keys: {by_key}");
+        assert_eq!(deck(&app, at), "Deck number 73");
+        // And back to the shelf as it was left.
+        press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+        looked_at(&mut app);
+        assert!(state(&app).reads(Chapter::Decks));
+        assert!(presses(&mut app).contains(&Press::Decks(DecksPress::Edit(at))));
+    }
+}
+
+/// Eighty decks lie on more than one leaf, and every one of them can be
+/// opened from the leaf it is on.
+#[test]
+fn every_deck_of_a_long_shelf_stands_on_a_leaf() {
+    for size in SIZES {
+        let mut app = shelf(size, 80);
+        let there = over_the_leaves(&mut app);
+        let stands = |at: usize| {
+            there.contains(&Press::Decks(DecksPress::Edit(at)))
+                || there.contains(&Press::Decks(DecksPress::Preview(at)))
+        };
+        let missing: Vec<usize> = (0..80).filter(|at| !stands(*at)).collect();
+        assert!(missing.is_empty(), "{missing:?} at {size:?}");
+    }
+}
+
+/// The keys the page had: a new deck, the search, delete and undo, and the
+/// name.
+#[test]
+fn the_keys_of_the_decks_page_work_in_the_book() {
+    let mut app = shelf(SIZES[0], 3);
+    // Down from the bookmarks onto the rows, and away with the second one.
+    press_key(&mut app, KeyCode::Slash, Key::Character("/".into()), &[]);
+    looked_at(&mut app);
+    press_key(&mut app, KeyCode::ArrowDown, Key::ArrowDown, &[]);
+    looked_at(&mut app);
+    press_key(&mut app, KeyCode::Delete, Key::Delete, &[]);
+    looked_at(&mut app);
+    let gone = state(&app).lobby.staged_delete().map(ToOwned::to_owned);
+    assert!(gone.is_some(), "Delete takes the deck the keys are on");
+    assert!(state(&app).undo.is_some());
+    press(&mut app, Press::Decks(DecksPress::Undo));
+    looked_at(&mut app);
+    assert_eq!(state(&app).lobby.staged_delete(), None);
+
+    press_key(&mut app, KeyCode::KeyN, Key::Character("n".into()), &[]);
+    looked_at(&mut app);
+    assert_eq!(state(&app).lobby.screen(), &Screen::Build, "n begins one");
+}
+
+/// A shelf without a deck is no bare page.
+#[test]
+fn an_empty_shelf_says_so_and_offers_the_ways_to_a_deck() {
+    for size in SIZES {
+        let mut app = shelf(size, 0);
+        let said = labels(&mut app);
+        let empty = Phrase::DecksEmptyTitle.text(state(&app).lobby.lang());
+        assert!(
+            said.iter()
+                .any(|line| empty.starts_with(line.as_str()) && !line.is_empty()),
+            "{size:?}: {said:?}"
+        );
+        let there = presses(&mut app);
+        for wanted in [DecksPress::NewDeck, DecksPress::Import] {
+            assert!(there.contains(&Press::Decks(wanted)), "{wanted:?}");
+        }
+    }
+}
+
+/// A deck with everything a page can say of one, in a client of this language.
+fn told_in(lang: Lang) -> std::collections::BTreeSet<String> {
+    let mut app = shelf(SIZES[0], 0);
+    let now = crate::lobby::parts::now_secs();
+    let deck = |n: u8, name: &str| DeckSummary {
+        id: format!("d{n}"),
+        name: name.into(),
+        format: "commander".into(),
+        cards: 99,
+        copies: 100,
+        commanders: vec!["Marwyn, the Nurturer".into()],
+        updated_at: now - u64::from(n) * 24 * 60 * 60,
+        unplayable: u32::from(n) * 3,
+        style: Some(baylee_client_core::lobby::shelf::portrait::Style::Tokens),
+        ..Default::default()
+    };
+    {
+        let mut prefs = app.world_mut().resource_mut::<crate::prefs::Prefs>();
+        for won in [true, true, true, false] {
+            prefs.record_deck_game("d1", won);
+        }
+        prefs.edit().favourites.push("d1".into());
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.set_lang(lang);
+        let decks = vec![deck(1, "Grove"), deck(3, "Tide")];
+        state.lobby.apply(LobbyEvent::Decks(decks));
+    }
+    looked_at(&mut app);
+    read_through(&mut app, Chapter::Decks)
+}
+
+/// The words of a deck's page are the reader's language's, all of them.
+#[test]
+fn a_german_client_says_nothing_of_its_decks_in_english() {
+    let alike = said_alike(
+        &told_in(Lang::En),
+        &told_in(Lang::De),
+        &[
+            "Marwyn, the Nurturer",
+            "DECKS",
+            "Gateway",
+            "online",
+            "Grove",
+            "Tide",
+            "Decks",
+            "Commander",
+            "Standard",
+            "Replays",
+            "Lobby",
+            "Baylee",
+        ],
+    );
+    assert!(alike.is_empty(), "in both languages: {alike:?}");
+}

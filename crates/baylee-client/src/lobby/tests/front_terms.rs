@@ -282,7 +282,7 @@ fn a_press_behind_the_sheet_does_nothing() {
         ))),
     );
     assert_eq!(app.world().resource::<LobbyState>().hub, hub);
-    assert!(!app.world().resource::<LobbyState>().book.open);
+    assert!(!app.world().resource::<LobbyState>().book_open());
     assert!(app.world().resource::<LobbyState>().terms.up());
 }
 

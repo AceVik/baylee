@@ -1,17 +1,28 @@
 //! The Decks and the Games chapters of the books laid out by hand.
 
-use crate::lobby::profilebook::facts::{Deck, Line, Older, Recorded, Shelf, Shown, Story, Whose};
-use baylee_client_core::i18n::Lang;
-use baylee_client_core::i18n::Phrase;
+use crate::lobby::profilebook::facts::{
+    Calendar, Deck, Filing, Line, Older, Recorded, Shelf, Shown, Story, Whose, how_far,
+};
+use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::lobby::DeckSummary;
 use baylee_client_core::lobby::profilebook::story::{Figures, Order, Seats};
+use baylee_client_core::lobby::shelf::portrait::Style;
+use baylee_client_core::prefs::DeckPlayStats;
 use baylee_client_core::ranks::api::Format;
 use baylee_client_core::replay::Perspective;
 use baylee_client_core::replay::library::{Outcome, SourceFilter};
 use baylee_client_core::replay::words::ReplayPhrase;
 use baylee_core::ids::PlayerId;
+use time::Date;
+
+/// The day on which these books are read.
+const CHRISTMAS: Date = match Date::from_calendar_date(2026, time::Month::December, 24) {
+    Ok(day) => day,
+    Err(_) => Date::MIN,
+};
 
 /// These decks on a shelf, each with what its page says of it.
-pub(super) fn shelf(decks: &[Deck]) -> Shelf {
+pub(super) fn shelf(decks: &[Deck], lang: Lang) -> Shelf {
     let led = [
         "Marwyn, the Nurturer",
         "Tatyova, Benthic Druid",
@@ -22,26 +33,26 @@ pub(super) fn shelf(decks: &[Deck]) -> Shelf {
         id: format!("deck {at}"),
         starred: at == 0,
         led_by: led.get(at).map(|name| (*name).to_owned()),
-        size: format!("{} cards \u{b7} saved 3 days ago", deck.copies),
-        style: (at == 0).then_some("Ramp"),
+        size: size(deck, lang),
+        style: Style::Ramp
+            .label()
+            .filter(|_| at == 0)
+            .map(|style| style.text(lang)),
         notices: if at == 2 {
-            vec!["3 cards cannot be played yet".to_owned()]
+            vec![Phrase::DecksUnplayable.fill_count(lang, 3, &[])]
         } else {
             Vec::new()
         },
         filed: if at == 1 {
             vec![
-                "2 variants".into(),
+                Phrase::DecksVariantsBadge.fill(lang, &["2"]),
                 "Commander night".into(),
                 "#budget".into(),
             ]
         } else {
             Vec::new()
         },
-        step: Some((
-            "Step 3 \u{b7} Seasoned \u{b7} streak 4".into(),
-            "Win 5 more games with it for the next step.".into(),
-        )),
+        step: Some(how_far(PLAYED, lang)),
         unplayed: deck.played.is_none(),
         ..Shown::default()
     };
@@ -53,6 +64,57 @@ pub(super) fn shelf(decks: &[Deck]) -> Shelf {
         ..Shelf::default()
     }
 }
+
+/// Makes it the house's: nobody has played these, rated or filed them.
+pub(super) fn of_the_house(shelf: &mut Shelf) {
+    shelf.house = true;
+    for shown in &mut shelf.decks {
+        *shown = Shown {
+            deck: Deck {
+                rating: None,
+                played: None,
+                ..shown.deck.clone()
+            },
+            id: std::mem::take(&mut shown.id),
+            led_by: shown.led_by.take(),
+            size: std::mem::take(&mut shown.size),
+            ..Shown::default()
+        };
+    }
+}
+
+/// Opens the folders and tags in the list's place, with the first deck's own
+/// beside them.
+pub(super) fn file(shelf: &mut Shelf) {
+    shelf.collections = Some(vec![
+        ("Commander night".into(), 3, false),
+        ("Lent to friends".into(), 1, false),
+        ("#budget".into(), 2, true),
+    ]);
+    shelf.filing = shelf.decks.first().map(|shown| Filing {
+        deck: shown.id.clone(),
+        fits: true,
+        ..Filing::default()
+    });
+}
+
+/// The deck's cards and when it was saved, as the lobby says it.
+fn size(deck: &Deck, lang: Lang) -> String {
+    let now = crate::lobby::parts::now_secs();
+    let summary = DeckSummary {
+        copies: deck.copies,
+        updated_at: now.saturating_sub(3 * 24 * 60 * 60),
+        ..DeckSummary::default()
+    };
+    baylee_client_core::lobby::shelf::meta_line(lang, &summary, now)
+}
+
+const PLAYED: DeckPlayStats = DeckPlayStats {
+    games_played: 49,
+    wins: 31,
+    current_streak: 4,
+    best_streak: 4,
+};
 
 /// A shelf of somebody who has built for years: these decks over and over.
 pub(super) fn many(decks: &[Deck], count: usize) -> Vec<Deck> {
@@ -82,7 +144,7 @@ const PEOPLE: [&str; 6] = ["Mira", "Tom\u{e1}s", "Jun", "Oda", "Priya", "Nils"];
 
 /// So many games over the last months, every third with a replay: the
 /// reader's own or what a visitor reads.
-pub(super) fn story(whose: Whose, count: usize) -> Story {
+pub(super) fn story(whose: Whose, count: usize, lang: Lang) -> Story {
     let own = whose == Whose::Own;
     let mut elo = 1500;
     let mut games: Vec<Line> = (0..count)
@@ -103,7 +165,7 @@ pub(super) fn story(whose: Whose, count: usize) -> Story {
             if ranked {
                 elo += delta;
             }
-            line(n, own, outcome, ranked.then_some((elo, delta)))
+            line((n, lang), own, outcome, ranked.then_some((elo, delta)))
         })
         .collect();
     games.reverse();
@@ -151,24 +213,17 @@ pub(super) fn story(whose: Whose, count: usize) -> Story {
     }
 }
 
-fn line(n: usize, own: bool, outcome: Outcome, elo: Option<(i32, i32)>) -> Line {
-    let (month, day) = if n < 16 {
-        ("December", 24 - n)
-    } else {
-        ("November", 30 - (n - 16) % 30)
-    };
+fn line((n, lang): (usize, Lang), own: bool, outcome: Outcome, elo: Option<(i32, i32)>) -> Line {
+    let date = CHRISTMAS - time::Duration::days(i64::try_from(n).unwrap_or(0));
+    let calendar = Calendar::on(CHRISTMAS, lang);
     let name = PEOPLE[n % PEOPLE.len()];
     let house = own && elo.is_none();
     let against = match (house, n % 9 == 4) {
-        (true, _) => ReplayPhrase::House.text(Lang::En).to_owned(),
-        (false, true) => Phrase::BookSomebody.text(Lang::En).to_owned(),
+        (true, _) => ReplayPhrase::House.text(lang).to_owned(),
+        (false, true) => Phrase::BookSomebody.text(lang).to_owned(),
         (false, false) => name.to_owned(),
     };
-    let day = match n {
-        0 => "Today".to_owned(),
-        1 => "Yesterday".to_owned(),
-        _ => format!("{} {day}", &month[..3]),
-    };
+    let day = calendar.day(date);
     let chair = |name: &str, you, deck: Option<&str>, colours: &str| super::super::facts::Chair {
         name: name.to_owned(),
         you,
@@ -179,7 +234,7 @@ fn line(n: usize, own: bool, outcome: Outcome, elo: Option<(i32, i32)>) -> Line 
     Line {
         key: format!("game {n}"),
         outcome,
-        month: Some(format!("{month} 2026")),
+        month: Some(calendar.month(date)),
         when: if own {
             format!("{day}, 20:1{}", n % 10)
         } else {
@@ -199,7 +254,12 @@ fn line(n: usize, own: bool, outcome: Outcome, elo: Option<(i32, i32)>) -> Line 
         recorded: (own && n % 3 != 1).then(|| Recorded {
             entry: n,
             chairs: vec![
-                chair("You", true, Some("Marwyn, the Nurturer"), "G"),
+                chair(
+                    ReplayPhrase::You.text(lang),
+                    true,
+                    Some("Marwyn, the Nurturer"),
+                    "G",
+                ),
                 chair(
                     &against,
                     false,

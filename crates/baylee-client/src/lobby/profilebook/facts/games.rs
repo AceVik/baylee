@@ -119,7 +119,7 @@ pub(crate) struct Story {
 
 /// The calendar a page is written from.
 #[derive(Clone, Copy)]
-struct Calendar {
+pub(crate) struct Calendar {
     lang: Lang,
     offset: i32,
     today: Date,
@@ -136,8 +136,18 @@ impl Calendar {
         }
     }
 
+    /// As it is read on this day.
+    #[cfg(any(test, feature = "dev-control"))]
+    pub fn on(today: Date, lang: Lang) -> Self {
+        Self {
+            lang,
+            offset: 0,
+            today,
+        }
+    }
+
     /// A day in a word or two; its year where that is not this one.
-    fn day(self, day: Date) -> String {
+    pub fn day(self, day: Date) -> String {
         match (self.today - day).whole_days() {
             0 => ReplayPhrase::Today.text(self.lang).to_owned(),
             1 => ReplayPhrase::Yesterday.text(self.lang).to_owned(),
@@ -146,7 +156,7 @@ impl Calendar {
         }
     }
 
-    fn month(self, day: Date) -> String {
+    pub fn month(self, day: Date) -> String {
         format!("{} {}", self.lang.month_name(day.month()), day.year())
     }
 }

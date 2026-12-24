@@ -4987,16 +4987,17 @@ driven by a tape instead of a socket.
   seat whose hidden cards stay hidden (its player unticked the consent; the
   house and models always share). A hosted tape is asked for that seat and
   the gateway masks it; a local record holds every hand.
-- **The Replays tab** (`Hub::Replays`, `src/lobby/replays.rs`, desktop only)
+- **The library** (`src/lobby/replays.rs`; its page is the Games chapter of the
+  player's book, docs/client-lobby.md §"The profile as a book")
   lists this computer's kept records and the account's hosted games
-  (`GET /replays`, a page of 20, *Older online games*), grouped by day, newest
+  (`GET /replays`, a page of 20, *Older online games*), grouped by month, newest
   first, filtered by source (All, Against the house, Online, Archived),
   result and a query over players and commanders. Nothing is deleted from
-  it: a row's `⋯` *Archive*s it (a kept record moves to `records/archive/`,
+  it: the pointed game's *Archive* puts it away (a kept record moves to `records/archive/`,
   out of the retention's reach; a hosted game is `PUT
   /replays/{g}/archived`, its record stays on the gateway) and *Unarchive*
   brings it back from *Archived*, as new as the moment it comes back: it
-  stands among the 20 kept as if it had just been played. The same menu holds the consent for a
+  stands among the 20 kept as if it had just been played. The same page holds the consent for a
   hosted game (*Let others see my hand and deck in this game's replay*,
   On/Off, `PUT /replays/{g}/share`), which the end sheet of a hosted game
   shows ticked over its ways. A choice the gateway did not take goes back to
@@ -5008,7 +5009,7 @@ driven by a tape instead of a socket.
   taken stands behind its words until the next press. A page of the list that
   did not come is said and can be asked for again, the first one with *Retry*
   under the list. A replay opens as `Screen::Replay`, never
-  `Screen::Seated`; leaving it comes back to the tab. *Watch replay* stands
+  `Screen::Seated`; leaving it comes back to the book. *Watch replay* stands
   on a finished game's end sheet (a local game, a hosted one the player sat
   in); a replay's end sheet offers *Watch again*, *Watch from…* and *Back to
   replays*.

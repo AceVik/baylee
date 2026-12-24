@@ -620,7 +620,7 @@ fn tick(
         if std::mem::replace(&mut book.asked_anew, state.replays.visits) != state.replays.visits {
             book.games.stale();
         }
-        if state.book.open || page.handle == book.mine {
+        if state.book_open() || page.handle == book.mine {
             games::own(book, now);
         }
     }

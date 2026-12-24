@@ -248,7 +248,12 @@ fn list<'a>(facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Group<'a> {
         Phrase::DecksSearchHint.text(lang),
         Some(press(DecksPress::ClearSearch)),
     );
-    group = lines(group, pen, filters(shelf, pen));
+    let cuts = if pen.folded {
+        cleared(shelf, pen)
+    } else {
+        filters(shelf, pen)
+    };
+    group = lines(group, pen, cuts);
     if let Some(moving) = shelf.moving.as_ref().filter(|_| !shelf.house) {
         for said in moving.says.iter().chain(&moving.origin) {
             group = prose(group, pen, (Hand::Sans, 15.0, FADED), said.as_str());
@@ -268,7 +273,7 @@ fn list<'a>(facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Group<'a> {
         let again = Phrase::ShellRetry.text(lang);
         group = lines(group, pen, vec![Word::way(again, press(DecksPress::Retry))]);
     }
-    rows(group, facts, on, pen)
+    rows(group.space(5.0), facts, on, pen)
 }
 
 /// Whose decks, and the other ways to more of them.
@@ -287,7 +292,10 @@ fn halves(shelf: &Shelf, pen: &Pen) -> Vec<Word> {
         ),
         Word::way(Phrase::ImportDeck.text(lang), press(DecksPress::Import)),
     ];
-    if !shelf.house {
+    if pen.touch {
+        words.push(words::fold(pen));
+    }
+    if !shelf.house && !pen.folded {
         words.push(Word::way(
             Phrase::ShelfCollections.text(lang),
             organizer::Action::Open.press(),
@@ -351,13 +359,15 @@ fn filters(shelf: &Shelf, pen: &Pen) -> Vec<Word> {
             press(DecksPress::Sort(next)),
         ));
     }
-    if shelf.filtered {
-        words.push(Word::way(
-            Phrase::FilterClear.text(lang),
-            press(DecksPress::ClearFilters),
-        ));
-    }
+    words.extend(cleared(shelf, pen));
     words
+}
+
+/// The way back to the whole shelf, while it is cut down.
+fn cleared(shelf: &Shelf, pen: &Pen) -> Vec<Word> {
+    let clear = Phrase::FilterClear.text(pen.lang);
+    let clear = Word::way(clear, press(DecksPress::ClearFilters));
+    shelf.filtered.then_some(clear).into_iter().collect()
 }
 
 /// The folders, the tags and the collections that fill themselves.
@@ -399,7 +409,7 @@ fn rows<'a>(mut group: Group<'a>, facts: &'a Facts, on: Option<usize>, pen: &Pen
     }
     // A shelf that fits on its page shows the pictures; a long one is read
     // by its names, and more of them stand on one leaf.
-    let high = if shelf.decks.len() > 5 {
+    let high = if shelf.decks.len() > 5 || pen.touch {
         tall(pen, 17.0) + tall(pen, 14.0) + 8.0
     } else {
         (tall(pen, 20.0) + tall(pen, 15.0) + 14.0).max(76.0)
@@ -419,6 +429,7 @@ fn rows<'a>(mut group: Group<'a>, facts: &'a Facts, on: Option<usize>, pen: &Pen
             pointed: on == Some(at),
             next: !shelf.house && shown.deck.index == next && next.is_some(),
             works: !facts.aside,
+            busy: shelf.reading,
         };
         group = group.item(at, high, move |c, pen, row, w| {
             shelved(c, pen, row, w, (at, shown), shelf.house, look);
@@ -477,6 +488,8 @@ struct Standing {
     next: bool,
     /// It can be opened from here.
     works: bool,
+    /// The house's decks are being read, and none can be taken.
+    busy: bool,
 }
 
 /// One deck of the list: its picture, its name, what it is for, how good it
@@ -514,15 +527,45 @@ fn shelved(
     let wide = tall_ * 626.0 / 457.0;
     small_picture(c, pen, row, deck, (x, pen.px(4.0), wide, tall_));
     let x = x + wide + pen.px(12.0);
-    let pencil = if look.works {
-        pen.least(34.0, if pen.touch { 44.0 } else { 26.0 })
-    } else {
-        pen.px(4.0)
+    // The signs at the row's end, each a press of its own: a house deck is
+    // taken to play at once and looked at, one's own is opened.
+    let index = deck.index.unwrap_or_default();
+    let signs: Vec<(char, Phrase, DecksPress)> = match (look.works, house) {
+        (false, _) => Vec::new(),
+        (true, false) => vec![(PENCIL, Phrase::ShellEdit, DecksPress::Edit(index))],
+        (true, true) => {
+            let read = (EYE, Phrase::HousePreview, DecksPress::Preview(index));
+            let take = (PLUS, Phrase::ShellAddAndUse, DecksPress::AddAndUse(index));
+            let take = (!look.busy).then_some(take);
+            take.into_iter().chain([read]).collect()
+        }
     };
-    let figures = if house { 0.0 } else { pen.least(112.0, 80.0) };
-    let room = w - x - figures - pencil;
+    let one = pen.least(34.0, if pen.touch { 44.0 } else { 26.0 });
+    #[allow(clippy::cast_precision_loss)] // two at most
+    let pencil = (one * signs.len() as f32).max(pen.px(4.0));
     let large = look.high > 70.0;
     let (name, under) = if large { (20.0, 15.0) } else { (17.0, 14.0) };
+    // The figures at the end take what they are wide, and the name the rest.
+    let results = results(deck, pen).filter(|_| !house);
+    let badge = pen.px(if large { 32.0 } else { 24.0 });
+    // On a narrow page the Elo stands under the name, which needs the room.
+    let narrow = pen.wide / pen.point < 420.0;
+    let elo = deck
+        .rating
+        .filter(|_| !house)
+        .map(|r| lang.grouped(positive(r.elo)));
+    let results = results.filter(|_| !(narrow && elo.is_some()));
+    let above = match &elo {
+        Some(_) if narrow => badge,
+        Some(elo) => badge + pen.breadth_of(elo, name - 1.0) + pen.px(8.0),
+        None => colours_width(&deck.identity, pen.px(15.0), pen.px(4.0)),
+    };
+    let below = results
+        .as_ref()
+        .or(elo.as_ref().filter(|_| narrow))
+        .map_or(0.0, |said| pen.breadth_of(said, under - 1.0) * 1.04);
+    let room = |end: f32| w - x - pencil - pen.px(8.0) - end;
+    let (above, below) = (room(above), room(below));
     let first = (look.high - tall(pen, name) - tall(pen, under)) * 0.5;
     let mut from = x;
     if shown.starred {
@@ -541,7 +584,7 @@ fn shelved(
         row,
         (Hand::Name, name, INK),
         &deck.name,
-        (from, first, x + room - from),
+        (from, first, x + above - from),
     );
     let second = first + tall(pen, name);
     // What is wrong with it says so in words and with a sign, not by red ink
@@ -557,16 +600,16 @@ fn shelved(
         );
         let from = x + size * 1.6;
         let look = (Hand::Sans, under, RED);
-        pen.name(c, row, look, notice, (from, second, x + room - from));
+        pen.name(c, row, look, notice, (from, second, x + below - from));
     } else {
         let next = look.next.then(|| Phrase::BookPlaysNext.text(lang));
-        let said: Vec<&str> = [Some(deck.format.as_str()), next, shown.led_by.as_deref()]
+        let said: Vec<&str> = [Some(deck.format.as_str()), shown.led_by.as_deref(), next]
             .into_iter()
             .flatten()
             .filter(|part| !part.is_empty())
             .collect();
         let look = (Hand::Sans, under, FADED);
-        pen.name(c, row, look, &said.join(" \u{b7} "), (x, second, room));
+        pen.name(c, row, look, &said.join(" \u{b7} "), (x, second, below));
     }
     let end = pencil + pen.px(2.0);
     if house {
@@ -582,7 +625,6 @@ fn shelved(
             side,
         );
     } else if let Some(rating) = deck.rating {
-        let badge = pen.px(if large { 34.0 } else { 26.0 });
         let middle = pen.px(first) + pen.size(name) * 0.62;
         pen.insignia(
             c,
@@ -591,13 +633,15 @@ fn shelved(
             rating.rank,
             true,
         );
-        pen.word(
-            c,
-            row,
-            (Hand::Serif, name - 1.0, INK),
-            lang.grouped(positive(rating.elo)),
-            (At::Right(end + badge + pen.px(6.0)), first),
-        );
+        let elo = elo.unwrap_or_default();
+        if narrow {
+            let look = (Hand::Serif, under, INK);
+            pen.word(c, row, look, elo, (At::Right(end), second));
+        } else {
+            let look = (Hand::Serif, name - 1.0, INK);
+            let at = At::Right(end + badge + pen.px(6.0));
+            pen.word(c, row, look, elo, (at, first));
+        }
     } else {
         let whole = colours_width(&deck.identity, pen.px(15.0), pen.px(4.0));
         colours(
@@ -609,7 +653,7 @@ fn shelved(
             15.0,
         );
     }
-    if let Some(results) = results(deck, pen).filter(|_| !house) {
+    if let Some(results) = results {
         let look = (Hand::Sans, under - 1.0, FADED);
         pen.word(c, row, look, results, (At::Right(end), second));
     }
@@ -620,7 +664,6 @@ fn shelved(
             DecksPress::Edit(index)
         }
     };
-    let index = deck.index.unwrap_or_default();
     // What is pointed at already opens with the next press; in one column its
     // page comes first, as nothing of it can be seen beside the list.
     let lead = if look.pointed && look.works && pen.columns > 1 {
@@ -635,33 +678,21 @@ fn shelved(
     if !house && look.works {
         c.entity(on).insert(crate::lobby::focusing::TileOf(index));
     }
-    if look.works {
-        let (sign, says) = if house {
-            (crate::hud::glyph::EYE, Phrase::HousePreview)
-        } else {
-            (PENCIL, Phrase::ShellEdit)
-        };
-        let at = (w - pencil, pen.px(1.0), pencil, high - pen.px(2.0));
-        let open = pen.beside(
-            c,
-            row,
-            at,
-            Lead::Press(press(opens(index))),
-            says.text(lang),
-        );
+    for (n, (sign, says, press_)) in signs.into_iter().enumerate() {
+        #[allow(clippy::cast_precision_loss)] // two at most
+        let x = w - pencil + one * n as f32;
+        let at = (x, pen.px(1.0), one, high - pen.px(2.0));
+        let lead = Lead::Press(press(press_));
+        let open = pen.beside(c, row, at, lead, says.text(lang));
         let size = pen.size(15.0) * 0.9;
-        pen.sign(
-            c,
-            open,
-            sign,
-            ((pencil - size) * 0.5, (high - size * 1.2) * 0.5, size),
-            pen.ink,
-        );
+        let at = ((one - size) * 0.5, (high - size * 1.2) * 0.5, size);
+        pen.sign(c, open, sign, at, pen.ink);
     }
 }
 
 /// The signs of a favourite, of what is wrong with a deck, and of the way into
 /// the editor.
+use crate::hud::glyph::{EYE, PLUS};
 const STAR: char = '\u{f005}';
 const WARNING: char = '\u{f071}';
 const PENCIL: char = '\u{f303}';
@@ -717,7 +748,7 @@ fn back(c: &mut Commands, pen: &Pen, hold: Entity) {
 /// what can be done with it.
 fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group<'a> {
     let deck = &shown.deck;
-    let says = |group: Group<'a>| {
+    let says = |group: Group<'a>, ways: bool| {
         let quiet = (Hand::Sans, 15.0, FADED);
         let mut group = group;
         for notice in &shown.notices {
@@ -745,10 +776,12 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
             group = prose(group, pen, (Hand::Slant, 16.0, INK), shown.about.as_str());
         }
         if ways && !facts.aside {
-            group = lines(group, pen, what_to_do(facts, shown, pen));
+            group = what_to_do(group, facts, shown, pen);
         }
         group
     };
+    // On a low page what can be done with the deck comes first.
+    let low = pen.tall * pen.s / pen.point < 380.0;
     // The picture takes the room the words leave it.
     let name = match (deck.rating, deck.played) {
         (Some(_), _) => 136.0,
@@ -756,14 +789,16 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
         (None, None) => 86.0,
     };
     let filing = if ways { 0.0 } else { 190.0 };
-    let rest: f32 = says(Group::bare(Side::Right))
+    let rest: f32 = says(Group::bare(Side::Right), ways)
         .rows
         .iter()
         .map(|row| row.h)
         .sum();
-    let picture_high = (pen.tall - rest - name - filing - 34.0).clamp(110.0, 262.0);
-    let group = Group::bare(Side::Right)
-        .row(picture_high + 34.0, move |c, pen, row, w| {
+    let most = if shown.banner.is_some() { 262.0 } else { 330.0 };
+    let most = (pen.wide / pen.s * 457.0 / 626.0).min(most).max(110.0);
+    let picture_high = (pen.tall - rest - name - filing - 34.0).clamp(110.0, most);
+    let seen = |group: Group<'a>| {
+        group.row(picture_high + 34.0, move |c, pen, row, w| {
             let wide = (pen.px(picture_high) * 626.0 / 457.0).min(w);
             picture(c, pen, row, deck, (0.0, pen.px(4.0), wide), w);
             if let Some(banner) = shown.banner {
@@ -771,10 +806,22 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
                 behind(c, row, banner, (x, pen.px(4.0), w - x));
             }
         })
-        .row(name, move |c, pen, row, w| {
+    };
+    let named = |group: Group<'a>| {
+        group.row(name, move |c, pen, row, w| {
             deck_words(c, pen, row, deck, (0.0, w));
-        });
-    says(group)
+        })
+    };
+    let group = Group::bare(Side::Right);
+    if low {
+        let group = if ways && !facts.aside {
+            what_to_do(named(group), facts, shown, pen)
+        } else {
+            named(group)
+        };
+        return seen(says(group, false));
+    }
+    says(named(seen(group)), ways)
 }
 
 /// How far the deck has come. What that takes stands at the page's foot
@@ -820,56 +867,59 @@ fn behind(c: &mut Commands, row: Entity, banner: Banner, (x, y, wide): (f32, f32
 #[cfg(target_arch = "wasm32")]
 fn behind(_: &mut Commands, _: Entity, _: Banner, _: (f32, f32, f32)) {}
 
-/// What the pointed deck can be used for.
-fn what_to_do(facts: &Facts, shown: &Shown, pen: &Pen) -> Vec<Word> {
+/// What can be done with the pointed deck: what matters most first, the rest in
+/// columns under it, and at the end what takes it away.
+fn what_to_do<'a>(group: Group<'a>, facts: &Facts, shown: &Shown, pen: &Pen) -> Group<'a> {
     let lang = pen.lang;
     let Some(index) = shown.deck.index else {
-        return Vec::new();
+        return group;
     };
     let way = |name: Phrase, what: DecksPress| Word::way(name.text(lang), press(what));
+    let main = |name: Phrase, what: Press| Word::main(name.text(lang), what);
     if facts.shelf.house {
-        let mut words = vec![way(Phrase::HousePreview, DecksPress::Preview(index))];
-        if !facts.shelf.reading {
-            words.push(way(Phrase::HouseAdd, DecksPress::Add(index)));
-            words.push(way(Phrase::ShellAddAndUse, DecksPress::AddAndUse(index)));
+        let look = way(Phrase::HousePreview, DecksPress::Preview(index));
+        if facts.shelf.reading {
+            return lines(group, pen, vec![look]);
         }
-        return words;
+        let take = press(DecksPress::AddAndUse(index));
+        let group = lines(group, pen, vec![main(Phrase::ShellAddAndUse, take)]);
+        let add = way(Phrase::HouseAdd, DecksPress::Add(index));
+        return words::grid(group, pen, &[add, look]);
     }
     let next = facts.next.and_then(|at| facts.decks.get(at));
-    let mut words = vec![if next.is_some_and(|next| next.index == Some(index)) {
-        Word::said(Phrase::BookPlaysNext.text(lang))
+    let next = next.is_some_and(|next| next.index == Some(index));
+    let edit = main(Phrase::ShellEdit, press(DecksPress::Edit(index)));
+    let mut group = if next {
+        let chosen = Phrase::BookPlaysNext.text(lang);
+        let group = words::line(group, pen, None, (Hand::Slant, 16.0, INK), chosen);
+        lines(group, pen, vec![edit])
     } else {
-        Word::way(
-            Phrase::BookPlayNext.text(lang),
-            Press::Play(PlayPress::PickDeck(index)),
-        )
-    }];
-    words.push(way(Phrase::ShellEdit, DecksPress::Edit(index)));
-    words.push(way(Phrase::BuildRename, DecksPress::Rename(index)));
-    words.push(way(Phrase::DecksDuplicate, DecksPress::Duplicate(index)));
-    if facts.shelf.history {
-        words.push(way(Phrase::DecksHistory, DecksPress::History(index)));
-    }
+        let play = Press::Play(PlayPress::PickDeck(index));
+        lines(group, pen, vec![main(Phrase::BookPlayNext, play), edit])
+    };
     let star = if shown.starred {
         Phrase::DecksUnfavourite
     } else {
         Phrase::DecksFavourite
     };
-    words.push(way(star, DecksPress::Favourite(index)));
-    words.push(Word::way(
-        Phrase::ShelfManage.text(lang),
-        organizer::Action::File(index).press(),
-    ));
+    let mut others = vec![
+        way(Phrase::BuildRename, DecksPress::Rename(index)),
+        way(Phrase::DecksDuplicate, DecksPress::Duplicate(index)),
+    ];
+    if facts.shelf.history {
+        others.push(way(Phrase::DecksHistory, DecksPress::History(index)));
+    }
+    others.push(way(star, DecksPress::Favourite(index)));
+    let file = organizer::Action::File(index).press();
+    others.push(Word::way(Phrase::ShelfManage.text(lang), file));
     if let Some(deck) = shown.wears {
         let name = Phrase::DeckAppearance.text(lang);
-        words.push(Word::new(name, Set::Way, Lead::Wear(deck)));
+        others.push(Word::new(name, Set::Way, Lead::Wear(deck)));
     }
-    words.push(Word::new(
-        Phrase::Delete.text(lang),
-        Set::Away,
-        Lead::Press(press(DecksPress::Delete(index))),
-    ));
-    words
+    group = words::grid(group, pen, &others);
+    let away = Lead::Press(press(DecksPress::Delete(index)));
+    let away = Word::new(Phrase::Delete.text(lang), Set::Away, away);
+    lines(group, pen, vec![away])
 }
 
 /// The folder and the tags of the pointed deck, to be written.

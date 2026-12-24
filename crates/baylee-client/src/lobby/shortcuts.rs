@@ -220,6 +220,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
     let hub = table && !in_room && state.lobby.awaiting().is_none_or(|_| state.room_away);
     let sheet = hub_sheet_open(state);
     let play = hub
+        && !state.book_open()
         && (state.hub == Hub::Tables
             || super::home::painted(state)
             || (state.hub == Hub::Play && !state.can_enter_challenges()))
@@ -276,7 +277,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         ShellAction::Refresh
             if hub
                 && (state.hub != Hub::Play
-                    || state.book.open
+                    || state.book_open()
                     || state.can_play_online()
                     || state.can_enter_challenges()) =>
         {

@@ -116,8 +116,8 @@ BookAll = all
 BookAllOf = all { $n }
 BookChooseOther = choose another
 BookGoOn = go on
-BookPlayNext = play it next
-BookPlaysNext = plays next
+BookPlayNext = Choose for the next game
+BookPlaysNext = Chosen for the next game
 BookOpenDeck = open
 # Arguments: n
 BookEloOfLast = Elo, last { $n } games

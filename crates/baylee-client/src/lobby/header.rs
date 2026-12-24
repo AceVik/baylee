@@ -867,7 +867,7 @@ pub(super) fn badge(
 
 /// What the way back is called: a chair kept for the next game is taken by
 /// playing again.
-fn return_words(state: &LobbyState) -> Phrase {
+pub(super) fn return_words(state: &LobbyState) -> Phrase {
     if strips::plays_again(&state.lobby) {
         Phrase::PlayAgain
     } else {

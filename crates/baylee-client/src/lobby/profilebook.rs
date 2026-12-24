@@ -105,6 +105,8 @@ enum Lead {
     Item(usize),
     /// The sleeve and playmat of the deck with this id.
     Wear(uuid::Uuid),
+    /// To everything a list can be cut down by, or away from it.
+    Unfold,
 }
 
 /// What stands at the page's foot while something is pointed at.
@@ -289,6 +291,8 @@ enum Want {
     Stop(&'static str),
     /// The last entry of the list on this leaf.
     LastRow,
+    /// The first entry a search left.
+    Found,
 }
 
 /// The book that is read now.
@@ -317,6 +321,10 @@ pub(crate) struct Reading {
     about: bool,
     /// Somebody writes in the chapter's search.
     searches: bool,
+    /// What cuts the lists down lies open on a small page.
+    unfolded: bool,
+    /// How far the row of bookmarks over a small page was moved.
+    strip: f32,
     /// The reader put the own book away.
     leave: bool,
     /// Where the own book was when another player's was opened out of it.
@@ -488,6 +496,10 @@ impl Reading {
             Lead::Ask(ask) => {
                 asks.write(ask.clone());
             }
+            Lead::Unfold => {
+                self.unfolded = !self.unfolded;
+                self.version += 1;
+            }
             Lead::Item(at) => {
                 self.point_at(*at);
                 self.about = self.columns() == 1;
@@ -543,6 +555,7 @@ pub(super) fn install(app: &mut App) {
                 rise,
                 point,
                 settle_focus,
+                strip,
                 art::arrive,
             )
                 .chain()
@@ -619,7 +632,7 @@ fn follow(
     if mount.is_none() {
         // Behind a page that was opened out of it the book stays open where
         // it was.
-        if state.book.open {
+        if state.book_open() {
             reading.mount = None;
         } else if reading.mount.is_some() || reading.key.is_some() {
             *reading = Reading {
@@ -798,12 +811,16 @@ fn agree(
         return;
     }
     if std::mem::take(&mut reading.leave) {
-        state.book.open = false;
+        state.shut_the_book();
         return;
     }
     if state.book.back {
         state.book.back = false;
         reading.back(still);
+    }
+    if state.book.found {
+        state.book.found = false;
+        reading.want = Some(Want::Found);
     }
     // The line to write on stands on the chapter's first leaf.
     let searches = match reading.chapter() {
@@ -888,6 +905,8 @@ struct Furniture {
     marks: Vec<Chapter>,
     chapter: Chapter,
     foot: (usize, usize, Option<Vec<String>>),
+    /// What the way back to a table that waits is called.
+    back: Option<String>,
     metal: Option<Color>,
 }
 
@@ -901,9 +920,12 @@ struct Page {
     on: Option<usize>,
 }
 
-/// The row of bookmarks over a small page.
-#[derive(Component)]
-struct TabRow;
+/// The row of bookmarks over a small page, and whether it was seen to that
+/// the open one stands in the window.
+#[derive(Component, Default)]
+struct TabRow {
+    seen: bool,
+}
 
 /// The hiding and turning paper.
 #[derive(Component)]
@@ -992,7 +1014,9 @@ fn write(
     let metal = league.unwrap_or(pen::BRASS);
     let order = reading.order();
     let lang = reading.lang;
+    let folded = mount.kind == Kind::Page && !reading.unfolded;
     let pen = || Pen {
+        folded,
         ink: pen::league_ink(metal),
         metal,
         order,
@@ -1027,27 +1051,14 @@ fn write(
     let next = reading
         .places
         .get(reading.turner.goal() + 1)
-        .map(|next| {
-            if place.is_some_and(|p| p.chapter == next.chapter) {
-                next.heads.clone()
-            } else {
-                Vec::new()
-            }
-        })
-        .map(|heads| {
-            if heads.is_empty() {
-                let next = &reading.places[reading.turner.goal() + 1];
-                vec![next.chapter.name().text(reading.lang).to_owned()]
-            } else {
-                heads
-            }
-        })
-        .filter(|_| mount.kind == Kind::Page);
+        .filter(|_| mount.kind == Kind::Page)
+        .map(|next| ahead(&reading.facts, place, next, lang));
     let want = Furniture {
         order,
         marks: reading.tabs(),
         chapter: reading.chapter(),
         foot: place.map_or((0, 1, None), |p| (p.leaf, p.leaves, next)),
+        back: reading.facts.back.clone(),
         metal: league,
     };
     let same = furniture.iter().any(|(_, old)| *old == want);
@@ -1055,7 +1066,7 @@ fn write(
         for (old, _) in furniture.iter().filter(|_| !fresh) {
             c.entity(old).try_despawn();
         }
-        furnish(c, &hand, root, &mount, want);
+        furnish(c, &hand, root, &mount, (want, reading.strip));
     }
     let shown = match look.slide {
         Some((moves, lies, _)) => vec![lies, moves],
@@ -1088,6 +1099,26 @@ fn write(
     }
 }
 
+/// What the next leaf is, for the way there.
+fn ahead(facts: &Facts, here: Option<&Place>, next: &Place, lang: Lang) -> Vec<String> {
+    let said = |text: &str| vec![text.to_owned()];
+    if here.is_none_or(|here| here.chapter != next.chapter) {
+        return said(next.chapter.name().text(lang));
+    }
+    let deck = || facts.shelf.decks.get(next.on?);
+    if next.about {
+        if let Some(deck) = deck().filter(|_| next.heads.is_empty()) {
+            return said(&deck.deck.name);
+        }
+    } else if listed(next.chapter, facts.whose) {
+        return said(Phrase::RankedNextPage.text(lang));
+    }
+    if next.heads.is_empty() {
+        return said(next.chapter.name().text(lang));
+    }
+    next.heads.clone()
+}
+
 /// The book's own tree, over the painting or over the page.
 fn stand_up(c: &mut Commands, key: Root) -> Entity {
     let mount = key.mount.clone();
@@ -1108,7 +1139,13 @@ fn stand_up(c: &mut Commands, key: Root) -> Entity {
 }
 
 /// The bookmarks, the ribbon, the way out and a small page's foot.
-fn furnish(c: &mut Commands, pen: &Pen, root: Entity, mount: &Mount, what: Furniture) {
+fn furnish(
+    c: &mut Commands,
+    pen: &Pen,
+    root: Entity,
+    mount: &Mount,
+    (what, strip): (Furniture, f32),
+) {
     // A layer counts among its siblings only, and the pages are the root's
     // children: so each of these is one as well.
     let mut layer = |z: i32| {
@@ -1126,12 +1163,12 @@ fn furnish(c: &mut Commands, pen: &Pen, root: Entity, mount: &Mount, what: Furni
     let edge = layer(Z_EDGE);
     let ribbon = layer(Z_RIBBON);
     let top = layer(Z_TOP);
-    paper::tabs(c, pen, marks, mount, (&what.marks, what.chapter), 0);
+    paper::tabs(c, pen, marks, mount, (&what.marks, what.chapter), strip);
     paper::edge(c, edge, mount);
     paper::ribbon(c, ribbon, mount, what.metal, 0);
     paper::close(c, pen, top, mount, 0);
     if small {
-        paper::bar(c, pen, top, mount, what.foot, 0);
+        paper::bar(c, pen, top, mount, (what.foot, what.back), 0);
     }
 }
 
@@ -1558,11 +1595,68 @@ fn mark(c: &mut Commands, on: Entity, size: Vec2, how: Mark, (keyed, point): (bo
     }
 }
 
+/// The word that lays open what cuts a list down, for a press on it.
+#[cfg(test)]
+pub(super) fn word_for_the_filters(world: &mut World) -> Option<Entity> {
+    let mut words = world.query::<(Entity, &Lead)>();
+    let word = words.iter(world).find(|(_, lead)| **lead == Lead::Unfold);
+    word.map(|(at, _)| at)
+}
+
+/// Whether this lies in the book, so that a test can tell it from what lies
+/// under it.
+#[cfg(test)]
+pub(super) fn holds(world: &World, entity: Entity) -> bool {
+    std::iter::successors(Some(entity), |at| {
+        world.get::<ChildOf>(*at).map(ChildOf::parent)
+    })
+    .any(|at| world.get::<Root>(at).is_some())
+}
+
+/// Brings the open bookmark into the window where the row is wider, and keeps
+/// where somebody moved the row to.
+fn strip(
+    mut reading: ResMut<Reading>,
+    mut rows: Query<(
+        &mut TabRow,
+        &mut ScrollPosition,
+        &ComputedNode,
+        &UiGlobalTransform,
+        &Children,
+    )>,
+    marks: Query<(&Tab, &ComputedNode, &UiGlobalTransform)>,
+) {
+    for (mut row, mut scroll, node, at, children) in &mut rows {
+        if !row.seen {
+            let mark = children
+                .iter()
+                .filter_map(|child| marks.get(child).ok())
+                .find(|(tab, ..)| tab.open);
+            let Some((_, mark, lies)) = mark.filter(|_| node.size().x > 0.0) else {
+                continue;
+            };
+            row.seen = true;
+            let half = (node.size().x - mark.size().x) * 0.5;
+            let off = lies.translation.x - at.translation.x;
+            if off.abs() > half {
+                // The middle of the row, as far as its ends allow.
+                let most = (node.content_size().x - node.size().x).max(0.0);
+                let scale = node.inverse_scale_factor();
+                scroll.x = (scroll.x + off * scale).clamp(0.0, most * scale);
+            }
+        }
+        if (reading.strip - scroll.x).abs() > 0.5 {
+            reading.bypass_change_detection().strip = scroll.x;
+        }
+    }
+}
+
 /// Puts the keys where the book wants them once that is written.
 fn settle_focus(
     mut reading: ResMut<Reading>,
     stops: Query<(Entity, &Stop, &Lead)>,
     focus: Option<ResMut<InputFocus>>,
+    visible: Option<ResMut<InputFocusVisible>>,
 ) {
     let Some(want) = reading.want.filter(|_| reading.in_front()) else {
         return;
@@ -1575,16 +1669,20 @@ fn settle_focus(
             .find(|(_, stop, _)| stop.table == order && stop.id == keys::MARKS[at])
             .map(|(entity, ..)| entity)
     };
+    let stop = |id: &str| {
+        stops
+            .iter()
+            .find(|(_, stop, _)| stop.table == order && stop.id == id)
+            .map(|(entity, ..)| entity)
+    };
     let open = || {
         let tabs = reading.tabs();
         tabs.iter().position(|c| *c == reading.chapter())
     };
     let to = match want {
         Want::Mark(at) => mark(at),
-        Want::Stop(id) => stops
-            .iter()
-            .find(|(_, stop, _)| stop.table == order && stop.id == id)
-            .map(|(entity, ..)| entity),
+        Want::Stop(id) => stop(id),
+        Want::Found => stop(keys::row_id(0)),
         Want::LastRow => stops
             .iter()
             .filter(|(_, stop, _)| stop.table == order && keys::is_row(stop.id))
@@ -1604,6 +1702,12 @@ fn settle_focus(
     };
     if let Some(to) = to {
         focus.set(to, FocusCause::Navigated);
+        // It was a key that went there.
+        if want == Want::Found
+            && let Some(mut visible) = visible
+        {
+            visible.0 = true;
+        }
         reading.want = None;
     }
 }

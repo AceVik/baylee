@@ -256,6 +256,8 @@ impl HubPress {
                     } else {
                         hub
                     };
+                // Also to the page the book lies on, which does not change.
+                state.shut_the_book();
                 if state.hub != hub {
                     state.planes = None;
                     state.hub = hub;
@@ -300,7 +302,7 @@ impl HubPress {
                     return;
                 }
                 if state.hub == Hub::Play
-                    && !state.book.open
+                    && !state.book_open()
                     && !state.can_play_online()
                     && !state.can_enter_challenges()
                 {

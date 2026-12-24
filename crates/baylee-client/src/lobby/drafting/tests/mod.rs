@@ -389,7 +389,7 @@ fn mine(app: &App) -> Vec<baylee_core::ids::CardIndex> {
 fn away(app: &mut App) {
     lobby_mut(app).read_book(crate::lobby::Chapter::Decks);
     app.update();
-    lobby_mut(app).book.open = false;
+    lobby_mut(app).shut_the_book();
     app.update();
 }
 
@@ -414,7 +414,7 @@ fn a_draft_deck_survives_a_look_into_the_library() {
     assert!(!super::builds(lobby(&app)));
     lobby_mut(&mut app).read_book(crate::lobby::Chapter::Decks);
     app.update();
-    lobby_mut(&mut app).book.open = false;
+    lobby_mut(&mut app).shut_the_book();
     app.update();
     press(&mut app, Press::Draft(Action::Open));
     assert!(super::builds(lobby(&app)), "the way back leads to the deck");

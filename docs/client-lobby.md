@@ -125,10 +125,11 @@ motion has no way there, only the place.
 
 **The book.** It opens on the table (`LobbyState::book`, `View::Book`): the
 same book from straight above, with bare pages. What stands on them is the
-player's profile, §"The profile as a book". A page of the lobby that comes up
-over the open book leads back to it, at the chapter that was left. Smaller
-windows have no table to open it on: there the profile fills the window, one
-page at a time.
+player's profile with their decks and their games, §"The profile as a book".
+The header's words Decks and Replays open it at those chapters. A page of the
+lobby that comes up over the open book leads back to it, at the chapter and the
+leaf that were left. Smaller windows have no table to open it on: there the
+book itself fills the window, one page at a time.
 
 **The holidays.** From 1 December a decorated tree stands in the lower left
 corner of the tavern, with candles that flicker, glass balls and lamps that
@@ -1183,9 +1184,11 @@ leaderboard entry.
 ### The profile as a book
 
 A profile is an open book (`lobby/profilebook`). Its bookmarks are the
-chapters: Overview, Ranked, Decks and Awards, and in the reader's own book
-Games and Look, which lay today's sheets over it (`ranked_profile::draw`: the
-Elo history, and the private banner, favourite deck and up to three pins).
+chapters: Overview, Ranked, Decks, Awards and Games, and in the reader's own
+book Look, which lays its sheet over it (`ranked_profile::draw`: the private
+banner, favourite deck and up to three pins). A guest and somebody without a
+connection have Overview, Decks and Games. A visitor's Games are there where
+Central shows them.
 The open bookmark, the ribbon's end, the headings and the first letter of the
 name have the colour of the player's league.
 
@@ -1221,9 +1224,20 @@ name have the colour of the player's league.
   of the lobby (`Kind::Over`, with a plate of its own), or as one page in
   leather that fills a small window (`Kind::Page`), with the bookmarks in a row
   that scrolls sideways and a foot that leads back, says which leaf it is and
-  names what is on the next. A guest and somebody without a connection get one
-  spread without bookmarks: what the book would hold, the chosen deck and the
-  way to sign in or to connect.
+  names what is on the next. The first page of a guest and of somebody without
+  a connection says what the book would hold and leads to signing in or to a
+  gateway.
+  The reader's own book is one of the lobby's pages (`LobbyState::read_book`,
+  `reads`): in the home's picture the top line stays over it, and a small window
+  shows the book alone. It belongs to the page it was opened on, and one rule
+  says whether it still lies there (`LobbyState::book_open`, `home/book.rs`): it
+  closes the moment another page comes up or something else takes the screen,
+  whoever brought that up, and does not come back when that goes. The editor and
+  a replay lead back to the same leaf, and a sheet lies over it. Every entry of
+  `over::OVER` says which of the two it is, so code that leads to a page never
+  has to think of the book. While it is open nothing under it answers a key or a
+  press (`tests/book_pages.rs` walks every page). Another player's book lies
+  over whatever is open and is put away.
   It opens once its paper has loaded (`art.rs`), so its ink is never read
   against the dark.
 - **What it says.** `profilebook::facts` gathers it as plain values, each an
@@ -1238,6 +1252,46 @@ name have the colour of the player's league.
   on the pages, and starts another leaf where a group no longer fits; the same
   groups run in one or two columns on a small page. Every place of the design
   is a constant there, in per cent of the picture.
+- **Decks** (`profilebook/shelf.rs`). The left page is the shelf, the right
+  one the deck that is pointed at, with its picture, its record, what is wrong
+  with it and everything that can be done with it. What matters most comes
+  first and larger (play it next, edit), then a grid of the others (rename,
+  duplicate, history, favourite, folder and tags, sleeve and playmat), and
+  delete alone at the end, with an Undo for six seconds. Over the list stand the search, the formats
+  the shelf has, the colours, favourites, "all cards playable" and the order;
+  Collections shows the folders and tags in the list's place, and Templates
+  shows the house's decks, which are read, taken and taken to play. The first
+  press on a row points at the deck and the second one opens it; the pencil at
+  the row's end opens it at once. A house deck's row ends in a plus sign, which
+  takes the deck and plays it next, and an eye, which reads it. There is one
+  form of the list, and no switch between tiles and lines. In a single column a row leads to the deck's
+  own page behind the list. What cuts the list down is the lobby's
+  (`DecksPress`), so it holds while the editor is open.
+- **Games** (`profilebook/games.rs`). The reader's games, the newest first
+  under their months: this device's records, the gateway's hosted games
+  (`GET /replays`) and the ranked games Central has kept
+  (`ranked_profile/games.rs`). Central gives a
+  game no id, so where one of its games may be one this device knows, they are
+  one row and never two (`client-core`'s `profilebook::story::rows`). The right page tells the
+  pointed game: who played with what, turns, minutes and Elo, the ways to
+  watch it from every seat it offers, archiving, the consent for one's hand,
+  and the opponent's own book. Below that stand the figures over all of them
+  and the way to the seasons. A browser has no session at Central and shows
+  the gateway's games only.
+- **A visitor's games** are the ranked ones Central shows of an account that
+  lets others see them (`player_games`), fifty at a time, over both pages. A
+  reply is shown only in the book it was asked for, a player who is unknown or
+  private has no such chapter and no error, and every name is cleaned before
+  it is written (`clean_name`). Free and private tables are never listed, and
+  the page says so.
+- **A list and its leaves** (`profilebook/leaves.rs`). A list runs over as many
+  leaves of its page as it needs; the wheel, Page Up and Page Down and the
+  small arrows under it turn them, and what is pointed at follows. The keys
+  walk the rows with the arrows and go on at a leaf's end; `/` goes to the
+  search, `Enter` or `↓` from there to the first row found. On a small page
+  the filters are folded away behind the word *Filters*, so that the list
+  begins on the first leaf. The lobby's top line lies under such a page, so its
+  foot also has the way back to a table the reader sits at.
 - **Awards.** Central's own order and grouping (`own_awards`, `player_awards`;
   `client-core::awards`); names and sentences are the website's, kept alike in
   `locales/*/interface/profile-book.ftl` and Central's `badges.ftl`. A locked
@@ -1255,8 +1309,9 @@ name have the colour of the player's league.
   pages comes in line by line. The paper is the picture itself, sampled as the
   home samples it, so that it cannot be told from what it covers. A small page
   slides; with reduced motion the ink only fades. Each turn sounds once.
-- **By hand.** `/seed {"profile":"own"}` (`visitor`, `new`, `guest`,
-  `offline`, `clear`) lays a sample book out for a picture.
+- **By hand.** `/seed {"profile":"own"}` (`many` for a shelf of eighty decks and
+  two hundred games, `visitor`, `new`, `guest`, `offline`, `clear`) lays a
+  sample book out for a picture and opens it.
 
 A column of the Elo history selects the matching result with the player's and
 deck's Elo changes. The chart and personal records cover only confirmed games
@@ -1292,11 +1347,11 @@ precedence over a signature card. The same assessment estimates a game
 plan from main-deck spells and leaves ambiguous lists unlabelled. Format
 legality is separate. The private cache is tied to the deck revision,
 algorithm and rules data. A cosmetic edit can reuse an unchanged list.
-The gallery and pickers read the cached portrait and keep space for the
+The shelf and the pickers read the cached portrait and keep space for the
 image and credit while loading. Search covers artist, signature card and
 the localized strategy as well as the deck name.
 
-Gallery, Compact, List and the Play, room and Ranked pickers share a
+The book's shelf and the Play, room and Ranked pickers share a
 deck medal and matching division border. They use the signed-in account's
 recorded rating for the format and the cards of the listed revision, which is
 how Central tells ratings apart. A new sleeve, mat or name keeps it, a changed

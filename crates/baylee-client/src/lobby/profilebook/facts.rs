@@ -8,8 +8,10 @@ mod games;
 mod shelf;
 
 #[cfg(any(test, feature = "dev-control"))]
-pub(crate) use games::Chair;
+pub(crate) use games::{Calendar, Chair};
 pub(crate) use games::{Line, Older, Recorded, Story};
+#[cfg(any(test, feature = "dev-control"))]
+pub(super) use shelf::how_far;
 pub(crate) use shelf::{Collection, Filing, Moving, Shelf, Shown, Written};
 
 use crate::lobby::LobbyState;
@@ -180,6 +182,8 @@ pub(crate) struct Facts {
     pub next: Option<usize>,
     /// What waits, in words.
     pub waits: Option<String>,
+    /// What the way back to it is called.
+    pub back: Option<String>,
     pub news: Option<String>,
     pub format: Option<Format>,
     pub seasons: Vec<Season>,
@@ -414,6 +418,11 @@ pub(crate) fn gather(
             ..Facts::default()
         };
     }
+    let back = strips::strip(lobby).map(|_| {
+        crate::lobby::header::return_words(state)
+            .text(lang)
+            .to_owned()
+    });
     let waits = strips::strip(lobby).map(|strip| {
         match strip {
             Strip::Playing { .. } => News::Game,
@@ -444,6 +453,7 @@ pub(crate) fn gather(
             decks,
             next,
             waits,
+            back,
             news,
             shelf,
             story,
@@ -469,6 +479,7 @@ pub(crate) fn gather(
         decks,
         next,
         waits,
+        back,
         news,
         format: told.format,
         seasons: told.seasons.clone(),

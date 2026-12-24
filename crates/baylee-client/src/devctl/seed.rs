@@ -220,11 +220,13 @@ pub(super) fn lay_the_book(body: &str) -> Option<crate::lobby::profilebook::Stag
 }
 
 /// Opens a book laid out by hand, and lets the lobby know its player, so that
-/// the portrait wears the frame of the rank on the page.
+/// the portrait wears the frame of the rank on the page. The reader's own opens
+/// as the lobby's page does, at the chapter that was read last.
 pub(super) fn open_the_book(
     mut book: crate::lobby::profilebook::StagedFacts,
     commands: &mut Commands,
 ) {
+    use crate::lobby::profilebook::facts::{Facts, Whose};
     commands.queue(move |world: &mut World| {
         let lang = world.get_resource::<LobbyState>().map(|s| s.lobby.lang());
         if let (Some(facts), Some(lang)) = (&mut book.0, lang) {
@@ -235,6 +237,14 @@ pub(super) fn open_the_book(
             && let Some(mut known) = world.get_resource_mut::<crate::lobby::ranked_profile::Book>()
         {
             known.seed_public(facts.handle.clone(), profile);
+        }
+        let own = |facts: &Facts| facts.whose != Whose::Other;
+        if book.0.as_deref().is_some_and(own)
+            && let Some(mut state) = world.get_resource_mut::<LobbyState>()
+            && !state.book_open()
+        {
+            let chapter = state.book.chapter;
+            state.read_book(chapter);
         }
         world.insert_resource(book);
     });

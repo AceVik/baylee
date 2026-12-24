@@ -17,6 +17,9 @@ mod account;
 mod adventure;
 mod ai_decks;
 mod bans;
+mod book_decks;
+mod book_games;
+mod book_pages;
 mod builder;
 mod builder_wp4;
 mod card_fill;
@@ -74,12 +77,50 @@ use super::decks::DecksPress;
 use super::menus::ShellMenu;
 use super::play::PlayPress;
 
-/// The Decks screen (WP3), as the header's nav shows it.
+/// The book at its decks, as the header's word opens it. It is laid out a
+/// frame after it was asked for, and its lines a frame after that.
 fn to_decks(app: &mut App) {
+    to_chapter(app, Chapter::Decks);
+}
+
+/// Gives the client its own window, as every running one has: the book lies in
+/// it. A test that needs none has none.
+pub(in crate::lobby) fn in_a_window(app: &mut App) {
+    let world = app.world_mut();
+    let there = world
+        .query_filtered::<Entity, With<Window>>()
+        .iter(world)
+        .next();
+    // One the painted home does not cover.
+    let window = there.unwrap_or_else(|| {
+        let mut window = Window::default();
+        window.resolution.set(1000.0, 760.0);
+        world.spawn(window).id()
+    });
+    world.entity_mut(window).insert(bevy::window::PrimaryWindow);
+}
+
+/// The book at one of its chapters.
+fn to_chapter(app: &mut App, chapter: Chapter) {
+    in_a_window(app);
     app.world_mut()
         .resource_mut::<LobbyState>()
-        .read_book(Chapter::Decks);
-    app.update();
+        .read_book(chapter);
+    looked_at(app);
+}
+
+/// More than a second of frames: a page has turned by then, and the book, which
+/// reads its facts anew some times a second, has them as they are.
+pub(in crate::lobby) fn looked_at(app: &mut App) {
+    use bevy::time::TimeUpdateStrategy;
+    let was = app.world_mut().remove_resource::<TimeUpdateStrategy>();
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(100),
+    ));
+    for _ in 0..12 {
+        app.update();
+    }
+    app.insert_resource(was.unwrap_or(TimeUpdateStrategy::Automatic));
 }
 
 /// Opens the Create-table sheet and opens the table it describes, as a
@@ -509,4 +550,43 @@ fn fills(app: &mut App) -> usize {
         .iter(app.world())
         .filter(|fill| fill.0 == crate::shellkit::tokens::SELECTION)
         .count()
+}
+
+/// What the leaves of one chapter say, from the first to the last, with what
+/// is folded away on a phone laid open.
+fn read_through(app: &mut App, chapter: Chapter) -> std::collections::BTreeSet<String> {
+    let mut all = std::collections::BTreeSet::new();
+    all.extend(labels(app));
+    for _ in 0..40 {
+        front_keys::press_key(app, KeyCode::PageDown, Key::PageDown, &[]);
+        looked_at(app);
+        if !app.world().resource::<LobbyState>().reads(chapter) {
+            break;
+        }
+        all.extend(labels(app));
+    }
+    all
+}
+
+/// The words two languages' pages have in common: a word only counts with four
+/// letters of the alphabet in a row, so numbers, signs and marks do not.
+/// `names` are what players and cards are called, and what both languages say
+/// alike.
+fn said_alike(
+    one: &std::collections::BTreeSet<String>,
+    other: &std::collections::BTreeSet<String>,
+    names: &[&str],
+) -> Vec<String> {
+    let words = |line: &str| {
+        let mut rest = line.to_owned();
+        for name in names {
+            rest = rest.replace(name, " ");
+        }
+        rest.split(|c: char| !c.is_alphabetic())
+            .any(|word| word.chars().count() >= 4)
+    };
+    one.intersection(other)
+        .filter(|line| words(line))
+        .cloned()
+        .collect()
 }
