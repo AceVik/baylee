@@ -8,6 +8,8 @@ use super::{
     source,
 };
 
+mod controls;
+
 #[derive(Debug, PartialEq, Eq)]
 enum Menu {
     UnresolvedCost,
@@ -65,6 +67,7 @@ struct Distribution {
     total: Support,
     options: usize,
     groups: [Support; 5],
+    controls: [Support; 2],
 }
 
 #[test]
@@ -74,6 +77,7 @@ fn training_source_coverage() -> Result<()> {
     let mut reports = BTreeMap::<String, Distribution>::new();
     let census = coverage::learning_only(&split, |deck, ready| {
         let mut groups = [0; 5];
+        let mut matches = [0; 2];
         let mut size = 0;
         for trial in ready {
             let Trial::Ready { options, target } = trial else {
@@ -86,7 +90,16 @@ fn training_source_coverage() -> Result<()> {
                 Menu::Free => 1,
                 Menu::UnknownSupply => 2,
                 Menu::Known(values) if values.windows(2).all(|p| p[0] == p[1]) => 3,
-                Menu::Known(_) => 4,
+                Menu::Known(values) => {
+                    let costs = requirements(&menu)?.ok_or_else(|| anyhow::anyhow!("lost cost"))?;
+                    for (n, hit) in matches
+                        .iter_mut()
+                        .zip(controls::contrasts(&costs, &values)?)
+                    {
+                        *n += usize::from(hit);
+                    }
+                    4
+                }
             };
             groups[class] += 1;
             size += menu.len();
@@ -96,6 +109,9 @@ fn training_source_coverage() -> Result<()> {
             dist.total.record(ready.len(), deck.family);
             dist.options += size;
             for (bucket, n) in dist.groups.iter_mut().zip(groups) {
+                bucket.record(n, deck.family);
+            }
+            for (bucket, n) in dist.controls.iter_mut().zip(matches) {
                 bucket.record(n, deck.family);
             }
         }
@@ -110,6 +126,12 @@ fn training_source_coverage() -> Result<()> {
         ensure!(census[name][1].ready() == ((0, 0, 0), 0));
         let [cost, free, supply, same, distinct] = report.groups.each_ref().map(Support::totals);
         ensure!(cost.0 + free.0 + supply.0 + same.0 + distinct.0 == slots);
+        let [total, swap] = report.controls.each_ref().map(Support::totals);
+        ensure!(swap.0 <= total.0 && total.0 <= distinct.0);
+        ensure!(swap.2 <= total.2 && total.2 <= distinct.2);
+        println!(
+            "controlled {name} distinct={distinct:?} same_total={total:?} color_swap={swap:?}"
+        );
         println!(
             "sources {name} ready={pin:?} cost={cost:?} free={free:?} supply={supply:?} same={same:?} distinct={distinct:?}"
         );
