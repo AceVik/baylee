@@ -581,6 +581,12 @@ From revision 6 a spell cast "from among cards exiled with" its source is asked
 face by face whether it qualifies (CR 601.3e): Jeleva, Nephalia's Scourge,
 Boiling Rock Rioter, Summon: Esper Valigarmanda, Kylox's Voltstrider and Kaho,
 Minamo Historian. Below it the front of the card answered for every face.
+From revision 7 the same holds for every offer to cast "a spell" out of a hand,
+a graveyard or exile: a side with mana value 2 can be cast with Kari Zev's
+Expertise whichever side of the card it is, and the other side cannot. Where the
+words are about the card ("if it's a creature card …, you may cast it":
+Descendants' Path, Chaos Wand, Dazzling Sphinx, Gríma, Saruman's Footman and
+Reversal of Fortune), the front still answers for the card.
 From revision 6 "that many" of a trigger on counters being put is the number
 put (none was known below it), "you may remove a time counter from this card"
 is asked for a card in exile (below it the question was skipped), and a

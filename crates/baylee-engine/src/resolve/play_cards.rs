@@ -38,20 +38,51 @@ pub struct PlayOffer {
     pub optional: bool,
 }
 
-/// The filter of an offer to cast a spell "from among cards exiled with" its
-/// source. It asks about the spell, so each face a card could be cast as is
-/// asked for itself (CR 601.3e): Darkchild is no Hero, whoever is on her front.
+/// The filter of an offer to cast a spell, where it asks about the spell: each
+/// face a card could be cast as is asked for itself (CR 601.3e). Darkchild is
+/// no Hero, whoever is on her front, and a back that costs 7 is not cheap for a
+/// front that costs 2.
 fn spell_filter(state: &GameState, op: &Effect) -> Option<&'static Filter> {
     // COMPAT(rules_revision 6): below it the card's front face answered for
-    // every face. The other sources still read it that way.
+    // every face.
+    // COMPAT(rules_revision 7): below it, it still did except for the cards
+    // exiled with the source.
     match *op {
         Effect::Play {
-            source: PlaySource::LinkedExile,
+            source,
             filter,
             cast_only: true,
+            copy,
             ..
-        } if state.rules_revision >= 6 && !matches!(filter, Filter::Any) => Some(filter),
+        } if !matches!(filter, Filter::Any)
+            && (state.rules_revision >= 7 && !asks_the_card(source, filter, copy)
+                || state.rules_revision >= 6 && matches!(source, PlaySource::LinkedExile)) =>
+        {
+            Some(filter)
+        }
         _ => None,
+    }
+}
+
+/// Whether the filter of a cast is about the card and not about the spell it
+/// becomes, so that a card that passes may be cast as any of its faces: "if
+/// it's a creature card …, you may cast it" of a card on the library
+/// (Descendants' Path), "choose an instant or sorcery card in it", of which a
+/// copy is cast (Reversal of Fortune), and the kind of the one card that was
+/// looked for (Chaos Wand). What such a sentence says of a mana value is said
+/// of the spell (Breaching Dragonstorm).
+pub(crate) fn asks_the_card(source: PlaySource, filter: &Filter, copy: bool) -> bool {
+    fn names_a_kind(filter: &Filter) -> bool {
+        match filter {
+            Filter::And(parts) | Filter::Or(parts) => parts.iter().any(names_a_kind),
+            Filter::HasType(_) => true,
+            _ => false,
+        }
+    }
+    copy || match source {
+        PlaySource::Zone { zone, .. } => zone == ZoneRef::Library,
+        PlaySource::Subject(_) => names_a_kind(filter),
+        _ => false,
     }
 }
 
@@ -151,7 +182,10 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
         else {
             continue;
         };
-        if spell_filter(state, op).is_some() {
+        if spell_filter(state, op).is_some()
+            && (matches!(source, PlaySource::LinkedExile)
+                || !obj.status.contains(Status::FACE_DOWN))
+        {
             // `allows_face` asks it of every face, where the card is known. A
             // card its player may not look at stays out: no offer says what
             // is hidden.
