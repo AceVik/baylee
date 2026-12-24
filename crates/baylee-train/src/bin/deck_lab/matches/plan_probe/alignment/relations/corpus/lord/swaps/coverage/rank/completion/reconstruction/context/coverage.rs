@@ -28,7 +28,7 @@ fn class(axis: &Axis, options: usize) -> Result<usize> {
     })
 }
 
-fn classify(input: &Features, options: usize) -> Result<(usize, usize)> {
+pub(super) fn classify(input: &Features, options: usize) -> Result<(usize, usize)> {
     ensure!(options >= 2, "missing alternative");
     let partners = |a: &Axis| a.known.checked_add(a.unknown).context("partner overflow");
     ensure!(
