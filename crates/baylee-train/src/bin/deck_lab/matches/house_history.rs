@@ -208,6 +208,68 @@ mod tests {
     }
 
     #[test]
+    fn paired_basic_lands_preserve_each_house_history() -> Result<()> {
+        use super::super::{Format, Pairing, Pilot, Totals};
+        use baylee_cards::decks::DeckCard;
+        use baylee_core::generated::index::{FOREST, ISLAND};
+
+        // A short library ends by drawing out. No catalog or deck files.
+        let lands = |land| LoadedDeck {
+            name: String::new(),
+            main: vec![DeckCard::plain(land); 11],
+            commanders: vec![],
+            sideboard: vec![],
+        };
+        let (deck, opponent) = (lands(FOREST), lands(ISLAND));
+        let play = |record_house| -> Result<([Game; 2], Option<f64>)> {
+            let mut pilot = Pilot::House;
+            let mut pairing = Pairing {
+                pilot: &mut pilot,
+                opponent: &opponent,
+                table: 83,
+                seed: 9127,
+                format: Format::Standard,
+                record_house,
+                #[cfg(feature = "onnx")]
+                export: None,
+            };
+            let mut totals = Totals::default();
+            let result = pairing.both(&deck, &mut totals, &[], None)?;
+            ensure!(totals.caps == 0 && totals.errors == 0 && result.1.is_some());
+            Ok(result)
+        };
+        let (plain, score) = play(false)?;
+        let (first, a) = play(true)?;
+        let (second, b) = play(true)?;
+        assert!(score == a && score == b);
+        for (i, expected) in plain.iter().enumerate() {
+            let seat = u8::try_from(i)?;
+            assert!(expected.history.is_none());
+            for actual in [&first[i], &second[i]] {
+                ensure!(
+                    std::mem::discriminant(&actual.outcome)
+                        == std::mem::discriminant(&expected.outcome),
+                    "recording changed the outcome"
+                );
+                assert!(actual.turn == expected.turn && actual.decisions == expected.decisions);
+                ensure!(
+                    Totals::default().score(actual) == Totals::default().score(expected),
+                    "recording changed the score"
+                );
+                assert!(actual.house_history(1 - seat).is_err());
+            }
+            let history = first[i].house_history(seat)?;
+            history.check(second[i].house_history(seat)?)?;
+            assert!(
+                history
+                    .check(second[1 - i].house_history(1 - seat)?)
+                    .is_err()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn recording_is_opt_in_private_and_bound_to_each_seat() -> Result<()> {
         let defaults = super::super::Observations::new(&[], None);
         let normal =
