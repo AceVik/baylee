@@ -87,6 +87,30 @@ impl Retained {
     }
 }
 
+/// Each added basic is a single physical unit. Check costs independently,
+/// including zero-cost spells, without spending a unit across spells.
+pub(in super::super) fn capacities(
+    rest: &BTreeMap<CardIndex, u32>,
+    fill: [u32; 5],
+) -> Result<BTreeMap<CardIndex, Coverage>> {
+    let mut retained = Retained::read(rest)?;
+    let mut total = rest.values().sum::<u32>();
+    for (basic, n) in BASICS.into_iter().zip(fill) {
+        total = decklimits::copies(total, n)?;
+        let unit = source(basic).ok_or_else(|| anyhow::anyhow!("unknown basic source"))?;
+        retained
+            .units
+            .extend(std::iter::repeat_n(unit, usize::try_from(n)?));
+    }
+    let mut out = BTreeMap::new();
+    for &id in rest.keys() {
+        if let Some(capacity) = retained.capacity(id)? {
+            out.insert(id, capacity);
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -4,7 +4,7 @@ use super::super::{Result, ensure};
 use super::{Source, source};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Coverage {
+pub(in super::super) enum Coverage {
     NoCost,
     Unknown,
     Reserve(usize),

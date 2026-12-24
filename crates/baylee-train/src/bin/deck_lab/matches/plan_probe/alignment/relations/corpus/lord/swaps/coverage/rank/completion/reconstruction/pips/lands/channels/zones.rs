@@ -56,7 +56,7 @@ impl Zone {
 }
 
 #[derive(Default, Debug, PartialEq, Eq)]
-struct Inventory {
+pub(in super::super) struct Inventory {
     main: Zone,
     leaders: Zone,
 }
@@ -65,16 +65,19 @@ struct Inventory {
 /// places without a fixed printed main symbol. Absence of a symbol in
 /// the inspected channels is not evidence that a basic is useless.
 #[derive(Default, Debug, PartialEq, Eq)]
-struct Places {
-    fixed_main: u32,
-    main_only: u32,
-    leaders_only: u32,
-    both: u32,
-    unobserved: u32,
+pub(in super::super) struct Places {
+    pub(in super::super) fixed_main: u32,
+    pub(in super::super) main_only: u32,
+    pub(in super::super) leaders_only: u32,
+    pub(in super::super) both: u32,
+    pub(in super::super) unobserved: u32,
 }
 
 impl Inventory {
-    fn read(rest: &BTreeMap<CardIndex, u32>, leaders: &[CardIndex]) -> Result<Self> {
+    pub(in super::super) fn read(
+        rest: &BTreeMap<CardIndex, u32>,
+        leaders: &[CardIndex],
+    ) -> Result<Self> {
         ensure!(leaders.len() <= decklimits::MAX_COMMANDERS);
         let mut out = Self::default();
         for (&id, &n) in rest {
@@ -91,7 +94,7 @@ impl Inventory {
         Ok(out)
     }
 
-    fn count(&self, fill: [u32; 5]) -> Result<Places> {
+    pub(in super::super) fn count(&self, fill: [u32; 5]) -> Result<Places> {
         let mut total = self.main.copies;
         let mut places = Places::default();
         for (color, n) in fill.into_iter().enumerate() {
