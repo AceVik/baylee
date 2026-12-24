@@ -165,6 +165,31 @@ mod tests {
         assert_eq!(counts.choices.totals(), (3941, 155, 155));
         assert_eq!(counts.even.all.total.swaps, 310);
         assert_eq!(counts.pips.all.total.swaps, 155);
+        let text = counts.render()?;
+        assert_eq!(text, counts.render()?);
+        let mut lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines.len(), 1 + 4 + 3 * 6 * 81);
+        let mut unique = std::collections::BTreeSet::new();
+        for line in &lines[1..] {
+            let columns: Vec<_> = line.split('\t').collect();
+            assert_eq!(columns.len(), 8);
+            assert!(unique.insert(columns[..4].to_vec()));
+        }
+        assert_eq!(lines[5], "even\tall\t*\t*\t310\t3941\t155\t155");
+        assert_eq!(
+            lines[5 + 2 * 81],
+            "even\tcomplete_original\t*\t*\t0\t0\t0\t0"
+        );
+        assert_eq!(lines[5 + 6 * 81], "pips\tall\t*\t*\t155\t3941\t155\t155");
+        assert!(
+            counts
+                .verify_table(&lines[..lines.len() - 1].join("\n"))
+                .is_err()
+        );
+        lines.swap(6, 7);
+        assert!(counts.verify_table(&lines.join("\n")).is_err());
+        lines[6] = lines[7];
+        assert!(counts.verify_table(&lines.join("\n")).is_err());
         for (index, expected) in [
             (0, Grouped::Abstained),
             (19, Grouped::Forced([0, 0, 0, 34, 0])),

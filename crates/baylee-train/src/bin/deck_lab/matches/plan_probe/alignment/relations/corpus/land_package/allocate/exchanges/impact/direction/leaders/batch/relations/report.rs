@@ -42,45 +42,57 @@ impl Method {
     }
 }
 
+pub(super) fn write_cells(out: &mut String, name: &str, method: &Method) -> std::fmt::Result {
+    let mut emit = |a: &str, b: &str, hits: &Hits| {
+        let (slots, lists, families) = hits.affected.totals();
+        writeln!(
+            out,
+            "{name}\t{a}\t{b}\t{}\t{slots}\t{lists}\t{families}",
+            hits.swaps
+        )
+    };
+    emit("*", "*", &method.total)?;
+    for (class, label) in CLASSES {
+        emit(label, "*", &method.earlier[class.index()])?;
+    }
+    for (class, label) in CLASSES {
+        emit("*", label, &method.later[class.index()])?;
+    }
+    for (a, early) in CLASSES {
+        for (b, late) in CLASSES {
+            emit(early, late, &method.pairs[a.index()][b.index()])?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check_classes() -> Result<()> {
+    let mut labels = BTreeSet::new();
+    for (i, (class, label)) in CLASSES.into_iter().enumerate() {
+        ensure!(class.index() == i && label != "*" && labels.insert(label));
+    }
+    Ok(())
+}
+
 impl Summary {
     pub(super) fn render(&self) -> Result<String> {
         let mut out = String::from(HEADER);
         out.push('\n');
-        let mut write = |name: &str, a: &str, b: &str, swaps: &str, counts: (u64, usize, usize)| {
-            let (slots, lists, families) = counts;
-            writeln!(
-                out,
-                "{name}\t{a}\t{b}\t{swaps}\t{slots}\t{lists}\t{families}"
-            )
-        };
         for (label, count) in [
             ("all", &self.all),
             ("abstained", &self.abstained),
             ("forced", &self.forced),
             ("choice", &self.choices),
         ] {
-            write(label, "-", "-", "-", count.totals())?;
+            let (slots, lists, families) = count.totals();
+            writeln!(out, "{label}\t-\t-\t-\t{slots}\t{lists}\t{families}")?;
         }
         for (name, method) in [
             ("even", &self.even),
             ("pips", &self.pips),
             ("frozen", &self.frozen),
         ] {
-            let mut emit = |a: &str, b: &str, hits: &Hits| {
-                write(name, a, b, &hits.swaps.to_string(), hits.affected.totals())
-            };
-            emit("*", "*", &method.total)?;
-            for (class, label) in CLASSES {
-                emit(label, "*", &method.earlier[class.index()])?;
-            }
-            for (class, label) in CLASSES {
-                emit("*", label, &method.later[class.index()])?;
-            }
-            for (a, early) in CLASSES {
-                for (b, late) in CLASSES {
-                    emit(early, late, &method.pairs[a.index()][b.index()])?;
-                }
-            }
+            write_cells(&mut out, name, method)?;
         }
         self.verify_table(&out)?;
         Ok(out)
@@ -91,10 +103,7 @@ impl Summary {
         // class-index mapping used by the writer.
         let mut lines = text.lines();
         ensure!(lines.next() == Some(HEADER));
-        let mut labels = BTreeSet::new();
-        for (i, (class, label)) in CLASSES.into_iter().enumerate() {
-            ensure!(class.index() == i && label != "*" && labels.insert(label));
-        }
+        check_classes()?;
         for (label, count, expected) in [
             ("all", &self.all, (5648, 225, 225)),
             ("abstained", &self.abstained, (0, 19, 19)),
@@ -112,36 +121,45 @@ impl Summary {
             ("frozen", &self.frozen),
         ] {
             method.check(self.choices.totals())?;
-            for index in 0..1 + 2 * N + N * N {
-                let (early, late, hits) = if index == 0 {
-                    ("*", "*", &method.total)
-                } else if index <= N {
-                    (CLASSES[index - 1].1, "*", &method.earlier[index - 1])
-                } else if index <= 2 * N {
-                    let j = index - N - 1;
-                    ("*", CLASSES[j].1, &method.later[j])
-                } else {
-                    let n = index - 1 - 2 * N;
-                    (
-                        CLASSES[n / N].1,
-                        CLASSES[n % N].1,
-                        &method.pairs[n / N][n % N],
-                    )
-                };
-                let (slots, lists, families) = hits.affected.totals();
-                let row = format!(
-                    "{name}\t{early}\t{late}\t{}\t{slots}\t{lists}\t{families}",
-                    hits.swaps
-                );
-                ensure!(
-                    lines.next() == Some(row.as_str()),
-                    "unexpected {name} row {index}"
-                );
-            }
+            check_cells(&mut lines, name, method)?;
         }
         ensure!(lines.next().is_none());
         Ok(())
     }
+}
+
+pub(super) fn check_cells(
+    lines: &mut std::str::Lines<'_>,
+    name: &str,
+    method: &Method,
+) -> Result<()> {
+    for index in 0..1 + 2 * N + N * N {
+        let (early, late, hits) = if index == 0 {
+            ("*", "*", &method.total)
+        } else if index <= N {
+            (CLASSES[index - 1].1, "*", &method.earlier[index - 1])
+        } else if index <= 2 * N {
+            let j = index - N - 1;
+            ("*", CLASSES[j].1, &method.later[j])
+        } else {
+            let n = index - 1 - 2 * N;
+            (
+                CLASSES[n / N].1,
+                CLASSES[n % N].1,
+                &method.pairs[n / N][n % N],
+            )
+        };
+        let (slots, lists, families) = hits.affected.totals();
+        let row = format!(
+            "{name}\t{early}\t{late}\t{}\t{slots}\t{lists}\t{families}",
+            hits.swaps
+        );
+        ensure!(
+            lines.next() == Some(row.as_str()),
+            "unexpected {name} row {index}"
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
