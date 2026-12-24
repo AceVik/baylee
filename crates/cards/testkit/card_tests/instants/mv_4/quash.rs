@@ -17,6 +17,7 @@ fn quash() -> CardIndex {
 fn quash_counters_target_instant_or_sorcery_and_excludes_creature_spells() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, island())
+        .at_revision(0)
         .battlefield(0, &[island(), island(), island(), island()])
         .battlefield(1, &[mountain(), mountain(), forest()])
         .hand(0, &[quash()])

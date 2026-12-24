@@ -4,11 +4,13 @@
 
 use super::*;
 use crate::choice::{ArrangePlace, YesNoPrompt};
+use crate::engine::testkit::rules_revision;
 use crate::event::Cause;
 use baylee_cards_dsl::{
     ActivationZone, Amount, AskNeeds, Duration, Filter, Find, Modifier, MoveSubject, PlayerRel,
     SearchShuffle, StaticRule, TargetReq, TargetSpec, Trigger, ZoneRef, static_ability, triggered,
 };
+use baylee_core::preset::RULES_REVISION;
 
 const DRIVER: u32 = 99_770;
 const BEAR: u32 = 99_771;
@@ -394,7 +396,7 @@ fn a_player_who_concedes_is_passed_over() {
 /// left, the rest of it still happens; below rules revision 7 it was lost.
 #[test]
 fn a_long_haggle_with_a_player_who_left_is_carried_through() {
-    for (revision, gained) in [(6, 0), (baylee_core::preset::RULES_REVISION, 100)] {
+    for (revision, gained) in [(6, 0), (RULES_REVISION, 100)] {
         let seats = [Seat::with(&[DRIVER]), Seat::default(), Seat::default()];
         let mut engine = bench_at(revision, 779, cards(), seats);
         to_main(&mut engine, me());
@@ -422,9 +424,9 @@ fn a_long_haggle_with_a_player_who_left_is_carried_through() {
 }
 
 /// The driver beside an opponent's `seal`, from rules revision 6 on or before.
-fn sealed_table(seed: u64, seal: u32, now: bool) -> Bench {
-    let start = if now { bench_now } else { bench };
-    let mut engine = start(
+fn sealed_table(revision: u16, seed: u64, seal: u32) -> Bench {
+    let mut engine = bench_at(
+        revision,
         seed,
         cards(),
         [Seat::with(&[DRIVER]), Seat::default(), Seat::with(&[seal])],
@@ -443,7 +445,7 @@ fn a_player_who_cannot_search_is_not_asked_whether_to() {
         (SEALED, &[third()][..]),
         (OWN_SEALED, &[them(), third()][..]),
     ] {
-        let mut engine = sealed_table(779, seal, false);
+        let mut engine = sealed_table(rules_revision(), 779, seal);
         let before = seats().map(|seat| library(&engine, seat));
         let lives = life(&engine, me());
         use_driver(&mut engine, QUEST);
@@ -474,7 +476,7 @@ fn a_player_who_cannot_search_still_shuffles_where_everybody_does() {
         (ALL_SEARCH, [true, true, true]),
         (SEARCHERS_SHUFFLE, [false, false, true]),
     ] {
-        let mut engine = sealed_table(774, SEALED, false);
+        let mut engine = sealed_table(rules_revision(), 774, SEALED);
         let before = seats().map(|seat| library(&engine, seat));
         use_driver(&mut engine, ability);
         assert_eq!(search_in_vain(&mut engine), third());
@@ -531,14 +533,14 @@ fn a_search_for_any_card_finds_one() {
 #[test]
 fn an_offer_to_search_is_not_made_to_a_player_who_cannot() {
     for (ability, asked_before) in [(MAY_SEARCH, true), (SETTLE, false)] {
-        let mut engine = sealed_table(780, SEALED, true);
+        let mut engine = sealed_table(RULES_REVISION, 780, SEALED);
         let before = library(&engine, me());
         let driver = the(&engine, ZoneLocation::Battlefield, DRIVER);
         activate(&mut engine, me(), driver, ability);
         settle(&mut engine, me());
         assert_eq!(library(&engine, me()), before, "ability {ability}");
 
-        let mut engine = sealed_table(780, SEALED, false);
+        let mut engine = sealed_table(5, 780, SEALED);
         let before = library(&engine, me());
         let driver = the(&engine, ZoneLocation::Battlefield, DRIVER);
         activate(&mut engine, me(), driver, ability);

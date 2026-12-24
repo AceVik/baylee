@@ -533,7 +533,8 @@ fn wave8b_retrace_casts_from_graveyard_discarding_land_and_returns_to_graveyard(
 #[test]
 fn wave8b_trigger_scried_fires_with_event_player_and_amount_including_empty_library_and_skips_scry_zero()
  {
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         2,
         vec![
             scry_spell(SCRY_ZERO_SPELL, "Scry Zero", 0),

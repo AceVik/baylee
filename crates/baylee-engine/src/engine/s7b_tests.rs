@@ -98,11 +98,9 @@ fn keep_mulligans(engine: &mut Engine<RegistryLookup>) {
 #[test]
 #[allow(clippy::too_many_lines)] // scenario script
 fn suspend_countdown_casts_for_free_at_zero() {
-    let mut engine = Engine::new(
-        &preset(51, vec![profane_tutor(), island(), swamp()], vec![], vec![]),
-        RegistryLookup,
-    )
-    .unwrap();
+    let mut old = preset(51, vec![profane_tutor(), island(), swamp()], vec![], vec![]);
+    old.house_rules.rules_revision = 0;
+    let mut engine = Engine::new(&old, RegistryLookup).unwrap();
     keep_mulligans(&mut engine);
     let p0 = PlayerId::new(0);
 
@@ -221,16 +219,14 @@ fn suspend_countdown_casts_for_free_at_zero() {
 #[test]
 #[allow(clippy::too_many_lines)] // scenario script — step-by-step readability beats extraction
 fn ephemerate_rebounds_for_free_at_next_upkeep() {
-    let mut engine = Engine::new(
-        &preset(
-            52,
-            vec![ephemerate(), plains()],
-            vec![ondu_cleric()],
-            vec![],
-        ),
-        RegistryLookup,
-    )
-    .unwrap();
+    let mut old = preset(
+        52,
+        vec![ephemerate(), plains()],
+        vec![ondu_cleric()],
+        vec![],
+    );
+    old.house_rules.rules_revision = 0;
+    let mut engine = Engine::new(&old, RegistryLookup).unwrap();
     keep_mulligans(&mut engine);
     let p0 = PlayerId::new(0);
     let cleric = engine.state().zones.list(ZoneLocation::Battlefield)[0];

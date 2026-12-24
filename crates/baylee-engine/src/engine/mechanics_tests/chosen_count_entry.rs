@@ -374,7 +374,8 @@ fn a_copy_asks_only_for_the_chosen_copiable_entry_text() {
 /// played, and the count still follows the choice at once.
 #[test]
 fn below_revision_1_the_entry_player_is_chosen_after_the_move() {
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         7955,
         vec![
             card(

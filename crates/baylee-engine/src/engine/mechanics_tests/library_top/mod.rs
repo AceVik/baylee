@@ -354,7 +354,9 @@ fn a_top_spell_pays_exact_mana_value_in_life_without_spending_mana() {
     assert_eq!(life(&engine, me()), 17);
     assert_eq!(engine.state().players[0].mana_pool, pool);
     let spell = engine.state().object(card).unwrap();
-    assert!(spell.alt_cast);
+    // COMPAT(rules_revision 6): below it any alternative cost counted as the
+    // one a card reads.
+    assert_eq!(spell.alt_cast, engine.state().rules_revision < 6);
     assert_eq!(spell.characteristics().mana_value(), 3);
     settle(&mut engine, me());
     assert_eq!(life(&engine, me()), 17, "life is paid exactly once");

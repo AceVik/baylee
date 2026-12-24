@@ -1,7 +1,7 @@
 //! Miracle tests (CR 702.94): first-of-turn draw offers the miracle
 //! cast; accepting casts at the miracle cost.
 //!
-//! These play rules revision 0 (`HouseRules::default`), as every record
+//! These play rules revision 0 ([`HouseRules::default`]), as every record
 //! from before revision 1 was played: the offer comes at the next priority
 //! round that ends on an empty stack, reveal and cast in one question.
 //! [`revision1`] plays the same cards as CR 702.94a writes them.
@@ -9,7 +9,8 @@
 use super::*;
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::preset::{
-    AIProfile, DeckEntry, Finish, FormatId, GamePreset, PrintInfo, SeatController, SeatSpec,
+    AIProfile, DeckEntry, Finish, FormatId, GamePreset, HouseRules, PrintInfo, SeatController,
+    SeatSpec,
 };
 
 mod revision1;
@@ -65,7 +66,7 @@ fn preset(seed: u64, hand0: Vec<CardIndex>, bf0: Vec<CardIndex>) -> GamePreset {
         rules: baylee_core::card_metadata::RulesMetadata::default(),
         format: FormatId::Freeform,
         seed,
-        house_rules: crate::engine::testkit::house_rules(),
+        house_rules: HouseRules::default(),
         modifiers: vec![],
         prints: vec![PrintInfo {
             scryfall_id: uuid::Uuid::nil(),
@@ -361,6 +362,7 @@ fn cast_x_miracle(pay: bool) {
     let spider = card_index("906cba93-3dac-4720-a482-987cf1b4e786");
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(44, entreat)
+        .at_revision(0)
         .battlefield(0, &[swamp, swamp, swamp, swamp, elves, spider])
         .start();
     keep_mulligans(&mut engine);
