@@ -58,6 +58,8 @@ fn standing(
 }
 
 fn profile() -> Profile {
+    use AwardKind::{Peak, SeasonFinish};
+    use Format::{Commander, Highlander, Standard};
     let honour = |kind, format, track, n, rank| Award {
         kind,
         format,
@@ -65,8 +67,6 @@ fn profile() -> Profile {
         season: [n; 16],
         rank,
     };
-    use AwardKind::{Peak, SeasonFinish};
-    use Format::{Commander, Highlander, Standard};
     Profile {
         account: uuid::Uuid::from_u128(0x0195_8c3a_6c00_7000_8000_0000_0000_0001).into_bytes(),
         season: season(4, None),
@@ -188,12 +188,12 @@ fn untouched() -> Vec<Medal> {
     ])
 }
 
-fn art(id: &str, artist: &str) -> Option<DeckArt> {
+fn art(id: &str, artist: &str) -> DeckArt {
     let (a, b) = (&id[..1], &id[1..2]);
-    Some(DeckArt {
+    DeckArt {
         url: format!("https://cards.scryfall.io/art_crop/front/{a}/{b}/{id}.jpg"),
         artist: artist.to_owned(),
-    })
+    }
 }
 
 fn shelf() -> Vec<Deck> {
@@ -222,19 +222,28 @@ fn shelf() -> Vec<Deck> {
     };
     vec![
         Deck {
-            art: art("276f5cee-a501-4658-bd4d-7a044bf1ccbc", "Magali Villeneuve"),
+            art: Some(art(
+                "276f5cee-a501-4658-bd4d-7a044bf1ccbc",
+                "Magali Villeneuve",
+            )),
             rating: rated(rank(League::Platinum, 3), 1836, 10),
             played: played(49, 31),
             ..deck(0, "Elves of the Glade", "Standard", 60, "G")
         },
         Deck {
-            art: art("705b4d97-2f50-47f7-9053-d748f4337553", "Jason Rainville"),
+            art: Some(art(
+                "705b4d97-2f50-47f7-9053-d748f4337553",
+                "Jason Rainville",
+            )),
             rating: rated(rank(League::Silver, 1), 1611, 10),
             played: played(22, 12),
             ..deck(1, "What the river gives back", "Commander", 100, "UBG")
         },
         Deck {
-            art: art("d6bfa227-4309-40ed-952c-279595eab17e", "Gabor Szikszai"),
+            art: Some(art(
+                "d6bfa227-4309-40ed-952c-279595eab17e",
+                "Gabor Szikszai",
+            )),
             played: played(6, 2),
             ..deck(2, "Quick feet", "Standard", 60, "R")
         },

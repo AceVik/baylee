@@ -6,8 +6,8 @@ use super::{
 };
 use crate::lobby::profilebook::Reading;
 use crate::lobby::{Mailbox, advent, ranked::native::RankedSocket, replays};
-use baylee_client_core::lobby::profilebook::Chapter;
 use baylee_account::ranked::{Award, Rank};
+use baylee_client_core::lobby::profilebook::Chapter;
 use bevy::prelude::*;
 use std::sync::{Mutex, mpsc};
 mod local;
@@ -174,16 +174,20 @@ impl Journal {
         }
     }
 
-    /// The format the ladder is read in, and the season.
-    pub(super) fn turn_to(&mut self, format: Option<Format>, season: Option<Option<Id>>) {
-        if let Some(format) = format.filter(|format| self.format != Some(*format)) {
+    /// The format the ladder is read in.
+    pub(super) fn turn_to(&mut self, format: Format) {
+        if self.format != Some(format) {
             self.format = Some(format);
             self.selected = None;
             self.archive.reset_board();
             self.changed();
         }
+    }
+
+    /// An earlier season, or the running one.
+    pub(super) fn turn_to_season(&mut self, season: Option<Id>) {
         let known = |id: Id| self.archive.seasons.iter().any(|s| s.id == id);
-        if let Some(season) = season.filter(|season| season.is_none_or(known)) {
+        if season.is_none_or(known) {
             self.archive.select(season);
             self.selected = None;
             self.changed();
@@ -315,7 +319,8 @@ pub(super) fn act(
         if !page.visible() && !page.just_closed && owner.public_id.is_some() {
             page.sheet = true;
             let j = &mut book.journal;
-            j.turn_to(Some(format), Some(None));
+            j.turn_to(format);
+            j.turn_to_season(None);
             j.unfold(Panel::Journey, &mut state, &mailbox);
         }
         return;

@@ -652,6 +652,7 @@ fn places(facts: &Facts, deck: Option<usize>, pen: &Pen, mount: &Mount) -> Vec<P
 }
 
 /// Presses, by the pointer and by the keys.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn act(
     mut clicks: Clicks<Lead>,
     mut activated: MessageReader<Activated>,
@@ -765,6 +766,38 @@ const Z_TOP: i32 = 8;
 
 type Standing<'w, 's, T> = Query<'w, 's, (Entity, &'static T)>;
 
+/// What the leaves were last laid out from: the facts' version, the large
+/// deck, where the book lies and its language.
+type Written = (u64, Option<usize>, Mount, Lang);
+
+/// Lays the leaves out anew where the book changed; the same leaf stays open.
+fn lay_out(
+    reading: &mut ResMut<Reading>,
+    hand: &Pen,
+    mount: &Mount,
+    written: &mut Option<Written>,
+) {
+    let now = (reading.version, reading.deck, mount.clone(), reading.lang);
+    if written.as_ref() != Some(&now) {
+        let was = reading.place().map(|p| (p.chapter, p.leaf));
+        let all = places(&reading.facts, reading.deck, hand, mount);
+        let (chapter, leaf) = was.unwrap_or_default();
+        let here = all
+            .iter()
+            .rposition(|p| p.chapter == chapter && p.leaf <= leaf)
+            .unwrap_or(0);
+        let reading = reading.bypass_change_detection();
+        if reading.places != all {
+            // The same leaf lies open, wherever it stands in the book now.
+            if here != reading.turner.goal() || reading.places.is_empty() {
+                reading.turner.lay(here);
+            }
+            reading.places = all;
+        }
+        *written = Some(now);
+    }
+}
+
 /// Builds what is missing and takes away what no longer stands.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn write(
@@ -774,7 +807,7 @@ fn write(
     roots: Standing<Root>,
     furniture: Standing<Furniture>,
     pages: Standing<Page>,
-    mut written: Local<Option<(u64, Option<usize>, Mount, Lang)>>,
+    mut written: Local<Option<Written>>,
 ) {
     let c = &mut commands;
     let Some(mount) = reading.mount.clone() else {
@@ -797,25 +830,7 @@ fn write(
         ..Pen::on(&fonts, lang, &mount)
     };
     let hand = pen();
-    let now = (reading.version, reading.deck, mount.clone(), reading.lang);
-    if written.as_ref() != Some(&now) {
-        let was = reading.place().map(|p| (p.chapter, p.leaf));
-        let all = places(&reading.facts, reading.deck, &hand, &mount);
-        let (chapter, leaf) = was.unwrap_or_default();
-        let here = all
-            .iter()
-            .rposition(|p| p.chapter == chapter && p.leaf <= leaf)
-            .unwrap_or(0);
-        let reading = reading.bypass_change_detection();
-        if reading.places != all {
-            // The same leaf lies open, wherever it stands in the book now.
-            if here != reading.turner.goal() || reading.places.is_empty() {
-                reading.turner.lay(here);
-            }
-            reading.places = all;
-        }
-        *written = Some(now);
-    }
+    lay_out(&mut reading, &hand, &mount, &mut written);
     let key = Root {
         mount: mount.clone(),
         lang: reading.lang,
@@ -939,7 +954,7 @@ fn ink(
     pen: &Pen,
     root: Entity,
     (reading, mount): (&Reading, &Mount),
-    (key, z): (Page, i32),
+    (key, layer): (Page, i32),
 ) {
     let at = key.place;
     let Some(place) = reading.places.get(at) else {
@@ -958,7 +973,7 @@ fn ink(
                 ..default()
             },
             UiTransform::IDENTITY,
-            ZIndex(z),
+            ZIndex(layer),
             Pickable::IGNORE,
             key,
         ))
@@ -976,7 +991,7 @@ fn ink(
     let groups = chapter(place.chapter, &reading.facts, reading.deck, pen);
     for line in &place.lines {
         let column = &mount.columns[line.column];
-        let (y, h) = (line.y * mount.s, line.h * mount.s);
+        let (top, high) = (line.y * mount.s, line.h * mount.s);
         // A table keeps one width: that of its lowest row on this leaf.
         let low = place
             .lines
@@ -987,8 +1002,8 @@ fn ink(
                     && (l.block, l.column) == (line.block, line.column)
             })
             .map(|l| (l.y + l.h) * mount.s)
-            .fold(y + h, f32::max);
-        let w = mount.width(line.column, low);
+            .fold(top + high, f32::max);
+        let wide = mount.width(line.column, low);
         let side = if line.column == 0 {
             Side::Left
         } else {
@@ -1001,9 +1016,9 @@ fn ink(
                 Node {
                     position_type: PositionType::Absolute,
                     left: px(column.x0),
-                    top: px(column.y0 + y),
-                    width: px(w),
-                    height: px(h),
+                    top: px(column.y0 + top),
+                    width: px(wide),
+                    height: px(high),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -1011,8 +1026,8 @@ fn ink(
             .id();
         let group = &groups[line.block];
         match line.row {
-            None => pen.heading(c, row, group, w),
-            Some(at) => (group.rows[at].draw)(c, pen, row, w),
+            None => pen.heading(c, row, group, wide),
+            Some(at) => (group.rows[at].draw)(c, pen, row, wide),
         }
     }
     for (n, area) in mount.feet.iter().enumerate() {
@@ -1254,13 +1269,11 @@ fn mark(c: &mut Commands, on: Entity, size: Vec2, how: Mark, (keyed, point): (bo
         ));
     };
     match how {
-        Mark::None => {}
         Mark::Wash => whole(c, 0.0, Color::NONE, 0.0, pen::INK.with_alpha(0.08)),
         Mark::Ink => whole(c, 0.0, pen::INK, 1.5, Color::NONE),
         Mark::Brass if keyed => {
             whole(c, 2.0, Color::srgb(0.96, 0.82, 0.50), 2.0, Color::NONE);
         }
-        Mark::Brass => {}
         Mark::Brackets => {
             let (leg, line) = (10.0 * point, if keyed { 2.0 } else { 1.5 } * point);
             for (right, low) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -1287,6 +1300,7 @@ fn mark(c: &mut Commands, on: Entity, size: Vec2, how: Mark, (keyed, point): (bo
                 ));
             }
         }
+        Mark::None | Mark::Brass => {}
     }
 }
 

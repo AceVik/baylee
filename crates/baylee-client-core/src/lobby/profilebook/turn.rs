@@ -198,33 +198,31 @@ impl Turner {
                 self.wet = None;
             }
         }
-        let Some(turn) = &mut self.turn else {
-            return false;
-        };
-        turn.clock += seconds;
-        for leaf in &mut turn.leaves {
-            leaf.at += if leaf.on { seconds } else { -seconds };
-        }
-        let done = match turn.style {
-            Style::Slide => turn.clock >= SLIDE,
-            Style::Fade => turn.clock >= HALF,
-            Style::Leaf if turn.cut => {
-                let each = turn.each;
-                turn.leaves.iter().all(|leaf| {
-                    if leaf.on {
-                        leaf.at >= each
-                    } else {
-                        leaf.at <= 0.0
-                    }
-                })
+        let over = self.turn.take_if(|turn| {
+            turn.clock += seconds;
+            for leaf in &mut turn.leaves {
+                leaf.at += if leaf.on { seconds } else { -seconds };
             }
-            // The new ink comes a little before the last leaf lies.
-            Style::Leaf => turn.leaves.iter().all(|leaf| leaf.at >= turn.each),
-        };
-        if !done {
+            match turn.style {
+                Style::Slide => turn.clock >= SLIDE,
+                Style::Fade => turn.clock >= HALF,
+                Style::Leaf if turn.cut => {
+                    let each = turn.each;
+                    turn.leaves.iter().all(|leaf| {
+                        if leaf.on {
+                            leaf.at >= each
+                        } else {
+                            leaf.at <= 0.0
+                        }
+                    })
+                }
+                // The new ink comes a little before the last leaf lies.
+                Style::Leaf => turn.leaves.iter().all(|leaf| leaf.at >= turn.each),
+            }
+        });
+        let Some(turn) = over else {
             return false;
-        }
-        let turn = self.turn.take().expect("just seen");
+        };
         self.at = turn.landed();
         match self.wish.take() {
             Some((to, style)) if to != self.at => {

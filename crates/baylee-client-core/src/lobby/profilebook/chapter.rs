@@ -44,11 +44,8 @@ impl Chapter {
     /// The bookmarks: six for the book's owner, four for a visitor.
     #[must_use]
     pub const fn tabs(owner: bool) -> &'static [Self] {
-        if owner {
-            &Self::ALL
-        } else {
-            Self::ALL.first_chunk::<4>().expect("six chapters")
-        }
+        let all: &'static [Self] = &Self::ALL;
+        if owner { all } else { all.split_at(4).0 }
     }
 
     /// Its stable name.

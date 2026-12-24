@@ -48,36 +48,25 @@ fn note(medal: &Medal, pen: &Pen) -> Point {
 
 /// The drawing of a medal, its middle at `x`, `y`.
 fn drawing(c: &mut Commands, pen: &Pen, row: Entity, medal: &Medal, at: (f32, f32, f32)) {
-    match Motif::of(medal.kind) {
-        Some(kind) => {
-            pen.art(
-                c,
-                row,
-                at,
-                Insignia {
-                    kind,
-                    tier: medal.tier,
-                },
-            );
-            if !medal.earned() {
-                // One that is still out lies pale under the paper.
-                let (x, y, side) = at;
-                pen.round(c, row, (x, y, side * DISC), PAPER.with_alpha(0.2));
-            }
+    let (x, y, side) = at;
+    if let Some(kind) = Motif::of(medal.kind) {
+        let tier = medal.tier;
+        pen.art(c, row, at, Insignia { kind, tier });
+        if !medal.earned() {
+            // One that is still out lies pale under the paper.
+            pen.round(c, row, (x, y, side * DISC), PAPER.with_alpha(0.2));
         }
-        None => {
-            let (x, y, side) = at;
-            let art = pen.art(c, row, (x, y, side * 0.92), ());
-            c.queue(move |world: &mut World| {
-                let image = world
-                    .get_resource::<AssetServer>()
-                    .map(|server| server.load::<Image>(BEETLE));
-                if let (Some(image), Ok(mut art)) = (image, world.get_entity_mut(art)) {
-                    art.insert(ImageNode::new(image));
-                }
-            });
-        }
+        return;
     }
+    let art = pen.art(c, row, (x, y, side * 0.92), ());
+    c.queue(move |world: &mut World| {
+        let image = world
+            .get_resource::<AssetServer>()
+            .map(|server| server.load::<Image>(BEETLE));
+        if let (Some(image), Ok(mut art)) = (image, world.get_entity_mut(art)) {
+            art.insert(ImageNode::new(image));
+        }
+    });
 }
 
 /// How wide a medal's disc is, as a share of its drawing.

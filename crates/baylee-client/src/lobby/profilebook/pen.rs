@@ -14,6 +14,7 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::profilebook::Side;
 use baylee_client_core::ranks::api::Rank;
 use baylee_client_kit::elide::ElideText;
+use baylee_client_table::rank_art::RankArt;
 use bevy::a11y::AccessibilityNode;
 use bevy::prelude::*;
 use bevy::text::LetterSpacing;
@@ -373,11 +374,12 @@ impl Pen<'_> {
     }
 
     /// A flat piece of ink.
+    #[allow(clippy::unused_self)] // every stroke is the pen's
     pub fn ink(
         &self,
         c: &mut Commands,
         row: Entity,
-        (x, y, w, h): (f32, f32, f32, f32),
+        (x, y, wide, high): (f32, f32, f32, f32),
         ink: Color,
     ) {
         c.spawn((
@@ -386,8 +388,8 @@ impl Pen<'_> {
                 position_type: PositionType::Absolute,
                 left: px(x),
                 top: px(y),
-                width: px(w.max(0.0)),
-                height: px(h),
+                width: px(wide.max(0.0)),
+                height: px(high),
                 ..default()
             },
             BackgroundColor(ink),
@@ -396,10 +398,21 @@ impl Pen<'_> {
     }
 
     /// A line that is gone this far, at `y` (at full size).
-    pub fn progress(&self, c: &mut Commands, row: Entity, (x, y, w): (f32, f32, f32), share: f32) {
-        let h = self.least(4.0, 2.5);
-        self.ink(c, row, (x, self.px(y), w, h), PALE);
-        self.ink(c, row, (x, self.px(y), w * share.clamp(0.0, 1.0), h), INK);
+    pub fn progress(
+        &self,
+        c: &mut Commands,
+        row: Entity,
+        (x, y, wide): (f32, f32, f32),
+        share: f32,
+    ) {
+        let high = self.least(4.0, 2.5);
+        self.ink(c, row, (x, self.px(y), wide, high), PALE);
+        self.ink(
+            c,
+            row,
+            (x, self.px(y), wide * share.clamp(0.0, 1.0), high),
+            INK,
+        );
     }
 
     /// Won in ink, drawn in half ink, lost as an outline.
@@ -408,34 +421,34 @@ impl Pen<'_> {
         &self,
         c: &mut Commands,
         row: Entity,
-        (x, y, w): (f32, f32, f32),
+        (x, y, wide): (f32, f32, f32),
         [won, drawn, lost]: [u32; 3],
     ) {
         let all = won.saturating_add(drawn).saturating_add(lost);
         if all == 0 {
             return;
         }
-        let h = self.least(9.0, 6.0);
-        let part = |n: u32| w * n as f32 / all as f32;
+        let high = self.least(9.0, 6.0);
+        let part = |n: u32| wide * n as f32 / all as f32;
         c.spawn((
             ChildOf(row),
             Node {
                 position_type: PositionType::Absolute,
                 left: px(x),
                 top: px(self.px(y)),
-                width: px(w),
-                height: px(h),
+                width: px(wide),
+                height: px(high),
                 border: UiRect::all(px(self.point)),
                 ..default()
             },
             BorderColor::all(FADED),
             Pickable::IGNORE,
         ));
-        self.ink(c, row, (x, self.px(y), part(won), h), INK);
+        self.ink(c, row, (x, self.px(y), part(won), high), INK);
         self.ink(
             c,
             row,
-            (x + part(won), self.px(y), part(drawn), h),
+            (x + part(won), self.px(y), part(drawn), high),
             INK.with_alpha(0.45),
         );
     }
@@ -446,7 +459,7 @@ impl Pen<'_> {
         &self,
         c: &mut Commands,
         row: Entity,
-        (x, y, w, h): (f32, f32, f32, f32),
+        (x, y, wide, tall): (f32, f32, f32, f32),
         values: &[i32],
         (low, high): (f32, f32),
     ) {
@@ -454,19 +467,19 @@ impl Pen<'_> {
             return;
         }
         let span = (high - low).max(1.0);
-        let step = w / (values.len() - 1) as f32;
+        let step = wide / (values.len() - 1) as f32;
         let at = |i: usize| {
             Vec2::new(
                 x + step * i as f32,
-                y + h * (1.0 - (values[i] as f32 - low) / span),
+                y + tall * (1.0 - (values[i] as f32 - low) / span),
             )
         };
         let thick = self.least(2.0, 1.4);
         for i in 1..values.len() {
-            let (a, b) = (at(i - 1), at(i));
-            let along = b - a;
+            let (from, to) = (at(i - 1), at(i));
+            let along = to - from;
             let length = along.length() + thick * 0.5;
-            let middle = (a + b) * 0.5;
+            let middle = (from + to) * 0.5;
             c.spawn((
                 ChildOf(row),
                 Node {
@@ -504,6 +517,7 @@ impl Pen<'_> {
     }
 
     /// A round spot of this colour, by its middle and its width.
+    #[allow(clippy::unused_self)] // every stroke is the pen's
     pub fn round(
         &self,
         c: &mut Commands,
@@ -528,6 +542,7 @@ impl Pen<'_> {
     }
 
     /// A square the drawing `art` fills, by its middle.
+    #[allow(clippy::unused_self)] // every stroke is the pen's
     pub fn art(
         &self,
         c: &mut Commands,
@@ -560,29 +575,26 @@ impl Pen<'_> {
         rank: Rank,
         deck: bool,
     ) {
-        match super::badge(rank, deck).filter(|art| art.is_placed()) {
-            Some(art) => {
-                self.art(c, row, at, art);
-            }
-            None => {
-                let (x, y, side) = (at.0, at.1, at.2 * 0.72);
-                c.spawn((
-                    ChildOf(row),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(x - side * 0.5),
-                        top: px(y - side * 0.5),
-                        width: px(side),
-                        height: px(side),
-                        border: UiRect::all(px(1.2 * self.point)),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BorderColor::all(FADED.with_alpha(0.55)),
-                    Pickable::IGNORE,
-                ));
-            }
+        if let Some(art) = super::badge(rank, deck).filter(|art| art.is_placed()) {
+            self.art(c, row, at, art);
+            return;
         }
+        let (x, y, side) = (at.0, at.1, at.2 * 0.72);
+        c.spawn((
+            ChildOf(row),
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(x - side * 0.5),
+                top: px(y - side * 0.5),
+                width: px(side),
+                height: px(side),
+                border: UiRect::all(px(1.2 * self.point)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BorderColor::all(FADED.with_alpha(0.55)),
+            Pickable::IGNORE,
+        ));
     }
 
     /// Makes a box something to press or to point at. Its place in the tab
@@ -641,7 +653,7 @@ impl Pen<'_> {
         &self,
         c: &mut Commands,
         row: Entity,
-        (x, y, w, h): (f32, f32, f32, f32),
+        (x, y, wide, high): (f32, f32, f32, f32),
         lead: Lead,
         point: Point,
     ) -> Entity {
@@ -652,8 +664,8 @@ impl Pen<'_> {
                     position_type: PositionType::Absolute,
                     left: px(x),
                     top: px(y),
-                    width: px(w),
-                    height: px(h),
+                    width: px(wide),
+                    height: px(high),
                     ..default()
                 },
             ))
@@ -857,13 +869,12 @@ pub(super) fn metal_of(facts: &Facts) -> Option<Color> {
         .standing()
         .and_then(|s| super::badge(s.rank, false))
         .filter(|art| art.is_placed())
-        .map(|art| art.metal())
+        .map(RankArt::metal)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_client_table::rank_art::RankArt;
 
     /// 4.5 : 1 on the darkest of the paper, for every league.
     #[test]

@@ -3,9 +3,7 @@
 use super::journal::{Panel, Stats};
 use super::{Book, Page};
 use crate::lobby::home;
-use crate::lobby::profilebook::{
-    Ask, Best, DeckRating, Machines, Person, Played, Reading, Told,
-};
+use crate::lobby::profilebook::{Ask, Best, DeckRating, Machines, Person, Played, Reading, Told};
 use crate::lobby::{LobbyState, Mailbox};
 use baylee_account::ranked::Outcome;
 use baylee_client_core::lobby::profilebook::Chapter;
@@ -27,8 +25,8 @@ pub(super) fn asked(
         let book = book.bypass_change_detection();
         match *ask {
             Ask::Close => page.close(),
-            Ask::Format(format) => book.journal.turn_to(Some(format), None),
-            Ask::Season(season) => book.journal.turn_to(None, Some(season)),
+            Ask::Format(format) => book.journal.turn_to(format),
+            Ask::Season(season) => book.journal.turn_to_season(season),
             Ask::Sheet(chapter) => {
                 let known = book.owner.as_ref().is_some_and(|o| o.public_id.is_some());
                 if known && book.mine.is_some() {
@@ -71,8 +69,7 @@ fn ratings(state: &LobbyState) -> std::collections::BTreeMap<String, DeckRating>
         .decks()
         .iter()
         .filter_map(|deck| {
-            let known =
-                crate::lobby::ranked::native::recorded_deck(state, deck)?;
+            let known = crate::lobby::ranked::native::recorded_deck(state, deck)?;
             let rating = DeckRating {
                 rank: known.rank,
                 elo: known.elo,
@@ -96,6 +93,10 @@ fn machines(record: &baylee_client_core::aiplayers::Record) -> Machines {
     all
 }
 
+/// What the book was last told from: both revisions, whose it is, and
+/// whether a sheet lies over it.
+type Seen = (u64, u64, Option<String>, bool);
+
 /// Tells the book what stands here, whenever that changed.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn the_book(
@@ -106,7 +107,7 @@ pub(super) fn the_book(
     settings: Option<Res<crate::settings::ClientSettings>>,
     reading: Res<Reading>,
     mut told: ResMut<Told>,
-    mut last: Local<Option<(u64, u64, Option<String>, bool)>>,
+    mut last: Local<Option<Seen>>,
     mut looked: Local<f32>,
 ) {
     let sheet = page.sheet || page.just_closed;

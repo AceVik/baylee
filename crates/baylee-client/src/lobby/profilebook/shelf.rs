@@ -265,7 +265,7 @@ fn line(
 pub(super) fn results(deck: &Deck, pen: &Pen) -> Option<String> {
     let ladder = deck.rating.and_then(|r| r.record).filter(|r| r.games > 0);
     if let Some(r) = ladder {
-        return Some(pen.record([r.wins, r.draws, r.losses]).to_string());
+        return Some(pen.record([r.wins, r.draws, r.losses]));
     }
     let played = deck.played?;
     let share = super::pen::per_cent(played.wins, played.games)?;

@@ -10,6 +10,7 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::profilebook::{Chapter, Side};
 use baylee_client_core::ranks::api::{Format, Standing, Track};
 use baylee_client_core::ranks::{format_name, rank_name};
+use baylee_client_table::rank_art::RankArt;
 use bevy::prelude::*;
 
 pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
@@ -417,8 +418,7 @@ fn honours<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
         .person
         .awards
         .as_ref()
-        .map(|a| awards::best(&a.medals, 3))
-        .unwrap_or_default();
+        .map_or_else(Vec::new, |a| awards::best(&a.medals, 3));
     let honours: Vec<_> = if facts.pins.is_empty() && best.is_empty() {
         facts
             .person
@@ -521,7 +521,7 @@ pub(super) fn deck_words(
     let placed = deck
         .rating
         .filter(|r| r.placement_games >= 10)
-        .filter(|r| super::badge(r.rank, true).is_some_and(|art| art.is_placed()))
+        .filter(|r| super::badge(r.rank, true).is_some_and(RankArt::is_placed))
         .filter(|_| super::shelf::pictured(deck));
     let badge = pen.px(64.0);
     let name = if placed.is_some() {
