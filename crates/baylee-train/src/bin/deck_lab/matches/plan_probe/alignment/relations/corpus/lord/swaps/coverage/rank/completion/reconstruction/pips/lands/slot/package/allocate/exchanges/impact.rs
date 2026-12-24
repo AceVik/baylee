@@ -4,6 +4,8 @@ use super::super::super::super::super::sources::{Coverage, DrawList, Window, cap
 use super::{CardIndex, Counts, Exchange, Result, Rule, ensure, generate};
 use std::collections::BTreeMap;
 
+mod direction;
+
 #[derive(Debug, PartialEq, Eq)]
 struct Change {
     copies: u32,
