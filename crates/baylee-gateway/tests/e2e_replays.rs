@@ -221,8 +221,8 @@ async fn a_finished_game(gw: &Gateway, token: &str, extra: &str) -> String {
 // ------------------------------------------------------------ the tapes
 
 /// A tape read back.
-struct Tape {
-    header: tape::Header,
+pub(crate) struct Tape {
+    pub(crate) header: tape::Header,
     statics: Vec<GameStatic>,
     views: Vec<tape::View>,
     overs: usize,
@@ -250,7 +250,7 @@ impl Tape {
 
 /// An answer's body as a tape: gzip members one after another, JSON Lines,
 /// a header first and a `stop` last.
-fn read_tape(body: &[u8]) -> Tape {
+pub(crate) fn read_tape(body: &[u8]) -> Tape {
     let mut raw = String::new();
     flate2::read::MultiGzDecoder::new(body)
         .read_to_string(&mut raw)
@@ -289,7 +289,7 @@ fn read_tape(body: &[u8]) -> Tape {
     }
 }
 
-fn ask_tape(port: u16, token: &str, game: &str, body: &str) -> (u16, String, Vec<u8>) {
+pub(crate) fn ask_tape(port: u16, token: &str, game: &str, body: &str) -> (u16, String, Vec<u8>) {
     http_raw(
         port,
         "POST",
@@ -300,7 +300,7 @@ fn ask_tape(port: u16, token: &str, game: &str, body: &str) -> (u16, String, Vec
 }
 
 /// A tape that was answered, read.
-fn tape_of(port: u16, token: &str, game: &str, body: &str) -> Tape {
+pub(crate) fn tape_of(port: u16, token: &str, game: &str, body: &str) -> Tape {
     let (status, head, bytes) = ask_tape(port, token, game, body);
     assert_eq!(status, 200, "a tape: {}", text(&bytes));
     assert!(head.contains("content-type: application/gzip"), "{head}");
@@ -311,7 +311,7 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-fn list(port: u16, token: &str, query: &str) -> Value {
+pub(crate) fn list(port: u16, token: &str, query: &str) -> Value {
     let (status, body) = http(port, "GET", &format!("/replays{query}"), Some(token), "");
     assert_eq!(status, 200, "the list: {body}");
     serde_json::from_str(&body).expect("json")

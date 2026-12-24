@@ -224,11 +224,14 @@ async fn a_person_facing_an_ai_is_shown_no_clock() {
     })
     .await
     .expect("the record keeps who was an AI");
-    // So no list of replays names the match, the person's own neither.
-    let (out, list) = common::http(gw.port, "GET", "/replays", Some(&home[0]), "");
-    assert_eq!(out, 200, "{list}");
-    let list: serde_json::Value = serde_json::from_str(&list).expect("json");
-    assert_eq!(list["total"], 0, "{list}");
+    // Central says whose it was: the person's list has the match, the
+    // opponent as the AI account it was, by its name.
+    let list = crate::e2e_replays::list(gw.port, &home[0], "");
+    assert_eq!(list["total"], 1, "{list}");
+    let opponent = &list["games"][0]["seats"][1];
+    assert_eq!(opponent["who"], "model", "{list}");
+    assert_eq!(opponent["name"], stub_central::ranked::handle_of(2));
+    assert_eq!(opponent["shared"], true, "an AI's hand is nobody's secret");
 }
 
 /// How long a seat is told it has to answer, from its opening payload.
@@ -272,7 +275,7 @@ fn assert_scoped_access(port: u16, scoped: &str, home: &str) {
     assert_eq!(common::http(port, "GET", "/me", Some(home), "").0, 200);
 }
 
-async fn depart_lobby_and_concede(
+pub(crate) async fn depart_lobby_and_concede(
     port: u16,
     home: &str,
     first: &mut common::Socket,

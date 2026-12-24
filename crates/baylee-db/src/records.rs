@@ -56,7 +56,7 @@ pub enum Seated {
     /// The house AI.
     House,
     /// A host's seat bridge (a language model), or an AI's own account at a
-    /// ranked table, which the seat's `account` then names.
+    /// ranked table, which nothing here names.
     Model,
 }
 
@@ -579,10 +579,27 @@ pub struct SeatedGame {
     pub seats: Vec<ListedSeat>,
 }
 
+/// The start of both of [`seated_games`]' statements, `$1` the account, `$2`
+/// whether the archived ones are meant and `$3` the games named as its own.
+/// Those count only where the record links nobody: any other says itself who
+/// sat there.
+const MINE: &str = "WITH mine AS ( \
+        SELECT s.game_id FROM game_record_seat s WHERE s.account_id = $1 \
+        UNION SELECT n.game_id FROM unnest($3::text[]) AS n (game_id) \
+        WHERE NOT EXISTS (SELECT 1 FROM game_record_seat l WHERE l.game_id = n.game_id \
+            AND (l.account_id IS NOT NULL OR l.delegated_by IS NOT NULL))), \
+    listed AS (SELECT r.* FROM game_record r JOIN mine ON mine.game_id = r.game_id \
+        WHERE $2 = EXISTS (SELECT 1 FROM replay_archived h \
+            WHERE h.account_id = $1 AND h.game_id = r.game_id))";
+
 /// The games `account` sat at (played a seat; a seat its bridge played
 /// does not count), newest first (`started_at desc, game_id`), `limit` of
-/// them after `offset`, and how many there are in all. Reads the summary
-/// columns and the seats' current handles, never a record.
+/// them after `offset`, and how many there are in all. `ranked` names games
+/// whose record does not link the account and which are its all the same
+/// (a ranked chair sits under a pseudonym; Baylee Central says whose it
+/// was): they are counted and paged with the others. One the store does not
+/// have, or whose record links any seat to an account, is left out. Reads the
+/// summary columns and the seats' current handles, never a record.
 ///
 /// # Errors
 ///
@@ -590,6 +607,7 @@ pub struct SeatedGame {
 pub async fn seated_games(
     db: &impl ConnectionTrait,
     account: Uuid,
+    ranked: &[String],
     archived: bool,
     offset: u64,
     limit: u64,
@@ -597,34 +615,31 @@ pub async fn seated_games(
     let backend = db.get_database_backend();
     let offset = i64::try_from(offset).unwrap_or(i64::MAX);
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let mut asked: Vec<sea_orm::Value> =
+        vec![account.into(), archived.into(), ranked.to_vec().into()];
     let total: i64 = db
         .query_one_raw(Statement::from_sql_and_values(
             backend,
-            "SELECT count(DISTINCT s.game_id) AS n FROM game_record_seat s \
-             WHERE s.account_id = $1 AND $2 = EXISTS ( \
-                 SELECT 1 FROM replay_archived h WHERE h.account_id = $1 AND h.game_id = s.game_id)",
-            [account.into(), archived.into()],
+            format!("{MINE} SELECT count(*) AS n FROM listed"),
+            asked.clone(),
         ))
         .await?
         .map_or(Ok(0), |row| row.try_get("", "n"))?;
+    asked.extend([offset.into(), limit.into()]);
     let rows = db
         .query_all_raw(Statement::from_sql_and_values(
             backend,
-            "SELECT r.game_id, \
+            format!(
+                "{MINE} SELECT r.game_id, \
                  to_char(r.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
                    AS started_at, \
                  to_char(r.ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
                    AS ended_at, \
                  r.complete, r.build, r.checked, r.allow_spectators, r.winners, r.turn, \
                  r.end_reason, r.bytes \
-             FROM game_record r \
-             WHERE EXISTS (SELECT 1 FROM game_record_seat s \
-                           WHERE s.game_id = r.game_id AND s.account_id = $1) \
-               AND $4 = EXISTS (SELECT 1 FROM replay_archived h \
-                                WHERE h.account_id = $1 AND h.game_id = r.game_id) \
-             ORDER BY r.started_at DESC, r.game_id \
-             OFFSET $2 LIMIT $3",
-            [account.into(), offset.into(), limit.into(), archived.into()],
+                 FROM listed r ORDER BY r.started_at DESC, r.game_id OFFSET $4 LIMIT $5"
+            ),
+            asked,
         ))
         .await?;
     let mut games = Vec::with_capacity(rows.len());

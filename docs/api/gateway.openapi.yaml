@@ -4909,7 +4909,9 @@ paths:
         The games on this gateway the signed-in account played a
         seat of (guests too), newest first, a page at a time: the ones it has
         not archived, or with `archived=true` only the ones it has. Each says
-        how it went, who sat where, and how far this build can replay it.
+        how it went, who sat where, and how far this build can replay it. On
+        the official gateway the account's own finished ranked games are among
+        them, unless Baylee Central cannot be asked.
       operationId: list_replays
       tags:
       - Replays
@@ -5028,7 +5030,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
-          description: No record of that game
+          description: No record of that game, or a ranked game the account did not play
           content:
             application/json:
               schema:
@@ -5125,7 +5127,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
-          description: No record of that game
+          description: No record of that game, or a ranked game the account did not play
           content:
             application/json:
               schema:
@@ -5190,7 +5192,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
-          description: No record of that game
+          description: No record of that game, or a ranked game the account did not play
           content:
             application/json:
               schema:

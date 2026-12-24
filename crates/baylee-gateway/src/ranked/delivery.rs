@@ -164,6 +164,9 @@ async fn reconcile(state: &Shared) {
             };
             if let Some(request) = request {
                 let answer = bridge.ranked(request).await;
+                if run.outcome.is_some() && matches!(answer, Ok(HostResponse::Done)) {
+                    state.ranked.played.changed();
+                }
                 if matches!(answer, Ok(HostResponse::Done))
                     || (run.absent_seconds >= 24 * 60 * 60
                         && matches!(
