@@ -3,6 +3,7 @@
 use super::super::projection::{Model, rows};
 use super::{CardIndex, Class, Counts, Result, ensure, visit_labeled};
 
+mod diagnosis;
 mod frozen;
 mod learning;
 

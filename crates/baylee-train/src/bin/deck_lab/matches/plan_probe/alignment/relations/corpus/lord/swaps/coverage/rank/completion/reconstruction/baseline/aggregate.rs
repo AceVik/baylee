@@ -45,7 +45,7 @@ impl<const N: usize> Mean<N> {
 }
 
 #[derive(Default)]
-struct Aggregate<const N: usize = 2> {
+pub(in super::super) struct Aggregate<const N: usize = 2> {
     cases: Mean<N>,
     by_family: BTreeMap<u64, Mean<N>>,
 }
@@ -53,7 +53,7 @@ struct Aggregate<const N: usize = 2> {
 impl<const N: usize> Aggregate<N> {
     // Call once per registration. The global aggregate must see the
     // original rows too, as one family can appear in several formats.
-    fn record_list(&mut self, family: u64, scores: &[Scores<N>]) {
+    pub(in super::super) fn record_list(&mut self, family: u64, scores: &[Scores<N>]) {
         let mut list = Mean::default();
         for &case in scores {
             self.cases.add(case);
@@ -64,12 +64,19 @@ impl<const N: usize> Aggregate<N> {
         }
     }
 
-    fn support(&self) -> (usize, usize, usize) {
+    pub(in super::super) fn support(&self) -> (usize, usize, usize) {
         let lists = self.by_family.values().map(|m| m.count).sum();
         (self.cases.count, lists, self.by_family.len())
     }
 
-    fn family_mean(&self) -> Option<Scores<N>> {
+    pub(in super::super) fn family_scores(&self) -> anyhow::Result<Vec<Scores<N>>> {
+        self.by_family
+            .values()
+            .map(|list| list.value().ok_or_else(|| anyhow::anyhow!("empty family")))
+            .collect()
+    }
+
+    pub(in super::super) fn family_mean(&self) -> Option<Scores<N>> {
         let mut families = Mean::default();
         for family in self.by_family.values() {
             families.add(family.value()?);
