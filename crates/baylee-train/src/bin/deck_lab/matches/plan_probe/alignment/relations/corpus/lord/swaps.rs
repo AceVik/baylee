@@ -1,6 +1,9 @@
-//! Synthetic list edits only. Each slot represents a separate physical copy.
+//! Diagnostic list edits. Each slot represents a separate physical copy.
 use super::super::super::lord::bonus;
 use super::{BTreeMap, CardIndex, card, lord_type, printed_creature};
+use crate::List;
+use anyhow::{Context as _, Result, ensure};
+use baylee_cards::deckgen::strategy::compute_multiset;
 use baylee_core::generated::index::{
     ELVISH_ARCHDRUID, ELVISH_VANGUARD, ELVISH_WARRIOR, FOREST, GENERAL_KUDRO_OF_DRANNITH,
     NORWOOD_RANGER, TRAINED_JACKAL, WOODLAND_DRUID,
@@ -52,6 +55,101 @@ fn recount(list: &[CardIndex]) -> i64 {
         }
     }
     pairs
+}
+
+pub(super) struct Measurement {
+    pub cut: CardIndex,
+    pub add: CardIndex,
+    pub before: i64,
+    pub after: i64,
+    pub outgoing: i64,
+    pub incoming: i64,
+}
+
+fn one_extra(a: &BTreeMap<CardIndex, u32>, b: &BTreeMap<CardIndex, u32>) -> Result<CardIndex> {
+    let mut extra = None;
+    for (&id, &n) in a {
+        let difference = n.saturating_sub(b.get(&id).copied().unwrap_or_default());
+        if difference != 0 {
+            ensure!(
+                difference == 1 && extra.is_none(),
+                "multiple changed copies"
+            );
+            extra = Some(id);
+        }
+    }
+    extra.context("missing changed copy")
+}
+
+/// File order is immaterial. Identify the shared cut and the two distinct
+/// additions before using a representative slot for each interchangeable copy.
+pub(super) fn measure([base, proposal, control]: &[List; 3]) -> Result<[Measurement; 2]> {
+    let main = compute_multiset(&base.main, &[]);
+    let leaders = compute_multiset(&base.leaders, &[]);
+    let change = |list: &List| -> Result<_> {
+        ensure!(
+            compute_multiset(&list.leaders, &[]) == leaders,
+            "commander changed"
+        );
+        let other = compute_multiset(&list.main, &[]);
+        Ok((one_extra(&main, &other)?, one_extra(&other, &main)?))
+    };
+    let (cut, proposed) = change(proposal)?;
+    let (second_cut, alternative) = change(control)?;
+    ensure!(cut == second_cut, "different cuts");
+    ensure!(proposed != alternative, "same addition");
+    let slot = base.main.iter().position(|&id| id == cut).context("cut")?;
+    let before = recount(&base.main);
+    let check = |list: &List, add| -> Result<Measurement> {
+        let [outgoing, incoming] = swap_delta(&base.main, slot, add);
+        let after = recount(&list.main);
+        ensure!(outgoing + incoming == after - before, "recount differs");
+        let reverse = list.main.iter().position(|&id| id == add).context("add")?;
+        ensure!(
+            swap_delta(&list.main, reverse, cut) == [-outgoing, -incoming],
+            "reverse edit differs"
+        );
+        Ok(Measurement {
+            cut,
+            add,
+            before,
+            after,
+            outgoing,
+            incoming,
+        })
+    };
+    Ok([check(proposal, proposed)?, check(control, alternative)?])
+}
+
+#[test]
+fn swap_delta_checks_a_shared_cut_by_multiplicity_and_keeps_commanders_separate() -> Result<()> {
+    let list = |main| List {
+        name: String::new(),
+        main,
+        leaders: vec![GENERAL_KUDRO_OF_DRANNITH],
+    };
+    let base = list(vec![ELVISH_ARCHDRUID, NORWOOD_RANGER, NORWOOD_RANGER]);
+    let proposal = list(vec![WOODLAND_DRUID, NORWOOD_RANGER, ELVISH_ARCHDRUID]);
+    let control = list(vec![NORWOOD_RANGER, ELVISH_ARCHDRUID, ELVISH_ARCHDRUID]);
+    let mut lists = [base, proposal, control];
+    let [a, b] = measure(&lists)?;
+    assert_eq!((a.before, a.after, b.after), (2, 1, 4));
+    assert_eq!((a.outgoing, a.incoming), (0, -1));
+    assert_eq!((b.outgoing, b.incoming), (2, 0));
+    lists[2].leaders.clear();
+    assert!(measure(&lists).is_err());
+    for invalid in [
+        vec![NORWOOD_RANGER, ELVISH_ARCHDRUID, NORWOOD_RANGER], // reordered only
+        vec![ELVISH_ARCHDRUID, TRAINED_JACKAL, TRAINED_JACKAL], // two copies
+        vec![ELVISH_ARCHDRUID, TRAINED_JACKAL, FOREST],         // two additions
+        vec![NORWOOD_RANGER, NORWOOD_RANGER, FOREST],           // different cut
+        vec![ELVISH_ARCHDRUID, NORWOOD_RANGER],                 // no addition
+        vec![ELVISH_ARCHDRUID, NORWOOD_RANGER, WOODLAND_DRUID], // same addition
+    ] {
+        lists[2] = list(invalid);
+        assert!(measure(&lists).is_err());
+    }
+    Ok(())
 }
 
 #[test]

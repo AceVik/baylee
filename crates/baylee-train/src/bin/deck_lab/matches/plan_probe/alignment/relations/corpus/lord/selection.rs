@@ -140,6 +140,11 @@ fn pinned(path: &Path, key: &str) -> Result<Value> {
 #[test]
 #[ignore = "requires a pinned training screen and unplayed proposal"]
 fn check_training_lord_proposal() -> Result<()> {
+    checked_lists(false)?;
+    Ok(())
+}
+
+fn checked_lists(historical: bool) -> Result<(Format, Value, [List; 3])> {
     let catalog = PathBuf::from(std::env::var("BAYLEE_DECK_FACTS")?);
     let root = PathBuf::from(std::env::var("BAYLEE_DECK_SCREEN_OUT")?);
     let dir = PathBuf::from(std::env::var("BAYLEE_DECK_PROPOSAL")?);
@@ -184,8 +189,19 @@ fn check_training_lord_proposal() -> Result<()> {
             && sha256(&dir.join("selected.txt"))? == selected["sha256"],
         "expected unplayed edits to screened base"
     );
-    with_pool(format, &Checker::new(&facts), &facts::now_utc(), |d| {
+    let now = if historical {
+        ensure!(matches!(format, Format::Highlander | Format::Commander));
+        report["checked_at"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| anyhow::anyhow!("missing historical check time"))?
+            .to_owned()
+    } else {
+        facts::now_utc()
+    };
+    let lists = with_pool(format, &Checker::new(&facts), &now, |d| {
         let mut distinct = BTreeSet::new();
+        let mut lists = Vec::new();
         for (file, role, description) in [
             ("base.txt", "base", &report["base"]),
             ("proposal.txt", "challenger", &report["proposal"]),
@@ -201,12 +217,49 @@ fn check_training_lord_proposal() -> Result<()> {
             );
             let counts = compute_multiset(&list.main, &[]);
             let flags = support(&counts);
-            println!(
-                "{} {role} {hash} total/source/matching/contrast {flags:?}",
-                format.as_str()
-            );
+            if !historical {
+                println!(
+                    "{} {role} {hash} total/source/matching/contrast {flags:?}",
+                    format.as_str()
+                );
+            }
             ensure!(role != "base" || flags[3], "screened contrast missing");
+            lists.push(list);
         }
-        Ok(())
-    })
+        lists
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("expected three lists"))
+    })?;
+    Ok((format, report, lists))
+}
+
+#[test]
+#[ignore = "requires the pinned historical screen and one unplayed proposal"]
+fn check_training_lord_swap_delta() -> Result<()> {
+    let (format, report, lists) = checked_lists(true)?;
+    let edits = super::swaps::measure(&lists)?;
+    let name = |id| {
+        baylee_cards::decks::whole_name(id)
+            .map_or_else(|| baylee_seat::deckbuild::check::name_of(id), str::to_owned)
+    };
+    let cut = name(edits[0].cut);
+    ensure!(
+        report["swaps"][0]["remove"] == cut
+            && report["swaps"][0]["add"] == name(edits[0].add)
+            && report["control"]["add"] == name(edits[1].add),
+        "recorded edit names differ from the main-deck differences"
+    );
+    for (role, edit) in ["proposal", "control"].into_iter().zip(edits) {
+        println!(
+            "{} {role} cut={cut:?} add={:?} before={} after={} outgoing={:+} incoming={:+} total={:+}",
+            format.as_str(),
+            name(edit.add),
+            edit.before,
+            edit.after,
+            edit.outgoing,
+            edit.incoming,
+            edit.after - edit.before
+        );
+    }
+    Ok(())
 }
