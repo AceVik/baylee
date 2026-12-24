@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod partition;
 mod printed;
+mod reconstruction;
 mod survey;
 mod tests;
 
