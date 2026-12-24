@@ -3,6 +3,7 @@
 use super::{BASICS, BTreeMap, CardIndex, Main, Result, ensure};
 use baylee_cards::formats::{self, Shape};
 
+mod frozen;
 mod package;
 mod projection;
 mod survey;
@@ -29,14 +30,19 @@ struct Slot {
     menu: Vec<CardIndex>,
 }
 
-/// Shape only. In particular this does not establish current banlist or
-/// set legality. Limited has no supported shape here.
-fn build(rest: &Counts, shape: Shape, leaders: &[CardIndex]) -> Result<Slot> {
-    let features = Main::read(rest)?;
+fn expand(rest: &Counts) -> Result<Vec<CardIndex>> {
     let mut cards = Vec::new();
     for (&id, &n) in rest {
         cards.extend(std::iter::repeat_n(id, usize::try_from(n)?));
     }
+    Ok(cards)
+}
+
+/// Shape only. In particular this does not establish current banlist or
+/// set legality. Limited has no supported shape here.
+fn build(rest: &Counts, shape: Shape, leaders: &[CardIndex]) -> Result<Slot> {
+    let features = Main::read(rest)?;
+    let mut cards = expand(rest)?;
     let mut menu = Vec::new();
     for land in BASICS {
         cards.push(land);
