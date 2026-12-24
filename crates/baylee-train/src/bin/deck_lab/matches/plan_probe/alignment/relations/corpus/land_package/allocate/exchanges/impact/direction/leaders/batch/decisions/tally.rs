@@ -99,7 +99,7 @@ mod tests {
         AZORIUS_CHARM, ISLAND, MOUNTAIN, PLAINS, TOLABOW_LOCH_RASCAL, WASTES,
     };
 
-    fn mixed() -> Decisions {
+    pub(super) fn mixed() -> Decisions {
         let loss = WindowLoss(Zone::Main);
         Decisions::Choice {
             original: [1, 1, 0, 0, 0],
