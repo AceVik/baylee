@@ -8,6 +8,7 @@ use baylee_core::preset::{AIProfile, FormatId, HouseRules};
 use std::collections::BTreeSet;
 
 mod preparation;
+mod schedule;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Identity<'a> {
