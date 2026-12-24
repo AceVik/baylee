@@ -6,7 +6,7 @@ use super::super::draws::samples;
 use super::{BTreeMap, CardIndex, Result, completed, printed_cost};
 use std::collections::btree_map::Entry;
 
-mod list;
+pub(in super::super) mod list;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 enum Window {
