@@ -5,6 +5,8 @@ use super::{CardIndex, Source, source};
 use baylee_core::{generated::index::WASTES, ids::ObjectId};
 use std::collections::BTreeSet;
 
+mod enumerate;
+
 #[derive(Debug, PartialEq, Eq)]
 enum PrintedSupply {
     Unknown,
@@ -18,7 +20,7 @@ enum PrintedSupply {
 /// establish sole control, readiness, no floating mana or modified sources
 /// and no competing use. A partial list must be passed as None.
 fn diagnose(spell: CardIndex, ready: Option<&[(ObjectId, CardIndex)]>) -> PrintedSupply {
-    use PrintedSupply::{Covered, Missing, TooFew, Unknown};
+    use PrintedSupply::Unknown;
     let (Some((pips, value)), Some(ready)) = (printed_cost(spell), ready) else {
         return Unknown;
     };
@@ -44,8 +46,19 @@ fn diagnose(spell: CardIndex, ready: Option<&[(ObjectId, CardIndex)]>) -> Printe
         }
         available[mask.trailing_zeros() as usize] += 1;
     }
-    if ready.len() < value {
-        return TooFew(value - ready.len());
+    classify(pips, value, available)
+}
+
+fn classify(pips: [u8; 6], value: usize, available: [usize; 6]) -> PrintedSupply {
+    use PrintedSupply::{Covered, Missing, TooFew, Unknown};
+    let Some(total) = available.into_iter().try_fold(0usize, usize::checked_add) else {
+        return Unknown;
+    };
+    if pips.into_iter().map(usize::from).sum::<usize>() > value {
+        return Unknown;
+    }
+    if total < value {
+        return TooFew(value - total);
     }
     let missing = std::array::from_fn(|i| usize::from(pips[i]).saturating_sub(available[i]));
     if missing == [0; 6] {
