@@ -7,7 +7,7 @@ use super::{
 
 mod impact;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Exchange {
     removed: CardIndex,
     added: CardIndex,

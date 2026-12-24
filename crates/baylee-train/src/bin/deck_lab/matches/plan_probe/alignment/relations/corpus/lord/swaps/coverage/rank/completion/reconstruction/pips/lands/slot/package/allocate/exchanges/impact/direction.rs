@@ -3,6 +3,7 @@
 use super::{Alternative, CardIndex, Coverage, Report, Result, Window, ensure};
 use std::cmp::Ordering;
 
+mod controls;
 #[cfg(test)]
 mod oracle;
 
