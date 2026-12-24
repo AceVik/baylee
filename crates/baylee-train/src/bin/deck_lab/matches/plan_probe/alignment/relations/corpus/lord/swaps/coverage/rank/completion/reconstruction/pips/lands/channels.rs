@@ -6,6 +6,8 @@ use baylee_cards::{deckgen::profile::count_mana_pips, dsl::AbilityDef};
 use baylee_core::mana::{ManaCost, ManaSymbol};
 use std::collections::BTreeSet;
 
+mod zones;
+
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Special {
     Variable,
