@@ -368,3 +368,22 @@ fn the_wish_keeps_off_a_dialog() {
         assert!(!wished(&mut app), "{size:?}: a dialog opened under it");
     }
 }
+
+/// Whoever asked for less motion, or whose device draws at `Low`, gets no
+/// fireworks: the four minutes then hold no frame rate up for them.
+#[test]
+fn a_show_nobody_draws_asks_for_no_frames() {
+    let mut app = lobby((1920.0, 1080.0), "2027-01-01T00:00:40");
+    // The look has turned by then: the show is all that moves.
+    pass(&mut app, 10.0);
+    assert_eq!(count::<Sky>(&mut app), 1);
+    assert!(app.world().resource::<Holidays>().lively());
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = true;
+    pass(&mut app, 1.0);
+    assert_eq!(count::<Sky>(&mut app), 0);
+    assert!(app.world().resource::<Holidays>().show().is_some());
+    assert!(!app.world().resource::<Holidays>().lively());
+}

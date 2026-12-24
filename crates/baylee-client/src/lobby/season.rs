@@ -44,6 +44,8 @@ pub(crate) struct Holidays {
     frame: bool,
     /// Whether somebody sees the tavern.
     seen: bool,
+    /// Whether nothing of it may move ([`calm`]).
+    still: bool,
 }
 
 impl Holidays {
@@ -58,6 +60,7 @@ impl Holidays {
             ready: [true, false, false],
             frame: false,
             seen: false,
+            still: false,
         }
     }
 
@@ -66,7 +69,7 @@ impl Holidays {
     /// room for the year beside the wish.
     fn follow(&mut self, now: Civil, seconds: f32, seen: bool, still: bool, framed: bool) {
         self.season = Season::at(now);
-        self.seen = seen;
+        (self.seen, self.still) = (seen, still);
         let ready = self.ready[self.season.look.index()];
         self.greeting.follow(&self.season, seconds, seen);
         if seen {
@@ -91,11 +94,14 @@ impl Holidays {
         self.greeting.show()
     }
 
-    /// Whether something of it is under way that wants every frame.
+    /// Whether something of it is under way that wants every frame. Where
+    /// nothing may move no fireworks are drawn, and the wish only fades in and
+    /// out: a show then asks for no more frames than the menu has anyway.
     fn lively(&self) -> bool {
         let turns = self.ready[self.season.look.index()] && !self.shown.settled(self.season.look);
         let last = matches!(self.season.countdown(), Some(Countdown::Seconds(_)));
-        self.seen && (turns || last || self.counting.moves() || self.show().is_some())
+        let show = self.show().is_some() && !self.still;
+        self.seen && (turns || last || self.counting.moves() || show)
     }
 
     /// Which piece opens a playlist today, counted on past its end.
