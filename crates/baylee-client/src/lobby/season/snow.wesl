@@ -4,8 +4,9 @@
 // to five depths, from a dust far away to a few soft flakes right before the
 // eye, and it lies along the lower edge and on what stands there. In the tavern
 // one looks in from outside: frost has grown from the corners of the pane,
-// and a few fine flakes pass before it, which the warmth of the hearth and of
-// the lamp over the table melts.
+// and there the flakes are many and some of them near. Before the middle of the
+// room only a few fine ones pass, which the warmth of the hearth and of the
+// lamp over the table melts. No flake is before a face.
 //
 // Where a flake is at a moment follows from the renderer's clock alone. The
 // flakes of one depth hang in the cells of a grid, one in a cell at most, and
@@ -18,6 +19,7 @@ import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 const TAU: f32 = 6.2831853;
 const DEPTHS: i32 = 5;
 const WARM: i32 = 3;
+const QUIET: i32 = 6;
 const PANELS: i32 = 10;
 
 // The rows of the picture that hold the bank and the cap, as shares of it
@@ -42,9 +44,12 @@ struct SnowParams {
     // heights of the node like every length here.
     size: vec4<f32>,
     // What keeps the snow off: left, top, right and bottom of what is quite
-    // free of it, and how far round it the snow gets less.
+    // free of it, and how far round it the snow gets less. The last of the
+    // fades is how many of the fine flakes pass before the middle of the room.
     warm: array<vec4<f32>, 3>,
     fades: vec4<f32>,
+    // Faces, and what the players hold: no flake is before them.
+    quiet: array<vec4<f32>, 6>,
     // The panels before it: left, top, width and height (width 0: none), and
     // the radius of its corners and whether snow lies on it.
     panels: array<vec4<f32>, 10>,
@@ -85,6 +90,25 @@ fn left_of_it(at: vec2<f32>) -> f32 {
     return left;
 }
 
+// How much of a flake is left at a point: none before a face.
+fn beside_faces(at: vec2<f32>) -> f32 {
+    var left = 1.0;
+    for (var i = 0; i < QUIET; i = i + 1) {
+        let area = params.quiet[i];
+        if area.z > area.x {
+            let off = max(max(area.xy - at, at - area.zw), vec2<f32>(0.0));
+            left = left * smoothstep(0.0, 0.045, length(off));
+        }
+    }
+    return left;
+}
+
+// How near a point is to a corner of the pane, where the frost is.
+fn by_the_frost(at: vec2<f32>) -> f32 {
+    let inwards = min(at, vec2<f32>(params.size.x, 1.0) - at);
+    return 1.0 - smoothstep(0.22, 0.80, length(inwards));
+}
+
 // One depth: how many cells to the height, how far it falls in a second, the
 // size of a flake, and how much of what is behind it covers.
 fn depth_of(i: i32, outdoors: bool) -> vec4<f32> {
@@ -100,9 +124,9 @@ fn depth_of(i: i32, outdoors: bool) -> vec4<f32> {
     switch i {
         case 0: { return vec4<f32>(13.0, 0.030, 0.0016, 0.55); }
         case 1: { return vec4<f32>(7.6, 0.046, 0.0028, 0.60); }
-        case 2: { return vec4<f32>(4.4, 0.070, 0.0048, 0.48); }
+        case 2: { return vec4<f32>(5.2, 0.058, 0.0072, 0.55); }
         case 3: { return vec4<f32>(21.0, 0.021, 0.0011, 0.36); }
-        default: { return vec4<f32>(2.3, 0.110, 0.0120, 0.20); }
+        default: { return vec4<f32>(2.8, 0.080, 0.0150, 0.34); }
     }
 }
 
@@ -123,7 +147,7 @@ fn flakes(at: vec2<f32>, t: f32, i: i32, outdoors: bool) -> f32 {
     q.y = q.y - t * depth.y * cells * (0.78 + 0.44 * own.x) + own.y * 64.0;
     let cell = vec2<i32>(column, i32(floor(q.y)));
     let one = roll(cell, i);
-    if one.z > 0.62 {
+    if one.z > select(0.92, 0.62, outdoors) {
         return 0.0;
     }
     // It dances a little on its way down.
@@ -131,13 +155,24 @@ fn flakes(at: vec2<f32>, t: f32, i: i32, outdoors: bool) -> f32 {
     let middle = vec2<f32>(0.24 + 0.52 * one.x + 0.10 * dance, 0.24 + 0.52 * one.y);
     let to = (fract(q) - middle) / cells;
     // What is warm melts the whole flake, and cuts none in two.
-    let left = left_of_it(at - to);
+    let place = at - to;
+    var left = left_of_it(place) * beside_faces(place);
+    if !outdoors {
+        // Two depths, both of fine ones, reach past the frost.
+        let near = by_the_frost(place);
+        let many = 0.92 * select(near, mix(params.fades.w, 1.0, near), i < 2);
+        left = left * (1.0 - smoothstep(many - 0.10, many + 0.001, one.z));
+    }
+    if left <= 0.0 {
+        return 0.0;
+    }
     let own_size = depth.z * (0.55 + 0.75 * one.w);
     // One smaller than a pixel is as large as one, and as much fainter.
     let least = max(own_size, params.size.y * 0.85);
     let size = least * (0.35 + 0.65 * left);
     // Loose at its rim, and the nearest are out of focus.
-    let soft = select(params.size.y * 0.8 + size * 0.7, size * 1.1, i == 4);
+    let blurred = i == 4 || i == 2 && !outdoors;
+    let soft = select(params.size.y * 0.8 + size * 0.7, size * 1.1, blurred);
     let there = 1.0 - smoothstep(max(size - soft, 0.0), size + soft * 0.6, length(to));
     return there * depth.w * (own_size / least) * left * (0.45 + 0.55 * own.z) * (0.85 + 0.15 * dance);
 }

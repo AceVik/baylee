@@ -43,6 +43,39 @@ const HEARTH: Area = Area::of(4.0, 0.0, 19.5, 44.0);
 const TABLE: Area = Area::of(10.0, 72.0, 90.0, 101.0);
 const CLOSE_TABLE: Area = Area::of(8.0, 22.0, 92.0, 97.0);
 
+/// Faces in the painted home, in per cent of it, and what the players hold: who
+/// sits at the table with the cards, the two who dance, those at the bar, the
+/// guest beside it, the one in the hood, and who plays the guitar.
+const FACES: [Area; QUIET] = [
+    Area::of(28.5, 29.0, 70.0, 64.0),
+    Area::of(38.4, 5.0, 48.9, 22.0),
+    Area::of(58.0, 12.0, 70.0, 25.0),
+    Area::of(71.5, 19.0, 75.5, 27.5),
+    Area::of(75.5, 28.0, 81.0, 50.0),
+    Area::of(30.0, 12.0, 34.0, 21.0),
+];
+
+/// The faces of the two before the gate, in per cent of the painting behind
+/// the sign-in.
+const AT_THE_GATE: [Area; 2] = [
+    Area::of(17.8, 24.5, 22.2, 33.5),
+    Area::of(81.4, 24.0, 85.8, 33.5),
+];
+
+/// How many places a pane of snow can keep free of flakes.
+pub const QUIET: usize = 6;
+
+/// Where the faces at the sign-in are in a window this many times as wide as it
+/// is high, in heights of it. The painting is 16 to 9 and covers the window
+/// from its middle.
+#[must_use]
+pub fn faces(aspect: f32) -> [Area; 2] {
+    let high = (aspect * 9.0 / 16.0).max(1.0);
+    let x = |of: f32| aspect * 0.5 + (of / 100.0 - 0.5) * high * 16.0 / 9.0;
+    let y = |of: f32| 0.5 + (of / 100.0 - 0.5) * high;
+    AT_THE_GATE.map(|at| Area::of(x(at.x0), y(at.y0), x(at.x1), y(at.y1)))
+}
+
 /// A part of the window that is free of snow and of frost, and how far round
 /// it there is less, in layout units.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -261,6 +294,26 @@ impl Room {
             self.fit.map(|fit| on(fit, table, 0.20)),
             Some(tree),
         ])
+    }
+
+    /// What no flake is before in the tavern, in layout units: faces, and what
+    /// the players hold. Only the painted home is known so well; elsewhere no
+    /// flake leaves the frost ([`Self::passing`]).
+    pub fn quiet(&self) -> impl Iterator<Item = Area> + use<> {
+        let fit = self.fit.filter(|_| self.view == View::Home);
+        fit.into_iter()
+            .flat_map(|fit| FACES.map(|area| fit.area(area)))
+    }
+
+    /// How many of the fine flakes pass before the middle of the room, against
+    /// those before the frost.
+    #[must_use]
+    pub fn passing(&self) -> f32 {
+        if self.fit.is_some() && self.view == View::Home {
+            0.4
+        } else {
+            0.0
+        }
     }
 
     /// How large the picture of the frost is, as a share of the window's

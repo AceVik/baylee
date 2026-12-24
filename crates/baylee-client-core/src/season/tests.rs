@@ -737,3 +737,32 @@ fn the_frost_is_a_rim() {
         assert!(bank > 0.05 && bank <= 0.30, "{window:?}: {bank}");
     }
 }
+
+/// No flake is before a face, and there is still room for some.
+#[test]
+fn no_flake_is_before_a_face() {
+    for window in WINDOWS {
+        let home = room(window, View::Home);
+        let quiet: Vec<_> = home.quiet().collect();
+        assert_eq!(quiet.is_empty(), home.fit.is_none(), "{window:?}");
+        assert_eq!(home.passing() > 0.0, home.fit.is_some(), "{window:?}");
+        if let Some(fit) = home.fit {
+            let bar = fit.point((
+                (place::AT_THE_BAR.x0 + place::AT_THE_BAR.x1) * 50.0,
+                (place::AT_THE_BAR.y0 + place::AT_THE_BAR.y1) * 50.0,
+            ));
+            let holds = |a: &Area| a.x0 <= bar.0 && bar.0 <= a.x1 && a.y0 <= bar.1 && bar.1 <= a.y1;
+            assert!(quiet.iter().any(holds), "{window:?}: {bar:?}");
+            let taken: f32 = quiet.iter().map(|a| a.width() * a.height()).sum();
+            assert!(taken < window.0 * window.1 * 0.3, "{window:?}: {taken}");
+        }
+        assert_eq!(room(window, View::Close).passing(), 0.0);
+    }
+    // At the gate the painting covers the window from its middle.
+    let [left, right] = place::faces(16.0 / 9.0);
+    assert!((left.y0 - 0.245).abs() < 1e-4 && (right.y1 - 0.335).abs() < 1e-4);
+    let [narrow, _] = place::faces(1.0);
+    assert!(narrow.x0 < left.x0 && (narrow.y0 - left.y0).abs() < 1e-4);
+    let [wide, _] = place::faces(3.0);
+    assert!(wide.width() > left.width() && wide.y0 < left.y0);
+}

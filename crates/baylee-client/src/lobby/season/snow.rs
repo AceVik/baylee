@@ -2,8 +2,9 @@
 //!
 //! At the sign-in one is outdoors: it falls over the painting there, and lies
 //! along the lower edge and on the panels. In the tavern one looks in from
-//! outside: there is frost in the pane's corners, a few flakes pass before it,
-//! and what is warm in the room keeps both off (`Room::warm`).
+//! outside: there is frost in the pane's corners with flakes before it, and what
+//! is warm in the room keeps both off (`Room::warm`). None is before a face,
+//! there or here (`Room::quiet`, `faces`).
 //!
 //! It is always under every page: at the sign-in right over the painting, and
 //! in the tavern among what is painted there, over the tree and under the words
@@ -16,7 +17,7 @@ use crate::lobby::scenery::Scenery;
 use crate::quality::{self, FilmOnly, InUse};
 use crate::vista::{FrontScene, VistaArt};
 use baylee_client_core::lobby::home::Area;
-use baylee_client_core::season::place::{Room, bank};
+use baylee_client_core::season::place::{QUIET, Room, bank, faces};
 use baylee_client_core::season::{Look, TURN};
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::asset::embedded_asset;
@@ -79,6 +80,7 @@ pub(super) struct SnowParams {
     pub(super) size: Vec4,
     warm: [Vec4; 3],
     fades: Vec4,
+    pub(super) quiet: [Vec4; QUIET],
     pub(super) panels: [Vec4; PANELS],
     rims: [Vec4; PANELS],
 }
@@ -182,6 +184,10 @@ fn pane(room: &Room, (much, moves): (f32, f32), pixel: f32, detail: f32) -> Opti
             params.warm[i] = rect(warm.area);
             params.fades[i] = warm.fades / h;
         }
+    }
+    params.fades.w = room.passing();
+    for (to, area) in params.quiet.iter_mut().zip(room.quiet()) {
+        *to = rect(area);
     }
     Some(params)
 }
@@ -356,6 +362,9 @@ fn fall(
         size: Vec4::new(w / h, 1.0 / h, 0.0, bank(w / h)),
         ..default()
     };
+    for (to, at) in params.quiet.iter_mut().zip(faces(w / h)) {
+        *to = Vec4::new(at.x0, at.y0, at.x1, at.y1);
+    }
     let panels = panels
         .iter()
         .filter(|(_, node, _, seen)| !front.entering && seen.get() && node.size().x > 0.0);

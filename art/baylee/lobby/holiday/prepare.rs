@@ -297,11 +297,21 @@ fn glimmer(picture: &Picture, lights: &[Light], foot: usize, scale: f32) -> Pict
         )
     };
     let of = |kind: &'static str| lights.iter().filter(move |light| light.kind == kind);
+    // How far down a candle is seen: a ball may hang before its wax.
+    let seen_to = |light: &Light| {
+        let before = of("ball").filter(|ball| {
+            let (dx, dy) = off(ball.at.0 as i32, ball.at.1 as i32, light);
+            dx.abs() < 13.0 && dy > 0.0 && dy < 46.0
+        });
+        before
+            .map(|ball| (ball.at.1 - ball.r * 0.75 - light.at.1) / scale)
+            .fold(f32::MAX, f32::min)
+    };
     // A candle: its flame, its wax and the brass it stands in.
     let candle = |x: i32, y: i32| {
         of("candle").any(|light| {
             let (dx, dy) = off(x, y, light);
-            dx.abs() < 13.0 && dy > -24.0 && dy < 46.0
+            dx.abs() < 13.0 && dy > -24.0 && dy < seen_to(light).min(46.0)
         })
     };
     let thing = |x: i32, y: i32| -> Thing {
@@ -322,7 +332,7 @@ fn glimmer(picture: &Picture, lights: &[Light], foot: usize, scale: f32) -> Pict
         }
         let holder = of("candle").any(|light| {
             let (dx, dy) = off(x, y, light);
-            dx.abs() < 21.0 && dy >= 40.0 && dy < 64.0
+            dx.abs() < 21.0 && dy >= 40.0 && dy < seen_to(light).min(64.0)
         });
         if holder && r > 0.34 && r > 1.25 * g && g > 1.3 * b {
             return Thing::Brass;

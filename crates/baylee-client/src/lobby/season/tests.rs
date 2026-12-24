@@ -412,9 +412,9 @@ fn a_show_nobody_draws_asks_for_no_frames() {
 /// there at once.
 fn sign_in(now: &str) -> App {
     let mut app = lobby((1920.0, 1080.0), now);
-    let front = crate::vista::FrontScene::default();
-    assert!(front.shown);
-    app.insert_resource(front);
+    app.world_mut().resource_mut::<LobbyState>().lobby = default();
+    app.update();
+    assert!(app.world().resource::<crate::vista::FrontScene>().shown);
     app.world_mut().spawn((
         snow::Glass::ledge(18.0),
         ComputedNode {
@@ -489,9 +489,11 @@ fn the_snow_goes_with_the_season_and_with_the_sign_in() {
 
     let mut app = sign_in("2026-12-24T20:00:00");
     pass(&mut app, 3.0);
-    app.world_mut()
-        .resource_mut::<crate::vista::FrontScene>()
-        .shown = false;
+    let _ = app
+        .world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .play_offline();
     pass(&mut app, 0.2);
     assert_eq!(count::<Outdoors>(&mut app), 0);
 }

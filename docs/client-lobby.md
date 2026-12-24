@@ -135,10 +135,11 @@ corner of the tavern, and the music is that of the season. Until the new year th
 tree glimmers: its candles flicker one by one and light the needles near them,
 its fairy lights twinkle, a gleam wanders over glass, ribbon and star, and every
 five seconds one highlight flashes. Frost grows from the corners of the window,
-through which one looks in, and a few fine flakes pass before it; what is warm in
-the room, the hearth, the tree and the lit table, melts both. At the sign-in,
-which is outdoors, snow falls with the wind, and lies along the lower edge and on
-the panels. On 31 December a small countdown
+through which one looks in, and flakes fall before it, few of them past the middle
+of the room; what is warm there, the hearth, the tree and the lit table, melts
+both. At the sign-in, which is outdoors, snow falls with the wind, and lies along
+the lower edge and on the panels. No flake is before a face, before the cards in a
+hand or behind a word. On 31 December a small countdown
 hangs on the chimney breast from 06:00; at 23:50 it grows, and it counts the last
 minute in seconds. On the stroke of twelve it shows the new year, the fireworks
 begin under the rafters behind the guests (four minutes: a salvo, a calmer middle
