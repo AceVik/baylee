@@ -184,16 +184,11 @@ fn is_in(name: &str, names: &[String]) -> bool {
 pub fn repair_question(ask: &Repair<'_>) -> Question {
     let format = ask.deck.deck.format.as_str();
     let places = places(&ask.deck.cards, ask.banned);
-    let from = if ask.deck.reserve.is_empty() {
-        "Take cards the format allows; basic lands are always allowed."
-    } else {
-        "Take them from the reserve alone."
-    };
     let mut system = format!(
         "You play the {format} deck below in a ranked league of Magic: The Gathering. The \
          format's list of forbidden cards changed, and the deck is not allowed any more. Only \
-         the forbidden cards leave it. Name exactly {places} card(s) for their places. {from} \
-         Nothing else in the deck changes, and the format's limit of copies holds.\n{DATA}\n\
+         the forbidden cards leave it. Name exactly {places} card(s) for their places. Take \
+         them from the reserve alone. Nothing else in the deck changes, and the format's limit of copies holds.\n{DATA}\n\
          Answer with one JSON object and nothing else: {{\"in\":[\"card name\"],\"note\":\"why, \
          in one short sentence\"}}. A card twice in the list is two copies."
     );
@@ -211,9 +206,7 @@ pub fn repair_question(ask: &Repair<'_>) -> Question {
             ""
         }),
     );
-    if !ask.deck.reserve.is_empty() {
-        let _ = write!(text, "\nTHE RESERVE\n{}", rows(ask.allowed, |_| ""));
-    }
+    let _ = write!(text, "\nTHE RESERVE\n{}", rows(ask.allowed, |_| ""));
     if let Some(wrong) = ask.wrong {
         let _ = write!(text, "\nYOUR LAST ANSWER DID NOT DO: {wrong}");
     }
@@ -358,14 +351,7 @@ pub fn repaired(
     let into = into
         .iter()
         .zip(sections)
-        .map(|(name, section)| {
-            if deck.reserve.is_empty() {
-                put(&mut cards, name, section);
-                Ok(name.clone())
-            } else {
-                from_reserve(&mut reserve, &mut cards, name, section)
-            }
-        })
+        .map(|(name, section)| from_reserve(&mut reserve, &mut cards, name, section))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Changed {
         cards,
@@ -481,29 +467,24 @@ mod tests {
             r#"{"in":["Abrade"]}"#,
             r#"{"in":["Abrade","Naturalize"]}"#,
             r#"{"in":["Abrade","Abrade"]}"#,
+            // allowed in the format, but not of the reserve
+            r#"{"in":["Mountain","Mountain"]}"#,
         ] {
             assert!(
                 repaired(&deck, &banned, &deck.reserve, bad).is_err(),
                 "{bad}"
             );
         }
-        // Without a reserve any card is taken here; the host's check says
-        // whether it is allowed.
-        let bare = DeckList {
-            reserve: vec![],
-            ..deck
-        };
-        let changed = repaired(&bare, &banned, &[], r#"{"in":["Mountain","Mountain"]}"#).unwrap();
-        assert!(repairs(&bare.cards, &changed.cards, &banned));
         let asked = repair_question(&Repair {
-            deck: &bare,
+            deck: &deck,
             banned: &banned,
             list: "one card",
-            allowed: &[],
+            allowed: &deck.reserve,
             guidance: None,
             wrong: Some("too few"),
         });
         assert!(asked.text.contains("2 Naturalize (forbidden)") && asked.text.contains("too few"));
+        assert!(asked.text.contains("THE RESERVE\n") && asked.text.contains("1 Abrade"));
         assert!(asked.system.contains("exactly 2 card(s)"));
     }
 

@@ -5,7 +5,9 @@
 //!   ban list changed. The model is asked once, before the deck is offered
 //!   again, to replace the cards that are not allowed any more and no other;
 //!   an answer that does not do is told what was wrong, once. Every language
-//!   model's deck, whatever its administrator allows otherwise;
+//!   model's deck with a reserve, whatever its administrator allows otherwise,
+//!   but never where Central would refuse the repair: its cards come out of the
+//!   reserve, which keeps one, and a deck is repaired twice in a row at most;
 //! - an **exchange** after a match: as many cards as Central says the last
 //!   match earned the deck, out of the deck's reserve;
 //! - a **look** at a deck without a reserve, where the exchange may come
@@ -28,7 +30,9 @@ use baylee_account::Error;
 use baylee_account::assistant::{Section, link_shaped};
 use baylee_account::gateway::shown_char;
 use baylee_account::ranked::ai::list::DeckCard;
-use baylee_account::ranked::ai::setup::{DeckChanges, DeckList, MAX_NOTE_CHARS, SetupDeck};
+use baylee_account::ranked::ai::setup::{
+    DeckChanges, DeckList, MAX_NOTE_CHARS, MAX_REPAIRS, SetupDeck,
+};
 use baylee_account::ranked::ai::{Request, Response};
 use baylee_account::ranked::{Format, Id, League};
 use baylee_client_core::cardquery::Legality;
@@ -50,6 +54,8 @@ const ATTEMPTS: &str = "changes.jsonl";
 const NO_NOTE: &str = "Changed after its recent games.";
 /// The tries a model has to make a deck allowed again.
 const REPAIRS: usize = 2;
+/// What a repair is about begins with this, before the facts' version.
+const LIST: &str = "list ";
 /// The longest ban list told in full, in characters.
 const LIST_CHARS: usize = 3_000;
 
@@ -60,7 +66,8 @@ struct Attempt {
     at: String,
     /// The version it looked at.
     version: u32,
-    /// `asked`, `changed`, `kept` or `refused`.
+    /// `asked`, `changed`, `kept`, `refused` or, where Central takes no more
+    /// of its kind, `full`.
     came: String,
     /// What it was asked for, so that it is asked once: the ban list a
     /// repair is about, the match an exchange follows. A look has none.
@@ -140,6 +147,9 @@ pub(super) struct Changes {
     /// Why the last answer to a repair did not do, by the version and what it
     /// was about, for the second try.
     wrong: Option<(Version, String)>,
+    /// The refused versions no repair fits, by the setup's revision and the
+    /// ban list: not read again until one of them changes.
+    unfit: BTreeSet<(Version, i64, String)>,
 }
 
 impl Changes {
@@ -254,14 +264,21 @@ impl Changes {
     ) -> bool {
         let now = facts::now_utc();
         let checker = Checker::new(facts);
+        let Some(setup) = desk.setup() else {
+            return false;
+        };
         for deck in desk.rack.in_draw() {
             let version = (deck.id, deck.version);
             if !desk.rack.is_refused(version) || !desk.rack.told_refused(version) {
                 continue;
             }
             let chronicle = super::desk::chronicle_of(decks, deck.id);
-            let what = format!("list {}", facts.version());
-            if tried(&chronicle, deck.version, &what) >= REPAIRS {
+            let what = format!("{LIST}{}", facts.version());
+            let unfit = (version, setup.revision, what.clone());
+            if self.unfit.contains(&unfit)
+                || tried(&chronicle, deck.version, &what) >= REPAIRS
+                || repaired_out(&chronicle, deck.version)
+            {
                 continue;
             }
             let Some(list) = fetched(player, version).await else {
@@ -271,12 +288,13 @@ impl Changes {
             if banned.is_empty() {
                 continue;
             }
-            let allowed: Vec<DeckCard> = list
-                .reserve
-                .iter()
-                .filter(|card| plays(&card.name, list.deck.format, &checker, &now))
-                .cloned()
-                .collect();
+            let Some(allowed) = mending(&list, &banned, setup.changes.as_ref(), |name| {
+                plays(name, list.deck.format, &checker, &now)
+            }) else {
+                tracing::info!(deck = %list.deck.name, version = deck.version, banned = %banned.join(", "), "the reserve cannot make the deck allowed again");
+                self.unfit.insert(unfit);
+                continue;
+            };
             let guidance = desk.guidance();
             let question = words::repair_question(&words::Repair {
                 deck: &list,
@@ -485,6 +503,32 @@ fn unplayable(list: &DeckList, checker: &Checker<'_>, now: &str) -> Vec<String> 
     names
 }
 
+/// The cards of the reserve that may fill the places of the `banned` ones,
+/// which the format (`plays`) and the administrator's `rules` allow. None where
+/// Central would refuse whatever the model says: too few of them, no card left
+/// in the reserve after it, or a card that stays and the rules forbid.
+fn mending(
+    list: &DeckList,
+    banned: &[String],
+    rules: Option<&DeckChanges>,
+    plays: impl Fn(&str) -> bool,
+) -> Option<Vec<DeckCard>> {
+    let allows = |card: &DeckCard| rules.is_none_or(|r| r.allows(std::slice::from_ref(card)));
+    let copies = |cards: &[DeckCard]| cards.iter().map(|c| u32::from(c.count)).sum::<u32>();
+    let places = words::places(&list.cards, banned);
+    let allowed: Vec<DeckCard> = list
+        .reserve
+        .iter()
+        .filter(|card| allows(card) && plays(&card.name))
+        .cloned()
+        .collect();
+    let stays = |card: &&DeckCard| !banned.iter().any(|b| b.eq_ignore_ascii_case(&card.name));
+    (copies(&allowed) >= places
+        && copies(&list.reserve) > places
+        && list.cards.iter().filter(stays).all(allows))
+    .then_some(allowed)
+}
+
 /// The format's ban list as the model is told it: every card where that is
 /// short, else its rule.
 fn ban_list(format: Format, checker: &Checker<'_>, now: &str) -> String {
@@ -569,7 +613,7 @@ async fn send(player: &Player, desk: &mut Desk, about: &About, change: Change) -
                 desk.ask_again();
             }
             tracing::info!(error = %e, "Central did not take the model's change");
-            "refused"
+            if e == Error::Busy { "full" } else { "refused" }
         }
     }
 }
@@ -580,6 +624,25 @@ fn tried(chronicle: &Path, version: u32, what: &str) -> usize {
         .iter()
         .filter(|a| a.version == version && a.came == "asked" && a.about.as_deref() == Some(what))
         .count()
+}
+
+/// Whether Central takes no further repair of `version`: it said so, or the
+/// versions before it are as many repairs in a row as it takes.
+fn repaired_out(chronicle: &Path, version: u32) -> bool {
+    let attempts = attempts(chronicle);
+    let repair = |version: u32, came: &str| {
+        attempts.iter().any(|a| {
+            a.version == version
+                && a.came == came
+                && a.about
+                    .as_deref()
+                    .is_some_and(|what| what.starts_with(LIST))
+        })
+    };
+    repair(version, "full")
+        || (1..=MAX_REPAIRS).all(|back| {
+            u32::try_from(i64::from(version) - back).is_ok_and(|before| repair(before, "changed"))
+        })
 }
 
 /// Whether the deck kept under `chronicle` is due for a look: enough games

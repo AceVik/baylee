@@ -1667,7 +1667,9 @@ what this machine has for them, never a key:
 - **Its decks.** After a loss the model may exchange a card, after a fall three,
   from the deck's reserve (`ranked/change.rs`). A deck the host's current lists
   refuse is not offered; the model is asked once to replace the refused cards, twice
-  at most, and an administrator sees a deck that stays refused.
+  at most, and an administrator sees a deck that stays refused. It is not asked for
+  a repair Central would refuse: the cards come out of the reserve alone, which
+  keeps one, and a deck is repaired twice in a row at most.
 
 The setup of older AIs is unchanged: without a deck at Central nothing differs
 but the questions asked.

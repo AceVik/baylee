@@ -205,12 +205,10 @@ fn a_deck_a_ban_list_refuses_is_made_allowed_again() {
     let banned = unplayable(&list, &checker, &now);
     assert_eq!(banned, ["Lightning Bolt"]);
     assert!(allowed_now(&list, &list.cards, None, Some(&facts)).is_err());
-    let allowed: Vec<DeckCard> = list
-        .reserve
-        .iter()
-        .filter(|card| plays(&card.name, Format::Standard, &checker, &now))
-        .cloned()
-        .collect();
+    let allowed = mending(&list, &banned, None, |name| {
+        plays(name, Format::Standard, &checker, &now)
+    })
+    .unwrap();
     assert_eq!(allowed.len(), 1, "Shock is not legal under these facts");
     let bears = r#"{"in":["Grizzly Bears","Grizzly Bears","Grizzly Bears","Grizzly Bears"]}"#;
     let changed = words::repaired(&list, &banned, &allowed, bears).unwrap();
@@ -245,4 +243,63 @@ fn a_model_is_asked_once_about_one_thing() {
     assert_eq!(tried(&one.chronicle, 3, "list a"), 0);
     note(&about("game 7"), "changed", vec!["Shock".into()]);
     assert_eq!(attempts(&one.chronicle).last().unwrap().out, ["Shock"]);
+}
+
+/// A model is not asked for a repair that Central refuses whatever it says.
+#[test]
+fn no_model_is_asked_for_a_repair_central_would_refuse() {
+    let mend = |reserve: &[&str], rules: Option<DeckChanges>| {
+        let list = list(&[(56, "Forest"), (4, "Lightning Bolt")], reserve);
+        let banned = ["Lightning Bolt".to_owned()];
+        mending(&list, &banned, rules.as_ref(), |name| name != "Shock")
+            .map(|cards| cards.into_iter().map(|card| card.name).collect::<Vec<_>>())
+    };
+    let forbids = |name: &str| {
+        Some(DeckChanges {
+            forbidden: vec![name.to_owned()],
+            ..rules()
+        })
+    };
+    assert_eq!(mend(&[], None), None, "no reserve");
+    assert_eq!(mend(&["Shock"], None), None, "nothing allowed in it");
+    assert_eq!(
+        mend(&["Grizzly Bears"], None),
+        None,
+        "it would be used up, and Central keeps a card in it"
+    );
+    let two = ["Grizzly Bears", "Shock"];
+    assert_eq!(mend(&two, None), Some(vec!["Grizzly Bears".to_owned()]));
+    assert_eq!(mend(&two, forbids("Grizzly Bears")), None);
+    assert_eq!(mend(&two, forbids("Forest")), None, "it stays in the deck");
+    assert!(mend(&two, forbids("Lightning Bolt")).is_some());
+}
+
+/// Two repairs in a row are all Central takes; a change between them starts
+/// the count again, and what Central said itself holds.
+#[test]
+fn a_deck_is_repaired_twice_in_a_row_at_most() {
+    let scratch = Scratch::new();
+    let chronicle = scratch.0.join("deck");
+    let came = |base: u32, what: &str, came: &str| {
+        let about = About {
+            deck: [1; 16],
+            base,
+            chronicle: chronicle.clone(),
+            what: Some(what.to_owned()),
+        };
+        note(&about, came, Vec::new());
+    };
+    came(1, "list a", "changed");
+    assert!(!repaired_out(&chronicle, 1));
+    assert!(!repaired_out(&chronicle, 2));
+    came(2, "list b", "changed");
+    assert!(repaired_out(&chronicle, 3));
+    assert!(!repaired_out(&chronicle, 4), "an administrator changed it");
+    came(4, "game 7", "changed");
+    came(5, "list c", "changed");
+    assert!(!repaired_out(&chronicle, 6), "an exchange came between");
+    came(6, "game 9", "full");
+    assert!(!repaired_out(&chronicle, 6), "no more exchanges, that is");
+    came(6, "list d", "full");
+    assert!(repaired_out(&chronicle, 6));
 }
