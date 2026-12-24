@@ -331,7 +331,8 @@ impl Walk<'_> {
         self.reaches(&second, "onetab")?;
         self.browser
             .evaluate(&second, "document.querySelector('button').click()")?;
-        self.reaches(&second, "drawn")?;
+        // The page loads again, and until it has gone it still says why it waited.
+        self.reaches_from(&second, "drawn", "onetab")?;
         self.reaches(&first, "onetab")?;
         self.browser.close(&first)?;
         self.browser.close(&second)
