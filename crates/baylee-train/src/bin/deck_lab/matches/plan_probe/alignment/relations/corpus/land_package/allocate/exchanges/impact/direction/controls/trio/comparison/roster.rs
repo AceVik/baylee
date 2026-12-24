@@ -6,6 +6,8 @@ use super::{
 };
 use std::collections::BTreeSet;
 
+mod usage;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct List<'a> {
     rest: &'a Counts,
@@ -127,7 +129,7 @@ mod tests {
         FOREST, ISLAND, LIGHTNING_BOLT, MOUNTAIN, PLAINS, SWAMP, SWORDS_TO_PLOWSHARES, WASTES,
     };
 
-    fn rest(places: u32) -> Counts {
+    pub(super) fn rest(places: u32) -> Counts {
         Counts::from([
             (LIGHTNING_BOLT, 1),
             (SWORDS_TO_PLOWSHARES, 1),
@@ -135,7 +137,7 @@ mod tests {
         ])
     }
 
-    fn fixture(rest: &Counts, places: u32) -> Result<(List<'_>, Comparison)> {
+    pub(super) fn fixture(rest: &Counts, places: u32) -> Result<(List<'_>, Comparison)> {
         let list = List {
             rest,
             places,
