@@ -1,6 +1,7 @@
 //! Replace one ordinary basic at a time. Only the stripped main
 //! and the rule's own proposal are visible. This checks training shapes,
 //! not current set or ban list legality.
+use super::measure::groups::{Count, strip_basics};
 use super::{
     BASICS, CardIndex, Counts, Package, Result, Rule, check_shape, checked_fill, ensure, prepare,
 };

@@ -3,7 +3,7 @@
 use super::super::Main;
 use super::{BASICS, CardIndex, Counts, Package, Result, Rule, checked_fill, ensure, prepare};
 
-mod groups;
+pub(super) mod groups;
 mod supply;
 
 #[derive(Debug, PartialEq, Eq)]
