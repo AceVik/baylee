@@ -72,6 +72,27 @@ class DeckEditRankTests(unittest.TestCase):
                 case[axis]["unknown"] += 500
         self.assertTrue(torch.equal(self.layer(*inputs(self.cases)), out))
 
+    def test_rust_projection_values_and_full_weight_jacobian(self):
+        reference = json.loads(FIXTURE.with_name("projection.json").read_text(encoding="utf-8"))
+        self.assertEqual(reference["schema"], "deck_plan_subtype_projection_v1")
+        self.assertEqual(set(reference["cases"]), set(CASES))
+        self.assertEqual(reference["weights"], [[2, 3, 5], [7, 11, 13]])
+        counts = self.counts.masked_fill(~self.known.unsqueeze(-1), float("nan"))
+        for field in ("zero", "output"):
+            if field == "output":
+                with torch.no_grad():
+                    self.layer.weight.copy_(torch.tensor(reference["weights"]))
+            outputs = self.layer(counts, self.known)
+            for i, key in enumerate(CASES):
+                with self.subTest(case=key, weights=field):
+                    case = reference["cases"][key]
+                    self.assertEqual(outputs[i].tolist(), case[field])
+                    for axis in range(2):
+                        grad, = torch.autograd.grad(outputs[i, axis], self.layer.weight,
+                                                    retain_graph=True)
+                        self.assertEqual(grad[axis].tolist(), case["gradients"][axis])
+                        self.assertEqual(grad[1 - axis].count_nonzero().item(), 0)
+
     def test_masked_nan_cannot_change_values_or_derivatives(self):
         with torch.no_grad():
             self.layer.weight.fill_(1)
