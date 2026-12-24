@@ -4,6 +4,8 @@ use super::super::{AIProfile, Conditions, FormatId, HouseRules, TrainingMain, re
 use super::{HIGHLANDER, Identity, LISTS, Result, Schedule, ensure};
 use std::collections::BTreeMap;
 
+mod admission;
+
 impl Schedule<'_> {
     pub(super) fn resolve<'a>(
         &self,
