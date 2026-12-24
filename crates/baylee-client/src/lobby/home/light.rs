@@ -164,7 +164,7 @@ impl Heat {
     }
 
     /// Which painting still lies over the home, and how much of it.
-    pub(super) fn over_the_home(&self) -> Option<(View, f32)> {
+    pub(in crate::lobby) fn over_the_home(&self) -> Option<(View, f32)> {
         Some((self.over, self.back.now())).filter(|(_, much)| *much > 0.0)
     }
 
@@ -218,14 +218,14 @@ impl Heat {
 
     /// How much of the table still lies over a page that is coming up out of
     /// it. `None` once the page stands, and while there is none.
-    pub(super) fn over_the_page(&self) -> Option<f32> {
+    pub(in crate::lobby) fn over_the_page(&self) -> Option<f32> {
         self.page
             .map(|age| 1.0 - ((age - PAGE_WAIT) / PAGE_IN).clamp(0.0, 1.0))
     }
 
     /// The painting the stage itself shows: while Play's step comes up, the
     /// one it comes out of.
-    pub(super) const fn drawn(&self) -> View {
+    pub(in crate::lobby) const fn drawn(&self) -> View {
         self.drawn
     }
 

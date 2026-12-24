@@ -265,6 +265,12 @@ seat's life as the game begins; a bad one stops the client) and
 `data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
 `example_table` show).
 
+`BAYLEE_DEV_NOW` (`2026-12-31T23:59:50`, local time) is the moment at which a
+`dev-control` client's clock for the holidays starts; it runs on from there. A
+bad one is named in the log and left aside. `POST /season` of the harness sets it while the client
+runs (`{"at":"2027-01-01T00:00:20"}`), with `"watched":true` as if that second
+came while somebody looked on, and `{}` gives the real clock back.
+
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
 CORS is `Access-Control-Allow-Origin: *` without `Allow-Credentials`: keep bearer-header auth, never set cookies.

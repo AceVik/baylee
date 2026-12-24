@@ -54,6 +54,8 @@
 //! POST /step     {"frames":6}   (replies once they have run)
 //! POST /music    {"scene":"Lobby"} (`music::Scene` by name; {"auto":true} gives it back;
 //!                {"scene":"Table","stinger":"epic"} or "call" fires a stinger)
+//! POST /season   {"at":"2026-12-31T23:59:50"} (the lobby's clock, as if started then;
+//!                "watched":true sets it in front of the player; {} gives the wall's back)
 //! POST /perf     {"reset":true}   (frame time, entities, systems, allocations; `perf`)
 //! POST /hide     {"what":"felt","hidden":true}   (one material's entities away)
 //! POST /msaa     {"samples":1}   (every camera's multisampling)
@@ -1608,6 +1610,7 @@ fn pump(
                 measured.adapter.as_deref(),
             ),
             "/music" => music::preview(&job.body, &mut commands),
+            "/season" => crate::lobby::season::dev::set(&job.body, &mut commands),
             "/state" => {
                 let size = windows
                     .single()

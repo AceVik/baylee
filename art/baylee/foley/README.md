@@ -1,6 +1,6 @@
 # Baylee sound effects
 
-The client loads 32 short stereo WAV masters from `out/` on first use.
+The client loads 36 short stereo WAV masters from `out/` on first use.
 They serve gameplay, rewards, Tower interactions and chat. Music has its
 own renderer and assets.
 
@@ -28,6 +28,12 @@ player), two leather boot steps on stone and one scratch of a quill (a step
 into a dungeon's next room), and a seal stamped on thick paper with one small
 brass chime (a dungeon completed). Pass
 `ring-tempt room-enter dungeon-done` to the editor to rebuild just these.
+
+The four `firework_` files of 24 December 2026 are our own: three bursts and a
+rocket synthesised from noise, with no recording and no model behind them. The
+editor takes the crack off, as if a roof lay between, and the lobby plays them
+far under the music while the new year's fireworks run. Pass
+`firework-a firework-b firework-c rocket` to rebuild just these.
 
 The local dice preview uses two additional ElevenLabs Sound Effects v2
 takes from 19 December 2026. Both were prompted as isolated resin dice

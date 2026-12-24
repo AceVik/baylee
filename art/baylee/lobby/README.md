@@ -73,3 +73,40 @@ client writes on its pages in upright lines, at the places in
 
 The still inside the finished master was compared with the original: identical
 inside the feather.
+
+## The holidays (24.12.2026)
+
+`holiday/` holds what the lobby shows from 1 December to 6 January
+(`docs/client-lobby.md` §"The home"). `holiday/source/` has the cut-outs as
+they were made, `holiday/prepare.rs` (Rust, with `ffmpeg` and `cwebp`) cuts them
+for the client into `crates/baylee-client/assets/scenes/lobby/holiday/`.
+
+| Shipped | Source | What |
+| --- | --- | --- |
+| `christmas.webp`, `new-year.webp` (663 x 1381, q90 with alpha) | `christmas.png`, `new-year.png` | The whole tree, once with candles, red and gold balls and straw stars, once dressed anew with lanterns, gold, silver and midnight blue. Both have the same outline, so that one can dissolve into the other |
+| `christmas-branches.webp`, `new-year-branches.webp` (992 x 897) | `christmas-branches.png`, `new-year-branches.png` | Branches of either tree from close by, out of focus, for the windows that show the tavern's film alone. Their outlines differ a little |
+| `around.png` (330 x 420) | `glow.png`, `shadow.png` (1325 x 1697, the tree at 331, 230) | What either tree does to the room about it: the light in the colours, the shadow in the alpha |
+| `front-home.png` (612 x 384), `front-close.png` (768 x 768) | the same | What stands before the tree: the table, the chair and the dwarf. They cover the master's pixels 0..1224 x 768..1536 and the close view's -432..1104 x 0..1536 |
+| `people.png` (680 x 384) | `../figure-mask.svg` | The people of the whole painting, softened: the fireworks burst behind them |
+| `countdown.webp` (720 x 720) | `countdown.png` | The frame of the countdown, a brass ring with a bell and fir; its opening is empty |
+
+`christmas.json` and `new-year.json` are the 48 lights on each tree: what it is
+(`candle`, `ball`, `lamp`, `star`), its place in per cent of the tree's picture,
+its size in per cent of the picture's width, its tint and its phase. No halo is
+painted; the client's shader draws them all.
+
+Where the tree stands, by the middle of its picture's lower edge in per cent of
+the master and its scale against the master's pixels
+(`baylee_client_core::season::place`): in the home 6.17, 97.01 at 1.0; in a
+window narrower than 1.56 to 1 at 19.5, 96.5 and 0.57, between the barrel and
+the chair; in the close view 1.0, 72.0 at 0.9. There it hides no face, no fire
+and no place. In a small window the branches lie in its lower left corner, 62 % of an
+upright window's width and 34 % of a wide one's; `*-branches.json` are their lights.
+
+Made on Higgsfield like the pictures above, on 24.12.2026, with our own lobby
+painting as the only reference: the tree painted into the room's corner, then
+alone on a flat ground with its hidden parts completed (jobs efcc2315 and
+2c268071), then redecorated (bb403e07), the foregrounds alone (11efc88e,
+3939593a), all with Seedream 5.5; the frame from words alone (33305987, Nano
+Banana 3). `holiday/source/prompts.json` has every request. Cut-outs, masks,
+glow, shadow and the light tables were computed from these.

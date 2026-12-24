@@ -1,0 +1,94 @@
+[
+  {
+    "files": [
+      "tree-a-d56d5a5a.png",
+      "tree-b-efcc2315.png"
+    ],
+    "model_asked": "auto",
+    "model_used": "seedream_5_5",
+    "use_case": "edit",
+    "reference": [
+      "e8155f70-a2af-4293-bedb-f18154e20816"
+    ],
+    "aspect_ratio": "1:1",
+    "date": "2026-12-24",
+    "credits_each": 1,
+    "prompt": "This is a digital painting of the corner of a fantasy tavern. Add exactly one thing: a tall, full, richly decorated fir tree for the midwinter feast, standing on the floor planks in the lower left part of the picture, in front of the two barrels at the left and to the left of the round table, whose rim stays in front of the tree's foot. The trunk stands a little left of the picture's centre line at about one third of the width; the tree's tip reaches up to just under the height of the wooden mantelpiece of the fireplace and stays clearly left of the fireplace opening, so the fire is fully visible. Decorations in a medieval tavern's manner: many small burning beeswax candles in brass clips on the branches, hand-blown glass balls in deep red, gold and a few dark blue, woven straw stars, small carved wooden figures and red ribbons, a string of dried orange slices, and on the tip a carved wooden star with gilt edges. Under the tree on the floor a few presents wrapped in plain cloth and parchment paper tied with red ribbon and twine. The tree is painted in the same brushwork and palette as the room, lit warmly from the right by the fireplace and by its own candles, its left side in soft brown shadow, a soft contact shadow on the planks and a faint warm candle glow on the nearest barrel and floor. Keep everything else in the picture exactly as it is: the fireplace and its fire, the bard, the dancers, the dwarf, the chair, the table and everything on it, the barrels, walls and window. No people added. No text, no letters, no symbols anywhere."
+  },
+  {
+    "files": [
+      "whole-a-2c268071.png",
+      "whole-b-c1b4bcd9.png"
+    ],
+    "model_asked": "auto",
+    "model_used": "seedream_5_5",
+    "use_case": "edit",
+    "reference": [
+      "efcc2315-4519-4524-8e89-c629333a7bac"
+    ],
+    "aspect_ratio": "1:1",
+    "date": "2026-12-24",
+    "credits_each": 1,
+    "prompt": "Keep the decorated fir tree with its candles, glass balls, straw stars, ribbons, orange-slice garland, carved star and the wrapped presents under it exactly as painted: same position, same size, same brushwork, same colours and light, every candle and ball where it is. Remove everything else from the picture: the room, the walls, the fireplace, the barrels, the floor, the people, the chair and the round table are all replaced by one flat, even, pure magenta colour (#ff00ff) with no shading and no gradient. Where the chair and the table stood in front of the tree and the presents, paint the hidden parts of the tree's lower right branches and of the presents so the tree and its presents are complete and whole down to the foot. No shadow on the magenta, no floor, no glow outside the tree. No text, no letters, no symbols."
+  },
+  {
+    "files": [
+      "front-master-11efc88e.png"
+    ],
+    "model_asked": "auto",
+    "model_used": "seedream_5_5",
+    "use_case": "edit",
+    "reference": [
+      "2483a4bb-ae7b-4b67-91b4-4c6b0952d691"
+    ],
+    "aspect_ratio": "6:5",
+    "date": "2026-12-24",
+    "credits_each": 1,
+    "prompt": "Keep exactly as painted, pixel for pixel, only these foreground things: the large round wooden table at the bottom with everything lying on it (rolled map, compass, shield, wax seal, book), the wooden chair in front of it, and the dwarf with the fur collar sitting on that chair with his cards. Replace everything that lies behind them with one flat, even, pure magenta colour (#ff00ff) without shading: the floor, the barrels, the fireplace and its fire, the stone hearth, the walls, the stage, the other people and the far table all become flat magenta. The gaps between the chair's slats show magenta too. Do not move, resize or repaint the kept things. No text."
+  },
+  {
+    "files": [
+      "front-close-3939593a.png"
+    ],
+    "model_asked": "auto",
+    "model_used": "seedream_5_5",
+    "use_case": "edit",
+    "reference": [
+      "f7d926c3-bdb0-422e-b183-d72fcd71d859"
+    ],
+    "aspect_ratio": "1:1",
+    "date": "2026-12-24",
+    "credits_each": 1,
+    "prompt": "Keep exactly as painted, pixel for pixel, only the large round wooden table in the foreground with the things standing on it (the carved box with playing cards, the brass plates, the parcels). Replace everything that lies behind and beside the table with one flat, even, pure magenta colour (#ff00ff) without shading: the floor, the barrels, the fireplace, the walls, the people and the far tables all become flat magenta. Do not move, resize or repaint the table or the things on it. No text."
+  },
+  {
+    "files": [
+      "frame-a-b0c71322.png",
+      "frame-b-33305987.png"
+    ],
+    "model_asked": "auto",
+    "model_used": "nano_banana_3",
+    "use_case": "illustration",
+    "reference": [],
+    "aspect_ratio": "1:1",
+    "date": "2026-12-24",
+    "credits_each": 0.75,
+    "prompt": "A digital painting in warm, painterly fantasy-tavern style of one single object seen straight from the front, centred, filling most of the square: a round medallion frame like the case of a large old brass wall clock without its face. A broad ring of hammered, slightly worn brass with a rope-pattern rim and twelve small plain round studs evenly around it instead of numerals, a small brass bell hanging from a loop at the very top, and a wreath of fir sprigs with a few gold ribbons and tiny brass stars laid around the lower half of the ring. The whole middle of the ring is one empty, flat, very dark blue-black enamel disc with nothing on it: no hands, no numerals, no marks. Warm firelight from the left, soft highlights on the brass. The background outside the object is one flat, even, pure magenta colour (#ff00ff) with no shading, no shadow and no gradient. No text, no letters, no numbers, no symbols anywhere."
+  },
+  {
+    "files": [
+      "newyear-a-bb403e07.png",
+      "newyear-b-7051f6be.png"
+    ],
+    "model_asked": "auto",
+    "model_used": "seedream_5_5",
+    "use_case": "edit",
+    "reference": [
+      "2c268071-0124-494d-8732-b9048027572d"
+    ],
+    "aspect_ratio": "1:1",
+    "date": "2026-12-24",
+    "credits_each": 1,
+    "prompt": "Redecorate this same painted fir tree for New Year's Eve. Keep the tree itself exactly: every branch, its outline against the magenta, its position and size, the carved star on the tip and the parcels at its foot stay where they are, with the same silhouette, the same brushwork and the same warm light. Change only the decoration: in place of every candle hangs a small round glass lantern glowing warm gold; the glass balls are now gold, silver and champagne-coloured with a few midnight-blue ones; the red ribbons become golden ribbons and thin paper streamers in gold and silver spiralling around the tree; the straw stars and little wooden figures become small brass bells and gilt stars; the chain of orange slices becomes a chain of small brass stars. The parcels at the foot keep their shapes and places but are wrapped in midnight-blue and gold cloth with golden cords. The background stays one flat, even, pure magenta (#ff00ff) with no shading, no shadow, no glow outside the tree. No text, no letters, no numbers, no symbols."
+  }
+]

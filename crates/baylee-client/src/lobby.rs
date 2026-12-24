@@ -1455,6 +1455,7 @@ pub(crate) use room::mcp::live_controls as live_mcp_controls;
 pub(crate) use room::page_testing;
 pub(crate) use room::teams::tint as team_tint;
 mod scrolling;
+pub(crate) mod season;
 pub(crate) use scrolling::WHEEL_LINE;
 pub(crate) mod settings_press;
 mod shell;

@@ -1592,11 +1592,7 @@ pub(super) fn draw(
 
 /// The local offset from UTC, in seconds, now.
 fn local_offset() -> i32 {
-    let now = i64::try_from(parts::now_secs()).unwrap_or(0);
-    time::OffsetDateTime::from_unix_timestamp(now)
-        .ok()
-        .and_then(|utc| time::UtcOffset::local_offset_at(utc).ok())
-        .map_or(0, time::UtcOffset::whole_seconds)
+    crate::wallclock::offset()
 }
 
 /// A day's heading: Today, Yesterday, else the date.
