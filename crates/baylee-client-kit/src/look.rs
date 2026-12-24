@@ -437,6 +437,14 @@ mod tests {
                 }
             }
         }
+        // A gateway's version, on its own dark plate in a lit row.
+        for row in plate.row {
+            for glass in card {
+                let ground = over(plate.well, over(row, glass));
+                let ratio = ratio(look.ready.with_alpha(0.85), ground);
+                assert!(ratio >= 4.5, "a version on {row:?}: {ratio}");
+            }
+        }
     }
 
     /// The shell's every ground, rim and light is warm: more red than blue.

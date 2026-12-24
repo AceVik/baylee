@@ -1495,7 +1495,8 @@ fn version_pill(
                 border_radius: BorderRadius::all(px(8)),
                 ..default()
             },
-            BackgroundColor(words.ink.with_alpha(0.12)),
+            // Dark, so that the ink that says something is read on a lit row.
+            BackgroundColor(metrics.hour.look().plate.well),
             BorderColor::all(words.ink.with_alpha(0.35)),
             super::hint::HoverHint(words.version_in_full.clone()),
             passes_presses(),
@@ -1515,7 +1516,7 @@ fn version_pill(
             .spawn((
                 Text::new(proto.clone()),
                 tf(fonts, (metrics.small - 2.0).max(9.0)),
-                TextColor(words.ink.with_alpha(0.72)),
+                TextColor(words.ink.with_alpha(0.85)),
                 Pickable::IGNORE,
             ))
             .id();
