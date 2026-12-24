@@ -5914,8 +5914,11 @@ one. What a browser says of its hardware is not always so. When the pictures
 are a quarter of a second late for most of three seconds
 (`graphics::FilmWindow`), or the page itself cannot keep up under the full film
 (`quality::FilmOnly`), the small ones take their place for the session, and a
-small one that is late leaves the still. A tab hidden for 4 s gives the decoder
-and its pictures back. A page opens on
+small one that is late leaves the still. A decoder that gives no picture for
+10 s of a page that ran is taken for a lost one (`graphics::FilmSilence`): it
+is reopened, and after the third the still stays. A server may say nothing for
+30 s at a time while a film is fetched, and is asked three times
+(`media::page`). A tab hidden for 4 s gives the decoder and its pictures back. A page opens on
 the still at once: a film never holds its loading screen. It fetches none, a
 pair being some 33 MB, where the browser saves data or is on a mobile network
 (no page learns whether a network is metered), or the system asks for less
