@@ -2,6 +2,78 @@
 //! they represent. Copy counts never enter candidate scoring.
 use super::{Families, Mean, Result, Stats, ensure};
 
+/// Feature rows are borrowed so both fits operate on a single prepared
+/// population. Multiplicity and answer stay on the loss side.
+pub struct Example<'a> {
+    pub rows: &'a [[f64; 2]],
+    pub target: usize,
+    pub copies: u32,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Solution {
+    pub weights: [f64; 2],
+    pub iterations: usize,
+    pub nll: f64,
+    pub objective: f64,
+    pub gradient: [f64; 2],
+}
+
+pub fn solve(lists: &[(u64, Vec<Example<'_>>)], uniform: f64) -> Result<Solution> {
+    use super::{super::score, newton, observation};
+    let data = |weights| -> Result<Stats> {
+        let mut families = Families::default();
+        for (family, list) in lists {
+            ensure!(!list.is_empty(), "empty training list");
+            let mut cases = Vec::with_capacity(list.len());
+            for example in list {
+                let p = score(example.rows, weights)?;
+                cases.push((observation(&p, example.target)?, example.copies));
+            }
+            families.record_copies(*family, &cases)?;
+        }
+        families.mean()
+    };
+    ensure!(
+        (data([0.0; 2])?.nll - uniform).abs() < 1e-12,
+        "wrong uniform loss"
+    );
+    let fit = newton::optimize(data)?;
+    Ok(Solution {
+        weights: fit.weights,
+        iterations: fit.iterations,
+        nll: data(fit.weights)?.nll,
+        objective: fit.objective.nll,
+        gradient: fit.objective.gradient,
+    })
+}
+
+#[test]
+fn weighted_fit_matches_the_binary_likelihood_with_ridge() -> Result<()> {
+    use std::f64::consts::LN_2;
+    let input = |target, copies| Example {
+        rows: &[[0.5, 0.0], [-0.5, 0.0]],
+        target,
+        copies,
+    };
+    let list = [(14, vec![input(0, 3), input(1, 1)])];
+    let solution = solve(&list, LN_2)?;
+    let [a, b] = solution.weights;
+    assert_eq!(b.to_bits(), 0);
+    // p(first) = sigmoid(a). At the optimum, p - 3/4 + lambda*a = 0.
+    let p = 1.0 / (1.0 + (-a).exp());
+    assert!((p - 0.75 + 1e-4 * a).abs() < 1e-9);
+    assert!((solution.nll + 0.75 * p.ln() + 0.25 * (-p).ln_1p()).abs() < 1e-12);
+    assert!((solution.objective - solution.nll - 0.5e-4 * a * a).abs() < 1e-12);
+    assert!(solution.gradient[0].abs() <= 1e-9 && solution.iterations > 0);
+    assert_eq!(solve(&list, LN_2)?, solution);
+    assert!(solve(&list, 0.0).is_err());
+    assert!(solve(&[(14, vec![input(2, 1)])], LN_2).is_err());
+    assert!(solve(&[(14, vec![input(0, 0)])], LN_2).is_err());
+    assert!(solve(&[], LN_2).is_err());
+    Ok(())
+}
+
 impl Families {
     fn record_copies(&mut self, family: u64, cases: &[(Stats, u32)]) -> Result<()> {
         if cases.is_empty() {

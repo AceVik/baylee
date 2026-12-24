@@ -1,0 +1,42 @@
+//! Separate zero starts on one immutable set of learning registrations.
+use super::super::super::super::super::super::super::context::projection::copies::{
+    Example, solve,
+};
+use super::super::super::super::projection::Model;
+use super::{Result, ensure, prepare, uniform};
+
+#[test]
+#[ignore = "fit and reproduce both land models on the pinned learning side only"]
+fn reproduce_land_training() -> Result<()> {
+    let (lists, _) = prepare()?;
+    let reference = uniform(&lists)?;
+    for (name, model) in [("remaining", Model::Remaining), ("both", Model::Both)] {
+        let mut data = Vec::with_capacity(lists.len());
+        for list in &lists {
+            let examples = list
+                .cases
+                .iter()
+                .map(|case| Example {
+                    rows: match model {
+                        Model::Remaining => &case.remaining,
+                        Model::Both => &case.both,
+                    },
+                    target: case.target,
+                    copies: case.copies,
+                })
+                .collect();
+            data.push((list.family, examples));
+        }
+        let first = solve(&data, reference)?;
+        let second = solve(&data, reference)?;
+        ensure!(
+            first == second && first.weights.map(f64::to_bits) == second.weights.map(f64::to_bits)
+        );
+        ensure!(first.objective <= reference && first.gradient.iter().all(|v| v.abs() <= 1e-9));
+        if matches!(model, Model::Remaining) {
+            ensure!(first.weights[1].to_bits() == 0);
+        }
+        println!("learn {name} uniform={reference:?} solution={first:?}");
+    }
+    Ok(())
+}
