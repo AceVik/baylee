@@ -24,11 +24,11 @@ use uuid::Uuid;
 /// so this only stops a broken program.
 pub const MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 
-/// Whether a party may be heard on a network on this system. The program refuses one
-/// where not ([`Failure::System`]), and the client offers none. **Windows waits for its
-/// trial**: `docs/lan-party.md` §"To try on Windows". When that has passed,
-/// this becomes `true` and nothing else changes.
-pub const HEARD_ON_NETWORKS: bool = !cfg!(windows);
+/// Whether a party may be heard on a network on this system: the one place to say no for
+/// a system where it is not tried yet. The program refuses a party there
+/// ([`Failure::System`]), and the client offers none. Windows was the last
+/// (`docs/lan-party.md` §"To try on Windows").
+pub const HEARD_ON_NETWORKS: bool = true;
 
 /// How far the party is heard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -7,11 +7,14 @@ use crate::lobby::lan::party::Party;
 use crate::lobby::lan::{Act, Entry};
 use crate::lobby::offline::Offline;
 use crate::shellkit::focus::ShellField;
+use crate::shellkit::{ShellMetrics, TextSize, Viewport, controls::Kit};
 use baylee_client_core::lobby::{LobbyRequest, SeatKind};
+use baylee_client_core::settings_map::{Builds, Section};
 use baylee_party_client::host::Order;
 use baylee_party_client::room::{Ask, PartyView, Refusal, Sitter};
 use baylee_party_client::{
-    Code, Hosting, Inside, Lan, Over, Page, Press as Said, Standing, samples,
+    Code, Door, Firewall, Hosting, InTheWay, Inside, Lan, Over, Page, Permission, Permitted,
+    Press as Said, Question, Standing, Way, samples,
 };
 
 /// An offline lobby with the LAN party's sheet open.
@@ -126,6 +129,255 @@ fn a_party_is_offered_only_where_guests_can_come() {
     assert_eq!(presses.contains(&Press::Lan(Act::Open)), yes);
     assert!(presses.contains(&Press::Lan(Act::Look)));
     assert_eq!(says(&mut app, Phrase::LanNotHere.text(Lang::En)), !yes);
+}
+
+fn step(rule: InTheWay, question: Question) -> Page {
+    Page::Firewall(Firewall { rule, question })
+}
+
+/// What the host reads before the press and what they can do, for every state of the
+/// step before a party on Windows.
+#[test]
+fn the_host_reads_what_windows_will_ask_before_the_press() {
+    use InTheWay::{Barred, Blocked, Missing, NotPrivate, Shut, Unknown};
+    use Question::{Asking, No, NotYet};
+    let ask = [Act::Allow, Act::Leave];
+    let look = [Act::Again, Act::Leave];
+    let cases = [
+        (
+            Missing,
+            NotYet,
+            vec![
+                Phrase::LanLetThrough,
+                Phrase::LanAsksOnce,
+                Phrase::LanOpensPort,
+            ],
+            &ask[..],
+        ),
+        (Missing, Asking, vec![Phrase::LanAsking], &[Act::Leave][..]),
+        (Missing, No, vec![Phrase::LanSaidNo], &ask),
+        (
+            Blocked,
+            NotYet,
+            vec![
+                Phrase::LanShutOut,
+                Phrase::LanAsksMore,
+                Phrase::LanOpensPort,
+            ],
+            &ask,
+        ),
+        (Barred, NotYet, vec![Phrase::LanBarred], &look),
+        (Shut, NotYet, vec![Phrase::LanShut], &look),
+        (NotPrivate, NotYet, vec![Phrase::LanNotPrivate], &look),
+        (Unknown, NotYet, vec![Phrase::LanUnsaid], &look),
+    ];
+    let mut app = offline();
+    for (rule, question, said, can) in cases {
+        show(&mut app, step(rule, question));
+        for phrase in said {
+            assert!(
+                says(&mut app, phrase.text(Lang::En)),
+                "{rule:?}: {phrase:?}"
+            );
+        }
+        let there = presses(&mut app);
+        for act in [Act::Allow, Act::Again, Act::Leave] {
+            let there = there.contains(&Press::Lan(act));
+            assert_eq!(there, can.contains(&act), "{rule:?} {question:?}: {act:?}");
+        }
+    }
+}
+
+/// Nothing is asked of Windows but by this press.
+#[test]
+fn only_allow_lets_windows_ask() {
+    let mut app = showing(step(InTheWay::Missing, Question::NotYet));
+    assert_eq!(asked(&mut app), []);
+    act(&mut app, Act::Allow);
+    assert_eq!(asked(&mut app), [Said::Allow]);
+}
+
+/// A sentence that quotes a button, a section or Windows says what stands there.
+#[test]
+fn the_step_quotes_what_is_there_in_every_language() {
+    for lang in Lang::ALL {
+        for asks in [Phrase::LanAsksOnce, Phrase::LanAsksMore] {
+            let said = asks.text(lang);
+            for quoted in [Phrase::LanAllow.text(lang), "Microsoft Windows"] {
+                assert!(said.contains(quoted), "{lang:?}: {quoted} in {said}");
+            }
+        }
+        let opens = Phrase::LanOpensPort.text(lang);
+        assert!(
+            opens.contains(Phrase::SectionNetwork.text(lang)),
+            "{lang:?}"
+        );
+        assert!(opens.contains("28799"), "{lang:?}");
+    }
+}
+
+/// While the party is open, what keeps guests out comes first and takes the code's place.
+/// The door is locked with it, so it is said once and there is no button to open it.
+#[test]
+fn a_host_reads_why_nobody_comes_in_any_more() {
+    let walls = [
+        (InTheWay::Missing, Phrase::LanWall),
+        (InTheWay::Blocked, Phrase::LanWall),
+        (InTheWay::NotPrivate, Phrase::LanNotPrivate),
+        (InTheWay::Unknown, Phrase::LanUnsaid),
+    ];
+    let buttons = [Act::Lock(true), Act::Lock(false), Act::NewCode].map(Press::Lan);
+    for (wall, why) in walls {
+        let door = Door {
+            wall: Some(wall),
+            way: Way::Locked,
+            ..samples::door()
+        };
+        let mut app = inside(samples::host(samples::small(1), door));
+        let said = labels(&mut app);
+        let times = |words| said.iter().filter(|said| said.as_str() == words).count();
+        assert_eq!(times(Phrase::LanLockedHere.text(Lang::En)), 1, "{wall:?}");
+        assert_eq!(times(why.text(Lang::En)), 1, "{wall:?}");
+        assert!(!says(&mut app, Phrase::LanReadOut.text(Lang::En)));
+        let there = presses(&mut app);
+        assert!(!buttons.iter().any(|one| there.contains(one)), "{wall:?}");
+    }
+    let mut app = host();
+    let there = presses(&mut app);
+    assert!(there.contains(&buttons[0]) && there.contains(&buttons[2]));
+}
+
+/// The step stands whole in a small window and in a large one, in every language: its
+/// buttons in sight and nothing to scroll for.
+#[test]
+fn the_step_fits_a_small_and_a_large_window() {
+    use crate::shellkit::header::testing::{bounds, layout_app};
+    for (width, height) in [(1024.0, 640.0), (2560.0, 1440.0)] {
+        let (mut app, fonts) = layout_app();
+        app.insert_resource(fonts);
+        app.init_resource::<LobbyState>();
+        let mut window = Window::default();
+        window.resolution.set(width, height);
+        app.world_mut().spawn(window);
+        crate::lobby::lan::install_sheet(&mut app);
+        let steps = samples::every().into_iter();
+        let steps = steps.filter(|(_, page)| matches!(page, Page::Firewall(_)));
+        let steps: Vec<_> = steps.collect();
+        assert!(steps.len() >= 8, "every state of the step");
+        let mut spoken = None;
+        for (lang, (name, page)) in Lang::ALL
+            .into_iter()
+            .flat_map(|lang| steps.iter().map(move |step| (lang, step.clone())))
+        {
+            if spoken != Some(lang) {
+                crate::face::testing::speak(&mut app, lang);
+                spoken = Some(lang);
+            }
+            let told = format!("{lang:?}, {name}, {width}x{height}");
+            let mut state = LobbyState::default();
+            state.lobby.set_lang(lang);
+            let mut offline = Offline::without_a_file();
+            offline.lan = Some(Party::new(Lan::shown(page), 2));
+            state.offline = Some(offline);
+            crate::lobby::lan::press(Act::Show, &mut state, &Mailbox::default());
+            app.insert_resource(state);
+            app.update();
+            // Nothing here has a camera, which would give the sheet its window's size.
+            let world = app.world_mut();
+            let mut roots = world.query_filtered::<&mut Node, Without<ChildOf>>();
+            for mut root in roots.iter_mut(world) {
+                (root.width, root.height) = (Val::Px(width), Val::Px(height));
+            }
+            for _ in 0..3 {
+                app.update();
+            }
+            let world = app.world_mut();
+            let mut lists = world.query::<(&Node, &ComputedNode)>();
+            let lists: Vec<f32> = lists
+                .iter(world)
+                .filter(|(list, _)| list.overflow.y == OverflowAxis::Scroll)
+                .map(|(_, laid)| laid.content_size.y - laid.size.y)
+                .collect();
+            assert!(!lists.is_empty(), "{told}: a sheet scrolls where it must");
+            assert!(
+                lists.iter().all(|hidden| *hidden <= 0.5),
+                "{told}: {lists:?}"
+            );
+            let mut buttons = world.query::<(Entity, &Press)>();
+            let buttons: Vec<Entity> = buttons
+                .iter(world)
+                .filter(|(_, press)| {
+                    matches!(press, Press::Lan(Act::Allow | Act::Again | Act::Leave))
+                })
+                .map(|(button, _)| button)
+                .collect();
+            assert!(!buttons.is_empty(), "{told}");
+            for button in buttons {
+                let at = bounds(world, button);
+                let inside =
+                    at.min.x >= 0.0 && at.min.y >= 0.0 && at.max.x <= width && at.max.y <= height;
+                assert!(inside, "{told}: {at:?}");
+            }
+        }
+    }
+}
+
+/// The settings' network page as a Windows build draws it: the presses on it and its words.
+fn network_page(stands: Option<Permitted>, builds: Builds) -> (Vec<Press>, Vec<String>) {
+    use crate::shellkit::header::testing::layout_app;
+    let (mut app, fonts) = layout_app();
+    let mut state = LobbyState::default();
+    if let Some(stands) = stands {
+        state.lan.stands(Permission::shown(stands));
+    }
+    crate::settingsui::show(&mut state, Section::Network);
+    let settings = crate::settings::ClientSettings::default();
+    let kit = Kit {
+        fonts: &fonts,
+        m: ShellMetrics::of(Viewport::desktop(1920.0, 1080.0), TextSize::M),
+        language: Lang::En,
+    };
+    let mut commands = app.world_mut().commands();
+    let root = commands.spawn(Node::default()).id();
+    let view = crate::settingsui::View {
+        state: &state,
+        prefs: &baylee_client_core::prefs::Preferences::default(),
+        settings: Some(&settings),
+        graphics: crate::settingsui::keys::shown_graphics(Some(&settings), None),
+        trial: None,
+        builds,
+        metrics: Metrics::of(1920.0),
+        stands_still: None,
+        scroll: 0.0,
+        sheet_scroll: 0.0,
+        nav_scroll: 0.0,
+    };
+    crate::settingsui::screen(&mut commands, root, &view, kit);
+    app.world_mut().flush();
+    (presses(&mut app), labels(&mut app))
+}
+
+/// The switch is there only where Windows asks. It is one while others may join, and
+/// says how it stands otherwise: only opening a party turns it on.
+#[test]
+fn the_settings_take_back_what_windows_was_asked() {
+    let take = Press::Settings(SettingsPress::NoLanGuests);
+    let row = Phrase::RowLanGuests.text(Lang::En);
+    let has = |said: &[String], words: &str| said.iter().any(|said| said.contains(words));
+    let (pressed, said) = network_page(Some(Permitted::Yes), Builds::WINDOWS);
+    assert!(pressed.contains(&take) && has(&said, row));
+    assert!(has(&said, Phrase::HelpLanGuests.text(Lang::En)));
+    for (stands, words) in [
+        (Permitted::No, Phrase::CardFillStatusOff.text(Lang::En)),
+        (Permitted::Asking, Phrase::LanAsking.text(Lang::En)),
+        (Permitted::Looking, "…"),
+    ] {
+        let (pressed, said) = network_page(Some(stands), Builds::WINDOWS);
+        assert!(!pressed.contains(&take), "{stands:?}");
+        assert!(has(&said, row) && has(&said, words), "{stands:?}");
+    }
+    let (pressed, said) = network_page(None, Builds::DESKTOP);
+    assert!(!pressed.contains(&take) && !has(&said, row));
 }
 
 #[test]

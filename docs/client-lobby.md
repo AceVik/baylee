@@ -333,8 +333,12 @@ Inside, the host reads the address and the code there, chooses the network,
 lets nobody else in, makes a new code and sends people away; a guest takes a
 seat. Every state of `baylee_party_client::Page` has its sentence in
 `lan/words.rs`. There is no search for parties and no password of one's own.
-On Windows no party is opened yet (`Lan::hosting`), and the sheet says so
-instead of offering it.
+Where Windows lets nobody in yet, the same sheet says before the press what Windows
+will ask and why; *Allow* lets it ask, and the switch "Let others on my private networks
+join my parties" on the settings' network page (`Row::LanGuests`, on Windows only) takes that
+back. `POST /shell {"lan": "firewall, first time"}` shows any page of
+`baylee_party_client::samples` on the sheet of an offline lobby.
+Where a build opens none (`Lan::hosting`), the sheet says so instead of offering it.
 
 **The room** is the waiting room every table has. `Offline::perform` hands the
 room's requests to the party first (`lan/party.rs`), which turns them into its

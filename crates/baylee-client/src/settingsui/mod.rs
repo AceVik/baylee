@@ -46,6 +46,7 @@ pub(crate) const fn builds() -> Builds {
         desktop: crate::seatpanel::DESKTOP && cfg!(not(target_arch = "wasm32")),
         web: cfg!(target_arch = "wasm32"),
         phone: cfg!(any(target_os = "android", target_os = "ios")),
+        guests_ask: baylee_party_client::Permission::HERE,
     }
 }
 

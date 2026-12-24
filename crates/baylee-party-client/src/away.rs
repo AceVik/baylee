@@ -4,6 +4,7 @@ use crate::page::{NoAnswer, NotOpen, Page};
 use crate::{Hosted, Press, Screen, SeatHeard};
 
 pub(crate) const HERE: bool = false;
+pub(crate) const ASKS: bool = false;
 
 /// Nobody works for the page here.
 #[derive(Debug)]

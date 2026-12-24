@@ -5927,3 +5927,17 @@ LanRefusedSetup
 LanRefusedEngine
 LanLetHousePlay
 LanAwayWaits
+LanLetThrough
+LanAsksOnce
+LanShutOut
+LanAsksMore
+LanOpensPort
+LanAsking
+LanSaidNo
+LanBarred
+LanShut
+LanNotPrivate
+LanUnsaid
+LanAllow
+RowLanGuests
+HelpLanGuests
