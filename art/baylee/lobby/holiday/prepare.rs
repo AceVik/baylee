@@ -183,8 +183,17 @@ fn thaw(picture: &mut Picture) {
 fn snow() -> Picture {
     let mut bank = read("source/snow-bank.png", (2048, 349));
     let mut cap = read("source/snow-cap.png", (2048, 128));
-    thaw(&mut bank);
-    thaw(&mut cap);
+    for picture in [&mut bank, &mut cap] {
+        thaw(picture);
+        // Off a black ground its rim is dark, and it takes its colour from
+        // the snow beside it. What lies further off is dust.
+        bleed(picture);
+        for pixel in picture.rgba.chunks_mut(4) {
+            if pixel[..3] == [0; 3] {
+                pixel[3] = 0;
+            }
+        }
+    }
     // The cap ends where its straight underside does.
     let rows = CAP.1 - CAP.0;
     let mut rgba = vec![0; 2048 * SNOW * 4];
@@ -615,7 +624,7 @@ fn main() {
     write(&frost, "gray", dim);
     for (from, name) in [(work, "snow"), (dim, "frost")] {
         let done = Command::new("cwebp")
-            .args(["-quiet", "-q", "86", "-alpha_q", "90", "-m", "6"])
+            .args(["-quiet", "-q", "86", "-alpha_q", "90", "-m", "6", "-exact"])
             .args([from, "-o", &format!("{OUT}/{name}.webp")])
             .status()
             .expect("cwebp runs");

@@ -131,15 +131,16 @@ windows have no table to open it on: there the profile fills the window, one
 page at a time.
 
 **The holidays.** From 1 December a decorated tree stands in the lower left
-corner of the tavern, and the music is that of the season. Until the new year the
-tree glimmers: its candles flicker one by one and light the needles near them,
+corner of the tavern, and the music is that of the season. The tree of December
+glimmers: its candles flicker one by one and light the needles near them,
 its fairy lights twinkle, a gleam wanders over glass, ribbon and star, and every
 five seconds one highlight flashes. Frost grows from the corners of the window,
 through which one looks in, and flakes fall before it, few of them past the middle
 of the room; what is warm there, the hearth, the tree and the lit table, melts
 both. At the sign-in, which is outdoors, snow falls with the wind, and lies along
 the lower edge and on the panels. No flake is before a face, before the cards in a
-hand or behind a word. On 31 December a small countdown
+hand or behind a word. Snow and frost stay as long as a tree does, until 6 January,
+and the window is clear while fireworks burst. On 31 December a small countdown
 hangs on the chimney breast from 06:00; at 23:50 it grows, and it counts the last
 minute in seconds. On the stroke of twelve it shows the new year, the fireworks
 begin under the rafters behind the guests (four minutes: a salvo, a calmer middle
@@ -192,11 +193,12 @@ before.
   under the page. The page's panels carry `snow::Glass`: no snow is drawn behind
   one, since it would shine through the glass and take from the words, and on the
   upper edge of the larger ones it lies as a cap.
-- *Less of it.* `High` has five depths of flakes, `Medium` three. At `Low`, or with
-  reduced motion, glimmer and snow are the still picture of one moment, and ask
-  for no frame. Where a phone's or browser's automatic quality finds the lobby
-  struggling, two depths fall. There and at `Low` the painted highlights stay as
-  they are.
+- *Less of it.* `High` has five depths of flakes, `Medium` three. With reduced
+  motion, glimmer and snow are the still picture of one moment, and ask for no
+  frame. `Low` has the tree with its highlights as they are painted, and neither
+  snow nor frost: the layer over the whole window costs a small graphics chip too
+  much, however little is in it. The same holds where a phone's or browser's
+  automatic quality finds the lobby struggling.
 - The fireworks light the room: a first quad of `sky.wesl` multiplies
   what is drawn there, from dark to twice as bright, by the colour of each burst,
   so that film, painting and tree answer alike; the second draws the sparks and

@@ -200,7 +200,7 @@ fn midnight_brings_the_wish_the_fireworks_and_the_other_tree() {
         assert_eq!(
             count::<Pane>(&mut app),
             0,
-            "{size:?}: the frost is December's"
+            "{size:?}: nothing is before the fireworks"
         );
         assert_eq!(count::<Hangs>(&mut app), usize::from(framed), "{size:?}");
         if framed {
@@ -211,6 +211,7 @@ fn midnight_brings_the_wish_the_fireworks_and_the_other_tree() {
         assert_eq!(count::<Hangs>(&mut app), 0, "{size:?}");
         assert_eq!(count::<Sky>(&mut app), 0, "{size:?}: it is over");
         assert_eq!(count::<Wish>(&mut app), 0, "{size:?}");
+        assert_eq!(count::<Pane>(&mut app), 1, "{size:?}: it freezes again");
         assert!(!app.world().resource::<Holidays>().lively());
     }
 }
@@ -416,6 +417,15 @@ fn sign_in(now: &str) -> App {
     app.update();
     assert!(app.world().resource::<crate::vista::FrontScene>().shown);
     app.world_mut().spawn((
+        snow::Glass::bare(8.0),
+        ComputedNode {
+            size: Vec2::new(120.0, 40.0),
+            ..default()
+        },
+        bevy::ui::UiGlobalTransform::from_xy(100.0, 1040.0),
+        InheritedVisibility::VISIBLE,
+    ));
+    app.world_mut().spawn((
         snow::Glass::ledge(18.0),
         ComputedNode {
             size: Vec2::new(860.0, 500.0),
@@ -442,15 +452,17 @@ fn falls(app: &mut App) -> Option<snow::SnowParams> {
     materials.get(&handle).map(|material| material.params)
 }
 
-/// Snow falls at the sign-in on December's days and on no other, under every
-/// panel, and lies on the one that is there.
+/// Snow falls at the sign-in for as long as a tree stands in the tavern and on
+/// no other day, under every panel, and lies on the one that has a ledge.
 #[test]
-fn it_snows_at_the_sign_in_in_december_alone() {
+fn it_snows_at_the_sign_in_from_december_to_the_sixth() {
     for (now, snows) in [
         ("2026-11-30T20:00:00", false),
         ("2026-12-01T00:00:10", true),
         ("2026-12-31T20:00:00", true),
-        ("2027-01-02T10:00:00", false),
+        ("2027-01-02T10:00:00", true),
+        ("2027-01-06T20:00:00", true),
+        ("2027-01-07T00:00:10", false),
     ] {
         let mut app = sign_in(now);
         pass(&mut app, 0.5);
@@ -465,7 +477,8 @@ fn it_snows_at_the_sign_in_in_december_alone() {
         assert!(params.look.x >= 1.0 && params.look.w > 0.5, "{now}");
         let panel = params.panels[0] * 1080.0;
         assert!((panel - Vec4::new(530.0, 350.0, 860.0, 500.0)).length() < 0.1);
-        assert!(params.panels[1..].iter().all(|panel| panel.z <= 0.0));
+        assert_eq!((params.fades.x, params.fades.y), (1.0, 2.0), "{now}");
+        assert!(params.panels[2..].iter().all(|panel| panel.z <= 0.0));
         let mut layers = app
             .world_mut()
             .query_filtered::<&GlobalZIndex, With<Outdoors>>();
@@ -477,6 +490,13 @@ fn it_snows_at_the_sign_in_in_december_alone() {
 #[test]
 fn the_snow_goes_with_the_season_and_with_the_sign_in() {
     let mut app = sign_in("2026-12-31T23:59:55");
+    pass(&mut app, 9.0);
+    assert!(
+        falls(&mut app).is_some_and(|snow| snow.look.x >= 1.0),
+        "a new year ends no snow"
+    );
+
+    let mut app = sign_in("2027-01-06T23:59:55");
     pass(&mut app, 4.0);
     assert!(falls(&mut app).is_some_and(|snow| snow.look.x >= 1.0));
     pass(&mut app, 5.0);
@@ -498,8 +518,23 @@ fn the_snow_goes_with_the_season_and_with_the_sign_in() {
     assert_eq!(count::<Outdoors>(&mut app), 0);
 }
 
-/// Whoever asked for less motion sees one moment of it: no flake falls, no
-/// light flickers, and nothing asks for a frame.
+/// Whether a material of this kind is told anything anew in a second.
+fn stirs<M: Asset>(app: &mut App) -> bool {
+    use bevy::ecs::message::Messages;
+    let mut read = app
+        .world()
+        .resource::<Messages<AssetEvent<M>>>()
+        .get_cursor_current();
+    (0..10).any(|_| {
+        pass(app, STEP);
+        let told = app.world().resource::<Messages<AssetEvent<M>>>();
+        read.read(told)
+            .any(|event| matches!(event, AssetEvent::Modified { .. }))
+    })
+}
+
+/// Whoever asked for less motion sees one moment of the snow, there at once,
+/// and a tree none of whose lights flickers.
 #[test]
 fn less_motion_makes_the_snow_and_the_glimmer_a_still_picture() {
     let less = |app: &mut App| {
@@ -513,37 +548,62 @@ fn less_motion_makes_the_snow_and_the_glimmer_a_still_picture() {
     pass(&mut app, 0.2);
     let snow = falls(&mut app).expect("it lies there");
     assert!(snow.look.x >= 1.0 && snow.look.y <= 0.0, "{snow:?}");
-    assert!(!app.world().resource::<Holidays>().lively());
+    assert!(!stirs::<SnowMaterial>(&mut app));
 
     let mut app = lobby((1920.0, 1080.0), "2026-12-24T20:00:00");
     less(&mut app);
     pass(&mut app, 9.0);
-    assert!(!app.world().resource::<Holidays>().lively());
+    assert!(!stirs::<SnowMaterial>(&mut app));
+    assert!(!stirs::<TreeMaterial>(&mut app));
     let world = app.world_mut();
     let mut panes = world.query_filtered::<&MaterialNode<SnowMaterial>, With<Pane>>();
     let pane = panes.single(world).expect("a pane").0.clone();
     let mut trees = world.query::<&MaterialNode<TreeMaterial>>();
     let tree = trees.single(world).expect("a tree").0.clone();
+    // The shaders take the moment for the clock then (`look.y`).
     let panes = world.resource::<Assets<SnowMaterial>>();
     assert!(panes.get(&pane).is_some_and(|m| m.params.look.y <= 0.0));
     let trees = world.resource::<Assets<TreeMaterial>>();
     assert!(trees.get(&tree).is_some_and(|m| m.params.look.y <= 0.0));
 }
 
-/// The open guest book lies over the whole table, and no snow lies on it.
+/// `Low` has the tree and neither snow nor frost, also when it is chosen while
+/// both are there.
 #[test]
-fn no_frost_is_before_the_guest_book() {
-    use baylee_client_core::lobby::home::View;
+fn low_has_no_snow() {
+    let low = || {
+        let mut in_use = crate::quality::InUse::default();
+        in_use.0.effects = baylee_client_core::graphics::Effects::Low;
+        in_use
+    };
+    let mut app = sign_in("2026-12-24T20:00:00");
+    app.insert_resource(low());
+    pass(&mut app, 3.0);
+    assert!(falls(&mut app).is_none());
+    assert!(app.world().resource::<Falling>().picture.is_none());
+
     let mut app = lobby((1920.0, 1080.0), "2026-12-24T20:00:00");
     pass(&mut app, 9.0);
     assert_eq!(count::<Pane>(&mut app), 1);
-    let room = baylee_client_core::season::place::Room {
-        window: (1920.0, 1080.0),
-        fit: app.world().resource::<home::Home>().fit,
-        view: View::Book,
-        top: 0.0,
-    };
-    assert!(room.fit.is_some() && room.warm().is_none());
+    app.insert_resource(low());
+    pass(&mut app, 4.0);
+    assert_eq!(count::<Pane>(&mut app), 0);
+    assert_eq!(count::<Tree>(&mut app), 1);
+    assert!(!stirs::<TreeMaterial>(&mut app));
+}
+
+/// The open guest book lies over the whole table, and no snow lies on it.
+#[test]
+fn no_frost_is_before_the_guest_book() {
+    let mut app = lobby((1920.0, 1080.0), "2026-12-24T20:00:00");
+    pass(&mut app, 9.0);
+    assert_eq!(count::<Pane>(&mut app), 1);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    home::on_the_book(home::BookPress::Open, &mut state);
+    pass(&mut app, 4.0);
+    let drawn = app.world().resource::<home::Heat>().drawn();
+    assert_eq!(drawn, baylee_client_core::lobby::home::View::Book);
+    assert_eq!(count::<Pane>(&mut app), 0);
 }
 
 /// Every light of December's tables lies on what was painted there: a flame

@@ -72,6 +72,14 @@ impl Shown {
         eased(self.much[look.index()]) / all.max(f32::MIN_POSITIVE)
     }
 
+    /// How much of the snow is there: it stays while one tree turns into the
+    /// other.
+    #[must_use]
+    pub fn snow(&self) -> f32 {
+        let snows = Look::ALL.into_iter().filter(|look| look.snows());
+        snows.map(|look| self.much(look)).sum::<f32>().min(1.0)
+    }
+
     /// Whether this look is there alone.
     #[must_use]
     pub fn settled(&self, look: Look) -> bool {

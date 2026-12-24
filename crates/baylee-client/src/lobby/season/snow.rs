@@ -1,10 +1,12 @@
-//! Snow, for as long as the tree of December stands.
+//! Snow, for as long as a tree stands in the tavern: from December to the days
+//! after New Year.
 //!
 //! At the sign-in one is outdoors: it falls over the painting there, and lies
 //! along the lower edge and on the panels. In the tavern one looks in from
 //! outside: there is frost in the pane's corners with flakes before it, and what
 //! is warm in the room keeps both off (`Room::warm`). None is before a face,
-//! there or here (`Room::quiet`, `faces`).
+//! there or here (`Room::quiet`, `faces`). While fireworks burst in the room, the
+//! pane before it is clear.
 //!
 //! It is always under every page: at the sign-in right over the painting, and
 //! in the tavern among what is painted there, over the tree and under the words
@@ -17,8 +19,8 @@ use crate::lobby::scenery::Scenery;
 use crate::quality::{self, FilmOnly, InUse};
 use crate::vista::{FrontScene, VistaArt};
 use baylee_client_core::lobby::home::Area;
+use baylee_client_core::season::TURN;
 use baylee_client_core::season::place::{QUIET, Room, bank, faces};
-use baylee_client_core::season::{Look, TURN};
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::asset::embedded_asset;
 use bevy::prelude::*;
@@ -41,9 +43,13 @@ const COMES: f32 = 2.0;
 /// How much of the flight into the lobby it is still seen in.
 const FLIGHT: f32 = 0.35;
 
-/// How many panels the shader is told of: the form, the tagline, the notice,
-/// four links, the version, the information and the call for support.
-pub(super) const PANELS: usize = 10;
+/// How long the pane takes to clear, and to freeze again.
+const CLEARS: f32 = 3.0;
+
+/// How many panels the shader can be told of. The sign-in has ten: the form,
+/// the tagline, the notice, four links, the version, the information and the
+/// call for support.
+pub(super) const PANELS: usize = 14;
 
 /// A panel of the sign-in that the snow knows of. None lies behind it, where
 /// it would shine through the glass and take from the words there.
@@ -116,6 +122,8 @@ pub(super) struct Outdoors;
 #[derive(Resource, Default)]
 pub(super) struct Falling {
     much: f32,
+    /// How clear the pane before the tavern is where it could be frozen.
+    clear: f32,
     pub(super) picture: Option<Handle<Image>>,
 }
 
@@ -142,15 +150,12 @@ pub(super) fn systems(app: &mut App) {
     );
 }
 
-/// How much there is to draw: 1 all of it, 0 less, and -1 the least, where the
-/// player chose that or the device is struggling.
-pub(super) fn detail(in_use: Option<&InUse>, film: Option<&FilmOnly>) -> f32 {
+/// How much there is to draw: 1 all of it and 0 less. It is none where the
+/// player chose the least or the device is struggling: a layer over the whole
+/// window is dear on a small graphics chip, however little is in it.
+pub(super) fn detail(in_use: Option<&InUse>, film: Option<&FilmOnly>) -> Option<f32> {
     let least = in_use.is_some_and(|in_use| !in_use.0.effects.ambient_motion());
-    if least || film.is_some_and(FilmOnly::on) {
-        -1.0
-    } else {
-        quality::ambient_detail(in_use)
-    }
+    (!least && !film.is_some_and(FilmOnly::on)).then(|| quality::ambient_detail(in_use))
 }
 
 /// Tells a material what it does not know yet.
@@ -196,10 +201,12 @@ fn pane(room: &Room, (much, moves): (f32, f32), pixel: f32, detail: f32) -> Opti
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn glaze(
     mut commands: Commands,
+    time: Res<Time>,
     holidays: Option<Res<Holidays>>,
     tavern: Tavern,
     scenery: Res<Scenery>,
     pictures: Res<Pictures>,
+    mut falling: ResMut<Falling>,
     (reduce, in_use): (Option<Res<ReduceMotion>>, Option<Res<InUse>>),
     film: Option<Res<FilmOnly>>,
     materials: Option<ResMut<Assets<SnowMaterial>>>,
@@ -210,15 +217,28 @@ fn glaze(
     let (Some(holidays), Some(mut materials)) = (holidays, materials) else {
         return;
     };
-    let much = holidays.shown.much(Look::Christmas);
+    let still = calm(reduce.as_deref(), in_use.as_deref());
+    let detail = detail(in_use.as_deref(), film.as_deref());
+    // It clears for the fireworks, which are drawn where things may move.
+    let clears = detail.is_none() || holidays.show().is_some() && !still;
+    let step = time.delta_secs() / CLEARS;
+    let clear = match (clears, panes.is_empty()) {
+        (true, true) => 1.0,
+        (true, false) => (falling.clear + step).min(1.0),
+        (false, _) => (falling.clear - step).max(0.0),
+    };
+    if falling.clear.to_bits() != clear.to_bits() {
+        falling.clear = clear;
+    }
+    let much = holidays.shown.snow() * (1.0 - clear);
     if much <= 0.0 && panes.is_empty() {
         return;
     }
     let Some((stage, size, pixel)) = tavern.size() else {
         return;
     };
-    let moves = f32::from(!calm(reduce.as_deref(), in_use.as_deref()));
-    let detail = detail(in_use.as_deref(), film.as_deref());
+    let moves = f32::from(!still);
+    let detail = detail.unwrap_or(0.0);
     for drawing in tavern.drawings(stage, scenery.shown()) {
         let siblings: &[Entity] = children.get(drawing.root).map_or(&[], |c| c);
         let hangs = siblings.iter().copied().find(|c| panes.contains(*c));
@@ -311,12 +331,16 @@ fn fall(
     };
     let still = calm(reduce.as_deref(), in_use.as_deref());
     let outdoors = front.shown || front.entering;
-    let snows = holidays.season.look == Look::Christmas;
+    // The painting flies and fades wherever the player did not ask for less
+    // motion, and the snow with it.
+    let less = ReduceMotion::on(reduce.as_deref());
+    let detail = detail(in_use.as_deref(), film.as_deref());
+    let snows = holidays.season.look.snows() && detail.is_some();
     // The painting comes first, and no snow falls where the player wants none
     // of it.
     let behind = in_use.as_deref().map_or(1.0, |q| q.0.backdrop.share());
     let painted = art.is_none_or(|art| art.ready(&server) != Ok(false)) && behind > 0.0;
-    let Falling { much, picture } = &mut *falling;
+    let Falling { much, picture, .. } = &mut *falling;
     if !outdoors || !snows && *much <= 0.0 {
         *picture = None;
     } else if painted && picture.is_none() {
@@ -330,13 +354,13 @@ fn fall(
     };
     *much = if !come {
         0.0
-    } else if still {
+    } else if less {
         goal
     } else {
         *much + (goal - *much).clamp(-step, step)
     };
     // In the flight through the gate it stays behind.
-    let flies = front.entering && !still;
+    let flies = front.entering && !less;
     let left = if front.entering {
         (1.0 - front.portal / FLIGHT).clamp(0.0, 1.0)
     } else {
@@ -353,29 +377,26 @@ fn fall(
     #[allow(clippy::cast_precision_loss)] // a window
     let (w, h) = (w as f32, h as f32);
     let mut params = SnowParams {
-        look: Vec4::new(
-            there,
-            f32::from(!still),
-            detail(in_use.as_deref(), film.as_deref()),
-            1.0,
-        ),
+        look: Vec4::new(there, f32::from(!still), detail.unwrap_or(0.0), 1.0),
         size: Vec4::new(w / h, 1.0 / h, 0.0, bank(w / h)),
         ..default()
     };
     for (to, at) in params.quiet.iter_mut().zip(faces(w / h)) {
         *to = Vec4::new(at.x0, at.y0, at.x1, at.y1);
     }
-    let panels = panels
-        .iter()
-        .filter(|(_, node, _, seen)| !front.entering && seen.get() && node.size().x > 0.0);
+    let seen = |panel: &Panel| panel.3.get() && panel.1.size().x > 0.0 && !front.entering;
+    let ledges = panels.iter().filter(|panel| panel.0.ledge && seen(panel));
+    let bare = panels.iter().filter(|panel| !panel.0.ledge && seen(panel));
     let rows = params.panels.iter_mut().zip(&mut params.rims);
-    for ((to, rim), (glass, node, place, _)) in rows.zip(panels) {
+    for ((to, rim), (glass, node, place, _)) in rows.zip(ledges.chain(bare)) {
         let size = node.size() / h;
         let radius = glass.radius / node.inverse_scale_factor().max(1e-3) / h;
         *to = (place.translation / h - size * 0.5)
             .extend(size.x)
             .extend(size.y);
-        *rim = Vec4::new(radius, f32::from(glass.ledge), 0.0, 0.0);
+        *rim = Vec4::new(radius, 0.0, 0.0, 0.0);
+        params.fades.x += f32::from(glass.ledge);
+        params.fades.y += 1.0;
     }
     // Right over the painting, which flies over the lobby.
     let layer = GlobalZIndex(if flies { 50 } else { -1 });

@@ -149,8 +149,9 @@ pub(super) struct Pictures {
     trees: [Option<Handle<Image>>; 2],
     /// Whether they are those of the branches.
     branches: bool,
-    /// What glimmers on the tree of December, and the frost its days have.
+    /// What glimmers on the tree of December.
     glimmer: Option<Handle<Image>>,
+    /// The frost on the pane, which either tree has before it.
     pub(super) frost: Option<Handle<Image>>,
     /// What both share: the masks of [`FRONTS`] and [`HALO`].
     shared: Option<[Handle<Image>; 3]>,
@@ -293,10 +294,14 @@ fn ask(
         }
     }
     if !december {
-        (pictures.glimmer, pictures.frost) = (None, None);
+        pictures.glimmer = None;
     } else if pictures.glimmer.is_none() {
         let path = GLIMMER[usize::from(branches)];
         pictures.glimmer = Some(crate::lobby::home::scene::numbers(&server, path));
+    }
+    if !any {
+        pictures.frost = None;
+    } else if pictures.frost.is_none() {
         pictures.frost = Some(server.load(super::snow::FROST));
     }
     if any && pictures.shared.is_none() {
@@ -319,8 +324,8 @@ fn ask(
     };
     let shared = pictures.shared.iter().flatten().all(come);
     for (look, tree) in TREES.into_iter().zip(&pictures.trees) {
-        let more = [&pictures.glimmer, &pictures.frost];
-        let more = look != Look::Christmas || more.into_iter().flatten().all(come);
+        let glimmer = pictures.glimmer.iter().filter(|_| look == Look::Christmas);
+        let more = glimmer.chain(&pictures.frost).all(come);
         let ready = shared && more && tree.as_ref().is_some_and(come);
         if holidays.ready[look.index()] != ready {
             holidays.ready[look.index()] = ready;
@@ -560,7 +565,7 @@ pub(super) fn dress(
         return;
     };
     let moves = f32::from(!calm(reduce.as_deref(), in_use.as_deref()));
-    let glitters = super::snow::detail(in_use.as_deref(), film.as_deref()) >= 0.0;
+    let glitters = super::snow::detail(in_use.as_deref(), film.as_deref()).is_some();
     let drawings = tavern.drawings(stage, scenery.shown());
     for drawing in &drawings {
         let room = tavern.room(size, drawing.view);
@@ -588,6 +593,11 @@ pub(super) fn dress(
             } else {
                 home_front
             };
+            // Without its picture, if that cannot be read, the tree stands there
+            // and glimmers less.
+            let glimmer = pictures.glimmer.as_ref();
+            let glimmer = glimmer.filter(|g| look == Look::Christmas && images.contains(g.id()));
+            let glitters = glitters && glimmer.is_some();
             let (node, params) = painted(
                 tree,
                 &room,
@@ -606,9 +616,7 @@ pub(super) fn dress(
                     material.params = params;
                     material.front = before.clone();
                     material.tree = picture.clone();
-                    if look == Look::Christmas {
-                        material.glimmer.clone_from(&pictures.glimmer);
-                    }
+                    material.glimmer = glimmer.cloned();
                 }
                 continue;
             }
@@ -617,7 +625,7 @@ pub(super) fn dress(
                 tree: picture.clone(),
                 around: around.clone(),
                 front: before.clone(),
-                glimmer: pictures.glimmer.clone().filter(|_| look == Look::Christmas),
+                glimmer: glimmer.cloned(),
             });
             let place = drawing
                 .after

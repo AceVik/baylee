@@ -24,6 +24,12 @@ impl Look {
     pub const fn index(self) -> usize {
         self as usize
     }
+
+    /// Whether there is snow and frost: for as long as a tree stands.
+    #[must_use]
+    pub const fn snows(self) -> bool {
+        !matches!(self, Self::Plain)
+    }
 }
 
 /// The days of the year on which the look changes, each at midnight, in the
