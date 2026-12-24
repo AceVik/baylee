@@ -4,13 +4,13 @@ use super::super::{Result, ensure};
 use super::{Source, source};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Coverage {
+pub(super) enum Coverage {
     NoCost,
     Unknown,
     Reserve(usize),
 }
 
-fn coverage(supply: &[Source], pips: [u8; 6], value: usize) -> Result<Coverage> {
+pub(super) fn coverage(supply: &[Source], pips: [u8; 6], value: usize) -> Result<Coverage> {
     ensure!(supply.iter().all(|s| (1..64).contains(&s.0)));
     let fixed = pips.map(usize::from);
     ensure!(fixed.iter().sum::<usize>() <= value);
