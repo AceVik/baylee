@@ -4,6 +4,8 @@ use super::super::super::decision::Reason;
 use super::{BTreeSet, CardIndex, Decision, Decisions, Result, ensure};
 use std::collections::BTreeMap;
 
+mod paired;
+
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Rejections {
     count: usize,
