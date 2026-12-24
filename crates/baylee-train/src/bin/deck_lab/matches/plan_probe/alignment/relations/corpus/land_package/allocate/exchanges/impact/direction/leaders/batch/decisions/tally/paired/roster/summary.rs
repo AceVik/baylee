@@ -5,6 +5,8 @@ use super::super::super::Reason;
 use super::{Kind, Paired, Result, Tally, ensure, registration};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod report;
+
 type Registered = registration::Registered<Paired>;
 
 #[derive(Default)]
