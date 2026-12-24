@@ -3,6 +3,8 @@
 use super::super::projection::{Model, rows};
 use super::{CardIndex, Class, Counts, Result, ensure, visit_labeled};
 
+mod learning;
+
 #[derive(Debug, PartialEq)]
 struct Case {
     remaining: Vec<[f64; 2]>,
