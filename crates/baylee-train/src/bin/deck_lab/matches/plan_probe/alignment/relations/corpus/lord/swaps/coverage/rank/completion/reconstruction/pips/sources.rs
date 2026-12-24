@@ -17,6 +17,8 @@ mod retained;
 pub(super) use coverage::Coverage;
 pub(super) use retained::capacities;
 #[cfg(test)]
+pub(super) use retained::commanders::{FirstCast, leaders};
+#[cfg(test)]
 pub(super) use retained::windows::{Window, list::List as DrawList};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

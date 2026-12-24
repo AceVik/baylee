@@ -16,7 +16,7 @@ use baylee_core::decklimits;
 use std::collections::BTreeMap;
 
 #[cfg(test)]
-mod commanders;
+pub(super) mod commanders;
 #[cfg(test)]
 pub(super) mod windows;
 
