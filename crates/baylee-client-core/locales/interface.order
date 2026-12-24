@@ -3904,9 +3904,6 @@ AiNamed
 AiPlaysFair
 AiModelProvider
 ProfileAiIntro
-ProfileAgainstAi
-ProfileAgainstAiNote
-ProfileConqueror
 RankedFirstWin
 AdventCalendar
 AdventTavern
@@ -5679,14 +5676,10 @@ BookTitle
 BookLeftOff
 BookDeck
 BookHonours
-BookGames
 BookWon
-BookMore
-BookRecords
 BookReplays
 BookDecks
 BookAway
-BookHere
 BookOffline
 ActPayLife
 PhyrexianToLife
@@ -6012,7 +6005,6 @@ BookAisBeaten
 BookAgainstAis
 BookSince
 BookPlacement
-BookToRank
 BookToTier
 BookAll
 BookAllOf
@@ -6021,7 +6013,6 @@ BookGoOn
 BookPlayNext
 BookPlaysNext
 BookOpenDeck
-BookWatchGame
 BookEloOfLast
 BookDeckElo
 BookPosition
@@ -6035,8 +6026,6 @@ BookGuestLine
 BookSignIn
 BookLobby
 BookClose
-BookVersion
-BookSpokenAward
 BookMarkWon
 BookMarkLost
 BookMarkDrawn

@@ -34,7 +34,7 @@ AwardHowEchoFlawless = Expediciones de Ecos sin derrota: { $n }.
 AwardHowPathfinder = Pisos de la Torre superados: { $n }.
 AwardHowSummit = Torres semanales coronadas: { $n }.
 AwardHowUnbroken = Torres semanales coronadas sin derrota: { $n }.
-AwardHowAdvent = Las 24 puertas de un calendario de Adviento abiertas antes de que se cierren tras el 6 de enero.
+AwardHowAdvent = Las 24 puertas de un calendario de Adviento abiertas a más tardar el 6 de enero.
 AwardHowRecruiter = Amigos que se unieron por una invitación personal: { $n }.
 AwardHowBugHunter = { $count ->
     [one] { $count } informe de error enviado
@@ -73,7 +73,6 @@ BookAgainstAis = Contra IA
 # Its lines.
 BookSince = con nosotros desde { $month } de { $year }
 BookPlacement = Clasificatoria { $n } de 10
-BookToRank = { $n } para { $rank }
 BookToTier = → { $tier }
 
 # The ways on; a small sign follows them.
@@ -84,7 +83,6 @@ BookGoOn = seguir
 BookPlayNext = jugar con él
 BookPlaysNext = juega la próxima
 BookOpenDeck = abrir
-BookWatchGame = ver
 BookEloOfLast = Elo, últimas { $n } partidas
 BookDeckElo = Elo del mazo { $elo }
 BookPosition = Puesto { $n } en la liga
@@ -103,6 +101,3 @@ BookMarkLost = D
 BookMarkDrawn = E
 BookLobby = Sala
 BookClose = Cerrar el libro
-BookVersion = Versión { $version }
-# An award read aloud.
-BookSpokenAward = { $name }, { $tier }, { $count }

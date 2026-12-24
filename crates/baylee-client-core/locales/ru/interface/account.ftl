@@ -55,6 +55,3 @@ ProfileNext = Следующий ранг · { $rank }
 ProfileTrophies = Мои медали Башни и испытаний
 ProfileAwardsFailed = Не удалось обновить некоторые медали.
 ProfileAiIntro = Игрок под управлением ИИ. Он играет, видя только то же, что и вы, и всегда отмечен как ИИ.
-ProfileAgainstAi = Против ИИ
-ProfileAgainstAiNote = Учитываются игры, сыгранные на этом устройстве.
-ProfileConqueror = Покоритель

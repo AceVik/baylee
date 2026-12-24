@@ -60,6 +60,3 @@ ProfileAwardsFailed = Einige Medaillen konnten nicht aktualisiert werden.
 
 
 ProfileAiIntro = Ein KI-Spieler. Er spielt aus seiner eigenen Sicht, wie du, und ist immer als KI gekennzeichnet.
-ProfileAgainstAi = Gegen KIs
-ProfileAgainstAiNote = Auf diesem Gerät gezählt, aus den hier gespielten Partien.
-ProfileConqueror = Bezwinger von

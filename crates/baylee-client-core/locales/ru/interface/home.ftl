@@ -49,14 +49,10 @@ BookTitle = Гостевая книга
 BookLeftOff = Где вы остановились
 BookDeck = Выбранная колода
 BookHonours = Награды
-BookGames = Ваши игры
 BookWon = Победы
-BookMore = Ещё о вас
-BookRecords = Профиль и статистика
 BookReplays = Игры и повторы
 BookDecks = Ваши колоды
 BookAway = Ранг, статистика и награды хранятся в вашей учётной записи. Они вернутся, как только появится связь.
-BookHere = Отсюда
 BookOffline = Связи нет. Игры против компьютера работают как всегда.
 
 ReturnTableGone = Этого стола больше нет.

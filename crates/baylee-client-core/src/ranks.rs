@@ -37,7 +37,9 @@ pub fn format_name(format: Format, lang: Lang) -> &'static str {
     }
     .text(lang)
 }
-fn numeral(division: u8) -> &'static str {
+/// A division as it is written behind its league.
+#[must_use]
+pub fn numeral(division: u8) -> &'static str {
     match division {
         1 => "I",
         2 => "II",
@@ -46,6 +48,7 @@ fn numeral(division: u8) -> &'static str {
         _ => "",
     }
 }
+
 /// A rank in words: its league, its division, a champion's place.
 #[must_use]
 pub fn rank_name(rank: Rank, lang: Lang) -> String {
@@ -75,6 +78,7 @@ pub fn account_id(key: &str) -> Option<Id> {
     )
 }
 
+/// A player's public page on the ladder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Profile {
     /// Whose it is.
@@ -154,6 +158,7 @@ impl Profile {
         })
     }
 
+    /// The best of the player's own ladders this season, placed ones first.
     #[must_use]
     pub fn best_standing(&self) -> Option<&Standing> {
         self.formats

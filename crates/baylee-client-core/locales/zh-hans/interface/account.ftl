@@ -55,6 +55,3 @@ ProfileNext = 下一段位 · { $rank }
 ProfileTrophies = 我的 Tower 与挑战奖章
 ProfileAwardsFailed = 部分奖章无法刷新。
 ProfileAiIntro = AI 玩家。它和你一样只能根据自己的视角行动，且始终标记为 AI。
-ProfileAgainstAi = 对战 AI
-ProfileAgainstAiNote = 根据本设备上进行的游戏统计。
-ProfileConqueror = 征服者：

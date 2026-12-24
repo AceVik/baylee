@@ -55,6 +55,3 @@ ProfileNext = 次のランク · { $rank }
 ProfileTrophies = Towerとチャレンジのメダル
 ProfileAwardsFailed = 一部のメダルを更新できませんでした。
 ProfileAiIntro = AIプレイヤーです。あなたと同じく自分の視点でプレイし、常にAIと表示されます。
-ProfileAgainstAi = AIとの対戦
-ProfileAgainstAiNote = この端末でプレイしたゲームから集計。
-ProfileConqueror = 征服：

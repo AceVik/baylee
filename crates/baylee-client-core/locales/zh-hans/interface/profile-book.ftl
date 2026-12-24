@@ -33,7 +33,7 @@ AwardHowEchoFlawless = 没有失败的回响远征：{ $n }。
 AwardHowPathfinder = 攀登的高塔楼层：{ $n }。
 AwardHowSummit = 登顶的每周高塔：{ $n }。
 AwardHowUnbroken = 没有失败登顶的每周高塔：{ $n }。
-AwardHowAdvent = 在 1 月 6 日关闭前，打开降临节日历的全部 24 扇门。
+AwardHowAdvent = 在 1 月 6 日前（含当日）打开降临节日历的全部 24 扇门。
 AwardHowRecruiter = 通过个人邀请加入的好友：{ $n }。
 AwardHowBugHunter = { $count ->
    *[other] 已提交 { $count } 份错误报告
@@ -71,7 +71,6 @@ BookAgainstAis = 对阵 AI
 # Its lines.
 BookSince = { $year } 年{ $month }加入
 BookPlacement = 定级 { $n } / 10
-BookToRank = 距{ $rank }还差 { $n }
 BookToTier = → { $tier }
 
 # The ways on; a small sign follows them.
@@ -82,7 +81,6 @@ BookGoOn = 继续
 BookPlayNext = 下局使用
 BookPlaysNext = 下局出场
 BookOpenDeck = 打开
-BookWatchGame = 观看
 BookEloOfLast = Elo，最近 { $n } 局
 BookDeckElo = 套牌 Elo { $elo }
 BookPosition = 联赛第 { $n } 名
@@ -101,6 +99,3 @@ BookMarkLost = 负
 BookMarkDrawn = 平
 BookLobby = 大厅
 BookClose = 合上书
-BookVersion = 版本 { $version }
-# An award read aloud.
-BookSpokenAward = { $name }，{ $tier }，{ $count }

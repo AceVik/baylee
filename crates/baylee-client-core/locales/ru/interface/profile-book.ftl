@@ -35,7 +35,7 @@ AwardHowEchoFlawless = Экспедиций Эха без поражений: { 
 AwardHowPathfinder = Пройдено этажей Башни: { $n }.
 AwardHowSummit = Еженедельных башен пройдено до вершины: { $n }.
 AwardHowUnbroken = Еженедельных башен пройдено без поражений: { $n }.
-AwardHowAdvent = Открыты все 24 двери адвент-календаря, прежде чем они закроются после 6 января.
+AwardHowAdvent = Открыты все 24 двери адвент-календаря до 6 января включительно.
 AwardHowRecruiter = Друзей пришло по личному приглашению: { $n }.
 AwardHowBugHunter = { $count ->
     [one] Отправлен { $count } отчёт об ошибке
@@ -75,7 +75,6 @@ BookAgainstAis = Против ИИ
 # Its lines.
 BookSince = с нами с { $year } г., { $month }
 BookPlacement = Отбор: { $n } из 10
-BookToRank = { $n } до ранга { $rank }
 BookToTier = → { $tier }
 
 # The ways on; a small sign follows them.
@@ -86,7 +85,6 @@ BookGoOn = продолжить
 BookPlayNext = играть ею
 BookPlaysNext = играет следующей
 BookOpenDeck = открыть
-BookWatchGame = смотреть
 BookEloOfLast = Эло, последние { $n }
 BookDeckElo = Эло колоды { $elo }
 BookPosition = Место { $n } в лиге
@@ -105,6 +103,3 @@ BookMarkLost = П
 BookMarkDrawn = Н
 BookLobby = Лобби
 BookClose = Закрыть книгу
-BookVersion = Версия { $version }
-# An award read aloud.
-BookSpokenAward = { $name }, { $tier }, { $count }

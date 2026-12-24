@@ -2,7 +2,8 @@
 //!
 //! A chapter is a list of blocks: a heading and the rows under it, each with
 //! its height. Nothing scrolls: what does not fit goes on on the chapter's
-//! next leaf, under its heading again, and a heading never stands alone.
+//! next leaf, under its heading again, and a heading never stands alone. A
+//! block is not torn while it fits on an empty page as a whole.
 
 use super::Side;
 
@@ -84,6 +85,10 @@ pub fn flow(blocks: &[Block], how: Flow) -> Vec<Leaf> {
         };
         if pen.y > 0.0 {
             pen.y += block.gap;
+        }
+        let whole = block.head + block.rows.iter().sum::<f32>();
+        if pen.y > 0.0 && pen.y + whole > height + 0.5 && whole <= height + 0.5 {
+            on(pen);
         }
         let mut headed = false;
         for (row, h) in block.rows.iter().copied().enumerate() {

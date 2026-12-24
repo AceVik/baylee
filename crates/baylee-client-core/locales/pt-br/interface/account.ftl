@@ -55,6 +55,3 @@ ProfileNext = Próxima classificação · { $rank }
 ProfileTrophies = Minhas medalhas da Torre e de desafios
 ProfileAwardsFailed = Algumas medalhas não puderam ser atualizadas.
 ProfileAiIntro = Um jogador de IA. Ele joga com sua própria visão, como você, e sempre é identificado como IA.
-ProfileAgainstAi = Contra IAs
-ProfileAgainstAiNote = Contado neste dispositivo, a partir dos jogos disputados aqui.
-ProfileConqueror = Conquistador de

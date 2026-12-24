@@ -52,7 +52,7 @@ AwardHowPathfinder = Tower floors climbed: { $n }.
 AwardHowSummit = Weekly Towers climbed to the top: { $n }.
 # Arguments: n
 AwardHowUnbroken = Weekly Towers climbed without a loss: { $n }.
-AwardHowAdvent = All 24 doors of an Advent calendar opened, before they close on 6 January.
+AwardHowAdvent = All 24 doors of an Advent calendar opened by 6 January.
 # Arguments: n
 AwardHowRecruiter = Friends who joined by a personal invitation: { $n }.
 # Arguments: count
@@ -95,8 +95,6 @@ BookAgainstAis = Against AIs
 BookSince = with us since { $month } { $year }
 # Arguments: n
 BookPlacement = Placement { $n } of 10
-# Arguments: n, rank
-BookToRank = { $n } to { $rank }
 # Arguments: tier
 BookToTier = → { $tier }
 
@@ -109,7 +107,6 @@ BookGoOn = go on
 BookPlayNext = play it next
 BookPlaysNext = plays next
 BookOpenDeck = open
-BookWatchGame = watch
 # Arguments: n
 BookEloOfLast = Elo, last { $n } games
 # Arguments: elo
@@ -133,8 +130,3 @@ BookMarkLost = L
 BookMarkDrawn = D
 BookLobby = Lobby
 BookClose = Close the book
-# Arguments: version
-BookVersion = Version { $version }
-# An award read aloud.
-# Arguments: name, tier, count
-BookSpokenAward = { $name }, { $tier }, { $count }

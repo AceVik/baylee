@@ -241,3 +241,22 @@ fn less_motion_fades_and_a_small_window_slides() {
     assert_eq!((moves, lies), (0, 1));
     assert!(off > 0.9, "the page before comes in from the left");
 }
+
+#[test]
+fn a_block_that_fits_a_page_is_not_torn() {
+    let blocks = [
+        block(Side::Left, 20.0, &[40.0]),
+        block(Side::Left, 20.0, &[10.0, 10.0]),
+        block(Side::Left, 20.0, &[30.0, 30.0, 30.0]),
+    ];
+    let leaves = flow(&blocks, Flow::Pages(1, 100.0));
+    let on = |leaf: usize| -> Vec<(usize, Option<usize>)> {
+        leaves[leaf].iter().map(|p| (p.block, p.row)).collect()
+    };
+    assert_eq!(on(0), [(0, None), (0, Some(0))], "40 are left, 40 and a gap are needed");
+    assert_eq!(on(1)[..3], [(1, None), (1, Some(0)), (1, Some(1))]);
+    // Taller than a page by itself: it starts where there is room for its
+    // first line and goes on under its heading.
+    assert_eq!(on(1)[3..], [(2, None), (2, Some(0))]);
+    assert_eq!(on(2), [(2, None), (2, Some(1)), (2, Some(2))]);
+}

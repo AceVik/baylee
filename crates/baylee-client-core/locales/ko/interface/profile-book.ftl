@@ -33,7 +33,7 @@ AwardHowEchoFlawless = 패배 없는 메아리 탐험: { $n }.
 AwardHowPathfinder = 오른 탑의 층: { $n }.
 AwardHowSummit = 정상까지 오른 주간 탑: { $n }.
 AwardHowUnbroken = 패배 없이 오른 주간 탑: { $n }.
-AwardHowAdvent = 1월 6일에 닫히기 전에 어드벤트 달력의 문 24개를 모두 여세요.
+AwardHowAdvent = 1월 6일까지 어드벤트 달력의 문 24개를 모두 여세요.
 AwardHowRecruiter = 개인 초대로 가입한 친구: { $n }.
 AwardHowBugHunter = { $count ->
    *[other] 버그 보고서 { $count }건 제출
@@ -71,7 +71,6 @@ BookAgainstAis = AI 상대
 # Its lines.
 BookSince = { $year }년 { $month }부터 함께
 BookPlacement = 배치 { $n } / 10
-BookToRank = { $rank }까지 { $n }
 BookToTier = → { $tier }
 
 # The ways on; a small sign follows them.
@@ -82,7 +81,6 @@ BookGoOn = 계속하기
 BookPlayNext = 다음에 사용
 BookPlaysNext = 다음 차례
 BookOpenDeck = 열기
-BookWatchGame = 보기
 BookEloOfLast = Elo, 최근 { $n }게임
 BookDeckElo = 덱 Elo { $elo }
 BookPosition = 리그 { $n }위
@@ -101,6 +99,3 @@ BookMarkLost = 패
 BookMarkDrawn = 무
 BookLobby = 로비
 BookClose = 책 닫기
-BookVersion = 버전 { $version }
-# An award read aloud.
-BookSpokenAward = { $name }, { $tier }, { $count }

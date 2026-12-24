@@ -33,7 +33,7 @@ AwardHowEchoFlawless = 無敗のエコー遠征：{ $n }。
 AwardHowPathfinder = 登ったタワーの階：{ $n }。
 AwardHowSummit = 頂上まで登ったウィークリータワー：{ $n }。
 AwardHowUnbroken = 無敗で登ったウィークリータワー：{ $n }。
-AwardHowAdvent = アドベントカレンダーの24の扉を、1月6日の終了までにすべて開く。
+AwardHowAdvent = アドベントカレンダーの24の扉を、1月6日までにすべて開く。
 AwardHowRecruiter = 個人の招待で参加した友達：{ $n }。
 AwardHowBugHunter = { $count ->
    *[other] バグ報告を{ $count }件送信
@@ -71,7 +71,6 @@ BookAgainstAis = 対AI戦
 # Its lines.
 BookSince = { $year }年{ $month }から参加
 BookPlacement = 配置戦 { $n } / 10
-BookToRank = { $rank }まで{ $n }
 BookToTier = → { $tier }
 
 # The ways on; a small sign follows them.
@@ -82,7 +81,6 @@ BookGoOn = 続ける
 BookPlayNext = 次に使う
 BookPlaysNext = 次に使用
 BookOpenDeck = 開く
-BookWatchGame = 見る
 BookEloOfLast = Elo、直近{ $n }戦
 BookDeckElo = デッキElo { $elo }
 BookPosition = リーグ{ $n }位
@@ -101,6 +99,3 @@ BookMarkLost = 敗
 BookMarkDrawn = 分
 BookLobby = ロビー
 BookClose = 本を閉じる
-BookVersion = バージョン { $version }
-# An award read aloud.
-BookSpokenAward = { $name }、{ $tier }、{ $count }
