@@ -1,7 +1,9 @@
 //! Descriptive coverage only. Pips assigns basics exclusively to colors
 //! with fixed demand, so the donor guard rules out every matched Pips gain.
 //! Differences in reach cannot rank the quality of these proposals.
-use super::super::super::super::super::{Count, Package, prepare, strip_basics};
+use super::super::super::super::super::{
+    Count, LEARNING_TOTALS, Package, partition, prepare, strip_basics,
+};
 use super::super::{Counts, Rule, cases};
 use super::{CardIndex, Changes, Result, Tally, ensure, tally};
 

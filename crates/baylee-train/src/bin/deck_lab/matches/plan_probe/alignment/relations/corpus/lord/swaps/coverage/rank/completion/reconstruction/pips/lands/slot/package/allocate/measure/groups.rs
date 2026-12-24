@@ -1,8 +1,8 @@
 //! Descriptive counts for whole-package transfer. Hold out every ordinary
 //! basic together. The original distribution is never a feature or a target.
 use super::super::super::super::super::Group;
-pub(super) use super::super::super::super::super::partition;
-pub(super) use super::super::super::survey::LEARNING_TOTALS;
+pub(in super::super) use super::super::super::super::super::partition;
+pub(in super::super) use super::super::super::survey::LEARNING_TOTALS;
 use super::{BASICS, CardIndex, Counts, Observation, Package, Result, ensure, observe};
 use baylee_core::decklimits;
 use std::collections::BTreeMap;

@@ -6,6 +6,7 @@ use super::{
 };
 use std::collections::BTreeMap;
 
+mod survey;
 #[cfg(test)]
 mod tests;
 
