@@ -209,6 +209,7 @@ pub const fn mark(mark: PermanentMark) -> &'static str {
         PermanentMark::Solved => "solved",
         PermanentMark::Harnessed => "harnessed",
         PermanentMark::Goaded => "goaded",
+        PermanentMark::Returning => "returns to the battlefield by itself",
     }
 }
 

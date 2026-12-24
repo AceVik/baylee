@@ -35,7 +35,10 @@ fn a_mark_parts_a_group_from_the_revision_that_told_it_on() {
         let groups = |known: Option<&SeatKnowledge4>| {
             group_battlefield_permanents(&marked, None, known).len()
         };
-        let told = if mark == PermanentMark::Goaded { 7 } else { 6 };
+        let told = match mark {
+            PermanentMark::Goaded | PermanentMark::Returning => 7,
+            _ => 6,
+        };
         for revision in 0..told {
             let known = recorded_at(revision);
             assert_eq!(groups(Some(&known)), 1, "{mark:?} at {revision}");

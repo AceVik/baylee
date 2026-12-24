@@ -2233,10 +2233,19 @@ fn proliferate_words(player: PlayerId) -> (String, String, String) {
 }
 
 fn commander_zone_words(table: &Table<'_>, card: ObjectId) -> (String, String, String) {
+    let returns = table
+        .view
+        .object(card)
+        .is_some_and(|object| object.marks.has(baylee_view::PermanentMark::Returning));
     (
         table.for_decider(&format!(
-            "Put your commander {} into the command zone?",
-            table.named(card)
+            "Put your commander {} into the command zone?{}",
+            table.named(card),
+            if returns {
+                " Left in exile, it returns to the battlefield by itself."
+            } else {
+                ""
+            }
         )),
         "move it to the command zone".into(),
         "leave it where it is".into(),

@@ -79,6 +79,7 @@ const fn mark_name(mark: baylee_view::PermanentMark) -> Phrase {
         PermanentMark::Solved => Phrase::HudSolved,
         PermanentMark::Harnessed => Phrase::HudHarnessed,
         PermanentMark::Goaded => Phrase::HudGoaded,
+        PermanentMark::Returning => Phrase::HudReturning,
     }
 }
 
@@ -934,122 +935,35 @@ mod tests {
     fn the_label_names_every_mark() {
         use baylee_view::{PermanentMark, PermanentMarks};
         let named = [
-            (
-                Lang::En,
-                [
-                    "Monstrous",
-                    "Renowned",
-                    "Saddled",
-                    "Solved",
-                    "Harnessed",
-                    "Goaded",
-                ],
-            ),
-            (
-                Lang::De,
-                [
-                    "Monströs",
-                    "Berühmt",
-                    "Aufgesattelt",
-                    "Gelöst",
-                    "Gebändigt",
-                    "Angestachelt",
-                ],
-            ),
-            (
-                Lang::Fr,
-                [
-                    "Monstrueuse",
-                    "Renommée",
-                    "Sellée",
-                    "Résolue",
-                    "Maîtrisée",
-                    "Incitée",
-                ],
-            ),
-            (
-                Lang::Es,
-                [
-                    "Monstruosa",
-                    "Renombrada",
-                    "Ensillada",
-                    "Resuelto",
-                    "Dominado",
-                    "Incitada",
-                ],
-            ),
-            (
-                Lang::It,
-                [
-                    "Mostruosa",
-                    "Rinomata",
-                    "Sellata",
-                    "Risolto",
-                    "Imbrigliato",
-                    "Spronata",
-                ],
-            ),
-            (
-                Lang::PtBr,
-                [
-                    "Monstruosa",
-                    "Renomada",
-                    "Selada",
-                    "Resolvido",
-                    "Dominado",
-                    "Atiçada",
-                ],
-            ),
-            (
-                Lang::Ru,
-                [
-                    "Чудовищное",
-                    "Прославленное",
-                    "Оседлано",
-                    "Раскрыто",
-                    "Обуздано",
-                    "Разъярено",
-                ],
-            ),
-            (
-                Lang::Ja,
-                ["怪物的", "高名", "鞍乗", "解決済み", "制御済み", "使嗾"],
-            ),
-            (
-                Lang::Ko,
-                [
-                    "괴수화됨",
-                    "명성을 얻음",
-                    "안장됨",
-                    "해결됨",
-                    "제어됨",
-                    "선동됨",
-                ],
-            ),
-            (
-                Lang::ZhHans,
-                ["已蜕化", "具威名", "已上鞍", "已解决", "已启用", "被煽惑"],
-            ),
-            (
-                Lang::ZhHant,
-                ["已蛻化", "具威名", "已鞍乘", "已解決", "已啟用", "被煽惑"],
-            ),
-        ];
-        assert_eq!(named.map(|(lang, _)| lang), Lang::ALL);
+            (Lang::En, "Monstrous / Renowned / Saddled / Solved / Harnessed / Goaded / Returns by itself"),
+            (Lang::De, "Monströs / Berühmt / Aufgesattelt / Gelöst / Gebändigt / Angestachelt / Kehrt von selbst zurück"),
+            (Lang::Fr, "Monstrueuse / Renommée / Sellée / Résolue / Maîtrisée / Incitée / Revient d’elle-même"),
+            (Lang::Es, "Monstruosa / Renombrada / Ensillada / Resuelto / Dominado / Incitada / Vuelve por sí sola"),
+            (Lang::It, "Mostruosa / Rinomata / Sellata / Risolto / Imbrigliato / Spronata / Ritorna da sola"),
+            (Lang::PtBr, "Monstruosa / Renomada / Selada / Resolvido / Dominado / Atiçada / Volta sozinha"),
+            (Lang::Ru, "Чудовищное / Прославленное / Оседлано / Раскрыто / Обуздано / Разъярено / Вернётся сама"),
+            (Lang::Ja, "怪物的 / 高名 / 鞍乗 / 解決済み / 制御済み / 使嗾 / 自動的に戻る"),
+            (Lang::Ko, "괴수화됨 / 명성을 얻음 / 안장됨 / 해결됨 / 제어됨 / 선동됨 / 저절로 돌아옴"),
+            (Lang::ZhHans, "已蜕化 / 具威名 / 已上鞍 / 已解决 / 已启用 / 被煽惑 / 会自行返回"),
+            (Lang::ZhHant, "已蛻化 / 具威名 / 已鞍乘 / 已解決 / 已啟用 / 被煽惑 / 會自行返回"),
+        ]
+        .map(|(lang, names)| (lang, names.split(" / ").collect::<Vec<_>>()));
+        assert_eq!(named.each_ref().map(|(lang, _)| *lang), Lang::ALL);
         let mut object = baylee_client_core::test_support::token(1, 0, "Bear", 2, 2);
         assert_eq!(words(&object, Lang::En, false), None);
-        for (lang, names) in named {
-            for (at, name) in names.into_iter().enumerate() {
+        for (lang, names) in &named {
+            assert_eq!(names.len(), PermanentMark::ALL.len());
+            for (at, name) in names.iter().enumerate() {
                 let bit: PermanentMarks = serde_json::from_str(&(1 << at).to_string()).unwrap();
                 object.marks = bit;
-                let said = words(&object, lang, false);
-                assert_eq!(said.as_deref(), Some(name), "{lang:?}, bit {at}");
+                let said = words(&object, *lang, false);
+                assert_eq!(said.as_deref(), Some(*name), "{lang:?}, bit {at}");
             }
         }
         object.marks = PermanentMark::ALL.into_iter().collect();
-        let said = words(&object, Lang::En, false).expect("six words");
+        let said = words(&object, Lang::En, false).expect("seven words");
         let mut at = 0;
-        for name in named[0].1 {
+        for name in &named[0].1 {
             at += said[at..].find(name).expect(name);
         }
     }

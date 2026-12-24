@@ -425,6 +425,10 @@ pub enum Prompt {
     /// player. Only [`Interaction::prompt_in`] says so: it is read off what
     /// the view shows the cards to be.
     AttackInstead,
+    /// Whether the player's commander goes to the command zone out of exile,
+    /// from where it would return to the battlefield by itself. Only
+    /// [`Interaction::prompt_in`] says so: the view shows what comes back.
+    ReturningCommander,
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -1124,6 +1128,9 @@ impl Interaction {
         }
         if asks_what_it_attacks(&self.pending, view) {
             return Prompt::AttackInstead;
+        }
+        if combat_and_fate::commander_comes_back(&self.pending, view) {
+            return Prompt::ReturningCommander;
         }
         let mut prompt = self.prompt();
         match &mut prompt {

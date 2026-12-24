@@ -598,10 +598,14 @@ pub(super) fn public_object(
 
 /// The marks a permanent carries, all of them public (CR 701.15b, 701.37b,
 /// 701.64b, 702.112b, 702.171b, 720.3b), read as the engine's own filters read
-/// them: on the battlefield and not phased out.
+/// them: on the battlefield and not phased out. A card in exile has the one
+/// that says it returns by itself.
 fn marks_of(state: &GameState, obj: &GameObject) -> baylee_view::PermanentMarks {
     use baylee_engine::object::Rider;
     use baylee_view::PermanentMark as Mark;
+    if state.comes_back_from_exile(obj.id) {
+        return baylee_view::PermanentMarks::NONE.with(Mark::Returning);
+    }
     if obj.zone != Zone::Battlefield
         || obj
             .status

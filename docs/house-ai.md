@@ -1902,7 +1902,9 @@ asks `profile.plays(...)`. The generations so far:
     if they were its own.
 39. `GOADED_MARK`: goaded is among the marks a view tells, and a filter that
     asks for a goaded creature is answered. The mana net is still generation
-    36's.
+    36's. `COMMANDER_COMES_BACK`: a commander in exile that returns to the
+    battlefield by itself (Flickerwisp, Venser) stays there; before it the
+    house always put it into the command zone.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

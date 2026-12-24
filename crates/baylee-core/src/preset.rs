@@ -796,6 +796,11 @@ impl AIProfile {
     /// that asks for a goaded creature is answered. Before it no view said
     /// which creatures are goaded.
     pub const GOADED_MARK: u16 = 39;
+    /// A commander in exile that returns to the battlefield by itself
+    /// (Flickerwisp) stays there: the command zone would end the return.
+    /// Before it the house always moved it (issue #559). It shares the
+    /// generation of [`Self::GOADED_MARK`].
+    pub const COMMANDER_COMES_BACK: u16 = Self::GOADED_MARK;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while

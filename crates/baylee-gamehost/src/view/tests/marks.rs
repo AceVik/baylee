@@ -55,7 +55,13 @@ fn every_mark_is_told_alike_to_every_seat_and_a_spectator() {
     baylee_engine::combat::goad::goad_creature(state, bears, PlayerId::new(1));
     carried = carried.with(PermanentMark::Goaded);
     assert_eq!(told(&engine, bears), carried);
-    assert_eq!(carried.iter().count(), PermanentMark::ALL.len(), "every mark");
+    let every = PermanentMark::ALL.into_iter();
+    let of_permanents = every.filter(|mark| *mark != PermanentMark::Returning);
+    assert_eq!(
+        carried,
+        of_permanents.collect(),
+        "every mark of a permanent"
+    );
 
     let state = engine.dev_state_mut(me).expect("dev commands");
     let object = state.object_mut(bears).expect("in play");

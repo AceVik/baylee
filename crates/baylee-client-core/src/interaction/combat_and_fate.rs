@@ -1,13 +1,14 @@
-//! Four questions whose words the engine's prompt does not carry, read off
+//! Five questions whose words the engine's prompt does not carry, read off
 //! what it asks about: the card that would replace a destruction, the one that
 //! says what unspent mana becomes, what a creature that enters attacking
-//! attacks, and which counters an ability would put again. The prompts themselves stay as they are: a new one would move the
+//! attacks, which counters an ability would put again, and whether a commander
+//! leaves an exile that ends by itself. The prompts themselves stay as they are: a new one would move the
 //! frozen protocol.
 
 use baylee_core::ids::AbilityRef;
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::{ChoicePrompt, Pending, YesNoPrompt};
-use baylee_view::{CounterEntry, Phase, PlayerView, StackItem};
+use baylee_view::{CounterEntry, PermanentMark, Phase, PlayerView, StackItem};
 
 use super::Prompt;
 
@@ -74,6 +75,21 @@ fn turns_unspent_mana(pending: &Pending) -> Option<&'static str> {
     }
     let def = baylee_cards::by_index(source.card)?;
     def.faces.first().map(|face| face.name)
+}
+
+/// Whether this asks to put a commander into the command zone that a delayed
+/// ability returns to the battlefield (Flickerwisp): the command zone is
+/// another zone, and the return finds nothing there (CR 400.7).
+pub(super) fn commander_comes_back(pending: &Pending, view: &PlayerView) -> bool {
+    matches!(
+        pending,
+        Pending::YesNo {
+            prompt: YesNoPrompt::CommanderZone { card },
+            ..
+        } if view
+            .object(*card)
+            .is_some_and(|object| object.marks.has(PermanentMark::Returning))
+    )
 }
 
 /// Whether this asks which planeswalker or battle a creature that enters
@@ -167,6 +183,26 @@ mod tests {
             "{mana}"
         );
         assert!(!ask(0).contains("mana"));
+    }
+
+    /// The command zone ends a return, so the question says that there is one.
+    #[test]
+    fn a_commander_that_comes_back_is_said_to() {
+        let mut commander = token(4, 0, "Bear", 2, 2);
+        let ask = Pending::YesNo {
+            player: PlayerId::new(0),
+            prompt: YesNoPrompt::CommanderZone { card: commander.id },
+            source: None,
+        };
+        let mut view = ViewBuilder::new(2).build();
+        view.exile[0].push(commander.clone());
+        let stays = line(ask.clone(), &view);
+        assert_eq!(stays, "Put your commander into the command zone?");
+        commander.marks = commander.marks.with(PermanentMark::Returning);
+        view.exile[0] = vec![commander];
+        let returns = line(ask, &view);
+        assert!(returns.starts_with(&stays), "{returns}");
+        assert!(returns.contains("returns to the battlefield"), "{returns}");
     }
 
     /// "The same number and kind of counters" is no question without them.

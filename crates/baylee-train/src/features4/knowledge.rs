@@ -384,7 +384,7 @@ pub struct SeatKnowledge4 {
     #[serde(default, skip_serializing_if = "core::ops::Not::not")]
     groups_without_marks: bool,
     /// `COMPAT(rules_revision 7)`: the same below revision 7 about goaded
-    /// alone, which no view told before.
+    /// and a card that returns from exile, which no view told before.
     #[serde(default, skip_serializing_if = "core::ops::Not::not")]
     groups_without_goaded: bool,
 }
@@ -521,15 +521,16 @@ impl SeatKnowledge4 {
     }
 
     /// The marks of a permanent that part a group: none below rules revision
-    /// 6, and not goaded below revision 7.
+    /// 6, and neither goaded nor a return from exile below revision 7.
     pub(crate) fn marks_that_part(&self) -> baylee_view::PermanentMarks {
         use baylee_view::PermanentMark;
         PermanentMark::ALL
             .into_iter()
-            .filter(|mark| {
-                !self.groups_without_marks
-                    && !(self.groups_without_goaded && *mark == PermanentMark::Goaded)
+            .filter(|mark| match mark {
+                PermanentMark::Goaded | PermanentMark::Returning => !self.groups_without_goaded,
+                _ => true,
             })
+            .filter(|_| !self.groups_without_marks)
             .collect()
     }
 

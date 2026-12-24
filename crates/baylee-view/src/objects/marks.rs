@@ -27,17 +27,22 @@ pub enum PermanentMark {
     /// ends while the permanent stays, with its goader's next turn or with the
     /// permanent that says so.
     Goaded,
+    /// The one mark of a card in exile and of no permanent: a delayed ability
+    /// still to come returns it to the battlefield under its owner's control
+    /// (CR 603.7). Taken anywhere else before that, it does not return.
+    Returning,
 }
 
 impl PermanentMark {
     /// Every mark, in the order they are named in.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Monstrous,
         Self::Renowned,
         Self::Saddled,
         Self::Solved,
         Self::Harnessed,
         Self::Goaded,
+        Self::Returning,
     ];
 
     /// Its number on the wire, for good: a later build adds one and moves none.
@@ -49,6 +54,7 @@ impl PermanentMark {
             Self::Solved => 8,
             Self::Harnessed => 16,
             Self::Goaded => 32,
+            Self::Returning => 64,
         }
     }
 }

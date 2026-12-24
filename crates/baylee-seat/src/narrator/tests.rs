@@ -2823,6 +2823,36 @@ fn the_ring_and_completed_dungeons_are_narrated_for_every_seat() {
     assert!(text.contains("your Ring-bearer"), "{text}");
 }
 
+/// The command zone ends a return, so the question says that there is one.
+#[test]
+fn a_commander_that_comes_back_is_said_to() {
+    for returns in [false, true] {
+        let (mut view, log) = board();
+        let mut commander = card(70, "Grizzly Bears");
+        if returns {
+            commander.marks = [baylee_view::PermanentMark::Returning]
+                .into_iter()
+                .collect();
+        }
+        let question = Pending::YesNo {
+            player: ME,
+            prompt: baylee_engine::choice::YesNoPrompt::CommanderZone { card: commander.id },
+            source: None,
+        };
+        view.exile[0].push(commander);
+        let request = request(view, question, log);
+        let text = Narrator::new(&request.context)
+            .wake(&request, &[], None)
+            .text;
+        assert!(text.contains("into the command zone?"), "{text}");
+        assert_eq!(
+            text.contains("it returns to the battlefield by itself"),
+            returns,
+            "{text}"
+        );
+    }
+}
+
 #[test]
 fn class_level_and_level_counters_are_narrated_independently() {
     let (mut view, log) = board();
@@ -2852,7 +2882,9 @@ fn class_level_and_level_counters_are_narrated_independently() {
         .text;
     assert!(text.contains("Class level 3, 1 level counter"), "{text}");
     assert!(
-        text.contains("monstrous, renowned, saddled, solved, harnessed, goaded"),
+        text.contains(
+            "monstrous, renowned, saddled, solved, harnessed, goaded, returns to the battlefield"
+        ),
         "{text}"
     );
 }

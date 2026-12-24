@@ -311,6 +311,9 @@ impl Prompt {
             Self::ReplaceDestruction { card } => Phrase::ReplaceDestructionBy.fill(lang, &[card]),
             Self::UnspentMana { card } => Phrase::UnspentManaBy.fill(lang, &[card]),
             Self::AttackInstead => Phrase::AttackInstead.text(lang).to_string(),
+            Self::ReturningCommander => Phrase::ReturningCommanderToCommandZone
+                .text(lang)
+                .to_string(),
             Self::MayDoWithCounters { counters } => {
                 let counters: Vec<_> = counters
                     .iter()

@@ -86,3 +86,28 @@ fn a_filter_that_asks_for_a_mark_is_answered() {
         }
     }
 }
+
+/// Issue #559: the command zone ends a return that costs nothing. Without one
+/// it is where a commander is cast from again.
+#[test]
+fn a_commander_that_returns_by_itself_stays_in_exile() {
+    let card = obj(1);
+    let question = Pending::YesNo {
+        player: PlayerId::new(0),
+        prompt: YesNoPrompt::CommanderZone { card },
+        source: None,
+    };
+    for (marks, generation, home) in [
+        (PermanentMark::Returning, AIProfile::GENERATION, false),
+        (PermanentMark::Returning, AIProfile::PERMANENT_MARKS, true),
+        (PermanentMark::Goaded, AIProfile::GENERATION, true),
+    ] {
+        let mut commander = permanent(card, PlayerId::new(0), 3);
+        commander.marks = PermanentMarks::NONE.with(marks);
+        let mut v = view(0, &[40, 40], vec![]);
+        v.exile[0].push(commander);
+        let answer =
+            HeuristicAgent::new(AIProfile::EXPERT.at_generation(generation)).act(&v, &question);
+        assert_eq!(answer, PlayerAction::YesNo(home), "{marks:?}, {generation}");
+    }
+}

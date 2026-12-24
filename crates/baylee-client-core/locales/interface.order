@@ -1321,6 +1321,7 @@ HudSolved
 HudHarnessed
 HudGoaded
 HudGoadedRule
+HudReturning
 AlreadyMonstrous
 AlreadyHarnessed
 HudDoesNotUntap
@@ -1374,6 +1375,7 @@ CastWithoutPaying
 CastPaying
 DrawOfferedBy
 CommanderToCommandZone
+ReturningCommanderToCommandZone
 CommanderInsteadOfHand
 CommanderInsteadOfLibrary
 UseRegenerationShield
