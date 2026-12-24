@@ -20,7 +20,19 @@ fn check(deck: &LoadedDeck, expected: &Counts) -> Result<()> {
     Ok(())
 }
 
+enum Submission {
+    Accepted([Vec<DeckCard>; 2]),
+    Rejected(String),
+}
+
 fn register(expected: &Counts) -> Result<[Vec<DeckCard>; 2]> {
+    match reference(expected)? {
+        Submission::Accepted(decks) => Ok(decks),
+        Submission::Rejected(reason) => Err(anyhow::Error::msg(reason)),
+    }
+}
+
+fn reference(expected: &Counts) -> Result<Submission> {
     // Only the input rows use the synthetic order. Both preparations
     // take their starting library directly from ranked::registration.
     let input = LoadedDeck {
@@ -30,17 +42,18 @@ fn register(expected: &Counts) -> Result<[Vec<DeckCard>; 2]> {
         commanders: Vec::new(),
     };
     let [mut rows, side, leaders] = ranked::playable_rows(&input).map_err(anyhow::Error::msg)?;
-    let submit = |rows: &[String]| -> Result<ranked::Registration> {
-        let r = ranked::registration(formats::HIGHLANDER, rows, &side, &leaders)
-            .map_err(anyhow::Error::msg)?;
-        check(&r.deck, expected)?;
-        Ok(r)
-    };
-    let first = submit(&rows)?;
+    let submit = |rows: &[String]| ranked::registration(formats::HIGHLANDER, rows, &side, &leaders);
+    let first = submit(&rows);
     rows.reverse();
-    let second = submit(&rows)?;
+    let (first, second) = match (first, submit(&rows)) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(a), Err(b)) if a == b => return Ok(Submission::Rejected(a)),
+        _ => anyhow::bail!("inconsistent registration after reversing rows"),
+    };
+    check(&first.deck, expected)?;
+    check(&second.deck, expected)?;
     ensure!(first.digest == second.digest && first.deck.main == second.deck.main);
-    Ok([first.deck.main, second.deck.main])
+    Ok(Submission::Accepted([first.deck.main, second.deck.main]))
 }
 
 fn arrange(decks: &[[Vec<DeckCard>; 2]], order: usize, key: Key, refs: Roles) -> Result<Aligned> {
