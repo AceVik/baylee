@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod census;
+
 fn registration(deck: &TrainingMain) -> List {
     let main = deck
         .main
@@ -140,11 +142,13 @@ fn pinned(path: &Path, key: &str) -> Result<Value> {
 #[test]
 #[ignore = "requires a pinned training screen and unplayed proposal"]
 fn check_training_lord_proposal() -> Result<()> {
-    checked_lists(false)?;
-    Ok(())
+    checked_lists(false, |_, _, _| Ok(()))
 }
 
-fn checked_lists(historical: bool) -> Result<(Format, Value, [List; 3])> {
+fn checked_lists(
+    historical: bool,
+    inspect: impl FnOnce(&Designer<'_>, &Value, &[List; 3]) -> Result<()>,
+) -> Result<()> {
     let catalog = PathBuf::from(std::env::var("BAYLEE_DECK_FACTS")?);
     let root = PathBuf::from(std::env::var("BAYLEE_DECK_SCREEN_OUT")?);
     let dir = PathBuf::from(std::env::var("BAYLEE_DECK_PROPOSAL")?);
@@ -199,7 +203,7 @@ fn checked_lists(historical: bool) -> Result<(Format, Value, [List; 3])> {
     } else {
         facts::now_utc()
     };
-    let lists = with_pool(format, &Checker::new(&facts), &now, |d| {
+    with_pool(format, &Checker::new(&facts), &now, |d| {
         let mut distinct = BTreeSet::new();
         let mut lists = Vec::new();
         for (file, role, description) in [
@@ -226,40 +230,47 @@ fn checked_lists(historical: bool) -> Result<(Format, Value, [List; 3])> {
             ensure!(role != "base" || flags[3], "screened contrast missing");
             lists.push(list);
         }
-        lists
+        let lists = lists
             .try_into()
-            .map_err(|_| anyhow::anyhow!("expected three lists"))
-    })?;
-    Ok((format, report, lists))
+            .map_err(|_| anyhow::anyhow!("expected three lists"))?;
+        inspect(d, &report, &lists)
+    })
+}
+
+fn edit_name(id: super::CardIndex) -> String {
+    baylee_cards::decks::whole_name(id)
+        .map_or_else(|| baylee_seat::deckbuild::check::name_of(id), str::to_owned)
+}
+
+fn checked_edits(report: &Value, lists: &[List; 3]) -> Result<[super::swaps::Measurement; 2]> {
+    let edits = super::swaps::measure(lists)?;
+    ensure!(
+        report["swaps"][0]["remove"] == edit_name(edits[0].cut)
+            && report["swaps"][0]["add"] == edit_name(edits[0].add)
+            && report["control"]["add"] == edit_name(edits[1].add),
+        "recorded edit names differ from the main-deck differences"
+    );
+    Ok(edits)
 }
 
 #[test]
 #[ignore = "requires the pinned historical screen and one unplayed proposal"]
 fn check_training_lord_swap_delta() -> Result<()> {
-    let (format, report, lists) = checked_lists(true)?;
-    let edits = super::swaps::measure(&lists)?;
-    let name = |id| {
-        baylee_cards::decks::whole_name(id)
-            .map_or_else(|| baylee_seat::deckbuild::check::name_of(id), str::to_owned)
-    };
-    let cut = name(edits[0].cut);
-    ensure!(
-        report["swaps"][0]["remove"] == cut
-            && report["swaps"][0]["add"] == name(edits[0].add)
-            && report["control"]["add"] == name(edits[1].add),
-        "recorded edit names differ from the main-deck differences"
-    );
-    for (role, edit) in ["proposal", "control"].into_iter().zip(edits) {
-        println!(
-            "{} {role} cut={cut:?} add={:?} before={} after={} outgoing={:+} incoming={:+} total={:+}",
-            format.as_str(),
-            name(edit.add),
-            edit.before,
-            edit.after,
-            edit.outgoing,
-            edit.incoming,
-            edit.after - edit.before
-        );
-    }
-    Ok(())
+    checked_lists(true, |d, report, lists| {
+        let edits = checked_edits(report, lists)?;
+        let cut = edit_name(edits[0].cut);
+        for (role, edit) in ["proposal", "control"].into_iter().zip(edits) {
+            println!(
+                "{} {role} cut={cut:?} add={:?} before={} after={} outgoing={:+} incoming={:+} total={:+}",
+                d.format.as_str(),
+                edit_name(edit.add),
+                edit.before,
+                edit.after,
+                edit.outgoing,
+                edit.incoming,
+                edit.after - edit.before
+            );
+        }
+        Ok(())
+    })
 }
