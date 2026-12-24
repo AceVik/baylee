@@ -8720,7 +8720,9 @@ chooser follows, and for the same reason.
 A creature type is the same list with a filter in front of it, because the
 engine offers all three hundred and fifty and three hundred and fifty buttons
 is not a chooser. A box takes what is typed, twelve matching rows are drawn,
-the cursor walks them and Confirm takes the highlighted one. Cavern of Souls
+the cursor walks them and OK takes the highlighted one. Every key that writes
+is the box's, Space among them, so the button wears the confirming key that
+writes nothing (Enter, by default; `ledge::keys_beside_a_box`). Cavern of Souls
 is why this is not a nicety: it asks its question **as it enters**, so the
 lock it caused was a land drop rather than a deliberate tap, and the card is
 `Coverage::Implemented`, so the deckbuilder offers it.

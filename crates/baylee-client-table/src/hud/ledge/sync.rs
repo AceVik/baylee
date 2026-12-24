@@ -302,6 +302,8 @@ pub fn sync_ledge(
             caps.push(None);
             caps
         }
+    } else if armed.is_none() && duel.writes_into_a_chooser() {
+        keys_beside_a_box(&prefs, &answers, duel.priority_held())
     } else {
         keys_for(&prefs, &answers, armed.is_some(), duel.priority_held())
     };

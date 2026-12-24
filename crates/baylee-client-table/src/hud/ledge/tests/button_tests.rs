@@ -450,6 +450,39 @@ fn a_command_wears_the_key_that_does_the_same_thing() {
     );
 }
 
+/// Beside a box that takes what is typed, no button wears a key that writes:
+/// OK wears Enter, whichever of the two confirming keys Enter is.
+#[test]
+fn a_button_beside_a_box_wears_no_key_that_writes() {
+    use baylee_client_core::prefs::{Action, Chord};
+    let row = [
+        (Says::Answer(PromptAction::Confirm), "OK".to_string()),
+        (Says::Answer(PromptAction::No), "No".to_string()),
+        (
+            Says::Command(super::MenuAction::CancelCast),
+            "Cancel".to_string(),
+        ),
+    ];
+    let mut prefs = crate::prefs::Prefs::default();
+    let worn = |prefs: &crate::prefs::Prefs| -> Vec<Option<String>> {
+        super::keys_beside_a_box(prefs, &row, false)
+    };
+    let want = vec![Some("Enter".into()), None, Some("Esc".into())];
+    assert_eq!(worn(&prefs), want);
+    assert_eq!(
+        keys_for(&prefs, &row, false, false)[0],
+        Some("Space".into())
+    );
+
+    for (action, key) in [(Action::Primary, "Space"), (Action::Confirm, "Enter")] {
+        prefs.edit().keymap.bind(action, vec![Chord::key(key)]);
+    }
+    assert_eq!(worn(&prefs), want, "the two keys the other way round");
+
+    prefs.edit().keymap.bind(Action::Confirm, vec![]);
+    assert_eq!(worn(&prefs)[0], None, "no key left that does not write");
+}
+
 /// The way out of a hold wears the key that ends a hold, and the way out
 /// of the autopilot wears nothing.
 ///

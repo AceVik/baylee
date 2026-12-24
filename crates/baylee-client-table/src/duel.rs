@@ -1647,6 +1647,17 @@ impl Duel {
         })
     }
 
+    /// Whether the question standing has a box that every written key goes
+    /// into: a type's or a card name's.
+    #[must_use]
+    pub fn writes_into_a_chooser(&self) -> bool {
+        use baylee_client_core::interaction::Prompt;
+        matches!(
+            self.interaction.as_ref().map(Interaction::prompt),
+            Some(Prompt::ChooseSubtype { .. } | Prompt::ChooseCardName { .. })
+        )
+    }
+
     /// What the chooser standing is searching for, and in which pool.
     #[must_use]
     pub fn chooser_search(&self) -> crate::choices::Search<'_> {
