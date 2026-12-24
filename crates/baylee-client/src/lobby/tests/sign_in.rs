@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
+use crate::shellkit::look::TAVERN;
 
 use super::super::front::{CommunityKind, FrontCard, FrontShade, Panel};
 
@@ -482,7 +483,7 @@ fn the_discord_tile_beckons_now_and_then_and_never_under_reduce_motion() {
         app.add_systems(Update, beckon);
         let tile = app
             .world_mut()
-            .spawn((Beckon, BoxShadow(vec![ShadowStyle::default()])))
+            .spawn((Beckon::default(), BoxShadow(vec![ShadowStyle::default()])))
             .id();
         app.update();
         let mut ticks = Vec::new();
@@ -1392,7 +1393,7 @@ fn a_gateway_whose_games_would_not_open_is_marked_and_says_why() {
     let ink = |label: &str| inks.iter().find(|(text, _)| text == label).map(|i| i.1);
     // The row says the release alone; the build is in its hint.
     assert_eq!(ink("v9.9.9"), Some(palette::DANGER));
-    assert_eq!(ink("v0.1.0"), Some(palette::HEAL));
+    assert_eq!(ink("v0.1.0"), Some(TAVERN.ready));
     assert_eq!(ink("v?"), Some(palette::ACTIVE));
 
     let mut hints = app
@@ -1797,7 +1798,7 @@ fn the_arrows_walk_the_saved_gateways_and_enter_goes_into_one() {
         rows.iter(app.world())
             .filter(|(press, border)| {
                 matches!(press, Press::Front(FrontPress::SelectGateway(_)))
-                    && border.top == palette::ACCENT
+                    && border.top == TAVERN.accent
             })
             .map(|(press, _)| *press)
             .collect::<Vec<_>>()
@@ -2205,7 +2206,7 @@ fn login_cards_mist_plates_and_confirm_modals_use_single_quad_cut_glass() {
         .query_filtered::<Entity, With<super::super::front::FrontCard>>()
         .single(app.world())
         .expect("sign-in FrontCard");
-    check_single_quad_glass(app.world(), sign_in_card, 0.50, 0.68, "sign-in FrontCard");
+    check_single_quad_glass(app.world(), sign_in_card, 0.88, 0.96, "sign-in FrontCard");
 
     let mist_plates: Vec<Entity> = app
         .world_mut()
@@ -2218,7 +2219,7 @@ fn login_cards_mist_plates_and_confirm_modals_use_single_quad_cut_glass() {
         "expected tagline + bottom colophon mist plates"
     );
     for plate in mist_plates {
-        check_single_quad_glass(app.world(), plate, 0.36, 0.50, "Role::Mist plate");
+        check_single_quad_glass(app.world(), plate, 0.84, 0.96, "Role::Mist plate");
     }
 
     to_gateway_face(&mut app);
@@ -2227,7 +2228,7 @@ fn login_cards_mist_plates_and_confirm_modals_use_single_quad_cut_glass() {
         .query_filtered::<Entity, With<super::super::front::FrontCard>>()
         .single(app.world())
         .expect("gateway FrontCard");
-    check_single_quad_glass(app.world(), gateway_card, 0.50, 0.68, "gateway FrontCard");
+    check_single_quad_glass(app.world(), gateway_card, 0.88, 0.96, "gateway FrontCard");
 
     press(&mut app, Press::Front(FrontPress::ForgetGateway(0)));
     // The modal, not the first surface that swallows a press on its own

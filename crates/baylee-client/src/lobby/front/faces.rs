@@ -15,7 +15,7 @@ use super::keys;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
-use crate::shellkit::{surfaces, tokens::dusk as tokens};
+use crate::shellkit::{surfaces, tokens};
 
 /// The lobby's own field metrics, read off the kit's (the text step and
 /// the size class): the fields are the lobby's editor, sized by the shell.
@@ -282,17 +282,17 @@ fn status(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Option<Entit
     let ink = if is_refusal {
         Color::srgba(0.98, 0.56, 0.56, 1.0)
     } else {
-        tokens::MUTED
+        kit.look().muted
     };
     let bg = if is_refusal {
         Color::srgba(0.32, 0.08, 0.10, 0.52)
     } else {
-        Color::srgba(0.06, 0.11, 0.17, 0.55)
+        kit.look().plate.rest
     };
     let border = if is_refusal {
         tokens::DANGER.with_alpha(0.42)
     } else {
-        tokens::BORDER.with_alpha(0.45)
+        kit.look().border.with_alpha(0.45)
     };
     let banner = commands
         .spawn((
@@ -376,8 +376,8 @@ fn glyph_button(
     hint: &str,
     action: impl Bundle,
 ) -> Entity {
-    let rest_bg = Color::srgba(0.04, 0.08, 0.14, 0.56);
-    let hot_bg = Color::srgba(0.11, 0.19, 0.28, 0.86);
+    let rest_bg = kit.look().plate.rest;
+    let hot_bg = kit.look().plate.hot;
     let face = commands
         .spawn((
             Role::Button,
@@ -391,13 +391,13 @@ fn glyph_button(
                 ..default()
             },
             BackgroundColor(rest_bg),
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(kit.look().border),
             surfaces::elevation_control(),
             crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
             crate::ambience::FeelBorder {
-                rest: tokens::BORDER,
-                hot: tokens::ACCENT.with_alpha(0.70),
-                press: tokens::ACCENT,
+                rest: kit.look().border,
+                hot: kit.look().accent.with_alpha(0.70),
+                press: kit.look().accent,
             },
             crate::ambience::FeelShadow,
             crate::ambience::ClickPulse::secondary(kit.look()),
@@ -408,7 +408,7 @@ fn glyph_button(
         .spawn((
             Text::new(glyph.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -442,10 +442,13 @@ fn leaving_central(state: &LobbyState) -> LeftCentral {
     }
 }
 
+/// Whether Baylee's own sign-in is on the stage, or on its way off it.
+pub(super) fn is_central_sign_in(state: &LobbyState) -> bool {
+    state.central_pending() || leaving_central(state) != LeftCentral::No
+}
+
 fn is_central_login_face(state: &LobbyState) -> bool {
-    state.central_pending()
-        || leaving_central(state) != LeftCentral::No
-        || (!state.lobby.gateway_chosen() && state.central_ready())
+    is_central_sign_in(state) || (!state.lobby.gateway_chosen() && state.central_ready())
 }
 
 #[allow(clippy::too_many_lines)] // one head: the way back, the name over its address, the version
@@ -502,8 +505,12 @@ fn gateway_head(commands: &mut Commands, state: &LobbyState, kit: Kit, _music_on
         return head;
     }
     let lang = state.lobby.lang();
-    let words =
-        super::super::gateway::row_words(&state.gateway, state.probes.get(&state.gateway), lang);
+    let words = super::super::gateway::row_words(
+        kit.look(),
+        &state.gateway,
+        state.probes.get(&state.gateway),
+        lang,
+    );
     let phone = kit.m.frame == Frame::Phone;
     let head = commands
         .spawn((
@@ -567,14 +574,14 @@ fn gateway_head(commands: &mut Commands, state: &LobbyState, kit: Kit, _music_on
         .spawn((
             Text::new(words.title.clone()),
             crate::hud::tf_bold(kit.fonts, kit.m.text * 1.06),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Pickable::IGNORE,
         ))
         .id();
     commands.entity(line).add_children(&[reach, name]);
     commands.entity(names).add_child(line);
     if let Some(address) = words.address.as_ref().filter(|_| !phone) {
-        let at = controls::label(commands, kit, address, kit.m.small, tokens::MUTED);
+        let at = controls::label(commands, kit, address, kit.m.small, kit.look().muted);
         commands.entity(names).add_child(at);
     }
     let verdict = match words.warning {
@@ -659,7 +666,7 @@ fn face_head(
         .spawn((
             Text::new(title),
             crate::hud::tf_bold(kit.fonts, kit.m.head),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Node {
                 flex_shrink: 1.0,
                 ..default()
@@ -667,8 +674,12 @@ fn face_head(
             Pickable::IGNORE,
         ))
         .id();
-    let gateway =
-        super::super::gateway::row_words(&state.gateway, state.probes.get(&state.gateway), lang);
+    let gateway = super::super::gateway::row_words(
+        kit.look(),
+        &state.gateway,
+        state.probes.get(&state.gateway),
+        lang,
+    );
     // Pushed to the right end of its line, which is the head's first when
     // there is room and a line of its own when there is not.
     let chip = commands
@@ -690,7 +701,7 @@ fn face_head(
         .spawn((
             Text::new(gateway.title.clone()),
             crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            TextColor(kit.look().ink),
             Node {
                 flex_shrink: 1.0,
                 ..default()
@@ -1351,13 +1362,13 @@ fn gateway_add_box(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ent
             BackgroundColor(Color::NONE),
             BackgroundGradient::from(
                 LinearGradient::to_bottom(vec![
-                    ColorStop::percent(Color::srgba(0.055, 0.095, 0.150, 0.40), 0.0),
-                    ColorStop::percent(Color::srgba(0.028, 0.054, 0.092, 0.34), 50.0),
-                    ColorStop::percent(Color::srgba(0.020, 0.042, 0.074, 0.44), 100.0),
+                    ColorStop::percent(kit.look().plate.pane[0], 0.0),
+                    ColorStop::percent(kit.look().plate.pane[1], 50.0),
+                    ColorStop::percent(kit.look().plate.pane[2], 100.0),
                 ])
                 .in_color_space(InterpolationColorSpace::Srgba),
             ),
-            BorderColor::all(Color::srgba(0.64, 0.70, 0.78, 0.28)),
+            BorderColor::all(kit.look().plate.rim),
             surfaces::elevation_control(),
             Pickable::IGNORE,
         ))

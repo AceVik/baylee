@@ -1200,7 +1200,12 @@ impl LobbyState {
     /// The gateway in words, for Settings › Network & Gateway: its name
     /// (or address), the address, its version with the verdict.
     pub(crate) fn gateway_facts(&self, lang: Lang) -> String {
-        let words = super::gateway::row_words(&self.gateway, self.probes.get(&self.gateway), lang);
+        let words = super::gateway::row_words(
+            &crate::shellkit::look::TAVERN,
+            &self.gateway,
+            self.probes.get(&self.gateway),
+            lang,
+        );
         let verdict = match self.probes.get(&self.gateway) {
             None => Phrase::SettingsConnectionUnchecked.text(lang).to_string(),
             Some(Probe::Asking) => Phrase::SettingsConnectionChecking.text(lang).to_string(),

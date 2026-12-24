@@ -78,6 +78,32 @@ pub struct Look {
     /// A scrollbar: its track, its thumb, the thumb's rim, and the thumb under
     /// the pointer.
     pub bar: [Color; 4],
+    /// The small plates on the painting and on a card of the front door.
+    pub plate: Plates,
+}
+
+/// What stands on the painting or in a card without being a control of the
+/// kit's: the front door's tools and pills, its boxes, its gateways.
+#[derive(Clone, Copy, Debug)]
+pub struct Plates {
+    /// A tool or a pill at rest, under the pointer, and while it is on.
+    pub rest: Color,
+    /// See [`Plates::rest`].
+    pub hot: Color,
+    /// See [`Plates::rest`].
+    pub on: Color,
+    /// Its rim at rest.
+    pub rim: Color,
+    /// A box, head to foot, and its rim: top, sides, foot.
+    pub pane: [Color; 3],
+    /// See [`Plates::pane`].
+    pub pane_rim: [Color; 3],
+    /// A row to choose from: at rest, under the pointer, chosen.
+    pub row: [Color; 3],
+    /// The deep ground behind a meter, a code or an address.
+    pub well: Color,
+    /// A link in running text: at rest, under the pointer, pressed.
+    pub link: [Color; 3],
 }
 
 /// Walnut, brass and candle light: the shell.
@@ -172,6 +198,33 @@ pub static TAVERN: Look = Look {
         Color::srgb(0.72, 0.58, 0.36),
         Color::srgb(0.80, 0.64, 0.38),
     ],
+    plate: Plates {
+        rest: Color::srgba(0.120, 0.084, 0.050, 0.88),
+        hot: Color::srgba(0.300, 0.212, 0.116, 0.92),
+        on: Color::srgba(0.250, 0.172, 0.080, 0.92),
+        rim: Color::srgba(0.78, 0.62, 0.38, 0.42),
+        pane: [
+            Color::srgba(0.150, 0.106, 0.064, 0.88),
+            Color::srgba(0.094, 0.066, 0.041, 0.88),
+            Color::srgba(0.070, 0.048, 0.030, 0.90),
+        ],
+        pane_rim: [
+            Color::srgba(0.90, 0.74, 0.46, 0.36),
+            Color::srgba(0.72, 0.56, 0.34, 0.26),
+            Color::srgba(0.48, 0.37, 0.22, 0.30),
+        ],
+        row: [
+            Color::srgba(0.170, 0.120, 0.070, 0.72),
+            Color::srgba(0.280, 0.196, 0.106, 0.92),
+            Color::srgba(0.262, 0.184, 0.096, 0.92),
+        ],
+        well: Color::srgba(0.050, 0.034, 0.020, 0.82),
+        link: [
+            Color::srgb(0.96, 0.78, 0.46),
+            Color::srgb(1.0, 0.91, 0.70),
+            Color::srgb(1.0, 0.97, 0.86),
+        ],
+    },
 };
 
 /// The blue hour: navy glass, steel blue and teal.
@@ -266,6 +319,33 @@ pub static DUSK: Look = Look {
         Color::srgb(0.56, 0.64, 0.75),
         Color::srgb(0.58, 0.68, 0.82),
     ],
+    plate: Plates {
+        rest: Color::srgba(0.04, 0.08, 0.13, 0.56),
+        hot: Color::srgba(0.11, 0.19, 0.28, 0.86),
+        on: Color::srgba(0.08, 0.21, 0.23, 0.72),
+        rim: Color::srgba(0.64, 0.70, 0.78, 0.34),
+        pane: [
+            Color::srgba(0.060, 0.110, 0.170, 0.46),
+            Color::srgba(0.030, 0.060, 0.100, 0.38),
+            Color::srgba(0.020, 0.045, 0.080, 0.48),
+        ],
+        pane_rim: [
+            Color::srgba(0.86, 0.80, 0.66, 0.30),
+            Color::srgba(0.58, 0.66, 0.76, 0.20),
+            Color::srgba(0.46, 0.42, 0.34, 0.22),
+        ],
+        row: [
+            Color::srgba(0.055, 0.105, 0.175, 0.58),
+            Color::srgba(0.14, 0.25, 0.38, 0.86),
+            Color::srgba(0.12, 0.22, 0.33, 0.78),
+        ],
+        well: Color::srgba(0.02, 0.04, 0.08, 0.78),
+        link: [
+            Color::srgb(0.44, 0.82, 0.96),
+            Color::srgb(0.78, 0.95, 1.0),
+            Color::srgb(1.0, 0.93, 0.68),
+        ],
+    },
 };
 
 /// Ink on the tavern's parchment: a field to write in that lies on a sheet of
@@ -328,6 +408,37 @@ impl Kept {
 mod tests {
     use super::*;
 
+    /// The front door's plates carry words over the painting's white, and in a
+    /// card of reading glass also the quiet ones and links.
+    #[test]
+    fn the_plates_hold_the_floors() {
+        let light = |c: Color| c.luminance();
+        let over = |c: Color, under: f32| light(c) * c.alpha() + under * (1.0 - c.alpha());
+        let ratio = |ink: Color, ground: f32| (light(ink) + 0.05) / (ground + 0.05);
+        let look = &TAVERN;
+        let plate = &look.plate;
+        for ground in [plate.rest, plate.on, plate.hot].iter().chain(&plate.pane) {
+            let on_white = ratio(look.ink, over(*ground, 1.0));
+            assert!(on_white >= 4.5, "ink on {ground:?} over white: {on_white}");
+        }
+        let card = crate::glass::tints_of(look, crate::glass::Density::Reading)
+            .map(|glass| over(glass, 1.0));
+        let on_card = plate
+            .row
+            .iter()
+            .chain(&plate.pane)
+            .chain([&plate.rest, &plate.well]);
+        for ground in on_card {
+            for glass in card {
+                let ground = over(*ground, glass);
+                for (ink, floor) in [(look.ink, 7.0), (look.muted, 4.5), (plate.link[0], 4.5)] {
+                    let ratio = ratio(ink, ground);
+                    assert!(ratio >= floor, "{ink:?} on {ground}: {ratio}");
+                }
+            }
+        }
+    }
+
     /// The shell's every ground, rim and light is warm: more red than blue.
     /// Only what stands well keeps its teal.
     #[test]
@@ -353,6 +464,11 @@ mod tests {
             look.close_hot,
             look.toast,
             look.sheen_dead,
+            look.plate.rest,
+            look.plate.hot,
+            look.plate.on,
+            look.plate.rim,
+            look.plate.well,
         ];
         let rows = look
             .sheen
@@ -365,6 +481,10 @@ mod tests {
             .iter()
             .chain(&look.glass)
             .chain(&look.rim)
+            .chain(&look.plate.pane)
+            .chain(&look.plate.pane_rim)
+            .chain(&look.plate.row)
+            .chain(&look.plate.link)
             .chain(&look.bar);
         for c in plain.iter().chain(rows).chain(rest) {
             let s = c.to_srgba();

@@ -16,9 +16,10 @@ use super::keys;
 use super::{FAN_CONTENT_NOTICE, FrontPress, source_address};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::Stop;
+use crate::shellkit::look::{self, Hour};
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
-use crate::shellkit::{surfaces, tokens::dusk as tokens};
+use crate::shellkit::{surfaces, tokens};
 
 /// Whether the full colophon (and the QR) stands under the card: on Wide
 /// and Vast, where the window is tall enough to hold it beside the card
@@ -45,26 +46,28 @@ pub(crate) const VERSION_TAG_GLYPH: char = '\u{f02b}';
 /// Airy 3-stop smoked cut-glass gradient for bottom colophon and tagline mist plates.
 ///
 /// Paired with `BackgroundColor(Color::NONE)` so Bevy 0.20 draws a single airy
-/// glass quad (`0.38..0.48` alpha) over the animated world vista.
-pub(crate) fn glass_mist_gradient() -> BackgroundGradient {
+/// glass quad over the animated world vista.
+pub(crate) fn glass_mist_gradient(look: &look::Look) -> BackgroundGradient {
     use bevy::ui::{ColorStop, InterpolationColorSpace, LinearGradient};
+    let [head, middle, foot] = look.plate.pane;
     BackgroundGradient::from(
         LinearGradient::to_bottom(vec![
-            ColorStop::percent(Color::srgba(0.060, 0.110, 0.170, 0.46), 0.0),
-            ColorStop::percent(Color::srgba(0.030, 0.060, 0.100, 0.38), 50.0),
-            ColorStop::percent(Color::srgba(0.020, 0.045, 0.080, 0.48), 100.0),
+            ColorStop::percent(head, 0.0),
+            ColorStop::percent(middle, 50.0),
+            ColorStop::percent(foot, 100.0),
         ])
         .in_color_space(InterpolationColorSpace::Srgba),
     )
 }
 
 /// Subtle directional specular glass border for mist and colophon plates.
-pub(crate) const fn glass_mist_border() -> BorderColor {
+pub(crate) const fn glass_mist_border(look: &look::Look) -> BorderColor {
+    let [top, side, bottom] = look.plate.pane_rim;
     BorderColor {
-        top: Color::srgba(0.86, 0.80, 0.66, 0.30),
-        right: Color::srgba(0.58, 0.66, 0.76, 0.20),
-        bottom: Color::srgba(0.46, 0.42, 0.34, 0.22),
-        left: Color::srgba(0.58, 0.66, 0.76, 0.20),
+        top,
+        right: side,
+        bottom,
+        left: side,
     }
 }
 
@@ -86,8 +89,8 @@ fn plate(commands: &mut Commands, kit: Kit) -> Entity {
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            glass_mist_gradient(),
-            glass_mist_border(),
+            glass_mist_gradient(kit.look()),
+            glass_mist_border(kit.look()),
             surfaces::elevation_control(),
             Pickable::IGNORE,
         ))
@@ -467,15 +470,15 @@ pub(in crate::lobby) fn header_icon_btn(
 ) -> Entity {
     let h = px_fixed(kit.m.control * 0.78);
     let bg = if active {
-        Color::srgba(0.08, 0.21, 0.23, 0.72)
+        kit.look().plate.on
     } else {
-        Color::srgba(0.04, 0.08, 0.13, 0.56)
+        kit.look().plate.rest
     };
-    let hot = Color::srgba(0.11, 0.19, 0.28, 0.86);
+    let hot = kit.look().plate.hot;
     let border = if active {
         kit.look().accent.with_alpha(0.55)
     } else {
-        Color::srgba(0.64, 0.70, 0.78, 0.34)
+        kit.look().plate.rim
     };
     let face = commands
         .spawn((
@@ -675,15 +678,15 @@ pub(in crate::lobby) fn lang_dropdown(
         ))
         .id();
     let trigger_bg = if open {
-        Color::srgba(0.08, 0.21, 0.23, 0.82)
+        kit.look().plate.on
     } else {
-        Color::srgba(0.04, 0.08, 0.13, 0.56)
+        kit.look().plate.rest
     };
-    let trigger_hot = Color::srgba(0.11, 0.19, 0.28, 0.86);
+    let trigger_hot = kit.look().plate.hot;
     let trigger_border = if open {
         kit.look().accent.with_alpha(0.70)
     } else {
-        Color::srgba(0.64, 0.70, 0.78, 0.34)
+        kit.look().plate.rim
     };
     let face = commands
         .spawn((
@@ -828,9 +831,10 @@ pub(super) fn register_cta(
     text: &str,
     action: impl Bundle,
 ) -> Entity {
+    let (rest, hot) = tinted(kit, kit.look().primary_edge);
     let look = DoorLook {
-        rest: Color::srgba(0.10, 0.18, 0.30, 0.68),
-        hot: Color::srgba(0.16, 0.26, 0.42, 0.90),
+        rest,
+        hot,
         rim: kit.look().primary_edge.with_alpha(0.62),
         glyph: '\u{f234}',
         glyph_size: 0.88,
@@ -846,9 +850,10 @@ pub(super) fn offline_cta(
     text: &str,
     action: impl Bundle,
 ) -> Entity {
+    let (rest, hot) = tinted(kit, kit.look().accent);
     let look = DoorLook {
-        rest: Color::srgba(0.09, 0.22, 0.21, 0.68),
-        hot: Color::srgba(0.15, 0.33, 0.31, 0.90),
+        rest,
+        hot,
         rim: kit.look().accent.with_alpha(0.56),
         glyph: '\u{f04b}',
         glyph_size: 0.86,
@@ -865,9 +870,9 @@ pub(super) fn onward_cta(
     action: impl Bundle,
 ) -> Entity {
     let look = DoorLook {
-        rest: Color::srgba(0.04, 0.08, 0.14, 0.56),
-        hot: Color::srgba(0.11, 0.18, 0.26, 0.84),
-        rim: Color::srgba(0.64, 0.70, 0.78, 0.34),
+        rest: kit.look().plate.rest,
+        hot: kit.look().plate.hot,
+        rim: kit.look().plate.rim,
         glyph: '\u{f061}',
         glyph_size: 0.84,
     };
@@ -973,8 +978,8 @@ pub(super) fn full(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ent
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            glass_mist_gradient(),
-            glass_mist_border(),
+            glass_mist_gradient(kit.look()),
+            glass_mist_border(kit.look()),
             surfaces::elevation_control(),
             Pickable {
                 should_block_lower: false,
@@ -1066,8 +1071,6 @@ pub(super) fn community_row(
         Phrase::WhatsAppCommunity.text(lang),
         "\u{f086}",
         WHATSAPP_GREEN,
-        WHATSAPP_PILL_BG,
-        WHATSAPP_PILL_HOT,
         WHATSAPP_GREEN.with_alpha(0.60),
         (
             Press::Front(FrontPress::OpenCommunityDialog(CommunityKind::WhatsApp)),
@@ -1080,8 +1083,6 @@ pub(super) fn community_row(
         Phrase::DiscordCommunity.text(lang),
         "\u{f500}",
         DISCORD_ACCENT,
-        DISCORD_PILL_BG,
-        DISCORD_PILL_HOT,
         DISCORD_ACCENT.with_alpha(0.60),
         (
             Press::Front(FrontPress::OpenCommunityDialog(CommunityKind::Discord)),
@@ -1090,7 +1091,7 @@ pub(super) fn community_row(
     );
     commands
         .entity(discord)
-        .insert((Beckon, BoxShadow(vec![glow(0.0)])))
+        .insert((Beckon(kit.m.hour), BoxShadow(vec![glow(kit.m.hour, 0.0)])))
         .entry::<Node>()
         .and_modify(|mut node| {
             node.border_radius = BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL));
@@ -1105,8 +1106,6 @@ pub(super) fn community_row(
             "GitHub",
             "\u{f126}",
             GITHUB_ACCENT,
-            GITHUB_PILL_BG,
-            GITHUB_PILL_HOT,
             GITHUB_ACCENT.with_alpha(0.55),
             (
                 Press::Front(FrontPress::OpenCommunityDialog(CommunityKind::GitHub)),
@@ -1122,8 +1121,6 @@ pub(super) fn community_row(
         Phrase::CentralWebsite.text(lang),
         "\u{f0ac}",
         kit.look().accent,
-        WEBSITE_PILL_BG,
-        WEBSITE_PILL_HOT,
         kit.look().accent.with_alpha(0.60),
         (
             Press::Front(FrontPress::OpenCommunityDialog(CommunityKind::Website)),
@@ -1135,29 +1132,29 @@ pub(super) fn community_row(
 }
 
 const WHATSAPP_GREEN: Color = Color::srgb(0.32, 0.82, 0.49);
-const WHATSAPP_PILL_BG: Color = Color::srgba(0.06, 0.16, 0.11, 0.62);
-const WHATSAPP_PILL_HOT: Color = Color::srgba(0.11, 0.26, 0.19, 0.88);
 const DISCORD_ACCENT: Color = Color::srgb(0.52, 0.62, 0.98);
-const DISCORD_PILL_BG: Color = Color::srgba(0.08, 0.12, 0.22, 0.62);
-const DISCORD_PILL_HOT: Color = Color::srgba(0.14, 0.19, 0.33, 0.88);
 const GITHUB_ACCENT: Color = Color::srgb(0.82, 0.88, 0.96);
-const GITHUB_PILL_BG: Color = Color::srgba(0.07, 0.11, 0.16, 0.62);
-const GITHUB_PILL_HOT: Color = Color::srgba(0.13, 0.19, 0.26, 0.88);
-const WEBSITE_PILL_BG: Color = Color::srgba(0.06, 0.15, 0.20, 0.62);
-const WEBSITE_PILL_HOT: Color = Color::srgba(0.10, 0.24, 0.30, 0.88);
 
-#[allow(clippy::too_many_arguments)] // distinct visual tokens per community pill
+/// A plate with a little of a colour of its own in it: at rest, and under the
+/// pointer.
+fn tinted(kit: Kit, tint: Color) -> (Color, Color) {
+    let with = |ground: Color, share: f32| {
+        crate::ambience::blend(ground, tint.with_alpha(ground.alpha()), share)
+    };
+    let plate = &kit.look().plate;
+    (with(plate.rest, 0.10), with(plate.hot, 0.12))
+}
+
 fn community_pill(
     commands: &mut Commands,
     kit: Kit,
     label_text: &str,
     icon_glyph: &str,
     accent: Color,
-    bg: Color,
-    hot: Color,
     border: Color,
     action: impl Bundle,
 ) -> Entity {
+    let (bg, hot) = tinted(kit, accent);
     let face = commands
         .spawn((
             Role::Pill,
@@ -1239,7 +1236,7 @@ pub(crate) fn shown_address(address: &str) -> &str {
 /// The Discord pill's now-and-then glow (owner, 09.10.2026: it draws the
 /// eye, and must not nag).
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(crate) struct Beckon;
+pub(crate) struct Beckon(Hour);
 
 /// One round of the glow: a pulse, then a long rest.
 pub(crate) const BECKON_PERIOD: f32 = 24.0;
@@ -1267,9 +1264,9 @@ pub(crate) fn beckon_strength(since: f32, still: bool) -> f32 {
 }
 
 /// The glow round a tile at `strength`: the accent, spread past its edge.
-fn glow(strength: f32) -> ShadowStyle {
+fn glow(hour: Hour, strength: f32) -> ShadowStyle {
     ShadowStyle {
-        color: crate::shellkit::tokens::dusk::ACCENT.with_alpha(BECKON_ALPHA * strength),
+        color: hour.look().accent.with_alpha(BECKON_ALPHA * strength),
         x_offset: px_fixed(0.0),
         y_offset: px_fixed(0.0),
         spread_radius: px_fixed(2.0 * strength),
@@ -1281,7 +1278,7 @@ fn glow(strength: f32) -> ShadowStyle {
 pub(crate) fn beckon(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
-    mut tiles: Query<&mut BoxShadow, With<Beckon>>,
+    mut tiles: Query<(&Beckon, &mut BoxShadow)>,
     mut since: Local<f32>,
 ) {
     if tiles.is_empty() {
@@ -1289,8 +1286,9 @@ pub(crate) fn beckon(
     }
     *since = (*since + time.delta_secs()).rem_euclid(BECKON_PERIOD);
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let want = glow(beckon_strength(*since, still));
-    for mut shadow in &mut tiles {
+    let strength = beckon_strength(*since, still);
+    for (tile, mut shadow) in &mut tiles {
+        let want = glow(tile.0, strength);
         if shadow.0.first() != Some(&want) {
             shadow.0 = vec![want];
         }
@@ -1306,8 +1304,8 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
     let phone = kit.m.frame == Frame::Phone;
     let lang = state.lobby.lang();
     let table = keys::table_of(state).name;
-    let bg = Color::srgba(0.035, 0.068, 0.115, 0.50);
-    let border = Color::srgba(0.68, 0.74, 0.82, 0.32);
+    let bg = kit.look().plate.rest;
+    let border = kit.look().plate.rim;
     let hint = Phrase::FrontChangelogHint.text(lang);
     let row = commands
         .spawn((
@@ -1338,7 +1336,7 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
             surfaces::elevation_control(),
             crate::ambience::Feel {
                 lift: 0.0,
-                ..crate::ambience::Feel::tinting_to(bg, Color::srgba(0.09, 0.16, 0.24, 0.84))
+                ..crate::ambience::Feel::tinting_to(bg, kit.look().plate.hot)
             },
             crate::ambience::FeelBorder {
                 rest: border,
@@ -1409,14 +1407,14 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
     let table = keys::table_of(state).name;
     let active = state.about_open;
     let bg = if active {
-        Color::srgba(0.08, 0.21, 0.24, 0.72)
+        kit.look().plate.on
     } else {
-        Color::srgba(0.035, 0.068, 0.115, 0.50)
+        kit.look().plate.rest
     };
     let border = if active {
         kit.look().accent.with_alpha(0.65)
     } else {
-        Color::srgba(0.68, 0.74, 0.82, 0.32)
+        kit.look().plate.rim
     };
     let row = commands
         .spawn((
@@ -1448,14 +1446,7 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
             surfaces::elevation_control(),
             crate::ambience::Feel {
                 lift: 0.0,
-                ..crate::ambience::Feel::tinting_to(
-                    bg,
-                    if active {
-                        Color::srgba(0.11, 0.27, 0.30, 0.90)
-                    } else {
-                        Color::srgba(0.09, 0.16, 0.24, 0.84)
-                    },
-                )
+                ..crate::ambience::Feel::tinting_to(bg, kit.look().plate.hot)
             },
             crate::ambience::FeelBorder {
                 rest: border,
@@ -1639,7 +1630,7 @@ pub(super) fn community_dialog(
                     flex_shrink: 0.0,
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.02, 0.04, 0.07, 0.98)),
+                BackgroundColor(kit.look().plate.well),
                 BorderColor::all(accent.with_alpha(0.42)),
                 Pickable::IGNORE,
             ))
@@ -1659,7 +1650,7 @@ pub(super) fn community_dialog(
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.07, 0.72)),
+            BackgroundColor(kit.look().plate.well),
             BorderColor::all(kit.look().border.with_alpha(0.75)),
             Pickable::IGNORE,
         ))
@@ -1723,8 +1714,8 @@ pub(super) fn tagline(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            glass_mist_gradient(),
-            glass_mist_border(),
+            glass_mist_gradient(kit.look()),
+            glass_mist_border(kit.look()),
             surfaces::elevation_control(),
             Pickable::IGNORE,
         ))
@@ -1832,20 +1823,19 @@ pub(super) fn glass_head(
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.04)),
+            BackgroundColor(kit.look().hover.with_alpha(0.04)),
             BorderColor::all(kit.look().border),
             BoxShadow::default(),
-            crate::ambience::Feel::tinting_to(Color::srgba(1.0, 1.0, 1.0, 0.04), kit.look().hover),
+            crate::ambience::Feel::tinting_to(kit.look().hover.with_alpha(0.04), kit.look().hover),
             crate::ambience::FeelBorder {
                 rest: kit.look().border,
                 hot: kit.look().accent.with_alpha(0.72),
                 press: kit.look().accent,
             },
-            crate::ambience::ClickPulse::subtle(
-                Color::srgba(0.22, 0.52, 0.64, 0.92),
-                Color::srgb(0.74, 0.96, 1.0),
-                Color::srgba(0.30, 0.82, 0.90, 0.48),
-            ),
+            {
+                let [ground, rim, halo] = kit.look().pulse[2];
+                crate::ambience::ClickPulse::subtle(ground, rim, halo)
+            },
         ))
         .id();
     let close_icon = commands

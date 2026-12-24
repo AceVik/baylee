@@ -6,23 +6,14 @@
 
 use crate::lobby::Press;
 use crate::shellkit::controls::{self, Kit};
+use crate::shellkit::look::Hour;
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
-use crate::shellkit::{surfaces, tokens::dusk as tokens};
+use crate::shellkit::{surfaces, tokens};
 use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
 
 use super::FrontPress;
-
-/// Resting colour of every hyperlink icon and label: distinct from plain `INK`
-/// and `MUTED`, with high readability against smoked glass and dialog surfaces.
-pub(crate) const LINK_REST: Color = Color::srgb(0.44, 0.82, 0.96);
-
-/// Hovered colour of hyperlink icons, labels, and hover underlines.
-pub(crate) const LINK_HOT: Color = Color::srgb(0.78, 0.95, 1.0);
-
-/// Peak click-flash colour of hyperlink icons and labels.
-pub(crate) const LINK_FLASH: Color = Color::srgb(1.0, 0.93, 0.68);
 
 /// Standard external-link glyph (`fa-up-right-from-square`, `U+F35D`),
 /// verified non-`.notdef` in `assets/fonts/fa-solid-900.ttf`.
@@ -44,6 +35,7 @@ pub(crate) struct HyperlinkPart {
 /// Marker on the visual face of every [`hyperlink`] control.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(crate) struct HyperlinkFace {
+    hour: Hour,
     warmth: f32,
     pulse: f32,
     was_pressed: bool,
@@ -121,7 +113,10 @@ fn spawn_hyperlink(
     };
     let face = commands
         .spawn((
-            HyperlinkFace::default(),
+            HyperlinkFace {
+                hour: kit.m.hour,
+                ..default()
+            },
             Node {
                 padding,
                 min_height: px_fixed(min_h),
@@ -147,7 +142,7 @@ fn spawn_hyperlink(
             },
             Text::new(icon.to_string()),
             crate::hud::icon_tf(kit.fonts, font_size * 0.80),
-            TextColor(LINK_REST),
+            TextColor(kit.look().plate.link[0]),
             Pickable::IGNORE,
         ))
         .id();
@@ -158,7 +153,7 @@ fn spawn_hyperlink(
             },
             Text::new(text),
             crate::hud::tf_bold(kit.fonts, font_size),
-            TextColor(LINK_REST),
+            TextColor(kit.look().plate.link[0]),
             Underline,
             UnderlineColor(Color::NONE),
             TextLayout::no_wrap(),
@@ -241,7 +236,7 @@ pub(crate) fn prose_with_inline_links(
                         .spawn((
                             Text::new(word_chunk),
                             crate::hud::tf(kit.fonts, size),
-                            TextColor(tokens::INK),
+                            TextColor(kit.look().ink),
                             TextLayout::no_wrap(),
                             bevy::ui::LayoutConfig {
                                 use_rounding: false,
@@ -290,7 +285,7 @@ pub(crate) fn prose_with_inline_links(
                         .spawn((
                             Text::new(trailing_punct),
                             crate::hud::tf(kit.fonts, size),
-                            TextColor(tokens::INK),
+                            TextColor(kit.look().ink),
                             TextLayout::no_wrap(),
                             bevy::ui::LayoutConfig {
                                 use_rounding: false,
@@ -471,19 +466,20 @@ pub(crate) fn animate_hyperlinks(
         face.warmth = next_warmth;
         face.pulse = next_pulse;
 
-        let hover_bg = Color::srgba(0.14, 0.34, 0.46, 0.24 * next_warmth);
-        let flash_bg = Color::srgba(0.28, 0.62, 0.78, 0.44);
+        let [rest, hot, flash] = face.hour.look().plate.link;
+        let hover_bg = rest.with_alpha(0.12 * next_warmth);
+        let flash_bg = rest.with_alpha(0.32);
         bg.set_if_neq(BackgroundColor(crate::ambience::blend(
             hover_bg, flash_bg, next_pulse,
         )));
-        let hover_rim = LINK_REST.with_alpha(0.32 * next_warmth);
-        let flash_rim = LINK_FLASH.with_alpha(0.72);
+        let hover_rim = rest.with_alpha(0.32 * next_warmth);
+        let flash_rim = flash.with_alpha(0.72);
         border.set_if_neq(BorderColor::all(crate::ambience::blend(
             hover_rim, flash_rim, next_pulse,
         )));
 
-        let base_ink = crate::ambience::blend(LINK_REST, LINK_HOT, next_warmth);
-        let ink = crate::ambience::blend(base_ink, LINK_FLASH, next_pulse);
+        let base_ink = crate::ambience::blend(rest, hot, next_warmth);
+        let ink = crate::ambience::blend(base_ink, flash, next_pulse);
         let underline = ink.with_alpha(next_warmth.max(next_pulse));
         for child in children.iter() {
             if let Ok((part, mut tc, ul)) = parts.get_mut(child) {

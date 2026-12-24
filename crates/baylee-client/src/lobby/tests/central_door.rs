@@ -6,6 +6,7 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::shellkit::look::Hour;
 
 /// The chosen gateway's `GET /auth/config`, landed.
 fn says(app: &mut App, central: bool, guests: bool) {
@@ -34,7 +35,9 @@ fn says(app: &mut App, central: bool, guests: bool) {
 fn a_gateway_without_central_keeps_its_own_sign_up_and_guests() {
     let mut app = headless();
     says(&mut app, false, true);
-    assert!(!app.world().resource::<LobbyState>().central_pending());
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.central_pending());
+    assert_eq!(super::super::front::hour(state), Hour::Tavern);
     let found = presses(&mut app);
     assert!(
         found.contains(&Press::Front(FrontPress::ToggleRegistering)),
@@ -59,6 +62,11 @@ fn a_gateway_with_central_turns_the_form_into_centrals_and_back_returns() {
     {
         let state = app.world().resource::<LobbyState>();
         assert!(state.central_pending());
+        assert_eq!(
+            super::super::front::hour(state),
+            Hour::Dusk,
+            "Baylee's own sign-in keeps its blue hour"
+        );
         assert!(state.central_bound());
         assert_eq!(
             state.gateways,
