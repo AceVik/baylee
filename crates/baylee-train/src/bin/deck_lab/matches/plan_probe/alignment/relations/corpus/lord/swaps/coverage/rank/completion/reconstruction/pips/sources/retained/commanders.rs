@@ -9,6 +9,8 @@ use super::{
 
 mod extended;
 
+pub(in super::super::super) use extended::leaders_extended;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super::super) enum FirstCast {
     Outside,
