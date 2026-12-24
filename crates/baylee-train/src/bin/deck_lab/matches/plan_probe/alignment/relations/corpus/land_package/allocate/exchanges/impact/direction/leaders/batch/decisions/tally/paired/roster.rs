@@ -3,6 +3,8 @@
 use super::super::super::super::{reach::Kind, registration};
 use super::{CardIndex, Counts, Paired, Result, Tally, decklimits, ensure, paired};
 
+mod summary;
+
 type Join<'a> = registration::Join<'a, Paired>;
 
 impl registration::Evaluation for Paired {
@@ -12,6 +14,12 @@ impl registration::Evaluation for Paired {
 
     fn checked_kind(&self, places: u32, leaders: usize) -> Result<Kind> {
         ensure!((1..=decklimits::MAX_COMMANDERS).contains(&leaders));
+        self.kind_for_places(places)
+    }
+}
+
+impl Paired {
+    fn kind_for_places(&self, places: u32) -> Result<Kind> {
         let kind = match self.even {
             Tally::Abstained => Kind::Abstained,
             Tally::Forced(_) => Kind::Forced,
@@ -46,6 +54,11 @@ mod tests {
         assert!(join.record(&decks[70]).is_err());
         let rows = join.finish()?;
         assert_eq!(rows.len(), 225);
+        let counts = summary::summarize(&rows)?;
+        assert_eq!(counts.all.totals(), (5648, 225, 225));
+        assert_eq!(counts.abstained.totals(), (0, 19, 19));
+        assert_eq!(counts.forced.totals(), (1707, 51, 51));
+        assert_eq!(counts.choices.totals(), (3941, 155, 155));
         for (i, kind, places) in [
             (0, Kind::Abstained, 0),
             (19, Kind::Forced, 34),
