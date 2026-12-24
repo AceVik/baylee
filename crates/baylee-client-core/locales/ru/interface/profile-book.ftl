@@ -1,0 +1,110 @@
+# The awards, named and explained as on the website (baylee-central,
+# locales/<lang>/badges.ftl): one set of words for both.
+AwardAdvent = Адвент
+AwardRecruiter = Рекрутер
+AwardBugHunter = Bug Hunter
+AwardReports = { $count ->
+    [one] { $count } отчёт
+    [few] { $count } отчёта
+   *[many] { $count } отчётов
+}
+AwardGroupRanked = Рейтинг
+AwardGroupChallenges = Задания
+AwardGroupTower = Башня
+AwardGroupAdvent = Адвент
+AwardGroupCommunity = Сообщество
+AwardOfDeck = Колода
+AwardOutOf = { $earned } из { $total }
+AwardNextStep = { $metal }: { $n }.
+AwardTop = Высшая ступень.
+AwardNotYet = Пока не получено.
+AwardHowStanding = Ранг в текущем сезоне, { $format }. Первый дают десять рейтинговых игр.
+AwardHowDeck = Ранг лучшей колоды текущего сезона, { $format }. Первый дают десять рейтинговых игр одной колодой.
+AwardHowPeak = Высший ранг: { $season }, { $format }.
+AwardHowFinish = Итоговый ранг: { $season }, { $format }.
+# Stands for the name of a season the client does not know.
+AwardEarlierSeason = прошлый сезон
+AwardHowDaily = Выполнено ежедневных заданий: { $n }.
+AwardHowWeekly = Выполнено еженедельных заданий: { $n }.
+AwardHowTactician = Заданий выполнено за целевое число ходов: { $n }.
+AwardHowFirst = Заданий выполнено с первой попытки и без подсказки: { $n }.
+AwardHowRegular = Недель с одним еженедельным или тремя ежедневными заданиями: { $n }.
+AwardHowEchoVictories = Побед в дуэлях «Эха Башни»: { $n }.
+AwardHowEchoAscents = Экспедиций Эха с восемью победами: { $n }.
+AwardHowEchoFlawless = Экспедиций Эха без поражений: { $n }.
+AwardHowPathfinder = Пройдено этажей Башни: { $n }.
+AwardHowSummit = Еженедельных башен пройдено до вершины: { $n }.
+AwardHowUnbroken = Еженедельных башен пройдено без поражений: { $n }.
+AwardHowAdvent = Открыты все 24 двери адвент-календаря, прежде чем они закроются после 6 января.
+AwardHowRecruiter = Друзей пришло по личному приглашению: { $n }.
+AwardHowBugHunter = { $count ->
+    [one] Отправлен { $count } отчёт об ошибке
+    [few] Отправлено { $count } отчёта об ошибках
+   *[many] Отправлено { $count } отчётов об ошибках
+}
+
+# The profile as a book: its bookmarks.
+BookTabOverview = Обзор
+BookTabDecks = Колоды
+BookTabAwards = Награды
+BookTabGames = Партии
+BookTabLook = Вид
+
+# Its headings.
+BookThisSeason = Этот сезон
+BookInNumbers = В цифрах
+BookRecordsHead = Рекорды
+BookNextDeck = Колода для следующей партии
+BookNew = Новое
+BookLastGames = Последние партии
+BookNextUp = Дальше
+BookBestDecks = Лучшие колоды
+BookYourSeasons = Сезоны
+BookHonoursHead = Награды сезона
+BookEloCurve = Эло в этом сезоне
+
+# What stands under a number.
+BookGamesPlayed = Партии
+BookWins = Победы
+BookBestStreak = Лучшая серия
+BookHighestElo = Высший Эло
+BookLargestGain = Крупнейший рост
+BookAisBeaten = ИИ побеждено
+BookAgainstAis = Против ИИ
+
+# Its lines.
+BookSince = с нами с { $year } г., { $month }
+BookPlacement = Отбор: { $n } из 10
+BookToRank = { $n } до ранга { $rank }
+BookToTier = → { $tier }
+
+# The ways on; a small sign follows them.
+BookAll = все
+BookAllOf = все { $n }
+BookChooseOther = выбрать другую
+BookGoOn = продолжить
+BookPlayNext = играть ею
+BookPlaysNext = играет следующей
+BookOpenDeck = открыть
+BookWatchGame = смотреть
+BookEloOfLast = Эло, последние { $n }
+BookDeckElo = Эло колоды { $elo }
+BookPosition = Место { $n } в лиге
+BookCareer = Все сезоны: { $record }
+BookAiConquered = Побеждены: { $names }
+BookNoRanked = Рейтинговых партий ещё не было.
+BookNoDeck = Колод пока нет.
+BookNothing = Здесь пока пусто.
+BookOneDevice = По партиям на этом устройстве.
+BookGuestLine = Войди, и эта книга сохранит твой ранг, колоды и награды.
+BookSignIn = Войти
+
+# One mark for a game won, lost and drawn.
+BookMarkWon = В
+BookMarkLost = П
+BookMarkDrawn = Н
+BookLobby = Лобби
+BookClose = Закрыть книгу
+BookVersion = Версия { $version }
+# An award read aloud.
+BookSpokenAward = { $name }, { $tier }, { $count }

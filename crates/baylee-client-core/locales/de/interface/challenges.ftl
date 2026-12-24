@@ -153,10 +153,10 @@ ChallengePrevious = Vorherige Seite
 ChallengeBadges = Deine dauerhaften Abzeichen
 
 # Global challenge interface.
-ChallengeBadgeDaily = Tagesentdecker
+ChallengeBadgeDaily = Tagesspieler
 
 # Global challenge interface.
-ChallengeBadgeWeekly = Wochenabenteurer
+ChallengeBadgeWeekly = Wochenmeister
 
 # Global challenge interface.
 ChallengeBadgeTactician = Taktiker

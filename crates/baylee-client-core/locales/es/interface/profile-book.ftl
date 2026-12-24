@@ -1,0 +1,108 @@
+# The awards, named and explained as on the website (baylee-central,
+# locales/<lang>/badges.ftl): one set of words for both.
+AwardAdvent = Adviento
+AwardRecruiter = Reclutador
+AwardBugHunter = Bug Hunter
+AwardReports = { $count ->
+    [one] { $count } informe
+   *[other] { $count } informes
+}
+AwardGroupRanked = Clasificatoria
+AwardGroupChallenges = Retos
+AwardGroupTower = Torre
+AwardGroupAdvent = Adviento
+AwardGroupCommunity = Comunidad
+AwardOfDeck = Mazo
+AwardOutOf = { $earned } de { $total }
+AwardNextStep = { $metal } con { $n }.
+AwardTop = Nivel más alto.
+AwardNotYet = Aún sin conseguir.
+AwardHowStanding = Rango en la temporada en curso, { $format }. Diez partidas clasificatorias dan el primero.
+AwardHowDeck = Rango del mejor mazo de la temporada en curso, { $format }. Diez partidas clasificatorias con un mazo dan el primero.
+AwardHowPeak = Rango más alto alcanzado en { $season }, { $format }.
+AwardHowFinish = Rango al final de { $season }, { $format }.
+# Stands for the name of a season the client does not know.
+AwardEarlierSeason = una temporada anterior
+AwardHowDaily = Tareas diarias resueltas: { $n }.
+AwardHowWeekly = Tareas semanales resueltas: { $n }.
+AwardHowTactician = Tareas resueltas dentro del objetivo de turnos: { $n }.
+AwardHowFirst = Tareas resueltas al primer intento y sin pistas: { $n }.
+AwardHowRegular = Semanas con una tarea semanal o tres diarias resueltas: { $n }.
+AwardHowEchoVictories = Duelos ganados en Tower Echoes: { $n }.
+AwardHowEchoAscents = Expediciones de Ecos con ocho victorias: { $n }.
+AwardHowEchoFlawless = Expediciones de Ecos sin derrota: { $n }.
+AwardHowPathfinder = Pisos de la Torre superados: { $n }.
+AwardHowSummit = Torres semanales coronadas: { $n }.
+AwardHowUnbroken = Torres semanales coronadas sin derrota: { $n }.
+AwardHowAdvent = Las 24 puertas de un calendario de Adviento abiertas antes de que se cierren tras el 6 de enero.
+AwardHowRecruiter = Amigos que se unieron por una invitación personal: { $n }.
+AwardHowBugHunter = { $count ->
+    [one] { $count } informe de error enviado
+   *[other] { $count } informes de errores enviados
+}
+
+# The profile as a book: its bookmarks.
+BookTabOverview = Resumen
+BookTabDecks = Mazos
+BookTabAwards = Distinciones
+BookTabGames = Partidas
+BookTabLook = Aspecto
+
+# Its headings.
+BookThisSeason = Esta temporada
+BookInNumbers = En cifras
+BookRecordsHead = Récords
+BookNextDeck = Mazo para la próxima partida
+BookNew = Novedades
+BookLastGames = Últimas partidas
+BookNextUp = A continuación
+BookBestDecks = Mejores mazos
+BookYourSeasons = Temporadas
+BookHonoursHead = Distinciones de la temporada
+BookEloCurve = Elo esta temporada
+
+# What stands under a number.
+BookGamesPlayed = Partidas
+BookWins = Victorias
+BookBestStreak = Mejor racha
+BookHighestElo = Elo más alto
+BookLargestGain = Mayor subida
+BookAisBeaten = IA vencidas
+BookAgainstAis = Contra IA
+
+# Its lines.
+BookSince = con nosotros desde { $month } de { $year }
+BookPlacement = Clasificatoria { $n } de 10
+BookToRank = { $n } para { $rank }
+BookToTier = → { $tier }
+
+# The ways on; a small sign follows them.
+BookAll = todo
+BookAllOf = las { $n }
+BookChooseOther = elegir otro
+BookGoOn = seguir
+BookPlayNext = jugar con él
+BookPlaysNext = juega la próxima
+BookOpenDeck = abrir
+BookWatchGame = ver
+BookEloOfLast = Elo, últimas { $n } partidas
+BookDeckElo = Elo del mazo { $elo }
+BookPosition = Puesto { $n } en la liga
+BookCareer = Todas las temporadas: { $record }
+BookAiConquered = Vencidas: { $names }
+BookNoRanked = Aún no hay partidas clasificatorias.
+BookNoDeck = Aún no hay mazo.
+BookNothing = Aún no hay nada aquí.
+BookOneDevice = De partidas jugadas en este dispositivo.
+BookGuestLine = Inicia sesión y este libro guardará tu rango, tus mazos y tus distinciones.
+BookSignIn = Iniciar sesión
+
+# One mark for a game won, lost and drawn.
+BookMarkWon = V
+BookMarkLost = D
+BookMarkDrawn = E
+BookLobby = Sala
+BookClose = Cerrar el libro
+BookVersion = Versión { $version }
+# An award read aloud.
+BookSpokenAward = { $name }, { $tier }, { $count }
