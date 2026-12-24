@@ -10917,7 +10917,9 @@ for one of them, here and on the ledge's row: the confirm key also passes
 priority, and it declined a reveal land, a discard or a land from the hand
 before its player had read the question. Taking none is an answer with its own
 words, its own button and `N` (`Interaction::nothing_answer`); where nothing is
-offered Confirm goes on as before. Cancel is not Confirm with
+offered Confirm goes on as before. Cards that must add up to something
+(evidence, CR 701.59a) have no such answer: none of them is refused, so
+neither the button nor `N` offers it. Cancel is not Confirm with
 different words, though —
 `Interaction::cancel` clears the answer first, because a player who ticked a
 card and then changed their mind must not have that card sent under the word

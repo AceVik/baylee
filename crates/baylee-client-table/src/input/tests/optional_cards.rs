@@ -12,8 +12,10 @@
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
 
+use super::dialog_keys::{a_key, under_the_keyboard};
 use baylee_engine::choice::ChoicePrompt;
 use bevy::input::ButtonInput;
+use bevy::input::keyboard::Key;
 use bevy::input::keyboard::KeyboardInput;
 use bevy::prelude::*;
 
@@ -115,5 +117,46 @@ fn the_card_picked_is_sent_with_the_confirm_key() {
         vec![PlayerAction::ChooseObjects {
             objects: vec![obj(4)]
         }]
+    );
+}
+
+/// Evidence has to add up, so "no" is no answer to it: it neither sends
+/// anything nor lets go of what is picked.
+#[test]
+fn no_leaves_the_evidence_picked_so_far_alone() {
+    let mut duel = asked(ChoicePrompt::Generic);
+    let mut evidence = baylee_client_core::interaction::Interaction::new(
+        Pending::ChooseCards {
+            player: PlayerId::new(0),
+            options: vec![obj(3), obj(4)],
+            min: 0,
+            max: 2,
+            prompt: ChoicePrompt::Generic,
+            total: Some(baylee_engine::choice::CardTotal {
+                of: baylee_engine::choice::Measure::ManaValue,
+                weights: vec![2, 4],
+                at_least: Some(4),
+                at_most: None,
+            }),
+        },
+        PlayerId::new(0),
+    );
+    evidence.toggle(obj(3));
+    duel.interaction = Some(evidence);
+    let (mut app, window) = under_the_keyboard(duel);
+    a_key(
+        &mut app,
+        window,
+        KeyCode::KeyN,
+        Key::Character("n".into()),
+        Some("n"),
+    );
+    let duel = app.world().resource::<crate::Duel>();
+    assert!(duel.outbox().is_empty());
+    assert!(
+        duel.interaction
+            .as_ref()
+            .expect("asked")
+            .is_selected(obj(3))
     );
 }

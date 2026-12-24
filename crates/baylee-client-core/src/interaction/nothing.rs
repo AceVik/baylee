@@ -16,8 +16,9 @@ impl Interaction {
     /// What the answer "none of them" is called, where the question offers
     /// cards and none of them has to be taken.
     ///
-    /// `None` where some have to be, where there is nothing to take, and
-    /// where the question is somebody else's.
+    /// `None` where some have to be, also by a sum they must reach (evidence
+    /// that is collected), where there is nothing to take, and where the
+    /// question is somebody else's.
     #[must_use]
     pub fn nothing_answer(&self) -> Option<Phrase> {
         let Pending::ChooseCards {
@@ -30,7 +31,7 @@ impl Interaction {
         else {
             return None;
         };
-        if options.is_empty() || !self.is_mine() {
+        if options.is_empty() || !self.is_mine() || !self.nothing_adds_up() {
             return None;
         }
         Some(match prompt {
@@ -38,6 +39,23 @@ impl Interaction {
             ChoicePrompt::CastFaceDown { .. } => Phrase::DeclineCast,
             _ => Phrase::BrowseNone,
         })
+    }
+
+    /// Whether the empty answer keeps the sum the question asks for. Evidence
+    /// is asked for with no least number of cards, and none of them is still
+    /// no answer: the engine refuses it, and a button that sent it did
+    /// nothing.
+    #[must_use]
+    pub fn nothing_adds_up(&self) -> bool {
+        let Pending::ChooseCards {
+            options,
+            total: Some(total),
+            ..
+        } = self.pending()
+        else {
+            return true;
+        };
+        total.fault(options, &[]).is_none()
     }
 
     /// Whether such a question stands and no card is picked: the state in

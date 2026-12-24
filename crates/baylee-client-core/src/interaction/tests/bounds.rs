@@ -281,3 +281,33 @@ fn a_choice_of_one_moves_the_pick_to_the_newer_click() {
     assert_eq!(i.selected().collect::<Vec<_>>(), vec![obj(2)]);
     assert!(i.can_confirm());
 }
+
+/// Collecting evidence asks for "any number of cards" and holds them to a sum
+/// (CR 701.59a): none of them is no answer, so none is not offered, whatever
+/// is picked. The button let go of the picks and sent nothing.
+#[test]
+fn none_is_no_answer_where_the_cards_must_add_up() {
+    let asked = |at_least, at_most| {
+        interaction(Pending::ChooseCards {
+            player: me(),
+            options: vec![obj(1), obj(2)],
+            min: 0,
+            max: 2,
+            prompt: ChoicePrompt::Generic,
+            total: Some(baylee_engine::choice::CardTotal {
+                of: baylee_engine::choice::Measure::ManaValue,
+                weights: vec![2, 4],
+                at_least,
+                at_most,
+            }),
+        })
+    };
+    let mut evidence = asked(Some(4), None);
+    assert!(!evidence.nothing_adds_up());
+    assert_eq!(evidence.nothing_answer(), None);
+    assert!(evidence.confirm().is_none());
+    evidence.toggle(obj(1));
+    assert_eq!(evidence.nothing_answer(), None);
+    // Only a most: none keeps it, and is an answer like any other.
+    assert!(asked(None, Some(4)).nothing_answer().is_some());
+}

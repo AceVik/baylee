@@ -10,7 +10,8 @@ use super::*;
 /// which is the whole shape of §6's footer: **Confirm is lit only when the
 /// answer is complete, and Cancel is drawn only when the minimum is zero.**
 /// Over cards none of which has to be taken Confirm waits for one of them,
-/// and Cancel is the answer that takes none.
+/// and Cancel is the answer that takes none. Where the cards must add up to
+/// something, none of them is no answer, and there is no Cancel.
 /// There is no cancel on the wire — a question that will take an empty answer
 /// is answered by sending one, and a question that will not has no way out to
 /// offer, so a dialog that drew the button anyway would be promising what the
@@ -186,7 +187,7 @@ pub(super) fn spawn_footer(
     }
 
     // Inspection has no alternative answer.
-    if min == 0 && max > 0 && !acknowledges {
+    if min == 0 && max > 0 && !acknowledges && it.nothing_adds_up() {
         let out = dialog_label(
             commands,
             fonts,

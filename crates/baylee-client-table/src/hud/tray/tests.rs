@@ -437,6 +437,32 @@ fn the_footer_offers_only_what_the_question_allows() {
         (false, true),
         "taking none has its own button, and Confirm waits for a card"
     );
+    // Evidence has to add up, so taking none is no way out of it.
+    let evidence = |picks: &[u32]| {
+        let mut it = baylee_client_core::Interaction::new(
+            Pending::ChooseCards {
+                player: PlayerId::new(0),
+                options: (1..4).map(|n| ObjectId::new(n, 0)).collect(),
+                min: 0,
+                max: 3,
+                prompt: ChoicePrompt::Generic,
+                total: Some(baylee_engine::choice::CardTotal {
+                    of: baylee_engine::choice::Measure::ManaValue,
+                    weights: vec![2, 4, 1],
+                    at_least: Some(4),
+                    at_most: None,
+                }),
+            },
+            PlayerId::new(0),
+        );
+        for id in picks {
+            it.toggle(ObjectId::new(*id, 0));
+        }
+        it
+    };
+    assert_eq!(choice_footer_controls(&evidence(&[])), (false, false));
+    assert_eq!(choice_footer_controls(&evidence(&[1])), (false, false));
+    assert_eq!(choice_footer_controls(&evidence(&[2])), (true, false));
     assert_eq!(
         choice_footer_controls(&asked(0, &[1])),
         (true, true),
