@@ -45,7 +45,7 @@ ProfileReadAgain = Profil aktualisieren
 ProfileReadFailed = Central konnte dieses Profil nicht aktualisieren.
 ProfileRankedAwards = Ranglisten-Auszeichnungen
 ProfileNoAwards = Bisher keine Auszeichnungen erspielt.
-ProfilePeak = Rang erreicht
+ProfilePeak = Saison-Bestwert
 ProfileSeasonFinish = Saisonabschluss
 ProfileDeck = Bestes Deck
 ProfilePlayer = Spieler
@@ -60,6 +60,3 @@ ProfileAwardsFailed = Einige Medaillen konnten nicht aktualisiert werden.
 
 
 ProfileAiIntro = Ein KI-Spieler. Er spielt aus seiner eigenen Sicht, wie du, und ist immer als KI gekennzeichnet.
-ProfileAgainstAi = Gegen KIs
-ProfileAgainstAiNote = Auf diesem Gerät gezählt, aus den hier gespielten Partien.
-ProfileConqueror = Bezwinger von

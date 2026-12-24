@@ -25,7 +25,7 @@ pub(super) fn button(
     stop: (&'static str, usize),
 ) -> Entity {
     let symbol = match choice {
-        Choice::Panel(Panel::Overview) | Choice::Reward(_) => Some(glyph::TROPHY),
+        Choice::Reward(_) => Some(glyph::TROPHY),
         Choice::Panel(Panel::Journey) | Choice::Replay(_) => Some(glyph::HISTORY),
         Choice::Panel(Panel::Showcase) => Some(glyph::CROWN),
         Choice::Retry => Some(glyph::REFRESH),
@@ -161,7 +161,6 @@ fn tabs(c: &mut Commands, parent: Entity, kit: Kit, j: &Journal) {
     let lang = kit.lang();
     let bar = gallery(c, parent, kit);
     for (i, (panel, name)) in [
-        (Panel::Overview, Phrase::ProfileCareer),
         (Panel::Journey, Phrase::ProfileJourney),
         (Panel::Showcase, Phrase::ProfileShowcase),
     ]

@@ -92,7 +92,7 @@ fn elo_columns_select_distinct_confirmed_receipts_by_touch_or_pointer() {
 }
 
 #[test]
-fn ranked_profile_refresh_and_close_accept_the_pressed_sheet_controls() {
+fn the_sheets_close_folds_it_and_leaves_the_book_under_it() {
     let mut app = testing::app();
     app.init_resource::<Page>()
         .add_message::<Activated>()
@@ -108,23 +108,14 @@ fn ranked_profile_refresh_and_close_accept_the_pressed_sheet_controls() {
             InputClass::default(),
         ),
     };
-    app.world_mut().resource_mut::<Page>().open("Laurel#1234");
-    app.world_mut().resource_mut::<Page>().refresh = false;
-    sheet_body(&mut app.world_mut().commands(), kit, "Laurel#1234", None);
+    let mut page = app.world_mut().resource_mut::<Page>();
+    page.open("Laurel#1234");
+    page.sheet = true;
+    sheet_body(&mut app.world_mut().commands(), kit, "Laurel#1234");
     app.world_mut().flush();
-    let mut controls = app.world_mut().query::<(Entity, &Action)>();
-    let refresh = controls
-        .iter(app.world())
-        .find(|(_, a)| matches!(a, Action::Refresh))
-        .unwrap()
-        .0;
-    let close = controls
-        .iter(app.world())
-        .find(|(_, a)| matches!(a, Action::Close))
-        .unwrap()
-        .0;
-    testing::click(&mut app, refresh);
-    assert!(app.world().resource::<Page>().refresh);
+    let mut controls = app.world_mut().query_filtered::<Entity, With<Action>>();
+    let close = controls.single(app.world()).unwrap();
     testing::click(&mut app, close);
-    assert!(!app.world().resource::<Page>().visible());
+    let page = app.world().resource::<Page>();
+    assert!(!page.sheet && page.visible());
 }

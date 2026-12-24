@@ -46,14 +46,10 @@ BookTitle = 방명록
 BookLeftOff = 하던 곳
 BookDeck = 선택한 Deck
 BookHonours = 명예
-BookGames = 내 게임
 BookWon = 승리
-BookMore = 더 보기
-BookRecords = 프로필과 전적
 BookReplays = 게임과 Replay
 BookDecks = 내 Deck
 BookAway = 랭크, 전적, 명예는 계정에 보관됩니다. 연결하면 다시 표시됩니다.
-BookHere = 여기서
 BookOffline = 연결되어 있지 않습니다. 하우스와의 게임은 언제나처럼 할 수 있습니다.
 
 ReturnTableGone = 이 테이블은 더 이상 없습니다.

@@ -143,6 +143,7 @@ pub(super) fn write_stack(
     journey: Option<Res<crate::arrival::Journey>>,
     desk: Option<Res<crate::report::ReportDesk>>,
     chat: Option<Res<crate::social::ChatUi>>,
+    reading: Option<Res<super::profilebook::Reading>>,
     #[cfg(not(target_arch = "wasm32"))] appearance: Option<Res<super::deck_appearance::Page>>,
     #[cfg(not(target_arch = "wasm32"))] advent: Option<Res<super::advent::Book>>,
     mut shell: ResMut<ShellStack>,
@@ -150,7 +151,8 @@ pub(super) fn write_stack(
     let held = journey.as_ref().is_some_and(|j| j.active())
         || entrance.active()
         || desk.is_some_and(|d| d.holds_keyboard())
-        || chat.is_some_and(|c| c.holds_keyboard());
+        || chat.is_some_and(|c| c.holds_keyboard())
+        || reading.is_some_and(|book| book.holds_keys());
     #[cfg(not(target_arch = "wasm32"))]
     let held = held
         || appearance.is_some_and(|p| p.holds_keys())
@@ -229,11 +231,15 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         && state.build.menu.is_none()
         && !builder_modal(state);
     match action {
+        // The open book's own bookmarks are the digits.
+        ShellAction::GoPlay | ShellAction::GoDecks | ShellAction::GoReplays
+            if super::home::in_book(state) =>
+        {
+            None
+        }
         // The screens a key goes to: through the header's nav, which steps
         // away from a room and keeps the seat (M-7).
-        ShellAction::GoPlay
-            if table && (in_room || state.hub != Hub::Play || super::home::in_book(state)) =>
-        {
+        ShellAction::GoPlay if table && (in_room || state.hub != Hub::Play) => {
             Some(Press::Header(super::header::HeaderPress::Nav(0)))
         }
         ShellAction::GoDecks if table && (in_room || state.hub != Hub::Decks) => {

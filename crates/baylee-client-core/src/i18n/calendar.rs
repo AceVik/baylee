@@ -3,7 +3,9 @@ use super::{Lang, Phrase};
 use time::{Date, Month};
 
 impl Lang {
-    pub(crate) fn month_name(self, month: Month) -> &'static str {
+    /// The month in words.
+    #[must_use]
+    pub fn month_name(self, month: Month) -> &'static str {
         const MONTHS: [Phrase; 12] = [
             Phrase::CalendarJanuary,
             Phrase::CalendarFebruary,

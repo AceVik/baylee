@@ -504,15 +504,15 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
         capture(client, "ranked-champion")?;
         client.click(text("Mistral-01#0001"))?;
         client.wait_until("the named player's public profile", |s| {
-            s.shows("Player profile")
-                && s.shows("Career · 3540 games")
-                && s.shows("1775 Elo")
-                && s.shows("Ranked honours")
+            s.shows("Close the book")
+                && s.shows("Mistral-01")
+                && s.shows("THIS SEASON")
+                && s.shows("IN NUMBERS")
         })?;
         capture(client, "ranked-profile")?;
         client.press(Key::named("Escape"))?;
         client.wait_until("return from the profile to its ladder", |s| {
-            !s.shows("Player profile") && s.shows("Mistral-01")
+            !s.shows("Close the book") && s.shows("Mistral-01")
         })?;
         // The pointer still rests on the first row, whose hover card names
         // the player too: the wheel turns over the row itself.
@@ -544,6 +544,55 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
         client.click(press("Ranked(Back)"))?;
         client.wait_until("returned to the original sign-in screen", |s| {
             s.control("Front(WithoutAccount)").is_some()
+        })?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a passive client window: cargo dev e2e"]
+fn ranked_own_book_turns_and_opens_its_sheets() {
+    let fixture = PublicLadder::start(true);
+    let launch = Launch::new()
+        .viewport(Viewport::LAPTOP)
+        .lang("de")
+        .env("BAYLEE_CENTRAL_DEV_ENDPOINT", &fixture.origin)
+        .env("BAYLEE_E2E_RANKED_FIXTURE", "1");
+    e2e::run_with(launch, |client| {
+        let reply = client
+            .devctl()
+            .post("shell", &json!({"ranked_lobby": true}))?;
+        anyhow::ensure!(reply["ranked_lobby"] == true);
+        client.wait_until("the book on the table", |s| {
+            s.control("Hub(Book(Open))").is_some()
+                && s.at_rest()
+                && !s.flag("/account/entrance_active")
+                && !s.flag("/account/journey_active")
+        })?;
+        client.click(press("Hub(Book(Open))"))?;
+        client.wait_until("the overview with the season's rank", |s| {
+            s.shows("Aussehen") && s.shows("IN ZAHLEN") && s.shows("Gold II")
+        })?;
+        capture(client, "own-book-overview")?;
+        // The digits are the bookmarks here, not the lobby's own pages.
+        client.press(Key::named("Digit3"))?;
+        client.wait_until("the decks", |s| {
+            s.shows("Waldwache") && !s.shows("IN ZAHLEN")
+        })?;
+        client.press(Key::named("Digit4"))?;
+        client.wait_until("the awards", |s| {
+            s.shows("RANGLISTE") && !s.shows("Waldwache")
+        })?;
+        client.press(Key::named("Digit5"))?;
+        client.wait_until("the sheet with the games", |s| s.shows("Spielerprofil"))?;
+        capture(client, "own-book-games")?;
+        client.press(Key::named("Escape"))?;
+        client.wait_until("the sheet folded, the book still open", |s| {
+            !s.shows("Spielerprofil") && s.shows("Aussehen")
+        })?;
+        client.press(Key::named("Escape"))?;
+        client.wait_until("the table again", |s| {
+            !s.shows("Aussehen") && s.control("Hub(Book(Open))").is_some()
         })?;
         Ok(())
     });

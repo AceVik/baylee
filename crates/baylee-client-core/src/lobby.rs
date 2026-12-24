@@ -27,6 +27,7 @@ pub mod library;
 pub mod local_table;
 pub mod observations;
 pub mod play;
+pub mod profilebook;
 pub mod resume;
 pub mod room;
 mod seating;

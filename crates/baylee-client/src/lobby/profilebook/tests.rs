@@ -1,0 +1,297 @@
+use super::facts::{Facts, Whose};
+use super::{Ask, Chapter, Kind, Lead, Mount, Place, Reading, keys, places, samples};
+use crate::hud::UiFonts;
+use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::lobby::home::Fit;
+use bevy::prelude::*;
+
+fn spread(w: f32, h: f32) -> Mount {
+    let fit = Fit::of((w, h), (w, h)).expect("the home covers this window");
+    Mount::spread(Kind::Home, &fit, 1.0)
+}
+
+fn book(facts: &Facts, mount: &Mount, lang: Lang) -> Vec<Place> {
+    let fonts = UiFonts::default();
+    let pen = super::pen::Pen::on(&fonts, lang, mount);
+    places(facts, None, &pen, mount)
+}
+
+fn all() -> [Facts; 5] {
+    [
+        samples::own(),
+        samples::visitor(),
+        samples::newcomer(),
+        samples::nobody(true),
+        samples::nobody(false),
+    ]
+}
+
+#[test]
+fn everything_written_lies_on_a_page_in_every_window_and_language() {
+    let mounts = [
+        spread(1920.0, 1080.0),
+        spread(1366.0, 768.0),
+        spread(3440.0, 1440.0),
+        Mount::page((844.0, 390.0), Vec2::ZERO, 3.0),
+        Mount::page((390.0, 844.0), Vec2::ZERO, 3.0),
+        Mount::page((1024.0, 600.0), Vec2::new(40.0, 0.0), 2.0),
+    ];
+    for facts in all() {
+        for mount in &mounts {
+            for lang in Lang::ALL {
+                let places = book(&facts, mount, lang);
+                assert!(!places.is_empty());
+                for place in &places {
+                    assert!(
+                        !place.lines.is_empty() || places.len() == 1,
+                        "an empty leaf in {:?}",
+                        place.chapter
+                    );
+                    for line in &place.lines {
+                        let column = &mount.columns[line.column];
+                        let foot = (line.y + line.h) * mount.s;
+                        assert!(
+                            foot <= column.height() + 1.0,
+                            "{:?} leaf {} runs {foot} of {}",
+                            place.chapter,
+                            place.leaf,
+                            column.height()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_book_has_the_chapters_its_reader_may_see() {
+    let mount = spread(1920.0, 1080.0);
+    let chapters = |facts: &Facts| {
+        let mut all: Vec<Chapter> = book(facts, &mount, Lang::En)
+            .iter()
+            .map(|p| p.chapter)
+            .collect();
+        all.dedup();
+        all
+    };
+    let four = [
+        Chapter::Overview,
+        Chapter::Ranked,
+        Chapter::Decks,
+        Chapter::Awards,
+    ];
+    assert_eq!(chapters(&samples::own()), four);
+    assert_eq!(chapters(&samples::visitor()), four);
+    assert_eq!(chapters(&samples::nobody(true)), [Chapter::Overview]);
+    assert_eq!(super::tabs(Whose::Own).len(), 6);
+    assert_eq!(super::tabs(Whose::Other).len(), 4);
+    assert!(super::tabs(Whose::Nobody).is_empty());
+}
+
+/// A page stands on its own paper: inside the rim, in one column or two, with
+/// letters no smaller than the design's least.
+#[test]
+fn a_small_window_gets_one_page_with_room_to_read() {
+    for (w, h, columns) in [
+        (390.0, 844.0, 1),
+        (360.0, 640.0, 1),
+        (844.0, 390.0, 2),
+        (1100.0, 560.0, 2),
+    ] {
+        let mount = Mount::page((w, h), Vec2::ZERO, 2.0);
+        assert_eq!(mount.columns.len(), columns, "{w} x {h}");
+        for column in &mount.columns {
+            assert!(column.x0 >= 0.0 && column.x1 <= mount.window.0);
+            assert!(column.width() >= 300.0, "{w} x {h}: {}", column.width());
+            assert!(column.height() >= 150.0);
+        }
+        assert!((0.70..=1.0).contains(&mount.s));
+    }
+}
+
+/// The interface shrinks as a whole in a small window, the page to be read
+/// does not: on the screen it stands exactly where it would unshrunk.
+#[test]
+fn a_page_keeps_its_size_where_the_interface_shrinks() {
+    let plain = Mount::page((844.0, 390.0), Vec2::ZERO, 2.0);
+    let ui = 0.5;
+    let small = Mount::filling((844.0 / ui, 390.0 / ui), Vec2::ZERO, 1.0, ui);
+    assert!((small.s * ui - plain.s).abs() < 1e-4);
+    assert!((small.point * ui - 1.0).abs() < 1e-4);
+    assert_eq!(small.columns.len(), plain.columns.len());
+    for (a, b) in small.columns.iter().zip(&plain.columns) {
+        assert!((a.x0 * ui - b.x0).abs() < 0.01 && (a.x1 * ui - b.x1).abs() < 0.01);
+        assert!((a.y0 * ui - b.y0).abs() < 0.01 && (a.y1 * ui - b.y1).abs() < 0.01);
+    }
+    let flows = |m: &Mount| m.columns[0].height() / m.s;
+    assert!((flows(&small) - flows(&plain)).abs() < 0.1);
+}
+
+fn reading(facts: Facts) -> Reading {
+    let mount = spread(1920.0, 1080.0);
+    let places = book(&facts, &mount, Lang::En);
+    let mut reading = Reading {
+        mount: Some(mount),
+        places,
+        facts,
+        ..Reading::default()
+    };
+    reading.turner.lay(0);
+    reading
+}
+
+#[test]
+fn a_bookmark_leads_to_its_chapter_and_the_last_two_to_the_sheet() {
+    #[derive(Resource)]
+    struct Pressed(Lead);
+    let mut app = App::new();
+    app.add_message::<Ask>()
+        .insert_resource(reading(samples::own()))
+        .insert_resource(Pressed(Lead::Go(Chapter::Awards, None)))
+        .add_systems(
+            Update,
+            |mut reading: ResMut<Reading>, lead: Res<Pressed>, mut asks: MessageWriter<Ask>| {
+                reading.follow(&lead.0, true, &mut asks);
+            },
+        );
+    app.update();
+    assert_eq!(app.world().resource::<Reading>().chapter(), Chapter::Awards);
+    app.world_mut().resource_mut::<Pressed>().0 = Lead::Go(Chapter::Look, None);
+    app.update();
+    assert_eq!(app.world().resource::<Reading>().chapter(), Chapter::Awards);
+    let asks: Vec<Ask> = app
+        .world_mut()
+        .resource_mut::<Messages<Ask>>()
+        .drain()
+        .collect();
+    assert_eq!(asks, [Ask::Sheet(Chapter::Look)]);
+}
+
+#[test]
+fn escape_goes_to_the_chapters_first_leaf_and_then_out_of_a_book_over_a_page() {
+    let mut app = App::new();
+    let mut open = reading(samples::own());
+    let last = open.places.len() - 1;
+    let deep = open.places.iter().rposition(|p| p.leaf > 0).unwrap_or(last);
+    let first = open.places[deep].leaf == 0;
+    open.turner.lay(deep);
+    if let Some(mount) = &mut open.mount {
+        mount.kind = Kind::Over;
+    }
+    app.add_message::<Ask>().insert_resource(open).add_systems(
+        Update,
+        |mut reading: ResMut<Reading>, mut asks: MessageWriter<Ask>| {
+            reading.escape(true, &mut asks);
+        },
+    );
+    if !first {
+        app.update();
+        let reading = app.world().resource::<Reading>();
+        assert_eq!(reading.place().map(|p| p.leaf), Some(0));
+        assert!(app.world().resource::<Messages<Ask>>().is_empty());
+    }
+    app.update();
+    let asks: Vec<Ask> = app
+        .world_mut()
+        .resource_mut::<Messages<Ask>>()
+        .drain()
+        .collect();
+    assert_eq!(asks, [Ask::Close]);
+}
+
+/// The paper's shader is WGSL once its import is taken in, and writes with
+/// the pages' own ink.
+#[test]
+fn the_paper_shader_compiles() {
+    let source = include_str!("leaf.wesl");
+    let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, \
+        @builtin(position) position: vec4<f32> };\n";
+    crate::cardmat::testing::check_wgsl(source, prelude);
+    let ink = super::pen::INK.to_linear();
+    let ink = format!("{:.4}, {:.4}, {:.4}", ink.red, ink.green, ink.blue);
+    assert!(source.contains(&ink), "{ink}");
+}
+
+/// "All 1" never stands beside nothing: a rank is an honour too.
+#[test]
+fn somebody_with_a_rank_and_no_medal_shows_the_rank() {
+    let fonts = UiFonts::default();
+    let mount = spread(1920.0, 1080.0);
+    let pen = super::pen::Pen::on(&fonts, Lang::En, &mount);
+    let mut facts = samples::own();
+    facts.pins.clear();
+    if let Some(profile) = &mut facts.person.profile {
+        profile.awards.clear();
+    }
+    facts.person.awards = None;
+    let shown = super::medals::ranks(&facts, &pen).count();
+    assert!(shown > 0);
+    assert_eq!(shown, super::medals::count(&facts));
+}
+
+/// Every stop a page draws has a name of its own in the order.
+#[test]
+fn no_page_has_more_stops_than_names() {
+    use crate::shellkit::focus::Stop;
+    for facts in all() {
+        for mount in [
+            spread(1920.0, 1080.0),
+            Mount::page((390.0, 844.0), Vec2::ZERO, 2.0),
+        ] {
+            let mut open = reading(facts.clone());
+            open.places = book(&facts, &mount, Lang::De);
+            for place in 0..open.places.len() {
+                let mut world = World::new();
+                let root = world.spawn_empty().id();
+                let fonts = UiFonts::default();
+                let pen = super::pen::Pen::on(&fonts, Lang::De, &mount);
+                let key = super::Page {
+                    order: super::ORDER.name,
+                    place,
+                    version: 0,
+                    deck: None,
+                };
+                super::ink(&mut world.commands(), &pen, root, (&open, &mount), (key, 1));
+                world.flush();
+                let mut ids: Vec<&str> = world
+                    .query::<&Stop>()
+                    .iter(&world)
+                    .map(|stop| stop.id)
+                    .collect();
+                ids.sort_unstable();
+                let count = ids.len();
+                ids.dedup();
+                assert_eq!(ids.len(), count, "{:?}", open.places[place].chapter);
+                assert!(ids.iter().all(|id| keys::STOPS.contains(id)));
+            }
+        }
+    }
+}
+
+#[test]
+fn without_an_answer_no_chapter_says_there_was_no_game() {
+    let fonts = UiFonts::default();
+    let mount = spread(1920.0, 1080.0);
+    let pen = super::pen::Pen::on(&fonts, Lang::En, &mount);
+    let mut facts = samples::newcomer();
+    let chapters = [Chapter::Overview, Chapter::Ranked, Chapter::Awards];
+    let says = |facts: &Facts, words: Phrase| {
+        chapters.map(|at| {
+            super::chapter(at, facts, None, &pen)
+                .iter()
+                .any(|group| group.says == Some(words))
+        })
+    };
+    assert_eq!(
+        says(&facts, Phrase::BookNoRanked),
+        [true; 3],
+        "a known fact"
+    );
+    facts.person.profile = None;
+    facts.season = None;
+    for (reading, failed) in [(true, false), (false, true)] {
+        (facts.person.reading, facts.person.failed) = (reading, failed);
+        assert_eq!(says(&facts, Phrase::BookNoRanked), [false; 3], "{failed}");
+    }
+}

@@ -8,6 +8,7 @@ use super::words::Words;
 use super::{Said, Staged};
 use crate::lobby::LobbyState;
 use crate::shellkit::avatar::Portraits;
+use baylee_client_core::awards::MedalKind;
 use baylee_client_core::challenges::api::Tier;
 use baylee_client_core::lobby::home::{Fit, Layer, League, MASTER, Page, Place, Thing, View, What};
 use bevy::asset::embedded_asset;
@@ -18,7 +19,7 @@ use bevy::shader::ShaderRef;
 /// The painted oval and the seal: their middles and their radii, in the
 /// master's pixels.
 const OVAL: ((f32, f32), (f32, f32)) = ((1211.8, 1429.2), (30.6, 28.4));
-const SEAL: ((f32, f32), (f32, f32)) = ((1632.0, 1473.0), (15.0, 15.0));
+const SEAL: ((f32, f32), (f32, f32)) = ((1624.0, 1466.0), (20.0, 20.0));
 /// The ring's width.
 const RING: f32 = 5.0;
 /// The room for the ring, its stone and their shadow on every side.
@@ -82,7 +83,7 @@ pub(super) struct From {
     ring: bool,
     league: Option<League>,
     away: bool,
-    award: Option<Tier>,
+    award: Option<(MedalKind, Option<Tier>)>,
     picture: Option<Handle<Image>>,
 }
 
@@ -93,7 +94,7 @@ impl From {
             ring: !page.guest,
             league: page.league,
             away: page.away(),
-            award: page.award,
+            award: page.award.map(|medal| (medal.kind, medal.tier)),
             picture: picture.filter(|_| page.pictured),
         }
     }
@@ -234,23 +235,34 @@ impl From {
         })
     }
 
-    /// The best award's seal; what was won is not shown for whoever is away.
+    /// The best award's seal: its metal is the wax's, and its sign is pressed
+    /// into it. What was won is not shown for whoever is away.
     fn seal(&self) -> Option<FaceParams> {
-        let (light, shade) = wax(self.award.filter(|_| !self.away)?);
+        let (kind, tier) = self.award.filter(|_| !self.away)?;
+        let (light, shade) = wax(tier);
         let (_, radii) = SEAL;
+        let mut room = Self::room(radii, false);
+        #[allow(clippy::cast_precision_loss)] // fourteen signs
+        {
+            room.w = crate::insignia::sign(kind) as f32;
+        }
         Some(FaceParams {
             look: Vec4::X,
             metal: linear(light, 1.0),
             gem: linear(shade, 1.0),
             size: Vec4::new(radii.0, radii.1, 0.0, self.fine()),
-            room: Self::room(radii, false),
+            room,
             shine: Vec4::ZERO,
         })
     }
 }
 
-/// A tier's wax in the light and in the shade.
-const fn wax(tier: Tier) -> ([u8; 3], [u8; 3]) {
+/// A tier's wax in the light and in the shade; a medal without a metal is
+/// sealed in plain red.
+const fn wax(tier: Option<Tier>) -> ([u8; 3], [u8; 3]) {
+    let Some(tier) = tier else {
+        return ([204, 58, 44], [104, 20, 18]);
+    };
     match tier {
         Tier::Bronze => ([211, 138, 81], [122, 68, 32]),
         Tier::Silver => ([223, 227, 230], [139, 147, 154]),

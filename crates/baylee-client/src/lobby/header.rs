@@ -1612,7 +1612,7 @@ pub(super) fn carry_out(
             #[cfg(not(target_arch = "wasm32"))]
             ShellAsk::PlayerProfile => {
                 if let Some(page) = profile.as_deref_mut() {
-                    page.open_own(&state);
+                    super::ranked_profile::open_own(page, &mut state);
                 }
             }
             ShellAsk::Shortcuts => {

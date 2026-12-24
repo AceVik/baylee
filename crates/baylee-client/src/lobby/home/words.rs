@@ -36,7 +36,7 @@ const SPACED: f32 = 0.04;
 
 /// The faces the table is written in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Face {
+pub(in crate::lobby) enum Face {
     /// Raised letters on brass.
     Brass,
     /// A name in ink.
@@ -45,8 +45,6 @@ pub(super) enum Face {
     Plain,
     /// Slanted ink.
     Slant,
-    /// A small head, and a number on wax.
-    Head,
     /// A drawn sign.
     Sign,
 }
@@ -67,6 +65,8 @@ pub(super) struct Line {
     pub(super) parts: Vec<Part>,
     /// The space above it, in shares of the carrier's type size.
     pub(super) above: f32,
+    /// How much of the carrier's width is left free after it.
+    pub(super) beside: f32,
     /// What pressing this line alone does, where that is not what its place
     /// does.
     pub(super) press: Option<Press>,
@@ -147,11 +147,11 @@ fn cut(line: &mut Line, room: f32, least: f32, fonts: &UiFonts, ruler: &mut Rule
     Some(())
 }
 
-pub(super) fn font_of(fonts: &UiFonts, face: Face, text: &str, size: f32) -> TextFont {
+pub(in crate::lobby) fn font_of(fonts: &UiFonts, face: Face, text: &str, size: f32) -> TextFont {
     // The book's face has no Cyrillic; the interface's own one has.
     let bare = text.chars().any(|c| ('\u{400}'..='\u{52f}').contains(&c));
     let (font, weight) = match (face, bare) {
-        (Face::Brass | Face::Head, _) | (Face::Name, true) => (&fonts.bold, 400),
+        (Face::Brass, _) | (Face::Name, true) => (&fonts.bold, 400),
         (Face::Name, false) => (&fonts.serif, 700),
         (Face::Plain, false) => (&fonts.serif, 400),
         (Face::Plain, true) => (&fonts.text, 400),
@@ -219,6 +219,7 @@ pub(super) fn lines(says: &Says, thing: Thing, what: What, lang: Lang) -> Vec<Li
             ink,
         }],
         above: 0.0,
+        beside: 0.0,
         press: None,
     };
     if !says.of(thing).offered() {
@@ -291,6 +292,10 @@ pub(super) fn lines(says: &Says, thing: Thing, what: What, lang: Lang) -> Vec<Li
                 };
                 let mut last = line(news.text(lang), face, 0.76, ink);
                 last.above = 0.3;
+                if page.award.is_some() && !page.away() {
+                    // The seal lies there (`face.rs`), and the line is centred.
+                    last.beside = 0.18;
+                }
                 last.press = match news {
                     News::Game | News::Table => {
                         Some(Press::Header(crate::lobby::header::HeaderPress::Return))
@@ -439,8 +444,9 @@ pub(super) fn fitted(
     let mut lines = lines.to_vec();
     let mut widths = Vec::with_capacity(lines.len());
     for line in &mut lines {
-        cut(line, room.0, carrier.least, fonts, ruler)?;
-        widths.push(ruler.line(line, fonts)?);
+        let share = 1.0 - line.beside;
+        cut(line, room.0 * share, carrier.least, fonts, ruler)?;
+        widths.push(ruler.line(line, fonts)? / share);
     }
     let sizes = sizes(carrier, fit, &lines, &widths, room);
     Some((lines, sizes))

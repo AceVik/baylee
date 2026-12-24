@@ -2,7 +2,7 @@
 
 use super::step::Kind;
 use super::{Place, Thing};
-use crate::challenges::api::Tier;
+use crate::awards::Medal;
 use crate::i18n::{Lang, Phrase};
 
 /// Why an offered place cannot be entered now.
@@ -204,8 +204,8 @@ pub struct Page {
     pub news: Option<News>,
     /// The league they play in, or last played in.
     pub league: Option<League>,
-    /// The metal of their best award.
-    pub award: Option<Tier>,
+    /// Their best award.
+    pub award: Option<Medal>,
     /// Whether their picture is there, and stands in the oval.
     pub pictured: bool,
     /// Whether nobody is known: somebody who plays without an account.

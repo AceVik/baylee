@@ -3,7 +3,7 @@
 
 use super::{Home, View};
 use crate::vista::{FrontScene, Inset, Settled, Vista};
-use baylee_client_core::lobby::home::{Ellipse, FILM, Fit, MASTER, Material, Says, Thing};
+use baylee_client_core::lobby::home::{Area, Ellipse, FILM, Fit, MASTER, Material, Says, Thing};
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::asset::embedded_asset;
 use bevy::image::ImageLoaderSettings;
@@ -13,6 +13,9 @@ use bevy::shader::ShaderRef;
 
 /// The paintings, in the order they are wanted.
 const VIEWS: [View; 3] = [View::Home, View::Close, View::Book];
+
+/// The open book, which the profile lays over a page as well.
+pub(in crate::lobby) const MASTER_PICTURE: &str = "scenes/lobby/book.webp";
 
 /// The pictures of each painting, under the client's `assets`
 /// (`art/baylee/lobby/README.md`).
@@ -31,7 +34,7 @@ const PICTURES: [[&str; 4]; 3] = [
     ],
     // The book is one picture: nothing of it is lit by the pointer, and
     // beside it lies the dark.
-    ["scenes/lobby/book.webp"; 4],
+    [MASTER_PICTURE; 4],
 ];
 
 /// Where a painting's lit twin lies in it: its first row and its height in
@@ -73,7 +76,7 @@ const FEATHER: Inset = Inset {
 /// How many frames the picture is drawn under the full-screen tavern before
 /// that one gives way: its textures reach the graphics card a frame or two
 /// after they are read.
-const SETTLE: u8 = 4;
+pub(in crate::lobby) const SETTLE: u8 = 4;
 
 /// What the shader reads (`scene.wesl`).
 #[derive(Clone, Copy, PartialEq, ShaderType, Debug, Default)]
@@ -146,7 +149,7 @@ pub(in crate::lobby) struct Reel;
 /// The pictures of the paintings, once they were asked for, and how far
 /// they are.
 #[derive(Resource, Default)]
-pub(super) struct Pictures {
+pub(in crate::lobby) struct Pictures {
     asked: [Option<[Handle<Image>; 4]>; 3],
     /// The shapes of the things on the table (`super::table`).
     shapes: Handle<Image>,
@@ -164,9 +167,10 @@ impl Pictures {
         &self.shapes
     }
 
-    /// Whether a painting can be shown.
-    pub(super) fn read(&self, view: View) -> bool {
-        self.settled[view as usize] > 0
+    /// Whether a painting can be shown: it is read, and has had the time to
+    /// reach the graphics card. Before that its place would be dark.
+    pub(in crate::lobby) fn read(&self, view: View) -> bool {
+        self.settled[view as usize] >= SETTLE
     }
 }
 
@@ -456,12 +460,16 @@ pub(super) fn plates(says: &Says, view: View) -> ([Vec4; PLATES], [Vec4; PLATES]
 
 /// Where the master lies, as shares of the window.
 pub(super) fn master_in(fit: &Fit) -> Vec4 {
-    let (w, h) = fit.window;
+    master_shares(&fit.master, fit.window)
+}
+
+/// The same for any place of the master in any window.
+pub(in crate::lobby) fn master_shares(master: &Area, (w, h): (f32, f32)) -> Vec4 {
     Vec4::new(
-        fit.master.x0 / w,
-        fit.master.y0 / h,
-        fit.master.width() / w,
-        fit.master.height() / h,
+        master.x0 / w,
+        master.y0 / h,
+        master.width() / w,
+        master.height() / h,
     )
 }
 

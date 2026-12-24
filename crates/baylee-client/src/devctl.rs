@@ -537,6 +537,9 @@ fn seed_the_scenario(
             if let Some(home) = seed::lay_the_home(&job.body) {
                 commands.insert_resource(home);
             }
+            if let Some(book) = seed::lay_the_book(&job.body) {
+                seed::open_the_book(book, &mut commands);
+            }
             seed::apply_visual_overrides(
                 &job.body,
                 theme.as_deref_mut(),

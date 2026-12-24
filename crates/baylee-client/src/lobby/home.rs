@@ -28,7 +28,7 @@ mod table;
 mod tests;
 mod words;
 
-pub(super) use book::Seals;
+pub(super) use again::full;
 pub(crate) use book::{BookPress, Opened};
 pub(crate) use facts::Staged;
 #[cfg(test)]
@@ -36,9 +36,11 @@ pub(super) use facts::kinds;
 pub(super) use facts::{Rank, Worn};
 pub(super) use light::Heat;
 pub(super) use places::Ways;
+pub(super) use scene::OVER_THE_PAINTING;
 pub(crate) use sounds::opened_from;
 #[cfg(feature = "dev-control")]
 pub(crate) use table::Restless;
+pub(super) use words::{Face, font_of};
 
 use super::play::StepPage;
 use super::{Field, Hub, LobbyState, Mailbox, Screen, dispatch};
@@ -91,6 +93,13 @@ pub(crate) struct Away;
 /// What the table says now.
 #[derive(Resource, Clone, PartialEq, Default, Debug)]
 pub(super) struct Said(pub(super) Says);
+
+impl Home {
+    /// Where the opened book lies, while it is in front.
+    pub(super) fn open_book(&self) -> Option<Fit> {
+        self.fit.filter(|_| self.book)
+    }
+}
 
 /// The home in this window.
 pub(super) fn fit_of(window: &Window, ui: Option<&UiScale>) -> Option<Fit> {
@@ -165,7 +174,6 @@ pub(super) fn on_the_book(press: BookPress, state: &mut LobbyState) {
             state,
             baylee_client_core::settings_map::Section::Updates,
         ),
-        BookPress::Customize => state.book.customize = true,
     }
 }
 
@@ -212,7 +220,11 @@ pub(super) fn come_back(state: &mut LobbyState) -> bool {
     }
     state.planes = None;
     if state.hub == Hub::Play {
-        state.book.open = false;
+        if state.book.deep {
+            state.book.back = true;
+        } else {
+            state.book.open = false;
+        }
     } else if state.hub == Hub::Tables && state.play.page != StepPage::Step {
         state.play.page = StepPage::Step;
     } else if state.hub == Hub::Tables && state.play.unfolded {
@@ -222,6 +234,10 @@ pub(super) fn come_back(state: &mut LobbyState) -> bool {
     }
     true
 }
+
+/// The home knows its window and which of its pages is in front.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(super) struct Measured;
 
 /// Follows the window and the page.
 fn measure(
@@ -244,7 +260,7 @@ fn measure(
         state.play.unfolded = false;
     }
     if state.book.open && !keeps_the_book(&state) {
-        state.book.open = false;
+        state.book = Opened::default();
     }
     home.set_if_neq(Home {
         book: in_book(&state),
@@ -277,12 +293,12 @@ pub(super) fn install(app: &mut App) {
         .init_resource::<Worn>()
         .init_resource::<Ways>()
         .init_resource::<light::Heat>()
-        .init_resource::<Seals>()
         .add_systems(
             Update,
             // After every press of this frame: a page opened by one is drawn in
             // the same frame, and the table has to know of it by then.
             measure
+                .in_set(Measured)
                 .after(super::poll)
                 .after(super::clicks)
                 .after(super::focusing::keys_press)
@@ -315,7 +331,6 @@ pub(super) fn install(app: &mut App) {
                     slips::write,
                     sheet::write,
                     lan::write,
-                    book::write,
                     (places::stand_up, places::lay).chain(),
                     places::draw_marks,
                 ),
@@ -335,7 +350,6 @@ pub(super) fn install(app: &mut App) {
                     slips::lift,
                     lan::lift,
                     places::mark,
-                    book::point,
                 ),
             )
                 .chain()
@@ -345,5 +359,4 @@ pub(super) fn install(app: &mut App) {
     scene::install(app);
     table::install(app);
     face::install(app);
-    book::install(app);
 }

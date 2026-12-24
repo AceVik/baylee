@@ -13,7 +13,8 @@ ways into the game. Made on 23.12.2026.
 | `close.webp` (2720 x 1536, q88) | `close.png` | Job 99c2e9e9: the same table from close, for Play's step |
 | `close-lit.webp` (2720 x 500, q86) | `close-lit.png` | Rows 330 to 829 of job 309740a0 |
 | `close-wing-left.webp`, `close-wing-right.webp` (572 x 1536 each, q86) | `close-wing-left.png`, `close-wing-right.png` | The outer strips of job ad338866, blended over the close view's outer 140 px |
-| `book.webp` (2720 x 1536) | `book.png` | Job 0765e479: the guest book from above, open. It has no lit copy and no wings; in a wider window its outer 6 % end in the dark |
+| `book.webp` (2720 x 1536, q88) | `book.png` | Job 0765e479 without its oval and its ribbon, which 88b2bc4e painted over: the player's book from above, open, both pages bare. It has no lit copy and no wings; in a wider window its outer 6 % end in the dark |
+| `book-ribbon.webp` (1037 x 926 with alpha, q88) | `book-ribbon.png` | The ribbon of job 0765e479 as grey satin, at x 1410, y 610 of the same picture. The client gives it the colour of the player's league |
 | `table-plate.webp` (2720 x 500, q90) | `table/plate.png` | Rows 1036 to 1535 of the master with the six things gone: the master wherever the table shows, repaired wood only under them |
 | `things.webp` (1776 x 952, lossless), `things-soft.webp` (444 x 238, lossless) | `table/*.png`, `table/layers.json` | The shapes of the six things, of the cards alone and of the book's ribbon, and how far a point lies from their edges, written by `cargo tools art lobby-table` |
 
@@ -77,7 +78,22 @@ upright rectangles side by side … Around the book only the warm worn oak plank
 of the table; at the left edge a quill in a small brass inkwell seen from
 above, at the right edge the small brass lantern … No room, no people." The
 client writes on its pages in upright lines, at the places in
-`lobby/home/book.rs` of `baylee-client-core`.
+`lobby/profilebook.rs` of `baylee-client-core`.
+
+On 24.12.2026 the book became the player's profile. 88b2bc4e is an edit of
+0765e479 (model `auto`, `seedream_5_5`, use case "edit"): "Change only two
+details of this painting of an open book seen from directly above: remove the
+oval ink frame drawn on the left page, and remove the red ribbon completely
+(the long ribbon lying across the right page and over the table, and the short
+ribbon end below the spine). Where they were, continue the blank cream paper of
+the pages, the page edges, the leather cover and the oak table exactly in the
+same brushwork, colour and warm light, with no shadow and no trace of them.
+Keep everything else exactly as it is … No new objects. No text, no letters, no
+numbers, no symbols, no writing on the pages." Only the parts inside the oval's
+box and where the ribbon lay were taken from it, toned to their surroundings
+(gain 1.004, 1.000, 0.997); everything else is the picture of 23.12. pixel for
+pixel. The ribbon's alpha is a red key over 0765e479 and its grey the luminance
+of the same pixels.
 
 The bare table (24.12.2026, the same tool and model) is an edit of the master
 with this prompt, job c220a362 of the two that were made:

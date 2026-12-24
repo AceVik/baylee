@@ -100,6 +100,7 @@ impl Plugin for LobbyPlugin {
         baylee_client_kit::scroll::install(app);
         front::donate::install(app);
         header::install(app);
+        profilebook::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         ranked_profile::install(app);
         #[cfg(not(target_arch = "wasm32"))]

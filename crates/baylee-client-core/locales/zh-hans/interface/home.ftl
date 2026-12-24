@@ -46,14 +46,10 @@ BookTitle = 访客名册
 BookLeftOff = 上次进行到
 BookDeck = 已选 Deck
 BookHonours = 荣誉
-BookGames = 你的对局
 BookWon = 胜场
-BookMore = 更多
-BookRecords = 个人资料与战绩
 BookReplays = 对局与 Replay
 BookDecks = 你的 Deck
 BookAway = 段位、战绩与荣誉保存在你的账号中，连接后即可再次查看。
-BookHere = 从这里
 BookOffline = 你尚未连接。与系统 AI 的对局照常可用。
 
 ReturnTableGone = 这张牌桌已不存在。
