@@ -6,6 +6,9 @@ use super::{CardIndex, Coverage, Direction, Result, Window, ensure};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+mod conflicts;
+
 #[derive(Debug, PartialEq, Eq)]
 enum Effect {
     Outside,
