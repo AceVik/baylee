@@ -1,9 +1,14 @@
 //! Exhaust physical subsets directly and use Hall's criterion on each.
 //! No shared state transitions or binomial arithmetic with the sampler.
 use super::super::coverage::{Coverage, coverage};
-use super::{Result, Source, samples};
+use super::{Result, Source, command_zone, samples};
 
-fn check(population: &[Option<Source>], pips: [u8; 6], value: usize) -> Result<usize> {
+fn enumerate(
+    population: &[Option<Source>],
+    pips: [u8; 6],
+    value: usize,
+) -> Result<Vec<(u128, u128)>> {
+    assert!(population.len() <= 12);
     let mut by_draw = vec![(0u128, 0u128); population.len() + 1];
     let mut drawn = Vec::new();
     for subset in 0..(1usize << population.len()) {
@@ -19,6 +24,11 @@ fn check(population: &[Option<Source>], pips: [u8; 6], value: usize) -> Result<u
             *hits += 1;
         }
     }
+    Ok(by_draw)
+}
+
+fn check(population: &[Option<Source>], pips: [u8; 6], value: usize) -> Result<usize> {
+    let by_draw = enumerate(population, pips, value)?;
     let lands = population.iter().copied().flatten().collect::<Vec<_>>();
     let main = population.len() + 1;
     for (k, expected) in by_draw.into_iter().enumerate() {
@@ -29,6 +39,47 @@ fn check(population: &[Option<Source>], pips: [u8; 6], value: usize) -> Result<u
         );
     }
     Ok(main)
+}
+
+#[test]
+fn commander_windows_match_physical_subsets_without_holding_out_a_spell() -> Result<()> {
+    // Include repeated physical sources, non-sources, explicit colorless
+    // and a library where every card can be a source.
+    let libraries = [
+        [1, 1, 2, 2, 3, 32, 32, 0, 0, 0, 0, 0],
+        [1, 2, 4, 8, 16, 32, 31, 63, 0, 0, 0, 0],
+        [3, 3, 3, 17, 18, 19, 32, 32, 5, 6, 8, 8],
+    ];
+    let mut cases = 0;
+    for masks in libraries {
+        let population = masks.map(|mask| (mask != 0).then_some(Source(mask)));
+        let lands = population.into_iter().flatten().collect::<Vec<_>>();
+        let mut verify = |pips, value| -> Result<()> {
+            let expected = enumerate(&population, pips, value)?;
+            let actual = command_zone(population.len(), &lands, pips, value)?;
+            assert_eq!(
+                actual,
+                [expected[6 + value], expected[7 + value]],
+                "library={masks:?} pips={pips:?} value={value}"
+            );
+            cases += 1;
+            Ok(())
+        };
+        for value in 1u8..=4 {
+            for w in 0..=value {
+                for u in 0..=value - w {
+                    for c in 0..=value - w - u {
+                        verify([w, u, 0, 0, 0, c], usize::from(value))?;
+                    }
+                }
+            }
+        }
+        verify([1, 1, 1, 1, 0, 0], 4)?;
+        verify([0, 0, 1, 1, 1, 1], 4)?;
+        verify([0, 0, 0, 1, 2, 0], 3)?;
+    }
+    assert_eq!(cases, 3 * (69 + 3));
+    Ok(())
 }
 
 #[test]
