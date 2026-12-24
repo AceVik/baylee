@@ -2,7 +2,7 @@
 //! The caller can count a proposed basic allocation after this inventory
 //! is frozen. There is no access to the original basic counts or deck ID.
 use super::super::{BASICS, BTreeMap, Main, Result, ensure};
-use super::{BTreeSet, CardIndex, inspect};
+use super::{BTreeSet, CardIndex, OtherDemand, inspect};
 use baylee_core::decklimits;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -74,6 +74,25 @@ pub(in super::super) struct Places {
 }
 
 impl Inventory {
+    /// Check the color even if fixed main symbols already use it.
+    /// The disjoint reporting buckets in `count` intentionally give
+    /// those symbols precedence and cannot answer this question.
+    pub(in super::super) fn other_demand(&self, land: CardIndex) -> Result<OtherDemand> {
+        let i = BASICS
+            .iter()
+            .position(|&id| id == land)
+            .ok_or_else(|| anyhow::anyhow!("expected an ordinary basic"))?;
+        if !self.leaders.reasons[i].is_empty()
+            || self.main.reasons[i].iter().any(|r| *r != Reason::Fixed)
+        {
+            return Ok(OtherDemand::Observed);
+        }
+        if self.main.unresolved > 0 || self.leaders.unresolved > 0 {
+            return Ok(OtherDemand::Unresolved);
+        }
+        Ok(OtherDemand::NotObserved)
+    }
+
     pub(in super::super) fn read(
         rest: &BTreeMap<CardIndex, u32>,
         leaders: &[CardIndex],
@@ -125,6 +144,36 @@ mod tests {
         HACKROBAT, KENRITH_THE_RETURNED_KING, KITCHEN_FINKS, LINGERING_SOULS, SPROUTING_GOBLIN,
         TUNDRA,
     };
+
+    #[test]
+    fn fixed_costs_do_not_hide_additional_color_requirements() -> Result<()> {
+        use OtherDemand::{NotObserved, Observed, Unresolved};
+        use baylee_core::generated::index::{
+            FOREST, ISLAND, LIGHTNING_BOLT, MOUNTAIN, PLAINS, SWAMP, WASTES,
+        };
+        let main = BTreeMap::from([(LINGERING_SOULS, 1), (LIGHTNING_BOLT, 1)]);
+        let base = Inventory::read(&main, &[])?;
+        assert_eq!(base.other_demand(PLAINS)?, NotObserved);
+        assert_eq!(base.other_demand(MOUNTAIN)?, NotObserved);
+        assert_eq!(base.other_demand(SWAMP)?, Observed);
+        assert!(base.other_demand(WASTES).is_err());
+        let led = Inventory::read(&main, &[KENRITH_THE_RETURNED_KING])?;
+        for id in BASICS {
+            assert_eq!(led.other_demand(id)?, Observed);
+        }
+        let mut mixed = main;
+        mixed.insert(FIREBALL, 1);
+        let overlap = Inventory::read(&mixed, &[])?;
+        assert_eq!(overlap.other_demand(MOUNTAIN)?, Observed);
+        assert_eq!(overlap.other_demand(FOREST)?, NotObserved);
+        mixed.insert(DELVER_OF_SECRETS, 1);
+        let incomplete = Inventory::read(&mixed, &[])?;
+        assert_eq!(incomplete.other_demand(ISLAND)?, Unresolved);
+        assert_eq!(incomplete.other_demand(MOUNTAIN)?, Observed);
+        let leader = Inventory::read(&BTreeMap::new(), &[CardIndex::new(u32::MAX)])?;
+        assert_eq!(leader.other_demand(PLAINS)?, Unresolved);
+        Ok(())
+    }
 
     #[test]
     fn commander_and_main_overlap_without_double_counting() -> Result<()> {

@@ -9,6 +9,16 @@ use std::collections::BTreeSet;
 mod zones;
 pub(super) use zones::{Inventory, Places};
 
+/// Evidence for the removed land's color outside the fixed main costs
+/// covered by draw windows and reserves. Absence in these inspected
+/// fields is not a guarantee about costs in card text or play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OtherDemand {
+    Observed,
+    Unresolved,
+    NotObserved,
+}
+
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Special {
     Variable,
