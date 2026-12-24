@@ -1617,6 +1617,14 @@ and one nonmatching creature must be available against that same source
 for a contrast. Keep this count separate from entry triggers, since an
 effect that lasts while the source remains in play need never trigger.
 
+The Rust `swap_delta` tests count directed +1/+1 pairs in synthetic lists.
+Remove the edited copy first. Compare the old and new card against the
+remaining copies both as a source and as a recipient. Two Archdruids
+can support each other, but a copy cannot support itself. Check all 80
+slot and replacement combinations against a full recount by name, then
+reverse each edit. Shared types alone and unsupported abilities contribute
+no matches. This diagnostic leaves proposal selection and scoring unchanged.
+
 For E11 the `subtype_bonus` link describes this printed interaction with
 an owned, controlled source. Count recognized partner copies and matching
 copies in `lord_counts`. A creature with no abilities is a known miss.

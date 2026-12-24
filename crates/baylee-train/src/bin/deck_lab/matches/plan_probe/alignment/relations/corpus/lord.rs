@@ -4,6 +4,7 @@ use super::{BTreeMap, CardIndex, Choices, card, printed_creature, survey};
 use baylee_cards::dsl::{AbilityDef, Filter};
 
 mod selection;
+mod swaps;
 
 fn support(main: &BTreeMap<CardIndex, u32>) -> [bool; 4] {
     let creatures: Vec<_> = main
