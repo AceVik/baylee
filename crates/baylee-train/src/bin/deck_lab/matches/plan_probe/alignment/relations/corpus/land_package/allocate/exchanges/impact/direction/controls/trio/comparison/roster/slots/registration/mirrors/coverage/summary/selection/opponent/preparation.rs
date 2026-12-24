@@ -42,6 +42,35 @@ impl Prepared {
         ensure!(common > 0 && plan.starts.len() + 2 * common == 12);
         Ok(plan)
     }
+
+    fn second_conditions(&self) -> Conditions {
+        Conditions {
+            table_seed: 3,
+            shuffle_seed: 518,
+            ..self.conditions.clone()
+        }
+    }
+
+    // Rebuild both schedules without playing. The original opponent and
+    // aligned decks are frozen before either schedule is inspected.
+    fn second_plan<'a>(&'a self, conditions: &'a Conditions) -> Result<Plan<'a>> {
+        let first = self.plan()?;
+        ensure!(
+            conditions == &self.second_conditions(),
+            "changed second table"
+        );
+        let scope = Scope {
+            table: 3,
+            ..first.scope
+        };
+        let second = Plan::build(scope, conditions, &self.rows)?;
+        ensure!(first.links == second.links && first.starts.len() == second.starts.len());
+        for (old, new) in first.starts.iter().zip(&second.starts) {
+            ensure!(old.main == new.main && old.seat == new.seat);
+            ensure!(!first.starts.contains(new), "start shared across tables");
+        }
+        Ok(second)
+    }
 }
 
 fn proposals(rest: &Counts, places: u32) -> Result<Triples> {
@@ -130,6 +159,46 @@ mod tests {
         DELVER_OF_SECRETS, ISLAND, LIGHTNING_BOLT, MOUNTAIN, SWORDS_TO_PLOWSHARES, WASTES,
     };
 
+    fn check_second_table(prepared: &Prepared) -> Result<()> {
+        let original = prepared.plan()?;
+        let conditions = prepared.second_conditions();
+        let second = prepared.second_plan(&conditions)?;
+        assert_eq!(
+            second.scope,
+            Scope {
+                list: original.scope.list,
+                table: 3
+            }
+        );
+        assert_eq!((conditions.table_seed, conditions.shuffle_seed), (3, 518));
+        ensure!(
+            conditions.opponent == prepared.conditions.opponent,
+            "changed opponent"
+        );
+        ensure!(second.links == original.links, "changed role bindings");
+        for (key, roles) in &original.links {
+            for (role, seats) in roles.iter().enumerate() {
+                for (seat, &id) in seats.iter().enumerate() {
+                    let new = second.starts[second.links[key][role][seat]];
+                    assert!(new.main == original.starts[id].main && new.seat == seat);
+                    assert!(!original.starts.contains(&new));
+                }
+            }
+        }
+        for fault in 0..4 {
+            let mut changed = conditions.clone();
+            match fault {
+                0 => changed.table_seed = 2,
+                1 => changed.shuffle_seed = 517,
+                2 => changed.opponent.reverse(),
+                _ => changed.opponent_policy = baylee_core::preset::AIProfile::STEADY,
+            }
+            assert!(prepared.second_plan(&changed).is_err());
+        }
+        ensure!(prepared.plan()? == original, "changed original table");
+        Ok(())
+    }
+
     #[test]
     fn admission_order_and_only_the_opponents_original_basics_matter() -> Result<()> {
         let mut data = synthetic_learning();
@@ -164,12 +233,14 @@ mod tests {
         assert_ne!(a.conditions.opponent, conditions()?.opponent);
         assert_eq!(a.plan()?.links.len(), 2);
         assert!(a.plan()?.starts.len() <= 10);
+        check_second_table(&a)?;
         data[tested].main.remove(&MOUNTAIN);
         data[tested].main.insert(ISLAND, 5);
         let mut b = run(&data)?;
         assert_eq!(a.plan()?, b.plan()?);
         b.shared[0][0] = !b.shared[0][0];
         assert!(b.plan().is_err());
+        assert!(b.second_plan(&b.second_conditions()).is_err());
         data[tested + 1].main.remove(&WASTES);
         assert!(run(&data).is_err());
         Ok(())
