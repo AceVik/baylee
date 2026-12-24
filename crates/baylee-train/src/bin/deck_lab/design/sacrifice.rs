@@ -1,6 +1,8 @@
 //! Characterize the existing three role bits on real front faces.
 //! A complete set of roles cannot establish that the same token can
 //! be created, spent and counted by the other two abilities.
+mod compatibility;
+
 use super::{
     BTreeSet, CardIndex, CardProfile, Pool, ROLE_DEATH_PAYOFF, ROLE_SAC_OUTLET, ROLE_TOKENS, Roles,
 };
