@@ -7,33 +7,19 @@ use super::{
 use baylee_cards::decks::LoadedDeck;
 use baylee_core::{
     card_metadata::DeckChoices,
-    ids::{ObjectId, PlayerId},
+    ids::{ObjectId, PlayerId, PrintRef},
 };
 use baylee_train::card_revision::card;
+
+mod setup;
 
 struct Registration<'a> {
     seat: PlayerId,
     plan: &'a Plan,
-    copies: BTreeMap<CardIndex, usize>,
+    copies: BTreeMap<(CardIndex, PrintRef), usize>,
 }
 
-impl<'a> Registration<'a> {
-    /// The plan compares the registered card multiset. Restrict this
-    /// first probe to ordinary main decks with no per-copy choices.
-    fn bind(seat: PlayerId, plan: &'a Plan, deck: &LoadedDeck) -> Option<Self> {
-        if !plan.matches_registration(deck) || deck.main.is_empty() || !deck.commanders.is_empty() {
-            return None;
-        }
-        let mut copies = BTreeMap::new();
-        for entry in &deck.main {
-            if entry.choices != DeckChoices::default() {
-                return None;
-            }
-            *copies.entry(entry.index).or_default() += 1;
-        }
-        Some(Self { seat, plan, copies })
-    }
-
+impl Registration<'_> {
     fn spell(&self, view: &PlayerView, id: ObjectId) -> Option<CardIndex> {
         if view.seat != self.seat
             || view.decision_player.is_some_and(|seat| seat != self.seat)
@@ -67,9 +53,10 @@ impl<'a> Registration<'a> {
         let mut selected = None;
         for obj in &view.hand {
             let index = obj.card.index;
-            let count = used.entry(index).or_default();
+            let key = (index, obj.card.print);
+            let count = used.entry(key).or_default();
             *count += 1;
-            if *count > *self.copies.get(&index)?
+            if *count > *self.copies.get(&key)?
                 || obj.commander
                 || obj.card.face != 0
                 || objects.get(&pack_object_id(obj.id))
@@ -112,8 +99,8 @@ fn own_registration_and_generation_must_match_the_visible_spell() {
         .unwrap()
         .deck
     };
-    assert!(Registration::bind(seat, &plan, &load(23)).is_none());
-    let bound = Registration::bind(seat, &plan, &load(24)).unwrap();
+    assert!(Registration::bind(seat, &plan, &load(23), &preset).is_none());
+    let bound = Registration::bind(seat, &plan, &load(24), &preset).unwrap();
     // Only the synthetic initial view. No decisions or games are played.
     let view = Session::new(&preset).unwrap().observe_view(seat);
     let slot = view
