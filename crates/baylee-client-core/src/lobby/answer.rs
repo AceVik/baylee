@@ -221,6 +221,7 @@ impl Lobby {
             }
             LobbyEvent::DeckRefused(refusal) => {
                 self.room_saving = false;
+                self.returning_to = None;
                 self.write(
                     Phrase::RefusedNote.fill(self.lang, &[&refusal.list]),
                     Tone::Refusal,

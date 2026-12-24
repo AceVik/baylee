@@ -91,8 +91,8 @@ cargo dev stack down --state-dir target/wire-stack
 
 `tests/way_back.rs` needs the same stack and opens two clients. One gives a
 game up and presses *Play again*; the other, already in the lobby, goes back to
-the chair kept for it by the strip, the key, the strip of a client started
-again and the phone's pill over an open menu, one game each.
+the chair kept for it by the brass tab, the painted table, the key, the tab of a
+client started again and the phone's pill over an open menu, one game each.
 
 ```bash
 BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e way_back
