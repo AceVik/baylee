@@ -19,6 +19,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 mod casts;
+use casts::payoff::lord::transfer;
 
 fn two_bears() -> (Plan, GamePreset) {
     opening_preset(&[
@@ -76,8 +77,18 @@ fn fixture(
     (plan, preset): (Plan, GamePreset),
     choice: Option<casts::Choice>,
 ) -> Result<Value> {
+    capture_fixture(net, &plan, &preset, choice, None)
+}
+
+fn capture_fixture(
+    net: &mut NetPlayer4,
+    plan: &Plan,
+    preset: &GamePreset,
+    choice: Option<casts::Choice>,
+    trio: Option<&transfer::Position>,
+) -> Result<Value> {
     ensure!(choice.is_some() == preset.house_rules.scenario.is_some());
-    let mut game = Session::new(&preset).context("opening game")?;
+    let mut game = Session::new(preset).context("opening game")?;
     let seat = [PlayerId::new(0), PlayerId::new(1)]
         .into_iter()
         .find(|&s| game.view_for_with_announcement_context(s).is_some())
@@ -86,7 +97,7 @@ fn fixture(
     game.discard_frames();
     ensure!(game.take_over(seat), "opening seat unavailable");
     net.reseed(0);
-    net.init_game(&preset);
+    net.init_game(preset);
     // Both seats can be asked at the opening. As in the match loop, feed
     // each passive view before advancing the other seat's pending answer.
     let mut observations = super::Observations::new(&[], None);
@@ -113,10 +124,16 @@ fn fixture(
     let captured = net.set_capture(None).context("missing capture")?;
     ensure!(answer.provenance.source == SourceKind4::Net);
     let (state, menu) = net.policy_encoding(&view, &pending, &[None, None]);
-    let frame = project(&plan, &view, &state);
-    let casts = choice
-        .map(|pair| pair.locate(&pending, &view, &state, &menu))
-        .transpose()?;
+    let frame = project(plan, &view, &state);
+    let casts = if let Some(position) = trio {
+        json!(position.locate(&pending, &view, &state, &menu)?)
+    } else {
+        json!(
+            choice
+                .map(|pair| pair.locate(&pending, &view, &state, &menu))
+                .transpose()?
+        )
+    };
     game.act_slice(seat, answer.action, 0)
         .map_err(|_| anyhow::anyhow!("opening decision refused"))?;
     let row = captured.into_decision()?;
@@ -145,7 +162,7 @@ fn fixture(
         "missing references in the tested decision"
     );
     let mut value = payload(row, &frame)?;
-    value["casts"] = json!(casts);
+    value["casts"] = casts;
     let links = relations::links(&view, &pending, &state, &menu);
     value["counts"] = json!(relations::candidate_counts(&links, menu.candidates.len()));
     value["mana_counts"] = json!(relations::mana_cast_counts(&links, menu.candidates.len()));
@@ -171,37 +188,29 @@ fn payload(row: DumpRow, frame: &EntityFrame) -> Result<Value> {
     Ok(json!({"tensors": tensors, "frame": frame}))
 }
 
-fn comparison(root: &Path, digest: &str) -> Result<Value> {
+fn comparison(net: &mut NetPlayer4) -> Result<Value> {
     use casts::Choice::{BearElf, CourserSpider, IngotTome};
-    let drift = std::env::var("BAYLEE_TEST_CATALOG_DRIFT").as_deref() == Ok("1");
-    let Pilot::Net(mut net) = neural::load(&root.join("graphs"), drift)? else {
-        anyhow::bail!("expected a neural pilot");
-    };
-    let identity = net.model_identity();
-    ensure!(identity.encoder_version == 11 && identity.model_version == 5);
-    ensure!(identity.source_checkpoint_sha256.as_deref() == Some(digest));
-    ensure!(identity.depth_graph_sha256.get(&2) == Some(&identity.onnx_sha256));
-    let alone = fixture(&mut net, bear_preset(), None)?;
-    let paired = fixture(&mut net, two_bears(), None)?;
-    let mixed = fixture(&mut net, mixed_spells(), None)?;
+    let alone = fixture(net, bear_preset(), None)?;
+    let paired = fixture(net, two_bears(), None)?;
+    let mixed = fixture(net, mixed_spells(), None)?;
     let [bears, elves] = casts::paired_presets();
-    let casts = fixture(&mut net, bears, Some(BearElf))?;
-    let elf_casts = fixture(&mut net, elves, Some(BearElf))?;
+    let casts = fixture(net, bears, Some(BearElf))?;
+    let elf_casts = fixture(net, elves, Some(BearElf))?;
     let mut cases = json!({
         "schema": "deck_plan_frozen_v12", "alone": alone, "paired": paired, "mixed": mixed,
         "casts": casts, "elf_casts": elf_casts,
     });
     for (name, _, position) in casts::payoff::positions() {
-        cases[name] = fixture(&mut net, position, Some(BearElf)).context(name)?;
+        cases[name] = fixture(net, position, Some(BearElf)).context(name)?;
     }
     for (name, _, position) in casts::payoff::mana_value::positions() {
-        cases[name] = fixture(&mut net, position, Some(CourserSpider)).context(name)?;
+        cases[name] = fixture(net, position, Some(CourserSpider)).context(name)?;
     }
     for (name, _, position) in casts::payoff::mana_value::artifact_positions() {
-        cases[name] = fixture(&mut net, position, Some(IngotTome)).context(name)?;
+        cases[name] = fixture(net, position, Some(IngotTome)).context(name)?;
     }
     for (name, position) in casts::payoff::lord::frozen_positions() {
-        cases[name] = fixture(&mut net, position, Some(BearElf)).context(name)?;
+        cases[name] = fixture(net, position, Some(BearElf)).context(name)?;
     }
     Ok(cases)
 }
@@ -209,10 +218,55 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
 #[test]
 #[ignore = "requires a trusted local V5/E11 checkpoint, matching FP32 graphs and PyTorch"]
 fn frozen_deck_projection_on_an_accepted_decision() -> Result<()> {
+    run_frozen(
+        "test_deck_plan_frozen.FrozenDeckPlanTests.test_e11_frozen_policy",
+        comparison,
+    )
+}
+
+#[test]
+#[ignore = "requires a trusted local V5/E11 checkpoint, matching FP32 graphs and PyTorch"]
+fn frozen_subtype_transfer() -> Result<()> {
+    run_frozen(
+        "test_subtype_transfer.SubtypeTransferTests.test_e11_transfer",
+        |net| {
+            let (_, base) = casts::payoff::lord::frozen_positions()
+                .find(|(name, _)| *name == "archdruid")
+                .context("missing reference")?;
+            let reference = fixture(net, base, Some(casts::Choice::BearElf))?;
+            let mut cases = serde_json::Map::new();
+            for position in transfer::positions() {
+                let value = capture_fixture(
+                    net,
+                    &position.plan,
+                    &position.preset,
+                    Some(casts::Choice::BearElf),
+                    Some(&position),
+                )
+                .with_context(|| position.name.clone())?;
+                ensure!(cases.insert(position.name, value).is_none());
+            }
+            ensure!(cases.len() == 12);
+            Ok(
+                json!({"schema": "deck_plan_subtype_transfer_v1", "reference": reference, "cases": cases}),
+            )
+        },
+    )
+}
+
+fn run_frozen(test_name: &str, build: fn(&mut NetPlayer4) -> Result<Value>) -> Result<()> {
     let root = Path::new(&std::env::var("BAYLEE_DECK_FROZEN_ROOT")?).canonicalize()?;
     let digest = std::env::var("BAYLEE_DECK_FROZEN_SHA256")?;
     ensure!(baylee_train_ops::files::sha256(&root.join("net.pt"))? == digest);
-    let value = comparison(&root, &digest)?;
+    let drift = std::env::var("BAYLEE_TEST_CATALOG_DRIFT").as_deref() == Ok("1");
+    let Pilot::Net(mut net) = neural::load(&root.join("graphs"), drift)? else {
+        anyhow::bail!("expected a neural pilot");
+    };
+    let identity = net.model_identity();
+    ensure!(identity.encoder_version == 11 && identity.model_version == 5);
+    ensure!(identity.source_checkpoint_sha256.as_deref() == Some(digest.as_str()));
+    ensure!(identity.depth_graph_sha256.get(&2) == Some(&identity.onnx_sha256));
+    let value = build(&mut net)?;
     let trainer = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/trainer");
     let python = if cfg!(windows) {
         ".venv/Scripts/python.exe"
@@ -223,12 +277,7 @@ fn frozen_deck_projection_on_an_accepted_decision() -> Result<()> {
         .current_dir(&trainer)
         .env("BAYLEE_DECK_FROZEN_ROOT", &root)
         .env("BAYLEE_DECK_FROZEN_SHA256", digest)
-        .args([
-            "-m",
-            "unittest",
-            "-v",
-            "test_deck_plan_frozen.FrozenDeckPlanTests.test_e11_frozen_policy",
-        ])
+        .args(["-m", "unittest", "-v", test_name])
         .stdin(Stdio::piped())
         .spawn()?;
     let sent = serde_json::to_writer(child.stdin.take().context("missing test pipe")?, &value);

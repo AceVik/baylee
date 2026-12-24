@@ -1,0 +1,177 @@
+"""Private E11 diagnostic. The two-spell reference alone fixes the direction."""
+
+import json
+import os
+from pathlib import Path
+import sys
+import unittest
+
+import onnxruntime as ort
+import torch
+
+import model4 as M4
+import test_deck_plan_frozen as frozen
+from cast_relation4 import SubtypeBonusProjection
+from dataset4 import padded_stack
+
+
+ORDERS = ("012", "120", "201", "102", "021", "210")
+CONTRASTS = ("ranger_minus_druid", "ranger_minus_jackal", "druid_minus_jackal")
+STEP = 1 / 64
+
+
+def margins(logits, indices):
+    ranger, druid, jackal = logits[indices].unbind()
+    return torch.stack((ranger - druid, ranger - jackal, druid - jackal))
+
+
+@unittest.skipUnless(os.getenv("BAYLEE_DECK_FROZEN_ROOT"), "requires a sealed Rust fixture")
+class SubtypeTransferTests(unittest.TestCase):
+    def test_e11_transfer(self):
+        ort.disable_telemetry_events()
+        torch.set_num_threads(1)
+        root = Path(os.environ["BAYLEE_DECK_FROZEN_ROOT"])
+        self.assertTrue(root.is_absolute())
+        payload = json.load(sys.stdin)
+        self.assertEqual(set(payload), {"schema", "reference", "cases"})
+        self.assertEqual(payload["schema"], "deck_plan_subtype_transfer_v1")
+        keys = [f"{partner}_{order}" for partner in ("archdruid", "warrior") for order in ORDERS]
+        self.assertEqual(set(payload["cases"]), set(keys))
+        self.helpers = frozen.FrozenDeckPlanTests()
+        self.net = self.helpers._load_player(root)
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 1
+        self.session = ort.InferenceSession(str(root / "graphs" / "model.k2.onnx"), options,
+                                            providers=["CPUExecutionProvider"])
+
+        reference = self._sample("reference", payload["reference"])
+        # Reference casts are Bear, Elf. Freeze the Elf minus Bear direction
+        # before computing any three-spell logits or gradients.
+        direction = reference[-1][0, :, 1].detach().clone()
+        self.assertGreater(direction.norm().item(), 0)
+        samples = [self._sample(key, payload["cases"][key], direction) for key in keys]
+        self._batch(reference, samples)
+        self.assertTrue(all(p.grad is None for p in self.net.parameters()))
+
+    def _check_rows(self, key, case, inputs):
+        reference = key == "reference"
+        archdruid = reference or key.startswith("archdruid_")
+        size = 2 if reference else 3
+        casts = case["casts"]
+        self.assertEqual(len(casts), size)
+        candidates = [c["candidate"] for c in casts]
+        entities = [c["entity"] for c in casts]
+        for indices in (candidates, entities):
+            self.assertTrue(all(type(i) is int and i >= 0 for i in indices))
+            self.assertEqual(len(set(indices)), size)
+        if not reference:
+            order = sorted(range(size), key=entities.__getitem__)
+            self.assertEqual("".join(map(str, order)), key.split("_")[1])
+        mask = inputs["cand_mask"][0]
+        n = int(mask.sum())
+        self.assertGreater(n, size)  # passing priority is still in the pooled menu
+        self.assertTrue(mask[:n].all().item())
+        self.assertTrue(mask[candidates].all().item())
+        self.assertEqual(inputs["cand_entity_idx"][0, candidates].tolist(), entities)
+        frame = case["frame"]["entities"]
+        known = torch.tensor([row is not None for row in frame], dtype=torch.bool)
+        self.assertEqual(known.shape, inputs["entity_mask"][0].shape)
+        self.assertFalse((known & ~inputs["entity_mask"][0]).any().item())
+        self.assertTrue(known[entities].all().item())
+        known[entities] = False
+        self.assertEqual(known.sum().item(), 1)
+        partner = known.nonzero().item()
+        links = case["links"]
+        self.assertEqual(len(links), size)
+        self.assertEqual({link["candidate"] for link in links}, set(candidates))
+        counts, mana, bonus = ([None] * n for _ in range(3))
+        for link in links:
+            idx = link["candidate"]
+            elf = idx == candidates[1 if reference else 0]
+            shared = elf or (not reference and archdruid and idx == candidates[1])
+            hit = elf and archdruid
+            self.assertEqual(link["partner"], partner)
+            self.assertEqual(link["copies"], 1)
+            self.assertIs(link["shared_type"], shared)
+            self.assertIs(link["entry_counter"], None if archdruid else False)
+            self.assertIs(link["mana_cast_counter"], None if archdruid else False)
+            self.assertIs(link["subtype_bonus"], hit)
+            counts[idx] = [1, int(shared), int(not archdruid), 0]
+            mana[idx] = None if archdruid else [1, 0]
+            bonus[idx] = [1, int(hit)]
+        self.assertEqual(case["counts"], counts)
+        self.assertEqual(case["mana_counts"], mana)
+        self.assertEqual(case["lord_counts"], bonus)
+        self.assertEqual(case["artifact_counts"], [None] * n)
+        return candidates
+
+    def _sample(self, key, case, direction=None):
+        inputs = self.helpers._inputs(case["tensors"])
+        ids = self._check_rows(key, case, inputs)
+        baseline = self.net(*(inputs[name] for name in M4.INPUT_NAMES))
+        error = self.helpers._check_export(self.session, inputs, baseline)
+        counts = case["lord_counts"]
+        logits, layer, projected, x, score = self.helpers._score_casts(
+            self.net, inputs, [counts], SubtypeBonusProjection)
+        self.assertTrue(torch.equal(logits.view(torch.int32), baseline[1].view(torch.int32)))
+        self.assertTrue(torch.isfinite(logits).all().item())
+        if direction is None:
+            values = (logits[0, ids[1]] - logits[0, ids[0]]).reshape(1)
+        else:
+            values = margins(logits[0], ids)
+        gradients = []
+        for i, value in enumerate(values):
+            grad, signal = torch.autograd.grad(value, (layer.weight, projected),
+                                               retain_graph=i + 1 < len(values))
+            self.assertTrue(torch.isfinite(grad).all().item())
+            torch.testing.assert_close(grad, signal[0, ids].T @ x[0, ids], rtol=1e-5, atol=1e-8)
+            gradients.append(grad)
+        grads = torch.stack(gradients)
+        print(f"case={key} max_onnx_error={error:.8g}", flush=True)
+        if direction is not None:
+            with torch.no_grad():
+                layer.weight[:, 1].copy_(STEP * direction)
+                plus, _ = score()
+                layer.weight.neg_()
+                minus, _ = score()
+                layer.weight.zero_()
+                for result in (plus, minus):
+                    self.assertTrue(torch.isfinite(result).all().item())
+                    if key.startswith("warrior_"):
+                        self.assertTrue(torch.equal(result, logits))
+                        self.assertEqual(grads[:, :, 1].count_nonzero().item(), 0)
+                response = (margins(plus[0], ids) - margins(minus[0], ids)) / (2 * STEP)
+                predicted = grads[:, :, 1] @ direction
+                # Whole-menu pooling can affect even the two unmatched spells.
+                # Report every sign, including zero and adverse responses.
+                for i, name in enumerate(CONTRASTS):
+                    print(f"case={key} contrast={name} baseline={values[i].item():.8g} "
+                          f"directional={response[i].item():.8g} "
+                          f"predicted={predicted[i].item():.8g}", flush=True)
+        return inputs, counts, ids, logits.detach()[0], grads
+
+    def _batch(self, reference, samples):
+        # The shorter reference supplies padding and never enters the transfer sum.
+        rows = [reference, *samples]
+        inputs = {name: torch.from_numpy(padded_stack([row[0][name][0].numpy() for row in rows]))
+                  for name in M4.INPUT_NAMES}
+        missing = ~inputs["cand_mask"]
+        self.assertTrue(missing.any().item())
+        expected = torch.stack([row[-1] for row in samples]).sum(0)
+        for sentinel in (0, -1):
+            for name in ("cand_entity_idx", "cand_seat_idx"):
+                inputs[name][missing] = sentinel
+            logits, layer, _, _, _ = self.helpers._score_casts(
+                self.net, inputs, [row[1] for row in rows], SubtypeBonusProjection)
+            mask = inputs["cand_mask"][:, :logits.size(1)]
+            self.assertTrue((logits[~mask] < -1e8).all().item())
+            for i, (single, _, _, ref, _) in enumerate(rows):
+                active = single["cand_mask"][0, :ref.numel()]
+                torch.testing.assert_close(logits[i, mask[i]], ref[active], rtol=1e-5, atol=2e-5)
+            totals = torch.stack([margins(logits[i], row[2])
+                                  for i, row in enumerate(samples, 1)]).sum(0)
+            for i, total in enumerate(totals):
+                grad, = torch.autograd.grad(total, layer.weight, retain_graph=i + 1 < len(totals))
+                torch.testing.assert_close(grad, expected[i], rtol=1e-4, atol=1e-7)
+                print(f"sentinel={sentinel} contrast={CONTRASTS[i]} "
+                      f"gradient_error={(grad - expected[i]).abs().max().item():.8g}", flush=True)
