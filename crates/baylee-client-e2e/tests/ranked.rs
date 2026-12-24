@@ -585,9 +585,7 @@ fn ranked_own_book_turns_and_opens_its_sheets() {
         })?;
         client.press(Key::named("Digit5"))?;
         client.wait_until("the games", |s| {
-            !s.shows("RANGLISTE")
-                && (s.shows("Freie und private Tische stehen nicht in diesem Buch.")
-                    || s.shows("Noch keine gewertete Partie."))
+            s.shows("PARTIEN") && s.shows("Archiviert") && !s.shows("RANGLISTE")
         })?;
         capture(client, "own-book-games")?;
         client.press(Key::named("Escape"))?;

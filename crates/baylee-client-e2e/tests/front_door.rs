@@ -213,7 +213,16 @@ fn deck_mana_filters_keep_their_positions_and_do_not_leak_into_the_library() {
         client.wait_until("the selector closed", |s| {
             s.control("DeckPicker(ToggleColor(1))").is_none()
         })?;
+        // The pages under Play have the way up where the lobby's pages stand:
+        // from the house's page to Play's step, and from there home.
+        client.click(press("Play(Step)"))?;
+        client.wait_until("Play's step", |s| s.control("Play(House)").is_some())?;
+        client.click(press("Header(Nav(0))"))?;
+        client.wait_until("the home", |s| s.control("Header(Nav(1))").is_some())?;
         client.click(press("Header(Nav(1))"))?;
+        client.wait_until("the book's decks", |s| {
+            s.control("Decks(NewDeck)").is_some()
+        })?;
         let library = client.settled()?;
         library.locate(&press("Decks(ToggleColor(32))"))?;
         ensure!(library.control("Decks(ClearFilters)").is_none());
