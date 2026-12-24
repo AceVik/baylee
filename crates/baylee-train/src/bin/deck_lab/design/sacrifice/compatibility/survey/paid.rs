@@ -7,8 +7,8 @@ pub(super) struct Inventory {
     by_cost: BTreeMap<String, Outcomes>,
     compatible: Outcomes,
     families: BTreeSet<u64>,
-    readable: BTreeSet<u64>,
-    matches: BTreeMap<[CardIndex; 3], BTreeSet<u64>>,
+    pub(super) readable: BTreeSet<u64>,
+    pub(super) matches: BTreeMap<[CardIndex; 3], BTreeSet<u64>>,
 }
 
 impl Inventory {
