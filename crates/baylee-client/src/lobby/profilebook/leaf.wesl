@@ -81,21 +81,67 @@ fn hidden(y: f32) -> f32 {
     return 1.0 - clamp((params.ink.y - line * params.ink.z) / params.ink.w, 0.0, 1.0);
 }
 
-// #d9c9a4, #f6eeda, #fffaf0 and #cbb991 in linear light: the back of a leaf
-// from the spine to its free edge.
-const BACK_0: vec3<f32> = vec3<f32>(0.6939, 0.5841, 0.3712);
-const BACK_1: vec3<f32> = vec3<f32>(0.9216, 0.8550, 0.7011);
-const BACK_2: vec3<f32> = vec3<f32>(1.0, 0.9560, 0.8714);
-const BACK_3: vec3<f32> = vec3<f32>(0.5972, 0.4851, 0.2831);
+// The lamp stands to the right of the book: a leaf past the spine shows its
+// back to it.
+const LAMP: vec3<f32> = vec3<f32>(1.16, 1.13, 1.07);
 
-fn back(u: f32) -> vec3<f32> {
-    if u < 0.35 {
-        return mix(BACK_0, BACK_1, smoothstep(0.0, 0.35, u));
+// The writing on a leaf in the air: how wide it is, how far from the spine it
+// begins, and its ink (`pen::INK` in linear light).
+const WRITTEN: f32 = 724.0;
+const MARGIN: f32 = 62.0;
+const WRITING: vec3<f32> = vec3<f32>(0.0331, 0.0203, 0.0116);
+
+fn chance(n: f32) -> f32 {
+    return fract(sin(n * 12.9898) * 43758.547);
+}
+
+// Between two edges, each as soft as a pixel is wide.
+fn between(x: f32, from_x: f32, to_x: f32, soft: f32) -> f32 {
+    return smoothstep(from_x - soft, from_x + soft, x) * (1.0 - smoothstep(to_x - soft, to_x + soft, x));
+}
+
+// Words of a line: a soft band with the strokes of letters in it, and the
+// band alone where the leaf stands so steep that a stroke is no pixel wide.
+fn words(x: f32, y: f32, soft: vec2<f32>, seed: f32) -> f32 {
+    let slot = floor(x / 58.0);
+    let word = between(x - slot * 58.0, 0.0, 28.0 + 22.0 * chance(slot * 1.3 + seed), soft.x);
+    let letter = floor(x / 6.5);
+    let tall = select(4.6, 8.0, chance(letter + seed) > 0.74);
+    let from_x = 0.6 + 1.8 * chance(letter * 1.7 + seed + 0.3);
+    let stroke = between(x - letter * 6.5, from_x, from_x + 2.8, soft.x)
+        * between(y, -tall, 4.6, soft.y)
+        * (1.0 - smoothstep(1.6, 4.0, soft.x));
+    return word * max(0.5 * between(y, -4.6, 4.6, soft.y), stroke);
+}
+
+// How much ink lies at a point of a leaf, from the left end of its lines and
+// from its top: three headings over a rule, a few lines under each with a
+// number at their end, and the page's own number. No page in particular.
+fn writing(x: f32, y: f32, soft: vec2<f32>, seed: f32) -> f32 {
+    if x < 0.0 || x > WRITTEN {
+        return 0.0;
     }
-    if u < 0.8 {
-        return mix(BACK_1, BACK_2, smoothstep(0.35, 0.8, u));
+    let middle = x - WRITTEN * 0.5;
+    var ink = between(y, 1127.0, 1129.0, soft.y) * between(abs(middle), 18.0, 40.0, soft.x);
+    ink = max(ink, between(y, 1120.0, 1136.0, soft.y) * between(abs(middle), -1.0, 4.0, soft.x));
+    let part = floor((y - 40.0) / 345.0);
+    if part < 0.0 || part > 2.0 {
+        return ink;
     }
-    return mix(BACK_2, BACK_3, smoothstep(0.8, 1.0, u));
+    let own = seed + part * 17.0;
+    let down = y - 40.0 - part * 345.0;
+    ink = max(ink, words(x, down - 18.0, soft, own) * between(x, 0.0, 130.0 + 90.0 * chance(own), soft.x));
+    ink = max(ink, 0.5 * between(down, 41.0, 42.5, soft.y));
+    let row = floor((down - 56.0) / 62.0);
+    if row >= 0.0 && row < 4.0 {
+        let line = own + row * 5.0 + 3.0;
+        let filled = max(
+            between(x, 0.0, 120.0 + 200.0 * chance(line), soft.x),
+            between(x, WRITTEN - 40.0 - 40.0 * chance(line + 1.0), WRITTEN, soft.x),
+        );
+        ink = max(ink, filled * words(x, down - 90.0 - row * 62.0, soft, line));
+    }
+    return ink;
 }
 
 fn over(under: vec4<f32>, colour: vec3<f32>, a: f32) -> vec4<f32> {
@@ -141,19 +187,31 @@ fn leaf(below: vec4<f32>, at: vec2<f32>, turned: f32) -> vec4<f32> {
     if cover <= 0.0 {
         return out;
     }
+    // The whole page is on it, from its head to its foot and out to its edge.
+    let down = TOP + (at.y - top) / (foot - top) * height;
+    let reach = along * PAGE * (1.0 - 0.05 * smoothstep(0.0, 0.5, rise));
     var paper: vec3<f32>;
+    var x: f32;
     if turned < 0.5 {
-        // Its front is the right page's own paper.
-        paper = painting(vec2<f32>(SPINE + along * PAGE, at.y + lift))
+        // Its front is the right page's own paper, turning from the lamp.
+        paper = painting(vec2<f32>(SPINE + reach, down))
             * (1.0 - 0.25 * rise * along);
+        x = along * PAGE - MARGIN;
     } else {
-        // Its back is pale while it stands, and takes the tone of the left
-        // page all the way down to it.
-        let lying = painting(vec2<f32>(SPINE - along * PAGE, at.y + lift));
-        paper = mix(lying, back(along) * 0.82, smoothstep(0.05, 1.0, rise));
+        // Its back is the left page's: brighter while the lamp shines on it,
+        // and that page to the last pixel once it lies down.
+        let curl = 0.20 * (1.0 - along) * (1.0 - along) + 0.08 * smoothstep(0.8, 1.0, along);
+        paper = painting(vec2<f32>(SPINE - reach, down))
+            * mix(vec3<f32>(1.0), LAMP * (1.0 - curl), rise);
+        x = MARGIN + WRITTEN - along * PAGE;
     }
+    // Something is written on it, too faint and too brief to be read. The
+    // pages it leaves and comes to are bare then, and so it is there.
+    let soft = vec2<f32>(0.8 * pixel / wide, 0.8 * pixel);
+    let ink = writing(x, down - TOP, soft, select(41.0, 7.0, turned < 0.5));
+    paper = mix(paper, WRITING, 0.5 * ink * smoothstep(0.1, 0.55, rise));
     let line = smoothstep(1.0 - 5.0 / (PAGE * wide), 1.0 - 1.0 / (PAGE * wide), u);
-    paper = mix(paper, vec3<f32>(1.0, 0.98, 0.94), 0.7 * line * min(rise * 3.0, 1.0));
+    paper = mix(paper, vec3<f32>(1.0, 0.88, 0.66), 0.5 * line * min(rise * 3.0, 1.0));
     return over(out, paper, cover);
 }
 
