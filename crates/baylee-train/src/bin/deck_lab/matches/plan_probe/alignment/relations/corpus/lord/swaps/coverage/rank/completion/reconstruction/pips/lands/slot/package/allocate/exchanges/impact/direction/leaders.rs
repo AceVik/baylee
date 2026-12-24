@@ -10,7 +10,11 @@ use std::collections::BTreeMap;
 enum Effect {
     Outside,
     ZeroValue,
-    Measured(Direction),
+    // No draw windows for costs above four. None means neither set
+    // of recognized sources proves the printed payment possible.
+    StaticOnly(Option<Ordering>),
+    Unconfirmed,
+    Measured { reserve: Ordering, draws: Direction },
 }
 
 #[derive(Debug)]
@@ -19,18 +23,34 @@ struct Contrast {
     command: BTreeMap<CardIndex, Effect>,
 }
 
-fn reserve(before: Coverage, after: Coverage) -> Result<Direction> {
+fn reserve(before: Coverage, after: Coverage) -> Result<Option<Ordering>> {
     use Coverage::{Reserve, Unknown};
     let order = match (before, after) {
         (Reserve(a), Reserve(b)) if a.abs_diff(b) <= 1 => b.cmp(&a),
-        (Unknown, Unknown) => Ordering::Equal,
+        (Unknown, Unknown) => return Ok(None),
         (Unknown, Reserve(0)) => Ordering::Greater,
         (Reserve(0), Unknown) => Ordering::Less,
         _ => anyhow::bail!("inconsistent single-land capacity change"),
     };
-    let mut result = Direction::Unchanged;
-    result.include(order);
-    Ok(result)
+    Ok(Some(order))
+}
+
+fn sampled(
+    before: Coverage,
+    after: Coverage,
+    first: [(u128, u128); 2],
+    second: [(u128, u128); 2],
+) -> Result<Effect> {
+    let mut draws = Direction::Unchanged;
+    draws.windows(first, second)?;
+    for (capacity, counts) in [(before, first), (after, second)] {
+        let feasible = matches!(capacity, Coverage::Reserve(_));
+        ensure!(counts.into_iter().all(|(hits, _)| (hits > 0) == feasible));
+    }
+    Ok(match reserve(before, after)? {
+        Some(reserve) => Effect::Measured { reserve, draws },
+        None => Effect::Unconfirmed,
+    })
 }
 
 fn leader_effect(before: FirstCast, after: FirstCast) -> Result<Effect> {
@@ -47,7 +67,7 @@ fn leader_effect(before: FirstCast, after: FirstCast) -> Result<Effect> {
                 value: b,
                 capacity: y,
             },
-        ) if a == b => Effect::Measured(reserve(x, y)?),
+        ) if a == b => Effect::StaticOnly(reserve(x, y)?),
         (
             Fixed {
                 value: a,
@@ -59,11 +79,7 @@ fn leader_effect(before: FirstCast, after: FirstCast) -> Result<Effect> {
                 capacity: y,
                 counts: second,
             },
-        ) if a == b => {
-            let mut direction = reserve(x, y)?;
-            direction.windows(first, second)?;
-            Effect::Measured(direction)
-        }
+        ) if a == b => sampled(x, y, first, second)?,
         _ => anyhow::bail!("leader cost changed"),
     })
 }
@@ -85,22 +101,26 @@ fn contrast(
         .ok_or_else(|| anyhow::anyhow!("not an available exchange"))?;
     let mut main = BTreeMap::new();
     for (&id, &window) in &report.windows {
-        let mut direction = match alt.changes.get(&id) {
-            Some(change) => reserve(change.before, change.after)?,
-            None => Direction::Unchanged,
+        let payment = || {
+            let before = report.base[&id];
+            let after = alt.changes.get(&id).map_or(before, |change| change.after);
+            (before, after)
         };
         // assess has already verified that costs, classes and denominators
         // match and that the population is identical for this exchange.
         let effect = match window {
             Window::Outside => Effect::Outside,
             Window::Free => Effect::ZeroValue,
-            Window::AboveFour(_) => Effect::Measured(direction),
+            Window::AboveFour(_) => {
+                let (x, y) = payment();
+                Effect::StaticOnly(reserve(x, y)?)
+            }
             Window::Fixed { counts, .. } => {
                 let Window::Fixed { counts: after, .. } = alt.windows[&id] else {
                     anyhow::bail!("missing matching main window")
                 };
-                direction.windows(counts, after)?;
-                Effect::Measured(direction)
+                let (x, y) = payment();
+                sampled(x, y, counts, after)?
             }
         };
         main.insert(id, effect);
@@ -127,10 +147,58 @@ fn removing_the_only_black_source_helps_white_spell_but_hurts_commander() -> Res
     let rest = Counts::from([(WHITE, 1), (WASTES, 96)]);
     let compare = |to| contrast(&rest, 2, &[KUDRO], Rule::Even, SWAMP, to);
     let result = compare(PLAINS)?;
-    assert_eq!(result.main[&WHITE], Effect::Measured(Direction::Gain));
+    assert_eq!(
+        result.main[&WHITE],
+        Effect::Measured {
+            reserve: Ordering::Greater,
+            draws: Direction::Gain
+        }
+    );
     assert_eq!(result.main[&WASTES], Effect::Outside);
-    assert_eq!(result.command[&KUDRO], Effect::Measured(Direction::Loss));
+    assert_eq!(
+        result.command[&KUDRO],
+        Effect::Measured {
+            reserve: Ordering::Less,
+            draws: Direction::Loss
+        }
+    );
     assert!(compare(MOUNTAIN).is_err());
     assert!(compare(SWAMP).is_err());
+    Ok(())
+}
+
+#[test]
+fn two_missing_payments_do_not_prove_a_neutral_exchange() -> Result<()> {
+    use baylee_core::generated::index::{
+        GENERAL_KUDRO_OF_DRANNITH as KUDRO, PLAINS, SWAMP, VINDICATE, WASTES,
+    };
+    let rest = Counts::from([(VINDICATE, 1), (WASTES, 97)]);
+    let result = contrast(&rest, 1, &[KUDRO], Rule::Even, PLAINS, SWAMP)?;
+    assert_eq!(result.main[&VINDICATE], Effect::Unconfirmed);
+    assert_eq!(result.command[&KUDRO], Effect::Unconfirmed);
+    Ok(())
+}
+
+#[test]
+fn static_only_costs_keep_the_difference_between_equal_and_unknown() -> Result<()> {
+    use baylee_core::generated::index::{
+        COUNTERSPELL, ISLAND, KARN_SILVER_GOLEM as KARN, MOUNTAIN, NIV_MIZZET_PARUN as NIV,
+        THOUGHT_KNOT_SEER as SEER, WASTES,
+    };
+    let rest = Counts::from([(COUNTERSPELL, 1), (KARN, 1), (SEER, 1), (WASTES, 94)]);
+    let result = contrast(&rest, 2, &[NIV], Rule::Even, ISLAND, MOUNTAIN)?;
+    assert_eq!(result.command[&NIV], Effect::StaticOnly(None));
+    assert_eq!(result.main[&COUNTERSPELL], Effect::Unconfirmed);
+    assert_eq!(
+        result.main[&KARN],
+        Effect::StaticOnly(Some(Ordering::Equal))
+    );
+    assert_eq!(
+        result.main[&SEER],
+        Effect::Measured {
+            reserve: Ordering::Equal,
+            draws: Direction::Unchanged
+        }
+    );
     Ok(())
 }

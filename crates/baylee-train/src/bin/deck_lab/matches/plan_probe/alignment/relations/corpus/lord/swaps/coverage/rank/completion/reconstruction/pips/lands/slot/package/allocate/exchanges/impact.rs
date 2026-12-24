@@ -24,6 +24,8 @@ struct Alternative {
 #[derive(Debug)]
 struct Report {
     fill: [u32; 5],
+    // A missing change can also mean neither deck establishes coverage.
+    base: BTreeMap<CardIndex, Coverage>,
     draws: DrawList,
     windows: BTreeMap<CardIndex, Window>,
     alternatives: Vec<Alternative>,
@@ -96,6 +98,7 @@ fn assess(
     }
     Ok(Some(Report {
         fill,
+        base,
         draws,
         windows,
         alternatives,
