@@ -60,6 +60,7 @@ struct Coverage {
     death: Outcomes,
     compatible: Outcomes,
     gaps: gaps::Inventory,
+    matches: BTreeMap<[CardIndex; 3], BTreeSet<u64>>,
 }
 
 fn candidates(names: &BTreeSet<CardIndex>) -> Result<[Vec<CardIndex>; 3]> {
@@ -105,7 +106,14 @@ impl Coverage {
                         self.payment.add(value.payment);
                         self.death.add(value.death);
                     }
-                    self.compatible.add(result.and_then(Links::compatible));
+                    let compatible = result.and_then(Links::compatible);
+                    self.compatible.add(compatible);
+                    if compatible == Some(true) {
+                        self.matches
+                            .entry([source, outlet, observer])
+                            .or_default()
+                            .insert(family);
+                    }
                 }
             }
         }
@@ -138,6 +146,21 @@ impl Coverage {
             self.payment,
             self.death,
             self.compatible,
+        );
+        let unique: usize = self.matches.values().map(BTreeSet::len).sum();
+        let families: BTreeSet<_> = self.matches.values().flatten().copied().collect();
+        ensure!(families == self.matched.families && unique <= self.compatible.yes);
+        let distinct: [usize; 3] = std::array::from_fn(|i| {
+            self.matches
+                .keys()
+                .map(|trio| trio[i])
+                .collect::<BTreeSet<_>>()
+                .len()
+        });
+        println!(
+            "supported {format} trios={} family_trios={unique} distinct_by_role={distinct:?} repeated_across_families={}",
+            self.matches.len(),
+            self.matches.values().filter(|v| v.len() > 1).count()
         );
         self.gaps
             .check(format, self.creature.unknown, self.payment.unknown)?;
@@ -208,6 +231,13 @@ fn coverage_separates_role_collisions_and_unknowns_from_mismatches() -> Result<(
     assert_eq!(stats.proposed.counts(), (5, 4));
     assert_eq!(stats.known.counts(), (3, 2));
     assert_eq!(stats.matched.counts(), (2, 1));
+    assert_eq!(
+        stats.matches,
+        BTreeMap::from([(
+            [CALL_OF_THE_HERD, VISCERA_SEER, BLOOD_ARTIST],
+            BTreeSet::from([1])
+        )])
+    );
     assert_eq!(
         stats.compatible,
         Outcomes {
