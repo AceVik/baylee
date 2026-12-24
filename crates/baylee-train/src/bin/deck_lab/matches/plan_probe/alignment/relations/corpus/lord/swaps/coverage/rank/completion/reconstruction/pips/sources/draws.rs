@@ -1,6 +1,7 @@
 //! Exact attribution to known single-unit lands in a uniform sample.
-//! Condition on holding one specified physical nonland copy. Take up to
-//! ten other cards without replacement. This describes available mana
+//! For a main-deck spell hold out one specified physical nonland copy.
+//! A commander instead leaves the entire library available for draws.
+//! These samples without replacement describe available mana
 //! symbols, without mulligans, timing, sequencing or any gameplay claim.
 use super::super::{Result, ensure};
 use super::Source;
@@ -13,8 +14,8 @@ fn choose(n: usize, k: usize) -> u128 {
     if k > n {
         return 0;
     }
-    // Called only for n <= MAX_CARDS and k <= 10. Even the intermediate
-    // products are at most 250^10.
+    // Called only for n <= MAX_CARDS and k <= 11. Even the intermediate
+    // products are at most 250^11.
     (1..=k).fold(1, |a, i| a * (n + 1 - i) as u128 / i as u128)
 }
 
@@ -44,7 +45,34 @@ pub(super) fn samples(
     value: usize,
 ) -> Result<(u128, u128)> {
     ensure!(main <= usize::try_from(MAX_CARDS)? && others <= 10 && others < main);
-    ensure!(lands.len() < main && lands.iter().all(|l| (1..64).contains(&l.0)));
+    population(main - 1, others, lands, fixed, value)
+}
+
+/// A first cast from the command zone needs no drawn spell. Keep the
+/// same total cards seen as in the main-deck windows, including the
+/// draw that would otherwise have been the specified spell copy.
+pub(super) fn command_zone(
+    library: usize,
+    lands: &[Source],
+    fixed: [u8; 6],
+    value: usize,
+) -> Result<[(u128, u128); 2]> {
+    ensure!((1..=4).contains(&value));
+    Ok([
+        population(library, 6 + value, lands, fixed, value)?,
+        population(library, 7 + value, lands, fixed, value)?,
+    ])
+}
+
+fn population(
+    available: usize,
+    others: usize,
+    lands: &[Source],
+    fixed: [u8; 6],
+    value: usize,
+) -> Result<(u128, u128)> {
+    ensure!(available <= usize::try_from(MAX_CARDS)? && others <= 11 && others <= available);
+    ensure!(lands.len() <= available && lands.iter().all(|l| (1..64).contains(&l.0)));
     ensure!(
         (1..=4).contains(&value) && fixed.iter().copied().map(usize::from).sum::<usize>() <= value
     );
@@ -71,7 +99,7 @@ pub(super) fn samples(
     let mut hits = 0;
     let mut total = 0;
     for (n, states) in by_size.into_iter().enumerate() {
-        let rest = choose(main - 1 - lands.len(), others - n);
+        let rest = choose(available - lands.len(), others - n);
         for (state, count) in states {
             total += count * rest;
             if state & full != 0 {
@@ -79,8 +107,44 @@ pub(super) fn samples(
             }
         }
     }
-    ensure!(total == choose(main - 1, others) && total > 0 && hits <= total);
+    ensure!(total == choose(available, others) && total > 0 && hits <= total);
     Ok((hits, total))
+}
+
+#[test]
+fn commander_draws_use_the_whole_library_without_double_counting_duals() -> Result<()> {
+    let lands = [3, 1, 2].map(Source);
+    // Any two of the three lands pay WU. Drawing all three is one
+    // success, even though several payments are possible.
+    assert_eq!(
+        command_zone(12, &lands, [1, 1, 0, 0, 0, 0], 2)?,
+        [(378, 495), (192, 220)]
+    );
+    // UU requires both the dual and the Island.
+    assert_eq!(
+        command_zone(12, &lands, [0, 2, 0, 0, 0, 0], 2)?,
+        [(210, 495), (120, 220)]
+    );
+    Ok(())
+}
+
+#[test]
+fn command_zone_keeps_an_all_land_library_and_supports_eleven_draws() -> Result<()> {
+    let four = [0, 4, 0, 0, 0, 0];
+    assert_eq!(
+        command_zone(12, &[Source(2); 4], four, 4)?,
+        [(28, 66), (8, 12)]
+    );
+    assert_eq!(
+        command_zone(11, &[Source(2); 11], four, 4)?,
+        [(11, 11), (1, 1)]
+    );
+    assert!(samples(11, 10, &[Source(2); 11], four, 4).is_err());
+    assert!(command_zone(10, &[], four, 4).is_err());
+    assert!(command_zone(99, &[], four, usize::MAX).is_err());
+    assert!(command_zone(99, &[], four, 3).is_err());
+    assert!(command_zone(99, &[Source(1); 100], four, 4).is_err());
+    Ok(())
 }
 
 #[test]
