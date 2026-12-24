@@ -47,6 +47,11 @@ pub(super) fn run_bound<'a>(
     // evaluate_all also checks identities, registrations, links and both
     // seats of every start on all tables before invoking play.
     let round = evaluate_all(tables, play)?;
+    complete(&round)?;
+    Ok(round)
+}
+
+pub(super) fn complete(round: &Round) -> Result<()> {
     ensure!(round.tables.len() == 86 && round.tables.iter().filter(|r| r.starts > 0).count() == 34);
     ensure!(
         (
@@ -57,7 +62,8 @@ pub(super) fn run_bound<'a>(
     );
     ensure!(round.total.starts == 892 && round.total.references == 1956);
     ensure!(round.even.references == 12 * 126 && round.frozen.references == 12 * 37);
-    Ok(round)
+    ensure!(round.common_even.families == 10 && round.common_frozen == round.frozen);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -68,6 +74,54 @@ mod tests {
     use super::super::super::{Outcome, Plan, Triples, tests::synthetic};
     use super::*;
     use baylee_core::generated::index::{FOREST, ISLAND, MOUNTAIN, PLAINS, SWAMP, WASTES};
+    use std::time::Duration;
+
+    fn check_report(round: &mut Round) -> Result<()> {
+        let elapsed = Duration::from_micros(1234);
+        let report = round.report(elapsed)?;
+        let lines: Vec<_> = report.lines().collect();
+        assert_eq!(lines.len(), 15);
+        assert_eq!(
+            lines[0],
+            format!(
+                "tables=86 occupied=34 families=43 reached=17 shared_families=10 unique_starts=892 seat_references=1956 decisions={} elapsed_us=1234",
+                446u128 << 64
+            )
+        );
+        assert!(lines[2].starts_with("reached\tEven\t17\t126\t892\t1512\t"));
+        assert!(lines[4].starts_with("common\tEven\t10\t77\t528\t924\t"));
+        // The four-key Frozen families have nine distinct mains per table,
+        // the three-key families seven. The two groups have different weights
+        // per proposal. Their family means use 2 * lcm(16, 12) * 10.
+        for (support, row, delta) in [("reached", 3, 9), ("common", 5, 13)] {
+            assert_eq!(
+                lines[row],
+                format!(
+                    "{support}\tFrozen\t10\t37\t336\t444\t{}\t152\t150\t150",
+                    168u128 << 64
+                )
+            );
+            assert_eq!(
+                lines[delta],
+                format!("{support}\tFrozen\tgain_minus_baseline\t-2\t-6\t960\t7\t3\t0\t0")
+            );
+            assert_eq!(
+                lines[delta + 1],
+                format!("{support}\tFrozen\tgain_minus_control\t0\t0\t960\t3\t4\t0\t3")
+            );
+        }
+        round.total.decisions -= 1;
+        assert!(round.report(elapsed).is_err());
+        round.total.decisions += 1;
+        let saved = round.tables[19].frozen.take();
+        assert!(round.report(elapsed).is_err());
+        round.tables[19].frozen = saved;
+        let last = round.tables.pop().unwrap();
+        assert!(round.report(elapsed).is_err());
+        round.tables.push(last);
+        assert_eq!(round.report(elapsed)?, report);
+        Ok(())
+    }
 
     // Reproduce only the dimensions of the fixed experiment with synthetic
     // basic lands. Each of the first two lists has 14 distinct ordered mains,
@@ -133,12 +187,13 @@ mod tests {
             // A synthetic token exercises the equality check. These toy
             // opponents are never supplied to an engine or a learning run.
             let mut calls = 0;
-            let round = run_bound(&input, OPPONENTS, |pair| {
+            let mut round = run_bound(&input, OPPONENTS, |pair| {
                 calls += 1;
                 Ok(synthetic(pair))
             })?;
             assert_eq!(calls, 446);
             assert_eq!(round.total.decisions, 446u128 << 64);
+            check_report(&mut round)?;
             assert!(
                 run_bound(&input, &OPPONENTS.to_uppercase(), |_| panic!(
                     "unexpected pair"

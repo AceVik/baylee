@@ -22,6 +22,10 @@ pub(super) struct TableScore {
 }
 
 impl TableScore {
+    pub(super) fn half_points(&self) -> [i64; 3] {
+        [self.baseline, self.gain, self.control]
+    }
+
     pub(super) fn contrasts(&self, scope: Scope, method: Method) -> Result<(i64, [i64; 2])> {
         ensure!(self.scope == scope && self.method == method);
         self.check(self.proposals)?;
