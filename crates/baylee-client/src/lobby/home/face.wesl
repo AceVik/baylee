@@ -31,7 +31,7 @@ const TAU: f32 = 6.2831853;
 // Where the lantern stands from here.
 const LANTERN: vec2<f32> = vec2<f32>(0.6, -0.8);
 // How much of a sign's own square the seal covers.
-const SIGN: f32 = 0.44;
+const SIGN: f32 = 0.42;
 const GLINT: vec3<f32> = vec3<f32>(1.0, 0.86, 0.58);
 const SHADE: vec3<f32> = vec3<f32>(0.0037, 0.0018, 0.0006);
 
@@ -139,6 +139,11 @@ fn seal(at: vec2<f32>) -> vec4<f32> {
     let lower = emblem(mark + LANTERN * 0.035, params.room.w, edge);
     light = light - 0.22 * in_it + 0.30 * clamp(in_it - lower, 0.0, 1.0);
     var rgb = mix(params.gem.rgb, params.metal.rgb, clamp(light, 0.0, 1.0));
+    // A sign this small needs more than its relief: the ground of it is dark,
+    // and in dark wax it is bright.
+    let dark = dot(params.metal.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)) < 0.12;
+    let ground = select(params.gem.rgb * 0.22, params.metal.rgb * 3.6, dark);
+    rgb = mix(rgb, ground, 0.8 * in_it);
     rgb = lit(rgb) * (0.75 + 0.35 * clamp(light, 0.0, 1.0));
     let spot = at / r - LANTERN * 0.72;
     rgb = rgb + GLINT * (0.30 + 0.3 * params.look.z) * exp(-dot(spot, spot) * 40.0);

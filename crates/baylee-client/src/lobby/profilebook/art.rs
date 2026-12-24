@@ -1,6 +1,6 @@
 //! The book's pictures: asked for while the home stands, so that a book opens
 //! with its paper, and shown once they are there.
-use crate::lobby::home::scene::MASTER_PICTURE;
+use crate::lobby::home::scene::{MASTER_PICTURE, SETTLE};
 use bevy::asset::LoadState;
 use bevy::prelude::*;
 
@@ -8,30 +8,41 @@ pub(super) const RIBBON: &str = "scenes/lobby/book-ribbon.webp";
 
 /// The plate and the ribbon, once they were asked for.
 #[derive(Resource, Default)]
-pub(super) struct Art(Option<[Handle<Image>; 2]>);
+pub(super) struct Art {
+    asked: Option<[Handle<Image>; 2]>,
+    /// For how many frames the plate has been there.
+    settled: u8,
+}
 
 impl Art {
     /// Whether the paper is there to write on, or will never come. In the
     /// home it is the home that draws it: `drawn` says whether it can.
     pub(super) fn ready(&self, server: &AssetServer, drawn: bool) -> bool {
-        self.0.as_ref().is_none_or(|[plate, _]| {
+        self.asked.as_ref().is_none_or(|[plate, _]| {
             let state = server.get_load_state(plate.id());
-            matches!(state, Some(LoadState::Failed(_))) || drawn && server.is_loaded(plate.id())
+            matches!(state, Some(LoadState::Failed(_))) || drawn && self.settled >= SETTLE
         })
     }
 }
 
-/// Asks for both once the front door has its own pictures.
+/// Asks for both once the front door has its own pictures, and counts the
+/// frames the plate has had to reach the graphics card.
 pub(super) fn fetch(
     server: Option<Res<AssetServer>>,
     front: Option<Res<crate::vista::VistaArt>>,
     mut art: ResMut<Art>,
 ) {
-    let Some((server, front)) = server.zip(front).filter(|_| art.0.is_none()) else {
+    let Some((server, front)) = server.zip(front) else {
         return;
     };
-    if front.ready(&server) != Ok(false) {
-        art.0 = Some([server.load(MASTER_PICTURE), server.load(RIBBON)]);
+    let Some([plate, _]) = &art.asked else {
+        if front.ready(&server) != Ok(false) {
+            art.asked = Some([server.load(MASTER_PICTURE), server.load(RIBBON)]);
+        }
+        return;
+    };
+    if art.settled < SETTLE && server.is_loaded(plate.id()) {
+        art.settled += 1;
     }
 }
 
@@ -86,14 +97,12 @@ mod tests {
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>();
         let server = app.world().resource::<AssetServer>();
-        assert!(Art::default().ready(server, false));
-        let here = server.add(Image::default());
-        let coming = app.world().resource::<Assets<Image>>().reserve_handle();
-        let art = Art(Some([coming.clone(), coming]));
+        let plate = server.add(Image::default());
+        let mut art = Art::default();
+        assert!(art.ready(server, false));
+        art.asked = Some([plate.clone(), plate]);
         assert!(!art.ready(server, true));
-        app.update();
-        let server = app.world().resource::<AssetServer>();
-        let art = Art(Some([here.clone(), here]));
+        art.settled = SETTLE;
         assert!(art.ready(server, true));
         assert!(!art.ready(server, false));
     }

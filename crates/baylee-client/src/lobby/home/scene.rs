@@ -76,7 +76,7 @@ const FEATHER: Inset = Inset {
 /// How many frames the picture is drawn under the full-screen tavern before
 /// that one gives way: its textures reach the graphics card a frame or two
 /// after they are read.
-const SETTLE: u8 = 4;
+pub(in crate::lobby) const SETTLE: u8 = 4;
 
 /// What the shader reads (`scene.wesl`).
 #[derive(Clone, Copy, PartialEq, ShaderType, Debug, Default)]
@@ -167,9 +167,10 @@ impl Pictures {
         &self.shapes
     }
 
-    /// Whether a painting can be shown.
+    /// Whether a painting can be shown: it is read, and has had the time to
+    /// reach the graphics card. Before that its place would be dark.
     pub(in crate::lobby) fn read(&self, view: View) -> bool {
-        self.settled[view as usize] > 0
+        self.settled[view as usize] >= SETTLE
     }
 }
 
