@@ -5,6 +5,8 @@ use super::{Changes, Delta, Effect, Ordering, Result};
 use Ordering::{Equal, Greater, Less};
 use std::collections::BTreeSet;
 
+mod comparison;
+
 impl Delta {
     fn check(self) -> Result<()> {
         ensure!(self.possible > 0 && self.changed_hits <= self.possible);
