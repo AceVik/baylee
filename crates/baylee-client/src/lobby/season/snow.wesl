@@ -18,7 +18,7 @@ import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 const TAU: f32 = 6.2831853;
 const DEPTHS: i32 = 5;
 const WARM: i32 = 3;
-const PANELS: i32 = 6;
+const PANELS: i32 = 10;
 
 // The rows of the picture that hold the bank and the cap, as shares of it
 // (`art/baylee/lobby/holiday/prepare.rs`).
@@ -47,8 +47,8 @@ struct SnowParams {
     fades: vec4<f32>,
     // The panels before it: left, top, width and height (width 0: none), and
     // the radius of its corners and whether snow lies on it.
-    panels: array<vec4<f32>, 6>,
-    rims: array<vec4<f32>, 6>,
+    panels: array<vec4<f32>, 10>,
+    rims: array<vec4<f32>, 10>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -202,9 +202,21 @@ fn outside(at: vec2<f32>, panel: vec4<f32>, radius: f32) -> f32 {
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
 }
 
+// How much of the snow is seen beside the panels. They are glass, and what is
+// behind their words stays as dark as the painting is there: no snow is.
+fn beside(at: vec2<f32>) -> f32 {
+    var clear = 1.0;
+    for (var i = 0; i < PANELS; i = i + 1) {
+        let panel = params.panels[i];
+        if panel.z > 0.0 {
+            clear = clear * smoothstep(-params.size.y, 0.0, outside(at, panel, params.rims[i].x));
+        }
+    }
+    return clear;
+}
+
 // What has settled: the bank along the lower edge, higher towards the
-// corners, and what lies on the panels. A panel is glass, and what is behind
-// its words stays as dark as the painting is there: no snow is.
+// corners, and what lies on the panels.
 fn settled(at: vec2<f32>) -> vec4<f32> {
     var out = vec4<f32>(0.0);
     let high = params.size.w;
@@ -218,12 +230,10 @@ fn settled(at: vec2<f32>) -> vec4<f32> {
         let panel = params.panels[i];
         let radius = params.rims[i].x;
         let along = at.x - panel.x;
-        if along <= 0.0 || along >= panel.z || at.y > panel.y + panel.w || at.y < panel.y - CAP_HIGH {
+        if params.rims[i].y < 0.5 || along <= 0.0 || along >= panel.z {
             continue;
         }
-        let off = outside(at, panel, radius);
-        out = out * smoothstep(-params.size.y, 0.0, off);
-        if params.rims[i].y < 0.5 || at.y > panel.y + radius {
+        if at.y > panel.y + radius || at.y < panel.y - CAP_HIGH {
             continue;
         }
         // The panel's corners are round, and the snow lies on them.
@@ -261,5 +271,5 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     }
     let white = select(vec3<f32>(0.80, 0.88, 1.0), vec3<f32>(0.93, 0.965, 1.0), outdoors);
     out = over(out, white, 1.0 - clear);
-    return out * params.look.x;
+    return out * params.look.x * beside(at);
 }

@@ -40,8 +40,9 @@ const COMES: f32 = 2.0;
 /// How much of the flight into the lobby it is still seen in.
 const FLIGHT: f32 = 0.35;
 
-/// How many panels the shader is told of.
-pub(super) const PANELS: usize = 6;
+/// How many panels the shader is told of: the form, the tagline, the notice,
+/// four links, the version, the information and the call for support.
+pub(super) const PANELS: usize = 10;
 
 /// A panel of the sign-in that the snow knows of. None lies behind it, where
 /// it would shine through the glass and take from the words there.

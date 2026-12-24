@@ -1163,6 +1163,7 @@ fn community_pill(
     let face = commands
         .spawn((
             Role::Pill,
+            Glass::bare(tokens::RADIUS_CONTROL),
             Node {
                 min_height: px_fixed(kit.m.control * 0.82),
                 padding: UiRect::axes(kit.m.px(12.0), px_fixed(0.0)),

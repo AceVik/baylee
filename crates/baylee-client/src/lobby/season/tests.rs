@@ -142,6 +142,10 @@ fn christmas_has_its_tree_in_every_window_and_nothing_else() {
         let trees: Vec<_> = trees.iter(app.world()).collect();
         assert_eq!(trees.len(), 1, "{size:?}");
         assert_eq!(trees[0].0.0, Look::Christmas);
+        let (Val::Px(top), Val::Px(height)) = (trees[0].1.top, trees[0].1.height) else {
+            panic!("{size:?}: {:?}", trees[0].1);
+        };
+        assert!(top >= 0.0 && top + height <= size.1 + 1.0, "{size:?}");
         assert_eq!(
             count::<Pane>(&mut app),
             1,
@@ -152,10 +156,6 @@ fn christmas_has_its_tree_in_every_window_and_nothing_else() {
             0,
             "{size:?}: nobody is outdoors"
         );
-        let (Val::Px(top), Val::Px(height)) = (trees[0].1.top, trees[0].1.height) else {
-            panic!("{size:?}: {:?}", trees[0].1);
-        };
-        assert!(top >= 0.0 && top + height <= size.1 + 1.0, "{size:?}");
         assert_eq!(count::<Hangs>(&mut app), 0);
         assert_eq!(count::<Sky>(&mut app), 0);
         assert_eq!(count::<Wish>(&mut app), 0);
