@@ -25,8 +25,8 @@ enum Way {
     Key,
     /// The brass tab of a client that was closed and opened meanwhile.
     Reopened,
-    /// The gold pill of a phone, over an open header menu.
-    Pill,
+    /// The strip under the header of a phone.
+    Phone,
 }
 
 /// A game is on show. The last view of a game outlives it.
@@ -118,15 +118,14 @@ fn go_back(other: &mut Client, launch: &Launch, way: Way) -> Result<()> {
         other.restart(launch)?;
         other.enter_as_the_kept_guest()?;
     }
-    if matches!(way, Way::Pill) {
+    if matches!(way, Way::Phone) {
         other.resize(Viewport::PHONE)?;
     }
     other.wait_until("a way back", |s| s.control(RETURN).is_some())?;
     match way {
-        Way::Tab | Way::Reopened => {}
+        Way::Tab | Way::Reopened | Way::Phone => {}
         Way::Table => other.click(press("Header(Nav(0))"))?,
         Way::Key => other.click(press("Header(Nav(1))"))?,
-        Way::Pill => other.click(press("Header(Bell)"))?,
     }
     other.settled()?;
     other.screenshot(&format!("before-{way:?}"))?;
@@ -162,7 +161,7 @@ fn way_back_to_the_chair_kept_for_the_next_game() {
         play_together(host, &other)?;
         let mut dead = Vec::new();
         let mut waits = false;
-        for way in [Way::Tab, Way::Table, Way::Key, Way::Reopened, Way::Pill] {
+        for way in [Way::Tab, Way::Table, Way::Key, Way::Reopened, Way::Phone] {
             // A way that led nowhere leaves the chair waiting for the next.
             if !waits {
                 ask_for_the_next(host, &other)?;
