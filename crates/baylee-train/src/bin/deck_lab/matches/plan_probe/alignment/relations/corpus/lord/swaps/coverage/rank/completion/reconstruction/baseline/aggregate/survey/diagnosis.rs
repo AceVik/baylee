@@ -1,6 +1,10 @@
 //! Internal diagnosis only. No optimizer or alternative weight selection.
 use super::super::super::{Metrics, contextual};
 use super::{BTreeMap, Partition, Report, Result, coverage, ensure, partition, survey_with};
+use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
+
+mod paired;
 
 // Two independently reconstructed fits at 85c78d62fe, outgoing then incoming.
 const FROZEN: [f64; 2] = [
@@ -40,9 +44,10 @@ fn diagnose_frozen_context() -> Result<()> {
     println!(
         "Conditional on ready slots. Columns are top1, top5, MRR and NLL in nats. Differences are context minus reference."
     );
-    for (format, sides) in reports {
+    let mut rows = String::new();
+    for (format, sides) in &reports {
         for (side, report) in ["learn", "diagnose"].into_iter().zip(sides) {
-            let g = report.scores;
+            let g = &report.scores;
             for (method, mean) in [("family", g.family_mean()), ("slot", g.cases.value())] {
                 let [uniform, frequency, model] =
                     mean.ok_or_else(|| anyhow::anyhow!("no covered slots"))?;
@@ -53,13 +58,25 @@ fn diagnose_frozen_context() -> Result<()> {
                     ("delta_uniform", delta(model, uniform)),
                     ("delta_frequency", delta(model, frequency)),
                 ] {
-                    println!(
+                    writeln!(
+                        rows,
                         "{format} {side} {method} {name} {:.8} {:.8} {:.8} {:.8}",
                         score.top1, score.top5, score.reciprocal_rank, score.nll
-                    );
+                    )?;
                 }
             }
         }
+    }
+    // Frozen diagnosis 096f8b627b, all 100 data rows with LF line endings.
+    ensure!(
+        rows.lines().count() == 100
+            && baylee_train_ops::files::hex(&Sha256::digest(rows.as_bytes()))
+                == "9dc1bb1baa9362916946a7c85ca0f6383c226949c1e1452f749c5329cf50dec4",
+        "diagnostic rows changed"
+    );
+    print!("{rows}");
+    for (format, [_, diagnosis]) in &reports {
+        paired::report(format, diagnosis)?;
     }
     Ok(())
 }
