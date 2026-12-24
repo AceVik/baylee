@@ -149,20 +149,41 @@ and after which, is a table in `crates/baylee-client-core/src/music/track.rs`:
 a piece joins or leaves a list with its line there and its file here. Terms:
 `docs/legal.md` §"The holidays in the lobby".
 
-**The carols** are played from their notes by our own program,
-`score/source/carols/bard.rs`. `<name>.tune` is the melody with the chords under
-it, `<name>.notes` the fingerstyle arrangement the program made of it, and the
-sound a model of a plucked string.
+**The carols** are arrangements of our own for guitar, strings, winds, harp and
+bells, a different one for each verse. `score/source/carols/<name>.tune` is the
+melody with plain chords, `<name>.arr` the arrangement note by note, written by
+Claude. Our own program, `score/source/carols/ensemble/`, plays it with
+recordings of real instruments, one recorded note for each written one, in one
+computed room. Before it plays it checks the score: every note against its
+chord, no parallel fifths or octaves between the voices, each instrument within
+its range, and the melody whole in every verse. Only the finished files are in
+the game. `analysis-carols.txt` has the measurements.
+
+| Recordings | From | Version | Licence |
+| --- | --- | --- | --- |
+| VSCO 2: Community Edition, by Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell): strings, winds, harp, percussion | [sgossner/VSCO-2-CE](https://github.com/sgossner/VSCO-2-CE) | `44030090`, 4 August 2020 | CC0 1.0 |
+| FreePats Spanish classical guitar, recorded by roberto@zenvoid.org | [freepats/spanish-classical-guitar](https://github.com/freepats/spanish-classical-guitar) | `6f4eb1b0`, 22 July 2022 | CC0 1.0 |
+
+They were fetched on 24 December 2026 and are not in this repository. To make a
+piece again, put them side by side as `vsco2/` and `guitar/` and run, in
+`score/source/carols/`:
+
+```
+rustc --edition 2024 -O ensemble/main.rs -o /tmp/ensemble
+rustc --edition 2024 -O finish.rs -o /tmp/finish
+/tmp/ensemble render <samples> <out> ../../out/christmas-round-dance.opus <name>.arr
+/tmp/finish <out>/<name>.wav ../../out/<name>.opus 128
+```
 
 | File (`score/out/`) | Name | Length | The melody |
 | --- | --- | --- | --- |
-| `stille-nacht.opus` | Stille Nacht | 99.3 s | Franz Xaver Gruber (died 1863), 1818 |
-| `o-tannenbaum.opus` | O Tannenbaum | 97.7 s | folk tune, in print 1799 |
-| `es-ist-ein-ros.opus` | Es ist ein Ros entsprungen | 108.9 s | anonymous, in print 1599 |
-| `god-rest-ye.opus` | God Rest Ye Merry, Gentlemen | 89.4 s | traditional, in print 1855 |
-| `greensleeves.opus` | Greensleeves | 106.6 s | anonymous, registered 1580 |
-| `deck-the-halls.opus` | Deck the Halls | 110.4 s | Welsh tune, in print 1794 |
-| `auld-lang-syne.opus` | Auld Lang Syne | 103.5 s | Scots tune, in print 1799 |
+| `stille-nacht.opus` | Stille Nacht | 124.3 s | Franz Xaver Gruber (died 1863), 1818 |
+| `o-tannenbaum.opus` | O Tannenbaum | 110.2 s | folk tune, in print 1799 |
+| `es-ist-ein-ros.opus` | Es ist ein Ros entsprungen | 113.2 s | anonymous, in print 1599 |
+| `god-rest-ye.opus` | God Rest Ye Merry, Gentlemen | 126.1 s | traditional, in print 1855 |
+| `greensleeves.opus` | Greensleeves | 120.0 s | anonymous, registered 1580 |
+| `deck-the-halls.opus` | Deck the Halls | 126.5 s | Welsh tune, in print 1794 |
+| `auld-lang-syne.opus` | Auld Lang Syne | 119.6 s | Scots tune, in print 1799 |
 
 **The others** are small ensembles with a guitar, made with ElevenLabs Music v2.5
 through the owner's Higgsfield account (`elevenlabs_music_v2_5`, 120 s,
@@ -186,6 +207,7 @@ not in this repository.
 | `lobby-card-table.opus` | a card-table tune: guitar, flute, upright bass, plucked fiddle | `lobby-card-table-f80d25ce` | 117.8 s |
 
 Each was cut to its first note and half a second after its last ring, faded over
-0.45 s, brought to -19.0 LUFS like `lobby.opus` and encoded as Ogg-Opus at
-96 kbit/s constrained, *Es ist ein Ros* at free VBR
-(`score/source/carols/finish.rs`). The true peaks are at most -1.3 dBFS.
+0.45 s, brought to -19.0 LUFS like `lobby.opus` and encoded as Ogg-Opus with
+`score/source/carols/finish.rs`: the carols at 128 kbit/s free VBR (146 to
+153 kbit/s real), the others at 96 kbit/s constrained. The true peaks are at
+most -2.6 dBFS.
