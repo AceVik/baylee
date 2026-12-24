@@ -4,16 +4,24 @@ use super::{BTreeMap, Metrics};
 
 mod survey;
 
-type Scores = [Metrics; 2];
+type Scores<const N: usize = 2> = [Metrics; N];
 
-#[derive(Default)]
-struct Mean {
+struct Mean<const N: usize = 2> {
     count: usize,
-    sum: Scores,
+    sum: Scores<N>,
 }
 
-impl Mean {
-    fn add(&mut self, scores: Scores) {
+impl<const N: usize> Default for Mean<N> {
+    fn default() -> Self {
+        Self {
+            count: 0,
+            sum: [Metrics::default(); N],
+        }
+    }
+}
+
+impl<const N: usize> Mean<N> {
+    fn add(&mut self, scores: Scores<N>) {
         self.count += 1;
         for (total, score) in self.sum.iter_mut().zip(scores) {
             total.top1 += score.top1;
@@ -23,7 +31,7 @@ impl Mean {
         }
     }
 
-    fn value(&self) -> Option<Scores> {
+    fn value(&self) -> Option<Scores<N>> {
         let n = self.count as f64;
         (self.count != 0).then(|| {
             self.sum.map(|s| Metrics {
@@ -37,15 +45,15 @@ impl Mean {
 }
 
 #[derive(Default)]
-struct Aggregate {
-    cases: Mean,
-    by_family: BTreeMap<u64, Mean>,
+struct Aggregate<const N: usize = 2> {
+    cases: Mean<N>,
+    by_family: BTreeMap<u64, Mean<N>>,
 }
 
-impl Aggregate {
+impl<const N: usize> Aggregate<N> {
     // Call once per registration. The global aggregate must see the
     // original rows too, as one family can appear in several formats.
-    fn record_list(&mut self, family: u64, scores: &[Scores]) {
+    fn record_list(&mut self, family: u64, scores: &[Scores<N>]) {
         let mut list = Mean::default();
         for &case in scores {
             self.cases.add(case);
@@ -61,13 +69,40 @@ impl Aggregate {
         (self.cases.count, lists, self.by_family.len())
     }
 
-    fn family_mean(&self) -> Option<Scores> {
+    fn family_mean(&self) -> Option<Scores<N>> {
         let mut families = Mean::default();
         for family in self.by_family.values() {
             families.add(family.value()?);
         }
         families.value()
     }
+}
+
+#[test]
+fn aggregation_shares_support_and_list_weights_across_three_methods() {
+    let scores = |values: [f64; 3]| {
+        values.map(|x| Metrics {
+            top1: x,
+            top5: 1.0,
+            reciprocal_rank: (1.0 + x) / 2.0,
+            nll: 2.0 - x,
+        })
+    };
+    let a = scores([1.0, 0.0, 0.0]);
+    let b = scores([0.0, 1.0, 0.0]);
+    let c = scores([0.0, 0.0, 1.0]);
+    let mut group = Aggregate::<3>::default();
+    group.record_list(9, &[]);
+    assert_eq!(group.cases.value(), None);
+    assert_eq!(group.family_mean(), None);
+    group.record_list(1, &[a, b]);
+    group.record_list(1, &[]);
+    group.record_list(1, &[b]);
+    group.record_list(2, &[c]);
+    assert_eq!(group.support(), (4, 3, 2));
+    assert_eq!(group.cases.value(), Some(scores([0.25, 0.5, 0.25])));
+    // Family 1 averages its two covered lists to [1/4, 3/4, 0].
+    assert_eq!(group.family_mean(), Some(scores([0.125, 0.375, 0.5])));
 }
 
 #[test]

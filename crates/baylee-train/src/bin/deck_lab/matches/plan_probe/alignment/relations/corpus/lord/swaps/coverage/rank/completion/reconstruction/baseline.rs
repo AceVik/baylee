@@ -1,6 +1,6 @@
-//! Two fixed references for the same masked slot. The ID locates the
+//! Shared metrics for the same masked slot. The ID locates the
 //! observed option only. Every ordering within a tie is equally likely.
-use super::{BTreeMap, CardIndex, Result, ensure};
+use super::{BTreeMap, CardIndex, Result, TrainingMain, Trial, context, ensure};
 use anyhow::Context as _;
 
 mod aggregate;
@@ -14,15 +14,20 @@ struct Metrics {
     nll: f64,
 }
 
-fn metrics(higher: usize, tied: usize, weight: usize, total: usize) -> Metrics {
+fn metrics(higher: usize, tied: usize, nll: f64) -> Metrics {
     let hit = |k: usize| k.saturating_sub(higher).min(tied) as f64 / tied as f64;
     let reciprocal_sum = (1..=tied).map(|i| 1.0 / (higher + i) as f64).sum::<f64>();
     Metrics {
         top1: hit(1),
         top5: hit(5),
         reciprocal_rank: reciprocal_sum / tied as f64,
-        nll: -(weight as f64 / total as f64).ln(),
+        nll,
     }
+}
+
+fn contextual(deck: &TrainingMain, trial: &Trial, weights: [f64; 2]) -> Result<Metrics> {
+    let (higher, tied, nll) = context::rank_trial(deck, trial, weights)?;
+    Ok(metrics(higher, tied, nll))
 }
 
 /// Uniform, then proportional to the number of independent donor families.
@@ -38,8 +43,9 @@ fn references(options: &BTreeMap<CardIndex, usize>, target: CardIndex) -> Result
         higher += usize::from(weight > observed);
         tied += usize::from(weight == observed);
     }
+    let nll = |weight: usize, sum: usize| -(weight as f64 / sum as f64).ln();
     Ok([
-        metrics(0, options.len(), 1, options.len()),
-        metrics(higher, tied, observed, total),
+        metrics(0, options.len(), nll(1, options.len())),
+        metrics(higher, tied, nll(observed, total)),
     ])
 }
