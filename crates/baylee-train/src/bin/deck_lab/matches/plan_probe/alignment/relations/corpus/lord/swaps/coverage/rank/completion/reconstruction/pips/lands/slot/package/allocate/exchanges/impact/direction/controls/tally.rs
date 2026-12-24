@@ -4,6 +4,8 @@ use super::super::super::super::BASICS;
 use super::{CardIndex, Cases, Controls, Exchange, OtherDemand, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod proposals;
+
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Changes {
     gains: usize,
