@@ -194,6 +194,9 @@ fn matches(client: &mut Client, rounds: usize, mut to_the_end: bool) -> Result<(
     client.wait_for("the final table", THE_OTHERS, |s| {
         s.control("Draft(Save)").is_some() && play(s).is_none()
     })?;
+    client.wait_for("every result in the final table", AT_ONCE, |s| {
+        !s.texts().any(|text| text.starts_with("vs "))
+    })?;
     laid_out(client)?;
     client.screenshot("final")?;
     home_again(client)
