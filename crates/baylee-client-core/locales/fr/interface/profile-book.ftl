@@ -72,6 +72,12 @@ BookAgainstAis = Contre les IA
 
 # Its lines.
 BookSince = parmi nous depuis { $month } { $year }
+BookStoryBegan = Ce livre a été commencé en { $month } { $year }.
+BookStoryGames =
+    { $count ->
+        [one] Jusqu’ici, { $n } partie jouée.
+       *[other] Jusqu’ici, { $n } parties jouées, dont { $share } gagnées.
+    }
 BookPlacement = Placement { $n } sur 10
 BookToTier = → { $tier }
 

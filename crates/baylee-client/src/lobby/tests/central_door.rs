@@ -665,7 +665,7 @@ fn central_sign_in_wears_lobby_header_allows_decks_before_gateway_and_refreshes_
     // Switching to Decks in the Lobby header works before any gateway is chosen.
     press(&mut app, Press::Header(HeaderPress::Nav(1)));
     app.update();
-    assert_eq!(app.world().resource::<LobbyState>().hub, Hub::Decks);
+    assert!(app.world().resource::<LobbyState>().reads(Chapter::Decks));
     assert_eq!(
         *app.world().resource::<LobbyState>().lobby.screen(),
         Screen::Table

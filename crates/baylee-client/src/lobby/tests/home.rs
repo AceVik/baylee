@@ -524,7 +524,9 @@ fn a_page_out_of_the_book_leads_back_to_it() {
     );
     press_key(&mut app, KeyCode::Digit4, Key::Character("4".into()), &[]);
     app.update();
-    app.world_mut().resource_mut::<LobbyState>().hub = Hub::Decks;
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .read_book(Chapter::Decks);
     app.update();
     app.update();
     assert!(!in_book(&app));

@@ -5,14 +5,18 @@ use baylee_client_core::i18n::Lang;
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::profilebook::story::{Figures, Order, Seats};
 use baylee_client_core::ranks::api::Format;
+use baylee_client_core::replay::Perspective;
 use baylee_client_core::replay::library::{Outcome, SourceFilter};
 use baylee_client_core::replay::words::ReplayPhrase;
-use baylee_client_core::replay::Perspective;
 use baylee_core::ids::PlayerId;
 
 /// These decks on a shelf, each with what its page says of it.
 pub(super) fn shelf(decks: &[Deck]) -> Shelf {
-    let led = ["Marwyn, the Nurturer", "Tatyova, Benthic Druid", "Goblin Guide"];
+    let led = [
+        "Marwyn, the Nurturer",
+        "Tatyova, Benthic Druid",
+        "Goblin Guide",
+    ];
     let shown = |(at, deck): (usize, &Deck)| Shown {
         deck: deck.clone(),
         id: format!("deck {at}"),
@@ -26,7 +30,11 @@ pub(super) fn shelf(decks: &[Deck]) -> Shelf {
             Vec::new()
         },
         filed: if at == 1 {
-            vec!["2 variants".into(), "Commander night".into(), "#budget".into()]
+            vec![
+                "2 variants".into(),
+                "Commander night".into(),
+                "#budget".into(),
+            ]
         } else {
             Vec::new()
         },
@@ -161,20 +169,22 @@ fn line(n: usize, own: bool, outcome: Outcome, elo: Option<(i32, i32)>) -> Line 
         1 => "Yesterday".to_owned(),
         _ => format!("{} {day}", &month[..3]),
     };
-    let chair = |name: &str, you, deck: Option<&str>, colours: &str| {
-        super::super::facts::Chair {
-            name: name.to_owned(),
-            you,
-            deck: deck.map(str::to_owned),
-            colours: colours.to_owned(),
-        }
+    let chair = |name: &str, you, deck: Option<&str>, colours: &str| super::super::facts::Chair {
+        name: name.to_owned(),
+        you,
+        deck: deck.map(str::to_owned),
+        colours: colours.to_owned(),
     };
     let seat = PlayerId::new(0);
     Line {
         key: format!("game {n}"),
         outcome,
         month: Some(format!("{month} 2026")),
-        when: if own { format!("{day}, 20:1{}", n % 10) } else { day.clone() },
+        when: if own {
+            format!("{day}, 20:1{}", n % 10)
+        } else {
+            day.clone()
+        },
         day,
         format: elo.map(|_| {
             if n % 5 == 2 {
@@ -190,7 +200,12 @@ fn line(n: usize, own: bool, outcome: Outcome, elo: Option<(i32, i32)>) -> Line 
             entry: n,
             chairs: vec![
                 chair("You", true, Some("Marwyn, the Nurturer"), "G"),
-                chair(&against, false, (n % 2 == 0).then_some("Krenko, Mob Boss"), "BR"),
+                chair(
+                    &against,
+                    false,
+                    (n % 2 == 0).then_some("Krenko, Mob Boss"),
+                    "BR",
+                ),
             ],
             turns: Some(7 + u32::try_from(n % 9).unwrap_or(0)),
             minutes: Some(12 + u64::try_from(n % 17).unwrap_or(0)),

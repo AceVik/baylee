@@ -224,8 +224,7 @@ fn published(at: usize, deck: &HouseDeck, state: &LobbyState) -> Shown {
 
 /// The formats these decks are for, and the one asked for.
 fn formats<'a>(decks: impl Iterator<Item = &'a str>, asked: Option<u8>) -> Vec<u8> {
-    let decks: std::collections::BTreeSet<String> =
-        decks.map(str::to_ascii_lowercase).collect();
+    let decks: std::collections::BTreeSet<String> = decks.map(str::to_ascii_lowercase).collect();
     (0u8..)
         .zip(crate::lobby::decks::DECK_FORMATS)
         .filter(|(at, (format, _))| Some(*at) == asked || decks.contains(*format))
@@ -244,7 +243,11 @@ pub(super) fn gather(state: &LobbyState, told: &Told, prefs: Option<&Prefs>) -> 
             .into_iter()
             .map(|at| published(at, &library.house[at], state));
         let all = library.house.iter().map(|deck| deck.format.as_str());
-        (decks.collect(), library.house.len(), formats(all, ui.format))
+        (
+            decks.collect(),
+            library.house.len(),
+            formats(all, ui.format),
+        )
     } else if let Some(prefs) = prefs {
         let decks = filtered_mine_indices(state, prefs.all())
             .into_iter()

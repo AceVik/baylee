@@ -155,7 +155,8 @@ fn one(c: &mut Commands, pen: &Pen, line: Entity, word: &Word) {
         ))
         .id();
     if let Set::Colour(letter, _) = word.set {
-        let sign = crate::manaui::spawn_identity(c, pen.fonts, &letter.to_string(), pip(pen), px(0));
+        let sign =
+            crate::manaui::spawn_identity(c, pen.fonts, &letter.to_string(), pip(pen), px(0));
         c.entity(at).add_child(sign);
     } else {
         let (hand, ink) = word.hand();
@@ -268,8 +269,7 @@ pub(super) fn prose<'a>(
     text: impl Into<String>,
 ) -> Group<'a> {
     let text = text.into();
-    let lines = (pen.breadth_of(&text, look.1) * 1.08 / pen.wide.max(1.0)).ceil();
-    let high = tall(pen, look.1) * lines.max(1.0) + 6.0;
+    let high = tall(pen, look.1) * pen.lines(&text, look.1, pen.wide) + 6.0;
     group.row(high, move |c, pen, row, w| {
         pen.long(c, row, look, &text, (0.0, 2.0, w));
     })

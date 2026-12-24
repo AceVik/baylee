@@ -84,10 +84,14 @@ pub(crate) enum Older {
     #[default]
     None,
     /// They can be asked for: Central's, or the gateway's alone.
-    More { central: bool },
+    More {
+        central: bool,
+    },
     Reading,
     /// They could not be read.
-    Failed { central: bool },
+    Failed {
+        central: bool,
+    },
 }
 
 /// The chapter.
@@ -232,7 +236,10 @@ fn key(row: &Row, known: &Known) -> String {
     row.central
         .map(|at| {
             let game = &known.central[at];
-            format!("central {} {:?} {} {}", game.day, game.format, game.elo, game.delta)
+            format!(
+                "central {} {:?} {} {}",
+                game.day, game.format, game.elo, game.delta
+            )
         })
         .unwrap_or_default()
 }
@@ -394,7 +401,10 @@ pub(super) fn own(state: &LobbyState, told: &Told) -> Story {
         if let Some(game) = row.central.map(|at| &known.central[at]) {
             words.push(opponent(&game.opponent, lang).0);
         }
-        words.extend(row.format(&known).map(|of| format_name(of, lang).to_owned()));
+        words.extend(
+            row.format(&known)
+                .map(|of| format_name(of, lang).to_owned()),
+        );
         words.join(" ")
     };
     story::sift(
@@ -441,9 +451,9 @@ pub(super) fn own(state: &LobbyState, told: &Told) -> Story {
             || !filters.query.trim().is_empty(),
         online,
         older: older(
-            told.played.as_ref().filter(|_| {
-                matches!(filters.source, SourceFilter::All | SourceFilter::Online)
-            }),
+            told.played
+                .as_ref()
+                .filter(|_| matches!(filters.source, SourceFilter::All | SourceFilter::Online)),
             gateway,
         ),
         figures: (!entries.is_empty()).then(|| Figures::over(entries)),

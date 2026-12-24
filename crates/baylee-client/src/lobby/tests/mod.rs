@@ -76,7 +76,9 @@ use super::play::PlayPress;
 
 /// The Decks screen (WP3), as the header's nav shows it.
 fn to_decks(app: &mut App) {
-    app.world_mut().resource_mut::<LobbyState>().hub = Hub::Decks;
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .read_book(Chapter::Decks);
     app.update();
 }
 

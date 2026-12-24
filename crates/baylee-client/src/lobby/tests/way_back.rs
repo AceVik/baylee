@@ -238,12 +238,12 @@ fn go(app: &mut App, page: Page) {
                 state.hub = Hub::Play;
                 state.book.open = true;
             }
-            Page::Decks => state.hub = Hub::Decks,
+            Page::Decks => state.read_book(Chapter::Decks),
             Page::DeckPreview => {
-                state.hub = Hub::Decks;
+                state.read_book(Chapter::Decks);
                 state.decks.preview = Some(0);
             }
-            Page::Replays => state.hub = Hub::Replays,
+            Page::Replays => state.read_book(Chapter::Games),
             Page::Ranked => state.hub = Hub::Ranked,
             Page::Challenges => state.hub = Hub::Challenges,
             Page::Tower => {
@@ -281,7 +281,7 @@ fn lay_over(state: &mut LobbyState, page: Page) {
         Page::MenuBell => state.header_menu = Some(HeaderMenu::Bell),
         Page::MenuAccount => state.header_menu = Some(HeaderMenu::Account),
         Page::MenuSort => {
-            state.hub = Hub::Decks;
+            state.read_book(Chapter::Decks);
             state.menu = Some(crate::lobby::menus::ShellMenu::TableSort);
         }
         Page::MenuLanguages => state.front_menu = true,
@@ -594,14 +594,19 @@ fn another_press_takes_a_waiting_way_back_off_again() {
     state_mut(&mut app).server = None;
     let _ = state_mut(&mut app).lobby.refresh();
     press(&mut app, Press::Header(HeaderPress::Return));
-    pretend(&mut app, Press::Hub(HubPress::Tab(Hub::Decks)));
+    pretend(
+        &mut app,
+        Press::Hub(HubPress::Book(crate::lobby::home::BookPress::Chapter(
+            Chapter::Decks,
+        ))),
+    );
     let _ = state_mut(&mut app)
         .lobby
         .apply(LobbyEvent::Games(GameListing::of(vec![table(At::Game)])));
     for _ in 0..8 {
         app.update();
     }
-    assert_eq!(state(&app).hub, Hub::Decks);
+    assert!(state(&app).reads(Chapter::Decks));
     assert_eq!(state(&app).lobby.screen(), &Screen::Table);
 }
 

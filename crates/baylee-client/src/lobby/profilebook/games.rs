@@ -8,7 +8,7 @@
 
 use super::facts::{Facts, Line, Older, Recorded, Story, Whose};
 use super::overview::{positive, signed};
-use super::pen::{At, FADED, Group, HAIR, Hand, INK, PAPER, Pen, RED};
+use super::pen::{At, FADED, Group, HAIR, Hand, INK, Pen, RED};
 use super::words::{self, Set, Word, field, lines, prose, tall};
 use super::{Ask, Lead, Point};
 use crate::lobby::replays::ReplaysPress;
@@ -164,7 +164,11 @@ fn none<'a>(group: Group<'a>, facts: &Facts, pen: &Pen) -> Group<'a> {
         return group;
     }
     let play = Phrase::ReplaysPlayNow.text(lang);
-    lines(group, pen, vec![Word::way(play, press(ReplaysPress::GoPlay))])
+    lines(
+        group,
+        pen,
+        vec![Word::way(play, press(ReplaysPress::GoPlay))],
+    )
 }
 
 /// The line under the last game that stands here.
@@ -179,11 +183,7 @@ fn older<'a>(group: Group<'a>, story: &Story, pen: &Pen) -> Group<'a> {
     };
     match story.older {
         Older::None => group,
-        Older::Reading => lines(
-            group,
-            pen,
-            vec![Word::said(Phrase::VeilTalking.text(lang))],
-        ),
+        Older::Reading => lines(group, pen, vec![Word::said(Phrase::VeilTalking.text(lang))]),
         Older::More { central } => {
             let name = ReplayPhrase::OlderOnline.text(lang);
             lines(group, pen, vec![Word::new(name, Set::Way, ask(central))])
@@ -198,15 +198,14 @@ fn older<'a>(group: Group<'a>, story: &Story, pen: &Pen) -> Group<'a> {
 }
 
 /// The games themselves, each month under its name.
-fn entries<'a>(
-    mut group: Group<'a>,
-    facts: &'a Facts,
-    on: Option<usize>,
-    pen: &Pen,
-) -> Group<'a> {
+fn entries<'a>(mut group: Group<'a>, facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Group<'a> {
     let visitor = facts.whose == Whose::Other;
     let high = tall(pen, 17.0) + tall(pen, 14.0) + 6.0;
-    let high = high.max(if pen.touch { 46.0 * pen.point / pen.s } else { 0.0 });
+    let high = high.max(if pen.touch {
+        46.0 * pen.point / pen.s
+    } else {
+        0.0
+    });
     for (at, game) in facts.story.games.iter().enumerate() {
         // The month stands in the row of its first game: they are never torn
         // apart by the end of a page.
@@ -273,7 +272,7 @@ fn told(
     let room = w - x - figures - end;
     let first = look.above + (look.high - tall(pen, 17.0) - tall(pen, 14.0)) * 0.5;
     let second = first + tall(pen, 17.0);
-    let strong = (Hand::Strong, 17.0, INK);
+    let strong = (Hand::Name, 17.0, INK);
     pen.name(c, row, strong, &game.against, (x, first, room));
     let deck = game
         .recorded
@@ -287,7 +286,13 @@ fn told(
         .filter(|part| !part.is_empty())
         .collect();
     let quiet = (Hand::Sans, 14.0, FADED);
-    pen.name(c, row, quiet, &under.join(" \u{b7} "), (x, second, w - x - end));
+    pen.name(
+        c,
+        row,
+        quiet,
+        &under.join(" \u{b7} "),
+        (x, second, w - x - end),
+    );
     if let Some((elo, delta)) = game.elo {
         let ink = if delta < 0 { RED } else { INK };
         let figure = (Hand::Strong, 17.0, ink);
@@ -320,7 +325,9 @@ fn told(
 
 fn spoken(game: &Line, pen: &Pen) -> String {
     let lang = pen.lang;
-    let format = game.format.map(|format| format_name(format, lang).to_owned());
+    let format = game
+        .format
+        .map(|format| format_name(format, lang).to_owned());
     let mut parts = vec![
         ReplayPhrase::outcome(game.outcome).text(lang).to_owned(),
         game.against.clone(),
@@ -332,51 +339,24 @@ fn spoken(game: &Line, pen: &Pen) -> String {
     parts.join(", ")
 }
 
-/// The mark of a result: a full disc, a ring and a half one, each with its
-/// letter, so that nobody has to tell them by their colour.
-fn mark(
-    c: &mut Commands,
-    pen: &Pen,
-    row: Entity,
-    outcome: Outcome,
-    (x, y, side): (f32, f32, f32),
-) {
-    let (letter, ink, ground) = match outcome {
-        Outcome::Won => (Phrase::BookMarkWon.text(pen.lang), PAPER, INK),
-        Outcome::Lost => (Phrase::BookMarkLost.text(pen.lang), INK, Color::NONE),
-        Outcome::Draw => (
-            Phrase::BookMarkDrawn.text(pen.lang),
-            INK,
-            INK.with_alpha(0.22),
-        ),
-        Outcome::Unfinished | Outcome::Unknown => ("\u{2013}", FADED, Color::NONE),
+/// The mark of a result; a game that was not played to its end has a dash.
+fn mark(c: &mut Commands, pen: &Pen, row: Entity, outcome: Outcome, (x, y, side): (f32, f32, f32)) {
+    let won = match outcome {
+        Outcome::Won => Some(true),
+        Outcome::Lost => Some(false),
+        Outcome::Draw => None,
+        Outcome::Unfinished | Outcome::Unknown => {
+            let line = side * 0.42;
+            pen.ink(
+                c,
+                row,
+                (x - line * 0.5, y, line, pen.least(1.6, 1.2)),
+                FADED,
+            );
+            return;
+        }
     };
-    let edge = if matches!(outcome, Outcome::Unfinished | Outcome::Unknown) {
-        FADED
-    } else {
-        INK
-    };
-    let disc = c
-        .spawn((
-            ChildOf(row),
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(x - side * 0.5),
-                top: px(y - side * 0.5),
-                width: px(side),
-                height: px(side),
-                border: UiRect::all(px(1.4 * pen.point)),
-                border_radius: BorderRadius::MAX,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            BorderColor::all(edge),
-            BackgroundColor(ground),
-            Pickable::IGNORE,
-        ))
-        .id();
-    pen.run(c, disc, (Hand::Bold, 13.5, ink), letter);
+    pen.outcome(c, row, won, (x, y, side));
 }
 
 /// Everything that is known of the pointed game, and what can be done with
@@ -389,7 +369,7 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
     let head: Vec<&str> = [Some(result), format].into_iter().flatten().collect();
     let head = head.join(" \u{b7} ");
     group = group.row(tall(pen, 24.0) + 6.0, move |c, pen, row, w| {
-        pen.name(c, row, (Hand::Strong, 24.0, INK), &head, (0.0, 2.0, w));
+        pen.name(c, row, (Hand::Name, 24.0, INK), &head, (0.0, 2.0, w));
     });
     match &game.recorded {
         Some(recorded) => group = chairs(group, recorded, pen),
@@ -405,7 +385,13 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
     }
     if let Some((elo, delta)) = game.deck_elo {
         let elo = Phrase::BookDeckElo.fill(lang, &[&lang.grouped(positive(elo))]);
-        group = words::line(group, pen, None, quiet, format!("{elo} ({})", signed(delta)));
+        group = words::line(
+            group,
+            pen,
+            None,
+            quiet,
+            format!("{elo} ({})", signed(delta)),
+        );
     }
     let mut ways = Vec::new();
     if let Some(recorded) = &game.recorded {
@@ -416,10 +402,17 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
     }
     if let Some(handle) = &game.handle {
         let name = Phrase::BookProfileOf.fill(lang, &[&game.against]);
-        ways.push(Word::new(name, Set::Way, Lead::Ask(Ask::Player(handle.clone()))));
+        ways.push(Word::new(
+            name,
+            Set::Way,
+            Lead::Ask(Ask::Player(handle.clone())),
+        ));
     }
     group = lines(group, pen, ways);
-    let sharing = game.recorded.as_ref().and_then(|game| Some((game.entry, game.shared?)));
+    let sharing = game
+        .recorded
+        .as_ref()
+        .and_then(|game| Some((game.entry, game.shared?)));
     if let Some((entry, shared)) = sharing.filter(|_| !facts.aside) {
         group = prose(group, pen, FAINT, ReplayPhrase::ShareHand.text(lang));
         let choice = |on: bool, name: ReplayPhrase| {
@@ -430,7 +423,10 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
             };
             Word::new(name.text(lang), Set::Choice(on == shared), lead)
         };
-        let both = vec![choice(true, ReplayPhrase::On), choice(false, ReplayPhrase::Off)];
+        let both = vec![
+            choice(true, ReplayPhrase::On),
+            choice(false, ReplayPhrase::Off),
+        ];
         group = lines(group, pen, both);
     }
     group
@@ -535,7 +531,12 @@ fn numbers<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     if group.rows.is_empty() {
         return None;
     }
-    Some(prose(group, pen, (Hand::Slant, 14.0, FADED), ReplayPhrase::FootLine.text(lang)))
+    Some(prose(
+        group,
+        pen,
+        (Hand::Slant, 14.0, FADED),
+        ReplayPhrase::FootLine.text(lang),
+    ))
 }
 
 /// The figures of the recorded games, each under what it counts.

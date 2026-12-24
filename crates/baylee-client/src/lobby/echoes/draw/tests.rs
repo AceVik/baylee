@@ -509,7 +509,7 @@ fn tower_hover_previews_work_for_starter_commander_and_deck_entries_even_after_h
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         state.echoes.opened = false;
-        state.hub = Hub::Decks;
+        state.read_book(Chapter::Decks);
         state.decks.tab = crate::lobby::decks::DecksTab::House;
         state.decks.preview = None;
     }

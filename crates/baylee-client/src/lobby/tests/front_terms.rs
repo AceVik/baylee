@@ -275,8 +275,14 @@ fn an_accepted_account_is_not_asked() {
 fn a_press_behind_the_sheet_does_nothing() {
     let mut app = signed_in_stale(false, "# Terms");
     let hub = app.world().resource::<LobbyState>().hub;
-    click(&mut app, Press::Hub(HubPress::Tab(Hub::Decks)));
+    click(
+        &mut app,
+        Press::Hub(HubPress::Book(crate::lobby::home::BookPress::Chapter(
+            Chapter::Decks,
+        ))),
+    );
     assert_eq!(app.world().resource::<LobbyState>().hub, hub);
+    assert!(!app.world().resource::<LobbyState>().book.open);
     assert!(app.world().resource::<LobbyState>().terms.up());
 }
 

@@ -51,16 +51,25 @@ pub(super) fn fetch(
 pub(super) struct Arriving {
     image: Handle<Image>,
     tint: Color,
+    /// The part of the picture that is shown, in its pixels; all of it
+    /// without one.
+    cut: Option<Rect>,
 }
 
 /// Lays a picture into a node as soon as it has arrived.
-pub(super) fn into(c: &mut Commands, node: Entity, path: &'static str, tint: Color) {
+pub(super) fn into(
+    c: &mut Commands,
+    node: Entity,
+    path: &'static str,
+    tint: Color,
+    cut: Option<Rect>,
+) {
     c.queue(move |world: &mut World| {
         let image = world
             .get_resource::<AssetServer>()
             .map(|server| server.load::<Image>(path));
         if let (Some(image), Ok(mut node)) = (image, world.get_entity_mut(node)) {
-            node.insert(Arriving { image, tint });
+            node.insert(Arriving { image, tint, cut });
         }
     });
 }
@@ -79,6 +88,7 @@ pub(super) fn arrive(
                 .try_insert(ImageNode {
                     image: arriving.image.clone(),
                     color: arriving.tint,
+                    rect: arriving.cut,
                     ..default()
                 });
         }

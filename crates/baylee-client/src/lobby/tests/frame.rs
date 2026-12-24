@@ -215,7 +215,7 @@ fn issue_186_the_house_tab_offers_copies_and_never_an_edit_on_every_frame() {
     }
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
-        state.hub = Hub::Decks;
+        state.read_book(Chapter::Decks);
         state.decks.tab = super::decks::DecksTab::House;
     }
     for width in [390.0, 900.0, 1400.0] {

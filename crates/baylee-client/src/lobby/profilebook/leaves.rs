@@ -7,7 +7,7 @@
 
 use super::facts::{Facts, Whose};
 use super::pen::{Group, HEAD, Pen};
-use super::{Kind, Mount, games, ladder, medals, overview, shelf, tabs};
+use super::{Kind, Mount, games, ladder, medals, overview, shelf};
 use baylee_client_core::lobby::profilebook::{self as core, Block, Chapter, Flow, Leaf};
 
 /// One leaf of one chapter.
@@ -30,18 +30,24 @@ pub(super) struct Place {
 /// how far it is.
 pub(super) const TURNS: f32 = 34.0;
 
-/// The chapters of this book, in their order.
-pub(super) fn chapters(facts: &Facts) -> Vec<Chapter> {
-    let mut all = match tabs(facts.whose) {
-        // A guest has decks and games without an account.
-        [] => vec![Chapter::Overview, Chapter::Decks, Chapter::Games],
-        all => all.to_vec(),
-    };
-    if facts.whose == Whose::Other && facts.story.told && !all.contains(&Chapter::Games) {
-        all.push(Chapter::Games);
+/// The bookmarks of this book, in their order. A guest has decks and games
+/// without an account, and a visitor sees a player's games where Central shows
+/// them.
+pub(super) fn marks(facts: &Facts) -> Vec<Chapter> {
+    match facts.whose {
+        Whose::Own => Chapter::tabs(true).to_vec(),
+        Whose::Nobody => vec![Chapter::Overview, Chapter::Decks, Chapter::Games],
+        Whose::Other => {
+            let mut all = Chapter::tabs(false).to_vec();
+            all.extend(facts.story.told.then_some(Chapter::Games));
+            all
+        }
     }
-    all.retain(|chapter| chapter.written());
-    all
+}
+
+/// The chapters that are written in it.
+fn chapters(facts: &Facts) -> impl Iterator<Item = Chapter> {
+    marks(facts).into_iter().filter(|chapter| chapter.written())
 }
 
 /// Whether the chapter is a list with what is pointed at beside it.
@@ -178,7 +184,12 @@ fn list(
             }
             lines.append(&mut right);
         }
-        all.push((heads(&groups[..split], &list_only(&lines, split)), lines, on, false));
+        all.push((
+            heads(&groups[..split], &list_only(&lines, split)),
+            lines,
+            on,
+            false,
+        ));
     }
     // What found no room beside the list, or has no place there at all.
     let (_, columns) = beside(first);
@@ -187,7 +198,10 @@ fn list(
     for pair in rest.chunks(mount.columns.len().max(1)) {
         let mut lines = Leaf::new();
         for (at, column) in pair.iter().enumerate() {
-            lines.extend(column.iter().map(|line| core::Placed { column: at, ..*line }));
+            lines.extend(column.iter().map(|line| core::Placed {
+                column: at,
+                ..*line
+            }));
         }
         all.push((heads(&groups, &lines), lines, first, true));
     }

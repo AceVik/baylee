@@ -285,10 +285,7 @@ fn halves(shelf: &Shelf, pen: &Pen) -> Vec<Word> {
             shelf.house,
             press(DecksPress::Tab(DecksTab::House)),
         ),
-        Word::way(
-            Phrase::ImportDeck.text(lang),
-            press(DecksPress::Import),
-        ),
+        Word::way(Phrase::ImportDeck.text(lang), press(DecksPress::Import)),
     ];
     if !shelf.house {
         words.push(Word::way(
@@ -407,8 +404,15 @@ fn rows<'a>(mut group: Group<'a>, facts: &'a Facts, on: Option<usize>, pen: &Pen
     } else {
         (tall(pen, 20.0) + tall(pen, 15.0) + 14.0).max(76.0)
     };
-    let high = high.max(if pen.touch { 46.0 * pen.point / pen.s } else { 0.0 });
-    let next = facts.next.and_then(|at| facts.decks.get(at)).and_then(|deck| deck.index);
+    let high = high.max(if pen.touch {
+        46.0 * pen.point / pen.s
+    } else {
+        0.0
+    });
+    let next = facts
+        .next
+        .and_then(|at| facts.decks.get(at))
+        .and_then(|deck| deck.index);
     for (at, shown) in shelf.decks.iter().enumerate() {
         let look = Standing {
             high,
@@ -489,11 +493,21 @@ fn shelved(
     let deck = &shown.deck;
     let (high, lang) = (pen.px(look.high), pen.lang);
     if look.pointed {
-        pen.ink(c, row, (0.0, pen.px(1.0), w, high - pen.px(2.0)), INK.with_alpha(0.07));
+        pen.ink(
+            c,
+            row,
+            (0.0, pen.px(1.0), w, high - pen.px(2.0)),
+            INK.with_alpha(0.07),
+        );
     }
     if look.next {
         let mark = pen.least(5.0, 3.0);
-        pen.ink(c, row, (0.0, pen.px(1.0), mark, high - pen.px(2.0)), pen.metal);
+        pen.ink(
+            c,
+            row,
+            (0.0, pen.px(1.0), mark, high - pen.px(2.0)),
+            pen.metal,
+        );
     }
     let x = pen.px(12.0);
     let tall_ = high - pen.px(8.0);
@@ -525,7 +539,7 @@ fn shelved(
     pen.name(
         c,
         row,
-        (Hand::Strong, name, INK),
+        (Hand::Name, name, INK),
         &deck.name,
         (from, first, x + room - from),
     );
@@ -559,11 +573,24 @@ fn shelved(
         // Nobody has played it yet, and its colours stand for it.
         let side = 15.0;
         let whole = colours_width(&deck.identity, pen.px(side), pen.px(4.0));
-        colours(c, pen, row, &deck.identity, (w - end - whole, first + 2.0), side);
+        colours(
+            c,
+            pen,
+            row,
+            &deck.identity,
+            (w - end - whole, first + 2.0),
+            side,
+        );
     } else if let Some(rating) = deck.rating {
         let badge = pen.px(if large { 34.0 } else { 26.0 });
         let middle = pen.px(first) + pen.size(name) * 0.62;
-        pen.insignia(c, row, (w - end - badge * 0.5, middle, badge), rating.rank, true);
+        pen.insignia(
+            c,
+            row,
+            (w - end - badge * 0.5, middle, badge),
+            rating.rank,
+            true,
+        );
         pen.word(
             c,
             row,
@@ -573,7 +600,14 @@ fn shelved(
         );
     } else {
         let whole = colours_width(&deck.identity, pen.px(15.0), pen.px(4.0));
-        colours(c, pen, row, &deck.identity, (w - end - whole, first + 2.0), 15.0);
+        colours(
+            c,
+            pen,
+            row,
+            &deck.identity,
+            (w - end - whole, first + 2.0),
+            15.0,
+        );
     }
     if let Some(results) = results(deck, pen).filter(|_| !house) {
         let look = (Hand::Sans, under - 1.0, FADED);
@@ -608,7 +642,13 @@ fn shelved(
             (PENCIL, Phrase::ShellEdit)
         };
         let at = (w - pencil, pen.px(1.0), pencil, high - pen.px(2.0));
-        let open = pen.beside(c, row, at, Lead::Press(press(opens(index))), says.text(lang));
+        let open = pen.beside(
+            c,
+            row,
+            at,
+            Lead::Press(press(opens(index))),
+            says.text(lang),
+        );
         let size = pen.size(15.0) * 0.9;
         pen.sign(
             c,
@@ -716,7 +756,11 @@ fn large<'a>(facts: &'a Facts, shown: &'a Shown, pen: &Pen, ways: bool) -> Group
         (None, None) => 86.0,
     };
     let filing = if ways { 0.0 } else { 190.0 };
-    let rest: f32 = says(Group::bare(Side::Right)).rows.iter().map(|row| row.h).sum();
+    let rest: f32 = says(Group::bare(Side::Right))
+        .rows
+        .iter()
+        .map(|row| row.h)
+        .sum();
     let picture_high = (pen.tall - rest - name - filing - 34.0).clamp(110.0, 262.0);
     let group = Group::bare(Side::Right)
         .row(picture_high + 34.0, move |c, pen, row, w| {
@@ -833,8 +877,18 @@ fn filed<'a>(filing: &'a Filing, pen: &Pen) -> Group<'a> {
     let lang = pen.lang;
     let mut group = Group::new(Side::Right, Phrase::ShelfManage.text(lang));
     for (at, stop, written, hint) in [
-        (Field::DeckFolder, super::keys::FOLDER, &filing.folder, Phrase::ShelfFolder),
-        (Field::DeckTags, super::keys::TAGS, &filing.tags, Phrase::ShelfTags),
+        (
+            Field::DeckFolder,
+            super::keys::FOLDER,
+            &filing.folder,
+            Phrase::ShelfFolder,
+        ),
+        (
+            Field::DeckTags,
+            super::keys::TAGS,
+            &filing.tags,
+            Phrase::ShelfTags,
+        ),
     ] {
         group = field(group, pen, (at, stop), written, hint.text(lang), None);
     }
@@ -867,14 +921,7 @@ fn spoken(deck: &Deck, shown: Option<&Shown>, pen: &Pen) -> String {
 }
 
 /// The best deck of a format, for a visitor.
-fn line(
-    c: &mut Commands,
-    pen: &Pen,
-    row: Entity,
-    w: f32,
-    deck: &Deck,
-    pointed: bool,
-) {
+fn line(c: &mut Commands, pen: &Pen, row: Entity, w: f32, deck: &Deck, pointed: bool) {
     if pointed {
         pen.ink(
             c,

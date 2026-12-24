@@ -1,7 +1,7 @@
 //! The first chapter: who this is, and what stands out.
 
 use super::facts::{Deck, Facts, Whose};
-use super::pen::{At, FADED, Group, Hand, INK, Pen, RED, share};
+use super::pen::{At, FADED, Group, HAIR, Hand, INK, Pen, RED, share};
 use super::{Lead, Point, medals};
 use crate::lobby::play::PlayPress;
 use crate::lobby::{HubPress, Press};
@@ -14,7 +14,7 @@ use baylee_client_table::rank_art::RankArt;
 use bevy::prelude::*;
 
 pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
-    let mut all = vec![Group::bare(Side::Left).row(190.0, |c, pen, row, w| {
+    let mut all = vec![Group::bare(Side::Left).row(HEADER, |c, pen, row, w| {
         owner(c, pen, row, w, facts);
     })];
     if facts.whose == Whose::Nobody {
@@ -34,22 +34,15 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
     all
 }
 
-/// The portrait in its frame, the name, the rank, and since when.
+/// The portrait in its frame, the name, the rank, and the player's story.
 fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
     let side = pen.px(176.0);
     super::paper::portrait(c, pen, row, facts, side);
     let x = side + pen.px(18.0);
     let room = w - x;
     let long = facts.name.chars().count() > 14;
-    pen.name(
-        c,
-        row,
-        (Hand::Serif, if long { 36.0 } else { 46.0 }, INK),
-        &facts.name,
-        (x, if long { 26.0 } else { 18.0 }, room),
-    );
-    let mut under = facts.tag.clone().unwrap_or_default();
     let ai = facts.person.profile.as_ref().and_then(|p| p.ai.as_ref());
+    let mut under = facts.tag.clone().unwrap_or_default();
     if let Some(ai) = ai {
         let label = baylee_client_core::aiplayers::label(ai, pen.lang);
         under = [under, label]
@@ -58,16 +51,51 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
             .collect::<Vec<_>>()
             .join(" \u{b7} ");
     }
-    pen.name(c, row, (Hand::Sans, 16.0, FADED), &under, (x, 76.0, room));
+    // The tag stands at the end of the name's line, out of the name's way.
+    let tag = if under.is_empty() {
+        0.0
+    } else {
+        pen.breadth_of(&under, 15.0) + pen.px(12.0)
+    };
+    let size = if long { 36.0 } else { 46.0 };
+    let line = c
+        .spawn((
+            ChildOf(row),
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(x),
+                top: px(pen.px(if long { 20.0 } else { 10.0 })),
+                width: px((room - tag).max(0.0)),
+                align_items: AlignItems::Baseline,
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    // Its first letter in the league's ink, as a scribe would set it off.
+    let mut letters = facts.name.chars();
+    let first: String = letters.next().into_iter().collect();
+    pen.run(c, line, (Hand::Name, size, pen.ink), &first);
+    pen.run(c, line, (Hand::Name, size, INK), letters.as_str());
+    if !under.is_empty() {
+        pen.word(
+            c,
+            row,
+            (Hand::Sans, 15.0, FADED),
+            under,
+            (At::Right(0.0), if long { 38.0 } else { 36.0 }),
+        );
+    }
     if let Some(best) = facts.standing() {
         let format = format_name(best.format, pen.lang);
         if best.placement_games < 10 {
             pen.name(
                 c,
                 row,
-                (Hand::Serif, 19.0, INK),
+                (Hand::Strong, 19.0, INK),
                 &placement(best, pen.lang),
-                (x, 102.0, room),
+                (x, 72.0, room),
             );
         } else {
             let rank = rank_name(best.rank, pen.lang);
@@ -78,7 +106,7 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
                     Node {
                         position_type: PositionType::Absolute,
                         left: px(x),
-                        top: px(pen.px(98.0)),
+                        top: px(pen.px(68.0)),
                         width: px(room),
                         align_items: AlignItems::Baseline,
                         column_gap: px(pen.px(9.0)),
@@ -89,23 +117,86 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
                 ))
                 .id();
             let elo = Phrase::RankedElo.fill(pen.lang, &[&pen.lang.grouped(positive(best.elo))]);
-            pen.run(c, line, (Hand::Strong, 25.0, pen.ink), &rank);
+            pen.run(c, line, (Hand::Name, 25.0, pen.ink), &rank);
+            pen.run(c, line, (Hand::Strong, 18.0, INK), &elo);
             pen.run(
                 c,
                 line,
-                (Hand::Serif, 18.0, INK),
-                &format!("{elo} \u{b7} {format}"),
+                (Hand::Serif, 18.0, FADED),
+                &format!("\u{b7} {format}"),
             );
         }
     }
+    let told = (x, STORY_FROM, room);
     if ai.is_some() {
         let intro = Phrase::ProfileAiIntro.text(pen.lang);
-        pen.long(c, row, (Hand::Slant, 14.0, FADED), intro, (x, 130.0, room));
+        pen.long(c, row, (Hand::Slant, 14.0, FADED), intro, told);
+    } else if let Some(story) = story(facts, pen).filter(|s| fits(pen, s, room)) {
+        pen.long(
+            c,
+            row,
+            (Hand::Slant, STORY, INK.mix(&FADED, 0.55)),
+            &story,
+            told,
+        );
     } else if let Some((year, month)) = facts.since {
+        // Where the story has no room, when it began.
         let month = super::month(pen.lang, month);
         let since = Phrase::BookSince.fill(pen.lang, &[month, &year.to_string()]);
-        pen.name(c, row, (Hand::Slant, 16.0, FADED), &since, (x, 134.0, room));
+        pen.name(c, row, (Hand::Slant, 16.0, FADED), &since, told);
     }
+    pen.flourish(c, row, (pen.px(HEADER - 3.0), w));
+}
+
+/// The height of the first row: the portrait and what stands beside it.
+const HEADER: f32 = 196.0;
+/// The size the story is written in, and where it begins in the first row.
+const STORY: f32 = 15.5;
+const STORY_FROM: f32 = 108.0;
+
+/// Whether the story has room beside the portrait: its letters keep their
+/// least size in a small book, where the row itself is lower.
+fn fits(pen: &Pen, story: &str, room: f32) -> bool {
+    let high = pen.px(HEADER - STORY_FROM - 10.0);
+    pen.lines(story, STORY, room) * pen.size(STORY) * 1.32 <= high
+}
+
+/// The player's story in one or two sentences, from what is known: when the
+/// book was begun, and the games in it. Each sentence stands by itself, so
+/// one that cannot be said is left out.
+pub(super) fn story(facts: &Facts, pen: &Pen) -> Option<String> {
+    let lang = pen.lang;
+    let began = facts.since.map(|(year, month)| {
+        Phrase::BookStoryBegan.fill(lang, &[super::month(lang, month), &year.to_string()])
+    });
+    let games = played(facts).and_then(|(games, wins)| {
+        let share = share(wins, games)?;
+        let n = lang.grouped(games.into());
+        let count = usize::try_from(games).unwrap_or(usize::MAX);
+        Some(Phrase::BookStoryGames.fill_count(lang, count, &["", &n, &share]))
+    });
+    let told: Vec<String> = began.into_iter().chain(games).collect();
+    (!told.is_empty()).then(|| told.join(" "))
+}
+
+/// Games played and won: all of them where this device counted them, else
+/// the ranked ones of every season.
+fn played(facts: &Facts) -> Option<(u32, u32)> {
+    if let Some(all) = facts.tally {
+        return Some((all.games, all.wins));
+    }
+    let profile = facts.person.profile.as_ref()?;
+    let career = profile
+        .formats
+        .iter()
+        .filter(|s| s.track == Track::Player)
+        .fold((0u32, 0u32), |(games, wins), s| {
+            (
+                games.saturating_add(s.career.games),
+                wins.saturating_add(s.career.wins),
+            )
+        });
+    (career.0 > 0).then_some(career)
 }
 
 /// An Elo as the grouping writes it.
@@ -207,7 +298,7 @@ pub(super) fn ladder_line(c: &mut Commands, pen: &Pen, row: Entity, w: f32, s: &
     pen.name(
         c,
         row,
-        (Hand::Serif, 20.0, INK),
+        (Hand::Strong, 20.0, INK),
         format_name(s.format, pen.lang),
         (x, 10.0, bar - x),
     );
@@ -239,7 +330,7 @@ pub(super) fn ladder_line(c: &mut Commands, pen: &Pen, row: Entity, w: f32, s: &
         pen.word(
             c,
             row,
-            (Hand::Serif, 22.0, INK),
+            (Hand::Name, 22.0, INK),
             pen.lang.grouped(positive(s.elo)),
             (At::Right(0.0), 8.0),
         );
@@ -259,7 +350,7 @@ fn figures(c: &mut Commands, pen: &Pen, row: Entity, w: f32, all: &[(String, &st
     for (at, (number, what)) in all.iter().enumerate() {
         let x = w * at as f32;
         let room = w - pen.px(10.0);
-        pen.name(c, row, (Hand::Serif, 32.0, INK), number, (x, 2.0, room));
+        pen.name(c, row, (Hand::Name, 32.0, INK), number, (x, 2.0, room));
         pen.name(c, row, (Hand::Sans, 15.0, FADED), what, (x, 42.0, room));
     }
 }
@@ -534,7 +625,7 @@ pub(super) fn deck_words(
             true,
         );
     }
-    pen.name(c, row, (Hand::Serif, 26.0, INK), &deck.name, (x, 0.0, name));
+    pen.name(c, row, (Hand::Name, 26.0, INK), &deck.name, (x, 0.0, name));
     let mut under = deck.format.clone();
     if deck.copies > 0 {
         let n = deck.copies as usize;
@@ -546,7 +637,13 @@ pub(super) fn deck_words(
     if let Some(rating) = deck.rating {
         let elo = pen.lang.grouped(positive(rating.elo));
         let text = Phrase::BookDeckElo.fill(pen.lang, &[&elo]);
-        pen.name(c, row, (Hand::Serif, 19.0, pen.ink), &text, (x, 88.0, room));
+        pen.name(
+            c,
+            row,
+            (Hand::Strong, 19.0, pen.ink),
+            &text,
+            (x, 88.0, room),
+        );
     }
     if let Some(results) = super::shelf::results(deck, pen) {
         let y = if deck.rating.is_some() { 114.0 } else { 90.0 };
@@ -568,7 +665,7 @@ fn news<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
             pen.name(
                 c,
                 row,
-                (Hand::Serif, 20.0, RED),
+                (Hand::Strong, 20.0, RED),
                 waits,
                 (x, 5.0, w - x - way),
             );
@@ -597,7 +694,7 @@ fn news<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     Some(group)
 }
 
-/// The last three ranked games this device saw.
+/// The last ranked games this device saw, as a ledger: one ruled line each.
 fn last_games<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     if facts.games.is_empty() {
         return None;
@@ -607,23 +704,31 @@ fn last_games<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
         Some(Lead::Go(Chapter::Games, None)),
     );
     group.even = true;
-    for game in facts.games.iter().rev().take(3) {
-        group = group.row(29.0, move |c, pen, row, w| {
+    // Five where the page has the room: two lines of news take one of them.
+    let many = if facts.waits.is_some() && facts.news.is_some() {
+        4
+    } else {
+        5
+    };
+    for (at, game) in facts.games.iter().rev().take(many).enumerate() {
+        group = group.row(31.0, move |c, pen, row, w| {
             let lost = game.won == Some(false);
-            let ink = if lost { RED } else { INK };
-            pen.word(
+            if at > 0 {
+                pen.ink(c, row, (0.0, 0.0, w, pen.point), HAIR.with_alpha(0.3));
+            }
+            let mark = pen.least(21.0, 17.0);
+            pen.outcome(
                 c,
                 row,
-                (Hand::Serif, 17.0, ink),
-                result(game.won, pen.lang),
-                (At::Left(pen.px(4.0)), 4.0),
+                game.won,
+                (mark * 0.5 + pen.px(2.0), pen.px(16.0), mark),
             );
             pen.word(
                 c,
                 row,
-                (Hand::Serif, 17.0, INK),
+                (Hand::Strong, 17.0, INK),
                 format_name(game.format, pen.lang),
-                (At::Left(pen.px(34.0)), 4.0),
+                (At::Left(mark + pen.px(14.0)), 5.0),
             );
             let elo = pen.lang.grouped(positive(game.elo));
             pen.word(
@@ -631,28 +736,25 @@ fn last_games<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
                 row,
                 (Hand::Sans, 15.0, FADED),
                 elo,
-                (At::Right(w * 0.24), 5.0),
+                (At::Right(w * 0.2), 6.0),
             );
+            // A loss is red and lighter, a win in the heavy hand: the sign
+            // and the weight say it without the colour.
+            let (hand, ink) = if lost {
+                (Hand::Serif, RED)
+            } else {
+                (Hand::Name, INK)
+            };
             pen.word(
                 c,
                 row,
-                (Hand::Serif, 17.0, ink),
+                (hand, 17.0, ink),
                 signed(game.delta),
-                (At::Right(0.0), 4.0),
+                (At::Right(pen.px(2.0)), 5.0),
             );
         });
     }
     Some(group)
-}
-
-/// The one mark for a result.
-fn result(won: Option<bool>, lang: Lang) -> &'static str {
-    match won {
-        Some(true) => Phrase::BookMarkWon,
-        Some(false) => Phrase::BookMarkLost,
-        None => Phrase::BookMarkDrawn,
-    }
-    .text(lang)
 }
 
 pub(super) fn signed(delta: i32) -> String {
@@ -693,7 +795,13 @@ mod tests {
     #[test]
     fn a_result_is_one_mark_in_every_language() {
         for lang in Lang::ALL {
-            let marks = [Some(true), Some(false), None].map(|won| result(won, lang));
+            // The marks the pen writes into its discs (`Pen::outcome`).
+            let marks = [
+                Phrase::BookMarkWon,
+                Phrase::BookMarkLost,
+                Phrase::BookMarkDrawn,
+            ]
+            .map(|mark| mark.text(lang));
             for mark in &marks {
                 assert_eq!(mark.chars().count(), 1, "{lang:?}: {marks:?}");
             }
@@ -703,5 +811,73 @@ mod tests {
             (signed(14), signed(-12)),
             ("+14".into(), "\u{2212}12".into())
         );
+    }
+
+    fn pen_of(fonts: &crate::hud::UiFonts, lang: Lang) -> Pen<'_> {
+        Pen::plain(fonts, lang, 1.0)
+    }
+
+    /// The story is whole sentences in every language: every slot filled,
+    /// the year and the grouped number of games in it, and two sentences
+    /// where both are known.
+    #[test]
+    fn the_story_is_told_in_every_language() {
+        let fonts = crate::hud::UiFonts::default();
+        let facts = super::super::samples::own();
+        let (games, _) = played(&facts).expect("the sample has played");
+        for lang in Lang::ALL {
+            let pen = pen_of(&fonts, lang);
+            let told = story(&facts, &pen).expect("a story");
+            assert!(!told.contains(['{', '}', '$']), "{lang:?}: {told}");
+            assert!(told.contains("2025"), "{lang:?}: {told}");
+            assert!(
+                told.contains(&lang.grouped(games.into())),
+                "{lang:?}: {told}"
+            );
+            assert!(told.contains('%'), "{lang:?}: {told}");
+            let began = Phrase::BookStoryBegan.fill(lang, &["", "2025"]);
+            assert!(told.len() > began.len() + 8, "{lang:?}: a second sentence");
+            // It begins with a word, not with a number.
+            assert!(!told.starts_with(|c: char| c.is_ascii_digit()), "{lang:?}");
+        }
+    }
+
+    /// Each sentence stands by itself: without the day the book was begun
+    /// only the games are told, without a game only the beginning, and
+    /// nothing is made up where nothing is known.
+    #[test]
+    fn the_story_says_only_what_is_known() {
+        let fonts = crate::hud::UiFonts::default();
+        let pen = pen_of(&fonts, Lang::En);
+        let mut facts = super::super::samples::own();
+        facts.since = None;
+        let games = story(&facts, &pen).expect("the games alone");
+        assert!(games.contains("games have been played") && !games.contains("begun"));
+        let mut facts = super::super::samples::own();
+        facts.tally = Some(super::super::facts::Tally {
+            games: 1,
+            wins: 1,
+            streak: None,
+        });
+        let one = story(&facts, &pen).expect("one game");
+        assert!(one.ends_with("1 game has been played so far."), "{one}");
+        let nobody = super::super::samples::nobody(true);
+        assert_eq!(story(&nobody, &pen), None);
+    }
+
+    /// Beside the portrait the story has room in every language at the
+    /// sizes the open book is shown in, so the bare "with us since" line is
+    /// only what a small page falls back to.
+    #[test]
+    fn the_story_has_room_beside_the_portrait() {
+        let fonts = crate::hud::UiFonts::default();
+        let facts = super::super::samples::own();
+        for lang in Lang::ALL {
+            let pen = pen_of(&fonts, lang);
+            let told = story(&facts, &pen).expect("a story");
+            // A page of the open book is 510 wide at full size.
+            let room = pen.px(510.0 - 194.0);
+            assert!(fits(&pen, &told, room), "{lang:?}: {told}");
+        }
     }
 }

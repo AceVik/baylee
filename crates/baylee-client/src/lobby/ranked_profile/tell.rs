@@ -3,8 +3,8 @@
 use super::journal::{Panel, Stats};
 use super::{Book, Page};
 use crate::lobby::home;
-use crate::lobby::replays::{self, Online};
 use crate::lobby::profilebook::{Ask, Best, DeckRating, Machines, Person, Played, Reading, Told};
+use crate::lobby::replays::{self, Online};
 use crate::lobby::{LobbyState, Mailbox};
 use baylee_account::ranked::Outcome;
 use baylee_client_core::lobby::profilebook::Chapter;
@@ -163,7 +163,9 @@ pub(super) fn the_book(
             .iter()
             .map(|game| Confirmed {
                 id: game.id,
-                replay: game.replay_id.map(|id| uuid::Uuid::from_bytes(id).to_string()),
+                replay: game
+                    .replay_id
+                    .map(|id| uuid::Uuid::from_bytes(id).to_string()),
                 seat: game.seat,
                 format: game.format,
                 at: game.observed,

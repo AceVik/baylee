@@ -72,6 +72,12 @@ BookAgainstAis = Gegen KIs
 
 # Its lines.
 BookSince = dabei seit { $month } { $year }
+BookStoryBegan = Dieses Buch wurde im { $month } { $year } begonnen.
+BookStoryGames =
+    { $count ->
+        [one] Bisher wurde { $n } Partie gespielt.
+       *[other] Bisher wurden { $n } Partien gespielt, { $share } davon gewonnen.
+    }
 BookPlacement = Platzierung { $n } von 10
 BookToTier = → { $tier }
 

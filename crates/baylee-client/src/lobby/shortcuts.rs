@@ -245,9 +245,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         ShellAction::GoDecks if table && (in_room || !state.reads(Chapter::Decks)) => {
             Some(Press::Header(super::header::HeaderPress::Nav(1)))
         }
-        ShellAction::GoReplays
-            if table && (in_room || !state.reads(Chapter::Games)) =>
-        {
+        ShellAction::GoReplays if table && (in_room || !state.reads(Chapter::Games)) => {
             super::header::nav_press_for(state, super::header::NavTab::Replays)
         }
         ShellAction::Search if table && state.reads(Chapter::Games) && !in_room => {

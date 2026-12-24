@@ -282,7 +282,11 @@ impl Pointed {
         let gone = at.filter(|_| self.find(now, Chapter::Decks).is_none());
         let fewer = was.shelf.house == now.shelf.house && now.shelf.total < was.shelf.total;
         if let Some(at) = gone.filter(|_| fewer) {
-            self.at(now, Chapter::Decks, at.min(now.shelf.decks.len().saturating_sub(1)));
+            self.at(
+                now,
+                Chapter::Decks,
+                at.min(now.shelf.decks.len().saturating_sub(1)),
+            );
         }
     }
 }

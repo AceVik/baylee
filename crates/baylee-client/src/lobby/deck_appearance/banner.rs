@@ -1,10 +1,7 @@
 //! A private deck banner uses an earned sleeve or playmat. It never crops
 //! Scryfall artwork or changes which cosmetic the player wears in a game.
 use super::{Book, Id, LoadReward, LobbyState, Page};
-use crate::{
-    prefs::Prefs,
-    shellkit::tokens,
-};
+use crate::{prefs::Prefs, shellkit::tokens};
 use baylee_account::advent::AssetMeta;
 use baylee_client_core::lobby::shelf::labels::Banner;
 use bevy::prelude::*;

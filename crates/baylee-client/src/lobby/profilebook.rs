@@ -27,9 +27,7 @@ mod shelf;
 mod tests;
 mod words;
 
-pub(crate) use facts::{
-    Best, DeckRating, Listed, Machines, Moving, Person, Played, Pointed, Told,
-};
+pub(crate) use facts::{Best, DeckRating, Listed, Machines, Moving, Person, Played, Pointed, Told};
 
 use super::{Field, LobbyScreen, LobbyState, Mailbox, Press};
 use crate::hud::UiFonts;
@@ -49,7 +47,7 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use facts::{Facts, gather};
 use leaves::{Place, chapter, listed, places};
-use paper::{Foot, PaperMaterial, PaperParams, Tab};
+use paper::{Foot, PaperMaterial, PaperParams, Tab, Tilt};
 use pen::Pen;
 use std::cell::Cell;
 
@@ -278,20 +276,6 @@ impl Mount {
             Flow::Spread(high)
         }
     }
-
-    /// How wide a line may be that lies there: the ribbon keeps its part of
-    /// the right page free.
-    fn width(&self, column: usize, bottom: f32) -> f32 {
-        let whole = self.columns[column].width();
-        if self.kind == Kind::Page || column == 0 {
-            return whole;
-        }
-        let plate = self.area(Area::of(0.0, 0.0, 100.0, 100.0));
-        let line = self.columns[column];
-        let down = (line.y0 + bottom - plate.y0) / plate.height() * 100.0;
-        let edge = plate.x0 + core::ribbon_left(down) / 100.0 * plate.width();
-        whole.min(edge - line.x0)
-    }
 }
 
 /// Where the keys go once the page is written.
@@ -370,8 +354,8 @@ impl Reading {
         (self.mount.is_some() && self.facts.whose != facts::Whose::Other).then(|| self.chapter())
     }
 
-    fn tabs(&self) -> &'static [Chapter] {
-        tabs(self.facts.whose)
+    fn tabs(&self) -> Vec<Chapter> {
+        leaves::marks(&self.facts)
     }
 
     /// The order its stops stand in.
@@ -515,15 +499,6 @@ impl Reading {
                 }
             }
         }
-    }
-}
-
-/// The bookmarks of a book: none in a guest's, which is one spread.
-fn tabs(whose: facts::Whose) -> &'static [Chapter] {
-    match whose {
-        facts::Whose::Own => Chapter::tabs(true),
-        facts::Whose::Other => Chapter::tabs(false),
-        facts::Whose::Nobody => &[],
     }
 }
 
@@ -813,7 +788,12 @@ fn aim(
 }
 
 /// The lobby and the book tell each other which chapter is open.
-fn agree(reading: &mut Reading, state: &mut ResMut<LobbyState>, mailbox: Option<&Mailbox>, still: bool) {
+fn agree(
+    reading: &mut Reading,
+    state: &mut ResMut<LobbyState>,
+    mailbox: Option<&Mailbox>,
+    still: bool,
+) {
     if reading.mount.is_none() || reading.over {
         return;
     }
@@ -905,7 +885,7 @@ struct Root {
 #[derive(Component, Clone, PartialEq, Debug)]
 struct Furniture {
     order: &'static str,
-    whose: facts::Whose,
+    marks: Vec<Chapter>,
     chapter: Chapter,
     foot: (usize, usize, Option<Vec<String>>),
     metal: Option<Color>,
@@ -930,6 +910,8 @@ struct TabRow;
 struct Veil;
 
 const Z_TABS: i32 = 1;
+/// The pages' painted edge, over the bookmarks that come out from behind it.
+const Z_EDGE: i32 = 2;
 const Z_PAGE: i32 = 3;
 const Z_VEIL: i32 = 5;
 const Z_RIBBON: i32 = 6;
@@ -1063,7 +1045,7 @@ fn write(
         .filter(|_| mount.kind == Kind::Page);
     let want = Furniture {
         order,
-        whose: reading.facts.whose,
+        marks: reading.tabs(),
         chapter: reading.chapter(),
         foot: place.map_or((0, 1, None), |p| (p.leaf, p.leaves, next)),
         metal: league,
@@ -1082,7 +1064,10 @@ fn write(
     for (old, page) in pages.iter().filter(|_| !fresh) {
         let stays = shown.contains(&page.place)
             && page.version == reading.version
-            && reading.places.get(page.place).is_some_and(|p| p.on == page.on)
+            && reading
+                .places
+                .get(page.place)
+                .is_some_and(|p| p.on == page.on)
             && page.order == order;
         if !stays {
             c.entity(old).try_despawn();
@@ -1138,9 +1123,11 @@ fn furnish(c: &mut Commands, pen: &Pen, root: Entity, mount: &Mount, what: Furni
     };
     let small = mount.kind == Kind::Page;
     let marks = layer(if small { Z_TOP } else { Z_TABS });
+    let edge = layer(Z_EDGE);
     let ribbon = layer(Z_RIBBON);
     let top = layer(Z_TOP);
-    paper::tabs(c, pen, marks, mount, (tabs(what.whose), what.chapter), 0);
+    paper::tabs(c, pen, marks, mount, (&what.marks, what.chapter), 0);
+    paper::edge(c, edge, mount);
     paper::ribbon(c, ribbon, mount, what.metal, 0);
     paper::close(c, pen, top, mount, 0);
     if small {
@@ -1192,18 +1179,8 @@ fn ink(
     for line in &place.lines {
         let column = &mount.columns[line.column];
         let (top, high) = (line.y * mount.s, line.h * mount.s);
-        // A table keeps one width: that of its lowest row on this leaf.
-        let low = place
-            .lines
-            .iter()
-            .filter(|l| {
-                groups[line.block].even
-                    && line.row.is_some()
-                    && (l.block, l.column) == (line.block, line.column)
-            })
-            .map(|l| (l.y + l.h) * mount.s)
-            .fold(top + high, f32::max);
-        let wide = mount.width(line.column, low);
+        // All of the page's width: nothing lies on the paper but writing.
+        let wide = column.width();
         let side = if line.column == 0 {
             Side::Left
         } else {
@@ -1275,8 +1252,20 @@ fn how_far(c: &mut Commands, pen: &Pen, page: Entity, column: &Area, (leaf, of):
         (pen::At::Left(middle - half), top),
     );
     let ways = [
-        (leaf > 0, "\u{2039}", -1, "leaf-back", Phrase::RankedPrevPage),
-        (leaf + 1 < of, "\u{203a}", 1, "leaf-next", Phrase::RankedNextPage),
+        (
+            leaf > 0,
+            "\u{2039}",
+            -1,
+            "leaf-back",
+            Phrase::RankedPrevPage,
+        ),
+        (
+            leaf + 1 < of,
+            "\u{203a}",
+            1,
+            "leaf-next",
+            Phrase::RankedNextPage,
+        ),
     ];
     for (_, sign, by, stop, says) in ways.into_iter().filter(|(there, ..)| *there) {
         let x = middle + f32::from(by) * (half + pen.px(14.0) + side * 0.5) - side * 0.5;
@@ -1287,7 +1276,10 @@ fn how_far(c: &mut Commands, pen: &Pen, page: Entity, column: &Area, (leaf, of):
             at,
             (pen::Hand::Bold, 19.0, pen.ink),
             sign,
-            (pen::At::Left((side - pen.breadth_of(sign, 19.0)) * 0.5), top - 1.0),
+            (
+                pen::At::Left((side - pen.breadth_of(sign, 19.0)) * 0.5),
+                top - 1.0,
+            ),
         );
     }
 }
@@ -1334,8 +1326,9 @@ fn veil(
     }
 }
 
-/// How far a bookmark lifts under the pointer, and in how many seconds.
-const RISE: f32 = 3.0;
+/// How far a bookmark is drawn out from behind its page under the pointer or
+/// the keys, and in how many seconds.
+const RISE: f32 = 5.0;
 const RISE_IN: f32 = 0.1;
 
 /// Lifts the bookmark under the pointer or the keys.
@@ -1343,11 +1336,11 @@ fn rise(
     time: Res<Time>,
     reduce: Option<Res<ReduceMotion>>,
     keys: (Option<Res<InputFocus>>, Option<Res<InputFocusVisible>>),
-    mut tabs: Query<(Entity, &Tab, &Hovered, &mut UiTransform)>,
+    mut tabs: Query<(Entity, &Tab, Option<&Tilt>, &Hovered, &mut UiTransform)>,
 ) {
     let keyed = focused(&keys);
     let still = ReduceMotion::on(reduce.as_deref());
-    for (entity, tab, hovered, mut at) in &mut tabs {
+    for (entity, tab, tilt, hovered, mut at) in &mut tabs {
         let hot = !tab.open && (hovered.get() || keyed == Some(entity));
         let to = if hot { -RISE } else { 0.0 };
         let Val::Px(now) = at.translation.y else {
@@ -1359,7 +1352,12 @@ fn rise(
         } else {
             now + (to - now).clamp(-step, step)
         };
-        at.set_if_neq(UiTransform::from_translation(Val2::px(0.0, next)));
+        // It keeps the tilt it was sewn in with.
+        at.set_if_neq(UiTransform {
+            translation: Val2::px(0.0, next),
+            rotation: Rot2::degrees(tilt.map_or(0.0, |tilt| tilt.0)),
+            ..UiTransform::IDENTITY
+        });
     }
 }
 
@@ -1578,8 +1576,8 @@ fn settle_focus(
             .map(|(entity, ..)| entity)
     };
     let open = || {
-        let mut tabs = reading.tabs().iter();
-        tabs.position(|c| *c == reading.chapter())
+        let tabs = reading.tabs();
+        tabs.iter().position(|c| *c == reading.chapter())
     };
     let to = match want {
         Want::Mark(at) => mark(at),

@@ -14,7 +14,7 @@ ways into the game. Made on 23.12.2026.
 | `close-lit.webp` (2720 x 500, q86) | `close-lit.png` | Rows 330 to 829 of job 309740a0 |
 | `close-wing-left.webp`, `close-wing-right.webp` (572 x 1536 each, q86) | `close-wing-left.png`, `close-wing-right.png` | The outer strips of job ad338866, blended over the close view's outer 140 px |
 | `book.webp` (2720 x 1536, q88) | `book.png` | Job 0765e479 without its oval and its ribbon, which 88b2bc4e painted over: the player's book from above, open, both pages bare. It has no lit copy and no wings; in a wider window its outer 6 % end in the dark |
-| `book-ribbon.webp` (1037 x 926 with alpha, q88) | `book-ribbon.png` | The ribbon of job 0765e479 as grey satin, at x 1410, y 610 of the same picture. The client gives it the colour of the player's league |
+| `book-ribbon.webp` (1037 x 926 with alpha, q88) | `book-ribbon.png` | The ribbon of job 0765e479 as grey satin, at x 1410, y 610 of the same picture. The client gives it the colour of the player's league and shows only its end under the right page (`profilebook::RIBBON_END_CUT`): the part that lay across the page covered what was written there |
 | `table-plate.webp` (2720 x 500, q90) | `table/plate.png` | Rows 1036 to 1535 of the master with the six things gone: the master wherever the table shows, repaired wood only under them |
 | `things.webp` (1776 x 952, lossless), `things-soft.webp` (444 x 238, lossless) | `table/*.png`, `table/layers.json` | The shapes of the six things, of the cards alone and of the book's ribbon, and how far a point lies from their edges, written by `cargo tools art lobby-table` |
 

@@ -74,6 +74,11 @@ BookAgainstAis = Против ИИ
 
 # Its lines.
 BookSince = с нами с { $year } г., { $month }
+BookStoryBegan = Эта книга начата в { $year } г. ({ $month }).
+BookStoryGames =
+    { $count ->
+       *[other] Сыграно партий: { $n }, из них выиграно: { $share }.
+    }
 BookPlacement = Отбор: { $n } из 10
 BookToTier = → { $tier }
 

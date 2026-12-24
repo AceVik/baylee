@@ -141,7 +141,10 @@ fn offline_play_and_create_table_sheet_hide_online_only_controls() {
 #[test]
 fn offline_replays_omit_server_source_tabs_while_online_replays_offer_them() {
     let mut offline = offline_app();
-    offline.world_mut().resource_mut::<LobbyState>().hub = Hub::Replays;
+    offline
+        .world_mut()
+        .resource_mut::<LobbyState>()
+        .read_book(Chapter::Games);
     app_settle(&mut offline);
     let off_presses = presses(&mut offline);
     assert!(
@@ -162,7 +165,10 @@ fn offline_replays_omit_server_source_tabs_while_online_replays_offer_them() {
     let mut online = headless();
     sized(&mut online, 1400.0);
     stocked(&mut online);
-    online.world_mut().resource_mut::<LobbyState>().hub = Hub::Replays;
+    online
+        .world_mut()
+        .resource_mut::<LobbyState>()
+        .read_book(Chapter::Games);
     app_settle(&mut online);
     let on_presses = presses(&mut online);
     assert!(
@@ -183,7 +189,7 @@ fn a_page_of_replays_that_did_not_come_can_be_asked_for_again() {
     stocked(&mut app);
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
-        state.hub = Hub::Replays;
+        state.read_book(Chapter::Games);
         state.replays.local_read = true;
         state.replays.online = Online::Asking(20);
         state.replays.library.online_total = 40;
@@ -279,7 +285,7 @@ fn a_first_page_of_replays_that_was_missed_leaves_a_button_to_ask_again() {
             // same.
             state.replays.library.online_held = 20;
             state.replays.library.online_total = 20;
-            state.hub = Hub::Replays;
+            state.read_book(Chapter::Games);
         }
         assert_eq!(answered(&mut app), Online::Missed, "{missed:?}");
         app.update();

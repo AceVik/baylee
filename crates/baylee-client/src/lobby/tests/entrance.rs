@@ -36,5 +36,5 @@ fn login_flies_over_the_lobby_and_blocks_its_controls_until_arrival() {
     let scene = app.world().resource::<crate::vista::FrontScene>();
     assert!(!scene.entering && !scene.shown);
     tap_control(&mut app, "decks", |press| *press == decks);
-    assert_eq!(app.world().resource::<LobbyState>().hub, Hub::Decks);
+    assert!(app.world().resource::<LobbyState>().reads(Chapter::Decks));
 }

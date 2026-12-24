@@ -193,4 +193,3 @@ pub(in crate::lobby) fn groups(state: &LobbyState, prefs: &Preferences) -> Vec<(
     }
     groups.into_iter().chain(names.into_values()).collect()
 }
-

@@ -53,10 +53,7 @@ pub(super) fn press(
 /// its press has sounded already.
 pub(crate) fn opened_from(view: View, state: &LobbyState) -> bool {
     match view {
-        View::Home => {
-            state.book.open
-                || !matches!(state.hub, Hub::Play | Hub::Gateways)
-        }
+        View::Home => state.book.open || !matches!(state.hub, Hub::Play | Hub::Gateways),
         View::Close => {
             state.draft.visible(state) || state.play.page == crate::lobby::play::StepPage::House
         }
