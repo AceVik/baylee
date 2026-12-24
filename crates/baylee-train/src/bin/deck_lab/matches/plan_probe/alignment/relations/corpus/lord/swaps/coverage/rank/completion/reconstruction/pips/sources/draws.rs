@@ -36,7 +36,7 @@ fn extend(old: u16, symbols: &[u8], source: Source) -> u16 {
     next
 }
 
-fn samples(
+pub(super) fn samples(
     main: usize,
     others: usize,
     lands: &[Source],
