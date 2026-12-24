@@ -8,6 +8,8 @@ use super::super::{
 use super::{BTreeSet, Batch, Contrast, Draws, Exchange, Result, ensure};
 use baylee_core::decklimits;
 
+mod list;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Axis {
     EarlierLater,
@@ -106,10 +108,15 @@ impl Batch<Draws> {
             Self::Abstained => Exchanges::Abstained,
             Self::Forced(fill) => Exchanges::Forced(fill),
             Self::Choice { original, rows } => {
-                ensure!(!rows.is_empty());
+                let (_, first) = rows
+                    .first()
+                    .ok_or_else(|| anyhow::anyhow!("empty exchange set"))?;
+                let main: Vec<_> = first.main.keys().copied().collect();
+                let command: Vec<_> = first.command.keys().copied().collect();
                 let mut seen = BTreeSet::new();
                 let mut out = Vec::with_capacity(rows.len());
                 for (swap, row) in rows {
+                    ensure!(row.main.keys().eq(&main) && row.command.keys().eq(&command));
                     ensure!(seen.insert((swap.removed, swap.added)));
                     out.push((swap, signals(row)?));
                 }
