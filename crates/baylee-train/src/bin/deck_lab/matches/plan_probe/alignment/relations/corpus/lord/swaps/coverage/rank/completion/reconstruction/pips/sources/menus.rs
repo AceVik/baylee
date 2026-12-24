@@ -9,6 +9,7 @@ use super::{
 };
 
 mod controls;
+mod reversals;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Menu {
@@ -75,6 +76,7 @@ struct Distribution {
 fn training_source_coverage() -> Result<()> {
     let split = partition::pinned()?;
     let mut reports = BTreeMap::<String, Distribution>::new();
+    let mut flips = reversals::Survey::default();
     let census = coverage::learning_only(&split, |deck, ready| {
         let mut groups = [0; 5];
         let mut matches = [0; 2];
@@ -92,6 +94,14 @@ fn training_source_coverage() -> Result<()> {
                 Menu::Known(values) if values.windows(2).all(|p| p[0] == p[1]) => 3,
                 Menu::Known(values) => {
                     let costs = requirements(&menu)?.ok_or_else(|| anyhow::anyhow!("lost cost"))?;
+                    let (value, identity, _) =
+                        printed::key(menu[0]).ok_or_else(|| anyhow::anyhow!("missing key"))?;
+                    flips.record(
+                        (deck.format.clone(), value, identity),
+                        deck.family,
+                        &costs,
+                        &values,
+                    )?;
                     for (n, hit) in matches
                         .iter_mut()
                         .zip(controls::contrasts(&costs, &values)?)
@@ -129,6 +139,9 @@ fn training_source_coverage() -> Result<()> {
         let [total, swap] = report.controls.each_ref().map(Support::totals);
         ensure!(swap.0 <= total.0 && total.0 <= distinct.0);
         ensure!(swap.2 <= total.2 && total.2 <= distinct.2);
+        let (seen, cases, lineages) = flips.counts(name);
+        ensure!(seen == distinct.0 && cases <= seen && lineages <= distinct.2);
+        println!("reversed {name} distinct={seen} slots={cases} families={lineages}");
         println!(
             "controlled {name} distinct={distinct:?} same_total={total:?} color_swap={swap:?}"
         );
