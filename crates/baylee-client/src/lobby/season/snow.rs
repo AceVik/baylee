@@ -85,7 +85,7 @@ pub(super) struct SnowParams {
     pub(super) look: Vec4,
     pub(super) size: Vec4,
     warm: [Vec4; 3],
-    fades: Vec4,
+    pub(super) fades: Vec4,
     pub(super) quiet: [Vec4; QUIET],
     pub(super) panels: [Vec4; PANELS],
     rims: [Vec4; PANELS],
