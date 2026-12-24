@@ -28,6 +28,10 @@ struct Inventory {
     digest: String,
 }
 
+pub(crate) fn available() -> Result<Vec<(TrainingMain, Zones)>> {
+    Ok(inventory()?.available)
+}
+
 fn inventory() -> Result<Inventory> {
     let root = repo_root();
     let raw = fs::read(root.join("data/decks/manifest.v4.json"))?;

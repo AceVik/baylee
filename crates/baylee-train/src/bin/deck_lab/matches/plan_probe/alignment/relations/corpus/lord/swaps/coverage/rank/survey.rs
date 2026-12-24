@@ -7,14 +7,14 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
-struct Support {
+pub(super) struct Support {
     pairs: usize,
     lists: usize,
     families: BTreeSet<u64>,
 }
 
 impl Support {
-    fn record(&mut self, n: usize, family: u64) {
+    pub(super) fn record(&mut self, n: usize, family: u64) {
         self.pairs += n;
         if n > 0 {
             self.lists += 1;
@@ -22,7 +22,7 @@ impl Support {
         }
     }
 
-    fn totals(&self) -> (usize, usize, usize) {
+    pub(super) fn totals(&self) -> (usize, usize, usize) {
         (self.pairs, self.lists, self.families.len())
     }
 }

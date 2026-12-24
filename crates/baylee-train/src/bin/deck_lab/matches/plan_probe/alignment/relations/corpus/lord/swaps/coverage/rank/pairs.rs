@@ -41,7 +41,7 @@ pub struct Counts {
 
 // Compare signs within the same pair. Reversing the options reverses both
 // signs together, so the category is independent of the order of the names.
-fn joint_class(input: &Input) -> usize {
+pub(super) fn joint_class(input: &Input) -> usize {
     use std::cmp::Ordering::Equal;
 
     let (Some(out), Some(inc)) = (&input.outgoing.known, &input.incoming.known) else {

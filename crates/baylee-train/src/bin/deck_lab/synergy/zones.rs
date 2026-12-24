@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 mod inventory;
+pub(crate) use inventory::available;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Zones {
