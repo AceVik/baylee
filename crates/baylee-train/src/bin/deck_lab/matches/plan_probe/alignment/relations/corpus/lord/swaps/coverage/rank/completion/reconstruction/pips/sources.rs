@@ -13,6 +13,8 @@ mod coverage;
 mod draws;
 mod menus;
 mod retained;
+#[cfg(test)]
+mod shortage;
 
 pub(super) use coverage::Coverage;
 pub(super) use retained::capacities;
