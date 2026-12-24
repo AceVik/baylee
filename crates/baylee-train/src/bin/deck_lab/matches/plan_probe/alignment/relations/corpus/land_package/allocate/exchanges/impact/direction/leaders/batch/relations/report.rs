@@ -17,7 +17,7 @@ const CLASSES: [(Relation, &str); N] = [
 ];
 
 impl Method {
-    fn check(&self, choices: (u64, usize, usize)) -> Result<()> {
+    pub(super) fn check(&self, choices: (u64, usize, usize)) -> Result<()> {
         ensure!(self.total.affected.totals() == choices);
         for hits in std::iter::once(&self.total)
             .chain(&self.earlier)
