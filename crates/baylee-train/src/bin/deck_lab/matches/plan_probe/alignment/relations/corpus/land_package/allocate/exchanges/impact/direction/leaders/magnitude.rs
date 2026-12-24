@@ -7,7 +7,7 @@ mod extrema;
 
 pub(super) use extrema::comparison::{
     Relation,
-    proposal::{Exchange, Proposal, describe},
+    proposal::{Classified, Exchange, Group, Proposal, describe, describe_extended},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

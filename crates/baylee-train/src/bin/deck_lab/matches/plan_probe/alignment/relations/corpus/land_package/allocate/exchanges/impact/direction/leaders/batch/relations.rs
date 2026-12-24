@@ -8,6 +8,7 @@ use registration::Evaluation;
 use std::cmp::Ordering::{Equal, Greater, Less};
 use std::collections::BTreeMap;
 
+mod extended;
 mod report;
 mod survey;
 
@@ -21,16 +22,21 @@ struct Methods {
     frozen: Proposal,
 }
 
-impl Evaluation for Methods {
-    fn evaluate(rest: &Counts, places: u32, command: &[CardIndex]) -> Result<Self> {
+impl Methods {
+    fn read(command: &[CardIndex], run: impl Fn(Rule) -> Result<Proposal>) -> Result<Self> {
         ensure!(command.iter().collect::<BTreeSet<_>>().len() == command.len());
-        let run = |rule| describe(rest, places, command, rule);
         Ok(Self {
             leaders: command.len(),
             even: run(Rule::Even)?,
             pips: run(Rule::Pips)?,
             frozen: run(Rule::Frozen)?,
         })
+    }
+}
+
+impl Evaluation for Methods {
+    fn evaluate(rest: &Counts, places: u32, command: &[CardIndex]) -> Result<Self> {
+        Self::read(command, |rule| describe(rest, places, command, rule))
     }
 
     fn checked_kind(&self, places: u32, leaders: usize) -> Result<Kind> {

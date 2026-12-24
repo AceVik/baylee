@@ -8,7 +8,7 @@ use super::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Group {
+pub(in super::super::super::super::super) enum Group {
     CompleteOriginal,
     CompleteWithAdded,
     PartialWithAdded,
@@ -16,10 +16,10 @@ enum Group {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Classified {
-    group: Group,
-    earlier: Relation,
-    later: Relation,
+pub(in super::super::super::super::super) struct Classified {
+    pub(in super::super::super::super::super) group: Group,
+    pub(in super::super::super::super::super) earlier: Relation,
+    pub(in super::super::super::super::super) later: Relation,
 }
 
 fn checked(id: CardIndex, observation: &Effect<Windows>) -> Result<Effect<Changes>> {
@@ -45,7 +45,10 @@ fn checked(id: CardIndex, observation: &Effect<Windows>) -> Result<Effect<Change
 }
 
 impl Exchange {
-    fn classify_extended(&self, registered: &[CardIndex]) -> Result<Classified> {
+    pub(in super::super::super::super::super) fn classify_extended(
+        &self,
+        registered: &[CardIndex],
+    ) -> Result<Classified> {
         ensure!((1..=decklimits::MAX_COMMANDERS).contains(&registered.len()));
         let ids = registered.iter().copied().collect::<BTreeSet<_>>();
         ensure!(ids.len() == registered.len() && ids.iter().eq(self.command.keys()));

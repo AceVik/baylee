@@ -12,6 +12,8 @@ use super::{CardIndex, Changes, Contrast, Description, Ordering, Relation, Resul
 mod coverage;
 mod extended;
 
+pub(in super::super::super::super) use coverage::{Classified, Group};
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scope {
     Outside,
@@ -135,7 +137,7 @@ pub(in super::super::super::super) fn describe(
     describe_batch(batch_using(rest, places, command, rule, exact)?, command)
 }
 
-fn describe_extended(
+pub(in super::super::super::super) fn describe_extended(
     rest: &Counts,
     places: u32,
     command: &[CardIndex],
