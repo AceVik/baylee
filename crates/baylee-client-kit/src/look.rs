@@ -441,8 +441,15 @@ mod tests {
         for row in plate.row {
             for glass in card {
                 let ground = over(plate.well, over(row, glass));
-                let ratio = ratio(look.ready.with_alpha(0.85), ground);
-                assert!(ratio >= 4.5, "a version on {row:?}: {ratio}");
+                for ink in [
+                    look.ready,
+                    look.muted,
+                    crate::palette::DANGER,
+                    crate::palette::ACTIVE,
+                ] {
+                    let ratio = ratio(ink.with_alpha(0.85), ground);
+                    assert!(ratio >= 4.5, "a version in {ink:?} on {row:?}: {ratio}");
+                }
             }
         }
     }

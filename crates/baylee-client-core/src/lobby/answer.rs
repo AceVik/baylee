@@ -58,6 +58,15 @@ impl Lobby {
             self.health.unreachable = false;
             self.note(Phrase::GatewayBack);
         }
+        if matches!(
+            event,
+            LobbyEvent::Left
+                | LobbyEvent::Failed(_)
+                | LobbyEvent::GatewayLost
+                | LobbyEvent::Seated(_)
+        ) {
+            self.leaving = false;
+        }
         let event = self.choice_answered(event)?;
         match event {
             LobbyEvent::GatewayLost => {

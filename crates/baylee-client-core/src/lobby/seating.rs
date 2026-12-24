@@ -542,7 +542,7 @@ impl Lobby {
             .iter()
             .find(here)
             .is_some_and(|g| g.state == "waiting" && g.mine().is_some());
-        if !waited || self.narrowed(listing) {
+        if !waited || self.leaving || self.narrowed(listing) {
             return OwnRoom::There;
         }
         if std::mem::replace(&mut self.room_missed, true) {
@@ -721,6 +721,7 @@ impl Lobby {
         }
         self.busy = true;
         self.asked_for = None;
+        self.leaving = true;
         self.note(Phrase::LeavingTable);
         Some(LobbyRequest::LeaveGame {
             game_id: game_id.to_string(),

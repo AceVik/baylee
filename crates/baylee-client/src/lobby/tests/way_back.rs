@@ -558,6 +558,46 @@ fn a_table_that_is_gone_by_then_is_said_to_be() {
     assert_eq!(state.returning, crate::lobby::over::Returning::No);
 }
 
+/// The gateway no longer knows the table whose chair is asked for: `404`
+/// with a body, for a chair of old and for one kept for the next game. The
+/// strip goes with the notice, and the list is asked for again.
+#[test]
+fn a_chair_the_gateway_no_longer_knows_is_said_to_be_gone() {
+    for kept in [false, true] {
+        let mut app = lobby(At::Chair, DESKTOP);
+        let mut state = state_mut(&mut app);
+        let lobby = &mut state.lobby;
+        let mut own = table(At::Chair);
+        own.rematch = kept;
+        let game = own.id.clone();
+        lobby.apply(LobbyEvent::Games(GameListing::of(vec![own])));
+        let request = lobby.return_to_game(&game).expect("a request");
+        assert_eq!(matches!(request, LobbyRequest::Rematch { .. }), kept);
+        let (_, expect) = build("http://gw", Some("tok"), "en", request);
+        let answer = ehttp::Response {
+            url: "http://gw/".into(),
+            ok: false,
+            status: 404,
+            status_text: String::new(),
+            headers: ehttp::Headers::default(),
+            bytes: br#"{"error":"no such game"}"#.to_vec(),
+        };
+        let Reply::Event(event) = refused_reply(&answer, &expect, true, lobby.lang()) else {
+            panic!("kept {kept}: another answer");
+        };
+        let next = lobby.apply(event);
+        assert!(
+            matches!(next, Some(LobbyRequest::ListGames(_))),
+            "kept {kept}"
+        );
+        assert_eq!(lobby.status(), Phrase::ReturnTableGone.text(lobby.lang()));
+        assert!(
+            baylee_client_core::lobby::strips::strip(lobby).is_none(),
+            "kept {kept}"
+        );
+    }
+}
+
 /// The builder asks about unsaved changes. "Discard" goes on to the table,
 /// "keep editing" stays.
 #[test]

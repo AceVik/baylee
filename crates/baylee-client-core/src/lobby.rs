@@ -1526,6 +1526,9 @@ pub struct Lobby {
     /// The last list lacked the waiting room this player holds a ticket for
     /// ([`Self::own_room`]).
     room_missed: bool,
+    /// Getting up from a table is asked for and not answered yet: the feed may
+    /// show the room closed first, which is then no news.
+    leaving: bool,
     /// The tables whose chairs we have already asked to be handed back.
     ///
     /// One request per table, not one per listing: the ask fires off a

@@ -113,6 +113,33 @@ fn a_room_the_gateway_no_longer_knows_is_said_to_be_gone() {
     assert_eq!(lobby.status(), gone, "said once, and it stands");
 }
 
+/// The feed may show the room closed before the answer to leaving it comes.
+#[test]
+fn a_room_the_player_leaves_is_not_reported_as_gone() {
+    let mut lobby = seated_lobby();
+    sits(&mut lobby, 0);
+    let gone = Phrase::ReturnTableGone.text(lobby.lang());
+    assert!(lobby.leave_table("g1").is_some());
+    for _ in 0..3 {
+        let next = lobby.apply(LobbyEvent::Games(GameListing::of(Vec::new())));
+        assert_eq!(next, None, "nothing is asked while the leaving is out");
+        assert_ne!(lobby.status(), gone);
+    }
+    lobby.apply(LobbyEvent::Left);
+    assert_eq!(lobby.awaiting(), None);
+    lobby.apply(LobbyEvent::Games(GameListing::of(Vec::new())));
+    assert_ne!(lobby.status(), gone);
+
+    // A leaving that failed proves nothing either way: the list counts again.
+    sits(&mut lobby, 0);
+    assert!(lobby.leave_table("g1").is_some());
+    lobby.apply(LobbyEvent::Failed("no".into()));
+    lobby.apply(LobbyEvent::Games(GameListing::of(Vec::new())));
+    lobby.apply(LobbyEvent::Games(GameListing::of(Vec::new())));
+    assert_eq!(lobby.awaiting(), None);
+    assert_eq!(lobby.status(), gone);
+}
+
 /// A search leaves out the player's own table, and proves nothing by it.
 #[test]
 fn a_search_does_not_take_the_room_away() {
