@@ -250,7 +250,7 @@ pub(super) fn rule(commands: &mut Commands, parent: Entity, kit: Kit, icon: char
                 ..default()
             },
             TextLayout::default().with_justify(Justify::Center),
-            TextColor(tokens::READY),
+            TextColor(tokens::GOLD),
             Pickable::IGNORE,
         ))
         .id();
