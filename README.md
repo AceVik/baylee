@@ -198,9 +198,10 @@ you:
 - **The client's logic has no renderer in it.** What a click means, what is
   on offer and where things lie is decided in `baylee-client-core`, a crate
   without Bevy with more than 3,000 tests. The Bevy crates draw it.
-- **The client plays no rules.** It gets a view and sends answers, over a
-  websocket to a gateway or over pipes to an engine process beside it. Both
-  speak the same messages, so every offline game tests the online format too.
+- **The game runs somewhere else.** The desktop client gets a view and sends
+  answers, over a websocket to a gateway or over pipes to an engine process
+  beside it. Both speak the same messages, so every offline game tests the
+  online format too.
 - **The engine is deterministic.** No clock, no I/O, one seeded random number
   generator. The same game with the same answers always ends the same way.
   Replays, bug reports and the tests build on that.

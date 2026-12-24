@@ -526,7 +526,7 @@ not a broader legal approval.
    this entry to the owner for the okay.
 
    **Recordings of the game show its card images** (owner, 23.10.2026).
-   The README's loops and the website's screenshot section are recordings
+   The README's pictures and the website's screenshot section are recordings
    of the client as it plays, card images included; until then they used the
    text view. The rule above, "No card images are committed to the repo",
    was written against shipping an image as an asset (the card back); a

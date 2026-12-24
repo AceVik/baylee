@@ -1,7 +1,7 @@
 # README pictures
 
-Pictures of the running client for the two READMEs, 1600×900 WebP. The names
-with `.de` are the German ones.
+Pictures of the running client for the two READMEs, as WebP: `table.webp` is
+1200×703, the others 1600×900. The names with `.de` are the German ones.
 
 | File | What it shows | Card images |
 | --- | --- | --- |

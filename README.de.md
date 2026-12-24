@@ -208,8 +208,8 @@ interessiert dich vielleicht das:
 - **In der Logik des Clients steckt keine Darstellung.** Was ein Klick bedeutet,
   was angeboten wird und wo etwas liegt, entscheidet `baylee-client-core`, eine
   Crate ohne Bevy mit mehr als 3.000 Tests. Die Bevy-Crates zeichnen es.
-- **Der Client spielt keine Regeln.** Er bekommt eine Sicht und schickt
-  Antworten, über einen WebSocket an ein Gateway oder über Pipes an einen
+- **Die Partie läuft woanders.** Der Desktop-Client bekommt eine Sicht und
+  schickt Antworten, über einen WebSocket an ein Gateway oder über Pipes an einen
   Engine-Prozess daneben. Beide sprechen dieselben Nachrichten, deshalb prüft
   jede Offline-Partie auch das Online-Format.
 - **Die Engine ist deterministisch.** Keine Uhr, keine Ein-/Ausgabe, ein
