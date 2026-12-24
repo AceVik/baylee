@@ -240,4 +240,29 @@ fn the_painted_home_shows_the_way_back_to_a_running_draft() {
     assert_eq!(waits(&app), back, "the home shows it");
     press(&mut app, Press::Draft(Action::Open));
     assert_eq!(waits(&app), None, "and the press opened the page");
+    press(
+        &mut app,
+        Press::Header(crate::lobby::header::HeaderPress::Nav(0)),
+    );
+    assert_eq!(waits(&app), back, "the lobby's own tab leads out of it");
+    assert!(
+        lobby(&app).draft.data.current.is_some(),
+        "and the draft goes on"
+    );
+}
+
+/// The last round's result stood in the final table four seconds late, and
+/// the table named its winners without it.
+#[test]
+fn the_table_is_read_again_when_a_round_ends() {
+    let draft = Draft::new(&DraftSource::Baylee { set: None }, vec![false, true], 42).unwrap();
+    let mut desk = Desk::default();
+    desk.apply(table(&draft), None);
+    desk.board.side.age = 0.;
+    desk.apply(table(&draft), None);
+    assert!(desk.board.side.age < 1., "nothing ended");
+    let mut over = table(&draft);
+    over.current.as_mut().unwrap().done = true;
+    desk.apply(over, None);
+    assert!(desk.board.side.age > 60., "the draft ended");
 }

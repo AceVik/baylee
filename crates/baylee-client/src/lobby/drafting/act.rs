@@ -116,6 +116,15 @@ pub(super) fn forget_password(state: &mut LobbyState) {
     }
 }
 
+/// Closes the draft's page for the lobby behind it. The draft goes on, and
+/// the lobby shows the way back.
+pub(in crate::lobby) fn put_away(state: &mut LobbyState) {
+    if state.draft.visible(state) {
+        state.draft = std::mem::take(&mut state.draft).closed(state);
+        forget_password(state);
+    }
+}
+
 /// A second press on a card this soon after the first is a double click.
 const DOUBLE_CLICK: f32 = 0.45;
 
@@ -141,8 +150,7 @@ impl Action {
             return;
         }
         if self == Self::Close {
-            state.draft = std::mem::take(&mut state.draft).closed(state);
-            forget_password(state);
+            put_away(state);
             return;
         }
         let desk = &mut state.draft;

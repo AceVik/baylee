@@ -146,6 +146,7 @@ fn navigate_hub(n: u8, cx: Cx<'_, '_, '_, '_, '_>) {
         // The lobby itself, and not what lies open there.
         _ => {
             cx.state.book.open = false;
+            crate::lobby::drafting::put_away(cx.state);
             Hub::Play
         }
     };

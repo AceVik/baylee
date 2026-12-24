@@ -27,6 +27,7 @@ mod rounds;
 mod tests;
 
 pub(crate) use act::Action;
+pub(super) use act::put_away;
 pub(super) use act::{answer, escape, join_invited, password_entered};
 pub(super) use build::{press as build_press, standing as builds};
 pub(crate) use desk::Ask;
