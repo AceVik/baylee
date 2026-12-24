@@ -7,6 +7,7 @@ use crate::synergy::TrainingMain;
 use anyhow::{Context as _, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod combined;
 mod gaps;
 mod paid;
 mod shapes;
@@ -168,6 +169,7 @@ impl Coverage {
         self.gaps
             .check(format, self.creature.unknown, self.payment.unknown)?;
         self.paid.check(format, self.payment.unknown)?;
+        combined::Summary::read(self)?.print(format);
         Ok(())
     }
 }
