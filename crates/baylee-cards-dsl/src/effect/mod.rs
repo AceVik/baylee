@@ -243,6 +243,12 @@ pub enum TriggerRemember {
     /// it as [`Amount::EventAmount`]: "you gain 1 life for each creature
     /// returned to your hand this way".
     Counting(&'static Amount),
+    /// The cards the reveal this stands in has found (`Effect::RevealUntilThen`),
+    /// in one trigger about all of them: "sacrifice those lands at the
+    /// beginning of your next end step" (Will Riker, First in the Field), with
+    /// [`Effect::SacrificeDelayedObjects`]. None found, none made. Appended to
+    /// preserve replay identities.
+    FoundTogether,
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).
@@ -7500,7 +7506,8 @@ pub enum Effect {
     },
     /// "Sacrifice them": the permanents the delayed trigger resolving was made
     /// about, as far as each is still that object and its controller's
-    /// (CR 603.7c, 701.21a), at once. Only the engine writes it. Lane "faults".
+    /// (CR 603.7c, 701.21a), at once. The engine writes it for tokens; a card
+    /// does with [`TriggerRemember::FoundTogether`]. Lane "faults".
     SacrificeDelayedObjects,
     // Lane "zones", 23.12.2026.
     /// The cards the enclosing [`Self::CaptureAffected`] remembers change

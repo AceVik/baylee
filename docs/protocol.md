@@ -597,6 +597,10 @@ From revision 7 a ward whose spell or ability has left the stack asks nobody for
 its price and counters nothing (CR 701.6a); below it the second of two wards
 asked about a spell the first had countered, and a refusal "countered" the card
 in the graveyard once more.
+From revision 7 the lands Will Riker, First in the Field finds are sacrificed by
+one delayed trigger; below it each land had a trigger of its own.
+From revision 6 "that many" of a trigger on counters being put is the number
+put (none was known below it), "you may remove a time counter from this card"
 is asked for a card in exile (below it the question was skipped), and a
 blocking creature that dies is remembered as blocking (CR 603.10a). A view
 shows a card as suspended where it has suspend, is in exile and has a time

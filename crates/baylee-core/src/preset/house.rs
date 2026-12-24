@@ -401,6 +401,8 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   by side whether it qualifies (CR 601.3e). Before, the front was.
 ///   A second ward leaves a spell alone that the first has countered (CR
 ///   701.6a). Before, it asked for its price and countered the card again.
+///   The lands of Will Riker, First in the Field are sacrificed by one delayed
+///   trigger (CR 603.7), not by one for each of them.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

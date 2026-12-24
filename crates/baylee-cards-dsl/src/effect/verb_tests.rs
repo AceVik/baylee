@@ -1707,6 +1707,7 @@ fn every_effect_with_a_token_says_whether_it_creates_one() {
         "ExileIfDiesThisTurn",
         "MayExileTokensCreatedWithThisForCounters",
         "PutAllCountersFromIntoFound",
+        "SacrificeDelayedObjects",
         "TransformSource",
         "WhenCreatedTokenLeavesBattlefield",
         "WhenSourceLeavesBattlefieldForCreatedTokens",
