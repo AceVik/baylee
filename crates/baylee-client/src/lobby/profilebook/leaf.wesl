@@ -135,7 +135,9 @@ fn leaf(below: vec4<f32>, at: vec2<f32>, turned: f32) -> vec4<f32> {
         return out;
     }
     let edge = pixel / (PAGE * wide);
-    let cover = inside_y * (1.0 - smoothstep(1.0 - edge, 1.0 + edge, u));
+    // The ink under a leaf that sets out fades with the rest of it.
+    let wet = select(0.0, params.ink.y, params.ink.x > 0.5 && params.ink.x < 1.5);
+    let cover = (1.0 - wet) * inside_y * (1.0 - smoothstep(1.0 - edge, 1.0 + edge, u));
     if cover <= 0.0 {
         return out;
     }

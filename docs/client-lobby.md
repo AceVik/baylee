@@ -1155,8 +1155,9 @@ The ribbon and the open bookmark have the colour of the player's league.
   question answers `Rejected`: there are no awards to show then, and the
   session is untouched. A read that failed keeps what stood before.
 - **Pointing.** What the pointer or the keys rest on gets small brackets in
-  ink and is explained at the foot of its page, never in a box over it; on a
-  small page a tap does both.
+  ink and is explained at the foot of its page, never in a box over it. On a
+  small page a tap opens the note on a slip of paper over the foot, and the
+  next tap puts it away.
 - **Turning.** `lobby::profilebook::Turner` says what is seen at a time and
   `leaf.wesl` draws it: up to five leaves fly for a far bookmark, a press
   during the turn sends it on or back from where it is, and the ink of the new

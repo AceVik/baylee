@@ -407,6 +407,7 @@ pub(super) fn portrait(c: &mut Commands, pen: &Pen, row: Entity, facts: &Facts, 
                 border_radius: BorderRadius::MAX,
                 ..default()
             },
+            ZIndex(1),
             BorderGradient::from(LinearGradient::new(
                 150.0_f32.to_radians(),
                 vec![
