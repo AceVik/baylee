@@ -135,6 +135,14 @@ fn contrast(
     for (id, row) in before {
         changes.insert(id, leader_effect(row, after[&id])?);
     }
+    // Effects are keyed by identity. Count physical cards independently,
+    // including the open slots and all retained copies of the same name.
+    ensure!(main.keys().eq(rest.keys()));
+    ensure!(changes.len() == command.len() && command.iter().all(|id| changes.contains_key(id)));
+    let retained = main.keys().map(|id| rest[id]).sum::<u32>();
+    for fill in [report.fill, alt.exchange.fill] {
+        ensure!(retained + fill.iter().sum::<u32>() == rest.values().sum::<u32>() + places);
+    }
     Ok(Contrast {
         main,
         command: changes,
