@@ -12,11 +12,11 @@ use baylee_core::{
 
 mod slot;
 
-const BASICS: [CardIndex; 5] = [PLAINS, ISLAND, SWAMP, MOUNTAIN, FOREST];
+pub(super) const BASICS: [CardIndex; 5] = [PLAINS, ISLAND, SWAMP, MOUNTAIN, FOREST];
 
 /// Use the printed cost of an unambiguous single face. Colour identity
 /// and activated abilities cannot supply missing coloured requirements.
-fn spell(id: CardIndex) -> Option<[u8; 6]> {
+pub(super) fn printed_cost(id: CardIndex) -> Option<([u8; 6], u32)> {
     let def = card(id)?;
     let [face] = def.faces else {
         return None;
@@ -46,7 +46,11 @@ fn spell(id: CardIndex) -> Option<[u8; 6]> {
         return None;
     }
     validate_choices(id, DeckChoices::default()).ok()?;
-    fixed(face.mana_cost)
+    Some((fixed(face.mana_cost)?, face.mana_cost.cmc()))
+}
+
+fn spell(id: CardIndex) -> Option<[u8; 6]> {
+    printed_cost(id).map(|(symbols, _)| symbols)
 }
 
 #[derive(Default, Debug, PartialEq, Eq)]
