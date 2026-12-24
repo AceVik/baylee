@@ -1,0 +1,40 @@
+{
+  "schema": "deck_plan_subtype_rank_v1",
+  "cases": {
+    "ranger_kudro": {
+      "outgoing": {"known": true, "gained": 2, "lost": 0, "unchanged": 1, "unknown": 0},
+      "incoming": {"known": true, "gained": 0, "lost": 1, "unchanged": 2, "unknown": 0},
+      "excluded": 1
+    },
+    "kudro_ranger": {
+      "outgoing": {"known": true, "gained": 0, "lost": 2, "unchanged": 1, "unknown": 0},
+      "incoming": {"known": true, "gained": 1, "lost": 0, "unchanged": 2, "unknown": 0},
+      "excluded": 1
+    },
+    "opposing": {
+      "outgoing": {"known": true, "gained": 0, "lost": 0, "unchanged": 2, "unknown": 0},
+      "incoming": {"known": true, "gained": 1, "lost": 1, "unchanged": 0, "unknown": 0},
+      "excluded": 0
+    },
+    "tie": {
+      "outgoing": {"known": true, "gained": 0, "lost": 0, "unchanged": 2, "unknown": 0},
+      "incoming": {"known": true, "gained": 0, "lost": 0, "unchanged": 1, "unknown": 1},
+      "excluded": 0
+    },
+    "one_sided": {
+      "outgoing": {"known": true, "gained": 1, "lost": 0, "unchanged": 0, "unknown": 0},
+      "incoming": {"known": false, "gained": 0, "lost": 0, "unchanged": 0, "unknown": 1},
+      "excluded": 0
+    },
+    "masked": {
+      "outgoing": {"known": false, "gained": 0, "lost": 0, "unchanged": 0, "unknown": 2},
+      "incoming": {"known": false, "gained": 0, "lost": 0, "unchanged": 0, "unknown": 2},
+      "excluded": 0
+    },
+    "no_partner": {
+      "outgoing": {"known": false, "gained": 0, "lost": 0, "unchanged": 0, "unknown": 0},
+      "incoming": {"known": false, "gained": 0, "lost": 0, "unchanged": 0, "unknown": 0},
+      "excluded": 1
+    }
+  }
+}
