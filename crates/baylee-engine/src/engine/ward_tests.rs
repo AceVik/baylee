@@ -219,36 +219,42 @@ fn hall_animation_grants_ward_and_stacking_animations_creates_independent_instan
 
 #[test]
 fn activated_abilities_trigger_ward_and_keep_their_paid_activation_cost_when_countered() {
-    let mut engine = Duel::new(405, card("Plains"))
-        .battlefield(0, &[card("Twining Twins")])
-        .battlefield(1, &[card("Auriok Bladewarden")])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_their_main_phase(&mut engine, seat(1));
-    let twins = on_battlefield(&engine, seat(0), card("Twining Twins")).unwrap();
-    let warden = on_battlefield(&engine, seat(1), card("Auriok Bladewarden")).unwrap();
-    engine
-        .apply(
-            seat(1),
-            PlayerAction::ActivateAbility {
-                source: warden,
-                ability_index: 0,
-            },
-        )
-        .unwrap();
-    aim(&mut engine, twins);
-    wait_for_payment(&mut engine);
-    engine.apply(seat(1), PlayerAction::YesNo(false)).unwrap();
-    pass_until(&mut engine, stack_is_empty);
-    assert_eq!(pt(&engine, twins), (4, 4));
-    assert!(
+    for revision in [6, baylee_core::preset::RULES_REVISION] {
+        let mut engine = Duel::new(405, card("Plains"))
+            .battlefield(0, &[card("Twining Twins")])
+            .battlefield(1, &[card("Auriok Bladewarden")])
+            .house_rules(baylee_core::preset::HouseRules {
+                rules_revision: revision,
+                ..house_rules()
+            })
+            .start();
+        keep_mulligans(&mut engine);
+        reach_their_main_phase(&mut engine, seat(1));
+        let twins = on_battlefield(&engine, seat(0), card("Twining Twins")).unwrap();
+        let warden = on_battlefield(&engine, seat(1), card("Auriok Bladewarden")).unwrap();
         engine
-            .state()
-            .object(warden)
-            .unwrap()
-            .status
-            .contains(Status::TAPPED)
-    );
+            .apply(
+                seat(1),
+                PlayerAction::ActivateAbility {
+                    source: warden,
+                    ability_index: 0,
+                },
+            )
+            .unwrap();
+        aim(&mut engine, twins);
+        wait_for_payment(&mut engine);
+        engine.apply(seat(1), PlayerAction::YesNo(false)).unwrap();
+        pass_until(&mut engine, stack_is_empty);
+        assert_eq!(pt(&engine, twins), (4, 4));
+        assert!(
+            engine
+                .state()
+                .object(warden)
+                .unwrap()
+                .status
+                .contains(Status::TAPPED)
+        );
+    }
 }
 
 #[test]
@@ -651,4 +657,126 @@ fn every_printed_mana_ward_card_in_the_pool_counters_a_declined_hostile_spell() 
             "{name}"
         );
     }
+}
+
+/// Two creatures with ward {1} are the targets of one Frost Breath, whose
+/// controller has mana to spare. Pays for the first `paid` wards and says how
+/// often they were asked and how often the spell was countered.
+fn one_spell_at_two_wards(revision: u16, paid: usize) -> (Engine<RegistryLookup>, usize, usize) {
+    let mut engine = Duel::new(431, card("Island"))
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: revision,
+            ..house_rules()
+        })
+        .battlefield(0, &[card("Twining Twins"); 2])
+        .battlefield(1, &[card("Island"); 6])
+        .hand(1, &[card("Frost Breath")])
+        .start();
+    keep_mulligans(&mut engine);
+    reach_their_main_phase(&mut engine, seat(1));
+    cast_from_hand(&mut engine, seat(1), card("Frost Breath"));
+    let Pending::ChooseTargets {
+        player, options, ..
+    } = engine.pending().clone()
+    else {
+        panic!("expected targets: {:?}", engine.pending());
+    };
+    assert_eq!(options.len(), 2, "both creatures can be chosen");
+    engine
+        .apply(player, PlayerAction::ChooseObjects { objects: options })
+        .unwrap();
+    let mut asked = 0;
+    loop {
+        pass_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::YesNo { .. }) || stack_is_empty(e)
+        });
+        let Pending::YesNo { player, prompt, .. } = *engine.pending() else {
+            break;
+        };
+        assert_eq!(player, seat(1));
+        assert!(matches!(prompt, YesNoPrompt::PayTax { mana: 1 }));
+        engine
+            .apply(player, PlayerAction::YesNo(asked < paid))
+            .unwrap();
+        asked += 1;
+    }
+    let countered = engine
+        .state()
+        .journal
+        .entries()
+        .iter()
+        .filter(|entry| matches!(entry.event, GameEvent::SpellCountered { .. }))
+        .count();
+    (engine, asked, countered)
+}
+
+/// CR 702.21a, CR 701.6a: the spell is countered once, and the second ward
+/// has nothing left to counter. It asked for its price all the same, and the
+/// refusal "countered" the card in the graveyard.
+#[test]
+fn a_second_ward_leaves_a_countered_spell_alone() {
+    let (engine, asked, countered) = one_spell_at_two_wards(7, 0);
+    assert_eq!((asked, countered), (1, 1));
+    assert!(in_graveyard(&engine, seat(1), card("Frost Breath")).is_some());
+}
+
+/// A spell still on the stack owes the second ward its price like the first.
+#[test]
+fn a_second_ward_asks_about_a_spell_that_is_still_there() {
+    let (_, asked, countered) = one_spell_at_two_wards(7, 1);
+    assert_eq!((asked, countered), (2, 1));
+    let (_, asked, countered) = one_spell_at_two_wards(7, 2);
+    assert_eq!((asked, countered), (2, 0));
+}
+
+/// `COMPAT(rules_revision 7)`: below it the price was asked all the same.
+#[test]
+fn below_revision_seven_a_second_ward_asked_about_a_countered_spell() {
+    let (engine, asked, countered) = one_spell_at_two_wards(6, 0);
+    assert_eq!((asked, countered), (2, 2));
+    assert!(in_graveyard(&engine, seat(1), card("Frost Breath")).is_some());
+}
+
+/// The rule goes by the shape of the price, so every ward has to be of that
+/// shape, printed or given by another permanent.
+#[test]
+fn every_ward_of_the_pool_is_a_price_for_the_spell_it_saw() {
+    use baylee_cards_dsl::{
+        AbilityDef, Modifier, Trigger,
+        parts::{Part, Parts},
+    };
+    let (mut printed, mut given) = (0, 0);
+    for (_, def) in baylee_cards::generated::ALL {
+        let _ = def.any_part(&mut |part| {
+            let effects: &[baylee_cards_dsl::Effect] = match part {
+                Part::Ability(AbilityDef::Triggered {
+                    trigger: Trigger::Ward,
+                    effects,
+                    ..
+                }) => {
+                    printed += 1;
+                    effects
+                }
+                Part::Modifier(Modifier::GrantTriggered {
+                    trigger: Trigger::Ward,
+                    effects,
+                    ..
+                }) => {
+                    given += 1;
+                    effects
+                }
+                _ => return false,
+            };
+            assert!(
+                matches!(effects, [price] if crate::resolve::unless_paid::counters_unless_paid(price)),
+                "{}: {effects:?}",
+                def.name()
+            );
+            false
+        });
+    }
+    assert!(
+        printed > 30 && given > 30,
+        "{printed} printed, {given} given"
+    );
 }

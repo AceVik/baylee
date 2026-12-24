@@ -89,6 +89,7 @@ mod keep_one_of_each;
 mod keep_one_of_each_tests;
 mod landwalk;
 mod target_groups;
+pub(crate) mod unless_paid;
 mod untap_suppression;
 pub use damage_together::{printed_width, program};
 pub(crate) use extra_turns::apply_rules as apply_turn_rules;
@@ -3003,6 +3004,27 @@ fn init_resolution_lki(state: &GameState, res: &mut Resolution) {
     );
 }
 
+/// What the instruction before this one changed is told before it begins.
+fn bring_up_to_date(state: &mut GameState) {
+    // Continuous effects apply at all times (CR 613), so an effect of
+    // this resolution sees what the one before it did: Bridgeworks
+    // Battle's "gets +2/+2 until end of turn. It fights …" is dealt at
+    // the pumped power. The projection used to be refreshed only between
+    // engine steps, which made every effect after a pump or a counter in
+    // the same resolution read the creature as it had been before it.
+    // One generation compare when nothing moved, which is every effect
+    // that did not just change a characteristic.
+    state.capture_entry_history();
+    state.refresh_characteristics();
+    state.award_enduring_stories();
+    state.award_citys_blessings();
+    // Each instruction is an event of its own: a source that left in an
+    // earlier one applies none of its rules to this one (#291). Not
+    // after `exec`, which may have suspended in the middle of one.
+    crate::replacement::expire_departed_rules(state);
+    state.note_trigger_rules();
+}
+
 fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
     subjects::flush(state, res);
     linked_reanimation::flush(state, res);
@@ -3093,26 +3115,10 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         if begins_mode || res.pc == 0 || !counters::same_placement(&res.effects[res.pc - 1], &op) {
             state.journal.begin_counters();
         }
-        // Continuous effects apply at all times (CR 613), so an effect of
-        // this resolution sees what the one before it did: Bridgeworks
-        // Battle's "gets +2/+2 until end of turn. It fights …" is dealt at
-        // the pumped power. The projection used to be refreshed only between
-        // engine steps, which made every effect after a pump or a counter in
-        // the same resolution read the creature as it had been before it.
-        // One generation compare when nothing moved, which is every effect
-        // that did not just change a characteristic.
-        state.capture_entry_history();
-        state.refresh_characteristics();
-        state.award_enduring_stories();
-        state.award_citys_blessings();
-        // Each instruction is an event of its own: a source that left in an
-        // earlier one applies none of its rules to this one (#291). Not
-        // after `exec`, which may have suspended in the middle of one.
-        crate::replacement::expire_departed_rules(state);
-        state.note_trigger_rules();
+        bring_up_to_date(state);
         let since = state.journal.last_seq();
         state.entries.begin_event(since, Some(res.controller));
-        let pending = exec(state, res, op);
+        let pending = unless_paid::exec(state, res, op);
         linked_reanimation::flush(state, res);
         crate::graveyard_order::capture(state, since);
         if pending.is_none() {

@@ -394,6 +394,13 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   Razia's Purification and Single Combat. Before, one player's rest went before
 ///   the next player was asked. Earlier games keep the old definitions in
 ///   `crates/cards/src/legacy`.
+///   A life gain that became draws which ask something is settled, with every
+///   gain behind it, before losses are looked for (CR 704.3). Before, a player
+///   at 0 or less lost while their own gain still waited.
+///   A spell cast for free out of a hand, a graveyard or exile is asked side
+///   by side whether it qualifies (CR 601.3e). Before, the front was.
+///   A second ward leaves a spell alone that the first has countered (CR
+///   701.6a). Before, it asked for its price and countered the card again.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
