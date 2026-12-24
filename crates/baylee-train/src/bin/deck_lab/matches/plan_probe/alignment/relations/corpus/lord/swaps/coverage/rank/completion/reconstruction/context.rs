@@ -4,7 +4,7 @@ use super::super::super::{Orientation, direct, printed_creature};
 use super::{BTreeSet, CardIndex, Result, TrainingMain, Trial, ensure};
 
 mod coverage;
-mod projection;
+pub(super) mod projection;
 mod tests;
 
 pub(super) use projection::rank_trial;
