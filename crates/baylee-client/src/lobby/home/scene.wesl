@@ -9,6 +9,7 @@
 // nothing is uploaded for it.
 import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
+import baylee_client::lobby::home::painting::{MASTER, BRASS, GLEAM, DUST_LIGHT, waves, falls, dust, brightness, kept_on, taken_down, on_the_ribbon, ribbon_uv, dyed};
 
 const LIGHTS: i32 = 10;
 const PLATES: i32 = 3;
@@ -40,6 +41,8 @@ struct HomeParams {
     // whether dust hangs over the table (0 or 1), and the row under which
     // the lit one may show: above it people sit.
     band: vec4<f32>,
+    // The colour of the book's ribbon, and how much of it is there.
+    ribbon: vec4<f32>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -49,9 +52,9 @@ struct HomeParams {
 @group(1) @binding(3) var lit_picture: texture_2d<f32>;
 @group(1) @binding(4) var left_wing: texture_2d<f32>;
 @group(1) @binding(5) var right_wing: texture_2d<f32>;
+@group(1) @binding(6) var shapes: texture_2d<f32>;
 
-// The master's size, and what the other pictures cover of it.
-const MASTER: vec2<f32> = vec2<f32>(2720.0, 1536.0);
+// What the wings cover of the master.
 const WING_OUT: f32 = 432.0;
 const WING_WIDTH: f32 = 572.0;
 // Screens sold as 21:9 are up to 2.39 times as wide as high, a little more
@@ -63,24 +66,6 @@ const WING_ENDS: f32 = 170.0;
 const EDGE_ENDS: f32 = 163.0;
 // #0d0907 in linear light: what stands beyond the wings.
 const BEYOND: vec3<f32> = vec3<f32>(0.004025, 0.002732, 0.002125);
-
-// The dust in the lantern's light, in the master's own pixels: where it may
-// be, which is all table and no figure, how it drifts in a second, and how
-// large and how bright a mote gets.
-const DUST_FROM: vec2<f32> = vec2<f32>(1088.0, 1198.0);
-const DUST_OVER: vec2<f32> = vec2<f32>(843.0, 184.0);
-const DUST_DRIFT: vec2<f32> = vec2<f32>(-6.6, -5.4);
-const DUST_LIGHT: vec3<f32> = vec3<f32>(1.0, 0.75, 0.40);
-const MOTES: i32 = 12;
-
-// The brightest that brass gets behind raised letters, and how much of what
-// lies above that is kept: a highlight there would swallow them.
-const BRASS: f32 = 0.19;
-const GLEAM: f32 = 0.1;
-// The plates' own colour where no light falls on them, at a brightness of one.
-const METAL: vec3<f32> = vec3<f32>(1.74, 0.86, 0.21);
-
-const TAU: f32 = 6.2831853;
 
 fn picture(t: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
     return textureSampleLevel(t, picture_sampler, uv, 0.0);
@@ -120,83 +105,28 @@ fn room(at: vec2<f32>) -> vec3<f32> {
     return rgb;
 }
 
-// The flame, 0 to 1: two waves that never fall together.
-fn flicker(t: f32) -> f32 {
-    return clamp(0.6 * sin(TAU * 3.1 * t) + 0.4 * sin(TAU * 7.3 * t + 1.3), 0.0, 1.0);
-}
-
-// The invitation: 600 ms up and 600 ms down, once every nine seconds.
-fn invitation(t: f32) -> f32 {
-    let at = fract((t - params.since.x) / 9.0) * 9.0 - 7.8;
-    return smoothstep(0.0, 0.6, at) * (1.0 - smoothstep(0.6, 1.2, at));
-}
-
 // How much of the lit painting shows here.
 fn light(at: vec2<f32>, t: f32) -> f32 {
-    let moves = params.look.y;
-    let waves = vec4<f32>(
-        1.0,
-        flicker(t) * moves,
-        sin(TAU * t / 2.4) * moves,
-        invitation(t) * moves,
-    );
+    let now = waves(t, params.look.y, params.since.x);
     var dark = 1.0;
     for (var i = 0; i < LIGHTS; i = i + 1) {
-        let shape = params.shapes[i];
-        let power = clamp(dot(params.powers[i], waves), 0.0, 1.0);
-        if power > 0.0 && shape.z > 0.0 {
-            let d = length((at / MASTER - shape.xy) / shape.zw);
-            dark = dark * (1.0 - power * (1.0 - smoothstep(0.55, 1.0, d)));
-        }
+        dark = dark * (1.0 - falls(params.shapes[i], params.powers[i], now, at / MASTER));
     }
     return 1.0 - dark;
 }
 
-// How much dust is lit here. A mote fades in and out at the rim of the
-// table's middle, so that none is seen to come or go.
-fn dust(at: vec2<f32>, t: f32) -> f32 {
-    var lit = 0.0;
-    for (var i = 0; i < MOTES; i = i + 1) {
-        let n = f32(i);
-        // Twelve starts that repeat no line: the two steps of a plastic
-        // number spread them over the rectangle.
-        let start = vec2<f32>(0.7548777 * n + 0.13, 0.5698403 * n + 0.41);
-        let along = fract(start + DUST_DRIFT * (0.8 + 0.04 * n) * t / DUST_OVER);
-        let mote = DUST_FROM + along * DUST_OVER;
-        let size = 3.2 + 0.09 * n;
-        let near = 1.0 - smoothstep(0.0, size, distance(at, mote));
-        if near > 0.0 {
-            let rim = sin(TAU * 0.5 * along.x) * sin(TAU * 0.5 * along.y);
-            let glint = 0.75 + 0.25 * sin(TAU * t / (3.0 + 0.4 * n) + n);
-            lit = max(lit, 0.25 * near * rim * glint);
-        }
-    }
-    return lit;
-}
-
-// Takes the highlights off the brass where letters stand on it. A highlight is
-// nearly white, and white made darker is a green spot on brass: the further one
-// is taken down, the more it gets the colour of the metal beside it.
+// Takes the highlights off the brass where letters stand on it.
 fn behind_letters(rgb: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
-    var kept = 1.0;
-    let bright = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let bright = brightness(rgb);
     if bright <= BRASS || params.since.y <= 0.0 {
         return rgb;
     }
-    let level = BRASS + (bright - BRASS) * GLEAM;
-    let dimmed = level / bright;
+    let dimmed = (BRASS + (bright - BRASS) * GLEAM) / bright;
+    var kept = 1.0;
     for (var i = 0; i < PLATES; i = i + 1) {
-        let plate = params.plates[i];
-        if plate.z > 0.0 {
-            let turn = params.turns[i];
-            let across = at - plate.xy;
-            let off = abs(vec2<f32>(dot(across, turn.xy), dot(across, turn.zw))) / plate.zw;
-            let inside = 1.0 - smoothstep(vec2<f32>(0.7), vec2<f32>(1.0), off);
-            kept = min(kept, mix(1.0, dimmed, inside.x * inside.y * params.since.y));
-        }
+        kept = min(kept, kept_on(params.plates[i], params.turns[i], dimmed, params.since.y, at));
     }
-    let share = (1.0 - kept) / (1.0 - dimmed);
-    return mix(rgb, mix(METAL * level, rgb * dimmed, dimmed * dimmed), share);
+    return taken_down(rgb, bright, kept);
 }
 
 fn painted(at: vec2<f32>, shown: f32) -> vec3<f32> {
@@ -205,6 +135,9 @@ fn painted(at: vec2<f32>, shown: f32) -> vec3<f32> {
         let y = clamp(at.y - params.band.x, 0.5, params.band.y - 0.5) / params.band.y;
         let lit = picture(lit_picture, vec2<f32>(at.x / MASTER.x, y));
         rgb = mix(rgb, lit.rgb, lit.a * shown);
+    }
+    if params.ribbon.w > 0.0 && on_the_ribbon(at) {
+        rgb = dyed(rgb, params.ribbon.rgb, params.ribbon.w * picture(shapes, ribbon_uv(at)).r);
     }
     return rgb;
 }
@@ -234,9 +167,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     } else {
         rgb = painted(at, shown);
     }
-    let over_the_table = at - DUST_FROM;
-    if params.look.y * params.band.z > 0.5
-        && all(over_the_table > vec2<f32>(0.0)) && all(over_the_table < DUST_OVER) {
+    if params.look.y * params.band.z > 0.5 {
         rgb = rgb + DUST_LIGHT * dust(at, globals.time);
     }
     if at.y > params.band.x {

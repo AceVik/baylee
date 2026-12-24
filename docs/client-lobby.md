@@ -13,7 +13,7 @@ only place that does.
 | The deck box | Play | Play's step (below) |
 | The shield | Ranked | the Ranked page |
 | The map | Adventure | the world, or asks a silent one again |
-| The guest book | Profile | the opened book (below); for a guest the way to sign in |
+| The guest book | Profile | the opened book (below) |
 | The tower | Tower Echoes | the Tower |
 | The hourglass | Challenges | Daily and Weekly |
 
@@ -26,6 +26,58 @@ version, signing in, connecting). Why a place cannot be entered now is said by
 a slip of paper beside it while the pointer or the keys are on it. A place
 this gateway does not have (the Tower without a delegation, the Adventure
 without a world) is not named, not lit and cannot be pressed.
+
+**How the things move.** Each of the six is a layer of its own, cut out of the
+painting. At rest the painting alone is drawn; a thing that is touched rises,
+leans towards the pointer, throws a second shadow and catches the light on its
+metal, and pressed it sinks into the table. All of it comes from one state per
+thing (`home::Stir` in the core): springs for the attention it has, the press
+and the lean, integrated exactly for any length of frame and never restarted,
+only given another goal. The place's light is that same attention, so light
+and movement cannot part. `Stir::look` says once a frame how each layer lies,
+`home/table.rs` and `table.wesl` draw that over the painting, and `carry`
+moves the words on the plates along.
+
+- *No seam.* `table.wesl` takes every colour from the painting itself, at the
+  place where the thing lies in it, with the same light, dust and letters
+  (`painting.wesl`, which `scene.wesl` uses too). The cut-outs give only their
+  shapes (`things.webp`) and how far a point is from an edge
+  (`things-soft.webp`); the bare table under them is `table-plate.webp`. A
+  layer that lies still is therefore the painting:
+  `/hide {"what":"rest"}` draws all of them at rest to compare. The node is
+  hidden while nothing moves, except for its first thirty frames, which warm
+  the pipeline before the first touch.
+- *States.* What asks a question first is lit at 0.6, what cannot be entered
+  at 0.25, greyed, and it shakes its head when pressed. What is new breathes
+  in its own light and gleams once every six seconds; the cards peek out of
+  their box for open tables. The keys lift a thing less, without lean or
+  gleam, and draw a brass line round its outline; when the pointer is on
+  another thing it has the light and the slip, and the keys keep their line.
+- *Quieter.* With reduced motion nothing rises, leans, gleams or breathes: a
+  light fades, a press lowers a thing by a pixel, and what is new has a steady
+  light. With the ambient effects at Low what is new has that steady light
+  too, but a touch still moves the thing.
+
+**What the pointer meets.** One node takes the pointer for the whole table
+(`home/hand.rs`), and the core says what lies there by the outline of the
+layers (`home::place_at`, from `things.cells`: a bit per thing for every four
+pixels, front before back, twelve pixels wide of the mark allowed), then by
+the label or the lantern that belongs to a thing. A press belongs to the thing
+it went down on: it counts when it comes up on the same thing, wherever the
+pointer went in between. The keys' stops are nodes of their own that stand
+once and are changed in place; nothing of the table is spawned again because
+of a hover, a press or news. `cargo tools art lobby-table` writes the three
+files from the cut-outs in `art/baylee/lobby/table/`, and `--check` (a test
+does it as well) says whether they are current.
+
+**What the lying book wears** (`home/face.rs`, `face.wesl`): the player's
+picture in the painted oval, moving if it is a moving one, in a ring of their
+league's metal with its stone; the rank in an ink tinted by that metal; the
+ribbon dyed in it (`painting.wesl`, `dyed`); and the seal of their best award
+in its metal's wax. Without a league the ring is plain brass and the ribbon
+the painted red, an account that has not played says that its first game
+waits, a guest's oval stays empty, and without a connection the last known
+name, picture and league are shown paler.
 
 **Play's step.** Behind Play one steps up to the same table and sees it from
 close (`Hub::Tables` with `StepPage::Step`, `View::Close`). Three things stand

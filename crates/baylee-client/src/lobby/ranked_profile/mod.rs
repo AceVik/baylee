@@ -300,6 +300,7 @@ fn tell_the_home(
     state: Res<LobbyState>,
     mut rank: ResMut<super::home::Rank>,
     mut seals: ResMut<super::home::Seals>,
+    mut worn: ResMut<super::home::Worn>,
     mut told: Local<Option<(u64, baylee_client_core::i18n::Lang)>>,
 ) {
     let now = (book.revision, state.lobby.lang());
@@ -311,9 +312,46 @@ fn tell_the_home(
     let line = book
         .own_profile()
         .and_then(model::Profile::best_standing)
-        .map(|s| format!("{} · {}", model::rank_name(s.rank, lang), s.elo));
+        .map(|s| match s.rank.league {
+            // Not placed yet: how far they are, and no number that is not one.
+            baylee_account::ranked::League::Unranked => {
+                baylee_client_core::i18n::Phrase::RankedPlacements
+                    .fill(lang, &[&s.placement_games.to_string()])
+            }
+            _ => format!("{} · {}", model::rank_name(s.rank, lang), s.elo),
+        });
     rank.set_if_neq(super::home::Rank(line));
-    seals.set_if_neq(super::home::Seals(book.private.seals()));
+    let medals = book.private.seals();
+    let own = book.own_profile();
+    let best = own.and_then(model::Profile::best_standing);
+    worn.set_if_neq(super::home::Worn {
+        league: best.and_then(|s| league_of(s.rank)),
+        unplayed: own.is_some() && best.is_none(),
+        award: medals
+            .iter()
+            .map(|seal| seal.tier)
+            .max_by_key(|tier| *tier as u8),
+    });
+    seals.set_if_neq(super::home::Seals(medals));
+}
+
+/// The colours of a rank's league. Whoever is not placed yet has none.
+fn league_of(
+    rank: baylee_account::ranked::Rank,
+) -> Option<baylee_client_core::lobby::home::League> {
+    if rank.league == baylee_account::ranked::League::Unranked {
+        return None;
+    }
+    let art = model::badge(rank, baylee_account::ranked::Track::Player)?;
+    let bytes = |colour: Color| {
+        use bevy::color::ColorToPacked as _;
+        let [r, g, b, _] = colour.to_srgba().to_u8_array();
+        [r, g, b]
+    };
+    Some(baylee_client_core::lobby::home::League {
+        metal: bytes(art.metal()),
+        gem: bytes(art.gem()),
+    })
 }
 
 /// Opens the own profile on its look, which the guest book leads to.
@@ -336,6 +374,7 @@ fn customize(
 pub(super) fn install(app: &mut App) {
     app.init_resource::<super::home::Rank>()
         .init_resource::<super::home::Seals>()
+        .init_resource::<super::home::Worn>()
         .add_systems(Update, (tell_the_home, customize.before(act)));
     let mut ways = app.world_mut().get_resource_or_init::<super::home::Ways>();
     ways.profile = Some(|state| {

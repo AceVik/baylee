@@ -1,28 +1,28 @@
 //! The light on the table: what is under the pointer or the keys, how bright
 //! it is, how far the camera has moved in, and what that does to the letters.
 
+use super::hand::Pointed;
 use super::places::On;
-use super::scene::{LIGHTS, Stage, shape};
+use super::scene::{LIGHTS, Pictures, Stage, shape};
 use super::{Home, Said, Thing, View, places};
-use crate::lobby::{Hub, LobbyState, Screen};
+use crate::lobby::{Hub, LobbyState, Press, Screen};
 use crate::shellkit::focus::Stop;
 use baylee_client_core::lobby::home::{
-    CARDS_BREATH, Curve, FLAME, LANTERN, Place, SAND, TOWER_LIGHT, Tasks, Tween, flicker, step,
+    CARDS_BREATH, Curve, FLAME, LANTERN, Page, Place, SAND, Stand, Stir, TOWER_LIGHT, Touch, Tween,
+    flicker, step,
 };
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
-use bevy::picking::hover::HoverMap;
-use bevy::picking::pointer::{PointerAction, PointerInput};
+use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
 
-/// Seconds: a light comes and goes, a press widens it, a slip of paper waits
-/// and rises, the camera moves in and out, the words leave with it.
-const LIGHT_IN: f32 = 0.16;
-const LIGHT_OUT: f32 = 0.24;
-const WIDEN: f32 = 0.09;
-const NARROW: f32 = 0.16;
-const SLIP_WAIT: f32 = 0.12;
+/// Seconds: a slip of paper rises and sinks, the Tower's window is lit, the
+/// camera moves in and out, the words leave with it.
 const SLIP_IN: f32 = 0.14;
+const SLIP_OUT: f32 = 0.24;
+const KINDLES: f32 = 0.4;
+/// The ribbon takes its colour in this many seconds.
+const DYES: f32 = 0.5;
 const CAMERA_IN: f32 = 0.26;
 const CAMERA_OUT: f32 = 0.16;
 const WORDS_IN: f32 = 0.2;
@@ -37,8 +37,6 @@ const ELSEWHERE: (f32, f32) = (50.0, 84.0);
 const MIDDLE: (f32, f32) = (50.0, 50.0);
 /// How much larger the picture is once the camera has moved in.
 const CLOSER: f32 = 0.075;
-/// How much wider a light is under a press.
-const WIDER: f32 = 0.25;
 /// How much a word near the flame brightens with it.
 const WARMTH: f32 = 0.06;
 /// A page waits for the camera and then comes up through the table.
@@ -64,20 +62,37 @@ const CARDS: usize = 7;
 const GLASS: usize = 8;
 const TURRET: usize = 9;
 
+/// A pointer held down on the table.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct Held {
+    pub(super) pointer: PointerId,
+    /// What it went down on.
+    pub(super) thing: Thing,
+    /// What letting go of the same thing does.
+    pub(super) press: Option<Press>,
+}
+
 /// What is hot, and how far everything has got.
 #[derive(Resource)]
 pub(in crate::lobby) struct Heat {
-    /// The thing under the pointer.
-    pub(super) pointed: Option<Thing>,
+    /// Where the pointer is on the table.
+    pub(super) pointed: Option<Pointed>,
     /// The thing the keys are on, while the focus shows.
     pub(super) keyed: Option<Thing>,
-    /// The thing a press went down on and has not come up from.
-    down: Option<Thing>,
-    light: [Tween; THINGS],
-    wide: [Tween; THINGS],
+    /// The pointer that went down on a thing and has not come up yet, and
+    /// what it does there.
+    pub(super) held: Option<Held>,
+    /// The sound of the press that was just made (`sounds::press`).
+    pub(super) sounds: Option<super::sounds::Sounds>,
+    /// How each thing moves.
+    stirs: [Stir; THINGS],
     slip: [Tween; THINGS],
-    /// How long each thing has been hot, for the slip that waits.
-    since: [f32; THINGS],
+    /// How much of the light in the Tower's window is there.
+    window: Tween,
+    /// The league's metal on the book's ribbon, and how much of it is there:
+    /// the ribbon is painted red.
+    metal: Vec3,
+    dye: Tween,
     camera: Tween,
     /// What the camera moves in on, per cent of the master.
     about: (f32, f32),
@@ -110,11 +125,13 @@ impl Default for Heat {
         Self {
             pointed: None,
             keyed: None,
-            down: None,
-            light: [Tween::at(0.0); THINGS],
-            wide: [Tween::at(0.0); THINGS],
+            held: None,
+            sounds: None,
+            stirs: [Stir::default(); THINGS],
             slip: [Tween::at(0.0); THINGS],
-            since: [0.0; THINGS],
+            window: Tween::at(0.0),
+            metal: Vec3::ZERO,
+            dye: Tween::at(0.0),
             camera: Tween::at(0.0),
             about: ELSEWHERE,
             left: None,
@@ -133,11 +150,6 @@ impl Default for Heat {
 }
 
 impl Heat {
-    /// Whether this thing is under the pointer or the keys.
-    fn hot(&self, thing: Thing) -> bool {
-        self.pointed == Some(thing) || self.keyed == Some(thing)
-    }
-
     /// Whether nothing is.
     fn all_cold(&self) -> bool {
         self.pointed.is_none() && self.keyed.is_none()
@@ -150,7 +162,55 @@ impl Heat {
 
     /// How bright this thing's own light is, 0 to 1.
     pub(super) fn light(&self, thing: Thing) -> f32 {
-        self.light[thing.index()].now()
+        self.stirs[thing.index()].light()
+    }
+
+    /// How this thing moves.
+    pub(super) const fn stir_of(&self, thing: Thing) -> &Stir {
+        &self.stirs[thing.index()]
+    }
+
+    /// A key pressed this thing.
+    pub(super) const fn tap(&mut self, thing: Thing) {
+        self.stirs[thing.index()].tap();
+    }
+
+    /// This thing was pressed and cannot be entered.
+    pub(super) const fn refuse(&mut self, thing: Thing) {
+        self.stirs[thing.index()].refuse();
+    }
+
+    /// The colour of the book's ribbon and how much of it is there.
+    pub(super) fn ribbon(&self) -> Vec4 {
+        self.metal.extend(self.dye.now())
+    }
+
+    /// Dyes the ribbon in the metal of the league the page tells of, half as
+    /// strongly for somebody who is away.
+    fn dye(&mut self, page: Option<&Page>, still: bool) {
+        let league = page.and_then(|page| Some((page.league?.metal, page.away())));
+        let much = match league {
+            Some(([r, g, b], away)) => {
+                let metal = Color::srgb_u8(r, g, b).to_linear().to_vec3();
+                if self.dye.now() <= 0.0 {
+                    self.metal = metal;
+                } else if self.metal != metal {
+                    // Another league: the red comes back in between.
+                    self.dye.send(0.0, DYES, Curve::Out);
+                    return;
+                }
+                if away { 0.5 } else { 1.0 }
+            }
+            None => 0.0,
+        };
+        self.dye
+            .send(much, if still { 0.0 } else { DYES }, Curve::Out);
+    }
+
+    /// How much anything on the table has the pointer or the keys, 0 to 1.
+    fn busy(&self) -> f32 {
+        let most = self.stirs.iter().map(Stir::attention).fold(0.0, f32::max);
+        most.min(1.0)
     }
 
     /// How much of the words on this table is there.
@@ -170,31 +230,39 @@ impl Heat {
 
     /// The lights on this table as the shader reads them: where each falls,
     /// and how strongly.
-    pub(super) fn lights(&self, said: &Said, view: View) -> ([Vec4; LIGHTS], [Vec4; LIGHTS]) {
+    pub(super) fn lights(&self, view: View) -> ([Vec4; LIGHTS], [Vec4; LIGHTS]) {
         let mut shapes = [Vec4::ZERO; LIGHTS];
         let mut powers = [Vec4::ZERO; LIGHTS];
         let here = Thing::ALL.into_iter().filter(|t| t.view() == view);
         for (at, thing) in here.enumerate() {
-            let i = thing.index();
-            shapes[at] = shape(thing.light().grown(1.0 + WIDER * self.wide[i].now()));
-            powers[at] = Vec4::X * self.light[i].now();
+            let stir = self.stir_of(thing);
+            shapes[at] = shape(thing.light().grown(stir.spread()));
+            // What is new breathes by itself, or stands in a steady light.
+            let news = stir.news();
+            powers[at] = Vec4::X * (stir.light() + 0.3 * news)
+                + if stir.breathes() {
+                    Vec4::Z * 0.15 * news
+                } else {
+                    Vec4::ZERO
+                };
         }
         if view != View::Home {
             // Nothing is lit there at rest: the step has no chosen kind.
             return (shapes, powers);
         }
+        let place = |place: Place| self.stir_of(Thing::Place(place));
+        let busy = self.busy();
         shapes[LAMP] = shape(LANTERN);
-        powers[LAMP] = Vec4::new(0.10 + CALL * self.calls(), 0.08, 0.0, 0.0);
+        powers[LAMP] = Vec4::new(0.10 + CALL * self.calls() + 0.08 * busy, 0.08, 0.0, 0.0);
         shapes[CARDS] = shape(CARDS_BREATH);
-        powers[CARDS] = Vec4::W * if self.all_cold() { 0.35 } else { 0.0 };
+        powers[CARDS] = Vec4::W * 0.35 * (1.0 - busy);
         shapes[GLASS] = shape(SAND);
-        if matches!(said.0.tasks, Some(Tasks::New(_))) {
-            powers[GLASS] = Vec4::new(0.67, 0.0, 0.14, 0.0);
-        }
+        let sand = place(Place::Tasks);
+        let glow = (sand.news() + sand.light()).min(1.0);
+        powers[GLASS] = Vec4::new(0.67, 0.0, 0.14, 0.0) * glow;
         shapes[TURRET] = shape(TOWER_LIGHT);
-        if said.0.stand(Place::Tower).lights() {
-            powers[TURRET] = Vec4::new(0.76, 0.04, 0.0, 0.0);
-        }
+        let kindled = f32::midpoint(1.0, place(Place::Tower).light()) * self.window.now();
+        powers[TURRET] = Vec4::new(0.9, 0.04, 0.0, 0.0) * kindled;
         (shapes, powers)
     }
 
@@ -263,97 +331,89 @@ fn came_from(state: &LobbyState) -> Option<Place> {
     }
 }
 
-/// Reads the pointer, the focus and the page in front, and sends every light
-/// and the camera on their way.
+/// Reads what has the pointer (`hand::follow`), the focus and the page in
+/// front, and lets everything on the table move on by a frame.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn feel(
     time: Res<Time>,
     reduce: Option<Res<ReduceMotion>>,
+    in_use: Option<Res<crate::quality::InUse>>,
     home: Res<Home>,
     said: Res<Said>,
     state: Res<LobbyState>,
-    hover: Option<Res<HoverMap>>,
-    mut inputs: MessageReader<PointerInput>,
+    pictures: Option<Res<Pictures>>,
     focus: Option<Res<InputFocus>>,
     visible: Option<Res<InputFocusVisible>>,
     stops: Query<(Entity, &Stop, &On)>,
-    on: Query<&On>,
-    parents: Query<&ChildOf>,
     mut heat: ResMut<Heat>,
 ) {
     let still = ReduceMotion::on(reduce.as_deref());
-    let took = |seconds: f32| if still { 0.0 } else { seconds };
-    let under = |entity: Entity| {
-        std::iter::successors(Some(entity), |e| parents.get(*e).ok().map(ChildOf::parent))
-            .find_map(|e| on.get(e).ok())
-            .map(|on| on.0)
-    };
+    let quiet = crate::quality::ambient_still(still, in_use.as_deref());
     let heat = heat.bypass_change_detection();
-    let pointed = hover.as_deref().filter(|_| home.table()).and_then(|map| {
-        map.iter()
-            .filter(|(pointer, _)| !pointer.is_touch() || heat.down.is_some())
-            .flat_map(|(_, hits)| hits.keys())
-            .find_map(|e| under(*e))
-    });
     let was_cold = heat.all_cold();
-    heat.pointed = pointed;
     heat.keyed = visible
         .is_some_and(|v| v.0)
         .then(|| places::focused(focus.as_deref(), &stops))
         .flatten()
         .map(|(_, thing)| thing);
-    for input in inputs.read() {
-        match input.action {
-            PointerAction::Press(PointerButton::Primary) => {
-                heat.down = hover
-                    .as_deref()
-                    .and_then(|map| map.get(&input.pointer_id))
-                    .and_then(|hits| hits.keys().find_map(|e| under(*e)))
-                    .filter(|thing| said.0.of(*thing).answers());
-            }
-            PointerAction::Release(PointerButton::Primary) | PointerAction::Cancel => {
-                heat.down = None;
-            }
-            _ => {}
-        }
-    }
-    if !home.table() {
-        heat.down = None;
-    }
     let seconds = time.delta_secs();
     for thing in Thing::ALL {
+        let touch = heat.touch(thing, &home, &said, quiet);
         let i = thing.index();
-        let hot = home.shows(thing) && heat.hot(thing);
-        let lit = hot && said.0.of(thing).lights();
-        let (to, time) = if lit {
-            (1.0, LIGHT_IN)
+        heat.stirs[i].pass(&touch, still, seconds);
+        let (to, time) = if heat.stirs[i].wants_its_slip() {
+            (1.0, SLIP_IN)
         } else {
-            (0.0, LIGHT_OUT)
+            (0.0, SLIP_OUT)
         };
-        heat.light[i].send(to, took(time), Curve::Out);
-        let pressed = heat.down == Some(thing) && hot;
-        let (to, time) = if pressed { (1.0, WIDEN) } else { (0.0, NARROW) };
-        heat.wide[i].send(to, took(time), Curve::Out);
-        heat.since[i] = if hot { heat.since[i] + seconds } else { 0.0 };
-        if hot && (still || heat.since[i] >= SLIP_WAIT) {
-            heat.slip[i].send(1.0, took(SLIP_IN), Curve::Out);
-        } else if !hot {
-            heat.slip[i].send(0.0, took(LIGHT_OUT), Curve::Out);
-        }
+        heat.slip[i].send(to, if still { 0.0 } else { time }, Curve::Out);
     }
+    let lit = said.0.stand(Place::Tower) == Stand::Open;
+    let kindles = if still { 0.0 } else { KINDLES };
+    heat.window
+        .send(f32::from(u8::from(lit)), kindles, Curve::Out);
+    heat.dye(said.0.page.as_ref(), still);
     if !was_cold && heat.all_cold() {
         heat.cold = time.elapsed_secs_wrapped();
     }
     heat.follow_the_tables(said.0.tables, home.front && !still, seconds);
-    heat.follow_the_page(&home, &state, still, seconds);
+    let read = pictures.is_none_or(|pictures| pictures.read(home.view));
+    heat.follow_the_page(&home, &state, read, still, seconds);
     heat.pass(seconds);
 }
 
 impl Heat {
+    /// What touches a thing in this frame.
+    fn touch(&self, thing: Thing, home: &Home, said: &Said, quiet: bool) -> Touch {
+        let shows = home.shows(thing);
+        let on_it = self.pointed.filter(|on| shows && on.thing == thing);
+        let stand = said.0.of(thing);
+        Touch {
+            pointed: on_it.map(|on| thing.on_it(on.at)),
+            keyed: shows && self.keyed == Some(thing),
+            elsewhere: self.pointed.is_some_and(|on| on.thing != thing),
+            down: on_it.is_some() && self.held.is_some_and(|held| held.thing == thing),
+            answers: places::answers(thing, stand),
+            stand,
+            fresh: said.0.fresh(thing),
+            quiet,
+        }
+    }
+
     /// The page in front, and what it does to the picture: which of the two
     /// paintings stands behind it, how the one gives way to the other, how
     /// far the camera is in, and which words are there.
-    fn follow_the_page(&mut self, home: &Home, state: &LobbyState, still: bool, seconds: f32) {
+    ///
+    /// A painting that is not `read` yet is waited for: the table one comes
+    /// from stands until then.
+    fn follow_the_page(
+        &mut self,
+        home: &Home,
+        state: &LobbyState,
+        read: bool,
+        still: bool,
+        seconds: f32,
+    ) {
         let took = |seconds: f32| if still { 0.0 } else { seconds };
         let paged = home.fit.is_some()
             && !home.front
@@ -376,12 +436,13 @@ impl Heat {
         let closer = home.view != self.drawn;
         let opened = closer || (self.was_table && !stands);
         self.page = match self.page {
+            Some(age) if paged && !still && closer && !read => Some((age + seconds).min(PAGE_WAIT)),
             Some(age) if paged && !still && age < PAGE_WAIT + PAGE_IN => Some(age + seconds),
             None if paged && !still && opened => Some(0.0),
             _ => None,
         };
         self.was_table = home.table() || home.book;
-        if self.page.is_none() && closer {
+        if self.page.is_none() && closer && read {
             self.drawn = home.view;
             // Its picture was drawn without the camera all along.
             self.camera = Tween::at(0.0);
@@ -410,11 +471,18 @@ impl Heat {
         } else {
             self.camera.send(0.0, took(CAMERA_OUT), Curve::Out);
         }
+        // The cards go along to the page they were pressed for, and lie in
+        // their box again when nobody sees it.
+        let play = Thing::Place(Place::Play);
+        self.stirs[play.index()].leave(self.page.is_some() && self.left == Some(play));
         // The words belong to their table alone: not behind a page, and not
         // under the front door either.
         for (words, there) in [
             (&mut self.words, home.front),
-            (&mut self.close_words, home.step && self.page.is_none()),
+            (
+                &mut self.close_words,
+                home.step && self.page.is_none() && self.drawn == View::Close,
+            ),
         ] {
             if there {
                 words.send(1.0, took(WORDS_IN), Curve::Out);
@@ -427,21 +495,18 @@ impl Heat {
     /// Lets this much time go by for every light, the camera and the words.
     fn pass(&mut self, seconds: f32) {
         let Self {
-            light,
-            wide,
             slip,
+            window,
+            dye,
             camera,
             words,
             close_words,
             back,
             ..
         } = self;
-        for tween in
-            light
-                .iter_mut()
-                .chain(wide)
-                .chain(slip)
-                .chain([camera, words, close_words, back])
+        for tween in slip
+            .iter_mut()
+            .chain([window, dye, camera, words, close_words, back])
         {
             tween.pass(seconds);
         }

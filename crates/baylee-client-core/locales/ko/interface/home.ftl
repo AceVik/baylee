@@ -25,6 +25,7 @@ HomeGatewayOlder = 이전 버전 Gateway
 HomeAdventDoor = 대림절 · { $door }
 HomeNotConnected = 연결 안 됨
 HomeConnect = 연결하기
+HomeFirstGame = 첫 게임이 기다립니다
 StepTable = 테이블
 StepDraft = 드래프트
 StepHouse = 하우스와 플레이

@@ -25,6 +25,7 @@ HomeGatewayOlder = Gatewayが古い版です
 HomeAdventDoor = アドベント · { $door }
 HomeNotConnected = 未接続
 HomeConnect = 接続する
+HomeFirstGame = 最初の対戦が待っています
 StepTable = 卓
 StepDraft = ドラフト
 StepHouse = ハウスAIと対戦

@@ -87,6 +87,9 @@ HomeNotConnected = not connected
 # The guest book's red line without a connection: the way to one.
 HomeConnect = Connect
 
+# The guest book: an account that has not played a game yet. In place of a rank.
+HomeFirstGame = Your first game waits
+
 # Play's step, a table from close: the brass plate at the deck box, which opens
 # a table of one's own. Short, it is set on a plate.
 StepTable = Table

@@ -11,7 +11,9 @@
 pub(super) mod again;
 pub(super) mod beam;
 mod book;
+mod face;
 mod facts;
+mod hand;
 mod lan;
 mod light;
 mod paper;
@@ -20,19 +22,21 @@ pub(super) mod scene;
 mod sheet;
 mod slips;
 mod sounds;
+mod table;
 #[cfg(test)]
 mod tests;
 mod words;
 
 pub(super) use book::Seals;
 pub(crate) use book::{BookPress, Opened};
-pub(super) use facts::Rank;
 pub(crate) use facts::Staged;
 #[cfg(test)]
 pub(super) use facts::kinds;
+pub(super) use facts::{Rank, Worn};
 pub(super) use light::Heat;
 pub(super) use places::Ways;
 pub(crate) use sounds::opened_from;
+pub(crate) use table::Restless;
 
 use super::play::StepPage;
 use super::{Field, Hub, LobbyState, Mailbox, Screen, dispatch};
@@ -258,6 +262,7 @@ pub(super) fn install(app: &mut App) {
     app.init_resource::<Home>()
         .init_resource::<Said>()
         .init_resource::<Rank>()
+        .init_resource::<Worn>()
         .init_resource::<Ways>()
         .init_resource::<light::Heat>()
         .init_resource::<Seals>()
@@ -275,8 +280,20 @@ pub(super) fn install(app: &mut App) {
         )
         .add_systems(
             Update,
+            // In the frame the button comes up, and before the page it opens is
+            // looked for.
+            hand::follow
+                .after(super::poll)
+                .after(super::clicks)
+                .before(measure)
+                .before(super::ui)
+                .run_if(in_state(super::destination::LobbyShown)),
+        )
+        .add_systems(
+            Update,
             (
                 facts::read,
+                hand::shape,
                 sounds::press,
                 unsearched,
                 paper::paint.run_if(not(resource_exists::<paper::Papers>)),
@@ -286,7 +303,7 @@ pub(super) fn install(app: &mut App) {
                     sheet::write,
                     lan::write,
                     book::write,
-                    places::lay,
+                    (places::stand_up, places::lay).chain(),
                     places::draw_marks,
                 ),
                 (beam::hang, beam::turn, beam::stops, places::no_ring),
@@ -301,6 +318,7 @@ pub(super) fn install(app: &mut App) {
                 (
                     light::move_in,
                     light::colour,
+                    table::carry,
                     slips::lift,
                     places::mark,
                     book::point,
@@ -311,5 +329,7 @@ pub(super) fn install(app: &mut App) {
                 .run_if(in_state(super::destination::LobbyShown)),
         );
     scene::install(app);
+    table::install(app);
+    face::install(app);
     book::install(app);
 }

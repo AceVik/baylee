@@ -5,13 +5,16 @@
 //! coloured with, moment by moment, is [`super::light`]'s.
 
 use super::Said;
+use super::hand::Way;
 use super::light::Letter;
 use super::places::On;
+use super::table::Rides;
 use crate::hud::UiFonts;
 use crate::lobby::{HubPress, LobbyState, Press};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::lobby::home::{
-    Carrier, Fit, Material, News, Page, Place, Says, Thing, View, What, size_that_fits,
+    Carrier, Fit, Layer, MASTER, Material, News, Page, Place, Says, Thing, View, What,
+    size_that_fits,
 };
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -260,8 +263,13 @@ pub(super) fn lines(says: &Says, thing: Thing, what: What, lang: Lang) -> Vec<Li
             };
             let mut set = vec![line(page.name.clone(), Face::Name, 1.0, INK)];
             if let Some(rank) = &page.rank {
-                let mut second = line(rank.clone(), Face::Plain, 0.76, INK);
-                if page.news != Some(News::Connect) {
+                let league = page.league.filter(|_| !page.away());
+                let ink = league.map_or(INK, |league| {
+                    let [r, g, b] = league.ink();
+                    Color::srgb(r, g, b)
+                });
+                let mut second = line(rank.clone(), Face::Plain, 0.76, ink);
+                if !page.away() {
                     second.parts.insert(
                         0,
                         Part {
@@ -289,7 +297,7 @@ pub(super) fn lines(says: &Says, thing: Thing, what: What, lang: Lang) -> Vec<Li
                     }
                     News::Draft => Some(Press::Draft(crate::lobby::drafting::Action::Open)),
                     News::SignIn | News::Connect => Some(Press::Hub(HubPress::SignOut)),
-                    News::Version(_) | News::Deck(_) => None,
+                    News::Version(_) | News::First | News::Deck(_) => None,
                 };
                 set.push(last);
             }
@@ -438,6 +446,15 @@ pub(super) fn fitted(
     Some((lines, sizes))
 }
 
+/// The layer these words lie on and move with, if it is one that moves: the
+/// folded card and the label before the hourglass stay on the table.
+fn layer_under(thing: Thing, what: What) -> Option<Layer> {
+    match (thing, what) {
+        (Thing::Place(Place::Tasks) | Thing::Kind(_), _) | (_, What::Tables) => None,
+        (Thing::Place(place), _) => Some(place.layer()),
+    }
+}
+
 /// Sets a carrier's lines into its plane. Returns the carrier's node.
 #[allow(clippy::too_many_lines)] // one tree, read top to bottom
 fn set(
@@ -498,6 +515,17 @@ fn set(
             Pickable::IGNORE,
         ))
         .id();
+    if let Some(layer) = layer_under(next.thing, next.what) {
+        let of = |share: f32, all: f32| share / 100.0 * all;
+        let (x, y) = carrier.area.centre();
+        commands.entity(outer).insert(Rides {
+            layer,
+            middle: (of(x, MASTER.0), of(y, MASTER.1)),
+            rows: carrier.tilt.matrix(),
+            sharp: SHARP,
+            inner,
+        });
+    }
     for (line, size) in lines.iter().zip(&sizes) {
         let row = commands
             .spawn((
@@ -512,7 +540,11 @@ fn set(
             .id();
         if let Some(press) = line.press {
             // Its own way, inside the place's.
-            commands.entity(row).insert((press, On(next.thing)));
+            commands.entity(row).insert((
+                Way(press),
+                On(next.thing),
+                crate::shellkit::pointer::Clickable,
+            ));
         } else {
             commands.entity(row).insert(Pickable::IGNORE);
         }

@@ -26,6 +26,7 @@ HomeGatewayOlder = Gateway più vecchio
 HomeAdventDoor = Avvento · porta { $door }
 HomeNotConnected = non connesso
 HomeConnect = Connetti
+HomeFirstGame = La tua prima partita ti aspetta
 StepTable = Tavolo
 StepDraft = Draft
 StepHouse = Contro la casa
