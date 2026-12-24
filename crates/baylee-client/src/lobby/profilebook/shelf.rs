@@ -52,7 +52,11 @@ pub(super) fn picture(
                 Color::srgb(0.42, 0.23, 0.15).into(),
                 Color::srgb(0.27, 0.14, 0.09).into(),
             ])),
-            Outline::new(px(1.0), px(-pen.px(5.0)), Color::srgba(0.92, 0.85, 0.71, 0.35)),
+            Outline::new(
+                px(1.0),
+                px(-pen.px(5.0)),
+                Color::srgba(0.92, 0.85, 0.71, 0.35),
+            ),
         ));
         if let Some(rating) = deck.rating.filter(|_| !pictured(deck)) {
             // Somebody else's: nobody says how it looks, only how good it is.
@@ -78,7 +82,11 @@ pub(super) fn picture(
         c,
         row,
         crate::hud::glyph::ARTIST,
-        (x + pen.px(1.0), y + tall + pen.px(5.0), pen.size(12.5) * 0.86),
+        (
+            x + pen.px(1.0),
+            y + tall + pen.px(5.0),
+            pen.size(12.5) * 0.86,
+        ),
         FADED,
     );
     let gap = pen.size(12.5) * 1.25 + pen.px(2.0);
@@ -205,7 +213,13 @@ fn line(
     let figures = pen.least(120.0, 84.0);
     let room = w - x - figures;
     pen.name(c, row, (Hand::Serif, 21.0, INK), &deck.name, (x, 8.0, room));
-    pen.name(c, row, (Hand::Sans, 16.0, FADED), &deck.format, (x, 38.0, room));
+    pen.name(
+        c,
+        row,
+        (Hand::Sans, 16.0, FADED),
+        &deck.format,
+        (x, 38.0, room),
+    );
     colours(c, pen, row, &deck.identity, (x, 66.0), 17.0);
     if let Some(rating) = deck.rating {
         // Somebody else's shows it in the picture's place.
@@ -224,7 +238,14 @@ fn line(
             row,
             (Hand::Serif, 18.0, INK),
             pen.lang.grouped(positive(rating.elo)),
-            (At::Right(if badge > 0.0 { badge + pen.px(14.0) } else { pen.px(4.0) }), 16.0),
+            (
+                At::Right(if badge > 0.0 {
+                    badge + pen.px(14.0)
+                } else {
+                    pen.px(4.0)
+                }),
+                16.0,
+            ),
         );
     }
     if let Some(results) = results(deck, pen) {
@@ -281,7 +302,13 @@ fn large<'a>(deck: &'a Deck, facts: &'a Facts, at: usize) -> Group<'a> {
         }
         .text(pen.lang);
         if chosen {
-            pen.word(c, row, (Hand::Slant, 17.0, FADED), first, (At::Left(0.0), 8.0));
+            pen.word(
+                c,
+                row,
+                (Hand::Slant, 17.0, FADED),
+                first,
+                (At::Left(0.0), 8.0),
+            );
         } else {
             pen.way(
                 c,

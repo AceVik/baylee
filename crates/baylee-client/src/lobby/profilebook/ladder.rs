@@ -36,7 +36,7 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
         let line = if facts.person.failed {
             Phrase::ProfileReadFailed
         } else if facts.season.is_some() || facts.person.reading {
-            Phrase::ChallengeLoading
+            Phrase::AdventLoading
         } else {
             Phrase::BookNoRanked
         };
@@ -56,11 +56,12 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
         )
     };
     match row_of(profile, format, Track::Player) {
-        Some(standing) => all.push(
-            Group::new(Side::Left, head(Track::Player)).row(252.0, move |c, pen, row, w| {
+        Some(standing) => all.push(Group::new(Side::Left, head(Track::Player)).row(
+            252.0,
+            move |c, pen, row, w| {
                 large(c, pen, row, w, (standing, facts));
-            }),
-        ),
+            },
+        )),
         None => all.push(Group::new(Side::Left, head(Track::Player)).quiet(Phrase::BookNoRanked)),
     }
     if let Some(deck) = row_of(profile, format, Track::Deck) {
@@ -119,29 +120,33 @@ fn tabs(c: &mut Commands, pen: &Pen, row: Entity, open: Format) {
             .id();
         let ink = if on { INK } else { FADED };
         pen.run(c, tab, (Hand::Serif, 19.0, ink), name);
-        pen.stop(
-            c,
-            tab,
-            Lead::Ask(Ask::Format(format)),
-            Point::plain(name),
-        );
+        pen.stop(c, tab, Lead::Ask(Ask::Format(format)), Point::plain(name));
     }
 }
 
 /// The rank of one format, with the way to the next.
 fn large(c: &mut Commands, pen: &Pen, row: Entity, w: f32, (s, facts): (&Standing, &Facts)) {
     let side = pen.px(176.0);
-    pen.insignia(c, row, (side * 0.5, side * 0.5 + pen.px(6.0), side), s.rank, false);
+    pen.insignia(
+        c,
+        row,
+        (side * 0.5, side * 0.5 + pen.px(6.0), side),
+        s.rank,
+        false,
+    );
     let x = side + pen.px(22.0);
     let room = w - x;
     if s.placement_games < 10 {
-        pen.name(c, row, (Hand::Serif, 28.0, INK), &placement(s, pen.lang), (x, 34.0, room));
+        pen.name(
+            c,
+            row,
+            (Hand::Serif, 28.0, INK),
+            &placement(s, pen.lang),
+            (x, 34.0, room),
+        );
         #[allow(clippy::cast_precision_loss)] // ten at most
         for n in 0..10u8 {
-            let at = Vec2::new(
-                x + pen.px(9.0 + 21.0 * f32::from(n)),
-                pen.px(92.0),
-            );
+            let at = Vec2::new(x + pen.px(9.0 + 21.0 * f32::from(n)), pen.px(92.0));
             let ink = if n < s.placement_games {
                 INK
             } else {
@@ -151,7 +156,13 @@ fn large(c: &mut Commands, pen: &Pen, row: Entity, w: f32, (s, facts): (&Standin
         }
     } else {
         let name = rank_name(s.rank, pen.lang);
-        pen.name(c, row, (Hand::Strong, 36.0, pen.ink), &name, (x, 10.0, room));
+        pen.name(
+            c,
+            row,
+            (Hand::Strong, 36.0, pen.ink),
+            &name,
+            (x, 10.0, room),
+        );
         let elo = Phrase::RankedElo.fill(pen.lang, &[&pen.lang.grouped(positive(s.elo))]);
         pen.name(c, row, (Hand::Serif, 26.0, INK), &elo, (x, 60.0, room));
         if let Some(next) = ranks::next(s.rank) {
@@ -174,17 +185,18 @@ fn large(c: &mut Commands, pen: &Pen, row: Entity, w: f32, (s, facts): (&Standin
     );
     if let Some(share) = super::pen::share(s.wins, s.games) {
         let words = format!("{share} {}", Phrase::BookWins.text(pen.lang));
-        pen.word(c, row, (Hand::Sans, 16.0, FADED), words, (At::Right(0.0), 218.0));
+        pen.word(
+            c,
+            row,
+            (Hand::Sans, 16.0, FADED),
+            words,
+            (At::Right(0.0), 218.0),
+        );
     }
 }
 
 /// The season's Elo as this device saw it, its highest point named.
-fn chart<'a>(
-    facts: &'a Facts,
-    profile: &Profile,
-    format: Format,
-    pen: &Pen,
-) -> Option<Group<'a>> {
+fn chart<'a>(facts: &'a Facts, profile: &Profile, format: Format, pen: &Pen) -> Option<Group<'a>> {
     if !facts.own() || facts.season.is_some() {
         return None;
     }
@@ -233,7 +245,13 @@ fn chart<'a>(
                     signed(last)
                 );
                 let ink = if last < 0 { RED } else { FADED };
-                pen.word(c, row, (Hand::Sans, 14.0, ink), words, (At::Right(0.0), 216.0));
+                pen.word(
+                    c,
+                    row,
+                    (Hand::Sans, 14.0, ink),
+                    words,
+                    (At::Right(0.0), 216.0),
+                );
             },
         ),
     )

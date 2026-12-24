@@ -68,6 +68,11 @@ pub(super) struct Group<'a> {
     /// What stands at the heading's end, and where it leads.
     pub aside: Option<(String, Option<Lead>)>,
     pub gap: f32,
+    /// Its rows are one table and keep one width, also beside the ribbon.
+    pub even: bool,
+    /// The one line it says instead of its content.
+    #[cfg(test)]
+    pub says: Option<Phrase>,
     pub rows: Vec<Row<'a>>,
 }
 
@@ -78,6 +83,9 @@ impl<'a> Group<'a> {
             head: Some(head.into()),
             aside: None,
             gap: 12.0,
+            even: false,
+            #[cfg(test)]
+            says: None,
             rows: Vec::new(),
         }
     }
@@ -104,7 +112,11 @@ impl<'a> Group<'a> {
     }
 
     /// One faded line where the content would be.
-    pub fn quiet(self, line: Phrase) -> Self {
+    pub fn quiet(#[allow(unused_mut)] mut self, line: Phrase) -> Self {
+        #[cfg(test)]
+        {
+            self.says = Some(line);
+        }
         self.row(34.0, move |c, pen, row, w| {
             let text = line.text(pen.lang);
             pen.long(c, row, (Hand::Slant, 16.0, FADED), text, (0.0, 5.0, w));
@@ -361,7 +373,13 @@ impl Pen<'_> {
     }
 
     /// A flat piece of ink.
-    pub fn ink(&self, c: &mut Commands, row: Entity, (x, y, w, h): (f32, f32, f32, f32), ink: Color) {
+    pub fn ink(
+        &self,
+        c: &mut Commands,
+        row: Entity,
+        (x, y, w, h): (f32, f32, f32, f32),
+        ink: Color,
+    ) {
         c.spawn((
             ChildOf(row),
             Node {
@@ -578,7 +596,15 @@ impl Pen<'_> {
     }
 
     /// The bookmark in this place of its row.
-    pub fn mark(&self, c: &mut Commands, on: Entity, at: usize, lead: Lead, name: &str, open: bool) {
+    pub fn mark(
+        &self,
+        c: &mut Commands,
+        on: Entity,
+        at: usize,
+        lead: Lead,
+        name: &str,
+        open: bool,
+    ) {
         self.pressed(c, on, super::keys::MARKS[at], lead, Point::plain(name));
         c.entity(on).insert(crate::shellkit::focus::Current(open));
     }
@@ -706,17 +732,36 @@ impl Pen<'_> {
         );
         match &group.aside {
             Some((text, Some(lead))) => {
-                self.way(c, row, (text, self.ink), (At::Right(0.0), 3.0), lead.clone());
+                self.way(
+                    c,
+                    row,
+                    (text, self.ink),
+                    (At::Right(0.0), 3.0),
+                    lead.clone(),
+                );
             }
             Some((text, None)) => {
-                self.word(c, row, (Hand::Sans, 15.0, FADED), text, (At::Right(0.0), 4.0));
+                self.word(
+                    c,
+                    row,
+                    (Hand::Sans, 15.0, FADED),
+                    text,
+                    (At::Right(0.0), 4.0),
+                );
             }
             None => {}
         }
     }
 
     /// A drawn sign.
-    pub fn sign(&self, c: &mut Commands, row: Entity, sign: char, (x, y, size): (f32, f32, f32), ink: Color) {
+    pub fn sign(
+        &self,
+        c: &mut Commands,
+        row: Entity,
+        sign: char,
+        (x, y, size): (f32, f32, f32),
+        ink: Color,
+    ) {
         c.spawn((
             ChildOf(row),
             Node {
@@ -747,13 +792,25 @@ impl Pen<'_> {
         ]
         .into_iter()
         .filter(|(n, mark)| *n > 0 || *mark != Phrase::BookMarkDrawn)
-        .map(|(n, mark)| format!("{}{gap}{}", self.lang.grouped(n.into()), mark.text(self.lang)))
+        .map(|(n, mark)| {
+            format!(
+                "{}{gap}{}",
+                self.lang.grouped(n.into()),
+                mark.text(self.lang)
+            )
+        })
         .collect::<Vec<_>>()
         .join(" \u{b7} ")
     }
 
     /// Words in a row that lays them side by side.
-    pub fn run(&self, c: &mut Commands, line: Entity, (hand, size, ink): (Hand, f32, Color), text: &str) {
+    pub fn run(
+        &self,
+        c: &mut Commands,
+        line: Entity,
+        (hand, size, ink): (Hand, f32, Color),
+        text: &str,
+    ) {
         c.spawn((
             ChildOf(line),
             Text::new(text),
@@ -769,15 +826,20 @@ impl Pen<'_> {
 /// book's own face, whose Chinese, Japanese and Korean signs are square.
 pub(super) fn breadth(text: &str) -> f32 {
     text.chars()
-        .map(|c| if c >= '\u{1100}' { 1.02 } else { 0.55 })
+        .map(|c| match c {
+            '\u{1100}'.. => 1.02,
+            'i' | 'j' | 'l' | 't' | 'f' | 'r' | 'I' | ' ' | '.' | ',' | '\'' | '\u{b7}' => 0.32,
+            'm' | 'w' | 'M' | 'W' => 0.86,
+            _ if c.is_uppercase() || c >= '\u{370}' => 0.62,
+            _ => 0.51,
+        })
         .sum()
 }
 
 /// Wins of games in whole per cent.
 pub(super) fn per_cent(wins: u32, games: u32) -> Option<u64> {
-    (games > 0).then(|| {
-        (u64::from(wins.min(games)) * 200 + u64::from(games)) / (2 * u64::from(games))
-    })
+    (games > 0)
+        .then(|| (u64::from(wins.min(games)) * 200 + u64::from(games)) / (2 * u64::from(games)))
 }
 
 /// The same with its sign.
@@ -808,7 +870,9 @@ mod tests {
     fn every_leagues_ink_can_be_read_on_the_page() {
         let paper = Color::srgb_u8(214, 192, 152).to_linear().luminance();
         for tier in 0..=11 {
-            let ink = league_ink(RankArt::tier_metal(tier)).to_linear().luminance();
+            let ink = league_ink(RankArt::tier_metal(tier))
+                .to_linear()
+                .luminance();
             let ratio = (paper + 0.05) / (ink + 0.05);
             assert!(ratio >= 4.5, "tier {tier}: {ratio}");
         }

@@ -1,7 +1,7 @@
 use super::facts::{Facts, Whose};
 use super::{Ask, Chapter, Kind, Lead, Mount, Place, Reading, keys, places, samples};
 use crate::hud::UiFonts;
-use baylee_client_core::i18n::Lang;
+use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::Fit;
 use bevy::prelude::*;
 
@@ -222,13 +222,7 @@ fn no_page_has_more_stops_than_names() {
                     version: 0,
                     deck: None,
                 };
-                super::ink(
-                    &mut world.commands(),
-                    &pen,
-                    root,
-                    (&open, &mount),
-                    (key, 1),
-                );
+                super::ink(&mut world.commands(), &pen, root, (&open, &mount), (key, 1));
                 world.flush();
                 let mut ids: Vec<&str> = world
                     .query::<&Stop>()
@@ -242,5 +236,32 @@ fn no_page_has_more_stops_than_names() {
                 assert!(ids.iter().all(|id| keys::STOPS.contains(id)));
             }
         }
+    }
+}
+
+#[test]
+fn without_an_answer_no_chapter_says_there_was_no_game() {
+    let fonts = UiFonts::default();
+    let mount = spread(1920.0, 1080.0);
+    let pen = super::pen::Pen::on(&fonts, Lang::En, &mount);
+    let mut facts = samples::newcomer();
+    let chapters = [Chapter::Overview, Chapter::Ranked, Chapter::Awards];
+    let says = |facts: &Facts, words: Phrase| {
+        chapters.map(|at| {
+            super::chapter(at, facts, None, &pen)
+                .iter()
+                .any(|group| group.says == Some(words))
+        })
+    };
+    assert_eq!(
+        says(&facts, Phrase::BookNoRanked),
+        [true; 3],
+        "a known fact"
+    );
+    facts.person.profile = None;
+    facts.season = None;
+    for (reading, failed) in [(true, false), (false, true)] {
+        (facts.person.reading, facts.person.failed) = (reading, failed);
+        assert_eq!(says(&facts, Phrase::BookNoRanked), [false; 3], "{failed}");
     }
 }

@@ -2,7 +2,7 @@
 //! quiet, and the three that are closest.
 
 use super::facts::Facts;
-use super::pen::{At, FADED, Group, Hand, INK, PAPER, Pen};
+use super::pen::{At, FADED, Group, Hand, INK, PAPER, Pen, breadth};
 use super::{Lead, Note, Point};
 use crate::insignia::{Insignia, Motif};
 use baylee_client_core::awards::{self, Group as Kind, Medal, MedalKind};
@@ -197,7 +197,13 @@ impl Rung {
         .text(pen.lang);
         let ink = if self.earned { INK } else { FADED };
         let letters = pen.fitting(std::iter::once(name.as_str()), to - from, 16.0);
-        pen.under(c, row, (Hand::Serif, letters, ink), &name, (from, side + 6.0, to));
+        pen.under(
+            c,
+            row,
+            (Hand::Serif, letters, ink),
+            &name,
+            (from, side + 6.0, to),
+        );
         pen.under(
             c,
             row,
@@ -287,7 +293,12 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
     let earned = rungs.iter().filter(|r| r.earned).count();
     let mut ranked = Group::new(Side::Left, Phrase::AwardGroupRanked.text(pen.lang));
     if rungs.is_empty() {
-        ranked = ranked.quiet(Phrase::BookNoRanked);
+        // Without an answer nothing is claimed.
+        ranked = match (&facts.person.profile, facts.person.failed) {
+            (Some(_), _) => ranked.quiet(Phrase::BookNoRanked),
+            (None, true) => ranked.quiet(Phrase::ProfileReadFailed),
+            (None, false) => ranked.quiet(Phrase::AdventLoading),
+        };
     } else {
         ranked = ranked.aside(of(earned, rungs.len(), pen), None);
         // Letters that do not shrink need wider cells.
@@ -332,18 +343,34 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
         };
         for line in medals.chunks(across) {
             let names = medals.iter().map(|m| awards::name(m.kind).text(pen.lang));
-            let most = names.max_by_key(|name| name.chars().count()).unwrap_or("");
+            let most = names
+                .max_by(|a, b| breadth(a).total_cmp(&breadth(b)))
+                .unwrap_or("");
             group = group.row(CELL, move |c, pen, row, w| {
                 // Beside the ribbon a page is narrower, and its cells keep
                 // their width.
                 #[allow(clippy::cast_precision_loss)] // five at most
-                let pitch = (w / across as f32).max(pen.px(if across == 5 { 90.0 } else { 150.0 }))
+                let pitch = (w / across as f32)
+                    .max(pen.px(if across == 5 { 90.0 } else { 150.0 }))
                     .min(w / line.len() as f32);
                 let letters = pen.fitting(std::iter::once(most), pitch - pen.px(4.0), 17.0);
+                // Where the letters are as small as they get, a longer name
+                // gets the wider cell.
+                let tight = pen.breadth_of(most, letters) > pitch;
+                let wide = |medal: &Medal| breadth(awards::name(medal.kind).text(pen.lang)) + 0.6;
+                let all: f32 = line.iter().map(wide).sum();
                 #[allow(clippy::cast_precision_loss)]
-                for (at, medal) in line.iter().enumerate() {
-                    let from = pitch * at as f32;
-                    cell(c, pen, row, medal, (from, from + pitch, 84.0), (letters, true));
+                let room = pitch * line.len() as f32;
+                let mut from = 0.0;
+                for medal in line {
+                    let to = from
+                        + if tight {
+                            room * wide(medal) / all
+                        } else {
+                            pitch
+                        };
+                    cell(c, pen, row, medal, (from, to, 84.0), (letters, true));
+                    from = to;
                 }
             });
         }
@@ -418,7 +445,13 @@ fn next_up<'a>(medals: &[Medal], pen: &Pen) -> Option<Group<'a>> {
             );
             if let Some(tier) = awards::after(medal.tier) {
                 let to = Phrase::BookToTier.fill(pen.lang, &[awards::metal(tier).text(pen.lang)]);
-                pen.word(c, row, (Hand::Bold, 15.0, pen.ink), to, (At::Right(0.0), 8.0));
+                pen.word(
+                    c,
+                    row,
+                    (Hand::Bold, 15.0, pen.ink),
+                    to,
+                    (At::Right(0.0), 8.0),
+                );
             }
             pen.field(
                 c,

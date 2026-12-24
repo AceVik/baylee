@@ -145,9 +145,10 @@ fn leaf(below: vec4<f32>, at: vec2<f32>, turned: f32) -> vec4<f32> {
         paper = painting(vec2<f32>(SPINE + along * PAGE, at.y + lift))
             * (1.0 - 0.25 * rise * along);
     } else {
-        // Its back grows into the left page it comes to lie on.
+        // Its back is pale while it stands, and takes the tone of the left
+        // page all the way down to it.
         let lying = painting(vec2<f32>(SPINE - along * PAGE, at.y + lift));
-        paper = mix(lying, back(along) * 0.82, smoothstep(0.0, 0.35, rise));
+        paper = mix(lying, back(along) * 0.82, smoothstep(0.05, 1.0, rise));
     }
     let line = smoothstep(1.0 - 5.0 / (PAGE * wide), 1.0 - 1.0 / (PAGE * wide), u);
     paper = mix(paper, vec3<f32>(1.0, 0.98, 0.94), 0.7 * line * min(rise * 3.0, 1.0));

@@ -2,7 +2,7 @@
 //! small window shows, and the paper that hides and turns.
 
 use super::facts::Facts;
-use super::pen::{FADED, HAIR, Hand, INK, PAPER, Pen};
+use super::pen::{FADED, HAIR, Hand, INK, Pen};
 use super::{Ask, Kind, Lead, Mount};
 use crate::hud::UiFonts;
 use crate::lobby::home::scene::{MASTER_PICTURE, master_shares};
@@ -157,6 +157,9 @@ pub(super) fn page(c: &mut Commands, on: Entity, mount: &Mount, pixels: f32) {
         Pickable::IGNORE,
     ));
 }
+
+/// A slip of lighter paper laid on a page.
+const SLIP: Color = Color::srgb(0.925, 0.858, 0.725);
 
 /// The ribbon of the painting itself.
 const RIBBON_RED: Color = Color::srgb(0.780, 0.110, 0.120);
@@ -340,8 +343,12 @@ fn stitches(c: &mut Commands, pen: &Pen, tab: Entity, ink: Color, round: f32) {
     #[allow(clippy::cast_precision_loss)] // sixteen dashes
     for dash in 0..16 {
         let (from, to) = (dash as f32 * 6.25, dash as f32 * 6.25 + 3.75);
-        for (at, colour) in [(from, ink), (to, ink), (to, Color::NONE), (from + 6.25, Color::NONE)]
-        {
+        for (at, colour) in [
+            (from, ink),
+            (to, ink),
+            (to, Color::NONE),
+            (from + 6.25, Color::NONE),
+        ] {
             stops.push(ColorStop::percent(colour, at));
         }
     }
@@ -385,6 +392,32 @@ pub(super) fn portrait(c: &mut Commands, pen: &Pen, row: Entity, facts: &Facts, 
         ))
         .id();
     c.entity(hold).add_child(disc);
+    if super::pen::metal_of(facts).is_none() {
+        // Without a rank the portrait lies in a plain brass ring.
+        let (band, out) = (side * 0.032, side * 0.012);
+        c.spawn((
+            ChildOf(hold),
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(-out),
+                top: px(-out),
+                width: px(side + 2.0 * out),
+                height: px(side + 2.0 * out),
+                border: UiRect::all(px(band)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BorderGradient::from(LinearGradient::new(
+                150.0_f32.to_radians(),
+                vec![
+                    super::pen::BRASS.lighter(0.12).into(),
+                    super::pen::BRASS.darker(0.16).into(),
+                    super::pen::BRASS.lighter(0.04).into(),
+                ],
+            )),
+            Pickable::IGNORE,
+        ));
+    }
     if !known && facts.handle.starts_with('@') {
         // Known by the account alone: the frame belongs to that.
         c.entity(disc)
@@ -473,7 +506,13 @@ pub(super) fn bar(
             .id();
         pen.run(c, hold, (Hand::Bold, 18.0, pen.ink), &text);
         let words = text.trim_matches(['\u{2039}', '\u{203a}', ' ']);
-        pen.named(c, hold, id, lead, if words.is_empty() { &text } else { words });
+        pen.named(
+            c,
+            hold,
+            id,
+            lead,
+            if words.is_empty() { &text } else { words },
+        );
     };
     let (word, back) = if leaf > 0 {
         ("\u{2039}".to_owned(), Lead::Leaf(-1))
@@ -566,20 +605,21 @@ pub(super) struct Foot(pub Side);
 
 /// The foot's own box.
 pub(super) fn foot(c: &mut Commands, on: Entity, side: Side, area: &Area, small: bool) {
-    let foot = c.spawn((
-        ChildOf(on),
-        Foot(side),
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(area.x0),
-            top: px(area.y0),
-            width: px(area.width()),
-            height: px(area.height()),
-            ..default()
-        },
-        Pickable::IGNORE,
-    ))
-    .id();
+    let foot = c
+        .spawn((
+            ChildOf(on),
+            Foot(side),
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(area.x0),
+                top: px(area.y0),
+                width: px(area.width()),
+                height: px(area.height()),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     if small {
         // On a small page a note lies over the foot's own words.
         c.entity(foot)
@@ -601,10 +641,33 @@ pub(super) fn write_foot(
     match says {
         Ok(note) => {
             if pen.touch {
-                pen.ink(c, foot, (0.0, 0.0, width, mount.feet[0].height()), PAPER);
+                // A slip of paper over the foot's own words.
+                let over = 14.0 * pen.point;
+                c.spawn((
+                    ChildOf(foot),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(-over),
+                        top: px(-over * 0.5),
+                        width: px(width + 2.0 * over),
+                        height: px(mount.feet[0].height()),
+                        border_radius: BorderRadius::all(px(4.0 * pen.point)),
+                        ..default()
+                    },
+                    BackgroundColor(SLIP),
+                    BoxShadow::new(
+                        Color::srgba(0.16, 0.09, 0.04, 0.45),
+                        px(0),
+                        px(pen.point),
+                        px(0),
+                        px(7.0 * pen.point),
+                    ),
+                    Pickable::IGNORE,
+                ));
                 c.entity(foot).insert(Pickable::default());
+            } else {
+                pen.ink(c, foot, (0.0, 0.0, width * 0.2, pen.point), HAIR);
             }
-            pen.ink(c, foot, (0.0, 0.0, width * 0.2, pen.point), HAIR);
             let words = c
                 .spawn((
                     ChildOf(foot),

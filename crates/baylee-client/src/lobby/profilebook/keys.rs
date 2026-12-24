@@ -151,7 +151,10 @@ pub(super) fn keys(
     mut reading: ResMut<Reading>,
     stops: Query<(Entity, &Stop, &ComputedNode, &UiGlobalTransform)>,
     mut asks: MessageWriter<super::Ask>,
-    (focus, visible): (Option<ResMut<InputFocus>>, Option<ResMut<InputFocusVisible>>),
+    (focus, visible): (
+        Option<ResMut<InputFocus>>,
+        Option<ResMut<InputFocusVisible>>,
+    ),
 ) {
     if !reading.in_front() || elsewhere(&state, outside.as_deref()) {
         keys.clear();
@@ -198,13 +201,14 @@ pub(super) fn keys(
                     .filter(|(_, stop, node, _)| stop.table == order && !node.is_empty())
                     .map(|(entity, _, node, at)| {
                         let bounds = Rect::from_center_size(at.translation, node.size());
-                        let area =
-                            Area::of(bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y);
+                        let area = Area::of(bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y);
                         (entity, area)
                     })
                     .collect();
                 let spots: Vec<Area> = all.iter().map(|(_, area)| *area).collect();
-                let here = all.iter().position(|(entity, _)| focus.get() == Some(*entity));
+                let here = all
+                    .iter()
+                    .position(|(entity, _)| focus.get() == Some(*entity));
                 let to = here.and_then(|from| reach(&spots, from, heading));
                 if let Some(to) = to {
                     focus.set(all[to].0, FocusCause::Navigated);
@@ -239,7 +243,10 @@ mod tests {
         assert_eq!(typed("1"), Some(Asked::Mark(0)));
         assert_eq!(typed("6"), Some(Asked::Mark(5)));
         assert_eq!((typed("0"), typed("7"), typed("x")), (None, None, None));
-        assert_eq!((typed("]"), typed("[")), (Some(Asked::Leaf(1)), Some(Asked::Leaf(-1))));
+        assert_eq!(
+            (typed("]"), typed("[")),
+            (Some(Asked::Leaf(1)), Some(Asked::Leaf(-1)))
+        );
         assert_eq!(asked(&Key::PageUp), Some(Asked::Leaf(-1)));
         assert_eq!(asked(&Key::Enter), None);
     }

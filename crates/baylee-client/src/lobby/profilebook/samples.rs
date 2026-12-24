@@ -1,9 +1,7 @@
 //! Books laid out by hand: for the tests, and for pictures through the
 //! harness's `/seed {"profile":"own"}`.
 
-use super::facts::{
-    Best, Deck, DeckRating, Facts, Machines, Person, Played, Tally, Whose,
-};
+use super::facts::{Best, Deck, DeckRating, Facts, Machines, Person, Played, Tally, Whose};
 use baylee_client_core::awards::{Awards, Medal, MedalKind};
 use baylee_client_core::challenges::api::Tier;
 use baylee_client_core::lobby::shelf::DeckArt;
@@ -29,7 +27,14 @@ fn season(n: u8, ends: Option<i64>) -> Season {
     }
 }
 
-fn standing(format: Format, track: Track, rank: Rank, elo: i32, wins: u32, losses: u32) -> Standing {
+fn standing(
+    format: Format,
+    track: Track,
+    rank: Rank,
+    elo: i32,
+    wins: u32,
+    losses: u32,
+) -> Standing {
     let draws = wins / 24;
     let games = wins + losses + draws;
     Standing {
@@ -67,17 +72,56 @@ fn profile() -> Profile {
         season: season(4, None),
         formats: vec![
             standing(Standard, Track::Player, rank(League::Gold, 2), 1712, 48, 31),
-            standing(Commander, Track::Player, rank(League::Silver, 1), 1604, 17, 12),
-            standing(Highlander, Track::Player, rank(League::Unranked, 0), 1500, 3, 1),
-            standing(Standard, Track::Deck, rank(League::Platinum, 3), 1836, 31, 17),
+            standing(
+                Commander,
+                Track::Player,
+                rank(League::Silver, 1),
+                1604,
+                17,
+                12,
+            ),
+            standing(
+                Highlander,
+                Track::Player,
+                rank(League::Unranked, 0),
+                1500,
+                3,
+                1,
+            ),
+            standing(
+                Standard,
+                Track::Deck,
+                rank(League::Platinum, 3),
+                1836,
+                31,
+                17,
+            ),
             standing(Commander, Track::Deck, rank(League::Silver, 1), 1611, 12, 9),
         ],
         awards: vec![
             honour(Peak, Standard, Track::Player, 3, rank(League::Platinum, 4)),
-            honour(SeasonFinish, Standard, Track::Player, 3, rank(League::Gold, 1)),
-            honour(SeasonFinish, Standard, Track::Deck, 3, rank(League::Gold, 1)),
+            honour(
+                SeasonFinish,
+                Standard,
+                Track::Player,
+                3,
+                rank(League::Gold, 1),
+            ),
+            honour(
+                SeasonFinish,
+                Standard,
+                Track::Deck,
+                3,
+                rank(League::Gold, 1),
+            ),
             honour(Peak, Commander, Track::Player, 2, rank(League::Silver, 2)),
-            honour(SeasonFinish, Standard, Track::Player, 2, rank(League::Silver, 3)),
+            honour(
+                SeasonFinish,
+                Standard,
+                Track::Player,
+                2,
+                rank(League::Silver, 3),
+            ),
         ],
         ai: None,
     }
@@ -194,7 +238,13 @@ fn shelf() -> Vec<Deck> {
             played: played(6, 2),
             ..deck(2, "Quick feet", "Standard", 60, "R")
         },
-        deck(3, "First sketch of a very long deck name", "Highlander", 100, "WU"),
+        deck(
+            3,
+            "First sketch of a very long deck name",
+            "Highlander",
+            100,
+            "WU",
+        ),
     ]
 }
 
@@ -335,7 +385,14 @@ pub(crate) fn newcomer() -> Facts {
             profile: Some(page),
             ..Person::default()
         },
-        decks: shelf().into_iter().skip(3).map(|d| Deck { index: Some(0), ..d }).collect(),
+        decks: shelf()
+            .into_iter()
+            .skip(3)
+            .map(|d| Deck {
+                index: Some(0),
+                ..d
+            })
+            .collect(),
         next: Some(0),
         ..Facts::default()
     }
@@ -351,10 +408,21 @@ pub(crate) fn nobody(connected: bool) -> Facts {
         decks: shelf()
             .into_iter()
             .take(1)
-            .map(|deck| Deck { rating: None, ..deck })
+            .map(|deck| Deck {
+                rating: None,
+                ..deck
+            })
             .collect(),
         next: Some(0),
         ..Facts::default()
+    }
+}
+
+/// Says what waits in the words of this language, as the lobby would.
+#[cfg(feature = "dev-control")]
+pub(crate) fn speak(facts: &mut Facts, lang: baylee_client_core::i18n::Lang) {
+    if facts.waits.is_some() {
+        facts.waits = Some(baylee_client_core::lobby::home::News::Table.text(lang));
     }
 }
 

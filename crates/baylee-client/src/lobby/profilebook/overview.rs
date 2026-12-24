@@ -61,7 +61,13 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
     if let Some(best) = facts.standing() {
         let format = format_name(best.format, pen.lang);
         if best.placement_games < 10 {
-            pen.name(c, row, (Hand::Serif, 19.0, INK), &placement(best, pen.lang), (x, 102.0, room));
+            pen.name(
+                c,
+                row,
+                (Hand::Serif, 19.0, INK),
+                &placement(best, pen.lang),
+                (x, 102.0, room),
+            );
         } else {
             let rank = rank_name(best.rank, pen.lang);
             // The rank in the metal's ink, the rest beside it in one line.
@@ -151,10 +157,7 @@ fn season<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
         };
         return Some(Group::new(Side::Left, head).quiet(quiet));
     };
-    let mut group = Group::new(
-        Side::Left,
-        format!("{head} \u{b7} {}", profile.season.name),
-    );
+    let mut group = Group::new(Side::Left, format!("{head} \u{b7} {}", profile.season.name));
     let rows: Vec<&Standing> = Format::ALL
         .iter()
         .filter_map(|format| {
@@ -221,8 +224,9 @@ pub(super) fn ladder_line(c: &mut Commands, pen: &Pen, row: Entity, w: f32, s: &
     );
     let figures = pen.least(150.0, 104.0);
     let end = w - figures;
-    // The bar stands where the lines leave it room.
-    if end - bar > pen.px(70.0) {
+    // The bar stands where the lines leave it room, and beside an Elo: four
+    // placement games are no balance yet.
+    if placed && end - bar > pen.px(70.0) {
         pen.balance(
             c,
             row,
@@ -263,15 +267,15 @@ fn figures(c: &mut Commands, pen: &Pen, row: Entity, w: f32, all: &[(String, &st
 fn numbers<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     let lang = pen.lang;
     let career = facts.person.profile.as_ref().map(|p| {
-        p.formats
-            .iter()
-            .filter(|s| s.track == Track::Player)
-            .fold((0u32, 0u32), |(games, wins), s| {
+        p.formats.iter().filter(|s| s.track == Track::Player).fold(
+            (0u32, 0u32),
+            |(games, wins), s| {
                 (
                     games.saturating_add(s.career.games),
                     wins.saturating_add(s.career.wins),
                 )
-            })
+            },
+        )
     });
     let (games, wins, streak) = match facts.tally {
         Some(all) => (all.games, all.wins, all.streak),
@@ -292,25 +296,34 @@ fn numbers<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     let format = facts.standing().map_or(Format::Standard, |s| s.format);
     let curve = facts.curve(format, 30);
     Some(
-        Group::new(Side::Left, Phrase::BookInNumbers.text(lang)).row(82.0, move |c, pen, row, w| {
-            figures(c, pen, row, w * 0.235, &all);
-            let (Some(low), Some(high)) = (curve.iter().min(), curve.iter().max()) else {
-                return;
-            };
-            if curve.len() < 2 {
-                return;
-            }
-            #[allow(clippy::cast_precision_loss)] // an Elo
-            pen.curve(
-                c,
-                row,
-                (w * 0.73, pen.px(8.0), w * 0.26, pen.px(38.0)),
-                &curve,
-                (*low as f32, *high as f32),
-            );
-            let words = Phrase::BookEloOfLast.fill(pen.lang, &[&curve.len().to_string()]);
-            pen.word(c, row, (Hand::Sans, 14.0, FADED), words, (At::Right(0.0), 54.0));
-        }),
+        Group::new(Side::Left, Phrase::BookInNumbers.text(lang)).row(
+            82.0,
+            move |c, pen, row, w| {
+                figures(c, pen, row, w * 0.235, &all);
+                let (Some(low), Some(high)) = (curve.iter().min(), curve.iter().max()) else {
+                    return;
+                };
+                if curve.len() < 2 {
+                    return;
+                }
+                #[allow(clippy::cast_precision_loss)] // an Elo
+                pen.curve(
+                    c,
+                    row,
+                    (w * 0.73, pen.px(8.0), w * 0.26, pen.px(38.0)),
+                    &curve,
+                    (*low as f32, *high as f32),
+                );
+                let words = Phrase::BookEloOfLast.fill(pen.lang, &[&curve.len().to_string()]);
+                pen.word(
+                    c,
+                    row,
+                    (Hand::Sans, 14.0, FADED),
+                    words,
+                    (At::Right(0.0), 54.0),
+                );
+            },
+        ),
     )
 }
 
@@ -427,7 +440,14 @@ fn honours<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
         if honours.is_empty() {
             for (at, medal) in best.iter().enumerate() {
                 let from = pitch * at as f32;
-                medals::cell(c, pen, row, medal, (from, from + pitch, 104.0), (17.0, false));
+                medals::cell(
+                    c,
+                    pen,
+                    row,
+                    medal,
+                    (from, from + pitch, 104.0),
+                    (17.0, false),
+                );
             }
         } else {
             for (at, award) in honours.iter().enumerate() {
@@ -473,7 +493,10 @@ fn next_deck<'a>(facts: &'a Facts, pen: &Pen) -> Group<'a> {
                 c,
                 pen,
                 row,
-                (At::Left(0.0), if facts.decks.is_empty() { 32.0 } else { 8.0 }),
+                (
+                    At::Left(0.0),
+                    if facts.decks.is_empty() { 32.0 } else { 8.0 },
+                ),
             );
         });
     };
@@ -546,7 +569,13 @@ fn news<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
             pen.dot(c, row, Vec2::new(pen.px(7.0), pen.px(19.0)), 5.0, RED);
             let x = pen.px(24.0);
             let way = pen.least(96.0, 64.0);
-            pen.name(c, row, (Hand::Serif, 20.0, RED), waits, (x, 5.0, w - x - way));
+            pen.name(
+                c,
+                row,
+                (Hand::Serif, 20.0, RED),
+                waits,
+                (x, 5.0, w - x - way),
+            );
             pen.way(
                 c,
                 row,
@@ -563,7 +592,9 @@ fn news<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
                 row,
                 (version, pen.ink),
                 (At::Left(0.0), 6.0),
-                Lead::Press(Press::Hub(HubPress::Book(crate::lobby::home::BookPress::News))),
+                Lead::Press(Press::Hub(HubPress::Book(
+                    crate::lobby::home::BookPress::News,
+                ))),
             );
         });
     }
@@ -579,6 +610,7 @@ fn last_games<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
         Phrase::BookAll.text(pen.lang).to_owned(),
         Some(Lead::Go(Chapter::Games, None)),
     );
+    group.even = true;
     for game in facts.games.iter().rev().take(3) {
         group = group.row(29.0, move |c, pen, row, w| {
             let lost = game.won == Some(false);
@@ -598,7 +630,13 @@ fn last_games<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
                 (At::Left(pen.px(34.0)), 4.0),
             );
             let elo = pen.lang.grouped(positive(game.elo));
-            pen.word(c, row, (Hand::Sans, 15.0, FADED), elo, (At::Right(w * 0.24), 5.0));
+            pen.word(
+                c,
+                row,
+                (Hand::Sans, 15.0, FADED),
+                elo,
+                (At::Right(w * 0.24), 5.0),
+            );
             pen.word(
                 c,
                 row,
@@ -665,6 +703,9 @@ mod tests {
             }
             assert!(marks[0] != marks[1] && marks[1] != marks[2], "{lang:?}");
         }
-        assert_eq!((signed(14), signed(-12)), ("+14".into(), "\u{2212}12".into()));
+        assert_eq!(
+            (signed(14), signed(-12)),
+            ("+14".into(), "\u{2212}12".into())
+        );
     }
 }

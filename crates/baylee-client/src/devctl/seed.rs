@@ -15,8 +15,8 @@ use crate::lobby::LobbyState;
 use crate::social::SocialHost;
 use baylee_client_core::social::{Body, RosterSeat, Social, TableContext};
 use baylee_core::ids::ObjectId;
-use bevy::prelude::{Commands, World};
 use baylee_protocol::social::{Down, Friend, Person, Presence, Sender, Shown, Snapshot};
+use bevy::prelude::{Commands, World};
 
 mod chat;
 
@@ -209,24 +209,26 @@ pub(super) fn lay_the_book(body: &str) -> Option<crate::lobby::profilebook::Stag
     Some(StagedFacts(samples::named(&name).map(Box::new)))
 }
 
-/// Lets the lobby know the player of a book laid out by hand, so that the
-/// portrait wears the frame of the rank on the page.
-pub(super) fn know_its_player(
-    book: &crate::lobby::profilebook::StagedFacts,
+/// Opens a book laid out by hand, and lets the lobby know its player, so that
+/// the portrait wears the frame of the rank on the page.
+pub(super) fn open_the_book(
+    mut book: crate::lobby::profilebook::StagedFacts,
     commands: &mut Commands,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Some(facts) = &book.0
-        && let Some(profile) = facts.person.profile.clone()
-    {
-        let handle = facts.handle.clone();
-        commands.queue(move |world: &mut World| {
-            if let Some(mut known) = world.get_resource_mut::<crate::lobby::ranked_profile::Book>()
-            {
-                known.seed_public(handle, profile);
-            }
-        });
-    }
+    commands.queue(move |world: &mut World| {
+        let lang = world.get_resource::<LobbyState>().map(|s| s.lobby.lang());
+        if let (Some(facts), Some(lang)) = (&mut book.0, lang) {
+            crate::lobby::profilebook::samples::speak(facts, lang);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(facts) = &book.0
+            && let Some(profile) = facts.person.profile.clone()
+            && let Some(mut known) = world.get_resource_mut::<crate::lobby::ranked_profile::Book>()
+        {
+            known.seed_public(facts.handle.clone(), profile);
+        }
+        world.insert_resource(book);
+    });
 }
 
 /// A table for `/seed`: who else sits there, and whether the player only

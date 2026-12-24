@@ -17,9 +17,9 @@ mod medals;
 mod overview;
 mod paper;
 mod pen;
-mod shelf;
 #[cfg(any(test, feature = "dev-control"))]
 pub(crate) mod samples;
+mod shelf;
 #[cfg(test)]
 mod tests;
 
@@ -268,12 +268,11 @@ impl Mount {
         if self.kind == Kind::Page || column == 0 {
             return whole;
         }
-        let free = self.area(Area::of(0.0, 0.0, core::RIBBON_LEFT, core::RIBBON_TOP));
-        if self.columns[column].y0 + bottom <= free.y1 {
-            whole
-        } else {
-            free.x1 - self.columns[column].x0
-        }
+        let plate = self.area(Area::of(0.0, 0.0, 100.0, 100.0));
+        let line = self.columns[column];
+        let down = (line.y0 + bottom - plate.y0) / plate.height() * 100.0;
+        let edge = plate.x0 + core::ribbon_left(down) / 100.0 * plate.width();
+        whole.min(edge - line.x0)
     }
 }
 
@@ -511,7 +510,10 @@ fn follow(
     prefs: Option<Res<crate::prefs::Prefs>>,
     update: Option<Res<crate::update::UpdateNotice>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    (ui, edges): (Option<Res<UiScale>>, Option<Res<crate::hud::scale::SafeEdges>>),
+    (ui, edges): (
+        Option<Res<UiScale>>,
+        Option<Res<crate::hud::scale::SafeEdges>>,
+    ),
     mut reading: ResMut<Reading>,
 ) {
     let reading = reading.bypass_change_detection();
@@ -541,18 +543,14 @@ fn follow(
                         let safe = edges
                             .as_deref()
                             .map_or(Vec2::ZERO, |edges| edges.margin(window, scale));
-                        let space =
-                            crate::hud::scale::desktop_dimensions(window, ui.as_deref());
+                        let space = crate::hud::scale::desktop_dimensions(window, ui.as_deref());
                         Mount::filling(space, safe, dense, scale.clamp(0.05, 1.0))
                     },
                     |fit| Mount::spread(Kind::Over, &fit, dense),
                 );
             (Some(mount), key.to_owned())
         }
-        (None, Some(fit)) => (
-            Some(Mount::spread(Kind::Home, &fit, dense)),
-            String::new(),
-        ),
+        (None, Some(fit)) => (Some(Mount::spread(Kind::Home, &fit, dense)), String::new()),
         (None, None) => (None, String::new()),
     };
     if mount.is_none() {
@@ -593,9 +591,11 @@ fn follow(
         reading.read_at = now;
         let version =
             super::header::version_news(update.as_deref()).map(crate::update::Shown::version);
-        let next = staged.0.as_deref().cloned().unwrap_or_else(|| {
-            gather(state, &told, prefs.as_deref(), version)
-        });
+        let next = staged
+            .0
+            .as_deref()
+            .cloned()
+            .unwrap_or_else(|| gather(state, &told, prefs.as_deref(), version));
         if next != reading.facts || fresh {
             reading.facts = next;
             reading.version += 1;
@@ -892,9 +892,7 @@ fn write(
 /// The book's own tree, over the painting or over the page.
 fn stand_up(c: &mut Commands, key: Root) -> Entity {
     let mount = key.mount.clone();
-    let root = c
-        .spawn((LobbyScreen, super::home::full(), key))
-        .id();
+    let root = c.spawn((LobbyScreen, super::home::full(), key)).id();
     if mount.kind == Kind::Home {
         c.entity(root)
             .insert((super::home::OVER_THE_PAINTING, Pickable::IGNORE));
@@ -979,7 +977,18 @@ fn ink(
     for line in &place.lines {
         let column = &mount.columns[line.column];
         let (y, h) = (line.y * mount.s, line.h * mount.s);
-        let w = mount.width(line.column, y + h);
+        // A table keeps one width: that of its lowest row on this leaf.
+        let low = place
+            .lines
+            .iter()
+            .filter(|l| {
+                groups[line.block].even
+                    && line.row.is_some()
+                    && (l.block, l.column) == (line.block, line.column)
+            })
+            .map(|l| (l.y + l.h) * mount.s)
+            .fold(y + h, f32::max);
+        let w = mount.width(line.column, low);
         let side = if line.column == 0 {
             Side::Left
         } else {
