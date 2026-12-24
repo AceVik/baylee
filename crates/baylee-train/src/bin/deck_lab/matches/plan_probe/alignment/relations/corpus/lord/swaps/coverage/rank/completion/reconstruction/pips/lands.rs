@@ -10,6 +10,8 @@ use baylee_core::{
     types::TypeSet,
 };
 
+mod slot;
+
 const BASICS: [CardIndex; 5] = [PLAINS, ISLAND, SWAMP, MOUNTAIN, FOREST];
 
 /// Use the printed cost of an unambiguous single face. Colour identity
