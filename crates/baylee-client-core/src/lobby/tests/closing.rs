@@ -99,3 +99,26 @@ fn a_list_without_the_note_reads_as_before() {
     let old: GameListing = serde_json::from_str(r#"{"games":[]}"#).unwrap();
     assert!(old.closed.is_empty());
 }
+
+/// The gateway may be anybody's: it fills neither the line nor the memory.
+#[test]
+fn what_a_gateway_says_of_closed_tables_is_bounded() {
+    let mut lobby = seated_lobby();
+    let mut many = listing(&[], &[]);
+    many.closed = (0..500)
+        .map(|n| ClosedTable {
+            id: n.to_string(),
+            name: "n".repeat(5_000),
+            reason: format!("\u{202e}{}", "r".repeat(5_000)),
+        })
+        .collect();
+    lobby.apply(LobbyEvent::Games(many));
+    assert_eq!(lobby.closed.len(), crate::lobby::seating::MOST_CLOSED);
+    assert_eq!(lobby.closed.last().map(String::as_str), Some("499"));
+    let cut = |letter: &str, most: usize| format!("{}…", letter.repeat(most - 1));
+    let said = [cut("n", 64), cut("r", 200)];
+    assert_eq!(
+        lobby.status(),
+        Phrase::TableClosedByAdmin.fill(lobby.lang(), &[&said[0], &said[1]])
+    );
+}

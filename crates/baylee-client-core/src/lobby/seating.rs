@@ -1,8 +1,17 @@
 //! The tables: the list and its pages, opening, joining and configuring a
 //! room, the chairs, and leaving a seat.
 
+use super::gateway_info::shown;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+
+/// The most closed tables one list is believed. Nobody sits at more.
+pub(super) const MOST_CLOSED: usize = 16;
+
+/// The most characters of a closed table's name and of the reason that are
+/// shown. The reason's is the gateway's own bound.
+const CLOSED_NAME_CHARS: usize = 64;
+const CLOSED_REASON_CHARS: usize = 200;
 
 impl Lobby {
     /// What the next read of the table list asks for.
@@ -526,12 +535,19 @@ impl Lobby {
     /// and answers whether it had one. Each table is told of once, whether or
     /// not it is the one waited at: a draft is none, and neither is a room this
     /// client had already left.
+    ///
+    /// The gateway may be anybody's, so no more than the newest
+    /// [`MOST_CLOSED`] are heard of, and what they say is cut as every text of
+    /// a gateway's is.
     pub(super) fn hear_of_the_closed(&mut self, closed: &[super::ClosedTable]) -> bool {
+        let closed = &closed[closed.len().saturating_sub(MOST_CLOSED)..];
         let before = std::mem::take(&mut self.closed);
         for table in closed.iter().filter(|table| !before.contains(&table.id)) {
             let known = self.games.iter().find(|game| game.id == table.id);
             let name = known.map_or_else(|| table.name.clone(), super::strips::table_name);
-            self.tell_refusal(Phrase::TableClosedByAdmin, &[&name, &table.reason]);
+            let name = shown(&name, CLOSED_NAME_CHARS);
+            let reason = shown(&table.reason, CLOSED_REASON_CHARS);
+            self.tell_refusal(Phrase::TableClosedByAdmin, &[&name, &reason]);
         }
         self.closed = closed.iter().map(|table| table.id.clone()).collect();
         self.resume_candidates

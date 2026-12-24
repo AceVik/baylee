@@ -95,11 +95,11 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
             "",
             "room",
             "waiting",
-            json!([seated(1), seated(2)]),
+            json!([seated(1), {"kind": "human", "player": "Wanderer-of-the-Long-Road#4821"}]),
         ),
         (
             "draft",
-            "Friday draft",
+            "A Friday draft whose name is as long as a table may have it",
             "draft",
             "drafting",
             json!([seated(3), {"kind": "ai"}]),
@@ -107,8 +107,9 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         ("lab", "Lab table", "lab", "waiting", json!([house, free])),
     ] {
         tables.push(json!({
-            "id": id, "name": name, "state": state, "kind": kind, "seats": seats,
-            "host": handle(tables.len() % 4), "locked": id == "room", "rematch": id == "rematch",
+            "id": id, "name": name, "state": state, "kind": kind,
+            "host": seats[0]["player"].clone(), "seats": seats,
+            "locked": id == "room", "rematch": id == "rematch",
             "opens": (id == "draft").then_some("Dominaria United"),
             "formats": if id == "room" { json!(["commander"]) } else { json!([]) },
             "created_at": "2026-12-22T17:48:00Z",
