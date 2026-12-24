@@ -9,10 +9,10 @@ const TOLERANCE: f64 = 1e-9;
 const MAX_UPDATES: usize = 24;
 const MAX_HALVINGS: i32 = 24;
 
-struct Fit {
-    weights: [f64; 2],
-    iterations: usize,
-    objective: Stats,
+pub(super) struct Fit {
+    pub(super) weights: [f64; 2],
+    pub(super) iterations: usize,
+    pub(super) objective: Stats,
 }
 
 fn regularize(data: Stats, weights: [f64; 2]) -> Result<Stats> {
@@ -25,7 +25,7 @@ fn regularize(data: Stats, weights: [f64; 2]) -> Result<Stats> {
     result.checked()
 }
 
-fn optimize(data: impl Fn([f64; 2]) -> Result<Stats>) -> Result<Fit> {
+pub(super) fn optimize(data: impl Fn([f64; 2]) -> Result<Stats>) -> Result<Fit> {
     let evaluate = |w| regularize(data(w)?, w);
     let mut weights = [0.0; 2];
     let mut objective = evaluate(weights)?;

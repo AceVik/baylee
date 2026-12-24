@@ -80,3 +80,42 @@ fn learn_rejects_diagnosis_overlap_even_for_an_uncovered_family() {
     split.diagnose.push(row(4, &[M], &[]));
     assert!(prepare(&split).is_err());
 }
+
+#[test]
+fn learn_fit_stays_at_zero_for_balanced_families() -> Result<()> {
+    let fit = prepare(&synthetic())?.training.fit()?;
+    assert_eq!(fit.iterations, 0);
+    assert_eq!(fit.weights, [0.0; 2]);
+    assert_eq!(fit.objective.gradient, [0.0; 2]);
+    assert_eq!(fit.objective.nll, 2_f64.ln());
+    Ok(())
+}
+
+#[test]
+fn learn_fit_uses_only_the_informative_direction_and_ignores_diagnosis() -> Result<()> {
+    let mut split = synthetic();
+    // Two independent families now choose Ranger and one chooses Druid.
+    split.learn[1].0.family = 7;
+    let fit = prepare(&split)?.training.fit()?;
+    assert!((1..=24).contains(&fit.iterations));
+    let [outgoing, incoming] = fit.weights;
+    assert_eq!(outgoing, 0.0);
+    assert!(incoming > 0.0 && incoming < 2_f64.ln());
+    let probability = 1.0 / (1.0 + (-incoming).exp());
+    assert!((probability - 2.0 / 3.0 + 1e-4 * incoming).abs() <= 1e-9);
+    assert!(fit.objective.gradient.iter().all(|v| v.abs() <= 1e-9));
+    assert!(fit.objective.nll < 2_f64.ln());
+
+    split.diagnose = vec![row(5, &[D, A, A], &[]), row(6, &[D, A], &[])];
+    let changed = prepare(&split)?.training.fit()?;
+    assert_eq!(changed.weights, fit.weights);
+    assert_eq!(changed.iterations, fit.iterations);
+    assert_eq!(changed.objective, fit.objective);
+    Ok(())
+}
+
+#[test]
+fn learn_fit_requires_covered_training_cases() {
+    let empty = super::Training { lists: Vec::new() };
+    assert!(empty.fit().is_err());
+}
