@@ -8,6 +8,7 @@ use super::{
 use std::collections::BTreeSet;
 
 mod reach;
+mod window_signals;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Batch<D = Direction> {
