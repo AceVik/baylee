@@ -525,6 +525,7 @@ impl Plugin for DuelPlugin {
         app.add_systems(Update, softkeys::forward_keypad);
         app.init_resource::<UiScale>()
             .add_systems(PreUpdate, hud::scale::follow_the_window);
+        hud::scale::write_at_the_scale(app);
         arrangement::plugin(app);
         add_input_systems(app);
         // Shared with the lobby, which is a separate plugin and may already

@@ -8,6 +8,8 @@ pub use baylee_client_kit::scale::*;
 use crate::DuelPhase;
 use crate::shellkit::Platform;
 use bevy::prelude::*;
+use bevy::text::TextLayoutInfo;
+use bevy::ui::ComputedUiRenderTargetInfo;
 
 // PLATFORM(android): the camera cutout and the tick under a finger, asked of the system.
 #[cfg(target_os = "android")]
@@ -45,6 +47,33 @@ impl SafeEdges {
 fn inset_size(size: Vec2, margin: Vec2, bottom_only: bool) -> Vec2 {
     let vertical = if bottom_only { margin.y } else { margin.y * 2. };
     size - Vec2::new(2. * margin.x, vertical)
+}
+
+/// Has every text written at the scale it is shown at.
+///
+/// Bevy measures a text again when its *node* has another scale than the
+/// window. A text drawn in the frame the scale changes in can be told the old
+/// one first and the new one a frame later, when its node has long been laid out
+/// at the new one: nothing differs, and the text stays as it was written until
+/// the next change (`measure_text_system`, bevy 0.20.1).
+fn rewrite(
+    mut texts: Query<
+        (&mut Text, &ComputedUiRenderTargetInfo, &TextLayoutInfo),
+        Changed<ComputedUiRenderTargetInfo>,
+    >,
+) {
+    for (mut text, shown, written) in &mut texts {
+        if (shown.scale_factor() - written.scale_factor).abs() > 1e-5 {
+            text.set_changed();
+        }
+    }
+}
+
+/// Adds [`rewrite`] where Bevy has handed the scale down and has not measured
+/// a text yet.
+pub(crate) fn write_at_the_scale(app: &mut App) {
+    use bevy::ui::UiSystems::{Content, Propagate};
+    app.add_systems(PostUpdate, rewrite.after(Propagate).before(Content));
 }
 
 /// Applies the desktop canvas fit and, at a table, the big-screen step.
@@ -296,7 +325,66 @@ mod tests {
         app.update();
         assert!((app.world().resource::<UiScale>().0 - 1.0).abs() < 1e-6);
     }
-}
 
-#[cfg(test)]
-mod regressions;
+    /// Draws what stands on `shelf` anew as the answer tray does it: a label
+    /// into its button, the button into the row, the row onto the shelf.
+    fn redraw(world: &mut World, shelf: Entity) {
+        let mut commands = world.commands();
+        let row = commands.spawn(Node::default()).id();
+        let button = commands.spawn((Node::default(), Pickable::IGNORE)).id();
+        let label = commands.spawn(Text::new("Pay")).id();
+        commands.entity(button).add_child(label);
+        commands.entity(row).add_child(button);
+        commands
+            .entity(shelf)
+            .despawn_related::<Children>()
+            .add_child(row);
+        world.flush();
+    }
+
+    /// After a live resize the greyed-out Pay label and the trigger run's
+    /// sheet were written in the size of the window before: they are drawn
+    /// anew in the very frame the scale changes in.
+    #[test]
+    fn a_text_drawn_anew_as_the_window_changes_has_the_new_size() {
+        use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
+        let (mut app, _) = crate::shellkit::header::testing::layout_app();
+        write_at_the_scale(&mut app);
+        let info = RenderTargetInfo {
+            physical_size: UVec2::new(1280, 720),
+            scale_factor: 1.0,
+        };
+        let camera = Camera {
+            computed: ComputedCameraValues {
+                target_info: Some(info),
+                ..default()
+            },
+            ..default()
+        };
+        let world = app.world_mut();
+        world.spawn((bevy::ui::IsDefaultUiCamera, camera, Camera2d));
+        // Bevy hands the scale down in the order its tables came to be in, and
+        // tells a label the old scale only if a row like its own stood before
+        // the shelf did.
+        let before = world.spawn(Node::default()).id();
+        redraw(world, before);
+        app.update();
+        let shelf = app
+            .world_mut()
+            .spawn((Node::default(), Name::new("a table of its own")))
+            .id();
+        redraw(app.world_mut(), shelf);
+        app.update();
+        app.update();
+        for scale in [0.6, 1.4, 1.0] {
+            app.world_mut().resource_mut::<UiScale>().0 = scale;
+            redraw(app.world_mut(), shelf);
+            app.update();
+            app.update();
+            let world = app.world_mut();
+            let mut texts = world.query::<&TextLayoutInfo>();
+            let written: Vec<_> = texts.iter(world).map(|text| text.scale_factor).collect();
+            assert_eq!(written, [scale; 2]);
+        }
+    }
+}
