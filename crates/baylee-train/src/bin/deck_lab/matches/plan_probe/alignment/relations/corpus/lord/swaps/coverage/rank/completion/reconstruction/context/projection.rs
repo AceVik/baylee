@@ -1,6 +1,8 @@
 //! Two shared weights. Only the loss sees the index of the held-out card.
 use super::{Features, Result, ensure};
 
+mod fixture;
+
 struct Projection {
     rows: Vec<[f64; 2]>,
     logits: Vec<f64>,
