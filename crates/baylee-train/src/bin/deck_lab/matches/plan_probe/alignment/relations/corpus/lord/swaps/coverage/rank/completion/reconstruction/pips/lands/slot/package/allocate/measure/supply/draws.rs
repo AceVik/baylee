@@ -2,6 +2,8 @@
 //! residual main is used for every method, with forced fills kept apart.
 use super::{CardIndex, Comparison, Counts, DrawList, Package, Proposal, Result, compare, ensure};
 
+mod families;
+
 #[derive(Debug)]
 struct Choice {
     even: DrawList,

@@ -85,6 +85,17 @@ impl List {
         self.by_value.iter().map(|b| b.copies).sum()
     }
 
+    pub(crate) fn metrics(&self) -> [(u32, Option<[f64; 2]>); 5] {
+        std::array::from_fn(|i| {
+            if i == 0 {
+                (self.copies(), self.mean())
+            } else {
+                let bucket = &self.by_value[i - 1];
+                (bucket.copies, bucket.mean())
+            }
+        })
+    }
+
     pub(crate) fn counts(&self) -> [[(u128, u128); 2]; 4] {
         self.by_value.each_ref().map(|b| b.counts)
     }
