@@ -4,6 +4,8 @@
 use super::{Base, Outcome, Result, Row, ensure};
 use std::collections::BTreeMap;
 
+mod survey;
+
 #[cfg(test)]
 mod tests;
 
