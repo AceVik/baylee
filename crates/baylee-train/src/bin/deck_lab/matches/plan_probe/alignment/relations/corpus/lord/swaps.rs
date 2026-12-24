@@ -9,6 +9,8 @@ use baylee_core::generated::index::{
     NORWOOD_RANGER, TRAINED_JACKAL, WOODLAND_DRUID,
 };
 
+pub(super) mod census;
+
 fn interaction(source: CardIndex, recipient: CardIndex) -> Option<bool> {
     printed_creature(source)?;
     let (_, incoming) = printed_creature(recipient)?;
@@ -66,6 +68,32 @@ pub(super) struct Measurement {
     pub incoming: i64,
 }
 
+fn checked_edit(
+    base: &[CardIndex],
+    slot: usize,
+    before: i64,
+    changed: &[CardIndex],
+    add: CardIndex,
+) -> Result<Measurement> {
+    let cut = base[slot];
+    let [outgoing, incoming] = swap_delta(base, slot, add);
+    let after = recount(changed);
+    ensure!(outgoing + incoming == after - before, "recount differs");
+    let reverse = changed.iter().position(|&id| id == add).context("add")?;
+    ensure!(
+        swap_delta(changed, reverse, cut) == [-outgoing, -incoming],
+        "reverse edit differs"
+    );
+    Ok(Measurement {
+        cut,
+        add,
+        before,
+        after,
+        outgoing,
+        incoming,
+    })
+}
+
 fn one_extra(a: &BTreeMap<CardIndex, u32>, b: &BTreeMap<CardIndex, u32>) -> Result<CardIndex> {
     let mut extra = None;
     for (&id, &n) in a {
@@ -100,25 +128,10 @@ pub(super) fn measure([base, proposal, control]: &[List; 3]) -> Result<[Measurem
     ensure!(proposed != alternative, "same addition");
     let slot = base.main.iter().position(|&id| id == cut).context("cut")?;
     let before = recount(&base.main);
-    let check = |list: &List, add| -> Result<Measurement> {
-        let [outgoing, incoming] = swap_delta(&base.main, slot, add);
-        let after = recount(&list.main);
-        ensure!(outgoing + incoming == after - before, "recount differs");
-        let reverse = list.main.iter().position(|&id| id == add).context("add")?;
-        ensure!(
-            swap_delta(&list.main, reverse, cut) == [-outgoing, -incoming],
-            "reverse edit differs"
-        );
-        Ok(Measurement {
-            cut,
-            add,
-            before,
-            after,
-            outgoing,
-            incoming,
-        })
-    };
-    Ok([check(proposal, proposed)?, check(control, alternative)?])
+    Ok([
+        checked_edit(&base.main, slot, before, &proposal.main, proposed)?,
+        checked_edit(&base.main, slot, before, &control.main, alternative)?,
+    ])
 }
 
 #[test]
