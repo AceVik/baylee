@@ -70,6 +70,11 @@ BookAgainstAis = 對陣 AI
 
 # Its lines.
 BookSince = { $year } 年{ $month }加入
+BookStoryBegan = 這本書始於 { $year } 年{ $month }。
+BookStoryGames =
+    { $count ->
+       *[other] 至今共 { $n } 局，勝率 { $share }。
+    }
 BookPlacement = 定級 { $n } / 10
 BookToTier = → { $tier }
 

@@ -10,26 +10,60 @@ fn block(side: Side, head: f32, rows: &[f32]) -> Block {
 }
 
 #[test]
-fn six_bookmarks_for_the_owner_four_for_a_visitor_and_none_overlap() {
-    for owner in [true, false] {
-        let tabs: Vec<Area> = Chapter::tabs(owner)
-            .iter()
-            .map(|c| tab(*c, owner, false).expect("a bookmark"))
+fn bookmarks_stand_three_to_a_page_and_none_overlap() {
+    for of in 1..=6_usize {
+        let tabs: Vec<Tongue> = (0..of)
+            .map(|at| tab(at, of, false).expect("a bookmark"))
             .collect();
-        assert_eq!(tabs.len(), if owner { 6 } else { 4 });
         for pair in tabs.windows(2) {
-            assert!(pair[0].x1 < pair[1].x0, "{pair:?}");
+            assert!(pair[0].area.x1 < pair[1].area.x0, "{pair:?}");
         }
-        let half = tabs.len() / 2;
-        assert!(tabs[half - 1].x1 < LEFT_PAPER.x1 && tabs[half].x0 > RIGHT_PAPER.x0);
+        let left = of.div_ceil(2);
+        assert!(tabs[left - 1].area.x1 < LEFT_PAPER.x1);
+        assert!(of < 2 || tabs[left].area.x0 > RIGHT_PAPER.x0);
+        assert_eq!(tab(of, of, false), None);
     }
-    assert_eq!(tab(Chapter::Look, false, false), None);
+    assert_eq!(tab(3, 7, false), None, "no fourth over a page");
     let (open, shut) = (
-        tab(Chapter::Ranked, true, true).expect("one"),
-        tab(Chapter::Ranked, true, false).expect("one"),
+        tab(1, 6, true).expect("one"),
+        tab(1, 6, false).expect("one"),
     );
-    assert!(open.y0 < shut.y0 && (open.y1 - shut.y1).abs() < f32::EPSILON);
-    assert!((open.x0 - 29.96).abs() < 0.01);
+    assert!(
+        open.area.y0 < shut.area.y0,
+        "the open one comes out further"
+    );
+    assert!(open.tilt.abs() < f32::EPSILON && shut.tilt.abs() > 0.1);
+    assert!((open.area.x0 - 29.96).abs() < 0.01);
+}
+
+/// A bookmark comes out from behind the page: it begins under the beam,
+/// shows enough leather for its word, and ends behind the paper wherever the
+/// bowed edge runs over it.
+#[test]
+fn every_bookmark_is_held_by_the_page_it_comes_out_of() {
+    for at in 0..6 {
+        for open in [false, true] {
+            let tongue = tab(at, 6, open).expect("one");
+            assert!(tongue.area.y0 > 5.3, "under the beam: {tongue:?}");
+            assert!(tongue.edge - tongue.area.y0 > 3.4, "room for a word");
+            for step in 0..=10_u8 {
+                let x = tongue.area.x0 + tongue.area.width() * f32::from(step) / 10.0;
+                assert!(page_top(x) < tongue.area.y1 - 0.5, "{tongue:?} at {x}");
+            }
+            assert!(tongue.area.y1 < LEFT.y0, "and never reaches the writing");
+        }
+    }
+}
+
+#[test]
+fn the_ribbons_end_lies_on_no_paper() {
+    const { assert!(RIBBON_END.y0 > RIGHT_PAPER.y1 && RIBBON_END.y0 > LEFT_PAPER.y1) };
+    assert!(RIBBON_END.y0 > FOOT.1, "nor on a page's foot");
+    let (x0, y0, x1, y1) = RIBBON_END_CUT;
+    // Cut and place have one shape: the picture is not stretched.
+    let cut = (x1 - x0) / (y1 - y0);
+    let place = RIBBON_END.width() * 27.2 / (RIBBON_END.height() * 15.36);
+    assert!((cut - place).abs() < 0.01, "{cut} {place}");
 }
 
 #[test]
@@ -263,19 +297,4 @@ fn a_block_that_fits_a_page_is_not_torn() {
     // first line and goes on under its heading.
     assert_eq!(on(1)[3..], [(2, None), (2, Some(0))]);
     assert_eq!(on(2), [(2, None), (2, Some(1)), (2, Some(2))]);
-}
-
-#[test]
-fn the_ribbon_takes_from_the_right_page_only_where_it_lies() {
-    assert!(ribbon_left(70.0) > RIGHT.x1, "above it a line is whole");
-    let mut last = f32::MAX;
-    for tenth in 700_u16..=900 {
-        let x = ribbon_left(f32::from(tenth) / 10.0);
-        assert!(x <= last, "it only comes further in");
-        last = x;
-    }
-    assert!(
-        ribbon_left(RIGHT.y1) > RIGHT.x0 + 16.0,
-        "and leaves room to write"
-    );
 }

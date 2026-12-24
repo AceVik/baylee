@@ -1186,8 +1186,48 @@ A profile is an open book (`lobby/profilebook`). Its bookmarks are the
 chapters: Overview, Ranked, Decks and Awards, and in the reader's own book
 Games and Look, which lay today's sheets over it (`ranked_profile::draw`: the
 Elo history, and the private banner, favourite deck and up to three pins).
-The ribbon and the open bookmark have the colour of the player's league.
+The open bookmark, the ribbon's end, the headings and the first letter of the
+name have the colour of the player's league.
 
+- **Bookmarks.** Tongues of leather sewn to leaves, at most three over each
+  page (`client-core`'s `profilebook::tab`). They come out from behind the
+  pages: `tongue.wesl` draws a tongue with its grain, seam, thickness and its
+  shadow on the leather behind, and `leaf.wesl` (`edge`) then draws the pages'
+  own painted upper edge over their ends, with the shade the paper throws.
+  The edge bows, so each tongue starts from where the page ends above its
+  middle (`page_top`) but follows the bow by a third only (`TAB_LEVEL`), so
+  the heads stand nearly in a line under the beam (`TAB_TOP`); each has a
+  slight tilt and length of its own (`TAB_SEWN`). A word too long for its
+  tongue is set smaller before it is cut. The open chapter's is cloth in the league's metal, upright
+  and furthest out. Under the pointer or the keys a tongue is drawn out a
+  little further and keeps its tilt (`rise`). On a small page they stand in
+  their row on a band of leather and end behind the paper's straight edge.
+- **The ribbon** lies between later leaves; only its end shows, under the
+  right page's foot (`RIBBON_END`, a cut of `book-ribbon.webp`). Nothing lies
+  on the paper but what is written, so a row has its page's whole width.
+- **Type.** Three weights of the book's face tell what matters
+  (`pen::Hand`): `Name` for a name or a key figure, `Strong` for what a line
+  is about, `Serif` for plain matter; second lines are the sans, asides
+  slanted. A heading is in the league's ink over a double rule. A result is
+  a shape with the language's letter in it (`Pen::outcome`: a filled disc
+  won, a ring lost, a half-filled disc drawn), and a lost game's Elo is
+  lighter as well as red, so neither is told by colour alone. What matters
+  less is written smaller and lighter in weight, never paler: every ink
+  (`INK`, `FADED`, `RED`, `league_ink`) stands 4.5 : 1 on the paper at its
+  darkest, the shade beside the fold (`DARKEST_PAPER`). Only heavy letters
+  of 24 units and more (the name's initial, a rank's name) and ornaments
+  take the league's metal in more light (`Pen::bright`, 3 : 1, the measure
+  for large type), so the league's colour is still seen on the page.
+- **Air.** What a column has left under its last row is shared out between
+  its groups, at most 30 units each (`breathe`); no group changes its leaf,
+  column or order.
+- **The story.** Beside the portrait the book tells in one or two whole
+  sentences when it was begun and how many games were played and won
+  (`overview::story`, `BookStoryBegan`, `BookStoryGames`). Each sentence
+  stands by itself and is left out when its fact is not known; the month and
+  the numbers stand where no language has to bend them, and the count picks
+  each language's plural form. Where a small page has no room for it, the
+  short "with us since" line stands there.
 - **Where it lies.** In the home's picture (`Kind::Home`), over any other page
   of the lobby (`Kind::Over`, with a plate of its own), or as one page in
   leather that fills a small window (`Kind::Page`), with the bookmarks in a row

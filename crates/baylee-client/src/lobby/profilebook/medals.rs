@@ -59,7 +59,7 @@ fn drawing(c: &mut Commands, pen: &Pen, row: Entity, medal: &Medal, at: (f32, f3
         return;
     }
     let art = pen.art(c, row, (x, y, side * 0.92), ());
-    super::art::into(c, art, BEETLE, Color::WHITE);
+    super::art::into(c, art, BEETLE, Color::WHITE, None);
 }
 
 /// How wide a medal's disc is, as a share of its drawing.
@@ -87,7 +87,7 @@ pub(super) fn cell(
     pen.under(
         c,
         row,
-        (Hand::Serif, letters, ink),
+        (Hand::Strong, letters, ink),
         name,
         (from, side + 6.0, to),
     );
@@ -188,7 +188,7 @@ impl Rung {
         pen.under(
             c,
             row,
-            (Hand::Serif, letters, ink),
+            (Hand::Strong, letters, ink),
             &name,
             (from, side + 6.0, to),
         );
@@ -351,8 +351,8 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
                 .max_by(|a, b| breadth(a).total_cmp(&breadth(b)))
                 .unwrap_or("");
             group = group.row(CELL, move |c, pen, row, w| {
-                // Beside the ribbon a page is narrower, and its cells keep
-                // their width.
+                // On a narrow page the cells keep
+                // their width, and fewer stand in a line.
                 #[allow(clippy::cast_precision_loss)] // five at most
                 let pitch = (w / across as f32)
                     .max(pen.px(if across == 5 { 90.0 } else { 150.0 }))
@@ -401,7 +401,7 @@ fn alone(c: &mut Commands, pen: &Pen, row: Entity, w: f32, medal: &Medal) {
     let x = pen.px(152.0);
     let room = w - x;
     let name = awards::name(medal.kind).text(pen.lang);
-    pen.name(c, row, (Hand::Serif, 26.0, ink), name, (x, 4.0, room));
+    pen.name(c, row, (Hand::Name, 26.0, ink), name, (x, 4.0, room));
     let mut under = awards::progress(medal, pen.lang);
     if let Some(tier) = medal.tier {
         under = format!("{} \u{b7} {under}", awards::metal(tier).text(pen.lang));
@@ -433,7 +433,13 @@ fn next_up<'a>(medals: &[Medal], pen: &Pen) -> Option<Group<'a>> {
     for medal in near {
         group = group.row(36.0, move |c, pen, row, w| {
             let name = awards::name(medal.kind).text(pen.lang);
-            pen.name(c, row, (Hand::Serif, 18.0, INK), name, (0.0, 6.0, w * 0.31));
+            pen.name(
+                c,
+                row,
+                (Hand::Strong, 18.0, INK),
+                name,
+                (0.0, 6.0, w * 0.31),
+            );
             pen.progress(
                 c,
                 row,

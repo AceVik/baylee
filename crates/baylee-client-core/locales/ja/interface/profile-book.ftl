@@ -70,6 +70,11 @@ BookAgainstAis = 対AI戦
 
 # Its lines.
 BookSince = { $year }年{ $month }から参加
+BookStoryBegan = この本は{ $year }年{ $month }に始まりました。
+BookStoryGames =
+    { $count ->
+       *[other] これまでに{ $n }戦、勝率は{ $share }。
+    }
 BookPlacement = 配置戦 { $n } / 10
 BookToTier = → { $tier }
 

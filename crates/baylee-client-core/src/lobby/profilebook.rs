@@ -29,51 +29,99 @@ pub const RIGHT: Area = Area::of(52.39, 14.0, 79.04, 82.0);
 /// The foot of a page: a footnote while something is pointed at, else the
 /// leaf's number.
 pub const FOOT: (f32, f32) = (81.6, 87.0);
-/// The ribbon, drawn over the right page; nothing is written under it.
-pub const RIBBON: Area = Area::of(51.84, 39.71, 89.96, 100.0);
-/// Its left edge over the right page as it is painted, top to bottom.
-const RIBBON_EDGE: [(f32, f32); 5] = [
-    (70.5, 81.5),
-    (74.1, 77.5),
-    (77.7, 74.1),
-    (83.1, 70.9),
-    (88.5, 68.7),
+/// The end of the ribbon, which lies between later leaves and comes out
+/// under the right page's foot onto the table. It lies on no paper, so
+/// nothing that is written can be under it.
+pub const RIBBON_END: Area = Area::of(52.21, 87.6, 56.99, 100.0);
+/// The same part of the ribbon's picture (1037 x 926), in its pixels.
+pub const RIBBON_END_CUT: (f32, f32, f32, f32) = (10.0, 736.0, 140.0, 926.0);
+
+/// The upper edge of both pages as it is painted, from left to right: the
+/// pages bow, so it is no straight line.
+const PAGE_TOP: [(f32, f32); 13] = [
+    (20.59, 11.07),
+    (25.44, 11.20),
+    (33.90, 10.16),
+    (42.39, 9.70),
+    (46.32, 10.42),
+    (49.08, 11.72),
+    (50.92, 11.78),
+    (52.94, 10.74),
+    (56.88, 9.70),
+    (65.33, 9.96),
+    (73.79, 11.26),
+    (77.94, 11.39),
+    (79.78, 11.26),
 ];
 
-/// Where a line of the right page ends that reaches down to `y`: a little
-/// before the ribbon, which slants in from the right.
+/// How high the paper begins at `x`, in per cent of the master picture.
 #[must_use]
-pub fn ribbon_left(y: f32) -> f32 {
-    let edge = match RIBBON_EDGE.iter().position(|(at, _)| y < *at) {
-        Some(0) => RIBBON_EDGE[0].1,
-        None => RIBBON_EDGE[RIBBON_EDGE.len() - 1].1,
+pub fn page_top(x: f32) -> f32 {
+    match PAGE_TOP.iter().position(|(at, _)| x < *at) {
+        Some(0) => PAGE_TOP[0].1,
+        None => PAGE_TOP[PAGE_TOP.len() - 1].1,
         Some(next) => {
-            let ((y0, x0), (y1, x1)) = (RIBBON_EDGE[next - 1], RIBBON_EDGE[next]);
-            x0 + (x1 - x0) * (y - y0) / (y1 - y0)
+            let ((x0, y0), (x1, y1)) = (PAGE_TOP[next - 1], PAGE_TOP[next]);
+            y0 + (y1 - y0) * (x - x0) / (x1 - x0)
         }
-    };
-    edge - 1.0
+    }
 }
 
-/// A bookmark's width, its top and its foot behind the page's edge.
-const TAB: (f32, f32, f32) = (7.9, 7.03, 11.46);
-/// How much higher the open chapter's stands.
-const TAB_RISE: f32 = 1.04;
+/// A bookmark's width, how far it comes out over the page's edge, and how
+/// far it goes on behind the page.
+const TAB: (f32, f32, f32) = (7.9, 4.4, 1.9);
+/// The pages' edge bows by more than a per cent; the bookmarks follow it by
+/// a third only, so their heads stand nearly in a line as a hand would sew
+/// them, round an edge this high.
+const TAB_LEVEL: (f32, f32) = (0.65, 10.2);
+/// How much further the open chapter's comes out.
+const TAB_RISE: f32 = 0.6;
+/// No bookmark begins higher than this: the beam ends at 5.3.
+const TAB_TOP: f32 = 5.35;
 /// Where the bookmarks begin over each page, and how far apart.
 const TABS: [f32; 2] = [21.51, 52.94];
 const TAB_STEP: f32 = 8.455;
+/// How each bookmark was sewn in: a little longer or shorter than its
+/// neighbours, in per cent of the master, and tilted by so many degrees.
+const TAB_SEWN: [(f32, f32); 6] = [
+    (0.08, -1.1),
+    (-0.14, 0.7),
+    (0.10, -0.4),
+    (-0.10, 0.9),
+    (0.12, -0.8),
+    (-0.12, 1.2),
+];
 
-/// The bookmark of one chapter, in per cent of the master picture; none for
-/// a chapter this reader's book has no bookmark for.
+/// A bookmark as it comes out from behind a page.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Tongue {
+    /// All of it, in per cent of the master picture: what the page covers too.
+    pub area: Area,
+    /// Where the page's edge crosses its middle.
+    pub edge: f32,
+    /// Its tilt in degrees, clockwise.
+    pub tilt: f32,
+}
+
+/// The bookmark in place `at` of `of`, the first half of them (the larger
+/// half of an odd number) over the left page: at most three over each.
 #[must_use]
-pub fn tab(chapter: Chapter, owner: bool, open: bool) -> Option<Area> {
-    let tabs = Chapter::tabs(owner);
-    let at = tabs.iter().position(|c| *c == chapter)?;
-    let half = tabs.len() / 2;
-    #[allow(clippy::cast_precision_loss)] // at most six
-    let x = TABS[at / half] + (at % half) as f32 * TAB_STEP;
-    let top = if open { TAB.1 - TAB_RISE } else { TAB.1 };
-    Some(Area::of(x, top, x + TAB.0, TAB.2))
+pub fn tab(at: usize, of: usize, open: bool) -> Option<Tongue> {
+    let left = of.div_ceil(2);
+    let (page, place) = if at < left { (0, at) } else { (1, at - left) };
+    if at >= of || place >= 3 {
+        return None;
+    }
+    #[allow(clippy::cast_precision_loss)] // at most three
+    let x = TABS[page] + place as f32 * TAB_STEP;
+    let (longer, tilt) = TAB_SEWN[page * 3 + place];
+    let edge = page_top(x + TAB.0 * 0.5);
+    let out = TAB.1 + TAB_LEVEL.0 * (edge - TAB_LEVEL.1) + if open { TAB_RISE } else { longer };
+    Some(Tongue {
+        area: Area::of(x, (edge - out).max(TAB_TOP), x + TAB.0, edge + TAB.2),
+        edge,
+        tilt: if open { 0.0 } else { tilt },
+    })
 }
 
 #[cfg(test)]
