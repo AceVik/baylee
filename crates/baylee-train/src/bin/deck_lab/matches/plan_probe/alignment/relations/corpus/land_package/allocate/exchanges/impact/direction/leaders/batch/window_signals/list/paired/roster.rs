@@ -1,5 +1,6 @@
 //! Bind each rule triple to exactly one admitted Commander registration.
-//! Keep the immutable source until the row is checked. No cohort reads.
+//! Keep the immutable source until the row is checked. Only the ignored
+//! survey may load learning registrations.
 use super::super::super::super::super::super::super::super::{Count, strip_basics};
 use super::super::super::super::reach::{Kind, preflight};
 use super::{List, Paired, Result, ensure, paired};
@@ -7,6 +8,7 @@ use crate::synergy::TrainingMain;
 use std::collections::BTreeMap;
 
 mod summary;
+mod survey;
 
 struct Registered {
     family: u64,
