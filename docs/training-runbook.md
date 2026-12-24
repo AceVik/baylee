@@ -1627,6 +1627,14 @@ Bears and Sylvok Explorer receive no bonus, even though the Explorer
 shares Druid with the source. Returning the Archdruid to hand restores
 the Elf's original size in that turn, with no change in counters.
 
+The separate one-mana control holds cost and printed size fixed. In all
+six hand orders, Norwood Ranger shares Elf with the Archdruid, Woodland
+Druid shares Druid and Trained Jackal shares neither. Cast each from a
+fresh copy of that position. Only the Ranger becomes 2/3 and it returns
+to 1/2 when the source leaves. With Elvish Warrior as the partner all
+three stay 1/2. These are checks of E11 alignment and rules outcomes.
+They provide no evidence of a learned preference.
+
 For new trials pass `--require-subtype-menus` to `verify_deck_plan`.
 This also requires the frame and mana menu checks. In the new per-game
 `e11_cast_coverage.subtype_bonus` section, count a menu once if a legal

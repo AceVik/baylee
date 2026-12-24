@@ -8,7 +8,7 @@ use baylee_core::generated::index::{
     CENTAUR_COURSER, CYLIAN_ELF, DARKSTEEL_INGOT, FOREST, GIANT_SPIDER, GRIZZLY_BEARS,
     JAYEMDAE_TOME,
 };
-use baylee_core::ids::PlayerId;
+use baylee_core::ids::{CardIndex, PlayerId};
 use baylee_core::preset::{AIProfile, ScenarioSetup, ScenarioStartStep, SeatController};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_train::features4::{EncodedCandidates4, EncodedState4};
@@ -18,6 +18,10 @@ use serde::Serialize;
 pub(super) mod payoff;
 
 fn setup(preset: &mut GamePreset) {
+    setup_hand(preset, &[CYLIAN_ELF, GRIZZLY_BEARS]);
+}
+
+fn setup_hand(preset: &mut GamePreset, hand: &[CardIndex]) {
     preset.house_rules.starting_player = Some(0);
     preset.house_rules.scenario = Some(ScenarioSetup {
         start_step: Some(ScenarioStartStep::FirstMain),
@@ -29,7 +33,7 @@ fn setup(preset: &mut GamePreset) {
         let index = seat.deck.iter().position(|c| c.card == id).unwrap();
         seat.deck.remove(index)
     };
-    seat.starting_hand = Some(vec![take(CYLIAN_ELF), take(GRIZZLY_BEARS)]);
+    seat.starting_hand = Some(hand.iter().copied().map(&mut take).collect());
     seat.starting_battlefield = vec![take(FOREST), take(FOREST)];
 }
 
