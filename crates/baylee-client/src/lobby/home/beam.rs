@@ -340,14 +340,10 @@ fn server(commands: &mut Commands, state: &LobbyState, kit: Kit, size: Size) -> 
     };
     let face = chip(commands, size);
     let icon = sign(commands, kit, size, mark, tone);
-    let name = label(commands, kit, size, words, CHIP_INK);
     // A gateway may call itself anything: past this its name is cut, and its
     // menu has the whole of it.
-    commands.entity(name).insert(Node {
-        max_width: px_fixed(size.text * 11.0),
-        overflow: Overflow::clip_x(),
-        ..default()
-    });
+    let words = crate::hud::text_within(&words, size.text, true, size.text * 11.0);
+    let name = label(commands, kit, size, words, CHIP_INK);
     commands.entity(face).add_children(&[icon, name]);
     if reach == Reach::Up {
         let dot = label(commands, kit, size, "\u{b7}".to_owned(), CHIP_INK);
