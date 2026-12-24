@@ -91,13 +91,11 @@ enum DualProbe {
     Masks,
 }
 
-fn capture_fixture(
+fn opening_game(
     net: &mut NetPlayer4,
-    plan: &Plan,
     preset: &GamePreset,
     choice: Option<casts::Choice>,
-    trio: Option<Trio<'_>>,
-) -> Result<Value> {
+) -> Result<(Session, PlayerId)> {
     ensure!(choice.is_some() == preset.house_rules.scenario.is_some());
     let mut game = Session::new(preset).context("opening game")?;
     let seat = [PlayerId::new(0), PlayerId::new(1)]
@@ -123,6 +121,17 @@ fn capture_fixture(
         choice.tap_forests(&mut game, seat, |view| net.observe(view))?;
     }
     net.observe(&game.observe_view_with_announcement_context(seat))?;
+    Ok((game, seat))
+}
+
+fn capture_fixture(
+    net: &mut NetPlayer4,
+    plan: &Plan,
+    preset: &GamePreset,
+    choice: Option<casts::Choice>,
+    trio: Option<&Trio<'_>>,
+) -> Result<Value> {
+    let (mut game, seat) = opening_game(net, preset, choice)?;
     let (pending, view) = game
         .view_for_with_announcement_context(seat)
         .context("opening question")?;
@@ -318,7 +327,7 @@ fn dual_fixture(net: &mut NetPlayer4, probe: DualProbe) -> Result<Value> {
             &position.plan,
             &position.preset,
             Some(casts::Choice::BearElf),
-            Some(Trio::Dual(&position, probe)),
+            Some(&Trio::Dual(&position, probe)),
         )
         .with_context(|| position.name.clone())?;
         ensure!(cases.insert(position.name, value).is_none());
@@ -347,7 +356,7 @@ fn transfer_fixture(
             &position.plan,
             &position.preset,
             Some(casts::Choice::BearElf),
-            Some(Trio::Single(&position)),
+            Some(&Trio::Single(&position)),
         )
         .with_context(|| position.name.clone())?;
         ensure!(cases.insert(position.name, value).is_none());

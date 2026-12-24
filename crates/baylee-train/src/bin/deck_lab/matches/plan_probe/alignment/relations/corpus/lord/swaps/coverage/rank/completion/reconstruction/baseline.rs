@@ -14,20 +14,23 @@ struct Metrics {
     nll: f64,
 }
 
-fn metrics(higher: usize, tied: usize, nll: f64) -> Metrics {
-    let hit = |k: usize| k.saturating_sub(higher).min(tied) as f64 / tied as f64;
-    let reciprocal_sum = (1..=tied).map(|i| 1.0 / (higher + i) as f64).sum::<f64>();
-    Metrics {
+fn metrics(higher: usize, tied: usize, nll: f64) -> Result<Metrics> {
+    let higher = u32::try_from(higher)?;
+    let tied = u32::try_from(tied)?;
+    ensure!(tied > 0 && higher.checked_add(tied).is_some());
+    let hit = |k: u32| f64::from(k.saturating_sub(higher).min(tied)) / f64::from(tied);
+    let reciprocal_sum = (1..=tied).map(|i| 1.0 / f64::from(higher + i)).sum::<f64>();
+    Ok(Metrics {
         top1: hit(1),
         top5: hit(5),
-        reciprocal_rank: reciprocal_sum / tied as f64,
+        reciprocal_rank: reciprocal_sum / f64::from(tied),
         nll,
-    }
+    })
 }
 
 fn contextual(deck: &TrainingMain, trial: &Trial, weights: [f64; 2]) -> Result<Metrics> {
     let (higher, tied, nll) = context::rank_trial(deck, trial, weights)?;
-    Ok(metrics(higher, tied, nll))
+    metrics(higher, tied, nll)
 }
 
 /// Uniform, then proportional to the number of independent donor families.
@@ -43,9 +46,11 @@ fn references(options: &BTreeMap<CardIndex, usize>, target: CardIndex) -> Result
         higher += usize::from(weight > observed);
         tied += usize::from(weight == observed);
     }
-    let nll = |weight: usize, sum: usize| -(weight as f64 / sum as f64).ln();
+    let nll = |weight: usize, sum: usize| -> Result<f64> {
+        Ok(-(f64::from(u32::try_from(weight)?) / f64::from(u32::try_from(sum)?)).ln())
+    };
     Ok([
-        metrics(0, options.len(), nll(1, options.len())),
-        metrics(higher, tied, nll(observed, total)),
+        metrics(0, options.len(), nll(1, options.len())?)?,
+        metrics(higher, tied, nll(observed, total)?)?,
     ])
 }

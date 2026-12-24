@@ -73,10 +73,13 @@ impl Group {
 // Frozen before scoring. Each side gives slots, lists, families, options.
 type Pin = (usize, usize, usize, usize);
 pub(super) const READY: [(&str, [Pin; 2]); 5] = [
-    ("all", [(7783, 537, 537, 738127), (1939, 135, 135, 187763)]),
+    (
+        "all",
+        [(7783, 537, 537, 738_127), (1939, 135, 135, 187_763)],
+    ),
     (
         "commander",
-        [(6377, 225, 225, 678590), (1580, 60, 60, 171216)],
+        [(6377, 225, 225, 678_590), (1580, 60, 60, 171_216)],
     ),
     ("constructed", [(601, 266, 266, 32468), (136, 61, 61, 8048)]),
     ("highlander", [(804, 45, 45, 27064), (222, 13, 13, 8495)]),

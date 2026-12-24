@@ -37,7 +37,7 @@ fn diagnose_frozen_context() -> Result<()> {
         .family_mean()
         .ok_or_else(|| anyhow::anyhow!("no learning coverage"))?;
     ensure!(
-        learn[2].nll.to_bits() == 3.8495028101243056_f64.to_bits(),
+        learn[2].nll.to_bits() == 3.849_502_810_124_305_6_f64.to_bits(),
         "training NLL drift"
     );
 

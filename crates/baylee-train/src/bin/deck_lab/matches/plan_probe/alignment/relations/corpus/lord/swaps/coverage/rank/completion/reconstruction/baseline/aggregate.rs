@@ -32,7 +32,7 @@ impl<const N: usize> Mean<N> {
     }
 
     fn value(&self) -> Option<Scores<N>> {
-        let n = self.count as f64;
+        let n = f64::from(u32::try_from(self.count).ok()?);
         (self.count != 0).then(|| {
             self.sum.map(|s| Metrics {
                 top1: s.top1 / n,
@@ -84,7 +84,7 @@ fn aggregation_shares_support_and_list_weights_across_three_methods() {
         values.map(|x| Metrics {
             top1: x,
             top5: 1.0,
-            reciprocal_rank: (1.0 + x) / 2.0,
+            reciprocal_rank: 1.0_f64.midpoint(x),
             nll: 2.0 - x,
         })
     };
@@ -110,7 +110,7 @@ fn aggregation_keeps_names_lists_and_families_at_separate_levels() {
     let m = |x: f64| Metrics {
         top1: x,
         top5: 1.0,
-        reciprocal_rank: (1.0 + x) / 2.0,
+        reciprocal_rank: 1.0_f64.midpoint(x),
         nll: 2.0 - x,
     };
     let pair = |x| [m(x), m(1.0 - x)];
