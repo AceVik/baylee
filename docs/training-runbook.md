@@ -1770,6 +1770,16 @@ The check reloads all three lists and reports printed support separately.
 Keep a missing contrast in the record. Do not draw another proposal.
 Only replay can show whether a real menu contains both choices.
 
+For the archived `subtype-proposal-01` Highlander and Commander reports,
+run `check_training_lord_swap_delta` once per format with the same five
+variables, pins and flags. Reuse the saved catalog and report timestamp.
+Compare main-deck multiplicities, require unchanged commanders and one
+shared cut with distinct additions. Report both edits against the base,
+including zero or opposing changes in outgoing and incoming +1/+1 pairs.
+Verify each total by recounting and each direction by reversing the swap.
+This historical check runs no games and establishes neither current
+legality nor an improvement in play or learning.
+
 The separate artifact probe covers pure artifacts with fixed mana costs.
 Its counts stay outside the creature totals. In the frozen E11 test,
 fix the direction for the mana-match column on the creature menu with
