@@ -26,7 +26,7 @@ pub(crate) mod plan;
 #[cfg(test)]
 mod sacrifice;
 #[cfg(test)]
-pub(crate) use sacrifice::report as report_sacrifice_coverage;
+pub(crate) use sacrifice::{report as report_sacrifice_coverage, sacrifice_contrasts};
 mod swaps;
 
 #[derive(Clone)]

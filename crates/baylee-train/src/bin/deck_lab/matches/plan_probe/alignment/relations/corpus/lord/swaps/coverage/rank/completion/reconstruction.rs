@@ -8,6 +8,7 @@ use super::{
 mod baseline;
 mod context;
 mod coverage;
+mod sacrifice;
 mod tests;
 
 struct Donors(Pool);
