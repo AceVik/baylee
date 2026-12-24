@@ -1916,6 +1916,19 @@ BAYLEE_DECK_FROZEN_ROOT=/absolute/ROOT BAYLEE_DECK_FROZEN_SHA256=TRUSTED_SHA256 
   frozen_deck_projection_on_an_accepted_decision --ignored --nocapture
 ```
 
+With the same pins, run `frozen_subtype_transfer` separately using the
+same test command and flags. This private diagnostic has its own schema,
+`deck_plan_subtype_transfer_v1`. The two-spell Archdruid reference fixes
+the Elf minus Bear gradient direction before the test reads the responses
+of the three-spell positions. Perturb only the bonus-match column by
+±1/64 times that direction. Keep the whole priority menu in the pool.
+Report all three pairwise differences for Ranger, Woodland Druid and
+Trained Jackal in each of six hand orders, with Archdruid and with Warrior.
+The Warrior control must stay unchanged. Compare the three summed gradients
+with their single-decision equivalents under both padding conventions.
+These synthetic decisions provide no training labels or play-strength
+estimate.
+
 ### Checking gradients before a catalog refresh
 
 The CPU test `test_card_stage_gradients` checks the card stage separately
