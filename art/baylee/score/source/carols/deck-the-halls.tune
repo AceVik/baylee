@@ -1,0 +1,17 @@
+title: Deck the Halls
+check: deck-the-halls
+source: Welsh tune "Nos Galan", first printed 1794 (Edward Jones). Harmony ours. Sounds in D major.
+units_per_minute: 212
+bar: 8
+beat: 2
+pulse: 1
+pickup: 0
+transpose: -10
+melody: g5:3 f5:1 e5:2 d5:2 c5:2 d5:2 e5:2 c5:2 d5:1 e5:1 f5:1 d5:1 e5:3 d5:1 c5:2 b4:2 c5:4
+  g5:3 f5:1 e5:2 d5:2 c5:2 d5:2 e5:2 c5:2 d5:1 e5:1 f5:1 d5:1 e5:3 d5:1 c5:2 b4:2 c5:4
+  d5:3 e5:1 f5:2 d5:2 e5:3 f5:1 g5:2 d5:2 e5:1 f#5:1 g5:2 a5:1 b5:1 c6:2 b5:2 a5:2 g5:4
+  g5:3 f5:1 e5:2 d5:2 c5:2 d5:2 e5:2 c5:2 a5:1 a5:1 a5:1 a5:1 g5:3 f5:1 e5:2 d5:2 c5:4
+chords: D:8 D:4 Bm:4 A7:4 D:2 A7:2 D:2 A7:2 D:4
+  D:8 D:4 Bm:4 A7:4 D:2 A7:2 D:2 A7:2 D:4
+  A7:8 D:6 A:2 D:2 A:4 D:2 A:2 E7:2 A:4
+  D:8 D:4 Bm:4 G:4 D:4 D:2 A7:2 D:4

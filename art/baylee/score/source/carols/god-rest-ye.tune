@@ -1,0 +1,19 @@
+title: God Rest Ye Merry, Gentlemen
+check: god-rest-ye
+source: traditional English melody, known in the 18th century; the full tune as sung today printed 1855 (Chappell). Harmony ours; not Stainer's setting (1871), not any later one. Sounds in A minor.
+units_per_minute: 208
+bar: 8
+beat: 2
+pulse: 1
+pickup: 2
+transpose: -7
+melody: e4:2 e4:2 b4:2 b4:2 a4:2 g4:2 f#4:2 e4:2 d4:2 e4:2 f#4:2 g4:2 a4:2 b4:6 e4:2
+  e4:2 b4:2 b4:2 a4:2 g4:2 f#4:2 e4:2 d4:2 e4:2 f#4:2 g4:2 a4:2 b4:6 b4:2
+  c5:2 a4:2 b4:2 c5:2 d5:2 e5:2 b4:2 a4:2 g4:2 e4:2 f#4:2 g4:2 a4:4 g4:2 a4:2
+  b4:4 c5:2 b4:2 b4:2 a4:2 g4:2 f#4:2 e4:4 g4:1 f#4:1 e4:2 a4:4 g4:2 a4:2
+  b4:2 c5:2 d5:2 e5:2 b4:2 a4:2 g4:2 f#4:2 e4:6
+chords: Am:2 Am:8 Am:6 G:2 Am:4 F:2 Dm:2 E7:6 Am:2
+  Am:8 Am:6 G:2 Am:4 F:2 Dm:2 E7:8
+  Dm:8 C:2 F:2 C:2 G:2 Am:4 E7:2 Am:2 G:8
+  C:4 F:2 C:2 C:2 G:2 Am:2 E7:2 Am:8 G:8
+  C:2 F:2 C:2 F:2 Am:2 Dm:2 Am:2 E7:2 Am:6

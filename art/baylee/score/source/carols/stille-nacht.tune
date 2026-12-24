@@ -1,0 +1,13 @@
+title: Stille Nacht, heilige Nacht
+check: stille-nacht
+source: melody Franz Xaver Gruber, 1818 (died 1863); first printed 1833. Harmony: tonic, dominant, subdominant, as the tune implies. Sounds in G major.
+units_per_minute: 264
+bar: 12
+beat: 6
+pulse: 2
+pickup: 0
+transpose: -5
+melody: g4:3 a4:1 g4:2 e4:6 g4:3 a4:1 g4:2 e4:6 d5:4 d5:2 b4:6 c5:4 c5:2 g4:6
+  a4:4 a4:2 c5:3 b4:1 a4:2 g4:3 a4:1 g4:2 e4:6 a4:4 a4:2 c5:3 b4:1 a4:2 g4:3 a4:1 g4:2 e4:6
+  d5:4 d5:2 f5:3 d5:1 b4:2 c5:6 e5:6 c5:3 g4:1 e4:2 g4:3 f4:1 d4:2 c4:12
+chords: G:24 D7:12 G:12 C:12 G:12 C:12 G:12 D7:12 G:12 G:6 D7:6 G:12

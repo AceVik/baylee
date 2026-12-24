@@ -131,7 +131,7 @@ fn work(ring: &Ring, control: &ScoreControl) {
         loop {
             let request = control.get();
             // Silent and asked for nothing: an empty ring is silence too.
-            if Track::bed(request.scene).is_none() && mixer.silent() {
+            if Track::pieces(request.scene).is_empty() && mixer.silent() {
                 break;
             }
             if ring.room() < BLOCK {

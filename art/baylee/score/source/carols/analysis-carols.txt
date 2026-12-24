@@ -1,0 +1,12 @@
+Rendered by tools/bard (plucked-string model), finished by tools/melcheck/finish.rs, checked by
+tools/melcheck/melcheck.rs (found = z >= 5.0 and score >= 0.5). Six are encoded at 96 kbit/s
+constrained (97 kbit/s real, 27 per cent smaller than free VBR, levels and finder result as before).
+Es ist ein Ros stays at free VBR (about 133 kbit/s): constrained, its finder value fell from 5.1 to 4.9.
+
+stille-nacht.opus      99.3 s  -19.0 LUFS  true peak -1.3 dBFS  3 verses  own tune: score 0.993, z  9.2  PLAYED
+o-tannenbaum.opus      97.7 s  -19.0 LUFS  true peak -2.7 dBFS  3 verses  own tune: score 0.993, z  9.5  PLAYED  (free VBR file: also stille-nacht z 7.2, a false hit of the finder)
+es-ist-ein-ros.opus   108.9 s  -19.0 LUFS  true peak -2.0 dBFS  3 verses  own tune: score 0.969, z  5.1  PLAYED  (narrowly; with the source's rests z 4.2 at 200 units a minute, 4.3 at 216, 5.1 at 232, which is a half-note pulse of 58; before the rests were added no other tune was found on it)
+god-rest-ye.opus       89.4 s  -19.0 LUFS  true peak -3.8 dBFS  2 verses  own tune: score 0.989, z 10.0  PLAYED
+greensleeves.opus     106.6 s  -19.0 LUFS  true peak -2.1 dBFS  3 verses  own tune: score 0.996, z 14.1  PLAYED
+deck-the-halls.opus   110.4 s  -19.0 LUFS  true peak -2.0 dBFS  3 verses  own tune: score 0.991, z 10.9  PLAYED
+auld-lang-syne.opus   103.5 s  -19.0 LUFS  true peak -1.7 dBFS  2 verses  own tune: score 0.995, z  6.8  PLAYED

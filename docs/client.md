@@ -10748,6 +10748,15 @@ voices sound; a scene change cross-fades with equal power over 1.2 s, an
 ending comes in over 0.25 s, and coming back to a bed that is still fading
 out fades it back up from where it stands in the music, without a restart.
 
+The lobby and the deck builder have three lists of their own
+(`music::track::LISTS`, 24.12.2026): the ordinary one of four pieces, nine for
+Christmas and three for the new year, by the look the
+[season](client-lobby.md#the-home) has. A list goes round without an end, each
+piece crossfading into the next over 4 s, and none follows itself. Which one
+opens it differs from day to day. A change of the season is a crossfade of 5 s.
+A game, the Tower or the Adventure keeps the list's place: the piece goes on
+where it was left, or the next begins when under 20 s of it were left.
+
 At a game's epic moments the title melody returns as one of two stingers cut
 from the title recording. `music::direct` decides it from the screen and the
 `PlayerView` alone: on the rising edge of a board that reads lethal, a player
@@ -10771,7 +10780,7 @@ every build, from plain data (`music::track`): a player tells it how far each
 voice's track is and does what it says.
 
 A browser is the other player (23.12.2026, `baylee-client::music::page`). Its build
-holds no recording, because they are 25 MB: they lie beside the page
+holds no recording, because they are 45 MB: they lie beside the page
 (`assets/music`, laid out by `cargo dev web-staging`, without Adventure's), and
 the browser itself fetches one when it is first to be heard and decodes it as it
 plays, so no long frame of the page's one thread is a gap in the music. Nothing is
