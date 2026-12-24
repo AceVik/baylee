@@ -253,10 +253,29 @@ fn a_block_that_fits_a_page_is_not_torn() {
     let on = |leaf: usize| -> Vec<(usize, Option<usize>)> {
         leaves[leaf].iter().map(|p| (p.block, p.row)).collect()
     };
-    assert_eq!(on(0), [(0, None), (0, Some(0))], "40 are left, 40 and a gap are needed");
+    assert_eq!(
+        on(0),
+        [(0, None), (0, Some(0))],
+        "40 are left, 40 and a gap are needed"
+    );
     assert_eq!(on(1)[..3], [(1, None), (1, Some(0)), (1, Some(1))]);
     // Taller than a page by itself: it starts where there is room for its
     // first line and goes on under its heading.
     assert_eq!(on(1)[3..], [(2, None), (2, Some(0))]);
     assert_eq!(on(2), [(2, None), (2, Some(1)), (2, Some(2))]);
+}
+
+#[test]
+fn the_ribbon_takes_from_the_right_page_only_where_it_lies() {
+    assert!(ribbon_left(70.0) > RIGHT.x1, "above it a line is whole");
+    let mut last = f32::MAX;
+    for tenth in 700_u16..=900 {
+        let x = ribbon_left(f32::from(tenth) / 10.0);
+        assert!(x <= last, "it only comes further in");
+        last = x;
+    }
+    assert!(
+        ribbon_left(RIGHT.y1) > RIGHT.x0 + 16.0,
+        "and leaves room to write"
+    );
 }

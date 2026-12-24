@@ -31,11 +31,29 @@ pub const RIGHT: Area = Area::of(52.39, 14.0, 79.04, 82.0);
 pub const FOOT: (f32, f32) = (81.6, 87.0);
 /// The ribbon, drawn over the right page; nothing is written under it.
 pub const RIBBON: Area = Area::of(51.84, 39.71, 89.96, 100.0);
-/// Where the right page's lines end while the ribbon lies beside them, and
-/// from which height on it does.
-pub const RIBBON_LEFT: f32 = 68.6;
-/// The height from which the ribbon lies on the right page.
-pub const RIBBON_TOP: f32 = 59.0;
+/// Its left edge over the right page as it is painted, top to bottom.
+const RIBBON_EDGE: [(f32, f32); 5] = [
+    (70.5, 81.5),
+    (74.1, 77.5),
+    (77.7, 74.1),
+    (83.1, 70.9),
+    (88.5, 68.7),
+];
+
+/// Where a line of the right page ends that reaches down to `y`: a little
+/// before the ribbon, which slants in from the right.
+#[must_use]
+pub fn ribbon_left(y: f32) -> f32 {
+    let edge = match RIBBON_EDGE.iter().position(|(at, _)| y < *at) {
+        Some(0) => RIBBON_EDGE[0].1,
+        None => RIBBON_EDGE[RIBBON_EDGE.len() - 1].1,
+        Some(next) => {
+            let ((y0, x0), (y1, x1)) = (RIBBON_EDGE[next - 1], RIBBON_EDGE[next]);
+            x0 + (x1 - x0) * (y - y0) / (y1 - y0)
+        }
+    };
+    edge - 1.0
+}
 
 /// A bookmark's width, its top and its foot behind the page's edge.
 const TAB: (f32, f32, f32) = (7.9, 7.03, 11.46);
