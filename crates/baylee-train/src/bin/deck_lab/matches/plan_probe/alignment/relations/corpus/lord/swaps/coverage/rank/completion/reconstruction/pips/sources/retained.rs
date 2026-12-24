@@ -14,6 +14,9 @@ use super::{
 use baylee_core::decklimits;
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+mod windows;
+
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Retained {
     units: Vec<Source>,
@@ -87,12 +90,9 @@ impl Retained {
     }
 }
 
-/// Each added basic is a single physical unit. Check costs independently,
-/// including zero-cost spells, without spending a unit across spells.
-pub(in super::super) fn capacities(
-    rest: &BTreeMap<CardIndex, u32>,
-    fill: [u32; 5],
-) -> Result<BTreeMap<CardIndex, Coverage>> {
+/// Each added basic is a single physical unit. Count the entire main,
+/// including entries for which no source can be confirmed.
+fn completed(rest: &BTreeMap<CardIndex, u32>, fill: [u32; 5]) -> Result<(Retained, usize)> {
     let mut retained = Retained::read(rest)?;
     let mut total = rest.values().sum::<u32>();
     for (basic, n) in BASICS.into_iter().zip(fill) {
@@ -102,6 +102,16 @@ pub(in super::super) fn capacities(
             .units
             .extend(std::iter::repeat_n(unit, usize::try_from(n)?));
     }
+    Ok((retained, usize::try_from(total)?))
+}
+
+/// Check costs independently, including zero-cost spells, without
+/// spending a unit across spells.
+pub(in super::super) fn capacities(
+    rest: &BTreeMap<CardIndex, u32>,
+    fill: [u32; 5],
+) -> Result<BTreeMap<CardIndex, Coverage>> {
+    let (retained, _) = completed(rest, fill)?;
     let mut out = BTreeMap::new();
     for &id in rest.keys() {
         if let Some(capacity) = retained.capacity(id)? {
