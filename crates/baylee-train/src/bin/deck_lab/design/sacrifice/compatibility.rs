@@ -8,6 +8,7 @@ use super::{
 use baylee_cards::dsl::{ActivationLimit, ActivationTiming, ActivationZone, TriggerZone};
 
 mod entry;
+mod mana;
 mod survey;
 pub(crate) use survey::report;
 
@@ -152,12 +153,17 @@ fn produced(id: CardIndex) -> Option<TypeSet> {
 struct Links {
     creature: bool,
     payment: Option<bool>,
+    paid: Option<(ManaCost, Option<bool>)>,
     death: Option<bool>,
 }
 
 impl Links {
     fn compatible(self) -> Option<bool> {
-        let payment = self.payment?;
+        self.compatible_with(self.payment)
+    }
+
+    fn compatible_with(self, filter: Option<bool>) -> Option<bool> {
+        let payment = filter?;
         let death = self.death?;
         Some(self.creature && payment && death)
     }
@@ -168,9 +174,11 @@ fn links([source, outlet, observer]: [CardIndex; 3]) -> Option<Links> {
         return None;
     }
     let types = produced(source)?;
+    let abilities = front(outlet);
     Some(Links {
         creature: types.contains(TypeSet::CREATURE),
-        payment: front(outlet).and_then(|abilities| spends(abilities, types)),
+        payment: abilities.and_then(|a| spends(a, types)),
+        paid: abilities.and_then(|a| mana::printed(a, types)),
         death: front(observer).and_then(|abilities| observes(abilities, types)),
     })
 }
