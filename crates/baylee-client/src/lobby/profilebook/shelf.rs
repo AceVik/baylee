@@ -333,8 +333,10 @@ fn filters(shelf: &Shelf, pen: &Pen) -> Vec<Word> {
         ('G', Phrase::ColorGreen),
         ('C', Phrase::ColorColourless),
     ];
-    for (bit, (letter, name)) in (0u8..).zip(colours) {
-        let on = shelf.colours & (1 << bit) != 0;
+    for (at, (letter, name)) in (0u8..).zip(colours) {
+        // `COLOR_W` and its kin, in this order.
+        let bit = 1 << at;
+        let on = shelf.colours & bit != 0;
         words.push(Word::new(
             name.text(lang),
             Set::Colour(letter, on),

@@ -1039,8 +1039,10 @@ fn the_picker_and_the_decks_tab_each_keep_their_own_keys() {
             .field(Field::DeckSearch),
         "d"
     );
-    // Straight to the other page, so that the word stays in the search.
-    app.world_mut().resource_mut::<LobbyState>().hub = Hub::Gateways;
+    // Escape would take the word out of the search first.
+    app.world_mut().resource_mut::<LobbyState>().shut_the_book();
+    app.update();
+    press(&mut app, Press::Hub(HubPress::Tab(Hub::Gateways)));
     app.update();
     app.update();
     key(&mut app, typed('x'));

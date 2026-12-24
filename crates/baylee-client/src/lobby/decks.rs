@@ -203,7 +203,8 @@ pub(crate) enum DecksPress {
     KeepEdits,
     /// Over the builder: discard the unsaved edits and restore.
     DiscardAndRestore,
-    /// Toggle a colour in the colour-identity filter (`W`, `U`, `B`, `R`, `G`, `C`).
+    /// Toggle a colour in the colour-identity filter, by its bit
+    /// (`deck_picker::COLOR_W` and its kin).
     ToggleColor(u8),
     /// Toggle showing only favourite decks.
     ToggleFavouritesOnly,

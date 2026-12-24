@@ -24,6 +24,7 @@ fn shelf(size: (f32, f32), decks: usize) -> App {
     window.resolution.set(size.0, size.1);
     app.world_mut().spawn((window, PrimaryWindow));
     stocked(&mut app);
+    hands_out_decks(&mut app);
     let decks = (0..decks)
         .map(|n| DeckSummary {
             id: format!("d{n}"),
@@ -32,10 +33,12 @@ fn shelf(size: (f32, f32), decks: usize) -> App {
             ..Default::default()
         })
         .collect();
-    app.world_mut()
-        .resource_mut::<LobbyState>()
-        .lobby
-        .apply(LobbyEvent::Decks(decks));
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.apply(LobbyEvent::Decks(decks));
+        // The list of tables ends what the lobby was asking for.
+        state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+    }
     settle(&mut app);
     to_decks(&mut app);
     app
@@ -77,8 +80,8 @@ fn everything_the_decks_page_did_is_done_in_the_book() {
         D::NewDeck,
         D::Import,
         D::Filing(organizer::Action::Open),
-        D::ToggleColor(0),
-        D::ToggleColor(5),
+        D::ToggleColor(1),
+        D::ToggleColor(1 << 5),
         D::ToggleFavouritesOnly,
         D::TogglePlayableOnly,
     ];
@@ -151,7 +154,6 @@ fn a_house_deck_is_looked_at_and_taken_and_never_written() {
 fn one_of_eighty_decks_is_found_and_opened_at_once() {
     for by_key in [true, false] {
         let mut app = shelf(SIZES[0], 80);
-        hands_out_decks(&mut app);
         // The search is a press of its own key away, wherever the keys are.
         press_key(&mut app, KeyCode::Slash, Key::Character("/".into()), &[]);
         looked_at(&mut app);
@@ -185,6 +187,82 @@ fn one_of_eighty_decks_is_found_and_opened_at_once() {
         assert!(state(&app).reads(Chapter::Decks));
         assert!(presses(&mut app).contains(&Press::Decks(DecksPress::Edit(at))));
     }
+}
+
+/// The decks that are on the open leaf, by name.
+fn left(app: &mut App) -> Vec<String> {
+    let mut at: Vec<usize> = presses(app)
+        .into_iter()
+        .filter_map(|press| match press {
+            Press::Decks(DecksPress::Edit(at)) => Some(at),
+            _ => None,
+        })
+        .collect();
+    at.sort_unstable();
+    at.dedup();
+    at.into_iter().map(|at| deck(app, at).to_owned()).collect()
+}
+
+/// Presses what a screen reader calls by this name.
+fn press_named(app: &mut App, name: Phrase) {
+    let name = name.text(Lang::En);
+    let mut named = app
+        .world_mut()
+        .query_filtered::<(Entity, &bevy::a11y::AccessibilityNode), With<Press>>();
+    let (at, _) = named
+        .iter(app.world())
+        .find(|(_, node)| node.label() == Some(name))
+        .unwrap_or_else(|| panic!("nothing is called {name}"));
+    tap(app, at);
+    looked_at(app);
+}
+
+/// A word over the shelf does what it says: it is found by its name, and what
+/// it leaves is looked at.
+#[test]
+fn a_word_over_the_shelf_does_what_it_says() {
+    let mut app = shelf(SIZES[0], 0);
+    let decks = [
+        ("W", "commander"),
+        ("U", ""),
+        ("B", ""),
+        ("R", ""),
+        ("G", ""),
+        ("", ""),
+    ];
+    let decks = decks.map(|(identity, format)| DeckSummary {
+        id: format!("d{identity}"),
+        name: format!("Deck {identity}"),
+        cards: 60,
+        identity: identity.into(),
+        format: format.into(),
+        ..Default::default()
+    });
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.apply(LobbyEvent::Decks(decks.to_vec()));
+        state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+    }
+    looked_at(&mut app);
+    assert_eq!(left(&mut app).len(), 6);
+    for (word, leaves) in [
+        (Phrase::ColorWhite, "Deck W"),
+        (Phrase::ColorBlue, "Deck U"),
+        (Phrase::ColorBlack, "Deck B"),
+        (Phrase::ColorRed, "Deck R"),
+        (Phrase::ColorGreen, "Deck G"),
+        (Phrase::ColorColourless, "Deck "),
+        (Phrase::PlayFormatCommander, "Deck W"),
+    ] {
+        press_named(&mut app, word);
+        assert_eq!(left(&mut app), [leaves], "{word:?}");
+        press_named(&mut app, Phrase::FilterClear);
+        assert_eq!(left(&mut app).len(), 6, "{word:?}");
+    }
+    press(&mut app, Press::Decks(DecksPress::Favourite(3)));
+    looked_at(&mut app);
+    press_named(&mut app, Phrase::DecksFavouritesFilter);
+    assert_eq!(left(&mut app), ["Deck R"]);
 }
 
 /// Eighty decks lie on more than one leaf, and every one of them can be
