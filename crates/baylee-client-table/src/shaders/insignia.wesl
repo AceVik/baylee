@@ -1,4 +1,4 @@
-// Eleven original emblems, five earned silhouettes. No textures or copied artwork.
+// Thirteen original emblems, five earned silhouettes. No textures or copied artwork.
 // Linear-light metal, recessed enamel, engraved bezels and gemstone settings.
 // Motion only touches ornament, never text. Reduced motion has a designed still pose.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
@@ -56,6 +56,28 @@ fn emblem(p: vec2<f32>, kind: f32, aa: f32) -> f32 {
         let shaft = stroke(segment(p, vec2<f32>(-0.19, 0.22), vec2<f32>(0.14, -0.17)), 0.018, aa);
         let head = max(stroke(segment(p, vec2<f32>(0.14, -0.17), vec2<f32>(0.02, -0.16)), 0.018, aa), stroke(segment(p, vec2<f32>(0.14, -0.17), vec2<f32>(0.15, -0.05)), 0.018, aa));
         return max(ring, max(shaft, head));
+    }
+    if kind > 11.5 { // Advent: an arched door ajar on its sill, a star in the opening.
+        let arch = min(max(abs(p.x) - 0.15, abs(p.y - 0.07) - 0.15), length(p - vec2<f32>(0.0, -0.08)) - 0.15);
+        let frame = stroke(arch, 0.017, aa) * fill(p.y - 0.22, aa);
+        let sill = stroke(segment(p, vec2<f32>(-0.19, 0.22), vec2<f32>(0.19, 0.22)), 0.014, aa);
+        let lx = p.x + 0.15;
+        let panel = max(max(-lx, lx - 0.13), max(-0.10 + lx * 0.42 - p.y, p.y - 0.22 + lx * 0.27));
+        let knob = fill(length(p - vec2<f32>(-0.05, 0.07)) - 0.016, aa);
+        let leaf = fill(panel, aa) * (1.0 - knob);
+        let c = p - vec2<f32>(0.065, -0.03);
+        let star = max(fill(diamond(c, vec2<f32>(0.035, 0.10)), aa), fill(diamond(c, vec2<f32>(0.075, 0.035)), aa));
+        return max(max(frame, sill), max(leaf, star));
+    }
+    if kind > 10.5 { // Recruiter: two linked rings under a beacon.
+        let left = length(p - vec2<f32>(-0.17, 0.04));
+        let right = length(p - vec2<f32>(0.17, 0.04));
+        let nodes = max(stroke(left - 0.075, 0.017, aa), stroke(right - 0.075, 0.017, aa));
+        let cores = max(fill(left - 0.032, aa), fill(right - 0.032, aa));
+        let bridge = max(stroke(segment(p, vec2<f32>(-0.10, 0.02), vec2<f32>(0.0, -0.14)), 0.017, aa), stroke(segment(p, vec2<f32>(0.10, 0.02), vec2<f32>(0.0, -0.14)), 0.017, aa));
+        let base = stroke(segment(p, vec2<f32>(-0.085, 0.045), vec2<f32>(0.085, 0.045)), 0.014, aa);
+        let beacon = max(fill(diamond(p - vec2<f32>(0.0, -0.16), vec2<f32>(0.065, 0.095)), aa), fill(diamond(p - vec2<f32>(0.0, -0.16), vec2<f32>(0.095, 0.035)), aa));
+        return max(max(nodes, cores), max(max(bridge, base), beacon));
     }
     if kind > 9.5 { // Echoes immaculate: a winged shield enclosing a star.
         let shield = max(abs(p.x) - 0.14, max(-p.y - 0.19, p.y + abs(p.x) * 0.85 - 0.23));
@@ -118,7 +140,9 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let edge = stroke(r - 0.51, 0.028, aa);
     let bevel = stroke(r - 0.465, 0.012, aa);
     let inset = fill(r - 0.44, aa);
-    let engraving = stroke(r - 0.399, 0.005, aa);
+    // Advent's engraved ring is twenty-four ticks, one for every door.
+    let ticks = stroke(r - 0.40, 0.015, aa) * stroke(sin(a * 12.0), 0.30, aa * 12.0);
+    let engraving = select(stroke(r - 0.399, 0.005, aa), ticks, params.shape.x > 11.5);
     let light = clamp(0.56 - p.y * 0.42 - p.x * 0.24, 0.18, 1.0);
     var color = metal * light * 0.44;
     color = mix(color, metal_light(p, r, 0.505, 0.027), edge);

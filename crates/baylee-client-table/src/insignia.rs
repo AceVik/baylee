@@ -1,5 +1,6 @@
-//! Original, procedural earned medals. Sixty-six shared materials bound the cache.
+//! Original, procedural earned medals. Seventy-eight shared materials bound the cache.
 //! The GPU clock animates them; idle frames never upload material uniforms.
+use baylee_client_core::awards::MedalKind;
 use baylee_client_core::challenges::api::{BadgeKind, Tier};
 use bevy::{
     asset::embedded_asset,
@@ -26,11 +27,46 @@ pub enum Motif {
     Tower(baylee_client_core::tower::api::BadgeKind),
     /// An Echoes award.
     Echoes(baylee_client_core::echoes::awards_api::BadgeKind),
+    /// Friends who came by an invitation.
+    Recruiter,
+    /// Advent calendars with every door opened.
+    Advent,
+}
+
+impl Motif {
+    /// How many there are.
+    pub const COUNT: usize = 13;
+
+    /// The motif of a player's medal; the bug hunter's is a drawing of its
+    /// own and no insignia.
+    #[must_use]
+    pub const fn of(kind: MedalKind) -> Option<Self> {
+        use baylee_client_core::echoes::awards_api::BadgeKind as Echo;
+        use baylee_client_core::tower::api::BadgeKind as Tower;
+        Some(match kind {
+            MedalKind::Daily => Self::Challenge(BadgeKind::Daily),
+            MedalKind::Weekly => Self::Challenge(BadgeKind::Weekly),
+            MedalKind::Tactician => Self::Challenge(BadgeKind::Tactician),
+            MedalKind::FirstTry => Self::Challenge(BadgeKind::FirstTry),
+            MedalKind::Regular => Self::Challenge(BadgeKind::Regular),
+            MedalKind::EchoesVictories => Self::Echoes(Echo::Victories),
+            MedalKind::EchoesAscents => Self::Echoes(Echo::Ascents),
+            MedalKind::EchoesUnbroken => Self::Echoes(Echo::Unbroken),
+            MedalKind::TowerPathfinder => Self::Tower(Tower::Pathfinder),
+            MedalKind::TowerSummit => Self::Tower(Tower::Summit),
+            MedalKind::TowerUnbroken => Self::Tower(Tower::Unbroken),
+            MedalKind::Advent => Self::Advent,
+            MedalKind::Recruiter => Self::Recruiter,
+            MedalKind::BugHunter => return None,
+        })
+    }
 }
 
 impl Insignia {
     fn indices(self) -> (usize, usize) {
         let kind = match self.kind {
+            Motif::Advent => 12,
+            Motif::Recruiter => 11,
             Motif::Echoes(baylee_client_core::echoes::awards_api::BadgeKind::Victories) => 8,
             Motif::Echoes(baylee_client_core::echoes::awards_api::BadgeKind::Ascents) => 9,
             Motif::Echoes(baylee_client_core::echoes::awards_api::BadgeKind::Unbroken) => 10,
@@ -78,7 +114,7 @@ impl UiMaterial for Medal {
 }
 
 #[derive(Resource, Default)]
-struct Medals([[Option<Handle<Medal>>; 6]; 11]);
+struct Medals([[Option<Handle<Medal>>; 6]; Motif::COUNT]);
 
 fn linear(rgb: [f32; 3]) -> Vec4 {
     let c = Color::srgb(rgb[0], rgb[1], rgb[2]).to_linear();
@@ -106,6 +142,8 @@ fn params(kind: usize, tier: usize, energy: f32) -> Params {
         [0.96, 0.38, 0.29],
         [0.32, 0.86, 0.77],
         [0.72, 0.58, 1.0],
+        [0.24, 0.88, 0.72],
+        [0.86, 0.14, 0.22],
     ][kind];
     Params {
         metal: linear(metal),
@@ -240,6 +278,7 @@ mod tests {
                 ]
                 .map(Motif::Echoes),
             )
+            .chain([Motif::Recruiter, Motif::Advent])
         {
             for tier in [
                 None,
@@ -250,13 +289,13 @@ mod tests {
                 Some(Tier::Obsidian),
             ] {
                 let slot = Insignia { kind, tier }.indices();
-                assert!(slot.0 < 11 && slot.1 < 6 && slots.insert(slot));
+                assert!(slot.0 < Motif::COUNT && slot.1 < 6 && slots.insert(slot));
                 let p = params(slot.0, slot.1, 0.0);
                 assert!(p.metal.is_finite() && p.gem.is_finite());
                 assert_eq!(p.shape.z, 0.0);
             }
         }
-        assert_eq!(slots.len(), 66);
+        assert_eq!(slots.len(), 78);
     }
 
     #[test]
