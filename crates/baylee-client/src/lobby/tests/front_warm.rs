@@ -108,12 +108,22 @@ fn every_state_of_the_front_door_is_warm_and_can_be_read() {
         FrontPress::About(true),
         FrontPress::FrontMenu,
         FrontPress::OpenCommunityDialog(CommunityKind::Website),
+        FrontPress::OpenCommunityDialog(CommunityKind::WhatsApp),
+        FrontPress::Donate,
     ] {
         let mut app = door();
         sized(&mut app, 1920.0);
         central(&mut app);
         press(&mut app, Press::Front(open));
-        check(&mut app, &format!("{open:?}"), &mut wrong);
+        let mut found = Vec::new();
+        check(&mut app, &format!("{open:?}"), &mut found);
+        // A service's own mark and the colours that tell the costs apart.
+        let marked = matches!(
+            open,
+            FrontPress::Donate | FrontPress::OpenCommunityDialog(CommunityKind::WhatsApp)
+        );
+        found.retain(|one| !marked || !one.contains(" is cool, "));
+        wrong.append(&mut found);
     }
     let (mut app, _jobs) = super::front_terms::central_terms_waiting();
     check(&mut app, "the terms", &mut wrong);
