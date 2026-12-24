@@ -491,6 +491,18 @@ impl Stir {
         self.attention.now()
     }
 
+    /// How far it is held down, 0 to 1 and at times a trace less or more.
+    #[must_use]
+    pub const fn press(&self) -> f32 {
+        self.press.now()
+    }
+
+    /// How much of the keys' line round it is there.
+    #[must_use]
+    pub const fn outline(&self) -> f32 {
+        self.outline
+    }
+
     /// How bright its light is, 0 to 1.
     #[must_use]
     pub fn light(&self) -> f32 {

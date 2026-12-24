@@ -108,6 +108,13 @@ unfolding adds. What is listed, said and pressed for a table is
 `play::tables`' own (`listed`, `Summary`, `way_in`), which the list of panels
 draws too: smaller windows have no step, there `Hub::Tables` is that list.
 
+Offline there are no open tables, and an invitation to a LAN party lies in their
+place (`home/lan.rs`): a worn sheet, a little turned, with a wax seal, both
+painted once from numbers by `home/invitation.rs`. Its anchor takes the press
+and keeps still; the paper in it rises and is pressed down on the same springs
+as the things of the home (`Stir`), and the keys draw a line of ink inside its
+edge.
+
 **The waiting room** is at the same table, whichever way one came to it. One
 sits down at it (`Heat::stands`): the picture grows about the middle of its
 lowest row until the things along the table's far edge, whose brass plates have

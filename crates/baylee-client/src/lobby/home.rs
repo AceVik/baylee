@@ -14,6 +14,7 @@ mod book;
 mod face;
 mod facts;
 mod hand;
+mod invitation;
 mod lan;
 mod light;
 mod paper;
@@ -308,6 +309,7 @@ pub(super) fn install(app: &mut App) {
                 sounds::press,
                 unsearched,
                 paper::paint.run_if(not(resource_exists::<paper::Papers>)),
+                invitation::paint.run_if(not(resource_exists::<invitation::Invitation>)),
                 (
                     words::write,
                     slips::write,
@@ -331,6 +333,7 @@ pub(super) fn install(app: &mut App) {
                     light::colour,
                     table::carry,
                     slips::lift,
+                    lan::lift,
                     places::mark,
                     book::point,
                 ),
