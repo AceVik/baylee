@@ -22,6 +22,15 @@ pub(super) struct TableScore {
 }
 
 impl TableScore {
+    pub(super) fn contrasts(&self, scope: Scope, method: Method) -> Result<(i64, [i64; 2])> {
+        ensure!(self.scope == scope && self.method == method);
+        self.check(self.proposals)?;
+        Ok((
+            self.denominator,
+            [self.gain_minus_baseline, self.gain_minus_control],
+        ))
+    }
+
     fn check(&self, expected: usize) -> Result<()> {
         ensure!(expected > 0 && self.proposals == expected);
         ensure!(i64::try_from(expected)?.checked_mul(4) == Some(self.denominator));
