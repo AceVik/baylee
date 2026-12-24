@@ -10,6 +10,7 @@ use baylee_core::generated::index::{
 };
 
 pub(super) mod census;
+pub(super) mod coverage;
 
 fn interaction(source: CardIndex, recipient: CardIndex) -> Option<bool> {
     printed_creature(source)?;
