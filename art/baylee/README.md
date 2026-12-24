@@ -162,7 +162,7 @@ the game. `analysis-carols.txt` has the measurements.
 | Recordings | From | Version | Licence |
 | --- | --- | --- | --- |
 | VSCO 2: Community Edition, by Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell): strings, winds, harp, percussion | [sgossner/VSCO-2-CE](https://github.com/sgossner/VSCO-2-CE) | `44030090`, 4 August 2020 | CC0 1.0 |
-| FreePats Spanish classical guitar, recorded by roberto@zenvoid.org | [freepats/spanish-classical-guitar](https://github.com/freepats/spanish-classical-guitar) | `6f4eb1b0`, 22 July 2022 | CC0 1.0 |
+| FreePats Spanish classical guitar | [freepats/spanish-classical-guitar](https://github.com/freepats/spanish-classical-guitar) | `6f4eb1b0`, 22 July 2022 | CC0 1.0 |
 
 They were fetched on 24 December 2026 and are not in this repository. To make a
 piece again, put them side by side as `vsco2/` and `guitar/` and run, in
