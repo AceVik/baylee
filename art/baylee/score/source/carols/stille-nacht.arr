@@ -31,8 +31,8 @@ part violins  violins  gain=-8   pan=-0.45 depth=0.55 voice=2
 part violas   violas   gain=-9   pan=0.28  depth=0.60 voice=3
 part celli    celli    gain=-6   pan=0.42  depth=0.45 voice=4
 part cello    celli    gain=1    pan=0.12  depth=0.18 voice=1 lag=4
-part bass     bass     gain=-9   pan=0.14  depth=0.55
-part pluck    bass.pizz gain=-8  pan=0.14  depth=0.45
+part bass     bass     gain=-9   pan=0.14  depth=0.55 voice=4
+part pluck    bass.pizz gain=-8  pan=0.14  depth=0.45 voice=4
 part guitar   guitar   gain=-5.5 pan=0.20  depth=0.05
 part harp     harp     gain=-7   pan=-0.50 depth=0.45
 part glock    glock    gain=-17  pan=0.45  depth=0.75
@@ -82,7 +82,7 @@ clarinet: r:48 | !p !< ( c5:6 e5:6 ) | !mp ( g5:6 e5:6 ) | ( c5:6 e5:3 f#5:3 ) |
   r:48 |
 violas: r:48 | !p g3:12 | g3:12 | g3:12 | g3:12 |
   !< ( g4:6 a4:6 ) | !mf ( g4:6 e4:6 ) | !> d4:6 c4:6 | !p ( b3:6 e4:6 ) |
-bass: !p r:36 | !p g1:12 | c2:12 | ( b1:6 e2:6 ) | a1:12 | g1:12 |
+bass: !p r:36 | !p g1:12 | c2:12 | ( b1:6 e2:6 ) | a1:12 | b1:12 |
   !< ( a1:6 d2:6 ) | !mf ( e2:6 c2:6 ) | d2:12 | !p ( e2:6 c2:6 ) |
 flute: r:96 | !mf !< a5:4 a5:2 ( c6:3 a5:1 f#5:2 ) | !f ( g5:6 b5:6 ) | !> ( g5:3 d5:1 b4:2 ) ( d5:3 c5:1 a4:2 ) | !mp g4:12' |
 violins: r:96 | !p !< ( e5:6 d5:6 ) | !mf ( b4:6 c5:6 ) | !> ( b4:4 g4:2 ) f#4:6 | !p g4:12 |

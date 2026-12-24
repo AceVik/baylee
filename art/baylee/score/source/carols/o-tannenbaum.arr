@@ -36,7 +36,7 @@ part violins  violins   gain=-5   pan=-0.48 depth=0.50 voice=1
 part seconds  violins   gain=-9   pan=-0.22 depth=0.60 voice=2
 part violas   violas    gain=-10  pan=0.28  depth=0.60 voice=3
 part celli    celli     gain=-8   pan=0.44  depth=0.45 voice=4
-part pluck    bass.pizz gain=-6   pan=0.12  depth=0.40
+part pluck    bass.pizz gain=-6   pan=0.12  depth=0.40 voice=4
 part guitar   guitar    gain=-7   pan=0.22  depth=0.05
 part harp     harp      gain=-9   pan=-0.50 depth=0.45
 part glock    glock     gain=-6   pan=0.45  depth=0.75
@@ -53,7 +53,7 @@ section one upm=372 pickup=4 lead=clarinet+flute slow=180-192:1.08
 chords: D:4 D:12 Bm:12 Em7:8 A7:4 A7:4 D:8 D:12 Bm7:12 Em7:8 A7:4 A7:4 D:8 D:4 G:8 Em7:12 A7:12 D:8 A7:4 D:12 Bm:12 Em7:8 A7:4 A7:4 D:4
 clarinet: !mf a3:4 | d4:3 d4:1 ( d4:6 e4:2 ) | f#4:3 f#4:1 f#4:6 f#4:2 | ( e4:2 f#4:2 g4:4 ) c#4:4 | ( e4:4 d4:4' ) a3:4 |
   !< d4:3 d4:1 ( d4:6 e4:2 ) | !f f#4:3 f#4:1 f#4:6 f#4:2 | ( e4:2 f#4:2 !> g4:4 ) c#4:4 | !mf ( e4:4 d4:6 ) r:2 |
-  !p ( f#4:4 g4:8 ) | ( g4:6 b4:6 ) | ( c#5:6 a4:6 ) | a4:4 r:4 !mf a3:4 |
+  !p ( a4:4 g4:8 ) | ( g4:6 b4:6 ) | ( c#5:6 a4:6 ) | a4:4 r:4 !mf a3:4 |
   !< d4:3 d4:1 ( d4:6 e4:2 ) | !f f#4:3 f#4:1 f#4:6 f#4:2 | ( e4:2 f#4:2 !> g4:4 ) c#4:4 | !mp ( e4:4 d4:4 ) |
 flute: r:98 !mf a5:2 | ( a5:2 f#5:2 ) !< b5:6 a5:2 | !f ( a5:2 g5:2 ) g5:6 !> g5:2 | !mf ( g5:2 e5:2 ) !< a5:6 g5:2 | !f ( g5:2 f#5:2 ) !> f#5:4' !mp r:4 |
   r:44 |
@@ -61,7 +61,7 @@ celli: r:52 | !p f#3:12 | d3:12 | ( e3:8 g3:4 ) | ( g3:4 f#3:8 ) |
   !mp ( d3:4 b2:8 ) | e3:12 | ( e3:6 g3:6 ) | f#3:8 r:4 |
   !p ( a3:8 g3:4 ) | ( f#3:8 d3:4 ) | ( e3:8 g3:4 ) | ( g3:4 f#3:4 ) |
 pluck: !mp r:4 | d2:12 | b1:12 | e2:8 a1:4 | a1:4 d2:8 | d2:8 c#2:4 | b1:12 | e2:8 a1:4 | a1:4 d2:8 |
-  f#2:4 g2:8 | e2:12 | a1:8 c#2:4 | d2:8 a1:4 | d2:12 | b1:8 d2:4 | e2:8 a1:4 | a1:4 d2:4 |
+  f#2:4 g2:8 | e2:12 | a1:8 c#2:4 | d2:8 c#2:4 | d2:12 | b1:8 d2:4 | e2:8 a1:4 | a1:4 d2:4 |
 guitar: !mf @D r:4 | %oom | @Bm %oom | @Em7 %ii | %vi | @D %oom | @Bm7 %oom | @Em7 %ii | %vi |
   @D b:2 3 @G b:2 3 2 1 | @Em7 %arp | @A7 %arp | @D b:2 3 2 1 @A7 {b 3 2}:4 | @D %oom | @Bm %oom | @Em7 %ii | @A7 {b 3 2 1}:4 @D {b 3 2 1}:4 |
 
@@ -88,7 +88,7 @@ celli: !mp r:4 | ( d3:8 c#3:4 ) | ( b2:8 a2:4 ) | ( g2:8 a2:4 ) | a2:4 d3:8 | ( 
   !p ( f#3:4 g3:8 ) | e3:12 | a2:12 | d3:8 r:4 |
   !mf ( d3:8 c#3:4 ) | b2:12 | e3:8 a2:4 | a2:4 d3:4 |
 pluck: !mf r:4 | d2:4 d2 c#2 | b1:4 f#2 a1 | g1:4 b1 a1 | a1:4 d2:8 | b1:4 f#2 c#2 | d2:4 e2 f#2 | g2:4 e2 a1 | a1:4 d2:8 |
-  f#2:4 g2:8 | e2:12 | a1:8 e2:4 | d2:8 a1:4 | d2:4 d2 c#2 | b1:4 f#2 b1 | e2:8 a1:4 | a1:4 d2:4 |
+  f#2:4 g2:8 | e2:12 | a1:8 e2:4 | d2:8 c#2:4 | d2:4 d2 c#2 | b1:4 f#2 b1 | e2:8 a1:4 | a1:4 d2:4 |
 guitar: !mf @D r:4 | %wing | @Bm7 %wing | %iiw | %viw | @Bm b:4 v:2 ^ @A7 v:2 ^ | @D/F# %wing | %iiw | %viw |
   @D b:2 3 @G b:2 3 2 1 | @Em7 %arp | @A7 %arp | @D b:2 3 2 1 @A7 {b 3 2}:4 | @D %wing | @B7 %wing | %iiw | @A7 v:4 @D v:4 |
 sleigh: !mp r:52 | r:48 | r:48 | x11[ x:4 ] |
@@ -116,7 +116,7 @@ violins: r:4 | !mp !< d5:12 | !mf ( d5:6 b4:6 ) | !< c#5:12 | !f d5:8' !ff a4:4 
 seconds: r:52 | !f f#4:3 f#4:1 ( f#4:6 g4:2 ) | ( a4:8 b4:4 ) | ( g4:2 a4:2 b4:4 ) g4:4 | ( g4:4 f#4:4 ) |
 violas: r:4 | !mp !< ( a4:4 g4:8 ) | !mf g4:12 | !< ( e4:8 g4:4 ) | !f a4:8 r:4 | !f d4:12 | d#4:12 | e4:8 e4:4 | ( c#4:4 d4:4 ) |
 celli: r:4 | !mp !< ( f#3:4 g3:8 ) | !mf e3:12 | !< a2:12 | !f ( d3:8 c#3:4 ) | ( d3:8 c#3:4 ) | b2:12 | e3:8 a2:4 | ( a2:4 b2:4 ) |
-pluck: !mf r:4 | f#2:4 g2:8 | e2:8 b1:4 | a1:8 e2:4 | !f d2:8 a1:4 | d2:4 d2 c#2 | b1:4 f#2 b1 | e2:4 b1 a1 | a1:4 b1:4 |
+pluck: !mf r:4 | f#2:4 g2:8 | e2:8 b1:4 | a1:8 e2:4 | !f d2:8 c#2:4 | d2:4 d2 c#2 | b1:4 f#2 b1 | e2:8 a1:4 | a1:4 b1:4 |
 guitar: !mf @D r:4 | @D b:4 @G v:2 ^ v ^ | @Em7 %wing | @A7 %wing | @D v:4 v:2 ^ @A7 v:2 ^ | @D %wing | @B7 %wing | %iiw | @A7 v:4 @Bm v:4 |
 clarinet: r:52 | !mf f#4:3 f#4:1 ( f#4:6 g4:2 ) | ( a4:8 b4:4 ) | ( g4:2 a4:2 b4:4 ) g4:4 | ( g4:4 f#4:4 ) |
 sleigh: !mf r:4 | r:48 | x11[ x:4 ] |

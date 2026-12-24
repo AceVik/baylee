@@ -90,6 +90,7 @@ pub fn notes(score: &Score, tune_dir: &std::path::Path) -> usize {
                 continue;
             }
             let mut last: Option<(i32, i32)> = None;
+            let mut along: Vec<String> = Vec::new();
             for t in &times {
                 let (Some((x, nx)), Some((y, ny))) = (sounding(&score.lines[&a.name], *t), sounding(&score.lines[&b.name], *t)) else {
                     last = None;
@@ -98,7 +99,7 @@ pub fn notes(score: &Score, tune_dir: &std::path::Path) -> usize {
                 if let Some((px, py)) = last {
                     let (was, is) = ((px - py).rem_euclid(12), (x - y).rem_euclid(12));
                     if nx && ny && x != px && y != py && was == is && (is == 0 || is == 7) && !(x == y && px == py) && (x - px).signum() == (y - py).signum() {
-                        say(format!("parallel {} between {} and {} into {}: {}-{} / {}-{}", if is == 7 { "fifths" } else { "octaves" }, a.name, b.name, place(score, *t), name(px), name(x), name(py), name(y)));
+                        along.push(format!("{} into {}: {}-{} / {}-{}", if is == 7 { "fifths" } else { "octaves" }, place(score, *t), name(px), name(x), name(py), name(y)));
                     }
                     let first = |p: &Part| p.opt("voice", 0.0);
                     if (first(a) < first(b)) == (x < y) && x != y && nx && !(px < py) == (first(a) < first(b)) && a.opt("gain", 0.0) > -90.0 && first(a) > 1.5 {
@@ -106,6 +107,9 @@ pub fn notes(score: &Score, tune_dir: &std::path::Path) -> usize {
                     }
                 }
                 last = Some((x, y));
+            }
+            if !along.is_empty() {
+                say(format!("{} and {} go in parallel {} times: {}", a.name, b.name, along.len(), along[..along.len().min(4)].join("; ")));
             }
         }
     }
