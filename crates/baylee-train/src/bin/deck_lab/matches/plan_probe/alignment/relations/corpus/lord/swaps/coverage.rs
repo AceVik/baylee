@@ -5,6 +5,7 @@ use anyhow::{Context as _, Result, ensure};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+mod direct;
 mod unknown;
 
 #[derive(Default, Debug, PartialEq, Eq, Serialize)]
@@ -53,11 +54,14 @@ struct Direction {
     versus_cut: Option<Comparison>,
 }
 
+type Orientation = fn(CardIndex, CardIndex) -> (CardIndex, CardIndex);
+
 fn direction(
     cards: &[CardIndex],
     cut: Option<CardIndex>,
     partners: &[CardIndex],
-    orient: fn(CardIndex, CardIndex) -> (CardIndex, CardIndex),
+    orient: Orientation,
+    edge: fn(CardIndex, CardIndex) -> Result<Option<bool>>,
 ) -> Result<Direction> {
     let mut result = Direction {
         versus_cut: cut.map(|_| Comparison::default()),
@@ -68,7 +72,7 @@ fn direction(
         let mut paired = 0;
         for &partner in partners {
             let (source, recipient) = orient(card, partner);
-            let current = interaction(source, recipient);
+            let current = edge(source, recipient)?;
             match current {
                 Some(true) => result.hits += 1,
                 Some(false) => result.misses += 1,
@@ -82,7 +86,7 @@ fn direction(
             if let (Some(old), Some(diff)) = (cut, &mut result.versus_cut) {
                 // A missing classification on either side cannot be a tie.
                 let (old_source, old_recipient) = orient(old, partner);
-                if let Some((before, after)) = interaction(old_source, old_recipient).zip(current) {
+                if let Some((before, after)) = edge(old_source, old_recipient)?.zip(current) {
                     paired += 1;
                     match (before, after) {
                         (false, true) => diff.gained += 1,
@@ -129,6 +133,7 @@ struct Group {
     candidates: usize,
     outgoing: Direction,
     incoming: Direction,
+    direct_static: direct::BothDirections,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -156,10 +161,22 @@ pub(in super::super) fn report(
     let controls: Vec<_> = legal.iter().copied().filter(|&id| id != proposal).collect();
     ensure!(legal.len() == controls.len() + 1, "expected one proposal");
     let group = |ids: &[CardIndex], old| -> Result<Group> {
+        let evaluate = |orient: Orientation| -> Result<_> {
+            let original = direction(ids, old, &partners, orient, |a, b| Ok(interaction(a, b)))?;
+            let narrow = direction(ids, old, &partners, orient, direct::edge)?;
+            let compared = direct::compare(&original, narrow)?;
+            Ok((original, compared))
+        };
+        let (outgoing, from) = evaluate(|id, other| (id, other))?;
+        let (incoming, to) = evaluate(|id, other| (other, id))?;
         Ok(Group {
             candidates: ids.len(),
-            outgoing: direction(ids, old, &partners, |id, other| (id, other))?,
-            incoming: direction(ids, old, &partners, |id, other| (other, id))?,
+            outgoing,
+            incoming,
+            direct_static: direct::BothDirections {
+                outgoing: from,
+                incoming: to,
+            },
         })
     };
     Ok(Report {
