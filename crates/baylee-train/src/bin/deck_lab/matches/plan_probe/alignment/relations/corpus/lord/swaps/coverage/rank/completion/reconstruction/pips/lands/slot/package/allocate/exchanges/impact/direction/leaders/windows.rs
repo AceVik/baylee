@@ -3,6 +3,7 @@
 use super::{BTreeMap, CardIndex, Contrast, Direction, Effect, Ordering, Result, ensure};
 
 pub(super) mod opposition;
+mod zones;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Draws {
