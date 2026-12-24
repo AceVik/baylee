@@ -21,6 +21,19 @@ pub fn ranked_read(endpoint: &Endpoint, request: Request) -> Result<Response, Er
     central_client::ranked::read(&CentralHttp::new(endpoint.clone()), request)
 }
 
+/// What a player's public profile shows of their awards, by the full handle
+/// and without logging in.
+///
+/// # Errors
+/// `Rejected` for a handle without a public profile and from a Central that
+/// has no such question; unavailable Central.
+pub fn player_awards(
+    endpoint: &Endpoint,
+    handle: &str,
+) -> Result<central_api::awards::PlayerAwards, Error> {
+    central_client::player_awards(&CentralHttp::new(endpoint.clone()), handle)
+}
+
 /// Pending gateway-local admission. No credential can be formatted or
 /// forwarded to a caller-supplied destination.
 pub struct RankedHost {

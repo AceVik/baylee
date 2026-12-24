@@ -36,7 +36,7 @@ pub use own::{
 pub use pairing::{PairedSession, PairingClaim};
 pub use ranked::{
     RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedModelPlay,
-    RankedPlay, RankedTableDecks, ranked_read,
+    RankedPlay, RankedTableDecks, player_awards, ranked_read,
 };
 pub use tower::TowerPlay;
 

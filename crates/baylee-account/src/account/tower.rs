@@ -24,6 +24,14 @@ impl Account {
         self.session.tower_award_progress(&self.http)
     }
 
+    /// Everything this account has earned, in Central's own order.
+    /// # Errors
+    /// `Rejected` from a Central that has no such question; missing or
+    /// expired session, invalid response or unavailable Central.
+    pub fn own_awards(&self) -> Result<central_api::awards::Awards, Error> {
+        self.session.own_awards(&self.http)
+    }
+
     /// Export a bounded own-account page of confirmed permanent Tower receipts.
     /// # Errors
     /// Missing/expired session, invalid cursor/response or unavailable Central.
