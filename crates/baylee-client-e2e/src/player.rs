@@ -75,17 +75,37 @@ fn picked(screen: &Screen) -> usize {
 }
 
 /// Where to press for a card that no key has taken: the pointer's own way,
-/// once the keys had two turns. The cursor can stand on the table while the
-/// question is about the hand.
+/// once the keys had their turn.
 fn by_hand(screen: &Screen, kind: &str, of: &Value, keys: u32) -> Option<(f32, f32)> {
     let cards = matches!(kind, "DiscardChoice" | "ChooseCards" | "ChooseTargets");
-    if !cards || keys < 18 || !keys.is_multiple_of(9) || picked(screen) > 0 {
+    if !cards || keys < 54 || !keys.is_multiple_of(9) || picked(screen) > 0 {
         return None;
     }
     let options = of["options"].as_array()?;
     let asked = |card: &&Card| options.iter().any(|id| id.as_u64() == Some(card.object));
     let mut shown = screen.cards_in("hand").chain(screen.cards_in("table"));
     shown.find(asked).map(|card| card.rect.centre())
+}
+
+/// The way of a person with nothing but a keyboard to a card the question
+/// takes: along the row, then the next row, and `E` on the first that fits.
+fn walk_to_a_card(screen: &Screen, of: &Value, standing: &mut Standing) -> &'static str {
+    if screen.flag("/browser/typing") {
+        return "Escape";
+    }
+    let Some(on) = screen.hovered() else {
+        return "D";
+    };
+    let fits = |id: &Value| id.as_u64() == Some(on);
+    let asked = of["options"].as_array().is_some_and(|o| o.iter().any(fits));
+    let new = standing.walked.insert(on);
+    if asked && new {
+        "E"
+    } else if new || (asked && standing.keys % 2 == 1) {
+        "D"
+    } else {
+        "S"
+    }
 }
 
 /// The next key towards an answer.
@@ -134,6 +154,8 @@ fn next_key(screen: &Screen, kind: &str, of: &Value, standing: &mut Standing) ->
             } else if !cards {
                 // "Target player": no card to stand on, so the aim takes one.
                 cycle(&["C", "E"])
+            } else if turn < 45 && !screen.flag("/browser/open") {
+                walk_to_a_card(screen, of, standing)
             } else if turn > 40 && count(&of["min"]) == 0 {
                 "Space"
             } else {
