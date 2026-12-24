@@ -8,14 +8,15 @@ use super::Source;
 use baylee_core::decklimits::MAX_CARDS;
 use std::collections::BTreeMap;
 
+mod extended;
 mod oracle;
 
 fn choose(n: usize, k: usize) -> u128 {
     if k > n {
         return 0;
     }
-    // Called only for n <= MAX_CARDS and k <= 11. Even the intermediate
-    // products are at most 250^11.
+    // At most 250 cards and 15 draws including the extended probe.
+    // Even the intermediate products are bounded by 250^15 < 2^128.
     (1..=k).fold(1, |a, i| a * (n + 1 - i) as u128 / i as u128)
 }
 
