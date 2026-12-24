@@ -118,6 +118,21 @@ fn admit<'a>(decks: &[&'a TrainingMain]) -> Result<Vec<Choice<'a>>> {
     Ok(choices)
 }
 
+// Validate the full partition first. Expose only stripped Highlander
+// choices to the sibling registration experiment, never historical fills.
+pub(in super::super::super) fn highlander_choices(
+    decks: &[&TrainingMain],
+) -> Result<Vec<(u64, Counts, u32)>> {
+    let mut out = Vec::new();
+    for entry in admit(decks)? {
+        if entry.format == baylee_cards::formats::HIGHLANDER {
+            ensure!(entry.leaders.is_empty());
+            out.push((entry.family, entry.rest, entry.places));
+        }
+    }
+    Ok(out)
+}
+
 #[test]
 #[ignore = "one descriptive trio usage survey on the pinned learning choices"]
 fn learning_trio_usage() -> Result<()> {

@@ -2,6 +2,8 @@
 //! IDs are local to one list, even when two lists are in the same family.
 use super::{BTreeMap, BTreeSet, Coverage, Method, Result, check_highlander, ensure};
 
+mod survey;
+
 #[derive(Debug, Default)]
 struct Summary {
     lists: usize,
