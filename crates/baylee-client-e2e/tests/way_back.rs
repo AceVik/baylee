@@ -128,7 +128,6 @@ fn go_back(other: &mut Client, launch: &Launch, way: Way) -> Result<()> {
         Way::Key => other.click(press("Header(Nav(1))"))?,
     }
     other.settled()?;
-    other.screenshot(&format!("before-{way:?}"))?;
     if matches!(way, Way::Key) {
         other.press("R")?;
     } else {
@@ -171,8 +170,8 @@ fn way_back_to_the_chair_kept_for_the_next_game() {
             waits = other
                 .wait_for("the next game", Duration::from_secs(40), at_a_table)
                 .is_err();
-            other.screenshot(&format!("after-{way:?}"))?;
             if waits {
+                other.screenshot(&format!("dead-{way:?}"))?;
                 dead.push(way);
             }
         }
