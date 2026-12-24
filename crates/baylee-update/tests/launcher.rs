@@ -198,6 +198,9 @@ fn runtime_helper() {
     let Some(result) = std::env::var_os("BAYLEE_TEST_RESULT") else {
         return;
     };
+    if std::env::var_os("BAYLEE_TEST_REFUSES").is_some() {
+        std::process::exit(i32::from(baylee_update::question::REFUSED));
+    }
     if let Some(record) = std::env::var_os("BAYLEE_TEST_RECORD") {
         fs::write(record, std::env::var("BAYLEE_LAUNCH_PACKAGE").unwrap()).unwrap();
         return;
@@ -546,6 +549,106 @@ fn a_package_hands_each_start_to_the_generations_launcher() {
     assert_eq!(fixture.attempts(), None);
     let states = fs::read_dir(fixture.root.join("state/baylee")).unwrap();
     assert_eq!(states.count(), 1, "the generation keys no state of its own");
+}
+
+/// A client that refuses its arguments never joins its launcher's session. That says
+/// nothing against the launcher that started it: a mistyped argument costs no attempt,
+/// however often. Its exit status reaches whoever started the package.
+#[test]
+fn a_refused_argument_is_told_on_and_held_against_no_launcher() {
+    let fixture = Fixture::new("refused");
+    let refused = || {
+        let mut command = fixture.command();
+        let status = command.env("BAYLEE_TEST_REFUSES", "1").status().unwrap();
+        assert_eq!(status.code(), Some(2));
+    };
+    refused();
+    fixture.stage_whole("9.0.0");
+    launch::activate(&fixture.install, "original").unwrap();
+    for _ in 0..3 {
+        refused();
+        assert_eq!(fixture.attempts(), None);
+    }
+    assert!(fixture.command().status().unwrap().success());
+    assert_eq!(fixture.result()["handed_on"], true);
+}
+
+/// Everything below `folder`, with when it was last changed: a file made and removed
+/// again shows in its folder's time.
+fn tree(folder: &Path) -> Vec<(PathBuf, std::time::SystemTime)> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let changed = fs::metadata(&folder).unwrap().modified().unwrap();
+        found.push((folder.clone(), changed));
+        for entry in fs::read_dir(&folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                folders.push(entry.path());
+            } else {
+                let changed = entry.metadata().unwrap().modified().unwrap();
+                found.push((entry.path(), changed));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// `--help` through the package is the client's answer: the installed update's where
+/// there is one, though a client may be running, and nothing is written for it. A
+/// runtime here is this test program, whose own help names the file it runs from.
+#[test]
+fn a_question_is_answered_by_the_client_that_would_start() {
+    let fixture = Fixture::new("question");
+    let state = fixture.root.join("state");
+    let ask = |question: &str| {
+        let answer = Command::new(&fixture.entry)
+            .arg(question)
+            .env("XDG_STATE_HOME", &state)
+            .env("LOCALAPPDATA", &state)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert!(answer.status.success(), "{question}: {answer:?}");
+        String::from_utf8(answer.stdout).unwrap()
+    };
+    let before = tree(&fixture.root);
+    for question in ["--help", "-h"] {
+        let words = ask(question);
+        assert!(words.starts_with("Usage: "), "{words}");
+        assert!(!words.contains("versions"), "the package's own: {words}");
+    }
+    assert!(!state.exists(), "nothing is written for an answer");
+    assert_eq!(tree(&fixture.root), before);
+
+    fixture.stage_whole("9.0.0");
+    launch::activate(&fixture.install, "original").unwrap();
+    let stop = fixture.root.join("stop");
+    let mut running = fixture
+        .command()
+        .env("BAYLEE_TEST_STOP", &stop)
+        .spawn()
+        .unwrap();
+    wait_file(&fixture.result);
+    let words = ask("--help");
+    assert!(words.contains("versions"), "the update's: {words}");
+    assert_eq!(fixture.attempts(), None);
+    // A package from before the questions hands them to the update's launcher, and has
+    // counted an attempt before that.
+    let attempts = fixture.install.stage().join("launch-attempts.json");
+    fs::write(&attempts, "{}").unwrap();
+    let record = serde_json::json!({ "install": fixture.install, "version": "1.0.0" });
+    let answer = Command::new(&fixture.entry)
+        .arg("--help")
+        .env("BAYLEE_LAUNCH_PACKAGE", record.to_string())
+        .output()
+        .unwrap();
+    assert!(answer.status.success());
+    assert!(String::from_utf8_lossy(&answer.stdout).contains("versions"));
+    assert!(!attempts.exists());
+    fs::write(&stop, "").unwrap();
+    assert!(running.wait().unwrap().success());
 }
 
 /// A launcher that starts and dies at once: two starts are lost to it, and from the

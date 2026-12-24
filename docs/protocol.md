@@ -358,7 +358,8 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 
 `HouseRules.rules_revision` names the rules a game plays by
 (`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026,
-3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026, 6 from 20.12.2026).
+3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026, 6 from 20.12.2026,
+7 from 24.12.2026).
 A rule or card fix that changes play is written for a revision, and a game
 below it plays as
 before, so a record replays exactly, every engine hash included (owner,
@@ -727,6 +728,16 @@ is an order and asks no `YesNoPrompt::MayDo` first: Captain Kirk, Boldly Going
 and Tale of Momo, which asked below revision 6. Firecat Blitz and Flash of
 Insight, stubs below it, play.
 
+Revision 7 plays eight cards as printed. Aggressive Sabotage targets any player,
+its caster too, and the Treasures of Covetous Elegy enter tapped. Below it only
+an opponent could be targeted, and the Treasures entered untapped. Where each
+player chooses what they keep of their own and the rest is sacrificed or
+destroyed, that happens at once after the last choice (CR 101.4): Covetous Elegy,
+Divine Reckoning, Keldon Firebombers, Limited Resources, Planetary Annihilation,
+Razia's Purification and Single Combat. Below it one player's rest went before the
+next player was asked. All eight keep their old definitions in
+`crates/cards/src/legacy`, and no question is new.
+
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
 `stack_hold_tracks_objects`), carries a comment starting
@@ -734,8 +745,8 @@ a table with a compatibility switch off (`colorless_pays_generic_first`,
 (owner, 08.12.2026; in a doc comment the marker stands in backticks, for
 Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
 together once the records below that revision are retired. A revision that
-has not shipped yet (5 until the next release; 1 shipped with 0.4.0, 2 with
-0.4.1, 3 with 0.4.2, 4 with 0.4.3) may still
+has not shipped yet (7 until the next release; 1 shipped with 0.4.0, 2 with
+0.4.1, 3 with 0.4.2, 4 with 0.4.3, 5 and 6 with 0.5.0) may still
 take further fixes; one that has shipped is closed, and a later fix is written
 for the next.
 

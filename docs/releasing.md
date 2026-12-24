@@ -1692,6 +1692,9 @@ and version, because the second stage runs from `versions/<id>` and would
 otherwise key a state of its own and take its own version for the package's. It
 stops there, and no runtime sees it. Arguments and stdin pass through untouched;
 the handoff of "Restart to update" crosses on stdin and nowhere else.
+`--help` and `--version` are the exception: the first stage asks the client that
+would start, and writes nothing (`launch::ask`; `docs/client.md` §"What the client
+can be started with").
 
 The first stage holds no lock and leaves `activation.json` alone: `current.json`
 is replaced atomically and only after the whole tree stands in `versions/<id>`,
@@ -1705,7 +1708,8 @@ logic at once.
 A launcher that starts and then dies leaves nobody to say so, so each attempt is
 written to `launch-attempts.json` first. A client joining a session that came
 through the second stage clears it, and so does the second stage when it reaches
-the lifetime lock and finds a client running. After two attempts that nothing
+the lifetime lock and finds a client running, or when its client ends because it
+does not know an argument. After two attempts that nothing
 cleared, the package's own logic starts the client, for as long as that generation
 stands; the next one gets two of its own. That is the way out "the original launch
 path is never part of the transaction" keeps. A client the package's own logic
@@ -1715,6 +1719,12 @@ Frozen for as long as such a package is installed, so frozen for good: the
 variable and its record, the attempts file, and where a generation keeps its
 launcher. A package from before the first stage goes on using its own logic, and
 a player gets this by installing a new package by hand once.
+
+The client in such a package is as old as its launcher, and it is what starts when
+an update's launcher fails. From 0.5.1 on it refuses an argument it does not know.
+So whatever a later release passes on a restart or with a link has to be one this
+client takes (`docs/client.md` §"What the client can be started with"), or that
+way out ends with 2 instead of a game.
 
 The updater's target is fixed at compile time. Both historical x86 target
 names can install the common v2 build (§"The fallback build").

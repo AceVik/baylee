@@ -30,12 +30,19 @@ pub fn asked(args: impl IntoIterator<Item = OsString>) -> bool {
 pub fn open_if_asked() {
     #[cfg(windows)]
     if asked(std::env::args_os().skip(1)) {
-        attach();
+        attach(true);
     }
 }
 
-/// Attaches to the parent's console, else opens one, and gives the process
-/// the console's handles where it holds none.
+/// Lets a line be read in the console this process was started from. Opens
+/// none: a console of its own would close with the process, unread.
+pub fn join_callers() {
+    #[cfg(windows)]
+    attach(false);
+}
+
+/// Attaches to the parent's console, else opens one if `or_open`, and gives
+/// the process the console's handles where it holds none.
 ///
 /// A program of the windows subsystem starts with no standard handles, and
 /// attaching to a console does not hand it the console's: they are opened by
@@ -45,7 +52,7 @@ pub fn open_if_asked() {
 /// calls fail and every handle is already there: nothing changes.
 #[cfg(windows)]
 #[allow(unsafe_code)] // Win32 console calls, no safe binding exists.
-fn attach() {
+fn attach(or_open: bool) {
     use std::os::windows::io::IntoRawHandle as _;
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::System::Console::{
@@ -55,7 +62,7 @@ fn attach() {
     // SAFETY: plain Win32 calls with no pointers; a failure is a return
     // value, and a process that already has a console keeps it.
     unsafe {
-        if AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
+        if AttachConsole(ATTACH_PARENT_PROCESS) == 0 && or_open {
             AllocConsole();
         }
     }
