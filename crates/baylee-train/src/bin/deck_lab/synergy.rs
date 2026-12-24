@@ -17,6 +17,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 mod role;
+#[cfg(test)]
+pub(crate) mod zones;
 
 const RIDGE: f64 = 8.0;
 type List = BTreeMap<CardIndex, f64>;
