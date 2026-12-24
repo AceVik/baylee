@@ -7,6 +7,8 @@ use super::{
 };
 use Group::{CompleteOriginal, CompleteWithAdded, IncompleteWithoutAdded, PartialWithAdded};
 
+mod report;
+
 type Registered = registration::Registered<Extended>;
 const GROUPS: [Group; 4] = [
     CompleteOriginal,
