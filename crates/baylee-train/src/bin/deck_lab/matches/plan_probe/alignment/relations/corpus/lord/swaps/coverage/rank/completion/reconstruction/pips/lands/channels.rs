@@ -7,6 +7,7 @@ use baylee_core::mana::{ManaCost, ManaSymbol};
 use std::collections::BTreeSet;
 
 mod zones;
+pub(super) use zones::{Inventory, Places};
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Special {

@@ -2,7 +2,7 @@
 //! original deck and cannot select trials for a hidden-land prediction.
 use super::super::super::partition;
 use super::super::BTreeMap;
-use super::{BTreeSet, CardIndex, Result, card, ensure, fixed};
+use super::{BTreeSet, CardIndex, Result, card, ensure, fixed, sources};
 use baylee_cards::{decks::whole_name, print_rules::validate_choices};
 use baylee_core::{
     card_metadata::DeckChoices,

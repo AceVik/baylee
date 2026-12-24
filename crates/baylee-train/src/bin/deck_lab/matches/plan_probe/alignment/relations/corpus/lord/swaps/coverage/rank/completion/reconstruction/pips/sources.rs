@@ -12,6 +12,9 @@ mod coverage;
 mod menus;
 mod retained;
 
+pub(super) use coverage::Coverage;
+pub(super) use retained::capacities;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Source(u8);
 

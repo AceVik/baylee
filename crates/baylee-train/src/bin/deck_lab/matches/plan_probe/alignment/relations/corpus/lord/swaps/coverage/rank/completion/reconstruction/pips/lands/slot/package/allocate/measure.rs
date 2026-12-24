@@ -4,6 +4,7 @@ use super::super::Main;
 use super::{BASICS, CardIndex, Counts, Package, Result, Rule, checked_fill, ensure, prepare};
 
 mod groups;
+mod supply;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Observation {
