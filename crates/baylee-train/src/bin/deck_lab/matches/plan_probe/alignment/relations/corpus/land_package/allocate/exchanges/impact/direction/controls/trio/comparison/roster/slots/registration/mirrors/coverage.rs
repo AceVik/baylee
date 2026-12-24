@@ -6,6 +6,8 @@ use super::{
     arrange, ensure, formats,
 };
 
+mod summary;
+
 #[derive(Debug)]
 struct Coverage {
     scope: Scope,
@@ -13,6 +15,10 @@ struct Coverage {
     even: usize,
     frozen: usize,
     catalog: usize,
+    // Keep the original three catalog IDs and the planned seat references
+    // for an independent recount, scoped to this list and table.
+    requested: BTreeMap<(Method, Key), [usize; 3]>,
+    scheduled: BTreeMap<(Method, Key), [[usize; 2]; 3]>,
     rejected: BTreeMap<usize, String>,
     // One entry per affected method and key. Each role points to its
     // rejected catalog entry, even when more than one role is missing.
@@ -77,12 +83,14 @@ fn inspect(
         }
     }
     let mut blocked = BTreeMap::new();
+    let mut requested = BTreeMap::new();
     let mut triples = Triples::new();
     for (method, links) in [
         (Method::Even, &roster.even),
         (Method::Frozen, &roster.frozen),
     ] {
         for (&key, r) in links {
+            requested.insert((method, key), [r.baseline, r.gain, r.control]);
             let missing =
                 [r.baseline, r.gain, r.control].map(|id| rejected.contains_key(&id).then_some(id));
             if missing.iter().any(Option::is_some) {
@@ -118,6 +126,8 @@ fn inspect(
         even: roster.even.len(),
         frozen: roster.frozen.len(),
         catalog: roster.decks.len(),
+        requested,
+        scheduled: plan.links,
         rejected,
         blocked,
         complete: triples.len(),
@@ -142,6 +152,7 @@ fn check_highlander(rows: &[Coverage]) -> Result<()> {
     }
     ensure!(rows.iter().map(|r| r.even).sum::<usize>() == 126);
     ensure!(rows.iter().map(|r| r.frozen).sum::<usize>() == 37);
+    ensure!(rows.iter().map(|r| r.catalog).sum::<usize>() == 223);
     ensure!(rows.iter().map(Coverage::planned).sum::<usize>() == 978);
     Ok(())
 }
@@ -155,7 +166,7 @@ mod tests {
     use baylee_core::generated::index::{FOREST, ISLAND, PLAINS};
     use baylee_core::preset::{AIProfile, FormatId, HouseRules};
 
-    fn example(places: u32, list_id: u64, rejects: &[usize]) -> Result<Coverage> {
+    pub(super) fn example(places: u32, list_id: u64, rejects: &[usize]) -> Result<Coverage> {
         let rest = Counts::from([
             (LIGHTNING_BOLT, 1),
             (SWORDS_TO_PLOWSHARES, 1),
