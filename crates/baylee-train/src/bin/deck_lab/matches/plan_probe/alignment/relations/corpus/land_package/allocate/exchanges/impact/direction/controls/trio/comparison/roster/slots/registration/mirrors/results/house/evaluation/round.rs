@@ -7,6 +7,31 @@ use std::collections::{BTreeMap, BTreeSet};
 mod families;
 mod launch;
 
+pub(in super::super::super::super) fn paired_report(
+    tables: &[PreparedTable<'_>],
+    digest: &str,
+) -> Result<String> {
+    use super::super::{Game, Instant, both};
+
+    let started = Instant::now();
+    let round = launch::run_bound(tables, digest, |[a, b]| {
+        // The plan binds both seats to the same conditions and ordered main.
+        // Pairing::both returns the tested list in seat 0, then in seat 1.
+        let [first, second] = both(a.conditions, a.main, false)?;
+        let played = |start, game: Game| Played {
+            start,
+            outcome: game.outcome,
+            decisions: game.decisions,
+        };
+        Ok([played(a, first), played(b, second)])
+    })?;
+    let report = round.report(started.elapsed())?;
+    let revision = tables[0].conditions.rules.rules_revision;
+    Ok(format!(
+        "learning_highlander_paired_round rules_revision={revision} opponent_commitment={digest}\n{report}"
+    ))
+}
+
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Counts {
     starts: usize,
