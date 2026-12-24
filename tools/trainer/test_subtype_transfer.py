@@ -44,6 +44,9 @@ class SubtypeTransferTests(unittest.TestCase):
     def test_e11_switch(self):
         self._compare("deck_plan_subtype_switch_v1", "kudro")
 
+    def test_e11_dual(self):
+        self._compare("deck_plan_subtype_dual_v1", "dual")
+
     def _compare(self, schema, second_partner):
         ort.disable_telemetry_events()
         torch.set_num_threads(1)
@@ -52,7 +55,8 @@ class SubtypeTransferTests(unittest.TestCase):
         payload = json.load(sys.stdin)
         self.assertEqual(set(payload), {"schema", "reference", "cases"})
         self.assertEqual(payload["schema"], schema)
-        keys = [f"{partner}_{order}" for partner in ("archdruid", second_partner) for order in ORDERS]
+        partners = ("dual",) if second_partner == "dual" else ("archdruid", second_partner)
+        keys = [f"{partner}_{order}" for partner in partners for order in ORDERS]
         self.assertEqual(set(payload["cases"]), set(keys))
         self.helpers = frozen.FrozenDeckPlanTests()
         self.net = self.helpers._load_player(root)
@@ -76,12 +80,6 @@ class SubtypeTransferTests(unittest.TestCase):
         # order. Woodland Druid shares Druid with Archdruid but only gets
         # the Human bonus from Kudro. The reference order is Bear, Elf.
         source = key.split("_")[0]
-        shared_ids, recipient = {
-            "reference": ({1}, 1),
-            "archdruid": ({0, 1}, 0),
-            "warrior": ({0}, None),
-            "kudro": ({1}, 1),
-        }[source]
         vanilla = source == "warrior"
         size = 2 if reference else 3
         casts = case["casts"]
@@ -106,6 +104,15 @@ class SubtypeTransferTests(unittest.TestCase):
         self.assertFalse((known & ~inputs["entity_mask"][0]).any().item())
         self.assertTrue(known[entities].all().item())
         known[entities] = False
+        if source == "dual":
+            self._check_dual_links(case, known, candidates, n)
+            return candidates
+        shared_ids, recipient = {
+            "reference": ({1}, 1),
+            "archdruid": ({0, 1}, 0),
+            "warrior": ({0}, None),
+            "kudro": ({1}, 1),
+        }[source]
         self.assertEqual(known.sum().item(), 1)
         partner = known.nonzero().item()
         links = case["links"]
@@ -131,6 +138,37 @@ class SubtypeTransferTests(unittest.TestCase):
         self.assertEqual(case["lord_counts"], bonus)
         self.assertEqual(case["artifact_counts"], [None] * n)
         return candidates
+
+    def _check_dual_links(self, case, known, candidates, n):
+        # Source identity comes from the Rust object rows, never from link
+        # order. A swapped recipient would leave both positive totals intact.
+        sources = case["sources"]
+        self.assertEqual(len(sources), 2)
+        self.assertTrue(all(type(i) is int and i >= 0 for i in sources))
+        self.assertNotEqual(*sources)
+        self.assertEqual(sorted(sources), known.nonzero().flatten().tolist())
+        links = case["links"]
+        self.assertEqual(len(links), 6)
+        pairs = {(link["candidate"], link["partner"]): link for link in links}
+        self.assertEqual(set(pairs), {(i, j) for i in candidates for j in sources})
+        counts, bonus = [None] * n, [None] * n
+        for spell, idx in enumerate(candidates):
+            # Columns are Archdruid and Kudro. Woodland Druid shares a
+            # subtype with each, but only Kudro grants it the bonus.
+            shared = ((True, False), (True, True), (False, False))[spell]
+            for column, partner in enumerate(sources):
+                link = pairs[idx, partner]
+                self.assertEqual(link["copies"], 1)
+                self.assertIs(link["shared_type"], shared[column])
+                self.assertIsNone(link["entry_counter"])
+                self.assertIsNone(link["mana_cast_counter"])
+                self.assertIs(link["subtype_bonus"], spell == column)
+            counts[idx] = [2, sum(shared), 0, 0]
+            bonus[idx] = [2, int(spell < 2)]
+        self.assertEqual(case["counts"], counts)
+        self.assertEqual(case["lord_counts"], bonus)
+        self.assertEqual(case["mana_counts"], [None] * n)
+        self.assertEqual(case["artifact_counts"], [None] * n)
 
     def _sample(self, key, case, direction=None):
         inputs = self.helpers._inputs(case["tensors"])
