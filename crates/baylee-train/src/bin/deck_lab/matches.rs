@@ -12,6 +12,8 @@ use std::path::Path;
 
 mod alignment;
 mod exposure;
+#[cfg(test)]
+mod house_history;
 #[cfg(feature = "onnx")]
 mod neural;
 mod plan_probe;
