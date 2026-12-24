@@ -9,7 +9,29 @@ use super::super::super::{Delta, exact, extended::extended_batch};
 use super::super::{BTreeMap, Effect, Greater, Less};
 use super::{CardIndex, Changes, Contrast, Description, Ordering, Relation, Result, ensure};
 
+mod coverage;
 mod extended;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Outside,
+    Zero,
+    Original,
+    Added,
+    Static,
+}
+
+fn scope(id: CardIndex) -> Scope {
+    match printed_cost(id) {
+        None => Scope::Outside,
+        Some((_, 0)) => Scope::Zero,
+        Some((_, 1..=4)) => Scope::Original,
+        Some((fixed, 5..=8)) if fixed.into_iter().map(usize::from).sum::<usize>() <= 6 => {
+            Scope::Added
+        }
+        Some(_) => Scope::Static,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Observation {
@@ -32,14 +54,9 @@ fn retain(id: CardIndex, effect: Effect<Changes>) -> Result<Effect<Windows>> {
         Effect::StaticOnly(order) => Effect::StaticOnly(order),
         Effect::Unconfirmed => Effect::Unconfirmed,
         Effect::Measured { reserve, draws } => {
-            let Some((fixed, value)) = printed_cost(id) else {
-                anyhow::bail!("measurement without printed cost")
-            };
-            let mark: fn(Delta) -> Observation = match value {
-                1..=4 => Observation::Original,
-                5..=8 if fixed.into_iter().map(usize::from).sum::<usize>() <= 6 => {
-                    Observation::Added
-                }
+            let mark: fn(Delta) -> Observation = match scope(id) {
+                Scope::Original => Observation::Original,
+                Scope::Added => Observation::Added,
                 _ => anyhow::bail!("unsupported commander measurement"),
             };
             Effect::Measured {
