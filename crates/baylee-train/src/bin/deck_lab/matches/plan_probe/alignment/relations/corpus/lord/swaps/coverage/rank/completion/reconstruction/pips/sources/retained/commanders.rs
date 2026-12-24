@@ -3,9 +3,11 @@
 //! extra costs, simultaneous payments, or claims of actual castability.
 use super::super::draws::command_zone;
 use super::{
-    BASICS, BTreeMap, CardIndex, Coverage, Result, completed, coverage, decklimits, ensure,
+    BASICS, BTreeMap, CardIndex, Coverage, Result, Source, completed, coverage, decklimits, ensure,
     printed_cost,
 };
+
+mod extended;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super::super) enum FirstCast {
@@ -28,6 +30,20 @@ pub(in super::super::super) fn leaders(
     fill: [u32; 5],
     command: &[CardIndex],
 ) -> Result<BTreeMap<CardIndex, FirstCast>> {
+    evaluate(rest, fill, command, |library, lands, fixed, value| {
+        if value > 4 {
+            return Ok(None);
+        }
+        command_zone(library, lands, fixed, value).map(Some)
+    })
+}
+
+fn evaluate(
+    rest: &BTreeMap<CardIndex, u32>,
+    fill: [u32; 5],
+    command: &[CardIndex],
+    sample: impl Fn(usize, &[Source], [u8; 6], usize) -> Result<Option<[(u128, u128); 2]>>,
+) -> Result<BTreeMap<CardIndex, FirstCast>> {
     ensure!((1..=decklimits::MAX_COMMANDERS).contains(&command.len()));
     let (pool, library) = completed(rest, fill)?;
     let mut rows = BTreeMap::new();
@@ -41,10 +57,7 @@ pub(in super::super::super) fn leaders(
             Some((fixed, value)) => {
                 let mv = usize::try_from(value)?;
                 let capacity = coverage(&pool.units, fixed, mv)?;
-                if value > 4 {
-                    FirstCast::AboveFour { value, capacity }
-                } else {
-                    let counts = command_zone(library, &pool.units, fixed, mv)?;
+                if let Some(counts) = sample(library, &pool.units, fixed, mv)? {
                     let feasible = matches!(capacity, Coverage::Reserve(_));
                     ensure!(counts.iter().all(|&(hits, _)| (hits > 0) == feasible));
                     FirstCast::Fixed {
@@ -52,6 +65,9 @@ pub(in super::super::super) fn leaders(
                         capacity,
                         counts,
                     }
+                } else {
+                    ensure!(value > 4);
+                    FirstCast::AboveFour { value, capacity }
                 }
             }
         };
