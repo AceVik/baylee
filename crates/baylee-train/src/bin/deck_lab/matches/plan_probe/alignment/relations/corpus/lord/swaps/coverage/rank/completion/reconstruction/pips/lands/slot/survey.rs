@@ -3,6 +3,8 @@
 use super::super::{Group, partition};
 use super::{BASICS, BTreeMap, CardIndex, Counts, Result, Shape, Slot, build, ensure, remove_one};
 
+mod contrasts;
+
 #[derive(Debug, PartialEq, Eq)]
 enum Class {
     Unsupported,
@@ -38,6 +40,15 @@ fn shape(format: &str) -> Result<Option<Shape>> {
 }
 
 fn tally(main: &Counts, leaders: &[CardIndex], format: &str) -> Result<[u64; 6]> {
+    visit(main, leaders, format, |_, _| Ok(()))
+}
+
+fn visit(
+    main: &Counts,
+    leaders: &[CardIndex],
+    format: &str,
+    mut on_mixed: impl FnMut(&Slot, u64) -> Result<()>,
+) -> Result<[u64; 6]> {
     let shape = shape(format)?;
     let mut groups = [0u64; 6];
     for answer in BASICS {
@@ -47,7 +58,11 @@ fn tally(main: &Counts, leaders: &[CardIndex], format: &str) -> Result<[u64; 6]>
         let rest = remove_one(main, answer)?;
         let bucket = if let Some(mode) = shape {
             let slot = build(&rest, mode, leaders)?;
-            classify(&slot, answer)
+            let class = classify(&slot, answer);
+            if class == Class::MixedDemand {
+                on_mixed(&slot, u64::from(n))?;
+            }
+            class
         } else {
             Class::Unsupported
         };
