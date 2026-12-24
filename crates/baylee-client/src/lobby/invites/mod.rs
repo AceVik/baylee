@@ -55,7 +55,7 @@ pub(crate) const CONFIRM: TabOrder = TabOrder {
 };
 
 /// Opens the sheet: the contacts drawer's "Invite a friend…".
-#[derive(Component, Clone, Copy, Debug)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[require(UiButton)]
 pub(crate) struct OpenInvites;
 

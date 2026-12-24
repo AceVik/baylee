@@ -1168,6 +1168,43 @@ pub fn text_width(text: &str, size: f32, bold: bool) -> f32 {
     ems * size * if bold { 1.035 } else { 1.0 }
 }
 
+/// `text` as far as it is about `width` wide ([`text_width`]), with an
+/// ellipsis where something was cut.
+#[must_use]
+pub fn text_within(text: &str, size: f32, bold: bool, width: f32) -> String {
+    if text_width(text, size, bold) <= width {
+        return text.to_owned();
+    }
+    let mut kept: String = text.to_owned();
+    while kept.pop().is_some() {
+        let cut = format!("{}\u{2026}", kept.trim_end());
+        if text_width(&cut, size, bold) <= width {
+            return cut;
+        }
+    }
+    String::new()
+}
+
+#[test]
+fn a_text_too_long_for_its_room_ends_in_an_ellipsis() {
+    assert_eq!(text_within("Sanctuary", 10.0, true, 200.0), "Sanctuary");
+    for (long, cut) in [
+        ("A gateway with a very long name", "A gateway"),
+        (
+            "\u{738b}\u{56fd}\u{306e}\u{57ce}\u{304b}\u{3089}\u{6765}\u{305f}\u{8005}",
+            "\u{738b}\u{56fd}",
+        ),
+    ] {
+        let said = text_within(long, 10.0, true, 80.0);
+        assert!(
+            said.starts_with(cut) && said.ends_with('\u{2026}'),
+            "{said}"
+        );
+        assert!(text_width(&said, 10.0, true) <= 80.0, "{said}");
+    }
+    assert_eq!(text_within("Sanctuary", 10.0, true, 1.0), "");
+}
+
 /// A keycap's side, as a multiple of the legend on it.
 ///
 /// A square and not a disc, because what it stands for is a **key**: the

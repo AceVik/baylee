@@ -634,13 +634,6 @@ pub fn sync_overlay(
                     slip
                 });
             let runs = slip.as_ref().map_or_default(super::slip::runs);
-            // Twice, at two widths, and the first one is the estimate that
-            // decides how much room the picture may take. The second is at
-            // the width the sheet will actually be drawn at, which is the one
-            // the placement and the resize handle are measured from.
-            let asked = slip
-                .as_ref()
-                .map_or(0.0, |s| super::slip::height(&runs, want.x, s));
             // Count, marks and combat figures share the edge above the
             // print. Measure their visible rows before scaling the picture,
             // including while a constructed face stands in for the scan.
@@ -677,29 +670,47 @@ pub fn sync_overlay(
             } else {
                 window
             };
-            let art_size = super::preview::rail::fit(
-                want,
-                fit_window,
-                asked + keys_h + impact_h,
-                edge.as_ref(),
-                badge.is_some(),
-                shells.reach_off_the_card(),
-            );
-            let (img_w, img_h) = (art_size.x, art_size.y);
             // The box the card stands in: landscape for one that lies across
             // it, which is the card's own size turned.
-            let card_box = if reading.lies_across() {
-                Vec2::new(img_h, img_w)
-            } else {
-                art_size
+            let stands = |art: Vec2| {
+                if reading.lies_across() {
+                    Vec2::new(art.y, art.x)
+                } else {
+                    art
+                }
             };
-            let slip_h = slip
-                .as_ref()
-                .map_or(0.0, |s| super::slip::height(&runs, card_box.x, s));
+            let super::slip::Hung {
+                art: art_size,
+                sheet,
+            } = super::slip::hang(
+                slip.as_ref(),
+                &runs,
+                want.x,
+                window.y,
+                12.0 + keys_h + impact_h,
+                |under| {
+                    super::preview::rail::fit(
+                        want,
+                        fit_window,
+                        under + keys_h + impact_h,
+                        edge.as_ref(),
+                        badge.is_some(),
+                        shells.reach_off_the_card(),
+                    )
+                },
+                stands,
+            );
+            let (img_w, img_h) = (art_size.x, art_size.y);
+            let card_box = stands(art_size);
+            let slip_h = sheet.y;
+            // How far a sheet wider than the card stands out on either side.
+            let slip_over = (sheet.x - card_box.x).max(0.0) / 2.0;
             // The panel is the picture plus its six pixels of padding on
             // every side, the sheet under it when there is one, and the
             // hint's room when it wears one.
-            let panel = card_box + Vec2::splat(12.0) + Vec2::new(0.0, slip_h + keys_h + impact_h);
+            let panel = card_box
+                + Vec2::splat(12.0)
+                + Vec2::new(2.0 * slip_over, slip_h + keys_h + impact_h);
             let reach = edge
                 .as_ref()
                 .map_or(0.0, |row| row.reach(img_w))
@@ -828,6 +839,9 @@ pub fn sync_overlay(
                         // A column, because the bubble is a card and — when
                         // the pointer is on the stack — a sheet under it.
                         flex_direction: FlexDirection::Column,
+                        // A sheet wider than the card stands out on both
+                        // sides of it alike.
+                        align_items: AlignItems::Center,
                         border_radius: preview_radius(img_w),
                         overflow: Overflow::clip(),
                         overflow_clip_margin: OverflowClipMargin::padding_box()
@@ -854,7 +868,7 @@ pub fn sync_overlay(
                         Node {
                             display: if held { Display::None } else { Display::Flex },
                             position_type: PositionType::Absolute,
-                            right: px(4),
+                            right: px(4.0 + slip_over),
                             bottom: px(4.0 + slip_h + impact_h + keys_h - hint_h),
                             padding: UiRect::all(px(4)),
                             border_radius: btn_radius(),
@@ -1071,7 +1085,7 @@ pub fn sync_overlay(
                     &mut commands,
                     &slip,
                     runs,
-                    card_box.x,
+                    sheet.x,
                     window.y,
                     &fonts,
                     surfaces.sheets.as_deref(),

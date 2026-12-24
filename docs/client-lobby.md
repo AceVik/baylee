@@ -466,7 +466,8 @@ that moves sideways. The head says which pack and pick it is, who gets the
 pack next and how long there is. Choose a card, then take it with the button,
 Enter, a double click or a second tap. The own pool stands beside the pack,
 or behind the Pool button where there is no room; a tap or Enter shows a card
-of it large. While a pick is on its way the button says so and the other
+of it large. The large picture of a card of the pack stands over the pool and
+leaves the whole pack free. While a pick is on its way the button says so and the other
 cards step back. When the time runs out the house picks, and the page says
 which card it took. If the pack had moved on before a pick arrived, the page
 says so and nothing is sent again by itself.
@@ -601,7 +602,9 @@ same set (`docs/protocol.md` §"Several decks for an AI's chair").
 
 **Remembered.** The client keeps each AI's last choice on this device
 (`ai-decks.json`: deck ids only, by server and account; nothing before the
-server has said whose session it is). The AIs are the six
+server has said whose session it is). A file that
+does not read whole is put aside before the next choice writes it again, and
+what reads of it is kept. The AIs are the six
 house levels, each adapter of the language models, each model a gateway
 runs, and MCP companions together. When one of them comes to a new table of
 this player's, its chair gets those decks once (`aidecks::tend`). The chair

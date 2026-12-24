@@ -834,6 +834,17 @@ enum Stand {
     Filled(f32),
 }
 
+/// How dense the glass of a sheet or a dialog is. In a window narrower than a
+/// desktop's the lobby is a page of panels, and its words lie dimmed under
+/// whatever is opened over it: they shone through the reading glass.
+const fn over_a_page(kit: Kit) -> Density {
+    use super::Frame;
+    match kit.m.frame {
+        Frame::Wide | Frame::Vast => Density::Reading,
+        Frame::Phone | Frame::Compact | Frame::Narrow => Density::Solid,
+    }
+}
+
 /// The sheet's three bands: head, body (with its on-demand scrollbar) and foot.
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 // the three sheet bands and both footer paths
@@ -884,7 +895,7 @@ fn sheet_box_parts<C: Bundle>(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            glass::ground_of(kit.look(), Density::Reading),
+            glass::ground_of(kit.look(), over_a_page(kit)),
             glass::rim_of(kit.look()),
         ))
         .id();
@@ -1224,7 +1235,7 @@ pub fn dialog(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            glass::ground_of(kit.look(), Density::Reading),
+            glass::ground_of(kit.look(), over_a_page(kit)),
             BorderColor::all(border),
             action,
         ))
@@ -2343,6 +2354,34 @@ mod tests {
         match val {
             Val::Px(v) => v,
             other => panic!("expected Val::Px, got {other:?}"),
+        }
+    }
+
+    /// Below 1180 wide the lobby is a page of panels, and its words shone
+    /// through the sheet over them.
+    #[test]
+    fn nothing_shines_through_a_sheet_over_a_page_of_words() {
+        for (wide, tall, density) in [
+            (1000.0, 720.0, Density::Solid),
+            (700.0, 720.0, Density::Solid),
+            (1440.0, 900.0, Density::Reading),
+        ] {
+            let (mut app, fonts) = crate::testing::layout_app();
+            let kit = Kit {
+                m: ShellMetrics::of(Viewport::desktop(wide, tall), TextSize::default()),
+                ..test_kit(&fonts)
+            };
+            let mut commands = app.world_mut().commands();
+            let sheet = sheet_box(&mut commands, kit, SheetWidth::Large, "Players", &[], &[]);
+            let asks = dialog(&mut commands, kit, px_fixed(480.0), Color::WHITE, ());
+            app.world_mut().flush();
+            for surface in [sheet, asks] {
+                assert_eq!(
+                    app.world().get::<BackgroundGradient>(surface),
+                    Some(&glass::ground_of(kit.look(), density)),
+                    "{wide} x {tall}"
+                );
+            }
         }
     }
 

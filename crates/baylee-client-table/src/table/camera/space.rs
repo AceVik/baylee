@@ -10,24 +10,47 @@ use bevy::prelude::*;
 #[cfg(test)]
 mod tests;
 
-/// The permanent strip of seat buttons on compact rings.
+/// The permanent strip of seat buttons.
 #[derive(SystemParam)]
 pub struct TableSpace<'w, 's> {
-    strips: Query<'w, 's, (&'static ComputedNode, &'static Visibility), With<PlayersStrip>>,
+    strips: Query<
+        'w,
+        's,
+        (
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
+            &'static Visibility,
+        ),
+        With<PlayersStrip>,
+    >,
 }
 
 impl TableSpace<'_, '_> {
     pub(super) fn available(&self, mut canvas: Canvas, layout: &TableLayout) -> Canvas {
-        // Larger rings already reserve the strip in ring_home. Even three
-        // chips can cover the near player's graveyard on a compact ring.
-        if (3..=4).contains(&layout.on_felt().count())
-            && let Ok((node, visibility)) = self.strips.single()
-            && *visibility != Visibility::Hidden
-        {
-            let height = node.size().y * node.inverse_scale_factor;
-            let band = (canvas.window.y - canvas.top - canvas.bottom).max(0.);
-            canvas.bottom += height.max(crate::hud::STRIPS_H).min(band * 0.42);
+        let Ok((node, place, visibility)) = self.strips.single() else {
+            return canvas;
+        };
+        if *visibility == Visibility::Hidden {
+            return canvas;
         }
+        // How far it stands up over the hand's shelf. Under a finger its
+        // chips are taller, and from three seats the tray lifts them too.
+        let top = (place.translation.y - node.size().y / 2.) * node.inverse_scale_factor;
+        let over = canvas.window.y - canvas.bottom - top;
+        let usual = crate::hud::STRIPS_H;
+        let takes = match layout.on_felt().count() {
+            // Even three chips can cover the near player's graveyard on a
+            // compact ring.
+            3..=4 => over.max(usual),
+            // Two of the usual size stand beside the near player's piles,
+            // and larger ones over the command zone.
+            0..=2 if over > usual => over,
+            0..=2 => 0.,
+            // `ring_home` keeps the usual strip of a larger ring free.
+            _ => (over - usual).max(0.),
+        };
+        let band = (canvas.window.y - canvas.top - canvas.bottom).max(0.);
+        canvas.bottom += takes.min(band * 0.42);
         canvas
     }
 }

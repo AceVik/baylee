@@ -278,6 +278,109 @@ fn a_letter_and_a_blank_still_type_into_a_search_with_words() {
     assert!(duel.outbox().is_empty());
 }
 
+/// "Name a card" with its filter builder open: what a row of the builder is
+/// told, a blank or that it is done, names no card.
+#[test]
+fn a_key_of_the_filter_builder_names_no_card() {
+    use baylee_client_core::filterdialog::Act;
+    use baylee_core::types::{SupertypeSet, TypeSet};
+    use bevy::input::keyboard::Key;
+    use bevy::prelude::KeyCode;
+
+    let me = baylee_core::ids::PlayerId::new(0);
+    let duel = crate::Duel {
+        interaction: Some(baylee_client_core::Interaction::new(
+            baylee_engine::choice::Pending::ChooseCardName {
+                types: TypeSet::EMPTY,
+                excluded_types: TypeSet::EMPTY,
+                excluded_supertypes: SupertypeSet::EMPTY,
+                player: me,
+            },
+            me,
+        )),
+        view: Some(baylee_client_core::test_support::ViewBuilder::new(2).build()),
+        ..crate::Duel::default()
+    };
+    let (mut app, window) = under_the_keyboard(duel);
+    for letter in ["f", "o", "r"] {
+        let typed = Key::Character(letter.into());
+        a_key(&mut app, window, KeyCode::KeyF, typed, Some(letter));
+    }
+    let mut duel = app.world_mut().resource_mut::<crate::Duel>();
+    duel.naming.search.toggle_panel();
+    duel.naming.search.act(Act::Edit(0));
+    assert!(duel.naming.search.typing_in_panel(), "a row has the caret");
+    let sent = |app: &bevy::prelude::App| app.world().resource::<crate::Duel>().outbox().len();
+    a_key(&mut app, window, KeyCode::Space, Key::Space, Some(" "));
+    assert_eq!(sent(&app), 0, "a blank in a row");
+    a_key(&mut app, window, KeyCode::Enter, Key::Enter, None);
+    assert_eq!(sent(&app), 0, "the row is done, not the question");
+    let duel = app.world().resource::<crate::Duel>();
+    assert!(!duel.naming.search.typing_in_panel());
+    a_key(&mut app, window, KeyCode::Enter, Key::Enter, None);
+    assert_eq!(sent(&app), 1, "now the row that is picked is named");
+}
+
+/// "Choose a creature type", under the default keys, under the ones this
+/// client shipped with once (Space and Enter the other way round) and with
+/// the box empty or not: Space is a blank in the box, and Enter, the key the
+/// OK button wears there (`hud::ledge::keys_beside_a_box`), takes the row.
+#[test]
+fn a_chooser_with_a_box_is_answered_by_the_key_its_button_wears() {
+    use baylee_client_core::prefs::{Action, Chord};
+    use baylee_core::generated::subtypes;
+    use bevy::input::keyboard::Key;
+    use bevy::prelude::KeyCode;
+
+    // "e " still finds a type, so a blank that answered would take it.
+    let offered: Vec<_> = ["Ally", "Elf", "Time Lord"]
+        .map(|name| subtypes::by_name(name).expect("a type"))
+        .to_vec();
+    for swapped in [false, true] {
+        let mut duel = crate::Duel {
+            interaction: Some(baylee_client_core::Interaction::new(
+                baylee_engine::choice::Pending::ChooseSubtype {
+                    player: baylee_core::ids::PlayerId::new(0),
+                    options: offered.clone(),
+                },
+                baylee_core::ids::PlayerId::new(0),
+            )),
+            ..crate::Duel::default()
+        };
+        duel.view = Some(baylee_client_core::test_support::ViewBuilder::new(2).build());
+        let (mut app, window) = under_the_keyboard(duel);
+        if swapped {
+            let mut prefs = app.world_mut().resource_mut::<crate::prefs::Prefs>();
+            for (action, key) in [(Action::Primary, "Space"), (Action::Confirm, "Enter")] {
+                prefs.edit().keymap.bind(action, vec![Chord::key(key)]);
+            }
+        }
+        let letter = |app: &mut _, code, letter: &str| {
+            a_key(
+                app,
+                window,
+                code,
+                Key::Character(letter.into()),
+                Some(letter),
+            );
+        };
+        letter(&mut app, KeyCode::KeyE, "e");
+        a_key(&mut app, window, KeyCode::Space, Key::Space, Some(" "));
+        let duel = app.world().resource::<crate::Duel>();
+        assert_eq!(duel.subtype_filter, "e ", "swapped {swapped}");
+        assert!(duel.outbox().is_empty(), "a blank answered the question");
+        let back = Key::Backspace;
+        a_key(&mut app, window, KeyCode::Backspace, back, None);
+        letter(&mut app, KeyCode::KeyL, "l");
+        a_key(&mut app, window, KeyCode::Enter, Key::Enter, None);
+        assert_eq!(
+            app.world().resource::<crate::Duel>().outbox(),
+            &[PlayerAction::ChooseSubtype(offered[1])],
+            "swapped {swapped}"
+        );
+    }
+}
+
 /// What the confirm key does in a payment window, from the real key path:
 /// the `Duel` is fed through `receive_view`/`receive_choice` by the shared
 /// owed-tests harness, two Forests offered and `cost` owed.

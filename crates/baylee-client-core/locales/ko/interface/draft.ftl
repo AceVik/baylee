@@ -132,7 +132,7 @@ DraftLost = 패 { $name }
 # Arguments: name
 DraftLostAway = 패 { $name } (부재)
 DraftDrawn = 무 { $name }
-DraftLegend = 승: 이김 · 패: 짐 · 무: 비김
+DraftLegend = 승: 이김 · 패: 짐 · 무: 비김 · –: 안 함
 DraftPlaying = { $name }와(과) 대전 중
 DraftVersus = 대 { $name }
 DraftLineLost = 연결이 끊겼습니다. 다시 시도하는 중…

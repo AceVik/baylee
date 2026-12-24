@@ -188,7 +188,12 @@ fn following_the_turn_keeps_the_same_overview_above_the_hand_and_players() {
                 inverse_scale_factor: scale.recip(),
                 ..default()
             },
-            UiGlobalTransform::default(),
+            UiGlobalTransform::from_translation(
+                Vec2::new(
+                    460.,
+                    window.y - crate::hud::HAND_ZONE_H - crate::hud::STRIPS_H / 2.,
+                ) * scale,
+            ),
             Visibility::Inherited,
         ));
         let free = Rect::new(

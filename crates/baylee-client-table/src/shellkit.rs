@@ -87,7 +87,10 @@ impl Plugin for ShellKitPlugin {
             .init_resource::<KitHolds>()
             .init_resource::<avatar::Portraits>()
             .init_resource::<surfaces::ModalAnimMemory>()
-            .add_systems(PreUpdate, size::follow_the_input)
+            .add_systems(
+                PreUpdate,
+                size::follow_the_input.after(bevy::input::InputSystems),
+            )
             .add_systems(
                 Update,
                 (

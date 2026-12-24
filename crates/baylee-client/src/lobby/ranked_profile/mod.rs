@@ -46,7 +46,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
 };
 
 /// Open a published record by its full Central handle or leaderboard account ID.
-#[derive(Component, Clone)]
+#[derive(Component, Clone, PartialEq, Eq)]
 pub(crate) struct OpenProfile(pub String);
 
 /// Opens the owner's history in the format already selected at the desk.
@@ -80,7 +80,7 @@ pub(crate) struct CompactRanks(pub String);
 #[derive(Message)]
 pub(crate) struct RefreshOwn;
 
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 #[require(crate::ui_button::UiButton)]
 enum Action {
     Close,

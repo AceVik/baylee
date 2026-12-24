@@ -105,115 +105,6 @@ fn end_the_session(
     dispatch(state, mailbox, ending);
 }
 
-/// A press that outlives the control it landed on.
-///
-/// The tree is rebuilt from the state, and a press can be what changes the
-/// state: a press on a button while a field holds the caret moves the kit's
-/// focus onto the button (`shellkit::focus::pointer_focus`), which parks the
-/// lobby's caret (`front::keys::kit_to_lobby`), which rebuilds the face —
-/// all between the button going down and coming up. Bevy's `Click` is a
-/// release on the *entity* that was pressed, and that entity is gone by then,
-/// so the first click after a field was focused did nothing and the second
-/// one worked (the owner's "two clicks", 09.10.2026). A control is its
-/// `Press`, not its entity: a release over the control drawn again in its
-/// place, with the same `Press`, is the click the rebuild ate.
-///
-/// "Over" is read off this frame's [`HoverMap`], at the release as the
-/// pointer reports it ([`PointerInput`]), and never off bevy's
-/// `PointerRelease`: that one goes to the entity hovered the frame
-/// *before*, which for a release on the very next frame (a fast click, a
-/// touchpad tap, dev-control's press) is still the despawned button. Such a
-/// click was lost, and only a press held until the hover caught up counted
-/// (the Windows session, 09.10.2026).
-///
-/// [`HoverMap`]: bevy::picking::hover::HoverMap
-/// [`PointerInput`]: bevy::picking::pointer::PointerInput
-#[derive(bevy::ecs::system::SystemParam)]
-pub(super) struct Pressing<'w, 's> {
-    downs: MessageReader<'w, 's, bevy::picking::events::PointerPress>,
-    inputs: MessageReader<'w, 's, bevy::picking::pointer::PointerInput>,
-    hover: Option<Res<'w, bevy::picking::hover::HoverMap>>,
-    touch: Option<Res<'w, crate::ui_button::TouchHelp>>,
-    /// The control the primary button went down on, and what it presses.
-    held: Local<'s, Option<(bevy::picking::pointer::PointerId, Entity, Press)>>,
-}
-
-impl Pressing<'_, '_> {
-    /// Forgets this frame's presses and releases (a panel in motion).
-    fn clear(&mut self) {
-        self.downs.clear();
-        self.inputs.clear();
-        *self.held = None;
-    }
-
-    /// The controls whose click a rebuild ate this frame: the button came up
-    /// over a control drawn in place of the one pressed, which no longer
-    /// exists, with the same `Press`. Also returns any entity pressed this
-    /// frame so [`crate::ambience::ClickPulseMemory`] preserves its flare if
-    /// caret-parking rebuilds the tree before release.
-    fn eaten(
-        &mut self,
-        presses: &Query<&Press>,
-        parents: &Query<&ChildOf>,
-    ) -> (Vec<Entity>, Vec<Entity>) {
-        use bevy::picking::pointer::PointerAction;
-        let mut pressed_now = Vec::new();
-        let downs: Vec<_> = self
-            .downs
-            .read()
-            .filter(|down| down.button == PointerButton::Primary)
-            .map(|down| (down.entity, down.pointer.id))
-            .collect();
-        let raw_downs: Vec<_> = downs.iter().map(|(e, _)| *e).collect();
-        for entity in deepest_entities(&raw_downs, parents) {
-            let target = in_lineage_entity(entity, presses, parents);
-            if let Some(e) = target {
-                pressed_now.push(e);
-            }
-            *self.held = target.and_then(|e| {
-                let id = downs.iter().find(|(hit, _)| *hit == entity)?.1;
-                presses.get(e).ok().map(|p| (id, e, *p))
-            });
-        }
-        let mut eaten = Vec::new();
-        for input in self.inputs.read() {
-            if !self.held.is_some_and(|(id, ..)| id == input.pointer_id)
-                || !matches!(
-                    input.action,
-                    PointerAction::Release(PointerButton::Primary) | PointerAction::Cancel
-                )
-            {
-                continue;
-            }
-            let Some((id, was, press)) = self.held.take() else {
-                continue;
-            };
-            if matches!(input.action, PointerAction::Cancel)
-                || self.touch.as_deref().is_some_and(|t| t.consumed(id))
-            {
-                continue;
-            }
-            // Still there: bevy's own click answers it.
-            if presses.contains(was) {
-                continue;
-            }
-            let over = self
-                .hover
-                .as_deref()
-                .and_then(|hover| hover.get(&input.pointer_id))
-                .into_iter()
-                .flat_map(|hits| hits.keys().copied());
-            if let Some(now) = over
-                .filter_map(|e| in_lineage_entity(e, presses, parents))
-                .find(|now| presses.get(*now).is_ok_and(|p| *p == press))
-            {
-                eaten.push(now);
-            }
-        }
-        (eaten, pressed_now)
-    }
-}
-
 /// Triggers a rebuild-safe [`crate::ambience::ClickPulseMemory`] flare for
 /// `entity` when it carries a [`crate::ambience::PulseKey`] or
 /// [`crate::shellkit::focus::Stop`].
@@ -243,7 +134,11 @@ fn remember_click_pulse(
 /// screen's handler (`FrontPress::handle`, `HubPress::handle`, …).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // two pointer streams, then the usual
 pub(super) fn clicks(
-    (mut pointer, mut pressing): (MessageReader<PointerClick>, Pressing),
+    (mut pointer, mut downs, clicked): (
+        MessageReader<PointerClick>,
+        MessageReader<bevy::picking::events::PointerPress>,
+        crate::ui_button::Clicked,
+    ),
     mut ends: MessageReader<PointerDragEnd>,
     mut scrolled: ResMut<Scrolled>,
     presses: Query<&Press>,
@@ -281,13 +176,21 @@ pub(super) fn clicks(
     if journey.as_ref().is_some_and(|j| j.active()) || motion.moving() || entrance.active() {
         pointer.clear();
         ends.clear();
-        pressing.clear();
+        downs.clear();
         return;
     }
-    let (eaten, pressed_now) = pressing.eaten(&presses, &parents);
-    for pressed_entity in pressed_now {
-        if !disabled.contains(pressed_entity) {
-            remember_click_pulse(pressed_entity, &pulse_targets, &mut pulse_memory);
+    // A press lights its control up at once, and the flare outlives the
+    // redraw the press may cause ([`crate::ambience::ClickPulseMemory`]).
+    let pressed: Vec<Entity> = downs
+        .read()
+        .filter(|down| down.button == PointerButton::Primary)
+        .map(|down| down.entity)
+        .collect();
+    for hit in deepest_entities(&pressed, &parents) {
+        if let Some(control) = in_lineage_entity(hit, &presses, &parents)
+            && !disabled.contains(control)
+        {
+            remember_click_pulse(control, &pulse_targets, &mut pulse_memory);
         }
     }
     // A release always fires a click, drag or no drag, so a swipe down the
@@ -303,22 +206,33 @@ pub(super) fn clicks(
         .filter(|click| click.button == PointerButton::Primary)
         .map(|click| click.entity)
         .collect();
-    let clicked = deepest_entities(&raw_clicked, &parents);
-    for target in clicked.into_iter().chain(eaten) {
+    for target in deepest_entities(&raw_clicked, &parents) {
+        // Drawn anew since it was clicked: what it did is remembered, and a
+        // node that did nothing is not a click beside the control.
+        let (gone_act, gone_press) = (clicked.gone(target), clicked.gone(target));
+        if gone_act.is_none() && clicked.stale::<Press>(target) {
+            continue;
+        }
         // The builder's buttons first: its rows sit inside the deck builder's
         // own panel, so a `Press` above them would otherwise swallow a click
         // meant for a row.
-        if let Some(act) = crate::input::find_in_lineage(target, &acts, &parents) {
-            let act = act.0;
+        let act = crate::input::find_in_lineage(target, &acts, &parents).copied();
+        if let Some(crate::filterui::FilterAct(act)) = act.or(gone_act) {
             state.lobby.builder_mut().filter_act(act);
             // *Done* is both: the act hands the row's caret back and the
             // marker beside it shuts the panel.
-            if crate::input::find_in_lineage(target, &dones, &parents).is_some() {
+            if crate::input::find_in_lineage(target, &dones, &parents).is_some()
+                || clicked
+                    .gone::<crate::filterui::FilterDone>(target)
+                    .is_some()
+            {
                 state.lobby.builder_mut().close_panel();
             }
             continue;
         }
-        let Some(press_entity) = in_lineage_entity(target, &presses, &parents) else {
+        let press_entity = in_lineage_entity(target, &presses, &parents);
+        let standing = press_entity.and_then(|control| presses.get(control).ok().copied());
+        let Some(press) = standing.or(gone_press) else {
             if state.front_menu {
                 state.front_menu = false;
             }
@@ -333,13 +247,12 @@ pub(super) fn clicks(
             }
             continue;
         };
-        if disabled.contains(press_entity) {
-            continue;
+        if let Some(control) = press_entity {
+            if disabled.contains(control) {
+                continue;
+            }
+            remember_click_pulse(control, &pulse_targets, &mut pulse_memory);
         }
-        remember_click_pulse(press_entity, &pulse_targets, &mut pulse_memory);
-        let Ok(&press) = presses.get(press_entity) else {
-            continue;
-        };
         let shift = codes
             .as_deref()
             .is_some_and(|c| c.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));

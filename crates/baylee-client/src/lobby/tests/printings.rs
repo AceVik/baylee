@@ -745,19 +745,21 @@ fn tower_deck_editor_card_dialog_closes_via_x_schliessen_backdrop_and_escape() {
     );
 }
 
-/// When a `PointerPress` bubbles from a dialog button up through the dialog
-/// surface (`PickerNothing`) and scrim (`PickerClose`), `Pressing::eaten` must
-/// retain the deepest pressed button rather than being overwritten by an
-/// ancestor if a rebuild replaces the tree before release.
+/// A press bubbles from a dialog's button up through its surface
+/// (`PickerNothing`) and the scrim (`PickerClose`). Drawn anew before the
+/// release, the dialog is answered at the button that was pressed, not at
+/// what lies around it.
 #[test]
-fn bubbled_pointer_press_on_modal_button_preserves_deepest_press_across_rebuild() {
-    use bevy::picking::backend::HitData;
-    use bevy::picking::hover::HoverMap;
-    use bevy::picking::pointer::{Location, PointerAction, PointerId, PointerInput};
+fn a_press_in_a_dialog_drawn_anew_is_its_buttons_and_not_the_scrims() {
+    use crate::ui_button::testing;
+    use bevy::picking::pointer::{PointerAction, PointerId};
 
     let mut app = headless();
     stocked(&mut app);
     sized(&mut app, 1400.0);
+    // What the report sheet's observer of every click asks for.
+    app.insert_resource(crate::settings::ClientSettings::default());
+    testing::install(&mut app);
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         state.lobby.build_deck();
@@ -769,74 +771,27 @@ fn bubbled_pointer_press_on_modal_button_preserves_deepest_press_across_rebuild(
         });
     }
     app.update();
+    let foil = Press::Build(BuildPress::PickerFinish(Finish::Foil));
+    let pressed = press_target(&mut app, foil);
+    let down = PointerAction::Press(PointerButton::Primary);
+    testing::frame(&mut app, PointerId::Mouse, Some(pressed), &[down]);
 
-    let foil_btn = press_target(
-        &mut app,
-        Press::Build(BuildPress::PickerFinish(Finish::Foil)),
-    );
-    let (_header_x, _footer_close, scrim, surface) = card_window_close_targets(&mut app);
-    let hit = HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
-
-    // Emit bubbled PointerPress events: child button -> surface -> scrim.
-    for target in [foil_btn, surface, scrim] {
-        app.world_mut()
-            .resource_mut::<Messages<bevy::picking::events::PointerPress>>()
-            .write(aimed(
-                target,
-                crate::test_pointer::Press {
-                    button: PointerButton::Primary,
-                    hit: hit.clone(),
-                    count: 1,
-                },
-            ));
-    }
-    app.update();
-
-    // Force a rebuild of the card window between mouse down and mouse up
-    // (simulating async catalog refresh arriving mid-click).
+    // The catalog's answer arrives while the button is down.
     app.world_mut()
         .resource_mut::<LobbyState>()
         .lobby
         .builder_mut()
         .picker_step(1);
     app.update();
-    let new_foil_btn = press_target(
-        &mut app,
-        Press::Build(BuildPress::PickerFinish(Finish::Foil)),
-    );
-    assert_ne!(new_foil_btn, foil_btn, "button was rebuilt");
+    let again = press_target(&mut app, foil);
+    assert_ne!(again, pressed, "button was rebuilt");
 
-    // Populate HoverMap over the rebuilt Foil button and release primary button.
-    let mut map = HoverMap::default();
-    let mut hits = bevy::platform::collections::HashMap::default();
-    hits.insert(new_foil_btn, hit);
-    map.insert(PointerId::Mouse, hits.into());
-    app.insert_resource(map);
-    app.world_mut().write_message(PointerInput::new(
-        PointerId::Mouse,
-        Location {
-            target: bevy::camera::NormalizedRenderTarget::Window(
-                bevy::window::WindowRef::Primary
-                    .normalize(Some(Entity::PLACEHOLDER))
-                    .expect("window ref"),
-            ),
-            position: Vec2::ZERO,
-        },
-        PointerAction::Release(PointerButton::Primary),
-    ));
+    let up = PointerAction::Release(PointerButton::Primary);
+    testing::frame(&mut app, PointerId::Mouse, Some(again), &[up]);
     app.update();
-
     let state = app.world().resource::<LobbyState>();
-    let picker = state
-        .lobby
-        .builder()
-        .picker()
-        .expect("dialog must stay open (scrim PickerClose did not overwrite Foil press)");
-    assert_eq!(
-        picker.finish(),
-        Finish::Foil,
-        "deepest pressed Foil button must be recovered across rebuild"
-    );
+    let picker = state.lobby.builder().picker().expect("the dialog stands");
+    assert_eq!(picker.finish(), Finish::Foil);
 }
 
 #[test]

@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use baylee_avif::browser::{Decoder, Picture, decodes, object};
 use baylee_avif::{Backend, Bounds};
-use baylee_client_core::graphics::FilmWindow;
+use baylee_client_core::graphics::{FilmSilence, FilmWindow};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::render::render_asset::RenderAssets;
@@ -62,6 +62,9 @@ struct State {
     window: FilmWindow,
     looked: Option<Instant>,
     newest_ns: u64,
+    /// Whether the decoder answers at all, and when that was last looked at.
+    silence: FilmSilence,
+    fed: Option<Instant>,
 }
 
 /// What the device said to this decoder's pictures. It answers a moment after
@@ -115,7 +118,19 @@ impl State {
         let playhead = lp.playhead_for(lp.generation.load(Ordering::Acquire));
         let at = decoder.position();
         decoder.skip(lp.caught_up(at, playhead) - at);
-        if let Err(error) = decoder.feed() {
+        let fed = decoder.feed().map_err(|error| error.to_string());
+        let now = Instant::now();
+        let before = self.fed.replace(now).unwrap_or(now);
+        let silent = self
+            .silence
+            .observe((now - before).as_secs_f32(), decoder.is_waiting());
+        let answers = fed.and_then(|()| {
+            if silent {
+                return Err("the browser's decoder fell silent".to_owned());
+            }
+            Ok(())
+        });
+        if let Err(error) = answers {
             self.lost += 1;
             if self.lost >= TRIES {
                 lp.fail(&error);
@@ -190,6 +205,8 @@ impl State {
         self.window = FilmWindow::default();
         self.looked = None;
         self.newest_ns = 0;
+        self.silence = FilmSilence::default();
+        self.fed = None;
         if self.decoder.take().is_some() {
             lp.showing.store(false, Ordering::Release);
             lp.generation.fetch_add(1, Ordering::AcqRel);

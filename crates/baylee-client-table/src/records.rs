@@ -25,8 +25,13 @@
 //! to its whole lines, and one with nothing past its header is removed. A
 //! file another running client holds its lock on is left alone.
 
+use baylee_client_core::bugreport::RecordFile;
+
 /// The folder the records live in, beside the settings.
 const FOLDER: &str = "records";
+/// The archived ones, under it: out of the retention's reach (it trims the
+/// folder's own files only), there to be brought back.
+pub const ARCHIVE: &str = "archive";
 
 pub mod file;
 
@@ -192,19 +197,53 @@ fn retain(folder: &std::path::Path) {
     }
 }
 
-/// Every file in `folder` with its size.
-fn records_in(folder: &std::path::Path) -> Vec<(String, u64)> {
+/// Every file in `folder`, with its size and when it was last written.
+fn records_in(folder: &std::path::Path) -> Vec<RecordFile> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
     entries
         .flatten()
         .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            let bytes = entry.metadata().ok()?.len();
-            Some((name, bytes))
+            let about = entry.metadata().ok()?;
+            let since = about.modified().ok();
+            Some(RecordFile {
+                name: entry.file_name().into_string().ok()?,
+                bytes: about.len(),
+                since_ms: since.map_or(0, epoch_ms),
+            })
         })
         .collect()
+}
+
+/// `at` in milliseconds since the Unix epoch.
+fn epoch_ms(at: std::time::SystemTime) -> u64 {
+    at.duration_since(std::time::UNIX_EPOCH).map_or(0, |since| {
+        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+    })
+}
+
+/// Moves the record `name` from the folder into its `archive`, or back.
+/// Back, it counts from now: [`retain`] would otherwise delete it, the oldest
+/// of them all, at the end of the next game.
+///
+/// # Errors
+/// The file system's own.
+pub fn put_away(folder: &std::path::Path, name: &str, away: bool) -> std::io::Result<()> {
+    let kept = folder.join(name);
+    let archive = folder.join(ARCHIVE);
+    let archived = archive.join(name);
+    if away {
+        std::fs::create_dir_all(&archive)?;
+        return std::fs::rename(kept, archived);
+    }
+    // Before the move, so that the file never stands in the folder as old as
+    // its game.
+    std::fs::File::options()
+        .append(true)
+        .open(&archived)?
+        .set_modified(std::time::SystemTime::now())?;
+    std::fs::rename(archived, kept)
 }
 
 /// The kept record `name` as the record it holds, every whole line of it;
@@ -234,7 +273,7 @@ pub fn recover() {
 /// one another client holds the lock on, is left as it is.
 pub fn recover_in(folder: &std::path::Path) {
     use baylee_client_core::bugreport::{ReadBack, gzip, is_record_file_name, read_back};
-    for (name, _) in records_in(folder) {
+    for RecordFile { name, .. } in records_in(folder) {
         if !is_record_file_name(&name) {
             continue;
         }
@@ -290,6 +329,44 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// The Replays list brings an old game back, and the next games against
+    /// the house end: the game is still there to be watched.
+    #[test]
+    fn a_record_brought_back_outlives_the_next_games() {
+        use baylee_client_core::bugreport::KEEP_RECORDS;
+        let folder = Scratch::new("brought-back");
+        let started = epoch_ms(std::time::SystemTime::now()) - 1_000_000;
+        let game = |n: u64| {
+            let name = record_file_name(started + n, n);
+            std::fs::write(folder.0.join(&name), gzip(HEADER)).expect("written");
+            retain(&folder.0);
+            name
+        };
+        let old = game(0);
+        put_away(&folder.0, &old, true).expect("archived");
+        for n in 1..=KEEP_RECORDS as u64 {
+            game(n);
+        }
+        assert!(folder.0.join(ARCHIVE).join(&old).exists(), "out of reach");
+        // Its file is as old as its game, as one archived long ago is.
+        std::fs::File::options()
+            .append(true)
+            .open(folder.0.join(ARCHIVE).join(&old))
+            .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
+            .expect("aged");
+        put_away(&folder.0, &old, false).expect("brought back");
+        let next = game(100);
+        assert!(folder.0.join(&next).exists(), "the game just played");
+        assert!(folder.0.join(&old).exists(), "the one asked for");
+        assert_eq!(
+            records_in(&folder.0)
+                .iter()
+                .filter(|file| file.name.starts_with("game-"))
+                .count(),
+            KEEP_RECORDS
+        );
     }
 
     fn unzip(bytes: &[u8]) -> String {

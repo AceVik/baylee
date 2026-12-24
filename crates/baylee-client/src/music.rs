@@ -144,6 +144,7 @@ struct Installed;
 
 /// Install the soundtrack and the screen-independent quick-settings controls.
 pub fn install(app: &mut App) {
+    crate::ui_button::know::<MusicAction>(app.world_mut());
     if app.world().contains_resource::<Installed>() {
         return;
     }
@@ -405,7 +406,7 @@ fn sounding(target: f32, gain: f32) -> bool {
     target > 0.0 || gain > SILENT_GAIN
 }
 
-#[derive(Component, Clone, Copy, Debug)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MusicAction {
     Toggle,
     Adjust(i8),

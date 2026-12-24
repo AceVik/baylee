@@ -90,7 +90,7 @@ enum Screen {
     Gallery,
     Item(Id),
 }
-#[derive(Clone, Copy, Component)]
+#[derive(Clone, Copy, Component, PartialEq, Eq)]
 #[require(crate::ui_button::UiButton)]
 enum Action {
     Open,

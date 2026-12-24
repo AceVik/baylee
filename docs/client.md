@@ -3102,7 +3102,9 @@ row cuts one to `STACK_SENTENCE_LINES` — so **the hover is where the whole
 sentence is read**. `hud::slip` hangs a sheet of parchment under the preview's
 card carrying that one sentence entire: the player's own printing, in the
 player's own language, with `{T}` and the pips as marks and the reminder text
-in the same quieter slant the row uses.
+in the same quieter slant the row uses. The sheet is as wide as the card,
+unless what it says would then be cut or run past a low window: such a text
+gets a width of its own (`slip::hang`; the Ring's four stages at 1280 × 720).
 
 Four decisions in that, and each is easy to get backwards.
 
@@ -4993,7 +4995,8 @@ driven by a tape instead of a socket.
   it: a row's `⋯` *Archive*s it (a kept record moves to `records/archive/`,
   out of the retention's reach; a hosted game is `PUT
   /replays/{g}/archived`, its record stays on the gateway) and *Unarchive*
-  brings it back from *Archived*. The same menu holds the consent for a
+  brings it back from *Archived*, as new as the moment it comes back: it
+  stands among the 20 kept as if it had just been played. The same menu holds the consent for a
   hosted game (*Let others see my hand and deck in this game's replay*,
   On/Off, `PUT /replays/{g}/share`), which the end sheet of a hosted game
   shows ticked over its ways. A choice the gateway did not take goes back to
@@ -5623,7 +5626,10 @@ shadow. The material comes in three densities of the same hues
   every stop (`the_reading_glass_keeps_quiet_ink_over_the_fire`).
 - **Solid** (α .985 / .98 / .985): menus, popovers, the header's popovers,
   the bell's list, the donation sheet and the chat window while it floats,
-  where the glass stands over words with nothing dimming them.
+  where the glass stands over words with nothing dimming them. Sheets and
+  dialogs too in a window narrower than the painted lobby (Phone, Compact
+  and Narrow): they lie over panels full of words there, and dimmed words
+  still shone through (`surfaces::over_a_page`).
 
 **It is glass of two families** (`shellkit::look`; owner, 23.12.2026: one
 look, and the painted tavern wins over the navy panels, the teal and the cool
@@ -5762,7 +5768,8 @@ when the lane stands back is pure (`client_core::notices`).
   two lines. It stands 5 s, longer under the pointer; a further line takes its
   place with "+1", "+2"; a press opens the chat. It is loud as the kind's level
   says (Off: the count alone), stands over the hand's ledge and so never on its
-  buttons, and a card under it keeps its click. It does not wait for a decision,
+  buttons, and a card or a button of the game under it keeps its click and has
+  it alone. It does not wait for a decision,
   because it covers none.
 - **Read there is read everywhere.** Every frame the lane drops what is read,
   answered or taken back (`Social::settled`, `Bell::unread`). The chat in
@@ -5908,8 +5915,11 @@ one. What a browser says of its hardware is not always so. When the pictures
 are a quarter of a second late for most of three seconds
 (`graphics::FilmWindow`), or the page itself cannot keep up under the full film
 (`quality::FilmOnly`), the small ones take their place for the session, and a
-small one that is late leaves the still. A tab hidden for 4 s gives the decoder
-and its pictures back. A page opens on
+small one that is late leaves the still. A decoder that gives no picture for
+10 s of a page that ran is taken for a lost one (`graphics::FilmSilence`): it
+is reopened, and after the third the still stays. A server may say nothing for
+30 s at a time while a film is fetched, and is asked three times
+(`media::page`). A tab hidden for 4 s gives the decoder and its pictures back. A page opens on
 the still at once: a film never holds its loading screen. It fetches none, a
 pair being some 33 MB, where the browser saves data or is on a mobile network
 (no page learns whether a network is metered), or the system asks for less
@@ -6040,10 +6050,27 @@ an AI").
 A press on a button while a field held the caret moved the kit's focus
 onto the button, which parked the caret, which rebuilt the face before the
 button came up; bevy's `Click` goes only to the entity pressed, so the
-first click was lost. `clicks::Pressing` answers a release on the control
-drawn again in its place, with the same `Press`, when the pressed entity is
-gone; a click bevy does send is answered once
-(`one_click_on_a_button_while_a_field_has_the_caret_is_enough`).
+first click was lost. The same happens wherever a panel is drawn anew while a
+button is down: news of the room under its open menu, an unread line on the
+chat's tabs, a toast. The lobby alone has some hundred such places, so none
+of them is asked to wait for the pointer. One rule holds for all
+(`ui_button::redrawn`): **a control is what it does, not the entity that
+draws it.** What a press began on is remembered by the control's own action
+component, and a release over a control with the equal component is a click
+on that one: a real `PointerClick`, raised once, so every reader hears it
+(the lobby's `clicks`, `ui_button::Clicks`, observers). A release beside it,
+or over a control that by now does something else, is no click. A click bevy
+sends to the entity that is gone is told apart from a click on nothing
+(`Clicked::stale`), so it closes no menu. An action joins by deriving
+`PartialEq`: `ui_button::Clicks<T>` registers what it reads, and a reader of
+its own says `ui_button::know::<T>(world)`. The table's own questions are
+not registered on purpose: a *Pass* drawn anew between press and release
+answers another question than the one that was pressed.
+
+The first press of a finger after a mouse is the other half: it changes
+`InputClass`, by which controls are measured, and so redrew the very tray it
+was on. The class changes only once nothing is down any more
+(`kit::size::follow_the_input`), so no reader has to hold it back itself.
 
 **Keys.** Each face is built from its `TabOrder` (`lobby/front/keys.rs`)
 and walked by the kit's walker. The fields stay the lobby's own editor (a
@@ -8720,7 +8747,9 @@ chooser follows, and for the same reason.
 A creature type is the same list with a filter in front of it, because the
 engine offers all three hundred and fifty and three hundred and fifty buttons
 is not a chooser. A box takes what is typed, twelve matching rows are drawn,
-the cursor walks them and Confirm takes the highlighted one. Cavern of Souls
+the cursor walks them and OK takes the highlighted one. Every key that writes
+is the box's, Space among them, so the button wears the confirming key that
+writes nothing (Enter, by default; `ledge::keys_beside_a_box`). Cavern of Souls
 is why this is not a nicety: it asks its question **as it enters**, so the
 lock it caused was a land drop rather than a deliberate tap, and the card is
 `Coverage::Implemented`, so the deckbuilder offers it.
@@ -10038,7 +10067,8 @@ stands, in every window and with a finger.
 - **With a finger** (a phone, or a table squeezed into a phone's window)
   every room and control is 44 px on the glass and a tag that tall. The first
   tap after a mouse changes the sheet once the finger has lifted
-  (`HeldInput`): redrawn under it, the sheet would lose the tap.
+  (`kit::size::follow_the_input`): redrawn under it, the sheet would lose
+  the tap.
 
 `/state.journeys.map` reports the map standing: every room's state and box,
 the marker and the words; `/state.journeys.badges` the box of every badge
@@ -11545,8 +11575,8 @@ the next window too). `crate::chatter` drops the echo before anything can
 read it: `drop_chatter` filters bevy's `PointerInput` in `First`
 (`PickingSystems::PostInput`), after the backends wrote it and before
 `pointer_events` turns it into `Pointer<Press>` and `Pointer<Click>`, so
-`ButtonClick`, `pointing::pointer`, every observer and the lobby's
-`Pressing` see one click without knowing why. A mouse press less than
+`ButtonClick`, `pointing::pointer`, every observer and
+`ui_button::redrawn` see one click without knowing why. A mouse press less than
 `CHATTER` (35 ms) after the same button came up, within `SAME_PLACE` (4 px)
 of it, is swallowed with its release; nothing here reads a double click, and
 a hand clicking as fast as it can leaves some 50 ms between letting go and

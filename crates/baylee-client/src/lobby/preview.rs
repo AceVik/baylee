@@ -52,6 +52,8 @@ pub(in crate::lobby) struct Hovered {
     source: Option<Entity>,
     /// Where to draw it, in logical pixels.
     at: Vec2,
+    /// How wide it may be there, in the interface's own pixels.
+    most: Option<f32>,
     /// Bumped whenever either changes, so the preview knows to redraw
     /// without comparing an image handle.
     epoch: u64,
@@ -235,6 +237,7 @@ pub(super) fn hovers(
         // On the way to it lie the other cards of a pack, each worth a look.
         .filter(|_| hovered.source.is_none_or(|row| !beside.contains(row)));
     let (mut next, mut source, mut at) = (hovered.card.clone(), hovered.source, hovered.at);
+    let mut most = None;
     if source.is_some_and(|entity| cards.get(entity).is_err()) {
         next = None;
         source = None;
@@ -262,17 +265,15 @@ pub(super) fn hovers(
     if let Some((node, place, _)) = source.and_then(|row| beside.get(row).ok())
         && let Some(window) = windows.iter().next()
     {
-        let pack = beside
-            .iter()
-            .find(|(.., area)| *area)
-            .map(|(node, place, _)| drawn(node, place));
         let canvas = crate::hud::scale::space(window, ui.as_deref());
-        at = beside_at(drawn(node, place), pack, canvas) * ui.as_deref().map_or(1.0, |ui| ui.0);
+        (at, most) = beside_at(drawn(node, place), laid_out(&beside), canvas);
+        at *= ui.as_deref().map_or(1.0, |ui| ui.0);
     }
     hovered.source = source;
     if next != hovered.card || moved {
         hovered.card = next;
         hovered.at = at;
+        hovered.most = most;
         hovered.epoch = hovered.epoch.wrapping_add(1);
     }
 }
@@ -283,10 +284,34 @@ fn drawn(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
     Rect::from_center_size(place.translation * scale, node.size() * scale)
 }
 
-/// The point a preview is placed from so that it leaves free what the player
-/// compares: a card of the `pack` is shown over the column beside the pack, where
-/// there is one, and never over the page's head or its foot with the button.
-fn beside_at(rect: Rect, pack: Option<Rect>, canvas: Vec2) -> Vec2 {
+/// The pack's room, and where the last of its cards ends.
+fn laid_out(beside: &Pack) -> Option<(Rect, f32)> {
+    let drawn_as = |wanted: bool| {
+        let nodes = beside.iter().filter(move |(.., area)| *area == wanted);
+        nodes.map(|(node, place, _)| drawn(node, place))
+    };
+    let pack = drawn_as(true).next()?;
+    Some((pack, last_edge(pack, drawn_as(false))))
+}
+
+/// Where the last of the cards in `pack` ends.
+pub(in crate::lobby) fn last_edge(pack: Rect, cards: impl Iterator<Item = Rect>) -> f32 {
+    cards
+        .filter(|card| pack.contains(card.center()))
+        .map(|card| card.max.x)
+        .fold(pack.min.x, f32::max)
+}
+
+/// The point a preview is placed from, and how wide it may be there, so that
+/// it leaves free what the player compares: a card of the `pack` (its
+/// rectangle, and where its last card ends) is shown over the column beside
+/// the pack, where there is one, and never over the page's head or its foot
+/// with the button.
+pub(in crate::lobby) fn beside_at(
+    rect: Rect,
+    pack: Option<(Rect, f32)>,
+    canvas: Vec2,
+) -> (Vec2, Option<f32>) {
     /// The foot of a page: its row of buttons and the air round it.
     const FOOT: f32 = 64.0;
     /// What `place` keeps between the point and the card, less the gap
@@ -294,15 +319,18 @@ fn beside_at(rect: Rect, pack: Option<Rect>, canvas: Vec2) -> Vec2 {
     const REACH: f32 = 12.0;
     /// What `place` wants free at the right of a preview, and a pixel.
     const EDGE: f32 = 33.0;
-    /// How far a preview may reach over the pack's own margin.
-    const LAP: f32 = 24.0;
+    /// The air right of a preview that stands so, and left of it.
+    const AIR: f32 = 9.0 + 6.0;
+    /// How much of its size a preview may give for that column.
+    const LEAST: f32 = 0.85;
     let shown = self::place(rect.center(), canvas).size();
-    let highest = pack.map_or(0.0, |pack| pack.min.y) + shown.y / 2.0;
-    if let Some(pack) = pack
+    let highest = pack.map_or(0.0, |(pack, _)| pack.min.y) + shown.y / 2.0;
+    if let Some((pack, last)) = pack
         && pack.contains(rect.center())
-        && canvas.x - pack.max.x + LAP >= shown.x
+        && canvas.x - last - AIR >= shown.x * LEAST
     {
-        return Vec2::new(canvas.x - shown.x - EDGE, highest);
+        let point = Vec2::new(canvas.x - shown.x - EDGE, highest);
+        return (point, Some(canvas.x - last - AIR));
     }
     let right = rect.max.x - REACH;
     let x = if right + shown.x + 32.0 < canvas.x {
@@ -311,7 +339,20 @@ fn beside_at(rect: Rect, pack: Option<Rect>, canvas: Vec2) -> Vec2 {
         rect.min.x + REACH
     };
     let lowest = (canvas.y - FOOT - shown.y / 2.0).max(shown.y / 2.0);
-    Vec2::new(x, rect.center().y.max(highest).min(lowest))
+    (Vec2::new(x, rect.center().y.max(highest).min(lowest)), None)
+}
+
+/// [`place`], but no wider than `most`: its upper right corner stays.
+pub(in crate::lobby) fn place_within(at: Vec2, most: Option<f32>, canvas: Vec2) -> Rect {
+    let rect = place(at, canvas);
+    let share = most.map_or(1.0, |most| (most / rect.width()).min(1.0));
+    Rect::from_corners(
+        Vec2::new(rect.max.x, rect.min.y),
+        Vec2::new(
+            rect.max.x - rect.width() * share,
+            rect.min.y + rect.height() * share,
+        ),
+    )
 }
 
 /// Whether a pointer at `cursor` is on its way from `apex` to the preview
@@ -523,7 +564,7 @@ pub(super) fn preview(
     };
 
     let at = hovered.at / ui.as_deref().map_or(1.0, |scale| scale.0);
-    let mut rect = place(at, canvas);
+    let mut rect = place_within(at, hovered.most, canvas);
     if let Ok(sheet) = import.single() {
         rect = beside_import(
             rect,

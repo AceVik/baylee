@@ -519,6 +519,74 @@ fn a_busy_lobby_keeps_the_way_back() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The button goes down on the table's row, the list comes in and draws it
+/// anew, and it comes up over the control that stands there now, also while
+/// the lobby waits for an answer. The redraw makes a click of that release and
+/// the wait keeps it, and still it is one press: the chair is asked for once.
+#[test]
+fn a_press_through_a_redraw_takes_the_way_back_once() {
+    use crate::ui_button::testing;
+    use bevy::picking::pointer::{PointerAction, PointerId};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let down = PointerAction::Press(PointerButton::Primary);
+    let up = PointerAction::Release(PointerButton::Primary);
+    let back = Press::Play(PlayPress::Return);
+    for (at, busy) in [
+        (At::Chair, false),
+        (At::Chair, true),
+        (At::Game, false),
+        (At::Game, true),
+    ] {
+        let taken = Arc::new(AtomicUsize::new(0));
+        let answer = |app: &mut App| {
+            let taken = taken.clone();
+            state_mut(app).server = Some(Box::new(move |request| match request {
+                LobbyRequest::TakeSeat { .. } => {
+                    taken.fetch_add(1, Ordering::Relaxed);
+                    LobbyEvent::Seated(ticket())
+                }
+                _ => LobbyEvent::Games(GameListing::of(vec![table(at)])),
+            }));
+        };
+        let mut app = lobby(at, DESKTOP);
+        // What the report sheet's observer of every click asks for.
+        app.insert_resource(crate::settings::ClientSettings::default());
+        testing::install(&mut app);
+        go(&mut app, Page::StepUnfolded);
+        answer(&mut app);
+        let old = press_target(&mut app, back);
+        testing::frame(&mut app, PointerId::Mouse, Some(old), &[down]);
+        let mut renamed = table(at);
+        renamed.name = "Friday pod".to_owned();
+        let _ = state_mut(&mut app)
+            .lobby
+            .apply(LobbyEvent::Games(GameListing::of(vec![renamed])));
+        app.update();
+        let again = press_target(&mut app, back);
+        assert_ne!(again, old, "{at:?}: the page was drawn anew");
+        if busy {
+            state_mut(&mut app).server = None;
+            let _ = state_mut(&mut app).lobby.refresh();
+            assert!(state(&app).lobby.busy());
+        }
+        testing::frame(&mut app, PointerId::Mouse, Some(again), &[up]);
+        if busy {
+            assert_eq!(taken.load(Ordering::Relaxed), 0, "{at:?}: it waits");
+            answer(&mut app);
+            let _ = state_mut(&mut app)
+                .lobby
+                .apply(LobbyEvent::Games(GameListing::of(vec![table(at)])));
+        }
+        for _ in 0..8 {
+            app.update();
+        }
+        assert_eq!(missed(&mut app, at), None, "{at:?}, busy {busy}");
+        assert_eq!(taken.load(Ordering::Relaxed), 1, "{at:?}, busy {busy}");
+    }
+}
+
 /// While it waits, the player may do something else, and is left there.
 #[test]
 fn another_press_takes_a_waiting_way_back_off_again() {

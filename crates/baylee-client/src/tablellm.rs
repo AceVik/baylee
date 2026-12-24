@@ -31,6 +31,8 @@ pub struct TableLlmPlugin;
 
 impl Plugin for TableLlmPlugin {
     fn build(&self, app: &mut App) {
+        crate::ui_button::know::<GamePress>(app.world_mut());
+        crate::ui_button::know::<Fold>(app.world_mut());
         app.init_resource::<Unfolded>()
             .add_systems(
                 Update,
@@ -45,11 +47,11 @@ impl Plugin for TableLlmPlugin {
 struct LlmPanel;
 
 /// What a press on the panel asks for the chair.
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 struct GamePress(u32, LlmPress);
 
 /// The button the panel folds to.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 struct Fold;
 
 /// Whether the panel is laid out over the table; folded to its button

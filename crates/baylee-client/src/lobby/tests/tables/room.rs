@@ -5,6 +5,8 @@ use super::*;
 use crate::ui_button::testing;
 use baylee_cardtext::{DeckWarning, Problem};
 use bevy::picking::pointer::{PointerAction, PointerId};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The gateway's next word on the seats.
 fn news(app: &mut App, change: impl FnOnce(&mut Vec<GameSeat>)) {
@@ -74,50 +76,110 @@ fn choosing() -> App {
             ..GameSeat::default()
         };
     });
-    app.world_mut().resource_mut::<LobbyState>().menu = Some(ShellMenu::SeatAi(1));
+    let seated = Arc::new(AtomicUsize::new(0));
+    app.insert_resource(Asked(seated.clone()));
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.server = Some(Box::new(move |request| {
+        if matches!(request, LobbyRequest::SetSeat { seat: 1, ref ai, .. } if ai.as_deref() == Some("steady"))
+        {
+            seated.fetch_add(1, Ordering::Relaxed);
+        }
+        LobbyEvent::Failed("the test has no gateway".into())
+    }));
+    state.menu = Some(ShellMenu::SeatAi(1));
     app.update();
     app.update();
     app
 }
 
-fn seated(app: &App) -> bool {
-    app.world().resource::<LobbyState>().menu.is_none()
+#[derive(Resource)]
+struct Asked(Arc<AtomicUsize>);
+
+/// The house players the room was asked to seat so far.
+fn asked(app: &App) -> usize {
+    app.world().resource::<Asked>().0.load(Ordering::Relaxed)
 }
 
 /// The page is drawn anew when a warning arrives. One press on a house
-/// player's name seats them, wherever in the press that falls.
+/// player's name seats them, wherever in the press that falls: before it,
+/// in the frame it begins, in one of its own or in the frame it ends.
 #[test]
 fn a_warning_that_arrives_during_a_press_takes_nothing_from_it() {
     let down = PointerAction::Press(PointerButton::Primary);
     let up = PointerAction::Release(PointerButton::Primary);
     let warn = |app: &mut App| {
-        let old = press_target(app, STEADY);
         news(app, |seats| warned(&mut seats[0], Vec::new()));
-        app.update();
+    };
+    let drawn_anew = |app: &mut App, old: Entity| {
         let new = press_target(app, STEADY);
         assert_ne!(old, new, "the menu was drawn anew");
         new
     };
+    for id in [PointerId::Mouse, PointerId::Touch(1)] {
+        // In a frame between the button's going down and its coming up.
+        let mut app = choosing();
+        let entry = press_target(&mut app, STEADY);
+        testing::frame(&mut app, id, Some(entry), &[down]);
+        warn(&mut app);
+        app.update();
+        let again = drawn_anew(&mut app, entry);
+        testing::frame(&mut app, id, Some(again), &[up]);
+        assert_eq!(asked(&app), 1, "{id:?}: down, news, up");
 
-    // Between the button's going down and its coming up.
+        // In the very frame it goes down in, and up in the next.
+        let mut app = choosing();
+        let entry = press_target(&mut app, STEADY);
+        warn(&mut app);
+        testing::frame(&mut app, id, Some(entry), &[down]);
+        let again = drawn_anew(&mut app, entry);
+        testing::frame(&mut app, id, Some(again), &[up]);
+        assert_eq!(asked(&app), 1, "{id:?}: news with down, up");
+
+        // In the frame it comes up in.
+        let mut app = choosing();
+        let entry = press_target(&mut app, STEADY);
+        testing::frame(&mut app, id, Some(entry), &[down]);
+        warn(&mut app);
+        testing::frame(&mut app, id, Some(entry), &[up]);
+        app.update();
+        assert_eq!(asked(&app), 1, "{id:?}: down, news with up");
+
+        // Just before a press that is over within one frame.
+        let mut app = choosing();
+        let entry = press_target(&mut app, STEADY);
+        testing::frame(&mut app, id, Some(entry), &[]);
+        warn(&mut app);
+        app.update();
+        let again = drawn_anew(&mut app, entry);
+        testing::frame(&mut app, id, Some(again), &[down, up]);
+        assert_eq!(asked(&app), 1, "{id:?}: news, down and up");
+
+        // And without any news: the pointer arrives and presses in one frame.
+        let mut app = choosing();
+        let entry = press_target(&mut app, STEADY);
+        testing::frame(&mut app, id, Some(entry), &[down, up]);
+        assert_eq!(asked(&app), 1, "{id:?}: arrives, down and up");
+    }
+}
+
+/// The button goes down on an entry, the page is drawn anew, and it comes up
+/// beside the menu: nobody is seated, and the menu still stands. Bevy sends
+/// that release to the entry that is gone.
+#[test]
+fn a_press_taken_back_beside_a_redrawn_menu_leaves_it_open() {
     let mut app = choosing();
     let entry = press_target(&mut app, STEADY);
+    let down = PointerAction::Press(PointerButton::Primary);
     testing::frame(&mut app, PointerId::Mouse, Some(entry), &[down]);
-    let again = warn(&mut app);
-    testing::frame(&mut app, PointerId::Mouse, Some(again), &[up]);
-    assert!(seated(&app), "down, news, up");
-
-    // Just before a press that is over within one frame.
-    let mut app = choosing();
-    let entry = press_target(&mut app, STEADY);
-    testing::frame(&mut app, PointerId::Mouse, Some(entry), &[]);
-    let again = warn(&mut app);
-    testing::frame(&mut app, PointerId::Mouse, Some(again), &[down, up]);
-    assert!(seated(&app), "news, down and up");
-
-    // And without any news: the pointer arrives and presses in one frame.
-    let mut app = choosing();
-    let entry = press_target(&mut app, STEADY);
-    testing::frame(&mut app, PointerId::Mouse, Some(entry), &[down, up]);
-    assert!(seated(&app), "arrives, down and up");
+    news(&mut app, |seats| warned(&mut seats[0], Vec::new()));
+    app.update();
+    assert_ne!(press_target(&mut app, STEADY), entry);
+    // The hover of the last frame is still the entry that was pressed.
+    let up = PointerAction::Release(PointerButton::Primary);
+    testing::frame(&mut app, PointerId::Mouse, None, &[up]);
+    assert_eq!(asked(&app), 0);
+    assert!(
+        app.world().resource::<LobbyState>().menu.is_some(),
+        "a click on nothing that stands closed the menu"
+    );
 }

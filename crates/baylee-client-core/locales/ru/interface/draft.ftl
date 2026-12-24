@@ -142,7 +142,7 @@ DraftLost = П { $name }
 # Arguments: name
 DraftLostAway = П { $name } (не было)
 DraftDrawn = Н { $name }
-DraftLegend = В победа · П поражение · Н ничья
+DraftLegend = В победа · П поражение · Н ничья · – не сыграно
 DraftPlaying = играет: { $name }
 DraftVersus = против { $name }
 DraftLineLost = Связь потеряна. Повторяем…

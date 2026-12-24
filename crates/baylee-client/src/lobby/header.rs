@@ -802,6 +802,10 @@ fn chat_tool(
         let n = commands
             .spawn((
                 count,
+                Node {
+                    display: crate::social::HeaderCount::display(&initial),
+                    ..default()
+                },
                 Text::new(initial),
                 crate::hud::tf_bold(kit.fonts, kit.m.small),
                 TextColor(tokens::MUTED),

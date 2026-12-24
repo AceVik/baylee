@@ -159,6 +159,24 @@ pub(in crate::lobby) fn waits(state: &LobbyState) -> Option<(&'static str, Press
     Some((short.text(lang), Press::Header(HeaderPress::Gateway)))
 }
 
+/// The beam's ground: bare wood, until its picture hangs there.
+fn wood() -> impl Bundle {
+    (
+        Wood,
+        crate::card_loading::Scenery,
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.161, 0.098, 0.047)),
+        Pickable::IGNORE,
+    )
+}
+
 /// Draws the beam.
 #[allow(clippy::too_many_lines)] // one line, read left to right
 pub(in crate::lobby) fn draw(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
@@ -180,21 +198,7 @@ pub(in crate::lobby) fn draw(commands: &mut Commands, state: &LobbyState, kit: K
             GlobalZIndex(tokens::z::POPOVER - 1),
         ))
         .id();
-    let wood = commands
-        .spawn((
-            Wood,
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(0),
-                top: px(0),
-                width: percent(100),
-                height: percent(100),
-                ..default()
-            },
-            BackgroundColor(Color::srgb(0.161, 0.098, 0.047)),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let wood = commands.spawn(wood()).id();
     let brand = kit_header::brand_mark(commands, beam, Phrase::AppName.text(lang));
     commands.entity(bar).add_children(&[wood, brand]);
     let up = upward(state);
@@ -340,14 +344,10 @@ fn server(commands: &mut Commands, state: &LobbyState, kit: Kit, size: Size) -> 
     };
     let face = chip(commands, size);
     let icon = sign(commands, kit, size, mark, tone);
-    let name = label(commands, kit, size, words, CHIP_INK);
     // A gateway may call itself anything: past this its name is cut, and its
     // menu has the whole of it.
-    commands.entity(name).insert(Node {
-        max_width: px_fixed(size.text * 11.0),
-        overflow: Overflow::clip_x(),
-        ..default()
-    });
+    let words = crate::hud::text_within(&words, size.text, true, size.text * 11.0);
+    let name = label(commands, kit, size, words, CHIP_INK);
     commands.entity(face).add_children(&[icon, name]);
     if reach == Reach::Up {
         let dot = label(commands, kit, size, "\u{b7}".to_owned(), CHIP_INK);
@@ -562,18 +562,22 @@ fn label(commands: &mut Commands, kit: Kit, size: Size, words: String, ink: Colo
         .id()
 }
 
-/// Hangs the picture behind a new beam.
+/// Hangs the picture behind a new beam. A window that has a beam reads it
+/// behind the front door already, and keeps it from one page to the next.
 pub(super) fn hang(
     mut commands: Commands,
+    home: Res<Home>,
     server: Option<Res<AssetServer>>,
+    mut picture: Local<Option<Handle<Image>>>,
     bare: Query<Entity, (With<Wood>, Without<ImageNode>)>,
 ) {
-    let Some(server) = server.filter(|_| !bare.is_empty()) else {
+    let Some(server) = server.filter(|_| home.fit.is_some()) else {
         return;
     };
+    let picture = picture.get_or_insert_with(|| server.load(PICTURE));
     for wood in &bare {
         commands.entity(wood).insert(ImageNode {
-            image: server.load(PICTURE),
+            image: picture.clone(),
             image_mode: NodeImageMode::Stretch,
             ..default()
         });
@@ -676,4 +680,41 @@ pub(in crate::lobby) fn kept(state: &LobbyState, kit: Kit) -> impl Bundle {
         header::RetainedHeader(header::identity(state, kit)),
         LobbyScreen,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::card_loading::{AwaitingImage, images};
+
+    /// For a moment after a start the beam was a blue plate with a spinner:
+    /// what stands in for a card's picture lay over it.
+    #[test]
+    fn a_beam_is_bare_wood_until_its_picture_is_there() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<crate::cardmat::CardUiMaterial>()
+            .insert_resource(Home {
+                fit: super::super::fit_of(&Window::default(), None),
+                ..Home::default()
+            })
+            .add_systems(Update, (hang, images).chain());
+        let asked = |app: &App| {
+            let server = app.world().resource::<AssetServer>();
+            server.get_handle::<Image>(PICTURE).is_some()
+        };
+        app.update();
+        assert!(asked(&app), "read before there is a beam");
+        // No loader knows the picture here: it is on its way for good.
+        let beam = app.world_mut().spawn(wood()).id();
+        app.update();
+        app.update();
+        let shown = app.world().entity(beam);
+        assert!(shown.contains::<ImageNode>());
+        assert!(!shown.contains::<AwaitingImage>() && !shown.contains::<Children>());
+        app.world_mut().despawn(beam);
+        app.update();
+        assert!(asked(&app), "kept for the next page");
+    }
 }

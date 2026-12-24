@@ -3,6 +3,7 @@
 //! whoever reads the list.
 
 use crate::lobby::LobbyState;
+use crate::settings::store;
 use baylee_protocol::decksets;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -30,15 +31,49 @@ struct Kept {
 pub(super) struct Memory(BTreeMap<String, BTreeMap<String, Kept>>);
 
 impl Memory {
+    /// What this device keeps. What of it does not read is put aside before
+    /// the next choice writes the file again.
     pub(super) fn load() -> Self {
-        crate::settings::store::read_named(FILE)
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        let Some(text) = store::read_named(FILE) else {
+            return Self::default();
+        };
+        let (memory, whole) = Self::read(&text);
+        if !whole {
+            store::set_aside(FILE);
+            memory.save();
+        }
+        memory
+    }
+
+    /// Every AI of the document that reads, and whether that was all of it.
+    fn read(text: &str) -> (Self, bool) {
+        type Rows<T> = BTreeMap<String, T>;
+        let Ok(scopes) = serde_json::from_str::<Rows<serde_json::Value>>(text) else {
+            return (Self::default(), false);
+        };
+        let mut whole = true;
+        let mut memory = Self::default();
+        for (scope, ais) in scopes {
+            let Ok(ais) = serde_json::from_value::<Rows<serde_json::Value>>(ais) else {
+                whole = false;
+                continue;
+            };
+            let read: Rows<Kept> = ais
+                .into_iter()
+                .filter_map(|(ai, kept)| {
+                    let kept = serde_json::from_value(kept).ok();
+                    whole &= kept.is_some();
+                    Some((ai, kept?))
+                })
+                .collect();
+            memory.0.insert(scope, read);
+        }
+        (memory, whole)
     }
 
     fn save(&self) {
         if let Ok(text) = serde_json::to_string(self) {
-            crate::settings::store::write_named(FILE, &text);
+            store::write_named(FILE, &text);
         }
     }
 
@@ -151,6 +186,27 @@ mod tests {
         assert_eq!(memory.decks("me@one", "house:expert"), ids(&["d"]));
         assert!(memory.decks("me@two", "house:steady").is_empty());
         assert!(memory.decks("you@one", "house:steady").is_empty());
+    }
+
+    /// A file of another version, half of it, or none at all: what reads is
+    /// kept, and the rest is known to be missing, so that it is put aside
+    /// and not written over.
+    #[test]
+    fn what_does_not_read_costs_nothing_else_and_is_noticed() {
+        let mut memory = Memory::default();
+        memory.keep("me@one", "house:steady", ids(&["a", "b"]));
+        let text = serde_json::to_string(&memory).expect("json");
+        assert_eq!(Memory::read(&text), (memory.clone(), true));
+        assert_eq!(Memory::read("{}"), (Memory::default(), true));
+
+        for broken in ["", "[]", "not json", &text[..text.len() / 2]] {
+            assert_eq!(Memory::read(broken), (Memory::default(), false), "{broken}");
+        }
+        let odd = format!(
+            r#"{{"other": 7, "me@one": {{"house:steady": {}, "house:expert": {{"decks": 3}}}}}}"#,
+            r#"{"decks": ["a", "b"], "several": ["a", "b"]}"#
+        );
+        assert_eq!(Memory::read(&odd), (memory, false));
     }
 
     #[test]

@@ -1142,8 +1142,13 @@ fn pressing_the_consent_flips_it_and_redraws_without_closing_the_table() {
             Some(("g1".to_string(), expect)),
             "flip {flip}"
         );
-        // The ways are drawn again over the next frames.
-        for _ in 0..3 {
+        // The ways are drawn again, and in no frame is one missing.
+        for frame in 0..4 {
+            assert_eq!(
+                (consents(&mut app).len(), row_ways(&app, row).len()),
+                (1, 3),
+                "flip {flip}, frame {frame}"
+            );
             app.update();
         }
         let found = consents(&mut app);

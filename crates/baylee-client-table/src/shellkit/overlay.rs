@@ -61,10 +61,11 @@ struct OverlaySearch;
 struct OverlayList;
 
 /// One row: the action it runs.
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 struct OverlayRow(ShellAction);
 
 pub(super) fn install(app: &mut App) {
+    crate::ui_button::know::<OverlayRow>(app.world_mut());
     app.init_resource::<Overlay>().add_systems(
         Update,
         (

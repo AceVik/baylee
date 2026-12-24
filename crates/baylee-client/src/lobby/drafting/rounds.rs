@@ -312,18 +312,18 @@ fn standings(
             .iter()
             .map(|played| {
                 let name = chair(&table.room, played.opponent);
-                // Two house players do not play each other, and nobody plays
-                // a round that is over: no match that is still to come.
-                if played.result == MatchResult::Skipped {
-                    return (format!("– {name}"), palette::MUTED);
-                }
-                let (phrase, ink) = match played.result {
-                    MatchResult::Won => (Phrase::DraftWon, tokens::INK),
-                    MatchResult::Lost if played.away => (Phrase::DraftLostAway, tokens::MUTED),
-                    MatchResult::Lost => (Phrase::DraftLost, tokens::MUTED),
-                    MatchResult::Drawn => (Phrase::DraftDrawn, tokens::INK),
-                    MatchResult::Running => (Phrase::DraftPlaying, tokens::ACCENT),
-                    _ => (Phrase::DraftVersus, tokens::MUTED),
+                let ink = ink_of(played.result);
+                let phrase = match played.result {
+                    // Two house players do not play each other, and nobody
+                    // plays a round that is over: no match that is still to
+                    // come.
+                    MatchResult::Skipped => return (format!("– {name}"), ink),
+                    MatchResult::Won => Phrase::DraftWon,
+                    MatchResult::Lost if played.away => Phrase::DraftLostAway,
+                    MatchResult::Lost => Phrase::DraftLost,
+                    MatchResult::Drawn => Phrase::DraftDrawn,
+                    MatchResult::Running => Phrase::DraftPlaying,
+                    _ => Phrase::DraftVersus,
                 };
                 (phrase.fill(page.lang(), &[&name]), ink)
             })
@@ -349,6 +349,18 @@ fn standings(
         );
     }
 }
+
+/// What a result is written in.
+const fn ink_of(result: MatchResult) -> Color {
+    match result {
+        MatchResult::Running => tokens::ACCENT,
+        MatchResult::Won | MatchResult::Drawn => tokens::INK,
+        _ => tokens::MUTED,
+    }
+}
+
+/// The ground of the player's own row.
+const OWN: Color = tokens::SELECTED;
 
 struct Cells {
     rank: String,
@@ -380,11 +392,7 @@ fn line(c: &mut Commands, grid: Entity, page: Page, cells: &Cells) {
                 border_radius: BorderRadius::all(px_fixed(6.)),
                 ..default()
             },
-            BackgroundColor(if cells.own {
-                tokens::SELECTION
-            } else {
-                Color::NONE
-            }),
+            BackgroundColor(if cells.own { OWN } else { Color::NONE }),
             Pickable::IGNORE,
         ))
         .id();
@@ -423,5 +431,41 @@ fn line(c: &mut Commands, grid: Entity, page: Page, cells: &Cells) {
     cell(c, &cells.record, RECORD, true, ink);
     for (text, ink) in &cells.rounds {
         cell(c, text, ROUND, false, *ink);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG's contrast ratio of `ink` on `ground` over the panel's own, which
+    /// the interface blends in linear light: a quarter of a bright gold is
+    /// much more than a quarter of the way there.
+    fn contrast(ink: Color, ground: Color) -> f32 {
+        let ground = ground.to_linear();
+        let under = tokens::OPAQUE.to_linear();
+        let ground = under.mix(&ground.with_alpha(1.0), ground.alpha);
+        let y = |c: LinearRgba| 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue;
+        let (ink, ground) = (y(ink.to_linear()), y(ground));
+        (ink.max(ground) + 0.05) / (ink.min(ground) + 0.05)
+    }
+
+    /// The own row lay on a text field's selection, where the quiet results
+    /// stood at half of what body text needs.
+    #[test]
+    fn every_result_reads_on_the_panel_and_on_the_players_own_row() {
+        for result in [
+            MatchResult::Open,
+            MatchResult::Running,
+            MatchResult::Won,
+            MatchResult::Lost,
+            MatchResult::Drawn,
+            MatchResult::Skipped,
+        ] {
+            for ground in [Color::NONE, OWN] {
+                let ratio = contrast(ink_of(result), ground);
+                assert!(ratio >= 4.5, "{result:?} on {ground:?}: {ratio:.1}");
+            }
+        }
     }
 }

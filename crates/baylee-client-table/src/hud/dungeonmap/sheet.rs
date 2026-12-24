@@ -13,7 +13,7 @@ use super::draw::{Pen, boxed, full, picture};
 use super::motion::{Closes, Moves, Opens, Part};
 use super::{DungeonChip, MapCursor, MapMarker, MapRoom, MapWords};
 use crate::Duel;
-use crate::hud::ledge::{Controls, HeldInput, InputNow};
+use crate::hud::ledge::Controls;
 use crate::hud::{
     ChoiceButton, HudRoot, MenuAction, MenuButton, PromptButton, UiFonts, Z_SHEET, scale,
     sheet_asked,
@@ -271,7 +271,6 @@ impl Turn {
 #[derive(Default)]
 pub struct Standing {
     drawn: Option<Reading>,
-    input: HeldInput,
     turn: Turn,
 }
 
@@ -280,7 +279,7 @@ pub struct Standing {
 pub struct Held<'w, 's> {
     windows: Query<'w, 's, &'static Window>,
     ui: Option<Res<'w, UiScale>>,
-    input: InputNow<'w>,
+    input: Option<Res<'w, InputClass>>,
     fonts: Res<'w, UiFonts>,
     art: Option<Res<'w, MapArt>>,
     settings: Res<'w, crate::settings::ClientSettings>,
@@ -302,8 +301,8 @@ pub fn sync(
     mut state: Local<Standing>,
 ) {
     put_away(&mut duel);
-    let Standing { drawn, input, turn } = &mut *state;
-    let input = input.of(&held.input);
+    let Standing { drawn, turn } = &mut *state;
+    let input = held.input.as_deref().copied().unwrap_or_default();
     let ui = held.ui.as_deref();
     let next = held.art.as_ref().and_then(|_| {
         if duel.dungeons.open.is_none() && !sheet_asked(&duel) {

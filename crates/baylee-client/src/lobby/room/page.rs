@@ -1,6 +1,7 @@
 //! The waiting room page.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::buildui::ElideText;
 use crate::hud::glyph;
 use crate::lobby::parts;
 
@@ -9,6 +10,52 @@ mod overview;
 pub(crate) mod testing;
 #[cfg(test)]
 mod tests;
+
+/// The table's name: as wide as it is long, at most `most`, and shortened to
+/// what it is given.
+fn table_name(commands: &mut Commands, kit: Kit, name: &str, size: f32, most: Val) -> Entity {
+    let text = |commands: &mut Commands, height: Val, more: (Visibility, Option<ElideText>)| {
+        let (seen, elide) = more;
+        let text = commands
+            .spawn((
+                Text::new(name),
+                crate::hud::tf_bold(kit.fonts, size),
+                TextColor(tokens::INK),
+                TextLayout::no_wrap(),
+                Node {
+                    height,
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                seen,
+                Pickable::IGNORE,
+            ))
+            .id();
+        if let Some(elide) = elide {
+            commands.entity(text).insert(elide);
+        }
+        text
+    };
+    // The whole name, unseen and of no height, keeps the place as wide as
+    // that: a place measured by its own `…` would not find back.
+    let whole = text(commands, px_fixed(0.0), (Visibility::Hidden, None));
+    let shown = Some(ElideText::new(name));
+    let shown = text(commands, Val::Auto, (Visibility::Inherited, shown));
+    commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 1.0,
+                min_width: px(0),
+                max_width: most,
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[whole, shown])
+        .id()
+}
 
 /// The gesture legend lives in the flexible title gap. It never consumes a
 /// third grid row when teams are created, renamed or removed.
@@ -202,29 +249,13 @@ pub(in crate::lobby) fn draw(
     } else {
         &game.name
     };
-    let heading = commands
-        .spawn((
-            Text::new(name),
-            crate::hud::tf_bold(
-                kit.fonts,
-                if phone {
-                    20.0_f32.max(kit.m.text)
-                } else {
-                    kit.m.head
-                },
-            ),
-            TextColor(tokens::INK),
-            TextLayout::no_wrap(),
-            Node {
-                flex_shrink: 1.0,
-                min_width: px(0),
-                max_width: if wide { percent(24) } else { Val::Auto },
-                overflow: Overflow::clip_x(),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
+    let size = if phone {
+        20.0_f32.max(kit.m.text)
+    } else {
+        kit.m.head
+    };
+    let most = if wide { percent(24) } else { Val::Auto };
+    let heading = table_name(commands, kit, name, size, most);
     if !kit.m.touch() && !game.name.is_empty() {
         commands.entity(heading).insert((
             bevy::picking::hover::PickingInteraction::default(),

@@ -177,7 +177,7 @@ DraftLost = D { $name }
 # Arguments: name
 DraftLostAway = D { $name } (absent)
 DraftDrawn = N { $name }
-DraftLegend = V gagné · D perdu · N nul
+DraftLegend = V gagné · D perdu · N nul · – non joué
 DraftPlaying = joue contre { $name }
 DraftVersus = contre { $name }
 DraftLineLost = Connexion perdue. Nouvel essai…

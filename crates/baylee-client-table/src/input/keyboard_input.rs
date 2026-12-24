@@ -628,19 +628,20 @@ fn subtype_keys(
     duel: &mut Duel,
     lang: baylee_client_core::Lang,
 ) -> bool {
-    if !matches!(
-        duel.interaction.as_ref().map(Interaction::prompt),
-        Some(Prompt::ChooseSubtype { .. } | Prompt::ChooseCardName { .. })
-    ) {
+    if !duel.writes_into_a_chooser() {
         return false;
     }
     let naming = duel.naming_a_card();
+    // A key that writes is the box's, whatever else it is bound to.
+    let mut wrote = false;
+    let in_a_row = naming && duel.naming.search.typing_in_panel();
     let before = duel.chooser_search().text.to_string();
     let chords = crate::filterui::Chords::read(codes);
     for event in typed.read() {
         if !event.state.is_pressed() {
             continue;
         }
+        wrote |= matches!(event.logical_key, Key::Character(_) | Key::Space);
         if naming {
             // The search every card list has. Enter in the box stays the
             // chooser's own, which takes the highlighted row; in a row of
@@ -657,7 +658,9 @@ fn subtype_keys(
                 .subtype_filter
                 .extend(s.chars().filter(|c| !c.is_control())),
             // A space is a character here (two-word types), and `Enter`
-            // takes the highlighted chip (TABLE-KEYBOARD §2).
+            // takes the highlighted chip (TABLE-KEYBOARD §2), which is
+            // what the button beside the question wears
+            // (`ledge::keys_beside_a_box`).
             Key::Space => duel.subtype_filter.push(' '),
             Key::Backspace => {
                 duel.subtype_filter.pop();
@@ -675,6 +678,11 @@ fn subtype_keys(
         {
             crate::choices::pick(i, first);
         }
+        return true;
+    }
+    // So is one that a row of the builder had: what it wrote, and the key that
+    // gave the caret back.
+    if in_a_row && (wrote || !duel.naming.search.typing_in_panel()) {
         return true;
     }
     if fired.has(Action::Cancel) {
@@ -715,7 +723,8 @@ fn subtype_keys(
         }
         return true;
     }
-    if fired.has(Action::Primary)
+    if !wrote
+        && (fired.has(Action::Primary) || fired.has(Action::Confirm))
         // Only a row that is still on screen: the filter may have moved on
         // since the highlight was set.
         && picked.is_some_and(|p| rows.iter().any(|row| row.index == p))
