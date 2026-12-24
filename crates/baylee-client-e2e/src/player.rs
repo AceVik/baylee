@@ -134,13 +134,25 @@ fn next_key(screen: &Screen, kind: &str, of: &Value, standing: &mut Standing) ->
             } else if !cards {
                 // "Target player": no card to stand on, so the aim takes one.
                 cycle(&["C", "E"])
+            } else if matches!(kind, "DiscardChoice" | "MulliganBottom") {
+                // Down into the hand, then along it: as many as it says.
+                if picked(screen) == 0 {
+                    cycle(&["S", "S", "D", "E"])
+                } else {
+                    cycle(&["D", "E"])
+                }
             } else if turn > 40 && count(&of["min"]) == 0 {
-                "Space"
+                cycle(&["Space", "N"])
+            } else if kind == "ChooseTargets" && turn > 20 {
+                // None near the hand: up over the boards, a row at a time.
+                cycle(&["W", "E", "D", "E"])
             } else {
                 cycle(&["D", "E", "D", "E", "S", "Space", "S", "Space", "Enter"])
             }
         }
         "ChooseNumber" => cycle(&["ArrowUp", "Space", "Enter"]),
+        // A letter filters the types by their English names in every language.
+        "ChooseSubtype" => cycle(&["G", "Enter", "Backspace"]),
         _ => cycle(&[
             "Enter", "Space", "D", "E", "Space", "S", "Space", "Enter", "ArrowUp", "Enter", "Y",
             "Digit1", "Enter",

@@ -185,7 +185,7 @@ fn whole_highlander_duel_with_a_deck_from_the_last_run() {
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn whole_duel_on_a_crowded_table() {
-    let mut board = vec!["0:Asmoranomardicadaistinaculdacar"; 1];
+    let mut board = vec!["0:Okina, Temple to the Grandfathers"; 1];
     board.extend(["0:Plains"; 8]);
     board.extend(["0:Island"; 4]);
     board.extend(["1:Memnite"; 12]);
