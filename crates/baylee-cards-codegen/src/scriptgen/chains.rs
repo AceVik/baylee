@@ -1196,21 +1196,19 @@ impl Tx<'_> {
             Some(cost) => Some(self.unless(&cost, &mut p, target.as_deref(), sub.is_some())?),
             None => None,
         };
-        let optional_counter = if api == "Counter"
+        // Read, and so consumed, only for the lines whose choice is theirs.
+        let reads_optional = api == "Counter"
             || (api == "RemoveCounter"
                 && (p.peek("RememberRemoved") == Some("True")
                     || p.peek("RememberAmount") == Some("True")
-                    || sub.is_none()))
-        {
-            match p.take("Optional").as_deref() {
-                None => false,
-                Some("True") => true,
-                Some(other) => {
-                    return self.deny(format!("`{api}` with `Optional$ {other}`"));
-                }
+                    || sub.is_none()));
+        let optional = reads_optional.then(|| p.take("Optional")).flatten();
+        let optional_counter = match optional.as_deref() {
+            None => false,
+            Some("True") => true,
+            Some(other) => {
+                return self.deny(format!("`{api}` with `Optional$ {other}`"));
             }
-        } else {
-            false
         };
         // "If that creature would die this turn, exile it instead": a rider
         // on whatever the line does to its target, read for every API.

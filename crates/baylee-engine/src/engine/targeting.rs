@@ -738,6 +738,89 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 }
 
+/// Announcement state retained while a different seat chooses targets.
+#[derive(Clone, Debug, Default)]
+pub(super) struct ActivationTargetChoice {
+    pub controller: Option<PlayerId>,
+    pub opponent: Option<PlayerId>,
+    pub second_players: baylee_core::ids::SeatSet,
+    pub third_targets: Option<SmallVec<[ObjectId; 2]>>,
+    pub third_players: baylee_core::ids::SeatSet,
+    pub per_player: Option<Box<PerOpponent>>,
+    pub first_groups: SmallVec<[PlayerId; 4]>,
+    pub second_groups: SmallVec<[PlayerId; 4]>,
+    pub third_groups: SmallVec<[PlayerId; 4]>,
+}
+
+impl std::hash::Hash for ActivationTargetChoice {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.controller.hash(state);
+        self.opponent.hash(state);
+        self.second_players.hash(state);
+        if self.per_player.is_some()
+            || !self.first_groups.is_empty()
+            || !self.second_groups.is_empty()
+        {
+            self.per_player.hash(state);
+            self.first_groups.hash(state);
+            self.second_groups.hash(state);
+        }
+        if self.third_targets.is_some()
+            || !self.third_players.is_empty()
+            || !self.third_groups.is_empty()
+        {
+            342_u16.hash(state);
+            self.third_targets.hash(state);
+            self.third_players.hash(state);
+            self.third_groups.hash(state);
+        }
+    }
+}
+
+impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
+    /// Pick the target chooser while retaining the activator's rules context.
+    pub(super) fn activation_target_chooser(
+        &mut self,
+        req: baylee_cards_dsl::TargetReq,
+        controller: PlayerId,
+        plan: PlanKind,
+    ) -> Result<Option<PlayerId>, EngineError> {
+        match req.chooser {
+            baylee_cards_dsl::TargetChooser::Controller
+            | baylee_cards_dsl::TargetChooser::AtRandom
+            | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => {
+                return Ok(Some(controller));
+            }
+            baylee_cards_dsl::TargetChooser::EventPlayer => {
+                return Err(EngineError::IllegalAction(
+                    "an activation has no triggering event player",
+                ));
+            }
+            baylee_cards_dsl::TargetChooser::Opponent => {}
+        }
+        if let Some(opponent) = self.activation_target_choice.opponent {
+            return Ok(Some(opponent));
+        }
+        let opponents = self.opponents_in_turn_order(controller);
+        match opponents.as_slice() {
+            [] => Err(EngineError::IllegalAction("no opponent can choose targets")),
+            [only] => {
+                self.activation_target_choice.opponent = Some(*only);
+                Ok(Some(*only))
+            }
+            _ => {
+                self.pending_plan = Some(plan);
+                self.pending = Pending::ChoosePlayer {
+                    player: controller,
+                    options: opponents,
+                };
+                self.awaiting_answer = true;
+                Ok(None)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -966,88 +1049,5 @@ mod tests {
         assert_eq!(e.trigger_queue.len(), 3);
         assert_eq!(e.target_batch_count(), 1);
         assert!(matches!(e.pending(), Pending::ChooseTargets { .. }));
-    }
-}
-
-/// Announcement state retained while a different seat chooses targets.
-#[derive(Clone, Debug, Default)]
-pub(super) struct ActivationTargetChoice {
-    pub controller: Option<PlayerId>,
-    pub opponent: Option<PlayerId>,
-    pub second_players: baylee_core::ids::SeatSet,
-    pub third_targets: Option<SmallVec<[ObjectId; 2]>>,
-    pub third_players: baylee_core::ids::SeatSet,
-    pub per_player: Option<Box<PerOpponent>>,
-    pub first_groups: SmallVec<[PlayerId; 4]>,
-    pub second_groups: SmallVec<[PlayerId; 4]>,
-    pub third_groups: SmallVec<[PlayerId; 4]>,
-}
-
-impl std::hash::Hash for ActivationTargetChoice {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.controller.hash(state);
-        self.opponent.hash(state);
-        self.second_players.hash(state);
-        if self.per_player.is_some()
-            || !self.first_groups.is_empty()
-            || !self.second_groups.is_empty()
-        {
-            self.per_player.hash(state);
-            self.first_groups.hash(state);
-            self.second_groups.hash(state);
-        }
-        if self.third_targets.is_some()
-            || !self.third_players.is_empty()
-            || !self.third_groups.is_empty()
-        {
-            342_u16.hash(state);
-            self.third_targets.hash(state);
-            self.third_players.hash(state);
-            self.third_groups.hash(state);
-        }
-    }
-}
-
-impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
-    /// Pick the target chooser while retaining the activator's rules context.
-    pub(super) fn activation_target_chooser(
-        &mut self,
-        req: baylee_cards_dsl::TargetReq,
-        controller: PlayerId,
-        plan: PlanKind,
-    ) -> Result<Option<PlayerId>, EngineError> {
-        match req.chooser {
-            baylee_cards_dsl::TargetChooser::Controller
-            | baylee_cards_dsl::TargetChooser::AtRandom
-            | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => {
-                return Ok(Some(controller));
-            }
-            baylee_cards_dsl::TargetChooser::EventPlayer => {
-                return Err(EngineError::IllegalAction(
-                    "an activation has no triggering event player",
-                ));
-            }
-            baylee_cards_dsl::TargetChooser::Opponent => {}
-        }
-        if let Some(opponent) = self.activation_target_choice.opponent {
-            return Ok(Some(opponent));
-        }
-        let opponents = self.opponents_in_turn_order(controller);
-        match opponents.as_slice() {
-            [] => Err(EngineError::IllegalAction("no opponent can choose targets")),
-            [only] => {
-                self.activation_target_choice.opponent = Some(*only);
-                Ok(Some(*only))
-            }
-            _ => {
-                self.pending_plan = Some(plan);
-                self.pending = Pending::ChoosePlayer {
-                    player: controller,
-                    options: opponents,
-                };
-                self.awaiting_answer = true;
-                Ok(None)
-            }
-        }
     }
 }

@@ -9881,11 +9881,7 @@ impl Tx<'_> {
                 return None;
             }
         };
-        let any_number = if is_own_library {
-            self.any_number_library_search(p, destination)?
-        } else {
-            false
-        };
+        let any_number = is_own_library && self.any_number_library_search(p, destination)?;
         let source_name = self
             .script_name
             .split(',')
