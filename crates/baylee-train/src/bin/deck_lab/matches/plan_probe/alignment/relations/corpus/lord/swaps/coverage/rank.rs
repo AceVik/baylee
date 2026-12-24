@@ -55,20 +55,22 @@ pub fn compare(base: &List, slot: usize, first: CardIndex, second: CardIndex) ->
     })
 }
 
+mod fixture;
+
+fn list(main: &[CardIndex]) -> List {
+    List {
+        name: String::new(),
+        main: main.to_vec(),
+        leaders: vec![],
+    }
+}
+
 mod tests {
-    use super::{Axis, CardIndex, Known, List, Result, compare};
+    use super::{Axis, Known, Result, compare, list};
     use baylee_core::generated::index::{
         ELVISH_ARCHDRUID, FOREST, GENERAL_KUDRO_OF_DRANNITH as KUDRO, NORWOOD_RANGER as RANGER,
         SHADY_INFORMANT, TRAINED_JACKAL, VETERAN_ARMORSMITH, WOODLAND_DRUID,
     };
-
-    fn list(main: &[CardIndex]) -> List {
-        List {
-            name: String::new(),
-            main: main.to_vec(),
-            leaders: vec![],
-        }
-    }
 
     fn known(gained: usize, lost: usize, unchanged: usize) -> Axis {
         Axis {
