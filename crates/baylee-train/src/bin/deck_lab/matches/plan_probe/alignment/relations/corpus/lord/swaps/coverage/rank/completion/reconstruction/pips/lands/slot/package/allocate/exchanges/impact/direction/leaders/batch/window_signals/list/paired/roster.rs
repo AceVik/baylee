@@ -1,10 +1,12 @@
 //! Bind each rule triple to exactly one admitted Commander registration.
 //! Keep the immutable source until the row is checked. No cohort reads.
-use super::super::super::super::super::super::super::super::strip_basics;
+use super::super::super::super::super::super::super::super::{Count, strip_basics};
 use super::super::super::super::reach::{Kind, preflight};
 use super::{List, Paired, Result, ensure, paired};
 use crate::synergy::TrainingMain;
 use std::collections::BTreeMap;
+
+mod summary;
 
 struct Registered {
     family: u64,
@@ -122,6 +124,11 @@ mod tests {
         }
         let rows = join.finish()?;
         assert_eq!(rows.len(), 225);
+        let counts = summary::summarize(&rows)?;
+        assert_eq!(counts.all.totals(), (5648, 225, 225));
+        assert_eq!(counts.abstained.totals(), (0, 19, 19));
+        assert_eq!(counts.forced.totals(), (1707, 51, 51));
+        assert_eq!(counts.choices.totals(), (3941, 155, 155));
         for (i, kind, places) in [
             (0, Kind::Abstained, 0),
             (19, Kind::Forced, 34),
