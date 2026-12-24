@@ -23,6 +23,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) mod plan;
+#[cfg(test)]
+mod sacrifice;
 mod swaps;
 
 #[derive(Clone)]
