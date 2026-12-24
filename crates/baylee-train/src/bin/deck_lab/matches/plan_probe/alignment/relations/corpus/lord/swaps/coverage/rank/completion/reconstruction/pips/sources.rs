@@ -17,7 +17,7 @@ mod retained;
 pub(super) use coverage::Coverage;
 pub(super) use retained::capacities;
 #[cfg(test)]
-pub(super) use retained::windows::list::List as DrawList;
+pub(super) use retained::windows::{Window, list::List as DrawList};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Source(u8);

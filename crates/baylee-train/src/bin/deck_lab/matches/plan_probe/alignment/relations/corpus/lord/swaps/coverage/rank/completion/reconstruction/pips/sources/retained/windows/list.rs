@@ -50,10 +50,20 @@ impl List {
         fill: [u32; 5],
         after: &BTreeMap<CardIndex, Coverage>,
     ) -> Result<Self> {
+        Ok(Self::with_windows(rest, fill, after)?.0)
+    }
+
+    /// Keep the exact per-copy events behind each bucket for exchange
+    /// comparisons. The aggregated survey can drop them immediately.
+    pub(crate) fn with_windows(
+        rest: &BTreeMap<CardIndex, u32>,
+        fill: [u32; 5],
+        after: &BTreeMap<CardIndex, Coverage>,
+    ) -> Result<(Self, BTreeMap<CardIndex, Window>)> {
         let rows = windows(rest, fill)?;
         ensure!(rows.keys().eq(rest.keys()) && after.keys().all(|id| rest.contains_key(id)));
         let mut list = Self::default();
-        for (id, window) in rows {
+        for (&id, &window) in &rows {
             let copies = rest[&id];
             match (window, after.get(&id)) {
                 (Window::Outside, None) => list.outside += copies,
@@ -78,7 +88,7 @@ impl List {
             list.copies() + list.free + list.above_four + list.outside
                 == rest.values().sum::<u32>()
         );
-        Ok(list)
+        Ok((list, rows))
     }
 
     pub(crate) fn copies(&self) -> u32 {
