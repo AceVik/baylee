@@ -3,6 +3,7 @@
 use super::{BASICS, BTreeMap, CardIndex, Main, Result, ensure};
 use baylee_cards::formats::{self, Shape};
 
+mod projection;
 mod survey;
 
 type Counts = BTreeMap<CardIndex, u32>;

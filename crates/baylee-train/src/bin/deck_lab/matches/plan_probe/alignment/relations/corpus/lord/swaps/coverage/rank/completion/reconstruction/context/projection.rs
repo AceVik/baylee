@@ -23,9 +23,9 @@ pub(in super::super) fn rank_trial(
     Ok((higher, tied, nll))
 }
 
-struct Projection<R = Vec<[f64; 2]>> {
+pub(in super::super) struct Projection<R = Vec<[f64; 2]>> {
     rows: R,
-    logits: Vec<f64>,
+    pub(in super::super) logits: Vec<f64>,
 }
 
 fn project(input: &Features, count: usize, weights: [f64; 2]) -> Result<Projection> {
@@ -46,7 +46,10 @@ fn normalized(input: &Features, count: usize) -> Result<Vec<[f64; 2]>> {
     Ok(rows)
 }
 
-fn score<R: AsRef<[[f64; 2]]>>(rows: R, weights: [f64; 2]) -> Result<Projection<R>> {
+pub(in super::super) fn score<R: AsRef<[[f64; 2]]>>(
+    rows: R,
+    weights: [f64; 2],
+) -> Result<Projection<R>> {
     ensure!(weights.iter().all(|w| w.is_finite()), "invalid weight");
     let logits: Vec<_> = rows
         .as_ref()
@@ -58,7 +61,7 @@ fn score<R: AsRef<[[f64; 2]]>>(rows: R, weights: [f64; 2]) -> Result<Projection<
 }
 
 impl<R: AsRef<[[f64; 2]]>> Projection<R> {
-    fn loss(&self, target: usize) -> Result<(f64, [f64; 2])> {
+    pub(in super::super) fn loss(&self, target: usize) -> Result<(f64, [f64; 2])> {
         let (nll, grad, _) = self.loss_terms(target)?;
         Ok((nll, grad))
     }
