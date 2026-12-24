@@ -10,6 +10,7 @@ use baylee_core::{
     types::TypeSet,
 };
 
+mod channels;
 mod slot;
 
 pub(super) const BASICS: [CardIndex; 5] = [PLAINS, ISLAND, SWAMP, MOUNTAIN, FOREST];
