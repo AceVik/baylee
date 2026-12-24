@@ -2,6 +2,8 @@
 //! the original sample space for each window. No scoring or threshold.
 use super::{Coverage, Effect, Ordering, Result, sampled};
 
+mod extrema;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Delta {
     direction: Ordering,
