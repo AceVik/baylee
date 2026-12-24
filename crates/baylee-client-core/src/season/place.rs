@@ -200,6 +200,8 @@ impl Room {
             (w * 0.725, w * 0.255)
         };
         let size = (half * 1.9 / line).min(h * 0.12).clamp(16.0, 120.0);
+        // Wide windows have the players' heads at their middle: over those.
+        let y = if self.upright() { y } else { y - h * 0.09 };
         (Area::of(x - half, y - size, x + half, y + size), size)
     }
 
