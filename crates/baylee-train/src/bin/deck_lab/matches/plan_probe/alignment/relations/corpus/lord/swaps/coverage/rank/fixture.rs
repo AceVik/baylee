@@ -1,5 +1,5 @@
 //! Fixed synthetic inputs for cross-language checks. No target, score or outcome.
-use super::{Axis, CardIndex, List, Result, compare, list};
+use super::{Axis, Input, Result, compare, list};
 use baylee_core::generated::index::{
     ELVISH_ARCHDRUID, FOREST, GENERAL_KUDRO_OF_DRANNITH as KUDRO, NORWOOD_RANGER as RANGER,
     SHADY_INFORMANT, TRAINED_JACKAL, VETERAN_ARMORSMITH, WOODLAND_DRUID,
@@ -17,17 +17,7 @@ fn axis(row: &Axis) -> Value {
     })
 }
 
-fn case(base: &List, slot: usize, first: CardIndex, second: CardIndex) -> Result<Value> {
-    let row = compare(base, slot, first, second)?;
-    Ok(json!({
-        "outgoing": axis(&row.outgoing),
-        "incoming": axis(&row.incoming),
-        "excluded": row.excluded,
-    }))
-}
-
-#[test]
-fn rank_input_fixture_matches_rust_comparisons() -> Result<()> {
+pub(super) fn cases() -> Result<[(&'static str, Input); 7]> {
     let duplicates = list(&[
         TRAINED_JACKAL,
         ELVISH_ARCHDRUID,
@@ -39,18 +29,29 @@ fn rank_input_fixture_matches_rust_comparisons() -> Result<()> {
     let partial = list(&[TRAINED_JACKAL, VETERAN_ARMORSMITH, ELVISH_ARCHDRUID]);
     let one_sided = list(&[TRAINED_JACKAL, VETERAN_ARMORSMITH]);
     let empty = list(&[RANGER, FOREST]);
-    let actual = json!({
-        "schema": "deck_plan_subtype_rank_v1",
-        "cases": {
-            "ranger_kudro": case(&duplicates, 0, RANGER, KUDRO)?,
-            "kudro_ranger": case(&duplicates, 0, KUDRO, RANGER)?,
-            "opposing": case(&both, 2, RANGER, WOODLAND_DRUID)?,
-            "tie": case(&partial, 0, RANGER, RANGER)?,
-            "one_sided": case(&one_sided, 0, RANGER, KUDRO)?,
-            "masked": case(&partial, 0, SHADY_INFORMANT, KUDRO)?,
-            "no_partner": case(&empty, 0, RANGER, KUDRO)?,
-        },
-    });
+    Ok([
+        ("ranger_kudro", compare(&duplicates, 0, RANGER, KUDRO)?),
+        ("kudro_ranger", compare(&duplicates, 0, KUDRO, RANGER)?),
+        ("opposing", compare(&both, 2, RANGER, WOODLAND_DRUID)?),
+        ("tie", compare(&partial, 0, RANGER, RANGER)?),
+        ("one_sided", compare(&one_sided, 0, RANGER, KUDRO)?),
+        ("masked", compare(&partial, 0, SHADY_INFORMANT, KUDRO)?),
+        ("no_partner", compare(&empty, 0, RANGER, KUDRO)?),
+    ])
+}
+
+#[test]
+fn rank_input_fixture_matches_rust_comparisons() -> Result<()> {
+    let mut rows = serde_json::Map::new();
+    for (key, row) in cases()? {
+        let value = json!({
+            "outgoing": axis(&row.outgoing),
+            "incoming": axis(&row.incoming),
+            "excluded": row.excluded,
+        });
+        assert!(rows.insert(key.into(), value).is_none());
+    }
+    let actual = json!({"schema": "deck_plan_subtype_rank_v1", "cases": rows});
     let expected: Value = serde_json::from_str(include_str!("fixture.json"))?;
     assert_eq!(actual, expected);
     Ok(())

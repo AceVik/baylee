@@ -1,0 +1,41 @@
+{
+  "schema": "deck_plan_subtype_projection_v1",
+  "weights": [[2, 3, 5], [7, 11, 13]],
+  "cases": {
+    "ranger_kudro": {
+      "zero": [0, 0],
+      "output": [26, -44],
+      "gradients": [[2, 4, 2], [-1, -1, -2]]
+    },
+    "kudro_ranger": {
+      "zero": [0, 0],
+      "output": [-26, 44],
+      "gradients": [[-2, -4, -2], [1, 1, 2]]
+    },
+    "opposing": {
+      "zero": [0, 0],
+      "output": [0, 0],
+      "gradients": [[0, 0, 0], [0, 0, 0]]
+    },
+    "tie": {
+      "zero": [0, 0],
+      "output": [0, 0],
+      "gradients": [[0, 0, 0], [0, 0, 0]]
+    },
+    "one_sided": {
+      "zero": [0, 0],
+      "output": [5, 0],
+      "gradients": [[1, 1, 0], [0, 0, 0]]
+    },
+    "masked": {
+      "zero": [0, 0],
+      "output": [0, 0],
+      "gradients": [[0, 0, 0], [0, 0, 0]]
+    },
+    "no_partner": {
+      "zero": [0, 0],
+      "output": [0, 0],
+      "gradients": [[0, 0, 0], [0, 0, 0]]
+    }
+  }
+}
