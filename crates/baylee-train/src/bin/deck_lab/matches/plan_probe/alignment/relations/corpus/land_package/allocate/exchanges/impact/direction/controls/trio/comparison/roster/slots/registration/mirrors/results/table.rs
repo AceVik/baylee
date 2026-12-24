@@ -6,7 +6,7 @@ mod differences;
 use differences::Differences;
 
 #[derive(Debug, PartialEq, Eq)]
-struct TableScore {
+pub(super) struct TableScore {
     scope: Scope,
     method: Method,
     proposals: usize,
@@ -37,7 +37,7 @@ impl TableScore {
 }
 
 impl Scored<'_> {
-    fn table(&self, method: Method) -> Result<Option<TableScore>> {
+    pub(super) fn table(&self, method: Method) -> Result<Option<TableScore>> {
         let keys = self.plan.links.keys().filter(|(m, _)| *m == method);
         let expected = keys.clone().count();
         if expected == 0 {

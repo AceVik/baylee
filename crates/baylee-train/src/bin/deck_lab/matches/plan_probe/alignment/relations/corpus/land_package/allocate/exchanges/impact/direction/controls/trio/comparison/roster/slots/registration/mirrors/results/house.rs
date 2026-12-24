@@ -11,6 +11,8 @@ use baylee_cards::decks::LoadedDeck;
 use std::fmt::Write;
 use std::time::{Duration, Instant};
 
+mod evaluation;
+
 fn both(c: &Conditions, main: &[DeckCard], record_house: bool) -> Result<[Game; 2]> {
     let deck = |cards: &[DeckCard]| LoadedDeck {
         name: String::new(),

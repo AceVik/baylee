@@ -56,6 +56,29 @@ fn verify(tables: &[PreparedTable<'_>]) -> Result<Pass> {
     Ok(a)
 }
 
+// The registration survey at 746c5a98e0 bound all 43 original opponents
+// in schedule order, including each physical copy's deck choices.
+const OPPONENTS: &str = "3a7ee5234b1ccb2a3101eacb3dce905e186e0a7b17e6f815a7ab87e8567ba14f";
+
+fn with_opponents<T>(digest: &str, ready: impl FnOnce() -> Result<T>) -> Result<T> {
+    ensure!(digest == OPPONENTS, "original Highlander opponents changed");
+    ready()
+}
+
+#[test]
+fn refuse_changed_opponents_before_visiting_any_table() -> Result<()> {
+    assert_eq!(with_opponents(OPPONENTS, || Ok(43))?, 43);
+    for changed in [
+        String::new(),
+        OPPONENTS.to_uppercase(),
+        OPPONENTS.replacen('3', "4", 1),
+    ] {
+        let result: Result<()> = with_opponents(&changed, || panic!("visited a table"));
+        assert!(result.is_err());
+    }
+    Ok(())
+}
+
 // Keep admission and the fixed checks common to any later game pass.
 // The consumer sees neither the original source pool nor a partial plan.
 fn with_learning_tables<T>(
@@ -93,7 +116,7 @@ fn with_learning_tables<T>(
             };
             Ok((identity, proposals(rest, places)?))
         },
-        |tables, digest| ready(tables, &verify(tables)?, digest),
+        |tables, digest| with_opponents(digest, || ready(tables, &verify(tables)?, digest)),
     )
 }
 
