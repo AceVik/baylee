@@ -194,11 +194,12 @@ before.
   one, since it would shine through the glass and take from the words, and on the
   upper edge of the larger ones it lies as a cap.
 - *Less of it.* `High` has five depths of flakes, `Medium` three. With reduced
-  motion, glimmer and snow are the still picture of one moment, and ask for no
-  frame. `Low` has the tree with its highlights as they are painted, and neither
-  snow nor frost: the layer over the whole window costs a small graphics chip too
-  much, however little is in it. The same holds where a phone's or browser's
-  automatic quality finds the lobby struggling.
+  motion the snow is the still picture of one moment, and on the tree nothing
+  flickers or flashes; its lights glow slowly. `Low` has that tree, with its
+  highlights as they are painted, and neither snow nor frost: the layer over the
+  whole window costs a small graphics chip too much, however little is in it. The
+  same holds where a phone's or browser's automatic quality finds the lobby
+  struggling.
 - The fireworks light the room: a first quad of `sky.wesl` multiplies
   what is drawn there, from dark to twice as bright, by the colour of each burst,
   so that film, painting and tree answer alike; the second draws the sparks and
