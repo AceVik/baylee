@@ -3,6 +3,7 @@
 use super::super::Scope;
 use super::{BTreeSet, HIGHLANDER, Identity, Result, ensure};
 
+mod plans;
 mod resolve;
 
 const LISTS: usize = 43;
