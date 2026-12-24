@@ -124,6 +124,61 @@ fn the_chat_has_five_lines_and_deck_warnings_take_none_of_its_room() {
     }
 }
 
+/// Fifty characters of a table's name ran under the badge beside them.
+#[test]
+fn a_long_table_name_ends_before_the_badge_beside_it() {
+    use baylee_client_kit::elide::{ElideText, elide_cells};
+    let long = "Commander-Abend bei Ada mit einem sehr langen Namen";
+    for (name, most, cut) in [
+        (long, percent(24), true),
+        ("Tisch", percent(24), false),
+        (long, Val::Auto, false),
+    ] {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        app.add_systems(
+            PostUpdate,
+            elide_cells.after(bevy::ui::UiSystems::PostLayout),
+        );
+        let m = ShellMetrics::of(Viewport::desktop(1920.0, 1080.0), TextSize::M);
+        let kit = Kit {
+            fonts: &fonts,
+            m,
+            language: Lang::De,
+        };
+        let mut commands = app.world_mut().commands();
+        let heading = table_name(&mut commands, kit, name, m.head, most);
+        let badge = parts::badge(&mut commands, kit, "Freiform", tokens::ACCENT);
+        commands
+            .spawn(Node {
+                width: px_fixed(1880.0),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .add_children(&[heading, badge]);
+        app.world_mut().flush();
+        for _ in 0..8 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let at = |world: &World, e| crate::shellkit::header::testing::bounds(world, e);
+        let badge = at(world, badge);
+        let mut names = world.query::<(Entity, &Text, &ElideText)>();
+        let (shown, words) = names
+            .iter(world)
+            .map(|(e, words, _)| (e, words.0.clone()))
+            .next()
+            .unwrap();
+        let shown = at(world, shown);
+        assert_eq!(words.ends_with('…'), cut, "{words}");
+        assert!(cut || words == name, "{words}");
+        assert!(
+            shown.max.x <= badge.min.x + 0.5,
+            "{words}: {shown:?} {badge:?}"
+        );
+        assert!(shown.width() > 0.0 && badge.min.x - shown.max.x < 40.0);
+    }
+}
+
 /// The gateway turns a start away while a deck is off the table's list; the
 /// button says which chair before anyone presses it.
 #[test]
