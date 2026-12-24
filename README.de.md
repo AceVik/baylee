@@ -95,8 +95,8 @@ mit freien Tischen, gibt es unter
 - **Decks bauen** mit einer Suche über den ganzen Kartenpool, geprüft gegen
   Format und Bannliste. Als Text kannst du sie importieren und exportieren.
 - **Dein Buch führen.** Dein Profil ist ein Buch auf dem Tisch der Lobby, mit
-  deinen Rängen, Auszeichnungen, Decks und Partien. Jede Partie kannst du als
-  Replay noch einmal ansehen.
+  deinen Rängen, Auszeichnungen, Decks und Partien, die du als Replay noch
+  einmal ansehen kannst.
 - **Mit Freunden chatten**, Ende-zu-Ende-verschlüsselt, und bei ihren Partien
   zuschauen.
 

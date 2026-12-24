@@ -92,8 +92,7 @@ release has one. A small version for the browser, with casual tables only, is at
 - **Build decks** with a search over the whole card pool, checked against
   format and ban list. Import and export them as text.
 - **Keep your book.** Your profile is a book on the lobby's table, with your
-  ranks, awards, decks and past games. Every game can be watched again as a
-  replay.
+  ranks, awards, decks and past games, which you can watch again as replays.
 - **Chat with friends**, end-to-end encrypted, and watch their games.
 
 The program speaks eleven languages. Card texts come in up to 19, where the
