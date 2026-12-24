@@ -15,6 +15,7 @@ use crate::lobby::LobbyState;
 use crate::social::SocialHost;
 use baylee_client_core::social::{Body, RosterSeat, Social, TableContext};
 use baylee_core::ids::ObjectId;
+use bevy::prelude::{Commands, World};
 use baylee_protocol::social::{Down, Friend, Person, Presence, Sender, Shown, Snapshot};
 
 mod chat;
@@ -65,6 +66,9 @@ struct Seed {
     arrival_preview: Option<String>,
     /// The lobby's painted home, laid out by hand.
     home: Option<SeededHome>,
+    /// The profile's book, laid out by hand: `own`, `visitor`, `new`,
+    /// `guest`, `offline`, or `clear`.
+    profile: Option<String>,
     /// Optional seat names in order and team names indexed from team 1.
     arrival_names: Vec<String>,
     arrival_teams: Vec<String>,
@@ -92,7 +96,7 @@ fn league(name: &str) -> Option<baylee_client_core::lobby::home::League> {
 /// open unless it is said to be `closed`, `sign-in`, `unreachable` or
 /// `missing`. `"league":"gold","award":"silver","picture":true` dress the
 /// guest book on the table. `"sheet":[["The long table","Commander · 2 of 4"]]` are the
-/// lines on Play's step, and `"book"` the guest book's pages.
+/// lines on Play's step.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct SeededHome {
@@ -116,65 +120,6 @@ struct SeededHome {
     picture: bool,
     /// Lines of the sheet of open tables: a name and what is said of it.
     sheet: Option<Vec<(String, String)>>,
-    /// The pages of the opened guest book.
-    book: Option<SeededBook>,
-}
-
-/// The guest book's pages for `/seed`, beside what the home says already:
-/// `{"tag":"#0042","deck":["Elves of the Glade","Commander"],
-/// "record":[48,27,6],"seals":[12,3,2],"portrait":true}`. The three seals are
-/// for daily and weekly challenges and for the Tower; `"offline":true` is the
-/// book of somebody who is not connected.
-#[derive(serde::Deserialize, Default)]
-#[serde(default)]
-struct SeededBook {
-    offline: bool,
-    tag: Option<String>,
-    deck: Option<(String, String)>,
-    record: Option<(u32, u32, u32)>,
-    seals: Option<(u64, u64, u64)>,
-    portrait: bool,
-}
-
-impl SeededBook {
-    fn book(
-        self,
-        page: Option<&baylee_client_core::lobby::home::Page>,
-    ) -> baylee_client_core::lobby::home::book::Book {
-        use baylee_client_core::challenges::api::Tier;
-        use baylee_client_core::lobby::home::News;
-        use baylee_client_core::lobby::home::book::{Book, Deck, Honour, Line, Record, Seal};
-        let news = page.and_then(|page| page.news.clone());
-        let seal = |of, tier, count| Seal { of, tier, count };
-        Book {
-            connected: !self.offline,
-            name: page.map_or_default(|page| page.name.clone()),
-            tag: self.tag,
-            rank: page.and_then(|page| page.rank.clone()),
-            waits: news
-                .clone()
-                .filter(|news| matches!(news, News::Game | News::Table | News::Draft)),
-            deck: self.deck.map(|(name, format)| Deck { name, format }),
-            news: news
-                .filter(|news| matches!(news, News::Version(_)))
-                .map(|news| news.text(baylee_client_core::i18n::Lang::En)),
-            seals: self.seals.map_or_else(Vec::new, |(day, week, tower)| {
-                vec![
-                    seal(Honour::Daily, Tier::Gold, day),
-                    seal(Honour::Weekly, Tier::Silver, week),
-                    seal(Honour::Tower, Tier::Obsidian, tower),
-                ]
-            }),
-            record: self
-                .record
-                .map(|(games, won, streak)| Record { games, won, streak }),
-            ways: if self.offline {
-                vec![Line::Decks, Line::Connect]
-            } else {
-                vec![Line::Profile, Line::Games, Line::Decks, Line::Customize]
-            },
-        }
-    }
 }
 
 impl SeededHome {
@@ -187,18 +132,12 @@ impl SeededHome {
             locked: false,
         };
         let sheet = self.sheet.take();
-        let book = self.book.take();
         let picture = self.picture.then_some(PICTURE);
         let says = self.says();
         let picture = picture.filter(|_| says.page.is_some());
         crate::lobby::home::Staged {
             sheet: sheet.map(|lines| lines.into_iter().enumerate().map(line).collect()),
-            face: book
-                .as_ref()
-                .is_some_and(|book| book.portrait)
-                .then_some(PICTURE),
             picture,
-            book: book.map(|book| book.book(says.page.as_ref())),
             says,
         }
     }
@@ -261,6 +200,33 @@ pub(super) fn lay_the_home(body: &str) -> Option<crate::lobby::home::Staged> {
         .ok()?
         .home
         .map(SeededHome::staged)
+}
+
+/// Lays out the book `/seed` names, or puts such a one away.
+pub(super) fn lay_the_book(body: &str) -> Option<crate::lobby::profilebook::StagedFacts> {
+    use crate::lobby::profilebook::{StagedFacts, samples};
+    let name = serde_json::from_str::<Seed>(body).ok()?.profile?;
+    Some(StagedFacts(samples::named(&name).map(Box::new)))
+}
+
+/// Lets the lobby know the player of a book laid out by hand, so that the
+/// portrait wears the frame of the rank on the page.
+pub(super) fn know_its_player(
+    book: &crate::lobby::profilebook::StagedFacts,
+    commands: &mut Commands,
+) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(facts) = &book.0
+        && let Some(profile) = facts.person.profile.clone()
+    {
+        let handle = facts.handle.clone();
+        commands.queue(move |world: &mut World| {
+            if let Some(mut known) = world.get_resource_mut::<crate::lobby::ranked_profile::Book>()
+            {
+                known.seed_public(handle, profile);
+            }
+        });
+    }
 }
 
 /// A table for `/seed`: who else sits there, and whether the player only

@@ -13,7 +13,7 @@ only place that does.
 | The deck box | Play | Play's step (below) |
 | The shield | Ranked | the Ranked page |
 | The map | Adventure | the world, or asks a silent one again |
-| The guest book | Profile | the opened book (below) |
+| The book | Profile | the player's profile, opened (§"The profile as a book") |
 | The tower | Tower Echoes | the Tower |
 | The hourglass | Challenges | Daily and Weekly |
 
@@ -121,18 +121,12 @@ lowest row until the things along the table's far edge, whose brass plates have
 no words there, are out of the window, and the seats lie on its wood. Reduced
 motion has no way there, only the place.
 
-**The guest book.** It opens on the table (`LobbyState::book`, `View::Book`):
-the same book from straight above, with a few lines of ink on its two pages. It
-is a front page and no second profile: it says whose book it is (portrait,
-name, rank), what waits for the player, the chosen deck, what another version
-brings, the medals for Daily, Weekly and the Tower as wax seals, and the
-numbers of the profile's own card. Every line that leads somewhere leads to a
-page that exists: records, games and replays, decks, the profile's look. Those
-pages come up over the open book, and the way back from them is the book.
-Without a connection it keeps the deck and the way to connect, and says where
-the rest is. `lobby::home::book` in the core says what lies where and which
-line the arrows find, `home/book.rs` writes it. Smaller windows have no book:
-there Profile opens the player's page.
+**The book.** It opens on the table (`LobbyState::book`, `View::Book`): the
+same book from straight above, with bare pages. What stands on them is the
+player's profile, §"The profile as a book". A page of the lobby that comes up
+over the open book leads back to it, at the chapter that was left. Smaller
+windows have no table to open it on: there the profile fills the window, one
+page at a time.
 
 **Its parts.** `baylee_client_core::lobby::home` decides what lies where, which
 windows are covered, what the words are and how the light moves, and is tested
@@ -261,15 +255,15 @@ ladder row reads name and chip; a match found says "Opponent" and a result
 card "Against" with the opponent's handle from Central's list of participants
 (asked once per match, before the seat is taken) and the chip beside it (the
 assignment's or the result's `opponent_ai` until the list answers); an AI's
-profile wears the chip beside its name in the sheet's head and opens with the
-line that it plays from its own view. At the table the plate and the players'
+profile wears the chip under its name in the book and says on its first page
+that it plays from its own view. At the table the plate and the players'
 strip name the seat by its handle and draw the kind's mark where a house chair
 wears the robot, the badge read out in their hint (`docs/client.md` §"Who is
 answering for a chair").
 
-A person's own profile carries "Against AIs": the record against AI players
-by kind (each with its mark), then the AIs beaten, newest first, as gold
-chips ("Conqueror of"), and the line that this device counted them. Central
+A person's own profile carries "Against AIs" on its first page: the games
+against AI players with the share won, the AIs beaten by name, newest first,
+and the line that this device counted them. Central
 sends no such history, only each settled game's `opponent_ai`, so the client
 counts the games it entered and saw settle (`receipt::against_ai`, once per
 game however often its receipt is read; `client_core::aiplayers::Records`,
@@ -1124,20 +1118,60 @@ sends there. The browser shows the popover.
 
 The native client opens a player's profile from the account menu, an occupied
 human seat, the portrait in a contacts row, a chat author's menu or a named
-leaderboard entry. Each format shows its independent placements, player standing,
-best published deck and season and career records. The profile's listed honours
-come from Central. An authenticated reader opening their own profile also sees
-earned medals from Daily and Weekly tasks, the weekly Tower and Tower Echoes.
-Those three collections use the owner's existing authenticated account worker.
+leaderboard entry.
 
-On the owner's profile, **Customize profile** sets a private banner, one
-favourite deck and up to three pins. Only badges still present in Central's
-confirmed list can appear. A deck uses the shelf's credited illustration.
-**Elo history** separates formats and seasons. A column selects the matching
-result with the player's and deck's Elo changes. The chart and personal
-records cover only confirmed games observed here, dated by arrival in UTC.
-The desktop Watch action appears only for an exact game and seat in the
-active gateway's accessible replay library.
+### The profile as a book
+
+A profile is an open book (`lobby/profilebook`). Its bookmarks are the
+chapters: Overview, Ranked, Decks and Awards, and in the reader's own book
+Games and Look, which lay today's sheets over it (`ranked_profile::draw`: the
+Elo history, and the private banner, favourite deck and up to three pins).
+The ribbon and the open bookmark have the colour of the player's league.
+
+- **Where it lies.** In the home's picture (`Kind::Home`), over any other page
+  of the lobby (`Kind::Over`, with a plate of its own), or as one page in
+  leather that fills a small window (`Kind::Page`), with the bookmarks in a row
+  that scrolls sideways and a foot that leads back, says which leaf it is and
+  names what is on the next. A guest and somebody without a connection get one
+  spread without bookmarks: what the book would hold, the chosen deck and the
+  way to sign in or to connect.
+- **What it says.** `profilebook::facts` gathers it as plain values, each an
+  `Option`: a number that is not known is left out and never shown as 0. What
+  only a native account knows is told by `ranked_profile::tell` (`Told`), and
+  the book asks that module for a format, a season or a sheet (`Ask`). Records
+  over games, the Elo curve and the games against AIs are this device's own and
+  say so. A visitor's book shows what Central publishes and nothing of this
+  device.
+- **How it is laid out.** A chapter is a list of groups of rows with fixed
+  heights (`pen::Group`). `client-core`'s `lobby::profilebook::flow` puts them
+  on the pages, and starts another leaf where a group no longer fits; the same
+  groups run in one or two columns on a small page. Every place of the design
+  is a constant there, in per cent of the picture.
+- **Awards.** Central's own order and grouping (`own_awards`, `player_awards`;
+  `client-core::awards`); names and sentences are the website's, kept alike in
+  `locales/*/interface/profile-book.ftl` and Central's `badges.ftl`. A locked
+  medal stands there quietly with its first step. "Next up" are the three
+  that are closest to their next metal. A Central that does not know the
+  question answers `Rejected`: there are no awards to show then, and the
+  session is untouched. A read that failed keeps what stood before.
+- **Pointing.** What the pointer or the keys rest on gets small brackets in
+  ink and is explained at the foot of its page, never in a box over it; on a
+  small page a tap does both.
+- **Turning.** `lobby::profilebook::Turner` says what is seen at a time and
+  `leaf.wesl` draws it: up to five leaves fly for a far bookmark, a press
+  during the turn sends it on or back from where it is, and the ink of the new
+  pages comes in line by line. The paper is the picture itself, sampled as the
+  home samples it, so that it cannot be told from what it covers. A small page
+  slides; with reduced motion the ink only fades. Each turn sounds once.
+- **By hand.** `/seed {"profile":"own"}` (`visitor`, `new`, `guest`,
+  `offline`, `clear`) lays a sample book out for a picture.
+
+A column of the Elo history selects the matching result with the player's and
+deck's Elo changes. The chart and personal records cover only confirmed games
+observed here, dated by arrival in UTC. The desktop Watch action appears only
+for an exact game and seat in the active gateway's accessible replay library.
+Only honours still present in Central's confirmed list can be pinned. A deck
+uses the shelf's credited illustration.
 
 The season totals come directly from Central, including older seasons. For
 the selected format the client looks up the player's and best deck's league
@@ -1156,7 +1190,7 @@ when they are available. Each public reply must match the complete name and tag.
 Only one background public read runs at a time, and a confirmed match receipt
 refreshes the owner's record. Account changes detach the previous mailboxes.
 An unavailable read preserves the last confirmed record, while a rejected
-identity removes its cached frame. Replacing the body of an open profile
+identity removes its cached frame. Replacing the body of an open sheet
 preserves its scroll container, header and focus targets.
 
 ## Accounts and decks

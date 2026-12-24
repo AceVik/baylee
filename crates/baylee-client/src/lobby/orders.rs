@@ -46,30 +46,11 @@ pub(crate) const STEP: TabOrder = TabOrder {
     modal: false,
 };
 
-/// The opened guest book (§1.3 "Guest book"): the left page, the right one, then
-/// the top line from left to right.
+/// The player's book in the home's picture (§1.3 "The book"): the bookmarks,
+/// the left page, the right one, then the top line from left to right.
 pub(crate) const BOOK: TabOrder = TabOrder {
     name: "book",
-    stops: &[
-        "return",
-        "waits",
-        "choose",
-        "news",
-        "records",
-        "games",
-        "your-decks",
-        "customize",
-        "connect",
-        "baylee",
-        "back",
-        "advent",
-        "gateway",
-        "chat",
-        "friends",
-        "bell",
-        "settings",
-        "quit",
-    ],
+    stops: &super::profilebook::keys::IN_THE_HOME,
     modal: false,
 };
 
@@ -435,6 +416,7 @@ pub(crate) fn register(app: &mut App) {
             &super::deck_appearance::ORDER,
             #[cfg(not(target_arch = "wasm32"))]
             &super::advent::ORDER,
+            &super::profilebook::ORDER,
             #[cfg(not(target_arch = "wasm32"))]
             &super::ranked_profile::ORDER,
             #[cfg(not(target_arch = "wasm32"))]

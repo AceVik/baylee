@@ -1,4 +1,8 @@
-//! A player's public competitive record and the owner's confirmed trophy collection.
+//! What Central says of players and of the reader's own account: the reads,
+//! the portraits' frames, and the sheets of games and look. The profile
+//! itself is a book (`super::profilebook`), which is told what stands here
+//! (`tell`).
+use super::profilebook::PortraitKey;
 use super::{LobbyState, central};
 use crate::DuelPhase;
 use crate::rank_art::RankArt;
@@ -18,7 +22,9 @@ mod journal;
 mod model;
 mod ribbon;
 pub(super) use ribbon::ribbon;
+pub(super) use tell::open_own;
 pub(in crate::lobby) mod table;
+mod tell;
 pub(crate) use model::{Profile, badge, deck_frame, frame};
 #[cfg(test)]
 mod tests;
@@ -40,7 +46,6 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "favourite",
         "pages",
         "retry",
-        "refresh",
     ],
     modal: true,
 };
@@ -59,10 +64,6 @@ impl OpenProfile {
         Self(model::account_key(id))
     }
 }
-
-/// The localized anonymous portrait wears the frame belonging to its public ID.
-#[derive(Component)]
-struct PortraitKey(String);
 
 #[derive(Component)]
 pub(crate) struct Guest;
@@ -84,12 +85,15 @@ pub(crate) struct RefreshOwn;
 #[require(crate::ui_button::UiButton)]
 enum Action {
     Close,
-    Refresh,
 }
 
 #[derive(Resource, Default)]
 pub(crate) struct Page {
+    /// Whose book lies over the page in front.
     handle: Option<String>,
+    /// The sheet of the own games or look, over that book, the home's or a
+    /// page.
+    sheet: bool,
     refresh: bool,
     just_closed: bool,
 }
@@ -103,7 +107,19 @@ impl Page {
     }
 
     pub(crate) fn visible(&self) -> bool {
-        self.handle.is_some()
+        self.handle.is_some() || self.sheet
+    }
+
+    /// Puts the sheet away and shows what lay under it.
+    fn fold(&mut self) {
+        self.sheet = false;
+        self.just_closed = true;
+    }
+
+    /// Puts away everything of it.
+    fn close(&mut self) {
+        self.handle = None;
+        self.fold();
     }
 
     /// The authenticated owner can also inspect their private medals before
@@ -166,8 +182,10 @@ pub(crate) struct Book {
     owner: Option<central::Handle>,
     owner_key: Option<String>,
     private: Collection,
-    owner_read: Option<Inbox<Collection>>,
+    owner_read: Option<Inbox<awards::Answer>>,
     private_fresh_at: f64,
+    /// The awards of the player whose book was opened last.
+    visited: Option<awards::Visited>,
 }
 
 impl Book {
@@ -294,7 +312,7 @@ const LIFETIME: f64 = 120.0;
 const RETRY: f64 = 30.0;
 
 /// The player's best rank and rating and the seals for their medals, for the
-/// home's guest book.
+/// book as it lies on the home's table.
 fn tell_the_home(
     book: Res<Book>,
     state: Res<LobbyState>,
@@ -354,39 +372,20 @@ fn league_of(
     })
 }
 
-/// Opens the own profile on its look, which the guest book leads to.
-fn customize(
-    mut state: ResMut<LobbyState>,
-    mut page: ResMut<Page>,
-    mut book: ResMut<Book>,
-    mailbox: Res<crate::lobby::Mailbox>,
-) {
-    if !state.book.customize {
-        return;
-    }
-    state.book.customize = false;
-    page.open_own(&state);
-    if page.visible() {
-        book.journal.open_the_look(&mut state, &mailbox);
-    }
-}
-
 pub(super) fn install(app: &mut App) {
     app.init_resource::<super::home::Rank>()
         .init_resource::<super::home::Seals>()
         .init_resource::<super::home::Worn>()
-        .add_systems(Update, (tell_the_home, customize.before(act)));
-    let mut ways = app.world_mut().get_resource_or_init::<super::home::Ways>();
-    ways.profile = Some(|state| {
-        let page = state.central_ready();
-        (
-            baylee_client_core::lobby::home::Stand::Open,
-            page.then_some(super::Press::Header(
-                super::header::HeaderPress::PlayerProfile,
-            )),
-        )
-    });
-    ways.customize = Some(LobbyState::central_ready);
+        .add_systems(
+            Update,
+            (
+                tell_the_home,
+                tell::asked.before(act).before(tell::the_book),
+                tell::the_book
+                    .after(draw::draw)
+                    .before(super::profilebook::Read),
+            ),
+        );
     app.init_resource::<Book>()
         .init_resource::<Page>()
         .init_resource::<NewDiscs>()
@@ -410,6 +409,7 @@ pub(super) fn install(app: &mut App) {
         .add_systems(OnEnter(DuelPhase::Opening), |mut page: ResMut<Page>| {
             if page.visible() {
                 page.handle = None;
+                page.sheet = false;
             }
         })
         .add_systems(
@@ -475,16 +475,12 @@ fn act(
         .chain(keyed.iter().filter_map(|e| actions.get(*e).ok().copied()))
     {
         match action {
-            Action::Close => {
-                page.handle = None;
-                page.just_closed = true;
-            }
-            Action::Refresh => page.refresh = true,
+            Action::Close => page.fold(),
         }
     }
-    if page.visible() && codes.is_some_and(|c| c.just_pressed(KeyCode::Escape)) {
-        page.handle = None;
-        page.just_closed = true;
+    // The book under it answers its own Escape.
+    if page.sheet && codes.is_some_and(|c| c.just_pressed(KeyCode::Escape)) {
+        page.fold();
     }
 }
 
@@ -509,6 +505,7 @@ fn session(book: &mut Book, state: &LobbyState, page: &mut Page) {
             ..Book::default()
         };
         page.handle = None;
+        page.sheet = false;
     }
     let mine = state
         .central
@@ -599,7 +596,9 @@ fn tick(
         if let Some(entry) = page.handle.as_ref().and_then(|h| book.known.get_mut(h)) {
             entry.retry_at = 0.0;
         }
-        book.private_fresh_at = 0.0;
+        if page.handle == book.mine {
+            book.private_fresh_at = 0.0;
+        }
         book.next_poll = 0.0;
         page.refresh = false;
     }
@@ -617,6 +616,7 @@ fn tick(
     {
         read_private(book, now);
     }
+    awards::visit(book, page.handle.as_deref(), now);
     if book.reading.is_some() {
         return;
     }
@@ -744,18 +744,17 @@ fn receive(book: &mut Book, now: f64) {
             entry.retry_at = 0.0;
         }
     }
-    let private = book.owner_read.as_mut().and_then(|inbox| {
-        delivered(inbox, || Collection {
-            failed: true,
-            ..Collection::default()
-        })
-    });
-    if let Some(collection) = private {
+    let private = book
+        .owner_read
+        .as_mut()
+        .and_then(|inbox| delivered(inbox, || Err(baylee_account::Error::Unavailable)));
+    if let Some(answer) = private {
         book.owner_read = None;
-        let before = book.private.clone();
-        book.private.merge(collection);
-        if before != book.private {
+        if book.private.merge(answer) {
             book.revision = book.revision.wrapping_add(1);
+        }
+        if book.private.failed {
+            book.private_fresh_at = now + RETRY;
         }
     }
 }
@@ -769,8 +768,7 @@ fn read_private(book: &mut Book, now: f64) {
     };
     let (worker, inbox) = mpsc::sync_channel(1);
     if owner.submit(move |account| {
-        let awards = Collection::read(account);
-        let _ = worker.send(awards);
+        let _ = worker.send(account.own_awards());
     }) {
         book.owner_read = Some(Mutex::new(inbox));
         book.private_fresh_at = now + LIFETIME;

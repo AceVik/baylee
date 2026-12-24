@@ -1,0 +1,372 @@
+//! Books laid out by hand: for the tests, and for pictures through the
+//! harness's `/seed {"profile":"own"}`.
+
+use super::facts::{
+    Best, Deck, DeckRating, Facts, Machines, Person, Played, Tally, Whose,
+};
+use baylee_client_core::awards::{Awards, Medal, MedalKind};
+use baylee_client_core::challenges::api::Tier;
+use baylee_client_core::lobby::shelf::DeckArt;
+use baylee_client_core::ranks::Profile;
+use baylee_client_core::ranks::api::{
+    Award, AwardKind, Format, League, Rank, Record, Season, Standing, Track,
+};
+
+const fn rank(league: League, division: u8) -> Rank {
+    Rank {
+        league,
+        division: if division == 0 { None } else { Some(division) },
+        champion_place: None,
+    }
+}
+
+fn season(n: u8, ends: Option<i64>) -> Season {
+    Season {
+        id: [n; 16],
+        name: format!("S{n}"),
+        starts: 1_760_000_000 + i64::from(n) * 7_776_000,
+        ends,
+    }
+}
+
+fn standing(format: Format, track: Track, rank: Rank, elo: i32, wins: u32, losses: u32) -> Standing {
+    let draws = wins / 24;
+    let games = wins + losses + draws;
+    Standing {
+        career: Record {
+            games: games * 3,
+            wins: wins * 3,
+            losses: losses * 3,
+            draws: draws * 3,
+        },
+        placement_games: u8::try_from(games.min(10)).unwrap_or(10),
+        format,
+        track,
+        deck: (track == Track::Deck).then_some([7; 32]),
+        elo,
+        games,
+        wins,
+        losses,
+        draws,
+        rank,
+    }
+}
+
+fn profile() -> Profile {
+    let honour = |kind, format, track, n, rank| Award {
+        kind,
+        format,
+        track,
+        season: [n; 16],
+        rank,
+    };
+    use AwardKind::{Peak, SeasonFinish};
+    use Format::{Commander, Highlander, Standard};
+    Profile {
+        account: uuid::Uuid::from_u128(0x0195_8c3a_6c00_7000_8000_0000_0000_0001).into_bytes(),
+        season: season(4, None),
+        formats: vec![
+            standing(Standard, Track::Player, rank(League::Gold, 2), 1712, 48, 31),
+            standing(Commander, Track::Player, rank(League::Silver, 1), 1604, 17, 12),
+            standing(Highlander, Track::Player, rank(League::Unranked, 0), 1500, 3, 1),
+            standing(Standard, Track::Deck, rank(League::Platinum, 3), 1836, 31, 17),
+            standing(Commander, Track::Deck, rank(League::Silver, 1), 1611, 12, 9),
+        ],
+        awards: vec![
+            honour(Peak, Standard, Track::Player, 3, rank(League::Platinum, 4)),
+            honour(SeasonFinish, Standard, Track::Player, 3, rank(League::Gold, 1)),
+            honour(SeasonFinish, Standard, Track::Deck, 3, rank(League::Gold, 1)),
+            honour(Peak, Commander, Track::Player, 2, rank(League::Silver, 2)),
+            honour(SeasonFinish, Standard, Track::Player, 2, rank(League::Silver, 3)),
+        ],
+        ai: None,
+    }
+}
+
+fn medals(all: &[(MedalKind, u64, Option<Tier>, Option<u64>)]) -> Vec<Medal> {
+    all.iter()
+        .map(|&(kind, count, tier, next)| Medal {
+            kind,
+            count,
+            tier,
+            next,
+        })
+        .collect()
+}
+
+fn awards(of: Option<&Profile>, medals: Vec<Medal>) -> Awards {
+    Awards {
+        season: of.map(|p| p.season.clone()),
+        best_rank: of.and_then(Profile::best),
+        standings: of.map_or_default(|p| p.formats.clone()),
+        distinctions: of.map_or_default(|p| p.awards.clone()),
+        medals,
+    }
+}
+
+/// Every medal, in Central's own order.
+fn collected() -> Vec<Medal> {
+    use MedalKind as K;
+    medals(&[
+        (K::Weekly, 12, Some(Tier::Gold), Some(26)),
+        (K::FirstTry, 24, Some(Tier::Gold), Some(75)),
+        (K::Daily, 61, Some(Tier::Silver), Some(100)),
+        (K::Regular, 9, Some(Tier::Bronze), Some(30)),
+        (K::Tactician, 2, None, Some(5)),
+        (K::EchoesVictories, 140, Some(Tier::Platinum), Some(400)),
+        (K::EchoesAscents, 11, Some(Tier::Silver), Some(25)),
+        (K::EchoesUnbroken, 0, None, Some(1)),
+        (K::TowerPathfinder, 8, Some(Tier::Bronze), Some(25)),
+        (K::TowerSummit, 1, Some(Tier::Bronze), Some(5)),
+        (K::TowerUnbroken, 0, None, Some(1)),
+        (K::Advent, 1, Some(Tier::Bronze), Some(2)),
+        (K::BugHunter, 7, None, None),
+        (K::Recruiter, 1, Some(Tier::Bronze), Some(3)),
+    ])
+}
+
+fn untouched() -> Vec<Medal> {
+    use MedalKind as K;
+    medals(&[
+        (K::Daily, 0, None, Some(7)),
+        (K::Weekly, 0, None, Some(1)),
+        (K::Tactician, 0, None, Some(5)),
+        (K::FirstTry, 0, None, Some(3)),
+        (K::Regular, 0, None, Some(7)),
+        (K::EchoesVictories, 0, None, Some(10)),
+        (K::EchoesAscents, 0, None, Some(1)),
+        (K::EchoesUnbroken, 0, None, Some(1)),
+        (K::TowerPathfinder, 0, None, Some(5)),
+        (K::TowerSummit, 0, None, Some(1)),
+        (K::TowerUnbroken, 0, None, Some(1)),
+        (K::Advent, 0, None, Some(1)),
+        (K::Recruiter, 0, None, Some(1)),
+    ])
+}
+
+fn art(id: &str, artist: &str) -> Option<DeckArt> {
+    let (a, b) = (&id[..1], &id[1..2]);
+    Some(DeckArt {
+        url: format!("https://cards.scryfall.io/art_crop/front/{a}/{b}/{id}.jpg"),
+        artist: artist.to_owned(),
+    })
+}
+
+fn shelf() -> Vec<Deck> {
+    let deck = |at: usize, name: &str, format: &str, copies, identity: &str| Deck {
+        index: Some(at),
+        name: name.to_owned(),
+        format: format.to_owned(),
+        copies,
+        identity: identity.to_owned(),
+        ..Deck::default()
+    };
+    let rated = |rank, elo, placement_games| {
+        Some(DeckRating {
+            rank,
+            elo,
+            placement_games,
+            record: None,
+        })
+    };
+    let played = |games, wins| {
+        Some(Tally {
+            games,
+            wins,
+            streak: Some(4),
+        })
+    };
+    vec![
+        Deck {
+            art: art("276f5cee-a501-4658-bd4d-7a044bf1ccbc", "Magali Villeneuve"),
+            rating: rated(rank(League::Platinum, 3), 1836, 10),
+            played: played(49, 31),
+            ..deck(0, "Elves of the Glade", "Standard", 60, "G")
+        },
+        Deck {
+            art: art("705b4d97-2f50-47f7-9053-d748f4337553", "Jason Rainville"),
+            rating: rated(rank(League::Silver, 1), 1611, 10),
+            played: played(22, 12),
+            ..deck(1, "What the river gives back", "Commander", 100, "UBG")
+        },
+        Deck {
+            art: art("d6bfa227-4309-40ed-952c-279595eab17e", "Gabor Szikszai"),
+            played: played(6, 2),
+            ..deck(2, "Quick feet", "Standard", 60, "R")
+        },
+        deck(3, "First sketch of a very long deck name", "Highlander", 100, "WU"),
+    ]
+}
+
+/// The owner's book, with something in every line of it.
+pub(crate) fn own() -> Facts {
+    let page = profile();
+    let mut elo = 1560;
+    let games = (0..34_i32)
+        .map(|n| {
+            let won = (n * 7 + 3) % 5 > 1;
+            let delta = if won { 14 + n % 5 } else { -(12 + n % 4) };
+            elo += delta;
+            Played {
+                format: if n % 6 == 5 {
+                    Format::Commander
+                } else {
+                    Format::Standard
+                },
+                won: (n != 20).then_some(won),
+                elo,
+                delta,
+            }
+        })
+        .collect();
+    Facts {
+        whose: Whose::Own,
+        connected: true,
+        handle: "Wanderer#0042".into(),
+        name: "Wanderer".into(),
+        tag: Some("#0042".into()),
+        since: Some((2025, time::Month::March)),
+        person: Person {
+            key: "Wanderer#0042".into(),
+            awards: Some(awards(Some(&page), collected())),
+            profile: Some(page.clone()),
+            reading: false,
+            failed: false,
+        },
+        tally: Some(Tally {
+            games: 212,
+            wins: 121,
+            streak: Some(9),
+        }),
+        games,
+        best: Best {
+            elo: Some(1764),
+            gain: Some(27),
+        },
+        machines: Some(Machines {
+            wins: 14,
+            games: 23,
+            beaten: vec!["Mistral-01".into(), "Haiku-Hoch".into(), "Zephyr-03".into()],
+        }),
+        pins: page.awards.iter().take(3).cloned().collect(),
+        decks: shelf(),
+        next: Some(0),
+        waits: Some("Your draft waits".into()),
+        news: None,
+        format: None,
+        seasons: vec![
+            season(3, Some(1_793_000_000)),
+            season(2, Some(1_785_000_000)),
+            season(1, Some(1_777_000_000)),
+        ],
+        season: None,
+        position: Some(27),
+    }
+}
+
+/// Somebody else's: only what a visitor may see.
+pub(crate) fn visitor() -> Facts {
+    let page = profile();
+    let decks = page
+        .formats
+        .iter()
+        .filter(|s| s.track == Track::Deck)
+        .map(|s| Deck {
+            name: baylee_client_core::ranks::format_name(
+                s.format,
+                baylee_client_core::i18n::Lang::En,
+            )
+            .to_owned(),
+            rating: Some(DeckRating {
+                rank: s.rank,
+                elo: s.elo,
+                placement_games: s.placement_games,
+                record: Some(Record {
+                    games: s.games,
+                    wins: s.wins,
+                    losses: s.losses,
+                    draws: s.draws,
+                }),
+            }),
+            ..Deck::default()
+        })
+        .collect();
+    Facts {
+        whose: Whose::Other,
+        connected: true,
+        handle: "Mira#1f07".into(),
+        name: "Mira".into(),
+        tag: Some("#1f07".into()),
+        since: Some((2026, time::Month::August)),
+        person: Person {
+            key: "Mira#1f07".into(),
+            awards: Some(awards(Some(&page), collected())),
+            profile: Some(page),
+            ..Person::default()
+        },
+        decks,
+        seasons: vec![
+            season(3, Some(1_793_000_000)),
+            season(2, Some(1_785_000_000)),
+        ],
+        ..Facts::default()
+    }
+}
+
+/// Somebody who has just begun.
+pub(crate) fn newcomer() -> Facts {
+    let page = Profile {
+        account: uuid::Uuid::from_u128(0x01b5_0000_0000_7000_8000_0000_0000_0001).into_bytes(),
+        season: season(4, None),
+        formats: vec![],
+        awards: vec![],
+        ai: None,
+    };
+    Facts {
+        whose: Whose::Own,
+        connected: true,
+        handle: "Newly#0007".into(),
+        name: "Newly".into(),
+        tag: Some("#0007".into()),
+        since: Some((2026, time::Month::December)),
+        person: Person {
+            key: "Newly#0007".into(),
+            awards: Some(awards(None, untouched())),
+            profile: Some(page),
+            ..Person::default()
+        },
+        decks: shelf().into_iter().skip(3).map(|d| Deck { index: Some(0), ..d }).collect(),
+        next: Some(0),
+        ..Facts::default()
+    }
+}
+
+/// Nobody's: a guest at a gateway, or somebody without one.
+pub(crate) fn nobody(connected: bool) -> Facts {
+    Facts {
+        whose: Whose::Nobody,
+        connected,
+        name: "Guest".into(),
+        tag: (!connected).then(|| "not connected".into()),
+        decks: shelf()
+            .into_iter()
+            .take(1)
+            .map(|deck| Deck { rating: None, ..deck })
+            .collect(),
+        next: Some(0),
+        ..Facts::default()
+    }
+}
+
+/// The book of this name.
+#[cfg(feature = "dev-control")]
+pub(crate) fn named(name: &str) -> Option<Facts> {
+    Some(match name {
+        "own" => own(),
+        "visitor" => visitor(),
+        "new" => newcomer(),
+        "guest" => nobody(true),
+        "offline" => nobody(false),
+        _ => return None,
+    })
+}

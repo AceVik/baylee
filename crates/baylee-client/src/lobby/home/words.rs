@@ -36,7 +36,7 @@ const SPACED: f32 = 0.04;
 
 /// The faces the table is written in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Face {
+pub(in crate::lobby) enum Face {
     /// Raised letters on brass.
     Brass,
     /// A name in ink.
@@ -45,8 +45,6 @@ pub(super) enum Face {
     Plain,
     /// Slanted ink.
     Slant,
-    /// A small head, and a number on wax.
-    Head,
     /// A drawn sign.
     Sign,
 }
@@ -147,11 +145,11 @@ fn cut(line: &mut Line, room: f32, least: f32, fonts: &UiFonts, ruler: &mut Rule
     Some(())
 }
 
-pub(super) fn font_of(fonts: &UiFonts, face: Face, text: &str, size: f32) -> TextFont {
+pub(in crate::lobby) fn font_of(fonts: &UiFonts, face: Face, text: &str, size: f32) -> TextFont {
     // The book's face has no Cyrillic; the interface's own one has.
     let bare = text.chars().any(|c| ('\u{400}'..='\u{52f}').contains(&c));
     let (font, weight) = match (face, bare) {
-        (Face::Brass | Face::Head, _) | (Face::Name, true) => (&fonts.bold, 400),
+        (Face::Brass, _) | (Face::Name, true) => (&fonts.bold, 400),
         (Face::Name, false) => (&fonts.serif, 700),
         (Face::Plain, false) => (&fonts.serif, 400),
         (Face::Plain, true) => (&fonts.text, 400),

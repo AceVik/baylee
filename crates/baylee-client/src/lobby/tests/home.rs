@@ -462,7 +462,7 @@ fn in_book(app: &App) -> bool {
     home::in_book(app.world().resource::<LobbyState>())
 }
 
-/// The table with the guest book opened on it, as a player has it who is
+/// The table with the player's book opened on it, as somebody has it who is
 /// signed in at a gateway.
 fn opened() -> App {
     let mut app = lobby((1280.0, 720.0), everything());
@@ -494,7 +494,7 @@ fn the_book_opens_and_closes() {
         let mut app = opened();
         assert!(stops(&mut app).is_empty(), "the table's stops stayed");
         let there = stops_of(&mut app, &orders::BOOK);
-        for id in ["choose", "games", "your-decks", "back", "bell"] {
+        for id in ["mark-1", "mark-6", "right-01", "back", "bell"] {
             assert!(there.contains(&id), "{id} is missing: {there:?}");
         }
         if by_key {
@@ -511,22 +511,27 @@ fn the_book_opens_and_closes() {
     }
 }
 
-/// A page opened from the book leads back to the book, and from there to the
+/// A page opened over the book leads back to the book, and from there to the
 /// table; the pages Play leads to do not.
 #[test]
 fn a_page_out_of_the_book_leads_back_to_it() {
     let mut app = opened();
-    let decks = line_of(&mut app, "your-decks").expect("the decks");
-    press(&mut app, decks);
+    press_key(&mut app, KeyCode::Digit2, Key::Character("2".into()), &[]);
+    app.update();
+    assert!(in_book(&app), "a digit is a bookmark here, not the lobby's own");
+    press_key(&mut app, KeyCode::Digit4, Key::Character("4".into()), &[]);
+    app.update();
+    app.world_mut().resource_mut::<LobbyState>().hub = Hub::Decks;
     app.update();
     app.update();
-    assert_eq!(hub(&app), Hub::Decks);
     assert!(!in_book(&app));
     let back = Press::Hub(HubPress::Book(home::BookPress::Open));
     assert!(presses(&mut app).contains(&back), "the plate on the beam");
     press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     app.update();
+    app.update();
     assert!(in_book(&app), "Escape goes back one page");
+    assert_eq!(focused_id(&app), Some("mark-4"), "at the chapter left");
     press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     app.update();
     assert!(in_front(&app), "and from the book to the table");
@@ -536,11 +541,9 @@ fn a_page_out_of_the_book_leads_back_to_it() {
 #[test]
 fn another_deck_is_chosen_over_the_book() {
     let mut app = opened();
-    assert_eq!(
-        line_of(&mut app, "choose"),
-        Some(Press::Play(PlayPress::ChangeDeck))
-    );
-    press(&mut app, Press::Play(PlayPress::ChangeDeck));
+    let choose = Press::Play(PlayPress::ChangeDeck);
+    assert!(presses(&mut app).contains(&choose));
+    press(&mut app, choose);
     app.update();
     app.update();
     assert!(presses(&mut app).contains(&Press::Play(PlayPress::PickDeck(0))));
@@ -551,13 +554,14 @@ fn another_deck_is_chosen_over_the_book() {
     assert!(!presses(&mut app).contains(&Press::Play(PlayPress::PickDeck(0))));
 }
 
-/// Tab and the arrows find the same lines, and the beam above them.
+/// Tab finds every line, the beam above them too, and a digit turns to a
+/// bookmark.
 #[test]
 fn the_keys_walk_the_book() {
     let mut app = opened();
     let there = stops_of(&mut app, &orders::BOOK);
     let first = focused_id(&app).expect("a line");
-    assert_eq!(first, "games", "the first way on");
+    assert_eq!(first, "mark-1", "the open bookmark");
     let mut walked = vec![first];
     for _ in 1..there.len() {
         tab(&mut app, false);
@@ -568,20 +572,20 @@ fn the_keys_walk_the_book() {
     tab(&mut app, false);
     assert_eq!(focused_id(&app), Some(first));
     for (code, key, to) in [
-        (KeyCode::ArrowDown, Key::ArrowDown, "your-decks"),
-        (KeyCode::ArrowDown, Key::ArrowDown, "your-decks"),
-        (KeyCode::ArrowLeft, Key::ArrowLeft, "choose"),
-        (KeyCode::ArrowRight, Key::ArrowRight, "games"),
-        (KeyCode::ArrowUp, Key::ArrowUp, "back"),
-        (KeyCode::ArrowDown, Key::ArrowDown, "games"),
+        (KeyCode::Digit3, Key::Character("3".into()), "mark-3"),
+        (KeyCode::PageDown, Key::PageDown, "mark-4"),
+        (KeyCode::BracketLeft, Key::Character("[".into()), "mark-3"),
+        (KeyCode::Digit1, Key::Character("1".into()), "mark-1"),
     ] {
         press_key(&mut app, code, key, &[]);
+        app.update();
+        app.update();
         assert_eq!(focused_id(&app), Some(to), "{code:?}");
     }
 }
 
-/// Without a connection the book says so, and leads to the decks and to a
-/// gateway; a guest at a gateway signs in instead of reading.
+/// Without a connection the book has one spread and no bookmarks, and leads
+/// to a gateway.
 #[test]
 fn the_book_without_an_account() {
     let mut app = lobby((1280.0, 720.0), everything());
@@ -594,12 +598,9 @@ fn the_book_without_an_account() {
     app.update();
     app.update();
     assert!(in_book(&app));
-    assert_eq!(
-        line_of(&mut app, "connect"),
-        Some(Press::Hub(HubPress::SignOut))
-    );
-    assert!(line_of(&mut app, "your-decks").is_some());
-    assert!(line_of(&mut app, "games").is_none());
+    assert!(presses(&mut app).contains(&Press::Hub(HubPress::SignOut)));
+    let there = stops_of(&mut app, &orders::BOOK);
+    assert!(!there.iter().any(|id| id.starts_with("mark")), "{there:?}");
 }
 
 /// The harness can send the home away, so that what it costs is read against

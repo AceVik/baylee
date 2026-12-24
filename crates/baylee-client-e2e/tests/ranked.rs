@@ -504,15 +504,15 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
         capture(client, "ranked-champion")?;
         client.click(text("Mistral-01#0001"))?;
         client.wait_until("the named player's public profile", |s| {
-            s.shows("Player profile")
-                && s.shows("Career · 3540 games")
-                && s.shows("1775 Elo")
-                && s.shows("Ranked honours")
+            s.shows("Close the book")
+                && s.shows("Mistral-01")
+                && s.shows("This season")
+                && s.shows("In numbers")
         })?;
         capture(client, "ranked-profile")?;
         client.press(Key::named("Escape"))?;
         client.wait_until("return from the profile to its ladder", |s| {
-            !s.shows("Player profile") && s.shows("Mistral-01")
+            !s.shows("Close the book") && s.shows("Mistral-01")
         })?;
         // The pointer still rests on the first row, whose hover card names
         // the player too: the wheel turns over the row itself.

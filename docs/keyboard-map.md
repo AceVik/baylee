@@ -43,11 +43,14 @@ back to the home. On the unfolded list `Tab` also walks the search, the order
 and the filter chips, `↑` `↓` go between those rows and the tables, `←` `→`
 along the chips, and `Esc` folds it first.
 
-In the opened guest book the focus starts on what waits, or else on the first
-way on. `Tab` walks the left page, the right one and then the beam; `↑` `↓` go
-along a page's lines, `←` `→` to the other page, and `↑` from a page's first
-line up onto the beam. `Esc` leaves a page that was opened from the book for the
-book, and the book for the home.
+In the profile's book the focus starts on what waits, or else on the open
+bookmark. `1` to `6` open a bookmark, `Page Down` and `]` turn a leaf on, `Page
+Up` and `[` back. `Tab` walks the bookmarks, the left page, the right one and
+then the beam; the arrows go to whatever lies that way, across the spine and
+from a page's first line up to the bookmarks. What has the focus is explained
+at the foot of its page. `Enter` or `Space` follows it. `Esc` goes from a later
+leaf to its chapter's first, from there out of the book, and first of all puts
+away a sheet that lies over it.
 
 | Action | Default | Status |
 |---|---|---|
