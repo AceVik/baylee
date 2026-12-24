@@ -3,6 +3,8 @@
 use super::{BASICS, BTreeMap, CardIndex, Main, Result, ensure};
 use baylee_cards::formats::{self, Shape};
 
+mod survey;
+
 type Counts = BTreeMap<CardIndex, u32>;
 
 fn remove_one(full: &Counts, answer: CardIndex) -> Result<Counts> {
