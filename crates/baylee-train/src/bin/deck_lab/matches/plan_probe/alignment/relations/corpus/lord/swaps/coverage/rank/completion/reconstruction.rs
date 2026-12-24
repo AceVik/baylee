@@ -8,6 +8,7 @@ use super::{
 mod baseline;
 mod context;
 mod coverage;
+mod pips;
 mod sacrifice;
 mod tests;
 
