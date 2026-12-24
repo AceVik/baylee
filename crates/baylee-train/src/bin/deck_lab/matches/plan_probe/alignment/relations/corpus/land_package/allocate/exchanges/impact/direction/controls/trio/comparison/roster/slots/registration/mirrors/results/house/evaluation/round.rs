@@ -4,6 +4,8 @@ use super::super::super::super::PreparedTable;
 use super::{Evaluation, Method, Played, Result, Start, ensure, evaluate, preflight};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod families;
+
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Counts {
     starts: usize,
