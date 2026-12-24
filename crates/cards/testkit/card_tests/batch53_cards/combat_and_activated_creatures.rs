@@ -305,11 +305,12 @@ fn aphelia_viper_whisperer_attack_snake_token_and_deathtouch_half_life_loss() {
 }
 
 /// "Whenever Aphelia attacks, you may pay {1}{B/G}. If you do, create a 1/1
-/// black Snake": one attack, one payment, one Snake, with mana for thirty.
+/// black Snake": one attack, one payment (CR 508.3a), one Snake, with mana
+/// for thirty.
 /// "{4}{B}: Until end of turn, whenever one or more Gorgons and/or Snakes you
 /// control deal combat damage to a player, that player loses half their life"
-/// is an ability like any other: activated twice, also in the declare
-/// attackers step, it is two such triggers on the one hit.
+/// is an ability like any other: activated twice (CR 117.1b), also in the
+/// declare attackers step, it is two such triggers on the one hit.
 #[test]
 fn aphelia_asks_once_an_attack_and_her_ability_is_paid_as_often_as_wanted() {
     let mut e = prepared(&[], &[index::APHELIA_VIPER_WHISPERER], &[]);

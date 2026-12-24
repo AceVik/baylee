@@ -404,7 +404,7 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   The lands of Will Riker, First in the Field are sacrificed by one delayed
 ///   trigger (CR 603.7), not by one for each of them.
 ///   An ability that would ask a player who has left ten thousand times and
-///   more goes on to its end (CR 608.2m). Before, the rest of it was lost.
+///   more goes on to its end (CR 608.2c). Before, the rest of it was lost.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

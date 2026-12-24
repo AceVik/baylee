@@ -1,10 +1,11 @@
 //! A question a resolution asked of a player who has left the game since.
 //!
 //! What they were to pay is not paid (CR 800.4f), a choice an effect wanted of
-//! them is somebody else's (CR 800.4g), and the resolution goes on
-//! (CR 608.2m). How it goes on depends on the question, so [`Skip::of`] names
-//! every one: a new [`AwaitingOp`] does not compile until somebody has said
-//! what becomes of it when its player concedes.
+//! them is somebody else's (CR 800.4g), and the resolution goes on with its
+//! next instruction (CR 608.2c), also one of their own that left the stack
+//! with them (CR 608.2m). How it goes on depends on the question, so
+//! [`Skip::of`] names every one: a new [`AwaitingOp`] does not compile until
+//! somebody has said what becomes of it when its player concedes.
 
 use super::{AwaitingOp, Flow, Resolution, subjects};
 use crate::choice::{Pending, YesNoPrompt};

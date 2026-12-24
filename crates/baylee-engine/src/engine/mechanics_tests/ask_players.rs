@@ -390,7 +390,7 @@ fn a_player_who_concedes_is_passed_over() {
     }
 }
 
-/// CR 800.4f, 608.2m: however often an ability would ask a player who has
+/// CR 800.4f, 608.2c: however often an ability would ask a player who has
 /// left, the rest of it still happens; below rules revision 7 it was lost.
 #[test]
 fn a_long_haggle_with_a_player_who_left_is_carried_through() {
