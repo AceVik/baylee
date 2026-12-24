@@ -7,6 +7,7 @@ use super::{
 };
 use baylee_cards::dsl::{ActivationLimit, ActivationTiming, ActivationZone, TriggerZone};
 
+mod entry;
 mod survey;
 pub(crate) use survey::report;
 
@@ -96,6 +97,7 @@ fn front(id: CardIndex) -> Option<&'static [AbilityDef]> {
 fn produced(id: CardIndex) -> Option<TypeSet> {
     let abilities = front(id)?;
     let effects = match abilities {
+        [AbilityDef::Triggered { .. }] => return entry::fixed_token(abilities),
         [
             AbilityDef::Spell {
                 effects,
