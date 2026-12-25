@@ -384,7 +384,7 @@ fn deck_builder(client: &Client, _root: &Path, _pace: Pace) -> Result<()> {
         .find(|control| control.press.starts_with("Decks(Edit("))
         .map(|control| control.press.clone())
         .context("no list to edit")?;
-    client.click(press(list))?;
+    client.click_first(&list)?;
     client.wait_until("the builder", |s| {
         s.control("Build(CloseBuilder)").is_some()
     })?;
