@@ -124,3 +124,9 @@ BuildHandSummary =
        *[other] não terrenos
     }
 DecksAllFormats = Todos os formatos
+DeckWithCommander =
+    { $cards } + { $commanders } { $commanders ->
+        [one] comandante
+       *[other] comandantes
+    }
+BuildStatsBesideCommander = sem comandante

@@ -12,6 +12,7 @@
 //!   the badge line (format, next game, what will not play), never one line.
 
 use super::DeckSummary;
+use crate::deckled::Led;
 use crate::i18n::{Lang, Phrase};
 use crate::images::{self, ArtSize, Face};
 use baylee_core::deckdigest::Leader;
@@ -212,16 +213,40 @@ pub fn saved_ago(lang: Lang, now: u64, then: u64) -> String {
     }
 }
 
-/// The tile's meta line: "100 · SB 0 · saved 2 days ago".
+/// A listed deck's size. Its `copies` hold the commanders; an older gateway
+/// sends `lines`, not copies, and they are still a count.
+pub(super) fn led(copies: u32, lines: usize, commanders: usize) -> Led {
+    let total = if copies > 0 {
+        copies
+    } else {
+        u32::try_from(lines).unwrap_or(u32::MAX)
+    };
+    Led::of_total(total, commanders)
+}
+
+impl DeckSummary {
+    /// Its size: the cards beside its commanders, and them.
+    #[must_use]
+    pub fn led(&self) -> Led {
+        led(self.copies, self.cards, self.commanders.len())
+    }
+
+    /// The cards in its sideboard, by the same rule.
+    #[must_use]
+    pub fn side(&self) -> u32 {
+        if self.side_copies > 0 {
+            self.side_copies
+        } else {
+            u32::try_from(self.sideboard).unwrap_or(u32::MAX)
+        }
+    }
+}
+
+/// The tile's meta line: "60 · SB 15 · saved 2 days ago", and for a deck with
+/// a commander "99 + 1 commander · saved 2 days ago".
 #[must_use]
 pub fn meta_line(lang: Lang, deck: &DeckSummary, now: u64) -> String {
-    let (main, side) = if deck.copies > 0 || deck.cards == 0 {
-        (deck.copies.to_string(), deck.side_copies.to_string())
-    } else {
-        // An older gateway sends lines, not copies; they are still a count.
-        (deck.cards.to_string(), deck.sideboard.to_string())
-    };
-    let mut line = Phrase::DeckMeta.fill(lang, &[&main, &side]);
+    let mut line = deck.led().with_side(lang, deck.side());
     let saved = saved_ago(lang, now, deck.updated_at);
     if !saved.is_empty() {
         line.push_str(" · ");

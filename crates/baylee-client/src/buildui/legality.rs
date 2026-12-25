@@ -12,6 +12,7 @@ use crate::shellkit::surfaces::{self, SheetWidth};
 use baylee_cardtext::Standing;
 use baylee_client_core::deckbuilder::legality::Line;
 use baylee_client_core::deckcheck::format_name;
+use baylee_client_core::deckled::Parted;
 
 /// A standing's mark and ink.
 fn sign(standing: Standing) -> (char, Color) {
@@ -397,15 +398,21 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
                 format!("{format} · {}", variant.label)
             };
             let v_name = cell(commands, kit, &label, m.small, tokens::INK, true);
+            // Both decks as the list shows them, so a commander is neither
+            // counted nor compared twice.
+            let held = Parted::of(&variant.cards, &variant.commanders);
             let mut meta = match counts {
-                Some([main, side]) => format!("{main} / {side} \u{b7} {status_word}"),
+                Some([_, side]) => {
+                    format!("{} / {side} \u{b7} {status_word}", held.led().brief())
+                }
                 None => status_word,
             };
             if !active && counts.is_some() {
                 use std::fmt::Write as _;
+                let now = Parted::of(&current.cards, &current.commanders);
                 let delta = baylee_core::deckdiff::deck_delta(
-                    [&current.cards, &current.sideboard, &current.commanders],
-                    [&variant.cards, &variant.sideboard, &variant.commanders],
+                    [&now.cards, &current.sideboard, &now.leaders],
+                    [&held.cards, &variant.sideboard, &held.leaders],
                 );
                 if delta.added > 0 || delta.removed > 0 {
                     let _ = write!(meta, " · +{} −{}", delta.added, delta.removed);

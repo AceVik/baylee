@@ -117,3 +117,5 @@ BuildHandSummary =
        *[other] 대지 아닌 카드 { $spells }장
     }
 DecksAllFormats = 모든 포맷
+DeckWithCommander = { $cards } + { $commanders } Commander
+BuildStatsBesideCommander = Commander 제외

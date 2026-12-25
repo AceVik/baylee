@@ -112,6 +112,7 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "assist-examples",
         "pool",
         "commander",
+        "leader",
         "lands",
         "tabs",
         "group",

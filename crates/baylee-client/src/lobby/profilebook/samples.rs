@@ -4,6 +4,7 @@
 use super::facts::{Best, Deck, DeckRating, Facts, Machines, Person, Played, Tally, Whose};
 use baylee_client_core::awards::{Awards, Medal, MedalKind};
 use baylee_client_core::challenges::api::Tier;
+use baylee_client_core::deckled::Led;
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::lobby::shelf::DeckArt;
 use baylee_client_core::ranks::Profile;
@@ -200,11 +201,11 @@ fn art(id: &str, artist: &str) -> DeckArt {
 }
 
 fn shelf() -> Vec<Deck> {
-    let deck = |at: usize, name: &str, format: &str, copies, identity: &str| Deck {
+    let deck = |at: usize, name: &str, format: &str, cards, identity: &str| Deck {
         index: Some(at),
         name: name.to_owned(),
         format: format.to_owned(),
-        copies,
+        size: Led::of_total(cards, usize::from(format == "Commander")),
         identity: identity.to_owned(),
         ..Deck::default()
     };

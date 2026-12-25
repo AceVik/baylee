@@ -12,7 +12,7 @@ mod deck;
 mod import;
 pub(crate) mod pool;
 pub(super) mod quantity;
-pub(crate) use deck::deck_row;
+pub(crate) use deck::{card_ink, check_mark, deck_row};
 pub(crate) use import::{import_found, import_head, import_row};
 pub(crate) use pool::{pool_compact_row, pool_grid_row, pool_row_at};
 

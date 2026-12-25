@@ -121,3 +121,5 @@ BuildHandSummary =
        *[other] Nichtländer
     }
 DecksAllFormats = Alle Formate
+DeckWithCommander = { $cards } + { $commanders } Commander
+BuildStatsBesideCommander = ohne Commander

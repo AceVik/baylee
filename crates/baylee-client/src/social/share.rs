@@ -4,6 +4,7 @@
 use super::{ChatUi, SocialHost};
 use crate::lobby::{LobbyState, replays};
 use baylee_client_core::deckbuilder::{DeckBuilder, Zone};
+use baylee_client_core::i18n::Lang;
 use baylee_client_core::lobby::Screen;
 use baylee_client_core::replay::library::{Entry, EntrySource};
 use baylee_client_core::social::{Attachment, Body, ChatPhrase, ConvId, Intent, Social};
@@ -128,7 +129,15 @@ fn deck(builder: &DeckBuilder) -> Option<Body> {
         .filter(|c| !c.is_control())
         .take(60)
         .collect();
-    let text = format!("Deck · {name}  ({} + {})", size(&main), size(&side));
+    // A commander is said beside the rest, as everywhere a deck is counted;
+    // the attachment carries the deck as it is stored.
+    let led = builder.led();
+    let count = if led.leaders > 0 {
+        led.with_side(Lang::En, size(&side))
+    } else {
+        format!("{} + {}", size(&main), size(&side))
+    };
+    let text = format!("Deck · {name}  ({count})");
     let attachment = Attachment::Deck {
         main,
         side,
@@ -231,5 +240,38 @@ mod tests {
             decklist(&share).unwrap(),
             format!("CMD: 1 {name}\n1 {name}\nSB: 1 {name}\n")
         );
+    }
+
+    /// The line says the commander beside the rest; the deck it carries is
+    /// the stored one, the commander among its rows.
+    #[test]
+    fn the_line_counts_a_commander_beside_the_rest() {
+        let pool = baylee_cards::all()
+            .take(2)
+            .map(|def| baylee_client_core::PoolCard {
+                index: def.index.get(),
+                name: def.name().to_owned(),
+                english_name: def.name().to_owned(),
+                commander: true,
+                basic_land: true,
+                ..Default::default()
+            })
+            .collect();
+        let mut builder = DeckBuilder::new();
+        builder.set_pool(pool, true);
+        builder.set_name("Roots");
+        for _ in 0..99 {
+            assert!(builder.add(1, Zone::Main));
+        }
+        assert!(builder.add(1, Zone::Side));
+        assert_eq!(deck(&builder).unwrap().text, "Deck · Roots  (99 + 1)");
+        assert!(builder.remove(1, Zone::Side));
+        assert!(builder.set_commander(0));
+        let body = deck(&builder).unwrap();
+        assert_eq!(body.text, "Deck · Roots  (99 + 1 commander)");
+        let Some(Attachment::Deck { main, .. }) = body.attachment else {
+            panic!("a deck is attached");
+        };
+        assert_eq!(main.iter().map(|(_, n)| *n).sum::<u16>(), 100);
     }
 }

@@ -6,7 +6,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, rarity_counts: [u32; 4]) 
     let m = kit.m;
     let lang = env.lang();
     let deck = env.deck();
-    let counts = deck.counts();
+    let counts = deck.library_counts();
     let type_head = caption(commands, kit, Phrase::BuildByType.text(lang));
     let mut type_items = vec![type_head];
     for (group, n) in deck.group_counts() {

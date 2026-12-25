@@ -128,10 +128,11 @@ fn source_odds(
         return Vec::new();
     };
     let kit = env.kit;
-    let pips = env.deck().pips();
+    let deck = env.deck();
+    let (pips, leader) = (deck.pips(), deck.leader_pips());
     let mut items = Vec::new();
     for (at, colour) in "WUBRG".chars().enumerate() {
-        if library.sources[at] == 0 && pips[at] == 0 {
+        if library.sources[at] == 0 && pips[at] == 0 && leader[at] == 0 {
             continue;
         }
         if items.is_empty() {

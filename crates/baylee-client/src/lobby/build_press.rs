@@ -235,6 +235,9 @@ pub(crate) enum BuildPress {
     /// commander's slot: its picture in the commander box does what a deck
     /// row's picture does, with either list open (#255).
     PickCommanderPrint(usize),
+    /// Open the card's window on a commander's own deck row, by the
+    /// commander's slot: the line it stands on does what a deck row does.
+    InspectCommander(usize),
     /// Move the picker's carousel.
     PickerStep(i32),
     /// Jump the carousel to one printing, by its place in the visible list.
@@ -867,16 +870,11 @@ impl BuildPress {
             }
             BuildPress::RemoveAll(at) => {
                 let zone = state.lobby.builder().zone();
-                while state
-                    .lobby
-                    .builder()
-                    .entries(zone)
-                    .get(at)
-                    .is_some_and(|e| e.count > 1)
-                {
+                // The copies the row shows: the one that leads the deck is
+                // not among them and leaves with its role.
+                for _ in 0..state.lobby.builder().listed(at, zone) {
                     state.lobby.builder_mut().remove_at(at, zone);
                 }
-                state.lobby.builder_mut().remove_at(at, zone);
             }
             BuildPress::ToggleHeaderMenu => {
                 let deck = state.lobby.builder();
@@ -1102,6 +1100,16 @@ impl BuildPress {
                 state.build.window_back = false;
                 let zone = state.lobby.builder().zone();
                 let request = state.lobby.builder_mut().inspect_row(at, zone);
+                dispatch(state, mailbox, request);
+            }
+            BuildPress::InspectCommander(slot) => {
+                scrolled.set(List::PickerPanel, 0.0);
+                state.build.window_back = false;
+                let deck = state.lobby.builder_mut();
+                let request = match deck.commander_row(slot) {
+                    Some(at) => deck.inspect_row(at, Zone::Main),
+                    None => deck.inspect(slot),
+                };
                 dispatch(state, mailbox, request);
             }
             BuildPress::WindowAdd(zone) => {

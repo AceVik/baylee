@@ -1,5 +1,5 @@
 //! Composition of the main deck; sideboards never alter opening-hand odds.
-use super::{DeckBuilder, PoolCard, Rarity, Zone};
+use super::{DeckBuilder, PoolCard, Rarity};
 use baylee_cards_dsl::KeywordSet;
 use baylee_core::ids::CardIndex;
 use baylee_core::types::{SupertypeSet, TypeSet};
@@ -141,18 +141,8 @@ impl DeckBuilder {
 
     /// Omit just one copy per commander, even across different printings.
     pub(super) fn library_rows(&self) -> impl Iterator<Item = (&PoolCard, u32)> {
-        let mut commanders: BTreeMap<usize, u32> =
-            self.commanders().iter().map(|&slot| (slot, 1)).collect();
-        self.entries(Zone::Main).iter().filter_map(move |entry| {
-            let card = self.card(entry.slot)?;
-            let count = u32::from(entry.count);
-            let skip = commanders.get_mut(&entry.slot).map_or(0, |left| {
-                let n = (*left).min(count);
-                *left -= n;
-                n
-            });
-            (count > skip).then_some((card, count - skip))
-        })
+        self.beside_leaders()
+            .filter_map(|(entry, copies)| Some((self.card(entry.slot)?, u32::from(copies))))
     }
 
     /// Comparable saved variant, only when every main row and commander resolves.
@@ -211,10 +201,12 @@ pub struct Statistics {
 }
 
 impl DeckBuilder {
-    /// Main-deck composition includes commanders. Opening hands exclude them.
+    /// Composition of the main deck without its commanders, as the deck list
+    /// shows it and an opening hand is drawn from it: every number of the
+    /// Stats page counts the same cards, and the page says so.
     #[must_use]
     pub fn statistics(&self) -> Statistics {
-        let counts = self.counts();
+        let counts = self.library_counts();
         let mut slots = BTreeSet::new();
         let mut total_mana = 0_u64;
         let mut instant_speed = 0;
@@ -222,7 +214,7 @@ impl DeckBuilder {
         let mut rarities = [0; 4];
         let mut complete = counts.main > 0 && self.missing().is_empty();
         let mut nonlands = 0_u32;
-        for entry in self.entries(Zone::Main) {
+        for (entry, copies) in self.beside_leaders() {
             let Some(card) = self.card(entry.slot) else {
                 complete = false;
                 continue;
@@ -234,10 +226,10 @@ impl DeckBuilder {
                 Rarity::Rare => 2,
                 Rarity::Mythic | Rarity::Special | Rarity::Bonus => 3,
             };
-            rarities[bucket] += u32::from(entry.count);
+            rarities[bucket] += u32::from(copies);
             if !card.is("Land") {
-                total_mana += u64::from(entry.count) * u64::from(card.cmc);
-                nonlands += u32::from(entry.count);
+                total_mana += u64::from(copies) * u64::from(card.cmc);
+                nonlands += u32::from(copies);
             }
             // Text in a card's language can mention Flash without granting
             // it, or describe Flashback. Read the actual front face instead.
@@ -252,10 +244,10 @@ impl DeckBuilder {
                 && (front.types.contains(TypeSet::INSTANT)
                     || def.keywords_for_face(0).contains(KeywordSet::FLASH))
             {
-                instant_speed += u32::from(entry.count);
+                instant_speed += u32::from(copies);
             }
             if front.supertypes.contains(SupertypeSet::LEGENDARY) {
-                legendary += usize::from(entry.count);
+                legendary += usize::from(copies);
             }
         }
         Statistics {
@@ -274,7 +266,7 @@ impl DeckBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deckbuilder::{Coverage, PoolCard};
+    use crate::deckbuilder::{Coverage, PoolCard, Zone};
 
     #[test]
     fn main_deck_uses_front_face_keywords_in_every_locale() {

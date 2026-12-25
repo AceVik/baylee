@@ -3,7 +3,51 @@
 #[allow(clippy::wildcard_imports)] // the builder module's shared vocabulary
 use super::*;
 
-/// One deck row: print, name (and its printing), pips, `− n +`, `⋯`.
+/// The ink a deck's card is named in: blocked here, or not to be relied on.
+pub(crate) fn card_ink(deck: &DeckBuilder, card: &PoolCard) -> Color {
+    if deck.blocked(card.index).is_some() {
+        tokens::DANGER
+    } else if card.coverage.trustworthy() {
+        tokens::INK
+    } else {
+        tokens::MUTED
+    }
+}
+
+/// What the check has against a card, in a word; the sentence is the
+/// overview's and the card's. A card on trial is allowed, and wears its mark
+/// in gold. Both say why and since when to a pointer over them. A deck row
+/// and the commander's own place wear it alike.
+pub(crate) fn check_mark(
+    commands: &mut Commands,
+    kit: Kit,
+    state: &LobbyState,
+    slot: usize,
+) -> Option<Entity> {
+    let deck = state.lobby.builder();
+    let lang = state.lobby.lang();
+    let said = state.lobby.ban_mark(deck.card(slot)?.index, lang);
+    let trial = said.as_ref().is_some_and(|mark| mark.trial);
+    let (word, ink) = deck
+        .badge(slot)
+        .map(|word| (word, tokens::DANGER))
+        .or_else(|| trial.then_some((Phrase::BansOnTrial, tokens::GOLD)))?;
+    let badge = crate::buildui::legality::badge(commands, kit, word.text(lang), ink);
+    if let Some(mark) = said {
+        commands.entity(badge).insert((
+            crate::lobby::HoverHint(mark.text),
+            Pickable {
+                should_block_lower: false,
+                is_hoverable: true,
+            },
+        ));
+    }
+    Some(badge)
+}
+
+/// One deck row: print, name (and its printing), pips, `− n +`, `⋯`. Its
+/// number is the copies the list holds, one fewer than the deck's for a card
+/// that leads it.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one row: where, which, and what it reads
 pub(crate) fn deck_row(
     commands: &mut Commands,
@@ -50,14 +94,7 @@ pub(crate) fn deck_row(
         }),
         Pickable::default(),
     ));
-    let blocked = deck.blocked(card.index).is_some();
-    let ink = if blocked {
-        tokens::DANGER
-    } else if card.coverage.trustworthy() {
-        tokens::INK
-    } else {
-        tokens::MUTED
-    };
+    let ink = card_ink(deck, card);
     let r_dot =
         super::pool::rarity_dot(commands, kit, deck.entry_rarity(entry), state.lobby.lang());
     // Stack the optional printing badge directly under the card name instead of
@@ -137,28 +174,7 @@ pub(crate) fn deck_row(
             .id();
         kids.push(star);
     }
-    // What the check has against this card, in a word; the sentence is the
-    // overview's and the card's.
-    // A card on trial is allowed, and wears its mark in gold. Both say why
-    // and since when to a pointer over them.
-    let lang = state.lobby.lang();
-    let said = state.lobby.ban_mark(card.index, lang);
-    let trial = said.as_ref().is_some_and(|mark| mark.trial);
-    let word = deck
-        .badge(entry.slot)
-        .map(|word| (word, tokens::DANGER))
-        .or_else(|| trial.then_some((Phrase::BansOnTrial, tokens::GOLD)));
-    if let Some((word, ink)) = word {
-        let badge = crate::buildui::legality::badge(commands, kit, word.text(lang), ink);
-        if let Some(mark) = said {
-            commands.entity(badge).insert((
-                crate::lobby::HoverHint(mark.text),
-                Pickable {
-                    should_block_lower: false,
-                    is_hoverable: true,
-                },
-            ));
-        }
+    if let Some(badge) = check_mark(commands, kit, state, entry.slot) {
         kids.push(badge);
     }
     if let Some(cost) =
@@ -170,7 +186,7 @@ pub(crate) fn deck_row(
     kids.push(quantity::bounded_stepper(
         commands,
         kit,
-        &entry.count.to_string(),
+        &deck.listed(at, zone).to_string(),
         Press::Build(BuildPress::RemoveRow(at)),
         Press::Build(BuildPress::AddRow(at)),
         add_limit(deck, entry.slot),

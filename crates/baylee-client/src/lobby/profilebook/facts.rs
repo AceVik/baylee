@@ -18,6 +18,7 @@ use crate::lobby::LobbyState;
 use crate::lobby::header::{self, activity};
 use crate::shellkit::header::Reach;
 use baylee_client_core::awards::Awards;
+use baylee_client_core::deckled::Led;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::DeckSummary;
 use baylee_client_core::lobby::home::News;
@@ -152,7 +153,8 @@ pub(crate) struct Deck {
     pub index: Option<usize>,
     pub name: String,
     pub format: String,
-    pub copies: u32,
+    /// Its cards, and the commanders beside them.
+    pub size: Led,
     pub identity: String,
     pub art: Option<DeckArt>,
     pub rating: Option<DeckRating>,
@@ -338,7 +340,7 @@ fn deck(
         index: Some(index),
         name: deck.name.clone(),
         format: format_label(state.lobby.lang(), &deck.format),
-        copies: deck.copies,
+        size: deck.led(),
         identity: deck.identity.clone(),
         art: deck.art(),
         rating: told.ratings.get(&deck.id).copied(),

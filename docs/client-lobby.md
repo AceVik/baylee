@@ -1483,13 +1483,14 @@ offers personal decks and house decks. The builder gives the working deck the
 larger desktop pane, with the searchable card catalog beside it; narrow screens
 use tabs. Quantity-weighted mana value, distinct cards, land share and opening
 seven land probability complement the mana curve, colored pips and legality
-feedback. Opening-hand statistics exclude the sideboard and the commanders
-in the command zone. The turn selector estimates the probability of drawing
-at least as many lands as the chosen turn number. It starts with seven cards
-and draws one per subsequent turn. The same assumptions apply to saved
-variants. The estimate omits mulligans, extra draws, ramp and play legality.
-Unresolved cards or too few cards for the requested draw suppress the
-estimate. Source counts are estimates based on printed production text.
+feedback. Every one of these numbers excludes the sideboard and the commanders
+in the command zone, and the page says so. The turn selector estimates the
+probability of drawing at least as many lands as the chosen turn number. It
+starts with seven cards and draws one per subsequent turn. The same
+assumptions apply to saved variants. The estimate omits mulligans, extra
+draws, ramp and play legality. Unresolved cards or too few cards for the
+requested draw suppress the estimate. Source counts are estimates based on
+printed production text.
 Conditional sources and fetches can be missed.
 
 The sample hand has a private copy of the shuffled library. A London mulligan
@@ -1660,8 +1661,14 @@ Each commander is drawn as a deck row draws its card (#255): the picture of
 the printing the deck holds, at the row's full height, with the same hover
 preview. A click on the picture opens the printing picker on the commander's
 own row in the deck (`DeckBuilder::commander_row`), even while the sideboard
-is on screen; a click on the rest of the line reads the card. A commander
-moved out of the deck keeps its line with the pool's picture and no picker.
+is on screen; a click on the rest of the line opens the card's window
+(`InspectCommander`; the line is the `Tab` stop "leader"), and on a touch
+screen the picture does too, since that window has the printings. This is the
+only place the commander stands in: the list below it leaves out the copy
+that leads (`docs/client.md` §"The deck builder", "A commander stands once"),
+so the line also wears what a deck row would, the check's word and the cost.
+A commander moved out of the deck keeps its line with the pool's picture and
+no picker.
 
 The blue-hour ambient field is procedural. The gateway and sign-in faces
 stand in a geode's cavity with a world in the same key beyond it (#295,

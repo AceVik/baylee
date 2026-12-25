@@ -77,7 +77,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    let counts = deck.counts();
+    let counts = deck.library_counts();
     if counts.main == 0 {
         let said = crate::shellkit::states::empty(
             commands,
@@ -92,7 +92,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
 
     // Full-width deck makeup line at the top of Stats (kept out of the tab
     // strip so switching tabs never changes the header height).
-    let makeup_text = Phrase::DeckMakeup.fill(
+    let mut makeup_text = Phrase::DeckMakeup.fill(
         lang,
         &[
             &counts.lands.to_string(),
@@ -100,6 +100,12 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
             &counts.spells.to_string(),
         ],
     );
+    // Every number below is of the cards beside the commander, as the deck
+    // list's own headings are and as an opening hand is drawn.
+    if !deck.commanders().is_empty() {
+        makeup_text.push_str(" \u{b7} ");
+        makeup_text.push_str(Phrase::BuildStatsBesideCommander.text(lang));
+    }
     let makeup = commands
         .spawn((
             Text::new(makeup_text),
