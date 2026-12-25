@@ -1,6 +1,7 @@
 //! A house deck's cards, in a sheet (**View cards**), and the rows of cards
 //! other deck previews borrow from it.
 
+#[allow(clippy::wildcard_imports)] // the deck library's own vocabulary
 use super::*;
 
 /// Looks up a card in the compiled pool by its English or localized name.

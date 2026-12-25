@@ -14,13 +14,15 @@ use super::{Lead, Point};
 use crate::lobby::decks::{DECK_FORMATS, DecksPress, DecksTab, organizer};
 use crate::lobby::play::PlayPress;
 use crate::lobby::{Field, Press};
-use crate::shellkit::focus::Current;
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::profilebook::Side;
 use baylee_client_core::lobby::shelf::Sort;
 use baylee_client_core::lobby::shelf::labels::Banner;
 use baylee_client_core::ranks::rank_name;
 use bevy::prelude::*;
+use row::{Standing, shelved};
+
+mod row;
 
 /// A deck's picture and its artist, or the plain back of a deck nobody can
 /// picture. Nothing of ours lies on the picture (`docs/legal.md`).
@@ -412,7 +414,7 @@ fn collections<'a>(mut group: Group<'a>, all: &'a [Collection], pen: &Pen) -> Gr
 
 /// The decks themselves, or why there are none.
 fn rows<'a>(mut group: Group<'a>, facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Group<'a> {
-    let (shelf, lang) = (&facts.shelf, pen.lang);
+    let shelf = &facts.shelf;
     if shelf.decks.is_empty() {
         return none(group, facts, pen);
     }
@@ -444,7 +446,6 @@ fn rows<'a>(mut group: Group<'a>, facts: &'a Facts, on: Option<usize>, pen: &Pen
             shelved(c, pen, row, w, (at, shown), shelf.house, look);
         });
     }
-    let _ = lang;
     group
 }
 
@@ -488,266 +489,9 @@ fn none<'a>(mut group: Group<'a>, facts: &'a Facts, pen: &Pen) -> Group<'a> {
     lines(group, pen, ways)
 }
 
-/// How a deck stands in the list.
-#[derive(Clone, Copy)]
-struct Standing {
-    high: f32,
-    pointed: bool,
-    /// It plays the next game.
-    next: bool,
-    /// It can be opened from here.
-    works: bool,
-    /// The house's decks are being read, and none can be taken.
-    busy: bool,
-}
-
-/// One deck of the list: its picture, its name, what it is for, how good it
-/// is, and the pencil that opens it.
-fn shelved(
-    c: &mut Commands,
-    pen: &Pen,
-    row: Entity,
-    w: f32,
-    (at, shown): (usize, &Shown),
-    house: bool,
-    look: Standing,
-) {
-    let deck = &shown.deck;
-    let (high, lang) = (pen.px(look.high), pen.lang);
-    if look.pointed {
-        pen.ink(
-            c,
-            row,
-            (0.0, pen.px(1.0), w, high - pen.px(2.0)),
-            INK.with_alpha(0.07),
-        );
-    }
-    if look.next {
-        let mark = pen.least(5.0, 3.0);
-        pen.ink(
-            c,
-            row,
-            (0.0, pen.px(1.0), mark, high - pen.px(2.0)),
-            pen.metal,
-        );
-    }
-    let x = pen.px(12.0);
-    let tall_ = high - pen.px(8.0);
-    let wide = tall_ * 626.0 / 457.0;
-    small_picture(c, pen, row, deck, (x, pen.px(4.0), wide, tall_));
-    let x = x + wide + pen.px(12.0);
-    // The signs at the row's end, each a press of its own: a house deck is
-    // taken and looked at, one's own is opened.
-    let index = deck.index.unwrap_or_default();
-    let signs: Vec<(char, Phrase, DecksPress)> = match (look.works, house) {
-        (false, _) => Vec::new(),
-        (true, false) => vec![(PENCIL, Phrase::ShellEdit, DecksPress::Edit(index))],
-        (true, true) => {
-            let read = (EYE, Phrase::HousePreview, DecksPress::Preview(index));
-            let take = (PLUS, Phrase::HouseAdd, DecksPress::Add(index));
-            let take = (!look.busy).then_some(take);
-            take.into_iter().chain([read]).collect()
-        }
-    };
-    let one = pen.least(34.0, if pen.touch { 44.0 } else { 26.0 });
-    #[allow(clippy::cast_precision_loss)] // two at most
-    let pencil = (one * signs.len() as f32).max(pen.px(4.0));
-    let large = look.high > 70.0;
-    let (name, under) = if large { (20.0, 15.0) } else { (17.0, 14.0) };
-    // The figures at the end take what they are wide, and the name the rest.
-    let results = results(deck, pen).filter(|_| !house);
-    let badge = pen.px(if large { 32.0 } else { 24.0 });
-    // On a narrow page the Elo stands under the name, which needs the room.
-    let narrow = pen.wide / pen.point < 420.0;
-    let elo = deck
-        .rating
-        .filter(|_| !house)
-        .map(|r| lang.grouped(positive(r.elo)));
-    let results = results.filter(|_| !(narrow && elo.is_some()));
-    let above = match &elo {
-        Some(_) if narrow => badge,
-        Some(elo) => badge + pen.breadth_of(elo, name - 1.0) + pen.px(8.0),
-        None => colours_width(&deck.identity, pen.px(15.0), pen.px(4.0)),
-    };
-    let below = results
-        .as_ref()
-        .or(elo.as_ref().filter(|_| narrow))
-        .map_or(0.0, |said| pen.breadth_of(said, under - 1.0) * 1.04);
-    let room = |end: f32| w - x - pencil - pen.px(8.0) - end;
-    let (above, below) = (room(above), room(below));
-    let first = (look.high - tall(pen, name) - tall(pen, under)) * 0.5;
-    let mut from = x;
-    if shown.starred {
-        let size = pen.size(under) * 0.82;
-        pen.sign(
-            c,
-            row,
-            STAR,
-            (x, pen.px(first) + pen.size(name) * 0.26, size),
-            pen.ink,
-        );
-        from += size * 1.5;
-    }
-    pen.name(
-        c,
-        row,
-        (Hand::Name, name, INK),
-        &deck.name,
-        (from, first, x + above - from),
-    );
-    let second = first + tall(pen, name);
-    // What is wrong with it says so in words and with a sign, not by red ink
-    // alone.
-    if let Some(notice) = shown.notices.first() {
-        let size = pen.size(under) * 0.82;
-        pen.sign(
-            c,
-            row,
-            WARNING,
-            (x, pen.px(second) + size * 0.24, size),
-            RED,
-        );
-        let from = x + size * 1.6;
-        let look = (Hand::Sans, under, RED);
-        pen.name(c, row, look, notice, (from, second, x + below - from));
-    } else {
-        let next = look.next.then(|| Phrase::BookPlaysNext.text(lang));
-        let said: Vec<&str> = [Some(deck.format.as_str()), shown.led_by.as_deref(), next]
-            .into_iter()
-            .flatten()
-            .filter(|part| !part.is_empty())
-            .collect();
-        let look = (Hand::Sans, under, FADED);
-        pen.name(c, row, look, &said.join(" \u{b7} "), (x, second, below));
-    }
-    let end = pencil + pen.px(2.0);
-    if house {
-        // Nobody has played it yet, and its colours stand for it.
-        let side = 15.0;
-        let whole = colours_width(&deck.identity, pen.px(side), pen.px(4.0));
-        colours(
-            c,
-            pen,
-            row,
-            &deck.identity,
-            (w - end - whole, first + 2.0),
-            side,
-        );
-    } else if let Some(rating) = deck.rating {
-        let middle = pen.px(first) + pen.size(name) * 0.62;
-        pen.insignia(
-            c,
-            row,
-            (w - end - badge * 0.5, middle, badge),
-            rating.rank,
-            true,
-        );
-        let elo = elo.unwrap_or_default();
-        if narrow {
-            let look = (Hand::Serif, under, INK);
-            pen.word(c, row, look, elo, (At::Right(end), second));
-        } else {
-            let look = (Hand::Serif, name - 1.0, INK);
-            let at = At::Right(end + badge + pen.px(6.0));
-            pen.word(c, row, look, elo, (at, first));
-        }
-    } else {
-        let whole = colours_width(&deck.identity, pen.px(15.0), pen.px(4.0));
-        colours(
-            c,
-            pen,
-            row,
-            &deck.identity,
-            (w - end - whole, first + 2.0),
-            15.0,
-        );
-    }
-    if let Some(results) = results {
-        let look = (Hand::Sans, under - 1.0, FADED);
-        pen.word(c, row, look, results, (At::Right(end), second));
-    }
-    let opens = |index| {
-        if house {
-            DecksPress::Preview(index)
-        } else {
-            DecksPress::Edit(index)
-        }
-    };
-    // What is pointed at already opens with the next press; in one column its
-    // page comes first, as nothing of it can be seen beside the list.
-    let lead = if look.pointed && look.works && pen.columns > 1 {
-        Lead::Press(press(opens(index)))
-    } else {
-        Lead::Item(at)
-    };
-    let box_ = (0.0, pen.px(1.0), w - pencil, high - pen.px(2.0));
-    // A finger points by opening the page beside it, where the name stands
-    // under the picture; a note would only lie over the foot's ways.
-    let credited = deck.art.as_ref().filter(|_| !pen.touch);
-    let point = Point {
-        spoken: spoken(deck, Some(shown), pen),
-        note: credited.map(|art| super::Note {
-            title: deck.name.clone(),
-            text: Phrase::ArtCredit.fill(lang, &[art.artist.trim()]),
-            step: None,
-        }),
-        brackets: false,
-    };
-    let on = pen.row(c, row, box_, lead, point);
-    c.entity(on).insert(Current(look.pointed));
-    if !house && look.works {
-        c.entity(on).insert(crate::lobby::focusing::TileOf(index));
-    }
-    for (n, (sign, says, press_)) in signs.into_iter().enumerate() {
-        #[allow(clippy::cast_precision_loss)] // two at most
-        let x = w - pencil + one * n as f32;
-        let at = (x, pen.px(1.0), one, high - pen.px(2.0));
-        let lead = Lead::Press(press(press_));
-        let open = pen.beside(c, row, at, lead, says.text(lang));
-        let size = pen.size(15.0) * 0.9;
-        let at = ((one - size) * 0.5, (high - size * 1.2) * 0.5, size);
-        pen.sign(c, open, sign, at, pen.ink);
-    }
-}
-
-/// The signs of a favourite, of what is wrong with a deck, and of the way into
-/// the editor.
-use crate::hud::glyph::{EYE, PLUS};
+/// The signs of a favourite and of what is wrong with a deck.
 const STAR: char = '\u{f005}';
 const WARNING: char = '\u{f071}';
-const PENCIL: char = '\u{f303}';
-
-/// A deck's picture in a row, too small for its artist's name: that stands at
-/// the page's foot while the row is pointed at, and under the large picture.
-fn small_picture(
-    c: &mut Commands,
-    pen: &Pen,
-    row: Entity,
-    deck: &Deck,
-    (x, y, wide, tall): (f32, f32, f32, f32),
-) {
-    let hold = c
-        .spawn((
-            ChildOf(row),
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(x),
-                top: px(y),
-                width: px(wide),
-                height: px(tall),
-                border_radius: BorderRadius::all(px(4)),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    if let Some(art) = &deck.art {
-        let band = crate::lobby::thumbnails::art_band(c, &art.url, px(wide), px(tall));
-        c.entity(hold).add_child(band);
-    } else {
-        back(c, pen, hold);
-    }
-}
 
 /// The plain back of a deck nobody can picture.
 fn back(c: &mut Commands, pen: &Pen, hold: Entity) {

@@ -254,6 +254,8 @@ fn the_filters_hold_for_games_without_a_replay_too() {
 
 #[test]
 fn the_figures_count_a_run_until_it_broke() {
+    use Outcome::{Draw, Lost, Unfinished, Won};
+
     let of = |results: &[Outcome]| {
         let entries: Vec<Entry> = results
             .iter()
@@ -261,7 +263,6 @@ fn the_figures_count_a_run_until_it_broke() {
             .collect();
         Figures::over(&entries)
     };
-    use Outcome::{Draw, Lost, Unfinished, Won};
     let figures = of(&[Won, Unfinished, Won, Lost, Won, Won, Won, Draw]);
     assert_eq!(figures.streaks, [3, 2]);
     assert_eq!(figures.results, [5, 1, 1]);

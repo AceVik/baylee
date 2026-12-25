@@ -408,36 +408,117 @@ fn a_press_on_a_deck_means_the_one_it_was_written_for() {
     }
 }
 
-/// The picture in a row is too small for its artist's name: the page's foot
-/// says it while the row is pointed at.
+/// Wherever a picture stands, in a row of the list or large, the one who
+/// painted it is named beside it.
 #[test]
-fn a_row_with_a_picture_names_its_artist_at_the_foot() {
-    let mut app = shelf(SIZES[0], 0);
-    let deck = DeckSummary {
-        id: "a".into(),
-        name: "Grove".into(),
-        cards: 60,
-        signature: Some(baylee_core::deckdigest::Leader {
-            name: "Marwyn, the Nurturer".into(),
-            scryfall_id: "01958c3a-6c00-7000-8000-000000000001".into(),
-            artist: "Example Artist".into(),
+fn every_picture_on_the_shelf_names_its_artist() {
+    let artists = ["Ada Abel", "Bo Brandt", "Cyprian Constantin Castellan"];
+    for size in SIZES {
+        let mut app = shelf(size, 0);
+        let decks = artists.iter().enumerate().map(|(n, artist)| DeckSummary {
+            id: format!("d{n}"),
+            name: format!("Grove {n}"),
+            format: "commander".into(),
+            cards: 100,
+            signature: Some(baylee_core::deckdigest::Leader {
+                name: "Marwyn, the Nurturer".into(),
+                scryfall_id: format!("01958c3a-6c00-7000-8000-00000000000{n}"),
+                artist: (*artist).into(),
+                ..Default::default()
+            }),
             ..Default::default()
-        }),
-        ..Default::default()
-    };
-    {
-        let mut state = app.world_mut().resource_mut::<LobbyState>();
-        state.lobby.apply(LobbyEvent::Decks(vec![deck]));
-        state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+        });
+        let decks = decks.collect();
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.lobby.apply(LobbyEvent::Decks(decks));
+            state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+        }
+        looked_at(&mut app);
+        let (mut named, mut leaves) = (std::collections::BTreeSet::new(), 0);
+        while state(&app).reads(Chapter::Decks) && leaves < 9 {
+            let mut roles = app.world_mut().query::<&crate::shellkit::Role>();
+            let art = |role: &&crate::shellkit::Role| **role == crate::shellkit::Role::Art;
+            let pictures = roles.iter(app.world()).filter(art).count();
+            let said = labels(&mut app);
+            let brush = crate::hud::glyph::ARTIST.to_string();
+            let brushes = said.iter().filter(|line| **line == brush).count();
+            assert_eq!(pictures, brushes, "{size:?}, leaf {leaves}: {said:?}");
+            // A long name may be cut, but not to nothing.
+            named.extend(artists.into_iter().filter(|artist| {
+                said.iter().any(|line| {
+                    let line = line.trim_end_matches('\u{2026}').trim_end();
+                    line.chars().count() > 3 && artist.starts_with(line)
+                })
+            }));
+            press_key(&mut app, KeyCode::PageDown, Key::PageDown, &[]);
+            looked_at(&mut app);
+            leaves += 1;
+        }
+        assert_eq!(named.len(), 3, "{size:?}: {named:?}");
     }
-    looked_at(&mut app);
-    press_key(&mut app, KeyCode::Slash, Key::Character("/".into()), &[]);
-    looked_at(&mut app);
-    press_key(&mut app, KeyCode::ArrowDown, Key::ArrowDown, &[]);
-    looked_at(&mut app);
-    let said = labels(&mut app);
-    let credit = Phrase::ArtCredit.fill(Lang::En, &["Example Artist"]);
-    assert!(said.contains(&credit), "{said:?}");
+}
+
+/// A list that changed while another chapter was open is read as soon as
+/// somebody turns to it, by the header or by its bookmark: the page never shows
+/// the list as it was.
+#[test]
+fn a_list_is_read_before_the_leaf_has_turned_to_it() {
+    for by_mark in [false, true] {
+        let mut app = shelf(SIZES[0], 1);
+        to_chapter(&mut app, Chapter::Overview);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(10),
+        ));
+        let decks = ["a", "b"].map(|id| DeckSummary {
+            id: id.into(),
+            name: format!("Deck {id}"),
+            cards: 60,
+            ..Default::default()
+        });
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.lobby.apply(LobbyEvent::Decks(decks.to_vec()));
+            state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+        }
+        app.update();
+        if by_mark {
+            key_in_the_book(&mut app, "mark-3");
+        } else {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.read_book(Chapter::Decks);
+        }
+        let deck = |at| Press::Decks(DecksPress::Edit(at));
+        let there = (0..200).find_map(|_| {
+            app.update();
+            Some(presses(&mut app)).filter(|there| there.contains(&deck(0)))
+        });
+        let there = there.unwrap_or_else(|| panic!("no shelf, by its mark: {by_mark}"));
+        assert!(there.contains(&deck(1)), "its mark: {by_mark}: {there:?}");
+    }
+}
+
+/// A sheet over the book wrote its own presses: they mean what the sheet
+/// says and not what the book says below it. And a book that is opened while
+/// the table's sheets are up is seen.
+#[test]
+fn a_sheet_over_the_book_presses_for_itself() {
+    let mut app = shelf(SIZES[0], 2);
+    let house = LobbyEvent::Library(Reply::House(vec![HouseDeck {
+        id: "h1".into(),
+        name: "Starter".into(),
+        ..Default::default()
+    }]));
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.lobby.browse_house();
+    state.lobby.apply(house);
+    let taken = Press::Decks(DecksPress::AddAndUse(0));
+    assert_eq!(state.as_meant(taken), None, "the shelf shows no such deck");
+    state.play.picker = true;
+    assert_eq!(state.as_meant(taken), Some(taken));
+    state.read_book(Chapter::Overview);
+    assert!(!state.play.picker, "the picker makes way");
+    assert!(state.reads(Chapter::Overview));
 }
 
 /// A shelf without a deck is no bare page.

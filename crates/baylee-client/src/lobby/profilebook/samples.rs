@@ -516,6 +516,7 @@ pub(crate) fn nobody(connected: bool) -> Facts {
 
 /// Says what waits, the decks and the games in the words of this language, as
 /// the lobby would.
+#[cfg(feature = "dev-control")]
 pub(crate) fn speak(facts: &mut Facts, lang: Lang) {
     let decks: Vec<Deck> = facts.shelf.decks.iter().map(|s| s.deck.clone()).collect();
     let was = std::mem::replace(&mut facts.shelf, chapters::shelf(&decks, lang));

@@ -583,6 +583,9 @@ pub(super) fn close(c: &mut Commands, pen: &Pen, root: Entity, mount: &Mount, z:
     pen.named(c, node, "close", Lead::Ask(Ask::Close), text);
 }
 
+/// Which leaf of how many is open, and what the next one is about.
+pub(super) type Where = (usize, usize, Option<Vec<String>>);
+
 /// The foot of a small page: the way back, the one to a table that waits for
 /// the reader, which leaf this is, and the next
 /// one's groups with a turned-up corner.
@@ -591,7 +594,7 @@ pub(super) fn bar(
     pen: &Pen,
     root: Entity,
     mount: &Mount,
-    ((leaf, leaves, next), home): ((usize, usize, Option<Vec<String>>), Option<String>),
+    ((leaf, leaves, next), home): (Where, Option<String>),
     z: i32,
 ) {
     let at = |points: f32| points * mount.point;

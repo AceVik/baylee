@@ -96,6 +96,7 @@ pub(crate) enum Older {
 
 /// The chapter.
 #[derive(Clone, PartialEq, Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one chapter
 pub(crate) struct Story {
     /// Whether the book has it at all.
     pub told: bool,
@@ -250,15 +251,13 @@ fn key(row: &Row, known: &Known) -> String {
         return format!("seen {}", uuid::Uuid::from_bytes(seen.id));
     }
     // Central gives no number, and needs none: the Elo it left is its own.
-    row.central
-        .map(|at| {
-            let game = &known.central[at];
-            format!(
-                "central {} {:?} {} {}",
-                game.day, game.format, game.elo, game.delta
-            )
-        })
-        .unwrap_or_default()
+    row.central.map_or_default(|at| {
+        let game = &known.central[at];
+        format!(
+            "central {} {:?} {} {}",
+            game.day, game.format, game.elo, game.delta
+        )
+    })
 }
 
 fn line(row: &Row, known: &Known, state: &LobbyState, calendar: Calendar) -> Line {
@@ -282,7 +281,7 @@ fn line(row: &Row, known: &Known, state: &LobbyState, calendar: Calendar) -> Lin
         (Some(name), _) => name,
         _ => Phrase::BookSomebody.text(lang).to_owned(),
     };
-    let day = date.map(|date| calendar.day(date)).unwrap_or_default();
+    let day = date.map_or_default(|date| calendar.day(date));
     Line {
         key: key(row, known),
         outcome: row.outcome(known),

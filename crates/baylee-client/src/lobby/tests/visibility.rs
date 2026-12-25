@@ -291,12 +291,12 @@ fn a_first_page_of_replays_that_was_missed_leaves_a_button_to_ask_again() {
             state.read_book(Chapter::Games);
         }
         assert_eq!(answered(&mut app), Online::Missed, "{missed:?}");
-        app.update();
+        looked_at(&mut app);
         assert!(presses(&mut app).contains(&older), "{missed:?}");
 
         press(&mut app, older);
         assert_eq!(answered(&mut app), Online::Read);
-        app.update();
+        looked_at(&mut app);
         assert!(!presses(&mut app).contains(&older));
         for _ in 0..2 {
             let asked = heard.recv_timeout(Duration::from_secs(5)).expect("asked");

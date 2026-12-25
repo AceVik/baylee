@@ -1076,13 +1076,13 @@ impl LobbyState {
     /// there), and the Challenges tab for a session that cannot enter it.
     #[must_use]
     pub(crate) fn showing_play(&self) -> bool {
-        match self.hub {
-            // The open book is a page of its own.
-            Hub::Play if self.book_open() => false,
-            Hub::Play | Hub::Tables | Hub::Gateways => !self.showing_gateway_hub(),
-            Hub::Challenges => !self.can_enter_challenges(),
-            _ => false,
+        if self.hub == Hub::Challenges {
+            return !self.can_enter_challenges();
         }
+        // The open book is a page of its own.
+        !(self.hub == Hub::Play && self.book_open())
+            && matches!(self.hub, Hub::Play | Hub::Tables | Hub::Gateways)
+            && !self.showing_gateway_hub()
     }
 
     /// Whether this session is connected to a live gateway (registered account or guest).

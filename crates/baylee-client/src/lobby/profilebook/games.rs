@@ -384,13 +384,12 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
     group = group.row(tall(pen, 24.0) + 6.0, move |c, pen, row, w| {
         pen.name(c, row, (Hand::Name, 24.0, INK), &head, (0.0, 2.0, w));
     });
-    match &game.recorded {
-        Some(recorded) => group = chairs(group, recorded, pen),
-        None => {
-            let look = (Hand::Serif, 18.0, INK);
-            group = words::line(group, pen, None, look, game.against.as_str());
-        }
-    }
+    group = if let Some(recorded) = &game.recorded {
+        chairs(group, recorded, pen)
+    } else {
+        let look = (Hand::Serif, 18.0, INK);
+        words::line(group, pen, None, look, game.against.as_str())
+    };
     let quiet = (Hand::Sans, 15.0, FADED);
     if let Some((elo, delta)) = game.elo {
         let elo = format!("Elo {} ({})", lang.grouped(positive(elo)), signed(delta));
@@ -584,8 +583,8 @@ fn figures(all: &Figures, online: bool, pen: &Pen) -> Vec<(&'static str, String)
     let mut rows = vec![(Phrase::ReplaysKpiRecorded.text(lang), kept)];
     let [won, lost, drawn] = all.results;
     let ended = won + lost + drawn;
-    if ended > 0 {
-        let share = number(won * 100 / ended);
+    if let Some(share) = (won * 100).checked_div(ended) {
+        let share = number(share);
         let record =
             Phrase::ReplaysKpiRecordValue.fill(lang, &[&number(won), &number(lost), &share]);
         let streaks = Phrase::ReplaysKpiStreaks

@@ -106,15 +106,7 @@ pub(super) fn write(
         // Facts laid out by hand stand for nothing in the library.
         mean(staged.0.is_none().then(|| Meant::of(&reading.facts)));
     }
-    if std::mem::take(&mut reading.about) {
-        let chapter = reading.chapter();
-        let about = |p: &&Place| p.chapter == chapter && p.about;
-        if let Some(leaf) = reading.places.iter().find(about).map(|p| p.leaf) {
-            // Without motion only where nothing moves at all: `act` knew.
-            let still = reading.still;
-            reading.turn_to(chapter, leaf, still);
-        }
-    }
+    turn_to_the_entry(&mut reading);
     let key = Root {
         mount: mount.clone(),
         lang: reading.lang,
@@ -126,7 +118,6 @@ pub(super) fn write(
     }
     let fresh = root.is_none();
     let root = root.unwrap_or_else(|| stand_up(c, key));
-    let look = reading.turner.look();
     let place = reading.place();
     let next = reading
         .places
@@ -148,35 +139,48 @@ pub(super) fn write(
         }
         furnish(c, &hand, root, &mount, (want, reading.strip));
     }
+    let wanted = open_pages(&reading, order);
+    for (old, page) in pages.iter().filter(|_| !fresh) {
+        if !wanted.contains(page) {
+            c.entity(old).try_despawn();
+        }
+    }
+    for (z, want) in (Z_PAGE..).zip(wanted) {
+        if fresh || pages.iter().all(|(_, old)| *old != want) {
+            ink(c, &pen(), root, (&reading, &mount), (want, z));
+        }
+    }
+}
+
+/// Turns to the leaf of the entry that was pressed.
+fn turn_to_the_entry(reading: &mut Reading) {
+    if !std::mem::take(&mut reading.about) {
+        return;
+    }
+    let chapter = reading.chapter();
+    let about = |p: &&Place| p.chapter == chapter && p.about;
+    if let Some(leaf) = reading.places.iter().find(about).map(|p| p.leaf) {
+        // Without motion only where nothing moves at all: `act` knew.
+        let still = reading.still;
+        reading.turn_to(chapter, leaf, still);
+    }
+}
+
+/// The pages that are seen: the open one, or the one that moves over the one
+/// that lies.
+fn open_pages(reading: &Reading, order: &'static str) -> Vec<Page> {
+    let look = reading.turner.look();
     let shown = match look.slide {
         Some((moves, lies, _)) => vec![lies, moves],
         None => vec![look.shows],
     };
-    for (old, page) in pages.iter().filter(|_| !fresh) {
-        let stays = shown.contains(&page.place)
-            && page.version == reading.version
-            && reading
-                .places
-                .get(page.place)
-                .is_some_and(|p| p.on == page.on)
-            && page.order == order;
-        if !stays {
-            c.entity(old).try_despawn();
-        }
-    }
-    for (z, at) in shown.iter().enumerate() {
-        let want = Page {
-            order,
-            place: *at,
-            version: reading.version,
-            on: reading.places.get(*at).and_then(|place| place.on),
-        };
-        if !fresh && pages.iter().any(|(_, old)| *old == want) {
-            continue;
-        }
-        let z = Z_PAGE + i32::try_from(z).unwrap_or(0);
-        ink(c, &pen(), root, (&reading, &mount), (want, z));
-    }
+    let page = |place: usize| Page {
+        order,
+        place,
+        version: reading.version,
+        on: reading.places.get(place).and_then(|place| place.on),
+    };
+    shown.into_iter().map(page).collect()
 }
 
 /// What the next leaf is, for the way there.

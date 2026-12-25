@@ -302,6 +302,7 @@ enum Want {
 
 /// The book that is read now.
 #[derive(Resource, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one book
 pub(crate) struct Reading {
     mount: Option<Mount>,
     /// Whose it is, so that another player's opens at its first page.
@@ -347,6 +348,8 @@ pub(crate) struct Reading {
     /// last changed.
     read_at: f32,
     changed_at: f32,
+    /// The chapter that was open then.
+    read_in: Chapter,
     /// What has changed since: anything, and what the long lists are read
     /// from.
     old: bool,
@@ -769,7 +772,7 @@ struct Furniture {
     order: &'static str,
     marks: Vec<Chapter>,
     chapter: Chapter,
-    foot: (usize, usize, Option<Vec<String>>),
+    foot: paper::Where,
     /// What the way back to a table that waits is called.
     back: Option<String>,
     metal: Option<Color>,

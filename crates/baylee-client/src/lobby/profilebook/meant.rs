@@ -41,9 +41,11 @@ impl Meant {
 
 impl LobbyState {
     /// The press as the open book meant it: with the place its deck or game
-    /// has now, and none when that is gone. Any other press stays as it is.
+    /// has now, and none when that is gone. Any other press stays as it is,
+    /// and so does one of a sheet that lies over the book.
     pub(crate) fn as_meant(&self, press: Press) -> Option<Press> {
-        let Some(meant) = self.meant.as_ref().filter(|_| self.book_open()) else {
+        let written = self.book_open() && !crate::lobby::over::covers_the_page(self);
+        let Some(meant) = self.meant.as_ref().filter(|_| written) else {
             return Some(press);
         };
         let deck = |at: usize| {

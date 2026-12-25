@@ -1317,9 +1317,11 @@ name have the colour of the player's league.
   press on a row points at the deck and the second one opens it; the pencil at
   the row's end opens it at once. A house deck's row ends in a plus sign, which
   adds the deck to the player's own, and an eye, which reads it; the right page
-  also takes it to play next. A row's picture is too small for its artist's
-  name, which stands at the page's foot while the row is pointed at. There is one
-  form of the list, and no switch between tiles and lines. In a single column a row leads to the deck's
+  also takes it to play next. A row with a picture names its artist
+  at the end of its second line, cut where it is long; a name nobody knows yet
+  takes no room, and where there is none for a known one the row goes without
+  the picture. There is one form of the list, and no switch between tiles and
+  lines. In a single column a row leads to the deck's
   own page behind the list. What cuts the list down is the lobby's
   (`DecksPress`), so it holds while the editor is open.
 - **Games** (`profilebook/games.rs`). The reader's games, the newest first
@@ -1360,11 +1362,12 @@ name have the colour of the player's league.
 - **What a press means** (`profilebook/meant.rs`). A press carries a place in
   the library, and the library may be read anew before it is pressed. The book
   notes which deck or game each place stood for when the page was written; a
-  press goes to that one, and nowhere once it is gone.
-- **When it is read** (`profilebook::follow`). Only when something changed that
+  press goes to that one, and nowhere once it is gone. A sheet over the book
+  wrote its own presses, and they stay as they are.
+- **When it is read** (`profilebook/follow.rs`). Only when something changed that
   the book is read from, and once a minute for the day it names. Of the two
-  long lists the open one is read at once and the other when it has been quiet
-  for a moment.
+  long lists the open one is read at once, and the other when it has been quiet
+  for a moment or somebody turns to it.
 - **Awards.** Central's own order and grouping (`own_awards`, `player_awards`;
   `client-core::awards`); names and sentences are the website's, kept alike in
   `locales/*/interface/profile-book.ftl` and Central's `badges.ftl`. A locked

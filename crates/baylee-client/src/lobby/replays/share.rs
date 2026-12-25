@@ -1,6 +1,7 @@
 //! What a player's own list changes at the gateway: a game archived or
 //! brought back, and shown to everyone or not.
 
+#[allow(clippy::wildcard_imports)] // the replays' own vocabulary
 use super::*;
 
 /// Two presses closer together than this are one.

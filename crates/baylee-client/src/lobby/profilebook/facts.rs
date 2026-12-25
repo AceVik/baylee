@@ -18,7 +18,7 @@ use crate::lobby::LobbyState;
 use crate::lobby::header::{self, activity};
 use crate::shellkit::header::Reach;
 use baylee_client_core::awards::Awards;
-use baylee_client_core::i18n::Phrase;
+use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::DeckSummary;
 use baylee_client_core::lobby::home::News;
 use baylee_client_core::lobby::profilebook::Chapter;
@@ -79,6 +79,7 @@ pub(crate) struct DeckRating {
 
 /// What Central knows of the player whose book is open.
 #[derive(Clone, PartialEq, Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one answer
 pub(crate) struct Person {
     /// The handle, or the account the book was opened by.
     pub key: String,
@@ -99,6 +100,7 @@ pub(crate) struct Person {
 
 /// The ranked games Central shows of a player, as far as they were read.
 #[derive(Clone, PartialEq, Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one list
 pub(crate) struct Listed {
     /// Newest first.
     pub games: Vec<Game>,
@@ -397,6 +399,28 @@ impl Lists {
     };
 }
 
+/// What another player's book says: only what Central shows of them.
+fn visited(person: &Person, told: &Told, lang: Lang) -> Facts {
+    let (name, tag) = if person.key.starts_with('@') {
+        (Phrase::RankedUnnamed.text(lang).to_owned(), None)
+    } else {
+        split(&person.key)
+    };
+    Facts {
+        whose: Whose::Other,
+        connected: true,
+        handle: person.key.clone(),
+        name,
+        tag,
+        since: person.profile.as_ref().and_then(|p| since(p.account)),
+        decks: published(person.profile.as_ref(), lang),
+        format: told.format,
+        person: person.clone(),
+        story: games::visited(told.visited.as_ref(), lang),
+        ..Facts::default()
+    }
+}
+
 /// Reads the book of whoever it was opened for. A long list that is not among
 /// those asked for stays as it `was`.
 pub(crate) fn gather(
@@ -410,24 +434,7 @@ pub(crate) fn gather(
     let lang = lobby.lang();
     let over = told.over.as_ref();
     if let Some((person, false)) = over {
-        let (name, tag) = if person.key.starts_with('@') {
-            (Phrase::RankedUnnamed.text(lang).to_owned(), None)
-        } else {
-            split(&person.key)
-        };
-        return Facts {
-            whose: Whose::Other,
-            connected: true,
-            handle: person.key.clone(),
-            name,
-            tag,
-            since: person.profile.as_ref().and_then(|p| since(p.account)),
-            decks: published(person.profile.as_ref(), lang),
-            format: told.format,
-            person: person.clone(),
-            story: games::visited(told.visited.as_ref(), lang),
-            ..Facts::default()
-        };
+        return visited(person, told, lang);
     }
     let back = strips::strip(lobby).map(|_| {
         crate::lobby::header::return_words(state)

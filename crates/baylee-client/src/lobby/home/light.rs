@@ -368,19 +368,24 @@ fn came_from_the_step(state: &LobbyState) -> Thing {
 }
 
 /// Which thing on the home's table the page in front came out of.
-fn came_from(state: &LobbyState) -> Option<Place> {
+fn came_from(state: &LobbyState) -> Place {
     if state.book_open() {
-        return Some(Place::Profile);
+        return Place::Profile;
     }
     if state.lobby.awaiting().is_some() && !state.room_away {
-        return Some(Place::Play);
+        return Place::Play;
     }
-    match state.hub {
-        Hub::Challenges if state.echoes.opened => Some(Place::Tower),
-        Hub::Challenges => Some(Place::Tasks),
-        hub if matches!(hub, Hub::Play | Hub::Tables | Hub::Gateways) => Some(Place::Play),
-        // Ranked, where the device has it.
-        _ => Some(Place::Ranked),
+    if state.hub == Hub::Challenges {
+        if state.echoes.opened {
+            Place::Tower
+        } else {
+            Place::Tasks
+        }
+    } else if matches!(state.hub, Hub::Play | Hub::Tables | Hub::Gateways) {
+        Place::Play
+    } else {
+        // Where the device has it.
+        Place::Ranked
     }
 }
 
@@ -514,7 +519,7 @@ impl Heat {
         let moved_in = paged && !(stands && self.page.is_none());
         if moved_in && self.camera.goal() < 0.5 {
             self.left = if closer || home.view != View::Close {
-                came_from(state).map(Thing::Place)
+                Some(Thing::Place(came_from(state)))
             } else {
                 Some(came_from_the_step(state))
             };

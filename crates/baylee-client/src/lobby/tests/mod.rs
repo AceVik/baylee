@@ -131,6 +131,12 @@ fn book_stop(app: &mut App, id: &str) -> Entity {
 
 /// Presses it with the keys: the book turns to it, points at it or goes there.
 fn press_in_the_book(app: &mut App, id: &str) {
+    key_in_the_book(app, id);
+    looked_at(app);
+}
+
+/// The same, before a frame has passed.
+fn key_in_the_book(app: &mut App, id: &str) {
     let entity = book_stop(app, id);
     let stop = app.world().get::<crate::shellkit::focus::Stop>(entity);
     let activated = crate::shellkit::focus::Activated {
@@ -139,7 +145,6 @@ fn press_in_the_book(app: &mut App, id: &str) {
         by_key: true,
     };
     app.world_mut().write_message(activated);
-    looked_at(app);
 }
 
 /// The book at one of its chapters.
