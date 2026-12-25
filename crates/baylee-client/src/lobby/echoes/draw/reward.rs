@@ -2,6 +2,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_client_core::deckbuilder::Rarity as CardRarity;
+use baylee_client_core::deckled::Led;
 use baylee_client_core::echoes::draft::{RewardGold, reward_card_duplicate_gold, reward_gold};
 use bevy::ui::{ColorStop, InterpolationColorSpace, LinearGradient};
 
@@ -114,18 +115,21 @@ fn reward_toolbar(
     let spacer = crate::lobby::parts::grow(commands);
     commands.entity(bar).add_child(spacer);
 
-    let deck_total: u16 = run
-        .cards
-        .deck
-        .iter()
-        .map(|entry| u16::from(entry.copies))
-        .sum::<u16>()
-        + u16::from(run.cards.formation.is_some());
+    // The library, and the commander beside it.
+    let deck_size = Led {
+        cards: run
+            .cards
+            .deck
+            .iter()
+            .map(|entry| u32::from(entry.copies))
+            .sum(),
+        leaders: u32::from(run.cards.formation.is_some()),
+    };
     let deck_btn = controls::button_compact(
         commands,
         kit,
         Some(glyph::LIBRARY),
-        &Phrase::EchoesRewardViewDeck.fill(lang, &[&deck_total.to_string()]),
+        &Phrase::EchoesRewardViewDeck.fill(lang, &[&deck_size.brief()]),
         if ui.reward_deck_open {
             Weight::Primary
         } else {

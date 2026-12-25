@@ -72,6 +72,18 @@ fn deck_rows(app: &mut App) -> Vec<usize> {
         .collect()
 }
 
+/// Every text under one node.
+fn words_in(app: &App, entity: Entity) -> Vec<String> {
+    let world = app.world();
+    let mut said = Vec::new();
+    let mut open = vec![entity];
+    while let Some(at) = open.pop() {
+        said.extend(world.get::<Text>(at).map(|text| text.0.clone()));
+        open.extend(world.get::<Children>(at).into_iter().flatten());
+    }
+    said
+}
+
 fn says(app: &mut App, wanted: &str) -> bool {
     let said = labels(app);
     let there = said.iter().any(|text| text == wanted);
@@ -124,6 +136,10 @@ fn a_surplus_commander_is_a_row_that_can_be_taken_out() {
     led(&mut app, 1400.0, 900.0, &rows, &["Captain of Roots"]);
     assert_eq!(deck_rows(&mut app), [0, 1, 2]);
     assert!(says(&mut app, "101 + 1 of 100 cards"));
+    let row = press_target(&mut app, Press::Build(BuildPress::InspectRow(0)));
+    let said = words_in(&app, row);
+    assert!(said.contains(&"2".to_string()), "two too many: {said:?}");
+    assert!(!said.contains(&"3".to_string()), "{said:?}");
 
     press(&mut app, Press::Build(BuildPress::DeckMenu(0)));
     press(&mut app, Press::Build(BuildPress::RemoveAll(0)));
@@ -152,14 +168,38 @@ fn a_press_on_the_commanders_line_opens_its_card() {
             Some(&Stop::item(BUILDER, "leader", 0))
         );
         press(&mut app, Press::Build(BuildPress::InspectCommander(LEADER)));
-        let deck = app.world().resource::<LobbyState>().lobby.builder();
-        assert_eq!(
-            deck.picker()
-                .map(baylee_client_core::deckbuilder::Picker::slot),
-            Some(LEADER),
-            "{width}x{height}"
-        );
+        assert_eq!(opened(&app), Some(LEADER), "{width}x{height}");
     }
+}
+
+/// The card whose window is open.
+fn opened(app: &App) -> Option<usize> {
+    let deck = app.world().resource::<LobbyState>().lobby.builder();
+    deck.picker()
+        .map(baylee_client_core::deckbuilder::Picker::slot)
+}
+
+/// `Enter` on the commander's line, with the keyboard on it, opens its card.
+#[test]
+fn enter_on_the_commanders_line_opens_its_card() {
+    use bevy::input_focus::{FocusCause, InputFocus};
+    let mut app = headless();
+    stocked(&mut app);
+    led(&mut app, 1400.0, 900.0, &ONE, &["Captain of Roots"]);
+    app.world_mut().resource_mut::<LobbyState>().build.nav = crate::buildui::Nav::Idle;
+    app.update();
+    let line = press_target(&mut app, Press::Build(BuildPress::InspectCommander(LEADER)));
+    app.world_mut()
+        .resource_mut::<InputFocus>()
+        .set(line, FocusCause::Navigated);
+    app.update();
+    app.world_mut()
+        .resource_mut::<Messages<KeyboardInput>>()
+        .write(pressed(KeyCode::Enter, Key::Enter));
+    for _ in 0..3 {
+        app.update();
+    }
+    assert_eq!(opened(&app), Some(LEADER));
 }
 
 /// The shapes without the wide foot say the same two numbers.
