@@ -1,6 +1,7 @@
 //! The Undo of a deck taken off the shelf or of a restored version, and the
 //! deletion that waits for it.
 
+#[allow(clippy::wildcard_imports)] // the deck library's own vocabulary
 use super::*;
 
 /// Counts the Undo down, and sends what it was holding back when it runs

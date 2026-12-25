@@ -1,5 +1,6 @@
 //! How a deck list comes in, and how text goes out to the clipboard.
 
+#[allow(clippy::wildcard_imports)] // the deck library's own vocabulary
 use super::*;
 
 /// Opens the builder on a new deck with the import dialog over it, the

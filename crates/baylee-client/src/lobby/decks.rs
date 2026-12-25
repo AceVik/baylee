@@ -203,7 +203,8 @@ pub(crate) enum DecksPress {
     KeepEdits,
     /// Over the builder: discard the unsaved edits and restore.
     DiscardAndRestore,
-    /// Toggle a colour in the colour-identity filter (`W`, `U`, `B`, `R`, `G`, `C`).
+    /// Toggle a colour in the colour-identity filter, by its bit
+    /// (`deck_picker::COLOR_W` and its kin).
     ToggleColor(u8),
     /// Toggle showing only favourite decks.
     ToggleFavouritesOnly,
@@ -361,6 +362,9 @@ impl DecksPress {
                     }
                 }
             }
+            // One at a time: a second press where the first one was would send
+            // the first deck away for good and take another.
+            DecksPress::Delete(_) if state.lobby.staged_delete().is_some() => {}
             DecksPress::Delete(index) => {
                 let earlier = state.lobby.stage_delete(index);
                 dispatch(state, mailbox, earlier);

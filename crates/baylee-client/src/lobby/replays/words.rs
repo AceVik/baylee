@@ -1,5 +1,6 @@
 //! A recorded game in words: its players, its day, what came of it.
 
+#[allow(clippy::wildcard_imports)] // the replays' own vocabulary
 use super::*;
 use baylee_client_core::replay::library::Player;
 

@@ -540,11 +540,9 @@ pub(crate) fn build_plan(
             _ => {}
         }
     }
-    let entry_from_source = if entering && object.zone == crate::zone::Zone::Battlefield {
-        collect_entry_counters_from_sources(state, object, &mut normalized, &mut additions)
-    } else {
-        false
-    };
+    let entry_from_source = entering
+        && object.zone == crate::zone::Zone::Battlefield
+        && collect_entry_counters_from_sources(state, object, &mut normalized, &mut additions);
     if normalized.is_empty() {
         return None;
     }

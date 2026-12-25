@@ -90,5 +90,44 @@
     "date": "2026-12-24",
     "credits_each": 1,
     "prompt": "Redecorate this same painted fir tree for New Year's Eve. Keep the tree itself exactly: every branch, its outline against the magenta, its position and size, the carved star on the tip and the parcels at its foot stay where they are, with the same silhouette, the same brushwork and the same warm light. Change only the decoration: in place of every candle hangs a small round glass lantern glowing warm gold; the glass balls are now gold, silver and champagne-coloured with a few midnight-blue ones; the red ribbons become golden ribbons and thin paper streamers in gold and silver spiralling around the tree; the straw stars and little wooden figures become small brass bells and gilt stars; the chain of orange slices becomes a chain of small brass stars. The parcels at the foot keep their shapes and places but are wrapped in midnight-blue and gold cloth with golden cords. The background stays one flat, even, pure magenta (#ff00ff) with no shading, no shadow, no glow outside the tree. No text, no letters, no numbers, no symbols."
+  },
+  {
+    "files": [
+      "frost.png"
+    ],
+    "job": "0899178c-ed31-416f-95f1-fff724a144df",
+    "model_asked": "auto",
+    "model_used": "nano_banana_3",
+    "use_case": "nature_animals",
+    "reference": [],
+    "aspect_ratio": "16:9",
+    "date": "2026-12-24",
+    "prompt": "Macro photograph of delicate frost on a window pane at night, isolated on pure black. Fern-like ice crystals and fine feathery dendrites grow inward from the four corners and thinly along the four outer edges of the frame, dense and bright right at the corners, dissolving into single fine needles and tiny ice specks after about a fifth of the picture's height. The entire centre of the picture is completely empty, pure black #000000, no glow, no haze, no reflections. Only white and pale ice blue frost on black, crisp botanical detail, evenly lit, high contrast. No window frame, no text, no snowflake symbols, no people, no objects."
+  },
+  {
+    "files": [
+      "snow-bank.png"
+    ],
+    "job": "afad5bf8-4c58-4aac-a791-e1625deb6c5b",
+    "model_asked": "auto",
+    "model_used": "nano_banana_3",
+    "use_case": "nature_animals",
+    "reference": [],
+    "aspect_ratio": "21:9",
+    "date": "2026-12-24",
+    "prompt": "Digital fantasy painting, painterly brushwork: a low bank of freshly fallen powder snow lying along the whole bottom edge of the picture, seen from the front at ground level, isolated on pure black. The snow fills only the lowest fifth of the picture in the middle and rises a little towards the left and right corners. Its crest is irregular and natural, with small lumps, soft hollows, loose crumbs and a fine powdery rim against the black; a few thin dry grass blades and seed heads poke out of it near the corners, dusted with snow. Bright winter daylight, snow in white and pale blue with gentle light blue shadows, no dark shadows. Everything above the snow is completely empty pure black #000000, no sky, no falling flakes, no glow, no haze. No text, no people, no objects."
+  },
+  {
+    "files": [
+      "snow-cap.png"
+    ],
+    "job": "4b04d334-4a3c-40b6-88b9-22eb81c9dcc4",
+    "model_asked": "auto",
+    "model_used": "nano_banana_3",
+    "use_case": "nature_animals",
+    "reference": [],
+    "aspect_ratio": "21:9",
+    "date": "2026-12-24",
+    "prompt": "Digital fantasy painting, painterly brushwork: one long, thin cap of fresh powder snow as it lies on the top of a long straight horizontal ledge, seen exactly from the front, isolated on pure black. The strip of snow runs across almost the whole width of the picture, about eighteen times as wide as it is high, vertically centred. Its underside is a perfectly straight horizontal line; its upper side is softly uneven with small mounds, dips and loose crumbs, thickest left of the middle and thinning out to nothing in rounded ends at the far left and far right. Bright winter daylight from above, white crest, pale blue shaded underside, no dark shadows. No icicles. The ledge itself is invisible. Everything else is completely empty pure black #000000, no glow, no haze, no falling flakes, no reflections, no text, no objects."
   }
 ]

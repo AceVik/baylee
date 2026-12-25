@@ -33,7 +33,7 @@ pub(crate) struct Chair {
 }
 
 /// What the page beside the list says of a recorded game, and offers.
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Recorded {
     /// Its place in the library, for the presses.
     pub entry: usize,
@@ -42,8 +42,8 @@ pub(crate) struct Recorded {
     pub minutes: Option<u64>,
     /// Kept on this computer.
     pub here: bool,
-    /// Whether it plays the same today, where that is known.
-    pub checked: bool,
+    /// How far it is known to play the same today.
+    pub check: EntryCheck,
     /// Whether this device can show it.
     pub watch: bool,
     /// From where, by the names of the chairs.
@@ -96,6 +96,7 @@ pub(crate) enum Older {
 
 /// The chapter.
 #[derive(Clone, PartialEq, Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one chapter
 pub(crate) struct Story {
     /// Whether the book has it at all.
     pub told: bool,
@@ -222,7 +223,7 @@ fn recorded(at: usize, entry: &Entry, state: &LobbyState) -> Recorded {
         turns: entry.turns,
         minutes: entry.minutes(),
         here: entry.is_local(),
-        checked: entry.check != EntryCheck::Unverified,
+        check: entry.check,
         watch: replays::SHOWN,
         from: if replays::SHOWN {
             offers(entry.can).collect()
@@ -234,26 +235,29 @@ fn recorded(at: usize, entry: &Entry, state: &LobbyState) -> Recorded {
     }
 }
 
+/// What a recorded game is known by, wherever it stands in the library.
+pub(crate) fn kept_as(entry: &Entry) -> String {
+    match &entry.source {
+        EntrySource::Local { file } => format!("file {file}"),
+        EntrySource::Hosted { gateway, game } => format!("{gateway} {game} {}", entry.seat),
+    }
+}
+
 fn key(row: &Row, known: &Known) -> String {
-    if let Some(entry) = row.entry.map(|at| &known.entries[at]) {
-        return match &entry.source {
-            EntrySource::Local { file } => format!("file {file}"),
-            EntrySource::Hosted { gateway, game } => format!("{gateway} {game} {}", entry.seat),
-        };
+    if let Some(at) = row.entry {
+        return kept_as(&known.entries[at]);
     }
     if let Some(seen) = row.seen.map(|at| &known.seen[at]) {
         return format!("seen {}", uuid::Uuid::from_bytes(seen.id));
     }
     // Central gives no number, and needs none: the Elo it left is its own.
-    row.central
-        .map(|at| {
-            let game = &known.central[at];
-            format!(
-                "central {} {:?} {} {}",
-                game.day, game.format, game.elo, game.delta
-            )
-        })
-        .unwrap_or_default()
+    row.central.map_or_default(|at| {
+        let game = &known.central[at];
+        format!(
+            "central {} {:?} {} {}",
+            game.day, game.format, game.elo, game.delta
+        )
+    })
 }
 
 fn line(row: &Row, known: &Known, state: &LobbyState, calendar: Calendar) -> Line {
@@ -277,7 +281,7 @@ fn line(row: &Row, known: &Known, state: &LobbyState, calendar: Calendar) -> Lin
         (Some(name), _) => name,
         _ => Phrase::BookSomebody.text(lang).to_owned(),
     };
-    let day = date.map(|date| calendar.day(date)).unwrap_or_default();
+    let day = date.map_or_default(|date| calendar.day(date));
     Line {
         key: key(row, known),
         outcome: row.outcome(known),

@@ -18,7 +18,7 @@ use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::profilebook::story::{Figures, Order, Seats};
 use baylee_client_core::lobby::profilebook::{Chapter, Side};
 use baylee_client_core::ranks::format_name;
-use baylee_client_core::replay::library::{Outcome, SourceFilter};
+use baylee_client_core::replay::library::{EntryCheck, Outcome, SourceFilter};
 use baylee_client_core::replay::words::ReplayPhrase;
 use bevy::prelude::*;
 
@@ -384,13 +384,12 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
     group = group.row(tall(pen, 24.0) + 6.0, move |c, pen, row, w| {
         pen.name(c, row, (Hand::Name, 24.0, INK), &head, (0.0, 2.0, w));
     });
-    match &game.recorded {
-        Some(recorded) => group = chairs(group, recorded, pen),
-        None => {
-            let look = (Hand::Serif, 18.0, INK);
-            group = words::line(group, pen, None, look, game.against.as_str());
-        }
-    }
+    group = if let Some(recorded) = &game.recorded {
+        chairs(group, recorded, pen)
+    } else {
+        let look = (Hand::Serif, 18.0, INK);
+        words::line(group, pen, None, look, game.against.as_str())
+    };
     let quiet = (Hand::Sans, 15.0, FADED);
     if let Some((elo, delta)) = game.elo {
         let elo = format!("Elo {} ({})", lang.grouped(positive(elo)), signed(delta));
@@ -437,7 +436,7 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
             let lead = if on == shared {
                 Lead::Note
             } else {
-                Lead::Press(press(ReplaysPress::Share(entry)))
+                Lead::Press(press(ReplaysPress::Share(entry, on)))
             };
             Word::new(name.text(lang), Set::Choice(on == shared), lead)
         };
@@ -477,14 +476,18 @@ fn how_long(game: &Recorded, pen: &Pen) -> String {
     } else {
         ReplayPhrase::FilterOnline
     };
+    let plays_the_same = match game.check {
+        EntryCheck::Exact => Phrase::ReplaysExact.text(lang),
+        EntryCheck::Checked => ReplayPhrase::Checked.text(lang),
+        EntryCheck::Unverified => ReplayPhrase::Unverified.text(lang),
+    };
     [
         game.turns
             .map(|turns| Phrase::EchoesTurns.fill(lang, &[&turns.to_string()])),
         game.minutes
             .map(|minutes| ReplayPhrase::Minutes.fill(lang, &[&minutes.to_string()])),
         Some(place.text(lang).to_owned()),
-        game.checked
-            .then(|| ReplayPhrase::Checked.text(lang).to_owned()),
+        Some(plays_the_same.to_owned()),
     ]
     .into_iter()
     .flatten()
@@ -580,8 +583,8 @@ fn figures(all: &Figures, online: bool, pen: &Pen) -> Vec<(&'static str, String)
     let mut rows = vec![(Phrase::ReplaysKpiRecorded.text(lang), kept)];
     let [won, lost, drawn] = all.results;
     let ended = won + lost + drawn;
-    if ended > 0 {
-        let share = number(won * 100 / ended);
+    if let Some(share) = (won * 100).checked_div(ended) {
+        let share = number(share);
         let record =
             Phrase::ReplaysKpiRecordValue.fill(lang, &[&number(won), &number(lost), &share]);
         let streaks = Phrase::ReplaysKpiStreaks

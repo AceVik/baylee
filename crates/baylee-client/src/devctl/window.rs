@@ -74,8 +74,10 @@ impl StartupLift {
 fn lift_while_capturing(
     shots: Query<(), With<bevy::render::view::screenshot::Screenshot>>,
     control: Res<DevControl>,
-    recorder: Option<Res<super::recording::Recorder>>,
-    hand: Res<super::hand::Hand>,
+    (recorder, hand): (
+        Option<Res<super::recording::Recorder>>,
+        Res<super::hand::Hand>,
+    ),
     time: Res<Time<Real>>,
     mut last: Local<Option<std::time::Duration>>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,

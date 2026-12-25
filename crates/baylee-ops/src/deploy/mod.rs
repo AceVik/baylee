@@ -2019,7 +2019,7 @@ fn build_report(text: &str, success: bool) -> Vec<String> {
     }
     if text.contains("is not supported by the following packages") {
         shown.push(format!(
-            "{TAG}: this machine's Rust is older than the workspace's rust-version: `rustup update stable`"
+            "{TAG}: this built with a Rust older than the workspace's rust-version, not with the one rust-toolchain.toml pins: run `rustup toolchain install` in the checkout"
         ));
     }
     if text.contains("The system library") {
@@ -2240,7 +2240,7 @@ warning: build failed, waiting for other jobs to finish...
 
         let shown = build_report(OLD_RUST, false);
         assert!(shown[0].contains("rustc 1.98.1 is not supported"));
-        assert!(shown.last().unwrap().contains("`rustup update stable`"));
+        assert!(shown.last().unwrap().contains("`rustup toolchain install`"));
     }
 
     #[test]

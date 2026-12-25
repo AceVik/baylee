@@ -954,12 +954,11 @@ fn at_the_picker(app: &mut App) -> std::sync::mpsc::Receiver<super::super::centr
     jobs
 }
 
-/// In a small window the book fills it, and Escape or the word at its foot
-/// leads back to the lobby.
+/// Where there is no painted room the book fills the window, and the word at
+/// its foot leads back to the lobby.
 pub(super) fn out_of_the_book(app: &mut App) {
     looked_at(app);
-    super::front_keys::press_key(app, KeyCode::Escape, Key::Escape, &[]);
-    app.update();
+    press_in_the_book(app, "leaf-back");
     assert!(!app.world().resource::<LobbyState>().book_open());
 }
 
@@ -1039,8 +1038,8 @@ fn the_picker_and_the_decks_tab_each_keep_their_own_keys() {
             .field(Field::DeckSearch),
         "d"
     );
-    // Straight to the other page, so that the word stays in the search.
-    app.world_mut().resource_mut::<LobbyState>().hub = Hub::Gateways;
+    out_of_the_book(&mut app);
+    press(&mut app, Press::Hub(HubPress::Tab(Hub::Gateways)));
     app.update();
     app.update();
     key(&mut app, typed('x'));

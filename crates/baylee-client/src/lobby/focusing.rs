@@ -431,6 +431,7 @@ pub(super) fn tile_keys(
     mut scrolled: ResMut<Scrolled>,
     mailbox: Res<Mailbox>,
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
+    held: Option<Res<ButtonInput<KeyCode>>>,
 ) {
     let Some(tile) = focus.get().and_then(|f| tiles.get(f).ok()).copied() else {
         keys.clear();
@@ -441,13 +442,12 @@ pub(super) fn tile_keys(
         if key.state != ButtonState::Pressed || key.repeat || state.menu.is_some() {
             continue;
         }
-        fired = match key.key_code {
-            KeyCode::Delete => Some(Press::Decks(super::decks::DecksPress::Delete(tile.0))),
-            KeyCode::Backspace if crate::shellkit::keys::mac() => {
-                Some(Press::Decks(super::decks::DecksPress::Delete(tile.0)))
-            }
-            _ => fired,
-        };
+        let command = held
+            .as_deref()
+            .is_some_and(crate::shellkit::keys::command_held);
+        if deletes(key.key_code, command, crate::shellkit::keys::mac()) {
+            fired = Some(Press::Decks(super::decks::DecksPress::Delete(tile.0)));
+        }
     }
     if let Some(press) = fired {
         super::press::run(
@@ -460,6 +460,17 @@ pub(super) fn tile_keys(
                 settings: &mut settings,
             },
         );
+    }
+}
+
+/// Whether this key takes away the deck the keys are on. A Mac's keyboard has
+/// no Delete of its own, and `⌘⌫` stands for it there; `⌫` alone takes back a
+/// letter, for a hand that has just left the search.
+const fn deletes(key: KeyCode, command: bool, mac: bool) -> bool {
+    match key {
+        KeyCode::Delete => true,
+        KeyCode::Backspace => mac && command,
+        _ => false,
     }
 }
 
@@ -504,5 +515,19 @@ pub(super) fn down_from_search(
         focus.set(entity, FocusCause::Navigated);
         visible.0 = true;
         kept.0 = Some(*stop);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_letter_taken_back_after_the_search_takes_no_deck_away() {
+        for mac in [false, true] {
+            assert!(deletes(KeyCode::Delete, false, mac));
+            assert!(!deletes(KeyCode::Backspace, false, mac));
+            assert_eq!(deletes(KeyCode::Backspace, true, mac), mac);
+        }
     }
 }

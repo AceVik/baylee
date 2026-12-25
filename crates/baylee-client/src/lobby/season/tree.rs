@@ -11,10 +11,10 @@ use crate::lobby::home::again::Again;
 use crate::lobby::home::scene::{Reel, Stage};
 use crate::lobby::home::{Heat, Home};
 use crate::lobby::scenery::{Cover, Scenery};
-use crate::quality::InUse;
+use crate::quality::{FilmOnly, InUse};
 use crate::vista::{FrontScene, Vista};
 use baylee_client_core::lobby::home::{Area, MASTER, View};
-use baylee_client_core::season::lights::{Kind, LIGHTS, Lights};
+use baylee_client_core::season::lights::{CELLS, EACH, Kind, LIGHTS, Light, Lights};
 use baylee_client_core::season::place::{BRANCHES, Room, TREE};
 use baylee_client_core::season::{Look, Shown};
 use baylee_client_kit::motion::ReduceMotion;
@@ -52,6 +52,13 @@ const PICTURES: [[&str; 2]; 2] = [
         "scenes/lobby/holiday/christmas-branches.webp",
         "scenes/lobby/holiday/new-year-branches.webp",
     ],
+];
+
+/// What glimmers on the tree of December and on its branches: numbers and no
+/// colours, which `tree.wesl` reads.
+const GLIMMER: [&str; 2] = [
+    "scenes/lobby/holiday/christmas-glimmer.webp",
+    "scenes/lobby/holiday/christmas-branches-glimmer.webp",
 ];
 
 /// The shadow and the glow either has about it.
@@ -92,9 +99,10 @@ pub(super) struct TreeParams {
     front: Vec4,
     around: Vec4,
     pub(super) look: Vec4,
+    pub(super) glimmer: Vec4,
     lights: [Vec4; LIGHTS],
     colours: [Vec4; LIGHTS],
-    cells: [UVec4; 16],
+    cells: [UVec4; CELLS.0 * CELLS.1],
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -108,6 +116,9 @@ pub(super) struct TreeMaterial {
     around: Handle<Image>,
     #[texture(4)]
     front: Handle<Image>,
+    /// The tree of January has none and glimmers less.
+    #[texture(5)]
+    glimmer: Option<Handle<Image>>,
 }
 
 impl UiMaterial for TreeMaterial {
@@ -138,6 +149,10 @@ pub(super) struct Pictures {
     trees: [Option<Handle<Image>>; 2],
     /// Whether they are those of the branches.
     branches: bool,
+    /// What glimmers on the tree of December.
+    glimmer: Option<Handle<Image>>,
+    /// The frost on the pane, which either tree has before it.
+    pub(super) frost: Option<Handle<Image>>,
     /// What both share: the masks of [`FRONTS`] and [`HALO`].
     shared: Option<[Handle<Image>; 3]>,
     /// The countdown's frame. It is read ahead like the trees, because an image
@@ -159,12 +174,14 @@ impl Pictures {
 
 /// The lights of [`TABLES`], ready for the shader.
 #[derive(Resource)]
-struct Shining([[TreeParams; 2]; 2]);
+pub(super) struct Shining([[TreeParams; 2]; 2]);
 
 impl Default for Shining {
     fn default() -> Self {
         let read = |tables: [&str; 2], (wide, high): (f32, f32)| {
-            tables.map(|table| shining(&Lights::read(table, wide / high).unwrap_or_else(none)))
+            let [christmas, new_year] =
+                tables.map(|table| Lights::read(table, wide / high).unwrap_or_else(none));
+            [shining(&christmas, 1.0), shining(&new_year, 0.0)]
         };
         Self([read(TABLES[0], TREE), read(TABLES[1], BRANCHES)])
     }
@@ -174,20 +191,27 @@ impl Default for Shining {
 fn none() -> Lights {
     Lights {
         all: Vec::new(),
-        cells: [[u8::MAX; 8]; 32],
+        cells: [[u8::MAX; EACH]; CELLS.0 * CELLS.1],
     }
 }
 
-fn shining(lights: &Lights) -> TreeParams {
+/// What the shader is told of these lights, on a tree that glimmers this much.
+fn shining(lights: &Lights, glimmers: f32) -> TreeParams {
+    let flashes = |light: &Light| light.kind == Kind::Spark;
+    let first = lights.all.iter().position(flashes).unwrap_or_default();
+    let count = lights.all.iter().filter(|light| flashes(light)).count();
+    #[allow(clippy::cast_precision_loss)] // LIGHTS at most
+    let glimmer = Vec4::new(glimmers, 0.0, first as f32, count as f32);
     let mut params = TreeParams {
         node: Vec4::ZERO,
         tree: Vec4::ZERO,
         front: Vec4::ZERO,
         around: Vec4::ZERO,
         look: Vec4::ZERO,
+        glimmer,
         lights: [Vec4::ZERO; LIGHTS],
         colours: [Vec4::ZERO; LIGHTS],
-        cells: [UVec4::ZERO; 16],
+        cells: [UVec4::ZERO; CELLS.0 * CELLS.1],
     };
     let rows = params.lights.iter_mut().zip(&mut params.colours);
     for (light, (at, colour)) in lights.all.iter().zip(rows) {
@@ -196,6 +220,7 @@ fn shining(lights: &Lights) -> TreeParams {
             Kind::Ball => 1.0,
             Kind::Lamp => 2.0,
             Kind::Star => 3.0,
+            Kind::Spark => 4.0,
         };
         let phase = light.phase.rem_euclid(1.0).min(0.999);
         *at = Vec4::new(light.at.0, light.at.1, light.size, kind + phase);
@@ -251,19 +276,33 @@ fn ask(
     if pictures.branches != branches {
         pictures.branches = branches;
         pictures.trees = [None, None];
+        pictures.glimmer = None;
     }
     let mut any = false;
+    let mut december = false;
     let paths = PICTURES[usize::from(branches)];
     for (look, (tree, path)) in TREES.into_iter().zip(pictures.trees.iter_mut().zip(paths)) {
         let season = &holidays.season;
         let near = season.look == look || season.next.1 == look && season.next.0 < AHEAD;
         let wanted = near || holidays.shown.much(look) > 0.0;
         any |= wanted;
+        december |= wanted && look == Look::Christmas;
         if !wanted {
             *tree = None;
         } else if tree.is_none() {
             *tree = Some(server.load(path));
         }
+    }
+    if !december {
+        pictures.glimmer = None;
+    } else if pictures.glimmer.is_none() {
+        let path = GLIMMER[usize::from(branches)];
+        pictures.glimmer = Some(crate::lobby::home::scene::numbers(&server, path));
+    }
+    if !any {
+        pictures.frost = None;
+    } else if pictures.frost.is_none() {
+        pictures.frost = Some(server.load(super::snow::FROST));
     }
     if any && pictures.shared.is_none() {
         pictures.shared = Some([FRONTS[0].0, FRONTS[1].0, HALO].map(|path| server.load(path)));
@@ -285,7 +324,9 @@ fn ask(
     };
     let shared = pictures.shared.iter().flatten().all(come);
     for (look, tree) in TREES.into_iter().zip(&pictures.trees) {
-        let ready = shared && tree.as_ref().is_some_and(come);
+        let glimmer = pictures.glimmer.iter().filter(|_| look == Look::Christmas);
+        let more = glimmer.chain(&pictures.frost).all(come);
+        let ready = shared && more && tree.as_ref().is_some_and(come);
         if holidays.ready[look.index()] != ready {
             holidays.ready[look.index()] = ready;
         }
@@ -321,28 +362,46 @@ fn part(tree: Area, share: Area) -> Area {
 
 /// One drawing of the tavern: its root, how much of it is there, which
 /// painting it shows, and the child the trees come after.
-struct Drawing {
-    root: Entity,
-    shown: f32,
-    view: View,
-    after: Option<Entity>,
+pub(super) struct Drawing {
+    pub(super) root: Entity,
+    pub(super) shown: f32,
+    pub(super) view: View,
+    pub(super) after: Option<Entity>,
 }
 
 /// The tavern as it is drawn now: the stage and every second drawing of it.
 #[derive(SystemParam)]
-struct Tavern<'w, 's> {
+pub(super) struct Tavern<'w, 's> {
     home: Res<'w, Home>,
     heat: Res<'w, Heat>,
     front: Res<'w, FrontScene>,
     stage: Query<'w, 's, (Entity, &'static ComputedNode), With<Stage>>,
     reels: Query<'w, 's, Entity, With<Reel>>,
     agains: Query<'w, 's, (Entity, &'static Again)>,
-    covers: Query<'w, 's, (Entity, Option<&'static Vista>), With<Cover>>,
+    pub(super) covers: Query<'w, 's, (Entity, Option<&'static Vista>), With<Cover>>,
 }
 
 impl Tavern<'_, '_> {
+    /// The stage, its size in layout units, and the size of a pixel in them.
+    pub(super) fn size(&self) -> Option<(Entity, (f32, f32), f32)> {
+        let (stage, computed) = self.stage.single().ok()?;
+        let pixel = computed.inverse_scale_factor().max(1e-3);
+        Some((stage, (computed.size() * pixel).into(), pixel))
+    }
+
+    /// The room a drawing of this size with this painting is.
+    pub(super) fn room(&self, window: (f32, f32), view: View) -> Room {
+        let fit = self.home.fit;
+        Room {
+            window,
+            fit,
+            view,
+            top: fit.map_or(super::TOP, |fit| fit.beam),
+        }
+    }
+
     /// All of them; `clear` is how much of the clear view is there.
-    fn drawings(&self, stage: Entity, clear: f32) -> Vec<Drawing> {
+    pub(super) fn drawings(&self, stage: Entity, clear: f32) -> Vec<Drawing> {
         let behind = !self.front.shown || self.front.entering;
         let mut drawings = vec![Drawing {
             root: stage,
@@ -376,13 +435,14 @@ impl Tavern<'_, '_> {
 }
 
 /// The part of the window a tree and its glow need, and what its shader is
-/// told. `share` is how much of it is there, `pixel` the size of a pixel of
-/// the window, and `picture` the size of its picture once that is read.
+/// told. `share` is how much of it is there, `glitters` whether the painted
+/// highlights do, `pixel` the size of a pixel of the window, and `picture` the
+/// size of its picture once that is read.
 fn painted(
     tree: Area,
     room: &Room,
     lights: &TreeParams,
-    (share, moves): (f32, f32),
+    (share, moves, glitters): (f32, f32, bool),
     pixel: f32,
     picture: Option<Vec2>,
 ) -> (Area, TreeParams) {
@@ -426,6 +486,7 @@ fn painted(
         front,
         around: if room.branches() { NOWHERE } else { rect(glow) },
         look: Vec4::new(share, moves, texel.x, texel.y),
+        glimmer: lights.glimmer.with_y(f32::from(glitters)),
         ..*lights
     };
     (node, params)
@@ -445,7 +506,7 @@ fn laid(at: Area) -> Node {
 
 /// The place right over the film among a drawing's children, and how many trees
 /// are there already: the later look comes over the earlier.
-fn after(
+pub(super) fn after(
     film: Entity,
     children: &[Entity],
     tree: impl Fn(Entity) -> bool,
@@ -476,14 +537,15 @@ fn hang(
 
 /// Hangs the trees that are there into every drawing of the tavern.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
-fn dress(
+pub(super) fn dress(
     mut commands: Commands,
     holidays: Option<Res<Holidays>>,
     tavern: Tavern,
-    mut scenery: ResMut<Scenery>,
+    scenery: Res<Scenery>,
     pictures: Res<Pictures>,
     shining: Res<Shining>,
     (reduce, in_use): (Option<Res<ReduceMotion>>, Option<Res<InUse>>),
+    film: Option<Res<FilmOnly>>,
     images: Res<Assets<Image>>,
     materials: Option<ResMut<Assets<TreeMaterial>>>,
     children: Query<&Children>,
@@ -499,21 +561,15 @@ fn dress(
     if standing.is_empty() && shares.iter().all(|share| *share <= 0.0) {
         return;
     }
-    let Ok((stage, computed)) = tavern.stage.single() else {
+    let Some((stage, size, pixel)) = tavern.size() else {
         return;
     };
-    let pixel = computed.inverse_scale_factor().max(1e-3);
-    let size = computed.size() * pixel;
     let moves = f32::from(!calm(reduce.as_deref(), in_use.as_deref()));
+    let glitters = super::snow::detail(in_use.as_deref(), film.as_deref()).is_some();
     let drawings = tavern.drawings(stage, scenery.shown());
     for drawing in &drawings {
-        let room = Room {
-            window: size.into(),
-            fit,
-            view: drawing.view,
-            top: fit.map_or(super::TOP, |fit| fit.beam),
-        };
-        let tree = room.tree().filter(|_| size.x > 0.0 && drawing.shown > 0.0);
+        let room = tavern.room(size, drawing.view);
+        let tree = room.tree().filter(|_| size.0 > 0.0 && drawing.shown > 0.0);
         let siblings: &[Entity] = children.get(drawing.root).map_or(&[], |c| c);
         let mut fresh = 0;
         for (i, look) in TREES.into_iter().enumerate() {
@@ -537,11 +593,16 @@ fn dress(
             } else {
                 home_front
             };
+            // Without its picture, if that cannot be read, the tree stands there
+            // and glimmers less.
+            let glimmer = pictures.glimmer.as_ref();
+            let glimmer = glimmer.filter(|g| look == Look::Christmas && images.contains(g.id()));
+            let glitters = glitters && glimmer.is_some();
             let (node, params) = painted(
                 tree,
                 &room,
                 &shining.0[usize::from(branches)][i],
-                (share, moves),
+                (share, moves, glitters),
                 pixel,
                 images.get(picture).map(Image::size_f32),
             );
@@ -555,6 +616,7 @@ fn dress(
                     material.params = params;
                     material.front = before.clone();
                     material.tree = picture.clone();
+                    material.glimmer = glimmer.cloned();
                 }
                 continue;
             }
@@ -563,6 +625,7 @@ fn dress(
                 tree: picture.clone(),
                 around: around.clone(),
                 front: before.clone(),
+                glimmer: glimmer.cloned(),
             });
             let place = drawing
                 .after
@@ -577,13 +640,5 @@ fn dress(
             hang(&mut commands, drawing.root, place, i, hung);
             fresh += 1;
         }
-    }
-    let kept: Vec<Entity> = standing
-        .iter()
-        .filter(|(_, hangs)| tavern.covers.contains(hangs.parent()))
-        .map(|(tree, _)| tree)
-        .collect();
-    if scenery.trees != kept {
-        scenery.trees = kept;
     }
 }

@@ -9,6 +9,7 @@ use bevy::prelude::*;
 
 /// Whether the book lies open.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one book
 pub(crate) struct Opened {
     /// It was opened, and nobody has put it away. Whether it still lies there
     /// is [`LobbyState::book_open`]'s to say, so this is seen by nobody else.
@@ -43,6 +44,11 @@ impl LobbyState {
     /// home's picture, or as the page itself where there is no home. Whoever
     /// reads that chapter already keeps the leaf it is open at.
     pub(crate) fn read_book(&mut self, chapter: Chapter) {
+        // Nor does a sheet of the table's page lie over it: whoever asked for
+        // the book would see nothing of it.
+        if self.play.sheet.is_some() || self.play.password_for.is_some() || self.play.picker {
+            super::super::play::close_sheet(self);
+        }
         self.planes = None;
         self.hub = Hub::Play;
         if self.reads(chapter) {

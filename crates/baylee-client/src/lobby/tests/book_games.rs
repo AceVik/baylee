@@ -10,15 +10,24 @@ use crate::lobby::replays::{Online, ReplaysPress};
 use baylee_client_core::replay::library::{Outcome, ReplayPage, SourceFilter};
 use bevy::window::PrimaryWindow;
 
-const SIZES: [(f32, f32); 3] = [(1600.0, 960.0), (1000.0, 760.0), (844.0, 390.0)];
+const SIZES: [(f32, f32); 4] = [
+    (1600.0, 960.0),
+    (1000.0, 760.0),
+    (844.0, 390.0),
+    (915.0, 412.0),
+];
 
 /// Hosted games of this player, the newest first, every one with a record.
 fn page(games: usize) -> ReplayPage {
+    let day = |n: usize| {
+        let (year, month, day) = (2026 - n / 336, 12 - n % 336 / 28, 28 - n % 28);
+        format!("{year}-{month:02}-{day:02}")
+    };
     let game = |n: usize| {
         serde_json::json!({
             "game": format!("game-{n}"),
-            "started_at": format!("2026-{:02}-{:02}T18:31:02Z", 12 - n / 28, 28 - n % 28),
-            "ended_at": format!("2026-{:02}-{:02}T19:02:40Z", 12 - n / 28, 28 - n % 28),
+            "started_at": format!("{}T18:31:02Z", day(n)),
+            "ended_at": format!("{}T19:02:40Z", day(n)),
             "complete": true, "seat": 0, "turn": 9,
             "result": if n.is_multiple_of(2) { "won" } else { "lost" },
             "public": true, "check": "checked",
@@ -87,7 +96,7 @@ fn everything_the_replays_page_did_is_done_in_the_book() {
             R::CycleSort,
             R::Watch(0),
             R::Archive(0),
-            R::Share(0),
+            R::Share(0, false),
             R::Older,
         ] {
             let wanted = Press::Replays(wanted);
@@ -122,6 +131,142 @@ fn an_archived_game_can_be_brought_back() {
         there.contains(&Press::Replays(ReplaysPress::Unarchive(0))),
         "{there:?}"
     );
+}
+
+/// The page of games is read again between the moment it was written and a
+/// press on it: the press goes to the game it was written for, and nowhere
+/// once that is gone.
+#[test]
+fn a_press_on_a_game_means_the_one_it_was_written_for() {
+    let archived = |app: &App| -> Vec<String> {
+        let entries = app
+            .world()
+            .resource::<LobbyState>()
+            .replays
+            .library
+            .entries();
+        entries
+            .iter()
+            .filter(|entry| entry.archived)
+            .map(game_id)
+            .collect()
+    };
+    let kept = |app: &App| -> Vec<String> {
+        let entries = app
+            .world()
+            .resource::<LobbyState>()
+            .replays
+            .library
+            .entries();
+        let kept = entries.iter().filter(|entry| entry.sharing == Some(false));
+        kept.map(game_id).collect()
+    };
+    for gone in [false, true] {
+        for press in [ReplaysPress::Archive(0), ReplaysPress::Share(0, false)] {
+            let mut app = story(SIZES[0], 3);
+            // Two pages lie open, and the right one tells of the first game.
+            let target = press_target(&mut app, Press::Replays(press));
+            {
+                let mut state = app.world_mut().resource_mut::<LobbyState>();
+                assert_eq!(game_id(&state.replays.library.entries()[0]), "game-0");
+                // A later game came, or the first is no longer kept.
+                let mut games = page(5);
+                games.games.retain(|game| match game.game.as_str() {
+                    "game-0" => !gone,
+                    "game-4" => true,
+                    _ => false,
+                });
+                for game in &mut games.games {
+                    if game.game == "game-4" {
+                        game.started_at = "2027-01-01T10:00:00Z".into();
+                    }
+                }
+                state.replays.library.add_page("http://gw", 0, &games);
+                assert_eq!(game_id(&state.replays.library.entries()[0]), "game-4");
+            }
+            tap(&mut app, target);
+            looked_at(&mut app);
+            let done: Vec<String> = archived(&app).into_iter().chain(kept(&app)).collect();
+            if gone {
+                assert!(done.is_empty(), "{press:?}: {done:?}");
+            } else {
+                assert_eq!(done, ["game-0"], "{press:?}");
+            }
+        }
+    }
+}
+
+/// Pressed twice in a row, before anything was drawn anew: one game goes, and
+/// what was asked for once stays so.
+#[test]
+fn a_second_press_on_a_game_changes_nothing_more() {
+    let mut app = story(SIZES[0], 3);
+    for press in [ReplaysPress::Share(0, false), ReplaysPress::Archive(0)] {
+        let target = press_target(&mut app, Press::Replays(press));
+        tap(&mut app, target);
+        tap(&mut app, target);
+        looked_at(&mut app);
+        // And where it stood by now, once the page was written anew.
+        let there = presses(&mut app).into_iter().find(|there| {
+            matches!(there, Press::Replays(ReplaysPress::Archive(_)))
+                && press == ReplaysPress::Archive(0)
+        });
+        if let Some(there) = there {
+            let target = press_target(&mut app, there);
+            app.world_mut()
+                .resource_mut::<LobbyState>()
+                .replays
+                .press_again_at_once();
+            tap(&mut app, target);
+            looked_at(&mut app);
+        }
+        let state = app.world().resource::<LobbyState>();
+        let entries = state.replays.library.entries();
+        let of = |entry: &baylee_client_core::replay::library::Entry| {
+            (game_id(entry), entry.sharing, entry.archived)
+        };
+        let first = entries.iter().map(of).find(|(id, ..)| id == "game-0");
+        let archived = press == ReplaysPress::Archive(0);
+        assert_eq!(first, Some(("game-0".into(), Some(false), archived)));
+        assert!(
+            entries.iter().map(of).all(|(id, shared, away)| {
+                id == "game-0" || (shared, away) == (Some(true), false)
+            })
+        );
+    }
+}
+
+fn game_id(entry: &baylee_client_core::replay::library::Entry) -> String {
+    match &entry.source {
+        baylee_client_core::replay::library::EntrySource::Hosted { game, .. } => game.clone(),
+        baylee_client_core::replay::library::EntrySource::Local { file } => file.clone(),
+    }
+}
+
+/// The page beside the list says how far a recorded game is known to play the
+/// same, whichever of the three it is.
+#[test]
+fn a_recorded_game_says_whether_it_plays_the_same() {
+    use baylee_client_core::replay::words::ReplayPhrase;
+    for (check, says) in [
+        ("exact", Phrase::ReplaysExact.text(Lang::En)),
+        ("checked", ReplayPhrase::Checked.text(Lang::En)),
+        ("unverified", ReplayPhrase::Unverified.text(Lang::En)),
+    ] {
+        let mut app = story(SIZES[0], 0);
+        {
+            let mut games = page(1);
+            games.games[0].check = serde_json::from_value(check.into()).expect("a check");
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.replays.library.add_page("http://gw", 0, &games);
+        }
+        looked_at(&mut app);
+        let said = labels(&mut app);
+        assert!(
+            said.iter().any(|line| line.contains(says)),
+            "{check}: {said:?}"
+        );
+    }
 }
 
 /// Nobody has played yet: the page says so and leads to a game.
@@ -212,4 +357,55 @@ fn a_german_client_says_nothing_of_its_games_in_english() {
         ],
     );
     assert!(alike.is_empty(), "in both languages: {alike:?}");
+}
+
+/// What one reading of a large book costs. A measurement and no check: run it
+/// by name with `--ignored --nocapture`.
+#[test]
+#[ignore = "a measurement"]
+fn how_long_a_large_book_takes_to_read() {
+    use crate::lobby::profilebook::{Listed, Told, read_once};
+    let mut app = story(SIZES[0], 500);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let decks = (0..80).map(|n| DeckSummary {
+            id: format!("d{n}"),
+            name: format!("Deck number {n}"),
+            cards: 60,
+            ..Default::default()
+        });
+        state.lobby.apply(LobbyEvent::Decks(decks.collect()));
+        let mut games = page(500);
+        for (game, card) in games.games.iter_mut().zip((0_u32..).step_by(61)) {
+            for seat in &mut game.seats {
+                seat.commander = Some(card);
+            }
+        }
+        state.replays.library.add_page("http://gw", 0, &games);
+    }
+    let game = |n: i32| baylee_client_core::lobby::profilebook::story::Game {
+        day: 20_815 - i64::from(n),
+        format: baylee_client_core::ranks::api::Format::Standard,
+        season: "Season 1".into(),
+        result: baylee_client_core::lobby::profilebook::story::Verdict::Won,
+        delta: 10,
+        elo: 1500 + n,
+        opponent: baylee_client_core::lobby::profilebook::story::Opponent::Unnamed,
+    };
+    app.world_mut().resource_mut::<Told>().played = Some(Listed {
+        games: (0..500).map(game).collect(),
+        ..Listed::default()
+    });
+    looked_at(&mut app);
+    for chapter in [Chapter::Overview, Chapter::Decks, Chapter::Games] {
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .read_book(chapter);
+        looked_at(&mut app);
+        let begun = std::time::Instant::now();
+        for _ in 0..20 {
+            read_once(app.world());
+        }
+        println!("{chapter:?}: {:?} a reading", begun.elapsed() / 20);
+    }
 }

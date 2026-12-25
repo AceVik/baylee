@@ -33,10 +33,16 @@ fn check(app: &mut App, what: &str, wrong: &mut Vec<String>) {
 
 fn door() -> App {
     let mut app = headless();
+    paced(&mut app);
+    app
+}
+
+/// Gives every frame 50 ms, so that what fades in has arrived when its colours
+/// are read, however fast the machine draws twelve frames.
+fn paced(app: &mut App) {
     app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
         50,
     )));
-    app
 }
 
 /// Baylee's own sign-in, with nothing typed.
@@ -126,6 +132,7 @@ fn every_state_of_the_front_door_is_warm_and_can_be_read() {
         wrong.append(&mut found);
     }
     let (mut app, _jobs) = super::front_terms::central_terms_waiting();
+    paced(&mut app);
     check(&mut app, "the terms", &mut wrong);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

@@ -132,8 +132,16 @@ leaf that were left. Smaller windows have no table to open it on: there the
 book itself fills the window, one page at a time.
 
 **The holidays.** From 1 December a decorated tree stands in the lower left
-corner of the tavern, with candles that flicker, glass balls and lamps that
-glint, and the music is that of the season. On 31 December a small countdown
+corner of the tavern, and the music is that of the season. The tree of December
+glimmers: its candles flicker one by one and light the needles near them,
+its fairy lights twinkle, a gleam wanders over glass, ribbon and star, and every
+five seconds one highlight flashes. Frost grows from the corners of the window,
+through which one looks in, and flakes fall before it, few of them past the middle
+of the room; what is warm there, the hearth, the tree and the lit table, melts
+both. At the sign-in, which is outdoors, snow falls with the wind, and lies along
+the lower edge and on the panels. No flake is before a face, before the cards in a
+hand or behind a word. Snow and frost stay as long as a tree does, until 6 January,
+and the window is clear while the wish for the new year is there. On 31 December a small countdown
 hangs on the chimney breast from 06:00; at 23:50 it grows, and it counts the last
 minute in seconds. On the stroke of twelve it shows the new year, the fireworks
 begin under the rafters behind the guests (four minutes: a salvo, a calmer middle
@@ -162,12 +170,37 @@ before.
   own crossfade of five seconds ([the soundtrack](client.md#one-soundtrack-follows-the-player)).
 - `lobby/season/` in the client draws it: `tree.rs` hangs one quad into every
   drawing of the tavern (the stage, the passages from page to page, the clear
-  view), `sky.rs` lights the fireworks in two quads that exist only while a show
+  view), `snow.rs` the pane before each and the snow at the sign-in, `sky.rs` lights the fireworks in two quads that exist only while a show
   runs, `words.rs` counts down and `wish.rs` says the wish. The tree's shader reads a
   table of light points (`art/baylee/lobby/holiday/*.json`), sorted into cells,
-  so that a pixel looks at eight of them at most. Masks of the painting keep the
+  so that a pixel looks at sixteen of them at most. Masks of the painting keep the
   chair, the guests and the table before the tree and the guests before the
   fireworks.
+- *The glimmer lies on what is painted.* The flames, the balls, the star and the
+  highlights that flash are in the table, measured in the painting. The 98 fairy
+  lights and 154 smaller highlights, and how glossy each part is, are in a second
+  picture of the tree's size (`christmas-glimmer.webp`), found in the painting by
+  `prepare.rs`. The candles' light on the needles multiplies the tree's own
+  colour, so that it looks lit and not veiled. A test reads both pictures and
+  checks that every light of the table lies on what it names. The tree of January
+  has its lanterns and none of this.
+- *The snow is under every page and off every word.* One material (`snow.wesl`)
+  draws both kinds, each flake found by the cell of a grid a pixel lies in, one a
+  depth however many fall. In the tavern it lies among what is painted, over the
+  tree and under the words on the table; `Room::warm` says which parts of the
+  window are free of it, and a test holds every painted label in every window
+  against that. The beam lies over the upper frost; where no beam is, the frost
+  ends before the top line. At the sign-in it lies right over the painting and
+  under the page. The page's panels carry `snow::Glass`: no snow is drawn behind
+  one, since it would shine through the glass and take from the words, and on the
+  upper edge of the larger ones it lies as a cap.
+- *Less of it.* `High` has five depths of flakes, `Medium` three. With reduced
+  motion the snow is the still picture of one moment, and on the tree nothing
+  flickers or flashes; its lights glow slowly. `Low` has that tree, with its
+  highlights as they are painted, and neither snow nor frost: the layer over the
+  whole window costs a small graphics chip too much, however little is in it. The
+  same holds where a phone's or browser's automatic quality finds the lobby
+  struggling.
 - The fireworks light the room: a first quad of `sky.wesl` multiplies
   what is drawn there, from dark to twice as bright, by the colour of each burst,
   so that film, painting and tree answer alike; the second draws the sparks and
@@ -1230,7 +1263,14 @@ name have the colour of the player's league.
   stands by itself and is left out when its fact is not known; the month and
   the numbers stand where no language has to bend them, and the count picks
   each language's plural form. Where a small page has no room for it, the
-  short "with us since" line stands there.
+  short "with us since" line stands there. The story and the figures count
+  the same games (`overview::played`): this device's own count, or the
+  ranked record where that holds more (a new computer, a visitor), and then
+  the sentence says that they are ranked games (`BookStoryRanked`).
+- **The name** has its line but for the short tag; it is written smaller
+  where it is long (`Pen::fitting`, never under 24 units) and ends in its
+  three dots where even that is not enough. What an artificial player is
+  stands in a line of its own under the rank.
 - **Where it lies.** In the home's picture (`Kind::Home`), over any other page
   of the lobby (`Kind::Over`, with a plate of its own), or as one page in
   leather that fills a small window (`Kind::Page`), with the bookmarks in a row
@@ -1268,23 +1308,33 @@ name have the colour of the player's league.
   with it and everything that can be done with it. What matters most comes
   first and larger (play it next, edit), then a grid of the others (rename,
   duplicate, history, favourite, folder and tags, sleeve and playmat), and
-  delete alone at the end, with an Undo for six seconds. Over the list stand the search, the formats
+  delete alone at the end, with an Undo for six seconds. While that stands
+  no other deck can be deleted: a second press where the first one was takes
+  nothing more away. Over the list stand the search, the formats
   the shelf has, the colours, favourites, "all cards playable" and the order;
   Collections shows the folders and tags in the list's place, and Templates
   shows the house's decks, which are read, taken and taken to play. The first
   press on a row points at the deck and the second one opens it; the pencil at
   the row's end opens it at once. A house deck's row ends in a plus sign, which
-  takes the deck and plays it next, and an eye, which reads it. There is one
-  form of the list, and no switch between tiles and lines. In a single column a row leads to the deck's
+  adds the deck to the player's own, and an eye, which reads it; the right page
+  also takes it to play next. A row with a picture names its artist
+  at the end of its second line, cut where it is long; a name nobody knows yet
+  takes no room, and where there is none for a known one the row goes without
+  the picture. There is one form of the list, and no switch between tiles and
+  lines. In a single column a row leads to the deck's
   own page behind the list. What cuts the list down is the lobby's
   (`DecksPress`), so it holds while the editor is open.
 - **Games** (`profilebook/games.rs`). The reader's games, the newest first
   under their months: this device's records, the gateway's hosted games
   (`GET /replays`) and the ranked games Central has kept
   (`ranked_profile/games.rs`). Central gives a
-  game no id, so where one of its games may be one this device knows, they are
-  one row and never two (`client-core`'s `profilebook::story::rows`). The right page tells the
-  pointed game: who played with what, turns, minutes and Elo, the ways to
+  game no id. This device's journal names the replay of a ranked game it saw,
+  and otherwise the opponent's handle, the day and the result make a hosted
+  game and one of Central's one row (`client-core`'s
+  `profilebook::story::rows`). Where Central does not name the opponent they
+  stay two: a casual game must not show an Elo it never earned. The right page
+  tells the pointed game: who played with what, turns, minutes and Elo, whether
+  it is known to play the same (exact, checked, unverified), the ways to
   watch it from every seat it offers, archiving, the consent for one's hand,
   and the opponent's own book. Below that stand the figures over all of them
   and the way to the seasons. A browser has no session at Central and shows
@@ -1309,6 +1359,15 @@ name have the colour of the player's league.
   the filters are folded away behind the word *Filters*, so that the list
   begins on the first leaf. The lobby's top line lies under such a page, so its
   foot also has the way back to a table the reader sits at.
+- **What a press means** (`profilebook/meant.rs`). A press carries a place in
+  the library, and the library may be read anew before it is pressed. The book
+  notes which deck or game each place stood for when the page was written; a
+  press goes to that one, and nowhere once it is gone. A sheet over the book
+  wrote its own presses, and they stay as they are.
+- **When it is read** (`profilebook/follow.rs`). Only when something changed that
+  the book is read from, and once a minute for the day it names. Of the two
+  long lists the open one is read at once, and the other when it has been quiet
+  for a moment or somebody turns to it.
 - **Awards.** Central's own order and grouping (`own_awards`, `player_awards`;
   `client-core::awards`); names and sentences are the website's, kept alike in
   `locales/*/interface/profile-book.ftl` and Central's `badges.ftl`. A locked

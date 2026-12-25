@@ -10,7 +10,7 @@ use baylee_client_core::lobby::shelf::portrait::Style;
 use baylee_client_core::prefs::DeckPlayStats;
 use baylee_client_core::ranks::api::Format;
 use baylee_client_core::replay::Perspective;
-use baylee_client_core::replay::library::{Outcome, SourceFilter};
+use baylee_client_core::replay::library::{EntryCheck, Outcome, SourceFilter};
 use baylee_client_core::replay::words::ReplayPhrase;
 use baylee_core::ids::PlayerId;
 use time::Date;
@@ -270,7 +270,7 @@ fn line((n, lang): (usize, Lang), own: bool, outcome: Outcome, elo: Option<(i32,
             turns: Some(7 + u32::try_from(n % 9).unwrap_or(0)),
             minutes: Some(12 + u64::try_from(n % 17).unwrap_or(0)),
             here: house,
-            checked: true,
+            check: EntryCheck::Checked,
             watch: true,
             from: vec![
                 (Perspective::Seat(seat), ReplayPhrase::YourSeat),

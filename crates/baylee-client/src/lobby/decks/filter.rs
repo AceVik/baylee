@@ -1,6 +1,7 @@
 //! Which decks the search and the filters leave, in the order they are
 //! shown.
 
+#[allow(clippy::wildcard_imports)] // the deck library's own vocabulary
 use super::*;
 
 /// Computes the ordered & filtered indices for `Meine Decks`.

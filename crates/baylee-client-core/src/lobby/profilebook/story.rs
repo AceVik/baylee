@@ -6,8 +6,11 @@
 //! ranked games it saw confirmed. Central ([`Game`]) has every ranked game of
 //! the account, on every device, but neither its time nor its replay.
 //!
-//! [`rows`] puts them together. A game that two lists may both mean stands
-//! once: a row too few is a gap, a row too many is a game nobody played.
+//! [`rows`] puts them together, and a game two lists mean stands once. They
+//! mean the same one where the journal says so, or where the opponent, the day
+//! and the result agree.
+
+use std::collections::BTreeMap;
 
 use crate::ranks::api::Format;
 use crate::replay::library::{Entry, EntrySource, Filters, Outcome, ResultFilter, SourceFilter};
@@ -142,15 +145,16 @@ pub fn rows(known: &Known) -> Vec<Row> {
         })
         .collect();
     // The journal names its replay, so this pair is certain.
+    let mut replays: BTreeMap<(&str, u8), usize> = BTreeMap::new();
+    for (place, entry) in known.entries.iter().enumerate() {
+        if let Some(game) = here(entry, known.gateway) {
+            replays.entry((game, entry.seat)).or_insert(place);
+        }
+    }
     for (at, seen) in known.seen.iter().enumerate() {
-        let of = |row: &&mut Row| {
-            row.seen.is_none()
-                && row
-                    .entry
-                    .is_some_and(|at| is_replay(&known.entries[at], seen, known.gateway))
-        };
-        if let Some(row) = rows.iter_mut().find(of) {
-            row.seen = Some(at);
+        let replay = seen.replay.as_deref();
+        if let Some(place) = replay.and_then(|game| replays.remove(&(game, seen.seat))) {
+            rows[place].seen = Some(at);
         } else {
             rows.push(Row {
                 seen: Some(at),
@@ -159,15 +163,31 @@ pub fn rows(known: &Known) -> Vec<Row> {
             });
         }
     }
+    // Which rows may answer to a game of Central's: the journal's by the Elo
+    // they left, the others by the day they ended.
+    let mut by_elo: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
+    let mut by_day: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
+    for (place, row) in rows.iter().enumerate() {
+        if let Some(at) = row.seen {
+            by_elo.entry(known.seen[at].elo).or_default().push(place);
+        } else if let Some(at) = row.entry {
+            let day = ended(&known.entries[at]);
+            by_day.entry(day).or_default().push(place);
+        }
+    }
+    let mut answered = vec![None; known.central.len()];
     for (at, game) in known.central.iter().enumerate() {
-        let best = rows
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| row.central.is_none())
-            .filter_map(|(place, row)| Some((likeness(game, row, known)?, place)))
+        let same = by_elo.get(&(game.elo, game.delta)).into_iter();
+        let near = by_day.range(game.day.saturating_sub(1)..=game.day.saturating_add(1));
+        let best = same
+            .chain(near.map(|(_, places)| places))
+            .flatten()
+            .filter(|place| rows[**place].central.is_none())
+            .filter_map(|place| Some((likeness(game, &rows[*place], known)?, *place)))
             .min();
         if let Some((_, place)) = best {
             rows[place].central = Some(at);
+            answered[at] = Some(place);
         }
     }
     // A game only Central knows stands on its day, later than the older ones
@@ -175,8 +195,8 @@ pub fn rows(known: &Known) -> Vec<Row> {
     let mut later = i64::MIN;
     let mut lone = Vec::new();
     for (at, game) in known.central.iter().enumerate().rev() {
-        if let Some(row) = rows.iter().find(|row| row.central == Some(at)) {
-            later = later.max(row.order);
+        if let Some(place) = answered[at] {
+            later = later.max(rows[place].order);
             continue;
         }
         later = later.saturating_add(1).max(game.day.saturating_mul(DAY));
@@ -191,12 +211,17 @@ pub fn rows(known: &Known) -> Vec<Row> {
     rows
 }
 
-/// Whether the entry is the replay of a journal's game.
-fn is_replay(entry: &Entry, seen: &Seen, gateway: &str) -> bool {
-    let EntrySource::Hosted { gateway: on, game } = &entry.source else {
-        return false;
-    };
-    on == gateway && entry.seat == seen.seat && seen.replay.as_ref() == Some(game)
+/// The id of a game this gateway keeps.
+fn here<'a>(entry: &'a Entry, gateway: &str) -> Option<&'a str> {
+    match &entry.source {
+        EntrySource::Hosted { gateway: on, game } if on == gateway => Some(game),
+        _ => None,
+    }
+}
+
+/// The day a recorded game ended on, in UTC.
+fn ended(entry: &Entry) -> i64 {
+    day(i64::try_from(entry.ended.unwrap_or(entry.started)).unwrap_or(i64::MAX))
 }
 
 /// How well a row answers to a game of Central's: less is better, none for a
@@ -213,33 +238,31 @@ fn likeness(game: &Game, row: &Row, known: &Known) -> Option<(u8, i64)> {
         let late = day(seen.at) - game.day;
         return (same && late >= -1).then_some((0, late.abs()));
     }
-    // A hosted game of two that ended about then, against whoever Central
-    // names. The library does not say whether it was ranked.
+    // A hosted game of two that ended about then, against the player Central
+    // names. The library does not say whether it was ranked, so where Central
+    // names nobody the two stay apart: the row of a casual game would show an
+    // Elo it never earned.
     let entry = &known.entries[row.entry?];
     if entry.is_local() || entry.players.len() != 2 {
         return None;
     }
-    let ended = day(i64::try_from(entry.ended.unwrap_or(entry.started)).ok()?);
-    let apart = (ended - game.day).abs();
+    let apart = (ended(entry) - game.day).abs();
     let named = same_opponent(&game.opponent, entry)?;
     (apart <= 1).then_some((if named { 1 } else { 2 }, apart))
 }
 
-/// Whether Central's opponent is the entry's: certainly, perhaps, or, with
-/// none, certainly not.
+/// Whether Central's opponent is the entry's under the same name. None where
+/// they are two players, or nobody can say.
 fn same_opponent(opponent: &Opponent, entry: &Entry) -> Option<bool> {
     let other = entry.players.iter().find(|p| !p.you)?;
     if other.house.is_some() {
         return None;
     }
     let (Opponent::Person { name, tag } | Opponent::Ai { name, tag, .. }) = opponent else {
-        return Some(false);
+        return None;
     };
-    // Only two full handles can be told apart, and somebody who took another
-    // name since keeps the number.
-    let Some((theirs, number)) = other.name.rsplit_once('#') else {
-        return Some(false);
-    };
+    // Somebody who took another name since keeps the number.
+    let (theirs, number) = other.name.rsplit_once('#')?;
     (number.parse() == Ok(*tag)).then_some(theirs == name)
 }
 

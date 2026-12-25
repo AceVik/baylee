@@ -520,7 +520,11 @@ impl Plugin for LobbyPlugin {
                         focusing::down_from_search,
                     )
                         .run_if(table_settings::lobby_or_over_table),
-                    focusing::tile_keys.run_if(in_state(LobbyShown)),
+                    // And before the book is written: what a key means is
+                    // what stood there when it was struck.
+                    focusing::tile_keys
+                        .before(home::Measured)
+                        .run_if(in_state(LobbyShown)),
                 )
                     .after(crate::shellkit::focus::FocusSystems)
                     // Before the tree is drawn: a press a key made lands in

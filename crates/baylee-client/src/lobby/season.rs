@@ -4,12 +4,13 @@
 //! What is there at which moment is `client_core::season`'s to say. Here it
 //! meets the client: [`clock`] reads the wall, [`Holidays`] carries what is on
 //! the screen, [`tree`] hangs the tree into every drawing of the tavern,
-//! [`sky`] lights the fireworks, [`words`] counts down and [`wish`] says the wish.
+//! [`snow`] lets it snow, [`sky`] lights the fireworks, [`words`] counts down and [`wish`] says the wish.
 
 mod clock;
 #[cfg(feature = "dev-control")]
 pub(crate) mod dev;
 mod sky;
+pub(super) mod snow;
 pub(super) mod tree;
 mod wish;
 mod words;
@@ -142,6 +143,7 @@ pub(super) fn install(app: &mut App) {
         && app.get_sub_app(bevy::render::RenderApp).is_some()
     {
         tree::install(app);
+        snow::install(app);
         sky::install(app);
         words::install(app);
         wish::install(app);

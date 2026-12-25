@@ -523,6 +523,9 @@ fn quiet(command: &mut Command) -> bool {
 /// A child with its output read on background threads, so neither pipe can
 /// fill and stall it.
 pub struct Owned {
+    /// The program and its arguments, for an error to name. Its environment,
+    /// where the secrets are, stays out of it.
+    shown: String,
     child: Child,
     readers: Vec<JoinHandle<String>>,
 }
@@ -536,6 +539,11 @@ pub struct Finished {
 
 impl Owned {
     pub fn spawn(command: &mut Command) -> Result<Self> {
+        let shown = std::iter::once(command.get_program())
+            .chain(command.get_args())
+            .map(std::ffi::OsStr::to_string_lossy)
+            .collect::<Vec<_>>()
+            .join(" ");
         let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -549,7 +557,11 @@ impl Owned {
         if let Some(mut err) = child.stderr.take() {
             readers.push(std::thread::spawn(move || drain(&mut err)));
         }
-        Ok(Self { child, readers })
+        Ok(Self {
+            shown,
+            child,
+            readers,
+        })
     }
 
     pub fn id(&self) -> u32 {
@@ -574,7 +586,9 @@ impl Owned {
 
     /// Waits up to `limit`; an existing `cancel` file ends the wait early.
     /// Either way past the deadline the child's whole tree is killed and that
-    /// is an error.
+    /// is an error. A timeout's names the process and the limit and repeats
+    /// the end of what it wrote, which tells work that needed longer (cargo
+    /// still names crates) from a hang.
     pub fn wait(mut self, limit: Duration, cancel: Option<&Path>) -> Result<Finished> {
         let deadline = Instant::now() + limit;
         let status = loop {
@@ -587,7 +601,12 @@ impl Owned {
             }
             if Instant::now() >= deadline {
                 self.kill()?;
-                bail!("an owned process timed out");
+                let written = self.last_words();
+                bail!(
+                    "an owned process timed out after {} s: {}\n{written}",
+                    limit.as_secs(),
+                    self.shown,
+                );
             }
             std::thread::sleep(Duration::from_millis(250));
         };
@@ -597,6 +616,28 @@ impl Owned {
             stdout: texts.next().unwrap_or_default(),
             stderr: texts.next().unwrap_or_default(),
         })
+    }
+
+    /// The end of what a killed child wrote. A process that escaped the kill
+    /// can hold a pipe open, so this waits seconds for the readers, not for ever.
+    fn last_words(&mut self) -> String {
+        const LINES: usize = 20;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline && !self.readers.iter().all(JoinHandle::is_finished) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.readers
+            .drain(..)
+            .map(|reader| {
+                if reader.is_finished() {
+                    crate::run::tail(&reader.join().unwrap_or_default(), LINES)
+                } else {
+                    "(its output is still held open by another process)".into()
+                }
+            })
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// Kills the child's tree and returns what it had written.
@@ -711,6 +752,29 @@ mod tests {
             bounds(64 << 20),
             "-c max_wal_size=32MB -c min_wal_size=32MB"
         );
+    }
+
+    /// A build that needed longer and a hang used to end in the same four
+    /// words (two CI runs, 24.12.2026).
+    #[cfg(unix)]
+    #[test]
+    fn a_timeout_names_the_process_its_limit_and_its_last_words() {
+        let mut slow = Command::new("sh");
+        slow.args(["-c", "echo compiling the last crate >&2; exec sleep 60"])
+            .env("PGPASSWORD", "synthetic-secret");
+        let Err(error) = Owned::spawn(&mut slow)
+            .unwrap()
+            .wait(Duration::from_secs(2), None)
+        else {
+            panic!("a process past its limit is an error");
+        };
+        let error = error.to_string();
+        assert!(
+            error.starts_with("an owned process timed out after 2 s: sh -c "),
+            "{error}"
+        );
+        assert!(error.ends_with("\ncompiling the last crate"), "{error}");
+        assert!(!error.contains("synthetic-secret"), "{error}");
     }
 
     #[test]

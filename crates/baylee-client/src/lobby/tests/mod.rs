@@ -112,8 +112,39 @@ fn hands_out_decks(app: &mut App) {
             commanders: Vec::new(),
             format: String::new(),
         },
+        LobbyRequest::Library(baylee_client_core::lobby::library::Request::House) => {
+            LobbyEvent::Library(baylee_client_core::lobby::library::Reply::House(Vec::new()))
+        }
         _ => LobbyEvent::Games(GameListing::default()),
     }));
+}
+
+/// What stands in the open book under this name.
+fn book_stop(app: &mut App, id: &str) -> Entity {
+    let mut stops = app
+        .world_mut()
+        .query::<(Entity, &crate::shellkit::focus::Stop)>();
+    let mut stops = stops.iter(app.world());
+    let found = stops.find(|(_, stop)| stop.table == "book" && stop.id == id);
+    found.unwrap_or_else(|| panic!("{id} is not in the book")).0
+}
+
+/// Presses it with the keys: the book turns to it, points at it or goes there.
+fn press_in_the_book(app: &mut App, id: &str) {
+    key_in_the_book(app, id);
+    looked_at(app);
+}
+
+/// The same, before a frame has passed.
+fn key_in_the_book(app: &mut App, id: &str) {
+    let entity = book_stop(app, id);
+    let stop = app.world().get::<crate::shellkit::focus::Stop>(entity);
+    let activated = crate::shellkit::focus::Activated {
+        entity,
+        stop: *stop.expect("a stop"),
+        by_key: true,
+    };
+    app.world_mut().write_message(activated);
 }
 
 /// The book at one of its chapters.

@@ -1400,7 +1400,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             && !casting::sorcery_window(&self.state, player);
         let compleated = def
             .is_some_and(|d| baylee_cards_dsl::is_compleated(d.abilities_for_face(i)))
-            .then(|| phyrexian_life(wizard) / 2)
+            .then_some(phyrexian_life(wizard) / 2)
             .and_then(|symbols| u8::try_from(symbols).ok())
             .filter(|&symbols| symbols > 0);
         self.state

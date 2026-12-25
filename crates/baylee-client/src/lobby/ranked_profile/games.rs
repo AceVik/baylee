@@ -17,10 +17,11 @@ type Answer = Result<GamePage, Error>;
 
 /// The games of one player, as far as they were read.
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one question
 pub(super) struct Games {
     /// The handle or the account key they were asked for.
     whose: String,
-    games: Vec<Game>,
+    known: Vec<Game>,
     /// Where the older ones begin.
     next: Option<GameCursor>,
     /// Central has a list for this player.
@@ -59,7 +60,7 @@ impl Games {
         let waits = !self.answered || self.failed;
         let closed = !self.told && !waits;
         (!own || !closed).then(|| Listed {
-            games: self.games.clone(),
+            games: self.known.clone(),
             more: self.next.is_some(),
             reading: self.inbox.as_ref().is_some_and(|(older, _)| *older) || !self.answered,
             failed: self.failed,
@@ -83,13 +84,13 @@ impl Games {
 
     /// Takes an answer in and says whether anything changed.
     fn merge(&mut self, older: bool, answer: Answer) -> bool {
-        let before = (self.games.len(), self.next, self.told, self.failed);
+        let before = (self.known.len(), self.next, self.told, self.failed);
         let first = !std::mem::replace(&mut self.answered, true);
         self.failed = false;
         let mut anew = false;
         match answer {
             Ok(page) if older => {
-                self.games.extend(page.games);
+                self.known.extend(page.games);
                 self.next = page.next;
             }
             Ok(page) => {
@@ -106,7 +107,7 @@ impl Games {
             // What stood before stays, and can be asked for again.
             Err(_) => self.failed = true,
         }
-        first || anew || before != (self.games.len(), self.next, self.told, self.failed)
+        first || anew || before != (self.known.len(), self.next, self.told, self.failed)
     }
 
     /// Lays a first page over the list. The older ones behind it stay where
@@ -114,16 +115,16 @@ impl Games {
     fn renew(&mut self, page: GamePage) -> bool {
         let hangs = |new: usize| {
             let rest = &page.games[new..];
-            !rest.is_empty() && self.games.starts_with(rest)
+            !rest.is_empty() && self.known.starts_with(rest)
         };
         match (0..page.games.len()).find(|new| hangs(*new)) {
             Some(new) if page.next.is_some() => {
-                self.games.splice(0..0, page.games[..new].iter().cloned());
+                self.known.splice(0..0, page.games[..new].iter().cloned());
                 new > 0
             }
             _ => {
-                let changed = self.games != page.games;
-                (self.games, self.next) = (page.games, page.next);
+                let changed = self.known != page.games;
+                (self.known, self.next) = (page.games, page.next);
                 changed
             }
         }
@@ -264,18 +265,18 @@ mod tests {
         assert!(read(&mut list, 0.0, Ok(page(50..75, true))));
         list.read_on();
         assert!(read(&mut list, 1.0, Ok(page(25..50, true))));
-        assert_eq!(list.games.len(), 50);
+        assert_eq!(list.known.len(), 50);
         // Two games later the first page is read again.
         list.stale();
         assert!(read(&mut list, 2.0, Ok(page(52..77, true))));
-        assert_eq!(list.games.len(), 52);
-        assert!(list.games.windows(2).all(|two| two[0].day > two[1].day));
+        assert_eq!(list.known.len(), 52);
+        assert!(list.known.windows(2).all(|two| two[0].day > two[1].day));
         list.stale();
         assert!(!read(&mut list, 3.0, Ok(page(52..77, true))), "no news");
         // One that does not hang together with it takes its place.
         list.stale();
         assert!(read(&mut list, 4.0, Ok(page(90..115, true))));
-        assert_eq!(list.games.len(), 25);
+        assert_eq!(list.known.len(), 25);
     }
 
     #[test]

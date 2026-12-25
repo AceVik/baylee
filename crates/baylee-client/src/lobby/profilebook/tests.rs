@@ -272,7 +272,7 @@ fn no_page_has_more_stops_than_names() {
                     version: 0,
                     on: open.places[place].on,
                 };
-                super::ink(&mut world.commands(), &pen, root, (&open, &mount), (key, 1));
+                super::write::ink(&mut world.commands(), &pen, root, (&open, &mount), (key, 1));
                 world.flush();
                 let mut ids: Vec<&str> = world
                     .query::<&Stop>()
@@ -372,4 +372,96 @@ fn groups_breathe_over_a_page_without_leaving_it() {
             .map(|line| line.y)
     };
     assert!(second(&aired) > second(&tight));
+}
+
+/// A name is never cut in the middle of a letter: it has its line but for
+/// the short tag, is written smaller where it is long, and where even that
+/// is not enough it is one text that ends in its three dots. What an
+/// artificial player is stands in a line of its own.
+#[test]
+fn a_long_name_is_fitted_or_ends_in_its_dots() {
+    use super::overview;
+    use bevy::ecs::world::CommandQueue;
+    let fonts = UiFonts::default();
+    let mounts = [
+        spread(1920.0, 1080.0),
+        spread(1366.0, 768.0),
+        Mount::page((844.0, 390.0), Vec2::ZERO, 2.0),
+    ];
+    let names = [
+        "Mistral-01",
+        "Drachenmeister",
+        "MoonlitWizard",
+        "TheGreatWanderer",
+        "Drachenmeister#0042",
+        "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+    ];
+    for mount in &mounts {
+        for name in names {
+            let facts = super::samples::artificial(name);
+            let pen = super::pen::Pen::on(&fonts, Lang::De, mount);
+            let wide = mount.columns[0].width();
+            let mut world = World::new();
+            let row = world.spawn_empty().id();
+            let mut queue = CommandQueue::default();
+            let mut c = Commands::new(&mut queue, &world);
+            for group in overview::groups(&facts, &pen).into_iter().take(1) {
+                for line in group.rows {
+                    (line.draw)(&mut c, &pen, row, wide);
+                }
+            }
+            queue.apply(&mut world);
+            let mut texts =
+                world.query::<(&Text, &TextFont, Has<baylee_client_kit::elide::ElideText>)>();
+            let said: Vec<(String, f32, bool)> = texts
+                .iter(&world)
+                .map(|(text, font, cut)| {
+                    let size = match font.font_size {
+                        bevy::text::FontSize::Px(size) => size,
+                        _ => 0.0,
+                    };
+                    (text.0.clone(), size, cut)
+                })
+                .collect();
+            let at = format!("{} wide, {name}", mount.window.0);
+            // The label has its own line and shares none with the tag.
+            assert!(
+                said.iter()
+                    .any(|(text, ..)| text == "Haus-KI \u{b7} Expert"),
+                "{at}"
+            );
+            assert!(said.iter().any(|(text, ..)| text == "#0001"), "{at}");
+            // Beside the portrait and before the tag.
+            let free = wide - pen.px(176.0 + 18.0) - pen.breadth_of("#0001", 15.0) - pen.px(12.0);
+            // The name is written as its first letter and the rest: whole,
+            // or with its dots after as many letters as have room.
+            let first: String = name.chars().take(1).collect();
+            let (rest, size, _) = said
+                .iter()
+                .find(|(text, ..)| {
+                    let begun = name.chars().skip(1).collect::<String>();
+                    *text == begun
+                        || text
+                            .strip_suffix('\u{2026}')
+                            .is_some_and(|kept| begun.starts_with(kept))
+                })
+                .unwrap_or_else(|| panic!("{at}: the name is not written: {said:?}"));
+            assert!(said.iter().any(|(text, ..)| *text == first), "{at}");
+            assert!(*size >= pen.size(24.0) - 0.01, "{at}: {size}");
+            let shown = format!("{first}{rest}");
+            assert!(
+                shown == name || shown.ends_with('\u{2026}'),
+                "{at}: {shown}"
+            );
+            let breadth = super::pen::breadth(&shown) * size;
+            assert!(
+                breadth <= 0.9 * free + 0.5,
+                "{at}: {shown} is {breadth} in {free}"
+            );
+            // Cut only where it must be, and then nearly to the room's end.
+            if shown != name {
+                assert!(breadth >= 0.6 * free, "{at}: {shown} wastes its room");
+            }
+        }
+    }
 }

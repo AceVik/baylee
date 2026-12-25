@@ -24,7 +24,8 @@ const ACTIVITY: &str = "android.app.NativeActivity";
 /// The launcher icon, rendered from the painting (`cargo tools installers
 /// art`).
 const ICONS: &str = "scripts/installers/android/res";
-/// Where a commit's unsigned package waits for `--sign`, and its name there.
+/// Where a commit's unsigned package waits for `--send` or `--sign`, and its
+/// name there.
 pub(super) const PREPARED: &str = "android-unsigned";
 pub(super) const UNSIGNED: &str = "unsigned.apk";
 
@@ -92,32 +93,48 @@ pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
     if args.check {
         return Ok(0);
     }
-    upload(destination)
+    upload(&[], destination)
+}
+
+/// Sends the unsigned package built from HEAD to the private draft, where
+/// `android.yml` signs it. It can be sent again as often as it takes.
+pub(super) fn send(args: &Options, destination: &Path) -> Result<i32> {
+    let (unsigned, _) = prepared(&commit()?, destination)?;
+    if args.check {
+        eprintln!("{} is ready to be sent", unsigned.display());
+        return Ok(0);
+    }
+    upload(&["--unsigned"], destination)
+}
+
+/// The unsigned package of `sha` and its record, which has to describe it.
+fn prepared(sha: &str, destination: &Path) -> Result<(PathBuf, Value)> {
+    let place = destination.join(sha).join(PREPARED);
+    let unsigned = place.join(UNSIGNED);
+    ensure!(
+        unsigned.is_file(),
+        "nothing built from {sha}: run `mobile-release android` first"
+    );
+    let record = fs::read(place.join(output::record_name("android", sha)))?;
+    let record: Value = serde_json::from_slice(&record)?;
+    ensure!(
+        record["commit"] == sha && record["sha256"] == output::digest(&unsigned)?,
+        "the unsigned package differs from its build record"
+    );
+    Ok((unsigned, record))
 }
 
 /// Signs the package of `sha`, the commit of the current directory. With a
 /// `pin` the password comes from the Keychain, and only the key with that
 /// certificate signs.
 fn sign_local(check: bool, sha: &str, destination: &Path, pin: Option<&str>) -> Result<()> {
-    let place = destination.join(sha);
-    let prepared = place.join(PREPARED);
-    let name = output::record_name("android", sha);
-    let signed = place.join("android");
+    let signed = destination.join(sha).join("android");
     if !signed.try_exists()? {
         let sdk = Sdk::load()?;
         if pin.is_none() {
             signing::preflight_release(&sdk, !check)?;
         }
-        let unsigned = prepared.join(UNSIGNED);
-        ensure!(
-            unsigned.is_file(),
-            "nothing built from {sha}: run `mobile-release android` first"
-        );
-        let mut record: Value = serde_json::from_slice(&fs::read(prepared.join(&name))?)?;
-        ensure!(
-            record["commit"] == sha && record["sha256"] == output::digest(&unsigned)?,
-            "the unsigned package differs from its build record"
-        );
+        let (unsigned, mut record) = prepared(sha, destination)?;
         if check {
             eprintln!("{} is ready to be signed", unsigned.display());
             return Ok(());
@@ -135,7 +152,8 @@ fn sign_local(check: bool, sha: &str, destination: &Path, pin: Option<&str>) -> 
         record["bytes"] = app.metadata()?.len().into();
         record["sha256"] = output::digest(&app)?.into();
         record["certificate_sha256"] = certificate.into();
-        output::write(&staged.path().join(&name), &record)?;
+        let name = output::record_name("android", sha);
+        output::write(&staged.path().join(name), &record)?;
         output::publish(staged, &signed)?;
         eprintln!("Signed and verified.");
     } else if check {
@@ -144,7 +162,7 @@ fn sign_local(check: bool, sha: &str, destination: &Path, pin: Option<&str>) -> 
     Ok(())
 }
 
-fn upload(destination: &Path) -> Result<i32> {
+fn upload(kind: &[&str], destination: &Path) -> Result<i32> {
     // The release tool built beside this one, so nothing compiles now.
     let beside =
         env::current_exe()?.with_file_name(format!("baylee-tools{}", env::consts::EXE_SUFFIX));
@@ -159,11 +177,12 @@ fn upload(destination: &Path) -> Result<i32> {
         .env_remove("BAYLEE_ANDROID_STORE_PASSWORD")
         .env_remove("BAYLEE_ANDROID_KEY_PASSWORD")
         .args(["release", "android-upload"])
+        .args(kind)
         .arg(destination)
         .status()?;
     ensure!(
         status.success(),
-        "the package is signed, but was not sent; run the same command again"
+        "the package is ready, but was not sent; run the same command again"
     );
     Ok(0)
 }
@@ -410,6 +429,32 @@ fn manifest(id: &str, build: u32, training: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `--send` and `--sign` both ask before anything leaves or a key
+    /// is used.
+    #[test]
+    fn only_the_package_its_record_describes_is_sent_or_signed() {
+        let dir = tempfile::tempdir().unwrap();
+        let sha = "a".repeat(40);
+        let look = || prepared(&sha, dir.path()).map(|(apk, _)| apk);
+        assert!(look().unwrap_err().to_string().contains("nothing built"));
+        let place = dir.path().join(&sha).join(PREPARED);
+        fs::create_dir_all(&place).unwrap();
+        let apk = place.join(UNSIGNED);
+        fs::write(&apk, "built").unwrap();
+        let describe = |commit: &str| {
+            let record = serde_json::json!({
+                "commit": commit, "sha256": output::digest(&apk).unwrap(),
+            });
+            output::write(&place.join(output::record_name("android", &sha)), &record).unwrap();
+        };
+        describe(&"b".repeat(40));
+        assert!(look().is_err(), "another commit's");
+        describe(&sha);
+        assert_eq!(look().unwrap(), apk);
+        fs::write(&apk, "changed").unwrap();
+        assert!(look().is_err(), "another file");
+    }
 
     #[test]
     fn only_a_training_apk_can_be_debugged() {

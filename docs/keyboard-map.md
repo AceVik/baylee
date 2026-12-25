@@ -48,7 +48,10 @@ bookmark. `1` to `6` open a bookmark, `Page Down` and `]` turn a leaf on, `Page
 Up` and `[` back. `Tab` walks the bookmarks, the left page, the right one and
 then the beam; the arrows go to whatever lies that way, across the spine and
 from a page's first line up to the bookmarks. What has the focus is explained
-at the foot of its page. `Enter` or `Space` follows it. `Esc` goes from a later
+at the foot of its page. `Enter` or `Space` follows it. On a deck of the
+player's own `E` or `F2` edits it and `Delete` takes it away, with an Undo
+(`Ctrl+Z`); on macOS that is `Cmd+⌫` as well, and `⌫` alone does nothing there,
+so that a hand coming out of the search loses no deck. `Esc` goes from a later
 leaf to its chapter's first, from there out of the book, and first of all puts
 away a sheet that lies over it.
 

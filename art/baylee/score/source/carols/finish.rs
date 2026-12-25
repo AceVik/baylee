@@ -1,7 +1,10 @@
 //! Makes a shipped piece from a take: trims the silence at head and tail to what a cross-fade
 //! wants, matches the loudness to today's lobby piece, encodes Ogg-Opus, and measures the result.
 //!
-//!   finish <take> <out.opus> [constrained]
+//!   finish <take> <out.opus> [kbit/s, else 96] [constrained]
+//!
+//! It ends with an error when the encoded piece peaks above -1.5 dBFS (true peak): the loudness is
+//! fixed, so such a piece needs a gentler mix.
 use std::process::Command;
 
 /// Today's `lobby.opus`, measured the same way.
@@ -63,8 +66,9 @@ fn header_gain(path: &str) -> f32 {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (take, out) = (&args[1], &args[2]);
-    // A third word "constrained" holds the bit rate near the asked 96 kbit/s.
-    let vbr = if args.get(3).map(String::as_str) == Some("constrained") { "constrained" } else { "on" };
+    let rate = format!("{}k", args.iter().skip(3).find_map(|a| a.parse::<u32>().ok()).unwrap_or(96));
+    // The word "constrained" holds the bit rate near the one asked for.
+    let vbr = if args.iter().skip(3).any(|a| a == "constrained") { "constrained" } else { "on" };
     let src = levels(take);
     // A breath before the first note, half a second of ring after the last.
     let from = (src.head - 0.15).max(0.0);
@@ -76,7 +80,7 @@ fn main() {
         let filter = format!("volume={gain:.2}dB,afade=t=in:d=0.03,afade=t=out:st={:.2}:d=0.45", keep - 0.45);
         let ok = Command::new("ffmpeg")
             .args(["-v", "error", "-y", "-ss", &format!("{from:.3}"), "-t", &format!("{keep:.3}"), "-i", take, "-af", &filter])
-            .args(["-c:a", "libopus", "-b:a", "96k", "-vbr", vbr, "-ar", "48000", "-ac", "2", "-frame_duration", "20", "-mapping_family", "0", "-map_metadata", "-1", out])
+            .args(["-c:a", "libopus", "-b:a", &rate, "-vbr", vbr, "-ar", "48000", "-ac", "2", "-frame_duration", "20", "-mapping_family", "0", "-map_metadata", "-1", out])
             .status()
             .expect("ffmpeg")
             .success();
@@ -104,4 +108,8 @@ fn main() {
         size as f32 * 8.0 / got.length / 1000.0,
         header_gain(out)
     );
+    if got.peak > -1.5 {
+        eprintln!("{out}: true peak {:.1} dBFS is above -1.5", got.peak);
+        std::process::exit(1);
+    }
 }

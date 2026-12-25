@@ -78,6 +78,11 @@ BookStoryGames =
         [one] Até agora, { $n } partida jogada.
        *[other] Até agora, { $n } partidas jogadas, { $share } delas vencidas.
     }
+BookStoryRanked =
+    { $count ->
+        [one] Até agora, { $n } partida ranqueada jogada.
+       *[other] Até agora, { $n } partidas ranqueadas jogadas, { $share } delas vencidas.
+    }
 BookPlacement = Classificatória { $n } de 10
 BookToTier = → { $tier }
 

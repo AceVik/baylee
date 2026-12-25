@@ -283,6 +283,7 @@ pub(crate) fn own() -> Facts {
         .collect();
     Facts {
         whose: Whose::Own,
+        library: Vec::new(),
         connected: true,
         handle: "Wanderer#0042".into(),
         name: "Wanderer".into(),
@@ -437,6 +438,21 @@ pub(crate) fn refused() -> Facts {
     }
 }
 
+/// A house's artificial player under a name, as a visitor reads its book.
+pub(crate) fn artificial(name: &str) -> Facts {
+    let mut facts = visitor();
+    facts.name = name.into();
+    facts.tag = Some("#0001".into());
+    facts.handle = format!("{name}#0001");
+    if let Some(page) = facts.person.profile.as_mut() {
+        page.ai = Some(baylee_client_core::ranks::api::ai::AiBadge {
+            kind: baylee_client_core::ranks::api::ai::AiKind::House,
+            label: "Haus-KI \u{b7} Expert".into(),
+        });
+    }
+    facts
+}
+
 /// Somebody who has just begun.
 pub(crate) fn newcomer() -> Facts {
     let page = Profile {
@@ -500,6 +516,7 @@ pub(crate) fn nobody(connected: bool) -> Facts {
 
 /// Says what waits, the decks and the games in the words of this language, as
 /// the lobby would.
+#[cfg(feature = "dev-control")]
 pub(crate) fn speak(facts: &mut Facts, lang: Lang) {
     let decks: Vec<Deck> = facts.shelf.decks.iter().map(|s| s.deck.clone()).collect();
     let was = std::mem::replace(&mut facts.shelf, chapters::shelf(&decks, lang));
@@ -543,6 +560,8 @@ pub(crate) fn named(name: &str) -> Option<Facts> {
         "new" => newcomer(),
         "guest" => nobody(true),
         "offline" => nobody(false),
+        "ai" => artificial("Mistral-01"),
+        "ai-long" => artificial("TheGreatWandererOfTheNorthernMountains01"),
         _ => return None,
     })
 }

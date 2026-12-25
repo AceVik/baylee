@@ -12,10 +12,12 @@
 
 mod art;
 pub(crate) mod facts;
+mod follow;
 mod games;
 pub(crate) mod keys;
 mod ladder;
 mod leaves;
+mod meant;
 mod medals;
 mod overview;
 mod paper;
@@ -26,8 +28,12 @@ mod shelf;
 #[cfg(test)]
 mod tests;
 mod words;
+mod write;
 
+// Most of these names are for `ranked_profile`, which a browser leaves out.
+#[cfg_attr(target_arch = "wasm32", allow(unused_imports))]
 pub(crate) use facts::{Best, DeckRating, Listed, Machines, Moving, Person, Played, Pointed, Told};
+pub(crate) use meant::Meant;
 
 use super::{Field, LobbyScreen, LobbyState, Mailbox, Press};
 use crate::hud::UiFonts;
@@ -45,7 +51,7 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use facts::{Facts, gather};
+use facts::{Facts, Lists, gather};
 use leaves::{Place, chapter, listed, places};
 use paper::{Foot, PaperMaterial, PaperParams, Tab, Tilt};
 use pen::Pen;
@@ -70,6 +76,7 @@ const NOTE_ABOVE: f32 = 10.0;
 
 /// The localized anonymous portrait wears the frame belonging to its public ID.
 #[derive(Component)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Read by `ranked_profile`.
 pub(crate) struct PortraitKey(pub(crate) String);
 
 /// What the book asks of whoever owns its facts.
@@ -295,6 +302,7 @@ enum Want {
 
 /// The book that is read now.
 #[derive(Resource, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one book
 pub(crate) struct Reading {
     mount: Option<Mount>,
     /// Whose it is, so that another player's opens at its first page.
@@ -336,8 +344,16 @@ pub(crate) struct Reading {
     still: bool,
     /// The paper has to sound.
     sounds: bool,
-    /// When the facts were last read.
+    /// When the facts were last read, and when something they are read from
+    /// last changed.
     read_at: f32,
+    changed_at: f32,
+    /// The chapter that was open then.
+    read_in: Chapter,
+    /// What has changed since: anything, and what the long lists are read
+    /// from.
+    old: bool,
+    old_lists: Lists,
 }
 
 /// Facts laid out by hand, for pictures and measurements.
@@ -356,6 +372,7 @@ impl Reading {
     }
 
     /// The chapter of the reader's own book, while that is open.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Asked by `ranked_profile`.
     pub(crate) fn own_chapter(&self) -> Option<Chapter> {
         (self.mount.is_some() && self.facts.whose != facts::Whose::Other).then(|| self.chapter())
     }
@@ -542,13 +559,13 @@ pub(super) fn install(app: &mut App) {
             Update,
             (
                 art::fetch,
-                follow.in_set(Read),
+                follow::follow.in_set(Read),
                 act,
                 keys::keys,
                 wheel,
                 aim,
                 turn,
-                write,
+                write::write,
                 veil,
                 rise,
                 point,
@@ -560,149 +577,6 @@ pub(super) fn install(app: &mut App) {
                 .after(super::home::Measured)
                 .run_if(resource_exists::<UiFonts>),
         );
-}
-
-/// Decides where the book lies and reads what it says.
-#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
-fn follow(
-    time: Res<Time<Real>>,
-    home: Option<Res<super::home::Home>>,
-    state: Option<Res<LobbyState>>,
-    told: Res<Told>,
-    staged: Res<StagedFacts>,
-    (art, server, paintings): (
-        Res<art::Art>,
-        Option<Res<AssetServer>>,
-        Option<Res<super::home::scene::Pictures>>,
-    ),
-    prefs: Option<Res<crate::prefs::Prefs>>,
-    update: Option<Res<crate::update::UpdateNotice>>,
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    (ui, edges): (
-        Option<Res<UiScale>>,
-        Option<Res<crate::hud::scale::SafeEdges>>,
-    ),
-    mut reading: ResMut<Reading>,
-) {
-    let reading = reading.bypass_change_detection();
-    let state_changed = state.as_ref().is_some_and(DetectChanges::is_changed);
-    let Some((state, window)) = state.as_deref().zip(windows.single().ok()) else {
-        reading.mount = None;
-        return;
-    };
-    let dense = window.scale_factor() * ui.as_deref().map_or(1.0, |ui| ui.0);
-    // A visitor's book laid out by hand opens by itself, over the page.
-    let laid = staged
-        .0
-        .as_deref()
-        .filter(|facts| facts.whose == facts::Whose::Other);
-    let over = told
-        .over
-        .as_ref()
-        .map(|(person, _)| person.key.as_str())
-        .or_else(|| laid.map(|facts| facts.person.key.as_str()));
-    let in_home = home.as_deref().and_then(super::home::Home::open_book);
-    let page = || {
-        let scale = ui.as_deref().map_or(1.0, |ui| ui.0);
-        let safe = edges
-            .as_deref()
-            .map_or(Vec2::ZERO, |edges| edges.margin(window, scale));
-        let space = crate::hud::scale::desktop_dimensions(window, ui.as_deref());
-        Mount::filling(space, safe, dense, scale.clamp(0.05, 1.0))
-    };
-    let own = super::home::reads_the_book(state);
-    let mount = match (over, in_home) {
-        (Some(_), _) => super::home::fit_of(window, ui.as_deref())
-            .filter(|_| state.covered)
-            .map(|fit| Mount::spread(Kind::Over, &fit, dense))
-            .or_else(|| Some(page())),
-        (None, Some(fit)) => Some(Mount::spread(Kind::Home, &fit, dense)),
-        // Where the home has no picture the own book is the page itself.
-        (None, None) => (own && !state.covered).then(page),
-    };
-    let (key, over) = (over.unwrap_or_default().to_owned(), over.is_some());
-    // It opens once it has its paper.
-    let mount = mount.filter(|mount| {
-        let drawn = mount.kind != Kind::Home
-            || paintings.is_none_or(|paintings| paintings.read(View::Book));
-        server.is_none_or(|server| art.ready(&server, drawn))
-    });
-    if mount.is_none() {
-        // Behind a page that was opened out of it the book stays open where
-        // it was.
-        if state.book_open() {
-            reading.mount = None;
-        } else if reading.mount.is_some() || reading.key.is_some() {
-            *reading = Reading {
-                version: reading.version,
-                ..Reading::default()
-            };
-        }
-        return;
-    }
-    let fresh = reading.key.as_deref() != Some(key.as_str());
-    if fresh {
-        // Whoever comes back from another player's book finds the own one as
-        // they left it.
-        let own = |reading: &Reading| {
-            let place = reading.place()?;
-            Some((place.chapter, place.leaf, reading.pointed.clone()))
-        };
-        let kept = if over {
-            reading.kept.take().or_else(|| own(reading))
-        } else {
-            None
-        };
-        let back = (!over && !state.book.turn).then(|| reading.kept.take());
-        let (chapter, leaf, pointed) = back.flatten().unwrap_or_default();
-        let start = match (over, state.book.chapter == chapter) {
-            (true, _) => (Chapter::Overview, 0),
-            (false, true) => (chapter, leaf),
-            (false, false) => (state.book.chapter, 0),
-        };
-        *reading = Reading {
-            version: reading.version,
-            key: Some(key),
-            want: Some(Want::Open),
-            start,
-            pointed,
-            kept,
-            ..Reading::default()
-        };
-    }
-    if reading.mount.is_none() {
-        reading.want = Some(Want::Open);
-    }
-    let lang = state.lobby.lang();
-    let turned = reading.mount != mount || reading.lang != lang;
-    reading.over = over;
-    reading.covered = told.sheet || !over && super::over::covers_the_page(state);
-    reading.mount = mount;
-    reading.lang = lang;
-    // Some hundred strings: often enough at five times a second, soon where
-    // somebody pressed or wrote something, and at once where Central had
-    // something to say.
-    let now = time.elapsed_secs();
-    let due = fresh || turned || told.is_changed() || staged.is_changed();
-    let wait = if state_changed { 0.04 } else { 0.2 };
-    if (due || now - reading.read_at > wait) && reading.turner.resting() {
-        reading.read_at = now;
-        let version =
-            super::header::version_news(update.as_deref()).map(crate::update::Shown::version);
-        let next = staged
-            .0
-            .as_deref()
-            .cloned()
-            .unwrap_or_else(|| gather(state, &told, prefs.as_deref(), version));
-        if next != reading.facts || fresh {
-            reading.version += 1;
-            let was = std::mem::take(&mut reading.facts);
-            reading.pointed.follow(&was, &next);
-        }
-        // What is being written in a field is no reason to write the page
-        // anew, and has to be in it when that happens for another one.
-        reading.facts = next;
-    }
 }
 
 /// Presses, by the pointer and by the keys.
@@ -898,7 +772,7 @@ struct Furniture {
     order: &'static str,
     marks: Vec<Chapter>,
     chapter: Chapter,
-    foot: (usize, usize, Option<Vec<String>>),
+    foot: paper::Where,
     /// What the way back to a table that waits is called.
     back: Option<String>,
     metal: Option<Color>,
@@ -932,389 +806,6 @@ const Z_PAGE: i32 = 3;
 const Z_VEIL: i32 = 5;
 const Z_RIBBON: i32 = 6;
 const Z_TOP: i32 = 8;
-
-type Standing<'w, 's, T> = Query<'w, 's, (Entity, &'static T)>;
-
-/// What the leaves were last laid out from: the facts' version, what is
-/// pointed at, where the book lies and its language.
-type Written = (u64, Pointed, Mount, Lang);
-
-/// Lays the leaves out anew where the book changed; the same leaf stays open.
-fn lay_out(
-    reading: &mut ResMut<Reading>,
-    hand: &Pen,
-    mount: &Mount,
-    written: &mut Option<Written>,
-) {
-    let as_it_is = |reading: &Reading| {
-        let pointed = reading.pointed.clone();
-        (reading.version, pointed, mount.clone(), reading.lang)
-    };
-    // Twice where the open leaf points at something else than before: the
-    // leaves behind the list tell of what is pointed at.
-    for _ in 0..2 {
-        if written.as_ref() != Some(&as_it_is(reading)) {
-            let reading = reading.bypass_change_detection();
-            let facts = &reading.facts;
-            let pointed = |chapter| reading.pointed.find(facts, chapter);
-            let all = places(facts, &pointed, hand, mount);
-            let here = match reading.place() {
-                // What it told of is no longer there.
-                Some(was) if was.about && pointed(was.chapter).is_none() => {
-                    leaves::nearest(&all, (was.chapter, 0))
-                }
-                Some(was) => leaves::same(&all, was),
-                None => leaves::nearest(&all, reading.start),
-            };
-            if reading.places != all {
-                // The same leaf lies open, wherever it stands in the book now.
-                if here != reading.turner.goal() || reading.places.is_empty() {
-                    reading.turner.lay(here);
-                }
-                reading.places = all;
-            }
-            *written = Some(as_it_is(reading));
-        }
-        let on = reading.place().filter(|_| reading.on_a_list());
-        let on = on.and_then(|place| Some((place.chapter, place.on?)));
-        let Some((chapter, at)) = on else { break };
-        if reading.pointed.find(&reading.facts, chapter) == Some(at) {
-            break;
-        }
-        reading.bypass_change_detection().point_at(at);
-    }
-}
-
-/// Builds what is missing and takes away what no longer stands.
-#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
-fn write(
-    mut commands: Commands,
-    mut reading: ResMut<Reading>,
-    fonts: Res<UiFonts>,
-    roots: Standing<Root>,
-    furniture: Standing<Furniture>,
-    pages: Standing<Page>,
-    mut written: Local<Option<Written>>,
-) {
-    let c = &mut commands;
-    let Some(mount) = reading.mount.clone() else {
-        for (root, _) in &roots {
-            c.entity(root).try_despawn();
-        }
-        *written = None;
-        return;
-    };
-    let league = pen::metal_of(&reading.facts);
-    let metal = league.unwrap_or(pen::BRASS);
-    let order = reading.order();
-    let lang = reading.lang;
-    let folded = mount.kind == Kind::Page && !reading.unfolded;
-    let pen = || Pen {
-        folded,
-        ink: pen::league_ink(metal),
-        bright: pen::league_ink_large(metal),
-        metal,
-        order,
-        page: Cell::new(Side::Left),
-        stops: [const { Cell::new(0) }; 3],
-        ..Pen::on(&fonts, lang, &mount)
-    };
-    let hand = pen();
-    lay_out(&mut reading, &hand, &mount, &mut written);
-    if std::mem::take(&mut reading.about) {
-        let chapter = reading.chapter();
-        let about = |p: &&Place| p.chapter == chapter && p.about;
-        if let Some(leaf) = reading.places.iter().find(about).map(|p| p.leaf) {
-            // Without motion only where nothing moves at all: `act` knew.
-            let still = reading.still;
-            reading.turn_to(chapter, leaf, still);
-        }
-    }
-    let key = Root {
-        mount: mount.clone(),
-        lang: reading.lang,
-        over: reading.over,
-    };
-    let root = roots.iter().find(|(_, old)| **old == key).map(|(at, _)| at);
-    for (old, _) in roots.iter().filter(|(at, _)| Some(*at) != root) {
-        c.entity(old).try_despawn();
-    }
-    let fresh = root.is_none();
-    let root = root.unwrap_or_else(|| stand_up(c, key));
-    let look = reading.turner.look();
-    let place = reading.place();
-    let next = reading
-        .places
-        .get(reading.turner.goal() + 1)
-        .filter(|_| mount.kind == Kind::Page)
-        .map(|next| ahead(&reading.facts, place, next, lang));
-    let want = Furniture {
-        order,
-        marks: reading.tabs(),
-        chapter: reading.chapter(),
-        foot: place.map_or((0, 1, None), |p| (p.leaf, p.leaves, next)),
-        back: reading.facts.back.clone(),
-        metal: league,
-    };
-    let same = furniture.iter().any(|(_, old)| *old == want);
-    if fresh || !same {
-        for (old, _) in furniture.iter().filter(|_| !fresh) {
-            c.entity(old).try_despawn();
-        }
-        furnish(c, &hand, root, &mount, (want, reading.strip));
-    }
-    let shown = match look.slide {
-        Some((moves, lies, _)) => vec![lies, moves],
-        None => vec![look.shows],
-    };
-    for (old, page) in pages.iter().filter(|_| !fresh) {
-        let stays = shown.contains(&page.place)
-            && page.version == reading.version
-            && reading
-                .places
-                .get(page.place)
-                .is_some_and(|p| p.on == page.on)
-            && page.order == order;
-        if !stays {
-            c.entity(old).try_despawn();
-        }
-    }
-    for (z, at) in shown.iter().enumerate() {
-        let want = Page {
-            order,
-            place: *at,
-            version: reading.version,
-            on: reading.places.get(*at).and_then(|place| place.on),
-        };
-        if !fresh && pages.iter().any(|(_, old)| *old == want) {
-            continue;
-        }
-        let z = Z_PAGE + i32::try_from(z).unwrap_or(0);
-        ink(c, &pen(), root, (&reading, &mount), (want, z));
-    }
-}
-
-/// What the next leaf is, for the way there.
-fn ahead(facts: &Facts, here: Option<&Place>, next: &Place, lang: Lang) -> Vec<String> {
-    let said = |text: &str| vec![text.to_owned()];
-    if here.is_none_or(|here| here.chapter != next.chapter) {
-        return said(next.chapter.name().text(lang));
-    }
-    let deck = || facts.shelf.decks.get(next.on?);
-    if next.about {
-        if let Some(deck) = deck().filter(|_| next.heads.is_empty()) {
-            return said(&deck.deck.name);
-        }
-    } else if listed(next.chapter, facts.whose) {
-        return said(Phrase::RankedNextPage.text(lang));
-    }
-    if next.heads.is_empty() {
-        return said(next.chapter.name().text(lang));
-    }
-    next.heads.clone()
-}
-
-/// The book's own tree, over the painting or over the page.
-fn stand_up(c: &mut Commands, key: Root) -> Entity {
-    let mount = key.mount.clone();
-    let key_layer = if key.over { OVER_ALL } else { A_PAGE };
-    let root = c.spawn((LobbyScreen, super::home::full(), key)).id();
-    if mount.kind == Kind::Home {
-        c.entity(root)
-            .insert((super::home::OVER_THE_PAINTING, Pickable::IGNORE));
-    } else {
-        c.entity(root).insert((
-            GlobalZIndex(key_layer),
-            BackgroundColor(Color::srgb(0.051, 0.035, 0.027)),
-            bevy::ui::FocusPolicy::Block,
-        ));
-    }
-    paper::plate(c, root, &mount, mount.pixels());
-    root
-}
-
-/// The bookmarks, the ribbon, the way out and a small page's foot.
-fn furnish(
-    c: &mut Commands,
-    pen: &Pen,
-    root: Entity,
-    mount: &Mount,
-    (what, strip): (Furniture, f32),
-) {
-    // A layer counts among its siblings only, and the pages are the root's
-    // children: so each of these is one as well.
-    let mut layer = |z: i32| {
-        c.spawn((
-            ChildOf(root),
-            super::home::full(),
-            what.clone(),
-            ZIndex(z),
-            Pickable::IGNORE,
-        ))
-        .id()
-    };
-    let small = mount.kind == Kind::Page;
-    let marks = layer(if small { Z_TOP } else { Z_TABS });
-    let edge = layer(Z_EDGE);
-    let ribbon = layer(Z_RIBBON);
-    let top = layer(Z_TOP);
-    paper::tabs(c, pen, marks, mount, (&what.marks, what.chapter), strip);
-    paper::edge(c, edge, mount);
-    paper::ribbon(c, ribbon, mount, what.metal, 0);
-    paper::close(c, pen, top, mount, 0);
-    if small {
-        paper::bar(c, pen, top, mount, (what.foot, what.back), 0);
-    }
-}
-
-/// Writes one place.
-fn ink(
-    c: &mut Commands,
-    pen: &Pen,
-    root: Entity,
-    (reading, mount): (&Reading, &Mount),
-    (key, layer): (Page, i32),
-) {
-    let at = key.place;
-    let Some(place) = reading.places.get(at) else {
-        return;
-    };
-    let small = mount.kind == Kind::Page;
-    let page = c
-        .spawn((
-            ChildOf(root),
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(mount.rim.x0),
-                top: px(mount.rim.y0),
-                width: px(mount.window.0),
-                height: px(mount.window.1),
-                ..default()
-            },
-            UiTransform::IDENTITY,
-            ZIndex(layer),
-            Pickable::IGNORE,
-            key,
-        ))
-        .id();
-    if small {
-        c.entity(page).insert(BoxShadow::new(
-            Color::srgba(0.05, 0.02, 0.0, 0.55),
-            px(4),
-            px(0),
-            px(0),
-            px(14),
-        ));
-        paper::page(c, page, mount, mount.pixels());
-    }
-    let (groups, _) = chapter(place.chapter, &reading.facts, place.on, pen);
-    for line in &place.lines {
-        let column = &mount.columns[line.column];
-        let (top, high) = (line.y * mount.s, line.h * mount.s);
-        // All of the page's width: nothing lies on the paper but writing.
-        let wide = column.width();
-        let side = if line.column == 0 {
-            Side::Left
-        } else {
-            Side::Right
-        };
-        pen.page.set(side);
-        let row = c
-            .spawn((
-                ChildOf(page),
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(column.x0),
-                    top: px(column.y0 + top),
-                    width: px(wide),
-                    height: px(high),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let group = &groups[line.block];
-        match line.row {
-            None => pen.heading(c, row, group, wide),
-            Some(at) => (group.rows[at].draw)(c, pen, row, wide),
-        }
-    }
-    let list = reading
-        .places
-        .iter()
-        .filter(|p| p.chapter == place.chapter && !p.about)
-        .count();
-    if !small && list > 1 && !place.about && listed(place.chapter, reading.facts.whose) {
-        how_far(c, pen, page, &mount.columns[0], (place.leaf, list));
-    }
-    for (n, area) in mount.feet.iter().enumerate() {
-        let side = if n == 0 { Side::Left } else { Side::Right };
-        paper::foot(c, page, side, area, small);
-    }
-}
-
-/// How far the list has been read, under it, and the ways to its other leaves.
-fn how_far(c: &mut Commands, pen: &Pen, page: Entity, column: &Area, (leaf, of): (usize, usize)) {
-    let high = pen.px(leaves::TURNS);
-    let row = c
-        .spawn((
-            ChildOf(page),
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(column.x0),
-                top: px(column.y1 - high),
-                width: px(column.width()),
-                height: px(high),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let side = high.max(pen.least(30.0, 24.0));
-    let middle = column.width() * 0.5;
-    let size = pen.size(17.0);
-    let says = format!("{} / {}", leaf + 1, of);
-    let half = pen.breadth_of(&says, 15.0) * 0.5;
-    let top = (high - size * 1.25) * 0.5 / pen.s;
-    pen.word(
-        c,
-        row,
-        (pen::Hand::Sans, 15.0, pen::FADED),
-        says,
-        (pen::At::Left(middle - half), top),
-    );
-    let ways = [
-        (
-            leaf > 0,
-            "\u{2039}",
-            -1,
-            "leaf-back",
-            Phrase::RankedPrevPage,
-        ),
-        (
-            leaf + 1 < of,
-            "\u{203a}",
-            1,
-            "leaf-next",
-            Phrase::RankedNextPage,
-        ),
-    ];
-    for (_, sign, by, stop, says) in ways.into_iter().filter(|(there, ..)| *there) {
-        let x = middle + f32::from(by) * (half + pen.px(14.0) + side * 0.5) - side * 0.5;
-        let at = pen::boxed(c, row, (x, 0.0, side, high));
-        pen.named(c, at, stop, Lead::Leaf(by), says.text(pen.lang));
-        pen.word(
-            c,
-            at,
-            (pen::Hand::Bold, 19.0, pen.ink),
-            sign,
-            (
-                pen::At::Left((side - pen.breadth_of(sign, 19.0)) * 0.5),
-                top - 1.0,
-            ),
-        );
-    }
-}
 
 /// Lays the paper over the ink while a page turns, and moves a small page.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
@@ -1641,7 +1132,7 @@ pub(super) fn lay_the_filters_open(world: &mut World) {
 /// its content.
 #[cfg(test)]
 pub(super) fn said_instead(state: &LobbyState, told: &Told) -> Vec<(Chapter, Vec<Phrase>)> {
-    let facts = gather(state, told, None, None);
+    let facts = gather(state, told, None, None, (Lists::ALL, &Facts::default()));
     let fonts = UiFonts::default();
     let mount = Mount::page((844.0, 390.0), Vec2::ZERO, 1.0);
     let pen = pen::Pen::on(&fonts, Lang::En, &mount);
@@ -1654,6 +1145,19 @@ pub(super) fn said_instead(state: &LobbyState, told: &Told) -> Vec<(Chapter, Vec
         .into_iter()
         .map(|which| (which, said(which)))
         .collect()
+}
+
+/// Reads the open book once, for a measurement of what that costs.
+#[cfg(test)]
+pub(super) fn read_once(world: &World) {
+    let state = world.resource::<LobbyState>();
+    let lists = Lists {
+        decks: state.reads(Chapter::Decks),
+        games: state.reads(Chapter::Games),
+    };
+    let was = &world.resource::<Reading>().facts;
+    let prefs = world.get_resource();
+    std::hint::black_box(gather(state, world.resource(), prefs, None, (lists, was)));
 }
 
 /// Whether this lies in the book, so that a test can tell it from what lies
