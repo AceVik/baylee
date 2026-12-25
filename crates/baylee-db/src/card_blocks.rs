@@ -137,6 +137,39 @@ pub async fn list(db: &impl ConnectionTrait) -> Result<Vec<CardBlock>, DbErr> {
     rows.iter().map(read).collect()
 }
 
+/// `limit` of the blocks after `offset`, those in force at `now` first and then
+/// the newest first, and how many there are.
+///
+/// # Errors
+///
+/// When a query fails.
+pub async fn page(
+    db: &impl ConnectionTrait,
+    now: OffsetDateTime,
+    offset: u32,
+    limit: u32,
+) -> Result<(Vec<CardBlock>, i64), DbErr> {
+    let rows = db
+        .query_all_raw(Statement::from_sql_and_values(
+            db.get_database_backend(),
+            format!(
+                "SELECT {COLUMNS} FROM card_block \
+                 ORDER BY (lifted_at IS NULL AND (until IS NULL OR until > $1)) DESC, \
+                     created_at DESC, id DESC LIMIT {limit} OFFSET {offset}"
+            ),
+            [now.into()],
+        ))
+        .await?;
+    let total = db
+        .query_one_raw(Statement::from_string(
+            db.get_database_backend(),
+            "SELECT count(*) AS n FROM card_block",
+        ))
+        .await?
+        .map_or(Ok(0), |row| row.try_get("", "n"))?;
+    Ok((rows.iter().map(read).collect::<Result<_, _>>()?, total))
+}
+
 /// The blocks in force at `now`, oldest first.
 ///
 /// # Errors
