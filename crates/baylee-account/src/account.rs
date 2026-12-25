@@ -7,6 +7,7 @@ use central_api::legacy::LegacySnapshot;
 use central_client::Session;
 use zeroize::Zeroizing;
 
+mod administration;
 mod advent;
 mod archive;
 mod assistant;

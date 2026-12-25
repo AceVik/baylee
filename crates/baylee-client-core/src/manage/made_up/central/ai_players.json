@@ -1,0 +1,83 @@
+{
+  "answer": "ai_players",
+  "players": [
+    {
+      "account": [1, 162, 173, 93, 226, 200, 112, 14, 128, 14, 0, 0, 0, 0, 0, 81],
+      "display_name": "Hearth",
+      "tag": 4177,
+      "kind": "house",
+      "profile": "house:expert",
+      "label": "House AI · Expert",
+      "enabled": true,
+      "max_games": 2,
+      "daily_games": null,
+      "live_matches": 1,
+      "games_today": 7,
+      "ratings": [
+        {"format": "standard", "elo": 1694, "games": 241, "wins": 120, "losses": 118, "draws": 3},
+        {"format": "commander", "elo": 1722, "games": 119, "wins": 61, "losses": 57, "draws": 1}
+      ],
+      "runner": {
+        "offers": ["standard", "commander"],
+        "last_sign_in": 1798125000,
+        "read_at": 1798136820,
+        "setup": "current",
+        "problem": null
+      }
+    },
+    {
+      "account": [1, 162, 173, 92, 244, 128, 112, 14, 128, 14, 0, 0, 0, 0, 0, 80],
+      "display_name": "Quill",
+      "tag": 4176,
+      "kind": "model",
+      "profile": "model:quill",
+      "label": "Quill · Large",
+      "enabled": true,
+      "max_games": 2,
+      "daily_games": 40,
+      "live_matches": 2,
+      "games_today": 14,
+      "ratings": [
+        {"format": "standard", "elo": 1911, "games": 129, "wins": 88, "losses": 41, "draws": 0},
+        {"format": "highlander", "elo": 1873, "games": 46, "wins": 29, "losses": 17, "draws": 0}
+      ],
+      "runner": {"offers": [], "last_sign_in": 1798112400, "read_at": 1798136280, "setup": "behind", "problem": null}
+    },
+    {
+      "account": [1, 162, 173, 94, 209, 16, 112, 14, 128, 14, 0, 0, 0, 0, 0, 82],
+      "display_name": "Lattice",
+      "tag": 4178,
+      "kind": "net",
+      "profile": "net:two",
+      "label": "Trained · 2",
+      "enabled": true,
+      "max_games": 2,
+      "daily_games": 40,
+      "live_matches": 0,
+      "games_today": 0,
+      "ratings": [{"format": "commander", "elo": 1840, "games": 58, "wins": 33, "losses": 24, "draws": 1}],
+      "runner": {
+        "offers": [],
+        "last_sign_in": 1797897000,
+        "read_at": 1797897600,
+        "setup": "behind",
+        "problem": "mind_not_ready"
+      }
+    },
+    {
+      "account": [1, 162, 173, 95, 191, 88, 112, 14, 128, 14, 0, 0, 0, 0, 0, 83],
+      "display_name": "Ember",
+      "tag": 4179,
+      "kind": "model",
+      "profile": "model:ember",
+      "label": "Ember · Small",
+      "enabled": false,
+      "max_games": 2,
+      "daily_games": 40,
+      "live_matches": 0,
+      "games_today": 0,
+      "ratings": [],
+      "runner": {"offers": [], "last_sign_in": null, "read_at": null, "setup": "never", "problem": null}
+    }
+  ]
+}

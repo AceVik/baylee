@@ -1,0 +1,19 @@
+{
+  "answer": "account",
+  "account": {
+    "id": [1, 162, 173, 21, 72, 216, 112, 14, 128, 14, 0, 0, 0, 0, 0, 3],
+    "display_name": "Dov",
+    "tag": 4099,
+    "source": "legacy",
+    "state": "restored",
+    "created_at": 1797705000,
+    "last_sign_in_at": 1798122840
+  },
+  "gateways": [
+    {
+      "id": [1, 162, 174, 41, 186, 96, 112, 14, 128, 14, 0, 0, 0, 0, 1, 44],
+      "origin": "https://home.example",
+      "approved": true
+    }
+  ]
+}

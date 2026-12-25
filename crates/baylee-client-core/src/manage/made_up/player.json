@@ -1,0 +1,103 @@
+{
+  "player": {
+    "id": "01a2ad16-3720-700a-800a-000000000004",
+    "handle": "Edda#1004",
+    "guest": false,
+    "since": "2026-11-15T14:30:00Z",
+    "last_here": "2026-12-23",
+    "online": false,
+    "games": 388,
+    "ban": {
+      "reason": "Insults in the table's chat, after two warnings.",
+      "at": "2026-12-20T19:12:00Z",
+      "until": "2026-12-27T19:12:00Z",
+      "by": "Edda#1040",
+      "lifted_at": null,
+      "lifted_by": null
+    }
+  },
+  "decks": 17,
+  "games": [
+    {
+      "id": "01a2b055-6848-700b-800b-000000000381",
+      "kind": "draft",
+      "format": null,
+      "started_at": "2026-12-24T15:09:00Z",
+      "ended_at": "2026-12-24T15:35:00Z",
+      "length_secs": 1560,
+      "turns": 10,
+      "end": "won",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Edda#1004",
+          "account_id": "01a2ad16-3720-700a-800a-000000000004",
+          "won": true
+        },
+        {
+          "seat": 1,
+          "sitter": "person",
+          "player": "Finn#1005",
+          "account_id": "01a2ad17-2568-700a-800a-000000000005",
+          "won": false
+        }
+      ]
+    },
+    {
+      "id": "01a2b041-dc60-700b-800b-00000000036c",
+      "kind": "room",
+      "format": "commander",
+      "started_at": "2026-12-24T02:12:00Z",
+      "ended_at": "2026-12-24T03:13:00Z",
+      "length_secs": 3660,
+      "turns": 12,
+      "end": "won",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Edda#1004",
+          "account_id": "01a2ad16-3720-700a-800a-000000000004",
+          "won": true
+        },
+        {
+          "seat": 1,
+          "sitter": "person",
+          "player": "Ada#1000",
+          "account_id": "01a2ad12-7e00-700a-800a-000000000000",
+          "won": false
+        }
+      ]
+    }
+  ],
+  "bans": [
+    {
+      "reason": "Insults in the table's chat, after two warnings.",
+      "at": "2026-12-20T19:12:00Z",
+      "until": "2026-12-27T19:12:00Z",
+      "by": "Edda#1040",
+      "lifted_at": null,
+      "lifted_by": null
+    },
+    {
+      "reason": "Left ranked games on purpose, again and again.",
+      "at": "2026-10-02T08:00:00Z",
+      "until": "2026-10-09T08:00:00Z",
+      "by": "Edda#1040",
+      "lifted_at": null,
+      "lifted_by": null
+    },
+    {
+      "reason": "Taken for somebody else.",
+      "at": "2026-09-14T17:40:00Z",
+      "until": null,
+      "by": "Finn#1041",
+      "lifted_at": "2026-09-14T18:05:00Z",
+      "lifted_by": "Edda#1040"
+    }
+  ],
+  "yourself": false
+}

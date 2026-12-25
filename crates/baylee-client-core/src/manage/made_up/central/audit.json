@@ -1,0 +1,70 @@
+{
+  "answer": "audit",
+  "events": [
+    {
+      "id": [1, 162, 175, 158, 10, 224, 112, 14, 128, 14, 0, 0, 0, 0, 2, 188],
+      "at": 1798136460,
+      "action": "ai.disabled",
+      "actor": {
+        "id": [1, 162, 173, 22, 55, 32, 112, 14, 128, 14, 0, 0, 0, 0, 0, 4],
+        "display_name": "Edda",
+        "tag": 4100
+      },
+      "account": {
+        "id": [1, 162, 173, 95, 191, 88, 112, 14, 128, 14, 0, 0, 0, 0, 0, 83],
+        "display_name": "Ember",
+        "tag": 4179
+      },
+      "gateway": null
+    },
+    {
+      "id": [1, 162, 175, 157, 28, 152, 112, 14, 128, 14, 0, 0, 0, 0, 2, 187],
+      "at": 1798133160,
+      "action": "gateway.approved",
+      "actor": {
+        "id": [1, 162, 173, 22, 55, 32, 112, 14, 128, 14, 0, 0, 0, 0, 0, 4],
+        "display_name": "Edda",
+        "tag": 4100
+      },
+      "account": null,
+      "gateway": "Kitchen table"
+    },
+    {
+      "id": [1, 162, 175, 156, 46, 80, 112, 14, 128, 14, 0, 0, 0, 0, 2, 186],
+      "at": 1798129860,
+      "action": "ai.settings_changed",
+      "actor": {
+        "id": [1, 162, 173, 23, 37, 104, 112, 14, 128, 14, 0, 0, 0, 0, 0, 5],
+        "display_name": "Finn",
+        "tag": 4101
+      },
+      "account": null,
+      "gateway": null
+    },
+    {
+      "id": [1, 162, 175, 155, 64, 8, 112, 14, 128, 14, 0, 0, 0, 0, 2, 185],
+      "at": 1798126560,
+      "action": "account.admin_granted",
+      "actor": null,
+      "account": {
+        "id": [1, 162, 173, 23, 37, 104, 112, 14, 128, 14, 0, 0, 0, 0, 0, 5],
+        "display_name": "Finn",
+        "tag": 4101
+      },
+      "gateway": null
+    },
+    {
+      "id": [1, 162, 175, 154, 81, 192, 112, 14, 128, 14, 0, 0, 0, 0, 2, 184],
+      "at": 1798123260,
+      "action": "gateway.disabled",
+      "actor": {
+        "id": [1, 162, 173, 22, 55, 32, 112, 14, 128, 14, 0, 0, 0, 0, 0, 4],
+        "display_name": "Edda",
+        "tag": 4100
+      },
+      "account": null,
+      "gateway": "Old cellar"
+    }
+  ],
+  "more": true
+}

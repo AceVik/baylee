@@ -1,0 +1,42 @@
+{
+  "answer": "report",
+  "report": {
+    "report": {
+      "id": [1, 162, 174, 135, 188, 200, 112, 14, 128, 14, 0, 0, 0, 0, 1, 145],
+      "created_at": 1798123800,
+      "updated_at": 1798131120,
+      "gateway": "https://play.example",
+      "gateway_version": "0.5.2",
+      "channel": "gateway",
+      "kind": "crash",
+      "status": "triaged",
+      "excerpt": "It closed when I opened the album.",
+      "build": "0.5.2",
+      "crash": "index out of bounds: the len is 0",
+      "has_record": false,
+      "priority": "high",
+      "labels": ["client"],
+      "issue": null,
+      "revision": 2,
+      "notes": 2
+    },
+    "text": "It closed when I opened the album.\nI had just imported a deck without lands.",
+    "game": "01a2b045-9580-700b-800b-000000000370",
+    "commit": "0123abcd",
+    "crash_location": "crates/baylee-client/src/album.rs:120",
+    "notes": [
+      {
+        "at": 1798128000,
+        "own": false,
+        "by_token": true,
+        "text": "The same panic as in another report from 0.5.1."
+      },
+      {
+        "at": 1798129800,
+        "own": true,
+        "by_token": false,
+        "text": "An empty deck reaches the album.\nThe next version checks for it."
+      }
+    ]
+  }
+}

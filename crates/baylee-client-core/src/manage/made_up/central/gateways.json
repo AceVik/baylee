@@ -1,0 +1,62 @@
+{
+  "answer": "gateways",
+  "gateways": [
+    {
+      "id": [1, 162, 174, 42, 168, 168, 112, 14, 128, 14, 0, 0, 0, 0, 1, 45],
+      "origin": "https://new.example",
+      "name": "A new table",
+      "version": "0.5.2",
+      "official": false,
+      "owner_name": "Bram",
+      "owner_tag": 4097,
+      "state": "pending",
+      "ranked": false,
+      "online": true,
+      "last_seen": 1798137000,
+      "created_at": 1796754600
+    },
+    {
+      "id": [1, 162, 174, 43, 150, 240, 112, 14, 128, 14, 0, 0, 0, 0, 1, 46],
+      "origin": "https://home.example",
+      "name": "Kitchen table",
+      "version": "0.5.2",
+      "official": false,
+      "owner_name": "Cleo",
+      "owner_tag": 4098,
+      "state": "approved",
+      "ranked": true,
+      "online": true,
+      "last_seen": 1798137000,
+      "created_at": 1796149800
+    },
+    {
+      "id": [1, 162, 174, 44, 133, 56, 112, 14, 128, 14, 0, 0, 0, 0, 1, 47],
+      "origin": "https://old.example",
+      "name": "Old cellar",
+      "version": "0.4.3",
+      "official": false,
+      "owner_name": "Dov",
+      "owner_tag": 4099,
+      "state": "disabled",
+      "ranked": false,
+      "online": false,
+      "last_seen": 1796337000,
+      "created_at": 1795545000
+    },
+    {
+      "id": [1, 162, 174, 41, 186, 96, 112, 14, 128, 14, 0, 0, 0, 0, 1, 44],
+      "origin": "https://play.example",
+      "name": "Baylee",
+      "version": "0.5.2",
+      "official": true,
+      "owner_name": null,
+      "owner_tag": null,
+      "state": "approved",
+      "ranked": true,
+      "online": true,
+      "last_seen": 1798137000,
+      "created_at": 1797359400
+    }
+  ],
+  "more": false
+}

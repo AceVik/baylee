@@ -1,0 +1,21 @@
+{
+  "answer": "countries",
+  "counts": [
+    {"month": 20788, "country": "DE", "event": "registration", "count": 61},
+    {"month": 20788, "country": "DE", "event": "sign_in", "count": 820},
+    {"month": 20788, "country": "US", "event": "registration", "count": 22},
+    {"month": 20788, "country": "US", "event": "sign_in", "count": 240},
+    {"month": 20788, "country": "FR", "event": "registration", "count": 9},
+    {"month": 20788, "country": "FR", "event": "sign_in", "count": 88},
+    {"month": 20788, "country": "ZZ", "event": "registration", "count": null},
+    {"month": 20788, "country": "ZZ", "event": "sign_in", "count": 19},
+    {"month": 20758, "country": "DE", "event": "registration", "count": 43},
+    {"month": 20758, "country": "DE", "event": "sign_in", "count": 574},
+    {"month": 20758, "country": "US", "event": "registration", "count": 15},
+    {"month": 20758, "country": "US", "event": "sign_in", "count": 168},
+    {"month": 20758, "country": "FR", "event": "registration", "count": 6},
+    {"month": 20758, "country": "FR", "event": "sign_in", "count": 62},
+    {"month": 20758, "country": "ZZ", "event": "registration", "count": null},
+    {"month": 20758, "country": "ZZ", "event": "sign_in", "count": 13}
+  ]
+}

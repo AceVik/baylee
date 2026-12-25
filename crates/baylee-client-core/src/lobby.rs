@@ -847,6 +847,15 @@ pub struct GameListing {
     /// while after.
     #[serde(default)]
     pub closed: Vec<ClosedTable>,
+    /// What the gateway's administration tells everybody now, the newest
+    /// first. The list comes with every push, so one that was put away is
+    /// known by its id.
+    #[serde(default)]
+    pub announcements: Vec<crate::manage::notices::Announcement>,
+    /// What the administration said to the table this player sits at, for a
+    /// while after, the oldest first.
+    #[serde(default)]
+    pub lines: Vec<crate::manage::notices::TableLine>,
 }
 
 /// A waiting room or a draft an administrator closed.
@@ -889,6 +898,8 @@ impl Default for GameListing {
             agents_available: true,
             stats: None,
             closed: Vec::new(),
+            announcements: Vec::new(),
+            lines: Vec::new(),
         }
     }
 }
@@ -907,6 +918,8 @@ impl GameListing {
             agents_available: true,
             stats: None,
             closed: Vec::new(),
+            announcements: Vec::new(),
+            lines: Vec::new(),
         }
     }
 }

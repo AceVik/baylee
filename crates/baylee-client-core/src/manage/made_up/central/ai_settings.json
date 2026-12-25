@@ -1,0 +1,13 @@
+{
+  "answer": "ai_settings",
+  "settings": {
+    "fill_in": true,
+    "fill_in_after": 45,
+    "drain_minutes": 90,
+    "global_seats": 8,
+    "host_reserve": 4,
+    "carousel_games": 2,
+    "carousel_daily": 200
+  },
+  "changed_at": 1797597000
+}

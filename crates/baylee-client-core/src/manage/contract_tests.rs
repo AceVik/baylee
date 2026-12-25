@@ -1,0 +1,518 @@
+//! The contract between the page and the servers: every made-up answer is read
+//! whole, and every question and order goes where the gateway takes it.
+
+use central_api::wire::GatewayOrder;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use super::answers::Kind;
+use super::asks::{Order, Question, Sought};
+use super::cards::{BlockPage, CardPage, Coverage, SetCards, Sets};
+use super::central::{self, Answer, Approval, GameResult, ReportState, SetupRead};
+use super::games::{End, GamePage, Played, Sitter};
+use super::notices::{Announcements, Weight};
+use super::players::{Person, PlayerPage};
+use super::server::Server;
+use super::statistics::Statistics;
+use super::tables::Tables;
+use super::{Live, made_up};
+use crate::lobby::GameListing;
+
+const ID: &str = "019b2f6e-1c00-7b00-8b00-00000000002a";
+const BYTES: [u8; 16] = [
+    0x01, 0x9b, 0x2f, 0x6e, 0x1c, 0x00, 0x7b, 0x00, 0x8b, 0x00, 0, 0, 0, 0, 0, 0x2a,
+];
+
+fn read<T: DeserializeOwned>(text: &str) -> T {
+    serde_json::from_str(text).unwrap()
+}
+
+/// A reader passes over what it does not know and does without what is not
+/// there, so an answer of another age is never an error.
+fn lenient<T: DeserializeOwned + Default + PartialEq + std::fmt::Debug>(text: &str) {
+    assert_eq!(read::<T>("{}"), T::default());
+    let mut tomorrow: Value = read(text);
+    tomorrow["a field of tomorrow"] = Value::Bool(true);
+    assert_eq!(
+        serde_json::from_value::<T>(tomorrow).unwrap(),
+        read::<T>(text)
+    );
+    assert_ne!(read::<T>(text), T::default());
+}
+
+#[test]
+fn an_answer_of_another_age_is_read() {
+    lenient::<Statistics>(made_up::STATISTICS);
+    lenient::<GamePage>(made_up::GAMES);
+    lenient::<PlayerPage>(made_up::PLAYERS);
+    lenient::<Person>(made_up::PLAYER);
+    lenient::<CardPage>(made_up::CARDS);
+    lenient::<BlockPage>(made_up::BLOCKS);
+    lenient::<Sets>(made_up::SETS);
+    lenient::<SetCards>(made_up::SET);
+    lenient::<Announcements>(made_up::ANNOUNCEMENTS);
+    lenient::<Tables>(made_up::TABLES);
+    lenient::<Server>(made_up::SERVER);
+}
+
+#[test]
+fn a_period_adds_up() {
+    let told: Statistics = read(made_up::STATISTICS);
+    let days = usize::from(told.days);
+    let daily = &told.daily;
+    assert_eq!(daily.day.len(), days);
+    assert_eq!(daily.players.len(), days);
+    assert!(daily.kinds.iter().all(|kind| kind.games.len() == days));
+    assert!(
+        daily
+            .formats
+            .iter()
+            .all(|format| format.games.len() == days)
+    );
+    let begun: u64 = daily.kinds.iter().flat_map(|kind| &kind.games).sum();
+    assert_eq!(
+        begun,
+        daily
+            .formats
+            .iter()
+            .flat_map(|format| &format.games)
+            .sum::<u64>()
+    );
+    assert_eq!(begun, told.ends.all());
+    let against = told.against;
+    assert_eq!(
+        begun,
+        against.people + against.models + against.house + against.nobody + against.unknown
+    );
+    assert_eq!(told.lengths.games, begun - told.ends.cut_off);
+    assert_eq!(
+        told.ends.void(),
+        told.ends.closed + told.ends.cut_off,
+        "neither has a result"
+    );
+    assert_eq!(told.kinds.first().unwrap().kind, Played::Ranked);
+    assert!(told.kinds[0].lengths.median_secs.is_some());
+    assert!(daily.formats.last().unwrap().format.is_none());
+    assert!(
+        told.commanders
+            .iter()
+            .all(|commander| commander.decks >= told.listed_from)
+    );
+    assert!(
+        told.colours
+            .iter()
+            .any(|colours| colours.colours.is_empty())
+    );
+}
+
+#[test]
+fn finished_games_say_how_they_ended_and_who_sat_there() {
+    let page: GamePage = read(made_up::GAMES);
+    assert_eq!(
+        page.next.as_deref(),
+        Some(page.games.last().unwrap().id.as_str())
+    );
+    let table = &page.games[0];
+    assert_eq!((table.kind, table.end), (Played::Room, End::Won));
+    assert_eq!(table.format.as_deref(), Some("commander"));
+    assert_eq!(table.chairs.iter().filter(|chair| chair.won).count(), 1);
+    assert_eq!(table.chairs[3].sitter, Sitter::House);
+    let ranked = &page.games[1];
+    assert_eq!(ranked.kind, Played::Ranked);
+    assert!(
+        ranked
+            .chairs
+            .iter()
+            .all(|chair| chair.player.is_none() && chair.account_id.is_none()),
+        "only Central names them"
+    );
+    let cut = page.games.iter().find(|game| game.end == End::CutOff);
+    assert!(cut.is_some_and(|game| game.ended_at.is_none() && game.length_secs.is_none()));
+    for kind in Played::ALL {
+        let word: Played = serde_json::from_value(kind.key().into()).unwrap();
+        assert_eq!(word, kind);
+    }
+    assert_eq!(read::<Played>(r#""duel of tomorrow""#), Played::Unknown);
+    assert_eq!(read::<End>(r#""a way of tomorrow""#), End::Other);
+}
+
+#[test]
+fn an_account_shows_its_bans_and_never_how_it_signs_in() {
+    let page: PlayerPage = read(made_up::PLAYERS);
+    assert!(page.total > page.players.len() as u64);
+    assert!(page.players.iter().any(|player| player.ban.is_some()));
+    let person: Person = read(made_up::PLAYER);
+    assert_eq!(person.player.ban.as_ref(), person.bans.first());
+    assert!(person.bans.iter().any(|ban| ban.lifted_at.is_some()));
+    assert!(!person.games.is_empty() && !person.yourself);
+    for text in [made_up::PLAYERS, made_up::PLAYER] {
+        for word in ["username", "email", "password", "session", "address"] {
+            assert!(!text.contains(word), "{word}");
+        }
+    }
+}
+
+#[test]
+fn cards_and_sets_say_how_far_they_play() {
+    let found: CardPage = read(made_up::CARDS);
+    assert!(found.cards[0].block.as_ref().unwrap().in_force);
+    let blocks: BlockPage = read(made_up::BLOCKS);
+    let ended = blocks.blocks.iter().position(|block| !block.in_force);
+    assert!(
+        blocks.blocks[ended.unwrap()..]
+            .iter()
+            .all(|block| !block.in_force)
+    );
+    let sets: Sets = read(made_up::SETS);
+    let whole = sets.sets.iter().map(|set| set.total).sum::<u32>();
+    assert_eq!(sets.pool.total, whole);
+    for set in std::iter::once(&sets.pool).chain(&sets.sets) {
+        let parts = set.playable() + set.partial + set.unimplemented + set.absent;
+        assert_eq!(parts, set.total, "{}", set.code);
+        assert!((0.0..=1.0).contains(&set.share()));
+    }
+    let set: SetCards = read(made_up::SET);
+    assert!(
+        set.cards
+            .iter()
+            .filter(|card| card.coverage == Coverage::Partial)
+            .all(|card| card.note.is_some())
+    );
+    assert!((super::cards::SetLine::default().share()).abs() < f64::EPSILON);
+}
+
+/// The players read what the administration sees, and a listing without either
+/// is a listing.
+#[test]
+fn an_announcement_is_read_by_everybody() {
+    let page: Announcements = read(made_up::ANNOUNCEMENTS);
+    let going = &page.announcements[0];
+    assert_eq!(going.said.weight, Weight::Maintenance);
+    assert!(going.said.starts_at.is_some() && going.shown);
+    assert!(
+        page.announcements
+            .iter()
+            .any(|told| told.ended_at.is_some())
+    );
+    let shown: Vec<_> = page
+        .announcements
+        .iter()
+        .filter(|told| told.shown)
+        .map(|told| told.said.clone())
+        .collect();
+    let listing: GameListing = serde_json::from_value(serde_json::json!({
+        "games": [], "announcements": shown,
+        "lines": [{"id": "l", "game_id": "g", "text": "Ten minutes left.", "at": "2026-12-24T18:30:00Z"}],
+    }))
+    .unwrap();
+    assert_eq!(listing.announcements, shown);
+    assert_eq!(listing.lines[0].text, "Ten minutes left.");
+    let before: GameListing = read(r#"{"games": []}"#);
+    assert!(before.announcements.is_empty() && before.lines.is_empty());
+    for weight in [Weight::Note, Weight::Warning, Weight::Maintenance] {
+        let word: Weight = serde_json::from_value(weight.key().into()).unwrap();
+        assert_eq!(word, weight);
+    }
+    assert_eq!(read::<Weight>(r#""alarm of tomorrow""#), Weight::Note);
+}
+
+#[test]
+fn a_table_may_not_say_how_it_stands() {
+    let now: Tables = read(made_up::TABLES);
+    assert_eq!(now.tables[0].life.as_deref(), Some(&[34, 12, 40, 21][..]));
+    assert_eq!(now.tables[0].asked[0].seat, 1);
+    assert!(now.tables.iter().any(|table| table.life.is_none()));
+    assert!(now.tables.iter().any(|table| table.remove));
+    assert!(now.tables.iter().any(|table| !table.say));
+}
+
+#[test]
+fn the_servers_columns_are_as_long_as_its_time() {
+    let told: Server = read(made_up::SERVER);
+    let history = &told.history;
+    let points = history.at.len();
+    assert_eq!(
+        points as u64 * u64::from(told.step_secs),
+        u64::from(told.hours) * 3600
+    );
+    for column in [
+        &history.cpu,
+        &history.mem_used,
+        &history.disk_used,
+        &history.sockets,
+        &history.games,
+        &history.requests,
+        &history.errors,
+        &history.db_ms,
+        &history.db_ms_max,
+    ] {
+        assert_eq!(column.len(), points);
+        assert!(column.iter().any(Option::is_none), "it was away");
+    }
+    assert_eq!(told.engines.iter().filter(|build| build.current).count(), 1);
+    assert!(told.backup.is_some() && told.disk.is_some());
+}
+
+/// Every answer of Central's, and what is worth a check in each.
+#[test]
+fn centrals_answers_are_read() {
+    use made_up::central as told;
+    let answer = |text: &str| Answer::read(read(text)).unwrap();
+    let Answer::Overview { overview } = answer(told::OVERVIEW) else {
+        panic!("an overview");
+    };
+    assert!(overview.gateways_pending > 0);
+    let Answer::Statistics { statistics } = answer(told::STATISTICS) else {
+        panic!("statistics");
+    };
+    let cohort = |day| statistics.cohorts.iter().find(|cohort| cohort.day == day);
+    assert!(!statistics.retention.is_empty());
+    for cell in &statistics.retention {
+        assert!(cohort(cell.cohort).unwrap().count >= cell.accounts);
+    }
+    let Answer::Countries { counts } = answer(told::COUNTRIES) else {
+        panic!("countries");
+    };
+    assert!(counts.iter().any(|count| count.count.is_none()));
+    let Answer::Games { games, next } = answer(told::GAMES) else {
+        panic!("games");
+    };
+    assert_eq!(next, Some(games.last().unwrap().id));
+    assert_eq!(games[0].players[0].result, GameResult::Win);
+    assert!(
+        games
+            .iter()
+            .flat_map(|game| &game.players)
+            .any(|player| player.ai.is_some())
+    );
+    let Answer::Accounts { accounts, more } = answer(told::ACCOUNTS) else {
+        panic!("accounts");
+    };
+    assert!(
+        more && accounts
+            .iter()
+            .any(|account| account.display_name.is_none())
+    );
+    let Answer::Account { account, gateways } = answer(told::ACCOUNT) else {
+        panic!("an account");
+    };
+    assert!(account.tag.is_some() && gateways[0].approved);
+    let Answer::AiPlayers { players } = answer(told::AI_PLAYERS) else {
+        panic!("AI players");
+    };
+    assert!(players.iter().any(|player| !player.enabled));
+    assert_eq!(players[0].runner.setup, SetupRead::Current);
+    let Answer::AiSettings { settings, .. } = answer(told::AI_SETTINGS) else {
+        panic!("settings");
+    };
+    assert!(central_api::admin::AiSettings::from(settings).valid());
+    let Answer::Reports { reports, total } = answer(told::REPORTS) else {
+        panic!("reports");
+    };
+    assert!(total > reports.len() as u64);
+    for report in &reports {
+        let state = report.status.status().unwrap();
+        assert_eq!(
+            serde_json::to_value(state).unwrap(),
+            serde_json::to_value(state).unwrap()
+        );
+        assert_ne!(report.status, ReportState::Unknown);
+    }
+    let Answer::Report { report } = answer(told::REPORT) else {
+        panic!("a report");
+    };
+    assert_eq!(report.notes.len() as u32, report.report.notes);
+    let Answer::Gateways { gateways, .. } = answer(told::GATEWAYS) else {
+        panic!("gateways");
+    };
+    assert_eq!(gateways[0].state, Approval::Pending);
+    let Answer::Audit { events, .. } = answer(told::AUDIT) else {
+        panic!("the audit trail");
+    };
+    assert!(events.iter().any(|event| event.actor.is_none()));
+    assert_eq!(
+        answer(r#"{"answer":"a page of tomorrow","x":1}"#),
+        Answer::Unknown
+    );
+}
+
+#[test]
+fn central_names_accounts_as_the_gateway_does() {
+    assert_eq!(central::written(BYTES), ID);
+    assert_eq!(
+        central::handle(Some("Ada"), Some(7)).as_deref(),
+        Some("Ada#0007")
+    );
+    assert_eq!(central::handle(Some("Ada"), None).as_deref(), Some("Ada"));
+    assert_eq!(central::handle(None, Some(7)), None);
+}
+
+#[test]
+fn a_question_names_its_address() {
+    let path = |question: Question| question.path();
+    assert_eq!(
+        path(Question::Statistics { days: 30 }),
+        "/manage/statistics?days=30"
+    );
+    assert_eq!(path(Question::Games(Sought::default())), "/manage/games");
+    let sought = Sought {
+        kind: Some(Played::Draft),
+        format: Some("commander".into()),
+        player: Some(ID.into()),
+        day: Some("2026-12-24".into()),
+        before: Some("b".into()),
+    };
+    assert_eq!(
+        path(Question::Games(sought)),
+        format!("/manage/games?kind=draft&format=commander&player={ID}&day=2026-12-24&before=b")
+    );
+    let players = |text: &str, offset| {
+        path(Question::Players {
+            text: text.into(),
+            offset,
+        })
+    };
+    assert_eq!(players("", 0), "/manage/players");
+    assert_eq!(
+        players("#af03 &x=1", 50),
+        "/manage/players?q=%23af03+%26x%3D1&offset=50"
+    );
+    assert_eq!(
+        path(Question::Player { id: ID.into() }),
+        format!("/manage/players/{ID}")
+    );
+    assert_eq!(
+        path(Question::Cards {
+            text: "Jötun".into()
+        }),
+        "/manage/cards?q=J%C3%B6tun"
+    );
+    assert_eq!(path(Question::Blocks { offset: 0 }), "/manage/cards/blocks");
+    assert_eq!(
+        path(Question::Set { code: "arn".into() }),
+        "/manage/sets/arn"
+    );
+    assert_eq!(
+        path(Question::Server { hours: 24 }),
+        "/manage/server?hours=24"
+    );
+    // What is no id leads nowhere else.
+    for text in ["", "..", "a/b", "a?b", "a#b", "%2e%2e", &"a".repeat(65)] {
+        assert_eq!(
+            path(Question::Player { id: text.into() }),
+            "/manage/players/-"
+        );
+    }
+}
+
+#[test]
+fn an_order_goes_where_its_token_says() {
+    let id = || ID.to_owned();
+    let line = || "Be kind.".to_owned();
+    let until = || Some("2026-12-31T12:00:00Z".to_owned());
+    for (order, path, token, body) in [
+        (
+            Order::Ban {
+                account: id(),
+                reason: line(),
+                until: until(),
+            },
+            format!("/manage/players/{ID}/ban"),
+            GatewayOrder::Ban { account: BYTES },
+            r#"{"reason":"Be kind.","token":"t","until":"2026-12-31T12:00:00Z"}"#,
+        ),
+        (
+            Order::LiftBan { account: id() },
+            format!("/manage/players/{ID}/unban"),
+            GatewayOrder::LiftBan { account: BYTES },
+            r#"{"token":"t"}"#,
+        ),
+        (
+            Order::BlockCard {
+                card: 7,
+                reason: line(),
+                until: None,
+            },
+            "/manage/cards/blocks".into(),
+            GatewayOrder::BlockCard { card: 7 },
+            r#"{"card":7,"reason":"Be kind.","token":"t","until":null}"#,
+        ),
+        (
+            Order::LiftBlock { block: id() },
+            format!("/manage/cards/blocks/{ID}/lift"),
+            GatewayOrder::LiftBlock { block: BYTES },
+            r#"{"token":"t"}"#,
+        ),
+        (
+            Order::Announce {
+                text: line(),
+                weight: Weight::Maintenance,
+                starts_at: until(),
+                until: "2026-12-31T13:00:00Z".into(),
+            },
+            "/manage/announcements".into(),
+            GatewayOrder::Announce {},
+            r#"{"starts_at":"2026-12-31T12:00:00Z","text":"Be kind.","token":"t","until":"2026-12-31T13:00:00Z","weight":"maintenance"}"#,
+        ),
+        (
+            Order::EndAnnouncement { announcement: id() },
+            format!("/manage/announcements/{ID}/end"),
+            GatewayOrder::EndAnnouncement {
+                announcement: BYTES,
+            },
+            r#"{"token":"t"}"#,
+        ),
+        (
+            Order::Say {
+                game: id(),
+                text: line(),
+            },
+            format!("/manage/games/{ID}/say"),
+            GatewayOrder::Say { game: BYTES },
+            r#"{"text":"Be kind.","token":"t"}"#,
+        ),
+        (
+            Order::Remove {
+                game: id(),
+                account: id(),
+            },
+            format!("/manage/games/{ID}/remove"),
+            GatewayOrder::Remove {
+                game: BYTES,
+                account: BYTES,
+            },
+            r#"{"account":"019b2f6e-1c00-7b00-8b00-00000000002a","token":"t"}"#,
+        ),
+    ] {
+        assert_eq!(order.path(), path);
+        assert_eq!(order.token(), Some(token));
+        let said: Value = order.body("t");
+        assert_eq!(said, read::<Value>(body), "{path}");
+    }
+    let nobody = Order::LiftBan {
+        account: "guest".into(),
+    };
+    assert_eq!(nobody.token(), None, "there is nobody to ask Central about");
+}
+
+/// `GET /manage/live` knows the kinds of the finished games too.
+#[test]
+fn a_running_table_has_the_words_of_a_finished_game() {
+    for kind in Played::ALL {
+        let live: Live = serde_json::from_value(serde_json::json!({
+            "tables": [{"id": "g", "kind": kind.key()}]
+        }))
+        .unwrap();
+        let same = matches!(
+            (kind, live.tables[0].kind),
+            (Played::Room | Played::Unknown, Kind::Room)
+                | (Played::Ranked, Kind::Ranked)
+                | (Played::Draft, Kind::Draft)
+                | (Played::Adventure, Kind::Adventure)
+                | (Played::Challenge, Kind::Challenge)
+                | (Played::Tower, Kind::Tower)
+                | (Played::Lab, Kind::Lab)
+        );
+        assert!(same, "{kind:?}");
+    }
+}

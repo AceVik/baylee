@@ -1,0 +1,92 @@
+{
+  "players": [
+    {
+      "id": "01a2ad12-7e00-700a-800a-000000000000",
+      "handle": "Ada#1000",
+      "guest": false,
+      "since": "2026-12-21T18:30:00Z",
+      "last_here": "2026-12-24",
+      "online": true,
+      "games": 214,
+      "ban": null
+    },
+    {
+      "id": "01a2ad13-6c48-700a-800a-000000000001",
+      "handle": "Bram#1001",
+      "guest": false,
+      "since": "2026-12-12T17:30:00Z",
+      "last_here": "2026-12-24",
+      "online": true,
+      "games": 96,
+      "ban": null
+    },
+    {
+      "id": "01a2ad14-5a90-700a-800a-000000000002",
+      "handle": "Cleo#1002",
+      "guest": true,
+      "since": "2026-12-03T16:30:00Z",
+      "last_here": "2026-12-24",
+      "online": true,
+      "games": 3,
+      "ban": null
+    },
+    {
+      "id": "01a2ad15-48d8-700a-800a-000000000003",
+      "handle": "Dov#1003",
+      "guest": false,
+      "since": "2026-11-24T15:30:00Z",
+      "last_here": "2026-12-24",
+      "online": false,
+      "games": 41,
+      "ban": null
+    },
+    {
+      "id": "01a2ad16-3720-700a-800a-000000000004",
+      "handle": "Edda#1004",
+      "guest": false,
+      "since": "2026-11-15T14:30:00Z",
+      "last_here": "2026-12-23",
+      "online": false,
+      "games": 388,
+      "ban": {
+        "reason": "Insults in the table's chat, after two warnings.",
+        "at": "2026-12-20T19:12:00Z",
+        "until": "2026-12-27T19:12:00Z",
+        "by": "Edda#1040",
+        "lifted_at": null,
+        "lifted_by": null
+      }
+    },
+    {
+      "id": "01a2ad17-2568-700a-800a-000000000005",
+      "handle": "Finn#1005",
+      "guest": false,
+      "since": "2026-11-06T13:30:00Z",
+      "last_here": null,
+      "online": false,
+      "games": 0,
+      "ban": null
+    },
+    {
+      "id": "01a2ad18-13b0-700a-800a-000000000006",
+      "handle": "Gwen#1006",
+      "guest": true,
+      "since": "2026-10-28T12:30:00Z",
+      "last_here": "2026-12-23",
+      "online": false,
+      "games": 1,
+      "ban": null
+    },
+    {
+      "id": "01a2ad19-01f8-700a-800a-000000000007",
+      "handle": "Hale#1007",
+      "guest": false,
+      "since": "2026-10-19T11:30:00Z",
+      "last_here": "2026-12-23",
+      "online": false,
+      "games": 57,
+      "ban": null
+    }
+  ],
+  "total": 1284
+}
