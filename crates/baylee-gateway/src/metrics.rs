@@ -24,10 +24,12 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 
 mod answer;
+mod day;
 mod host;
 mod traffic;
 
 pub use answer::{GameColumns, HostNow, MetricsHistory, MetricsSnapshot, RelayShown, SampleShown};
+pub use day::{DayHistory, ErrorCounts};
 use host::{DISK_PATH, DbReading, Reading, clock_ticks, read};
 pub use traffic::{Totals, Traffic};
 
@@ -100,11 +102,13 @@ struct Last {
     mono: Instant,
     reading: Reading,
     requests: u64,
+    failed: u64,
 }
 
 struct Inner {
     last: Option<Last>,
     ring: VecDeque<Sample>,
+    day: day::Day,
     /// The latest reading's gauges that the ring does not keep.
     mem_total: Option<u64>,
     disk_total: Option<u64>,
@@ -139,10 +143,21 @@ pub enum Columns {
     None,
 }
 
-/// The sampler's state: the ring and the request counter.
+/// What `GET /manage/server` reads of the measurements.
+pub(crate) struct DayShown {
+    pub(crate) history: DayHistory,
+    /// The disk: how much there is, and how much of it is used.
+    pub(crate) disk: Option<(u64, u64)>,
+    pub(crate) db_size: Option<u64>,
+    pub(crate) errors: ErrorCounts,
+}
+
+/// The sampler's state: the ring, the day's minutes and the request counters.
 pub struct Metrics {
     /// Every request the public router served; bumped by [`count`].
     requests: AtomicU64,
+    /// Those of them answered with an error of the gateway's own (`5xx`).
+    failed: AtomicU64,
     facts: Facts,
     inner: Mutex<Inner>,
 }
@@ -161,10 +176,12 @@ impl Metrics {
     fn new(facts: Facts) -> Self {
         Self {
             requests: AtomicU64::new(0),
+            failed: AtomicU64::new(0),
             facts,
             inner: Mutex::new(Inner {
                 last: None,
                 ring: VecDeque::with_capacity(KEEP),
+                day: day::Day::default(),
                 mem_total: None,
                 disk_total: None,
                 host_uptime: None,
@@ -180,10 +197,29 @@ impl Metrics {
         self.requests.fetch_add(1, Ordering::Relaxed);
     }
 
+    /// One of the requests served was answered with an error of the gateway's
+    /// own.
+    pub fn failed(&self) {
+        self.failed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The last `hours` as of `now`, in steps of `step_secs`.
+    pub(crate) fn day(&self, now: u64, hours: u8, step_secs: u32) -> DayShown {
+        let inner = self.inner.lock();
+        let used = inner.ring.back().and_then(|sample| sample.disk_used);
+        DayShown {
+            history: inner.day.history(now, hours, step_secs),
+            disk: inner.disk_total.zip(used),
+            db_size: inner.db_size,
+            errors: inner.day.errors(now),
+        }
+    }
+
     /// Takes `reading` as the sample at `at` (unix seconds), `mono` after
     /// the previous one.
     pub fn tick(&self, reading: Reading, at: u64, mono: Instant) {
         let requests = self.requests.load(Ordering::Relaxed);
+        let failed = self.failed.load(Ordering::Relaxed);
         let mut inner = self.inner.lock();
         let (sample, relay) = derive(
             inner.last.as_ref(),
@@ -198,6 +234,10 @@ impl Metrics {
         inner.host_uptime = reading.host_uptime;
         inner.load = reading.load;
         inner.db_size = reading.db.size.or(inner.db_size);
+        let since = inner.last.as_ref().map_or(0, |last| last.failed);
+        inner
+            .day
+            .add(&sample, relay.len(), failed.saturating_sub(since));
         inner.relay = relay;
         if inner.ring.len() == KEEP {
             inner.ring.pop_front();
@@ -207,6 +247,7 @@ impl Metrics {
             mono,
             reading,
             requests,
+            failed,
         });
     }
 
@@ -429,7 +470,11 @@ pub async fn count(
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     state.metrics.served();
-    next.run(request).await
+    let answer = next.run(request).await;
+    if answer.status().is_server_error() {
+        state.metrics.failed();
+    }
+    answer
 }
 
 /// Samples every [`INTERVAL`] for as long as the process runs.

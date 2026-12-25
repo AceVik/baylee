@@ -180,6 +180,10 @@ from sync and normal history pruning and remain until removed locally.
 | A revoked `sid` | the gateway's memory only, with no account beside it | 1 h 30 s from when it was learned | that time, or a restart |
 | Admin console numbers, and its lists of accounts and who is online | nowhere: read per request from the rows and memory above | — | — |
 | Confirmation link | Postgres `confirmation` (hash only) | 24 h valid | use, the next resend for that account, or the sweep once expired |
+| The UTC day an account was here last | Postgres `account` (`last_here`) | until the next such day | the account's deletion |
+| Bans: reason, start, end, who ordered and who lifted each | Postgres `account_ban` | as long as the account | the account's deletion |
+| That a Tower fight ended here: when, its turns, who won, the engine's build, and whose it was | Postgres `tower_game` | indefinitely | the account's deletion cuts the link to it |
+| Announcements to everybody on this gateway, and which administrator made each | Postgres `announcement` | indefinitely | nothing |
 | Deck and its history | Postgres `deck`, `deck_version` | indefinitely | `DELETE /decks/{id}`, or the account's deletion |
 | A player's own ban list: its name, format and cards, and whose it is | Postgres `banlists` (`owner`), `banlist_entries` | indefinitely | `DELETE /banlists/{id}`, or the account's deletion |
 | Settings | Postgres `client_settings` | indefinitely | the account's deletion |
@@ -567,7 +571,10 @@ the accounts from before Central are rows it keeps
   - `must_change_password`, and `banned_at`, `banned_until`, `ban_reason`,
     `banned_by` (beta.8, below): what an admin set on the account, gone
     with it.
-  - No IP address, user agent or last-login time is stored anywhere.
+  - `last_here`: the UTC day the account last had a socket open here, for
+    whoever administers the gateway; a day and no moment, overwritten by the
+    next, gone with the account.
+  - No IP address, user agent or time of a sign-in is stored anywhere.
 - **Why:** the username signs in. The display name and tag are how other
   players see and find the account (`GET /players/{handle}`). The e-mail
   exists only to reach the player; while #280 is open, sign-in by address
@@ -721,6 +728,21 @@ at Central on any other.
   game's id, never the reason. Reading and watching are not logged (owner,
   18.12.2026).
 
+Since 25.12.2026 the page also shows (`docs/protocol.md` §"More of the
+administration from the client"):
+
+- **Accounts:** handle, whether a guest, since when, the UTC **day** they were
+  here last, how many games and decks, the latest ten games with who else sat
+  there, and their bans with the reason. No sign-in name, address, e-mail or
+  deck, and no search by one.
+- **Finished games:** kind, format, when, how long, how it ended, and the handles
+  at the table. A ranked chair has no name here. No card, no action, no chat.
+- **Sums** over a period. A commander or a colour identity that fewer than five
+  decks had is left out.
+- **What it writes:** a ban as below, a card block, an announcement, and in the
+  log the act, the id it was about and the administrator's account at Central,
+  never what was typed. A line said to a table is in memory for two minutes.
+
 ## What an admin may do to an account (beta.8)
 
 From the feedback service's admin pages, through the gateway's loopback
@@ -741,8 +763,11 @@ any of it to another.
   and until when, and the admins can see it. The reason is shown to that
   player only, once Baylee Central has signed them in and the gateway
   refuses the admission (or to the banned guest's own session), and to the
-  admins. It is overwritten by the next ban, cleared
-  by an unban, and goes with the account. Neither audit holds it.
+  admins. The row is overwritten by the next ban and cleared
+  by an unban. `account_ban` keeps each ban beside it, with its reason, its
+  start and end, who ordered and who lifted it, so an administrator who
+  decides about an account knows what went before. Both go with the
+  account. Neither audit holds the reason.
 - **A deletion** is the player's own deletion, done for them: everything
   under §"Accounts" goes the same way, in the same statement.
 - **Ending a game** keeps nothing about anybody: the reason is sent to the

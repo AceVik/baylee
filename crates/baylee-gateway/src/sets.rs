@@ -202,6 +202,15 @@ pub fn cards(set: &SetProgress) -> Vec<SetCard> {
         .collect()
 }
 
+/// How far this build plays the card `index`; `absent` for one it does not
+/// have.
+pub fn coverage(index: u32) -> &'static str {
+    TABLE
+        .pool
+        .get(&index)
+        .map_or("absent", |card| card.coverage)
+}
+
 /// The pool as a whole: how many cards, and how far.
 pub fn pool_totals() -> SetProgress {
     let mut whole = SetProgress::new("", 0);

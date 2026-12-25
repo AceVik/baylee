@@ -49,6 +49,7 @@ use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 use time::OffsetDateTime;
 
+use crate::moderation::By;
 use crate::{ErrorBody, Shared, auth, err, err_saying};
 
 mod live;
@@ -435,7 +436,7 @@ fn since(counts: baylee_db::stats::Since) -> ConsoleSince {
     }
 }
 
-fn db_failed(e: &sea_orm::DbErr) -> Refusal {
+pub(crate) fn db_failed(e: &sea_orm::DbErr) -> Refusal {
     tracing::error!("admin console: {e}");
     err(
         StatusCode::SERVICE_UNAVAILABLE,
@@ -1442,7 +1443,10 @@ fn block_reason(reason: &str) -> Result<String, Refusal> {
             "a block gives its reason in 1-200 characters",
         ));
     }
-    if reason.chars().any(char::is_control) {
+    if reason
+        .chars()
+        .any(|c| c.is_control() || crate::is_bidi_control(c))
+    {
         return Err(err(
             StatusCode::BAD_REQUEST,
             "a reason is one line without control characters",
@@ -1512,21 +1516,47 @@ async fn block_card(
 ) -> Result<Response, Refusal> {
     let body: BlockBody = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "not a request to block a card"))?;
+    let by = By {
+        admin: actor,
+        door: "console",
+    };
+    let ordered = block_of(&body.reason, body.until.as_deref())?;
+    let made = block(&console.app, body.index, ordered, &by).await?;
     let now = OffsetDateTime::now_utc();
-    let reason = block_reason(&body.reason)?;
-    let until = block_until(body.until.as_deref(), now)?;
-    let name = crate::blocks::pool_name(body.index)
+    Ok((StatusCode::CREATED, Json(block_listed(&made, now))).into_response())
+}
+
+/// A block's reason and end, or why they are none.
+pub(crate) fn block_of(
+    reason: &str,
+    until: Option<&str>,
+) -> Result<(String, Option<OffsetDateTime>), Refusal> {
+    Ok((
+        block_reason(reason)?,
+        block_until(until, OffsetDateTime::now_utc())?,
+    ))
+}
+
+/// Blocks the card `index` as [`block_of`] read it, by `by`: at the console and
+/// from the client alike.
+pub(crate) async fn block(
+    app: &Shared,
+    index: u32,
+    (reason, until): (String, Option<OffsetDateTime>),
+    by: &By,
+) -> Result<baylee_db::card_blocks::CardBlock, Refusal> {
+    let name = crate::blocks::pool_name(index)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "no card of this pool has that index"))?;
     let made = baylee_db::card_blocks::create(
-        &console.app.db,
+        &app.db,
         &baylee_db::card_blocks::NewBlock {
-            card_index: body.index,
+            card_index: index,
             card_name: name.to_owned(),
             reason,
-            created_by: actor.clone(),
+            created_by: by.admin.clone(),
             until,
         },
-        now,
+        OffsetDateTime::now_utc(),
     )
     .await
     .map_err(|e| db_failed(&e))?
@@ -1536,19 +1566,45 @@ async fn block_card(
             format!("{name} is blocked already; lift that block first"),
         )
     })?;
-    reload_blocks(&console.app).await;
+    reload_blocks(app).await;
     // Never the reason: it may name a person.
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = %by.admin,
+        door = by.door,
         action = "card.block",
         id = %made.id,
-        index = body.index,
+        index,
         card = %name,
         until = %until.map_or_else(|| "never".into(), iso),
-        "admin console: card blocked"
+        "an administrator blocked a card"
     );
-    Ok((StatusCode::CREATED, Json(block_listed(&made, now))).into_response())
+    Ok(made)
+}
+
+/// Lifts the block `id`, by `by`.
+pub(crate) async fn lift_block(app: &Shared, id: uuid::Uuid, by: &By) -> Result<(), Refusal> {
+    let lifted = baylee_db::card_blocks::lift(&app.db, id, &by.admin, OffsetDateTime::now_utc())
+        .await
+        .map_err(|e| db_failed(&e))?
+        .ok_or_else(|| {
+            err_saying(
+                StatusCode::NOT_FOUND,
+                format!("no block {id} that is still in force"),
+            )
+        })?;
+    reload_blocks(app).await;
+    tracing::info!(
+        target: "baylee_gateway::audit",
+        admin = %by.admin,
+        door = by.door,
+        action = "card.unblock",
+        id = %id,
+        index = lifted.card_index,
+        card = %lifted.card_name,
+        "an administrator lifted a card's block"
+    );
+    Ok(())
 }
 
 /// `DELETE /admin/cards/blocks/{id}`: lifts a block in force. `204`; `404`
@@ -1579,26 +1635,11 @@ async fn unblock_card(
 ) -> Result<StatusCode, Refusal> {
     let id =
         uuid::Uuid::parse_str(&id).map_err(|_| err(StatusCode::BAD_REQUEST, "not a block's id"))?;
-    let lifted =
-        baylee_db::card_blocks::lift(&console.app.db, id, &actor, OffsetDateTime::now_utc())
-            .await
-            .map_err(|e| db_failed(&e))?
-            .ok_or_else(|| {
-                err_saying(
-                    StatusCode::NOT_FOUND,
-                    format!("no block {id} that is still in force"),
-                )
-            })?;
-    reload_blocks(&console.app).await;
-    tracing::info!(
-        target: "baylee_gateway::audit",
-        admin = %actor,
-        action = "card.unblock",
-        id = %id,
-        index = lifted.card_index,
-        card = %lifted.card_name,
-        "admin console: card block lifted"
-    );
+    let by = By {
+        admin: actor,
+        door: "console",
+    };
+    lift_block(&console.app, id, &by).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

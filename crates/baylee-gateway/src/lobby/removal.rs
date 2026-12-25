@@ -105,10 +105,22 @@ impl LobbyGame {
         if names.get(&sitting).map(String::as_str) != Some(player) {
             return Err(NotRemoved::SomebodyElse);
         }
-        self.leave(&sitting, now);
-        let number = self.claim_seq();
-        self.removals.note(sitting.clone(), number);
+        self.dismiss(&sitting, now);
         Ok(sitting)
+    }
+
+    /// Takes `account_id` out of a room that waits, host or not, and notes it
+    /// for their own listing. `false` when they do not sit there. Whether the
+    /// room is one people may be taken out of is the caller's to know: its host
+    /// asks through [`Self::remove_player`], and the gateway's administration
+    /// through `POST /manage/games/{id}/remove`.
+    pub(crate) fn dismiss(&mut self, account_id: &str, now: u64) -> bool {
+        if !self.leave(account_id, now) {
+            return false;
+        }
+        let number = self.claim_seq();
+        self.removals.note(account_id.to_owned(), number);
+        true
     }
 }
 

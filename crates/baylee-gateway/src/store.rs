@@ -1154,6 +1154,8 @@ pub async fn ban(
         .filter(account::Column::Id.eq(id))
         .exec(&tx)
         .await?;
+    let now = OffsetDateTime::now_utc();
+    baylee_db::manage::players::banned(&tx, id, reason, now, until.map(at), by).await?;
     let banned = if row.guest {
         Banned::Guest
     } else {
@@ -1164,28 +1166,35 @@ pub async fn ban(
     Ok(banned)
 }
 
-/// Lifts the ban on `account_id`, lapsed or not; `false` when it had none.
+/// Lifts the ban on `account_id`, lapsed or not, as `by`; `false` when it had
+/// none.
 ///
 /// # Errors
 ///
 /// If the database refuses.
-pub async fn unban(db: &DatabaseConnection, account_id: &str) -> Result<bool> {
+pub async fn unban(db: &DatabaseConnection, account_id: &str, by: &str) -> Result<bool> {
     let Some(id) = uuid(account_id) else {
         return Ok(false);
     };
     let none: Option<OffsetDateTime> = None;
     let no_text: Option<String> = None;
-    Ok(Accounts::update_many()
+    let tx = db.begin().await?;
+    let lifted = Accounts::update_many()
         .col_expr(account::Column::BannedAt, Expr::value(none))
         .col_expr(account::Column::BannedUntil, Expr::value(none))
         .col_expr(account::Column::BanReason, Expr::value(no_text.clone()))
         .col_expr(account::Column::BannedBy, Expr::value(no_text))
         .filter(account::Column::Id.eq(id))
         .filter(account::Column::BannedAt.is_not_null())
-        .exec(db)
+        .exec(&tx)
         .await?
         .rows_affected
-        > 0)
+        > 0;
+    if lifted {
+        baylee_db::manage::players::lifted(&tx, id, OffsetDateTime::now_utc(), by).await?;
+    }
+    tx.commit().await?;
+    Ok(lifted)
 }
 
 // ------------------------------------------------------------- settings

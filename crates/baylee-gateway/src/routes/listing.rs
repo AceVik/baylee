@@ -1,6 +1,7 @@
 //! The lobby listing, as one account sees it.
 
 use super::LobbyStats;
+use crate::announce::{Announcement, TableLine};
 use crate::closing::ClosedTable;
 use crate::{
     ErrorBody, HeaderMap, Json, Query, Serialize, Shared, State, StatusCode, authed, lobby,
@@ -13,6 +14,11 @@ use crate::{
 #[derive(Serialize)]
 pub(crate) struct LobbyListing {
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
+    /// @description What this gateway's administration tells everybody now, the
+    /// newest first; absent for nothing. A client shows each id once, and
+    /// counts down to a maintenance.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    announcements: Vec<Announcement>,
     /// @description Whether any engine agent is connected, so whether a
     /// game can start at all: without one the lobby still lists rooms, and
     /// opening or starting a game answers `503`.
@@ -25,6 +31,11 @@ pub(crate) struct LobbyListing {
     /// @description The tables: rooms waiting for players and games being
     /// played. A finished game is in no listing.
     games: Vec<lobby::LobbyTable>,
+    /// @description What the administration said to the tables the caller sat
+    /// at within the last two minutes, the oldest first; absent for nothing. A
+    /// client shows each id once.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    lines: Vec<TableLine>,
 }
 
 /// One page of the listing, searched and counted.
@@ -62,9 +73,11 @@ pub(crate) async fn listing(state: &Shared, account_id: &str) -> LobbyListing {
     let agents_available = state.agents.lock().any_connected();
     let lobby = state.lobby.lock();
     LobbyListing {
+        announcements: state.board.announced(),
         agents_available,
         closed: state.closings.of(account_id),
         games: lobby.tables(account_id, &names),
+        lines: state.board.lines(account_id),
     }
 }
 
@@ -85,9 +98,11 @@ pub(crate) async fn lobby_page(
     drop(lobby);
     LobbyPage {
         listing: LobbyListing {
+            announcements: state.board.announced(),
             agents_available,
             closed,
             games,
+            lines: state.board.lines(account_id),
         },
         limit: query.page(),
         offset: query.offset,

@@ -132,6 +132,15 @@ impl Binding {
     pub(crate) fn seats_live(self) -> bool {
         self.replica.is_none_or(replica_table::Role::serving)
     }
+
+    /// The key of the format it is played in.
+    pub(crate) const fn format_key(self) -> &'static str {
+        match self.format {
+            Format::Standard => "standard",
+            Format::Highlander => "highlander",
+            Format::Commander => "commander",
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]

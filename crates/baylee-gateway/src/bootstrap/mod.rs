@@ -301,6 +301,7 @@ pub(super) async fn run() {
             .filter(|url| !url.trim().is_empty())
             .unwrap_or_else(|| format!("http://127.0.0.1:{port}")),
         admission,
+        board: crate::announce::Board::default(),
         blocks: blocks::Blocks::default(),
         replay_jobs: replays::Jobs::new(replay_jobs, replay_timeout),
         social,
@@ -329,6 +330,11 @@ pub(super) async fn run() {
     central::spawn_local_check(state.clone());
     metrics::spawn(state.clone());
     presence::spawn(state.clone());
+    presence::spawn_days(state.clone());
+    if let Err(e) = state.board.reload(&state.db).await {
+        tracing::warn!("announcements: could not read them: {e}");
+    }
+    crate::announce::spawn_refresh(state.clone());
     // A pasted token's link first: whether Central's sign-in reaches this
     // gateway depends on it.
     central::restore(&state).await;

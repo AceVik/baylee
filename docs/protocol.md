@@ -5194,9 +5194,10 @@ What an administrator of a gateway sees and does from the game client (owner,
 port, and a smaller one than the console's: the console stays on its loopback
 listener as strict as it was, and `/admin/…` on the public port still names
 nothing. **This is deliberate**: what is reachable from the internet is only the
-list below. Accounts, bans, card blocks, who may come in, the link to Central,
-model keys and terms are not in it, and nothing in it answers a hand, a chat
-line, an e-mail or an address.
+lists below, here and in §"More of the administration from the client". Who may
+come in, the link to Central, sign-ins, tokens, model keys and terms are not in
+them, nothing in them deletes anything for good, and nothing in them answers a
+hand, a chat line, a deck, an e-mail or an address.
 
 **Who.** On the official gateway Baylee Central's administrators; on any other
 the accounts its owner lists as administrators at Central. Central says so in an
@@ -5274,6 +5275,103 @@ match's name, and one that names a match only for a ranked game (`403`).
 draft), the game and `admin=<the account's id at Central>`, never
 the reason. Reading is not logged, and neither is following a game (owner,
 18.12.2026: reading by administrators is not logged, changes are).
+
+### More of the administration from the client
+
+The rest of what the console knows of games, players and cards, a longer view of
+the machine, and words to the players (owner, 25.12.2026;
+`crates/baylee-gateway/src/manage/`, a module for each row's subject; the client
+reads it with `baylee_client_core::manage`, whose made-up answers the gateway's
+tests hold the real ones against). It is behind the same door: the four checks
+above, the same bounds, the same headers.
+
+| route | answer |
+| --- | --- |
+| `GET /manage/statistics?days=7\|30\|90\|365` | the games begun in the period: a day by kind and by format, the players a day, lengths and turns (median, nine of ten), how they ended, against whom people played, the commanders and colours they played most |
+| `GET /manage/games?kind=&format=&player=&day=&before=` | the finished games, the newest first, 25 a page; `next` is the next page's `before` |
+| `GET /manage/players?q=&offset=` | the accounts, guests among them, 50 a page: `Name#Tag`, since when, the UTC day they were here last, games, the ban in force. Searched by a part of the display name, `#tag` or both; a sign-in name is neither shown nor searched |
+| `GET /manage/players/{id}` | one of them: beside that how many decks, the latest ten games and the latest twenty bans |
+| `GET /manage/cards?q=` | the cards with the text in their English name, how far this build plays each, and the block in force |
+| `GET /manage/cards/blocks?offset=` | the blocks and their history, those in force first |
+| `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
+| `GET /manage/announcements` | the newest fifty announcements |
+| `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether a line can be said there (`say`) and a person taken out (`remove`) |
+| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it |
+
+| order | body beside `token` | what it does |
+| --- | --- | --- |
+| `POST /manage/players/{id}/ban` | `reason` (500 characters), `until` or `null` | as `PUT /admin/accounts/{id}/ban`; not one's own account (`409`) |
+| `POST /manage/players/{id}/unban` | | as `DELETE /admin/accounts/{id}/ban` |
+| `POST /manage/cards/blocks` | `card`, `reason` (200), `until` or `null` | as `POST /admin/cards/blocks` |
+| `POST /manage/cards/blocks/{id}/lift` | | as `DELETE /admin/cards/blocks/{id}` |
+| `POST /manage/announcements` | `text` (300), `weight`, `starts_at` for a maintenance, `until` (14 days at most) | tells everybody here; ten hold at most (`409`) |
+| `POST /manage/announcements/{id}/end` | | takes it back |
+| `POST /manage/games/{id}/say` | `text` (200) | says a line to one table; not to a ranked match (`409`) |
+| `POST /manage/games/{id}/remove` | `account` | takes a person out of a waiting room of the lobby, its host too; not out of a running game (`409`) |
+
+**An order's token** is not the token of an act. Central signs it for this
+session and **this very order on this very thing** (`Request::GatewayOrder`,
+purpose `admin_order`, claim `order`): the account of a ban, the card of a block,
+the block or announcement to end, the table and the person. It names no reason
+and no text. The rest is as above: 30 seconds, once, checked against the
+account, its session and its right as it is signed. Orders, acts and refused
+ones share the ten a minute of a session (`429`). An order that cannot be read
+is refused (`400`) before its token is looked at, and leaves it unused. The
+answer is `204` with nothing in it; the page asks again for what it shows. A
+Central from before orders answers the question for a token with `Rejected`, and
+a gateway from before these routes answers `404`: the page then says that this
+server cannot do it yet, and everything else works.
+
+**What the numbers mean.**
+
+- A game says its kind and its format since migration 44. From before it a
+  ranked match, a challenge and an Adventure encounter are known by their
+  ledgers, and all else is `unknown`; `kinds_since` says when that was. A
+  fight of the Tower is kept by its authority, and counted here once, when it
+  ends.
+- `given_up` is a game whose winners were left because everybody else conceded.
+  The engine says so (`GameEnded.reason` `Conceded`) since the same release;
+  before it such a game counts as `won`, and the count is `null`.
+- A ranked chair has a name only at Central. It is a chair without a person
+  here: such a game counts in every sum but `players`, and is on nobody's page.
+- A commander or a colour identity that fewer than five decks had is not listed
+  (`listed_from`): it would tell of a person.
+- The statistics are counted at most once a minute for each period, one count at
+  a time, in one read-only transaction.
+- The turn and the life totals of a running game (`turn`, `life`) are `null`:
+  the gateway runs no rules and does not open the frames it passes on. Whose
+  answer is waited for it knows from the question the engine sends to that seat.
+- The day of measurements begins with the process and is held in memory. An hour
+  nobody measured is a gap (`null`), not a zero.
+
+**Audit.** Each order is a line on `baylee_gateway::audit` with `action`,
+`object` (an id), `admin` (the account's id at Central) and `door=client`:
+`account.ban`, `account.unban`, `card.block`, `card.unblock`,
+`announcement.make`, `announcement.end`, `table.say`, `table.remove`. What was
+typed is in none of them.
+
+### What the administration tells players
+
+The lobby's listing carries it (`GET /lobby/games`, and pushed at once by `GET
+/lobby/ws`), because every client holds that socket, at a table too. Both lists
+are absent when there is nothing to say; an older client passes over them, an
+older gateway never sends them, and `PROTOCOL_VERSION` does not move.
+
+- `announcements`: `[{"id", "weight", "text", "starts_at", "until"}]`, for
+  everybody, until it ends. `weight` is `note`, `warning` or `maintenance`, and
+  only the last has `starts_at`, the moment to count down to. It announces and
+  does nothing: a maintenance is still begun by whoever runs the gateway. Kept
+  in the store (`announcement`), so a restart forgets none.
+- `lines`: `[{"id", "game_id", "text", "at"}]`, for two minutes, for those who
+  sat at that table when the line was said. In memory only.
+
+Both are one line of plain text without control or direction characters. A client
+draws it as text, never as markup or a link, says each `id` once, and does not
+take one that is gone for a sign of anything.
+
+A person taken out of a room reads it the way they do when its host removes them
+(`removed`, §"The host removes a player"), and may sit down again; who should not
+is banned.
 
 ## Blocked cards
 

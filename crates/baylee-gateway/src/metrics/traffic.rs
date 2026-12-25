@@ -1,17 +1,25 @@
 //! What passes through a game, counted where it passes.
 //!
-//! Atomics only, bumped with frames that are already in hand: nothing is
-//! decoded for it and no lock is taken. The sampler reads the counters every
-//! [`super::INTERVAL`] and makes rates of them.
+//! The counters are atomics, bumped with frames that are already in hand:
+//! nothing is decoded for them and no lock is taken. The sampler reads them
+//! every [`super::INTERVAL`] and makes rates of them.
 //!
 //! The answer time is how long a game takes to say something new to a seat
 //! that acted: from the moment the gateway hands the action to the engine to
 //! the moment the engine's next state, question or receipt for that seat
 //! comes back. It holds the engine's work and the way to its machine, not
 //! the player's own network.
+//!
+//! Which seat holds a question, and since when, is read off the same frames
+//! for the administrator's list of tables. A question is decoded for its
+//! number alone, under a lock of that seat's own.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+use baylee_protocol::v1::{Envelope, envelope::Msg};
+use parking_lot::Mutex;
+use prost::Message as _;
 
 /// How many chairs are timed. A bigger table's others are not.
 const TIMED: usize = 8;
@@ -31,6 +39,18 @@ pub struct Traffic {
     answers: AtomicU64,
     /// How long they took together, in nanoseconds.
     waited: AtomicU64,
+    /// Per chair, the question it holds or held last.
+    questions: [Mutex<Option<Question>>; TIMED],
+}
+
+/// A question the engine asked a seat.
+struct Question {
+    /// Its number, the same each time it is asked again.
+    decision: Option<u64>,
+    /// When it was asked first.
+    since: Instant,
+    /// Whether it still waits for its answer.
+    open: bool,
 }
 
 impl Default for Traffic {
@@ -42,6 +62,7 @@ impl Default for Traffic {
             asked: [const { AtomicU64::new(0) }; TIMED],
             answers: AtomicU64::new(0),
             waited: AtomicU64::new(0),
+            questions: [const { Mutex::new(None) }; TIMED],
         }
     }
 }
@@ -78,6 +99,7 @@ impl Traffic {
     /// The engine sent `frame` to seat `seat`.
     pub fn seat_told(&self, seat: usize, frame: &[u8]) {
         self.passed(frame.len());
+        self.questioned(seat, frame);
         let Some(asked) = self.asked.get(seat) else {
             return;
         };
@@ -93,6 +115,52 @@ impl Traffic {
     /// The engine sent `frame` to everybody who watches.
     pub fn watchers_told(&self, frame: &[u8]) {
         self.passed(frame.len());
+    }
+
+    /// Notes what `frame` says of the question `seat` holds. The engine sends
+    /// every seat its new view and then asks again whoever still holds a
+    /// question, by the same number: a view alone says that it is answered.
+    fn questioned(&self, seat: usize, frame: &[u8]) {
+        let Some(question) = self.questions.get(seat) else {
+            return;
+        };
+        match case(frame) {
+            VIEW => {
+                if let Some(question) = question.lock().as_mut() {
+                    question.open = false;
+                }
+            }
+            QUESTION => {
+                let decision = decision_of(frame);
+                let mut held = question.lock();
+                match held.as_mut() {
+                    Some(held) if decision.is_some() && held.decision == decision => {
+                        held.open = true;
+                    }
+                    _ => {
+                        *held = Some(Question {
+                            decision,
+                            since: Instant::now(),
+                            open: true,
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The seats that hold a question now, and for how long.
+    pub(crate) fn asked(&self) -> Vec<(usize, Duration)> {
+        self.questions
+            .iter()
+            .enumerate()
+            .filter_map(|(seat, question)| {
+                let held = question.lock();
+                let held = held.as_ref().filter(|held| held.open)?;
+                Some((seat, held.since.elapsed()))
+            })
+            .collect()
     }
 
     /// The counters now.
@@ -126,6 +194,20 @@ fn case(frame: &[u8]) -> u32 {
     tag >> 3
 }
 
+/// `state_delta`.
+const VIEW: u32 = 12;
+/// `choice_request`.
+const QUESTION: u32 = 10;
+
+/// The number of the question in a `choice_request`; none from an engine that
+/// numbers none, whose every asking counts as a new question.
+fn decision_of(frame: &[u8]) -> Option<u64> {
+    match Envelope::decode(frame).ok()?.msg? {
+        Msg::ChoiceRequest(question) => question.decision_id,
+        _ => None,
+    }
+}
+
 /// `player_action` and `guarded_action`: a seat's move.
 fn acts(frame: &[u8]) -> bool {
     matches!(case(frame), 11 | 51)
@@ -144,8 +226,7 @@ const ANSWERS: [u32; 3] = [10, 12, 52];
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_protocol::v1::{self, Envelope, envelope::Msg};
-    use prost::Message as _;
+    use baylee_protocol::v1;
 
     fn frame(msg: Msg) -> Vec<u8> {
         Envelope { msg: Some(msg) }.encode_to_vec()
@@ -207,5 +288,38 @@ mod tests {
         traffic.seat_sent(TIMED, &act);
         traffic.seat_told(TIMED, &view);
         assert_eq!(traffic.totals().answers, 1);
+    }
+
+    #[test]
+    fn a_question_stands_from_its_first_asking_until_a_view_without_it() {
+        let act = frame(Msg::PlayerAction(v1::PlayerActionMsg::default()));
+        let view = frame(Msg::StateDelta(v1::StateDelta::default()));
+        let ask = |decision_id| {
+            frame(Msg::ChoiceRequest(v1::ChoiceRequest {
+                decision_id,
+                ..v1::ChoiceRequest::default()
+            }))
+        };
+        let traffic = Traffic::default();
+        let seats = || -> Vec<usize> { traffic.asked().iter().map(|(seat, _)| *seat).collect() };
+        assert!(seats().is_empty());
+        traffic.seat_told(1, &view);
+        traffic.seat_told(1, &ask(Some(7)));
+        std::thread::sleep(Duration::from_millis(5));
+        // Another player moved: the same question again, and an answer the
+        // engine refuses leaves it open.
+        traffic.seat_told(1, &view);
+        traffic.seat_told(1, &ask(Some(7)));
+        traffic.seat_sent(1, &act);
+        assert_eq!(seats(), [1]);
+        assert!(traffic.asked()[0].1 >= Duration::from_millis(5));
+        traffic.seat_told(1, &view);
+        assert!(seats().is_empty());
+        std::thread::sleep(Duration::from_millis(5));
+        let before = Instant::now();
+        traffic.seat_told(1, &ask(Some(8)));
+        assert!(traffic.asked()[0].1 <= before.elapsed());
+        traffic.seat_told(TIMED, &ask(Some(9)));
+        assert_eq!(seats(), [1]);
     }
 }

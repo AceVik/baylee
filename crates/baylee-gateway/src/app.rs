@@ -240,6 +240,9 @@ pub(super) struct AppState {
     /// (`BAYLEE_ADMISSION_HOLD`, `admission.rs`), for a deploy draining
     /// every agent's games.
     pub(super) admission: admission::Hold,
+    /// What the administration tells players: announcements and lines to a
+    /// table (`announce.rs`).
+    pub(super) board: crate::announce::Board,
     /// The cards blocked on this gateway (`blocks.rs`).
     pub(super) blocks: blocks::Blocks,
     /// The replay jobs running now (`replays.rs`, `BAYLEE_REPLAY_JOBS`);

@@ -100,6 +100,7 @@ use store::Deck;
 use tokio::sync::broadcast::error::RecvError;
 use tracing_subscriber::EnvFilter;
 
+mod announce;
 mod app;
 use app::AppState;
 

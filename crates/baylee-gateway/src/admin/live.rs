@@ -88,6 +88,19 @@ impl TableKind {
             Self::Room
         }
     }
+
+    /// The word the store and the answers call it by.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Room => "room",
+            Self::Ranked => "ranked",
+            Self::Adventure => "adventure",
+            Self::Challenge => "challenge",
+            Self::Tower => "tower",
+            Self::Lab => "lab",
+            Self::Draft => "draft",
+        }
+    }
 }
 
 /// How far a table is.

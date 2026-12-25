@@ -6,10 +6,15 @@
 //! stays on its loopback listener as it was: `/admin/…` on the public port
 //! names nothing. Here are the counts, who is here and at which table, the
 //! last hour's measurements, ending a running game, closing a waiting table
-//! or a draft, and following a game unseen.
-//! Accounts, bans, card blocks, who may come in, the link to Central, model
-//! keys and terms are not here, and nothing here reads a hand, a chat line or
-//! an address.
+//! or a draft, and following a game unseen; and, each in a module of its own,
+//! a period in counts (`statistics`), the finished games (`games`), accounts
+//! and bans (`players`), cards, their blocks and the sets (`cards`),
+//! announcements and lines to a table (`notices`), how the tables stand and
+//! taking a person out of a waiting room (`tables`), and a day of the machine
+//! (`server`).
+//! Who may come in, the link to Central, sign-ins, tokens, model keys and terms
+//! are not here, nothing here deletes anything, and nothing here reads a hand,
+//! a chat line, a deck or an address.
 //!
 //! Every request goes through [`guard`], in this order:
 //!
@@ -38,8 +43,22 @@
 //! lost. Central also knows who plays a ranked match, whose chairs have only
 //! pseudonyms here, and gives its players no token for it ([`same_match`]).
 //!
+//! Every other order asks for the same with a token of its own purpose, which
+//! names the account, card, block, announcement or table it is for
+//! (`orders`), and counts against the same ten a minute.
+//!
 //! Reading is not logged (owner, 18.12.2026), nor is following a game. Ending
-//! one is, with the administrator's account at Central.
+//! one and every other order are, with the administrator's account at Central
+//! and without the words that were typed.
+
+mod cards;
+mod games;
+mod notices;
+mod orders;
+mod players;
+mod server;
+mod statistics;
+mod tables;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -101,6 +120,7 @@ pub(crate) struct Limits {
     /// The tokens for an act that were used here, each held until it could no
     /// longer verify.
     spent: parking_lot::Mutex<ReplayCache>,
+    counts: statistics::Counts,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
     metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
 }
@@ -172,6 +192,7 @@ impl Limits {
             requests: auth::RateLimiter::new(minute, MAX_REQUESTS),
             acts: auth::RateLimiter::new(minute, MAX_ACTS),
             spent: parking_lot::Mutex::new(ReplayCache::new(MAX_SPENT)),
+            counts: statistics::Counts::default(),
             live: Held::new(),
             metrics: Held::new(),
         })
@@ -193,6 +214,13 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .route("/manage/metrics", get(metrics))
         .route("/manage/games/{id}/close", post(close))
         .route("/manage/games/{id}/watch", post(watch))
+        .merge(statistics::routes())
+        .merge(games::routes())
+        .merge(players::routes())
+        .merge(cards::routes())
+        .merge(notices::routes())
+        .merge(tables::routes())
+        .merge(server::routes())
         .route_layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), guard))
         .route_layer(axum::middleware::map_response(sealed))

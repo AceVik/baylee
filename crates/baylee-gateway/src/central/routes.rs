@@ -9,7 +9,7 @@ use axum::{
     routing::post,
 };
 use baylee_protocol::refusal::Refusal;
-use central_crypto::jwt::{ActClaim, GatewayClaims, Kind, Purpose};
+use central_crypto::jwt::{ActClaim, GatewayClaims, Kind, OrderClaim, Purpose};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{net::SocketAddr, sync::Arc, time::Duration};
@@ -504,11 +504,47 @@ pub(crate) async fn proves(
     within: i64,
     act: ActClaim,
 ) -> Result<Option<Word>, StatusCode> {
+    let claims = signed_just_now(state, live, token, within, |claims| {
+        claims.purpose == Purpose::AdminAct && claims.act == Some(act)
+    })
+    .await?;
+    Ok(claims.map(|claims| Word {
+        ranked_match: claims.ranked_match,
+    }))
+}
+
+/// [`proves`] for an order: whether Central signed `token` for exactly the
+/// `admin` session `live` and for `order` with the one thing it is about.
+pub(crate) async fn orders(
+    state: &Shared,
+    live: &sessions::Live,
+    token: &str,
+    within: i64,
+    order: OrderClaim,
+) -> Result<Option<Word>, StatusCode> {
+    let claims = signed_just_now(state, live, token, within, |claims| {
+        claims.purpose == Purpose::AdminOrder && claims.order == Some(order)
+    })
+    .await?;
+    Ok(claims.map(|claims| Word {
+        ranked_match: claims.ranked_match,
+    }))
+}
+
+/// The claims of `token` when Central signed it no more than `within` seconds
+/// ago for the `admin` session `live` and `about` says it is for what is asked;
+/// it is spent then.
+async fn signed_just_now(
+    state: &Shared,
+    live: &sessions::Live,
+    token: &str,
+    within: i64,
+    about: impl FnOnce(&GatewayClaims) -> bool,
+) -> Result<Option<GatewayClaims>, StatusCode> {
     let bridge = bridge(state)?;
     let claims = checked(&bridge, token).await?;
     let now = sessions::now();
-    let proven = claims.purpose == Purpose::AdminAct
-        && claims.act == Some(act)
+    let proven = about(&claims)
         && live.key() == key_of(&claims.sid).as_slice()
         && live
             .signed()
@@ -516,9 +552,7 @@ pub(crate) async fn proves(
         && now - claims.iat <= within
         && live.stands(now)
         && state.manage.first_use(&claims, now);
-    Ok(proven.then_some(Word {
-        ranked_match: claims.ranked_match,
-    }))
+    Ok(proven.then_some(claims))
 }
 
 /// A later gateway token of a session this gateway holds.

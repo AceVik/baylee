@@ -165,22 +165,26 @@ pub(crate) struct AccountBanned {
 
 /// A ban's reason or a game's, trimmed, or why not.
 pub(crate) fn reason_of(text: &str, max: usize) -> Result<String, Refusal> {
+    one_line("a reason", text, max)
+}
+
+/// The words `text` an administrator typed for players to read, trimmed, or why
+/// they are none; `what` says what they are.
+pub(crate) fn one_line(what: &str, text: &str, max: usize) -> Result<String, Refusal> {
+    let refused = |why: String| Err(err_saying(StatusCode::BAD_REQUEST, why));
     let text = text.trim();
     if text.is_empty() {
-        return Err(err(StatusCode::BAD_REQUEST, "a reason is needed"));
+        return refused(format!("{what} is needed"));
     }
     if text.chars().count() > max {
-        return Err(err_saying(
-            StatusCode::BAD_REQUEST,
-            format!("a reason is at most {max} characters"),
-        ));
+        return refused(format!("{what} is at most {max} characters"));
     }
     // Nor what would show the players another line than was written.
     if text
         .chars()
         .any(|c| c.is_control() || crate::is_bidi_control(c))
     {
-        return Err(err(StatusCode::BAD_REQUEST, "a reason is one line of text"));
+        return refused(format!("{what} is one line of text"));
     }
     Ok(text.to_owned())
 }
@@ -244,34 +248,66 @@ async fn ban(
             "send {\"reason\": \"…\", \"until\": \"2026-10-20T18:00:00Z\" or null}",
         )
     })?;
-    let reason = reason_of(&order.reason, MAX_BAN_REASON)?;
-    let until = until_of(order.until.as_deref(), auth::now_secs())?;
-    let app = &console.app;
-    let banned = store::ban(&app.db, &id, &reason, until, &actor)
+    let by = By {
+        admin: actor,
+        door: "console",
+    };
+    let ban = ban_of(&order.reason, order.until.as_deref())?;
+    let ban = ban_account(&console.app, &id, ban, &by).await?;
+    Ok(Json(AccountBanned { ban }))
+}
+
+/// A ban's reason and end, or why they are none.
+pub(crate) fn ban_of(reason: &str, until: Option<&str>) -> Result<(String, Option<u64>), Refusal> {
+    Ok((
+        reason_of(reason, MAX_BAN_REASON)?,
+        until_of(until, auth::now_secs())?,
+    ))
+}
+
+/// Bans the account `id` as [`ban_of`] read it, by `by`: at the console and from
+/// the client alike.
+pub(crate) async fn ban_account(
+    app: &Shared,
+    id: &str,
+    (reason, until): (String, Option<u64>),
+    by: &By,
+) -> Result<BanBody, Refusal> {
+    let banned = store::ban(&app.db, id, &reason, until, &by.admin)
         .await
         .map_err(|e| db_down(&e))?;
     if banned == store::Banned::Nobody {
         return Err(err(StatusCode::NOT_FOUND, "no such account"));
     }
     // Its sockets close saying why, before anything else moves.
-    app.sessions
-        .end_account(&id, crate::sessions::Ended::Banned);
+    app.sessions.end_account(id, crate::sessions::Ended::Banned);
     // Out of every room and game, its sockets closed and its chair tickets
     // spent, as a deleted account's are.
-    crate::account::forget_accounts(app, std::slice::from_ref(&id));
+    crate::account::forget_accounts(app, &[id.to_owned()]);
     let until = until.map(iso_secs);
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = %by.admin,
+        door = by.door,
         action = "account.ban",
         account = %id,
         guest = banned == store::Banned::Guest,
         until = %until.as_deref().unwrap_or("never"),
-        "admin console: an account banned"
+        "an administrator banned an account"
     );
-    Ok(Json(AccountBanned {
-        ban: BanBody { reason, until },
-    }))
+    Ok(BanBody { reason, until })
+}
+
+/// Lifts the ban on the account `id`, by `by`.
+pub(crate) async fn lift_ban(app: &Shared, id: &str, by: &By) -> Result<(), Refusal> {
+    if !store::unban(&app.db, id, &by.admin)
+        .await
+        .map_err(|e| db_down(&e))?
+    {
+        return Err(err(StatusCode::NOT_FOUND, "no banned account by that id"));
+    }
+    by.did("account.unban", id);
+    Ok(())
 }
 
 /// `DELETE /admin/accounts/{id}/ban`: lifts a ban; `204`, `404` for an
@@ -301,13 +337,11 @@ async fn unban(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refusal> {
     let id = account_id(&id)?;
-    if !store::unban(&console.app.db, &id)
-        .await
-        .map_err(|e| db_down(&e))?
-    {
-        return Err(err(StatusCode::NOT_FOUND, "no banned account by that id"));
-    }
-    audit(&actor, "account.unban", &id);
+    let by = By {
+        admin: actor,
+        door: "console",
+    };
+    lift_ban(&console.app, &id, &by).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -437,6 +471,19 @@ enum Closed {
 }
 
 impl By {
+    /// Says that they did `action` to `object`, by its id. What they typed is
+    /// not said: it may name a person.
+    pub(crate) fn did(&self, action: &str, object: &str) {
+        tracing::info!(
+            target: "baylee_gateway::audit",
+            admin = %self.admin,
+            action,
+            object = %object,
+            door = self.door,
+            "an administrator's order"
+        );
+    }
+
     /// Says that they closed `game`: once it is closed, and by their order.
     fn closed(&self, what: Closed, game: &str) {
         let action = match what {
@@ -558,7 +605,7 @@ async fn end(app: &Shared, game_id: &str, reason: &str, by: By) -> Result<(), Re
 
 /// Whose table `game` is: who sits there, who answers for a seat bridge there,
 /// and its host. Each once.
-fn people(game: &crate::lobby::LobbyGame) -> Vec<String> {
+pub(crate) fn people(game: &crate::lobby::LobbyGame) -> Vec<String> {
     let bridged = |seat: &crate::lobby::LobbySeat| seat.delegate.as_ref().map(|d| d.by.clone());
     let mut people: Vec<String> = game
         .seats

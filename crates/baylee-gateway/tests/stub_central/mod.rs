@@ -11,7 +11,7 @@ use super::common;
 use baylee_account::wire::{Request, Response};
 use baylee_account::{Endpoint, SignedToken, Token};
 use central_crypto::jwt::{
-    Act, ActClaim, GatewayClaims, KeySet, Purpose, RevocationClaims, SigningKey,
+    Act, ActClaim, GatewayClaims, KeySet, OrderClaim, Purpose, RevocationClaims, SigningKey,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -290,6 +290,26 @@ impl Stub {
             game: game.into_bytes(),
         });
         claims.ranked_match = ranked.map(uuid::Uuid::into_bytes);
+        claims.sid = sid_of(Self::administers(key));
+        claims.iat -= age;
+        claims.nbf -= age;
+        claims.exp = claims.iat + 60;
+        self.shared.key.sign(&claims).expect("signed")
+    }
+
+    /// The token for one order of the administrator of session `key`, signed
+    /// `age` seconds ago.
+    #[must_use]
+    pub fn order_token(
+        &self,
+        port: u16,
+        key: u8,
+        age: i64,
+        order: OrderClaim,
+    ) -> Zeroizing<String> {
+        let mut claims = self.claims(port, key);
+        claims.purpose = Purpose::AdminOrder;
+        claims.order = Some(order);
         claims.sid = sid_of(Self::administers(key));
         claims.iat -= age;
         claims.nbf -= age;

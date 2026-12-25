@@ -61,6 +61,23 @@ pub(crate) enum Hold<'a> {
     List(&'a RoomList),
 }
 
+impl super::LobbyGame {
+    /// The format this table is played in, by Scryfall's key: a ranked duel's
+    /// own, the only one its host admits, or the one every deck here is of.
+    /// `None` where nothing says one.
+    pub(crate) fn format_played(&self) -> Option<String> {
+        if let Some(ranked) = self.ranked {
+            return Some(ranked.format_key().to_owned());
+        }
+        if let [only] = &self.rules.formats[..] {
+            return Some(only.format.clone());
+        }
+        let mut decks = self.seats.iter().filter_map(|seat| seat.deck.as_ref());
+        let first = &decks.next()?.format;
+        (!first.is_empty() && decks.all(|deck| deck.format == *first)).then(|| first.clone())
+    }
+}
+
 impl RoomRules {
     /// The rules a room had before it could admit several formats: a list
     /// that must be kept, or a format that is only warned about.
