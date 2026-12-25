@@ -534,7 +534,9 @@ async fn refreshed(state: &Shared, token: &str) -> Result<Json<Value>, StatusCod
     let admin = match claims.purpose {
         Purpose::Admit => false,
         Purpose::Admin => true,
-        Purpose::Ranked | Purpose::AdminAct => return Err(StatusCode::UNAUTHORIZED),
+        Purpose::Ranked | Purpose::AdminAct | Purpose::AdminOrder => {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
     };
     if claims.ranked_match.is_some()
         || signed.ranked_match.is_some()
@@ -943,6 +945,7 @@ mod tests {
                 ranked_match: None,
                 ranked_generation: None,
                 act: None,
+                order: None,
                 name: None,
                 tag: None,
                 legacy_id: None,

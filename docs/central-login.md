@@ -149,7 +149,14 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 24.12.2026 Baylee pins Central `fdd334a83c29294fe1f3999668a1c4908d5d77c6`
+On 25.12.2026 Baylee pins Central `de94d514ee9818122b6769ae9dbf9b2af08f9914`
+(Central's branch `claude/admin-suite` on top of #205) for the order tokens of a
+gateway's administrators (`GatewayOrderToken`) and for what Central's own
+administrators ask from the game client (`AdminClient`). Central's locked
+dependencies are unchanged from the pin below, and its migration 000081 (#205)
+goes with it; the central-crypto tree is `821a07372372882f00d14aa0583c3e2df05fdb87`.
+
+On 24.12.2026 Baylee pinned Central `fdd334a83c29294fe1f3999668a1c4908d5d77c6`
 (Central #200, #201, #203 and #204) for the finished ranked games a player shows
 in public (`OwnGames`, `PlayerGames`), which the profile book reads. The
 central-crypto tree remains `58e1a6378dc0e5bc015882e9bf3111a671b2a1d6`; Central's
