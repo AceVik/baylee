@@ -4,6 +4,7 @@ use super::{
     end_game, execution, hello_of, mpsc, next_envelope, outbox_of, refusal, run_job_socket, send,
     send_queued, stop_engine, tower, v1, watchers_of,
 };
+use crate::routes::watch::hidden::{Hidden, for_the_table};
 
 #[allow(clippy::too_many_lines)] // the attach, in the order it happens
 pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stranger: Stranger) {
@@ -313,23 +314,39 @@ async fn pump_engine(
                         let Some(outbox) = outbox_of(state, game_id, &mut outboxes, seat_frame.seat) else {
                             continue;
                         };
-                        traffic.seat_told(seat_frame.seat as usize, &seat_frame.envelope);
+                        let Some(envelope) = for_the_table(game_id, seat_frame.envelope) else {
+                            continue;
+                        };
+                        traffic.seat_told(seat_frame.seat as usize, &envelope);
                         // No receivers is fine: a seat with no live socket
                         // is a seat nobody is waiting at.
-                        let _ = outbox.send(as_current_view(seat_frame.envelope));
+                        let _ = outbox.send(as_current_view(envelope));
                     }
                     // The public table, to every spectator at once
                     // (`docs/protocol.md` §"Spectators").
                     Incoming::Msg(v1::envelope::Msg::SpectatorFrame(frame)) => {
-                        traffic.watchers_told(&frame.envelope);
-                        if let Some((outbox, unseen)) = watchers_of(state, game_id, &mut watchers) {
-                            let bytes = as_current_view(frame.envelope);
+                        let Some(envelope) = for_the_table(game_id, frame.envelope) else {
+                            continue;
+                        };
+                        traffic.watchers_told(&envelope);
+                        if let Some(watchers) = watchers_of(state, game_id, &mut watchers) {
+                            let bytes = as_current_view(envelope);
                             // What brings one of the unseen up to the stream
                             // is nothing a spectator lacks.
                             if !frame.unseen {
-                                let _ = outbox.send(bytes.clone());
+                                let _ = watchers.spectators.send(bytes.clone());
                             }
-                            let _ = unseen.send(bytes);
+                            let _ = watchers.unseen.send(bytes);
+                        }
+                    }
+                    // Hidden cards, for administrators who asked for them and
+                    // for no other socket (`routes/watch/hidden.rs`).
+                    Incoming::Msg(v1::envelope::Msg::AdministratorFrame(frame)) => {
+                        traffic.watchers_told(&frame.envelope);
+                        if let Some(hidden) = Hidden::of(frame.envelope)
+                            && let Some(watchers) = watchers_of(state, game_id, &mut watchers)
+                        {
+                            let _ = watchers.hidden.send(hidden);
                         }
                     }
                     // Never forwarded: the record is omniscient (#315).

@@ -820,6 +820,8 @@ struct ProbeEnd {
     /// Whether the engine sends its record every two seconds of play, as
     /// `baylee-engine-server` does, rather than only when it is asked.
     recording: bool,
+    /// The engine link it says it speaks.
+    link: u32,
 }
 
 impl EngineProbe {
@@ -842,6 +844,7 @@ impl EngineProbe {
                 mute,
                 clocked: false,
                 recording: false,
+                link: baylee_protocol::ENGINE_LINK,
             },
         )
     }
@@ -854,6 +857,15 @@ impl EngineProbe {
 pub async fn attach_agent_clocked(gateway: &Gateway) -> tokio::task::JoinHandle<()> {
     let (_, mut end) = EngineProbe::new();
     end.clocked = true;
+    let presets = tokio::sync::mpsc::unbounded_channel().0;
+    attach_agent_inner(gateway, presets, end, None, 0).await
+}
+
+/// The agent of [`attach_agent`], whose engines speak the engine link of an
+/// earlier release: what a game runs on that began before the update.
+pub async fn attach_agent_of_link(gateway: &Gateway, link: u32) -> tokio::task::JoinHandle<()> {
+    let (_, mut end) = EngineProbe::new();
+    end.link = link;
     let presets = tokio::sync::mpsc::unbounded_channel().0;
     attach_agent_inner(gateway, presets, end, None, 0).await
 }

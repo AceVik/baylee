@@ -6,7 +6,7 @@
 //! stays on its loopback listener as it was: `/admin/…` on the public port
 //! names nothing. Here are the counts, who is here and at which table, the
 //! last hour's measurements, ending a running game, closing a waiting table
-//! or a draft, and following a game unseen.
+//! or a draft, and following a game unseen, hidden cards included.
 //! Accounts, bans, card blocks, who may come in, the link to Central, model
 //! keys and terms are not here, and nothing here reads a hand, a chat line or
 //! an address.
@@ -662,6 +662,10 @@ struct WatchGrant {
     ticket: String,
     /// @description How many seconds it may wait to be used.
     expires_in: u64,
+    /// @description Whether the socket can carry the hidden cards too
+    /// (`everything=true`). `false` for a game that began before the update
+    /// that lets an engine send them: it is followed as a spectator sees it.
+    everything: bool,
 }
 
 /// `POST /manage/games/{id}/watch {"token"}`: a ticket for an unseen
@@ -671,8 +675,9 @@ struct WatchGrant {
 /// @scope public
 /// @summary Follow a running game unseen, as its gateway's administrator
 /// @description A single-use ticket for `GET /games/{id}/watch`, whose socket
-/// then carries the public table as a spectator sees it: no hand, no
-/// face-down card, no chat. Nobody is told of it, the count of spectators
+/// then carries the public table as a spectator sees it, and beside it, when
+/// the socket asks with `everything=true`, what the table hides: every hand,
+/// library and sideboard, and what lies face down. No chat. Nobody is told of it, the count of spectators
 /// included, and a table closed to spectators can be followed too. Not where
 /// the gateway's operator switched it off (`BAYLEE_ADMIN_WATCH=off`). Asked for
 /// with a token Central signed at that moment. At most two games for an
@@ -704,13 +709,17 @@ async fn watch(
     let order: WatchOrder = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "send {\"token\": \"…\"}"))?;
     let word = proven(&state, &admin, &order.token, Act::Watch, &game_id).await?;
-    {
+    let everything = {
         let lobby = state.lobby.lock();
         if let Some(game) = lobby.games.get(&game_id) {
             same_match(ranked_match(game), &word)?;
         }
         unseen::room(&lobby, &game_id, admin.live.account())?;
-    }
+        lobby
+            .games
+            .get(&game_id)
+            .is_some_and(unseen::shows_everything)
+    };
     let grant = wsticket::Grant::Unseen {
         game_id,
         session: admin.live.key().to_vec(),
@@ -722,6 +731,7 @@ async fn watch(
     Ok(Json(WatchGrant {
         ticket,
         expires_in: state.tickets.ttl().as_secs(),
+        everything,
     }))
 }
 

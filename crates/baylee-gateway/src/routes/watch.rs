@@ -6,15 +6,16 @@
 //! engine: a spectator has nothing to say to a game. The gateway's count of
 //! open watch sockets is the number the listing and the seats are told.
 
+pub(crate) mod hidden;
 pub(crate) mod unseen;
 
 use super::seat_socket::{
     MAX_SEAT_FRAME, PLAYER_READ_BUFFER, engine_ready, refuse_seat, table_protocol,
 };
+use super::tickets::WatchParams;
 use crate::{
     ErrorBody, Json, LobbyState, Message, Path, Query, RecvError, Shared, State, StatusCode,
-    TICKET_REFUSED, WebSocket, WebSocketUpgrade, WsParams, err, lobby, seatrate, spend_ticket, v1,
-    wsticket,
+    TICKET_REFUSED, WebSocket, WebSocketUpgrade, err, lobby, seatrate, spend_ticket, v1, wsticket,
 };
 
 /// Ordinary tables follow the host's public flag. A private world table
@@ -72,8 +73,14 @@ pub(crate) fn may_watch(
 /// socket closes with a refusal (close code 4000, `docs/protocol.md`
 /// §"Refusals"), and with a close frame without a code when the game ends.
 /// Baylee Central being away ends nothing.
+///
+/// With a ticket of `POST /manage/games/{id}/watch` it is an administrator's
+/// socket: they are told to nobody, and with `everything=true` the engine's
+/// `AdministratorTable` comes beside the public stream, which no other socket
+/// is ever sent (`docs/protocol.md` §"What the administrator sees").
 /// @ws-query ticket: String required "A single-use ticket bought for watching this game with `POST /ws-ticket` and the session"
 /// @ws-query protocol: u32 required "The protocol the client speaks (`PROTOCOL_VERSION`); another than the table's, or none, is answered with a `HelloAck` that is not compatible. The table's is the gateway's (`GET /info`), or an older one for a game an older engine build began"
+/// @ws-query everything: bool "`true` asks for `AdministratorTable` as well. Only with an administrator's ticket; with a spectator's it changes nothing"
 /// parameters:
 ///   id:
 ///     description: The game's id, as the lobby lists it.
@@ -84,10 +91,11 @@ pub(crate) fn may_watch(
 /// @send `Spectators`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `spectators`: how many people watch the table (`count`), sent when it moves and when the socket attaches."
 /// @send `Curtain`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `curtain`, empty: sent after every snapshot, so a spectator's table is open at once."
 /// @send `GameClosed`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `game_closed`: an admin ended the game, and nobody won or lost; `reason` is the admin's words. The last frame of the game."
+/// @send `AdministratorTable`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `administrator_table`, only to an administrator who asked for everything: the hands, libraries and sideboards, what lies face down, and who is being asked since when. `frame` is an `AdministratorFrame` as `baylee_core::wire` writes it, of the layout `layout`: whole on arrival and when a socket falls behind, then the piles that changed."
 pub(crate) async fn watch_ws(
     State(state): State<Shared>,
     Path(id): Path<String>,
-    Query(params): Query<WsParams>,
+    Query(params): Query<WatchParams>,
     ws: WebSocketUpgrade,
 ) -> Result<axum::response::Response, (StatusCode, Json<ErrorBody>)> {
     let ticket = params
@@ -100,7 +108,7 @@ pub(crate) async fn watch_ws(
     let (session, world) = match spend_ticket(&state, ticket, &door)? {
         wsticket::Grant::Watch { session, world, .. } => (session, world),
         wsticket::Grant::Unseen { session, .. } => {
-            return unseen::open(state, id, params.protocol, &session, ws).await;
+            return unseen::open(state, id, &params, &session, ws).await;
         }
         _ => return Err(err(StatusCode::UNAUTHORIZED, TICKET_REFUSED)),
     };
@@ -152,7 +160,7 @@ pub(crate) async fn watch_ws(
 
 /// Tells the engine who watches `game`: the spectators everybody is told of
 /// and the unseen. `joined` asks for the whole public table for all of them,
-/// `unseen_joined` for the unseen alone.
+/// `unseen_joined` for the unseen alone, with everything for those who want it.
 fn tell_engine(game: &lobby::LobbyGame, joined: bool, unseen_joined: bool) {
     let Some(link) = &game.engine else {
         return;
@@ -162,7 +170,7 @@ fn tell_engine(game: &lobby::LobbyGame, joined: bool, unseen_joined: bool) {
         joined,
         unseen: u32::try_from(game.unseen.len()).unwrap_or(u32::MAX),
         unseen_joined,
-        unseen_everything: 0,
+        unseen_everything: unseen::everything(game),
     };
     let _ = link.send(v1::Envelope {
         msg: Some(v1::envelope::Msg::SpectatorsChanged(changed)),

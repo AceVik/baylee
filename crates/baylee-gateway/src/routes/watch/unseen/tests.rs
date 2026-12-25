@@ -84,7 +84,10 @@ fn there_is_room_for_two_at_a_game_two_of_one_and_eight_in_all() {
     let full = Some(StatusCode::TOO_MANY_REQUESTS);
     let follow = |lobby: &mut lobby::Lobby, game: &str, account: &str| {
         let game = lobby.games.get_mut(game).expect("a game");
-        game.unseen.push(account.into());
+        game.unseen.push(UnseenWatcher {
+            account: account.into(),
+            everything: false,
+        });
     };
     assert_eq!(refused(&lobby, "none", ADMIN), Some(StatusCode::NOT_FOUND));
     follow(&mut lobby, "g0", ADMIN);
@@ -171,4 +174,64 @@ async fn a_watcher_who_stops_reading_does_not_outlast_the_right() {
         hand_over(&mut reads, frame(), &mut rx, &live).await,
         Some(true)
     );
+}
+
+/// Hidden cards are asked for only where the engine can send them, and only for
+/// those who want them: a game that began before the update is followed as a
+/// spectator sees it.
+#[test]
+fn an_engine_is_asked_for_everything_only_when_it_can_send_it() {
+    let watcher = |account: &str, everything| UnseenWatcher {
+        account: account.into(),
+        everything,
+    };
+    let (link, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    let mut game = running();
+    game.engine = Some(link);
+    assert!(shows_everything(&game));
+    game.engine_link = EVERYTHING - 1;
+    assert_eq!(barred(&game, ADMIN), None, "it is still followed");
+    assert!(!shows_everything(&game));
+
+    game.unseen = vec![watcher(ADMIN, true), watcher("second", false)];
+    tell_engine(&game, false, true);
+    let Some(baylee_protocol::v1::Envelope {
+        msg: Some(baylee_protocol::v1::envelope::Msg::SpectatorsChanged(changed)),
+    }) = asked.try_recv().ok()
+    else {
+        panic!("the engine is told who watches");
+    };
+    assert_eq!((changed.count, changed.unseen), (0, 2));
+    assert_eq!(changed.unseen_everything, 1);
+}
+
+/// A frame of hidden cards.
+fn hidden() -> Hidden {
+    use prost::Message as _;
+    let table = baylee_protocol::v1::AdministratorTable::default();
+    let msg = Some(baylee_protocol::v1::envelope::Msg::AdministratorTable(
+        table,
+    ));
+    let bytes = baylee_protocol::v1::Envelope { msg }.encode_to_vec();
+    Hidden::of(bytes.into()).expect("an administrator's table")
+}
+
+/// The right is looked at for every frame of hidden cards: one that waited while
+/// the administrator took a chair in the game goes nowhere, and neither does one
+/// the watcher does not read before the session ends.
+#[tokio::test(start_paused = true)]
+async fn hidden_cards_are_shown_only_while_the_right_stands() {
+    let live = session();
+    // A `Vec` is a socket that takes everything at once.
+    let mut socket: Vec<Message> = Vec::new();
+    assert!(show(&mut socket, hidden(), &live, || true).await);
+    assert_eq!(socket.len(), 1, "shown");
+
+    let mut game = running();
+    game.seats[1].account_id = Some(ADMIN.into());
+    let allowed = || !seated(&game, ADMIN);
+    assert!(!show(&mut socket, hidden(), &live, allowed).await);
+    assert_eq!(socket.len(), 1, "a chair ends it before the frame");
+
+    assert!(!show(&mut Stalled, hidden(), &live, || true).await);
 }

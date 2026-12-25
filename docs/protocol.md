@@ -4264,8 +4264,9 @@ count of open watch sockets).
 An administrator of a gateway may follow a running game there without anybody
 at the table being told (owner, 22.12.2026), a table closed to spectators
 included. They are shown what a spectator is shown, built from the same
-`SpectatorView`: no hand, no face-down card, no chat, and nothing they send
-is read.
+`SpectatorView`, and beside it, on a stream of its own, what the table hides
+(owner, 25.12.2026; §"What the administrator sees"). They see no chat, and
+nothing they send is read.
 
 **It is on unless the gateway's operator sets `BAYLEE_ADMIN_WATCH=off`** (owner,
 23.12.2026), apart from the rest of the administration: then
@@ -4307,6 +4308,54 @@ is read.
   it Central's word of that moment.
 - Watching this way is not logged, as no reading by an administrator is
   (owner, 18.12.2026).
+
+### What the administrator sees
+
+Every hand, every library in its order from the top, the sideboards where a
+game has them, the face of every permanent and exiled card that lies face
+down, and which seat is being asked right now and for how long. It is the one
+exception to "hidden information is unrepresentable in a view", and it is an
+exception by being no view: `PlayerView` and `SpectatorView` have no field for
+any of it (`docs/architecture.md` §"The one exception").
+
+- **Asked for.** The watch socket is opened with `&everything=true`. That says
+  something only on a ticket of `POST /manage/games/{id}/watch`; on a
+  spectator's it changes nothing. Of the ticket's answer, `everything` says
+  whether this game's engine can send it: `false` for an engine link below 3
+  (a game that began before the update), which is followed as a spectator
+  sees it. The client says so in one line.
+- **Engine to gateway.** `SpectatorsChanged.unseen_everything` counts the
+  sockets that asked. While there is one, the engine sends
+  `AdministratorFrame { envelope }` (link 3), a message of its own and no mark
+  on a `SpectatorFrame`: a gateway that does not know it passes over it. With
+  no such socket none is built. `unseen_joined` starts the stream again with a
+  whole frame.
+- **Gateway to socket.** The envelope holds an `AdministratorTable { layout,
+  frame }`. The gateway keeps it on a channel only these sockets listen to, in
+  a type only their code can open (`routes/watch/hidden.rs`), and asks before
+  every frame whether the right still stands and the administrator has no chair
+  in the game. A frame for a seat or for the spectators that is one of these is
+  dropped and logged without a card.
+- **`frame`** is an `AdministratorFrame` of `baylee-view`
+  (`administrator.rs`), postcard as every view is, in the layout `layout`
+  names (`ADMINISTRATOR_VERSION`, apart from the views' own). The first is
+  whole; those after it carry the zones that changed. A client that misses one
+  opens a new socket, and one that does not know the layout shows the
+  spectator's table and says so. The frame brings the printings of the cards
+  in it, since the public print table holds only what the public has seen.
+- **Beside the public stream, not in it.** The two are not ordered against
+  each other. A client keeps the hidden cards apart from its view and draws
+  them over it by object id, so a card that is on its way between two zones is
+  for a moment in both or in neither.
+- **Nobody else.** A seat, a spectator, the record, the tape, the log and every
+  engine hash are byte for byte what they are with nobody watching: the three
+  tests above run with everything shown as well, and
+  `a_hidden_card_is_named_to_the_administrator_and_to_no_other_socket` (the
+  engine) and `the_houses_hand_reaches_the_administrator_and_no_other_socket`
+  (the gateway) read every message to every other socket of such a game. The
+  reader every other table's
+  client uses drops both messages (`baylee_local_link::host_message`).
+- A table on the local network, a Tower run and a match of two hosts send none.
 
 ## The curtain: prepare together, enter together (#256)
 
@@ -4491,7 +4540,9 @@ restored game is not given to an engine below that (it would start the game
 anew), which ends the game with "this engine cannot pick a game up from its
 record"; from 2 it knows a spectator nobody is told of
 (`SpectatorsChanged.unseen`, §"Watching as an administrator"), which a game on
-an engine below that does not get. A client from before #271
+an engine below that does not get; from 3 it sends an administrator who follows
+the game what the table hides (`AdministratorFrame`, §"What the administrator
+sees"), and below that they see what a spectator sees. A client from before #271
 says no protocol and is refused. It does not know `HelloAck`, so it sees a
 socket that closed, dials again on its schedule and gives up as unreachable.
 A client that is already shipped cannot be taught more than that.
@@ -5241,7 +5292,7 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 | `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
 | `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
 | `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says, or closes it as §"Closing a waiting table" does; `202`; `404`, `409` as there, and `409` for a table the caller has a chair in, an Adventure encounter and a Tower run |
-| `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in"}` for §"Watching as an administrator" |
+| `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in", "everything"}` for §"Watching as an administrator"; `everything` says whether the socket can carry §"What the administrator sees" |
 
 One reading of the lobby or of the measurements answers everybody who asks
 within the next second; what the caller may do at a table (`acts`) is looked up
