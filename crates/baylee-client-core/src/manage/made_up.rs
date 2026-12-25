@@ -8,6 +8,18 @@
 
 /// `GET /manage/statistics?days=30`.
 pub const STATISTICS: &str = include_str!("made_up/statistics.json");
+/// `GET /manage/statistics/cards?days=30`.
+pub const CARD_USE: &str = include_str!("made_up/card_use.json");
+/// `GET /manage/statistics/balance?days=30`.
+pub const BALANCE: &str = include_str!("made_up/balance.json");
+/// `GET /manage/statistics/people?days=30`.
+pub const PEOPLE: &str = include_str!("made_up/people.json");
+/// `GET /manage/statistics/connections?days=30`.
+pub const CONNECTIONS: &str = include_str!("made_up/connections.json");
+/// `GET /manage/statistics/ai?days=30`.
+pub const AI_RESULTS: &str = include_str!("made_up/ai_results.json");
+/// `GET /manage/statistics/modes?days=30`.
+pub const MODES: &str = include_str!("made_up/modes.json");
 /// `GET /manage/games`.
 pub const GAMES: &str = include_str!("made_up/games.json");
 /// `GET /manage/players`.
@@ -37,6 +49,14 @@ pub mod central {
     pub const STATISTICS: &str = include_str!("made_up/central/statistics.json");
     /// `Ask::Countries`.
     pub const COUNTRIES: &str = include_str!("made_up/central/countries.json");
+    /// `Ask::Ladder`.
+    pub const LADDER: &str = include_str!("made_up/central/ladder.json");
+    /// `Ask::AiResults`.
+    pub const AI_RESULTS: &str = include_str!("made_up/central/ai_results.json");
+    /// `Ask::Challenges`.
+    pub const CHALLENGES: &str = include_str!("made_up/central/challenges.json");
+    /// `Ask::ChatHealth`.
+    pub const CHAT_HEALTH: &str = include_str!("made_up/central/chat_health.json");
     /// `Ask::Games` and `Ask::AccountGames`.
     pub const GAMES: &str = include_str!("made_up/central/games.json");
     /// `Ask::Accounts`.

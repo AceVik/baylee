@@ -1,0 +1,58 @@
+{
+  "at": "2026-12-25T21:00:00Z",
+  "days": 30,
+  "share_from": 20,
+  "began_since": "2026-12-11T08:14:02Z",
+  "now": {
+    "games": 1204,
+    "began": {"games": 702, "won": 377},
+    "began_by_format": [
+      {"format": "standard", "games": 401, "won": 221},
+      {"format": "commander", "games": 188, "won": 96},
+      {"format": null, "games": 113, "won": 60}
+    ],
+    "colours": [
+      {"colours": "WU", "games": 322, "won": 170},
+      {"colours": "R", "games": 281, "won": 149},
+      {"colours": "BG", "games": 240, "won": 113},
+      {"colours": "", "games": 24, "won": 9}
+    ],
+    "commanders": [
+      {"card": 20031, "name": "Atraxa, Praetors' Voice", "games": 41, "won": 23},
+      {"card": 17755, "name": "Krenko, Mob Boss", "games": 29, "won": 16}
+    ],
+    "deck_sizes": [
+      {"from": 40, "to": 45, "games": 66, "won": 31},
+      {"from": 60, "to": 60, "games": 1702, "won": 870},
+      {"from": 61, "to": 79, "games": 120, "won": 49},
+      {"from": 99, "to": 100, "games": 402, "won": 201}
+    ],
+    "turns": [
+      {"turn": 4, "later": false, "won": 21, "drawn": 0, "given_up": 14, "other": 1},
+      {"turn": 7, "later": false, "won": 204, "drawn": 1, "given_up": 33, "other": 2},
+      {"turn": 8, "later": false, "won": 251, "drawn": 0, "given_up": 29, "other": 0},
+      {"turn": 12, "later": false, "won": 140, "drawn": 2, "given_up": 11, "other": 4},
+      {"turn": 30, "later": true, "won": 18, "drawn": 6, "given_up": 2, "other": 3}
+    ]
+  },
+  "before": {
+    "games": 1088,
+    "began": null,
+    "began_by_format": [],
+    "colours": [
+      {"colours": "WU", "games": 290, "won": 148},
+      {"colours": "R", "games": 266, "won": 130}
+    ],
+    "commanders": [
+      {"card": 20031, "name": "Atraxa, Praetors' Voice", "games": 37, "won": 19}
+    ],
+    "deck_sizes": [
+      {"from": 60, "to": 60, "games": 1588, "won": 801},
+      {"from": 99, "to": 100, "games": 377, "won": 187}
+    ],
+    "turns": [
+      {"turn": 7, "later": false, "won": 211, "drawn": 0, "given_up": 0, "other": 3},
+      {"turn": 8, "later": false, "won": 260, "drawn": 1, "given_up": 0, "other": 1}
+    ]
+  }
+}

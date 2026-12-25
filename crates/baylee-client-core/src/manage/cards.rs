@@ -21,6 +21,20 @@ pub enum Coverage {
     Absent,
 }
 
+impl Coverage {
+    /// The gateway's word for it.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Implemented => "implemented",
+            Self::Generated => "generated",
+            Self::Partial => "partial",
+            Self::Unimplemented => "unimplemented",
+            Self::Absent => "absent",
+        }
+    }
+}
+
 /// `GET /manage/cards`: the cards a search finds, at most fifty.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]

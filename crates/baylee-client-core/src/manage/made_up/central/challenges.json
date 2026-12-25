@@ -1,0 +1,82 @@
+{
+  "answer": "challenges",
+  "challenges": {
+    "kinds": [
+      {
+        "kind": "daily",
+        "now": {"begun": 204, "players": 71, "won": 118, "lost": 61, "given_up": 22, "void": 2, "median_turn": 6},
+        "before": {"begun": 188, "players": 64, "won": 101, "lost": 66, "given_up": 19, "void": 1, "median_turn": 7}
+      },
+      {
+        "kind": "weekly",
+        "now": {"begun": 96, "players": 38, "won": 31, "lost": 52, "given_up": 11, "void": 1, "median_turn": 9},
+        "before": {"begun": 88, "players": 35, "won": 29, "lost": 46, "given_up": 12, "void": 1, "median_turn": 9}
+      }
+    ],
+    "tasks": [
+      {
+        "id": [1, 162, 173, 93, 226, 200, 112, 14, 128, 14, 0, 0, 0, 0, 1, 1],
+        "kind": "daily",
+        "starts_at": 1798156800,
+        "begun": 29,
+        "players": 24,
+        "won": 17,
+        "lost": 8,
+        "given_up": 3,
+        "void": 0,
+        "median_turn": 6
+      },
+      {
+        "id": [1, 162, 173, 93, 226, 200, 112, 14, 128, 14, 0, 0, 0, 0, 1, 2],
+        "kind": "daily",
+        "starts_at": 1798070400,
+        "begun": 33,
+        "players": 26,
+        "won": 15,
+        "lost": 13,
+        "given_up": 5,
+        "void": 0,
+        "median_turn": 7
+      },
+      {
+        "id": [1, 162, 173, 93, 226, 200, 112, 14, 128, 14, 0, 0, 0, 0, 1, 3],
+        "kind": "weekly",
+        "starts_at": 1797811200,
+        "begun": 41,
+        "players": 22,
+        "won": 12,
+        "lost": 24,
+        "given_up": 4,
+        "void": 1,
+        "median_turn": 9
+      }
+    ],
+    "tower": {
+      "now": {
+        "begun": 44,
+        "players": 27,
+        "conquered": 6,
+        "exhausted": 21,
+        "given_up": 9,
+        "open": 8,
+        "cleared": [8, 12, 9, 6, 3, 6]
+      },
+      "before": {
+        "begun": 39,
+        "players": 25,
+        "conquered": 5,
+        "exhausted": 20,
+        "given_up": 14,
+        "open": 0,
+        "cleared": [9, 10, 8, 5, 2, 5]
+      },
+      "floors": [
+        {"floor": 1, "begun": 61, "players": 27, "won": 36, "lost": 20, "given_up": 5, "void": 0, "median_turn": 7},
+        {"floor": 2, "begun": 42, "players": 22, "won": 24, "lost": 15, "given_up": 3, "void": 0, "median_turn": 8},
+        {"floor": 3, "begun": 27, "players": 14, "won": 15, "lost": 10, "given_up": 2, "void": 0, "median_turn": 8},
+        {"floor": 4, "begun": 16, "players": 9, "won": 9, "lost": 6, "given_up": 1, "void": 0, "median_turn": 9},
+        {"floor": 5, "begun": 11, "players": 7, "won": 6, "lost": 5, "given_up": 0, "void": 0, "median_turn": 11}
+      ]
+    }
+  }
+}

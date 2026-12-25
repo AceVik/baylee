@@ -14,6 +14,8 @@ use central_api::wire::GatewayOrder;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::card_use::CardList;
+use super::cards::Coverage;
 use super::games::Played;
 use super::notices::Weight;
 
@@ -31,6 +33,9 @@ pub const MAX_BLOCK_REASON: usize = 200;
 pub const MAX_ANNOUNCEMENT: usize = 300;
 /// The longest line to a table, in characters.
 pub const MAX_LINE: usize = 200;
+
+/// How many cards a page of [`Question::CardUse`] has.
+pub const CARDS_A_PAGE: u32 = 50;
 
 /// Which finished games.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -53,6 +58,48 @@ pub enum Question {
     /// The games and players of a period. Answered with
     /// [`super::statistics::Statistics`].
     Statistics {
+        /// One of [`PERIODS`].
+        days: u16,
+    },
+    /// What became of the cards people played. Answered with
+    /// [`super::card_use::CardUse`].
+    CardUse {
+        /// One of [`PERIODS`].
+        days: u16,
+        /// Which cards, and in which order.
+        list: CardList,
+        /// Only those of this coverage.
+        coverage: Option<Coverage>,
+        /// How many to skip; a page has [`CARDS_A_PAGE`].
+        offset: u32,
+    },
+    /// Who wins. Answered with [`super::balance::Balance`].
+    Balance {
+        /// One of [`PERIODS`].
+        days: u16,
+        /// Only games in which nobody but people sat.
+        people_only: bool,
+    },
+    /// When people play, and who comes and stays away. Answered with
+    /// [`super::play_times::People`].
+    People {
+        /// One of [`PERIODS`].
+        days: u16,
+    },
+    /// Lost connections, clocks and answer times. Answered with
+    /// [`super::connections::Connections`].
+    Connections {
+        /// One of [`PERIODS`].
+        days: u16,
+    },
+    /// How the house and the models do. Answered with
+    /// [`super::ai_results::AiResults`].
+    AiResults {
+        /// One of [`PERIODS`].
+        days: u16,
+    },
+    /// What is played and how it goes. Answered with [`super::modes::Modes`].
+    Modes {
         /// One of [`PERIODS`].
         days: u16,
     },
@@ -109,6 +156,35 @@ impl Question {
     pub fn path(&self) -> String {
         match self {
             Self::Statistics { days } => format!("/manage/statistics?days={days}"),
+            Self::CardUse {
+                days,
+                list,
+                coverage,
+                offset,
+            } => {
+                let (days, offset) = (days.to_string(), offset.to_string());
+                address(
+                    "/manage/statistics/cards",
+                    &[
+                        ("days", Some(&days)),
+                        ("list", Some(list.key())),
+                        ("coverage", coverage.map(Coverage::key)),
+                        ("offset", (offset != "0").then_some(&*offset)),
+                    ],
+                )
+            }
+            Self::Balance { days, people_only } => {
+                let only = if *people_only {
+                    "&people_only=true"
+                } else {
+                    ""
+                };
+                format!("/manage/statistics/balance?days={days}{only}")
+            }
+            Self::People { days } => format!("/manage/statistics/people?days={days}"),
+            Self::Connections { days } => format!("/manage/statistics/connections?days={days}"),
+            Self::AiResults { days } => format!("/manage/statistics/ai?days={days}"),
+            Self::Modes { days } => format!("/manage/statistics/modes?days={days}"),
             Self::Games(sought) => {
                 let kind = sought.kind.map(Played::key);
                 address(

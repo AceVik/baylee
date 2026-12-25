@@ -17,6 +17,8 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+pub mod sums;
+
 /// What has an id at Central.
 pub type Id = [u8; 16];
 
@@ -55,6 +57,26 @@ pub enum Answer {
     Countries {
         /// The counts.
         counts: Vec<CountryCount>,
+    },
+    /// The ladder.
+    Ladder {
+        /// Its sums.
+        ladder: Box<sums::Ladder>,
+    },
+    /// The AI players' finished ranked games.
+    AiResults {
+        /// Those that played most first.
+        players: Vec<sums::AiResult>,
+    },
+    /// The Daily and Weekly tasks and the Tower.
+    Challenges {
+        /// Their sums.
+        challenges: Box<sums::Challenges>,
+    },
+    /// Whether the chat works.
+    ChatHealth {
+        /// Its sums.
+        chat: sums::ChatHealth,
     },
     /// Ranked games, all or one account's.
     Games {

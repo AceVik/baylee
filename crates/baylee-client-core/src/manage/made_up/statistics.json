@@ -146,5 +146,13 @@
     {"colours": "WUBRG", "decks": 31},
     {"colours": "", "decks": 18}
   ],
-  "listed_from": 5
+  "listed_from": 5,
+  "players": 388,
+  "before": {
+    "kinds": [{"kind": "unknown", "games": 2310}],
+    "players": 341,
+    "lengths": {"games": 2288, "median_secs": 1180, "p90_secs": 3810, "median_turns": 9, "p90_turns": 18},
+    "ends": {"won": 2241, "drawn": 11, "given_up": null, "abandoned": 33, "closed": 3, "cut_off": 22, "other": 0},
+    "against": {"people": 1204, "models": 160, "house": 640, "nobody": 9, "unknown": 297}
+  }
 }

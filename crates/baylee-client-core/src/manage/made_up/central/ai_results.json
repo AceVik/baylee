@@ -1,0 +1,73 @@
+{
+  "answer": "ai_results",
+  "players": [
+    {
+      "account": [1, 162, 173, 93, 226, 200, 112, 14, 128, 14, 0, 0, 0, 0, 0, 81],
+      "display_name": "Hearth",
+      "tag": 4177,
+      "kind": "house",
+      "label": "House AI \u00b7 Expert",
+      "now": {
+        "people": {"games": 61, "won": 28, "drawn": 1},
+        "ais": {"games": 40, "won": 22, "drawn": 0},
+        "median_secs": 1010
+      },
+      "before": {
+        "people": {"games": 30, "won": 14, "drawn": 0},
+        "ais": {"games": 20, "won": 11, "drawn": 0},
+        "median_secs": 1050
+      }
+    },
+    {
+      "account": [1, 162, 173, 92, 244, 128, 112, 14, 128, 14, 0, 0, 0, 0, 0, 80],
+      "display_name": "Quill",
+      "tag": 4176,
+      "kind": "model",
+      "label": "Quill \u00b7 Large",
+      "now": {
+        "people": {"games": 44, "won": 21, "drawn": 0},
+        "ais": {"games": 52, "won": 30, "drawn": 1},
+        "median_secs": 1622
+      },
+      "before": {
+        "people": {"games": 22, "won": 10, "drawn": 0},
+        "ais": {"games": 26, "won": 15, "drawn": 0},
+        "median_secs": 1662
+      }
+    },
+    {
+      "account": [1, 162, 173, 94, 209, 16, 112, 14, 128, 14, 0, 0, 0, 0, 0, 82],
+      "display_name": "Lattice",
+      "tag": 4178,
+      "kind": "net",
+      "label": "Trained \u00b7 2",
+      "now": {
+        "people": {"games": 0, "won": 0, "drawn": 0},
+        "ais": {"games": 0, "won": 0, "drawn": 0},
+        "median_secs": null
+      },
+      "before": {
+        "people": {"games": 0, "won": 0, "drawn": 0},
+        "ais": {"games": 0, "won": 0, "drawn": 0},
+        "median_secs": null
+      }
+    },
+    {
+      "account": [1, 162, 173, 95, 191, 88, 112, 14, 128, 14, 0, 0, 0, 0, 0, 83],
+      "display_name": "Ember",
+      "tag": 4179,
+      "kind": "model",
+      "label": "Ember \u00b7 Small",
+      "now": {
+        "people": {"games": 0, "won": 0, "drawn": 0},
+        "ais": {"games": 0, "won": 0, "drawn": 0},
+        "median_secs": null
+      },
+      "before": {
+        "people": {"games": 0, "won": 0, "drawn": 0},
+        "ais": {"games": 0, "won": 0, "drawn": 0},
+        "median_secs": null
+      }
+    }
+  ]
+}

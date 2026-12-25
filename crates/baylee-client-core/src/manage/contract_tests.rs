@@ -5,15 +5,22 @@ use central_api::wire::GatewayOrder;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use super::ai_results::{AiKind, AiResults};
 use super::answers::Kind;
 use super::asks::{Order, Question, Sought};
+use super::balance::Balance;
+use super::card_use::{CardList, CardUse};
 use super::cards::{BlockPage, CardPage, Coverage, SetCards, Sets};
 use super::central::{self, Answer, Approval, GameResult, ReportState, SetupRead};
+use super::connections::Connections;
 use super::games::{End, GamePage, Played, Sitter};
+use super::modes::Modes;
 use super::notices::{Announcements, Weight};
+use super::play_times::People;
 use super::players::{Person, PlayerPage};
 use super::server::Server;
 use super::statistics::Statistics;
+use super::sums::change;
 use super::tables::Tables;
 use super::{Live, made_up};
 use crate::lobby::GameListing;
@@ -53,6 +60,12 @@ fn an_answer_of_another_age_is_read() {
     lenient::<Announcements>(made_up::ANNOUNCEMENTS);
     lenient::<Tables>(made_up::TABLES);
     lenient::<Server>(made_up::SERVER);
+    lenient::<CardUse>(made_up::CARD_USE);
+    lenient::<Balance>(made_up::BALANCE);
+    lenient::<People>(made_up::PEOPLE);
+    lenient::<Connections>(made_up::CONNECTIONS);
+    lenient::<AiResults>(made_up::AI_RESULTS);
+    lenient::<Modes>(made_up::MODES);
 }
 
 #[test]
@@ -103,6 +116,121 @@ fn a_period_adds_up() {
             .iter()
             .any(|colours| colours.colours.is_empty())
     );
+}
+
+#[test]
+fn the_period_before_adds_up_as_the_period_does() {
+    let told: Statistics = read(made_up::STATISTICS);
+    let before = told.before.expect("the period before");
+    let begun: u64 = before.kinds.iter().map(|kind| kind.games).sum();
+    assert_eq!(begun, before.ends.all());
+    let against = before.against;
+    assert_eq!(
+        begun,
+        against.people + against.models + against.house + against.nobody + against.unknown
+    );
+    let most = told.daily.players.iter().max().expect("days");
+    assert!(
+        told.players >= *most,
+        "one day's players are the period's too"
+    );
+    assert!(change(told.players, before.players).is_some_and(|change| change > 0.0));
+}
+
+#[test]
+fn a_card_has_a_share_only_of_enough_games() {
+    let told: CardUse = read(made_up::CARD_USE);
+    let uses = told
+        .coverage
+        .iter()
+        .flat_map(|of| [of.now, of.before])
+        .chain(told.cards.iter().flat_map(|card| [card.now, card.before]));
+    for of in uses {
+        assert!(of.decided <= of.decks);
+        assert_eq!(of.won.is_some(), of.decided >= told.share_from);
+        assert_eq!(of.share().is_some(), of.won.is_some());
+        assert!(of.won.is_none_or(|won| won <= of.decided));
+    }
+    assert!(
+        told.coverage
+            .iter()
+            .all(|of| of.never + of.played <= of.cards)
+    );
+    let generated = &told.cards[2];
+    assert_eq!(generated.coverage, Coverage::Generated);
+    assert_eq!((generated.now.cut_off, generated.now.reported), (5, 3));
+}
+
+#[test]
+fn who_began_and_when_it_ended_is_told_of_enough_games() {
+    let told: Balance = read(made_up::BALANCE);
+    let now = &told.now;
+    let began = now.began.expect("enough games");
+    assert!(
+        began
+            .share()
+            .is_some_and(|share| (0.5..0.6).contains(&share))
+    );
+    let by_format: u64 = now.began_by_format.iter().map(|of| of.share.games).sum();
+    assert_eq!(by_format, began.games);
+    assert!(now.began_by_format.iter().any(|of| of.format.is_none()));
+    let shares = now
+        .colours
+        .iter()
+        .map(|of| of.share)
+        .chain(now.commanders.iter().map(|of| of.share))
+        .chain(now.deck_sizes.iter().map(|of| of.share));
+    for share in shares {
+        assert!(share.games >= told.share_from && share.won <= share.games);
+    }
+    assert!(now.turns.is_sorted_by_key(|of| of.turn));
+    assert!(now.turns.last().is_some_and(|of| of.later));
+    assert_eq!(told.before.began, None);
+}
+
+#[test]
+fn people_play_at_the_hours_of_a_week() {
+    let told: People = read(made_up::PEOPLE);
+    for hours in [&told.hours, &told.hours_before] {
+        assert_eq!(hours.len(), 7);
+        assert!(hours.iter().all(|day| day.len() == 24));
+    }
+    assert!(told.away_30 <= told.away_14 && told.away_14 <= told.accounts);
+    assert!(told.back.is_some());
+}
+
+#[test]
+fn a_connection_that_was_lost_came_back_or_the_house_sat_down() {
+    let told: Connections = read(made_up::CONNECTIONS);
+    for of in [told.now, told.before] {
+        assert!(of.back + of.stood_in <= of.lost);
+        assert!(of.games_lost <= of.stood_in);
+        assert!(of.games_with_a_loss <= of.lost && of.games_with_a_clock <= of.clocks);
+        assert_eq!(of.answers.median_ms.is_some(), of.answers.count > 0);
+    }
+    assert_eq!(told.hours.len(), 24);
+    assert_eq!(told.hours[3].median_ms, None);
+}
+
+#[test]
+fn an_ai_is_told_against_people_and_against_ais() {
+    let told: AiResults = read(made_up::AI_RESULTS);
+    assert_eq!(told.ais[0].kind, AiKind::House);
+    assert_eq!(told.ais[0].name.as_deref(), Some("expert"));
+    let model = &told.ais[2];
+    assert_eq!(model.kind, AiKind::Model);
+    assert!(model.now.stood_in >= model.now.games_stood_in);
+    assert!(model.now.stood_in <= model.now.answers);
+    assert_eq!(told.ais[3].name, None);
+}
+
+#[test]
+fn what_is_played_ends_one_way_or_another() {
+    let told: Modes = read(made_up::MODES);
+    for of in told.modes.iter().flat_map(|mode| [mode.now, mode.before]) {
+        let ended = of.won + of.lost + of.drawn + of.abandoned + of.void;
+        assert!(ended <= of.begun && of.given_up <= of.won + of.lost);
+    }
 }
 
 #[test]
@@ -348,8 +476,114 @@ fn central_names_accounts_as_the_gateway_does() {
 }
 
 #[test]
+fn centrals_ladder_says_how_ratings_move_and_who_was_filled_in() {
+    let Answer::Ladder { ladder } = Answer::read(read(made_up::central::LADDER)).unwrap() else {
+        panic!("no ladder");
+    };
+    for format in &ladder.formats {
+        for spread in [&format.people, &format.ais] {
+            let accounts: u64 = spread.steps.iter().map(|step| step.accounts).sum();
+            assert_eq!(accounts, spread.accounts);
+            assert!(spread.steps.is_sorted_by_key(|step| step.from));
+        }
+    }
+    let now = ladder.now;
+    assert!(now.people.gained + now.ais.gained > 0, "the ladder rises");
+    assert!(now.filled_share().is_some_and(|share| share < 0.5));
+    assert!(now.median_wait_secs <= now.p90_wait_secs);
+    assert_eq!(ladder.before.waits, 0);
+    assert_eq!(ladder.before.median_wait_secs, None);
+
+    let results = Answer::read(read(made_up::central::AI_RESULTS)).unwrap();
+    let Answer::AiResults { players } = results else {
+        panic!("no results");
+    };
+    assert_eq!(players[0].kind, AiKind::House);
+    let tally = players[0].now.people;
+    assert_eq!(tally.won + tally.drawn + tally.lost(), tally.games);
+}
+
+#[test]
+fn centrals_tasks_and_tower_say_how_they_went() {
+    let tasks = Answer::read(read(made_up::central::CHALLENGES)).unwrap();
+    let Answer::Challenges { challenges } = tasks else {
+        panic!("no tasks");
+    };
+    let floors = challenges.tower.floors.iter().map(|floor| floor.tries);
+    let tries = challenges
+        .kinds
+        .iter()
+        .flat_map(|kind| [kind.now, kind.before])
+        .chain(challenges.tasks.iter().map(|task| task.tries))
+        .chain(floors);
+    for of in tries {
+        assert!(of.won + of.lost + of.given_up + of.void <= of.begun);
+        assert!(of.players <= of.begun);
+    }
+    for runs in [&challenges.tower.now, &challenges.tower.before] {
+        assert_eq!(
+            runs.conquered + runs.exhausted + runs.given_up + runs.open,
+            runs.begun
+        );
+        assert_eq!(runs.cleared.iter().sum::<u64>(), runs.begun);
+    }
+}
+
+#[test]
+fn centrals_chat_is_told_in_counts() {
+    let health = Answer::read(read(made_up::central::CHAT_HEALTH)).unwrap();
+    let Answer::ChatHealth { chat } = health else {
+        panic!("no chat");
+    };
+    let days: u64 = chat.days.iter().map(|day| day.accepted).sum();
+    assert_eq!(days, chat.now.accepted);
+    let refused: u64 = chat.now.refused.iter().map(|of| of.count).sum();
+    assert_eq!(
+        refused,
+        chat.days.iter().map(|day| day.refused).sum::<u64>()
+    );
+}
+
+#[test]
 fn a_question_names_its_address() {
     let path = |question: Question| question.path();
+    assert_eq!(
+        path(Question::CardUse {
+            days: 7,
+            list: CardList::Played,
+            coverage: None,
+            offset: 0
+        }),
+        "/manage/statistics/cards?days=7&list=played"
+    );
+    assert_eq!(
+        path(Question::CardUse {
+            days: 365,
+            list: CardList::Faults,
+            coverage: Some(Coverage::Generated),
+            offset: 50
+        }),
+        "/manage/statistics/cards?days=365&list=faults&coverage=generated&offset=50"
+    );
+    let balance = |people_only| {
+        path(Question::Balance {
+            days: 30,
+            people_only,
+        })
+    };
+    assert_eq!(balance(false), "/manage/statistics/balance?days=30");
+    assert_eq!(
+        balance(true),
+        "/manage/statistics/balance?days=30&people_only=true"
+    );
+    for (question, last) in [
+        (Question::People { days: 90 }, "people"),
+        (Question::Connections { days: 90 }, "connections"),
+        (Question::AiResults { days: 90 }, "ai"),
+        (Question::Modes { days: 90 }, "modes"),
+    ] {
+        assert_eq!(path(question), format!("/manage/statistics/{last}?days=90"));
+    }
     assert_eq!(
         path(Question::Statistics { days: 30 }),
         "/manage/statistics?days=30"

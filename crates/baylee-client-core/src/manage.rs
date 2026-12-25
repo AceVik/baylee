@@ -5,7 +5,9 @@
 //!
 //! What else an administrator asks and orders, and with which token of Baylee
 //! Central's, is in [`asks`]; its answers have a module for each subject:
-//! [`statistics`], finished [`games`], [`players`], [`cards`], [`notices`] to
+//! [`statistics`] and the sums beside them ([`card_use`], [`balance`],
+//! [`play_times`], [`connections`], [`ai_results`], [`modes`]), finished
+//! [`games`], [`players`], [`cards`], [`notices`] to
 //! players, running [`tables`] and the [`server`]. Central's own administrators
 //! read Central's answers in [`central`]. Each of them stands made up in
 //! [`made_up`].
@@ -13,19 +15,26 @@
 //! The answers are read leniently: a field a newer gateway adds is passed
 //! over, and a word it says that this client does not know is `Other`.
 
+pub mod ai_results;
 pub mod answers;
 pub mod asks;
+pub mod balance;
+pub mod card_use;
 pub mod cards;
 pub mod central;
+pub mod connections;
 pub mod games;
 pub mod history;
 pub mod made_up;
+pub mod modes;
 pub mod notices;
+pub mod play_times;
 pub mod players;
 pub mod rows;
 pub mod say;
 pub mod server;
 pub mod statistics;
+pub mod sums;
 pub mod tables;
 
 pub use answers::{Acts, Barred, Kind, Live, Metrics, Overview, Role, Stage, Table};

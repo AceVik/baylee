@@ -35,6 +35,38 @@ pub struct Statistics {
     /// How many decks a commander or a colour identity must have been played
     /// with to be listed.
     pub listed_from: u64,
+    /// Different accounts that played in the period, as [`Daily::players`] counts
+    /// them.
+    pub players: u64,
+    /// The sums of the period before, which is as long and ends where this one
+    /// begins; none from a gateway that does not count it.
+    pub before: Option<Before>,
+}
+
+/// The sums of the period before, to tell a change by.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Before {
+    /// The games begun, by their kind.
+    pub kinds: Vec<KindSum>,
+    /// Different accounts that played.
+    pub players: u64,
+    /// How long its finished games were.
+    pub lengths: Lengths,
+    /// How they ended.
+    pub ends: Ends,
+    /// Against whom people played.
+    pub against: Against,
+}
+
+/// How many games of one kind were begun.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct KindSum {
+    /// Which.
+    pub kind: Played,
+    /// How many.
+    pub games: u64,
 }
 
 /// Counts for each day: every column has one number a day.

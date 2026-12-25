@@ -1,0 +1,77 @@
+{
+  "at": "2026-12-25T21:00:00Z",
+  "days": 30,
+  "waiting": 0,
+  "acts_since": "2026-12-11T08:14:02Z",
+  "reports_since": "2026-12-11T08:14:02Z",
+  "share_from": 20,
+  "coverage": [
+    {
+      "coverage": "implemented",
+      "cards": 9420,
+      "never": 6011,
+      "played": 1874,
+      "played_before": 1702,
+      "now": {"decks": 41230, "decided": 38007, "won": 18912, "cast": 64120, "used": 21544, "cut_off": 310, "reported": 96},
+      "before": {"decks": 36008, "decided": 33190, "won": 16544, "cast": 0, "used": 0, "cut_off": 402, "reported": 0}
+    },
+    {
+      "coverage": "generated",
+      "cards": 7215,
+      "never": 5930,
+      "played": 611,
+      "played_before": 498,
+      "now": {"decks": 5120, "decided": 4704, "won": 2290, "cast": 7011, "used": 1980, "cut_off": 88, "reported": 41},
+      "before": {"decks": 3988, "decided": 3650, "won": 1799, "cast": 0, "used": 0, "cut_off": 97, "reported": 0}
+    },
+    {
+      "coverage": "partial",
+      "cards": 1204,
+      "never": 1130,
+      "played": 38,
+      "played_before": 44,
+      "now": {"decks": 214, "decided": 199, "won": 87, "cast": 240, "used": 61, "cut_off": 9, "reported": 12},
+      "before": {"decks": 260, "decided": 240, "won": 111, "cast": 0, "used": 0, "cut_off": 8, "reported": 0}
+    },
+    {
+      "coverage": "unimplemented",
+      "cards": 14741,
+      "never": 14741,
+      "played": 0,
+      "played_before": 0,
+      "now": {"decks": 0, "decided": 0, "won": null, "cast": 0, "used": 0, "cut_off": 0, "reported": 0},
+      "before": {"decks": 0, "decided": 0, "won": null, "cast": 0, "used": 0, "cut_off": 0, "reported": 0}
+    }
+  ],
+  "cards": [
+    {
+      "card": 201,
+      "name": "Lightning Bolt",
+      "coverage": "implemented",
+      "now": {"decks": 412, "decided": 388, "won": 205, "cast": 702, "used": 0, "cut_off": 4, "reported": 1},
+      "before": {"decks": 377, "decided": 351, "won": 180, "cast": 0, "used": 0, "cut_off": 6, "reported": 0}
+    },
+    {
+      "card": 1893,
+      "name": "Llanowar Elves",
+      "coverage": "implemented",
+      "now": {"decks": 296, "decided": 280, "won": 151, "cast": 488, "used": 910, "cut_off": 2, "reported": 0},
+      "before": {"decks": 310, "decided": 291, "won": 149, "cast": 0, "used": 0, "cut_off": 3, "reported": 0}
+    },
+    {
+      "card": 18022,
+      "name": "Bloodghast",
+      "coverage": "generated",
+      "now": {"decks": 58, "decided": 51, "won": 22, "cast": 97, "used": 41, "cut_off": 5, "reported": 3},
+      "before": {"decks": 12, "decided": 11, "won": null, "cast": 0, "used": 0, "cut_off": 0, "reported": 0}
+    },
+    {
+      "card": 20417,
+      "name": "Braids, Arisen Nightmare",
+      "coverage": "partial",
+      "now": {"decks": 7, "decided": 6, "won": null, "cast": 8, "used": 5, "cut_off": 1, "reported": 2},
+      "before": {"decks": 0, "decided": 0, "won": null, "cast": 0, "used": 0, "cut_off": 0, "reported": 0}
+    }
+  ],
+  "total": 2523
+}
