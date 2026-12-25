@@ -151,6 +151,44 @@ pub(super) fn spawn(
     row
 }
 
+/// A word about the card in the hint's own place and room: a pill without a
+/// key, brighter than a hint, since it says what the card is.
+pub(super) fn note(commands: &mut Commands, fonts: &UiFonts, words: &str, width: f32) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: px(width),
+                height: px(ROOM),
+                flex_shrink: 0.0,
+                align_items: AlignItems::FlexEnd,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+            children![(
+                Node {
+                    height: px(PILL),
+                    padding: UiRect::horizontal(px(9)),
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(PILL / 2.0)),
+                    ..default()
+                },
+                BackgroundColor(palette::PANEL.with_alpha(0.94)),
+                BorderColor::all(palette::CANDLE.with_alpha(0.6)),
+                Pickable::IGNORE,
+                children![(
+                    Text::new(words),
+                    TextLayout::no_wrap(),
+                    tf_bold(fonts, 11.0),
+                    TextColor(palette::DIALOG_INK),
+                    Pickable::IGNORE,
+                )],
+            )],
+        ))
+        .id()
+}
+
 // Spaces are missing glyphs in the icon font. Space the icons with layout.
 fn swipe_hint(commands: &mut Commands, fonts: &UiFonts) -> Entity {
     use super::glyph::{ARROW_LEFT, ARROW_RIGHT, HAND};

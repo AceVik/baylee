@@ -378,7 +378,7 @@ impl worker::Door for Slow {
         let _ = self.heard.send((game.to_owned(), reason.to_owned()));
         self.may.recv().unwrap_or(Err(Trouble::Unreachable))
     }
-    fn follow(&self, _: &str) -> Result<Zeroizing<String>, Trouble> {
+    fn follow(&self, _: &str) -> Result<baylee_account::Following, Trouble> {
         Err(Trouble::Full)
     }
     fn leave(&mut self) {}
@@ -508,7 +508,12 @@ fn closing_the_page_keeps_its_tab_and_nothing_it_read() {
 #[test]
 fn a_followed_game_spends_its_first_ticket_then_asks_for_others() {
     let (asks, asked) = mpsc::sync_channel(1);
-    let followed = followed("g", Zeroizing::new("first".into()), asks);
+    let first = baylee_account::Following {
+        ticket: zeroize::Zeroizing::new("first".into()),
+        everything: true,
+    };
+    let followed = followed("g", first, asks);
+    assert!(followed.everything, "what the gateway said of the game");
     let dial = || (followed.tickets)();
     assert_eq!(dial().take(), Some(TicketAnswer::Ticket("first".into())));
     let second = dial();

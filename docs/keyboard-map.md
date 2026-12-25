@@ -75,7 +75,7 @@ away a sheet that lies over it.
 | The next arrangement offered here (the pill flashes its name) | `⇧P` | implemented |
 | Arrange the free table's boards (the owner, 16.12.2026): the pointer moves, sizes and turns each board — its body, a corner, its knob; `Shift` held turns in 15° steps; a double click puts a board back — and the table's own presses answer nothing until it is pressed again, `Esc` or *Done*. Only at a free table | `M`, or *Bretter anordnen*, the arrangement menu's last row | implemented |
 | While a payment with Phyrexian mana is drafted: pay one more symbol with 2 life, from the left, then none again (`PayLife`; also a press on the symbol in the pay row; `docs/client.md` §"Colour or 2 life") | `Q` | implemented |
-| Open or shut the hand's drawer on a phone (DESIGN-v8 WA11; also the tab on the actions bar, tapped or swiped) | `I` | implemented |
+| Open or shut the hand's drawer on a phone (DESIGN-v8 WA11; also the tab on the actions bar, tapped or swiped). For an administrator who follows a game: every hand away, as a spectator sees the table, and back | `I` | implemented |
 | Fold the question's sheet to its pill at the window's edge, or open it again; the question stands, and the table under the pill takes every pick (the owner, 08.10.2026; also the sheet's fold control and a press on the pill) | `X` | implemented |
 | Aim the next attack (or block) at the next defender; at a question that can name a player ("target player", "any target"), walk what it offers, and `E` takes the one aimed at | `C` / `⇧C` | implemented |
 | Declare nothing — no attackers, or no blockers | `O` | implemented |

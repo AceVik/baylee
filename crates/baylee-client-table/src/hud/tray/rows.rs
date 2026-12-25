@@ -154,11 +154,7 @@ fn spawn_row(
     commands.entity(slot).add_child(pips);
 
     // ---- the type line ----
-    let built = view.object(row.id).map(|o| faces.facts(o)).or_else(|| {
-        baylee_client_core::decision::known_cards(view)
-            .find(|h| h.id == row.id)
-            .map(|h| crate::face::of_hand(h, faces.texts))
-    });
+    let built = facts_of(row, view, faces);
     let types = built
         .as_ref()
         .map_or_else(String::new, |f| f.type_line.clone());
@@ -453,13 +449,17 @@ fn spawn_tile(
         });
         commands.entity(tile).add_child(disc);
     }
-    // How often it was found before, quiet in the lower corner: a tile has no
-    // badge to say it in.
-    if let Some(times) = row.often {
+    // How often it was found before, or an administrator's word on it, quiet
+    // in the lower corner: a tile has no badge to say it in.
+    let tag = row
+        .often
+        .map(often_words)
+        .or_else(|| secret_words(lang, row));
+    if let Some(words) = tag {
         let says = dialog_text(
             commands,
             ctx.fonts,
-            &often_words(times),
+            &words,
             TRAY_BADGE_SIZE,
             palette::DIALOG_SOFT,
         );
@@ -481,6 +481,31 @@ fn spawn_tile(
         commands.entity(tile).add_child(tag);
     }
     tile
+}
+
+/// What is printed on the row's card: a hidden one by the card it is, and
+/// any other by what the view shows of it.
+fn facts_of(row: &BrowseRow, view: &PlayerView, faces: &FaceCtx<'_>) -> Option<CardFace> {
+    if let Some(card) = row.secret.and_then(|secret| secret.card) {
+        return crate::face::of_identity(card.index, card.face, faces.texts);
+    }
+    view.object(row.id).map(|o| faces.facts(o)).or_else(|| {
+        baylee_client_core::decision::known_cards(view)
+            .find(|h| h.id == row.id)
+            .map(|h| crate::face::of_hand(h, faces.texts))
+    })
+}
+
+/// What only an administrator reads on a row: a card's place in its library
+/// from the top, or that it lies face down.
+fn secret_words(lang: Lang, row: &BrowseRow) -> Option<String> {
+    let secret = row.secret?;
+    match secret.depth {
+        Some(depth) => Some(format!("#{depth}")),
+        None => secret
+            .face_down
+            .then(|| Phrase::CardFaceDown.text(lang).to_string()),
+    }
 }
 
 /// The card's price, drawn and not spelled.
@@ -512,11 +537,7 @@ fn spawn_cost(
             Pickable::IGNORE,
         ))
         .id();
-    let built = view.object(row.id).map(|o| faces.facts(o)).or_else(|| {
-        baylee_client_core::decision::known_cards(view)
-            .find(|h| h.id == row.id)
-            .map(|h| crate::face::of_hand(h, faces.texts))
-    });
+    let built = facts_of(row, view, faces);
     for symbol in built.iter().flat_map(|face| face.cost.iter()) {
         let pip = crate::manaui::spawn_pip(
             commands,
@@ -557,6 +578,8 @@ fn spawn_badge(
 ) -> Entity {
     let words = if let Some(times) = row.often {
         often_words(times)
+    } else if let Some(words) = secret_words(lang, row) {
+        words
     } else if row.token {
         Phrase::IsToken.text(lang).to_string()
     } else if let Some((_, symbols)) = row.symbols {

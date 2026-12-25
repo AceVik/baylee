@@ -356,7 +356,9 @@ pub(super) fn look_around(
     if fired.has(Action::CyclePerspective) {
         duel.cycle_perspective(true);
     }
-    if fired.has(Action::HandDrawer) {
+    // An administrator's hands are everybody's, and the same key puts them
+    // away: the table as a spectator sees it.
+    if fired.has(Action::HandDrawer) && !duel.see_as_a_spectator() {
         duel.toggle_hand_drawer();
     }
     // The question's sheet folds to its pill and back; only while a sheet

@@ -45,6 +45,18 @@ pub(super) fn cursor_grid(duel: &Duel) -> Vec<Vec<ObjectId>> {
     if !hand.is_empty() {
         rows.push(hand);
     }
+    // Every hand an administrator is shown stands where their own would.
+    if duel.shows_every_hand()
+        && let Some(hidden) = duel.administrator.as_ref().and_then(|a| a.shown())
+    {
+        rows.extend(
+            hidden
+                .seats
+                .iter()
+                .filter(|seat| !seat.hand.is_empty())
+                .map(|seat| seat.hand.iter().map(|card| card.id).collect()),
+        );
+    }
     for pod in board
         .pods
         .iter()

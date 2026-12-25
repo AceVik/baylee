@@ -54,6 +54,7 @@ use baylee_cards_pool as _;
 compile_error!("the `dev-control` harness needs a socket to listen on; build the page without it");
 
 pub mod abilities;
+mod administrator;
 pub mod aibadge;
 pub mod ambience;
 #[cfg(target_os = "macos")]
@@ -1131,6 +1132,9 @@ pub struct Duel {
     pub stayed_after_loss: bool,
     /// How many watch the table, as the engine last said.
     pub spectators: u32,
+    /// What an administrator who follows the game unseen is shown beside the
+    /// public table, and nobody else (`administrator`).
+    pub administrator: Option<baylee_client_core::administrator::Administrator>,
     /// An admin or a technical interruption ended the table without a game
     /// result: the end screen explains this instead of naming a winner.
     pub closed: Option<host::Closure>,
@@ -1304,7 +1308,6 @@ fn receive_static(
     duel: &mut Duel,
     host: &dyn DuelHost,
     textures: &mut textures::CardTextures,
-    #[cfg_attr(not(feature = "dev-control"), allow(unused_mut))]
     mut statics: baylee_view::GameStatic,
 ) {
     #[cfg(feature = "dev-control")]
@@ -1312,6 +1315,9 @@ fn receive_static(
     let seed = statics.surface_seed();
     if seed != 0 {
         duel.table_pattern = feltmat::TablePattern::from_seed(seed);
+    }
+    if let Some(administrator) = &duel.administrator {
+        administrator.lend_prints(&mut statics);
     }
     duel.participant_names.refresh(&statics);
     duel.statics = Some(statics);
@@ -1515,6 +1521,12 @@ fn poll_host(
                 duel.last_error = Some(Refusal::Verbatim(reason.clone()));
                 reports.write(DuelReport::Failed(reason));
             }
+        }
+    }
+    if let Some(told) = host.take_hidden_cards() {
+        let now = time.as_ref().map_or(0.0, |t| t.elapsed_secs_f64());
+        if duel.hear_hidden(told, now) {
+            textures.forget_unresolved();
         }
     }
     if let Some(clocks) = host.take_ranked_clocks(new_view) {

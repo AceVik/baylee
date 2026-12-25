@@ -1410,6 +1410,12 @@ TableWatchOn
 TableWatchOff
 StoppedWatching
 YouAreWatching
+AdminView
+AdminAsSpectator
+AdminOtherVersion
+AdminLibraryOf
+AdminSideboardOf
+AdminAskedFor
 ConcedeConfirm
 ConcedeYourself
 ConcedeYourselfConfirm

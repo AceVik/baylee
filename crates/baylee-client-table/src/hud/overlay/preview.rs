@@ -265,27 +265,42 @@ pub(in crate::hud) fn preview_with_footer_size(want: Vec2, window: Vec2, under: 
     )
 }
 
-/// Whether the hovered object has a second picture to turn over to.
-///
-/// The view says which face is up, not whether there is another one, so the
-/// answer comes from the registry the client already links for ability labels
-/// and mana sources. A token or a face-down permanent has no card and
-/// therefore no back.
-///
-/// It used to count the card's *compiled* faces, which is a third question
-/// and answered neither (#115): an Adventure prints two names on one piece of
-/// card, so this returned `true` for nine of them and the overlay then asked
-/// Scryfall's `back` shelf for a picture that answers 404. The registry's
-/// `sides` table is read off the printing instead, and the same table serves
-/// the deck builder — one answer, computed once, rather than this predicate
-/// and `PoolCard`'s disagreeing in two crates.
-///
-/// This doc had been sitting six items further up, above a `pick_hint` that
-/// had its own, since whichever splice put it there — the shape
-/// `doc-comment-splice-beheads-the-next-item` is named for. It came back when
-/// `pick_hint` went to the drawer and left it standing over nothing.
-pub(super) fn has_back_image(view: &PlayerView, hovered: Option<ObjectId>) -> bool {
-    hovered_card(view, hovered).is_some_and(|card| baylee_cards::sides::has_back_image(card.index))
+/// A card only an administrator is shown, as the preview reads it: a card in
+/// a hand or a library, which stands nowhere in the view, or what a blank on
+/// the table really is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::hud) struct Secret {
+    /// The card; `None` for a token.
+    pub card: Option<baylee_view::CardIdentity>,
+    /// Its picture.
+    pub art: Option<ImageKey>,
+    /// Whether it lies face down where the others see it.
+    pub face_down: bool,
+}
+
+impl Secret {
+    pub(super) fn of(duel: &Duel, hovered: Option<ObjectId>) -> Option<Self> {
+        let hidden = duel.hidden_card(hovered?)?;
+        let administrator = duel.administrator.as_ref()?;
+        Some(Self {
+            card: hidden.card,
+            art: crate::hud::administrator::art_of(hidden, ArtSize::Normal),
+            face_down: administrator.face_down(hidden.id).is_some(),
+        })
+    }
+
+    /// Its text face, where its picture is not there or not wanted.
+    pub(super) fn face(
+        self,
+        faces: &FaceCtx<'_>,
+        textures: &CardTextures,
+        art: Option<ImageKey>,
+    ) -> Option<CardFace> {
+        let card = self.card?;
+        crate::face::wants_face(faces.mode, faces.settings, textures, art)
+            .then(|| crate::face::of_identity(card.index, card.face, faces.texts))
+            .flatten()
+    }
 }
 
 /// The same set of disclosed identities that feeds card-art preloading,

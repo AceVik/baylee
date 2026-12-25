@@ -1,5 +1,6 @@
 mod answering;
 mod filtering;
+mod hidden;
 mod offers;
 mod opening;
 mod sheet;

@@ -94,6 +94,15 @@ pub trait DuelHost: Send + Sync + 'static {
         false
     }
 
+    /// What came of the hidden cards since the last call, at a table an
+    /// administrator follows unseen (`docs/protocol.md` §"What the
+    /// administrator sees"). No other host has any, and they come here rather
+    /// than among [`Self::poll`]'s messages so that none of those can carry
+    /// one.
+    fn take_hidden_cards(&mut self) -> Option<baylee_client_core::administrator::Told> {
+        None
+    }
+
     /// This seat's own decklist, one entry per card, where the host knows it.
     ///
     /// Empty by default: a networked seat is handed its deck by the gateway

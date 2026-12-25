@@ -14,7 +14,7 @@ use crate::DuelPhase;
 use crate::net::{PendingTicket, Tickets, Unseen};
 use crate::shellkit::focus::{Activated, FocusSystems, ShellField};
 use crate::ui_button::{Clicks, UiButton};
-use baylee_account::ListedGateway;
+use baylee_account::{Following, ListedGateway};
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::manage::{
     GameSort, History, Kind, Live, Overview, PlayerSort, Role, Stage, Table, answers::Host,
@@ -23,7 +23,6 @@ use baylee_client_core::manage::{
 use baylee_client_core::wsticket::TicketAnswer;
 use bevy::prelude::*;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
-use zeroize::Zeroizing;
 
 mod charts;
 mod draw;
@@ -311,8 +310,9 @@ const fn slot(what: What) -> usize {
 /// The game `game`, followed unseen: the first dial takes the ticket already
 /// bought, every later one asks for another, with Central's word of that
 /// moment. Holding it keeps the administrator's session.
-fn followed(game: &str, first: Zeroizing<String>, asks: mpsc::SyncSender<Ask>) -> Unseen {
-    let first = Mutex::new(Some(first));
+fn followed(game: &str, first: Following, asks: mpsc::SyncSender<Ask>) -> Unseen {
+    let everything = first.everything;
+    let first = Mutex::new(Some(first.ticket));
     let id = game.to_owned();
     let tickets: Tickets = Arc::new(move || {
         let (pending, give) = PendingTicket::promised();
@@ -337,6 +337,7 @@ fn followed(game: &str, first: Zeroizing<String>, asks: mpsc::SyncSender<Ask>) -
     Unseen {
         game: game.to_owned(),
         tickets,
+        everything,
     }
 }
 
@@ -763,7 +764,7 @@ fn take(page: &mut Page, state: Option<&mut LobbyState>, now: f64, said: Said) {
             }
             page.following = None;
             match ticket {
-                Ok(ticket) => sit_unseen(page, state, now, &game, ticket),
+                Ok(following) => sit_unseen(page, state, now, &game, following),
                 Err(trouble) => {
                     page.due[LIVE].at = now;
                     page.say(now, line_of(trouble));
@@ -779,13 +780,13 @@ fn sit_unseen(
     state: Option<&mut LobbyState>,
     now: f64,
     game: &str,
-    ticket: Zeroizing<String>,
+    following: Following,
 ) {
     let (Some(state), Some(asks)) = (state, page.worker.as_ref().map(Worker::asks)) else {
         return;
     };
     if state.lobby.watch_table(game) {
-        state.unseen = Some(followed(game, ticket, asks));
+        state.unseen = Some(followed(game, following, asks));
     } else {
         page.say(now, line_of(Trouble::Busy));
     }

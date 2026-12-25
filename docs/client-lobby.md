@@ -1198,8 +1198,35 @@ page over made-up answers (`lobby/manage/seed.rs`).
 
 Following a game hands the table a ticket the page has bought already, so a
 refusal is said on the page; every later dial asks for a new one, and with it
-for the right (`manage::followed`). The table shows what a spectator's does,
-joins no table chat and tells Central no table. Leaving it returns to the page.
+for the right (`manage::followed`). The table joins no table chat and tells
+Central no table. Leaving it returns to the page.
+
+**What the followed table shows** (owner, 25.12.2026) is a spectator's table and,
+over it, what only an administrator is sent (`docs/protocol.md` §"What the
+administrator sees"):
+
+- **Every hand, face up**, in the room under the shelf where a player's own hand
+  stands and a spectator's table keeps folded (`hud/administrator.rs`): a place
+  for each seat, in one row or two (`administrator::Dock`), from two seats to
+  eight. Over each stand the seat's colour and name, how long the game has been
+  waiting for it, and a button for its library and its sideboard. On a phone the
+  tab on the shelf opens them.
+- **A library** opens in the zone browser in its order from the top, with the
+  browser's search and each card's place (`#12`), from that button, from the pile
+  on the table and from the browser's tabs. *All* lists no library: it is a
+  hundred cards nobody asked for.
+- **What lies face down** shows its face in the preview, marked "Face-down". On
+  the table it stays the blank everybody sees.
+- **The mark** at the top says "Administrator's view", with the switch *As a
+  spectator sees it* (`I`). It is this client's own and nobody is told; with it
+  thrown, nothing hidden is drawn anywhere.
+- A game that cannot send it (it began before the update) is a spectator's
+  table, and a line beside the mark says so.
+
+The hidden cards never enter `Duel::view`; what draws one asks
+`Duel::hidden_card`. A picture of one is fetched when it is looked at and not
+ahead of time. A bug report written while they stand there takes no picture of
+the window.
 
 Whoever sat at a table an administrator closed is back in the lobby with a
 passing line: which table, and the reason (`Lobby::hear_of_the_closed`,

@@ -47,9 +47,14 @@ pub(super) fn spawn_tray(
         let text = faces.texts.face(card.card.index, card.card.face);
         Some(baylee_client_core::card_face::shown_name(&card.name, text.as_ref()).to_string())
     };
+    let hidden_name = |card: &baylee_view::HiddenCard| {
+        let text = faces.texts.face(card.card?.index, card.card?.face);
+        Some(baylee_client_core::card_face::shown_name(&card.name, text.as_ref()).to_string())
+    };
     let names = Names {
         shown: &shown,
         hand: &hand_name,
+        hidden: &hidden_name,
         facts,
         lists,
         registry: Some(crate::cardart::registry()),
