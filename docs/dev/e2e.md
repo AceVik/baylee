@@ -39,10 +39,10 @@ ranked loopback harness. It never queues a match.
 | `personal_gifts` | Stage two personal gifts at the front door, enter the offline lobby, close them one after the other, then restart: neither comes back. |
 | `gateway_activity_cache` | Open the gateway summary, hover and pin the image-cache readout, then reproduce the budget stop. |
 | `updater_progress_retry` | Check updater control positions, retry and pause with simulated downloads. |
-| `ranked_keeps` | Check the six mana filters and automatic deck rating through selection, queueing and cancellation. Follow the same recorded Gold II deck into the ranked picker, Gallery, Compact, List and the host's seat picker. The local fixture supplies the rating and queue replies. |
-| `deck_mana_filters` | In offline Play, check the alignment of the personal and template tiles, combine colours, switch to colourless and verify the keys stay in place and the library keeps its own filters. |
+| `ranked_keeps` | Check the six mana filters and automatic deck rating through selection, queueing and cancellation. Follow the same recorded Gold II deck into the ranked picker, the profile book's list of decks (its score in the row and on the facing page) and the host's seat picker. The local fixture supplies the rating and queue replies. |
+| `deck_mana_filters` | In offline Play, check the alignment of the personal and template tiles, combine colours, switch to colourless and verify the keys stay in place and the profile book's list of decks keeps its own filters. |
 | `ranked_loading_plates` | Check the separate player and deck divisions, the opponent's public deck details and both frame sizes on a synthetic 1v1 loading cover. |
-| `ranked_own_book` | Open the own profile's book from the table, turn to its decks and awards with the digits, open the sheet with the games and leave both with Escape. |
+| `ranked_own_book` | Open the own profile's book from the table, turn to its decks, awards and games with the digits and leave it with Escape. |
 | `ranked_updates` | Publish a new leader on the first open ladder. Check it updates without input, a blank interval or a moving header. |
 | `the_ring_tempts`, `a_dungeon_is_walked` | The Ring tempts four times by the house's table: the circle on the plate and the chip, its level, the plate's sheet and the bearer's preview (`/state.journeys.ring`); and the Lost Mine is walked on its map with the mouse, the keys and a finger, on a desktop's window and a phone's (`/state.journeys.map`). |
 | `mana_choices` | Switch Dismember's two Phyrexian symbols to life on the pay row and with `Q`, then strike Gut Shot's only Mountain: Pay sends nothing until the symbol is switched. Click a Forest under three Great Divide Guides and a Chromatic Lantern: five colours and nothing else, and one line in its preview. Photographed at three window sizes. |
@@ -443,6 +443,15 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   Clicked blind, a control under a sheet's fold presses the footer drawn
   there (04.12.2026: the Create-table sheet's Adjust, a pixel above Open
   table).
+- **The profile book** holds the decks and the recorded games.
+  `Header(Nav(1))` and `Header(Nav(2))` open it at that chapter,
+  `Header(Nav(0))` and `Escape` close it, and while it is open the digits
+  `1` to `6` turn to its bookmarks. A deck's row carries no press until it
+  is pointed at: the first click points, the second opens, so press
+  `Decks(Edit(n))`. The book draws that press, and `Decks(AddAndUse(n))`,
+  more than once; `client.click_first(…)` presses the first. In a window
+  without the painted home the book covers the header, and only the
+  `Header(Return)` at its foot is left.
 - **Touch** uses `client.tap(target)?` for one visible control, with the
   same scrolling and gateway safeguards as a click. For a gesture call
   `touch_start(id, x, y)`, then `touch_move(id, x, y)` with absolute logical

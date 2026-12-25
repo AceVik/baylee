@@ -252,7 +252,7 @@ fn stir(client: &Client) -> Result<()> {
     Ok(())
 }
 
-/// The lobby's deck page, among the header's pages.
+/// The deck list, a chapter of the profile book, among the header's ways.
 const DECKS: &str = "Header(Nav(1))";
 
 /// Goes to the lobby's home, where the header names every page. A page under
@@ -310,14 +310,17 @@ fn lobby_and_settings(client: &Client, _root: &Path, _pace: Pace) -> Result<()> 
     further.sort_unstable();
     further.dedup();
     open_the_decks(client)?;
-    for view in ["List", "Compact", "Gallery"] {
-        client.click(press(format!("Decks(SetView({view}))")))?;
-        linger(1.0);
-    }
     client.click(press("Decks(Tab(House))"))?;
     linger(1.5);
     client.click(press("Decks(Tab(Mine))"))?;
     linger(1.0);
+    // The decks are a chapter of the profile book: every leaf it has turns once,
+    // by the digits its bookmarks answer. A guest's book has fewer than six, and
+    // a digit past its last one turns nothing.
+    for bookmark in 1..=6 {
+        client.press(bookmark.to_string().as_str())?;
+        linger(1.5);
+    }
     for pill in further {
         open_page(client, &pill)?;
         linger(2.0);

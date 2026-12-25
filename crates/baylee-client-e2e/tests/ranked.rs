@@ -584,12 +584,10 @@ fn ranked_own_book_turns_and_opens_its_sheets() {
             s.shows("RANGLISTE") && !s.shows("Waldwache")
         })?;
         client.press(Key::named("Digit5"))?;
-        client.wait_until("the sheet with the games", |s| s.shows("Spielerprofil"))?;
-        capture(client, "own-book-games")?;
-        client.press(Key::named("Escape"))?;
-        client.wait_until("the sheet folded, the book still open", |s| {
-            !s.shows("Spielerprofil") && s.shows("Aussehen")
+        client.wait_until("the games", |s| {
+            s.shows("PARTIEN") && s.shows("Archiviert") && !s.shows("RANGLISTE")
         })?;
+        capture(client, "own-book-games")?;
         client.press(Key::named("Escape"))?;
         client.wait_until("the table again", |s| {
             !s.shows("Aussehen") && s.control("Hub(Book(Open))").is_some()
@@ -838,13 +836,9 @@ fn recorded_deck_across_views(client: &mut Client) -> Result<()> {
     client.wait_until("Play", |s| s.control("Ranked(Open)").is_some())?;
     client.click(press("Header(Nav(1))"))?;
     client.wait_until("the library with the recorded deck", |s| {
-        s.control("Decks(SetView(List))").is_some() && s.shows("Sternenmeer")
+        s.control("Decks(NewDeck)").is_some() && s.shows("Sternenmeer")
     })?;
-    capture_rated_tile(client, "Decks(Edit(", "league-gallery")?;
-    for (mode, name) in [("Compact", "league-compact"), ("List", "league-list")] {
-        client.click(press(format!("Decks(SetView({mode}))")))?;
-        capture_rated_tile(client, "Decks(Edit(", name)?;
-    }
+    capture_listed_deck(client, "league-book")?;
 
     client.click(press("Header(Nav(0))"))?;
     client.wait_until("Play", |s| s.control("Ranked(Open)").is_some())?;
@@ -865,6 +859,70 @@ fn recorded_deck_across_views(client: &mut Client) -> Result<()> {
     })?;
     client.hover(text("Sternenmeer"))?;
     capture_rated_tile(client, "Room(RoomDeck(", "league-room-picker")
+}
+
+// The book draws the league as a crest without words, so what can be read of
+// the recorded rating is its score: in the deck's own row, and on the facing
+// page once the row is pointed at.
+fn capture_listed_deck(client: &mut Client, name: &str) -> Result<()> {
+    client.hover(at(4., 4.))?;
+    let list = client.settled()?;
+    // The deck pointed at is named on the facing page too: the list is on the
+    // left.
+    let title = list
+        .nodes()
+        .iter()
+        .filter(|n| !n.hidden && n.text.as_deref() == Some("Sternenmeer"))
+        .map(|n| n.rect)
+        .min_by(|a, b| a.x.total_cmp(&b.x))
+        .ok_or_else(|| anyhow::anyhow!("{name}: Sternenmeer is not listed"))?;
+    let (x, y) = title.centre();
+    let middle = list.window().centre().0;
+    let pencil = list
+        .controls()
+        .iter()
+        .find(|c| {
+            c.press.starts_with("Decks(Edit(")
+                && c.rect.centre().0 < middle
+                && c.rect.y <= y
+                && y <= c.rect.bottom()
+        })
+        .ok_or_else(|| anyhow::anyhow!("{name}: no way to edit the deck beside {title}"))?
+        .press
+        .clone();
+    let pointed = |s: &Screen| {
+        s.controls()
+            .iter()
+            .any(|c| c.press == pencil && c.rect.contains(&title, 1.))
+    };
+    // A second click on a pointed row would open the editor.
+    if !pointed(&list) {
+        client.click(at(x, y))?;
+        client.wait_until("the deck on the facing page", pointed)?;
+    }
+    client.hover(at(4., 4.))?;
+    let screen = client.settled()?;
+    let row = screen
+        .controls()
+        .iter()
+        .find(|c| c.press == pencil && c.rect.contains(&title, 1.))
+        .ok_or_else(|| anyhow::anyhow!("{name}: the pointed row opens nothing"))?;
+    let scored = |inside: bool| {
+        screen.nodes().iter().enumerate().any(|(i, node)| {
+            !node.hidden
+                && node.text.as_deref().is_some_and(|t| t.contains("1.463"))
+                && if inside {
+                    row.rect.contains(&node.rect, 1.)
+                } else {
+                    node.rect.x >= row.rect.right()
+                }
+                && screen.window().contains(&node.rect, 1.)
+                && screen.clipped_by(i).is_none()
+        })
+    };
+    anyhow::ensure!(scored(true), "{name}: no score inside the row {}", row.rect);
+    anyhow::ensure!(scored(false), "{name}: no score on the facing page");
+    capture(client, name)
 }
 
 // A badge in a tooltip, on another deck or outside the scroll viewport

@@ -59,7 +59,7 @@ fn take_out(screen: &Screen, name: &str) -> Result<Target> {
 fn open(client: &Client) -> Result<()> {
     client.play_offline()?;
     client.click(press("Header(Nav(1))"))?;
-    client.click(press("Decks(Edit(0))"))?;
+    client.click_first("Decks(Edit(0))")?;
     client.settled()?;
     client.click(press("Build(SetPoolView(Grid))"))?;
     // Cards the deck holds stay in the pool's picture.
