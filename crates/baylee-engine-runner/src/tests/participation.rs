@@ -120,6 +120,40 @@ fn the_terminal_report_marks_a_winning_teammate_who_conceded_at_positive_life() 
     assert_eq!(ended.winners, [0, 1]);
     assert_eq!(ended.final_life, [0, 6, 0, 0]);
     assert_eq!(ended.eliminated, [true, false, true, true]);
+    // The other team gave up; that one of the winners did too changes nothing.
+    assert_eq!(ended.reason, "Conceded");
+}
+
+/// The gateway counts how games end by this word: a game somebody lost to
+/// their life is not one that was given up, though somebody else did.
+#[test]
+fn a_game_counts_as_given_up_only_when_everybody_who_lost_it_gave_up() {
+    let reason = |lives: [i32; 3]| {
+        let mut preset = two_humans(0);
+        preset.seats.push(preset.seats[1].clone());
+        for (spec, life) in preset.seats.iter_mut().zip(lives) {
+            spec.starting_life = Some(life);
+        }
+        let mut runner = EngineRunner::new();
+        setup(&mut runner, &preset);
+        for seat in 0..3 {
+            sit(&mut runner, seat);
+        }
+        let mut out = Vec::new();
+        for seat in 0..3 {
+            out.extend(act(&mut runner, seat, &PlayerAction::MulliganKeep));
+        }
+        out.extend(act(&mut runner, 0, &PlayerAction::Concede));
+        out.extend(act(&mut runner, 1, &PlayerAction::Concede));
+        out.into_iter()
+            .find_map(|frame| match frame.msg {
+                Some(v1::envelope::Msg::GameEnded(ended)) => Some(ended.reason),
+                _ => None,
+            })
+            .expect("an ending")
+    };
+    assert_eq!(reason([20, 20, 20]), "Conceded");
+    assert_eq!(reason([20, 0, 20]), "LastPlayerStanding");
 }
 
 #[test]

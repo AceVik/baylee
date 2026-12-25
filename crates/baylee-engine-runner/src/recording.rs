@@ -161,7 +161,7 @@ impl<
             .into_iter()
             .map(|p| u32::from(p.get()))
             .collect();
-        let reason = format!("{:?}", result.reason);
+        let reason = ending(session, result);
         let final_life = session.final_life();
         let eliminated = session.eliminated();
         let turn = session.state().turn.number;
@@ -195,5 +195,38 @@ impl<
         self.record_sent_at = self.now;
         self.record_waiting_since = None;
         self.records.chunk(&self.game_id, seq, data, last)
+    }
+}
+
+/// How a game ended, in one word for the gateway's own count of its games: the
+/// engine's reason, or `Conceded` where the winners were left over because
+/// everybody else gave up. The players are told the engine's reason itself, and
+/// the record is what it was.
+fn ending<D, R>(session: &Session<D, R>, result: baylee_engine::win::GameResult) -> String
+where
+    D: baylee_engine::engine::LoopDetection,
+    R: baylee_gamehost::session::SessionRegistry,
+{
+    use baylee_engine::{event::LossReason, win::EndReason};
+    let winners = session.winning_seats(result);
+    let mut others = session
+        .state()
+        .players
+        .iter()
+        .zip(0..)
+        .filter(|(_, seat)| !winners.contains(&baylee_core::ids::PlayerId::new(*seat)))
+        .peekable();
+    let left_over = matches!(
+        result.reason,
+        EndReason::LastPlayerStanding | EndReason::LastTeamStanding
+    );
+    if left_over
+        && !winners.is_empty()
+        && others.peek().is_some()
+        && others.all(|(player, _)| player.loss == Some(LossReason::Conceded))
+    {
+        "Conceded".to_owned()
+    } else {
+        format!("{:?}", result.reason)
     }
 }
