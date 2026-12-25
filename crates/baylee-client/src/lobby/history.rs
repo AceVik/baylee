@@ -415,11 +415,9 @@ fn compare_bar(commands: &mut Commands, parent: Entity, state: &LobbyState, kit:
     let before = from.and_then(|v| lib.snapshots.get(&v)).or(after);
     if let (Some(before), Some(after)) = (before, after) {
         let counts = |s: &Snapshot| {
-            format!(
-                "{} · SB {}",
-                deckdiff::card_count(&s.cards),
-                deckdiff::card_count(&s.sideboard)
-            )
+            s.parted()
+                .led()
+                .with_side(lang, deckdiff::card_count(&s.sideboard))
         };
         let mut summary = if from.is_some_and(|f| f != to) {
             format!("{} \u{2192} {}", counts(before), counts(after))
@@ -726,9 +724,10 @@ fn all_cards(
             .id();
         let head = parts::caption(commands, kit, &format!("v{}", snapshot.version));
         commands.entity(column).add_child(head);
+        let parted = snapshot.parted();
         for (label, rows) in [
-            (Phrase::LibraryCommanders, &snapshot.commanders),
-            (Phrase::LibraryMain, &snapshot.cards),
+            (Phrase::LibraryCommanders, &parted.leaders),
+            (Phrase::LibraryMain, &parted.cards),
             (Phrase::LibrarySide, &snapshot.sideboard),
         ] {
             if rows.is_empty() {

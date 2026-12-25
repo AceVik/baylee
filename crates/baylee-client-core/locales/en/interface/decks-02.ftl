@@ -340,3 +340,18 @@ BuildHandSummary =
 
 # The Decks screen's format filter: every format.
 DecksAllFormats = All formats
+
+# How many cards a deck with a commander has: the cards beside the
+# commander, then the commander or the two that lead together, as in
+# "99 + 1 commander". On a deck's tile, in the deck picker and where the
+# builder counts the deck.
+# Arguments: cards, commanders
+DeckWithCommander =
+    { $cards } + { $commanders } { $commanders ->
+        [one] commander
+       *[other] commanders
+    }
+
+# Stats: after the count of lands, creatures and other spells of a deck with
+# a commander, which no number on that page counts.
+BuildStatsBesideCommander = without commander

@@ -27,6 +27,7 @@ mod card_fill;
 mod central_door;
 #[cfg(not(target_arch = "wasm32"))]
 mod challenges;
+mod commander_once;
 #[cfg(not(target_arch = "wasm32"))]
 mod deck_saves;
 mod decks_visit;

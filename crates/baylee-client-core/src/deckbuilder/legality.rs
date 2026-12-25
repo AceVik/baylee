@@ -60,7 +60,8 @@ pub struct Overview {
     pub standing: Standing,
     /// Legal or not, and for what.
     pub headline: String,
-    /// How many cards it holds and how many the format takes.
+    /// How many cards it holds, its commanders beside the rest, and how
+    /// many the format takes.
     pub count: String,
     /// Every problem, each pointing at its card where it has one.
     pub problems: Vec<Line>,
@@ -417,10 +418,11 @@ impl DeckBuilder {
         })
     }
 
-    /// How the deck's size reads against what the format takes.
+    /// How the deck's size reads against what the format takes; a deck with
+    /// a commander says both numbers, `99 + 1 of 100 cards`.
     fn count_line(&self, lang: Lang) -> String {
-        let have = self.counts().main;
-        let have = have.to_string();
+        let led = self.led();
+        let have = led.brief();
         if self.drafted() {
             return format!("{have} / {}", baylee_cards::draft::MIN_MAIN);
         }
@@ -438,7 +440,8 @@ impl DeckBuilder {
             };
             phrase.fill(lang, &[&have, &limits.main.to_string()])
         } else {
-            Phrase::CheckCount.fill(lang, &[&have])
+            led.words(lang)
+                .unwrap_or_else(|| Phrase::CheckCount.fill(lang, &[&have]))
         }
     }
 

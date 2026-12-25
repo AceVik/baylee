@@ -1559,8 +1559,11 @@ impl DeckBuilder {
     /// From the *last* row of that card, so it undoes the most recent add:
     /// picking a foil and then changing your mind takes the foil back, not
     /// one of the plain copies that were already there.
+    ///
+    /// The copy a commander leads with is not one the list shows, so it is
+    /// not one this takes: it leaves with its role.
     pub fn remove(&mut self, slot: usize, zone: Zone) -> bool {
-        if self.fixed_commander(slot) {
+        if self.listed_of(slot, zone) == 0 {
             return false;
         }
         let entries = match zone {
@@ -1697,7 +1700,7 @@ impl DeckBuilder {
             return false;
         };
         let slot = picker.slot;
-        if self.fixed_commander(slot) {
+        if self.fixed_commander(slot) || (!more && self.listed_of(slot, zone) == 0) {
             return false;
         }
         let mine = picker.replacing.clone().filter(|_| picker.zone == zone);
@@ -2061,15 +2064,26 @@ impl DeckBuilder {
         names
     }
 
-    /// What the deck adds up to.
+    /// What the deck adds up to as it is stored, its commanders among the
+    /// main deck's cards: what the check, the limits and a save read. What
+    /// the screen shows beside a commander is [`Self::library_counts`].
     #[must_use]
     pub fn counts(&self) -> Counts {
+        let mut counts = self.tally(self.main.iter().map(|entry| (entry, entry.count)));
+        for entry in &self.side {
+            counts.side += u32::from(entry.count);
+        }
+        counts
+    }
+
+    /// Adds up main-deck rows, each with the copies that count.
+    pub(super) fn tally<'a>(&self, rows: impl Iterator<Item = (&'a Entry, u16)>) -> Counts {
         let mut counts = Counts::default();
-        for entry in &self.main {
+        for (entry, copies) in rows {
             let Some(card) = self.pool.get(entry.slot) else {
                 continue;
             };
-            let n = u32::from(entry.count);
+            let n = u32::from(copies);
             counts.main += n;
             if card.is("Land") {
                 counts.lands += n;
@@ -2082,39 +2096,43 @@ impl DeckBuilder {
                 counts.shaky += n;
             }
         }
-        for entry in &self.side {
-            counts.side += u32::from(entry.count);
-        }
         counts
     }
 
-    /// The mana curve of the deck's non-land cards. The last bucket is
+    /// The mana curve of the deck's non-land cards, its commanders left out
+    /// as every number of the Stats page leaves them out. The last bucket is
     /// "that mana value or more".
     #[must_use]
     pub fn curve(&self) -> [u16; CURVE_BUCKETS] {
         let mut curve = [0u16; CURVE_BUCKETS];
-        for entry in &self.main {
+        for (entry, copies) in self.beside_leaders() {
             if let Some(card) = self.pool.get(entry.slot)
                 && let Some(bucket) = card.bucket()
             {
-                curve[bucket] = curve[bucket].saturating_add(entry.count);
+                curve[bucket] = curve[bucket].saturating_add(copies);
             }
         }
         curve
     }
 
-    /// Coloured mana symbols in the deck's costs, in `WUBRG` order — the
-    /// number a mana base is actually built against.
+    /// Coloured mana symbols in the costs of the cards beside the
+    /// commanders, in `WUBRG` order — the number a mana base is actually
+    /// built against.
     #[must_use]
     pub fn pips(&self) -> [u16; 5] {
+        self.pips_of(self.beside_leaders().map(|(entry, n)| (entry.slot, n)))
+    }
+
+    /// Coloured mana symbols in the costs of `cards`, slots and copies.
+    pub(super) fn pips_of(&self, cards: impl Iterator<Item = (usize, u16)>) -> [u16; 5] {
         let mut pips = [0u16; 5];
-        for entry in &self.main {
-            let Some(card) = self.pool.get(entry.slot) else {
+        for (slot, copies) in cards {
+            let Some(card) = self.pool.get(slot) else {
                 continue;
             };
             for symbol in card.mana_cost.chars() {
                 if let Some(at) = "WUBRG".find(symbol) {
-                    pips[at] = pips[at].saturating_add(entry.count);
+                    pips[at] = pips[at].saturating_add(copies);
                 }
             }
         }
@@ -2238,11 +2256,15 @@ impl DeckBuilder {
                 message: Phrase::SideboardTooBig.fill(lang, &[&MAX_SIDEBOARD.to_string()]),
             });
         }
-        if counts.main >= MIN_CONSTRUCTED && counts.lands * 3 < counts.main {
+        // Said of the library, which is what the lands are drawn from.
+        let library = self.library_counts();
+        if counts.main >= MIN_CONSTRUCTED && library.lands * 3 < library.main {
             out.push(Problem {
                 blocking: false,
-                message: Phrase::ThinOnLands
-                    .fill(lang, &[&counts.lands.to_string(), &counts.main.to_string()]),
+                message: Phrase::ThinOnLands.fill(
+                    lang,
+                    &[&library.lands.to_string(), &library.main.to_string()],
+                ),
             });
         }
         if counts.shaky > 0 {

@@ -718,9 +718,11 @@ pub(super) fn deck_words(
     }
     pen.name(c, row, (Hand::Name, 26.0, INK), &deck.name, (x, 0.0, name));
     let mut under = deck.format.clone();
-    if deck.copies > 0 {
-        let n = deck.copies as usize;
-        let cards = Phrase::DraftCards.fill_count(pen.lang, n, &[&deck.copies.to_string()]);
+    if deck.size.cards > 0 {
+        let cards = deck.size.words(pen.lang).unwrap_or_else(|| {
+            let n = deck.size.cards;
+            Phrase::DraftCards.fill_count(pen.lang, n as usize, &[&n.to_string()])
+        });
         under = format!("{under} \u{b7} {cards}");
     }
     pen.name(c, row, (Hand::Sans, 16.0, FADED), &under, (x, 36.0, name));

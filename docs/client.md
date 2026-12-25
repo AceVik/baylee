@@ -6516,13 +6516,30 @@ and a headline ("Legal for Commander", "Not legal for Commander: 3 problems", "C
 say whether this is legal for Modern"), the count against what the format takes
 (`57 of 100 cards`, `52 cards, at least 60`), and the first three problems, each a
 press on its card; a row wears the fault in a word (`buildui::legality::badge`) and
-the card window the sentence. A standing reads by its mark as well as its ink, and
+the card window the sentence. A deck with a commander says both its numbers,
+`99 + 1 of 100 cards` (below). A standing reads by its mark as well as its ink, and
 one nobody could fully check never wears legal's: without the gateway's table the
 foot says bans and restrictions could not be checked, and the deck is not called
 legal. *Format and list* opens a sheet: the format's chips (from the table, or
 offline the shapes this build knows; a deck of no format is checked for nothing),
 the lists when signed in, and everything the check found. None of this greys the
 save button: a deck is never refused for being illegal.
+
+**A commander stands once (owner, 25.12.2026).** It has its own place at the top of
+the deck, and the list, its headings (`Creatures 31`) and every number beside them
+hold the other cards only, so 99 and 1 add up to the hundred a player counts. A deck
+is still *stored* as a hundred rows with the commander among them, and the save, the
+import, the export, the check and the wire all read it so: `DeckBuilder::entries`,
+`rows` and `counts` are the stored deck, `listed`, `listed_of`, `library_counts` and
+`led` (`deckbuilder/leaders.rs`) are what the screen draws, and a stored deck outside
+the builder is parted by `deckled::Parted` (the preview, the history, a variant).
+A size is written by `deckled::Led`: `99 + 1`, or in words `99 + 1 commander`. A
+**surplus copy of the commander stays in the list**, in its own row and in the number
+(`100 + 1`), because it is a mistake the player has to see; taking it out never takes
+the copy that leads. The Stats page counts the same cards as the list, says
+`without commander` beside its first line, and still warns when a colour only the
+commander asks for has no source. New code that shows a deck uses one of the two and
+never prints `counts().main` or a snapshot's rows as they are.
 
 **A list is edited over the builder** (`buildui/lists.rs`, `banlist::ListEditor`): its
 name, its format, a search that is the builder's own over the builder's pool (so it

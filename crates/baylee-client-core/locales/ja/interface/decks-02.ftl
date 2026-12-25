@@ -117,3 +117,5 @@ BuildHandSummary =
        *[other] 枚
     }
 DecksAllFormats = すべてのフォーマット
+DeckWithCommander = { $cards } + { $commanders }（統率者）
+BuildStatsBesideCommander = 統率者を除く

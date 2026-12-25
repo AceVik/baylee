@@ -1135,3 +1135,60 @@ fn room_close_print_closes_picker_on_scoped_builder() {
         "room_close_print must close the scoped builder picker"
     );
 }
+
+/// A new commander is one card out and one in, and another printing of the
+/// same one is a printing: each said among the commanders, once.
+#[test]
+fn a_change_of_commander_is_compared_once() {
+    use crate::lobby::library::{Change, Snapshot, compare_snapshots};
+    let led = |row: &str, name: &str| Snapshot {
+        version: 1,
+        cards: vec![row.to_string(), "99 Forest".to_string()],
+        sideboard: vec![],
+        commanders: vec![name.to_string()],
+    };
+    let tazri = led("1 General Tazri", "General Tazri");
+    let [main, _, commanders] =
+        compare_snapshots(&tazri, &led("1 Tymna the Weaver", "Tymna the Weaver"));
+    assert_eq!(main.changes, [], "the other ninety-nine stayed");
+    let delta = commanders.delta();
+    assert_eq!((delta.added, delta.removed), (1, 1));
+
+    let printed = led("1 General Tazri (OGW) 19", "General Tazri");
+    let [main, _, commanders] = compare_snapshots(&tazri, &printed);
+    assert_eq!(main.changes, []);
+    assert!(
+        matches!(commanders.changes.as_slice(), [Change::Printing { .. }]),
+        "{:?}",
+        commanders.changes
+    );
+
+    // A second copy is a card of the main deck, and shown there.
+    let twice = led("2 General Tazri", "General Tazri");
+    let [main, _, commanders] = compare_snapshots(&tazri, &twice);
+    assert!(
+        matches!(main.changes.as_slice(), [Change::Added { count: 1, .. }]),
+        "{:?}",
+        main.changes
+    );
+    assert_eq!(commanders.changes, []);
+}
+
+/// A deck's tile sets its commanders beside the rest of its cards.
+#[test]
+fn a_tile_says_the_commanders_beside_the_rest() {
+    use crate::i18n::Lang;
+    use crate::lobby::shelf::meta_line;
+    let deck = |copies, side_copies, leaders: &[&str]| DeckSummary {
+        copies,
+        side_copies,
+        cards: 80,
+        commanders: leaders.iter().map(|name| (*name).to_string()).collect(),
+        ..DeckSummary::default()
+    };
+    let line = |deck: &DeckSummary| meta_line(Lang::En, deck, 0);
+    assert_eq!(line(&deck(60, 15, &[])), "60 · SB 15");
+    assert_eq!(line(&deck(100, 0, &["Tazri"])), "99 + 1 commander");
+    assert_eq!(line(&deck(100, 0, &["A", "B"])), "98 + 2 commanders");
+    assert_eq!(line(&deck(101, 3, &["Tazri"])), "100 + 1 commander · SB 3");
+}

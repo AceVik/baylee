@@ -73,7 +73,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> (Entity, [u32; 4]) {
     let m = kit.m;
     let lang = env.lang();
     let deck = env.deck();
-    let counts = deck.counts();
+    let counts = deck.library_counts();
     let stats = deck.statistics();
     let nonlands = counts.main.saturating_sub(counts.lands);
     let tempo = stats.instant_speed.map_or_else(

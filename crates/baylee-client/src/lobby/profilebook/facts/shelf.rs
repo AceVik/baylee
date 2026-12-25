@@ -199,11 +199,7 @@ fn mine(at: usize, deck: &DeckSummary, state: &LobbyState, told: &Told, kept: &P
 
 fn published(at: usize, deck: &HouseDeck, state: &LobbyState) -> Shown {
     let lang = state.lobby.lang();
-    let cards = if deck.copies > 0 {
-        deck.copies.to_string()
-    } else {
-        deck.cards.to_string()
-    };
+    let side = u32::try_from(deck.sideboard).unwrap_or(u32::MAX);
     let unplayable = usize::try_from(deck.unplayable).unwrap_or(usize::MAX);
     let notices = (unplayable > 0)
         .then(|| Phrase::DecksUnplayable.fill_count(lang, unplayable, &[]))
@@ -214,7 +210,7 @@ fn published(at: usize, deck: &HouseDeck, state: &LobbyState) -> Shown {
             index: Some(at),
             name: deck.name.clone(),
             format: shelf::format_label(lang, &deck.format),
-            copies: deck.copies,
+            size: deck.led(),
             identity: deck.identity.clone(),
             art: deck.art(),
             ..Deck::default()
@@ -224,7 +220,7 @@ fn published(at: usize, deck: &HouseDeck, state: &LobbyState) -> Shown {
             &deck.commanders,
             deck.signature.as_ref().map(|card| card.name.as_str()),
         ),
-        size: Phrase::DeckMeta.fill(lang, &[&cards, &deck.sideboard.to_string()]),
+        size: deck.led().with_side(lang, side),
         notices: notices.collect(),
         about: deck.description.clone(),
         ..Shown::default()

@@ -117,3 +117,5 @@ BuildHandSummary =
        *[other] 非地牌
     }
 DecksAllFormats = 所有赛制
+DeckWithCommander = { $cards } + { $commanders } Commander
+BuildStatsBesideCommander = 不含 Commander

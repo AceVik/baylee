@@ -18,14 +18,15 @@ pub(super) fn counts(commands: &mut Commands, env: &Env, slot: usize) -> Entity 
         true,
     );
     let mut parts = vec![head];
-    if deck.fixed_commander(slot) {
-        parts.push(words(
-            commands,
-            kit,
-            Phrase::ExpeditionBuilderFixedCommander.text(lang),
-            m.small,
-            tokens::GOLD,
-        ));
+    // The commander is said by its word, and the steppers count the copies
+    // the lists show beside it.
+    if deck.is_commander(slot) {
+        let said = if deck.fixed_commander(slot) {
+            Phrase::ExpeditionBuilderFixedCommander
+        } else {
+            Phrase::BuildCommander
+        };
+        parts.push(words(commands, kit, said.text(lang), m.small, tokens::GOLD));
     }
     for (zone, label, id) in [
         (Zone::Main, Phrase::CardMain, "main"),
@@ -38,7 +39,7 @@ pub(super) fn counts(commands: &mut Commands, env: &Env, slot: usize) -> Entity 
         let stepper = crate::buildui::rows::quantity::bounded_stepper(
             commands,
             kit,
-            &deck.count_of(slot, zone).to_string(),
+            &deck.listed_of(slot, zone).to_string(),
             (
                 Press::Build(BuildPress::WindowStep(zone, false)),
                 Stop::item(CARD, id, 0),

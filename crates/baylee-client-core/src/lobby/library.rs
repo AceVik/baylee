@@ -54,6 +54,12 @@ pub struct HouseDeck {
 }
 
 impl HouseDeck {
+    /// Its size: the cards beside its commanders, and them.
+    #[must_use]
+    pub fn led(&self) -> crate::deckled::Led {
+        super::shelf::led(self.copies, self.cards, self.commanders.len())
+    }
+
     /// What pictures it: the first commander, else the signature.
     #[must_use]
     pub fn picture(&self) -> Option<&Leader> {
@@ -206,12 +212,17 @@ pub enum Compare {
 /// The classified changes between two versions, by zone: main deck,
 /// sideboard, commanders (`baylee_core::deckdiff`, the classifier the
 /// gateway's WG-6 counts with).
+///
+/// A commander is compared once, among the commanders and by the row the deck
+/// holds it by, so another printing of it is a change there and a new
+/// commander is no change of the main deck.
 #[must_use]
 pub fn compare_snapshots(before: &Snapshot, after: &Snapshot) -> [ZoneDiff; 3] {
+    let (old, new) = (before.parted(), after.parted());
     [
-        baylee_core::deckdiff::diff_zone(&before.cards, &after.cards),
+        baylee_core::deckdiff::diff_zone(&old.cards, &new.cards),
         baylee_core::deckdiff::diff_zone(&before.sideboard, &after.sideboard),
-        baylee_core::deckdiff::diff_zone(&before.commanders, &after.commanders),
+        baylee_core::deckdiff::diff_zone(&old.leaders, &new.leaders),
     ]
 }
 
@@ -226,6 +237,14 @@ pub struct Snapshot {
     pub sideboard: Vec<String>,
     /// Commander names.
     pub commanders: Vec<String>,
+}
+
+impl Snapshot {
+    /// Its main rows as a player reads them, the commanders beside the rest.
+    #[must_use]
+    pub fn parted(&self) -> crate::deckled::Parted {
+        crate::deckled::Parted::of(&self.cards, &self.commanders)
+    }
 }
 
 /// Which library page is visible.
