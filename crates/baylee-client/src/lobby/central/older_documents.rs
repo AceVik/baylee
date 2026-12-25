@@ -54,10 +54,19 @@ fn an_account_that_0_5_0_saved_over_signs_in_with_its_newer_settings() {
     let older: Value = serde_json::from_str(older).expect("a stored document");
     let mut stored: Value = serde_json::from_str(newer).expect("a stored document");
     stored["chat"]["history_days"] = 7.into();
+    stored["chat"]["notices"]["table_chat"] = "Off".into();
+    assert!(older["chat"].get("notices").is_none());
+    assert_eq!(older["chat"]["sounds"]["table"], false);
     stored["chat"]["sounds"] = older["chat"]["sounds"].clone();
-    assert!(stored["chat"]["sounds"].is_object());
     let read = Preferences::from_account(stored.clone());
     assert_eq!(read.chat.history_days, 7, "the chat's settings are kept");
+    assert_eq!(
+        read.chat
+            .notices
+            .of(baylee_client_core::notices::Kind::TableChat),
+        baylee_client_core::notices::Level::Off,
+        "the newer name's choice, not Silent, which the older one comes to"
+    );
     let saved = baylee_account::saved_over(&stored, own(&read)).expect("one device");
     assert!(saved["chat"].get("sounds").is_none(), "the older name goes");
     assert!(saved["chat"].get("notices").is_some());

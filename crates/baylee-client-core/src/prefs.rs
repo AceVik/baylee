@@ -1162,9 +1162,10 @@ impl Preferences {
         read
     }
 
-    /// The preferences of an account's document, read one field at a time as
-    /// [`Self::from_json`] reads them: a value this client cannot read costs
-    /// that field, never the sign-in.
+    /// The preferences of an account's document, read one field at a time: a
+    /// value this client cannot read costs that field, never the sign-in.
+    /// Unlike [`Self::from_json`] it moves nothing from an older client's
+    /// place to a newer one: this is the account as it is stored.
     #[must_use]
     pub fn from_account(stored: serde_json::Value) -> Self {
         match stored {

@@ -144,8 +144,7 @@ impl From<Sounds> for Levels {
 pub(super) struct StoredPrefs {
     history_days: u16,
     timestamps: bool,
-    #[serde(deserialize_with = "read_some_levels")]
-    notices: Option<Levels>,
+    notices: Option<serde_json::Value>,
     sounds: Option<serde_json::Value>,
     toast_text: bool,
     notice_seen: bool,
@@ -170,20 +169,21 @@ impl Default for StoredPrefs {
 
 impl From<StoredPrefs> for super::ChatPrefs {
     fn from(stored: StoredPrefs) -> Self {
-        let older = || stored.sounds.and_then(|was| read_levels(was).ok());
+        let read = |levels: serde_json::Value| read_levels(levels).ok();
+        let older = || stored.sounds.and_then(read);
         Self {
             history_days: stored.history_days,
             timestamps: stored.timestamps,
-            notices: stored.notices.or_else(older).unwrap_or_default(),
+            notices: stored
+                .notices
+                .and_then(read)
+                .or_else(older)
+                .unwrap_or_default(),
             toast_text: stored.toast_text,
             notice_seen: stored.notice_seen,
             tabs: stored.tabs,
         }
     }
-}
-
-fn read_some_levels<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Levels>, D::Error> {
-    read_levels(from).map(Some)
 }
 
 /// Reads the levels, or what the older sound switches come to.

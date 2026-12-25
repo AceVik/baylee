@@ -534,12 +534,13 @@ impl Account {
 
     /// Takes a setting's older name out of the account where its new one stands
     /// beside it ([`RETIRED`]), so that clients 0.5.0 and 0.5.1 can sign in
-    /// again. Asks Central nothing when there is none.
+    /// again. Asks Central nothing when there is none, and leaves an account
+    /// alone whose migration is held ([`Account::migration_held`]).
     ///
     /// # Errors
     /// As [`Account::save`]; the account then stays as it was.
     pub fn retire_old_names(&mut self) -> Result<(), Error> {
-        if retire(&mut self.data.preferences.clone()) {
+        if !self.held && retire(&mut self.data.preferences.clone()) {
             self.save(None, None)?;
         }
         Ok(())

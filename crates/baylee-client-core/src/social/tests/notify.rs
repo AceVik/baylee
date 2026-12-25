@@ -204,11 +204,20 @@ fn the_levels_win_over_the_older_switches_beside_them() {
         serde_json::from_value::<ChatPrefs>(both.clone()).expect("reads"),
         now
     );
-    // What the older name holds is not worth a refusal either.
+    // What either name holds is not worth a refusal, nor the chat's other
+    // settings.
     both["sounds"] = serde_json::json!("loud");
     assert_eq!(
-        serde_json::from_value::<ChatPrefs>(both).expect("reads"),
+        serde_json::from_value::<ChatPrefs>(both.clone()).expect("reads"),
         now
+    );
+    both["notices"] = serde_json::json!("loud");
+    assert_eq!(
+        serde_json::from_value::<ChatPrefs>(both).expect("reads"),
+        ChatPrefs {
+            history_days: 7,
+            ..ChatPrefs::default()
+        }
     );
 }
 
