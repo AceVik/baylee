@@ -272,7 +272,7 @@ fn no_page_has_more_stops_than_names() {
                     version: 0,
                     on: open.places[place].on,
                 };
-                super::ink(&mut world.commands(), &pen, root, (&open, &mount), (key, 1));
+                super::write::ink(&mut world.commands(), &pen, root, (&open, &mount), (key, 1));
                 world.flush();
                 let mut ids: Vec<&str> = world
                     .query::<&Stop>()
