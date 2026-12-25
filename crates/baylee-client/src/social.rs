@@ -533,8 +533,20 @@ pub enum Entry {
 pub enum HeaderCount {
     /// The chat button's unread count: `· 3`.
     Chat,
-    /// The friends button: the friends online, and `•` while something waits.
+    /// The friends button: the friends online, and `•` while something waits;
+    /// empty for neither.
     Friends,
+}
+
+impl HeaderCount {
+    /// An empty count takes no room, not even the gap beside its icon.
+    pub(crate) const fn display(words: &str) -> Display {
+        if words.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        }
+    }
 }
 
 /// A badge beating once after its count rose: its scale swells and settles
@@ -575,6 +587,17 @@ fn pulse_badges(
 /// chat and friends buttons whenever the lobby redrew its header).
 static HEADER_COUNTS: std::sync::RwLock<(String, String)> =
     std::sync::RwLock::new((String::new(), String::new()));
+
+/// What the friends button says: how many are online, and a dot while a
+/// request waits. Nobody online and nothing waiting says nothing at all.
+fn friends_words(online: usize, waiting: bool) -> String {
+    match (online, waiting) {
+        (0, false) => String::new(),
+        (0, true) => "\u{2022}".to_string(),
+        (_, false) => online.to_string(),
+        (_, true) => format!("{online} \u{2022}"),
+    }
+}
 
 /// What a header count says now.
 pub(crate) fn header_count(count: HeaderCount) -> String {
@@ -628,8 +651,8 @@ fn lobby_side(
     destination: Option<Res<State<crate::lobby::destination::Destination>>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
-    mut counts: Query<(&HeaderCount, &mut Text, Option<&ChildOf>)>,
-    mut badges: Query<&mut Visibility, With<crate::shellkit::role::Role>>,
+    mut counts: Query<(&HeaderCount, &mut Text, &mut Node, Option<&ChildOf>)>,
+    mut badges: Query<(&crate::shellkit::role::Role, &mut Visibility)>,
     mut commands: Commands,
     (mut shown, mut listed): (Local<usize>, Local<Option<u64>>),
     mut fired: MessageReader<crate::shellkit::keys::ShellFired>,
@@ -743,12 +766,8 @@ fn lobby_side(
         lobby.social_unread = total_social_unread;
     }
     let chat = crate::shellkit::header::format_badge_count(unread as usize);
-    let online = machine.contacts().online_count();
-    let friends = if machine.contacts().waiting() {
-        format!("{online} \u{2022}")
-    } else {
-        online.to_string()
-    };
+    let contacts = machine.contacts();
+    let friends = friends_words(contacts.online_count(), contacts.waiting());
     {
         let mut stored = HEADER_COUNTS
             .write()
@@ -757,7 +776,7 @@ fn lobby_side(
             *stored = (chat.clone(), friends.clone());
         }
     }
-    for (count, mut text, parent) in &mut counts {
+    for (count, mut text, mut node, parent) in &mut counts {
         let want = match count {
             HeaderCount::Chat => &chat,
             HeaderCount::Friends => &friends,
@@ -765,15 +784,25 @@ fn lobby_side(
         if text.0 != *want {
             text.0.clone_from(want);
         }
-        if matches!(count, HeaderCount::Chat)
-            && let Some(parent) = parent
-            && let Ok(mut vis) = badges.get_mut(parent.parent())
+        let shown_as = HeaderCount::display(want);
+        if node.display != shown_as {
+            node.display = shown_as;
+        }
+        let Some(parent) = parent else {
+            continue;
+        };
+        // A badge stands only while it says something (`header::badge`).
+        if let Ok((role, mut vis)) = badges.get_mut(parent.parent())
+            && *role == crate::shellkit::role::Role::Count
         {
             vis.set_if_neq(if want.is_empty() {
                 Visibility::Hidden
             } else {
                 Visibility::Inherited
             });
+            if !matches!(count, HeaderCount::Chat) {
+                continue;
+            }
             // A count that rises beats once (`pulse_badges`); one that
             // falls or stays does not.
             if unread as usize > *shown {

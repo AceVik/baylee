@@ -26,16 +26,19 @@ fn attack(view: &mut PlayerView, creatures: u32) {
 /// and kind on bits of their own, and the counter wraps at eight.
 #[test]
 fn a_request_packs_into_one_word() {
-    for scene in 0..=20 {
+    for scene in 0..=22 {
         let scene = Scene::of(scene);
         for stingers in 0..8 {
             for stinger_epic in [false, true] {
-                let request = ScoreRequest {
-                    scene,
-                    stingers,
-                    stinger_epic,
-                };
-                assert_eq!(ScoreRequest::unpack(request.pack()), request);
+                for opening in 0..8 {
+                    let request = ScoreRequest {
+                        scene,
+                        stingers,
+                        stinger_epic,
+                        opening,
+                    };
+                    assert_eq!(ScoreRequest::unpack(request.pack()), request);
+                }
             }
         }
     }
@@ -378,4 +381,21 @@ fn a_decisive_attack_fires_the_call() {
     assert!(!last.stinger_epic, "the call, not the epic");
     let lobby = direct(Place::Lobby, None, None, &mut memory, 0.5);
     assert_eq!(lobby.stingers, last.stingers, "kept, so nothing replays");
+}
+
+/// Only the lobby and deck building change with the season; a game, the
+/// Tower and the sign-in sound as they do all the year.
+#[test]
+fn the_season_changes_the_lobby_alone() {
+    for scene in (0..=22).map(Scene::of) {
+        assert_eq!(scene.in_season(Look::Plain), scene);
+        let there = matches!(scene, Scene::Lobby | Scene::Build);
+        for (look, wanted) in [
+            (Look::Christmas, Scene::LobbyChristmas),
+            (Look::NewYear, Scene::LobbyNewYear),
+        ] {
+            let expected = if there { wanted } else { scene };
+            assert_eq!(scene.in_season(look), expected, "{scene:?}");
+        }
+    }
 }

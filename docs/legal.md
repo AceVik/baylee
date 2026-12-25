@@ -526,7 +526,7 @@ not a broader legal approval.
    this entry to the owner for the okay.
 
    **Recordings of the game show its card images** (owner, 23.10.2026).
-   The README's loops and the website's screenshot section are recordings
+   The README's pictures and the website's screenshot section are recordings
    of the client as it plays, card images included; until then they used the
    text view. The rule above, "No card images are committed to the repo",
    was written against shipping an image as an asset (the card back); a
@@ -810,7 +810,8 @@ not a broader legal approval.
    releases. No new asset, recording or licence came with the removal.
 
    **The recorded soundtrack (18 November 2026).** The client's
-   music outside the Adventure is nine recordings: `title`, `lobby`,
+   music outside the Adventure is nine recordings, joined on 24 December 2026
+   by the lobby's playlists (§"The holidays in the lobby"): `title`, `lobby`,
    `combat`, `tower`, `victory`, `defeat`, `draw`, `stinger_call` and
    `stinger_epic`, shipped as Ogg-Opus in
    `art/baylee/score/out/` and embedded by `client-core::music::recorded`.
@@ -2103,6 +2104,44 @@ ornament and not Magic's. The plates and labels are painted empty, and the
 client writes on them with its own fonts. The view of the same table from close
 behind Play, with a deck box, wrapped packs without a mark and a bell, was made
 the same way from that picture, and so was the open guest book seen from above,
-whose pages are painted blank. Terms and limits are those of the
+whose pages are painted blank. On 24 December 2026 the six things were cut out of
+that picture, so that each can move, and the bare table under them was painted
+the same way. Terms and limits are those of the
 section above: material of uncertain copyright status that may be used here,
 no exclusive right claimed, and none of it trains a model.
+
+### The holidays in the lobby · 24 December 2026
+
+From 1 December to 6 January the lobby shows a decorated tree, a countdown and
+fireworks, and plays lists of its own (`docs/client-lobby.md` §"The home").
+
+- **Pictures.** The tree in its two dresses, what stands before it and the
+  countdown's frame were made on Higgsfield with the owner's account, as edits of
+  our own lobby painting ("Seedream 5.5"; the frame, the frost on the pane and the
+  snow at the sign-in from words alone, "Nano Banana 3"). Jobs, requests and steps
+  are in `art/baylee/lobby/README.md`. The fireworks, the falling snow and what
+  glimmers on the tree are our own shaders. Terms and limits are those of the section above.
+- **Carols.** Seven old tunes in the public domain, each in an arrangement of our
+  own from notes typed for it; no edition or score was used. Our own program
+  plays them with recorded notes from two collections: VSCO 2: Community Edition
+  (`github.com/sgossner/VSCO-2-CE`, commit `44030090`) and the FreePats Spanish
+  classical guitar (`github.com/freepats/spanish-classical-guitar`, commit
+  `6f4eb1b0`). Both are CC0 1.0; their licence files were read and the recordings
+  fetched on 24 December 2026. CC0 asks for no credit; VSCO's read-me asks for
+  one, and `NOTICE` gives it to both. The recordings are not in this repository. *Stille Nacht* (Franz Xaver Gruber, died 1863, in print
+  1833), *O Tannenbaum* (1799), *Es ist ein Ros entsprungen* (1599), *God Rest Ye
+  Merry, Gentlemen* (1855), *Greensleeves* (1580), *Deck the Halls* (1794) and
+  *Auld Lang Syne* (1799). Read on 24 December 2026 on each tune's Wikipedia page.
+- **Generated music.** Twelve pieces for small ensembles with a guitar, made with
+  ElevenLabs Music v2.5 through the same account (`art/baylee/README.md` §"The
+  lobby's playlists"). No prompt names a tune, an artist, a composer or a game.
+- **Terms.** ElevenLabs' [Music Terms](https://elevenlabs.io/music-terms) of
+  9 October 2026 and [Higgsfield's Terms of Use](https://higgsfield.ai/terms-of-use-agreement)
+  of 16 December 2026, read on 24 December 2026. The generated pieces are part of
+  the game and are not licensed for reuse on their own.
+- **Sounds.** The fireworks' bursts and the rocket are synthesised from noise by
+  our own program. No recording and no model went into them.
+
+None of it shows or names a card, a character or a place of anybody else's, and
+none of it trains a model. This records the change; it is not a broader legal
+approval.

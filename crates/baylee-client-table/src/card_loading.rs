@@ -7,6 +7,11 @@ use bevy::ui::px;
 #[derive(Component)]
 pub struct Spinner;
 
+/// A picture of the room itself and no card: what it hangs on is seen until it
+/// is there, and no placeholder lies over it.
+#[derive(Component, Debug, Default, Clone, Copy)]
+pub struct Scenery;
+
 /// Marks a card node whose picture is still loading, with the overlay and spinner shown over it and whether the load failed.
 #[derive(Component)]
 pub struct AwaitingImage {
@@ -125,7 +130,10 @@ pub fn images(
             Option<&ImageNode>,
             Option<&AwaitingImage>,
         ),
-        Or<(With<MaterialNode<CardUiMaterial>>, With<ImageNode>)>,
+        (
+            Or<(With<MaterialNode<CardUiMaterial>>, With<ImageNode>)>,
+            Without<Scenery>,
+        ),
     >,
 ) {
     for (entity, material, plain, waiting) in &nodes {

@@ -43,7 +43,12 @@ static RIDER_ABILITIES: &[AbilityDef] = &[baylee_cards_dsl::mana_ability!(&[Effe
 .when_spent(&Filter::INSTANT_OR_SORCERY, SpendRider::Uncounterable)])];
 
 fn table() -> (Bench, ObjectId) {
-    let mut engine = bench(
+    table_at(crate::engine::testkit::rules_revision())
+}
+
+fn table_at(revision: u16) -> (Bench, ObjectId) {
+    let mut engine = bench_at(
+        revision,
         7490,
         vec![
             card(
@@ -427,8 +432,7 @@ fn a_prepared_cast_names_no_activator() {
 /// before the revision was played.
 #[test]
 fn below_revision_1_a_pending_prepare_ability_prepares_its_blinked_source() {
-    let (mut engine, scholar) = table();
-    assert_eq!(engine.state().rules_revision, 0);
+    let (mut engine, scholar) = table_at(0);
     activate(&mut engine, me(), scholar, 1);
     for zone in [ZoneLocation::Exile(me()), ZoneLocation::Battlefield] {
         engine

@@ -40,7 +40,7 @@ use crate::shellkit::tokens;
 ///
 /// One component for every button on the panel, in both registers. The two
 /// owners differ in *which panel* they hand it to and in nothing else.
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq)]
 pub struct FilterAct(pub Act);
 
 /// The button at the foot that shuts the builder.
@@ -49,7 +49,7 @@ pub struct FilterAct(pub Act);
 /// either: the vocabulary says what the builder *means*, and whether the
 /// panel is on screen at all is the question its container answers. A model
 /// that could close itself would be a model that knew it was drawn.
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct FilterDone;
 
 /// The six colours a register is.

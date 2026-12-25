@@ -78,7 +78,7 @@ fn akki_raider_grows_when_a_land_leaves_the_battlefield_for_the_graveyard() {
     pass_until(&mut engine, stack_is_empty);
 
     // Two cards and not one: the destroyed Forest **and** Vindicate itself,
-    // which goes to the same graveyard as a resolved sorcery (CR 608.2m).
+    // which goes to the same graveyard as a resolved sorcery (CR 608.2n).
     assert_eq!(
         engine.state().zones.list(ZoneLocation::Graveyard(p0)).len(),
         graveyard_before + 2,

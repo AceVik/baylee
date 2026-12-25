@@ -426,6 +426,31 @@ impl Chord {
         !self.shift && !self.ctrl && !self.alt && !self.meta
     }
 
+    /// Whether a field that has the keyboard takes this key for itself, as a
+    /// letter of what is being written. Everything but the keys that write
+    /// nothing, whatever is held with it: a layout may write with any of them.
+    #[must_use]
+    pub fn writes(&self) -> bool {
+        let function = self
+            .key
+            .strip_prefix('F')
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        let silent = [
+            "Enter",
+            "Escape",
+            "Tab",
+            "Insert",
+            "Home",
+            "End",
+            "Page",
+            "Arrow",
+            "Delete",
+            "Backspace",
+            "NumpadEnter",
+        ];
+        !function && !silent.iter().any(|name| self.key.starts_with(name))
+    }
+
     /// How the chord reads wherever a key is named: `Shift+W`, `Space`,
     /// `Esc`.
     ///
@@ -1614,6 +1639,17 @@ pub fn rail_rows() -> Vec<(RailSide, RailRow)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_that_writes_is_told_from_one_that_does_not() {
+        for name in ["Space", "KeyE", "Digit1", "Minus", "Numpad1", "Slash"] {
+            assert!(Chord::key(name).writes(), "{name}");
+            assert!(Chord::shift(name).writes(), "shift and {name}");
+        }
+        for name in ["Enter", "Escape", "Tab", "F6", "F12", "ArrowUp", "PageDown"] {
+            assert!(!Chord::key(name).writes(), "{name}");
+        }
+    }
 
     #[test]
     fn a_deck_tiers_tooltip_reads_the_same_in_both_languages_after_the_move_to_fluent() {

@@ -7062,7 +7062,7 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "Choose up to two" of a spell's modes is `ModeCount { min: 0, max: 2 }`: the empty set is an answer of its own. One sentence for the targets of all modes is `Effect::WithAllTargets` in each mode.
 - "Three or more lands with the same name" is `Condition::ControlSameName(&filter, 3)`; nameless permanents share none (`CR 201.2a`).
 - "If this spell was kicked, choose any number instead" is `modes_instead = Some(ModesInstead { condition: Condition::KickedWith(0), choose })`: a single mode is the spell as printed, a set of modes is the kicked spell, and nothing asks about the kicker again (`CR 601.2b`).
-- What happens later to several targets at once ("those planeswalkers phase out at the beginning of the next end step") is one delayed trigger, `remember: TriggerRemember::TargetsTogether`, with the instructions inside `Effect::WithRememberedObjects(&[..])`, where the remembered objects stand in the place of targets. `EachTarget` makes one trigger for each of them.
+- What happens later to several targets at once ("those planeswalkers phase out at the beginning of the next end step") is one delayed trigger, `remember: TriggerRemember::TargetsTogether`, with the instructions inside `Effect::WithRememberedObjects(&[..])`, where the remembered objects stand in the place of targets. `EachTarget` makes one trigger for each of them. For the cards a reveal found ("sacrifice those lands at the beginning of your next end step") it is `TriggerRemember::FoundTogether` in the reveal's `then`, with `Effect::SacrificeDelayedObjects`.
 
 ### The spell that triggered, and the players a number was remembered for (23.12.2026)
 

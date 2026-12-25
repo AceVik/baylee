@@ -391,11 +391,21 @@ fn says_if(sentence: &str) -> bool {
 /// they say "this may not happen", here they say "if it happens, it happens
 /// with a different number". The second is the stronger claim and switches
 /// off a different arm.
+///
+/// "1 damage to each nonblack creature and an additional 1 damage to each
+/// green creature" is the same to a reader of numbers: one source deals a
+/// green creature 2 at once, and neither number printed is that one. Only
+/// before a number, though: "draws an additional card", "an additional land"
+/// and "as an additional cost" add to nothing this reader compares.
 fn says_instead(sentence: &str) -> bool {
+    const ADDS: &str = " an additional ";
     let padded = format!(" {} ", sentence.to_lowercase());
     [" instead ", " rather than "]
         .iter()
         .any(|word| padded.contains(word))
+        || padded
+            .match_indices(ADDS)
+            .any(|(at, _)| padded[at + ADDS.len()..].starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// The ten phrases this checker knows, and nothing else.
@@ -1275,6 +1285,17 @@ fn the_vocabulary_reads_the_sentences_it_was_written_for() {
         claims_of("Draw two cards.").iter().all(|c| !c.superseded),
         "a paragraph with no replacement in it had its number put out of reach"
     );
+    // An amount on top of another is one event with neither number, and
+    // only that: an additional card or cost leaves the numbers as printed.
+    assert!(says_instead(
+        "This deals 1 damage to each nonblack creature and an additional 1 damage to each green creature."
+    ));
+    assert!(!says_instead(
+        "As an additional cost to cast this spell, sacrifice a creature."
+    ));
+    assert!(!says_instead(
+        "Target player draws an additional card and loses 2 life."
+    ));
     // A trigger's condition is claim-shaped and promises nothing.
     assert_eq!(
         found("Whenever you draw a card, put a +1/+1 counter on target creature."),

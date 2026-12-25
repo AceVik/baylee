@@ -67,15 +67,14 @@ pub(super) fn spawn_leave_button(
     let Some(fonts) = fonts else {
         return;
     };
-    // The consent was flipped: the ways are drawn again with its new state.
+    // The consent was flipped: the ways are drawn again with its new state,
+    // in the frame the old ones go in.
     if state.replays.end_redraw {
         state.replays.end_redraw = false;
         for way in &placed {
             commands.entity(way).try_despawn();
         }
-        return;
-    }
-    if !placed.is_empty() {
+    } else if !placed.is_empty() {
         return;
     }
     let lang = state.lobby.lang();

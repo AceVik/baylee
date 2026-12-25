@@ -121,7 +121,8 @@ pub fn group_battlefield_permanents(
     let action_offers = collect_offered_actions_by_permanent(view, pending);
 
     // COMPAT(rules_revision 6): below it the marks part no group.
-    let without_marks = knowledge.is_some_and(SeatKnowledge4::groups_without_marks);
+    // COMPAT(rules_revision 7): below it goaded parts none.
+    let parting = knowledge.map(SeatKnowledge4::marks_that_part);
 
     let mut groups = Vec::<PermanentGroup7>::with_capacity(view.battlefield.len());
     let mut key_to_group = std::collections::HashMap::<PermanentGroupKey7, usize>::new();
@@ -146,8 +147,8 @@ pub fn group_battlefield_permanents(
 
         let offers = action_offers.get(&obj.id).cloned().unwrap_or_default();
         let mut key = build_group_key(obj, entered_this_turn, offers);
-        if without_marks {
-            key.marks = baylee_view::PermanentMarks::NONE;
+        if let Some(parting) = parting {
+            key.marks = key.marks.among(parting);
         }
 
         if let Some(&group_idx) = key_to_group.get(&key) {

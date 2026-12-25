@@ -1,7 +1,7 @@
 //! Cards and artwork shared by shelf and seat selection.
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use crate::lobby::decks::clipped_line;
+use crate::lobby::parts::clipped_line;
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;

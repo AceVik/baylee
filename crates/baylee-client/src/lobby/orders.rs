@@ -46,30 +46,11 @@ pub(crate) const STEP: TabOrder = TabOrder {
     modal: false,
 };
 
-/// The opened guest book (§1.3 "Guest book"): the left page, the right one, then
-/// the top line from left to right.
+/// The player's book in the home's picture (§1.3 "The book"): the bookmarks,
+/// the left page, the right one, then the top line from left to right.
 pub(crate) const BOOK: TabOrder = TabOrder {
     name: "book",
-    stops: &[
-        "return",
-        "waits",
-        "choose",
-        "news",
-        "records",
-        "games",
-        "your-decks",
-        "customize",
-        "connect",
-        "baylee",
-        "back",
-        "advent",
-        "gateway",
-        "chat",
-        "friends",
-        "bell",
-        "settings",
-        "quit",
-    ],
+    stops: &super::profilebook::keys::IN_THE_LOBBY,
     modal: false,
 };
 
@@ -138,34 +119,6 @@ pub(crate) const PLAY_TABLES_FIRST: TabOrder = TabOrder {
         "adventure",
         "draft",
         "recent",
-        "baylee",
-        "donate",
-        "quit",
-    ],
-    modal: false,
-};
-
-/// Decks and House decks (§1.3 "Decks", "House decks", "Decks · Phone").
-pub(crate) const DECKS: TabOrder = TabOrder {
-    name: "decks",
-    stops: &[
-        "tabs",
-        "search",
-        "formats",
-        "collections",
-        "collection-filter",
-        "folder",
-        "tags",
-        "file-save",
-        "file-cancel",
-        "sort",
-        "new",
-        "import",
-        "migrate",
-        "migrate-second",
-        "migrate-close",
-        "tiles",
-        "appearance",
         "baylee",
         "donate",
         "quit",
@@ -403,12 +356,11 @@ pub(crate) const MENU: TabOrder = TabOrder {
 };
 
 /// Every table this module holds ([`register`] adds them to the walker's).
-pub(crate) const ALL: [&TabOrder; 16] = [
+pub(crate) const ALL: [&TabOrder; 15] = [
     &HOME,
     &STEP,
     &BOOK,
     &PLAY,
-    &DECKS,
     &CHALLENGES,
     &CHALLENGE_CONFIRM,
     &ROOM,
@@ -435,6 +387,7 @@ pub(crate) fn register(app: &mut App) {
             &super::deck_appearance::ORDER,
             #[cfg(not(target_arch = "wasm32"))]
             &super::advent::ORDER,
+            &super::profilebook::ORDER,
             #[cfg(not(target_arch = "wasm32"))]
             &super::ranked_profile::ORDER,
             #[cfg(not(target_arch = "wasm32"))]

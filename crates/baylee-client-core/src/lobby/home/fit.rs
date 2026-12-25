@@ -35,6 +35,12 @@ impl Area {
         Self { x0, y0, x1, y1 }
     }
 
+    /// Whether a point lies in it.
+    #[must_use]
+    pub fn holds(&self, (x, y): (f32, f32)) -> bool {
+        (self.x0..=self.x1).contains(&x) && (self.y0..=self.y1).contains(&y)
+    }
+
     /// Its width.
     #[must_use]
     pub fn width(&self) -> f32 {

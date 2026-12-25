@@ -23,7 +23,6 @@ pub(crate) enum List {
     Discovery,
     Games,
     RoomCards,
-    Library,
     PickerSets,
     PickerPanel,
     Settings,
@@ -45,8 +44,6 @@ pub(crate) enum List {
     ProfileSheet,
     /// The settings screen's section list (WP5).
     SettingsNav,
-    /// The Replays tab's list.
-    Replays,
     #[cfg(not(target_arch = "wasm32"))]
     Ranked,
     /// The Ranked page's left matchmaking desk.
@@ -90,7 +87,6 @@ pub(crate) struct Scrolled {
     discovery: f32,
     games: f32,
     room_cards: f32,
-    library: f32,
     picker_panel: f32,
     settings: f32,
     transfer: f32,
@@ -102,7 +98,6 @@ pub(crate) struct Scrolled {
     memorial: f32,
     profile_sheet: f32,
     settings_nav: f32,
-    replays: f32,
     #[cfg(not(target_arch = "wasm32"))]
     ranked: f32,
     #[cfg(not(target_arch = "wasm32"))]
@@ -149,7 +144,6 @@ impl Scrolled {
             List::Games => self.games,
             List::RoomCards => self.room_cards,
             List::PickerSets => 0.0,
-            List::Library => self.library,
             List::PickerPanel => self.picker_panel,
             List::Settings => self.settings,
             List::Transfer => self.transfer,
@@ -161,7 +155,6 @@ impl Scrolled {
             List::Memorial => self.memorial,
             List::ProfileSheet => self.profile_sheet,
             List::SettingsNav => self.settings_nav,
-            List::Replays => self.replays,
             #[cfg(not(target_arch = "wasm32"))]
             List::Ranked => self.ranked,
             #[cfg(not(target_arch = "wasm32"))]
@@ -190,7 +183,6 @@ impl Scrolled {
             List::Games => self.games = at,
             List::RoomCards => self.room_cards = at,
             List::PickerSets => {}
-            List::Library => self.library = at,
             List::PickerPanel => self.picker_panel = at,
             List::Settings => self.settings = at,
             List::Transfer => self.transfer = at,
@@ -202,7 +194,6 @@ impl Scrolled {
             List::Memorial => self.memorial = at,
             List::ProfileSheet => self.profile_sheet = at,
             List::SettingsNav => self.settings_nav = at,
-            List::Replays => self.replays = at,
             #[cfg(not(target_arch = "wasm32"))]
             List::Ranked => self.ranked = at,
             #[cfg(not(target_arch = "wasm32"))]

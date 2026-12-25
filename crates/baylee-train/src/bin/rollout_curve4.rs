@@ -366,7 +366,7 @@ fn table(roots: &[&Placed]) -> Value {
                 "lead": leads.report(),
                 "z": if se > 0.0 { lead / se } else { 0.0 },
                 "full_per_100": full,
-                "kept": (full > 0.0).then(|| lead / full),
+                "kept": (full > 0.0).then_some(lead / full),
                 "same_choices_as_the_net": real(agree) / count,
                 "rollout_steps_per_root": real(steps) / count,
             }),

@@ -55,6 +55,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: 1.101.0
       # libsecret for the native credential store, installed the bounded way
       # every other job does it (a slow mirror ran a bare 300 s past twice).
       - uses: ./.github/actions/linux-deps

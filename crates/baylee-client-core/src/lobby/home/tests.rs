@@ -318,36 +318,6 @@ fn nothing_touches_a_figure() {
     assert_eq!(on_a_figure(over_the_dwarf, &figures), Some("dwarf"));
 }
 
-/// Where two places' rectangles meet, the thing in front answers.
-#[test]
-fn the_front_thing_wins_where_two_meet() {
-    let order = Place::BACK_TO_FRONT;
-    let at = |p: Place| order.iter().position(|o| *o == p).expect("in the order");
-    assert!(at(Place::Ranked) > at(Place::Adventure));
-    assert!(at(Place::Profile) > at(Place::Ranked));
-    let mut meeting = Vec::new();
-    for (i, a) in Place::ALL.iter().enumerate() {
-        for b in &Place::ALL[i + 1..] {
-            let meet = a.boxes().iter().any(|p| {
-                b.boxes()
-                    .iter()
-                    .any(|q| p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1)
-            });
-            if meet {
-                meeting.push((*a, *b));
-            }
-        }
-    }
-    assert_eq!(
-        meeting,
-        [
-            (Place::Ranked, Place::Adventure),
-            (Place::Ranked, Place::Profile),
-        ],
-        "only these may overlap"
-    );
-}
-
 #[test]
 fn the_arrows_follow_the_table() {
     use Leads::{Beam, Nowhere, To};
@@ -425,25 +395,6 @@ fn words_shrink_by_half_pixels_and_stop_at_their_least() {
     assert!(fits && near(size, 20.0));
 }
 
-/// The focus' four marks stand at the outer corners of what the place's
-/// rectangles cover together, and so inside them.
-#[test]
-fn the_marks_stand_at_the_outer_corners() {
-    assert_eq!(
-        Place::Play.corners(),
-        [(45.6, 74.2), (66.4, 77.0), (66.4, 87.0), (45.6, 87.0)]
-    );
-    assert_eq!(
-        Place::Tower.corners(),
-        [(66.4, 72.8), (71.2, 72.8), (74.4, 93.6), (62.9, 93.6)]
-    );
-    assert_eq!(
-        Place::Ranked.corners(),
-        corners(Place::Ranked.boxes()[0]),
-        "one rectangle has its own four"
-    );
-}
-
 /// Without a server nobody can be said to wait or not to wait.
 #[test]
 fn play_counts_nobody_without_a_server() {
@@ -473,7 +424,7 @@ fn a_place_says_why_it_cannot_be_entered() {
         says.stands[Place::Tower as usize] = stand;
         assert_eq!(slip(&says, Place::Tower).as_deref(), Some(words));
         assert_eq!(stand.answers(), stand == Stand::Closed);
-        assert!(stand.offered() && !stand.lights());
+        assert!(stand.offered() && stand.strength() < Stand::Open.strength());
     }
     says.stands[Place::Tower as usize] = Stand::Missing;
     assert_eq!(slip(&says, Place::Tower), None, "an ornament says nothing");

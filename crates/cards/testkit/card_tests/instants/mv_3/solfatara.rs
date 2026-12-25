@@ -17,6 +17,7 @@ fn solfatara() -> CardIndex {
 fn solfatara_draws_a_card_at_the_next_upkeep_only_and_leaves_land_plays_alone() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, MOUNTAIN)
+        .at_revision(0)
         .battlefield(0, &[MOUNTAIN, MOUNTAIN, MOUNTAIN])
         .hand(0, &[solfatara(), MOUNTAIN])
         .start();

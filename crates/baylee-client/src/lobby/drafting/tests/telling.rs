@@ -80,7 +80,7 @@ fn a_refused_deck_is_said_in_the_builder() {
 fn a_deck_refused_in_the_last_seconds_is_said_wherever_the_player_is() {
     let (mut app, _) = building(300);
     press(&mut app, Press::Build(BuildPress::CloseBuilder));
-    lobby_mut(&mut app).hub = Hub::Decks;
+    lobby_mut(&mut app).read_book(crate::lobby::Chapter::Decks);
     app.update();
     assert!(!lobby(&app).draft.open);
     answer(&mut app, What::Deck, Err(Fault::said("Too late.".into())));
@@ -99,7 +99,7 @@ fn a_deck_refused_in_the_last_seconds_is_said_wherever_the_player_is() {
 #[test]
 fn every_card_the_house_took_meanwhile_is_named() {
     let (mut app, pod) = picking();
-    lobby_mut(&mut app).hub = Hub::Decks;
+    lobby_mut(&mut app).read_book(crate::lobby::Chapter::Decks);
     app.update();
     for _ in 0..3 {
         pod.time_out();
@@ -107,7 +107,7 @@ fn every_card_the_house_took_meanwhile_is_named() {
         app.update();
         app.update();
     }
-    lobby_mut(&mut app).hub = Hub::Play;
+    lobby_mut(&mut app).shut_the_book();
     app.update();
     press(&mut app, Press::Draft(Action::Open));
     app.update();

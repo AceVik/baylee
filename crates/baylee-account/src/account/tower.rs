@@ -24,6 +24,25 @@ impl Account {
         self.session.tower_award_progress(&self.http)
     }
 
+    /// Everything this account has earned, in Central's own order.
+    /// # Errors
+    /// `Rejected` from a Central that has no such question; missing or
+    /// expired session, invalid response or unavailable Central.
+    pub fn own_awards(&self) -> Result<central_api::awards::Awards, Error> {
+        self.session.own_awards(&self.http)
+    }
+
+    /// A page of this account's own ranked games, newest first.
+    /// # Errors
+    /// `Rejected` from a Central that has no such question; missing or
+    /// expired session, invalid response or unavailable Central.
+    pub fn own_games(
+        &self,
+        after: Option<central_api::games::GameCursor>,
+    ) -> Result<central_api::games::GamePage, Error> {
+        self.session.own_games(&self.http, after)
+    }
+
     /// Export a bounded own-account page of confirmed permanent Tower receipts.
     /// # Errors
     /// Missing/expired session, invalid cursor/response or unavailable Central.

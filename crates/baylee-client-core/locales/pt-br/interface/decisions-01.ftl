@@ -4,6 +4,8 @@ NounArmiesToAmass =
        *[other] Exércitos para arregimentar
     }
 EnterTappedForCounters = Entrar virado e receber { $count } { $counter }?
+RevealToEnterUntapped = Revelar um destes cards da sua mão para que o terreno entre desvirado?
+RevealNothing = Não revelar nada
 ChooseEntryOrder = Os efeitos de substituição da entrada de qual permanente serão aplicados primeiro?
 ChooseEntryReplacement = Qual efeito de substituição de entrada será aplicado agora?
 ChooseDredge = Dragagem de um card em vez de comprar? Escolha um do cemitério ou confirme sem selecionar para comprar.

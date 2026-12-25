@@ -170,6 +170,21 @@ pub(super) fn answers_in(
     row
 }
 
+/// The row of a question that offers cards none of which has to be taken:
+/// picking a card is the yes, so the confirm waits for one, and taking none is
+/// an answer of its own (`Interaction::nothing_answer`).
+fn optional_cards_row(duel: &Duel, lang: Lang) -> Option<Vec<(Says, String)>> {
+    let asked = duel.interaction.as_ref()?;
+    let none = asked.nothing_answer()?;
+    let mut row = if asked.pick_count() > 0 && asked.can_confirm() {
+        confirmation_row(duel, lang)
+    } else {
+        Vec::new()
+    };
+    row.push((Says::Answer(PromptAction::No), none.text(lang).to_string()));
+    Some(row)
+}
+
 /// The answers the engine's question itself takes.
 fn question_row(duel: &Duel, lang: Lang, elsewhere: bool, known: Known<'_>) -> Vec<(Says, String)> {
     use baylee_engine::choice::Pending;
@@ -179,6 +194,9 @@ fn question_row(duel: &Duel, lang: Lang, elsewhere: bool, known: Known<'_>) -> V
     // A remembered answer goes out in a moment: the one thing to say to it.
     if duel.recall.is_answering() {
         return vec![say(PromptAction::StopRemembered, Phrase::RecallStop)];
+    }
+    if !elsewhere && let Some(row) = optional_cards_row(duel, lang) {
+        return row;
     }
     match duel
         .interaction
@@ -588,36 +606,67 @@ pub(super) fn keys_for(
     }
     answers
         .iter()
-        .map(|(says, _)| match says {
-            Says::Answer(action) => baylee_client_core::ledge::shortcut_for(*action),
-            Says::Command(super::MenuAction::KeepWatching) => {
-                Some(baylee_client_core::prefs::Action::Primary)
-            }
-            // The same key the button's own press takes: `menu_click` and the
-            // key handler both go through `Duel::hold_action`, so the cap is
-            // the truth about what the button does and not merely about what
-            // else would do it.
-            Says::Command(super::MenuAction::ToggleGrantedActions) => {
-                Some(baylee_client_core::prefs::Action::GrantedActions)
-            }
-            Says::Command(super::MenuAction::HoldForStack) => {
-                Some(baylee_client_core::prefs::Action::HoldForStack)
-            }
-            // The same key again, and the same reason: `Duel::hold_action`
-            // answers `PriorityHold::Always` while a hold is running, so F6
-            // and this button send one thing. The autopilot has no key and
-            // gets no cap.
-            Says::Command(super::MenuAction::ReleaseHold) => {
-                held.then_some(baylee_client_core::prefs::Action::HoldForStack)
-            }
-            // `Esc` reaches it once nothing nearer is left to take back
-            // (`input::answering`'s ladder).
-            Says::Command(super::MenuAction::CancelCast) => {
-                Some(baylee_client_core::prefs::Action::Cancel)
-            }
-            // A switch is pressed, never keyed: no cap.
-            Says::Command(_) | Says::Switch(_) => None,
-        })
-        .map(|action| action.and_then(legend))
+        .map(|(says, _)| action_of(says, held).and_then(legend))
         .collect()
+}
+
+/// The same while a chooser's box has the keyboard ("Choose a creature
+/// type", "Name a card"): a key that writes into the box answers nothing, so
+/// no button may wear it. Both confirming keys take the picked row there
+/// (`input::subtype_keys`), and the button wears the one that is not Space.
+pub(super) fn keys_beside_a_box(
+    prefs: &crate::prefs::Prefs,
+    answers: &[(Says, String)],
+    held: bool,
+) -> Vec<Option<String>> {
+    use baylee_client_core::prefs::{Action, Chord};
+    let free = |action| {
+        let mut chords = prefs.keymap().chords(action).iter();
+        chords.find(|chord| !chord.writes()).map(Chord::display)
+    };
+    answers
+        .iter()
+        .map(|(says, _)| match action_of(says, held)? {
+            Action::Confirm => free(Action::Primary).or_else(|| free(Action::Confirm)),
+            action => free(action),
+        })
+        .collect()
+}
+
+/// What a button does, as the action whose key does it too.
+const fn action_of(says: &Says, held: bool) -> Option<baylee_client_core::prefs::Action> {
+    match says {
+        Says::Answer(action) => baylee_client_core::ledge::shortcut_for(*action),
+        Says::Command(super::MenuAction::KeepWatching) => {
+            Some(baylee_client_core::prefs::Action::Primary)
+        }
+        // The same key the button's own press takes: `menu_click` and the
+        // key handler both go through `Duel::hold_action`, so the cap is
+        // the truth about what the button does and not merely about what
+        // else would do it.
+        Says::Command(super::MenuAction::ToggleGrantedActions) => {
+            Some(baylee_client_core::prefs::Action::GrantedActions)
+        }
+        Says::Command(super::MenuAction::HoldForStack) => {
+            Some(baylee_client_core::prefs::Action::HoldForStack)
+        }
+        // The same key again, and the same reason: `Duel::hold_action`
+        // answers `PriorityHold::Always` while a hold is running, so F6
+        // and this button send one thing. The autopilot has no key and
+        // gets no cap.
+        Says::Command(super::MenuAction::ReleaseHold) => {
+            if held {
+                Some(baylee_client_core::prefs::Action::HoldForStack)
+            } else {
+                None
+            }
+        }
+        // `Esc` reaches it once nothing nearer is left to take back
+        // (`input::answering`'s ladder).
+        Says::Command(super::MenuAction::CancelCast) => {
+            Some(baylee_client_core::prefs::Action::Cancel)
+        }
+        // A switch is pressed, never keyed: no cap.
+        Says::Command(_) | Says::Switch(_) => None,
+    }
 }

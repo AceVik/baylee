@@ -1,0 +1,34 @@
+{
+  "picture": "branches.png",
+  "size": [
+    992,
+    897
+  ],
+  "note": "x, y in per cent of the picture, r in per cent of its width, phase 0..1",
+  "lights": [
+    {
+      "kind": "lamp",
+      "x": 41.28,
+      "y": 20.17,
+      "r": 2.74,
+      "tint": "#ffcf7a",
+      "phase": 0.618
+    },
+    {
+      "kind": "lamp",
+      "x": 72.92,
+      "y": 54.62,
+      "r": 2.33,
+      "tint": "#ffcf7a",
+      "phase": 0.236
+    },
+    {
+      "kind": "lamp",
+      "x": 16.62,
+      "y": 63.92,
+      "r": 2.85,
+      "tint": "#ffcf7a",
+      "phase": 0.854
+    }
+  ]
+}

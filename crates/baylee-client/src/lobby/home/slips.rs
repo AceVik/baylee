@@ -68,6 +68,13 @@ pub(super) fn middle(fit: &Fit, at: (f32, f32)) -> (f32, f32) {
     (x, y.min(fit.window.1 - below))
 }
 
+/// How far a slip this wide goes to the side to be whole: a narrow window
+/// ends right beside the hourglass.
+pub(super) fn aside(fit: &Fit, x: f32, wide: f32) -> f32 {
+    let room = wide * 0.5 + 8.0 * fit.u;
+    x.max(room).min(fit.window.0 - room) - x
+}
+
 /// Writes the slips whose sentence or window changed.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn write(
@@ -163,7 +170,13 @@ pub(super) fn write(
 pub(super) fn lift(
     heat: Res<Heat>,
     mut slips: Query<(&Slip, &mut Visibility)>,
-    mut papers: Query<(&Paper, &ChildOf, &mut UiTransform, &mut BoxShadow)>,
+    mut papers: Query<(
+        &Paper,
+        &ChildOf,
+        &ComputedNode,
+        &mut UiTransform,
+        &mut BoxShadow,
+    )>,
     mut grounds: Query<(&Ground, &mut ImageNode)>,
     mut words: Query<(&Sentence, &mut TextColor)>,
     mut drawn: Local<[f32; Thing::ALL.len()]>,
@@ -175,13 +188,18 @@ pub(super) fn lift(
             Visibility::Hidden
         });
     }
-    for (paper, anchor, mut at, mut shadow) in &mut papers {
+    for (paper, anchor, size, mut at, mut shadow) in &mut papers {
         let up = heat.slip(paper.0);
-        let u = slips.get(anchor.parent()).map_or(1.0, |(s, _)| s.fit.u);
+        let fit = slips.get(anchor.parent()).map(|(s, _)| s.fit).ok();
+        let u = fit.map_or(1.0, |fit| fit.u);
         if up <= 0.0 && drawn[paper.0.index()] <= 0.0 {
             continue;
         }
-        at.translation = Val2::px(0.0, RISE * u * (1.0 - up));
+        let wide = size.size().x * size.inverse_scale_factor() / SHARP;
+        let aside = fit
+            .zip(paper.0.slip())
+            .map_or(0.0, |(fit, to)| aside(&fit, middle(&fit, to).0, wide));
+        at.translation = Val2::px(aside, RISE * u * (1.0 - up));
         *shadow = BoxShadow::new(
             Color::srgba(0.0, 0.0, 0.0, 0.5 * up),
             px(0),

@@ -399,6 +399,16 @@ fn a_creature_type_is_answered_from_the_decks_quick_list() {
         duel
     };
 
+    let mut picked = question();
+    picked.interaction.as_mut().unwrap().choose_index(1);
+    let mut app = bar_of(picked);
+    app.update();
+    let words = super::answer_tests::said(&mut app);
+    assert!(
+        words.iter().any(|word| word == "Enter") && !words.iter().any(|word| word == "Space"),
+        "Space writes into the box, so OK may not wear it: {words:?}"
+    );
+
     let mut app = bar_of(question());
     app.update();
     // Each chip's words, read from everything under it: a rich label is a

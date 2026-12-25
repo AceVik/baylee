@@ -1048,50 +1048,7 @@ pub(super) fn divisions(league: League) -> u8 {
         _ => 0,
     }
 }
-pub(crate) fn league_name(league: League, lang: Lang) -> &'static str {
-    match league {
-        League::Unranked => Phrase::RankedUnranked,
-        League::Paper => Phrase::RankedPaper,
-        League::Wood => Phrase::RankedWood,
-        League::Iron => Phrase::RankedIron,
-        League::Bronze => Phrase::RankedBronze,
-        League::Silver => Phrase::RankedSilver,
-        League::Gold => Phrase::RankedGold,
-        League::Platinum => Phrase::RankedPlatinum,
-        League::Diamond => Phrase::RankedDiamond,
-        League::Master => Phrase::RankedMaster,
-        League::Grandmaster => Phrase::RankedGrandmaster,
-        League::Champion => Phrase::RankedChampion,
-    }
-    .text(lang)
-}
-pub(crate) fn format_name(format: Format, lang: Lang) -> &'static str {
-    match format {
-        Format::Standard => Phrase::PlayFormatStandard,
-        Format::Highlander => Phrase::PlayFormatHighlander,
-        Format::Commander => Phrase::FormatCommander,
-    }
-    .text(lang)
-}
-fn numeral(division: u8) -> &'static str {
-    match division {
-        1 => "I",
-        2 => "II",
-        3 => "III",
-        4 => "IV",
-        _ => "",
-    }
-}
-pub(crate) fn rank_name(rank: api::Rank, lang: Lang) -> String {
-    let league = league_name(rank.league, lang);
-    if let Some(place) = rank.champion_place {
-        format!("{league} #{place}")
-    } else if let Some(division) = rank.division {
-        format!("{league} {}", numeral(division))
-    } else {
-        league.to_string()
-    }
-}
+pub(crate) use baylee_client_core::ranks::{format_name, league_name, numeral, rank_name};
 
 #[cfg(test)]
 mod win_rate_tests {

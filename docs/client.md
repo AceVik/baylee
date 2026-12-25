@@ -3102,7 +3102,9 @@ row cuts one to `STACK_SENTENCE_LINES` — so **the hover is where the whole
 sentence is read**. `hud::slip` hangs a sheet of parchment under the preview's
 card carrying that one sentence entire: the player's own printing, in the
 player's own language, with `{T}` and the pips as marks and the reminder text
-in the same quieter slant the row uses.
+in the same quieter slant the row uses. The sheet is as wide as the card,
+unless what it says would then be cut or run past a low window: such a text
+gets a width of its own (`slip::hang`; the Ring's four stages at 1280 × 720).
 
 Four decisions in that, and each is easy to get backwards.
 
@@ -4985,15 +4987,17 @@ driven by a tape instead of a socket.
   seat whose hidden cards stay hidden (its player unticked the consent; the
   house and models always share). A hosted tape is asked for that seat and
   the gateway masks it; a local record holds every hand.
-- **The Replays tab** (`Hub::Replays`, `src/lobby/replays.rs`, desktop only)
+- **The library** (`src/lobby/replays.rs`; its page is the Games chapter of the
+  player's book, docs/client-lobby.md §"The profile as a book")
   lists this computer's kept records and the account's hosted games
-  (`GET /replays`, a page of 20, *Older online games*), grouped by day, newest
+  (`GET /replays`, a page of 20, *Older online games*), grouped by month, newest
   first, filtered by source (All, Against the house, Online, Archived),
   result and a query over players and commanders. Nothing is deleted from
-  it: a row's `⋯` *Archive*s it (a kept record moves to `records/archive/`,
+  it: the pointed game's *Archive* puts it away (a kept record moves to `records/archive/`,
   out of the retention's reach; a hosted game is `PUT
   /replays/{g}/archived`, its record stays on the gateway) and *Unarchive*
-  brings it back from *Archived*. The same menu holds the consent for a
+  brings it back from *Archived*, as new as the moment it comes back: it
+  stands among the 20 kept as if it had just been played. The same page holds the consent for a
   hosted game (*Let others see my hand and deck in this game's replay*,
   On/Off, `PUT /replays/{g}/share`), which the end sheet of a hosted game
   shows ticked over its ways. A choice the gateway did not take goes back to
@@ -5005,7 +5009,7 @@ driven by a tape instead of a socket.
   taken stands behind its words until the next press. A page of the list that
   did not come is said and can be asked for again, the first one with *Retry*
   under the list. A replay opens as `Screen::Replay`, never
-  `Screen::Seated`; leaving it comes back to the tab. *Watch replay* stands
+  `Screen::Seated`; leaving it comes back to the book. *Watch replay* stands
   on a finished game's end sheet (a local game, a hosted one the player sat
   in); a replay's end sheet offers *Watch again*, *Watch from…* and *Back to
   replays*.
@@ -5612,36 +5616,40 @@ over a transparent fill (a second quad would darken it) with the card's
 shadow. The material comes in three densities of the same hues
 (`every_density_is_one_glass`):
 
-- **Clear** (α .60 / .54 / .64): over the front door's vista, the sign-in
-  card and its small dialogs.
+- **Clear** (α .60 / .54 / .64): a tray over the lobby's painting whose words
+  stand on plates of their own (the row of activities, the list of tables).
 - **Reading** (α .93 / .90 / .93): every panel, sheet, dialog and window over
-  the lobby's painting or a scrim: the activity tiles, the tables, the
-  hero, the recent games, decks, room, builder, replays, settings, the Daily
-  and Weekly and Tower expedition panels, the chat window, the contacts
-  drawer, the chat's sheets. Measured, not chosen: `muted` and the chat's
+  a painting or a scrim: the front door's cards (over its brightest sky), the
+  activity tiles, the tables, the hero, the recent games, decks, room, builder,
+  replays, settings, the Daily and Weekly and Tower expedition panels, the chat
+  window, the contacts drawer, the chat's sheets. Measured, not chosen: `muted` and the chat's
   soft ink keep 4.5 : 1 over the tavern fire blended in linear light at
   every stop (`the_reading_glass_keeps_quiet_ink_over_the_fire`).
 - **Solid** (α .985 / .98 / .985): menus, popovers, the header's popovers,
   the bell's list, the donation sheet and the chat window while it floats,
-  where the glass stands over words with nothing dimming them.
+  where the glass stands over words with nothing dimming them. Sheets and
+  dialogs too in a window narrower than the painted lobby (Phone, Compact
+  and Narrow): they lie over panels full of words there, and dimmed words
+  still shone through (`surfaces::over_a_page`).
 
 **It is glass of two families** (`shellkit::look`; owner, 23.12.2026: one
 look, and the painted tavern wins over the navy panels, the teal and the cool
 blue that stood on it). *Tavern* is the shell: walnut grounds, worn brass
 edges, a brass primary, a candle's gold for focus and selection, the
 parchment's cream for ink (`shellkit::tokens`). *Dusk* is the blue hour of
-Baylee's own sign-in with its sheets, the advent calendar and everything over
-the game table (the hand ledge's drawer, the tower's panel, the chat while it floats
+the advent calendar and of everything over the game table (the hand ledge's drawer, the tower's panel, the chat while it floats
 there), which keep the colours they were tuned in (`tokens::dusk`). What
 is written on a sheet of the tavern's paper takes `look::PAPER`, dark ink in a
 thin frame. A builder asks its kit, `kit.look()`; a screen of the blue hour is given a kit made
 `ShellMetrics::at_dusk`, and the systems that repaint a control later (sheen,
 focus ring, field edge) read the family off its `look::Kept`. A file that is
-always blue imports `tokens::dusk as tokens`. The front door has both:
-`front::hour` keeps Baylee's sign-in blue and gives the choice of a gateway,
-with all that is asked at one (sign-in, account, guest, the way in, its
-refusals), the shell's colours (owner, 24.12.2026), so its files name no
-family. What stands on its painting (tools, pills, boxes, rows, links) is in
+always blue imports `tokens::dusk as tokens`. The front door is the
+shell's as well, all of it: Baylee's own sign-in, the choice of a gateway and
+what is asked at one (sign-in, account, guest, the way in, the terms, its
+refusals; owner, 24.12.2026). `tests/front_warm.rs` walks its states and finds
+no colour of the blue hour there, and every word on a card readable over the
+brightest stone of the gate behind it.
+What stands on its painting (tools, pills, boxes, rows, links) is in
 `Look::plate`; the walnut plates hold their floors over white sky
 (`the_plates_hold_the_floors`), for which the card there wears the denser
 reading glass. Colours that say something are
@@ -5761,7 +5769,8 @@ when the lane stands back is pure (`client_core::notices`).
   two lines. It stands 5 s, longer under the pointer; a further line takes its
   place with "+1", "+2"; a press opens the chat. It is loud as the kind's level
   says (Off: the count alone), stands over the hand's ledge and so never on its
-  buttons, and a card under it keeps its click. It does not wait for a decision,
+  buttons, and a card or a button of the game under it keeps its click and has
+  it alone. It does not wait for a decision,
   because it covers none.
 - **Read there is read everywhere.** Every frame the lane drops what is read,
   answered or taken back (`Social::settled`, `Bell::unread`). The chat in
@@ -5907,8 +5916,11 @@ one. What a browser says of its hardware is not always so. When the pictures
 are a quarter of a second late for most of three seconds
 (`graphics::FilmWindow`), or the page itself cannot keep up under the full film
 (`quality::FilmOnly`), the small ones take their place for the session, and a
-small one that is late leaves the still. A tab hidden for 4 s gives the decoder
-and its pictures back. A page opens on
+small one that is late leaves the still. A decoder that gives no picture for
+10 s of a page that ran is taken for a lost one (`graphics::FilmSilence`): it
+is reopened, and after the third the still stays. A server may say nothing for
+30 s at a time while a film is fetched, and is asked three times
+(`media::page`). A tab hidden for 4 s gives the decoder and its pictures back. A page opens on
 the still at once: a film never holds its loading screen. It fetches none, a
 pair being some 33 MB, where the browser saves data or is on a mobile network
 (no page learns whether a network is metered), or the system asks for less
@@ -6039,10 +6051,27 @@ an AI").
 A press on a button while a field held the caret moved the kit's focus
 onto the button, which parked the caret, which rebuilt the face before the
 button came up; bevy's `Click` goes only to the entity pressed, so the
-first click was lost. `clicks::Pressing` answers a release on the control
-drawn again in its place, with the same `Press`, when the pressed entity is
-gone; a click bevy does send is answered once
-(`one_click_on_a_button_while_a_field_has_the_caret_is_enough`).
+first click was lost. The same happens wherever a panel is drawn anew while a
+button is down: news of the room under its open menu, an unread line on the
+chat's tabs, a toast. The lobby alone has some hundred such places, so none
+of them is asked to wait for the pointer. One rule holds for all
+(`ui_button::redrawn`): **a control is what it does, not the entity that
+draws it.** What a press began on is remembered by the control's own action
+component, and a release over a control with the equal component is a click
+on that one: a real `PointerClick`, raised once, so every reader hears it
+(the lobby's `clicks`, `ui_button::Clicks`, observers). A release beside it,
+or over a control that by now does something else, is no click. A click bevy
+sends to the entity that is gone is told apart from a click on nothing
+(`Clicked::stale`), so it closes no menu. An action joins by deriving
+`PartialEq`: `ui_button::Clicks<T>` registers what it reads, and a reader of
+its own says `ui_button::know::<T>(world)`. The table's own questions are
+not registered on purpose: a *Pass* drawn anew between press and release
+answers another question than the one that was pressed.
+
+The first press of a finger after a mouse is the other half: it changes
+`InputClass`, by which controls are measured, and so redrew the very tray it
+was on. The class changes only once nothing is down any more
+(`kit::size::follow_the_input`), so no reader has to hold it back itself.
 
 **Keys.** Each face is built from its `TabOrder` (`lobby/front/keys.rs`)
 and walked by the kit's walker. The fields stay the lobby's own editor (a
@@ -8719,7 +8748,9 @@ chooser follows, and for the same reason.
 A creature type is the same list with a filter in front of it, because the
 engine offers all three hundred and fifty and three hundred and fifty buttons
 is not a chooser. A box takes what is typed, twelve matching rows are drawn,
-the cursor walks them and Confirm takes the highlighted one. Cavern of Souls
+the cursor walks them and OK takes the highlighted one. Every key that writes
+is the box's, Space among them, so the button wears the confirming key that
+writes nothing (Enter, by default; `ledge::keys_beside_a_box`). Cavern of Souls
 is why this is not a nicety: it asks its question **as it enters**, so the
 lock it caused was a land drop rather than a deliberate tap, and the card is
 `Coverage::Implemented`, so the deckbuilder offers it.
@@ -10037,7 +10068,8 @@ stands, in every window and with a finger.
 - **With a finger** (a phone, or a table squeezed into a phone's window)
   every room and control is 44 px on the glass and a tag that tall. The first
   tap after a mouse changes the sheet once the finger has lifted
-  (`HeldInput`): redrawn under it, the sheet would lose the tap.
+  (`kit::size::follow_the_input`): redrawn under it, the sheet would lose
+  the tap.
 
 `/state.journeys.map` reports the map standing: every room's state and box,
 the marker and the words; `/state.journeys.badges` the box of every badge
@@ -10748,6 +10780,15 @@ voices sound; a scene change cross-fades with equal power over 1.2 s, an
 ending comes in over 0.25 s, and coming back to a bed that is still fading
 out fades it back up from where it stands in the music, without a restart.
 
+The lobby and the deck builder have three lists of their own
+(`music::track::LISTS`, 24.12.2026): the ordinary one of four pieces, nine for
+Christmas and three for the new year, by the look the
+[season](client-lobby.md#the-home) has. A list goes round without an end, each
+piece crossfading into the next over 4 s, and none follows itself. Which one
+opens it differs from day to day. A change of the season is a crossfade of 5 s.
+A game, the Tower or the Adventure keeps the list's place: the piece goes on
+where it was left, or the next begins when under 20 s of it were left.
+
 At a game's epic moments the title melody returns as one of two stingers cut
 from the title recording. `music::direct` decides it from the screen and the
 `PlayerView` alone: on the rising edge of a board that reads lethal, a player
@@ -10771,7 +10812,7 @@ every build, from plain data (`music::track`): a player tells it how far each
 voice's track is and does what it says.
 
 A browser is the other player (23.12.2026, `baylee-client::music::page`). Its build
-holds no recording, because they are 25 MB: they lie beside the page
+holds no recording, because they are 45 MB: they lie beside the page
 (`assets/music`, laid out by `cargo dev web-staging`, without Adventure's), and
 the browser itself fetches one when it is first to be heard and decodes it as it
 plays, so no long frame of the page's one thread is a gap in the music. Nothing is
@@ -10912,10 +10953,20 @@ sends. **Confirm is lit only when the answer is complete, and Cancel is drawn
 only when the minimum is zero**, which is `Interaction::bounds` answering both
 questions: there is no cancel action on the wire, so a question that will take
 an empty answer is answered by *sending* one and a question that will not has
-no way out to offer. Cancel is not Confirm with different words, though —
-`Interaction::cancel` clears the answer first, because a player who ticked a
-card and then changed their mind must not have that card sent under the word
-"Cancel".
+no way out to offer. Over cards none of which has to be taken Confirm waits
+for one of them, here and on the ledge's row: the confirm key also passes
+priority, and it declined a reveal land, a discard or a land from the hand
+before its player had read the question. Taking none is an answer with its own
+words, its own button and `N` (`Interaction::nothing_answer`); where nothing is
+offered Confirm goes on as before. Cards that must add up to something
+(evidence, CR 701.59a) have no such answer: none of them is refused, so
+neither the button nor `N` offers it. The sheet's button names its key, and
+while the filter box holds the caret, where `N` is a letter, the key that
+leaves the box before it: "None · Enter, N" (`tray::none_keys`), or no key once
+a card is ticked, which that `Enter` would send. Cancel is not Confirm with
+different words, though — `Interaction::cancel` clears the answer first,
+because a player who ticked a card and then changed their mind must not have
+that card sent under the word "Cancel".
 
 Two sizes are derived from all of that rather than chosen. `TRAY_PANEL_W` is
 **one row** — the fixed columns plus a measure for the name and one for the
@@ -11544,8 +11595,8 @@ the next window too). `crate::chatter` drops the echo before anything can
 read it: `drop_chatter` filters bevy's `PointerInput` in `First`
 (`PickingSystems::PostInput`), after the backends wrote it and before
 `pointer_events` turns it into `Pointer<Press>` and `Pointer<Click>`, so
-`ButtonClick`, `pointing::pointer`, every observer and the lobby's
-`Pressing` see one click without knowing why. A mouse press less than
+`ButtonClick`, `pointing::pointer`, every observer and
+`ui_button::redrawn` see one click without knowing why. A mouse press less than
 `CHATTER` (35 ms) after the same button came up, within `SAME_PLACE` (4 px)
 of it, is swallowed with its release; nothing here reads a double click, and
 a hand clicking as fast as it can leaves some 50 ms between letting go and

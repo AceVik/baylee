@@ -20,7 +20,7 @@ pub(in crate::lobby) struct Again {
     /// How much of it is there.
     pub(in crate::lobby) shown: f32,
     /// Which painting, or the one the stage shows.
-    pub(super) view: Option<View>,
+    pub(in crate::lobby) view: Option<View>,
     /// Whether the camera stays out of it, as Play's step has it.
     pub(super) still: bool,
 }

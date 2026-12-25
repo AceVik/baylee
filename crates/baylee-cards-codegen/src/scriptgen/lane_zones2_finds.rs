@@ -466,12 +466,11 @@ impl Tx<'_> {
             return None;
         }
         Some(format!(
-            "Effect::RepeatEachObject {{ zone: ZoneSel::Battlefield, filter: &Filter::Any, \
-             only_found: true, then: &[Effect::RegisterDelayedTrigger {{ when: \
+            "Effect::RegisterDelayedTrigger {{ when: \
              DelayedTriggerWhen::AtStep {{ step: DelayedStep::EndStep, whose: {whose}, \
              this_turn_only: false, recurring: false }}, condition: None, targets: None, \
-             remember: TriggerRemember::EventObject, effects: &[Effect::IfEventObjectMatches {{ \
-             filter: &Filter::ControlledByYou, then: &[Effect::SacrificeEvent] }}] }}] }}"
+             remember: TriggerRemember::FoundTogether, \
+             effects: &[Effect::SacrificeDelayedObjects] }}"
         ))
     }
 

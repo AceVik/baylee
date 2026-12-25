@@ -110,11 +110,20 @@ fn location() -> Location {
 ///
 /// Panics if `id` is not a registered pointer or has no location yet.
 pub fn frame(app: &mut App, id: PointerId, target: Option<Entity>, actions: &[PointerAction]) {
+    frame_over(app, id, target.as_slice(), actions);
+}
+
+/// The same over several things that lie on each other and are all hit.
+///
+/// # Panics
+///
+/// As [`frame`].
+pub fn frame_over(app: &mut App, id: PointerId, targets: &[Entity], actions: &[PointerAction]) {
     let previous = app.world().resource::<HoverMap>().0.clone();
     app.insert_resource(PreviousHoverMap(previous));
-    let hits = target
-        .into_iter()
-        .map(|entity| (entity, HitData::new(Entity::PLACEHOLDER, 0.0, None, None)))
+    let hits = targets
+        .iter()
+        .map(|entity| (*entity, HitData::new(Entity::PLACEHOLDER, 0.0, None, None)))
         .collect();
     app.world_mut().resource_mut::<HoverMap>().insert(id, hits);
     let pointer = app
@@ -144,17 +153,14 @@ pub fn frame(app: &mut App, id: PointerId, target: Option<Entity>, actions: &[Po
 
 /// A primary click, with down and up dispatched in different frames.
 pub fn click(app: &mut App, target: Entity) {
+    click_over(app, &[target]);
+}
+
+/// The same on several things that lie on each other and are all hit.
+pub fn click_over(app: &mut App, targets: &[Entity]) {
     use bevy::picking::pointer::PointerButton;
-    frame(
-        app,
-        PointerId::Mouse,
-        Some(target),
-        &[PointerAction::Press(PointerButton::Primary)],
-    );
-    frame(
-        app,
-        PointerId::Mouse,
-        Some(target),
-        &[PointerAction::Release(PointerButton::Primary)],
-    );
+    for action in [PointerAction::Press, PointerAction::Release] {
+        let action = action(PointerButton::Primary);
+        frame_over(app, PointerId::Mouse, targets, &[action]);
+    }
 }

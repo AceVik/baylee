@@ -3,15 +3,19 @@
 
 use super::{Home, View};
 use crate::vista::{FrontScene, Inset, Settled, Vista};
-use baylee_client_core::lobby::home::{Ellipse, FILM, Fit, MASTER, Material, Says, Thing};
+use baylee_client_core::lobby::home::{Area, Ellipse, FILM, Fit, MASTER, Material, Says, Thing};
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::asset::embedded_asset;
+use bevy::image::ImageLoaderSettings;
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
 /// The paintings, in the order they are wanted.
 const VIEWS: [View; 3] = [View::Home, View::Close, View::Book];
+
+/// The open book, which the profile lays over a page as well.
+pub(in crate::lobby) const MASTER_PICTURE: &str = "scenes/lobby/book.webp";
 
 /// The pictures of each painting, under the client's `assets`
 /// (`art/baylee/lobby/README.md`).
@@ -30,7 +34,7 @@ const PICTURES: [[&str; 4]; 3] = [
     ],
     // The book is one picture: nothing of it is lit by the pointer, and
     // beside it lies the dark.
-    ["scenes/lobby/book.webp"; 4],
+    [MASTER_PICTURE; 4],
 ];
 
 /// Where a painting's lit twin lies in it: its first row and its height in
@@ -72,7 +76,7 @@ const FEATHER: Inset = Inset {
 /// How many frames the picture is drawn under the full-screen tavern before
 /// that one gives way: its textures reach the graphics card a frame or two
 /// after they are read.
-const SETTLE: u8 = 4;
+pub(in crate::lobby) const SETTLE: u8 = 4;
 
 /// What the shader reads (`scene.wesl`).
 #[derive(Clone, Copy, PartialEq, ShaderType, Debug, Default)]
@@ -88,13 +92,15 @@ pub(super) struct HomeParams {
     /// breath, from the invitation.
     pub(super) powers: [Vec4; LIGHTS],
     /// When the wait for the next invitation began, and how much of the words
-    /// is there.
+    /// is there, and how far the flame leans.
     pub(super) since: Vec4,
     /// Where raised letters stand on brass ([`plates`]).
     pub(super) plates: [Vec4; PLATES],
     pub(super) turns: [Vec4; PLATES],
     /// Where the lit twin lies ([`band`]).
     pub(super) band: Vec4,
+    /// The colour of the guest book's ribbon, and how much of it is there.
+    pub(super) ribbon: Vec4,
 }
 
 /// The scene as one picture.
@@ -111,6 +117,8 @@ pub(super) struct HomeMaterial {
     left: Handle<Image>,
     #[texture(5)]
     right: Handle<Image>,
+    #[texture(6)]
+    shapes: Handle<Image>,
 }
 
 impl UiMaterial for HomeMaterial {
@@ -127,7 +135,7 @@ pub(in crate::lobby) struct Stage;
 pub(super) const UNDER: GlobalZIndex = GlobalZIndex(-2);
 
 /// Over the painting, and under every page's own nodes.
-pub(super) const OVER_THE_PAINTING: GlobalZIndex = GlobalZIndex(UNDER.0 + 1);
+pub(in crate::lobby) const OVER_THE_PAINTING: GlobalZIndex = GlobalZIndex(UNDER.0 + 1);
 
 /// The node a painting is drawn in.
 #[derive(Component)]
@@ -136,14 +144,34 @@ pub(super) struct Picture(pub(super) View);
 /// What the film hangs in, which is hidden with the home's painting: a film
 /// nobody sees is not decoded.
 #[derive(Component)]
-pub(super) struct Reel;
+pub(in crate::lobby) struct Reel;
 
 /// The pictures of the paintings, once they were asked for, and how far
 /// they are.
 #[derive(Resource, Default)]
-struct Pictures {
+pub(in crate::lobby) struct Pictures {
     asked: [Option<[Handle<Image>; 4]>; 3],
+    /// The shapes of the things on the table (`super::table`).
+    shapes: Handle<Image>,
     settled: [u8; 3],
+}
+
+impl Pictures {
+    /// A painting's pictures: itself, its lit copy and its wings.
+    pub(super) fn of(&self, view: View) -> Option<&[Handle<Image>; 4]> {
+        self.asked[view as usize].as_ref()
+    }
+
+    /// The shapes of what lies on the home's table.
+    pub(super) const fn shapes(&self) -> &Handle<Image> {
+        &self.shapes
+    }
+
+    /// Whether a painting can be shown: it is read, and has had the time to
+    /// reach the graphics card. Before that its place would be dark.
+    pub(in crate::lobby) fn read(&self, view: View) -> bool {
+        self.settled[view as usize] >= SETTLE
+    }
 }
 
 /// The home's root, for the lobby's camera to spawn: it holds the tavern's
@@ -165,10 +193,15 @@ pub(in crate::lobby) fn stage(commands: &mut Commands, film: Entity) -> Entity {
         .id()
 }
 
+/// The second drawings of the tavern are there.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(in crate::lobby) struct DrawnAgain;
+
 pub(super) fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>() {
         return;
     }
+    bevy::shader::load_shader_library!(app, "painting.wesl");
     embedded_asset!(app, "scene.wesl");
     app.init_resource::<Pictures>();
     if app.get_sub_app(bevy::render::RenderApp).is_none() {
@@ -191,6 +224,7 @@ pub(super) fn install(app: &mut App) {
                 super::again::draw,
             )
                 .chain()
+                .in_set(DrawnAgain)
                 .after(crate::lobby::scenery::Painted)
                 .before(bevy::ui::UiSystems::Prepare)
                 .before(bevy::asset::AssetEventSystems)
@@ -198,8 +232,17 @@ pub(super) fn install(app: &mut App) {
         );
 }
 
-/// Reads the pictures once the front door has its own, one painting after
-/// the other, and stands each painting's node up under the film.
+/// Reads a picture whose parts are numbers and no colours.
+pub(in crate::lobby) fn numbers(server: &AssetServer, path: &'static str) -> Handle<Image> {
+    server
+        .load_builder()
+        .with_settings(|s: &mut ImageLoaderSettings| s.is_srgb = false)
+        .load(path)
+}
+
+/// Reads the pictures once the front door has its own, the home's first and
+/// then the two behind it at once, and stands each painting's node up under
+/// the film.
 fn ask(
     mut commands: Commands,
     server: Res<AssetServer>,
@@ -212,14 +255,22 @@ fn ask(
     if front.is_some_and(|art| art.ready(&server) == Ok(false)) {
         return;
     }
-    let Pictures { asked, settled } = &mut *pictures;
+    let Pictures {
+        asked,
+        shapes,
+        settled,
+    } = &mut *pictures;
+    if *shapes == Handle::default() {
+        *shapes = numbers(&server, "scenes/lobby/things.webp");
+    }
+    let cut = server.is_loaded(shapes.id());
     for view in VIEWS {
         let i = view as usize;
-        if i > 0 && settled[i - 1] < SETTLE {
+        if i > 0 && settled[View::Home as usize] < SETTLE {
             break;
         }
         let handles = asked[i].get_or_insert_with(|| PICTURES[i].map(|path| server.load(path)));
-        if settled[i] < SETTLE && handles.iter().all(|h| server.is_loaded(h.id())) {
+        if settled[i] < SETTLE && cut && handles.iter().all(|h| server.is_loaded(h.id())) {
             settled[i] += 1;
         }
     }
@@ -249,6 +300,7 @@ fn ask(
                         lit,
                         left,
                         right,
+                        shapes: shapes.clone(),
                     })),
                     Pickable::IGNORE,
                 ))
@@ -324,8 +376,7 @@ fn set_in(
 
 /// Hands the shader the picture's place and the lights on it, whenever one
 /// of them has changed.
-#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
-fn paint(
+pub(super) fn paint(
     home: Res<Home>,
     said: Res<super::Said>,
     heat: Res<super::light::Heat>,
@@ -338,7 +389,7 @@ fn paint(
     };
     let moves = f32::from(!ReduceMotion::on(reduce.as_deref()));
     for (picture, computed, handle) in &picture {
-        let (shapes, powers) = heat.lights(&said, picture.0);
+        let (shapes, powers) = heat.lights(picture.0);
         let (plates, turns) = plates(&said.0, picture.0);
         let high = computed.size().y;
         if high <= 0.0 {
@@ -350,14 +401,28 @@ fn paint(
                 heat.over_the_page().unwrap_or(1.0),
                 moves,
                 beside(&fit, picture.0),
-                MASTER.1 / high,
+                MASTER.1 / (high * heat.sits()),
             ),
             shapes,
             powers,
-            since: Vec4::new(heat.waiting_since(), heat.words(picture.0), 0.0, 0.0),
+            since: Vec4::new(
+                heat.waiting_since(),
+                heat.words(picture.0),
+                if picture.0 == View::Home {
+                    heat.leans()
+                } else {
+                    0.0
+                },
+                0.0,
+            ),
             plates,
             turns,
             band: band(picture.0),
+            ribbon: if picture.0 == View::Home {
+                heat.ribbon()
+            } else {
+                Vec4::ZERO
+            },
         };
         if materials.get(&handle.0).is_some_and(|m| m.params != params)
             && let Some(mut material) = materials.get_mut(&handle.0)
@@ -395,12 +460,16 @@ pub(super) fn plates(says: &Says, view: View) -> ([Vec4; PLATES], [Vec4; PLATES]
 
 /// Where the master lies, as shares of the window.
 pub(super) fn master_in(fit: &Fit) -> Vec4 {
-    let (w, h) = fit.window;
+    master_shares(&fit.master, fit.window)
+}
+
+/// The same for any place of the master in any window.
+pub(in crate::lobby) fn master_shares(master: &Area, (w, h): (f32, f32)) -> Vec4 {
     Vec4::new(
-        fit.master.x0 / w,
-        fit.master.y0 / h,
-        fit.master.width() / w,
-        fit.master.height() / h,
+        master.x0 / w,
+        master.y0 / h,
+        master.width() / w,
+        master.height() / h,
     )
 }
 

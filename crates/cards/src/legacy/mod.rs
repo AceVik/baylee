@@ -518,6 +518,7 @@ mod r6_limited_resources;
 mod r6_planetary_annihilation;
 mod r6_razia_s_purification;
 mod r6_single_combat;
+mod r6_will_riker_first_in_the_field;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -2963,6 +2964,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::WHITE_PLUME_ADVENTURER,
         fixed_in: 6,
         old: &r5_white_plume_adventurer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::WILL_RIKER_FIRST_IN_THE_FIELD,
+        fixed_in: 7,
+        old: &r6_will_riker_first_in_the_field::CARD,
     },
     Row {
         card: baylee_core::generated::index::WINDFALL,

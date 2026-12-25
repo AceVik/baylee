@@ -6,6 +6,11 @@ use super::*;
 impl Plugin for LobbyPlugin {
     #[allow(clippy::too_many_lines)] // one plugin: every system the lobby runs, in order
     fn build(&self, app: &mut App) {
+        // A press on any of these outlives a redraw of what it landed on.
+        crate::ui_button::install(app);
+        crate::ui_button::know::<Press>(app.world_mut());
+        crate::ui_button::know::<crate::filterui::FilterAct>(app.world_mut());
+        crate::ui_button::know::<crate::filterui::FilterDone>(app.world_mut());
         app.init_state::<Destination>()
             .add_computed_state::<LobbyShown>();
         // The keymap is the account's, and the account is signed into here —
@@ -64,6 +69,7 @@ impl Plugin for LobbyPlugin {
         // alone may depart; dropping the World must leave the seat resumable.
         crate::vista::install(app);
         home::install(app);
+        season::install(app);
         scenery::install(app);
         app.add_plugins((memorial::CloudPlugin, memorial::BookPlugin));
         // The same orchestra continues through the lobby and every table.
@@ -94,6 +100,7 @@ impl Plugin for LobbyPlugin {
         baylee_client_kit::scroll::install(app);
         front::donate::install(app);
         header::install(app);
+        profilebook::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         ranked_profile::install(app);
         #[cfg(not(target_arch = "wasm32"))]
@@ -513,7 +520,11 @@ impl Plugin for LobbyPlugin {
                         focusing::down_from_search,
                     )
                         .run_if(table_settings::lobby_or_over_table),
-                    focusing::tile_keys.run_if(in_state(LobbyShown)),
+                    // And before the book is written: what a key means is
+                    // what stood there when it was struck.
+                    focusing::tile_keys
+                        .before(home::Measured)
+                        .run_if(in_state(LobbyShown)),
                 )
                     .after(crate::shellkit::focus::FocusSystems)
                     // Before the tree is drawn: a press a key made lands in

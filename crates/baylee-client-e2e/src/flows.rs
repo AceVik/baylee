@@ -25,6 +25,20 @@ impl Client {
         self.open_the_tables()
     }
 
+    /// Presses the first drawn of the controls of `action`, once it is
+    /// there. The profile book draws some presses more than once (a deck's
+    /// editor: its pencil, its row once it is pointed at and the facing
+    /// page), and they all do the same.
+    pub fn click_first(&self, action: &str) -> Result<()> {
+        self.wait_until(action, |s| s.control(action).is_some())?;
+        let screen = self.settled()?;
+        let drawn = screen
+            .control(action)
+            .ok_or_else(|| anyhow::anyhow!("{action} is gone again"))?;
+        let (x, y) = drawn.rect.centre();
+        self.click(at(x, y))
+    }
+
     /// From the lobby to where a table is opened. A window that shows the
     /// painted home goes through its Play and, without a connection, by the
     /// house's bell; a smaller one has the tables from the start.

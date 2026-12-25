@@ -32,6 +32,9 @@ fn excerpt(source: &str, from: usize, to: usize, speed: f32) -> Vec<f32> {
         // Soften the resin click and keep only the thud of each slower layer.
         "die-body" | "die-tip" if speed < 0.5 => "highpass=f=165,lowpass=f=1550,lowpass=f=1600",
         "die-body" | "die-tip" => "highpass=f=68,lowpass=f=3200",
+        // Heard through a roof: the crack is gone and the thud is left.
+        "burst-a" | "burst-b" | "burst-c" => "highpass=f=42,lowpass=f=1700",
+        "rocket" => "highpass=f=180,lowpass=f=2600",
         _ => "highpass=f=60,lowpass=f=14000",
     };
     let filter = format!(
@@ -69,6 +72,7 @@ fn excerpt(source: &str, from: usize, to: usize, speed: f32) -> Vec<f32> {
         "tempt" => 900,
         "completed" => 800,
         "room" => 400,
+        "burst-a" | "burst-b" | "burst-c" | "rocket" => 600,
         _ => 180,
     };
     let fade = (last / 3).min(frame(ends));

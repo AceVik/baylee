@@ -15,7 +15,7 @@ use super::*;
 /// The second cast is the half only a played card can show: the first copy
 /// is in the graveyard by then, so X has grown by exactly one. It also
 /// proves the spell never counts *itself* — it is still on the stack while
-/// it resolves (CR 608.2m), so the first cast is +3/+3 and not +4/+4.
+/// it resolves (CR 608.2n), so the first cast is +3/+3 and not +4/+4.
 #[test]
 fn muscle_burst_counts_three_plus_the_copies_in_every_graveyard() {
     let p0 = PlayerId::new(0);

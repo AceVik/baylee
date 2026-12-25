@@ -1,6 +1,8 @@
-//! The recorded soundtrack: Ogg-Opus files, cut
-//! and levelled from the owner's AI-generated recordings (`docs/legal.md` §5,
-//! `art/baylee/README.md`), embedded so the music plays offline.
+//! The recorded soundtrack: Ogg-Opus files, embedded so the music plays
+//! offline. Most are cut and levelled from the owner's AI-generated recordings;
+//! the carols are arrangements of our own, played by our own program from
+//! recorded instruments (`docs/legal.md` §5 and §"The holidays in the lobby",
+//! `art/baylee/README.md`).
 //!
 //! [`Mixer`] is the performance of [`Desk`] in samples, a pure function of the
 //! [`ScoreRequest`]s it is handed and the samples it renders. Nothing in it
@@ -69,17 +71,19 @@ impl Reel {
         }
     }
 
-    /// Reads a track from its head.
-    fn start(&mut self, track: Track, start: u32) {
+    /// Reads a track from its head, or from this many seconds before its end.
+    fn start(&mut self, track: Track, start: u32, from: Option<f32>) {
         if let Some(decoder) = &mut self.decoder {
             decoder.reset();
         }
         self.playing = Some((track, start));
         self.pcm_len = 0;
         self.pcm_at = 0;
-        self.packet = 0;
-        self.skip = track.stream().pre_skip;
-        self.played = 0;
+        let stream = track.stream();
+        self.played = from.map_or(0, |left| {
+            stream.length.saturating_sub((left * RATE as f32) as usize)
+        });
+        (self.packet, self.skip) = stream.seek(self.played);
         self.amplitude = 0.0;
     }
 
@@ -124,7 +128,7 @@ impl Reel {
         if let Some(wanted) = wanted
             && self.playing.map(|(_, start)| start) != Some(wanted.start)
         {
-            self.start(wanted.track, wanted.start);
+            self.start(wanted.track, wanted.start, wanted.from);
         }
         let from = self.amplitude;
         self.amplitude = wanted.map_or(0.0, |wanted| wanted.amplitude);

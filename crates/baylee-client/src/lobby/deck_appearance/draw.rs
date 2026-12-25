@@ -161,7 +161,7 @@ fn banner_preview(c: &mut Commands, body: Entity, kit: Kit, p: &Page) {
     let Some(banner) = p.current_banner() else {
         return;
     };
-    super::banner::attach(c, body, kit, banner);
+    super::banner::attach(c, body, (kit.m.px(480.0), kit.m.px(7.0)), banner);
     line(
         c,
         body,

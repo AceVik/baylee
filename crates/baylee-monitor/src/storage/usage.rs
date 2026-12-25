@@ -101,7 +101,7 @@ impl Growth {
             covariance += (time - mean_time) * (free - mean_free);
             variance += (time - mean_time) * (time - mean_time);
         }
-        (variance > 0.0).then(|| -covariance / variance)
+        (variance > 0.0).then_some(-covariance / variance)
     }
 }
 

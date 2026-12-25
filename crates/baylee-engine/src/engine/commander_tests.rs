@@ -13,6 +13,7 @@ use super::*;
 use baylee_core::ids::{CardIndex, ObjectId};
 use baylee_core::mana::ManaColor;
 
+mod coming_back;
 mod costs;
 mod draw;
 mod hand_and_library;

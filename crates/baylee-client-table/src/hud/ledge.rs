@@ -21,7 +21,6 @@ use super::*;
 pub(super) mod ai_log;
 mod controls;
 pub(in crate::hud) use controls::Controls;
-pub use controls::{HeldInput, InputNow};
 pub(super) mod drawer;
 pub mod log;
 pub(super) mod menu;

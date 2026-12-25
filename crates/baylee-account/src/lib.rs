@@ -36,7 +36,7 @@ pub use account::{
 #[cfg(feature = "client")]
 pub use account::{
     RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedModelPlay,
-    RankedPlay, RankedTableDecks, ranked_read,
+    RankedPlay, RankedTableDecks, player_awards, player_games, ranked_read,
 };
 #[path = "gateway.rs"]
 mod admission;

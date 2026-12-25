@@ -43,11 +43,17 @@ back to the home. On the unfolded list `Tab` also walks the search, the order
 and the filter chips, `↑` `↓` go between those rows and the tables, `←` `→`
 along the chips, and `Esc` folds it first.
 
-In the opened guest book the focus starts on what waits, or else on the first
-way on. `Tab` walks the left page, the right one and then the beam; `↑` `↓` go
-along a page's lines, `←` `→` to the other page, and `↑` from a page's first
-line up onto the beam. `Esc` leaves a page that was opened from the book for the
-book, and the book for the home.
+In the profile's book the focus starts on what waits, or else on the open
+bookmark. `1` to `6` open a bookmark, `Page Down` and `]` turn a leaf on, `Page
+Up` and `[` back. `Tab` walks the bookmarks, the left page, the right one and
+then the beam; the arrows go to whatever lies that way, across the spine and
+from a page's first line up to the bookmarks. What has the focus is explained
+at the foot of its page. `Enter` or `Space` follows it. On a deck of the
+player's own `E` or `F2` edits it and `Delete` takes it away, with an Undo
+(`Ctrl+Z`); on macOS that is `Cmd+⌫` as well, and `⌫` alone does nothing there,
+so that a hand coming out of the search loses no deck. `Esc` goes from a later
+leaf to its chapter's first, from there out of the book, and first of all puts
+away a sheet that lies over it.
 
 | Action | Default | Status |
 |---|---|---|
@@ -92,7 +98,7 @@ book, and the book for the home.
 | Walk the ability sheet: its column / its mana pips | `W` `S` / `A` `D` | implemented |
 | Turn the ability sheet's page | `0` | implemented |
 | Mulligan keep / bottom | `K` / `B` | implemented |
-| Yes / no; `N` is also *Don't pay* in a payment window that pays for no cast (an echo, a tax), pressed twice: the first press says that the card's consequence follows; and "Don't" where a trigger may go without a target | `Y` / `N` | implemented |
+| Yes / no; `N` is also *Don't pay* in a payment window that pays for no cast (an echo, a tax), pressed twice: the first press says that the card's consequence follows; and "Don't" where a trigger may go without a target, and the answer that takes none where a question offers cards and none of them has to be taken (`Space` and `Enter` wait for a card there) | `Y` / `N` | implemented |
 | Remember this answer: this turn, this game, this deck, always, off (the bookmark beside the answers) | `⇧R` | implemented |
 | Take over from a remembered answer: hold any key to keep it waiting, `Esc` or *Stop* to answer everything yourself this turn | `Esc` | implemented |
 | Let the stack resolve (stop asking me) | `F6` | implemented |
@@ -523,7 +529,8 @@ else reads a key.
 consume the frame even when they change nothing. While the sheet's filter box
 holds the caret, `Space` into an empty box and `Enter` into an empty box or
 once a row is ticked let go of the box and answer as above; with words in the
-box they are the box's (a blank, letting go). An `Enter` with nothing
+box they are the box's (a blank, letting go). `N`, which takes none, is a letter
+there until `Enter` has let go of the box, and the button says so. An `Enter` with nothing
 ticked leaves the dialog standing rather than falling through, because what it
 fell through to was the card the pointer happened to be resting on behind the
 sheet — and opening *that* card's pile is not an answer to the question on the
@@ -682,8 +689,9 @@ its own resolve to nothing at a live table, and are removed in
 | Stop waiting for a tape | `Esc` | while it is being made |
 | Leave | the game menu's *Leave replay* | `Esc` keeps its live rungs and never leaves |
 
-The hub's Replays tab is `3` (`ShellAction::GoReplays`, desktop only); `/`
-focuses its search. Settings is `Ctrl+,` (`Cmd+,` on macOS, `ShellAction::OpenSettings`).
+The player's games are the book's Games chapter, `3` from the lobby
+(`ShellAction::GoReplays`); in the open book the digits are its bookmarks. `/`
+goes to the chapter's search. Settings is `Ctrl+,` (`Cmd+,` on macOS, `ShellAction::OpenSettings`).
 On Ranked play and Tower Echoes, `Esc` dismisses any open inner drawer/popover
 first and then returns to the previous screen, matching their Back buttons.
 

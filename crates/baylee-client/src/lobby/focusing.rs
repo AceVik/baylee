@@ -13,12 +13,11 @@
 //! - **A rebuilt screen keeps its focus**: the tree is rebuilt on every
 //!   change, and the stop that had the ring gets it back by its name.
 //! - **A tile's keys**: `Delete` (`⌫` on macOS) deletes with an Undo,
-//!   `⇧F10` and the context-menu key open its `⋯` (`KEYBOARD.md` §7.6).
+//!   in the book `⇧F10` and the context-menu key lead to what it can be used for.
 //! - **Initial focus** (§1.7): the home's Play, or the thing on its table
 //!   whose page was open; Play's first table row (else Create table),
 //!   Decks' next-game tile (else the first), the room's first seat.
 
-use super::menus::ShellMenu;
 use super::press::Cx;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
@@ -53,7 +52,7 @@ pub(crate) struct Primary(pub Press);
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct OnSpace(pub Press);
 
-/// A deck tile, by its index in the deck list: `Delete` and `⇧F10` act on it.
+/// A deck, by its index in the deck list: `Delete` and Edit's key act on it.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct TileOf(pub usize);
 
@@ -95,6 +94,12 @@ pub(super) fn keys_press(
         // The front door and the settings screen answer their own keys
         // (`front::keys::activate_by_key`): a press is never run twice.
         .filter(|a| !super::front::keys::ours(a.stop.table))
+        // Enter in a line that is being written in is its own
+        // (`keyboard`, [`down_from_search`]), and no press to begin.
+        .filter(|a| {
+            let field = field_of(a.entity, &presses);
+            field.is_none_or(|field| !state.lobby.caret_in(field))
+        })
         .filter_map(|a| {
             // Enter on a choice of the Create-table sheet is the sheet's
             // default button (`KEYBOARD.md` W2 step 6); Space chooses.
@@ -359,13 +364,6 @@ pub(super) fn initial_focus(
             .and_then(|heat| heat.left)
             .and_then(|thing| first("step", thing.id()))
             .or_else(|| first("step", "table")),
-        // Back on the line whose page was open, and on the first way on at
-        // first.
-        Some("book") => was
-            .and_then(line_of_the_book)
-            .into_iter()
-            .chain(["waits", "records", "games", "your-decks", "choose"])
-            .find_map(|id| first("book", id)),
         Some("play") => first("play", "tables")
             .or_else(|| first("play", "minis"))
             .or_else(|| first("play", "create")),
@@ -422,61 +420,35 @@ pub(super) fn initial_focus(
     }
 }
 
-/// The line of the opened guest book that leads to the screen with this tab
-/// order.
-fn line_of_the_book(table: &'static str) -> Option<&'static str> {
-    Some(match table {
-        "picker" => "choose",
-        "ranked-profile" => "records",
-        "decks" => "your-decks",
-        // The Replays page is walked by the order of the tables' page.
-        "play" => "games",
-        _ => return None,
-    })
-}
-
-/// `Delete` (`⌫` on macOS) and `⇧F10` / the context-menu key on a focused
-/// deck tile (`KEYBOARD.md` §7.6).
+/// `Delete` (`⌫` on macOS) on a focused deck (`KEYBOARD.md` §7.6).
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn tile_keys(
     mut keys: MessageReader<bevy::input::keyboard::KeyboardInput>,
-    codes: Option<Res<ButtonInput<KeyCode>>>,
     focus: Res<InputFocus>,
-    visible: Res<InputFocusVisible>,
     tiles: Query<&TileOf>,
     mut state: ResMut<LobbyState>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut scrolled: ResMut<Scrolled>,
     mailbox: Res<Mailbox>,
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
+    held: Option<Res<ButtonInput<KeyCode>>>,
 ) {
     let Some(tile) = focus.get().and_then(|f| tiles.get(f).ok()).copied() else {
         keys.clear();
         return;
     };
-    let shift = codes
-        .as_deref()
-        .is_some_and(|c| c.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     let mut fired = None;
     for key in keys.read() {
         if key.state != ButtonState::Pressed || key.repeat || state.menu.is_some() {
             continue;
         }
-        fired = match key.key_code {
-            KeyCode::Delete => Some(Press::Decks(super::decks::DecksPress::Delete(tile.0))),
-            KeyCode::Backspace if crate::shellkit::keys::mac() => {
-                Some(Press::Decks(super::decks::DecksPress::Delete(tile.0)))
-            }
-            KeyCode::F10 if shift => Some(Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(
-                tile.0,
-            )))),
-            KeyCode::ContextMenu => Some(Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(
-                tile.0,
-            )))),
-            _ => fired,
-        };
+        let command = held
+            .as_deref()
+            .is_some_and(crate::shellkit::keys::command_held);
+        if deletes(key.key_code, command, crate::shellkit::keys::mac()) {
+            fired = Some(Press::Decks(super::decks::DecksPress::Delete(tile.0)));
+        }
     }
-    let _ = visible;
     if let Some(press) = fired {
         super::press::run(
             press,
@@ -491,41 +463,71 @@ pub(super) fn tile_keys(
     }
 }
 
+/// Whether this key takes away the deck the keys are on. A Mac's keyboard has
+/// no Delete of its own, and `⌘⌫` stands for it there; `⌫` alone takes back a
+/// letter, for a hand that has just left the search.
+const fn deletes(key: KeyCode, command: bool, mac: bool) -> bool {
+    match key {
+        KeyCode::Delete => true,
+        KeyCode::Backspace => mac && command,
+        _ => false,
+    }
+}
+
 /// The tile the ring is on, for `e` / `F2` (Edit, the shell keymap's).
 pub(super) fn focused_tile(focus: &InputFocus, tiles: &Query<&TileOf>) -> Option<usize> {
     focus.get().and_then(|f| tiles.get(f).ok()).map(|t| t.0)
 }
 
-/// `↓` in Play's or Decks' search goes to the first table row or deck tile
+/// `↓` in a search goes to the first table row, set or entry of the book
 /// (`KEYBOARD.md` W3 step 2): the search filters as it is typed, and the
-/// list under it is where the arrow points.
+/// list under it is where the arrow points. In the book Enter goes there too.
 pub(super) fn down_from_search(
     mut keys: MessageReader<bevy::input::keyboard::KeyboardInput>,
     mut focus: ResMut<InputFocus>,
+    mut visible: ResMut<InputFocusVisible>,
     stops: Query<(Entity, &Stop)>,
     mut kept: ResMut<Kept>,
 ) {
-    let down = keys
-        .read()
-        .any(|k| k.state == ButtonState::Pressed && k.key_code == KeyCode::ArrowDown);
-    if !down {
+    let (mut down, mut enter) = (false, false);
+    for key in keys.read().filter(|k| k.state == ButtonState::Pressed) {
+        down |= key.key_code == KeyCode::ArrowDown;
+        enter |= key.key_code == KeyCode::Enter;
+    }
+    if !down && !enter {
         return;
     }
     let Some(here) = focus.get().and_then(|f| stops.get(f).ok()).map(|(_, s)| *s) else {
         return;
     };
-    let list = match (here.table, here.id) {
-        ("play", "search") => "tables",
-        ("decks", "search") => "tiles",
-        ("draft", "search") => "sets",
-        _ => return,
+    let on = |stop: &Stop| match (here.table, here.id) {
+        ("play", "search") => down && stop.id == "tables",
+        ("draft", "search") => down && stop.id == "sets",
+        // The list on the page is the answer, for Enter as well.
+        ("book", "search") => super::profilebook::keys::is_row(stop.id),
+        _ => false,
     };
     let first = stops
         .iter()
-        .filter(|(_, s)| s.table == here.table && s.id == list)
-        .min_by_key(|(_, s)| s.item);
+        .filter(|(_, s)| s.table == here.table && on(s))
+        .min_by_key(|(_, s)| (s.item, s.id));
     if let Some((entity, stop)) = first {
         focus.set(entity, FocusCause::Navigated);
+        visible.0 = true;
         kept.0 = Some(*stop);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_letter_taken_back_after_the_search_takes_no_deck_away() {
+        for mac in [false, true] {
+            assert!(deletes(KeyCode::Delete, false, mac));
+            assert!(!deletes(KeyCode::Backspace, false, mac));
+            assert_eq!(deletes(KeyCode::Backspace, true, mac), mac);
+        }
     }
 }

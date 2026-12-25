@@ -3,6 +3,8 @@ NounArmiesToAmass =
        *[other] 動員する軍団
     }
 EnterTappedForCounters = タップ状態で戦場に出て、{ $counter }を{ $count }個得る？
+RevealToEnterUntapped = 手札からこれらのカードを1枚公開して、この土地をアンタップ状態で戦場に出す？
+RevealNothing = 公開しない
 ChooseEntryOrder = どのパーマネントの戦場に出る際の置換効果を先に適用する？
 ChooseEntryReplacement = 次にどの戦場に出る際の置換効果を適用する？
 ChooseDredge = カードを引く代わりに発掘する？墓地から1枚選ぶか、何も選ばず確定してカードを引く。

@@ -175,7 +175,7 @@ fn whoever_has_friends_can_open_their_list_from_the_pod() {
 fn an_accepted_invite_opens_the_page_and_the_locked_pod() {
     let (mut app, pod) = locked();
     press(&mut app, Press::Draft(Action::Close));
-    lobby_mut(&mut app).hub = Hub::Decks;
+    lobby_mut(&mut app).read_book(crate::lobby::Chapter::Decks);
     app.update();
     let join = ChatJoin::Draft(OTHER.into(), INVITE.into());
     app.world_mut().resource_mut::<ChatJoins>().0.push(join);

@@ -1,0 +1,394 @@
+{
+  "picture": "christmas.png",
+  "size": [
+    663,
+    1381
+  ],
+  "note": "x, y in per cent of the picture, r in per cent of its width, phase 0..1 (so that no two lights move together)",
+  "lights": [
+    {
+      "kind": "candle",
+      "x": 56.24,
+      "y": 16.70,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.618
+    },
+    {
+      "kind": "candle",
+      "x": 41.09,
+      "y": 22.24,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.236
+    },
+    {
+      "kind": "candle",
+      "x": 60.86,
+      "y": 21.31,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.854
+    },
+    {
+      "kind": "candle",
+      "x": 55.20,
+      "y": 28.46,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.472
+    },
+    {
+      "kind": "candle",
+      "x": 36.37,
+      "y": 29.12,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.090
+    },
+    {
+      "kind": "candle",
+      "x": 39.53,
+      "y": 32.95,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.708
+    },
+    {
+      "kind": "candle",
+      "x": 61.78,
+      "y": 36.61,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.326
+    },
+    {
+      "kind": "candle",
+      "x": 71.64,
+      "y": 36.13,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.944
+    },
+    {
+      "kind": "candle",
+      "x": 31.43,
+      "y": 42.85,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.562
+    },
+    {
+      "kind": "candle",
+      "x": 78.93,
+      "y": 46.97,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.180
+    },
+    {
+      "kind": "candle",
+      "x": 47.93,
+      "y": 48.59,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.798
+    },
+    {
+      "kind": "candle",
+      "x": 72.37,
+      "y": 50.63,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.416
+    },
+    {
+      "kind": "candle",
+      "x": 27.44,
+      "y": 56.31,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.034
+    },
+    {
+      "kind": "candle",
+      "x": 47.30,
+      "y": 64.66,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.652
+    },
+    {
+      "kind": "candle",
+      "x": 81.10,
+      "y": 60.10,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.270
+    },
+    {
+      "kind": "candle",
+      "x": 15.57,
+      "y": 70.60,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.888
+    },
+    {
+      "kind": "candle",
+      "x": 79.16,
+      "y": 72.85,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.506
+    },
+    {
+      "kind": "candle",
+      "x": 34.46,
+      "y": 74.77,
+      "r": 1.06,
+      "tint": "#ffd08a",
+      "phase": 0.124
+    },
+    {
+      "kind": "ball",
+      "x": 47.83,
+      "y": 18.15,
+      "r": 2.10,
+      "tint": "#ffc86a",
+      "phase": 0.742
+    },
+    {
+      "kind": "ball",
+      "x": 56.21,
+      "y": 18.00,
+      "r": 1.86,
+      "tint": "#ff5a3c",
+      "phase": 0.360
+    },
+    {
+      "kind": "ball",
+      "x": 48.29,
+      "y": 28.74,
+      "r": 2.56,
+      "tint": "#ff5a3c",
+      "phase": 0.978
+    },
+    {
+      "kind": "ball",
+      "x": 62.11,
+      "y": 27.51,
+      "r": 1.71,
+      "tint": "#7aa8ff",
+      "phase": 0.596
+    },
+    {
+      "kind": "ball",
+      "x": 66.77,
+      "y": 33.81,
+      "r": 2.41,
+      "tint": "#ffc86a",
+      "phase": 0.214
+    },
+    {
+      "kind": "ball",
+      "x": 31.91,
+      "y": 36.42,
+      "r": 2.56,
+      "tint": "#ff5a3c",
+      "phase": 0.832
+    },
+    {
+      "kind": "ball",
+      "x": 67.39,
+      "y": 45.92,
+      "r": 3.26,
+      "tint": "#ff5a3c",
+      "phase": 0.450
+    },
+    {
+      "kind": "ball",
+      "x": 71.51,
+      "y": 43.98,
+      "r": 1.86,
+      "tint": "#7aa8ff",
+      "phase": 0.068
+    },
+    {
+      "kind": "ball",
+      "x": 29.81,
+      "y": 52.09,
+      "r": 3.26,
+      "tint": "#ffc86a",
+      "phase": 0.686
+    },
+    {
+      "kind": "ball",
+      "x": 81.52,
+      "y": 55.78,
+      "r": 2.41,
+      "tint": "#ff5a3c",
+      "phase": 0.304
+    },
+    {
+      "kind": "ball",
+      "x": 75.54,
+      "y": 58.27,
+      "r": 3.26,
+      "tint": "#ffc86a",
+      "phase": 0.922
+    },
+    {
+      "kind": "ball",
+      "x": 16.07,
+      "y": 64.16,
+      "r": 2.48,
+      "tint": "#ff5a3c",
+      "phase": 0.540
+    },
+    {
+      "kind": "ball",
+      "x": 34.70,
+      "y": 68.86,
+      "r": 3.80,
+      "tint": "#ff5a3c",
+      "phase": 0.158
+    },
+    {
+      "kind": "ball",
+      "x": 85.09,
+      "y": 67.11,
+      "r": 2.10,
+      "tint": "#ff5a3c",
+      "phase": 0.776
+    },
+    {
+      "kind": "ball",
+      "x": 65.68,
+      "y": 77.28,
+      "r": 3.57,
+      "tint": "#7aa8ff",
+      "phase": 0.394
+    },
+    {
+      "kind": "star",
+      "x": 51.09,
+      "y": 4.84,
+      "r": 5.13,
+      "tint": "#ffe2a0",
+      "phase": 0.012
+    },
+    {
+      "kind": "spark",
+      "x": 56.86,
+      "y": 4.06,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.630
+    },
+    {
+      "kind": "spark",
+      "x": 51.13,
+      "y": 1.09,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.248
+    },
+    {
+      "kind": "spark",
+      "x": 49.92,
+      "y": 28.60,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.866
+    },
+    {
+      "kind": "spark",
+      "x": 36.18,
+      "y": 68.26,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.484
+    },
+    {
+      "kind": "spark",
+      "x": 30.75,
+      "y": 51.48,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.102
+    },
+    {
+      "kind": "spark",
+      "x": 76.71,
+      "y": 57.57,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.720
+    },
+    {
+      "kind": "spark",
+      "x": 68.48,
+      "y": 45.33,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.338
+    },
+    {
+      "kind": "spark",
+      "x": 85.02,
+      "y": 67.03,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.956
+    },
+    {
+      "kind": "spark",
+      "x": 53.39,
+      "y": 23.24,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.574
+    },
+    {
+      "kind": "spark",
+      "x": 50.94,
+      "y": 44.85,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.192
+    },
+    {
+      "kind": "spark",
+      "x": 44.18,
+      "y": 62.03,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.810
+    },
+    {
+      "kind": "spark",
+      "x": 55.60,
+      "y": 39.88,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.428
+    },
+    {
+      "kind": "spark",
+      "x": 71.19,
+      "y": 54.43,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.046
+    },
+    {
+      "kind": "spark",
+      "x": 60.41,
+      "y": 62.45,
+      "r": 0.53,
+      "tint": "#ffe6b4",
+      "phase": 0.664
+    }
+  ]
+}

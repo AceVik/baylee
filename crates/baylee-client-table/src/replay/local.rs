@@ -20,14 +20,11 @@ use baylee_record::Line;
 
 /// The folder the kept records live in (`crate::records`).
 const FOLDER: &str = "records";
-/// The archived ones, under it: out of the list, out of the retention's
-/// reach (it trims the folder's own files only), there to be brought back.
-const ARCHIVE: &str = "archive";
 
 /// The kept records' folder, and its archive.
 fn folders() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
     let folder = crate::settings::store::folder(FOLDER)?;
-    let archive = folder.join(ARCHIVE);
+    let archive = folder.join(crate::records::ARCHIVE);
     Some((folder, archive))
 }
 
@@ -46,7 +43,8 @@ pub fn read(file: &str) -> Option<Vec<u8>> {
 
 /// Archives a kept record, or brings it back (the Replays list's Archive
 /// and Unarchive): the file moves between the folder and its archive.
-/// Nothing is deleted. Only a file the records' own name pattern names.
+/// Nothing is deleted. Only a file the records' own name pattern names. One
+/// brought back counts as new for the retention.
 ///
 /// # Errors
 /// The move failed, in the file system's words.
@@ -54,16 +52,8 @@ pub fn archive(file: &str, archived: bool) -> Result<(), String> {
     if !baylee_client_core::bugreport::is_record_file_name(file) {
         return Err("not a kept record".to_string());
     }
-    let (folder, archive) = folders().ok_or("no settings folder")?;
-    let (from, to) = if archived {
-        (folder.join(file), archive.join(file))
-    } else {
-        (archive.join(file), folder.join(file))
-    };
-    if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    std::fs::rename(from, to).map_err(|e| e.to_string())
+    let (folder, _) = folders().ok_or("no settings folder")?;
+    crate::records::put_away(&folder, file, archived).map_err(|e| e.to_string())
 }
 
 /// The preset a record was built from: its header's.

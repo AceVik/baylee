@@ -7,7 +7,10 @@ use super::*;
 /// decimals), and the frames `ffmpeg -i <file> -f s16le` decodes from it
 /// (libavcodec's own Opus decoder and Ogg demuxer, 18.11.2026), which is the
 /// last granule position less the pre-skip.
-const LENGTHS: [(Track, f64, usize); Track::ALL.len()] = [
+///
+/// The pieces the lobby's playlists were given since are no part of it: they
+/// come and go, and [`every_piece_of_a_playlist_is_one`] says what each must be.
+const LENGTHS: [(Track, f64, usize); 21] = [
     (Track::Title, 112.12, 5_381_643),
     (Track::Lobby, 174.90, 8_394_711),
     (Track::Combat, 174.61, 8_380_918),
@@ -59,7 +62,6 @@ fn rms(frames: &[[f32; 2]]) -> f32 {
 #[test]
 fn every_embedded_file_parses() {
     for (track, seconds, frames) in LENGTHS {
-        assert_eq!(Track::ALL[track as usize], track);
         let stream = ogg::Stream::parse(track.bytes()).expect("parses");
         assert!(stream.packets() > 0, "{track:?}");
         assert_eq!(stream.length, frames, "{track:?}");
@@ -74,6 +76,38 @@ fn every_embedded_file_parses() {
             (stream.gain - 1.0).abs() < 1e-6,
             "{track:?}: no header gain"
         );
+    }
+}
+
+/// A piece of a playlist lasts long enough to be one, is levelled in its samples
+/// and not by its header, and its file is there once.
+#[test]
+fn every_piece_of_a_playlist_is_one() {
+    let mut files = std::collections::HashSet::new();
+    for (at, track) in Track::ALL.iter().enumerate() {
+        assert_eq!(*track as usize, at);
+        assert!(files.insert(track.file()), "{track:?} is there twice");
+    }
+    for track in super::super::track::LISTS.into_iter().flatten() {
+        let stream = track.stream();
+        let seconds = stream.length as f64 / f64::from(RATE);
+        assert!((60.0..240.0).contains(&seconds), "{track:?}: {seconds} s");
+        assert!((stream.gain - 1.0).abs() < 1e-6, "{track:?}");
+        let mut pcm = vec![0.0f32; ogg::MAX_FRAMES * 2];
+        let packets = stream.packets();
+        for part in [0..100, packets - 100..packets] {
+            let mut decoder = OpusDecoder::new(RATE, 2).expect("a decoder");
+            let mut peak = 0.0f32;
+            for index in part {
+                let packet = stream.packet(index).expect("indexed");
+                let count = decoder
+                    .decode_float(packet, &mut pcm, false)
+                    .expect("decodes");
+                assert_eq!(Some(count), ogg::duration(packet), "{track:?} {index}");
+                peak = pcm[..count * 2].iter().fold(peak, |p, s| p.max(s.abs()));
+            }
+            assert!(peak.is_finite() && peak < 1.0, "{track:?}: {peak}");
+        }
     }
 }
 
@@ -116,6 +150,17 @@ fn decodes_whole(track: Track, frames: usize) {
     assert!(peak > 0.05 && peak < 1.0, "{track:?}: peak {peak}");
 }
 
+/// The same for the playlists: half an hour of music, which takes a debug
+/// build minutes. Their heads and tails, where one piece meets the next, are
+/// decoded in every run ([`every_piece_of_a_playlist_is_one`]).
+#[test]
+#[ignore = "minutes long: run it when a piece of a playlist is new"]
+fn every_piece_of_a_playlist_decodes_whole() {
+    each_at_once(super::super::track::LISTS.concat(), |track| {
+        decodes_whole(track, track.stream().length);
+    });
+}
+
 /// Every packet of every file decodes, without a panic and to finite
 /// samples, and a reel gives out exactly the playable length: pre-skip
 /// dropped at the head and the last packet trimmed at the final granule.
@@ -129,7 +174,7 @@ fn every_file_decodes_whole_and_finite() {
     // files; the long ones run the same code for longer).
     for track in [Track::Draw, Track::StingerCall, Track::StingerEpic] {
         let mut reel = Reel::new();
-        reel.start(track, 1);
+        reel.start(track, 1, None);
         let count = std::iter::from_fn(|| reel.next()).count();
         assert_eq!(count, track.stream().length, "{track:?}");
         assert_eq!(reel.packet, track.stream().packets(), "{track:?}");
@@ -166,7 +211,7 @@ fn decodes_as_ffmpeg_does() {
         .map(|b| f32::from_le_bytes(*b))
         .collect();
     let mut reel = Reel::new();
-    reel.start(track, 1);
+    reel.start(track, 1, None);
     let ours: Vec<f32> = std::iter::from_fn(|| reel.next()).flatten().collect();
     assert_eq!(ours.len(), theirs.len(), "same length");
     let difference = |lag: usize| {
@@ -191,7 +236,7 @@ fn decodes_as_ffmpeg_does() {
 #[test]
 fn the_title_sounds_at_both_ends() {
     let mut reel = Reel::new();
-    reel.start(Track::Title, 1);
+    reel.start(Track::Title, 1, None);
     let all: Vec<[f32; 2]> = std::iter::from_fn(|| reel.next()).collect();
     let second = RATE as usize;
     let head = rms(&all[..second]);
@@ -206,14 +251,14 @@ fn the_title_sounds_at_both_ends() {
 #[test]
 fn a_restarted_voice_repeats_itself_exactly() {
     let mut fresh = Reel::new();
-    fresh.start(Track::StingerCall, 1);
+    fresh.start(Track::StingerCall, 1, None);
     let first: Vec<[f32; 2]> = std::iter::from_fn(|| fresh.next()).take(48_000).collect();
     let mut again = Reel::new();
-    again.start(Track::Lobby, 1);
+    again.start(Track::Lobby, 1, None);
     for _ in 0..30_000 {
         again.next();
     }
-    again.start(Track::StingerCall, 1);
+    again.start(Track::StingerCall, 1, None);
     let second: Vec<[f32; 2]> = std::iter::from_fn(|| again.next()).take(48_000).collect();
     assert_eq!(first, second);
 }
@@ -288,7 +333,7 @@ fn each_border_crossfades_into_the_next_regional_bed() {
         heard.push(track.bytes());
         let next = ScoreRequest::unpack(request(scene).pack());
         assert_eq!(next, request(scene));
-        assert_eq!(Track::bed(next.scene), Some(track));
+        assert_eq!(Track::pieces(next.scene), [track]);
         let playing = |mixer: &Mixer, track| {
             mixer.desk.voices[..STINGER]
                 .iter()
@@ -488,4 +533,36 @@ fn a_stinger_over_the_bed_stays_below_full_scale() {
         assert!(peak < 1.0, "peak {peak}");
         assert!(bent < out.len() / 1000, "{bent} frames bent");
     }
+}
+
+/// The lobby goes on in the middle of a piece: the reel then gives out what it
+/// gives out there when it is read from its head.
+#[test]
+fn a_reel_starts_in_the_middle_as_if_it_had_played() {
+    let track = Track::Draw;
+    let length = track.stream().length;
+    let mut whole = Reel::new();
+    whole.start(track, 1, None);
+    let all: Vec<_> = std::iter::from_fn(|| whole.next()).collect();
+    assert_eq!(all.len(), length);
+    for left in [15.0f32, 7.3, 0.05] {
+        let mut reel = Reel::new();
+        reel.start(track, 1, Some(left));
+        let Progress::Left(says) = reel.progress() else {
+            panic!("it plays");
+        };
+        assert!((says - left).abs() < 1e-3);
+        let rest: Vec<_> = std::iter::from_fn(|| reel.next()).collect();
+        let at = length - rest.len();
+        assert!((rest.len() as f32 / RATE as f32 - left).abs() < 1e-3);
+        let off = rest
+            .iter()
+            .zip(&all[at..])
+            .map(|(a, b)| (a[0] - b[0]).abs().max((a[1] - b[1]).abs()))
+            .fold(0.0f32, f32::max);
+        assert!(off < 0.02, "{left} s before its end: {off}");
+    }
+    let mut early = Reel::new();
+    early.start(track, 1, Some(1e6));
+    assert_eq!(early.played, 0, "more than there is: its head");
 }

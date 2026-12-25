@@ -194,6 +194,40 @@ fn what_is_said_while_it_is_shut_comes_up_at_the_button() {
     assert!(bubble(&mut rig).is_none(), "the window says it itself");
 }
 
+/// It hung over a button of the game, and a press on both went to either: the
+/// game's deed was not done, or the chat stayed shut.
+#[test]
+fn a_button_of_the_game_under_it_keeps_its_click_for_itself() {
+    #[derive(Component, Clone, PartialEq)]
+    struct Pass;
+    #[derive(Resource, Default)]
+    struct Passed(usize);
+    let mut rig = with_the_button();
+    let read = |mut clicks: crate::ui_button::Clicks<Pass>, mut passed: ResMut<Passed>| {
+        passed.0 += clicks.read().len();
+    };
+    rig.app.init_resource::<Passed>().add_systems(Update, read);
+    hear(&mut rig, FIRST, "hello");
+    rig.frames(3);
+    // Which of two is told of a press first is up to their numbers: several.
+    for done in 1..=8 {
+        let world = rig.app.world_mut();
+        let button = (crate::ui_button::UiButton, Node::default(), Pass);
+        let button = world.spawn(button).id();
+        let word = world.spawn((Node::default(), ChildOf(button))).id();
+        let (at, _) = bubble(&mut rig).unwrap();
+        testing::click_over(&mut rig.app, &[at, word]);
+        rig.frames(1);
+        assert!(!ui(&rig).open, "the button has it");
+        let passed = rig.app.world().resource::<Passed>().0;
+        assert_eq!(passed, done, "and does its deed");
+    }
+    let (at, _) = bubble(&mut rig).expect("and what was said still stands");
+    testing::click(&mut rig.app, at);
+    rig.frames(3);
+    assert!(ui(&rig).open, "beside the button it opens the chat");
+}
+
 #[test]
 fn a_table_chat_switched_off_only_counts() {
     let mut rig = with_the_button();

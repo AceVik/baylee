@@ -82,6 +82,16 @@ pub(super) fn context_from_departure(
     }
 }
 
+/// What the reveal around this instruction found and is still that object.
+fn found_together(state: &GameState, res: &Resolution) -> SmallVec<[RememberedContext; 2]> {
+    res.subject
+        .found
+        .iter()
+        .filter(|found| super::subjects::is_current(state, **found))
+        .map(|found| context_from_object(state, found.object, Some(found.version)))
+        .collect()
+}
+
 /// Resolve a [`TriggerRemember`] specification against the current [`Resolution`].
 pub(super) fn resolve_remembered(
     state: &GameState,
@@ -128,6 +138,7 @@ pub(super) fn resolve_remembered(
                     .collect()
             }
         }
+        TriggerRemember::FoundTogether => found_together(state, res),
         TriggerRemember::EventObject => event_object_context(state, res),
         TriggerRemember::EventSubject => {
             let Some(subject) = state.object(res.on_stack).and_then(|o| {
@@ -457,7 +468,9 @@ fn register_at_step(
         });
     } else if matches!(
         remember,
-        TriggerRemember::TargetAndSacrificed | TriggerRemember::TargetsTogether
+        TriggerRemember::TargetAndSacrificed
+            | TriggerRemember::TargetsTogether
+            | TriggerRemember::FoundTogether
     ) {
         let objects: Vec<DamageSourceRef> = resolve_remembered(state, res, remember)
             .into_iter()

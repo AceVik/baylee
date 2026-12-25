@@ -3,8 +3,8 @@
 //! Room still locked (CR 709.5); for Class levels and level counters, and
 //! for a permanent that has lost all its abilities (report 21) or that an
 //! effect keeps from untapping (report 01a23845).
+use super::ledge::Controls;
 use super::ledge::players::PlayersStrip;
-use super::ledge::{Controls, HeldInput, InputNow};
 use super::type_notice::{self, NoticeWords, TypeNotice, type_words};
 use super::{UiFonts, glyph, icon_tf, palette, tf};
 use crate::{Duel, settings::ClientSettings, table};
@@ -48,17 +48,24 @@ fn counter_icon(object: &baylee_view::PublicObject) -> Option<char> {
 
 #[cfg(test)]
 fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option<String> {
-    words_with(object, lang, detail, true)
+    words_with(object, lang, detail, detail, true)
 }
 
 /// What the rules made of a permanent beside its characteristics: suspected, and
-/// the marks it carries.
-fn designations(object: &baylee_view::PublicObject, lang: Lang) -> impl Iterator<Item = String> {
+/// the marks it carries. `asked` of this permanent, goaded says what it does.
+fn designations(
+    object: &baylee_view::PublicObject,
+    lang: Lang,
+    asked: bool,
+) -> impl Iterator<Item = String> {
     object
         .suspected
         .then_some(Phrase::HudSuspected)
         .into_iter()
-        .chain(object.marks.iter().map(mark_name))
+        .chain(object.marks.iter().map(move |mark| match mark {
+            baylee_view::PermanentMark::Goaded if asked => Phrase::HudGoadedRule,
+            _ => mark_name(mark),
+        }))
         .map(move |name| name.text(lang).to_string())
 }
 
@@ -71,10 +78,14 @@ const fn mark_name(mark: baylee_view::PermanentMark) -> Phrase {
         PermanentMark::Saddled => Phrase::HudSaddled,
         PermanentMark::Solved => Phrase::HudSolved,
         PermanentMark::Harnessed => Phrase::HudHarnessed,
+        PermanentMark::Goaded => Phrase::HudGoaded,
+        PermanentMark::Returning => Phrase::HudReturning,
     }
 }
 
-/// The label's words. `own_types` says whether it says the permanent's
+/// The label's words. `asked` is this permanent under the pointer, or every
+/// one while the reading key is held: what a word means is said then.
+/// `own_types` says whether it says the permanent's
 /// changed card types itself ("Now: Artifact — Treasure"): not where a
 /// notice at the table's middle already says the whole change
 /// (`typechange::TypeChanges::explained`, report 01a280a4).
@@ -82,6 +93,7 @@ fn words_with(
     object: &baylee_view::PublicObject,
     lang: Lang,
     detail: bool,
+    asked: bool,
     own_types: bool,
 ) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
@@ -90,7 +102,7 @@ fn words_with(
     if object.status.has_no_abilities() {
         parts.push(Phrase::NoAbilities.text(lang).to_string());
     }
-    parts.extend(designations(object, lang));
+    parts.extend(designations(object, lang, asked));
     // Card types its print no longer says (report 01a27b3afa14): a creature
     // card Vraska, the Silencer brought back as a Treasure artifact stood in
     // the artifacts' row with a creature's print and nothing to say why.
@@ -338,7 +350,7 @@ pub fn sync(
     )>,
     mut icons: Query<&mut TextSpan, With<ChargeIcon>>,
     (mut notices, mut notice_text): Notices<'_, '_>,
-    (input, mut held): (InputNow, Local<HeldInput>),
+    input: Option<Res<crate::shellkit::InputClass>>,
 ) {
     let lang = Lang::of(&settings.lang);
     let detail = mode.as_ref().is_some_and(|m| m.held);
@@ -495,7 +507,7 @@ pub fn sync(
         .view
         .as_ref()
         .map_or_default(baylee_client_core::dungeonmap::travellers);
-    let touch = held.of(&input) == crate::shellkit::InputClass::Touch;
+    let touch = input.as_deref().copied().unwrap_or_default() == crate::shellkit::InputClass::Touch;
     let finger = touch.then(|| Controls::touch(ui.as_deref().map_or(1.0, |ui| ui.0)).finger());
     for (id, label, icon_glyph) in wanted {
         let walker = walkers.iter().find(|walker| walker.object == id);
@@ -629,9 +641,9 @@ fn wanted_labels(
             // A change the table's notice says whole is said here only where
             // the player asks about this card: hovered, or every card while
             // the reading key is held (report 01a280a4).
-            let own_types =
-                detail || duel.hovered == Some(object.id) || !changes.explained(object.id);
-            let mut parts: Vec<_> = words_with(object, lang, detail, own_types)
+            let asked = detail || duel.hovered == Some(object.id);
+            let own_types = asked || !changes.explained(object.id);
+            let mut parts: Vec<_> = words_with(object, lang, detail, asked, own_types)
                 .into_iter()
                 .collect();
             if !own_types && let Some(types) = changes.mark(object.id) {
@@ -923,75 +935,35 @@ mod tests {
     fn the_label_names_every_mark() {
         use baylee_view::{PermanentMark, PermanentMarks};
         let named = [
-            (
-                Lang::En,
-                ["Monstrous", "Renowned", "Saddled", "Solved", "Harnessed"],
-            ),
-            (
-                Lang::De,
-                ["Monströs", "Berühmt", "Aufgesattelt", "Gelöst", "Gebändigt"],
-            ),
-            (
-                Lang::Fr,
-                ["Monstrueuse", "Renommée", "Sellée", "Résolue", "Maîtrisée"],
-            ),
-            (
-                Lang::Es,
-                [
-                    "Monstruosa",
-                    "Renombrada",
-                    "Ensillada",
-                    "Resuelto",
-                    "Dominado",
-                ],
-            ),
-            (
-                Lang::It,
-                ["Mostruosa", "Rinomata", "Sellata", "Risolto", "Imbrigliato"],
-            ),
-            (
-                Lang::PtBr,
-                ["Monstruosa", "Renomada", "Selada", "Resolvido", "Dominado"],
-            ),
-            (
-                Lang::Ru,
-                [
-                    "Чудовищное",
-                    "Прославленное",
-                    "Оседлано",
-                    "Раскрыто",
-                    "Обуздано",
-                ],
-            ),
-            (Lang::Ja, ["怪物的", "高名", "鞍乗", "解決済み", "制御済み"]),
-            (
-                Lang::Ko,
-                ["괴수화됨", "명성을 얻음", "안장됨", "해결됨", "제어됨"],
-            ),
-            (
-                Lang::ZhHans,
-                ["已蜕化", "具威名", "已上鞍", "已解决", "已启用"],
-            ),
-            (
-                Lang::ZhHant,
-                ["已蛻化", "具威名", "已鞍乘", "已解決", "已啟用"],
-            ),
-        ];
-        assert_eq!(named.map(|(lang, _)| lang), Lang::ALL);
+            (Lang::En, "Monstrous / Renowned / Saddled / Solved / Harnessed / Goaded / Returns by itself"),
+            (Lang::De, "Monströs / Berühmt / Aufgesattelt / Gelöst / Gebändigt / Angestachelt / Kehrt von selbst zurück"),
+            (Lang::Fr, "Monstrueuse / Renommée / Sellée / Résolue / Maîtrisée / Incitée / Revient d’elle-même"),
+            (Lang::Es, "Monstruosa / Renombrada / Ensillada / Resuelto / Dominado / Incitada / Vuelve por sí sola"),
+            (Lang::It, "Mostruosa / Rinomata / Sellata / Risolto / Imbrigliato / Spronata / Ritorna da sola"),
+            (Lang::PtBr, "Monstruosa / Renomada / Selada / Resolvido / Dominado / Atiçada / Volta sozinha"),
+            (Lang::Ru, "Чудовищное / Прославленное / Оседлано / Раскрыто / Обуздано / Разъярено / Вернётся сама"),
+            (Lang::Ja, "怪物的 / 高名 / 鞍乗 / 解決済み / 制御済み / 使嗾 / 自動的に戻る"),
+            (Lang::Ko, "괴수화됨 / 명성을 얻음 / 안장됨 / 해결됨 / 제어됨 / 선동됨 / 저절로 돌아옴"),
+            (Lang::ZhHans, "已蜕化 / 具威名 / 已上鞍 / 已解决 / 已启用 / 被煽惑 / 会自行返回"),
+            (Lang::ZhHant, "已蛻化 / 具威名 / 已鞍乘 / 已解決 / 已啟用 / 被煽惑 / 會自行返回"),
+        ]
+        .map(|(lang, names)| (lang, names.split(" / ").collect::<Vec<_>>()));
+        assert_eq!(named.each_ref().map(|(lang, _)| *lang), Lang::ALL);
         let mut object = baylee_client_core::test_support::token(1, 0, "Bear", 2, 2);
         assert_eq!(words(&object, Lang::En, false), None);
-        for (lang, names) in named {
-            for (at, name) in names.into_iter().enumerate() {
+        for (lang, names) in &named {
+            assert_eq!(names.len(), PermanentMark::ALL.len());
+            for (at, name) in names.iter().enumerate() {
                 let bit: PermanentMarks = serde_json::from_str(&(1 << at).to_string()).unwrap();
                 object.marks = bit;
-                let said = words(&object, lang, false);
-                assert_eq!(said.as_deref(), Some(name), "{lang:?}, bit {at}");
+                let said = words(&object, *lang, false);
+                assert_eq!(said.as_deref(), Some(*name), "{lang:?}, bit {at}");
             }
         }
         object.marks = PermanentMark::ALL.into_iter().collect();
-        let said = words(&object, Lang::En, false).expect("five words");
+        let said = words(&object, Lang::En, false).expect("seven words");
         let mut at = 0;
-        for name in named[0].1 {
+        for name in &named[0].1 {
             at += said[at..].find(name).expect(name);
         }
     }

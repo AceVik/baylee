@@ -210,6 +210,25 @@ impl Effects<'_, '_> {
         }
     }
 
+    /// A burst of the new year's fireworks ([`bank::burst`]), `side` from 0 at
+    /// the window's left to 1 at its right.
+    pub fn firework(&mut self, of: u8, large: f32, side: f32) {
+        self.play(
+            bank::burst(of, large),
+            Channel::Atmosphere,
+            Pan::at(side, 1.0),
+        );
+    }
+
+    /// A rocket on its way up.
+    pub fn rocket(&mut self, side: f32) {
+        self.play(
+            Clip::Rocket.at(0.022, 1.0),
+            Channel::Atmosphere,
+            Pan::at(side, 1.0),
+        );
+    }
+
     /// Presses what cannot be entered now.
     pub fn refuse(&mut self) {
         self.play(

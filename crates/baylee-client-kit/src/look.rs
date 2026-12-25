@@ -1,8 +1,8 @@
 //! The two families of colour a kit maker draws in.
 //!
-//! The shell stands in the tavern ([`TAVERN`]: walnut, brass, candle light).
-//! The front door, the advent calendar and the game table kept the blue hour
-//! ([`DUSK`]). A maker asks the [`Kit`](crate::controls::Kit) it is given
+//! The shell stands in the tavern ([`TAVERN`]: walnut, brass, candle light),
+//! the front door with it. The advent calendar and the game table kept the blue
+//! hour ([`DUSK`]). A maker asks the [`Kit`](crate::controls::Kit) it is given
 //! ([`Kit::look`](crate::controls::Kit::look)), so one button serves both and
 //! no page mixes them by accident.
 

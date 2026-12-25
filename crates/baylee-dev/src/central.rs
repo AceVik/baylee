@@ -66,6 +66,11 @@ pub const GATEWAY_TESTS: &[&str] = &[
     "e2e_ws_tickets",
 ];
 
+/// The gateway's end-to-end tests, one program with a module for each file,
+/// and the schema suite, as cargo selects them to build and then to run.
+const GATEWAY_E2E: [&str; 4] = ["-p", "baylee-gateway", "--test", "e2e"];
+const SCHEMA_SUITE: [&str; 4] = ["-p", "baylee-db", "--test", "schema"];
+
 /// How a suite is built: the lockfile as committed, or an explicit local
 /// patch configuration for the sibling Central crates (which necessarily
 /// resolves the lockfile anew; restore the pins before committing).
@@ -92,6 +97,23 @@ fn test_command(options: &[String], args: &[&str]) -> Command {
     command
 }
 
+/// The most a build may take before it counts as hung. A build has this limit
+/// to itself and is finished before the clock of the tests it is for starts.
+/// The gateway's test program took 3 to over 5 minutes on GitHub's runner on
+/// 23. and 24.12.2026, more by the runner than by the cache or the compiler,
+/// and its old limit of 5 failed two runs for being slow.
+const BUILD_LIMIT: Duration = Duration::from_mins(15);
+
+/// Builds the test program `args` select, within [`BUILD_LIMIT`].
+fn build_tests(options: &[String], args: &[&str], cancel: Option<&Path>) -> Result<()> {
+    let mut build = test_command(options, args);
+    build.arg("--no-run");
+    let done = Owned::spawn(&mut build)?.wait(BUILD_LIMIT, cancel)?;
+    print!("{}{}", done.stdout, done.stderr);
+    ensure!(done.status.success(), "building the tests failed");
+    Ok(())
+}
+
 /// The process-level ranked scenario launches these siblings of the gateway
 /// test executable. The engine's default build advertises `StandardLoops`.
 fn build_ranked_agents(options: &[String], cancel: Option<&Path>) -> Result<()> {
@@ -99,7 +121,7 @@ fn build_ranked_agents(options: &[String], cancel: Option<&Path>) -> Result<()> 
     cmd.arg("build")
         .args(options)
         .args(["-p", "baylee-agent", "-p", "baylee-engine-server"]);
-    let result = Owned::spawn(&mut cmd)?.wait(Duration::from_mins(15), cancel)?;
+    let result = Owned::spawn(&mut cmd)?.wait(BUILD_LIMIT, cancel)?;
     print!("{}{}", result.stdout, result.stderr);
     ensure!(
         result.status.success(),
@@ -166,6 +188,12 @@ pub fn db(gateway_tests: &[String], config: Option<&Path>, failure: bool) -> Res
     } else {
         ("2g", 1_073_741_824)
     };
+    if !failure {
+        build_tests(&options, &SCHEMA_SUITE, None)?;
+        if !gateway_tests.is_empty() {
+            build_tests(&options, &GATEWAY_E2E, None)?;
+        }
+    }
     with_postgres("baylee-central-db", memory, data, failure, |pg| {
         println!(
             "Testing real PostgreSQL {} in an isolated synthetic Baylee database.",
@@ -184,19 +212,15 @@ pub fn db(gateway_tests: &[String], config: Option<&Path>, failure: bool) -> Res
             // The gateway's end-to-end tests are one program (`tests/e2e.rs`),
             // each file a module: a suite is its module's tests.
             let module = format!("{target}::");
-            let args: Vec<&str> = if package == "baylee-gateway" {
-                vec![
-                    "-p",
-                    package,
-                    "--test",
-                    "e2e",
-                    "--",
-                    &module,
-                    "--test-threads=1",
-                ]
+            let mut args: Vec<&str> = Vec::new();
+            if package == "baylee-gateway" {
+                args.extend(GATEWAY_E2E);
+                args.extend(["--", &module]);
             } else {
-                vec!["-p", package, "--test", target, "--", "--test-threads=1"]
-            };
+                args.extend(SCHEMA_SUITE);
+                args.push("--");
+            }
+            args.push("--test-threads=1");
             let mut test = test_command(&options, &args);
             test.env("DATABASE_URL", pg.admin_url());
             let done = Owned::spawn(&mut test)?.wait(Duration::from_secs(300), None)?;
@@ -267,11 +291,6 @@ fn integration_publisher() -> Result<Option<PathBuf>> {
     Ok(Some(path))
 }
 
-fn build_timeout() -> Duration {
-    let interactive = std::env::var_os("BAYLEE_CENTRAL_UI_READY").is_some();
-    Duration::from_secs(if interactive { 900 } else { 300 })
-}
-
 /// Which scenarios `integration` runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Only {
@@ -328,16 +347,7 @@ pub fn integration(
     if !failure && (ranked_only || !special) {
         build_ranked_agents(&options, cancel)?;
     }
-    let build = Owned::spawn(&mut test_command(
-        &options,
-        &["-p", "baylee-gateway", "--test", "e2e", "--no-run"],
-    ))?
-    .wait(build_timeout(), cancel)?;
-    print!("{}{}", build.stdout, build.stderr);
-    ensure!(
-        build.status.success(),
-        "building the integration fixture failed"
-    );
+    build_tests(&options, &GATEWAY_E2E, cancel)?;
     ensure!(
         !cancel.is_some_and(Path::exists),
         "fixture cancelled by its owner"

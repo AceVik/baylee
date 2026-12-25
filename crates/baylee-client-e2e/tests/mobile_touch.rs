@@ -28,14 +28,23 @@ fn tap_a_card_picture_without_adding_it() {
         client.tap(press("Front(PlayOffline)"))?;
         client.wait_until("offline", |s| s.flag("/account/offline"))?;
         client.tap(press("Header(Nav(1))"))?;
-        let decks =
-            client.wait_until("new deck tile", |s| s.control("Decks(NewDeck)").is_some())?;
-        let tile = decks
+        client.wait_until("the book's list of decks", |s| {
+            s.control("Decks(NewDeck)").is_some()
+        })?;
+        let decks = client.settled()?;
+        // The word in the list's heading, and on an empty shelf the one in the
+        // list too: a finger has to be able to hit each.
+        let words: Vec<_> = decks
             .controls()
             .iter()
-            .find(|c| c.press == "Decks(NewDeck)" && c.rect.h > 80.)
-            .expect("deck tile");
-        let (x, y) = tile.rect.centre();
+            .filter(|c| c.press == "Decks(NewDeck)")
+            .collect();
+        ensure!(
+            words.iter().all(|c| c.rect.w >= 44. && c.rect.h >= 44.),
+            "a new deck too small for a finger: {:?}",
+            words.iter().map(|c| c.rect.to_string()).collect::<Vec<_>>()
+        );
+        let (x, y) = words[0].rect.centre();
         client.tap(at(x, y))?;
         let pool = client.wait_until("pool pictures", |s| {
             s.controls()

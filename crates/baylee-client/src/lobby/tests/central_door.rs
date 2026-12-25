@@ -6,7 +6,6 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use crate::shellkit::look::Hour;
 
 /// The chosen gateway's `GET /auth/config`, landed.
 fn says(app: &mut App, central: bool, guests: bool) {
@@ -37,7 +36,6 @@ fn a_gateway_without_central_keeps_its_own_sign_up_and_guests() {
     says(&mut app, false, true);
     let state = app.world().resource::<LobbyState>();
     assert!(!state.central_pending());
-    assert_eq!(super::super::front::hour(state), Hour::Tavern);
     let found = presses(&mut app);
     assert!(
         found.contains(&Press::Front(FrontPress::ToggleRegistering)),
@@ -62,11 +60,6 @@ fn a_gateway_with_central_turns_the_form_into_centrals_and_back_returns() {
     {
         let state = app.world().resource::<LobbyState>();
         assert!(state.central_pending());
-        assert_eq!(
-            super::super::front::hour(state),
-            Hour::Dusk,
-            "Baylee's own sign-in keeps its blue hour"
-        );
         assert!(state.central_bound());
         assert_eq!(
             state.gateways,
@@ -670,17 +663,17 @@ fn central_sign_in_wears_lobby_header_allows_decks_before_gateway_and_refreshes_
     assert!(drawn.iter().any(|l| l == "#0007"), "{drawn:?}");
 
     // Switching to Decks in the Lobby header works before any gateway is chosen.
+    in_a_window(&mut app);
     press(&mut app, Press::Header(HeaderPress::Nav(1)));
     app.update();
-    assert_eq!(app.world().resource::<LobbyState>().hub, Hub::Decks);
+    assert!(app.world().resource::<LobbyState>().reads(Chapter::Decks));
     assert_eq!(
         *app.world().resource::<LobbyState>().lobby.screen(),
         Screen::Table
     );
 
     // Lobby goes directly to gateway selection until a gateway is joined.
-    press(&mut app, Press::Header(HeaderPress::Nav(0)));
-    app.update();
+    out_of_the_book(&mut app);
     assert!(app.world().resource::<LobbyState>().showing_gateway_hub());
     assert!(presses(&mut app).contains(&Press::Front(FrontPress::SelectGateway(0))));
 
@@ -961,6 +954,14 @@ fn at_the_picker(app: &mut App) -> std::sync::mpsc::Receiver<super::super::centr
     jobs
 }
 
+/// Where there is no painted room the book fills the window, and the word at
+/// its foot leads back to the lobby.
+pub(super) fn out_of_the_book(app: &mut App) {
+    looked_at(app);
+    press_in_the_book(app, "leaf-back");
+    assert!(!app.world().resource::<LobbyState>().book_open());
+}
+
 fn key(app: &mut App, input: KeyboardInput) {
     app.world_mut()
         .resource_mut::<Messages<KeyboardInput>>()
@@ -975,10 +976,10 @@ fn key(app: &mut App, input: KeyboardInput) {
 fn the_gateway_picker_answers_the_keyboard_after_a_visit_to_decks() {
     let mut app = headless();
     let jobs = at_the_picker(&mut app);
+    in_a_window(&mut app);
     press(&mut app, Press::Header(HeaderPress::Nav(1)));
     app.update();
-    press(&mut app, Press::Header(HeaderPress::Nav(0)));
-    app.update();
+    out_of_the_book(&mut app);
     assert_eq!(
         *app.world().resource::<LobbyState>().lobby.screen(),
         Screen::Table
@@ -1012,6 +1013,7 @@ fn the_gateway_picker_answers_the_keyboard_after_a_visit_to_decks() {
 fn the_picker_and_the_decks_tab_each_keep_their_own_keys() {
     let mut app = headless();
     let _jobs = at_the_picker(&mut app);
+    in_a_window(&mut app);
     press(&mut app, Press::Header(HeaderPress::Nav(1)));
     app.update();
     key(&mut app, typed('q'));
@@ -1036,9 +1038,9 @@ fn the_picker_and_the_decks_tab_each_keep_their_own_keys() {
             .field(Field::DeckSearch),
         "d"
     );
-    press(&mut app, Press::Header(HeaderPress::Nav(0)));
-    app.update();
+    out_of_the_book(&mut app);
     press(&mut app, Press::Hub(HubPress::Tab(Hub::Gateways)));
+    app.update();
     app.update();
     key(&mut app, typed('x'));
     let state = app.world().resource::<LobbyState>();

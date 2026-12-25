@@ -17,8 +17,8 @@ use bevy::ui::{ColorStop, InterpolationColorSpace, LinearGradient};
 /// How much of what stands behind the glass shows through it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Density {
-    /// Over the front door's painting, where a card is little more than a
-    /// pane: the sign-in card and its small dialogs.
+    /// Where a container is little more than a pane over the lobby's own
+    /// picture, and brings plates of its own for its words.
     Clear,
     /// Wherever words are read over the lobby's painting or a dimmed page:
     /// the same glass, denser, so the quietest ink keeps 4.5 : 1 even over

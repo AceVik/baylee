@@ -170,10 +170,10 @@ ChallengePrevious = Previous page
 ChallengeBadges = Your permanent badges
 
 # Global challenge interface.
-ChallengeBadgeDaily = Daily explorer
+ChallengeBadgeDaily = Daily
 
 # Global challenge interface.
-ChallengeBadgeWeekly = Weekly adventurer
+ChallengeBadgeWeekly = Weekly
 
 # Global challenge interface.
 ChallengeBadgeTactician = Tactician
@@ -182,10 +182,10 @@ ChallengeBadgeTactician = Tactician
 ChallengeBadgeFirst = First try
 
 # Global challenge interface.
-ChallengeBadgeRegular = Regular visitor
+ChallengeBadgeRegular = Regular
 
 # Global challenge interface.
-ChallengeBadgeRules = One completion per task advances a badge. Regular visitor: three Daily wins or one Weekly win in a UTC week; weeks need not be consecutive. First try requires an unassisted live win without a previous failure.
+ChallengeBadgeRules = One completion per task advances a badge. Regular: three Daily wins or one Weekly win in a UTC week; weeks need not be consecutive. First try requires an unassisted live win without a previous failure.
 
 # Global challenge interface.
 # Arguments: count, next

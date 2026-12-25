@@ -14,6 +14,7 @@
 use super::super::*;
 use super::keys;
 use super::{FAN_CONTENT_NOTICE, FrontPress, source_address};
+use crate::lobby::season::snow::Glass;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::Stop;
 use crate::shellkit::look::{self, Hour};
@@ -889,6 +890,9 @@ pub(super) fn one_line(commands: &mut Commands, state: &LobbyState, kit: Kit) ->
     let lang = state.lobby.lang();
     let table = keys::table_of(state).name;
     let row = plate(commands, kit);
+    commands
+        .entity(row)
+        .insert(Glass::bare(tokens::RADIUS_CONTROL));
     let notice = super::links::hyperlink(
         commands,
         kit,
@@ -963,6 +967,7 @@ pub(super) fn full(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ent
     let words = commands
         .spawn((
             Role::Mist,
+            Glass::ledge(tokens::RADIUS_CONTROL),
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
@@ -1158,6 +1163,7 @@ fn community_pill(
     let face = commands
         .spawn((
             Role::Pill,
+            Glass::bare(tokens::RADIUS_CONTROL),
             Node {
                 min_height: px_fixed(kit.m.control * 0.82),
                 padding: UiRect::axes(kit.m.px(12.0), px_fixed(0.0)),
@@ -1310,6 +1316,7 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
     let row = commands
         .spawn((
             Role::Button,
+            Glass::bare(tokens::RADIUS_CONTROL),
             Node {
                 position_type: if phone {
                     PositionType::Relative
@@ -1383,7 +1390,8 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
             .spawn((
                 Text::new(format!("#{}", baylee_build::BUILD_NUMBER)),
                 crate::hud::tf(kit.fonts, kit.m.small * 0.86),
-                TextColor(kit.look().muted),
+                // The caption's ink: these pills stand on the picture itself.
+                TextColor(kit.look().field[3]),
                 TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
@@ -1418,7 +1426,7 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
     };
     let row = commands
         .spawn((
-            InfoPill,
+            (InfoPill, Glass::bare(tokens::RADIUS_CONTROL)),
             Role::Button,
             Node {
                 position_type: if phone {
@@ -1559,10 +1567,6 @@ pub(super) fn community_dialog(
     );
     commands
         .entity(dialog)
-        .insert(crate::shellkit::glass::ground_of(
-            kit.look(),
-            crate::shellkit::glass::Density::Clear,
-        ))
         .entry::<Node>()
         .and_modify(move |mut node| {
             node.align_items = AlignItems::Center;
@@ -1707,6 +1711,7 @@ pub(super) fn tagline(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     let plate = commands
         .spawn((
             Role::Mist,
+            Glass::bare(tokens::RADIUS_CONTROL),
             Node {
                 padding: UiRect::axes(kit.m.px(12.0), kit.m.px(4.0)),
                 border: UiRect::all(px_fixed(1.0)),

@@ -4,7 +4,7 @@
 //!
 //! Each face is built from its `TabOrder` (`front::keys`): every control it
 //! draws carries the stop of that name, and the walker visits them in the
-//! table's order. Sign in is the one primary (the blue face) right under
+//! table's order. Sign in is the one primary (the brass face) right under
 //! the fields.
 
 use super::super::field::{FieldStops, text_field_with};
@@ -443,7 +443,7 @@ fn leaving_central(state: &LobbyState) -> LeftCentral {
 }
 
 /// Whether Baylee's own sign-in is on the stage, or on its way off it.
-pub(super) fn is_central_sign_in(state: &LobbyState) -> bool {
+fn is_central_sign_in(state: &LobbyState) -> bool {
     state.central_pending() || leaving_central(state) != LeftCentral::No
 }
 
@@ -807,7 +807,7 @@ pub(in crate::lobby) fn primary_submit_button(
     button
 }
 
-/// The face's primary: the blue face, as wide as the card, with a fitting
+/// The face's primary: the brass face, as wide as the card, with a fitting
 /// leading icon, Enter's cap under a pointer, and a stationary click pulse.
 fn submit(commands: &mut Commands, state: &LobbyState, kit: Kit, text: &str) -> Entity {
     use baylee_client_core::lobby::Face;

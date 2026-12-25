@@ -181,7 +181,7 @@ jobs:
       - if: env.HALF != 'none'
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
           targets: ${{ matrix.target }}
       # One cache a row, written by the half that holds most of it; the
       # engine half reads it. The VM is not GitHub's image (another macOS,
@@ -577,7 +577,7 @@ jobs:
       - if: inputs.source-run != ''
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
       - if: inputs.source-run != ''
         shell: bash
         env:
@@ -632,7 +632,7 @@ jobs:
       - if: env.PACK == 'true'
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
           targets: ${{ matrix.target }}
       # Main's `package-check` cache, which every main push writes on
       # GitHub's image: `cargo tools` and `check-client`, what this job

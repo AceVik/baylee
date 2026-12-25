@@ -144,6 +144,7 @@ struct Installed;
 
 /// Install the soundtrack and the screen-independent quick-settings controls.
 pub fn install(app: &mut App) {
+    crate::ui_button::know::<MusicAction>(app.world_mut());
     if app.world().contains_resource::<Installed>() {
         return;
     }
@@ -321,6 +322,7 @@ fn perform(
     mut duck: ResMut<Duck>,
     mut memory: Local<Memory>,
     adventure: Option<Res<AdventureMix>>,
+    holidays: Option<Res<crate::lobby::season::Holidays>>,
     #[cfg(feature = "dev-control")] audition: Option<Res<Audition>>,
 ) {
     let dt = time.delta_secs();
@@ -346,6 +348,14 @@ fn perform(
             lobby.as_deref().is_some_and(LobbyState::in_tower_run),
         )
     };
+    // The lobby and deck building play the season's own list.
+    let request = holidays
+        .as_deref()
+        .map_or(request, |holidays| ScoreRequest {
+            scene: request.scene.in_season(holidays.season.look),
+            opening: holidays.opening(),
+            ..request
+        });
     #[cfg(feature = "dev-control")]
     let request = audition.as_ref().map_or(request, |preview| preview.0);
     conductor.control.set(request);
@@ -405,7 +415,7 @@ fn sounding(target: f32, gain: f32) -> bool {
     target > 0.0 || gain > SILENT_GAIN
 }
 
-#[derive(Component, Clone, Copy, Debug)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MusicAction {
     Toggle,
     Adjust(i8),

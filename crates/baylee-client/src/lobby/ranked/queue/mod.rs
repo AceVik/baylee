@@ -1289,7 +1289,9 @@ fn join_button(
             Weight::Secondary,
             Live::Yes,
             None,
-            Press::Hub(crate::lobby::HubPress::Tab(crate::lobby::Hub::Decks)),
+            Press::Hub(crate::lobby::HubPress::Book(
+                crate::lobby::home::BookPress::Chapter(crate::lobby::Chapter::Decks),
+            )),
         );
         orders::stop(commands, to_decks, &super::ORDER, "queue");
         let empty = crate::shellkit::states::empty(

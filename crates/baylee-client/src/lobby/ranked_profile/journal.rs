@@ -4,8 +4,10 @@ use super::{
     Activated, Book, Clicks, Format, Id, Inbox, LobbyState, Page, Profile, Track, central,
     delivered, model,
 };
+use crate::lobby::profilebook::Reading;
 use crate::lobby::{Mailbox, advent, ranked::native::RankedSocket, replays};
 use baylee_account::ranked::{Award, Rank};
+use baylee_client_core::lobby::profilebook::Chapter;
 use bevy::prelude::*;
 use std::sync::{Mutex, mpsc};
 mod local;
@@ -17,12 +19,11 @@ use seasons::Archive;
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Panel {
     #[default]
-    Overview,
     Journey,
     Showcase,
 }
 
-#[derive(Clone, Copy, Component)]
+#[derive(Clone, Copy, Component, PartialEq, Eq)]
 #[require(crate::ui_button::UiButton)]
 pub(super) enum Choice {
     Open(Format),
@@ -159,20 +160,42 @@ impl Journal {
         }
     }
 
-    /// Turns to the profile's look, which lists the player's decks.
-    pub(super) fn open_the_look(&mut self, state: &mut LobbyState, mailbox: &Mailbox) {
-        self.panel = Panel::Showcase;
+    /// Lays the sheet out on one of its two sides.
+    pub(super) fn unfold(&mut self, panel: Panel, state: &mut LobbyState, mailbox: &Mailbox) {
+        self.panel = panel;
         self.page = 0;
-        self.revision = self.revision.wrapping_add(1);
-        read_the_decks(state, mailbox);
+        self.changed();
+        match panel {
+            Panel::Showcase => read_the_decks(state, mailbox),
+            Panel::Journey if !self.data.games.is_empty() => {
+                replays::refresh_for_ranked(state, mailbox);
+            }
+            Panel::Journey => {}
+        }
+    }
+
+    /// The format the ladder is read in.
+    pub(super) fn turn_to(&mut self, format: Format) {
+        if self.format != Some(format) {
+            self.format = Some(format);
+            self.selected = None;
+            self.archive.reset_board();
+            self.changed();
+        }
+    }
+
+    /// An earlier season, or the running one.
+    pub(super) fn turn_to_season(&mut self, season: Option<Id>) {
+        let known = |id: Id| self.archive.seasons.iter().any(|s| s.id == id);
+        if season.is_none_or(known) {
+            self.archive.select(season);
+            self.selected = None;
+            self.changed();
+        }
     }
 
     fn choose(&mut self, choice: Choice, p: &Profile, state: &LobbyState) {
         match choice {
-            Choice::Panel(panel) => {
-                self.panel = panel;
-                self.page = 0;
-            }
             Choice::Format(format) => {
                 if self.format(p) == format {
                     return;
@@ -228,6 +251,7 @@ pub(super) fn poll(
     mut state: ResMut<LobbyState>,
     socket: Option<Res<RankedSocket>>,
     mailbox: Res<Mailbox>,
+    reading: Option<Res<Reading>>,
 ) {
     let book = book.bypass_change_detection();
     let Some(owner) = book
@@ -240,22 +264,24 @@ pub(super) fn poll(
     if state.central_terms_pending() || !state.has_central_account() {
         return;
     }
-    let open = page.visible() && page.handle == book.mine;
+    // The own book, wherever it lies, or the sheet over it.
+    let read = reading.as_deref().and_then(Reading::own_chapter);
+    let open = page.sheet || read.is_some();
+    let journey = page.sheet && book.journal.panel == Panel::Journey;
     let j = &mut book.journal;
     if state.ranked_net.belongs_to(owner) {
         j.observe(socket.as_deref(), &state);
     }
     let loaded = j.loaded;
     j.storage(owner, open);
-    if open
-        && j.panel == Panel::Journey
+    if (journey || !page.sheet && read == Some(Chapter::Ranked))
         && let Some(entry) = book.mine.as_ref().and_then(|key| book.known.get(key))
         && let Some(p) = entry
             .profile
             .as_ref()
             .filter(|p| Some(p.account) == owner.public_id)
     {
-        if !loaded && j.loaded && !j.data.games.is_empty() {
+        if journey && !loaded && j.loaded && !j.data.games.is_empty() {
             replays::refresh_for_ranked(&mut state, &mailbox);
         }
         let format = j.format(p);
@@ -291,24 +317,15 @@ pub(super) fn act(
     };
     if let Choice::Open(format) = choice {
         if !page.visible() && !page.just_closed && owner.public_id.is_some() {
-            page.open_own(&state);
+            page.sheet = true;
             let j = &mut book.journal;
-            j.panel = Panel::Journey;
-            j.format = Some(format);
-            j.selected = None;
-            j.archive.select(None);
-            j.changed();
-            if !j.data.games.is_empty() {
-                replays::refresh_for_ranked(&mut state, &mailbox);
-            }
+            j.turn_to(format);
+            j.turn_to_season(None);
+            j.unfold(Panel::Journey, &mut state, &mailbox);
         }
         return;
     }
-    let Some(handle) = page
-        .handle
-        .as_ref()
-        .filter(|handle| Some(*handle) == book.mine.as_ref())
-    else {
+    let Some(handle) = book.mine.as_ref().filter(|_| page.sheet) else {
         return;
     };
     let Some(profile) = book
@@ -332,8 +349,7 @@ pub(super) fn act(
                 })
             {
                 show.write(crate::reward::ShowReward(id));
-                page.handle = None;
-                page.just_closed = true;
+                page.close();
             }
         }
         Choice::Replay(id) => {
@@ -341,19 +357,11 @@ pub(super) fn act(
                 && let Some(index) = replays::for_ranked(&state, game.replay_id, game.seat)
             {
                 replays::watch(&mut state, index, None);
-                page.handle = None;
-                page.just_closed = true;
+                page.close();
             }
         }
-        action => {
-            if matches!(action, Choice::Panel(Panel::Journey)) && !journal.data.games.is_empty() {
-                replays::refresh_for_ranked(&mut state, &mailbox);
-            }
-            if matches!(action, Choice::Panel(Panel::Showcase)) {
-                read_the_decks(&mut state, &mailbox);
-            }
-            journal.choose(action, profile, &state);
-        }
+        Choice::Panel(panel) => journal.unfold(panel, &mut state, &mailbox),
+        action => journal.choose(action, profile, &state),
     }
 }
 

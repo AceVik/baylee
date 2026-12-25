@@ -13,7 +13,7 @@ only place that does.
 | The deck box | Play | Play's step (below) |
 | The shield | Ranked | the Ranked page |
 | The map | Adventure | the world, or asks a silent one again |
-| The guest book | Profile | the opened book (below); for a guest the way to sign in |
+| The book | Profile | the player's profile, opened (§"The profile as a book") |
 | The tower | Tower Echoes | the Tower |
 | The hourglass | Challenges | Daily and Weekly |
 
@@ -26,6 +26,64 @@ version, signing in, connecting). Why a place cannot be entered now is said by
 a slip of paper beside it while the pointer or the keys are on it. A place
 this gateway does not have (the Tower without a delegation, the Adventure
 without a world) is not named, not lit and cannot be pressed.
+
+**How the things move.** Each of the six is a layer of its own, cut out of the
+painting. At rest the painting alone is drawn; a thing that is touched rises,
+leans towards the pointer, throws a second shadow and catches the light on its
+metal, and pressed it sinks into the table. All of it comes from one state per
+thing (`home::Stir` in the core): springs for the attention it has, the press
+and the lean, integrated exactly for any length of frame and never restarted,
+only given another goal. The place's light is that same attention, so light
+and movement cannot part. `Stir::look` says once a frame how each layer lies,
+`home/table.rs` and `table.wesl` draw that over the painting, and `carry`
+moves the words on the plates along.
+
+- *No seam.* `table.wesl` takes every colour from the painting itself, at the
+  place where the thing lies in it, with the same light, dust and letters
+  (`painting.wesl`, which `scene.wesl` uses too). The cut-outs give only their
+  shapes (`things.webp`) and how far a point is from an edge
+  (`things-soft.webp`); the bare table under them is `table-plate.webp`. A
+  layer that lies still is therefore the painting:
+  `/hide {"what":"rest"}` draws all of them at rest to compare. The node is
+  hidden while nothing moves, except for its first thirty frames, which warm
+  the pipeline before the first touch.
+- *The lantern's flame* is part of the painting and leans away from a hand that
+  goes by (`home::Flame`, `bent` in `scene.wesl`), swings back twice and sways
+  a little by itself; its light grows while anything on the table is touched.
+- *States.* What asks a question first is lit at 0.6, what cannot be entered
+  at 0.25, greyed, and it shakes its head when pressed. What is new breathes
+  in its own light and gleams once every six seconds; the cards peek out of
+  their box for open tables. The keys lift a thing less, without lean or
+  gleam, and draw a brass line round its outline; when the pointer is on
+  another thing it has the light and the slip, and the keys keep their line.
+- *Quieter.* With reduced motion nothing rises, leans, gleams or breathes: a
+  light fades, a press lowers a thing by a pixel, and what is new has a steady
+  light. With the ambient effects at Low what is new has that steady light
+  too, but a touch still moves the thing.
+
+**What the pointer meets.** One node takes the pointer for the whole table
+(`home/hand.rs`), and the core says what lies there by the outline of the
+layers (`home::place_at`, from `things.cells`: a bit per thing for every four
+pixels, front before back, twelve pixels wide of the mark allowed), then by
+the label or the lantern that belongs to a thing. A press belongs to the thing
+it went down on: it counts when it comes up on the same thing, wherever the
+pointer went in between. The keys' stops are nodes of their own that stand
+once and are changed in place; nothing of the table is spawned again because
+of a hover, a press or news. `cargo tools art lobby-table` writes the three
+files from the cut-outs in `art/baylee/lobby/table/`, and `--check` (a test
+does it as well) says whether they are current.
+
+**What the lying book wears** (`home/face.rs`, `face.wesl`): the player's
+picture in the painted oval, moving if it is a moving one, in a ring of their
+league's metal with its stone; the rank in an ink tinted by that metal; the
+ribbon dyed in it (`painting.wesl`, `dyed`; duller and darker without a
+connection, but never another league's metal); and the seal of their best award
+(`client-core::awards::best`, the first its overview shows) in its metal's wax,
+with that award's sign pressed into it (`emblem.wesl`, the signs of the medals).
+Without a league the ring is plain brass and the ribbon
+the painted red, an account that has not played says that its first game
+waits, a guest's oval stays empty, and without a connection the last known
+name, picture and league are shown paler.
 
 **Play's step.** Behind Play one steps up to the same table and sees it from
 close (`Hub::Tables` with `StepPage::Step`, `View::Close`). Three things stand
@@ -52,18 +110,117 @@ unfolding adds. What is listed, said and pressed for a table is
 `play::tables`' own (`listed`, `Summary`, `way_in`), which the list of panels
 draws too: smaller windows have no step, there `Hub::Tables` is that list.
 
-**The guest book.** It opens on the table (`LobbyState::book`, `View::Book`):
-the same book from straight above, with a few lines of ink on its two pages. It
-is a front page and no second profile: it says whose book it is (portrait,
-name, rank), what waits for the player, the chosen deck, what another version
-brings, the medals for Daily, Weekly and the Tower as wax seals, and the
-numbers of the profile's own card. Every line that leads somewhere leads to a
-page that exists: records, games and replays, decks, the profile's look. Those
-pages come up over the open book, and the way back from them is the book.
-Without a connection it keeps the deck and the way to connect, and says where
-the rest is. `lobby::home::book` in the core says what lies where and which
-line the arrows find, `home/book.rs` writes it. Smaller windows have no book:
-there Profile opens the player's page.
+Offline there are no open tables, and an invitation to a LAN party lies in their
+place (`home/lan.rs`): a worn sheet, a little turned, with a wax seal, both
+painted once from numbers by `home/invitation.rs`. Its anchor takes the press
+and keeps still; the paper in it rises and is pressed down on the same springs
+as the things of the home (`Stir`), and the keys draw a line of ink inside its
+edge.
+
+**The waiting room** is at the same table, whichever way one came to it. One
+sits down at it (`Heat::stands`): the picture grows about the middle of its
+lowest row until the things along the table's far edge, whose brass plates have
+no words there, are out of the window, and the seats lie on its wood. Reduced
+motion has no way there, only the place.
+
+**The book.** It opens on the table (`LobbyState::book`, `View::Book`): the
+same book from straight above, with bare pages. What stands on them is the
+player's profile with their decks and their games, §"The profile as a book".
+The header's words Decks and Replays open it at those chapters. A page of the
+lobby that comes up over the open book leads back to it, at the chapter and the
+leaf that were left. Smaller windows have no table to open it on: there the
+book itself fills the window, one page at a time.
+
+**The holidays.** From 1 December a decorated tree stands in the lower left
+corner of the tavern, and the music is that of the season. The tree of December
+glimmers: its candles flicker one by one and light the needles near them,
+its fairy lights twinkle, a gleam wanders over glass, ribbon and star, and every
+five seconds one highlight flashes. Frost grows from the corners of the window,
+through which one looks in, and flakes fall before it, few of them past the middle
+of the room; what is warm there, the hearth, the tree and the lit table, melts
+both. At the sign-in, which is outdoors, snow falls with the wind, and lies along
+the lower edge and on the panels. No flake is before a face, before the cards in a
+hand or behind a word. Snow and frost stay as long as a tree does, until 6 January,
+and the window is clear while the wish for the new year is there. On 31 December a small countdown
+hangs on the chimney breast from 06:00; at 23:50 it grows, and it counts the last
+minute in seconds. On the stroke of twelve it shows the new year, the fireworks
+begin under the rafters behind the guests (four minutes: a salvo, a calmer middle
+with golden rain in it, and a finale in the last twenty seconds), a light writes
+the wish in gold over the bar in the player's language, the tree changes to gold,
+silver and lanterns, and the music with it. A small window shows the tavern's film
+alone: there branches of the tree reach into the same corner from before the
+picture, the countdown hangs at the right, and the wish has the year with it.
+Whoever comes later, up to 6 January, gets 14 seconds of fireworks with a finale of
+their own and the wish, once a day on each device
+(`ClientSettings::new_year_greeted`). Over another page the wish goes after six
+seconds, because it covers that page's controls. On 7 January everything is as
+before.
+
+- The time is the player's own clock and zone (`baylee-client-table`'s
+  `wallclock`). What it means is a pure function of that date and time,
+  `baylee_client_core::season`: the look (`calendar`, one table of dates, where
+  a further holiday is one more row), what is on the screen (`shown`), the
+  fireworks' programme from a seed (`show`), who is wished a happy new year
+  (`greeting`), where everything lies in every window (`place`), and the tree's
+  lights (`lights`).
+- Nothing changes with a cut while somebody watches. A change of look is a
+  dissolve of eight seconds, also after sleep or when the clock is set, and
+  waits for the pictures of the coming look, which are read 15 minutes before.
+  Behind a game or another page the change is made unseen. The music has its
+  own crossfade of five seconds ([the soundtrack](client.md#one-soundtrack-follows-the-player)).
+- `lobby/season/` in the client draws it: `tree.rs` hangs one quad into every
+  drawing of the tavern (the stage, the passages from page to page, the clear
+  view), `snow.rs` the pane before each and the snow at the sign-in, `sky.rs` lights the fireworks in two quads that exist only while a show
+  runs, `words.rs` counts down and `wish.rs` says the wish. The tree's shader reads a
+  table of light points (`art/baylee/lobby/holiday/*.json`), sorted into cells,
+  so that a pixel looks at sixteen of them at most. Masks of the painting keep the
+  chair, the guests and the table before the tree and the guests before the
+  fireworks.
+- *The glimmer lies on what is painted.* The flames, the balls, the star and the
+  highlights that flash are in the table, measured in the painting. The 98 fairy
+  lights and 154 smaller highlights, and how glossy each part is, are in a second
+  picture of the tree's size (`christmas-glimmer.webp`), found in the painting by
+  `prepare.rs`. The candles' light on the needles multiplies the tree's own
+  colour, so that it looks lit and not veiled. A test reads both pictures and
+  checks that every light of the table lies on what it names. The tree of January
+  has its lanterns and none of this.
+- *The snow is under every page and off every word.* One material (`snow.wesl`)
+  draws both kinds, each flake found by the cell of a grid a pixel lies in, one a
+  depth however many fall. In the tavern it lies among what is painted, over the
+  tree and under the words on the table; `Room::warm` says which parts of the
+  window are free of it, and a test holds every painted label in every window
+  against that. The beam lies over the upper frost; where no beam is, the frost
+  ends before the top line. At the sign-in it lies right over the painting and
+  under the page. The page's panels carry `snow::Glass`: no snow is drawn behind
+  one, since it would shine through the glass and take from the words, and on the
+  upper edge of the larger ones it lies as a cap.
+- *Less of it.* `High` has five depths of flakes, `Medium` three. With reduced
+  motion the snow is the still picture of one moment, and on the tree nothing
+  flickers or flashes; its lights glow slowly. `Low` has that tree, with its
+  highlights as they are painted, and neither snow nor frost: the layer over the
+  whole window costs a small graphics chip too much, however little is in it. The
+  same holds where a phone's or browser's automatic quality finds the lobby
+  struggling.
+- The fireworks light the room: a first quad of `sky.wesl` multiplies
+  what is drawn there, from dark to twice as bright, by the colour of each burst,
+  so that film, painting and tree answer alike; the second draws the sparks and
+  the smoke, which is lit too. A burst has 92 to 136 sparks, a little over half of
+  that where the effects are not `High`, and about a quarter without the smoke
+  where a phone's or browser's automatic quality finds the lobby struggling. Each is
+  found by the slice of the circle a pixel lies in, and none is asked for behind
+  the people or below the table.
+- The wish is laid out as a text and not drawn: its glyphs are copied from the
+  font's atlas into a mask (`gilding`), which a shader gilds. So it has every
+  language and face the interface has. It keeps off the heads of those who dance
+  and stand at the bar (`Room::wish`, with a test for every window).
+- Shells burst on beats, alone or two or three together, and no two beats are
+  within 0.36 seconds of each other, so nothing flashes more than three times a
+  second; a test counts the flashes of the light on the room. With reduced motion
+  or low effects the tree glows slowly, the countdown stands still, and there are
+  no fireworks, only the wish.
+- A `dev-control` client stands at any moment: `BAYLEE_DEV_NOW` and
+  `POST /season` (`docs/dev/environment.md`). Such a clock is never kept, and a
+  shipped client has none.
 
 **Its parts.** `baylee_client_core::lobby::home` decides what lies where, which
 windows are covered, what the words are and how the light moves, and is tested
@@ -192,15 +349,15 @@ ladder row reads name and chip; a match found says "Opponent" and a result
 card "Against" with the opponent's handle from Central's list of participants
 (asked once per match, before the seat is taken) and the chip beside it (the
 assignment's or the result's `opponent_ai` until the list answers); an AI's
-profile wears the chip beside its name in the sheet's head and opens with the
-line that it plays from its own view. At the table the plate and the players'
+profile wears the chip under its name in the book and says on its first page
+that it plays from its own view. At the table the plate and the players'
 strip name the seat by its handle and draw the kind's mark where a house chair
 wears the robot, the badge read out in their hint (`docs/client.md` §"Who is
 answering for a chair").
 
-A person's own profile carries "Against AIs": the record against AI players
-by kind (each with its mark), then the AIs beaten, newest first, as gold
-chips ("Conqueror of"), and the line that this device counted them. Central
+A person's own profile carries "Against AIs" on its first page: the games
+against AI players with the share won, the AIs beaten by name, newest first,
+and the line that this device counted them. Central
 sends no such history, only each settled game's `opponent_ai`, so the client
 counts the games it entered and saw settle (`receipt::against_ai`, once per
 game however often its receipt is read; `client_core::aiplayers::Records`,
@@ -397,7 +554,8 @@ that moves sideways. The head says which pack and pick it is, who gets the
 pack next and how long there is. Choose a card, then take it with the button,
 Enter, a double click or a second tap. The own pool stands beside the pack,
 or behind the Pool button where there is no room; a tap or Enter shows a card
-of it large. While a pick is on its way the button says so and the other
+of it large. The large picture of a card of the pack stands over the pool and
+leaves the whole pack free. While a pick is on its way the button says so and the other
 cards step back. When the time runs out the house picks, and the page says
 which card it took. If the pack had moved on before a pick arrived, the page
 says so and nothing is sent again by itself.
@@ -532,7 +690,9 @@ same set (`docs/protocol.md` §"Several decks for an AI's chair").
 
 **Remembered.** The client keeps each AI's last choice on this device
 (`ai-decks.json`: deck ids only, by server and account; nothing before the
-server has said whose session it is). The AIs are the six
+server has said whose session it is). A file that
+does not read whole is put aside before the next choice writes it again, and
+what reads of it is kept. The AIs are the six
 house levels, each adapter of the language models, each model a gateway
 runs, and MCP companions together. When one of them comes to a new table of
 this player's, its chair gets those decks once (`aidecks::tend`). The chair
@@ -1052,20 +1212,191 @@ sends there. The browser shows the popover.
 
 The native client opens a player's profile from the account menu, an occupied
 human seat, the portrait in a contacts row, a chat author's menu or a named
-leaderboard entry. Each format shows its independent placements, player standing,
-best published deck and season and career records. The profile's listed honours
-come from Central. An authenticated reader opening their own profile also sees
-earned medals from Daily and Weekly tasks, the weekly Tower and Tower Echoes.
-Those three collections use the owner's existing authenticated account worker.
+leaderboard entry.
 
-On the owner's profile, **Customize profile** sets a private banner, one
-favourite deck and up to three pins. Only badges still present in Central's
-confirmed list can appear. A deck uses the shelf's credited illustration.
-**Elo history** separates formats and seasons. A column selects the matching
-result with the player's and deck's Elo changes. The chart and personal
-records cover only confirmed games observed here, dated by arrival in UTC.
-The desktop Watch action appears only for an exact game and seat in the
-active gateway's accessible replay library.
+### The profile as a book
+
+A profile is an open book (`lobby/profilebook`). Its bookmarks are the
+chapters: Overview, Ranked, Decks, Awards and Games, and in the reader's own
+book Look, which lays its sheet over it (`ranked_profile::draw`: the private
+banner, favourite deck and up to three pins). A guest and somebody without a
+connection have Overview, Decks and Games. A visitor of a profile that
+is not public has the Overview alone, with one sentence that says so.
+The open bookmark, the ribbon's end, the headings and the first letter of the
+name have the colour of the player's league.
+
+- **Bookmarks.** Tongues of leather sewn to leaves, at most three over each
+  page (`client-core`'s `profilebook::tab`). They come out from behind the
+  pages: `tongue.wesl` draws a tongue with its grain, seam, thickness and its
+  shadow on the leather behind, and `leaf.wesl` (`edge`) then draws the pages'
+  own painted upper edge over their ends, with the shade the paper throws.
+  The edge bows, so each tongue starts from where the page ends above its
+  middle (`page_top`) but follows the bow by a third only (`TAB_LEVEL`), so
+  the heads stand nearly in a line under the beam (`TAB_TOP`); each has a
+  slight tilt and length of its own (`TAB_SEWN`). A word too long for its
+  tongue is set smaller before it is cut. The open chapter's is cloth in the league's metal, upright
+  and furthest out. Under the pointer or the keys a tongue is drawn out a
+  little further and keeps its tilt (`rise`). On a small page they stand in
+  their row on a band of leather and end behind the paper's straight edge.
+- **The ribbon** lies between later leaves; only its end shows, under the
+  right page's foot (`RIBBON_END`, a cut of `book-ribbon.webp`). Nothing lies
+  on the paper but what is written, so a row has its page's whole width.
+- **Type.** Three weights of the book's face tell what matters
+  (`pen::Hand`): `Name` for a name or a key figure, `Strong` for what a line
+  is about, `Serif` for plain matter; second lines are the sans, asides
+  slanted. A heading is in the league's ink over a double rule. A result is
+  a shape with the language's letter in it (`Pen::outcome`: a filled disc
+  won, a ring lost, a half-filled disc drawn), and a lost game's Elo is
+  lighter as well as red, so neither is told by colour alone. What matters
+  less is written smaller and lighter in weight, never paler: every ink
+  (`INK`, `FADED`, `RED`, `league_ink`) stands 4.5 : 1 on the paper at its
+  darkest, the shade beside the fold (`DARKEST_PAPER`). Only heavy letters
+  of 24 units and more (the name's initial, a rank's name) and ornaments
+  take the league's metal in more light (`Pen::bright`, 3 : 1, the measure
+  for large type), so the league's colour is still seen on the page.
+- **Air.** What a column has left under its last row is shared out between
+  its groups, at most 30 units each (`breathe`); no group changes its leaf,
+  column or order.
+- **The story.** Beside the portrait the book tells in one or two whole
+  sentences when it was begun and how many games were played and won
+  (`overview::story`, `BookStoryBegan`, `BookStoryGames`). Each sentence
+  stands by itself and is left out when its fact is not known; the month and
+  the numbers stand where no language has to bend them, and the count picks
+  each language's plural form. Where a small page has no room for it, the
+  short "with us since" line stands there. The story and the figures count
+  the same games (`overview::played`): this device's own count, or the
+  ranked record where that holds more (a new computer, a visitor), and then
+  the sentence says that they are ranked games (`BookStoryRanked`).
+- **The name** has its line but for the short tag; it is written smaller
+  where it is long (`Pen::fitting`, never under 24 units) and ends in its
+  three dots where even that is not enough. What an artificial player is
+  stands in a line of its own under the rank.
+- **Where it lies.** In the home's picture (`Kind::Home`), over any other page
+  of the lobby (`Kind::Over`, with a plate of its own), or as one page in
+  leather that fills a small window (`Kind::Page`), with the bookmarks in a row
+  that scrolls sideways and a foot that leads back, says which leaf it is and
+  names what is on the next. The first page of a guest and of somebody without
+  a connection says what the book would hold and leads to signing in or to a
+  gateway.
+  The reader's own book is one of the lobby's pages (`LobbyState::read_book`,
+  `reads`): in the home's picture the top line stays over it, and a small window
+  shows the book alone. It belongs to the page it was opened on, and one rule
+  says whether it still lies there (`LobbyState::book_open`, `home/book.rs`): it
+  closes the moment another page comes up or something else takes the screen,
+  whoever brought that up, and does not come back when that goes. The editor and
+  a replay lead back to the same leaf, and a sheet lies over it. Every entry of
+  `over::OVER` says which of the two it is, so code that leads to a page never
+  has to think of the book. While it is open nothing under it answers a key or a
+  press (`tests/book_pages.rs` walks every page). Another player's book lies
+  over whatever is open and is put away.
+  It opens once its paper has loaded (`art.rs`), so its ink is never read
+  against the dark.
+- **What it says.** `profilebook::facts` gathers it as plain values, each an
+  `Option`: a number that is not known is left out and never shown as 0. What
+  only a native account knows is told by `ranked_profile::tell` (`Told`), and
+  the book asks that module for a format, a season or a sheet (`Ask`). Records
+  over games, the Elo curve and the games against AIs are this device's own and
+  say so. A visitor's book shows what Central publishes and nothing of this
+  device.
+- **How it is laid out.** A chapter is a list of groups of rows with fixed
+  heights (`pen::Group`). `client-core`'s `lobby::profilebook::flow` puts them
+  on the pages, and starts another leaf where a group no longer fits; the same
+  groups run in one or two columns on a small page. Every place of the design
+  is a constant there, in per cent of the picture.
+- **Decks** (`profilebook/shelf.rs`). The left page is the shelf, the right
+  one the deck that is pointed at, with its picture, its record, what is wrong
+  with it and everything that can be done with it. What matters most comes
+  first and larger (play it next, edit), then a grid of the others (rename,
+  duplicate, history, favourite, folder and tags, sleeve and playmat), and
+  delete alone at the end, with an Undo for six seconds. While that stands
+  no other deck can be deleted: a second press where the first one was takes
+  nothing more away. Over the list stand the search, the formats
+  the shelf has, the colours, favourites, "all cards playable" and the order;
+  Collections shows the folders and tags in the list's place, and Templates
+  shows the house's decks, which are read, taken and taken to play. The first
+  press on a row points at the deck and the second one opens it; the pencil at
+  the row's end opens it at once. A house deck's row ends in a plus sign, which
+  adds the deck to the player's own, and an eye, which reads it; the right page
+  also takes it to play next. A row with a picture names its artist
+  at the end of its second line, cut where it is long; a name nobody knows yet
+  takes no room, and where there is none for a known one the row goes without
+  the picture. There is one form of the list, and no switch between tiles and
+  lines. In a single column a row leads to the deck's
+  own page behind the list. What cuts the list down is the lobby's
+  (`DecksPress`), so it holds while the editor is open.
+- **Games** (`profilebook/games.rs`). The reader's games, the newest first
+  under their months: this device's records, the gateway's hosted games
+  (`GET /replays`) and the ranked games Central has kept
+  (`ranked_profile/games.rs`). Central gives a
+  game no id. This device's journal names the replay of a ranked game it saw,
+  and otherwise the opponent's handle, the day and the result make a hosted
+  game and one of Central's one row (`client-core`'s
+  `profilebook::story::rows`). Where Central does not name the opponent they
+  stay two: a casual game must not show an Elo it never earned. The right page
+  tells the pointed game: who played with what, turns, minutes and Elo, whether
+  it is known to play the same (exact, checked, unverified), the ways to
+  watch it from every seat it offers, archiving, the consent for one's hand,
+  and the opponent's own book. Below that stand the figures over all of them
+  and the way to the seasons. A browser has no session at Central and shows
+  the gateway's games only.
+- **A visitor's games** are the ranked ones Central shows of an account that
+  lets others see them (`player_games`), fifty at a time, over both pages. A
+  reply is shown only in the book it was asked for, and every name is cleaned
+  before it is written (`clean_name`). Free and private tables are never
+  listed, and the page says so.
+- **What is not public.** Central answers `Rejected` alike for a private, an
+  unknown and a deleted account and for a question it does not know, so the
+  book never says which. A refused profile leaves the Overview with *This
+  profile is not public*; a refused list of games, and awards that are refused
+  or empty, are one sentence on their page (`Phrase::BookClosed`,
+  `BookGamesClosed`, `BookAwardsClosed`). None of it is an error, and nothing
+  goes on waiting; only a read that failed says so, and is made again.
+- **A list and its leaves** (`profilebook/leaves.rs`). A list runs over as many
+  leaves of its page as it needs; the wheel, Page Up and Page Down and the
+  small arrows under it turn them, and what is pointed at follows. The keys
+  walk the rows with the arrows and go on at a leaf's end; `/` goes to the
+  search, `Enter` or `↓` from there to the first row found. On a small page
+  the filters are folded away behind the word *Filters*, so that the list
+  begins on the first leaf. The lobby's top line lies under such a page, so its
+  foot also has the way back to a table the reader sits at.
+- **What a press means** (`profilebook/meant.rs`). A press carries a place in
+  the library, and the library may be read anew before it is pressed. The book
+  notes which deck or game each place stood for when the page was written; a
+  press goes to that one, and nowhere once it is gone. A sheet over the book
+  wrote its own presses, and they stay as they are.
+- **When it is read** (`profilebook/follow.rs`). Only when something changed that
+  the book is read from, and once a minute for the day it names. Of the two
+  long lists the open one is read at once, and the other when it has been quiet
+  for a moment or somebody turns to it.
+- **Awards.** Central's own order and grouping (`own_awards`, `player_awards`;
+  `client-core::awards`); names and sentences are the website's, kept alike in
+  `locales/*/interface/profile-book.ftl` and Central's `badges.ftl`. A locked
+  medal stands there quietly with its first step. "Next up" are the three
+  that are closest to their next metal. A Central that does not know the
+  question answers `Rejected`: there are no awards to show then, and the
+  session is untouched. A read that failed keeps what stood before.
+- **Pointing.** What the pointer or the keys rest on gets small brackets in
+  ink and is explained at the foot of its page, never in a box over it. On a
+  small page a tap opens the note on a slip of paper over the foot, and the
+  next tap puts it away.
+- **Turning.** `lobby::profilebook::Turner` says what is seen at a time and
+  `leaf.wesl` draws it: up to five leaves fly for a far bookmark, a press
+  during the turn sends it on or back from where it is, and the ink of the new
+  pages comes in line by line. The paper is the picture itself, sampled as the
+  home samples it, so that it cannot be told from what it covers. A small page
+  slides; with reduced motion the ink only fades. Each turn sounds once.
+- **By hand.** `/seed {"profile":"own"}` (`many` for a shelf of eighty decks and
+  two hundred games, `house` for the house's decks, `filed` for the shelf's
+  collections, `visitor`, `unshown` and `refused` for one who shows little or
+  nothing, `new`, `guest`, `offline`, `clear`) lays a sample book out for a
+  picture and opens it.
+
+A column of the Elo history selects the matching result with the player's and
+deck's Elo changes. The chart and personal records cover only confirmed games
+observed here, dated by arrival in UTC. The desktop Watch action appears only
+for an exact game and seat in the active gateway's accessible replay library.
+Only honours still present in Central's confirmed list can be pinned. A deck
+uses the shelf's credited illustration.
 
 The season totals come directly from Central, including older seasons. For
 the selected format the client looks up the player's and best deck's league
@@ -1084,7 +1415,7 @@ when they are available. Each public reply must match the complete name and tag.
 Only one background public read runs at a time, and a confirmed match receipt
 refreshes the owner's record. Account changes detach the previous mailboxes.
 An unavailable read preserves the last confirmed record, while a rejected
-identity removes its cached frame. Replacing the body of an open profile
+identity removes its cached frame. Replacing the body of an open sheet
 preserves its scroll container, header and focus targets.
 
 ## Accounts and decks
@@ -1094,11 +1425,11 @@ precedence over a signature card. The same assessment estimates a game
 plan from main-deck spells and leaves ambiguous lists unlabelled. Format
 legality is separate. The private cache is tied to the deck revision,
 algorithm and rules data. A cosmetic edit can reuse an unchanged list.
-The gallery and pickers read the cached portrait and keep space for the
+The shelf and the pickers read the cached portrait and keep space for the
 image and credit while loading. Search covers artist, signature card and
 the localized strategy as well as the deck name.
 
-Gallery, Compact, List and the Play, room and Ranked pickers share a
+The book's shelf and the Play, room and Ranked pickers share a
 deck medal and matching division border. They use the signed-in account's
 recorded rating for the format and the cards of the listed revision, which is
 how Central tells ratings apart. A new sleeve, mat or name keeps it, a changed
@@ -1127,9 +1458,9 @@ plus buttons add a copy, with the second opening the edition and finish
 chooser for that copy. The reader does not alter the seat or an open deck.
 
 Every container wears one glass, the walnut and brass of the painted tavern
-(owner, 26.11.2026 and 23.12.2026; Baylee's own sign-in, the advent
-calendar and what lies over the game table keep the blue hour, the choice of a
-gateway does not (24.12.2026); `shellkit::glass` and
+(owner, 26.11.2026 and 23.12.2026; the advent calendar and what lies over the
+game table keep the blue hour, the front door does not (24.12.2026);
+`shellkit::glass` and
 `shellkit::look`, docs/client.md §"One glass for every container"). The leather the account screens once borrowed from the hand HUD
 (`lobby/dock.rs`, seven material slots) is gone with it. Decorative children
 ignore picking. Native/browser text editing, selection, paste and IME continue

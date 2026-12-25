@@ -14,7 +14,7 @@ use bevy::{
     text::{FontSize, FontSource},
 };
 
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Throw;
 
 #[derive(Component, PartialEq, Eq)]

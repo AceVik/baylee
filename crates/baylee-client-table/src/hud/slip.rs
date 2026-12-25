@@ -474,6 +474,55 @@ pub(super) fn height(runs: &[Vec<Piece>], width: f32, slip: &Slip) -> f32 {
     SLIP_GAP + 2.0 * SLIP_PAD + head + row + body
 }
 
+/// How wide a sheet is written, at least, that has more to say than fits
+/// under its card.
+const ROOMY: f32 = 384.0;
+
+/// The card and the sheet under it, in a window `window_h` high.
+pub(super) struct Hung {
+    /// The picture's size.
+    pub(super) art: Vec2,
+    /// The sheet's width, and how tall it will be ([`height`]).
+    pub(super) sheet: Vec2,
+}
+
+/// Hangs the sheet under a card that is at most `want_w` wide. `art` gives the
+/// picture's size over a sheet so tall, `stands` the box such a picture
+/// takes, and `rest` is what else stands above and below.
+///
+/// The sheet is as wide as the card, which a low window makes small: a long
+/// text ran down past the window's edge or was cut at [`SLIP_MAX_H`] (four
+/// abilities of the Ring at 1280 × 720 showed two). Such a text gets a sheet
+/// of its own width, wider than the card.
+pub(super) fn hang(
+    slip: Option<&Slip>,
+    runs: &[Vec<Piece>],
+    want_w: f32,
+    window_h: f32,
+    rest: f32,
+    art: impl Fn(f32) -> Vec2,
+    stands: impl Fn(Vec2) -> Vec2,
+) -> Hung {
+    let Some(slip) = slip else {
+        return Hung {
+            art: art(0.0),
+            sheet: Vec2::ZERO,
+        };
+    };
+    let at = |width: f32| Vec2::new(width, height(runs, width, slip));
+    let narrow = art(at(want_w).y);
+    let card = stands(narrow);
+    let sheet = at(card.x);
+    if sheet.y - SLIP_GAP <= window_h * SLIP_MAX_H && card.y + sheet.y + rest <= window_h {
+        return Hung { art: narrow, sheet };
+    }
+    let sheet = at(want_w.max(ROOMY));
+    Hung {
+        art: art(sheet.y),
+        sheet,
+    }
+}
+
 /// Which part of the slip a node is, and therefore what the wash writes to
 /// it.
 ///
@@ -1855,5 +1904,74 @@ mod tests {
         let wash = app.world().resource::<SlipWash>();
         assert_eq!(wash.saying, None);
         assert!(wash.ground.abs() < f32::EPSILON, "and it starts again");
+    }
+}
+
+#[cfg(test)]
+mod hanging {
+    use super::*;
+
+    /// The Ring's four stages, which is the longest a sheet has to say.
+    fn long() -> Slip {
+        Slip {
+            ring: None,
+            says: ObjectId::new(1, 0),
+            kind: Some("Ring-bearer, level 4".into()),
+            seat: "Anna".into(),
+            blocks: baylee_core::ring::in_force(4)
+                .iter()
+                .map(|ability| vec![TextBlock::Rules((*ability).to_string())])
+                .collect(),
+        }
+    }
+
+    fn hung(slip: &Slip, window: Vec2, scale: f32) -> Hung {
+        let want = crate::hud::hand::preview_want(scale);
+        let fit = |under: f32| crate::hud::overlay::preview_with_footer_size(want, window, under);
+        let paragraphs = runs(slip);
+        hang(
+            Some(slip),
+            &paragraphs,
+            want.x,
+            window.y,
+            12.0,
+            fit,
+            |art| art,
+        )
+    }
+
+    /// Whole, and in the window with its card, at every window height a
+    /// table has and at every size the preview can be set to.
+    #[test]
+    fn a_long_sheet_is_never_cut_under_a_card_made_small() {
+        for tall in [720.0, 760.0, 800.0, 900.0, 1080.0] {
+            let window = Vec2::new(tall * 16.0 / 9.0, tall);
+            for scale in [0.5, 0.75, 1.0, 1.75] {
+                let long = hung(&long(), window, scale);
+                let at = format!(
+                    "{window}, preview {scale}: {} under {}",
+                    long.sheet, long.art
+                );
+                assert!(long.sheet.y - SLIP_GAP <= tall * SLIP_MAX_H, "{at}: cut");
+                assert!(
+                    long.art.y + long.sheet.y + 12.0 <= tall,
+                    "{at}: past the window"
+                );
+                assert!(long.art.x >= 120.0, "{at}: nothing left of the card");
+            }
+        }
+    }
+
+    /// A sentence that fits is as wide as its card.
+    #[test]
+    fn a_short_sheet_is_as_wide_as_its_card() {
+        let short = Slip {
+            blocks: vec![vec![TextBlock::Rules("Draw a card.".into())]],
+            ..long()
+        };
+        for scale in [0.5, 1.0] {
+            let hung = hung(&short, Vec2::new(1280.0, 720.0), scale);
+            assert!((hung.sheet.x - hung.art.x).abs() < 0.01, "preview {scale}");
+        }
     }
 }

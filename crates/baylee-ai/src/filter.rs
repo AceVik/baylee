@@ -301,6 +301,8 @@ impl HeuristicAgent {
             Filter::Renowned => self.mark(object, PermanentMark::Renowned),
             Filter::Saddled => self.mark(object, PermanentMark::Saddled),
             Filter::Solved => self.mark(object, PermanentMark::Solved),
+            Filter::Goaded if !self.profile.plays(crate::AIProfile::GOADED_MARK) => None,
+            Filter::Goaded => self.mark(object, PermanentMark::Goaded),
             // A designation of the battlefield; a card that left it was the
             // bearer in the engine's journal, which a view does not carry.
             Filter::RingBearer if !self.profile.plays(crate::AIProfile::RING_BEARER) => None,
@@ -713,7 +715,6 @@ impl HeuristicAgent {
         | Filter::DealtDamageThisTurn
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
-        | Filter::Goaded
         | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn

@@ -61,6 +61,13 @@ HudRenowned = Renowned
 HudSaddled = Saddled
 HudSolved = Solved
 HudHarnessed = Harnessed
+HudGoaded = Goaded
+
+# The same with the pointer on the creature: what goaded means (CR 701.15b).
+HudGoadedRule = Goaded: attacks each combat if able, and a player other than the one who goaded it if able
+
+# On a card in exile that a delayed ability returns to the battlefield.
+HudReturning = Returns by itself
 
 # Under an ability that would put on a mark the permanent has already (CR 701.37b, 701.64b).
 AlreadyMonstrous = Already monstrous: this does nothing
@@ -182,6 +189,9 @@ DrawOfferedBy = { $player } offers a draw. Accept?
 
 # Put your commander into the command zone?
 CommanderToCommandZone = Put your commander into the command zone?
+
+# The same of a commander in exile that a delayed ability returns to the battlefield (Flickerwisp): the command zone ends that.
+ReturningCommanderToCommandZone = Put your commander into the command zone? In exile, it returns to the battlefield by itself.
 
 # Command zone instead of your hand? (CR 903.9b)
 CommanderInsteadOfHand = Your commander would go to your hand. Command zone instead?

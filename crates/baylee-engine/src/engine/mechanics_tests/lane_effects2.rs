@@ -12,6 +12,7 @@ mod harness;
 mod may_draw;
 mod minus_x;
 mod modes;
+mod moved;
 mod next_spell;
 mod prepared;
 mod spread;
@@ -71,9 +72,15 @@ fn game(
     cards.push(source);
     let mut engine = bench(7200, cards, [mine, Seat::with(against)]);
     to_main(&mut engine, me());
+    let buried = bury(&mut engine, graveyard);
+    (engine, buried)
+}
+
+/// Puts these cards of my hand into my graveyard, in that order.
+fn bury(engine: &mut Bench, graveyard: &[u32]) -> Vec<ObjectId> {
     let mut buried: Vec<ObjectId> = Vec::new();
     for index in graveyard {
-        let id = objects(&engine, ZoneLocation::Hand(me()), *index)[0];
+        let id = objects(engine, ZoneLocation::Hand(me()), *index)[0];
         engine
             .state
             .move_object(
@@ -90,7 +97,7 @@ fn game(
         player: me(),
         legal: Box::new(engine.compute_legal(me())),
     };
-    (engine, buried)
+    buried
 }
 
 /// The options of the target question, which asks for one more or for none.

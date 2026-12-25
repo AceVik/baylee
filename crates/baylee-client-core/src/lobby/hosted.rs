@@ -121,7 +121,7 @@ fn format_hosted_model(model: &str) -> Option<String> {
 pub struct OfferRow {
     /// The profile's id.
     pub id: String,
-    /// `label · vendor`.
+    /// `label · vendor`, or the one word both are.
     pub words: String,
     /// Resolved human-readable model caption (`Claude Opus 5.5 · claude-opus-5-5`).
     pub model_caption: Option<String>,
@@ -206,7 +206,11 @@ impl Lobby {
         rows.into_iter()
             .map(|p| OfferRow {
                 id: p.id.clone(),
-                words: format!("{} · {}", p.label, p.vendor),
+                words: if p.label.trim().eq_ignore_ascii_case(p.vendor.trim()) {
+                    p.label.trim().to_owned()
+                } else {
+                    format!("{} · {}", p.label, p.vendor)
+                },
                 model_caption: format_hosted_model(&p.model),
                 kind: match p.kind.trim().to_ascii_lowercase().as_str() {
                     "api" => Some("API".to_string()),

@@ -59,6 +59,7 @@ fn pool(engine: &Engine<RegistryLookup>) -> u64 {
 /// the two left untapped.
 fn offered_on_their_upkeep(seed: u64) -> (Engine<RegistryLookup>, ObjectId, [ObjectId; 3]) {
     let mut engine = Duel::new(seed, temporal_mastery())
+        .at_revision(0)
         .battlefield(0, &[island(), island(), island()])
         .hand(0, &[brainstorm(), island(), island()])
         .start();

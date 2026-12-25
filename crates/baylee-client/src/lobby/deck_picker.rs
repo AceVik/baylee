@@ -272,7 +272,7 @@ mod league;
 pub(crate) use league::LeagueMark;
 
 mod toolbar;
-pub(crate) use toolbar::{color_filters, filter_button, toolbar};
+pub(crate) use toolbar::{filter_button, toolbar};
 
 mod tiles;
 pub(crate) use tiles::{choice_card, choice_grid, deck_tile};

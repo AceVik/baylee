@@ -1,0 +1,16 @@
+{
+  "note": "The things on the round table, each cut out of the master (2720 x 1536). px: where the layer lies in the master (x, y, width, height). atlas: where its shape, with 24 px of room on every side, stands in things.webp. Back to front in this order; cards and ribbon belong to the box and the book.",
+  "strip": [0, 1036, 2720, 500],
+  "atlas": [1776, 952],
+  "room": 24,
+  "layers": [
+    {"name": "map", "px": [280, 1250, 780, 286], "atlas": [948, 0]},
+    {"name": "book", "px": [1040, 1330, 900, 206], "atlas": [0, 0]},
+    {"name": "box", "px": [1180, 1080, 440, 340], "atlas": [548, 336]},
+    {"name": "tower", "px": [1700, 1100, 340, 390], "atlas": [1036, 336]},
+    {"name": "hourglass", "px": [1990, 1190, 180, 330], "atlas": [1424, 336]},
+    {"name": "shield", "px": [720, 1130, 500, 400], "atlas": [0, 336]},
+    {"name": "cards", "px": [1257, 1114, 238, 119], "atlas": [1036, 776]},
+    {"name": "ribbon", "px": [1496, 1342, 426, 174], "atlas": [548, 728]}
+  ]
+}

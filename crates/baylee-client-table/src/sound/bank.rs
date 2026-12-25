@@ -32,6 +32,9 @@ recordings! {
     Clock => "clock",
     Draw => "draw",
     DungeonDone => "dungeon-done",
+    FireworkA => "firework-a",
+    FireworkB => "firework-b",
+    FireworkC => "firework-c",
     First => "first",
     Frost => "frost",
     Gain => "gain",
@@ -49,6 +52,7 @@ recordings! {
     Refused => "refused",
     Reward => "reward",
     RingTempt => "ring-tempt",
+    Rocket => "rocket",
     RoomEnter => "room-enter",
     Select => "select",
     Sent => "sent",
@@ -160,6 +164,14 @@ pub(super) const fn thing(thing: Thing) -> Option<Voice> {
         Thing::Kind(Kind::House) => Clip::Priority.at(0.16, 1.0),
         Thing::Kind(Kind::Table | Kind::Draft) => Clip::Tab.at(0.085, 1.04),
     })
+}
+
+/// A burst of the fireworks over the tavern, soft and far off: `of` picks the
+/// recording and its pitch, `large` from 0 to 1 is how much of a burst it is.
+pub(super) fn burst(of: u8, large: f32) -> Voice {
+    let clip = [Clip::FireworkA, Clip::FireworkB, Clip::FireworkC][usize::from(of % 3)];
+    let speed = TAPS[usize::from(of / 3) % TAPS.len()];
+    clip.at(0.035 + 0.045 * large.clamp(0.0, 1.0), speed)
 }
 
 /// When the chat catches up, prefer a mention to an incidental room line.

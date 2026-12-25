@@ -2,6 +2,7 @@
 
 mod glb;
 mod lantern;
+mod table;
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +10,10 @@ use anyhow::{Context, Result};
 use clap::Parser;
 
 #[derive(Parser)]
-#[command(name = "art", about = "Original lantern geometry")]
+#[command(
+    name = "art",
+    about = "Original lantern geometry, and what the lobby's table is cut into"
+)]
 struct Cli {
     /// Override the repository root supplied by the launcher.
     #[arg(long, global = true)]
@@ -22,6 +26,8 @@ struct Cli {
 enum Command {
     /// Build the original lantern as portable glTF, entirely in Rust.
     Lantern(lantern::Args),
+    /// Make the shapes of the lobby table's things from their layers.
+    LobbyTable(table::Args),
 }
 
 /// Execute art tools from any working directory using the launcher's root.
@@ -46,6 +52,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let root = cli.root.as_deref().unwrap_or(root);
     match cli.command {
         Command::Lantern(options) => lantern::run(root, &options),
+        Command::LobbyTable(options) => table::run(root, &options),
     }
 }
 

@@ -122,3 +122,194 @@ fn planar_nexus_loses_its_land_types_under_evil_presence_and_regains_them_when_i
         subtypes::ALL_LAND_TYPES.difference(SubtypeSet::BASIC_LANDS)
     );
 }
+
+/// A game in `p0`'s main phase with `board` on their side, `hand` in hand and
+/// a library of nothing but `library`.
+fn nexus_game(
+    board: &[CardIndex],
+    hand: &[CardIndex],
+    library: CardIndex,
+) -> Engine<RegistryLookup> {
+    let p0 = PlayerId::new(0);
+    let mut e = Duel::new(SEED, library)
+        .battlefield(0, board)
+        .hand(0, hand)
+        .start();
+    keep_mulligans(&mut e);
+    reach_main_phase(&mut e, p0);
+    e
+}
+
+/// "This land is every nonbasic land type", so what asks for a Gate finds it:
+/// Baldur's Gate counts it among the other Gates (a player asked for exactly
+/// this), beside a Guildgate, and pays with two Forests.
+#[test]
+fn baldurs_gate_counts_the_nexus_among_the_other_gates() {
+    use baylee_core::generated::index;
+    let p0 = PlayerId::new(0);
+    let mut e = nexus_game(
+        &[
+            index::BALDUR_S_GATE,
+            index::PLANAR_NEXUS,
+            index::BOROS_GUILDGATE,
+            forest(),
+            forest(),
+        ],
+        &[],
+        forest(),
+    );
+    let forests = all_on_battlefield(&e, p0, forest());
+    tap_mana_where(&mut e, p0, |id| forests.contains(&id));
+    activate(&mut e, p0, index::BALDUR_S_GATE, 1);
+    e.apply(p0, PlayerAction::ChooseColor(ManaColor::Green))
+        .unwrap();
+    assert_eq!(
+        e.state().players[0].mana_pool.available(ManaColor::Green),
+        2,
+        "the Nexus and the Guildgate"
+    );
+}
+
+/// Gond Gate reflects "any color that a Gate you control could produce", and
+/// the Nexus could produce every one. Without it Gond Gate alone has none.
+#[test]
+fn gond_gate_reflects_what_the_nexus_could_produce() {
+    use baylee_core::generated::index;
+    let p0 = PlayerId::new(0);
+    let mut e = nexus_game(&[index::GOND_GATE, index::PLANAR_NEXUS], &[], forest());
+    activate(&mut e, p0, index::GOND_GATE, 1);
+    let Pending::ChooseColor { options, .. } = e.pending().clone() else {
+        panic!("which colour, got {:?}", e.pending())
+    };
+    assert_eq!(options.len(), 5);
+}
+
+/// Every card that wants a Gate to enter, to be tapped or to be found takes
+/// the Nexus: Guild Summit draws for it, Gateway Sneak slips past, Crackling
+/// Perimeter taps it, and Maze's End may put it onto the battlefield.
+#[test]
+fn a_gate_that_enters_is_tapped_or_is_searched_for_may_be_the_nexus() {
+    use baylee_core::generated::index;
+    let p0 = PlayerId::new(0);
+    let mut e = nexus_game(
+        &[
+            index::GUILD_SUMMIT,
+            index::GATEWAY_SNEAK,
+            index::CRACKLING_PERIMETER,
+        ],
+        &[index::PLANAR_NEXUS],
+        forest(),
+    );
+    let cards = |e: &Engine<RegistryLookup>| e.state().zones.list(ZoneLocation::Hand(p0)).len();
+    let held = cards(&e);
+    let nexus = play_land(&mut e, p0, index::PLANAR_NEXUS);
+    pass_until(&mut e, stack_is_empty);
+    assert_eq!(cards(&e), held, "the Nexus left the hand and a card came");
+    let sneak = on_battlefield(&e, p0, index::GATEWAY_SNEAK).unwrap();
+    assert!(
+        e.state()
+            .object(sneak)
+            .unwrap()
+            .characteristics()
+            .keywords
+            .contains(baylee_cards_dsl::KeywordSet::UNBLOCKABLE),
+        "a Gate entered"
+    );
+    activate(&mut e, p0, index::CRACKLING_PERIMETER, 0);
+    if let Pending::ChooseCards { options, .. } | Pending::ChooseTargets { options, .. } =
+        e.pending().clone()
+    {
+        assert_eq!(options, vec![nexus]);
+        e.apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![nexus],
+            },
+        )
+        .unwrap();
+    }
+    assert!(is_tapped(&e, nexus), "tapped as an untapped Gate");
+
+    let mut e = nexus_game(
+        &[index::MAZE_S_END, forest(), forest(), forest()],
+        &[],
+        index::PLANAR_NEXUS,
+    );
+    let forests = all_on_battlefield(&e, p0, forest());
+    tap_mana_where(&mut e, p0, |id| forests.contains(&id));
+    activate(&mut e, p0, index::MAZE_S_END, 1);
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
+    let Pending::ChooseCards { options, .. } = e.pending().clone() else {
+        unreachable!()
+    };
+    e.apply(
+        p0,
+        PlayerAction::ChooseObjects {
+            objects: vec![options[0]],
+        },
+    )
+    .unwrap();
+    pass_until(&mut e, stack_is_empty);
+    assert!(on_battlefield(&e, p0, index::PLANAR_NEXUS).is_some());
+}
+
+/// The Nexus is one of the ten Gates Maze's End counts by name, and a Locus
+/// for Cloudpost.
+#[test]
+fn the_nexus_is_counted_as_a_locus_and_a_gate_by_name() {
+    use baylee_core::generated::index;
+    let p0 = PlayerId::new(0);
+    let mut e = nexus_game(&[index::CLOUDPOST, index::PLANAR_NEXUS], &[], forest());
+    activate(&mut e, p0, index::CLOUDPOST, 0);
+    assert_eq!(
+        e.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
+        2
+    );
+
+    let mut e = nexus_game(
+        &[
+            index::MAZE_S_END,
+            forest(),
+            forest(),
+            forest(),
+            index::PLANAR_NEXUS,
+            index::BASILISK_GATE,
+            index::HEAP_GATE,
+            index::GOND_GATE,
+            index::AZORIUS_GUILDGATE,
+            index::BOROS_GUILDGATE,
+            index::DIMIR_GUILDGATE,
+            index::GOLGARI_GUILDGATE,
+            index::GRUUL_GUILDGATE,
+            index::IZZET_GUILDGATE,
+        ],
+        &[],
+        forest(),
+    );
+    let forests = all_on_battlefield(&e, p0, forest());
+    tap_mana_where(&mut e, p0, |id| forests.contains(&id));
+    activate(&mut e, p0, index::MAZE_S_END, 1);
+    pass_until(&mut e, |e| {
+        stack_is_empty(e)
+            || matches!(
+                e.pending(),
+                Pending::ChooseCards { .. } | Pending::GameOver(_)
+            )
+    });
+    if matches!(e.pending(), Pending::ChooseCards { .. }) {
+        e.apply(p0, PlayerAction::ChooseObjects { objects: vec![] })
+            .unwrap();
+        pass_until(&mut e, |e| {
+            stack_is_empty(e) || matches!(e.pending(), Pending::GameOver(_))
+        });
+    }
+    assert!(
+        matches!(e.pending(), Pending::GameOver(_)),
+        "nine Gates and the Nexus are ten names, got {:?}",
+        e.pending()
+    );
+}

@@ -7,14 +7,16 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::picking::events::{PointerClick, PointerPress, PointerState, pointer_events};
-use bevy::picking::hover::Hovered;
+use bevy::picking::hover::{HoverMap, Hovered};
 use bevy::picking::pointer::{PointerAction, PointerButton, PointerId, PointerInput};
 use bevy::prelude::*;
 use bevy::ui::{FocusPolicy, InteractionDisabled, Pressed};
 use bevy::ui_widgets::Button;
 
 mod help;
+mod redrawn;
 pub use help::{OwnTouch, TOUCH_HOLD, TOUCH_SLOP, TouchHelp};
+pub use redrawn::{Clicked, Deed, know};
 
 /// A UI button, initially released. `Hovered` includes its descendants;
 /// `Pressed` is transient native input state, reconciled per pointer and
@@ -22,6 +24,26 @@ pub use help::{OwnTouch, TOUCH_HOLD, TOUCH_SLOP, TouchHelp};
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[require(Button, Node, FocusPolicy::Block, Hovered)]
 pub struct UiButton;
+
+/// A button that floats over others without being in their way: a button under
+/// it has the press, and has it alone. Of two buttons that are both hit the
+/// last one told would have it, in whatever order Bevy tells them.
+#[derive(Component, Debug, Default, Clone, Copy)]
+pub struct GivesWay;
+
+/// Whether another button than `button` lies under one of `hits` too.
+fn another_lies_there(
+    button: Entity,
+    hits: impl IntoIterator<Item = Entity>,
+    parent: impl Fn(Entity) -> Option<Entity>,
+    is_button: impl Fn(Entity) -> bool,
+) -> bool {
+    hits.into_iter().any(|hit| {
+        std::iter::successors(Some(hit), |at| parent(*at))
+            .find(|at| is_button(*at))
+            .is_some_and(|other| other != button)
+    })
+}
 
 /// Completes native pointer ownership for cancellation, disabling and touch.
 pub struct UiButtonPlugin;
@@ -34,12 +56,13 @@ impl Plugin for UiButtonPlugin {
             .add_message::<PointerPress>()
             .add_message::<PointerClick>()
             .init_resource::<Holds>()
+            .init_resource::<redrawn::Presses>()
             .init_resource::<PointerState>()
             .add_observer(pointer_press)
             .add_observer(pointer_click)
             .add_systems(
                 PreUpdate,
-                (click_within_a_frame, settle_holds)
+                (click_within_a_frame, redrawn::follow, settle_holds)
                     .chain()
                     .after(pointer_events)
                     .after(bevy::picking::PickingSystems::Last),
@@ -96,9 +119,23 @@ type EnabledButton = (With<UiButton>, Without<InteractionDisabled>);
 fn pointer_press(
     event: On<PointerPress>,
     buttons: Query<(), EnabledButton>,
+    floating: Query<(), With<GivesWay>>,
+    parents: Query<&ChildOf>,
+    over: Option<Res<HoverMap>>,
     mut holds: ResMut<Holds>,
 ) {
     if !buttons.contains(event.entity) {
+        return;
+    }
+    if floating.contains(event.entity)
+        && let Some(hits) = over.as_deref().and_then(|map| map.get(&event.pointer.id))
+        && another_lies_there(
+            event.entity,
+            hits.keys().copied(),
+            |at| parents.get(at).ok().map(ChildOf::parent),
+            |at| buttons.contains(at),
+        )
+    {
         return;
     }
     // Keep capacity between gestures; the idle path allocates nothing.
@@ -152,7 +189,8 @@ fn pointer_click(
 fn click_within_a_frame(
     mut inputs: MessageReader<PointerInput>,
     mut presses: MessageReader<PointerPress>,
-    mut clicks: ParamSet<(MessageReader<PointerClick>, MessageWriter<PointerClick>)>,
+    followed: Res<redrawn::Presses>,
+    mut clicks: ParamSet<(Res<Messages<PointerClick>>, MessageWriter<PointerClick>)>,
     mut commands: Commands,
 ) {
     // Where each button went down this frame, and those that came up there.
@@ -178,14 +216,9 @@ fn click_within_a_frame(
     }
     if whole.is_empty() {
         presses.clear();
-        clicks.p0().clear();
         return;
     }
-    let mut heard: Vec<_> = clicks
-        .p0()
-        .read()
-        .map(|click| (click.pointer.id, click.button, click.entity))
-        .collect();
+    let mut heard = followed.unread(&clicks.p0());
     for press in presses.read() {
         let key = (press.pointer.id, press.button, press.entity);
         if !whole.contains(&(key.0, key.1)) || heard.contains(&key) {
@@ -203,8 +236,6 @@ fn click_within_a_frame(
         commands.trigger(click.clone());
         clicks.p1().write(click);
     }
-    // What was written here is not taken for Bevy's own the next frame.
-    clicks.p0().clear();
 }
 
 /// Runs after the whole native picking dispatch, including its deferred
@@ -259,19 +290,26 @@ pub fn install(app: &mut App) {
 /// Closing a panel here leaves it standing for the entire picking dispatch,
 /// so its release cannot also hit a control underneath it.
 #[derive(SystemParam)]
-pub struct Clicks<'w, 's, T: Component> {
+pub struct Clicks<'w, 's, T: Deed> {
     events: MessageReader<'w, 's, ButtonClick>,
     actions: Query<'w, 's, &'static T, (With<UiButton>, Without<InteractionDisabled>)>,
+    clicked: Clicked<'w, 's>,
+    _known: Local<'s, redrawn::Known<T>>,
 }
 
-impl<T: Component + Clone> Clicks<'_, '_, T> {
+impl<T: Deed> Clicks<'_, '_, T> {
     /// Returns each action once per click. Bevy stops pointer propagation at
     /// the innermost button even when it has a different action type. Touch
-    /// uses the same primary-click path without requiring mouse hover.
+    /// uses the same primary-click path without requiring mouse hover. A
+    /// panel drawn anew during the press, up to this very frame, takes
+    /// nothing from it ([`redrawn`]).
     pub fn read(&mut self) -> Vec<T> {
         self.events
             .read()
-            .filter_map(|event| self.actions.get(event.0).ok().cloned())
+            .filter_map(|event| {
+                let standing = self.actions.get(event.0).ok().cloned();
+                standing.or_else(|| self.clicked.gone(event.0))
+            })
             .collect()
     }
 }

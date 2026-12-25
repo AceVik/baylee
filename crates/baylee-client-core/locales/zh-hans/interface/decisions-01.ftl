@@ -3,6 +3,8 @@ NounArmiesToAmass =
        *[other] 要囤集的军团
     }
 EnterTappedForCounters = 横置进战场并获得 { $count } 个 { $counter }？
+RevealToEnterUntapped = 从你手上展示其中一张牌，使此地以未横置的状态进战场？
+RevealNothing = 不展示
 ChooseEntryOrder = 先应用哪个永久物的进场替代效应？
 ChooseEntryReplacement = 接下来应用哪个进场替代效应？
 ChooseDredge = 疏浚一张牌来代替抓牌？从坟墓场选择一张牌，或不选择直接确认以抓牌。

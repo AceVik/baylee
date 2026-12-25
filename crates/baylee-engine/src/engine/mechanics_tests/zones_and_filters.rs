@@ -761,7 +761,8 @@ fn hand_zone_grant_miracle_applies_to_first_draw_only() {
         Modifier::GrantMiracle(MiracleGrant::ManaCostLessGeneric(4)),
     )];
 
-    let mut engine = bench(
+    let mut engine = bench_at(
+        0,
         19_007,
         vec![
             card(

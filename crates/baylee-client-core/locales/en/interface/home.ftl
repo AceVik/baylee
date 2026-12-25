@@ -87,6 +87,9 @@ HomeNotConnected = not connected
 # The guest book's red line without a connection: the way to one.
 HomeConnect = Connect
 
+# The guest book: an account that has not played a game yet. In place of a rank.
+HomeFirstGame = Your first game waits
+
 # Play's step, a table from close: the brass plate at the deck box, which opens
 # a table of one's own. Short, it is set on a plate.
 StepTable = Table
@@ -157,18 +160,8 @@ BookDeck = Chosen deck
 # towers.
 BookHonours = Honours
 
-# The guest book: the head over three numbers, the games played, those won and
-# the most won in a row.
-BookGames = Your games
-
 # The guest book: under the number of games won. Short.
 BookWon = Won
-
-# The guest book: the head over the ways to the player's own pages.
-BookMore = More of you
-
-# The guest book: the way to the profile page.
-BookRecords = Profile and records
 
 # The guest book: the way to the list of games played.
 BookReplays = Games and replays
@@ -178,9 +171,6 @@ BookDecks = Your decks
 
 # The guest book without a connection: why the page has no numbers.
 BookAway = Your rank, records and honours are kept with your account. They are back when you connect.
-
-# The guest book without a connection: the head over the two ways on.
-BookHere = From here
 
 # The guest book without a connection: what can be played all the same.
 BookOffline = You are not connected. Games against the house work as always.

@@ -858,3 +858,91 @@ fn two_plates_stand_above_a_phones_tray() {
         assert_eq!(bottom, px(if raised { controls.rise() } else { 0. }));
     }
 }
+
+/// My own zones stand clear of the players' chips where a finger enlarges
+/// them: the strip laid out by bevy as the table fills it, the camera that
+/// frames the table above it, and every pile of mine as that camera draws
+/// it. A chip over the command zone took the press meant for the commander.
+#[test]
+fn enlarged_chips_leave_my_own_piles_to_the_finger() {
+    use crate::shellkit::Platform;
+    use crate::table::{CameraPose, CameraRig, Lens, frame_table, track_canvas};
+    use baylee_client_core::layout::{CARD_HEIGHT, CARD_WIDTH, PileKind};
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+
+    let mut covered = Vec::new();
+    for size in [
+        Vec2::new(844., 390.),
+        Vec2::new(780., 360.),
+        Vec2::new(932., 430.),
+        Vec2::new(1180., 820.),
+    ] {
+        for seats in 2..=8u8 {
+            let scale = crate::hud::scale::fit_scale(size, Platform::Mobile);
+            let window = size / scale;
+            let (mut app, fonts) = crate::shellkit::header::testing::layout_app();
+            let commander = printed(91, 0, "Commander", 0);
+            let mut duel = Duel::default();
+            duel.receive_view(
+                ViewBuilder::new(seats)
+                    .with_commanders(0, &[&commander])
+                    .build(),
+            );
+            crate::rebuild_board(&mut duel);
+            app.insert_resource(duel)
+                .insert_resource(fonts)
+                .insert_resource(UiScale(scale))
+                .insert_resource(LedgeLayout {
+                    controls: Controls::touch(scale),
+                    ..default()
+                })
+                .init_resource::<PlayersRevision>()
+                .init_resource::<CameraRig>()
+                .init_resource::<CameraPose>()
+                .init_resource::<crate::settings::ClientSettings>()
+                .init_resource::<crate::prefs::Prefs>()
+                .add_systems(Update, (track_canvas, sync_players, frame_table).chain());
+            let mut surface = Window::default();
+            surface.resolution.set(size.x, size.y);
+            app.world_mut().spawn(surface);
+            let frame = app
+                .world_mut()
+                .spawn(Node {
+                    width: px(window.x),
+                    height: px(window.y),
+                    ..default()
+                })
+                .id();
+            let strip = spawn_players_strip(&mut app.world_mut().commands());
+            app.world_mut().flush();
+            app.world_mut().entity_mut(frame).add_child(strip);
+            for _ in 0..4 {
+                app.update();
+            }
+            let chips = crate::shellkit::header::testing::bounds(app.world(), strip);
+            let lens = Lens::new(*app.world().resource::<CameraRig>(), window);
+            let duel = app.world().resource::<Duel>();
+            let mine = duel.framed_layout().and_then(|l| l.local()).expect("mine");
+            for pile in [PileKind::Command, PileKind::Graveyard, PileKind::Library] {
+                let half = Vec2::new(CARD_WIDTH, CARD_HEIGHT) * mine.scale / 2.;
+                let middle = mine.pile_center(pile);
+                let drawn = [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)]
+                    .into_iter()
+                    .filter_map(|(x, y)| lens.project(middle + half * Vec2::new(x, y)))
+                    .fold(
+                        Rect {
+                            min: Vec2::MAX,
+                            max: Vec2::MIN,
+                        },
+                        |r, p| r.union_point(p),
+                    );
+                if !drawn.intersect(chips).is_empty() {
+                    covered.push(format!(
+                        "{size}, {seats} seats: {pile:?} {drawn:?}, {chips:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(covered.is_empty(), "{}", covered.join("\n"));
+}

@@ -258,6 +258,14 @@ impl Decoder {
         Ok(())
     }
 
+    /// Whether no picture lies ready. So it is for a moment after
+    /// [`Decoder::open`]; a decoder of which it stays so after
+    /// [`Decoder::feed`] is silent, and says nothing of it itself.
+    #[must_use]
+    pub fn is_waiting(&self) -> bool {
+        self.outbox.pictures.borrow().is_empty()
+    }
+
     /// The film's oldest picture still waiting: its first, right after
     /// [`Decoder::open`].
     #[must_use]

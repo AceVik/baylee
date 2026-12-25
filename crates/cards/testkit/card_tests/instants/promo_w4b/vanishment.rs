@@ -12,6 +12,7 @@ fn vanishment() -> CardIndex {
 fn vanishment_miracles_for_one_blue_and_tucks_nonland_on_top_of_library() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, plains())
+        .at_revision(0)
         .hand(0, &[vanishment()])
         .battlefield(0, &[island()])
         .battlefield(1, &[island(), sol_ring()])

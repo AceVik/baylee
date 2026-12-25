@@ -17,8 +17,6 @@ pub(super) const STAR: char = '\u{f005}';
 pub(super) const LOCK: char = '\u{f023}';
 /// Font Awesome's warning triangle: the format warning (S-4).
 pub(super) const WARNING: char = '\u{f071}';
-/// Font Awesome's caret down: a menu button.
-pub(super) const CARET: char = '\u{f0d7}';
 
 /// A glyph button in a 44-px hit area (under a pointer, the control's
 /// height).
@@ -830,31 +828,15 @@ pub(super) fn art_credit(commands: &mut Commands, kit: Kit, _lang: Lang, art: &D
     ground
 }
 
-/// The key hint line at the foot of a screen, retired (owner, 17.10.2026:
-/// shortcuts live in the `?` overlay and Settings › Controls).
-pub(super) fn key_hint(
-    _commands: &mut Commands,
-    _kit: Kit,
-    _pairs: &[(&str, &str)],
-) -> Option<Entity> {
-    None
-}
-
 /// Now, in unix seconds (`web_time`: the browser's clock on wasm).
 pub(super) fn now_secs() -> u64 {
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
+    u64::try_from(crate::wallclock::unix()).unwrap_or(0)
 }
 
 /// The device's offset east of UTC now, in seconds; 0 where the platform
 /// will not say it.
 pub(super) fn local_offset() -> i32 {
-    let unix = i64::try_from(now_secs()).unwrap_or(0);
-    time::OffsetDateTime::from_unix_timestamp(unix)
-        .ok()
-        .and_then(|utc| time::UtcOffset::local_offset_at(utc).ok())
-        .map_or(0, time::UtcOffset::whole_seconds)
+    crate::wallclock::offset()
 }
 
 /// Now on the device's own clock, "14:05", the way the game log says a
@@ -866,4 +848,44 @@ pub(super) fn local_hh_mm() -> String {
     };
     let at = time::UtcOffset::local_offset_at(utc).map_or(utc, |offset| utc.to_offset(offset));
     format!("{:02}:{:02}", at.hour(), at.minute())
+}
+
+/// One line even when a long title or signature arrives from Central later.
+/// The clipping cell takes the room its row leaves, and the ellipsis is
+/// measured against that cell.
+pub(in crate::lobby) fn clipped_line(
+    commands: &mut Commands,
+    text: &str,
+    font: TextFont,
+    ink: Color,
+) -> Entity {
+    let clip = commands
+        .spawn((
+            Node {
+                min_width: px_fixed(0.0),
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                overflow: Overflow::clip_x(),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let label = commands
+        .spawn((
+            Text::new(text),
+            crate::buildui::ElideText::new(text),
+            TextLayout::no_wrap(),
+            font,
+            TextColor(ink),
+            Node {
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(clip).add_child(label);
+    clip
 }

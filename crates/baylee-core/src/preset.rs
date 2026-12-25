@@ -792,12 +792,21 @@ impl AIProfile {
     /// it the house took no notice of whose cards they were. It shares the
     /// generation of [`Self::PERMANENT_MARKS`], which no release had played.
     pub const SPLIT_FINDS: u16 = Self::PERMANENT_MARKS;
+    /// Goaded is a mark a view tells ([`Self::PERMANENT_MARKS`]), and a filter
+    /// that asks for a goaded creature is answered. Before it no view said
+    /// which creatures are goaded.
+    pub const GOADED_MARK: u16 = 39;
+    /// A commander in exile that returns to the battlefield by itself
+    /// (Flickerwisp) stays there: the command zone would end the return.
+    /// Before it the house always moved it (issue #559). It shares the
+    /// generation of [`Self::GOADED_MARK`].
+    pub const COMMANDER_COMES_BACK: u16 = Self::GOADED_MARK;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::PERMANENT_MARKS;
+    pub const GENERATION: u16 = Self::GOADED_MARK;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.

@@ -38,25 +38,17 @@ card!(
                 under_your_control: true
             },
             rest: RevealUntilRest::BottomRandom,
-            then: &[Effect::RepeatEachObject {
-                zone: ZoneSel::Battlefield,
-                filter: &Filter::Any,
-                only_found: true,
-                then: &[Effect::RegisterDelayedTrigger {
-                    when: DelayedTriggerWhen::AtStep {
-                        step: DelayedStep::EndStep,
-                        whose: Some(PlayerRel::You),
-                        this_turn_only: false,
-                        recurring: false
-                    },
-                    condition: None,
-                    targets: None,
-                    remember: TriggerRemember::EventObject,
-                    effects: &[Effect::IfEventObjectMatches {
-                        filter: &Filter::ControlledByYou,
-                        then: &[Effect::SacrificeEvent]
-                    }]
-                }]
+            then: &[Effect::RegisterDelayedTrigger {
+                when: DelayedTriggerWhen::AtStep {
+                    step: DelayedStep::EndStep,
+                    whose: Some(PlayerRel::You),
+                    this_turn_only: false,
+                    recurring: false
+                },
+                condition: None,
+                targets: None,
+                remember: TriggerRemember::FoundTogether,
+                effects: &[Effect::SacrificeDelayedObjects]
             }]
         }]
     ),],

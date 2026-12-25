@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A mark the rules put on a permanent that is no characteristic of it, no
+/// What the rules say of a permanent that is no characteristic of it, no
 /// counter and no status: it lies on the table for everybody to see, says
 /// nothing about the card, is not copied, and goes when the permanent leaves
 /// the battlefield.
@@ -22,16 +22,27 @@ pub enum PermanentMark {
     /// Harnessed (CR 701.64b): its ∞ ability works. Harnessing it again does
     /// nothing.
     Harnessed,
+    /// Goaded, by whomever (CR 701.15b): it attacks each combat if able, and a
+    /// player other than the one who goaded it if able. The one of them that
+    /// ends while the permanent stays, with its goader's next turn or with the
+    /// permanent that says so.
+    Goaded,
+    /// The one mark of a card in exile and of no permanent: a delayed ability
+    /// still to come returns it to the battlefield under its owner's control
+    /// (CR 603.7). Taken anywhere else before that, it does not return.
+    Returning,
 }
 
 impl PermanentMark {
     /// Every mark, in the order they are named in.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Monstrous,
         Self::Renowned,
         Self::Saddled,
         Self::Solved,
         Self::Harnessed,
+        Self::Goaded,
+        Self::Returning,
     ];
 
     /// Its number on the wire, for good: a later build adds one and moves none.
@@ -42,6 +53,8 @@ impl PermanentMark {
             Self::Saddled => 4,
             Self::Solved => 8,
             Self::Harnessed => 16,
+            Self::Goaded => 32,
+            Self::Returning => 64,
         }
     }
 }
@@ -95,6 +108,12 @@ impl PermanentMarks {
     #[must_use]
     pub const fn with(self, mark: PermanentMark) -> Self {
         Self(self.0 | mark.bit())
+    }
+
+    /// Those of these marks that are among `others`.
+    #[must_use]
+    pub const fn among(self, others: Self) -> Self {
+        Self(self.0 & others.0)
     }
 
     /// Whether the permanent carries `mark`.

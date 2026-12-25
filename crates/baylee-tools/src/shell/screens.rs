@@ -294,7 +294,7 @@ mod tests {
     use super::HEADER_SCREENS;
 
     #[test]
-    fn header_targets_match_the_clients_native_nav() {
+    fn header_targets_match_the_clients_nav() {
         let source =
             syn::parse_file(include_str!("../../../baylee-client/src/lobby/header.rs")).unwrap();
         let nav = source
@@ -305,15 +305,11 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        let syn::Expr::If(nav) = nav.expr.as_ref() else {
-            panic!("expected desktop/mobile NAV branches");
-        };
-        let [syn::Stmt::Expr(syn::Expr::Reference(nav), None)] = nav.then_branch.stmts.as_slice()
-        else {
-            panic!("expected the native NAV slice");
+        let syn::Expr::Reference(nav) = nav.expr.as_ref() else {
+            panic!("expected the NAV slice");
         };
         let syn::Expr::Array(tabs) = nav.expr.as_ref() else {
-            panic!("expected native NAV entries");
+            panic!("expected NAV entries");
         };
         for (screen, press) in HEADER_SCREENS {
             let index: usize = press

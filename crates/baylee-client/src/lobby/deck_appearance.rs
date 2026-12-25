@@ -42,12 +42,12 @@ pub(crate) struct EquipReward {
     pub item: Id,
 }
 
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 #[require(crate::ui_button::UiButton)]
 pub(crate) struct OpenEditor;
 
 /// Open the same picker directly on a concrete private shelf entry.
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 #[require(crate::ui_button::UiButton)]
 pub(super) struct OpenShelf(pub Uuid);
 
@@ -354,7 +354,7 @@ fn open(
         *page = Page::default();
     }
     let on_shelf = |id: &Uuid| {
-        lobby.hub == super::Hub::Decks
+        lobby.reads(super::Chapter::Decks)
             && matches!(
                 lobby.lobby.screen(),
                 baylee_client_core::lobby::Screen::Table

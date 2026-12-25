@@ -4,6 +4,8 @@ NounArmiesToAmass =
        *[other] Ejércitos que reclutar
     }
 EnterTappedForCounters = ¿Entra girado y recibe { $count } { $counter }?
+RevealToEnterUntapped = ¿Revelar una de estas cartas de tu mano para que la tierra entre enderezada?
+RevealNothing = No revelar nada
 ChooseEntryOrder = ¿Los reemplazos de entrada de qué permanente aplicarás primero?
 ChooseEntryReplacement = ¿Qué reemplazo de entrada aplicarás ahora?
 ChooseDredge = ¿Dredar una carta en vez de robar? Elige una de tu cementerio o confirma sin selección para robar.

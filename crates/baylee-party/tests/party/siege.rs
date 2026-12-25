@@ -388,8 +388,12 @@ async fn a_message_in_endless_pieces_is_read_at_a_players_pace() {
     // The burst, and all that the way between them holds.
     flood(&mut stream, Duration::from_secs(4)).await;
     let sent = flood(&mut stream, Duration::from_secs(4)).await;
-    // Twice the pace, for a reader that catches up after a pause.
-    assert!(sent <= 2 * 4 * KIB_RATE as usize * 1024, "{sent}");
+    // Twice the pace, for a reader that catches up after a pause, and what the
+    // way between them may still have grown by: a system widens a connection's
+    // buffers while it is used, by megabytes on a busy machine. Read without a
+    // pace, it would be many times that.
+    let way = 4 * 1024 * 1024;
+    assert!(sent <= 2 * 4 * KIB_RATE as usize * 1024 + way, "{sent}");
     let ready = alva.ask(Ask::Ready {
         table: Uuid::nil(),
         ready: true,

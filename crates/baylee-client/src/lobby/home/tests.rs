@@ -1,5 +1,7 @@
 //! What the home draws, measured with the shipped faces and without a window.
 
+mod hand;
+
 use super::words::{Face, Ruler, fitted, height, lines};
 use super::{Fit, slips};
 use crate::hud::UiFonts;
@@ -36,6 +38,7 @@ fn full(tasks: Tasks, news: News) -> Says {
             name: "Aldermann Nine".into(),
             rank: Some("Grandmaster · 2612".into()),
             news: Some(news),
+            ..Page::default()
         }),
     }
 }
@@ -206,6 +209,7 @@ fn every_slip_lies_on_the_table() {
                         let fit = fit(window);
                         let (x, y) = slips::middle(&fit, at);
                         let (across, down) = slips::reach(&fit, wide);
+                        let x = x + slips::aside(&fit, x, across * 2.0);
                         let on = fit.on_the_master(Area::of(
                             x - across,
                             y - down,
@@ -274,6 +278,7 @@ fn every_plate_with_letters_is_known_to_the_shader() {
 /// is as long as ours.
 #[test]
 fn the_scene_shader_compiles() {
+    let painting = include_str!("painting.wesl");
     let source = include_str!("scene.wesl");
     assert!(source.contains(&format!("const LIGHTS: i32 = {};", super::scene::LIGHTS)));
     assert!(source.contains(&format!("const PLATES: i32 = {};", super::scene::PLATES)));
@@ -284,7 +289,23 @@ fn the_scene_shader_compiles() {
     let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, \
         @builtin(position) position: vec4<f32> };\n\
         struct Globals { time: f32 };\n";
-    crate::cardmat::testing::check_wgsl(source, prelude);
+    let signs = include_str!("../../../../baylee-client-table/src/shaders/emblem.wesl");
+    crate::cardmat::testing::check_wgsl(include_str!("face.wesl"), &format!("{prelude}{signs}"));
+    let prelude = format!("{prelude}{painting}");
+    crate::cardmat::testing::check_wgsl(source, &prelude);
+
+    // The things that lift off the table are drawn with the same light.
+    let table = include_str!("table.wesl");
+    let layers = baylee_client_core::lobby::home::Layer::ALL.len();
+    for (name, many) in [
+        ("LIGHTS", super::scene::LIGHTS),
+        ("PLATES", super::scene::PLATES),
+        ("LAYERS", layers),
+    ] {
+        assert!(table.contains(&format!("const {name}: i32 = {many};")));
+    }
+    assert!(table.contains(&format!("layers: array<Layer, {layers}>")));
+    crate::cardmat::testing::check_wgsl(table, &prelude);
 }
 
 /// The beam's chips are the ones the home's order of stops has, and an arrow
@@ -337,191 +358,6 @@ fn the_beam_is_walked_from_end_to_end() {
     assert_eq!(down("bell", false), Some(Place::Tasks.id()));
 }
 
-/// The light with a pointer that is moved by hand.
-fn lit(says: Says, still: bool) -> App {
-    use super::light::{Heat, feel, move_in};
-    use bevy::picking::hover::HoverMap;
-    use bevy::picking::pointer::PointerInput;
-
-    let mut app = App::new();
-    app.add_plugins(MinimalPlugins)
-        .add_message::<PointerInput>()
-        .init_resource::<HoverMap>()
-        .init_resource::<Heat>()
-        .insert_resource(super::Said(says))
-        .insert_resource(baylee_client_kit::motion::ReduceMotion(still))
-        .insert_resource(crate::lobby::LobbyState::from_settings(
-            crate::settings::ClientSettings::default(),
-        ))
-        .insert_resource(super::Home {
-            fit: Some(fit((1280.0, 720.0))),
-            front: true,
-            ..super::Home::default()
-        })
-        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
-            std::time::Duration::from_millis(20),
-        ))
-        .add_systems(Update, (feel, move_in).chain());
-    let film = app.world_mut().spawn(Node::default()).id();
-    super::scene::stage(&mut app.world_mut().commands(), film);
-    for thing in Thing::ALL {
-        app.world_mut().spawn(super::places::On(thing));
-    }
-    app.update();
-    app
-}
-
-/// Puts the pointer on a place, or off the table.
-fn point(app: &mut App, at: Option<Place>) {
-    use bevy::picking::{backend::HitData, hover::HoverMap, pointer::PointerId};
-    let mut places = app.world_mut().query::<(Entity, &super::places::On)>();
-    let hit = at.and_then(|at| {
-        places
-            .iter(app.world())
-            .find(|(_, on)| on.0 == Thing::Place(at))
-            .map(|(entity, _)| entity)
-    });
-    let mut map = app.world_mut().resource_mut::<HoverMap>();
-    map.0.clear();
-    let hits = map.0.entry(PointerId::Mouse).or_default();
-    if let Some(entity) = hit {
-        hits.insert(entity, HitData::new(Entity::PLACEHOLDER, 0.0, None, None));
-    }
-}
-
-fn button(app: &mut App, action: bevy::picking::pointer::PointerAction) {
-    use bevy::camera::NormalizedRenderTarget;
-    use bevy::picking::pointer::{Location, PointerId, PointerInput};
-    app.world_mut().write_message(PointerInput::new(
-        PointerId::Mouse,
-        Location {
-            target: NormalizedRenderTarget::Window(
-                bevy::window::WindowRef::Primary
-                    .normalize(Some(Entity::PLACEHOLDER))
-                    .expect("a window reference"),
-            ),
-            position: Vec2::ZERO,
-        },
-        action,
-    ));
-}
-
-/// The strength and the width of a place's light.
-fn light_of(app: &App, place: Place) -> (f32, f32) {
-    let world = app.world();
-    let said = world.resource::<super::Said>();
-    let (shapes, powers) = world.resource::<super::Heat>().lights(said, View::Home);
-    let own = place.light().w * 0.5 / 100.0;
-    (powers[place as usize].x, shapes[place as usize].z / own)
-}
-
-/// A press widens the light under it, and letting go anywhere else, or
-/// dragging off, takes that back.
-#[test]
-fn a_press_is_let_go_beside_its_place() {
-    use bevy::picking::pointer::PointerAction::{Press, Release};
-    use bevy::picking::pointer::PointerButton::Primary;
-    let says = Says {
-        stands: [Stand::Open; 6],
-        ..Says::default()
-    };
-    let mut app = lit(says, false);
-    point(&mut app, Some(Place::Play));
-    for _ in 0..12 {
-        app.update();
-    }
-    assert_eq!(light_of(&app, Place::Play), (1.0, 1.0));
-    assert!(light_of(&app, Place::Tower).0.abs() < f32::EPSILON);
-    button(&mut app, Press(Primary));
-    for _ in 0..12 {
-        app.update();
-    }
-    assert!(light_of(&app, Place::Play).1 > 1.2, "pressed");
-    point(&mut app, Some(Place::Tower));
-    for _ in 0..20 {
-        app.update();
-    }
-    assert_eq!(light_of(&app, Place::Play), (0.0, 1.0), "dragged off");
-    assert_eq!(
-        light_of(&app, Place::Tower),
-        (1.0, 1.0),
-        "not pressed itself"
-    );
-    button(&mut app, Release(Primary));
-    point(&mut app, Some(Place::Play));
-    for _ in 0..12 {
-        app.update();
-    }
-    assert_eq!(light_of(&app, Place::Play), (1.0, 1.0), "let go");
-}
-
-/// What cannot be entered is not lit and takes no press, but its slip rises.
-#[test]
-fn a_closed_place_stays_dark_and_says_why() {
-    use bevy::picking::pointer::PointerAction::Press;
-    use bevy::picking::pointer::PointerButton::Primary;
-    let mut says = Says {
-        stands: [Stand::Open; 6],
-        ..Says::default()
-    };
-    says.stands[Place::Ranked as usize] = Stand::Barred(Why::SignIn);
-    let mut app = lit(says, false);
-    point(&mut app, Some(Place::Ranked));
-    app.update();
-    button(&mut app, Press(Primary));
-    for _ in 0..20 {
-        app.update();
-    }
-    assert_eq!(light_of(&app, Place::Ranked), (0.0, 1.0));
-    let heat = app.world().resource::<super::Heat>();
-    assert!(heat.slip(Thing::Place(Place::Ranked)) > 0.99);
-}
-
-/// With reduced motion a light is there at once, and a page opens without
-/// the camera moving or the table fading over it.
-#[test]
-fn reduced_motion_moves_nothing() {
-    let says = Says {
-        stands: [Stand::Open; 6],
-        ..Says::default()
-    };
-    for still in [true, false] {
-        let mut app = lit(says.clone(), still);
-        point(&mut app, Some(Place::Play));
-        app.update();
-        let (light, _) = light_of(&app, Place::Play);
-        assert_eq!(light >= 1.0, still, "light {light}, reduced {still}");
-
-        let mut state = app.world_mut().resource_mut::<crate::lobby::LobbyState>();
-        state.covered = true;
-        state
-            .lobby
-            .apply(baylee_client_core::lobby::LobbyEvent::LoggedIn {
-                token: "test".to_owned(),
-                username: None,
-            });
-        state.hub = crate::lobby::Hub::Tables;
-        app.world_mut().resource_mut::<super::Home>().front = false;
-        let mut moved = false;
-        let mut lay_over = false;
-        for _ in 0..25 {
-            app.update();
-            let mut stages = app
-                .world_mut()
-                .query_filtered::<&UiTransform, With<super::scene::Stage>>();
-            moved |= stages
-                .iter(app.world())
-                .any(|at| *at != UiTransform::IDENTITY);
-            let heat = app.world().resource::<super::Heat>();
-            lay_over |= heat.over_the_page().is_some();
-        }
-        assert_eq!(moved, !still, "the camera");
-        assert_eq!(lay_over, !still, "the table over the page");
-        let heat = app.world().resource::<super::Heat>();
-        assert_eq!(heat.left, Some(Thing::Place(Place::Play)));
-    }
-}
-
 /// The film lies in the picture exactly where the still was taken from, in
 /// every window: both are placed by one rule, and the camera moves the stage
 /// that holds them both.
@@ -542,39 +378,4 @@ fn the_film_and_the_picture_cannot_part() {
             assert!((got - want).abs() < 0.01, "{window:?}: {got} is not {want}");
         }
     }
-}
-
-/// The lantern calls once when the first table opens, and not for a second
-/// one, nor while a page lies over the table.
-#[test]
-fn the_lantern_calls_for_the_first_open_table() {
-    const LAMP: usize = 6;
-    let loudest = |app: &mut App, tables: usize| {
-        app.world_mut().resource_mut::<super::Said>().0.tables = tables;
-        let mut most = 0.0_f32;
-        for _ in 0..80 {
-            app.update();
-            let world = app.world();
-            let said = world.resource::<super::Said>();
-            let (_, powers) = world.resource::<super::Heat>().lights(said, View::Home);
-            most = most.max(powers[LAMP].x);
-        }
-        most
-    };
-    let says = Says {
-        stands: [Stand::Open; 6],
-        ..Says::default()
-    };
-    let mut app = lit(says.clone(), false);
-    assert!(loudest(&mut app, 0) < 0.11);
-    assert!(
-        (0.55..=0.61).contains(&loudest(&mut app, 1)),
-        "the first one"
-    );
-    assert!(loudest(&mut app, 2) < 0.11, "a second one");
-    assert!(loudest(&mut app, 0) < 0.11, "none again");
-    app.world_mut().resource_mut::<super::Home>().front = false;
-    assert!(loudest(&mut app, 1) < 0.11, "under a page");
-    let mut still = lit(says, true);
-    assert!(loudest(&mut still, 1) < 0.11, "with reduced motion");
 }

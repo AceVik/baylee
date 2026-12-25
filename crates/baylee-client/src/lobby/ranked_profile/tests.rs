@@ -397,6 +397,59 @@ fn transport_failure_keeps_confirmed_data_but_a_withdrawn_identity_loses_its_fra
     assert_eq!(book.known["Sam#0012"].profile, None);
 }
 
+/// What Central answers of somebody who keeps their profile to themselves:
+/// their ranked page without awards and no games, or, without a rating, the
+/// refusal that a player nobody has heard of gets. The book says so calmly,
+/// and never waits, fails or has an empty page.
+#[test]
+fn a_profile_that_is_not_public_says_so_on_every_page() {
+    use crate::lobby::profilebook::{Told, said_instead};
+    use baylee_client_core::awards::Awards;
+    use baylee_client_core::i18n::Phrase;
+    use baylee_client_core::lobby::profilebook::Chapter;
+    const WHO: &str = "Sam#0012";
+    let state = LobbyState::default();
+    let read = |book: &Book| {
+        let told = Told {
+            over: Some((tell::person(book, WHO), false)),
+            visited: games::visited(book, WHO),
+            ..Told::default()
+        };
+        said_instead(&state, &told)
+    };
+    let calm = |pages: &[(Chapter, Vec<Phrase>)]| {
+        let bad = [
+            Phrase::ProfileReadFailed,
+            Phrase::AdventLoading,
+            Phrase::BookGamesFailed,
+        ];
+        pages
+            .iter()
+            .all(|(_, says)| says.iter().all(|phrase| !bad.contains(phrase)))
+    };
+    let page = |pages: &[(Chapter, Vec<Phrase>)], which: Chapter| {
+        let page = pages.iter().find(|(chapter, _)| *chapter == which);
+        page.expect("the chapter").1.clone()
+    };
+
+    // The ranked page is there. An older Central refuses the awards.
+    for awards in [Ok(Awards::default()), Err(baylee_account::Error::Rejected)] {
+        let mut book = Book::default();
+        reply(&mut book, Ok(profile()));
+        book.visited = Some(awards::Visited::answered(WHO, awards));
+        book.visited_games = games::Games::answered(WHO, Err(baylee_account::Error::Rejected));
+        let pages = read(&book);
+        assert!(calm(&pages), "{pages:?}");
+        assert_eq!(page(&pages, Chapter::Awards), [Phrase::BookAwardsClosed]);
+        assert_eq!(page(&pages, Chapter::Games), [Phrase::BookGamesClosed]);
+    }
+
+    // No rating: the profile itself is refused, whatever else was asked.
+    let mut book = Book::default();
+    reply(&mut book, Err(baylee_account::Error::Rejected));
+    assert_eq!(read(&book), [(Chapter::Overview, vec![Phrase::BookClosed])]);
+}
+
 #[test]
 fn a_stopped_worker_and_a_receipt_during_an_old_read_both_recover() {
     let (sender, rx) = mpsc::channel();
@@ -414,36 +467,7 @@ fn a_stopped_worker_and_a_receipt_during_an_old_read_both_recover() {
 }
 
 #[test]
-fn a_partial_medal_refresh_preserves_the_last_confirmed_group_only() {
-    use crate::insignia::Motif;
-    use baylee_client_core::challenges::api::{BadgeKind, Tier};
-    let medal = awards::Medal {
-        kind: Motif::Challenge(BadgeKind::Weekly),
-        tier: Tier::Silver,
-        count: 4,
-        next: Some(12),
-    };
-    let mut confirmed = Collection {
-        groups: [Some(vec![medal]), None, None],
-        failed: true,
-    };
-    confirmed.merge(Collection {
-        groups: [None, Some(vec![]), Some(vec![])],
-        failed: true,
-    });
-    assert_eq!(confirmed.groups[0].as_ref().unwrap().len(), 1);
-    assert!(confirmed.groups[1].as_ref().unwrap().is_empty());
-    assert!(confirmed.failed);
-    confirmed.merge(Collection {
-        groups: [Some(vec![]), Some(vec![]), Some(vec![])],
-        failed: false,
-    });
-    assert!(confirmed.groups.iter().flatten().all(Vec::is_empty));
-    assert!(!confirmed.failed);
-}
-
-#[test]
-fn opening_loading_receiving_and_closing_preserve_the_same_sheet_and_scroll_position() {
+fn opening_receiving_and_closing_keep_the_same_sheet_and_scroll_position() {
     use crate::shellkit::surfaces::SheetScroller;
     let mut app = App::new();
     app.init_resource::<crate::hud::UiFonts>()
@@ -451,7 +475,8 @@ fn opening_loading_receiving_and_closing_preserve_the_same_sheet_and_scroll_posi
         .init_resource::<Book>()
         .init_resource::<Page>()
         .add_systems(Update, draw::draw);
-    app.world_mut().resource_mut::<Page>().open("Sam#0012");
+    app.world_mut().resource_mut::<Book>().mine = Some("Sam#0012".into());
+    app.world_mut().resource_mut::<Page>().sheet = true;
     app.update();
     let world = app.world_mut();
     let root = world
@@ -469,15 +494,29 @@ fn opening_loading_receiving_and_closing_preserve_the_same_sheet_and_scroll_posi
     let world = app.world_mut();
     assert!(world.get::<draw::Root>(root).is_some());
     assert!((world.get::<ScrollPosition>(scroller).unwrap().y - 31.0).abs() < f32::EPSILON);
-    assert!(
-        world
-            .query::<&Text>()
-            .iter(world)
-            .any(|t| t.0.contains("0/10"))
-    );
-    world.resource_mut::<Page>().handle = None;
+    world.resource_mut::<Page>().fold();
     app.update();
     assert!(app.world().get_entity(root).is_err());
+}
+
+/// The sheet goes first and the book under it stays; a book over a page is
+/// put away by its own word.
+#[test]
+fn escape_folds_the_sheet_and_leaves_the_book() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut app = crate::ui_button::testing::app();
+    app.init_resource::<Page>().add_message::<Activated>();
+    let world = app.world_mut();
+    world.resource_mut::<Page>().open("Sam#0012");
+    world.resource_mut::<Page>().sheet = true;
+    world
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Escape);
+    world.run_system_once(act).expect("the press is read");
+    let page = world.resource::<Page>();
+    assert!(!page.sheet && page.visible() && page.just_closed);
+    world.run_system_once(act).expect("and once more");
+    assert!(world.resource::<Page>().visible());
 }
 
 #[test]

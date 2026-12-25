@@ -1,0 +1,110 @@
+[
+  {
+    "file": "christmas-lullaby-f8447292.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. A gentle midwinter lullaby in 3/4 for a fantasy tavern on a snowy night, played by a small folk ensemble sitting together in one warm wooden room: a fingerpicked nylon-string guitar clearly in front carrying the tune, a cello answering with long warm notes, a wooden recorder taking the melody in the second verse, very soft sleigh bells only now and then. A real, singable, carol-like melody of eight bars that comes back three times, each verse arranged a little differently: first guitar alone, then recorder over guitar and cello, last all together and then thinning out. G major, slow and rocking, about 80 beats per minute. Natural dynamics, breathing phrases, musicians listening to each other, close and intimate recording with a little room. No drums, no synthesizers, no piano, no voice. Begins directly with the guitar, ends on a held chord that rings out into silence."
+  },
+  {
+    "file": "christmas-round-dance-08ba3c3c.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. A joyful midwinter round dance in a fantasy tavern, the kind of old carol people dance to in a ring, played by a lively small folk band in one wooden room: a strummed and picked acoustic guitar clearly heard driving the rhythm and playing the tune at the start, a fiddle that takes the melody and trades phrases with the guitar in call and answer, a wooden flute joining on the repeats, soft hand drum and tambourine, sleigh bells sparingly. A bright, catchy sixteen-bar tune in two halves that returns several times with variation between the verses and one quieter verse for guitar and flute alone before the full band comes back. D major, bouncing 6/8, about 112 beats per minute. Warm, alive, well played, natural dynamics, a little room sound. No drum kit, no synthesizers, no piano, no voice. Starts directly with the guitar, ends together on a clean final chord that rings out."
+  },
+  {
+    "file": "christmas-old-hymn-1fba6e6f.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. A solemn old midwinter hymn in a modal, medieval manner for a fantasy tavern late on the longest night, played by a small early-music folk consort in a quiet stone-and-wood room: a nylon-string guitar plucked like a lute, clearly heard throughout, stating the hymn tune first alone; then a cello and a viola join with slow moving lines underneath, and a low wooden flute sings the tune once; a very soft hummed choir pad only in the last verse. One noble, simple melody in the Dorian mode that returns four times, each verse harmonised a little differently, growing and then falling back to the guitar alone. D Dorian, calm 4/4, about 66 beats per minute. Natural dynamics, long breaths, warm close recording with gentle room. No drums, no bells, no synthesizers, no piano, no sung words. Begins directly with the guitar, ends on an open fifth that rings out into silence."
+  },
+  {
+    "file": "new-year-dance-e2c0689e.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. A festive tavern dance for the first night of the new year that builds from small to full, played by a folk band in a crowded wooden room: it starts with one acoustic guitar picking a bright reel tune, then a fiddle joins and the two trade the tune in call and answer, then a tin whistle doubles the melody, a bodhran frame drum comes in underneath, and in the last third hand claps on the off-beats lift it to a happy peak. A strong, memorable reel in two repeated parts that comes back again and again, with small variations and a short break for guitar alone before the last round. The guitar stays clearly audible the whole time. A major, about 116 beats per minute. Alive, tight, well played, natural dynamics, real room sound. No drum kit, no bass guitar, no synthesizers, no voice, no crowd noise. Starts directly with the guitar, ends with the whole band on one clean final chord."
+  },
+  {
+    "file": "lobby-fireside-1acd063c.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. Evening by the fire in a fantasy tavern: a calm, warm folk piece played by three musicians in one wooden room. A nylon-string guitar clearly in front, fingerpicked, carrying a gentle minor-key tune; a wooden flute that answers each guitar phrase and takes the tune in the second verse; an upright bass with soft plucked notes. One memorable, slightly wistful melody that comes back three times with variation between the verses, and a short brighter middle part before the last return. D minor, unhurried, about 76 beats per minute. Natural dynamics, breathing phrases, musicians listening to each other, close recording with a little room and no hall. No drums, no synthesizers, no piano, no voice. Begins directly with the guitar, ends on a held chord that rings out into silence."
+  },
+  {
+    "file": "lobby-travelling-6e10717d.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. A friendly travelling tune for a fantasy tavern, the song of someone glad to be on the road, played by a small folk band in a wooden room: a steel-string acoustic guitar clearly heard, strumming a steady walking rhythm and picking the tune at the start; a fiddle that takes the melody and trades phrases with the guitar in call and answer; a folk harp with bright broken chords; light hand percussion like a shaker and soft frame drum. A cheerful, whistleable sixteen-bar tune that returns several times with variation, one verse for guitar and harp alone, then everyone together again. G major, easy walking tempo, about 100 beats per minute. Warm, alive, well played, natural dynamics, a little room sound. No drum kit, no synthesizers, no piano, no voice. Starts directly with the guitar, ends together on a clean final chord that rings out."
+  },
+  {
+    "file": "lobby-card-table-f80d25ce.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. A playful, slightly sly tune for a card table in a fantasy tavern, light on its feet, played by a small folk ensemble in a wooden room: a nylon-string guitar clearly in front with a bouncing plucked figure and a teasing little tune; a wooden flute darting in with quick answers; an upright bass walking with a wink; a fiddle playing short pizzicato notes and then one bowed verse. A catchy, mischievous melody that comes back several times with small surprises and variation between the verses, pauses and pick-ups like a player holding back a card. A minor with bright turns to C major, lilting swing feel, about 104 beats per minute. Natural dynamics, alive and well played, close warm recording with a little room. No drums, no synthesizers, no piano, no voice. Begins directly with the guitar, ends with a short clean final chord."
+  },
+  {
+    "file": "new-year-morning-b-b1a68bfe.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. A hopeful piece for the first morning of a new year in a fantasy tavern, played by a small folk ensemble in a sunlit wooden room, with a clear shape from quiet to full and back. It opens very quietly with a fingerpicked steel-string acoustic guitar alone, playing a tender, rising, singable melody. On the second time through a fiddle takes the melody and an upright bass comes in. Then the piece grows to a broad, glowing full statement in the middle with strummed guitar, fiddle in a high register, a folk harp and a soft frame drum. After that it falls back to the guitar alone with the first melody, slower and soft. G major, flowing 4/4, about 84 beats per minute. Wide natural dynamics: soft beginning, strong warm middle, soft ending. Well played, close warm recording with a little room. No synthesizers, no piano, no voice. Begins directly with the guitar, ends on a held chord ringing out into silence."
+  },
+  {
+    "file": "christmas-eve-in-the-tavern-ddc0aec2.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. Christmas Eve in a big wooden fantasy tavern, played by a real seven-piece folk ensemble, full and warm from the very first bar: a steel-string acoustic guitar strumming rich open chords and a second nylon-string guitar picking arpeggios, a fiddle carrying a broad, singable, carol-like melody, a cello singing a counter-melody, a wooden flute doubling the tune an octave above on the repeats, an upright bass giving a clear foundation, a soft frame drum, sleigh bells and a small glockenspiel for sparkle. Real harmony that moves: G major, verse G - D/F# - Em - C - G/B - Am7 - D, chorus C - D - Bm7 - Em - Am - D7 - G, with a short bridge through E minor and B7 before the last chorus. Form: four-bar intro by the whole band, verse, chorus, second verse with the flute, bridge, last chorus biggest and happiest, short ending. 3/4 waltz feel, about 96 beats per minute. Expressive playing, natural dynamics, lush studio recording in a wooden hall, clearly many musicians at once. No synthesizers, no drum kit, no voice. Ends together on a full G major chord that rings out."
+  },
+  {
+    "file": "christmas-snow-and-hearth-8f18adcd.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. Snow falling outside, a fire inside: a tender Christmas piece for chamber ensemble with a clearly heard acoustic guitar. Fingerpicked steel-string guitar and harp weave broken chords together, a string quartet carries warm four-part harmony, a solo oboe and later a solo violin sing a long, memorable, carol-like melody, a French horn answers softly, celesta and light triangle glitter on top, upright bass plays long notes. Real chord progression with suspensions that resolve: D major, D - A/C# - Bm - F#m - G - D/F# - Em7 - Asus4 - A, second part Bm - G - D - A - Bm - G - Em - A7, and a lift to E major for the last verse. Form: short intro for guitar and harp, melody in the oboe, second verse in the violin with full strings, middle part with the horn, last verse all together, quiet ending. Calm 4/4, about 72 beats per minute. Rich, cinematic but intimate, natural dynamics, real players in a warm hall. No synthesizers, no drum kit, no voice. Ends on a held E major chord."
+  },
+  {
+    "file": "christmas-market-dance-737488dc.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. A merry Christmas market dance played by a full medieval-folk band in a fantasy town square and tavern: strummed acoustic guitar and bouzouki driving full chords, two fiddles in harmony playing a catchy, cheerful carol-like tune, accordion chords and counter-melody, wooden recorder answering, upright bass, frame drum, tambourine and sleigh bells keeping a happy dance going, hammered dulcimer sparkling in the second half. Real harmony: A major, first half A - E - F#m - D - A - E - A, second half D - A - Bm - E - C#m - F#m - Bm - E7 - A. Form: whole band starts together, tune twice, second half twice, a softer verse for guitar, recorder and dulcimer, then everyone returns for a bright last round with fiddles in thirds. Bouncing 4/4, about 116 beats per minute. Joyful, tight, lively, clearly many instruments at once, natural room sound. No synthesizers, no drum kit, no voice, no crowd noise. Ends together on one clean A major chord."
+  },
+  {
+    "file": "christmas-winter-hymn-64724d20.mp3",
+    "model": "elevenlabs_music_v2_5",
+    "duration_s": 120,
+    "force_instrumental": true,
+    "date": "2026-12-24",
+    "credits": 17.44,
+    "prompt": "Instrumental. A noble winter carol from an old fantasy kingdom, for early-music consort with guitar: strummed and plucked acoustic guitar and lute giving full chords, viola da gamba and cello, two violins, wooden flute, a small pipe organ very softly underneath, handbells marking the phrases, low frame drum. A strong, hymn-like melody everyone could sing, in E minor turning to G major: Em - D - G - B7 - Em - C - Am - B7 - Em, refrain G - D - Em - Bm - C - G - Am - B - E major at the very end. Form: handbells and guitar open, first verse flute over full chords, refrain with all strings, second verse violins in two parts, quiet verse for guitar and gamba, last refrain with everyone and handbells, grand and warm. 6/8, about 60 dotted beats per minute. Rich polyphony, real players, stone hall with short warm reverb, natural dynamics. No synthesizers, no drum kit, no voice. Ends on a full E major chord with a last handbell."
+  }
+]

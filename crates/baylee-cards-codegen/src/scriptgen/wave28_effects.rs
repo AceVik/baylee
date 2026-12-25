@@ -1838,18 +1838,16 @@ impl Tx<'_> {
             && spec.starts_with("TargetSpec::CardInGraveyard(")
         {
             self.wave30b_is_all_gy_targets_followup(s3_p.peek("SubAbility"))
-        } else if first_spec.starts_with("TargetSpec::Object(")
-            && spec.starts_with("TargetSpec::Object(")
-        {
-            self.wave28_can_all_targets_followup(s3_p.peek("SubAbility"))
-                || self.wave29b_can_three_slot_qualified_tap_untap(
-                    s3_p.peek("SubAbility"),
-                    chain,
-                    spec,
-                    &s3_p,
-                )
         } else {
-            false
+            first_spec.starts_with("TargetSpec::Object(")
+                && spec.starts_with("TargetSpec::Object(")
+                && (self.wave28_can_all_targets_followup(s3_p.peek("SubAbility"))
+                    || self.wave29b_can_three_slot_qualified_tap_untap(
+                        s3_p.peek("SubAbility"),
+                        chain,
+                        spec,
+                        &s3_p,
+                    ))
         };
         if !followup_ok {
             return false;

@@ -159,6 +159,7 @@ pub mod transport;
 pub mod ui_button;
 pub mod unlit;
 pub mod vista;
+pub mod wallclock;
 pub mod window_icon;
 
 use baylee_client_core::automation::{self, AutoPilot, Situation};

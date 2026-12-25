@@ -106,6 +106,14 @@ pub struct Watch {
 #[derive(Resource, Default, PartialEq, Eq)]
 pub struct FilmOnly(pub(crate) bool);
 
+impl FilmOnly {
+    /// Whether it does: everything else that moves by itself does less then.
+    #[must_use]
+    pub const fn on(&self) -> bool {
+        self.0
+    }
+}
+
 impl Watch {
     /// Whether the window is minimised or completely occluded.
     #[must_use]
@@ -130,6 +138,7 @@ impl Plugin for QualityPlugin {
             })
             .init_resource::<FilmOnly>()
             .init_resource::<Resting>()
+            .init_resource::<Lively>()
             .init_resource::<DisplayTrial>()
             .add_systems(
                 Update,
@@ -444,6 +453,12 @@ fn note_input(
     }
 }
 
+/// Whether a menu shows something that happens once and is looked at without a
+/// hand on the mouse, such as the fireworks of the new year: it keeps the full
+/// rate for as long as that takes.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Lively(pub bool);
+
 /// A screen changing, the front door's passage moving, or the game at the
 /// table moving (a new view or log line, a tear running) is
 /// activity: the settle clock starts again, as if the player had touched
@@ -455,6 +470,7 @@ fn note_motion(
     phase: Option<Res<State<crate::DuelPhase>>>,
     front: Option<Res<crate::vista::FrontScene>>,
     duel: Option<Res<crate::Duel>>,
+    lively: Res<Lively>,
 ) {
     let changed_screen = phase.is_some_and(|p| p.is_changed());
     let scene = front.map(|f| (f.stage, f.entering, f.portal));
@@ -466,7 +482,7 @@ fn note_motion(
     let game = duel.as_deref().map(table_motion);
     let playing = game.is_some_and(|g| g.tearing) || game != watch.game;
     watch.game = game;
-    if changed_screen || moving || playing {
+    if changed_screen || moving || playing || lively.0 {
         watch.last_input = time.elapsed_secs_f64();
     }
 }

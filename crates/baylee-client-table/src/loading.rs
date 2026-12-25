@@ -27,14 +27,15 @@ use bevy::prelude::*;
 use bevy::ui::UiTransform;
 
 use crate::ambience;
-use crate::hud::{UiFonts, palette, tf};
+use crate::hud::{UiFonts, tf};
+use crate::shellkit::{glass, tokens};
 use crate::vista::{self, Framed, Vista, VistaMaterial};
 
 /// The colour the veil dims what is behind it to.
 ///
 /// Not opaque: the screen underneath stays faintly visible, so a player can
 /// see they have not been thrown back to the beginning.
-const VEIL: Color = Color::srgba(0.02, 0.03, 0.04, 0.86);
+const VEIL: Color = Color::srgba(0.04, 0.03, 0.02, 0.86);
 
 /// How fast the dots pulse, in cycles per second.
 const PULSE_RATE: f32 = 0.9;
@@ -269,10 +270,12 @@ fn spawn_veil(
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(16.0),
                 padding: UiRect::axes(Val::Px(34.0), Val::Px(26.0)),
+                border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(14.0)),
                 ..default()
             },
-            BackgroundColor(palette::PANEL),
+            // The sign-in's and the lobby's own glass: those two wait here.
+            glass::pane(glass::Density::Reading),
             Framed(Vista::Wait),
             Pickable::IGNORE,
         ))
@@ -282,7 +285,7 @@ fn spawn_veil(
             VeilLabel,
             Text::new(what),
             tf(fonts, 20.0),
-            TextColor(palette::INK),
+            TextColor(tokens::INK),
             Pickable::IGNORE,
         ))
         .id();
@@ -304,7 +307,7 @@ fn spawn_veil(
                     border_radius: BorderRadius::all(Val::Px(5.0)),
                     ..default()
                 },
-                BackgroundColor(palette::ACCENT),
+                BackgroundColor(tokens::ACCENT),
                 Pulse {
                     phase: i as f32 / 3.0,
                 },
@@ -341,7 +344,7 @@ fn pulse(
             transform.scale = scale;
         }
         colour.set_if_neq(BackgroundColor(
-            palette::ACCENT.with_alpha(0.35 + 0.65 * wave),
+            tokens::ACCENT.with_alpha(0.35 + 0.65 * wave),
         ));
     }
 }

@@ -1095,7 +1095,6 @@ fn matches_at(
         | Filter::DealtDamageThisTurn
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
-        | Filter::Goaded
         | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
@@ -1215,6 +1214,7 @@ fn matches_at(
         Filter::Renowned => object.marks.has(PermanentMark::Renowned),
         Filter::Saddled => object.marks.has(PermanentMark::Saddled),
         Filter::Solved => object.marks.has(PermanentMark::Solved),
+        Filter::Goaded => object.marks.has(PermanentMark::Goaded),
         Filter::InZone(zone) => match zone {
             baylee_cards_dsl::ZoneRef::Battlefield => {
                 view.battlefield.iter().any(|o| o.id == object.id)

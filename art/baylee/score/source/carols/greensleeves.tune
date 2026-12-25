@@ -1,0 +1,15 @@
+title: Greensleeves
+check: greensleeves
+source: anonymous English tune, the ballad registered in London in 1580. Harmony: the old ground the tune is built on. Sounds in E minor.
+units_per_minute: 330
+bar: 12
+beat: 6
+pulse: 2
+pickup: 2
+transpose: -5
+melody: a4:2 c5:4 d5:2 e5:3 f#5:1 e5:2 d5:4 b4:2 g4:3 a4:1 b4:2 c5:4 a4:2 a4:3 g#4:1 a4:2 b4:4 g#4:2 e4:4 a4:2
+  c5:4 d5:2 e5:3 f#5:1 e5:2 d5:4 b4:2 g4:3 a4:1 b4:2 c5:3 b4:1 a4:2 g#4:3 f#4:1 g#4:2 a4:6 a4:6
+  g5:6 g5:3 f#5:1 e5:2 d5:4 b4:2 g4:3 a4:1 b4:2 c5:4 a4:2 a4:3 g#4:1 a4:2 b4:4 g#4:2 e4:6
+  g5:6 g5:3 f#5:1 e5:2 d5:4 b4:2 g4:3 a4:1 b4:2 c5:3 b4:1 a4:2 g#4:3 f#4:1 g#4:2 a4:6 a4:4
+chords: Em:2 Em:12 D:12 Em:12 B7:12 Em:12 D:12 Em:6 B7:6 Em:12
+  G:12 D:12 Em:12 B7:12 G:12 D:12 Em:6 B7:6 Em:10

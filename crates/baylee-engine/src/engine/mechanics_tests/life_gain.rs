@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::choice::ChoicePrompt;
-use baylee_cards_dsl::{Amount, Filter, Modifier, PlayerRel};
+use baylee_cards_dsl::{Amount, Filter, Modifier, PlayerRel, ReplacementRule};
 
 const NO_LIFE: u32 = 7720;
 const DRAW_LIFE: u32 = 7721;
@@ -231,4 +231,112 @@ fn leaving_during_the_choice_drops_that_gain_and_settles_the_next() {
     );
     assert_eq!(hand_size(&engine, them()), 0, "no draw was chosen");
     assert_ne!(engine.pending().asked(), Some(them()));
+}
+
+/// Each player loses 11 life and gains 2. The first three draw instead, and
+/// each of their draws asks something; the last is at -1 until their own gain
+/// is made. Losses are looked for once the whole instruction is done, not
+/// between the draws of two others (CR 704.3).
+///
+/// `COMPAT(rules_revision 7)`: below it that player lost.
+#[test]
+fn losses_wait_for_every_gain_that_waits_behind_draws() {
+    const ARCHIVE: u32 = 7723;
+    const MINE: u32 = 7724;
+    const TIDE: u32 = 7725;
+    static ARCHIVES: &[AbilityDef] = &[AbilityDef::Replacement(
+        ReplacementRule::ReplaceDrawMaySearchToHand { condition: None },
+    )];
+    static NO_LIFE_OF_MINE: &[AbilityDef] = &[baylee_cards_dsl::static_ability!(
+        Filter::Any,
+        Modifier::LifeGainNoLifeInstead {
+            who: PlayerRel::You
+        }
+    )];
+    static TIDES: &[AbilityDef] = &[free(
+        &[
+            Effect::LoseLife {
+                amount: Amount::Fixed(11),
+                target: PlayerRel::EachPlayer,
+            },
+            Effect::GainLifeFor {
+                amount: Amount::Fixed(2),
+                who: PlayerRel::EachPlayer,
+            },
+        ],
+        None,
+    )];
+    for (revision, last) in [(6, None), (7, Some(1))] {
+        let mut cards = cards();
+        for (index, name, abilities) in [
+            (ARCHIVE, "Archive probe", ARCHIVES),
+            (MINE, "No life of mine probe", NO_LIFE_OF_MINE),
+            (TIDE, "Tide probe", TIDES),
+        ] {
+            cards.push(card(
+                index,
+                face(name, "{0}", TypeSet::ARTIFACT),
+                KeywordSet::EMPTY,
+                abilities,
+            ));
+        }
+        let mut engine = bench_at(
+            revision,
+            7723,
+            cards,
+            [
+                Seat::with(&[DRAW_LIFE, ARCHIVE, MINE, TIDE]).at(20),
+                Seat::with(&[DRAW_LIFE, ARCHIVE]).at(20),
+                Seat::with(&[DRAW_LIFE, ARCHIVE]).at(20),
+                Seat::default().at(10),
+            ],
+        );
+        // The draw step's own draw asks too.
+        while !holds_priority_in(&engine, me(), crate::turn::Step::Main) {
+            let (player, action) = match engine.pending() {
+                Pending::YesNo { player, .. } => (*player, PlayerAction::YesNo(false)),
+                Pending::Priority { player, .. } => (*player, PlayerAction::PassPriority),
+                other => panic!("unexpected question: {other:?}"),
+            };
+            engine.apply(player, action).unwrap();
+        }
+        let tide = the(&engine, ZoneLocation::Battlefield, TIDE);
+        activate(&mut engine, me(), tide, 0);
+        let mut asked = 0;
+        loop {
+            let action = match engine.pending() {
+                Pending::YesNo { player, .. } => {
+                    asked += 1;
+                    (*player, PlayerAction::YesNo(false))
+                }
+                Pending::ChooseCards {
+                    player,
+                    prompt: ChoicePrompt::LifeGainReplacement,
+                    ..
+                } => {
+                    let lich = objects(&engine, ZoneLocation::Battlefield, DRAW_LIFE)[0];
+                    (
+                        *player,
+                        PlayerAction::ChooseObjects {
+                            objects: vec![lich],
+                        },
+                    )
+                }
+                Pending::Priority { player, .. } if !engine.state().zones.stack_is_empty() => {
+                    (*player, PlayerAction::PassPriority)
+                }
+                Pending::Priority { .. } => break,
+                other => panic!("unexpected question: {other:?}"),
+            };
+            engine.apply(action.0, action.1).unwrap();
+        }
+        assert_eq!(asked, 6, "two draws of each of the three");
+        let theirs = PlayerId::new(3);
+        assert_eq!(
+            (!engine.state().has_left(theirs)).then(|| life(&engine, theirs)),
+            last,
+            "revision {revision}"
+        );
+        assert_eq!([me(), them()].map(|seat| life(&engine, seat)), [9, 9]);
+    }
 }

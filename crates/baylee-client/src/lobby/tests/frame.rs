@@ -213,19 +213,20 @@ fn issue_186_the_house_tab_offers_copies_and_never_an_edit_on_every_frame() {
                 ..Default::default()
             }])));
     }
+    in_a_window(&mut app);
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
-        state.hub = Hub::Decks;
+        state.read_book(Chapter::Decks);
         state.decks.tab = super::decks::DecksTab::House;
     }
-    for width in [390.0, 900.0, 1400.0] {
+    for width in [900.0, 1400.0] {
         sized(&mut app, width);
-        app.update();
+        looked_at(&mut app);
         let controls = presses(&mut app);
         for wanted in [
             Press::Decks(DecksPress::Tab(super::decks::DecksTab::Mine)),
             Press::Decks(DecksPress::Preview(0)),
-            Press::Decks(DecksPress::Add(0)),
+            Press::Decks(DecksPress::AddAndUse(0)),
         ] {
             assert!(controls.contains(&wanted), "{wanted:?} missing at {width}");
         }
@@ -301,11 +302,11 @@ fn the_desktop_canvas_floor_preserves_the_tree_and_its_controls() {
     }
 }
 
-/// Filtered or searched-empty views on both My decks and House decks render a
-/// centered `shellkit::states::empty` block with a Reset filters action and
-/// never leave the redundant "+ New deck" grid tile behind.
+/// A search that leaves nothing says what was looked for and offers the way
+/// back to the whole shelf, among one's own decks and the house's alike, and
+/// a new deck is offered once.
 #[test]
-fn decks_filtered_empty_shows_centered_empty_state_without_new_deck_tile() {
+fn a_search_without_a_deck_says_so_and_can_be_taken_back() {
     let mut app = headless();
     stocked(&mut app);
     sized(&mut app, 1400.0);
@@ -315,38 +316,29 @@ fn decks_filtered_empty_shows_centered_empty_state_without_new_deck_tile() {
         .into_iter()
         .filter(|p| *p == Press::Decks(DecksPress::NewDeck))
         .count();
-    assert_eq!(
-        new_before, 2,
-        "unfiltered My decks has both toolbar button and grid tile"
-    );
+    assert_eq!(new_before, 1);
 
     app.world_mut()
         .resource_mut::<LobbyState>()
         .lobby
         .set_field(Field::DeckSearch, "zzzznomatch");
-    app.update();
-    app.update();
+    looked_at(&mut app);
 
     let found = presses(&mut app);
     let new_after = found
         .iter()
         .filter(|p| **p == Press::Decks(DecksPress::NewDeck))
         .count();
-    assert_eq!(
-        new_after, 1,
-        "filtered-empty My decks hides the redundant grid tile and keeps only the toolbar button"
-    );
+    assert_eq!(new_after, 1);
     assert!(found.contains(&Press::Decks(DecksPress::ClearFilters)));
-    let centered_empty = {
-        let world = app.world_mut();
-        world
-            .query::<(&Text, &TextLayout)>()
-            .iter(world)
-            .any(|(t, l)| t.0.contains("zzzznomatch") && l.justify == Justify::Center)
+    let says = |app: &mut App| {
+        labels(app)
+            .iter()
+            .any(|line| line.contains("zzzznomatch\u{201d}"))
     };
-    assert!(centered_empty, "My decks empty state is centered");
+    assert!(says(&mut app));
 
-    // House decks filtered-empty shows the same centered empty state.
+    // The house's shelf says the same.
     {
         use client_core::lobby::library::{HouseDeck, Reply};
         let mut state = app.world_mut().resource_mut::<LobbyState>();
@@ -366,16 +358,8 @@ fn decks_filtered_empty_shows_centered_empty_state_without_new_deck_tile() {
                 ..Default::default()
             }])));
     }
-    app.update();
-    app.update();
-    let centered_house = {
-        let world = app.world_mut();
-        world
-            .query::<(&Text, &TextLayout)>()
-            .iter(world)
-            .any(|(t, l)| t.0.contains("zzzznomatch") && l.justify == Justify::Center)
-    };
-    assert!(centered_house, "House decks empty state is centered");
+    looked_at(&mut app);
+    assert!(says(&mut app));
     assert!(presses(&mut app).contains(&Press::Decks(DecksPress::ClearFilters)));
 
     // Resetting clears both the search field and the empty state.

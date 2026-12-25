@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
-          toolchain: stable
+          toolchain: 1.101.0
       - run: cargo build --locked --profile tools -p baylee-media --features operator --bin media-publish --bin media-deploy
       - run: target/tools/media-publish prepare prepared
       - name: Authenticate current branch and refuse rollback or revision reuse

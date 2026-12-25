@@ -10,7 +10,7 @@ use crate::shellkit::{
     focus::Stop,
     header::testing::{bounds, layout_app},
 };
-use baylee_client_core::{Lang, i18n::Phrase, prefs::Preferences};
+use baylee_client_core::{Lang, i18n::Phrase};
 use baylee_client_kit::elide::{ElideText, elide_cells};
 
 const WINDOWS: [(f32, f32); 3] = [(1920., 1080.), (1280., 720.), (844., 390.)];
@@ -120,7 +120,6 @@ impl Bench {
             Metrics::of(self.window.x),
             &Scrolled::default(),
             kit,
-            &Preferences::default(),
             None,
             None,
         );
@@ -445,6 +444,48 @@ fn a_canvas_drawn_smaller_keeps_the_rows_of_the_pack() {
     }
 }
 
+/// The picture of a pack's card stands over the column beside the pack, and
+/// covered the edge of the last card of the upper row by a few pixels.
+#[test]
+fn the_large_picture_leaves_every_card_of_the_pack_free() {
+    use crate::lobby::preview::{beside_at, last_edge, place_within};
+    let ui = 390. / 720.;
+    for (window, ui) in [
+        (Vec2::new(844. / ui, 720.), ui),
+        (Vec2::new(1280., 720.), 1.),
+        (Vec2::new(1920., 1080.), 1.),
+    ] {
+        for size in [15, 14, 11, 8, 5] {
+            let mut bench = Bench::new(window.into(), Lang::De);
+            if ui < 1. {
+                bench.drawn_at(ui);
+            }
+            let mut data = pack(&DraftSource::Baylee { set: None });
+            let view = data.current.as_mut().unwrap().view.as_mut().unwrap();
+            view.pack.truncate(size);
+            bench.state.draft.apply(data, None);
+            bench.settle();
+            let cards = bench.cards();
+            let world = bench.app.world_mut();
+            let mut areas = world.query_filtered::<Entity, With<Area>>();
+            let area = areas.single(world).unwrap();
+            let area = bench.rect(area);
+            let last = last_edge(area, cards.iter().copied());
+            for card in &cards {
+                let (at, most) = beside_at(*card, Some((area, last)), window);
+                let shown = place_within(at, most, window);
+                assert!(within(bench.page(), shown), "{window}, {size}: {shown:?}");
+                assert!(shown.height() >= 380., "{window}, {size}: {shown:?}");
+                let free = cards.iter().all(|card| card.intersect(shown).is_empty());
+                assert!(
+                    free,
+                    "{window}, {size} cards: {shown:?} over one of {cards:?}"
+                );
+            }
+        }
+    }
+}
+
 /// "30th Anniversary Edition2022", then "… 2022": the longest name of a set
 /// stands whole over its year.
 #[test]
@@ -647,7 +688,7 @@ fn the_next_match_stands_at_the_head_of_the_table() {
     );
     assert!(rank.min.y - play.max.y < 24., "{play:?} {rank:?}");
     assert!(play.min.x < name.max.x + 200., "{play:?} {name:?}");
-    let legend = bench.words("W won · L lost · D drawn")[0];
+    let legend = bench.words("W won · L lost · D drawn · – not played")[0];
     assert!(legend.min.y - bench.words("AI 2")[0].max.y < 40.);
 }
 

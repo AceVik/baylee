@@ -1,0 +1,15 @@
+title: O Tannenbaum
+check: o-tannenbaum
+source: folk melody, in print since 1799 (Mildheimisches Liederbuch); anonymous. Harmony ours, three chords and the supertonic. Sounds in C major.
+units_per_minute: 360
+bar: 12
+beat: 4
+pulse: 2
+pickup: 4
+transpose: -12
+melody: g4:4 c5:3 c5:1 c5:6 d5:2 e5:3 e5:1 e5:6 e5:2 d5:2 e5:2 f5:4 b4:4 d5:4 c5:4 g4:4
+  c5:3 c5:1 c5:6 d5:2 e5:3 e5:1 e5:6 e5:2 d5:2 e5:2 f5:4 b4:4 d5:4 c5:6 g5:2
+  g5:2 e5:2 a5:6 g5:2 g5:2 f5:2 f5:6 f5:2 f5:2 d5:2 g5:6 f5:2 f5:2 e5:2 e5:4 g4:4
+  c5:3 c5:1 c5:6 d5:2 e5:3 e5:1 e5:6 e5:2 d5:2 e5:2 f5:4 b4:4 d5:4 c5:4
+chords: C:4 C:12 C:12 Dm:4 G7:8 G7:4 C:8 C:12 C:12 Dm:4 G7:8 G7:4 C:8
+  C:4 F:8 G7:12 G7:12 C:8 G7:4 C:12 C:12 Dm:4 G7:8 G7:4 C:4

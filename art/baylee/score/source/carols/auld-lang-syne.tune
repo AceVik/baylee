@@ -1,0 +1,15 @@
+title: Auld Lang Syne
+check: auld-lang-syne
+source: traditional Scots tune, set to the song in 1799 (Thomson, Select Songs of Scotland). Harmony ours. Sounds in D major.
+units_per_minute: 150
+bar: 8
+beat: 2
+pulse: 1
+pickup: 2
+transpose: -3
+melody: c4:2 f4:3 f4:1 f4:2 a4:2 g4:3 f4:1 g4:2 a4:2 f4:3 f4:1 a4:2 c5:2 d5:6 d5:2
+  c5:3 a4:1 a4:2 f4:2 g4:3 f4:1 g4:2 a4:2 f4:3 d4:1 d4:2 c4:2 f4:6 d5:2
+  c5:3 a4:1 a4:2 f4:2 g4:3 f4:1 g4:2 d5:2 c5:3 a4:1 a4:2 c5:2 d5:6 d5:2
+  c5:3 a4:1 a4:2 f4:2 g4:3 f4:1 g4:2 a4:2 f4:3 d4:1 d4:2 c4:2 f4:6
+chords: A7:2 D:8 A7:8 D:8 G:8 D:8 A7:8 D:4 Em:2 A7:2 D:6 G:2
+  D:8 A7:8 D:8 G:8 D:8 A7:8 D:4 Em:2 A7:2 D:6

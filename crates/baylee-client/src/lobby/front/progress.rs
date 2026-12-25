@@ -402,7 +402,7 @@ pub(crate) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
                     TextColor(if idx <= active_idx {
                         kit.look().accent.with_alpha(0.62)
                     } else {
-                        kit.look().muted.with_alpha(0.38)
+                        kit.look().muted.with_alpha(0.60)
                     }),
                     Pickable::IGNORE,
                 ))

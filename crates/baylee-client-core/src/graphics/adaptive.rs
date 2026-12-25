@@ -137,6 +137,30 @@ impl FilmWindow {
     }
 }
 
+/// Whether a film's decoder still answers. One that fell silent reports no
+/// error: it takes packets, and no picture comes back.
+#[derive(Debug, Default)]
+pub struct FilmSilence {
+    seconds: f32,
+}
+
+/// Longer than any decoder needs for its first picture on a busy machine.
+const SILENT: f32 = 10.;
+
+impl FilmSilence {
+    /// One look at a decoder that has packets, `dt` seconds after the last:
+    /// `waiting` says that no picture of it lies ready. True once that has
+    /// been so for ten seconds of a page that ran.
+    pub fn observe(&mut self, dt: f32, waiting: bool) -> bool {
+        if !waiting {
+            self.seconds = 0.;
+        } else if dt <= STALL {
+            self.seconds += dt;
+        }
+        self.seconds >= SILENT
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,6 +207,20 @@ mod tests {
             let behind = if n % 300 < 30 { 0.6 } else { 0.02 };
             assert!(!quick.observe(dt, behind), "at {n}");
         }
+    }
+
+    #[test]
+    fn a_decoder_is_silent_after_ten_seconds_without_a_picture() {
+        let frame = 1. / 60.;
+        let mut dead = FilmSilence::default();
+        let given_up = (0..1200).position(|_| dead.observe(frame, true));
+        assert!(given_up.is_some_and(|n| (590..=610).contains(&n)));
+        let mut slow = FilmSilence::default();
+        for n in 1..6000 {
+            assert!(!slow.observe(frame, n % 300 != 0), "a picture now and then");
+        }
+        let mut hidden = FilmSilence::default();
+        assert!(!hidden.observe(60., true), "a page put aside asked nothing");
     }
 
     #[test]

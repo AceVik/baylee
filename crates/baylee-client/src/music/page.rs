@@ -36,6 +36,17 @@ struct Voice {
     start: Option<u32>,
     asked: Option<Instant>,
     tries: u8,
+    /// Where it starts once its length is known, in seconds before its end.
+    seek: Option<f32>,
+    /// The track in the player, and what follows it if no frame comes in time.
+    alone: Rc<Alone>,
+}
+
+/// What a player does by itself while the page draws no frames.
+#[derive(Default)]
+struct Alone {
+    plays: Cell<Option<Track>>,
+    next: Cell<Option<Track>>,
 }
 
 pub(super) struct Players {
@@ -113,12 +124,16 @@ impl Players {
                 .create_media_element_source(&player)?
                 .connect_with_audio_node(&gain)?;
             gain.connect_with_audio_node(&bend)?;
+            let alone = Rc::new(Alone::default());
+            go_on_unseen(&player, alone.clone())?;
             Ok(Voice {
                 player,
                 gain,
                 start: None,
                 asked: None,
                 tries: 0,
+                seek: None,
+                alone,
             })
         };
         let voices = [voice()?, voice()?, voice()?];
@@ -142,12 +157,19 @@ impl Players {
         }
         let now = self.context.current_time();
         glide(&self.volume, gain, now);
+        for (i, voice) in self.voices.iter().enumerate() {
+            let plays = voice.alone.plays.get();
+            if let Some(track) = plays.filter(|_| self.desk.voice(i).map(|v| v.track) != plays) {
+                self.desk.went_on(i, track);
+            }
+        }
         let progress = self.voices.each_ref().map(Voice::progress);
         self.desk.advance(request, dt, progress);
         let mut coming = Coming::There;
         for (i, voice) in self.voices.iter_mut().enumerate() {
             let wanted = self.desk.voice(i);
             voice.follow(wanted);
+            voice.alone.next.set(self.desk.follower(i));
             if wanted.is_some() && voice.progress() == Progress::Coming {
                 coming = coming.max(if voice.gave_up() {
                     Coming::GivenUp
@@ -202,6 +224,36 @@ fn fall_silent_unseen(
     Ok(())
 }
 
+/// A hidden tab draws no frames either to hand a piece over to the next: when
+/// it ends there, its player goes on with what follows it.
+fn go_on_unseen(player: &HtmlAudioElement, alone: Rc<Alone>) -> Result<(), JsValue> {
+    let own = player.clone();
+    let ended = Closure::<dyn FnMut()>::new(move || {
+        let Some(next) = alone.next.get() else {
+            return;
+        };
+        alone.plays.set(Some(next));
+        alone.next.set(next.next());
+        own.set_src(&url(next));
+        own.set_loop(next.next() == Some(next));
+        begin(&own);
+    });
+    player.add_event_listener_with_callback("ended", ended.as_ref().unchecked_ref())?;
+    // It listens for as long as the page is open.
+    ended.forget();
+    Ok(())
+}
+
+/// Asks a player to sound. A refusal is answered by asking again, not in the
+/// console.
+fn begin(player: &HtmlAudioElement) {
+    if let Ok(playing) = player.play() {
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = wasm_bindgen_futures::JsFuture::from(playing).await;
+        });
+    }
+}
+
 impl Voice {
     fn progress(&self) -> Progress {
         if self.start.is_none() || self.player.ready_state() < HtmlMediaElement::HAVE_FUTURE_DATA {
@@ -227,6 +279,8 @@ impl Voice {
     fn follow(&mut self, wanted: Option<Playing>) {
         let Some(wanted) = wanted else {
             if self.start.take().is_some() {
+                self.alone.plays.set(None);
+                self.alone.next.set(None);
                 let _ = self.player.pause();
                 // The browser gives the file's bytes back with its address.
                 let _ = self.player.remove_attribute("src");
@@ -238,10 +292,23 @@ impl Voice {
             self.start = Some(wanted.start);
             self.asked = None;
             self.tries = 0;
+            self.seek = wanted.from;
+            self.alone.plays.set(Some(wanted.track));
             self.player.set_src(&url(wanted.track));
             // While the tab is hidden nothing hands the loop over to its own
-            // head: the browser then starts it again by itself.
-            self.player.set_loop(wanted.track.overlap().is_some());
+            // head: the browser then starts it again by itself, and a list
+            // goes on with its next piece (`go_on_unseen`).
+            self.player
+                .set_loop(wanted.track.next() == Some(wanted.track));
+        }
+        if self.player.ready_state() >= HtmlMediaElement::HAVE_METADATA
+            && let Some(left) = self.seek.take()
+        {
+            // A server that sends no ranges leaves it at its head.
+            let to = self.player.duration() - f64::from(left);
+            if to.is_finite() && to > 0.0 {
+                self.player.set_current_time(to);
+            }
         }
         if self.player.ready_state() >= HtmlMediaElement::HAVE_FUTURE_DATA {
             // It came, so standing still is a pause and not a failure.
@@ -260,12 +327,7 @@ impl Voice {
             // It did not come: ask for the file again.
             self.player.load();
         }
-        if let Ok(playing) = self.player.play() {
-            // A refusal is answered by asking again, not in the console.
-            wasm_bindgen_futures::spawn_local(async move {
-                let _ = wasm_bindgen_futures::JsFuture::from(playing).await;
-            });
-        }
+        begin(&self.player);
     }
 }
 

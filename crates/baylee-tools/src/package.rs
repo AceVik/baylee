@@ -278,7 +278,7 @@ fn readme(target: &str, version: &str) -> String {
         text.push_str(
             "\nLinux: needs a Vulkan driver plus the ALSA, udev, X11/Wayland, xkbcommon and libsecret\n\
              runtime libraries (on Debian/Ubuntu: libasound2 libudev1 libxkbcommon-x11-0\n\
-             libwayland-client0 libsecret-1-0).\n",
+             libx11-6 libx11-xcb1 libxcursor1 libxi6 libwayland-client0 libsecret-1-0).\n",
         );
     }
     text
@@ -631,6 +631,11 @@ fn deb(root: &Path, stage: &Path, version: &str, arch: &str) -> Result<PathBuf> 
     Ok(file)
 }
 
+/// What the client loads while it runs, so that no linker and no
+/// `dpkg-shlibdeps` can name it: the window library opens these four of X11's
+/// at start (`x11-dl`) and stops where one is missing.
+const X11: &str = "libx11-6, libx11-xcb1, libxcursor1, libxi6";
+
 fn control(version: &str, arch: &str, size_kib: u64) -> String {
     format!(
         "Package: baylee\n\
@@ -638,7 +643,7 @@ fn control(version: &str, arch: &str, size_kib: u64) -> String {
          Architecture: {arch}\n\
          Maintainer: Baylee (AceVik) <AceVik@users.noreply.github.com>\n\
          Installed-Size: {size_kib}\n\
-         Depends: libc6 (>= 2.35), libasound2 | libasound2t64, libudev1, libxkbcommon-x11-0, libwayland-client0, libvulkan1, libsecret-1-0\n\
+         Depends: libc6 (>= 2.35), libasound2 | libasound2t64, libudev1, libxkbcommon-x11-0, {X11}, libwayland-client0, libvulkan1, libsecret-1-0\n\
          Section: games\n\
          Priority: optional\n\
          Homepage: https://github.com/AceVik/baylee\n\
@@ -672,6 +677,22 @@ mod tests {
                 .skip(1)
                 .all(|l| l.starts_with(' '))
         );
+    }
+
+    /// On a bare X11 system the client stopped at start: the package did not
+    /// ask for what the window library loads there.
+    #[test]
+    fn the_debian_package_and_the_readme_name_what_x11_needs() {
+        let control = control("1", "amd64", 1);
+        let depends = control
+            .lines()
+            .find_map(|line| line.strip_prefix("Depends: "))
+            .expect("a line of dependencies");
+        let readme = readme("x86_64-unknown-linux-gnu", "1");
+        for library in ["libx11-6", "libx11-xcb1", "libxcursor1", "libxi6"] {
+            assert!(depends.split(", ").any(|d| d == library), "{library}");
+            assert!(readme.contains(library), "{library}");
+        }
     }
 
     #[test]

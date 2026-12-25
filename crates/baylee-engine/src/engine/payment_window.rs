@@ -108,7 +108,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 outcome,
             }) => {
                 let life = match outcome {
-                    resolve::ManaPaymentOutcome::ManaAndLife { life, .. } => *life,
+                    resolve::ManaPaymentOutcome::ManaAndLife { life, .. }
+                    | resolve::ManaPaymentOutcome::AnyPlayer { life, .. } => *life,
                     _ => 0,
                 };
                 let wb_ok = match outcome {

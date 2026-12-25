@@ -304,6 +304,58 @@ fn aphelia_viper_whisperer_attack_snake_token_and_deathtouch_half_life_loss() {
     assert_eq!(e.state().players[1].life, 8);
 }
 
+/// "Whenever Aphelia attacks, you may pay {1}{B/G}. If you do, create a 1/1
+/// black Snake": one attack, one payment (CR 508.3a), one Snake, with mana
+/// for thirty.
+/// "{4}{B}: Until end of turn, whenever one or more Gorgons and/or Snakes you
+/// control deal combat damage to a player, that player loses half their life"
+/// is an ability like any other: activated twice (CR 117.1b), also in the
+/// declare attackers step, it is two such triggers on the one hit.
+#[test]
+fn aphelia_asks_once_an_attack_and_her_ability_is_paid_as_often_as_wanted() {
+    let mut e = prepared(&[], &[index::APHELIA_VIPER_WHISPERER], &[]);
+    let aphelia = on_battlefield(&e, P0, index::APHELIA_VIPER_WHISPERER).unwrap();
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseAttackers { player: P0, .. })
+    });
+    e.apply(
+        P0,
+        PlayerAction::DeclareAttackers {
+            attackers: vec![(aphelia, Defender::Player(P1))],
+        },
+    )
+    .unwrap();
+    mana(&mut e);
+    pass_until(&mut e, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    yes_no(&mut e, true);
+    assert!(
+        stack_is_empty(&e) && matches!(e.pending(), Pending::Priority { .. }),
+        "one payment an attack, got {:?}",
+        e.pending()
+    );
+    let snakes = e
+        .state()
+        .battlefield_seen()
+        .filter(|id| e.state().object(*id).is_some_and(|o| o.token.is_some()))
+        .count();
+    assert_eq!(snakes, 1);
+
+    for _ in 0..2 {
+        activate_by_card(&mut e, P0, index::APHELIA_VIPER_WHISPERER, 1);
+        pass_until(&mut e, stack_is_empty);
+    }
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseBlockers { .. })
+    });
+    e.apply(P1, PlayerAction::DeclareBlockers { blockers: vec![] })
+        .unwrap();
+    pass_until(&mut e, |e| {
+        e.state().turn.phase == Phase::SecondMain && stack_is_empty(e)
+    });
+    // 20, less Aphelia's 1; then 10 of the 19 and 5 of the 9.
+    assert_eq!(e.state().players[1].life, 4);
+}
+
 #[test]
 fn tony_stark_transforms_into_iron_man_and_deploys_equipment_attached_at_combat() {
     let mut e = prepared(&[index::SHADOWSPEAR], &[index::TONY_STARK], &[]);

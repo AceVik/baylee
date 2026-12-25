@@ -12,6 +12,7 @@ fn thunderous_wrath() -> CardIndex {
 fn thunderous_wrath_miracles_for_one_red_and_deals_five_damage() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, plains())
+        .at_revision(0)
         .hand(0, &[thunderous_wrath()])
         .battlefield(0, &[mountain()])
         .start();

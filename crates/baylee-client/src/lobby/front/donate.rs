@@ -23,6 +23,7 @@ use super::super::source;
 use super::super::*;
 use super::FrontPress;
 use crate::ambience::{ClickPulse, Feel, FeelBorder, FeelShadow};
+use crate::lobby::season::snow::Glass;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::Stop;
 use crate::shellkit::metrics::px_fixed;
@@ -552,6 +553,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
     let face = commands
         .spawn((
             Role::Button,
+            Glass::ledge(radius),
             Node {
                 width: card_width,
                 flex_direction: FlexDirection::Column,
@@ -740,7 +742,8 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
         .spawn((
             Text::new(caption_text),
             crate::hud::tf(kit.fonts, kit.m.small * 0.82),
-            TextColor(kit.look().muted),
+            // The caption's ink: these pills stand on the picture itself.
+            TextColor(kit.look().field[3]),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -1991,7 +1994,7 @@ struct UiVertexOutput {
             .world_mut()
             .spawn((
                 Feel::new(tokens::PRIMARY),
-                ClickPulse::accent(&crate::shellkit::look::DUSK, ROSE, true),
+                ClickPulse::accent(&crate::shellkit::look::TAVERN, ROSE, true),
                 DonateAura::card(8.0),
                 DonateAuraSurface(handle.clone()),
             ))

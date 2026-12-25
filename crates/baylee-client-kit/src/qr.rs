@@ -3,6 +3,7 @@
 //! codes (#299: the source, the community, the donations) and a friend
 //! invite's link are drawn by it.
 
+use crate::look::TAVERN;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
@@ -78,8 +79,8 @@ pub fn framed(commands: &mut Commands, image: Handle<Image>, side: Val) -> Entit
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.07, 0.96)),
-            BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.14)),
+            BackgroundColor(TAVERN.glass[2].with_alpha(0.96)),
+            BorderColor::all(TAVERN.plate.rim),
             Pickable::IGNORE,
         ))
         .add_child(picture)

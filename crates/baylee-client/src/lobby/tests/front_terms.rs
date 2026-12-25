@@ -275,8 +275,14 @@ fn an_accepted_account_is_not_asked() {
 fn a_press_behind_the_sheet_does_nothing() {
     let mut app = signed_in_stale(false, "# Terms");
     let hub = app.world().resource::<LobbyState>().hub;
-    click(&mut app, Press::Hub(HubPress::Tab(Hub::Decks)));
+    click(
+        &mut app,
+        Press::Hub(HubPress::Book(crate::lobby::home::BookPress::Chapter(
+            Chapter::Decks,
+        ))),
+    );
     assert_eq!(app.world().resource::<LobbyState>().hub, hub);
+    assert!(!app.world().resource::<LobbyState>().book_open());
     assert!(app.world().resource::<LobbyState>().terms.up());
 }
 
@@ -419,7 +425,7 @@ fn a_guest_declines_and_is_deleted_without_a_password() {
 }
 
 /// Every text drawn now: `Text` roots with their spans, joined.
-fn drawn(app: &mut App) -> String {
+pub(super) fn drawn(app: &mut App) -> String {
     let mut out = String::new();
     let mut roots = app.world_mut().query::<&Text>();
     for text in roots.iter(app.world()) {
@@ -600,7 +606,8 @@ fn later_on_a_gateway_s_sheet_leaves_the_central_sign_in_standing() {
 /// A lobby signed in to Central whose own terms wait, with a gateway chosen
 /// and the account worker's queue in the test's hand.
 #[cfg(not(target_arch = "wasm32"))]
-fn central_terms_waiting() -> (App, std::sync::mpsc::Receiver<super::super::central::Job>) {
+pub(super) fn central_terms_waiting() -> (App, std::sync::mpsc::Receiver<super::super::central::Job>)
+{
     let mut app = headless();
     app.insert_resource(crate::settings::ClientSettings::default());
     let (handle, jobs) = super::super::central::Handle::queued_for_test();

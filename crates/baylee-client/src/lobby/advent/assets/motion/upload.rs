@@ -97,10 +97,11 @@ impl Uploads {
         // Sizes come from a verified, bounded poster, never from the child.
         let pixels = target.size.x * target.size.y;
         let rgba_bytes = pixels as usize * 4;
-        let valid = frame.packed.map_or_else(
-            || frame.data.len() == rgba_bytes,
-            |planes| planes.matches(target.size.x, target.size.y, frame.data.len()),
-        );
+        let valid = frame
+            .packed
+            .map_or(frame.data.len() == rgba_bytes, |planes| {
+                planes.matches(target.size.x, target.size.y, frame.data.len())
+            });
         if !self.room_for(pixels)
             || !valid
             || !target.matches(&poster.texture_descriptor)

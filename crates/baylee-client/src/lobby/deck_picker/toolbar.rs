@@ -97,7 +97,7 @@ pub(crate) fn toolbar(
         commands.entity(filters).add_child(pill);
     }
 
-    let colors = color_filters(commands, kit, state.deck_picker.color_mask, true, |bit| {
+    let colors = color_filters(commands, kit, state.deck_picker.color_mask, |bit| {
         Press::DeckPicker(DeckPickerPress::ToggleColor(bit))
     });
     commands.entity(filters).add_child(colors);
@@ -160,11 +160,10 @@ pub(crate) fn filter_button(
     )
 }
 
-pub(crate) fn color_filters(
+fn color_filters(
     commands: &mut Commands,
     kit: Kit,
     mask: u8,
-    modal: bool,
     action: impl Fn(u8) -> Press,
 ) -> Entity {
     let colors = commands
@@ -186,9 +185,7 @@ pub(crate) fn color_filters(
         .enumerate()
     {
         let hit = parts::mana_toggle(commands, kit, color, mask & bit != 0, action(bit));
-        if modal {
-            orders::item(commands, hit, &orders::PICKER, "colors", index);
-        }
+        orders::item(commands, hit, &orders::PICKER, "colors", index);
         commands.entity(colors).add_child(hit);
     }
     colors

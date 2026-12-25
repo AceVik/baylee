@@ -80,6 +80,7 @@ fn ebony_charm_drains_one_life_or_grants_fear() {
 #[test]
 fn ebony_charm_exiles_at_most_one_card_from_a_graveyard() {
     let mut engine = Duel::new(SEED, swamp())
+        .at_revision(0)
         .battlefield(0, &[swamp()])
         .hand(0, &[ebony_charm()])
         .start();
