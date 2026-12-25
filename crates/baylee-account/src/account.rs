@@ -503,7 +503,7 @@ impl Account {
         // Conflicting edits to the same value are refused, never last-writer-wins.
         self.session.refresh(&self.http)?;
         let current = AccountData::read(self.session.document())?;
-        let preferences = merge(
+        let preferences = reconcile(
             &self.submitted_preferences,
             &submitted,
             &current.preferences,
@@ -529,6 +529,19 @@ impl Account {
         self.data = next;
         self.submitted_preferences = submitted;
         self.submitted_gateways = submitted_gateways;
+        Ok(())
+    }
+
+    /// Takes a setting's older name out of the account where its new one stands
+    /// beside it ([`RETIRED`]), so that clients 0.5.0 and 0.5.1 can sign in
+    /// again. Asks Central nothing when there is none.
+    ///
+    /// # Errors
+    /// As [`Account::save`]; the account then stays as it was.
+    pub fn retire_old_names(&mut self) -> Result<(), Error> {
+        if retire(&mut self.data.preferences.clone()) {
+            self.save(None, None)?;
+        }
         Ok(())
     }
 
@@ -581,6 +594,55 @@ fn gateway_refusal(error: Error) -> Error {
         Error::TermsRequired => Error::Rejected,
         other => other,
     }
+}
+
+/// Settings that were renamed: the object they stand in, the older name and
+/// the one that took its place. [`overlay`] keeps every key it is not given,
+/// so without this the older name stays beside the new one for good, and
+/// clients 0.5.0 and 0.5.1 refuse to sign in to an account that holds both.
+const RETIRED: [(&str, &str, &str); 1] = [("chat", "sounds", "notices")];
+
+/// Removes each older name whose new one is there; whether there was any.
+fn retire(preferences: &mut serde_json::Value) -> bool {
+    let mut any = false;
+    for (place, old, new) in RETIRED {
+        if let Some(fields) = preferences
+            .get_mut(place)
+            .and_then(serde_json::Value::as_object_mut)
+            && fields.contains_key(new)
+        {
+            any |= fields.remove(old).is_some();
+        }
+    }
+    any
+}
+
+/// What the account holds after a device that read `base` saves `local`,
+/// where `remote` is stored by now.
+fn reconcile(
+    base: &serde_json::Value,
+    local: &serde_json::Value,
+    remote: &serde_json::Value,
+) -> Result<serde_json::Value, Error> {
+    let mut next = merge(base, local, remote)?;
+    retire(&mut next);
+    Ok(next)
+}
+
+/// The preferences an account that holds `stored` has once a client saved
+/// `submitted` over them ([`Account::save`]), with no network in between: what
+/// a client's own reader is tested against, since the account keeps every key
+/// the client does not give it.
+///
+/// # Errors
+/// None for one device alone; [`Error::Conflict`] is for two.
+pub fn saved_over(
+    stored: &serde_json::Value,
+    submitted: serde_json::Value,
+) -> Result<serde_json::Value, Error> {
+    let mut local = stored.clone();
+    overlay(&mut local, submitted);
+    reconcile(stored, &local, stored)
 }
 
 fn overlay(target: &mut serde_json::Value, submitted: serde_json::Value) {

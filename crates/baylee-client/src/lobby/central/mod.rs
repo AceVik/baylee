@@ -900,11 +900,12 @@ pub(super) fn login(state: &mut LobbyState, mailbox: &Mailbox, username: String,
 /// What a signed-in account brings to the lobby, its worker started: a
 /// password's sign-in or a pairing's, with its `Name#tag` (or username) for
 /// the header.
-fn restored(account: Account, profile_handle: String) -> Result<Restored, Error> {
-    let Ok(preferences) = serde_json::from_value(account.data().preferences.clone()) else {
-        let _ = account.logout();
-        return Err(Error::Rejected);
-    };
+fn restored(mut account: Account, profile_handle: String) -> Result<Restored, Error> {
+    // Neither is worth a refused sign-in: a setting that does not read takes
+    // its default, and an older name that could not be removed now goes with
+    // the next save.
+    let _ = account.retire_old_names();
+    let preferences = Preferences::from_account(account.data().preferences.clone());
     let gateways = account.data().gateways.clone();
     // Central's own terms come before any gateway: a sign-in that finds them
     // unaccepted shows them first.
@@ -1507,6 +1508,8 @@ pub(crate) fn demo_central_lobby(state: &mut LobbyState) {
 }
 
 #[cfg(test)]
+mod older_documents;
+#[cfg(test)]
 mod tests {
     use super::*;
     use baylee_client_core::lobby::{LobbyRequest, gateway_info::Probe};
@@ -1888,9 +1891,7 @@ mod tests {
         use baylee_client_core::prefs::DEFAULTS_EPOCH;
         use bevy::prelude::{App, Time, Update};
         // As the restore reads the document and as a save submits it.
-        let read = |held: &serde_json::Value| {
-            serde_json::from_value::<Preferences>(held.clone()).expect("the document reads")
-        };
+        let read = |held: &serde_json::Value| Preferences::from_account(held.clone());
         let submitted = |prefs: &crate::prefs::Prefs| {
             serde_json::from_str::<serde_json::Value>(&prefs.all().to_json()).expect("an object")
         };

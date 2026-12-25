@@ -188,6 +188,30 @@ fn the_older_sound_switches_become_levels() {
     );
 }
 
+/// An account holds both names once a client with the levels has saved over a
+/// blob from before them. That refused the sign-in of 0.5.0 and 0.5.1.
+#[test]
+fn the_levels_win_over_the_older_switches_beside_them() {
+    let mut now = ChatPrefs {
+        history_days: 7,
+        ..ChatPrefs::default()
+    };
+    now.notices.set(Kind::TableChat, Level::Off);
+    let mut both = serde_json::to_value(&now).expect("writes");
+    both["sounds"] = serde_json::json!({"whisper": true, "mention": true,
+        "group": true, "table": true, "friend_online": true});
+    assert_eq!(
+        serde_json::from_value::<ChatPrefs>(both.clone()).expect("reads"),
+        now
+    );
+    // What the older name holds is not worth a refusal either.
+    both["sounds"] = serde_json::json!("loud");
+    assert_eq!(
+        serde_json::from_value::<ChatPrefs>(both).expect("reads"),
+        now
+    );
+}
+
 #[test]
 fn do_not_disturb_leaves_only_the_badge() {
     for kind in KINDS {

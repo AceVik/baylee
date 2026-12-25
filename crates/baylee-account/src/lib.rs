@@ -26,7 +26,7 @@ pub use account::check_advent_image;
 #[cfg(feature = "client")]
 pub use account::{
     Account, CreatedInvite, FriendInvites, GatewayDeckImport, MAX_INVITE_EMAIL, NewInvite,
-    PairedSession, PairingClaim, friend_invite_info, funding_read, plausible_email,
+    PairedSession, PairingClaim, friend_invite_info, funding_read, plausible_email, saved_over,
 };
 #[cfg(feature = "client")]
 pub use account::{

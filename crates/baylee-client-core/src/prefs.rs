@@ -1162,6 +1162,17 @@ impl Preferences {
         read
     }
 
+    /// The preferences of an account's document, read one field at a time as
+    /// [`Self::from_json`] reads them: a value this client cannot read costs
+    /// that field, never the sign-in.
+    #[must_use]
+    pub fn from_account(stored: serde_json::Value) -> Self {
+        match stored {
+            serde_json::Value::Object(entries) => Self::tolerant(entries),
+            _ => Self::default(),
+        }
+    }
+
     /// The per-field reading [`Self::from_json`] describes.
     fn tolerant(entries: serde_json::Map<String, serde_json::Value>) -> Self {
         let read = |doc: &serde_json::Map<String, serde_json::Value>| {
@@ -1639,6 +1650,25 @@ pub fn rail_rows() -> Vec<(RailSide, RailRow)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_whose_one_value_does_not_read_keeps_all_the_others() {
+        let mut mine = Preferences {
+            reduce_motion: true,
+            favourites: vec!["deck".into()],
+            ..Preferences::default()
+        };
+        mine.chat.history_days = 7;
+        let mut stored = serde_json::to_value(&mine).unwrap();
+        assert_eq!(Preferences::from_account(stored.clone()), mine);
+        stored["sound"] = serde_json::json!({"from": "a later client"});
+        let read = Preferences::from_account(stored);
+        assert_eq!(read, mine, "only the unreadable value is the default");
+        assert_eq!(
+            Preferences::from_account(serde_json::Value::Null),
+            Preferences::default()
+        );
+    }
 
     #[test]
     fn a_key_that_writes_is_told_from_one_that_does_not() {

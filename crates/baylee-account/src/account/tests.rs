@@ -15,6 +15,36 @@ fn typed_settings_preserve_unknown_nested_fields_and_explicit_known_resets() {
 }
 
 #[test]
+fn a_renamed_setting_leaves_its_older_name_only_where_the_new_one_stands() {
+    let mut before = serde_json::json!({"chat": {"sounds": {"whisper": true}}, "sounds": 1});
+    let untouched = before.clone();
+    assert!(!retire(&mut before));
+    assert_eq!(
+        before, untouched,
+        "a client from before the new name reads it"
+    );
+    // What a newer client's save makes of it, and the save after that.
+    let mut saved = before.clone();
+    overlay(
+        &mut saved,
+        serde_json::json!({"chat": {"notices": {"groups": "off"}}}),
+    );
+    assert!(saved["chat"].get("sounds").is_some());
+    let base = saved.clone();
+    assert!(retire(&mut saved));
+    let clean = serde_json::json!({"chat": {"notices": {"groups": "off"}}, "sounds": 1});
+    assert_eq!(saved, clean);
+    assert!(!retire(&mut saved));
+    // A device that still knows the older name does not bring it back.
+    let mut local = base.clone();
+    overlay(&mut local, serde_json::json!({"chat": {"history_days": 7}}));
+    assert_eq!(
+        reconcile(&base, &local, &clean).unwrap(),
+        serde_json::json!({"chat": {"notices": {"groups": "off"}, "history_days": 7}, "sounds": 1})
+    );
+}
+
+#[test]
 fn concurrent_preferences_preserve_independent_changes_but_reject_same_value_conflicts() {
     let base = json!({"keymap":{"confirm":"A", "cancel":"B"}, "future":1});
     let local = json!({"keymap":{"confirm":"C", "cancel":"B"}, "future":1});

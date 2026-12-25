@@ -135,8 +135,59 @@ impl From<Sounds> for Levels {
     }
 }
 
+/// The chat settings as a blob holds them. The levels' older name is a field
+/// of its own and no alias: an account keeps every key it was given, so a blob
+/// from before the levels that a newer client saved over holds both names, and
+/// an alias refuses that as a field given twice.
+#[derive(Deserialize)]
+#[serde(default)]
+pub(super) struct StoredPrefs {
+    history_days: u16,
+    timestamps: bool,
+    #[serde(deserialize_with = "read_some_levels")]
+    notices: Option<Levels>,
+    sounds: Option<serde_json::Value>,
+    toast_text: bool,
+    notice_seen: bool,
+    #[serde(deserialize_with = "super::tabs::read_filters")]
+    tabs: Vec<super::TabFilter>,
+}
+
+impl Default for StoredPrefs {
+    fn default() -> Self {
+        let standard = super::ChatPrefs::default();
+        Self {
+            history_days: standard.history_days,
+            timestamps: standard.timestamps,
+            notices: None,
+            sounds: None,
+            toast_text: standard.toast_text,
+            notice_seen: standard.notice_seen,
+            tabs: standard.tabs,
+        }
+    }
+}
+
+impl From<StoredPrefs> for super::ChatPrefs {
+    fn from(stored: StoredPrefs) -> Self {
+        let older = || stored.sounds.and_then(|was| read_levels(was).ok());
+        Self {
+            history_days: stored.history_days,
+            timestamps: stored.timestamps,
+            notices: stored.notices.or_else(older).unwrap_or_default(),
+            toast_text: stored.toast_text,
+            notice_seen: stored.notice_seen,
+            tabs: stored.tabs,
+        }
+    }
+}
+
+fn read_some_levels<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Levels>, D::Error> {
+    read_levels(from).map(Some)
+}
+
 /// Reads the levels, or what the older sound switches come to.
-pub(super) fn read_levels<'de, D: Deserializer<'de>>(from: D) -> Result<Levels, D::Error> {
+fn read_levels<'de, D: Deserializer<'de>>(from: D) -> Result<Levels, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Stored {

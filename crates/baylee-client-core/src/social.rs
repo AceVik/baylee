@@ -86,15 +86,14 @@ pub struct Me {
 /// The player's chat settings on this device (§11.8).
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "notify::StoredPrefs")]
 pub struct ChatPrefs {
     /// Days of history kept: 0 (off), 7, 30 or 365.
     pub history_days: u16,
     /// Timestamps on lines.
     pub timestamps: bool,
     /// How loud each kind of notice is. Read from the older per-kind sound
-    /// switches (`sounds`) where a blob still has those.
-    #[serde(alias = "sounds", deserialize_with = "notify::read_levels")]
+    /// switches (`sounds`) where a blob has only those.
     pub notices: crate::notices::Levels,
     /// Notices show the message's text.
     pub toast_text: bool,
@@ -103,7 +102,6 @@ pub struct ChatPrefs {
     /// What each fixed tab shows, in [`ChatTab::ALL`]'s order (the chat
     /// window design §3.5). The original six-tab order is migrated on read.
     /// Short current lists are completed by [`ChatPrefs::filter`].
-    #[serde(deserialize_with = "tabs::read_filters")]
     pub tabs: Vec<TabFilter>,
 }
 

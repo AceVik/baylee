@@ -5791,7 +5791,8 @@ when the lane stands back is pure (`client_core::notices`).
 - **How loud** is set per kind in Settings › Notifications: Off (the bell and
   the counts still have it), Silent, With sound (`notices::Levels`, in
   `Preferences.chat.notices`, so it follows the account; the older sound
-  switches are read into it). A found ranked game cannot be switched off.
+  switches are read into it where they stand alone; an account that holds both
+  names drops the older one, `RETIRED` in `baylee-account`). A found ranked game cannot be switched off.
   Updates offers Off and Silent, and Off also keeps the update card down.
   Under Do not disturb nothing of the chat's comes up or sounds, invitations
   and requests included; the bell and the counts have them.
