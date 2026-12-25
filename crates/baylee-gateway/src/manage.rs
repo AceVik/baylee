@@ -6,7 +6,7 @@
 //! stays on its loopback listener as it was: `/admin/…` on the public port
 //! names nothing. Here are the counts, who is here and at which table, the
 //! last hour's measurements, ending a running game, closing a waiting table
-//! or a draft, and following a game unseen, hidden cards included.
+//! or a draft, and following a game unseen.
 //! Accounts, bans, card blocks, who may come in, the link to Central, model
 //! keys and terms are not here, and nothing here reads a hand, a chat line or
 //! an address.
