@@ -141,7 +141,11 @@ fn offline_play_and_create_table_sheet_hide_online_only_controls() {
 #[test]
 fn offline_replays_omit_server_source_tabs_while_online_replays_offer_them() {
     let mut offline = offline_app();
-    offline.world_mut().resource_mut::<LobbyState>().hub = Hub::Replays;
+    in_a_window(&mut offline);
+    offline
+        .world_mut()
+        .resource_mut::<LobbyState>()
+        .read_book(Chapter::Games);
     app_settle(&mut offline);
     let off_presses = presses(&mut offline);
     assert!(
@@ -162,7 +166,11 @@ fn offline_replays_omit_server_source_tabs_while_online_replays_offer_them() {
     let mut online = headless();
     sized(&mut online, 1400.0);
     stocked(&mut online);
-    online.world_mut().resource_mut::<LobbyState>().hub = Hub::Replays;
+    in_a_window(&mut online);
+    online
+        .world_mut()
+        .resource_mut::<LobbyState>()
+        .read_book(Chapter::Games);
     app_settle(&mut online);
     let on_presses = presses(&mut online);
     assert!(
@@ -183,7 +191,7 @@ fn a_page_of_replays_that_did_not_come_can_be_asked_for_again() {
     stocked(&mut app);
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
-        state.hub = Hub::Replays;
+        state.read_book(Chapter::Games);
         state.replays.local_read = true;
         state.replays.online = Online::Asking(20);
         state.replays.library.online_total = 40;
@@ -270,6 +278,7 @@ fn a_first_page_of_replays_that_was_missed_leaves_a_button_to_ask_again() {
         let (base, heard) = replay_gateway(vec![missed, (200, r#"{"games":[],"total":0}"#)]);
         let mut app = headless();
         sized(&mut app, 1400.0);
+        in_a_window(&mut app);
         stocked(&mut app);
         {
             let mut state = app.world_mut().resource_mut::<LobbyState>();
@@ -279,15 +288,15 @@ fn a_first_page_of_replays_that_was_missed_leaves_a_button_to_ask_again() {
             // same.
             state.replays.library.online_held = 20;
             state.replays.library.online_total = 20;
-            state.hub = Hub::Replays;
+            state.read_book(Chapter::Games);
         }
         assert_eq!(answered(&mut app), Online::Missed, "{missed:?}");
-        app.update();
+        looked_at(&mut app);
         assert!(presses(&mut app).contains(&older), "{missed:?}");
 
         press(&mut app, older);
         assert_eq!(answered(&mut app), Online::Read);
-        app.update();
+        looked_at(&mut app);
         assert!(!presses(&mut app).contains(&older));
         for _ in 0..2 {
             let asked = heard.recv_timeout(Duration::from_secs(5)).expect("asked");
@@ -297,31 +306,23 @@ fn a_first_page_of_replays_that_was_missed_leaves_a_button_to_ask_again() {
 }
 
 #[test]
-fn deck_history_menu_item_requires_online_gateway_session() {
+fn a_decks_history_requires_online_gateway_session() {
     let mut offline = offline_app();
     to_decks(&mut offline);
-    press(
-        &mut offline,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
-    );
     let off_presses = presses(&mut offline);
     assert!(
         !off_presses.contains(&Press::Decks(DecksPress::History(0))),
-        "offline deck menu must hide gateway-backed History: {off_presses:?}"
+        "an offline deck must hide gateway-backed History: {off_presses:?}"
     );
 
     let mut online = headless();
     sized(&mut online, 1400.0);
     stocked(&mut online);
     to_decks(&mut online);
-    press(
-        &mut online,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
-    );
     let on_presses = presses(&mut online);
     assert!(
         on_presses.contains(&Press::Decks(DecksPress::History(0))),
-        "online deck menu offers History: {on_presses:?}"
+        "an online deck offers History: {on_presses:?}"
     );
 }
 

@@ -107,7 +107,7 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
             state.drafts.forget(&[id.as_deref()]);
             state.lobby.builder_mut().discard_edits();
             state.confirm_leave = false;
-            state.hub = Hub::Decks;
+            state.read_book(Chapter::Decks);
             let refresh = state.lobby.close_builder();
             if let Some(id) = id {
                 if let Some(index) = state.lobby.decks().iter().position(|d| d.id == id) {

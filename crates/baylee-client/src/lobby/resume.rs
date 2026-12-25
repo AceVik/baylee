@@ -318,7 +318,7 @@ fn rebuild(
 /// A game being returned to takes the screen itself.
 fn put_the_front_back(state: &mut LobbyState, mailbox: &Mailbox, front: &Front) {
     if front.decks_tab {
-        state.hub = Hub::Decks;
+        state.read_book(Chapter::Decks);
     }
     if let Some(section) = front.settings.and_then(resume::section_of) {
         state.settings = SettingsPane::Open;
@@ -568,7 +568,7 @@ fn snapshot(
         }),
         front: Front {
             place,
-            decks_tab: state.hub == Hub::Decks,
+            decks_tab: state.reads(Chapter::Decks),
             settings: state
                 .settings
                 .is_open()

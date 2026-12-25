@@ -18,6 +18,7 @@ mod awards;
 mod decks;
 pub(crate) use decks::{MatchDeck, RoomDecks};
 mod draw;
+mod games;
 mod journal;
 mod model;
 mod ribbon;
@@ -150,6 +151,8 @@ struct Entry {
     profile: Option<Profile>,
     retry_at: f64,
     failed: bool,
+    /// Central shows no such profile: it is kept private, or there is none.
+    closed: bool,
     version: u64,
 }
 
@@ -186,6 +189,11 @@ pub(crate) struct Book {
     private_fresh_at: f64,
     /// The awards of the player whose book was opened last.
     visited: Option<awards::Visited>,
+    /// The account's own games, and those of that player.
+    games: games::Games,
+    visited_games: games::Games,
+    /// How often the games were asked for anew, as last seen.
+    asked_anew: u32,
 }
 
 impl Book {
@@ -297,6 +305,7 @@ impl Book {
         self.known.insert(
             key,
             Entry {
+                closed: false,
                 profile: Some(profile),
                 retry_at: f64::INFINITY,
                 failed: false,
@@ -591,6 +600,9 @@ fn tick(
         }
         if page.handle == book.mine {
             book.private_fresh_at = 0.0;
+            book.games.stale();
+        } else {
+            book.visited_games.stale();
         }
         book.next_poll = 0.0;
         page.refresh = false;
@@ -608,8 +620,15 @@ fn tick(
                 .is_some_and(|key| book.known.contains_key(key)))
     {
         read_private(book, now);
+        if std::mem::replace(&mut book.asked_anew, state.replays.visits) != state.replays.visits {
+            book.games.stale();
+        }
+        if state.book_open() || page.handle == book.mine {
+            games::own(book, now);
+        }
     }
     awards::visit(book, page.handle.as_deref(), now);
+    games::visit(book, page.handle.as_deref(), now);
     if book.reading.is_some() {
         return;
     }
@@ -718,6 +737,7 @@ fn receive(book: &mut Book, now: f64) {
         let failed = profile.is_err();
         let revoked = matches!(profile, Err(baylee_account::Error::Rejected));
         if entry.failed != failed
+            || entry.closed != revoked
             || revoked && entry.profile.is_some()
             || profile
                 .as_ref()
@@ -732,6 +752,7 @@ fn receive(book: &mut Book, now: f64) {
             entry.profile = None;
         }
         entry.failed = failed;
+        entry.closed = revoked;
         entry.retry_at = now + if failed { RETRY } else { LIFETIME };
         if std::mem::take(&mut book.repeat_read) {
             entry.retry_at = 0.0;

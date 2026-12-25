@@ -131,8 +131,7 @@ fn wish(
         .map_or(((0.0, 0.0), None), |(show, at)| {
             (show.wish(at, still), Some(at))
         });
-    let page = lobby
-        .is_some_and(|lobby| !lobby.showing_play() || lobby.book.open || lobby.settings_open());
+    let page = lobby.is_some_and(|lobby| !lobby.showing_play() || lobby.settings_open());
     // A dialog is read and answered: nothing of the wish is drawn over one,
     // from its first moment, and one that opens under it sends it away.
     let dialog = scrims.iter().any(|scrim| scrim.get());

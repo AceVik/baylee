@@ -87,8 +87,8 @@ BookAll = 全部
 BookAllOf = 全部 { $n }
 BookChooseOther = 選擇其他
 BookGoOn = 繼續
-BookPlayNext = 下局使用
-BookPlaysNext = 下局出場
+BookPlayNext = 選為下局使用
+BookPlaysNext = 已選為下局使用
 BookOpenDeck = 打開
 BookEloOfLast = Elo，最近 { $n } 局
 BookDeckElo = 套牌 Elo { $elo }
@@ -107,3 +107,15 @@ BookMarkLost = 負
 BookMarkDrawn = 和
 BookLobby = 大廳
 BookClose = 闔上書
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = 一名玩家
+# Under a visitor's list.
+BookOnlyRanked = 休閒對局和私人牌桌不在這本書裡。
+BookStoryBegins = 還沒有對局。你的故事從第一局開始。
+BookGamesFailed = 無法讀取對局。
+# Arguments: name
+BookProfileOf = 打開{ $name }的書
+BookClosed = 此個人檔案未公開。
+BookGamesClosed = 此個人檔案不顯示對局。
+BookAwardsClosed = 此個人檔案不顯示成就。

@@ -15,7 +15,7 @@ use bevy::window::PrimaryWindow;
 
 /// How the player belongs to the table.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum At {
+pub(super) enum At {
     /// In its waiting room, with the chair's ticket.
     Room,
     /// In its waiting room, by a chair this client holds no ticket for: it
@@ -27,7 +27,7 @@ enum At {
 
 /// What can lie over it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Page {
+pub(super) enum Page {
     Home,
     Step,
     StepHouse,
@@ -69,7 +69,7 @@ enum Page {
     RoomSheet,
 }
 
-const PAGES: [Page; 39] = [
+pub(super) const PAGES: [Page; 39] = [
     Page::Home,
     Page::Step,
     Page::StepHouse,
@@ -160,7 +160,7 @@ fn state_mut(app: &mut App) -> Mut<'_, LobbyState> {
 
 /// A lobby in this window, at the table in this way, at a gateway that hands
 /// a chair's ticket out again when it is asked.
-fn lobby(at: At, size: (f32, f32)) -> App {
+pub(super) fn lobby(at: At, size: (f32, f32)) -> App {
     let mut app = headless();
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         std::time::Duration::from_millis(16),
@@ -202,7 +202,7 @@ fn pretend(app: &mut App, press: Press) {
 }
 
 /// Goes to a page as its own control does.
-fn go(app: &mut App, page: Page) {
+pub(super) fn go(app: &mut App, page: Page) {
     {
         let mut state = state_mut(app);
         let state = &mut *state;
@@ -235,15 +235,14 @@ fn go(app: &mut App, page: Page) {
                     .apply(LobbyEvent::Games(GameListing::of(Vec::new())));
             }
             Page::Book => {
-                state.hub = Hub::Play;
-                state.book.open = true;
+                state.read_book(Chapter::Overview);
             }
-            Page::Decks => state.hub = Hub::Decks,
+            Page::Decks => state.read_book(Chapter::Decks),
             Page::DeckPreview => {
-                state.hub = Hub::Decks;
+                state.read_book(Chapter::Decks);
                 state.decks.preview = Some(0);
             }
-            Page::Replays => state.hub = Hub::Replays,
+            Page::Replays => state.read_book(Chapter::Games),
             Page::Ranked => state.hub = Hub::Ranked,
             Page::Challenges => state.hub = Hub::Challenges,
             Page::Tower => {
@@ -281,8 +280,8 @@ fn lay_over(state: &mut LobbyState, page: Page) {
         Page::MenuBell => state.header_menu = Some(HeaderMenu::Bell),
         Page::MenuAccount => state.header_menu = Some(HeaderMenu::Account),
         Page::MenuSort => {
-            state.hub = Hub::Decks;
-            state.menu = Some(crate::lobby::menus::ShellMenu::DeckSort);
+            state.read_book(Chapter::Decks);
+            state.menu = Some(crate::lobby::menus::ShellMenu::TableSort);
         }
         Page::MenuLanguages => state.front_menu = true,
         Page::CreateSheet => {
@@ -405,8 +404,8 @@ fn take(app: &mut App, way: Way) {
     }
 }
 
-const DESKTOP: (f32, f32) = (1600.0, 900.0);
-const PHONE: (f32, f32) = (844.0, 390.0);
+pub(super) const DESKTOP: (f32, f32) = (1600.0, 900.0);
+pub(super) const PHONE: (f32, f32) = (844.0, 390.0);
 
 /// Goes to every page and back again. A lobby costs half a second, so each
 /// page is left by one of its ways, in turn: they are all one function
@@ -594,14 +593,19 @@ fn another_press_takes_a_waiting_way_back_off_again() {
     state_mut(&mut app).server = None;
     let _ = state_mut(&mut app).lobby.refresh();
     press(&mut app, Press::Header(HeaderPress::Return));
-    pretend(&mut app, Press::Hub(HubPress::Tab(Hub::Decks)));
+    pretend(
+        &mut app,
+        Press::Hub(HubPress::Book(crate::lobby::home::BookPress::Chapter(
+            Chapter::Decks,
+        ))),
+    );
     let _ = state_mut(&mut app)
         .lobby
         .apply(LobbyEvent::Games(GameListing::of(vec![table(At::Game)])));
     for _ in 0..8 {
         app.update();
     }
-    assert_eq!(state(&app).hub, Hub::Decks);
+    assert!(state(&app).reads(Chapter::Decks));
     assert_eq!(state(&app).lobby.screen(), &Screen::Table);
 }
 

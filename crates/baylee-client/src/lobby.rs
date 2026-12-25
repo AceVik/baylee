@@ -29,6 +29,7 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::images::FinishTreatment;
 use baylee_client_core::lobby::gateway_info::Probe;
 use baylee_client_core::lobby::gateway_list;
+use baylee_client_core::lobby::profilebook::Chapter;
 use baylee_client_core::lobby::{
     Field, GameMode, GameQuery, GameSummary, Lobby, LobbyEvent, LobbyRequest, MAX_CHAIRS,
     MIN_CHAIRS, Registration, Screen, SeatKind, Tab, Tone,
@@ -359,6 +360,8 @@ pub struct LobbyState {
     pub(crate) lan: lan::Desk,
     /// The Replays tab, and a replay being opened.
     pub(crate) replays: replays::ReplaysUi,
+    /// What the open book's presses were written for.
+    meant: Option<profilebook::Meant>,
     pub(crate) challenges: challenges::Ui,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) ranked: ranked::Ui,
@@ -480,7 +483,8 @@ impl SettingsPane {
     }
 }
 
-/// The two tasks in the signed-in hub.
+/// The pages of the signed-in hub. The player's decks and games are chapters
+/// of their book, which opens over [`Hub::Play`] (`LobbyState::read_book`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Hub {
     Play,
@@ -488,9 +492,6 @@ pub(crate) enum Hub {
     Tables,
     /// Explicit connection selection, never the signed-in landing page.
     Gateways,
-    Decks,
-    /// Watching games again (desktop only, `replays::SHOWN`).
-    Replays,
     Challenges,
     #[cfg(not(target_arch = "wasm32"))]
     Ranked,
@@ -852,6 +853,7 @@ impl LobbyState {
             planes: None,
             lan: lan::Desk::default(),
             replays: replays::ReplaysUi::default(),
+            meant: None,
             challenges: challenges::Ui::default(),
             #[cfg(not(target_arch = "wasm32"))]
             ranked: ranked::Ui::default(),
@@ -1062,6 +1064,7 @@ impl LobbyState {
     /// Lobby entry selects a gateway before showing its tables and activities.
     pub(crate) fn showing_gateway_hub(&self) -> bool {
         self.central_without_gateway()
+            && !self.book_open()
             && matches!(self.hub, Hub::Play | Hub::Tables | Hub::Gateways)
             && matches!(self.lobby.screen(), Screen::SignIn { .. } | Screen::Table)
     }
@@ -1073,11 +1076,13 @@ impl LobbyState {
     /// there), and the Challenges tab for a session that cannot enter it.
     #[must_use]
     pub(crate) fn showing_play(&self) -> bool {
-        match self.hub {
-            Hub::Play | Hub::Tables | Hub::Gateways => !self.showing_gateway_hub(),
-            Hub::Challenges => !self.can_enter_challenges(),
-            _ => false,
+        if self.hub == Hub::Challenges {
+            return !self.can_enter_challenges();
         }
+        // The open book is a page of its own.
+        !(self.hub == Hub::Play && self.book_open())
+            && matches!(self.hub, Hub::Play | Hub::Tables | Hub::Gateways)
+            && !self.showing_gateway_hub()
     }
 
     /// Whether this session is connected to a live gateway (registered account or guest).

@@ -4,11 +4,14 @@
 use super::facts::{Best, Deck, DeckRating, Facts, Machines, Person, Played, Tally, Whose};
 use baylee_client_core::awards::{Awards, Medal, MedalKind};
 use baylee_client_core::challenges::api::Tier;
+use baylee_client_core::i18n::Lang;
 use baylee_client_core::lobby::shelf::DeckArt;
 use baylee_client_core::ranks::Profile;
 use baylee_client_core::ranks::api::{
     Award, AwardKind, Format, League, Rank, Record, Season, Standing, Track,
 };
+
+mod chapters;
 
 const fn rank(league: League, division: u8) -> Rank {
     Rank {
@@ -280,12 +283,15 @@ pub(crate) fn own() -> Facts {
         .collect();
     Facts {
         whose: Whose::Own,
+        library: Vec::new(),
         connected: true,
         handle: "Wanderer#0042".into(),
         name: "Wanderer".into(),
         tag: Some("#0042".into()),
         since: Some((2025, time::Month::March)),
         person: Person {
+            closed: false,
+            unawarded: false,
             key: "Wanderer#0042".into(),
             awards: Some(awards(Some(&page), collected())),
             profile: Some(page.clone()),
@@ -308,9 +314,13 @@ pub(crate) fn own() -> Facts {
             beaten: vec!["Mistral-01".into(), "Haiku-Hoch".into(), "Zephyr-03".into()],
         }),
         pins: page.awards.iter().take(3).cloned().collect(),
+        shelf: chapters::shelf(&shelf(), Lang::En),
+        story: chapters::story(Whose::Own, 34, Lang::En),
+        aside: false,
         decks: shelf(),
         next: Some(0),
         waits: Some("Your draft waits".into()),
+        back: Some("Return".into()),
         news: None,
         format: None,
         seasons: vec![
@@ -321,6 +331,31 @@ pub(crate) fn own() -> Facts {
         season: None,
         position: Some(27),
     }
+}
+
+/// The owner of eighty decks and two hundred games.
+pub(crate) fn veteran() -> Facts {
+    let decks = chapters::many(&shelf(), 80);
+    Facts {
+        shelf: chapters::shelf(&decks, Lang::En),
+        story: chapters::story(Whose::Own, 200, Lang::En),
+        decks,
+        ..own()
+    }
+}
+
+/// The house's decks in the same book.
+pub(crate) fn templates() -> Facts {
+    let mut facts = own();
+    chapters::of_the_house(&mut facts.shelf);
+    facts
+}
+
+/// The folders and tags, and a deck being filed under them.
+pub(crate) fn filed() -> Facts {
+    let mut facts = own();
+    chapters::file(&mut facts.shelf);
+    facts
 }
 
 /// Somebody else's: only what a visitor may see.
@@ -364,10 +399,41 @@ pub(crate) fn visitor() -> Facts {
             ..Person::default()
         },
         decks,
+        story: chapters::story(Whose::Other, 25, Lang::En),
         seasons: vec![
             season(3, Some(1_793_000_000)),
             season(2, Some(1_785_000_000)),
         ],
+        ..Facts::default()
+    }
+}
+
+/// A visitor's, whose owner shows neither awards nor games.
+pub(crate) fn unshown() -> Facts {
+    let mut facts = visitor();
+    facts.person.awards = None;
+    facts.person.unawarded = true;
+    facts.story = super::facts::Story {
+        told: true,
+        closed: true,
+        ..super::facts::Story::default()
+    };
+    facts
+}
+
+/// A visitor's that Central refuses altogether.
+pub(crate) fn refused() -> Facts {
+    Facts {
+        whose: Whose::Other,
+        connected: true,
+        handle: "Mira#1f07".into(),
+        name: "Mira".into(),
+        tag: Some("#1f07".into()),
+        person: Person {
+            key: "Mira#1f07".into(),
+            closed: true,
+            ..Person::default()
+        },
         ..Facts::default()
     }
 }
@@ -396,9 +462,19 @@ pub(crate) fn newcomer() -> Facts {
         awards: vec![],
         ai: None,
     };
+    let decks: Vec<Deck> = shelf()
+        .into_iter()
+        .skip(3)
+        .map(|d| Deck {
+            index: Some(0),
+            ..d
+        })
+        .collect();
     Facts {
         whose: Whose::Own,
         connected: true,
+        shelf: chapters::shelf(&decks, Lang::En),
+        story: chapters::story(Whose::Own, 0, Lang::En),
         handle: "Newly#0007".into(),
         name: "Newly".into(),
         tag: Some("#0007".into()),
@@ -409,14 +485,7 @@ pub(crate) fn newcomer() -> Facts {
             profile: Some(page),
             ..Person::default()
         },
-        decks: shelf()
-            .into_iter()
-            .skip(3)
-            .map(|d| Deck {
-                index: Some(0),
-                ..d
-            })
-            .collect(),
+        decks,
         next: Some(0),
         ..Facts::default()
     }
@@ -424,29 +493,49 @@ pub(crate) fn newcomer() -> Facts {
 
 /// Nobody's: a guest at a gateway, or somebody without one.
 pub(crate) fn nobody(connected: bool) -> Facts {
+    let decks: Vec<Deck> = shelf()
+        .into_iter()
+        .take(1)
+        .map(|deck| Deck {
+            rating: None,
+            ..deck
+        })
+        .collect();
     Facts {
         whose: Whose::Nobody,
         connected,
+        shelf: chapters::shelf(&decks, Lang::En),
+        story: chapters::story(Whose::Own, if connected { 3 } else { 0 }, Lang::En),
         name: "Guest".into(),
         tag: (!connected).then(|| "not connected".into()),
-        decks: shelf()
-            .into_iter()
-            .take(1)
-            .map(|deck| Deck {
-                rating: None,
-                ..deck
-            })
-            .collect(),
+        decks,
         next: Some(0),
         ..Facts::default()
     }
 }
 
-/// Says what waits in the words of this language, as the lobby would.
+/// Says what waits, the decks and the games in the words of this language, as
+/// the lobby would.
 #[cfg(feature = "dev-control")]
-pub(crate) fn speak(facts: &mut Facts, lang: baylee_client_core::i18n::Lang) {
+pub(crate) fn speak(facts: &mut Facts, lang: Lang) {
+    let decks: Vec<Deck> = facts.shelf.decks.iter().map(|s| s.deck.clone()).collect();
+    let was = std::mem::replace(&mut facts.shelf, chapters::shelf(&decks, lang));
+    if was.house {
+        chapters::of_the_house(&mut facts.shelf);
+    }
+    if was.collections.is_some() {
+        chapters::file(&mut facts.shelf);
+    }
+    if facts.story.told {
+        facts.story = chapters::story(facts.whose, facts.story.total, lang);
+    }
     if facts.waits.is_some() {
         facts.waits = Some(baylee_client_core::lobby::home::News::Table.text(lang));
+        facts.back = Some(
+            baylee_client_core::i18n::Phrase::ShellReturn
+                .text(lang)
+                .into(),
+        );
     }
     if facts.whose == Whose::Nobody && !facts.connected {
         facts.tag = Some(
@@ -462,7 +551,12 @@ pub(crate) fn speak(facts: &mut Facts, lang: baylee_client_core::i18n::Lang) {
 pub(crate) fn named(name: &str) -> Option<Facts> {
     Some(match name {
         "own" => own(),
+        "many" => veteran(),
+        "house" => templates(),
+        "filed" => filed(),
         "visitor" => visitor(),
+        "unshown" => unshown(),
+        "refused" => refused(),
         "new" => newcomer(),
         "guest" => nobody(true),
         "offline" => nobody(false),

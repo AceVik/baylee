@@ -1,4 +1,4 @@
-use super::facts::{Facts, Whose};
+use super::facts::Facts;
 use super::{Ask, Chapter, Kind, Lead, Mount, Place, Reading, keys, places, samples};
 use crate::hud::UiFonts;
 use baylee_client_core::i18n::{Lang, Phrase};
@@ -11,15 +11,26 @@ fn spread(w: f32, h: f32) -> Mount {
 }
 
 fn book(facts: &Facts, mount: &Mount, lang: Lang) -> Vec<Place> {
-    let fonts = UiFonts::default();
-    let pen = super::pen::Pen::on(&fonts, lang, mount);
-    places(facts, None, &pen, mount)
+    opened(facts, mount, lang, mount.kind == Kind::Page)
 }
 
-fn all() -> [Facts; 5] {
+/// The same, with what cuts the lists down folded away or laid open.
+fn opened(facts: &Facts, mount: &Mount, lang: Lang, folded: bool) -> Vec<Place> {
+    let fonts = UiFonts::default();
+    let mut pen = super::pen::Pen::on(&fonts, lang, mount);
+    pen.folded = folded;
+    places(facts, &|_| None, &pen, mount)
+}
+
+fn all() -> [Facts; 10] {
     [
         samples::own(),
+        samples::veteran(),
+        samples::templates(),
+        samples::filed(),
         samples::visitor(),
+        samples::unshown(),
+        samples::refused(),
         samples::newcomer(),
         samples::nobody(true),
         samples::nobody(false),
@@ -39,7 +50,8 @@ fn everything_written_lies_on_a_page_in_every_window_and_language() {
     for facts in all() {
         for mount in &mounts {
             for lang in Lang::ALL {
-                let places = book(&facts, mount, lang);
+                let places = opened(&facts, mount, lang, false);
+                let places = [places, book(&facts, mount, lang)].concat();
                 assert!(!places.is_empty());
                 for place in &places {
                     assert!(
@@ -75,18 +87,25 @@ fn a_book_has_the_chapters_its_reader_may_see() {
         all.dedup();
         all
     };
-    let four = [
+    let own = [
         Chapter::Overview,
         Chapter::Ranked,
         Chapter::Decks,
         Chapter::Awards,
+        Chapter::Games,
     ];
-    assert_eq!(chapters(&samples::own()), four);
-    assert_eq!(chapters(&samples::visitor()), four);
-    assert_eq!(chapters(&samples::nobody(true)), [Chapter::Overview]);
-    assert_eq!(super::tabs(Whose::Own).len(), 6);
-    assert_eq!(super::tabs(Whose::Other).len(), 4);
-    assert!(super::tabs(Whose::Nobody).is_empty());
+    assert_eq!(chapters(&samples::own()), own);
+    // A player whose games Central shows, and one whose it does not.
+    let mut visitor = samples::visitor();
+    assert_eq!(chapters(&visitor), own);
+    visitor.story = super::facts::Story::default();
+    assert_eq!(chapters(&visitor), own[..4]);
+    let guest = [Chapter::Overview, Chapter::Decks, Chapter::Games];
+    assert_eq!(chapters(&samples::nobody(true)), guest);
+    // Every chapter has its bookmark, and only the look opens a sheet.
+    let marks = |facts: &Facts| super::leaves::marks(facts);
+    assert_eq!(marks(&samples::own()), Chapter::ALL);
+    assert_eq!(marks(&samples::nobody(false)), guest);
 }
 
 /// A page stands on its own paper: inside the rim, in one column or two, with
@@ -142,7 +161,7 @@ fn reading(facts: Facts) -> Reading {
 }
 
 #[test]
-fn a_bookmark_leads_to_its_chapter_and_the_last_two_to_the_sheet() {
+fn a_bookmark_leads_to_its_chapter_and_the_last_one_to_its_sheet() {
     #[derive(Resource)]
     struct Pressed(Lead);
     let mut app = App::new();
@@ -176,9 +195,7 @@ fn escape_goes_to_the_chapters_first_leaf_and_then_out_of_a_book_over_a_page() {
     let deep = open.places.iter().rposition(|p| p.leaf > 0).unwrap_or(last);
     let first = open.places[deep].leaf == 0;
     open.turner.lay(deep);
-    if let Some(mount) = &mut open.mount {
-        mount.kind = Kind::Over;
-    }
+    open.over = true;
     app.add_message::<Ask>().insert_resource(open).add_systems(
         Update,
         |mut reading: ResMut<Reading>, mut asks: MessageWriter<Ask>| {
@@ -235,24 +252,27 @@ fn somebody_with_a_rank_and_no_medal_shows_the_rank() {
 fn no_page_has_more_stops_than_names() {
     use crate::shellkit::focus::Stop;
     for facts in all() {
-        for mount in [
-            spread(1920.0, 1080.0),
-            Mount::page((390.0, 844.0), Vec2::ZERO, 2.0),
+        for (mount, folded) in [
+            (spread(1920.0, 1080.0), false),
+            (Mount::page((390.0, 844.0), Vec2::ZERO, 2.0), true),
+            (Mount::page((844.0, 390.0), Vec2::ZERO, 2.0), true),
+            (Mount::page((844.0, 390.0), Vec2::ZERO, 2.0), false),
         ] {
             let mut open = reading(facts.clone());
-            open.places = book(&facts, &mount, Lang::De);
+            open.places = opened(&facts, &mount, Lang::De, folded);
             for place in 0..open.places.len() {
                 let mut world = World::new();
                 let root = world.spawn_empty().id();
                 let fonts = UiFonts::default();
-                let pen = super::pen::Pen::on(&fonts, Lang::De, &mount);
+                let mut pen = super::pen::Pen::on(&fonts, Lang::De, &mount);
+                pen.folded = folded;
                 let key = super::Page {
                     order: super::ORDER.name,
                     place,
                     version: 0,
-                    deck: None,
+                    on: open.places[place].on,
                 };
-                super::ink(&mut world.commands(), &pen, root, (&open, &mount), (key, 1));
+                super::write::ink(&mut world.commands(), &pen, root, (&open, &mount), (key, 1));
                 world.flush();
                 let mut ids: Vec<&str> = world
                     .query::<&Stop>()
@@ -279,6 +299,7 @@ fn without_an_answer_no_chapter_says_there_was_no_game() {
     let says = |facts: &Facts, words: Phrase| {
         chapters.map(|at| {
             super::chapter(at, facts, None, &pen)
+                .0
                 .iter()
                 .any(|group| group.says == Some(words))
         })
@@ -318,7 +339,7 @@ fn groups_breathe_over_a_page_without_leaving_it() {
     for high in [820.0_f32, 600.0, 2000.0] {
         let tight = flow(&blocks, Flow::Spread(high));
         let mut aired = tight.clone();
-        super::breathe(&mut aired, Flow::Spread(high));
+        super::leaves::breathe(&mut aired, Flow::Spread(high));
         for (before, after) in tight.iter().flatten().zip(aired.iter().flatten()) {
             assert_eq!(
                 (before.block, before.row, before.column),
@@ -327,7 +348,7 @@ fn groups_breathe_over_a_page_without_leaving_it() {
             assert!((before.h - after.h).abs() < f32::EPSILON);
             let down = after.y - before.y;
             #[allow(clippy::cast_precision_loss)] // five groups
-            let most = super::AIR * blocks.len() as f32;
+            let most = super::leaves::AIR * blocks.len() as f32;
             assert!((0.0..=most).contains(&down), "{high}: moved by {down}");
             let foot = high.max(before.y + before.h);
             assert!(after.y + after.h <= foot + 0.01, "{high}: off the page");
@@ -343,8 +364,8 @@ fn groups_breathe_over_a_page_without_leaving_it() {
     // A roomy page does get air: the second group stands lower than before.
     let tight = flow(&blocks, Flow::Spread(2000.0));
     let mut aired = tight.clone();
-    super::breathe(&mut aired, Flow::Spread(2000.0));
-    let second = |leaves: &[super::Leaf]| {
+    super::leaves::breathe(&mut aired, Flow::Spread(2000.0));
+    let second = |leaves: &[super::core::Leaf]| {
         leaves[0]
             .iter()
             .find(|line| line.block == 1)

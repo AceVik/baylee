@@ -636,6 +636,14 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
     if state.hub == Hub::Ranked && !state.settings.is_open() {
         return state.ranked.show_decks && state.lobby.focus() == Field::DeckSearch;
     }
+    // The open book lies over the page and all its fields.
+    let of_the_book = matches!(
+        state.lobby.focus(),
+        Field::DeckSearch | Field::DeckFolder | Field::DeckTags | Field::ReplaySearch
+    );
+    if super::home::reads_the_book(state) && !of_the_book {
+        return false;
+    }
     let sheet = state.play.sheet.is_some() || state.play.password_for.is_some();
     let room = state.lobby.awaiting().is_some() && !state.room_away;
     match state.lobby.focus() {
@@ -647,13 +655,16 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
         Field::RoomPassword => sheet || (!room && state.draft.takes_a_password(state)),
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
-        Field::DeckSearch => (!room && !sheet) || state.room_deck_seat.is_some(),
+        Field::DeckSearch => {
+            let shelf = state.reads(Chapter::Decks) || state.play.picker;
+            (!room && !sheet && shelf) || state.room_deck_seat.is_some()
+        }
         Field::DeckFolder | Field::DeckTags => {
-            !room && !sheet && state.hub == Hub::Decks && state.decks.filing.editing.is_some()
+            !room && !sheet && state.reads(Chapter::Decks) && state.decks.filing.editing.is_some()
         }
         // The folded sheet on Play's step has no field.
         Field::Search => !room && !sheet && (state.play.unfolded || !super::home::in_step(state)),
-        Field::ReplaySearch => !room && !sheet,
+        Field::ReplaySearch => !room && !sheet && state.reads(Chapter::Games),
         Field::DraftSearch => !room && !sheet && state.draft.searches(state),
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,
@@ -1039,7 +1050,8 @@ fn text_field_keys(
                 }
             }
             // The shelf's search filters as it is typed; Enter has nothing
-            // more to ask.
+            // more to ask, and in the book goes to what is left
+            // (`focusing::down_from_search`).
             Key::Enter
                 if table
                     && matches!(

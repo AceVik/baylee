@@ -15,14 +15,6 @@ use crate::shellkit::{Role, tokens};
 /// Which menu is open.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ShellMenu {
-    /// The Decks screen's sort.
-    DeckSort,
-    /// The Decks screen's format filter dropdown.
-    DeckFormat,
-    /// A deck tile's `⋯`, by its index in the deck list.
-    Deck(usize),
-    /// A house tile's `⋯`, by its index in the house list.
-    House(usize),
     /// The tables list's sort.
     TableSort,
     /// Play the house's difficulty caret.
@@ -33,8 +25,6 @@ pub(crate) enum ShellMenu {
     Seat(u8),
     /// An empty seat's AI ▾ in the room, by seat.
     SeatAi(u8),
-    /// A Replays row's `⋯`, by its index in the list.
-    Replay(usize),
     /// The chair sheet's adapter select (the settings file's profiles).
     ChairAdapter,
     /// The chair sheet's Add an adapter.

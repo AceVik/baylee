@@ -241,7 +241,12 @@ fn whoever_comes_later_is_greeted_once_that_day() {
 fn the_wish_leaves_a_page_early() {
     let mut app = lobby((1920.0, 1080.0), "2026-12-31T23:59:58");
     let open = |app: &mut App, open| {
-        app.world_mut().resource_mut::<LobbyState>().book.open = open;
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        if open {
+            state.read_book(crate::lobby::Chapter::Overview);
+        } else {
+            state.shut_the_book();
+        }
     };
     open(&mut app, true);
     pass(&mut app, 5.0);
@@ -599,8 +604,9 @@ fn no_frost_is_before_the_guest_book() {
     let mut app = lobby((1920.0, 1080.0), "2026-12-24T20:00:00");
     pass(&mut app, 9.0);
     assert_eq!(count::<Pane>(&mut app), 1);
-    let mut state = app.world_mut().resource_mut::<LobbyState>();
-    home::on_the_book(home::BookPress::Open, &mut state);
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .read_book(baylee_client_core::lobby::profilebook::Chapter::Overview);
     pass(&mut app, 4.0);
     let drawn = app.world().resource::<home::Heat>().drawn();
     assert_eq!(drawn, baylee_client_core::lobby::home::View::Book);

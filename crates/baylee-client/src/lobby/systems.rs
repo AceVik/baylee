@@ -1211,7 +1211,7 @@ pub(super) fn came_back(
         if let Some(next) = state.replays.next.take() {
             state.lobby.watch_replay(next);
         } else {
-            state.hub = Hub::Replays;
+            state.read_book(Chapter::Games);
             state.replays.forget_visit();
         }
         return;
@@ -1291,7 +1291,7 @@ pub(super) fn came_back(
     // Watch replay, from the end sheet: the game's replay opens now that
     // its table is down.
     if let Some(next) = state.replays.next.take() {
-        state.hub = Hub::Replays;
+        state.read_book(Chapter::Games);
         state.replays.forget_visit();
         state.lobby.watch_replay(next);
     }
@@ -1401,7 +1401,7 @@ mod tests {
         state.echoes.opened = true;
         #[cfg(target_arch = "wasm32")]
         {
-            state.hub = Hub::Decks;
+            state.read_book(Chapter::Decks);
         }
         assert!(!state.showing_play());
 

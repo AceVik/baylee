@@ -102,7 +102,7 @@ impl Size {
     }
 }
 
-/// Where a page under Play or the guest book leads back to, in the place of the lobby's three
+/// Where a page under Play and the opened book lead back to, in the place of the lobby's three
 /// pages: what the plate says, what the page is called, and the press.
 pub(in crate::lobby) fn upward(state: &LobbyState) -> Option<(Phrase, Phrase, Press)> {
     if super::in_book(state) {
@@ -111,14 +111,6 @@ pub(in crate::lobby) fn upward(state: &LobbyState) -> Option<(Phrase, Phrase, Pr
             Phrase::BookTitle,
             Press::Header(HeaderPress::Nav(0)),
         ));
-    }
-    if super::under_book(state) {
-        let name = match state.hub {
-            crate::lobby::Hub::Decks => Phrase::BookDecks,
-            _ => Phrase::BookReplays,
-        };
-        let press = Press::Hub(crate::lobby::HubPress::Book(super::BookPress::Open));
-        return Some((Phrase::BookTitle, name, press));
     }
     if !super::under_play(state) {
         return None;

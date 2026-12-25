@@ -13,18 +13,11 @@ fn a_deck_can_be_opened_edited_and_thrown_away_from_the_list() {
     for wanted in [
         Press::Decks(DecksPress::NewDeck),
         Press::Decks(DecksPress::Edit(0)),
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
+        Press::Decks(DecksPress::Delete(0)),
         Press::Decks(DecksPress::Tab(super::decks::DecksTab::House)),
     ] {
         assert!(found.contains(&wanted), "{wanted:?} missing from {found:?}");
     }
-    // Delete is in the tile's `⋯` (§6), last, after a rule.
-    press(
-        &mut app,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
-    );
-    app.update();
-    assert!(presses(&mut app).contains(&Press::Decks(DecksPress::Delete(0))));
 }
 
 /// The builder keeps its brand clear of the build version and omits the gateway dot.
@@ -937,11 +930,6 @@ fn issue_191_a_deleted_deck_leaves_the_shelf_and_undo_never_dispatches_a_delete(
     stocked(&mut app);
     app.update();
     to_decks(&mut app);
-    press(
-        &mut app,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
-    );
-    app.update();
     press(&mut app, Press::Decks(DecksPress::Delete(0)));
     // No confirm sheet (S-10): the deck leaves the shelf at once, an Undo
     // toast stands, and nothing has gone to the gateway.
@@ -953,9 +941,8 @@ fn issue_191_a_deleted_deck_leaves_the_shelf_and_undo_never_dispatches_a_delete(
         assert!(!state.lobby.busy(), "nothing was sent");
         assert_eq!(state.lobby.decks().len(), 1);
     }
+    looked_at(&mut app);
     assert!(!presses(&mut app).contains(&Press::Decks(DecksPress::Edit(0))));
-    // The toast lane draws its Undo a frame after the press.
-    app.update();
     press(&mut app, Press::Decks(DecksPress::Undo));
     let state = app.world().resource::<LobbyState>();
     assert_eq!(state.lobby.staged_delete(), None);
@@ -965,7 +952,7 @@ fn issue_191_a_deleted_deck_leaves_the_shelf_and_undo_never_dispatches_a_delete(
 }
 
 /// The Undo runs out on its own and only then is the deletion sent; leaving
-/// the Decks screen sends it at once (S-10).
+/// the decks sends it at once (S-10).
 #[test]
 fn a_waiting_deletion_is_sent_when_its_undo_runs_out_or_the_screen_changes() {
     for leave in [false, true] {
@@ -973,15 +960,10 @@ fn a_waiting_deletion_is_sent_when_its_undo_runs_out_or_the_screen_changes() {
         stocked(&mut app);
         app.update();
         to_decks(&mut app);
-        press(
-            &mut app,
-            Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
-        );
-        app.update();
         press(&mut app, Press::Decks(DecksPress::Delete(0)));
         assert!(!app.world().resource::<LobbyState>().lobby.busy());
         if leave {
-            app.world_mut().resource_mut::<LobbyState>().hub = Hub::Play;
+            app.world_mut().resource_mut::<LobbyState>().shut_the_book();
             app.update();
         } else {
             app.world_mut()
@@ -1480,6 +1462,7 @@ fn offline_play_builds_from_its_own_pool_after_a_sign_out() {
         tap_control(&mut app, "the way out", |p| {
             *p == Press::Build(BuildPress::CloseBuilder)
         });
+        super::central_door::out_of_the_book(&mut app);
         sign_out_from_the_header(&mut app);
         assert!(
             !app.world()
@@ -1562,6 +1545,7 @@ fn the_way_from_the_deck_list_into_a_deck_passes_through_no_library_page() {
         &mut app,
         Press::Decks(DecksPress::Tab(super::decks::DecksTab::Mine)),
     );
+    looked_at(&mut app);
     press(&mut app, Press::Decks(DecksPress::Edit(0)));
     // It lands: this harness has no gateway, and a deck that cannot be
     // fetched goes back to the list, which is what this test is not about.

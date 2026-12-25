@@ -91,8 +91,8 @@ BookAll = todo
 BookAllOf = las { $n }
 BookChooseOther = elegir otro
 BookGoOn = seguir
-BookPlayNext = jugar con él
-BookPlaysNext = juega la próxima
+BookPlayNext = Elegir para la próxima partida
+BookPlaysNext = Elegido para la próxima partida
 BookOpenDeck = abrir
 BookEloOfLast = Elo, últimas { $n } partidas
 BookDeckElo = Elo del mazo { $elo }
@@ -111,3 +111,15 @@ BookMarkLost = D
 BookMarkDrawn = E
 BookLobby = Sala
 BookClose = Cerrar el libro
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = un jugador
+# Under a visitor's list.
+BookOnlyRanked = Las mesas informales y privadas no están en este libro.
+BookStoryBegins = Aún no hay partidas. Tu historia empieza con la primera.
+BookGamesFailed = No se han podido leer las partidas.
+# Arguments: name
+BookProfileOf = Abrir el libro de { $name }
+BookClosed = Este perfil no es público.
+BookGamesClosed = Este perfil no muestra partidas.
+BookAwardsClosed = Este perfil no muestra distinciones.

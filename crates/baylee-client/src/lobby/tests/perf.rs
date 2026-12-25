@@ -224,7 +224,7 @@ fn a_press_that_changes_nothing_marks_nothing() {
     // And the count is not blind: a press that does change something is one
     // rebuild.
     let other = if hub == Hub::Play {
-        Hub::Decks
+        Hub::Tables
     } else {
         Hub::Play
     };

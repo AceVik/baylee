@@ -85,7 +85,7 @@ fn the_digits_move_between_the_screens_where_nothing_types() {
     {
         let state = app.world().resource::<LobbyState>();
         assert!(!state.settings.is_open());
-        assert_eq!(state.hub, Hub::Decks);
+        assert!(state.reads(Chapter::Decks));
     }
     key(&mut app, KeyCode::Comma, ",", &[command()]);
     key(&mut app, KeyCode::Digit1, "1", &[]);
@@ -175,12 +175,13 @@ fn closing_create_table_returns_focus_to_opener_and_keeps_shortcuts_alive() {
     key(&mut app, KeyCode::Digit2, "2", &[]);
     {
         let state = app.world().resource::<LobbyState>();
-        assert_eq!(state.hub, Hub::Decks);
+        assert!(state.reads(Chapter::Decks));
         assert_eq!(state.lobby.field(Field::Search), "");
     }
 
     // Closing via Cancel restores the Create table stop too.
-    key(&mut app, KeyCode::Digit1, "1", &[]);
+    // The digits are the open book's bookmarks, and Escape leaves it.
+    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     settle(&mut app);
     press(&mut app, Press::Play(PlayPress::CreateTable));
     settle(&mut app);
@@ -218,6 +219,6 @@ fn escape_in_table_search_clears_text_then_parks_caret() {
 
     key(&mut app, KeyCode::Digit2, "2", &[]);
     let state = app.world().resource::<LobbyState>();
-    assert_eq!(state.hub, Hub::Decks);
+    assert!(state.reads(Chapter::Decks));
     assert_eq!(state.lobby.field(Field::Search), "");
 }

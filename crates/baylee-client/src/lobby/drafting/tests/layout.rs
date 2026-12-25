@@ -10,7 +10,7 @@ use crate::shellkit::{
     focus::Stop,
     header::testing::{bounds, layout_app},
 };
-use baylee_client_core::{Lang, i18n::Phrase, prefs::Preferences};
+use baylee_client_core::{Lang, i18n::Phrase};
 use baylee_client_kit::elide::{ElideText, elide_cells};
 
 const WINDOWS: [(f32, f32); 3] = [(1920., 1080.), (1280., 720.), (844., 390.)];
@@ -120,7 +120,6 @@ impl Bench {
             Metrics::of(self.window.x),
             &Scrolled::default(),
             kit,
-            &Preferences::default(),
             None,
             None,
         );

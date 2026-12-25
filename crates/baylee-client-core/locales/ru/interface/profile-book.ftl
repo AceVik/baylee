@@ -91,8 +91,8 @@ BookAll = все
 BookAllOf = все { $n }
 BookChooseOther = выбрать другую
 BookGoOn = продолжить
-BookPlayNext = играть ею
-BookPlaysNext = играет следующей
+BookPlayNext = Выбрать для следующей партии
+BookPlaysNext = Выбрана для следующей партии
 BookOpenDeck = открыть
 BookEloOfLast = Эло, последние { $n }
 BookDeckElo = Эло колоды { $elo }
@@ -111,3 +111,15 @@ BookMarkLost = П
 BookMarkDrawn = Н
 BookLobby = Лобби
 BookClose = Закрыть книгу
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = игрок
+# Under a visitor's list.
+BookOnlyRanked = Обычных и закрытых столов в этой книге нет.
+BookStoryBegins = Партий пока нет. Эта история начнётся с первой.
+BookGamesFailed = Не удалось прочитать партии.
+# Arguments: name
+BookProfileOf = Открыть книгу игрока { $name }
+BookClosed = Этот профиль не публичный.
+BookGamesClosed = Партии этого профиля не показаны.
+BookAwardsClosed = Награды этого профиля не показаны.

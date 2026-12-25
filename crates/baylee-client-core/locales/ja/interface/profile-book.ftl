@@ -87,8 +87,8 @@ BookAll = すべて
 BookAllOf = 全{ $n }件
 BookChooseOther = ほかを選ぶ
 BookGoOn = 続ける
-BookPlayNext = 次に使う
-BookPlaysNext = 次に使用
+BookPlayNext = 次の対戦で使う
+BookPlaysNext = 次の対戦で使用
 BookOpenDeck = 開く
 BookEloOfLast = Elo、直近{ $n }戦
 BookDeckElo = デッキElo { $elo }
@@ -107,3 +107,15 @@ BookMarkLost = 敗
 BookMarkDrawn = 分
 BookLobby = ロビー
 BookClose = 本を閉じる
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = プレイヤー
+# Under a visitor's list.
+BookOnlyRanked = カジュアルと非公開の卓はこの本に載りません。
+BookStoryBegins = まだ対戦がありません。最初の一戦から物語が始まります。
+BookGamesFailed = 対戦を読み込めませんでした。
+# Arguments: name
+BookProfileOf = { $name }の本を開く
+BookClosed = このプロフィールは公開されていません。
+BookGamesClosed = このプロフィールの対戦は公開されていません。
+BookAwardsClosed = このプロフィールの称号は公開されていません。

@@ -50,6 +50,22 @@ pub(super) struct Visited {
     inbox: Option<Inbox<Answer>>,
 }
 
+#[cfg(test)]
+impl Visited {
+    /// The awards of this player after one answer.
+    pub fn answered(handle: &str, answer: Answer) -> Self {
+        let mut held = Collection::default();
+        held.merge(answer);
+        Self {
+            handle: handle.to_owned(),
+            held,
+            first: false,
+            due: 0.0,
+            inbox: None,
+        }
+    }
+}
+
 /// Reads the awards of whoever's book lies open, unless it is the reader's
 /// own.
 pub(super) fn visit(book: &mut Book, handle: Option<&str>, now: f64) {

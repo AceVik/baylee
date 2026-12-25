@@ -4,9 +4,12 @@ use super::journal::{Panel, Stats};
 use super::{Book, Page};
 use crate::lobby::home;
 use crate::lobby::profilebook::{Ask, Best, DeckRating, Machines, Person, Played, Reading, Told};
+use crate::lobby::replays::{self, Online};
 use crate::lobby::{LobbyState, Mailbox};
 use baylee_account::ranked::Outcome;
+use baylee_client_core::awards::Awards;
 use baylee_client_core::lobby::profilebook::Chapter;
+use baylee_client_core::lobby::profilebook::story::Seen as Confirmed;
 use bevy::prelude::*;
 
 /// How often the ratings of the shelf are looked up while the own book is
@@ -23,14 +26,24 @@ pub(super) fn asked(
 ) {
     for ask in asks.read() {
         let book = book.bypass_change_detection();
-        match *ask {
+        match ask {
             Ask::Close => page.close(),
-            Ask::Format(format) => book.journal.turn_to(format),
-            Ask::Season(season) => book.journal.turn_to_season(season),
+            Ask::Format(format) => book.journal.turn_to(*format),
+            Ask::Season(season) => book.journal.turn_to_season(*season),
+            Ask::Player(handle) => page.open(handle),
+            // An older page of Central's, and of what the gateway keeps of the
+            // same days: one press for both.
+            Ask::Older if page.handle.is_none() || page.handle == book.mine => {
+                book.games.read_on();
+                if state.replays.online == Online::Read && state.replays.library.more_online() {
+                    replays::ask_older(&mut state, &mailbox);
+                }
+            }
+            Ask::Older => book.visited_games.read_on(),
             Ask::Sheet(chapter) => {
                 let known = book.owner.as_ref().is_some_and(|o| o.public_id.is_some());
                 if known && book.mine.is_some() {
-                    let panel = if chapter == Chapter::Look {
+                    let panel = if *chapter == Chapter::Look {
                         Panel::Showcase
                     } else {
                         Panel::Journey
@@ -44,14 +57,22 @@ pub(super) fn asked(
 }
 
 /// Everything known of one player.
-fn person(book: &Book, key: &str) -> Person {
+pub(super) fn person(book: &Book, key: &str) -> Person {
     let own = book.mine.as_deref() == Some(key);
     let entry = book.known.get(key);
     let visited = book.visited.as_ref().filter(|v| !own && v.handle == key);
+    // An answer has come, and there is nothing in it.
+    let unawarded = visited.is_some_and(|v| {
+        let none = |awards: &Awards| awards.medals.is_empty() && awards.distinctions.is_empty();
+        !v.first && !v.held.failed && v.held.awards.as_ref().is_none_or(none)
+    });
     let awards = if own {
         book.private.awards.clone()
     } else {
-        visited.and_then(|v| v.held.awards.clone())
+        // Without them the ranked page still has its standings to show.
+        visited
+            .filter(|_| !unawarded)
+            .and_then(|v| v.held.awards.clone())
     };
     Person {
         key: key.to_owned(),
@@ -59,6 +80,8 @@ fn person(book: &Book, key: &str) -> Person {
         awards,
         reading: entry.is_none(),
         failed: entry.is_some_and(|e| e.failed),
+        closed: entry.is_some_and(|e| e.closed),
+        unawarded,
     }
 }
 
@@ -140,6 +163,28 @@ pub(super) fn the_book(
             .as_deref()
             .map(|key| (person(&book, key), mine == Some(key))),
         sheet,
+        played: mine.and_then(|_| book.games.listed(true)),
+        visited: page
+            .handle
+            .as_deref()
+            .and_then(|handle| super::games::visited(&book, handle)),
+        seen: journal
+            .data
+            .games
+            .iter()
+            .map(|game| Confirmed {
+                id: game.id,
+                replay: game
+                    .replay_id
+                    .map(|id| uuid::Uuid::from_bytes(id).to_string()),
+                seat: game.seat,
+                format: game.format,
+                at: game.observed,
+                won: (game.result != Outcome::Draw).then(|| game.won()),
+                elo: (game.elo, game.delta),
+                deck: (game.deck_elo, game.deck_delta),
+            })
+            .collect(),
         games: journal
             .data
             .games
@@ -180,11 +225,11 @@ pub(super) fn the_book(
     told.set_if_neq(next);
 }
 
-/// Opens the reader's own book: in the home's picture where that is in
-/// front, and over the page where it is not.
+/// Opens the reader's own book: as the lobby's page where one is seen, and over
+/// a room or a running game.
 pub(crate) fn open_own(page: &mut Page, state: &mut LobbyState) {
-    if home::in_front(state) || home::in_book(state) {
-        home::on_the_book(home::BookPress::Open, state);
+    if home::takes_the_book(state) {
+        state.read_book(Chapter::Overview);
     } else {
         page.open_own(state);
     }

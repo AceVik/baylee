@@ -6,6 +6,8 @@ use super::facts::Facts;
 use super::pen::{FADED, HAIR, Hand, INK, Pen};
 use super::{Ask, Kind, Lead, Mount};
 use crate::hud::UiFonts;
+use crate::lobby::Press;
+use crate::lobby::header::HeaderPress;
 use crate::lobby::home::scene::{MASTER_PICTURE, master_shares};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::Area;
@@ -250,8 +252,9 @@ pub(super) fn tabs(
     root: Entity,
     mount: &Mount,
     (all, open): (&[Chapter], Chapter),
-    z: i32,
+    strip: f32,
 ) {
+    let z = 0;
     if mount.kind != Kind::Page {
         for (at, chapter) in all.iter().copied().enumerate() {
             let Some(tongue) = tab(at, all.len(), chapter == open) else {
@@ -302,7 +305,7 @@ pub(super) fn tabs(
     let row = c
         .spawn((
             ChildOf(root),
-            super::TabRow,
+            super::TabRow::default(),
             Node {
                 position_type: PositionType::Absolute,
                 left: px(mount.rim.x0),
@@ -315,7 +318,7 @@ pub(super) fn tabs(
                 overflow: Overflow::scroll_x(),
                 ..default()
             },
-            ScrollPosition::default(),
+            ScrollPosition(Vec2::new(strip, 0.0)),
             baylee_client_kit::scroll::WheelScrolls,
             ZIndex(z),
         ))
@@ -580,14 +583,18 @@ pub(super) fn close(c: &mut Commands, pen: &Pen, root: Entity, mount: &Mount, z:
     pen.named(c, node, "close", Lead::Ask(Ask::Close), text);
 }
 
-/// The foot of a small page: the way back, which leaf this is, and the next
+/// Which leaf of how many is open, and what the next one is about.
+pub(super) type Where = (usize, usize, Option<Vec<String>>);
+
+/// The foot of a small page: the way back, the one to a table that waits for
+/// the reader, which leaf this is, and the next
 /// one's groups with a turned-up corner.
 pub(super) fn bar(
     c: &mut Commands,
     pen: &Pen,
     root: Entity,
     mount: &Mount,
-    (leaf, leaves, next): (usize, usize, Option<Vec<String>>),
+    ((leaf, leaves, next), home): (Where, Option<String>),
     z: i32,
 ) {
     let at = |points: f32| points * mount.point;
@@ -600,7 +607,6 @@ pub(super) fn bar(
                 bottom: px(mount.rim.y1),
                 width: px(mount.window.0),
                 height: px(at(super::BAR_HIGH)),
-                justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
                 ..default()
             },
@@ -617,9 +623,14 @@ pub(super) fn bar(
                     height: px(at(super::BAR_HIGH)),
                     min_width: px(at(44.0)),
                     width: wide,
+                    margin: if id == "leaf-next" {
+                        UiRect::left(Val::Auto)
+                    } else {
+                        UiRect::ZERO
+                    },
                     padding: UiRect::horizontal(px(at(14.0))),
                     align_items: AlignItems::Center,
-                    justify_content: if id == "next" {
+                    justify_content: if id == "leaf-next" {
                         JustifyContent::FlexEnd
                     } else {
                         JustifyContent::FlexStart
@@ -647,7 +658,13 @@ pub(super) fn bar(
             Lead::Ask(Ask::Close),
         )
     };
-    button(c, "back", word, Val::Auto, back);
+    button(c, "leaf-back", word, Val::Auto, back);
+    // The lobby's top line lies under a small page, and with it the way back
+    // to a table that waits.
+    if let Some(home) = home {
+        let lead = Lead::Press(Press::Header(HeaderPress::Return));
+        button(c, "return", format!("{home} \u{203a}"), Val::Auto, lead);
+    }
     // The count stands in the middle whatever is written beside it.
     pen.under(
         c,
@@ -660,7 +677,7 @@ pub(super) fn bar(
     if let Some(names) = next {
         let room = half - at(24.0);
         let words = format!("{} \u{203a}", first_of(&names, room - at(28.0), pen));
-        button(c, "next", words, px(room), Lead::Leaf(1));
+        button(c, "leaf-next", words, px(room), Lead::Leaf(1));
     }
     if lead {
         corner(c, root, mount, z);
@@ -891,9 +908,9 @@ mod tests {
             (3840.0, 2160.0),
         ] {
             let mount = spread(w, h);
-            let all = super::super::tabs(super::super::facts::Whose::Own);
+            let all = Chapter::tabs(true);
             let mut world = drawn(&mount, Chapter::Ranked, |c, pen, root| {
-                tabs(c, pen, root, &mount, (all, Chapter::Ranked), 0);
+                tabs(c, pen, root, &mount, (all, Chapter::Ranked), 0.0);
             });
             let mut found =
                 world.query::<(&Tab, &Tilt, &Node, &Stop, &Current, &AccessibilityNode)>();
@@ -943,9 +960,9 @@ mod tests {
     #[test]
     fn a_small_pages_bookmarks_are_a_fingers_height() {
         let mount = Mount::page((390.0, 844.0), Vec2::ZERO, 3.0);
-        let all = super::super::tabs(super::super::facts::Whose::Own);
+        let all = Chapter::tabs(true);
         let mut world = drawn(&mount, Chapter::Overview, |c, pen, root| {
-            tabs(c, pen, root, &mount, (all, Chapter::Overview), 0);
+            tabs(c, pen, root, &mount, (all, Chapter::Overview), 0.0);
         });
         let mut rows = world.query::<(&super::super::TabRow, &Node)>();
         let (_, row) = rows.single(&world).expect("one row");

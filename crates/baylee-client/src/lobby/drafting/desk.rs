@@ -271,11 +271,16 @@ impl Desk {
         state.lobby.token().is_some() && !state.lobby.offline()
     }
 
+    /// Whether its page was opened, whatever lies over it.
+    pub(in crate::lobby) const fn opened_page(&self) -> bool {
+        self.open
+    }
+
     pub(in crate::lobby) fn visible(&self, state: &LobbyState) -> bool {
         self.open
             && self.owned(state)
             && Self::reachable(state)
-            && matches!(state.hub, Hub::Play | Hub::Tables)
+            && (state.hub == Hub::Tables || state.hub == Hub::Play && !state.book_open())
     }
 
     /// Whether the door's search box is on the page.

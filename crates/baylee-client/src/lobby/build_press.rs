@@ -290,7 +290,7 @@ fn leave_the_builder(state: &mut ResMut<LobbyState>, mailbox: &Mailbox) {
     if state.confirm_leave {
         state.confirm_leave = false;
     }
-    state.hub = Hub::Decks;
+    state.read_book(Chapter::Decks);
     let request = state.lobby.close_builder();
     dispatch(state, mailbox, request);
 }

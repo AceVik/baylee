@@ -48,7 +48,10 @@ bookmark. `1` to `6` open a bookmark, `Page Down` and `]` turn a leaf on, `Page
 Up` and `[` back. `Tab` walks the bookmarks, the left page, the right one and
 then the beam; the arrows go to whatever lies that way, across the spine and
 from a page's first line up to the bookmarks. What has the focus is explained
-at the foot of its page. `Enter` or `Space` follows it. `Esc` goes from a later
+at the foot of its page. `Enter` or `Space` follows it. On a deck of the
+player's own `E` or `F2` edits it and `Delete` takes it away, with an Undo
+(`Ctrl+Z`); on macOS that is `Cmd+⌫` as well, and `⌫` alone does nothing there,
+so that a hand coming out of the search loses no deck. `Esc` goes from a later
 leaf to its chapter's first, from there out of the book, and first of all puts
 away a sheet that lies over it.
 
@@ -686,8 +689,9 @@ its own resolve to nothing at a live table, and are removed in
 | Stop waiting for a tape | `Esc` | while it is being made |
 | Leave | the game menu's *Leave replay* | `Esc` keeps its live rungs and never leaves |
 
-The hub's Replays tab is `3` (`ShellAction::GoReplays`, desktop only); `/`
-focuses its search. Settings is `Ctrl+,` (`Cmd+,` on macOS, `ShellAction::OpenSettings`).
+The player's games are the book's Games chapter, `3` from the lobby
+(`ShellAction::GoReplays`); in the open book the digits are its bookmarks. `/`
+goes to the chapter's search. Settings is `Ctrl+,` (`Cmd+,` on macOS, `ShellAction::OpenSettings`).
 On Ranked play and Tower Echoes, `Esc` dismisses any open inner drawer/popover
 first and then returns to the previous screen, matching their Back buttons.
 

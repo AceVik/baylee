@@ -1,4 +1,4 @@
-//! Opening the Decks tab re-reads the decks (RC: a deck saved elsewhere did
+//! Opening the book at the decks re-reads the decks (RC: a deck saved elsewhere did
 //! not show until the player signed in again).
 //!
 //! The press is run through the lobby's one door for a press and the lobby
@@ -10,11 +10,21 @@ use super::*;
 
 use bevy::ecs::system::RunSystemOnce;
 
-/// A signed-in, stocked lobby on `hub`, with nothing in flight.
-fn on(hub: Hub) -> App {
+/// The header's word for the decks.
+const DECKS: Press = Press::Hub(HubPress::Book(crate::lobby::home::BookPress::Chapter(
+    Chapter::Decks,
+)));
+
+/// A signed-in, stocked lobby with its book open at `chapter`, or closed, and
+/// nothing in flight.
+fn on(chapter: Option<Chapter>) -> App {
     let mut app = headless();
     stocked(&mut app);
-    app.world_mut().resource_mut::<LobbyState>().hub = hub;
+    if let Some(chapter) = chapter {
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .read_book(chapter);
+    }
     let lobby = &app.world().resource::<LobbyState>().lobby;
     assert!(
         !lobby.busy(),
@@ -45,40 +55,40 @@ fn click_now(app: &mut App, press: Press) {
         .expect("the press ran");
 }
 
-/// Coming to Decks from either other tab asks the gateway for the decks
-/// again (a `ListDecks` refresh, which keeps the list standing while it is
-/// re-read), and shows the tab.
+/// Coming to the decks from the home or from another chapter asks the gateway
+/// for them again (a `ListDecks` refresh, which keeps the list standing while it
+/// is re-read), and shows them.
 #[test]
-fn coming_to_the_decks_tab_re_reads_the_decks() {
-    for from in [Hub::Play, Hub::Replays] {
+fn coming_to_the_decks_re_reads_them() {
+    for from in [None, Some(Chapter::Overview), Some(Chapter::Games)] {
         let mut app = on(from);
-        click_now(&mut app, Press::Hub(HubPress::Tab(Hub::Decks)));
+        click_now(&mut app, DECKS);
         let state = app.world().resource::<LobbyState>();
-        assert_eq!(state.hub, Hub::Decks, "from {from:?}: the tab is shown");
+        assert!(state.reads(Chapter::Decks), "from {from:?}: they are shown");
         assert!(
             state.lobby.refreshing(),
-            "from {from:?}: opening Decks asked for the decks again, quietly"
+            "from {from:?}: opening the decks asked for them again, quietly"
         );
     }
 }
 
-/// Pressing Decks while already on it asks nothing, and the other tabs ask
-/// nothing for decks when they are opened: the refresh belongs to arriving
-/// on Decks only, so a press that changes nothing stays free.
+/// The word for the decks pressed while they are read asks nothing, and the way
+/// back to the home asks nothing for decks either: the refresh belongs to
+/// arriving there only, so a press that changes nothing stays free.
 #[test]
-fn the_decks_tab_pressed_on_the_decks_tab_asks_nothing_and_other_tabs_do_not_ask() {
-    let mut app = on(Hub::Decks);
-    click_now(&mut app, Press::Hub(HubPress::Tab(Hub::Decks)));
+fn the_decks_word_pressed_on_the_decks_asks_nothing_and_leaving_them_neither() {
+    let mut app = on(Some(Chapter::Decks));
+    click_now(&mut app, DECKS);
     let state = app.world().resource::<LobbyState>();
-    assert_eq!(state.hub, Hub::Decks);
+    assert!(state.reads(Chapter::Decks));
     assert!(!state.lobby.busy(), "already there: nothing was asked");
 
-    let mut app = on(Hub::Decks);
+    let mut app = on(Some(Chapter::Decks));
     click_now(&mut app, Press::Hub(HubPress::Tab(Hub::Play)));
     let state = app.world().resource::<LobbyState>();
-    assert_eq!(state.hub, Hub::Play);
+    assert!(state.hub == Hub::Play && !state.book_open());
     assert!(
         !state.lobby.busy(),
-        "leaving Decks for Play asked for something"
+        "leaving the decks for Play asked for something"
     );
 }

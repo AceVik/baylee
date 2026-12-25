@@ -124,8 +124,8 @@ BookAll = all
 BookAllOf = all { $n }
 BookChooseOther = choose another
 BookGoOn = go on
-BookPlayNext = play it next
-BookPlaysNext = plays next
+BookPlayNext = Choose for the next game
+BookPlaysNext = Chosen for the next game
 BookOpenDeck = open
 # Arguments: n
 BookEloOfLast = Elo, last { $n } games
@@ -149,3 +149,15 @@ BookMarkLost = L
 BookMarkDrawn = D
 BookLobby = Lobby
 BookClose = Close the book
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = a player
+# Under a visitor's list.
+BookOnlyRanked = Casual and private tables are not in this book.
+BookStoryBegins = No game yet. Your story starts with the first one.
+BookGamesFailed = The games could not be read.
+# Arguments: name
+BookProfileOf = Open { $name }’s book
+BookClosed = This profile is not public.
+BookGamesClosed = No games are shown from this profile.
+BookAwardsClosed = No awards are shown from this profile.

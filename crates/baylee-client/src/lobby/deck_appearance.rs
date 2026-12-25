@@ -354,7 +354,7 @@ fn open(
         *page = Page::default();
     }
     let on_shelf = |id: &Uuid| {
-        lobby.hub == super::Hub::Decks
+        lobby.reads(super::Chapter::Decks)
             && matches!(
                 lobby.lobby.screen(),
                 baylee_client_core::lobby::Screen::Table

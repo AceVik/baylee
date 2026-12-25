@@ -313,7 +313,7 @@ fn a_changed_draft_deck_is_submitted_wherever_the_player_is() {
             phase(&mut app, DuelPhase::Playing);
         } else {
             press(&mut app, Press::Build(BuildPress::CloseBuilder));
-            lobby_mut(&mut app).hub = Hub::Decks;
+            lobby_mut(&mut app).read_book(crate::lobby::Chapter::Decks);
         }
         app.update();
         assert_eq!(lobby(&app).draft.open, place == "game");
@@ -387,10 +387,10 @@ fn mine(app: &App) -> Vec<baylee_core::ids::CardIndex> {
 
 /// A look into the library and back to the lobby's first page.
 fn away(app: &mut App) {
-    for hub in [Hub::Decks, Hub::Play] {
-        lobby_mut(app).hub = hub;
-        app.update();
-    }
+    lobby_mut(app).read_book(crate::lobby::Chapter::Decks);
+    app.update();
+    lobby_mut(app).shut_the_book();
+    app.update();
 }
 
 /// The library is one press away while a deck is built, and the way back led
@@ -412,9 +412,9 @@ fn a_draft_deck_survives_a_look_into_the_library() {
     assert_eq!(before.len(), suggested.len() + 1);
     press(&mut app, Press::Build(BuildPress::CloseBuilder));
     assert!(!super::builds(lobby(&app)));
-    lobby_mut(&mut app).hub = Hub::Decks;
+    lobby_mut(&mut app).read_book(crate::lobby::Chapter::Decks);
     app.update();
-    lobby_mut(&mut app).hub = Hub::Play;
+    lobby_mut(&mut app).shut_the_book();
     app.update();
     press(&mut app, Press::Draft(Action::Open));
     assert!(super::builds(lobby(&app)), "the way back leads to the deck");

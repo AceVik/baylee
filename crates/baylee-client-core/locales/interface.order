@@ -6040,3 +6040,11 @@ BookClose
 BookMarkWon
 BookMarkLost
 BookMarkDrawn
+BookSomebody
+BookOnlyRanked
+BookStoryBegins
+BookGamesFailed
+BookProfileOf
+BookClosed
+BookGamesClosed
+BookAwardsClosed

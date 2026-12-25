@@ -131,7 +131,7 @@ pub(super) fn clipped(
     ink: Color,
 ) -> Entity {
     let font = crate::hud::tf(page.kit.fonts, size);
-    let line = crate::lobby::decks::clipped_line(c, text, font, ink);
+    let line = crate::lobby::parts::clipped_line(c, text, font, ink);
     c.entity(parent).add_child(line);
     line
 }

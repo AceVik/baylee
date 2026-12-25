@@ -61,6 +61,8 @@ type Draw<'a> = Box<dyn Fn(&mut Commands, &Pen, Entity, f32) + 'a>;
 /// A row of a group.
 pub(super) struct Row<'a> {
     pub h: f32,
+    /// Which entry of its chapter's list it is, where it is one.
+    pub item: Option<usize>,
     pub draw: Draw<'a>,
 }
 
@@ -103,9 +105,30 @@ impl<'a> Group<'a> {
         self
     }
 
+    /// Bare paper between two things.
+    pub fn space(self, h: f32) -> Self {
+        self.row(h, |_, _, _, _| {})
+    }
+
     pub fn row(mut self, h: f32, draw: impl Fn(&mut Commands, &Pen, Entity, f32) + 'a) -> Self {
         self.rows.push(Row {
             h,
+            item: None,
+            draw: Box::new(draw),
+        });
+        self
+    }
+
+    /// The row of an entry of the chapter's list.
+    pub fn item(
+        mut self,
+        at: usize,
+        h: f32,
+        draw: impl Fn(&mut Commands, &Pen, Entity, f32) + 'a,
+    ) -> Self {
+        self.rows.push(Row {
+            h,
+            item: Some(at),
             draw: Box::new(draw),
         });
         self
@@ -149,6 +172,14 @@ pub(super) struct Pen<'a> {
     pub point: f32,
     /// Whether fingers press here.
     pub touch: bool,
+    /// How wide a column is, in layout units, how high one is, in the page's
+    /// own, and how many lie open.
+    pub wide: f32,
+    pub tall: f32,
+    pub columns: usize,
+    /// Whether what cuts a list down is folded away: where a finger's room
+    /// for every word would leave none for the list.
+    pub folded: bool,
     /// The rank whose metal the ways on are written in.
     pub ink: Color,
     /// The same metal in more light, for large heavy letters and ornaments
@@ -157,9 +188,10 @@ pub(super) struct Pen<'a> {
     /// The metal itself, for the bookmark and the ribbon.
     pub metal: Color,
     pub order: &'static str,
-    /// The page being written, and how many stops each has so far.
+    /// The page being written, and how many stops each has so far; the
+    /// entries of a list are counted apart from both.
     pub page: Cell<Side>,
-    pub stops: [Cell<usize>; 2],
+    pub stops: [Cell<usize>; 3],
 }
 
 /// A metal dark enough to be read on the page: its own colour in less light,
@@ -192,6 +224,10 @@ impl<'f> Pen<'f> {
         Self {
             point: mount.point,
             touch: mount.kind == super::Kind::Page,
+            wide: mount.columns[0].width(),
+            tall: mount.high(),
+            columns: mount.columns.len(),
+            folded: mount.kind == super::Kind::Page,
             ..Self::plain(fonts, lang, mount.s)
         }
     }
@@ -204,12 +240,16 @@ impl<'f> Pen<'f> {
             s,
             point: 1.0,
             touch: false,
+            folded: false,
+            wide: 0.0,
+            tall: 0.0,
+            columns: 1,
             ink: INK,
             bright: INK,
             metal: INK,
             order: super::ORDER.name,
             page: Cell::new(Side::Left),
-            stops: [Cell::new(0), Cell::new(0)],
+            stops: [const { Cell::new(0) }; 3],
         }
     }
 }
@@ -773,6 +813,40 @@ impl Pen<'_> {
         self.pressed(c, on, id, lead, point);
     }
 
+    /// The box of a list's entry. The entries have stops of their own, so that
+    /// a word that comes or goes above them moves nobody's place.
+    pub fn row(
+        &self,
+        c: &mut Commands,
+        row: Entity,
+        area: (f32, f32, f32, f32),
+        lead: Lead,
+        point: Point,
+    ) -> Entity {
+        let at = boxed(c, row, area);
+        let count = &self.stops[2];
+        let id = super::keys::row_id(count.get());
+        count.set(count.get() + 1);
+        self.pressed(c, at, id, lead, point);
+        at
+    }
+
+    /// Something in an entry's row that the pointer can press by itself. The
+    /// keys have the same way on the entry.
+    pub fn beside(
+        &self,
+        c: &mut Commands,
+        row: Entity,
+        area: (f32, f32, f32, f32),
+        lead: Lead,
+        spoken: &str,
+    ) -> Entity {
+        let at = boxed(c, row, area);
+        self.pressed(c, at, "", lead, Point::plain(spoken));
+        c.entity(at).remove::<(Stop, OwnArrows)>();
+        at
+    }
+
     /// The bookmark in this place of its row.
     pub fn mark(
         &self,
@@ -803,6 +877,11 @@ impl Pen<'_> {
         if let Lead::Press(press) = &lead {
             c.entity(on).insert(*press);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Lead::Wear(deck) = &lead {
+            c.entity(on)
+                .insert(crate::lobby::deck_appearance::OpenShelf(*deck));
+        }
         c.entity(on).insert((
             AccessibilityNode(node),
             lead,
@@ -819,23 +898,11 @@ impl Pen<'_> {
         &self,
         c: &mut Commands,
         row: Entity,
-        (x, y, wide, high): (f32, f32, f32, f32),
+        area: (f32, f32, f32, f32),
         lead: Lead,
         point: Point,
     ) -> Entity {
-        let at = c
-            .spawn((
-                ChildOf(row),
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(x),
-                    top: px(y),
-                    width: px(wide),
-                    height: px(high),
-                    ..default()
-                },
-            ))
-            .id();
+        let at = boxed(c, row, area);
         self.stop(c, at, lead, point);
         at
     }
@@ -1003,6 +1070,26 @@ impl Pen<'_> {
         ))
         .id()
     }
+}
+
+/// An empty box in a row.
+pub(super) fn boxed(
+    c: &mut Commands,
+    row: Entity,
+    (x, y, wide, high): (f32, f32, f32, f32),
+) -> Entity {
+    c.spawn((
+        ChildOf(row),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(x),
+            top: px(y),
+            width: px(wide.max(0.0)),
+            height: px(high),
+            ..default()
+        },
+    ))
+    .id()
 }
 
 /// Whether this is written in Cyrillic letters.
