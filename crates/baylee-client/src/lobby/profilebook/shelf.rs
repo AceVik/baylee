@@ -12,6 +12,7 @@ use super::pen::{At, FADED, Group, Hand, INK, Pen, RED};
 use super::words::{self, Set, Word, field, lines, prose, tall};
 use super::{Lead, Point};
 use crate::lobby::decks::{DECK_FORMATS, DecksPress, DecksTab, organizer};
+use crate::lobby::parts::STAR;
 use crate::lobby::play::PlayPress;
 use crate::lobby::{Field, Press};
 use baylee_client_core::i18n::Phrase;
@@ -489,8 +490,7 @@ fn none<'a>(mut group: Group<'a>, facts: &'a Facts, pen: &Pen) -> Group<'a> {
     lines(group, pen, ways)
 }
 
-/// The signs of a favourite and of what is wrong with a deck.
-const STAR: char = '\u{f005}';
+/// The sign of what is wrong with a deck.
 const WARNING: char = '\u{f071}';
 
 /// The plain back of a deck nobody can picture.
