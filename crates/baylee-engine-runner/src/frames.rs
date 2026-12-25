@@ -53,6 +53,20 @@ pub fn unseen_frame(envelope: &Envelope) -> Envelope {
     }
 }
 
+/// One frame for the administrators who follow the game unseen and asked for
+/// everything. It carries hidden cards, so it is no `SpectatorFrame`: a gateway
+/// that does not know it hands it to nobody.
+#[must_use]
+pub(crate) fn administrator_frame(envelope: &Envelope) -> Envelope {
+    Envelope {
+        msg: Some(v1::envelope::Msg::AdministratorFrame(
+            v1::AdministratorFrame {
+                envelope: prost::Message::encode_to_vec(envelope).into(),
+            },
+        )),
+    }
+}
+
 /// Tells a seat how many people watch its table.
 #[must_use]
 pub fn spectators(count: u32) -> Envelope {

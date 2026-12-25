@@ -52,6 +52,19 @@ fn wire_shape() -> Vec<String> {
     shape
 }
 
+/// What an administrator is shown is a type of its own (`administrator.rs`): no
+/// view, table payload or log line of anybody else has a field that could hold
+/// a card of it.
+#[test]
+fn no_seat_or_spectator_type_can_hold_an_administrators_card() {
+    let shape = wire_shape().join("\n");
+    let spectator = include_str!("../spectator.rs");
+    for theirs in ["HiddenCard", "HiddenSeat", "Administrator", "AskedSeat"] {
+        assert!(!shape.contains(theirs), "{theirs}");
+        assert!(!spectator.contains(theirs), "{theirs}");
+    }
+}
+
 /// FNV-1a, spelled out, because this number is written down below.
 /// `DefaultHasher` is documented as free to change between compiler
 /// releases, and a recorded value that moved on a toolchain upgrade

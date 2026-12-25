@@ -162,6 +162,7 @@ fn tell_engine(game: &lobby::LobbyGame, joined: bool, unseen_joined: bool) {
         joined,
         unseen: u32::try_from(game.unseen.len()).unwrap_or(u32::MAX),
         unseen_joined,
+        unseen_everything: 0,
     };
     let _ = link.send(v1::Envelope {
         msg: Some(v1::envelope::Msg::SpectatorsChanged(changed)),

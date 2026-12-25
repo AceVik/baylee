@@ -12,7 +12,10 @@ use crate::view::SPECTATOR;
 use baylee_core::ids::{PlayerId, PrintRef};
 use baylee_engine::choice::Pending;
 use baylee_protocol::v1::{self, Envelope};
-use baylee_view::{LogTail, PlayerView, SpectatorView, ViewFrame, ViewSender};
+use baylee_view::{
+    ADMINISTRATOR_VERSION, AdministratorSender, AskedSeat, LogTail, PlayerView, SpectatorView,
+    ViewFrame, ViewSender,
+};
 
 /// What the host has told the spectators of one game, together.
 #[derive(Debug, Default)]
@@ -240,6 +243,41 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             out.push(choice_envelope(self.seq, pending));
         }
         out
+    }
+
+    /// What an administrator who follows the game unseen is shown beside the
+    /// public table, or `None` when it says nothing `sent` did not say
+    /// (`docs/protocol.md` §"What the administrator sees").
+    ///
+    /// The one place a hidden card leaves for somebody who holds no seat. It
+    /// reads the game and changes nothing of it, which `&self` says: no cursor,
+    /// no line of the log, no printing earned. What was sent is the caller's to
+    /// remember, and so is the way it goes: these frames are never among the
+    /// ones [`Self::tell_spectators`] adds.
+    ///
+    /// `asked` is whom the table waits for, and the question each was asked
+    /// ([`Self::asked_at`]): how long is known only to the owner of the clock.
+    pub fn administrator_envelope(
+        &self,
+        sent: &mut AdministratorSender,
+        asked: &[(AskedSeat, u64)],
+    ) -> Option<Envelope> {
+        let questions = asked.iter().map(|(who, at)| (who.player, *at)).collect();
+        let asked = asked.iter().map(|(who, _)| *who).collect();
+        let view = crate::view::administrator_view(self.engine.state(), self.seq, asked);
+        let frame = sent.next(view, questions, |print| {
+            self.prints
+                .get(print.get() as usize)
+                .map(crate::view::print_entry)
+        })?;
+        Some(Envelope {
+            msg: Some(v1::envelope::Msg::AdministratorTable(
+                v1::AdministratorTable {
+                    layout: ADMINISTRATOR_VERSION,
+                    frame,
+                },
+            )),
+        })
     }
 
     /// The log lines they were not told yet, or that took a repeat in since.

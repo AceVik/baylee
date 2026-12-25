@@ -120,6 +120,9 @@ where
                 send_batch(&mut ws, &progress.work(|| runner.pump_slice(&remaining))?).await?;
             }
         }
+        // A batch of its own: what `handle` and the rest return is what every
+        // seat, spectator and the record are told, with or without it.
+        send_batch(&mut ws, &progress.work(|| runner.administrators_frames())?).await?;
         if runner.finished() {
             break;
         }
