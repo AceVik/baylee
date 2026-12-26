@@ -6,7 +6,10 @@
 //! the libraries, the sideboards and what lies face down. No question and no
 //! chat. The owner allows this for administrators alone (25.12.2026), so it
 //! takes everything the socket itself takes, and before each frame of hidden
-//! cards their having no chair in the game is looked at again. Nobody is told:
+//! cards their having no chair in the game is looked at again. It is off unless
+//! the operator switches it on (`BAYLEE_ADMIN_WATCH_EVERYTHING=on`), and whoever
+//! was shown it takes no chair at that table afterwards
+//! ([`lobby::LobbyGame::refuse_who_saw`]). Nobody is told:
 //! the count in the listing and at the table, the friends' list, presence and
 //! the log say what they would say without them, and the engine is told apart
 //! from the spectators so that no frame to anybody else changes
@@ -29,8 +32,8 @@ use crate::routes::seat_socket::{
 };
 use crate::routes::tickets::WatchParams;
 use crate::{
-    ErrorBody, Json, LobbyState, Message, RecvError, Shared, StatusCode, TICKET_REFUSED, WebSocket,
-    WebSocketUpgrade, err, lobby, seatrate,
+    ErrorBody, Json, LobbyState, Message, Mutex, RecvError, Shared, StatusCode, TICKET_REFUSED,
+    WebSocket, WebSocketUpgrade, err, lobby, seatrate,
 };
 use std::sync::Arc;
 
@@ -65,7 +68,8 @@ pub(crate) enum Barred {
     Starting,
     /// It began before the update that lets an engine keep the unseen apart.
     BeforeUpdate,
-    /// The administrator plays in it, or a seat of it plays for them.
+    /// The administrator plays in it, a seat of it plays for them, or it is a
+    /// pairing of the draft they are in.
     Seated,
     /// A ranked match on two hosts.
     TwoHosts,
@@ -82,20 +86,23 @@ impl Barred {
             Self::NotPlaying => "that table is not being played",
             Self::Starting => "that game is still starting",
             Self::BeforeUpdate => "that game started before the update and cannot be followed",
-            Self::Seated => "you sit at that table",
+            Self::Seated => "you sit at that table or are in its draft",
             Self::TwoHosts => "that match runs on two hosts",
             Self::OwnRules => "that is not done from here at a game of that kind",
         }
     }
 }
 
-/// Whether `account` has a seat in `game`, or a seat plays for them. A seat
-/// keeps counting after its player lost: they are still at the table.
+/// Whether `account` has a seat in `game`, a seat plays for them, or they are in
+/// the draft it is a pairing of: they meet its players next, with the same
+/// decks. A seat keeps counting after its player lost, and a draft after its
+/// player left it: they are still at the table.
 pub(crate) fn seated(game: &lobby::LobbyGame, account: &str) -> bool {
-    game.seats.iter().any(|seat| {
-        seat.account_id.as_deref() == Some(account)
-            || seat.delegate.as_ref().is_some_and(|d| d.by == account)
-    })
+    game.pod.iter().any(|player| player == account)
+        || game.seats.iter().any(|seat| {
+            seat.account_id.as_deref() == Some(account)
+                || seat.delegate.as_ref().is_some_and(|d| d.by == account)
+        })
 }
 
 /// Why the administrator `account` may not follow `game`; `None` when they may.
@@ -126,10 +133,29 @@ pub(crate) struct UnseenWatcher {
     pub(crate) everything: bool,
 }
 
-/// Whether `game`'s engine can send the hidden cards. One of before the update
-/// gives a watcher the spectators' view, as it always did.
-pub(crate) const fn shows_everything(game: &lobby::LobbyGame) -> bool {
-    game.engine_link >= EVERYTHING
+/// Why a watcher of a game is shown what a spectator sees and no more.
+/// @openapi enum: [switched_off, before_update]
+#[expect(clippy::doc_markdown, reason = "OpenAPI literal wire values")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Withheld {
+    /// The operator has not switched the hidden cards on
+    /// (`BAYLEE_ADMIN_WATCH_EVERYTHING`).
+    SwitchedOff,
+    /// Its engine is one of before the update that lets it send them.
+    BeforeUpdate,
+}
+
+/// Why the hidden cards of `game` are kept from its watchers; `None` when they
+/// may have them. `switched_on` is what the operator said.
+pub(crate) const fn withheld(game: &lobby::LobbyGame, switched_on: bool) -> Option<Withheld> {
+    if !switched_on {
+        Some(Withheld::SwitchedOff)
+    } else if game.engine_link < EVERYTHING {
+        Some(Withheld::BeforeUpdate)
+    } else {
+        None
+    }
 }
 
 /// How many of `game`'s unseen watchers are shown what the table hides.
@@ -141,21 +167,24 @@ pub(super) fn everything(game: &lobby::LobbyGame) -> u32 {
 /// A place among a game's unseen watchers. Dropping it, however its socket
 /// ended, takes the watcher out and tells the engine.
 struct Place {
-    state: Shared,
+    lobby: Arc<Mutex<lobby::Lobby>>,
     game_id: String,
     watcher: UnseenWatcher,
 }
 
 impl Place {
     /// Takes one, or says why there is none. `everything` is what they asked
-    /// for; the engine has to be able to send it as well.
+    /// for; the operator has to have `switched_on` that anybody is shown it, and
+    /// the engine has to be able to send it. This is the word that counts: the
+    /// engine sends the hidden cards only while a watcher here has it.
     fn take(
-        state: &Shared,
+        tables: &Arc<Mutex<lobby::Lobby>>,
         game_id: &str,
         account: &str,
         everything: bool,
+        switched_on: bool,
     ) -> Result<Self, (StatusCode, Json<ErrorBody>)> {
-        let mut lobby = state.lobby.lock();
+        let mut lobby = tables.lock();
         room(&lobby, game_id, account)?;
         let game = lobby
             .games
@@ -163,11 +192,14 @@ impl Place {
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
         let watcher = UnseenWatcher {
             account: account.to_owned(),
-            everything: everything && shows_everything(game),
+            everything: everything && withheld(game, switched_on).is_none(),
         };
+        if watcher.everything {
+            game.saw_everything.insert(account.to_owned());
+        }
         game.unseen.push(watcher.clone());
         Ok(Self {
-            state: state.clone(),
+            lobby: Arc::clone(tables),
             game_id: game_id.to_owned(),
             watcher,
         })
@@ -176,7 +208,7 @@ impl Place {
 
 impl Drop for Place {
     fn drop(&mut self) {
-        let mut lobby = self.state.lobby.lock();
+        let mut lobby = self.lobby.lock();
         if let Some(game) = lobby.games.get_mut(&self.game_id)
             && let Some(at) = game.unseen.iter().position(|held| *held == self.watcher)
         {
@@ -236,7 +268,13 @@ pub(super) async fn open(
     if let Some(why) = baylee_protocol::table_refusal("This client", protocol, table) {
         return Ok(ws.on_upgrade(move |socket| refuse_seat(socket, why, protocol, table)));
     }
-    let place = Place::take(&state, &game_id, admin.live.account(), params.everything)?;
+    let place = Place::take(
+        &state.lobby,
+        &game_id,
+        admin.live.account(),
+        params.everything,
+        state.manage.shows_everything(),
+    )?;
     Ok(ws
         .max_message_size(MAX_SEAT_FRAME)
         .max_frame_size(MAX_SEAT_FRAME)
@@ -295,7 +333,6 @@ fn may_be_shown(place: &Place, admin: &crate::central::Administrator) -> bool {
 /// game any more.
 fn sits_there(place: &Place) -> bool {
     place
-        .state
         .lobby
         .lock()
         .games
@@ -308,7 +345,7 @@ fn sits_there(place: &Place) -> bool {
 async fn run(place: Place, admin: crate::central::Administrator, mut socket: WebSocket) {
     let live = Arc::clone(&admin.live);
     let subscribed = {
-        let lobby = place.state.lobby.lock();
+        let lobby = place.lobby.lock();
         lobby.games.get(&place.game_id).map(|game| {
             (
                 game.unseen_outbox.subscribe(),
@@ -326,7 +363,7 @@ async fn run(place: Place, admin: crate::central::Administrator, mut socket: Web
     // Subscribed before the engine hears of us, so the table it answers with
     // is not missed.
     let catch_up = || {
-        if let Some(game) = place.state.lobby.lock().games.get(&place.game_id) {
+        if let Some(game) = place.lobby.lock().games.get(&place.game_id) {
             tell_engine(game, false, true);
         }
     };

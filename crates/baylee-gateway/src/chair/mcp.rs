@@ -101,7 +101,7 @@ struct McpClaim {
 /// @return 200: `$ChairGrant` "The MCP delegate's seat capability"
 /// @return 403: `$ErrorBody` "The caller cannot assign a model to this room"
 /// @return 404: `$ErrorBody` "No such room or chair"
-/// @return 409: `$ErrorBody` "The room is playing or the chair is occupied"
+/// @return 409: `$ErrorBody` "The room is playing, the chair is occupied, or the caller was shown this table's hidden cards as an administrator"
 /// @return 429: `$ErrorBody` "Too many chair reservations"
 pub(crate) async fn reserve(
     State(state): State<Shared>,
@@ -189,6 +189,7 @@ impl Reservation {
         if game.state != lobby::LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        game.refuse_who_saw(&self.host)?;
         // A host can hand the room on and leave chair zero free.
         let chair = game
             .seats

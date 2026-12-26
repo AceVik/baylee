@@ -141,15 +141,13 @@ async fn run_typed<D: baylee_engine::engine::LoopDetection>(
                 runner.handle(Envelope { msg: Some(msg) }, &[])
             }
         };
-        for envelope in out {
-            send(&mut ws, &envelope).await;
-        }
-        // As `baylee-engine-server` does since link 3; an older one never did.
-        if probe.link >= 3 {
-            for envelope in runner.administrators_frames() {
-                send(&mut ws, &envelope).await;
-            }
-        }
+        // The way out of `baylee-engine-server`'s own loop; before link 3 it had
+        // nothing for an administrator.
+        let _ = if probe.link >= 3 {
+            baylee_engine_server::deliver(&mut ws, &mut runner, &out).await
+        } else {
+            baylee_engine_server::send_batch(&mut ws, &out).await
+        };
         // After the frames went out: a test that reads the hash and then
         // asks the gateway something is asking about a game whose every
         // answer is already on the wire.

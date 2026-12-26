@@ -711,16 +711,20 @@ at Central on any other.
   address.
 - **Watching a game:** an administrator can follow a running game, also one
   whose host allows no spectators, unless the gateway's operator switched it off
-  (`BAYLEE_ADMIN_WATCH=off`). They see the open table and what it hides: every
-  hand, every library in its order, the sideboards, what lies face down, and
-  which player is being asked and for how long (owner, 25.12.2026). No chat.
-  Not a game they play in, nor a match of two gateways, a Tower run, an
+  (`BAYLEE_ADMIN_WATCH=off`). They see the open table and, only where the
+  operator switched that on (`BAYLEE_ADMIN_WATCH_EVERYTHING=on`), what it hides:
+  every hand, every library in its order, the sideboards, what lies face down,
+  and which player is being asked and for how long (owner, 25.12.2026). No chat.
+  Not a game they play in or one of their own draft, nor a match of two gateways,
+  a Tower run, an
   Adventure or a challenge. Nobody at the table is shown that they do, and
   nobody else is sent any of it. A game that began before the update shows them
   what a spectator sees.
 - **Kept:** nothing, the hidden cards of a followed game neither: they go to
-  that administrator's client, which writes them nowhere. "Since when" is a moment in memory that goes when the
-  person does; the measurements are one hour in memory and name games, not
+  that administrator's client, which writes them nowhere. That an administrator
+  was shown them is in memory while the gateway holds that game or its rematch,
+  so that they take no chair there. "Since when" is a moment in memory that goes
+  when the person does; the measurements are one hour in memory and name games, not
   people.
 - **Logs:** ending a game, with the administrator's account at Central and the
   game's id, never the reason. Reading and watching are not logged (owner,

@@ -146,8 +146,9 @@ information is unrepresentable in a view, and the gateway runs no rules.
 
 An administrator of a gateway who follows a running game there sees every
 hand, every library in its order, the sideboards and what lies face down
-(owner, 25.12.2026; `docs/protocol.md` §"What the administrator sees"). Nobody
-else ever does. What keeps it to them is the shape of the code, not care:
+(owner, 25.12.2026; `docs/protocol.md` §"What the administrator sees"), once
+the gateway's operator has switched it on. Nobody else ever does. What keeps it
+to them is the shape of the code, not care:
 
 - **A type of its own.** `AdministratorView` (`crates/baylee-view/src/administrator.rs`)
   is built by `gamehost`'s `view/administrator.rs` and nowhere else.
@@ -157,14 +158,17 @@ else ever does. What keeps it to them is the shape of the code, not care:
   no printing earned, and only while somebody asks for it.
 - **A way out of its own.** `EngineRunner::administrators_frames` returns it;
   `handle`, `pump_slice` and `timeout`, whose frames go to seats, spectators and
-  the record, never do. A host that does not ask (a table on the local network,
-  a Tower, a match of two hosts) sends none.
+  the record, never do. An engine's loop sends both through `deliver`, one batch
+  behind the other. A host that does not (a table on the local network, a Tower,
+  a match of two hosts) sends none.
 - **A channel of its own.** The gateway holds each frame in a `Hidden`
   (`routes/watch/hidden.rs`), which only the socket of somebody who follows
   unseen can turn into a message. That socket is opened by Central's word on an
   administrator for this one act and this one game, and before every frame the
   gateway asks again whether the right stands and the administrator has no chair
-  there.
+  there and none in the draft it belongs to. Whoever was shown a hidden card
+  takes no chair at that table or its rematch afterwards
+  (`LobbyGame::refuse_who_saw`).
 - **Apart in the client too.** `Duel::administrator` is beside `Duel::view` and
   is never merged into it. Every other table's reader drops the message.
 

@@ -340,9 +340,9 @@ async fn pump_engine(
                         }
                     }
                     // Hidden cards, for administrators who asked for them and
-                    // for no other socket (`routes/watch/hidden.rs`).
+                    // for no other socket (`routes/watch/hidden.rs`). Not in
+                    // the game's traffic: nobody at it was told anything.
                     Incoming::Msg(v1::envelope::Msg::AdministratorFrame(frame)) => {
-                        traffic.watchers_told(&frame.envelope);
                         if let Some(hidden) = Hidden::of(frame.envelope)
                             && let Some(watchers) = watchers_of(state, game_id, &mut watchers)
                         {

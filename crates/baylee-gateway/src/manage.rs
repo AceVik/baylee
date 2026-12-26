@@ -95,6 +95,9 @@ const FRESH_SECS: i64 = 30;
 pub(crate) struct Limits {
     /// Whether a game may be followed unseen here (`BAYLEE_ADMIN_WATCH`).
     watching: bool,
+    /// Whether whoever follows one is shown what the table hides
+    /// (`BAYLEE_ADMIN_WATCH_EVERYTHING`).
+    everything: bool,
     failures: auth::RateLimiter,
     requests: auth::RateLimiter,
     acts: auth::RateLimiter,
@@ -149,25 +152,28 @@ fn shared<T: Serialize, S: serde::Serializer>(held: &Arc<T>, to: S) -> Result<S:
 }
 
 impl Limits {
-    /// From `BAYLEE_ADMIN_WATCH`: a game may be followed unseen unless it says
-    /// `off`.
+    /// From `BAYLEE_ADMIN_WATCH`, a game may be followed unseen unless it says
+    /// `off`, and `BAYLEE_ADMIN_WATCH_EVERYTHING`, with the hidden cards only
+    /// where it says `on`.
     ///
     /// # Errors
-    /// A sentence for the operator when it says anything else; the gateway does
-    /// not start.
-    pub(crate) fn from_env(watch: Option<&str>) -> Result<Self, String> {
-        let watching = match watch.map(str::trim) {
-            None | Some("" | "on") => true,
-            Some("off") => false,
-            Some(other) => {
-                return Err(format!(
-                    "BAYLEE_ADMIN_WATCH: {other:?} is neither unset, \"on\" nor \"off\""
-                ));
-            }
+    /// A sentence for the operator when either says anything else; the gateway
+    /// does not start.
+    pub(crate) fn from_env(watch: Option<&str>, everything: Option<&str>) -> Result<Self, String> {
+        let switch = |name: &str, said: Option<&str>, unset: bool| match said.map(str::trim) {
+            None | Some("") => Ok(unset),
+            Some("on") => Ok(true),
+            Some("off") => Ok(false),
+            Some(other) => Err(format!(
+                "{name}: {other:?} is neither unset, \"on\" nor \"off\""
+            )),
         };
+        let watching = switch("BAYLEE_ADMIN_WATCH", watch, true)?;
+        let everything = switch("BAYLEE_ADMIN_WATCH_EVERYTHING", everything, false)?;
         let minute = Duration::from_secs(60);
         Ok(Self {
             watching,
+            everything,
             failures: auth::RateLimiter::new(FAILURE_WINDOW, MAX_FAILURES),
             requests: auth::RateLimiter::new(minute, MAX_REQUESTS),
             acts: auth::RateLimiter::new(minute, MAX_ACTS),
@@ -175,6 +181,11 @@ impl Limits {
             live: Held::new(),
             metrics: Held::new(),
         })
+    }
+
+    /// Whether whoever follows a game unseen may be shown what its table hides.
+    pub(crate) const fn shows_everything(&self) -> bool {
+        self.everything
     }
 
     /// Takes a token Central signed for an act, once: `false` when it was taken
@@ -599,7 +610,7 @@ struct ManageClose {
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
 /// @return 403: `$ErrorBody` "A browser's request, or the token is not for this session, this act and this game, is older than 30 seconds, was used before, or was refused; or Central did not say that the caller does not play in this ranked match"
 /// @return 404: `$ErrorBody` "No such table"
-/// @return 409: `$ErrorBody` "The table is neither being played nor a waiting room, the game ended by its rules before the order came, another order for it is on its way, the caller sits at it, two hosts run it, or it is an Adventure encounter or a Tower run"
+/// @return 409: `$ErrorBody` "The table is neither being played nor a waiting room, the game ended by its rules before the order came, another order for it is on its way, the caller sits at it or is in the draft it belongs to, two hosts run it, or it is an Adventure encounter or a Tower run"
 /// @return 413: "The body is over 4 KiB"
 /// @return 429: `$ErrorBody` "As for a read, or more than ten games followed or ended in a minute"
 /// @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable"
@@ -663,9 +674,14 @@ struct WatchGrant {
     /// @description How many seconds it may wait to be used.
     expires_in: u64,
     /// @description Whether the socket can carry the hidden cards too
-    /// (`everything=true`). `false` for a game that began before the update
-    /// that lets an engine send them: it is followed as a spectator sees it.
+    /// (`everything=true`). While it is `false` the game is followed as a
+    /// spectator sees it, and `withheld` says why.
     everything: bool,
+    /// @description Why the hidden cards are not shown; `null` when they are.
+    /// `switched_off`: the operator has not switched them on
+    /// (`BAYLEE_ADMIN_WATCH_EVERYTHING`). `before_update`: the game began
+    /// before the update that lets an engine send them.
+    withheld: Option<unseen::Withheld>,
 }
 
 /// `POST /manage/games/{id}/watch {"token"}`: a ticket for an unseen
@@ -676,9 +692,11 @@ struct WatchGrant {
 /// @summary Follow a running game unseen, as its gateway's administrator
 /// @description A single-use ticket for `GET /games/{id}/watch`, whose socket
 /// then carries the public table as a spectator sees it, and beside it, when
-/// the socket asks with `everything=true`, what the table hides: every hand,
-/// library and sideboard, and what lies face down. No chat. Nobody is told of it, the count of spectators
-/// included, and a table closed to spectators can be followed too. Not where
+/// the operator switched that on (`BAYLEE_ADMIN_WATCH_EVERYTHING=on`) and the
+/// socket asks with `everything=true`, what the table hides: every hand,
+/// library and sideboard, and what lies face down. Whoever was given that takes
+/// no chair at the table or its rematch. No chat. Nobody is told of it, the
+/// count of spectators included, and a table closed to spectators can be followed too. Not where
 /// the gateway's operator switched it off (`BAYLEE_ADMIN_WATCH=off`). Asked for
 /// with a token Central signed at that moment. At most two games for an
 /// administrator, two administrators for a game and eight sockets for a
@@ -693,7 +711,7 @@ struct WatchGrant {
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
 /// @return 403: `$ErrorBody` "A browser's request, or the token is not for this session, this act and this game, is older than 30 seconds, was used before, or was refused; or Central did not say that the caller does not play in this ranked match"
 /// @return 404: `$ErrorBody` "No such game"
-/// @return 409: `$ErrorBody` "It is switched off at this gateway, the game is not being played or still starting, it started before the update that allows this, the caller sits at it, two hosts run it, or it is an Adventure encounter, a Tower run or a challenge"
+/// @return 409: `$ErrorBody` "It is switched off at this gateway, the game is not being played or still starting, it started before the update that allows this, the caller sits at it or is in the draft it belongs to, two hosts run it, or it is an Adventure encounter, a Tower run or a challenge"
 /// @return 413: "The body is over 4 KiB"
 /// @return 429: `$ErrorBody` "As for a read, more than ten games followed or ended in a minute, or no place left"
 /// @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable, or no ticket is left"
@@ -709,16 +727,15 @@ async fn watch(
     let order: WatchOrder = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "send {\"token\": \"…\"}"))?;
     let word = proven(&state, &admin, &order.token, Act::Watch, &game_id).await?;
-    let everything = {
+    let withheld = {
         let lobby = state.lobby.lock();
-        if let Some(game) = lobby.games.get(&game_id) {
-            same_match(ranked_match(game), &word)?;
-        }
-        unseen::room(&lobby, &game_id, admin.live.account())?;
-        lobby
+        let game = lobby
             .games
             .get(&game_id)
-            .is_some_and(unseen::shows_everything)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        same_match(ranked_match(game), &word)?;
+        unseen::room(&lobby, &game_id, admin.live.account())?;
+        unseen::withheld(game, state.manage.shows_everything())
     };
     let grant = wsticket::Grant::Unseen {
         game_id,
@@ -731,7 +748,8 @@ async fn watch(
     Ok(Json(WatchGrant {
         ticket,
         expires_in: state.tickets.ttl().as_secs(),
-        everything,
+        everything: withheld.is_none(),
+        withheld,
     }))
 }
 
@@ -742,13 +760,28 @@ mod tests {
 
     #[test]
     fn a_game_is_followed_unseen_unless_the_operator_says_no() {
-        let watching = |value| Limits::from_env(value).map(|limits| limits.watching);
+        let watching = |value| Limits::from_env(value, None).map(|limits| limits.watching);
         for on in [None, Some(""), Some("on"), Some(" on ")] {
             assert_eq!(watching(on), Ok(true), "{on:?}");
         }
         assert_eq!(watching(Some("off")), Ok(false));
         for typo in ["no", "0", "false", "Off"] {
             assert!(watching(Some(typo)).is_err(), "{typo}");
+        }
+    }
+
+    /// The hidden cards wait for the operator's word: silence is a no, and so is
+    /// everything the gateway cannot read.
+    #[test]
+    fn the_hidden_cards_are_shown_only_where_the_operator_says_yes() {
+        let shown = |value| Limits::from_env(None, value).map(|limits| limits.shows_everything());
+        for off in [None, Some(""), Some("off")] {
+            assert_eq!(shown(off), Ok(false), "{off:?}");
+        }
+        assert_eq!(shown(Some("on")), Ok(true));
+        for typo in ["yes", "1", "true", "On"] {
+            let why = shown(Some(typo)).unwrap_err();
+            assert!(why.starts_with("BAYLEE_ADMIN_WATCH_EVERYTHING:"), "{why}");
         }
     }
 
@@ -766,6 +799,11 @@ mod tests {
         assert_eq!(close(&|game| game.parent = Some("before".into())), None);
         let sits = |game: &mut LobbyGame| game.seats[0].account_id = Some("admin".into());
         assert_eq!(close(&sits), Some(Barred::Seated));
+        let drafts = |game: &mut LobbyGame| {
+            game.state = LobbyState::Playing;
+            game.pod = vec!["admin".into()];
+        };
+        assert_eq!(close(&drafts), Some(Barred::Seated), "of their own draft");
         let kept = Some(Barred::NotPlaying);
         assert_eq!(close(&|game| game.challenge = Some([1; 16])), kept);
         assert_eq!(close(&|game| game.state = LobbyState::Over), kept);

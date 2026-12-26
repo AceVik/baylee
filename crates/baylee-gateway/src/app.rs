@@ -54,7 +54,8 @@ pub(super) struct AppState {
     pub(super) guest_limiter: auth::RateLimiter,
     /// Wrong passwords at the doors of rooms and drafts.
     pub(super) door: crate::door::Tries,
-    pub(super) lobby: Mutex<Lobby>,
+    /// Every table. Shared, so that a socket can hold it without the rest.
+    pub(super) lobby: Arc<Mutex<Lobby>>,
     pub(super) drafts: routes::draft::Host,
     /// What the people are told whose waiting table was closed.
     pub(super) closings: crate::closing::Closings,

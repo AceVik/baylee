@@ -42,6 +42,12 @@ impl House {
         Self::with(label, &[])
     }
 
+    /// One whose operator lets its administrators see the hidden cards.
+    pub(crate) fn everything(label: &str) -> Self {
+        let on = ("BAYLEE_ADMIN_WATCH_EVERYTHING", "on".to_owned());
+        Self::with(label, &[on])
+    }
+
     fn with(label: &str, env: &[(&str, String)]) -> Self {
         let stub = Stub::serve(Duration::ZERO);
         for key in [ADMIN, PLAYER, SPECTATOR, COLLEAGUE] {
@@ -663,7 +669,7 @@ async fn nobody_notices_an_administrator_who_sees_everything() {
 /// came beside the public stream.
 async fn unnoticed(label: &str, path: fn(&str, &str) -> String) -> usize {
     let mut hidden = 0;
-    let house = House::new(label);
+    let house = House::everything(label);
     let port = house.port();
     let _agent = common::attach_agent(&house.gw).await;
     let player = linked(&house.gw, &house.stub, PLAYER);

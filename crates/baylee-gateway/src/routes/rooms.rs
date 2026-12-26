@@ -311,7 +311,7 @@ pub(crate) struct JoinGameBody {
 /// @path-param id: String "The room's game id"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), the password is wrong or missing (`wrong password`), or the deck is someone else's (`not your deck`)"
 /// @return 404: `$ErrorBody` "No such room (`no such game`) or deck (`no such deck`)"
-/// @return 409: `$ErrorBody` "The game has started, the caller already sits there, the chair is taken, the table is full, the deck holds a card blocked here, or the caller is still playing a running game"
+/// @return 409: `$ErrorBody` "The game has started, the caller already sits there, the chair is taken, the table is full, the deck holds a card blocked here, the caller was shown this table's hidden cards as an administrator, or they are still playing a running game"
 /// @return 429: `$ErrorBody` "Too many wrong passwords in five minutes: eight for this room by this account, 32 from this address, or 96 for this room"
 /// @return 503: `$ErrorBody` "The account store is unavailable, or the gateway's database is"
 pub(crate) async fn join_game(
@@ -343,6 +343,7 @@ pub(crate) async fn join_game(
         if game.state != LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        game.refuse_who_saw(&account_id)?;
         // Before anything else is checked: a locked room should not tell a
         // stranger how full it is.
         let invited = body.invite.as_deref().is_some_and(|invite| {
