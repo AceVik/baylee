@@ -93,10 +93,10 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
         about: 3,
         columns: vec![
             Column::text(cx.text(Phrase::ManageEndedAt), 7.0).growing(0.3),
-            Column::text(cx.text(Phrase::ManageKind), 5.5)
+            Column::text(cx.text(Phrase::ManageKind), 7.0)
                 .growing(0.3)
                 .spare(3),
-            Column::text(cx.text(Phrase::CheckFormat), 6.5)
+            Column::text(cx.text(Phrase::CheckFormat), 8.0)
                 .growing(0.5)
                 .spare(4),
             Column::text(cx.text(Phrase::ManageTabPlayers), 12.0).growing(2.0),

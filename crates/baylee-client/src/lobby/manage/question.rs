@@ -161,13 +161,9 @@ fn ask(
                     Text::new(&wanted.label),
                     tf(kit.fonts, kit.m.small),
                     TextColor(kit.look().muted),
-                    Node {
-                        // Not one that shrinks: the sheet's body would be
-                        // measured with it at its narrowest, and scroll.
-                        flex_shrink: 0.0,
-                        max_width: percent(80),
-                        ..default()
-                    },
+                    // One line, as the sheet's body would otherwise be
+                    // measured with it at its narrowest, and scroll.
+                    TextLayout::no_wrap(),
                     Pickable::IGNORE,
                 ));
                 head.spawn((
@@ -185,10 +181,10 @@ fn ask(
             kit,
             glyph::QUOTE,
             typed,
-            &wanted.label,
+            "",
             (
                 Field::Reason,
-                ShellField::new(typed, &wanted.label),
+                ShellField::new(typed, ""),
                 Stop::new(stops::QUESTION.name, "text"),
             ),
         );

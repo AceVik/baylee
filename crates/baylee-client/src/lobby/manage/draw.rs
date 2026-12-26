@@ -695,6 +695,9 @@ fn list(commands: &mut Commands, at: Entity, kit: Kit, sections: &[Section], fro
         }
         let on = *section == front;
         let entry = entry(commands, kit, *section, on, item);
+        if on {
+            commands.entity(entry).insert(Current);
+        }
         commands.entity(at).add_child(entry);
     }
 }
@@ -885,6 +888,36 @@ fn said_line(
         commands.entity(at).add_child(plate);
     }
     drawn.said = Some(said.cloned());
+}
+
+/// The entry of the side list one is at.
+#[derive(Component)]
+pub(super) struct Current;
+
+/// Brings the section one came to in view in the side list, which is longer
+/// than a phone is high and may be opened by something else than a press on it.
+pub(super) fn show_current(
+    current: Query<(Entity, &ComputedNode, &UiGlobalTransform, &ChildOf), With<Current>>,
+    mut lists: Query<
+        (&ComputedNode, &UiGlobalTransform, &mut ScrollPosition),
+        (With<Scroller>, Without<Current>),
+    >,
+    mut last: Local<Option<Entity>>,
+) {
+    let Ok((entity, control, at, parent)) = current.single() else {
+        return;
+    };
+    if *last == Some(entity) || control.size().y <= 0.0 {
+        return;
+    }
+    let Ok((view, origin, mut scroll)) = lists.get_mut(parent.parent()) else {
+        return;
+    };
+    *last = Some(entity);
+    let delta = crate::shellkit::focus::out_of_view((control, at), (view, origin));
+    if delta != 0.0 {
+        scroll.y = (scroll.y + delta).max(0.0);
+    }
 }
 
 /// Keeps the control one walks to with the keys in view.

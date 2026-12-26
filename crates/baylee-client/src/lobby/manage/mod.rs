@@ -281,7 +281,7 @@ pub(super) fn install(app: &mut App) {
         // After layout, which says how large a chart is and where a button is.
         .add_systems(
             PostUpdate,
-            (draw::reveal, plot::paint, plot::point)
+            (draw::show_current, draw::reveal, plot::paint, plot::point)
                 .chain()
                 .after(bevy::ui::UiSystems::Layout)
                 .before(bevy::ui::UiSystems::PostLayout),

@@ -38,7 +38,7 @@ fn bench((width, height): (u32, u32), lang: Lang) -> App {
         .add_systems(
             PostUpdate,
             (
-                (plot::paint, plot::point)
+                (draw::show_current, plot::paint, plot::point)
                     .chain()
                     .after(bevy::ui::UiSystems::Layout)
                     .before(bevy::ui::UiSystems::PostLayout),
@@ -216,4 +216,25 @@ fn the_states_and_the_questions_stand_at_every_size() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The side list is longer than a phone is high.
+#[test]
+fn the_section_one_comes_to_stands_in_view_in_the_side_list() {
+    let mut app = bench(SIZES[0], Lang::De);
+    for spec in ["audit", "overview", "accounts"] {
+        seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, spec);
+        settle(&mut app);
+        let world = app.world_mut();
+        let (entry, parent) = world
+            .query_filtered::<(Entity, &ChildOf), With<draw::Current>>()
+            .single(world)
+            .map(|(entity, parent)| (entity, parent.parent()))
+            .expect("one is at it");
+        let (entry, list) = (bounds(world, entry), bounds(world, parent));
+        assert!(
+            entry.min.y >= list.min.y - 1.0 && entry.max.y <= list.max.y + 1.0,
+            "{spec}: {entry:?} in {list:?}"
+        );
+    }
 }

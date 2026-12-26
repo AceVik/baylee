@@ -143,7 +143,7 @@ pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
                 Row::new(
                     written(gateway.id),
                     vec![
-                        Cell::text(gateway.origin.clone()),
+                        Cell::address(&gateway.origin),
                         if gateway.approved {
                             Cell::text(cx.text(Phrase::ManageIsApproved)).meant(Tone::Good)
                         } else {
@@ -402,7 +402,7 @@ pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
                 Column::number(cx.text(Phrase::BookWins), 5.0),
                 Column::number(cx.text(Phrase::ManageLosses), 5.0),
                 Column::number(cx.text(Phrase::RankedDrawn), 5.0).spare(1),
-                Column::number(cx.text(Phrase::ManageWinShare), 7.0),
+                Column::number(cx.text(Phrase::ManageShare), 7.0),
             ],
             rows,
             per_page: 6,

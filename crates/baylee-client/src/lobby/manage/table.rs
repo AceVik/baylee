@@ -695,16 +695,21 @@ fn draw_row(
         commands.entity(cells).add_child(drawn);
     }
     if let Some(act) = &row.opens {
+        let (ground, icon, ink) = if row.chosen {
+            (kit.look().selected, "\u{f00c}", kit.look().accent)
+        } else {
+            (Color::NONE, "\u{f054}", kit.look().muted)
+        };
         commands.entity(cells).remove::<Pickable>().insert((
             Action::Do(act.clone()),
             stops::nth(names.rows, n * BEHIND),
-            BackgroundColor(Color::NONE),
-            baylee_client_kit::feel::Feel::tinting_to(Color::NONE, kit.look().hover),
+            BackgroundColor(ground),
+            baylee_client_kit::feel::Feel::tinting_to(ground, kit.look().hover),
         ));
         commands.entity(cells).with_child((
-            Text::new("\u{f054}"),
+            Text::new(icon),
             icon_tf(kit.fonts, kit.m.small * 0.72),
-            TextColor(kit.look().muted),
+            TextColor(ink),
             Node {
                 margin: UiRect {
                     left: Val::Auto,

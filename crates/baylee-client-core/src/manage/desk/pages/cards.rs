@@ -465,14 +465,9 @@ fn coverages(cx: &Cx<'_>, sums: &CardUse) -> Table {
         .iter()
         .map(|line| {
             let this = chosen == Some(line.coverage);
-            let name = coverage(lang, line.coverage);
             let share = (line.cards > 0).then(|| line.played as f64 / line.cards as f64);
             let mut cells = vec![
-                Cell::text(if this {
-                    format!("▸ {name}")
-                } else {
-                    name.to_owned()
-                }),
+                Cell::text(coverage(lang, line.coverage)),
                 Cell::count(lang, line.cards),
                 Cell::count(lang, line.played),
                 Cell::share(lang, share),
@@ -492,11 +487,9 @@ fn coverages(cx: &Cx<'_>, sums: &CardUse) -> Table {
                     cell
                 }
             });
-            Row::new(line.coverage.key(), cells).opening(Act::Coverage(if this {
-                None
-            } else {
-                Some(line.coverage)
-            }))
+            let mut row = Row::new(line.coverage.key(), cells);
+            row.chosen = this;
+            row.opening(Act::Coverage((!this).then_some(line.coverage)))
         })
         .collect();
     Table {

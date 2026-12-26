@@ -587,6 +587,8 @@ pub struct Row {
     pub presses: Vec<Control>,
     /// Where it leads on, on its own page.
     pub leads: Vec<Control>,
+    /// The page shows this one's alone; pressed again, all of them.
+    pub chosen: bool,
 }
 
 impl Row {
@@ -643,6 +645,17 @@ impl Cell {
             text: text.into(),
             key: Key::Text,
             ..Self::default()
+        }
+    }
+
+    /// A server's address: without the scheme all of them share, which a copy
+    /// keeps. One that is not encrypted keeps it to be seen by.
+    #[must_use]
+    pub fn address(origin: &str) -> Self {
+        let short = origin.strip_prefix("https://").unwrap_or(origin);
+        Self {
+            copied: (short != origin).then(|| origin.to_owned()),
+            ..Self::text(short)
         }
     }
 

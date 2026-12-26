@@ -385,7 +385,7 @@ pub(super) fn games(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
                     ),
                     Cell::text(how).meant(Tone::Quiet),
                     Cell::length(lang, Some(u64::from(game.seconds))),
-                    Cell::text(game.origin.clone()).meant(Tone::Quiet),
+                    Cell::address(&game.origin).meant(Tone::Quiet),
                 ],
             )
         })

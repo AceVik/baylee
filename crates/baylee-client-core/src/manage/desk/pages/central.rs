@@ -664,10 +664,13 @@ pub(super) fn chat(cx: &Cx<'_>) -> Page {
         Block::Note(cx.text(Phrase::ManageChatHow), Tone::Quiet),
     ];
     if let Some(since) = chat.since {
-        page.push(Block::Note(
-            Phrase::ManageCountedSince.fill(lang, &[&cx.clock.day(lang, since.div_euclid(86_400))]),
-            Tone::Quiet,
-        ));
+        let day = cx.clock.day(lang, since.div_euclid(86_400));
+        let mut said = Phrase::ManageCountedSince.fill(lang, &[&day]);
+        // A short month may end in the stop the sentence ends with.
+        if said.ends_with("..") {
+            said.pop();
+        }
+        page.push(Block::Note(said, Tone::Quiet));
     }
     Ok(page)
 }
@@ -751,7 +754,7 @@ pub(super) fn gateways(cx: &Cx<'_>) -> Page {
                 gateway.origin.clone(),
                 vec![
                     Cell::text(name.clone()),
-                    Cell::text(gateway.origin.clone()).meant(Tone::Quiet),
+                    Cell::address(&gateway.origin).meant(Tone::Quiet),
                     Cell::text(cx.text(state)).meant(tone),
                     seen,
                     count(|(players, _, _)| players),
@@ -779,7 +782,7 @@ pub(super) fn gateways(cx: &Cx<'_>) -> Page {
                 Column::text(cx.text(Phrase::ManageAddress), 10.0)
                     .growing(1.4)
                     .spare(4),
-                Column::text(cx.text(Phrase::ManageState), 6.5).growing(0.4),
+                Column::text(cx.text(Phrase::ManageState), 7.5).growing(0.4),
                 Column::text(cx.text(Phrase::ManageSeen), 7.0)
                     .growing(0.5)
                     .spare(1),

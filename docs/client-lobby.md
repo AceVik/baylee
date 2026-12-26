@@ -1190,7 +1190,8 @@ press is an `Act`. The client draws the sheet and knows none of the sections.
 - **Tables** sort by a press on the head, search, turn pages and are copied as
   text, tab separated (`manage::sums::tab_separated`). A narrow page drops the
   columns that say least and shows them in the row's own page. A list longer
-  than the gateway sends says how many there are in all.
+  than the gateway sends says how many there are in all. A code a server sends
+  is said in words; pointing at them shows the code.
 - **Orders**: everything that ends or changes something asks once, in a
   question that names what it does and to whom; what is typed there (a reason,
   a notice, a line to the table) goes to players and says so. The answer stands
@@ -1218,7 +1219,7 @@ window its words are the largest step, because the canvas is drawn smaller.
 
 `/seed {"manage":40,"manage_tab":"statistics"}` stands the page over made-up
 answers (`lobby/manage/seed.rs`): the section's key, and after it `part1` to
-`part3`, `open`, `ask`, `loading`, `refused`, `old`, `older`, `gateway`,
+`part3`, `open`, `found`, `ask`, `loading`, `refused`, `old`, `older`, `gateway`,
 `unwatched` or `ended`. The layout tests draw every section, part, detail and
 question of it in four sizes and hold them against overlaps and cut words.
 

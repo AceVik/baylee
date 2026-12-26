@@ -16,6 +16,8 @@ use baylee_client_core::manage::desk::section::Section;
 use baylee_client_core::manage::desk::wanted::Answered;
 use baylee_client_core::manage::made_up::stand;
 use baylee_client_core::manage::{Kind, Stage};
+use bevy::input::ButtonState;
+use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::InputFocus;
 
 fn app() -> App {
@@ -63,14 +65,17 @@ fn says(app: &mut App, words: &str) -> bool {
 }
 
 fn escape(app: &mut App) {
-    app.world_mut()
-        .resource_mut::<ButtonInput<KeyCode>>()
-        .press(KeyCode::Escape);
-    app.update();
-    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-    keys.release(KeyCode::Escape);
-    keys.clear();
-    app.update();
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::Escape,
+            logical_key: Key::Escape,
+            state,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+    }
 }
 
 /// A pointer's press on the control that does `wanted`.
@@ -141,20 +146,20 @@ fn a_new_answer_draws_again_only_the_row_that_changed() {
     let before = texts(&mut app);
     {
         let mut page = app.world_mut().resource_mut::<Page>();
-        let Ok(Answered::Metrics(mut metrics)) = stand::MadeUp {
+        let Ok(Answered::Live(mut live)) = stand::MadeUp {
             players: 30,
             ..stand::MadeUp::default()
         }
-        .answer(&Wanted::Metrics) else {
-            panic!("measured");
+        .answer(&Wanted::Live) else {
+            panic!("the tables");
         };
-        metrics.now.as_mut().expect("measured").games[0].rss = 777_000_000;
-        page.desk
-            .take(&Wanted::Metrics, Ok(Answered::Metrics(metrics)), 0.5);
+        let table = live.tables.iter_mut().find(|table| table.id == "game-0");
+        table.expect("a table").name = "A new name".into();
+        page.desk.take(&Wanted::Live, Ok(Answered::Live(live)), 0.5);
     }
     app.update();
     let after = texts(&mut app);
-    assert!(says(&mut app, "777 MB"));
+    assert!(says(&mut app, "A new name"));
     let stays = before.iter().filter(|text| after.contains(text)).count();
     let row = 14;
     assert!(
@@ -273,7 +278,11 @@ fn a_game_is_not_ended_without_a_reason_and_esc_answers_the_question_only() {
         .map(|(field, _)| field.value.chars().count());
     assert_eq!(long, Some(most), "no more than the gateway takes");
     escape(&mut app);
-    assert!(page(&app).desk.asked().is_none() && page(&app).is_open());
+    assert!(
+        page(&app).desk.asked().is_none(),
+        "the question is answered"
+    );
+    assert!(page(&app).is_open(), "and the page stands");
     assert!(!says(&mut app, &title));
     escape(&mut app);
     assert!(!page(&app).is_open());
@@ -374,10 +383,16 @@ fn an_order_goes_out_once_however_often_one_asks() {
 fn a_server_that_says_nothing_leaves_skeletons_and_one_that_refuses_says_so() {
     let mut app = app();
     for section in Section::ALL {
-        stood(&mut app, &format!("{} loading", section.key()));
+        // A card is only looked for once something is typed.
+        let find = if section == Section::Cards {
+            " found"
+        } else {
+            ""
+        };
+        stood(&mut app, &format!("{}{find} loading", section.key()));
         let reading = Phrase::ManageReading.text(Lang::En);
         assert!(says(&mut app, reading), "{section:?}");
-        stood(&mut app, &format!("{} refused", section.key()));
+        stood(&mut app, &format!("{}{find} refused", section.key()));
         let why = Trouble::Unreachable.phrase().text(Lang::En);
         assert!(says(&mut app, why), "{section:?}");
         assert!(offers(&mut app, &Act::Retry), "{section:?}");
@@ -389,11 +404,11 @@ fn what_was_read_under_a_right_that_is_over_is_shown_no_longer() {
     let mut app = app();
     stood(&mut app, "tables");
     assert!(says(&mut app, "Forest night"));
-    app.world_mut().resource_mut::<Page>().desk.take(
-        &Wanted::Overview,
-        Err(Trouble::RightEnded),
-        1.0,
-    );
+    let mut stands = app.world_mut().resource_mut::<Page>();
+    seed::refuse(&mut stands, Trouble::RightEnded);
+    stands
+        .desk
+        .take(&Wanted::Overview, Err(Trouble::RightEnded), 1.0);
     app.update();
     app.update();
     assert!(!says(&mut app, "Forest night"));
@@ -504,6 +519,10 @@ fn an_order_without_a_server_says_that_it_was_not_done() {
         reason: "stuck".into(),
     };
     page.desk.press(close(), "", Lang::En, seed::CLOCK, 0.0);
+    let gone = page
+        .desk
+        .press(Act::Go, "stuck", Lang::En, seed::CLOCK, 0.0);
+    assert_eq!(gone, [Effect::Do(deed.clone())]);
     carry_out(&mut page, None, Effect::Do(deed), 0.0);
     let said = page.desk.said().map(|line| line.tone);
     let asked = page.desk.asked().and_then(|asked| asked.trouble);

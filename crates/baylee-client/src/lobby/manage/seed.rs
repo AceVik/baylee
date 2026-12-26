@@ -84,6 +84,14 @@ impl Page {
     }
 }
 
+/// The made-up servers refuse everything from now on.
+#[cfg(test)]
+pub(super) fn refuse(page: &mut Page, trouble: Trouble) {
+    if let Some(stood) = &mut page.made_up {
+        stood.mood = Mood::Fails(trouble);
+    }
+}
+
 /// Stands `desk` on the page as it is, with the made-up servers behind it.
 #[cfg(test)]
 pub(super) fn stand(page: &mut Page, desk: Desk) {
@@ -119,16 +127,27 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         central: !has("gateway"),
         older: has("older"),
     };
+    let mood = if has("loading") {
+        Mood::Silent
+    } else if has("refused") || has("old") {
+        Mood::Fails(Trouble::Unreachable)
+    } else {
+        Mood::Answers
+    };
+    let answered = mood == Mood::Answers || has("old");
+    let when = if has("old") { -95.0 * 60.0 } else { 0.0 };
     let mut desk = Desk::default();
+    // Whose administrator it is stands before any section of Central's.
     desk.grant(Rights {
         gateway: true,
-        central: None,
+        central: (!answered).then_some(who.central),
     });
     let press = |desk: &mut Desk, act: Act| {
         desk.press(act, "", Lang::En, CLOCK, 0.0);
     };
-    // Whose administrator it is stands before any section of Central's.
-    who.stand(&mut desk, CLOCK, 0.0);
+    if answered {
+        who.stand(&mut desk, CLOCK, when);
+    }
     if let Some(section) = words.iter().find_map(|word| Section::of_key(word)) {
         press(&mut desk, Act::Section(section));
     }
@@ -141,26 +160,20 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         desk.typed("shah", -1.0);
         desk.tick(0.0);
     }
-    let mood = if has("loading") {
-        Mood::Silent
-    } else if has("refused") || has("old") {
-        Mood::Fails(Trouble::Unreachable)
-    } else {
-        Mood::Answers
-    };
-    if mood == Mood::Answers || has("old") {
-        who.stand(
-            &mut desk,
-            CLOCK,
-            if has("old") { -95.0 * 60.0 } else { 0.0 },
-        );
+    if answered {
+        who.stand(&mut desk, CLOCK, when);
     }
     if has("open")
         && let Some(act) = desk
             .sheet(Lang::En, CLOCK, 0.0)
             .blocks
             .iter()
-            .find_map(first_open)
+            .flat_map(tables)
+            .flat_map(|table| &table.rows)
+            .filter(|row| matches!(row.opens, Some(Act::Open(_))))
+            // One that something can be done to, where there is one.
+            .min_by_key(|row| row.presses.is_empty())
+            .and_then(|row| row.opens.clone())
     {
         press(&mut desk, act);
         who.stand(&mut desk, CLOCK, 0.0);
@@ -187,13 +200,6 @@ fn tables(block: &Block) -> Vec<&baylee_client_core::manage::desk::sheet::Table>
         Block::Halves(a, b) => tables(a).into_iter().chain(tables(b)).collect(),
         _ => Vec::new(),
     }
-}
-
-fn first_open(block: &Block) -> Option<Act> {
-    tables(block)
-        .into_iter()
-        .flat_map(|table| &table.rows)
-        .find_map(|row| row.opens.clone())
 }
 
 fn first_question(desk: &Desk) -> Option<Act> {
