@@ -74,9 +74,16 @@ pub(crate) fn told(seats: u8, hand: u32, first: u32) -> Told {
     }
 }
 
-/// A table of `seats` that an administrator follows unseen, with a permanent
-/// lying face down on it.
+/// A table of `seats` that an administrator follows unseen.
 pub(crate) fn followed(seats: u8, hand: u32) -> Duel {
+    let mut duel = watched(seats);
+    duel.hear_hidden(told(seats, hand, hand), 0.0);
+    duel
+}
+
+/// The same table as a spectator watches it, with a permanent lying face down
+/// on it.
+pub(crate) fn watched(seats: u8) -> Duel {
     let mut roster = statics(8);
     let named = roster.seats[0].clone();
     roster.seats = (0..seats)
@@ -100,7 +107,6 @@ pub(crate) fn followed(seats: u8, hand: u32) -> Duel {
             .build(),
     );
     crate::rebuild_board(&mut duel);
-    duel.hear_hidden(told(seats, hand, hand), 0.0);
     duel
 }
 
@@ -243,8 +249,7 @@ fn the_switch_takes_every_hand_away() {
         let duel = app.world().resource::<Duel>();
         assert_eq!(duel.hidden_card(held(0)).is_some(), shown == 1);
     }
-    let mut spectator = followed(3, 7);
-    spectator.administrator = None;
+    let mut spectator = watched(3);
     assert!(!spectator.see_as_a_spectator());
     let mut app = laid_out(spectator, (1280, 720));
     assert_eq!(count::<HandsDock>(&mut app), 0);
@@ -291,9 +296,7 @@ fn the_hands_open_the_room_a_spectators_table_keeps_folded() {
     let mut switched = followed(4, 7);
     switched.see_as_a_spectator();
     assert!(!opened(switched, desk));
-    let mut spectator = followed(4, 7);
-    spectator.administrator = None;
-    assert!(!opened(spectator, desk));
+    assert!(!opened(watched(4), desk));
 
     let phone = (844, 390);
     assert!(!opened(followed(4, 7), phone));
@@ -302,8 +305,8 @@ fn the_hands_open_the_room_a_spectators_table_keeps_folded() {
     assert!(opened(pressed, phone));
 }
 
-/// The buttons, the pile on the table, the key and the keyboard's cursor all
-/// reach what they stand for, and at a spectator's table none of them does.
+/// The button over a hand opens its library and shuts it again, and at a table
+/// as a spectator sees it a press opens nothing.
 #[test]
 fn a_library_opens_from_its_button_and_shuts_again() {
     let library = BrowseZone::Library(PlayerId::new(1));

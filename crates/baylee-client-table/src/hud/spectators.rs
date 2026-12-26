@@ -117,10 +117,18 @@ pub fn sync_spectator_line(
 
 fn spawn_banner(commands: &mut Commands, fonts: &UiFonts, words: String, beside: Beside) {
     // An administrator's row is wide enough on a phone to reach the corners,
-    // which have buttons of their own.
-    let aside = match beside {
-        Beside::Nothing => 0.0,
-        _ => super::hud_corners(Vec2::ZERO)[0].max.x + 4.0,
+    // which have controls of their own. The left one is the wider: the switch's
+    // row keeps clear of both, and stands in the middle for as long as the right
+    // side has as much to give. The sentence takes a line of its own.
+    let [left, right] = super::hud_corners(Vec2::ZERO).map(|corner| corner.width() + 4.0);
+    let (display, aside) = match beside {
+        Beside::Nothing => (Display::Flex, 0.0),
+        Beside::Switch { .. } => (Display::Grid, 0.0),
+        Beside::OtherVersion(_) => (Display::Flex, left),
+    };
+    let side = |least| {
+        let least = MinTrackSizingFunction::Px(least);
+        GridTrack::minmax(least, MaxTrackSizingFunction::Fraction(1.0))
     };
     let root = commands
         .spawn((
@@ -131,6 +139,13 @@ fn spawn_banner(commands: &mut Commands, fonts: &UiFonts, words: String, beside:
                 top: px(6),
                 width: percent(100),
                 padding: UiRect::horizontal(px(aside)),
+                display,
+                grid_template_columns: vec![
+                    side(left),
+                    GridTrack::auto(),
+                    GridTrack::auto(),
+                    side(right),
+                ],
                 flex_wrap: FlexWrap::Wrap,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -144,16 +159,22 @@ fn spawn_banner(commands: &mut Commands, fonts: &UiFonts, words: String, beside:
         .id();
     let (pill, line) = spawn_pill(commands, fonts, words, 12.5);
     commands.entity(line).insert(SpectatorLine);
-    commands.entity(root).add_child(pill);
-    let more = match beside {
-        Beside::Nothing => return,
-        Beside::Switch { thrown, lang } => spawn_switch(commands, fonts, lang, thrown),
+    match beside {
+        Beside::Nothing => {
+            commands.entity(root).add_child(pill);
+        }
+        Beside::Switch { thrown, lang } => {
+            let switch = spawn_switch(commands, fonts, lang, thrown);
+            // The left side's own cell.
+            let aside = commands.spawn((Node::default(), Pickable::IGNORE)).id();
+            commands.entity(root).add_children(&[aside, pill, switch]);
+        }
         Beside::OtherVersion(lang) => {
             let why = Phrase::AdminOtherVersion.text(lang).to_string();
-            spawn_pill(commands, fonts, why, 11.5).0
+            let (why, _) = spawn_pill(commands, fonts, why, 11.5);
+            commands.entity(root).add_children(&[pill, why]);
         }
-    };
-    commands.entity(root).add_child(more);
+    }
 }
 
 /// A pill that says `words`, and the text in it.
@@ -252,7 +273,7 @@ pub fn leave_watching(mut duel: ResMut<Duel>, mut closes: MessageWriter<DuelComm
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hud::administrator::tests::followed;
+    use crate::hud::administrator::tests::{followed, told, watched};
     use baylee_client_core::administrator::Told;
 
     /// The line over `duel`, laid out in a window `size` big.
@@ -301,6 +322,8 @@ mod tests {
                 let at = world.get::<UiGlobalTransform>(child).expect("a place");
                 Rect::from_center_size(at.translation, node.size())
             })
+            // The cell beside them is empty.
+            .filter(|part| part.height() > 0.0)
             .collect()
     }
 
@@ -325,12 +348,14 @@ mod tests {
         for lang in Lang::ALL {
             for size in [Vec2::new(844.0, 390.0), Vec2::new(1280.0, 720.0)] {
                 for sees in [true, false] {
-                    let mut duel = followed(4, 7);
+                    let mut duel = watched(4);
                     duel.spectators = 128;
-                    if !sees {
-                        duel.administrator = None;
-                        duel.hear_hidden(Told::Unavailable, 0.0);
-                    }
+                    let heard = if sees {
+                        told(4, 7, 7)
+                    } else {
+                        Told::Unavailable
+                    };
+                    duel.hear_hidden(heard, 0.0);
                     let mut app = banner_of(duel, lang, size);
                     assert_eq!(switches(&mut app), usize::from(sees));
                     let parts = standing(&mut app);
@@ -338,7 +363,10 @@ mod tests {
                     for (at, part) in parts.iter().enumerate() {
                         let said = format!("{lang:?} {size:?} {sees}: {parts:?}");
                         assert!(part.width() > 40.0 && part.height() >= 20.0, "{said}");
-                        assert!(part.max.y <= 68.0, "one line each: {said}");
+                        // The switch stands in the strip every panel keeps
+                        // clear of; the sentence has a line under it.
+                        let lowest = if sees { crate::hud::TOP_CLEAR } else { 68.0 };
+                        assert!(part.max.y <= lowest, "{said}");
                         for corner in crate::hud::hud_corners(size) {
                             assert!(corner.intersect(*part).is_empty(), "{said}");
                         }
@@ -364,9 +392,7 @@ mod tests {
         assert_eq!(switches(&mut app), 1, "the way back stays");
         assert!(said(&mut app).contains(&glyph::CHECK.to_string()));
 
-        let mut duel = followed(2, 3);
-        duel.administrator = None;
-        let mut app = banner_of(duel, Lang::En, size);
+        let mut app = banner_of(watched(2), Lang::En, size);
         assert_eq!(switches(&mut app), 0);
         assert_eq!(said(&mut app), ["You are watching"]);
     }

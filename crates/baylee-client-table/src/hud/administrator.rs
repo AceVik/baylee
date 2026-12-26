@@ -526,4 +526,4 @@ pub fn light_the_hovered(
 }
 
 #[cfg(test)]
-pub(in crate::hud) mod tests;
+pub(crate) mod tests;
