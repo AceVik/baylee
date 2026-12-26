@@ -382,6 +382,12 @@ pub(super) fn look_around(
             duel.skip_turn();
         }
     }
+    // The shelf's two switches. Neither has a key until the player binds one.
+    for rule in baylee_client_core::prefs::AutoRule::ALL {
+        if rule.action().is_some_and(|action| fired.has(action)) {
+            rule.toggle(&mut prefs.edit().auto);
+        }
+    }
     if fired.has(Action::ToggleTextView) {
         // The modifier key shows the card face while held; this is the latch,
         // for players who read text rather than art. A preference, not a mode,

@@ -7,7 +7,12 @@ use bevy::ui::Pressed;
 fn the_drawn_hud_burger_toggles_through_the_production_pointer_handler_once() {
     let mut app = crate::input::tests::pointer_app(Duel::default());
     testing::install(&mut app);
-    let button = burger(&mut app.world_mut().commands(), &UiFonts::default(), false);
+    let button = burger(
+        &mut app.world_mut().commands(),
+        &UiFonts::default(),
+        Lang::En,
+        &super::super::LedgeRevision::default(),
+    );
     app.world_mut().flush();
     assert!(
         app.world()

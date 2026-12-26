@@ -642,6 +642,33 @@ fn escape_puts_the_log_away_between_the_menu_and_the_browser() {
     assert!(!duel.browser.is_open(), "the browser is last");
 }
 
+/// The shelf's two switches have a row in the keymap and no key. The key a
+/// player gives one turns it on and off, and the other stays as it was.
+#[test]
+fn a_key_bound_to_a_shelf_switch_turns_it() {
+    use crate::keys::Fired;
+    use baylee_client_core::prefs::{AutoRule, Chord};
+
+    let mut duel = crate::Duel::default();
+    let mut settings = crate::settings::ClientSettings::default();
+    for (rule, other) in [
+        (AutoRule::SkipOpponentTurns, AutoRule::PassStack),
+        (AutoRule::PassStack, AutoRule::SkipOpponentTurns),
+    ] {
+        let mut prefs = crate::prefs::Prefs::default();
+        let action = rule.action().expect("a row in the keymap");
+        let y = press(bevy::prelude::KeyCode::KeyY);
+        assert!(!Fired::of(&y, prefs.keymap()).has(action), "it has no key");
+        prefs.edit().keymap.bind(action, vec![Chord::key("KeyY")]);
+        for on in [true, false] {
+            let fired = Fired::of(&y, prefs.keymap());
+            crate::input::look_around(fired, &mut duel, &mut settings, &mut prefs);
+            assert_eq!(rule.get(prefs.auto()), on, "{rule:?}");
+            assert!(!other.get(prefs.auto()), "{rule:?} turned {other:?}");
+        }
+    }
+}
+
 /// `L` opens the log and shuts it, the way `G` does the browser.
 #[test]
 fn the_log_key_opens_the_log_and_shuts_it() {

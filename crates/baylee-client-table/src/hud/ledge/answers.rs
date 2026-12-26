@@ -28,9 +28,6 @@ pub(in crate::hud) enum Says {
     Answer(PromptAction),
     /// Something done to the game beside answering it.
     Command(super::MenuAction),
-    /// One of the shelf's two switches, standing in the row while this seat
-    /// is not being asked ([`super::switches`]).
-    Switch(baylee_client_core::prefs::AutoRule),
 }
 
 /// Which answers this question takes, in the order they are offered.
@@ -666,7 +663,6 @@ const fn action_of(says: &Says, held: bool) -> Option<baylee_client_core::prefs:
         Says::Command(super::MenuAction::CancelCast) => {
             Some(baylee_client_core::prefs::Action::Cancel)
         }
-        // A switch is pressed, never keyed: no cap.
-        Says::Command(_) | Says::Switch(_) => None,
+        Says::Command(_) => None,
     }
 }

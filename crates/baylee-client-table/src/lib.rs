@@ -1579,9 +1579,16 @@ fn changed_ability_orders(
     (duel.ability_orders_applied != wanted).then_some(wanted)
 }
 
+/// The standing orders of a frame: the shelf's switches first, so a press
+/// that turns one off does so for the question that came on this very frame,
+/// and then what the orders pass.
+fn standing_orders() -> bevy::ecs::schedule::ScheduleConfigs<bevy::ecs::system::ScheduleSystem> {
+    (hud::press_switches, run_autopilot).chain()
+}
+
 /// Applies the standing orders and the autopilot: hands control back at
 /// the boundary, and never makes a real decision for the player.
-fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
+fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>, switches: hud::Resting) {
     if duel.link_note.is_some() || !duel.outbox.is_empty() {
         return;
     }
@@ -1677,7 +1684,7 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
                 owing: view.owed.is_some() && view.awaiting == Some(view.seat),
             },
             prefs.orders(),
-            prefs.auto(),
+            &switches.hold(prefs.auto()),
             duel.autopilot.as_ref(),
         )
     };

@@ -379,12 +379,6 @@ pub(in crate::hud) fn spawn_pay_row(
         Says::Command(action) => {
             commands.entity(button).insert(super::MenuButton { action });
         }
-        // A payment is this seat's own question: no switch stands in it.
-        Says::Switch(rule) => {
-            commands
-                .entity(button)
-                .insert(super::switches::ShelfSwitch(rule));
-        }
     };
 
     // The way out: an icon, and its words only where the icon would hide
@@ -930,10 +924,8 @@ mod tests {
             ..row.clone()
         };
         assert!(last.takes_the_last_life());
-        let room = 1280.0
-            - super::super::tools_reserved(1280)
-            - super::super::RIGHT_RESERVED
-            - 2.0 * baylee_client_core::ledge::COLUMN_GAP;
+        let (left, right) = super::super::tests::both_ends(1280, Controls::default(), true);
+        let room = 1280.0 - left - right - 2.0 * baylee_client_core::ledge::COLUMN_GAP;
         for lang in Lang::ALL {
             for words in [
                 Phrase::PhyrexianOpen,
@@ -968,7 +960,6 @@ mod tests {
     /// hand.
     #[test]
     fn the_words_about_life_stand_in_a_fingers_tray() {
-        use super::super::controls::tray_room;
         use crate::shellkit::Platform;
         use crate::shellkit::header::testing::bounds;
 
@@ -1014,7 +1005,8 @@ mod tests {
                         })
                         .id();
                     commands.entity(shelf).add_child(column);
-                    let tray = controls.middle(&mut commands, column, tray_room(window_w), false);
+                    let room = super::super::tests::finger_room(window_w, controls);
+                    let tray = controls.middle(&mut commands, column, room, false);
                     let line = super::super::sentence(
                         &mut commands,
                         &fonts,
