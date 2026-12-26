@@ -101,31 +101,28 @@ impl Plugin for LobbyPlugin {
         front::donate::install(app);
         header::install(app);
         profilebook::install(app);
+        // PLATFORM-TODO(browser): these pages are not there yet (`lobby.rs`).
         #[cfg(not(target_arch = "wasm32"))]
-        ranked_profile::install(app);
-        #[cfg(not(target_arch = "wasm32"))]
-        invites::install(app);
-        // PLATFORM-TODO(browser): the page is not there yet (`lobby.rs`).
-        #[cfg(not(target_arch = "wasm32"))]
-        manage::install(app);
-        #[cfg(not(target_arch = "wasm32"))]
-        deck_appearance::install(app);
+        {
+            ranked_profile::install(app);
+            invites::install(app);
+            manage::install(app);
+            deck_appearance::install(app);
+        }
         challenges::install(app);
         drafting::install(app);
+        // PLATFORM-TODO(browser): Ranked play and the calendar are not there
+        // yet either.
         #[cfg(not(target_arch = "wasm32"))]
-        ranked::install(app);
-        #[cfg(not(target_arch = "wasm32"))]
-        ranked::native::install_room_rating(app);
-        #[cfg(not(target_arch = "wasm32"))]
-        room::install_deck_frames(app);
-        #[cfg(not(target_arch = "wasm32"))]
-        advent::install(app);
-        #[cfg(not(target_arch = "wasm32"))]
-        app.add_systems(Update, http::submitted::worn::renew.after(poll));
-        #[cfg(not(target_arch = "wasm32"))]
-        advent_table::install(app);
-        #[cfg(not(target_arch = "wasm32"))]
-        crate::advent_duel::install(app);
+        {
+            ranked::install(app);
+            ranked::native::install_room_rating(app);
+            room::install_deck_frames(app);
+            advent::install(app);
+            app.add_systems(Update, http::submitted::worn::renew.after(poll));
+            advent_table::install(app);
+            crate::advent_duel::install(app);
+        }
         echoes::install(app);
         room::teams::drag::install(app);
         room::motion::install(app);

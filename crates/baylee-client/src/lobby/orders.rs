@@ -380,7 +380,9 @@ pub(crate) fn register(app: &mut App) {
             &super::invites::ORDER,
             #[cfg(not(target_arch = "wasm32"))]
             &super::invites::CONFIRM,
+            #[cfg(not(target_arch = "wasm32"))]
             &super::manage::stops::PAGE,
+            #[cfg(not(target_arch = "wasm32"))]
             &super::manage::stops::QUESTION,
             &super::lan::ORDER,
             &super::front::keys::GATEWAY,
