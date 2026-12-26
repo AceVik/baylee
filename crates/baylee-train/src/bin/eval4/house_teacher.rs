@@ -173,9 +173,9 @@ impl TeacherCounts {
                 .get(index)
                 .map_or(0.0, |micros| f64::from(*micros) / 1000.0)
         };
-        let share = |part: u64, whole: u64| (whole > 0).then(|| part as f64 / whole as f64);
+        let per = |value: f64, n: u64| std::num::NonZeroU64::new(n).map(|d| value / d.get() as f64);
+        let share = |part: u64, whole: u64| per(part as f64, whole);
         let labelled = self.labelled();
-        let per = |seconds: f64, n: u64| (n > 0).then(|| seconds / n as f64);
         let seconds = self.cpu as f64 / 1e6;
         let search_seconds: f64 = cpu.iter().map(|m| f64::from(*m) / 1e6).sum();
         let classes = |counts: &[u64; COARSE_CLASSES.len()]| {
