@@ -20,3 +20,7 @@ SendUpdate = 未发送 · 请更新 Baylee 后再次发送
 UnopenedKey = 来自 { $player } 的一条消息暂时无法打开：密钥未知。Baylee 会继续查询。
 UnopenedDamaged = 来自 { $player } 的一条消息无法打开：它已损坏，或是发给你以前的密钥。请对方再发一次。
 UnopenedNewer = 来自 { $player } 的一条消息无法显示：它由更新版本的 Baylee 写成。请更新 Baylee 后阅读。
+CloseTab = 关闭此对话
+AllConversations = 所有对话
+EmptyPerson = 与 { $name } 还没有消息。
+WriteInATab = 选择一个对话，或输入 /w 名字#标签…

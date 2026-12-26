@@ -1,7 +1,7 @@
 //! The one chat window (the chat window design §1–§3, §8): at the table in
 //! the log's panel (its frame, size and surface; the log one of its tabs),
 //! in the lobby docked bottom-right on the kit's panel. Inside either frame
-//! the tab row, the Group tab's bar, the list and the composer are the same
+//! the tab row, the bar under it, the list and the composer are the same
 //! code.
 //!
 //! Everything is retained and redrawn only when what it shows changed: the
@@ -13,8 +13,7 @@ use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{
-    ChatPhrase, ChatTab, ComposerKey, ConvId, GroupRef, Intent, Social, TabFilter, TableContext,
-    Target,
+    ChatPhrase, ChatTab, ChatView, ComposerKey, ConvId, GroupRef, Intent, Social, TabFilter, Target,
 };
 use baylee_protocol::social::Conv;
 use bevy::prelude::*;
@@ -52,14 +51,14 @@ use resize::{LobbyChatSizing, lobby_panel_size};
 #[cfg(test)]
 pub(crate) use room::RoomSlot;
 pub(crate) use room::{RoomChat, RoomSeat};
-use tabs::{doors, first_unread, keep_the_tab, panel_intent};
 pub(crate) use tabs::{
-    drawn_tabs, open_on_chat, select_tab, shown_group, shut, tab_conv, tab_filter, tab_name,
+    close_view, open_on_chat, select, select_next, select_tab, shut, tab_name, view_name,
 };
+use tabs::{doors, first_unread, keep_the_tab, panel_intent};
 
 /// The tab row's height in the chat window.
 const LOBBY_ROW_H: f32 = 34.0;
-/// The Group tab's bar.
+/// The bar under the tab row: a group's, and what stands in a tab's place.
 const SUB_H: f32 = 24.0;
 /// A head button.
 const HEAD_BTN: f32 = 22.0;
@@ -133,7 +132,9 @@ pub(crate) fn restack(
 #[derive(Component, Clone, Debug, PartialEq)]
 pub(crate) enum ChatPress {
     /// A tab.
-    Tab(ChatTab),
+    Tab(ChatView),
+    /// The cross of a person's tab.
+    CloseTab(ConvId),
     /// The head's gear: this tab's filters.
     Gear,
     Compact,
@@ -152,7 +153,7 @@ pub(crate) enum ChatPress {
     Minimise,
     /// The lobby's pill, or its minimised row: open.
     Restore,
-    /// The composer's chip: the next target.
+    /// The composer's chip: the next tab one can write in.
     Chip,
     /// The composer's box: take the keys.
     Field,
@@ -162,12 +163,6 @@ pub(crate) enum ChatPress {
     Suggestion(usize),
     /// The tables sat at before.
     Older(OlderPress),
-    /// The Group tab's name: its dropdown.
-    GroupMenu,
-    /// A group in the dropdown.
-    ShowGroup(String),
-    /// The dropdown's "New group…".
-    NewGroup,
     /// A filter box.
     Filter(FilterKind),
     /// Restore the tab's own message type while preserving custom filters.
@@ -259,7 +254,7 @@ pub(crate) struct Drawn {
     chat_scan: Option<(u64, u64, usize)>,
     /// The tab the list shows and the newest arrival stamp drawn on it: a
     /// row newer than that arrives with a movement.
-    shown_tab: Option<ChatTab>,
+    shown_view: Option<ChatView>,
     /// What it shows of the older tables.
     shown_older: Option<Older>,
     newest: u64,

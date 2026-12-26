@@ -12979,7 +12979,8 @@ the text").
 
 The saved filter list from before the global channel had six positions.
 Insert Global after All during loading so that a private tab still selects
-whispers. A tab that deliberately hides the selected channel offers to
+whispers (the list keeps its positions, though whispers and groups have tabs
+of their own now). A tab that deliberately hides the selected channel offers to
 show it without resetting the other filters. A clock marks a pending send,
 a single check means server acceptance and makes no claim about the
 recipient's connection or whether they read it.
@@ -13020,10 +13021,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   file is written 2 s after its last change.
 - **One window, two frames.** At a table the log's panel is the chat window
   while a social session exists (`sync_log` leaves the panel to
-  `social::window`): fixed tabs All · Log · Table · Team · Private · Group,
-  the log one of them and drawn incrementally as before; All merges log and
-  chat lines in arrival order (`Arrivals`), never by time, and drops phase
-  captions. The tray carries a bubble left of the scroll with the unread
+  `social::window`); the log is one of its tabs and drawn incrementally as
+  before; All merges log and chat lines in arrival order (`Arrivals`), never by
+  time, and drops phase captions. The tray carries a bubble left of the scroll with the unread
   count outside its corner (rose for a whisper or a mention). The scroll and
   `L` open the panel on Log; `Esc` never closes it.
   In the lobby the same window docks bottom-left (default 560 × 38 % of the
@@ -13041,6 +13041,20 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   numbers. Whispers read `To Bob:` / `From Bob:`. A list scrolled more than
   half its height up shows the log's pill as "Back to the latest".
   `reduce_motion` ends every movement on its first frame.
+- **A tab of its own for each person** (owner, 25.12.2026; `ChatView`,
+  `machine/views.rs`, `window/tabs.rs`, `window/head.rs`). First All, Lobby, Log
+  (while a game is open), Table and Team where they are, then every group by
+  name, then every person, newest first, each with their picture, name and
+  unread count. The mixed tabs for all whispers and for groups are gone. All
+  shows every line with its sender and conversation and writes to nobody by
+  itself: its box asks for a conversation, and `/w`, `/t`, `/g` send that one
+  line. On every other tab a line goes to that tab's conversation and nowhere
+  else, and the box names it. A person's tab wears a cross while it is shown
+  (`Delete` on the keyboard) and comes back with the next message; closing it
+  deletes nothing. The tab shown and as many others as have room stand in the
+  row, people before groups; "All conversations" at its end lists every tab as a
+  page in the window (`Older::Talks`). A narrow row draws the fixed tabs by
+  their mark alone.
 - **In the waiting room** (owner, 23.12.2026; `window/room.rs`). The same window
   stands open on the room's page, under the seats, on the table's own tab. The
   page only keeps the place free (`RoomSlot`, asked for through
@@ -13085,8 +13099,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   account's archive and the player's other devices as well
   (`central-chat-sync.md`).
 - **Per-tab filters** (`⚙`) ride in `Preferences.chat` (`ChatPrefs.tabs`), so
-  they follow the account; the Group tab shows one group at a time
-  (its dropdown), All shows every group with its name as the prefix.
+  they follow the account. A person's or a group's tab always shows its own
+  lines: its filter only says whether notices and times are drawn, and no
+  stored one hides them. All shows every group with its name as the prefix.
 - **Keys.** The composer holds every key but the F-keys while it has the
   caret (`ChatUi::holds_keyboard`, told to the table as
   `outside::OuterKeys::chat` and asked by `KeyClaims`, `KitHolds`, the

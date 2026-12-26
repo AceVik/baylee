@@ -7,7 +7,7 @@
 use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
-use baylee_client_core::social::{ChatPhrase, ConvId, Intent, KeyHome, Social};
+use baylee_client_core::social::{ChatPhrase, ChatTab, ConvId, Intent, KeyHome, Social};
 use baylee_protocol::social::{SocialSettings, WhispersFrom};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
@@ -159,7 +159,7 @@ fn first_run(host: Res<SocialHost>, mut ui: ResMut<ChatUi>) {
     } else {
         ui.open
     };
-    if asked && ui.tab.is_chat() {
+    if asked && ui.tab() != ChatTab::Log {
         ui.sheet = Some(Sheet::Encryption(None));
     }
 }

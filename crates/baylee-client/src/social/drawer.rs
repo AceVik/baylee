@@ -12,7 +12,7 @@ use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::presence::Choice;
-use baylee_client_core::social::{ChatPhrase, ChatTab, Intent, Invited, place_name};
+use baylee_client_core::social::{ChatPhrase, ChatView, Intent, Invited, place_name};
 use baylee_protocol::social::{Place, Shown};
 use bevy::prelude::*;
 use bevy::ui::{RelativeCursorPosition, ScrollPosition};
@@ -564,16 +564,12 @@ pub(super) fn asks(
     for ask in asks {
         match ask {
             UiAsk::Open(conv) => {
-                let tab = ChatTab::of(&conv);
-                if let baylee_protocol::social::Conv::Group { id } = &conv {
-                    ui.shown_group = Some(id.clone());
-                }
                 ui.open = true;
                 ui.minimised = false;
                 if let Some(duel) = duel.as_deref_mut().filter(|_| at_table) {
                     duel.log_open = false;
                 }
-                super::window::select_tab(&mut host, &mut ui, tab);
+                super::window::select(&mut host, &mut ui, ChatView::of(&conv));
             }
             UiAsk::Drawer => ui.drawer = true,
             UiAsk::Join { game, invite } => {
@@ -782,7 +778,6 @@ fn presses(
             DrawerPress::JoinGroup(id) => host.act(Intent::JoinGroup { id }),
             DrawerPress::DeclineGroup(id) => host.act(Intent::DeclineGroup { id }),
             DrawerPress::OpenGroup(id) => {
-                ui.shown_group = Some(id.clone());
                 ui.typing = true;
                 ui.field = Field::Composer;
                 if narrow_for_both {

@@ -6,7 +6,7 @@ use bevy::picking::pointer::{PointerAction, PointerButton, PointerId};
 use bevy::prelude::*;
 
 use super::older::rig;
-use super::pane::Rig;
+use super::pane::{Rig, view};
 use crate::social::ChatUi;
 use crate::social::window::ChatPress;
 use crate::ui_button::testing;
@@ -17,7 +17,7 @@ const UP: PointerAction = PointerAction::Release(PointerButton::Primary);
 fn tab(rig: &mut Rig, tab: ChatTab) -> Entity {
     let world = rig.app.world_mut();
     let mut presses = world.query::<(Entity, &ChatPress)>();
-    let wanted = ChatPress::Tab(tab);
+    let wanted = ChatPress::Tab(view(tab));
     presses
         .iter(world)
         .find_map(|(entity, press)| (*press == wanted).then_some(entity))
@@ -25,7 +25,7 @@ fn tab(rig: &mut Rig, tab: ChatTab) -> Entity {
 }
 
 fn shown(rig: &Rig) -> ChatTab {
-    rig.app.world().resource::<ChatUi>().tab
+    rig.app.world().resource::<ChatUi>().tab()
 }
 
 /// The first press after the window opens, in any of its first frames, and
@@ -35,9 +35,10 @@ fn a_tab_takes_the_press_it_was_given_while_its_head_was_drawn_anew() {
     for whisper in [false, true] {
         for wait in 1..6 {
             let mut rig = rig();
+            rig.bob_says("first");
             rig.open_by_door();
             // Bob's whispers are read as they come while their tab is open.
-            rig.app.world_mut().resource_mut::<ChatUi>().tab = ChatTab::Global;
+            rig.app.world_mut().resource_mut::<ChatUi>().view = view(ChatTab::Global);
             rig.frames(wait);
 
             let pressed = tab(&mut rig, ChatTab::Private);

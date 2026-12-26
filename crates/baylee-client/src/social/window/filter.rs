@@ -67,8 +67,17 @@ impl Control {
     }
 }
 
-fn choices(at_table: bool) -> [(FilterKind, ChatPhrase); 8] {
-    [
+/// The boxes of a tab's dialog. A person's and a group's tab shows its own
+/// conversation always: there is nothing to pick but what stands beside it.
+fn choices(tab: ChatTab, at_table: bool) -> Vec<(FilterKind, ChatPhrase)> {
+    let beside = [
+        (FilterKind::Notices, ChatPhrase::KindNotices),
+        (FilterKind::Timestamps, ChatPhrase::KindTimestamps),
+    ];
+    if matches!(tab, ChatTab::Private | ChatTab::Group) {
+        return beside.to_vec();
+    }
+    let mut boxes = vec![
         (FilterKind::Global, ChatPhrase::KindGlobal),
         (FilterKind::Whispers, ChatPhrase::KindWhispers),
         (FilterKind::Table, ChatPhrase::KindTable),
@@ -79,9 +88,9 @@ fn choices(at_table: bool) -> [(FilterKind, ChatPhrase); 8] {
         } else {
             (FilterKind::Presence, ChatPhrase::KindPresence)
         },
-        (FilterKind::Notices, ChatPhrase::KindNotices),
-        (FilterKind::Timestamps, ChatPhrase::KindTimestamps),
-    ]
+    ];
+    boxes.extend(beside);
+    boxes
 }
 
 fn controls(
@@ -89,7 +98,7 @@ fn controls(
     fonts: &UiFonts,
     root: Entity,
     lang: Lang,
-    at_table: bool,
+    (tab, at_table): (ChatTab, bool),
     filter: &TabFilter,
     inks: Inks,
 ) -> Vec<Control> {
@@ -107,7 +116,7 @@ fn controls(
         .id();
     commands.entity(root).add_child(grid);
     let mut controls = Vec::new();
-    for (kind, phrase) in choices(at_table) {
+    for (kind, phrase) in choices(tab, at_table) {
         let mark = commands
             .spawn((
                 icon_tf(fonts, z(11.0)),
@@ -161,16 +170,13 @@ fn controls(
 }
 
 /// A custom filter may deliberately hide the tab's own channel. Explain
-/// that state instead of claiming the player has never received messages.
+/// that state instead of claiming the player has never received messages. A
+/// person's and a group's tab cannot be hidden from itself.
 pub(super) fn hidden_channel(tab: ChatTab, filter: &TabFilter) -> Option<FilterKind> {
     match tab {
         ChatTab::Global if !filter.global => Some(FilterKind::Global),
         ChatTab::Table if !filter.table => Some(FilterKind::Table),
         ChatTab::Team if !filter.team => Some(FilterKind::Team),
-        ChatTab::Private if !filter.whispers => Some(FilterKind::Whispers),
-        ChatTab::Group if filter.groups == baylee_client_core::social::GroupPick::None => {
-            Some(FilterKind::Groups)
-        }
         _ => None,
     }
 }
@@ -325,7 +331,15 @@ pub(super) fn filter_dialog(
         ))
         .id();
     commands.entity(root).add_child(title);
-    let controls = controls(&mut commands, &fonts, root, lang, at_table, &filter, inks);
+    let controls = controls(
+        &mut commands,
+        &fonts,
+        root,
+        lang,
+        (tab, at_table),
+        &filter,
+        inks,
+    );
     *drawn = Some(MountedFilters {
         key,
         filter,

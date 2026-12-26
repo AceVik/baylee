@@ -15,7 +15,7 @@ use central_api::presence::{Activity as Doing, Choice};
 
 use crate::bugreport::refs::{Candidates, CardRef, PlayerRef};
 
-use super::commands::{GroupRef, Target};
+use super::commands::Target;
 use super::compose::{ComposeContext, Composer, ComposerKey, ComposerOutcome, LinkedCard};
 use super::contacts::{Contacts, FriendsView, HeldInvite, Invited};
 use super::convs::{Body, ChatLine, ConvId, ConvKind, Conversation, LineKey, LineKind, LineState};
@@ -29,8 +29,8 @@ use super::table::TableContext;
 use super::vault::{self, KeyHome, SecretSlot};
 use super::words::ChatPhrase;
 use super::{
-    ChatPrefs, ChatToast, DeviceRow, Effect, HttpTag, Intent, Me, Method, NoteState, SafetyView,
-    SecretValue, SocialLink, ToastButton, device_label,
+    ChatPrefs, ChatTab, ChatToast, DeviceRow, Effect, HttpTag, Intent, Me, Method, NoteState,
+    SafetyView, SecretValue, SocialLink, ToastButton, device_label,
 };
 use crate::notices::{About, Kind};
 
@@ -83,6 +83,7 @@ mod retained;
 mod scope;
 mod tables;
 mod unopened;
+mod views;
 pub use archive::{ARCHIVE_KEEPS, ArchiveError, MAX_CONVERSATIONS};
 pub use outbox::{Delay, KeyAsk};
 use outbox::{Pending, Unsent, Wait};
@@ -669,9 +670,18 @@ impl Social {
         }
     }
 
-    /// Whether `conv` is the chat that stands open on the screen.
+    /// Whether `conv` is a chat that stands open on the screen: its own tab,
+    /// or All where that shows it.
     fn in_front(&self, conv: &ConvId) -> bool {
-        self.panel_open && self.in_view != InView::Covered && self.active.as_ref() == Some(conv)
+        self.panel_open
+            && self.in_view != InView::Covered
+            && match &self.active {
+                Some(active) => active == conv,
+                None => {
+                    self.composer.target() == &Target::Unaddressed(ChatTab::All)
+                        && self.prefs.filter(ChatTab::All).admits_conv(conv)
+                }
+            }
     }
 
     /// Whether what arrives in `conv` now is read as it arrives.
@@ -1249,7 +1259,7 @@ impl Social {
             let table_conv = new.table_conv();
             if let Some(conv) = table_conv {
                 self.conv_entry(&conv, 0).ended_at = None;
-                if matches!(self.composer.target(), Target::Sticky | Target::Global) {
+                if self.active.is_none() && self.composer.target() == &Target::Sticky {
                     self.composer.set_target(Target::Table);
                 }
             }
@@ -1607,36 +1617,12 @@ impl Social {
         &mut self.composer
     }
 
-    /// What Tab cycles through and `/w` completes, here.
+    /// What `/w` completes, here.
     #[must_use]
     pub fn compose_context(&self) -> ComposeContext {
-        let mut targets = Vec::new();
-        if let Some(table) = &self.table {
-            if table.table_conv().is_some() {
-                targets.push(Target::Table);
-            }
-            if table.team_conv().is_some() {
-                targets.push(Target::Team);
-            }
-        }
-        let mut recent: Vec<&Conversation> = self.convs.iter().filter(|c| c.open).collect();
-        recent.sort_by_key(|c| std::cmp::Reverse(c.lines.last().map_or(0, |l| l.at)));
-        for conv in &recent {
-            if let Some(partner) = conv.id.partner(&self.me.tag) {
-                targets.push(Target::Whisper(self.person_of(partner).handle));
-            }
-        }
-        for conv in &recent {
-            if let Conv::Group { id } = &conv.id
-                && let Some(n) = self.contacts.groups.iter().position(|g| g.id == *id)
-                && n < 9
-            {
-                targets.push(Target::Group(GroupRef::Number(n as u8 + 1)));
-            }
-        }
         let mut names: Vec<String> = self.known_people().into_iter().map(|p| p.handle).collect();
         names.dedup();
-        ComposeContext { targets, names }
+        ComposeContext { names }
     }
 
     /// The conversation a target writes to here, if any.

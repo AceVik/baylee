@@ -34,8 +34,8 @@ pub(super) fn fill_list(
     folds: Option<&logpanel::LogFolds>,
 ) {
     let inks = frame.inks();
-    let tab = ui.tab;
-    let filter = tab_filter(machine, ui, tab);
+    let tab = ui.tab();
+    let filter = machine.view_filter(&ui.view);
     let log_len = duel.map_or(0, |d| d.log.len());
     let log_identity = duel.map(|d| {
         (
@@ -98,12 +98,12 @@ pub(super) fn fill_list(
         // A foreign tab's rows and the empty sentence belong to the caller's
         // list, not to VirtualLog. A rewrite of this same log is different:
         // VirtualLog still knows those entities and replaces them itself.
-        if drawn.shown_tab != Some(tab) || drawn.log_lines == 0 {
+        if drawn.shown_view.as_ref() != Some(&ui.view) || drawn.log_lines == 0 {
             drawn.rows.reset();
             commands.entity(list).despawn_children();
         }
         drawn.list_key = key;
-        drawn.shown_tab = Some(tab);
+        drawn.shown_view = Some(ui.view.clone());
         drawn.chat_lines.clear();
         let lookup = logpanel::LogTexts(texts);
         let wording = logpanel::wording(duel, lang, &lookup);
@@ -158,9 +158,9 @@ pub(super) fn fill_list(
     // anything else draws it whole.
     let query = ui.history_find.as_ref().map_or("", |q| q.text().trim());
     let older = ui.older.as_ref();
-    if older == Some(&Older::List) {
-        older_list(
-            commands, fonts, lang, machine, ui, query, drawn, list, lists, &inks,
+    if let Some(page @ (Older::List | Older::Talks)) = older {
+        page_list(
+            commands, fonts, lang, machine, ui, page, query, drawn, list, lists, &inks,
         );
         return;
     }
@@ -176,19 +176,18 @@ pub(super) fn fill_list(
     let marker = ui
         .marker
         .as_ref()
-        .filter(|(t, _)| *t == tab && query.is_empty())
+        .filter(|(at, _)| *at == ui.view && query.is_empty())
         .map(|(_, k)| k);
     let compact = ui.compact || frame == Frame::Room;
     let base = key_of(&(
         &machine.me().gateway,
         &machine.me().tag,
-        tab,
+        &ui.view,
         &filter,
         hidden,
         (compact, query, all),
         with_log.then_some((log_len, log_identity)),
         lang as u8,
-        (tab == ChatTab::Group).then(|| shown_group(machine, ui)),
         (machine.table().map(|t| (&t.game, t.playing)), &older),
         marker,
     ));
@@ -197,7 +196,8 @@ pub(super) fn fill_list(
     // once the line has a stamp, otherwise it would disappear until the
     // next message. The log can advance without invalidating chat tabs.
     let scan = (base, machine.revision(), ui.arrivals.chat.len());
-    let same_list = drawn.shown_tab == Some(tab) && drawn.shown_older.as_ref() == older;
+    let same_list =
+        drawn.shown_view.as_ref() == Some(&ui.view) && drawn.shown_older.as_ref() == older;
     if same_list && drawn.chat_scan == Some(scan) {
         return;
     }
@@ -307,7 +307,7 @@ pub(super) fn fill_list(
     drawn.chat_lines = signature;
     drawn.chat_rows.clear();
     drawn.log_lines = 0;
-    drawn.shown_tab = Some(tab);
+    drawn.shown_view = Some(ui.view.clone());
     drawn.shown_older = older.cloned();
     drawn.rows.reset();
     commands.entity(list).despawn_children();
@@ -399,24 +399,27 @@ pub(super) fn fill_list(
     }
 }
 
-/// The older tables' list, drawn again when a table joins or leaves it, or
-/// its delete button is pressed.
+/// A list in the place of the tab, of the older tables or of every
+/// conversation: drawn again when a row joins, leaves or changes, or a delete
+/// button is pressed.
 #[allow(clippy::too_many_arguments)] // the list's place and what it shows
-fn older_list(
+fn page_list(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
     machine: &Social,
     ui: &ChatUi,
+    page: &Older,
     query: &str,
     drawn: &mut Drawn,
     list: Entity,
     lists: &mut Query<(&mut LogFollow, &mut ScrollPosition), With<LogList>>,
     inks: &Inks,
 ) {
-    let same = drawn.shown_older == Some(Older::List) && drawn.shown_tab == Some(ui.tab);
+    let same =
+        drawn.shown_older.as_ref() == Some(page) && drawn.shown_view.as_ref() == Some(&ui.view);
     let scan = (
-        key_of(&(query, &ui.older_armed, lang as u8)),
+        key_of(&(page, query, &ui.older_armed, ui.at_table, lang as u8)),
         machine.revision(),
         0,
     );
@@ -424,22 +427,30 @@ fn older_list(
         return;
     }
     drawn.chat_scan = Some(scan);
-    let tables = older::listed(machine, query, lang);
-    let key = key_of(&(&tables, scan.0, machine.prefs().history_days));
+    let (tables, talks) = if *page == Older::Talks {
+        (Vec::new(), older::talks(machine, ui, query, lang))
+    } else {
+        (older::listed(machine, query, lang), Vec::new())
+    };
+    let key = key_of(&(&tables, &talks, scan.0, machine.prefs().history_days));
     if same && key == drawn.list_key {
         return;
     }
     drawn.list_key = key;
-    drawn.shown_tab = Some(ui.tab);
-    drawn.shown_older = Some(Older::List);
+    drawn.shown_view = Some(ui.view.clone());
+    drawn.shown_older = Some(page.clone());
     drawn.chat_lines.clear();
     drawn.chat_rows.clear();
     drawn.log_lines = 0;
     drawn.rows.reset();
     commands.entity(list).despawn_children();
-    let kids = older::list_rows(commands, fonts, lang, machine, ui, &tables, inks);
+    let kids = if *page == Older::Talks {
+        older::talk_rows(commands, fonts, lang, &ui.view, &talks, inks)
+    } else {
+        older::list_rows(commands, fonts, lang, machine, ui, &tables, inks)
+    };
     commands.entity(list).add_children(&kids);
-    // The newest table is the first row, so the list opens at its top.
+    // What the player looks for is among the first rows: it opens at its top.
     if !same && let Ok((mut follow, mut scroll)) = lists.get_mut(list) {
         follow.stuck = false;
         follow.unseen = false;
@@ -532,33 +543,33 @@ pub(super) fn note_the_marker(
     host: Res<SocialHost>,
     mut ui: ResMut<ChatUi>,
     windows: Query<&Window>,
-    mut shown: Local<Option<(ChatTab, Option<String>)>>,
+    mut shown: Local<Option<ChatView>>,
     mut was_focused: Local<bool>,
 ) {
     let focused = super::window_focused(&windows);
     let regained = focused && !*was_focused;
     *was_focused = focused;
-    let now = (ui.shown() && ui.tab != ChatTab::Log).then(|| (ui.tab, ui.shown_group.clone()));
+    let now = (ui.shown() && ui.tab() != ChatTab::Log).then(|| ui.view.clone());
     if *shown == now && !regained {
         return;
     }
     let came = *shown != now;
     shown.clone_from(&now);
-    let Some((tab, _)) = now else {
+    let Some(view) = now else {
         if ui.marker.is_some() {
             ui.marker = None;
         }
         return;
     };
-    let found = host.machine().and_then(|m| first_unread(m, &ui, tab));
+    let found = host.machine().and_then(|m| first_unread(m, &ui, &view));
     // Focus coming back adds a divider for what arrived meanwhile; a tab
-    // that came into view keeps the one `select_tab` noted before the
+    // that came into view keeps the one `select` noted before the
     // machine read it, and drops one of another tab's.
     if found.is_some() {
         if ui.marker != found {
             ui.marker = found;
         }
-    } else if came && ui.marker.as_ref().is_some_and(|(t, _)| *t != tab) {
+    } else if came && ui.marker.as_ref().is_some_and(|(at, _)| *at != view) {
         ui.marker = None;
     }
 }
@@ -596,13 +607,10 @@ fn empty_sentence(
             }
         }
         ChatTab::Team => ChatPhrase::EmptyTeam.text(lang).to_string(),
-        ChatTab::Private => ChatPhrase::EmptyPrivate.text(lang).to_string(),
-        ChatTab::Group => match shown_group(machine, ui)
-            .and_then(|id| machine.contacts().group(&id).map(|g| g.name.clone()))
-        {
-            Some(name) => ChatPhrase::EmptyGroup.fill(lang, &[&name]),
-            None => ChatPhrase::EmptyGroupNone.text(lang).to_string(),
-        },
+        ChatTab::Private => {
+            ChatPhrase::EmptyPerson.fill(lang, &[&view_name(machine, &ui.view, lang)])
+        }
+        ChatTab::Group => ChatPhrase::EmptyGroup.fill(lang, &[&view_name(machine, &ui.view, lang)]),
         ChatTab::All | ChatTab::Log => ChatPhrase::EmptyAll.text(lang).to_string(),
     }
 }

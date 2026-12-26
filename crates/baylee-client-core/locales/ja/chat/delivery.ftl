@@ -20,3 +20,7 @@ SendUpdate = 未送信・Bayleeを更新してからもう一度送信してく�
 UnopenedKey = { $player }からのメッセージはまだ開けません。鍵が不明です。Bayleeが問い合わせを続けます。
 UnopenedDamaged = { $player }からのメッセージを開けません。破損しているか、以前のあなたの鍵に宛てたものです。もう一度送ってもらってください。
 UnopenedNewer = { $player }からのメッセージを表示できません。新しいバージョンのBayleeで書かれています。読むにはBayleeを更新してください。
+CloseTab = この会話を閉じる
+AllConversations = すべての会話
+EmptyPerson = { $name }とのメッセージはまだありません。
+WriteInATab = 会話を選ぶか、/w 名前#タグ と入力…

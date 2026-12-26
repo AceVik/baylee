@@ -1,26 +1,141 @@
-//! The window's head: the tab row and its buttons, the Group tab's bar,
-//! and the pills and text buttons they are built of.
+//! The window's head: the tab row and its buttons, a group's bar, and the
+//! pills and text buttons they are built of.
 
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 
+/// One tab as the head draws it.
+#[derive(Clone, Hash, Debug)]
+pub(super) struct Tab {
+    pub(super) view: ChatView,
+    /// What stands on it: a person's or a group's name, or the fixed tab's.
+    pub(super) name: String,
+    /// Whose picture it wears: a person's whole handle.
+    pub(super) face: Option<String>,
+    pub(super) unread: u32,
+    pub(super) urgent: bool,
+}
+
+/// The tabs that stand, with their names and counts.
+pub(super) fn tabs(machine: &Social, shown: &ChatView, in_game: bool, lang: Lang) -> Vec<Tab> {
+    machine
+        .views(shown, in_game)
+        .into_iter()
+        .map(|view| {
+            let (unread, urgent) = machine.view_unread(&view);
+            let face = view
+                .own()
+                .and_then(|conv| conv.partner(&machine.me().tag))
+                .map(|tag| machine.person(tag).handle);
+            Tab {
+                name: view_name(machine, &view, lang),
+                face,
+                unread,
+                urgent,
+                view,
+            }
+        })
+        .collect()
+}
+
+/// How the fixed tabs are named. A person's and a group's tab always shows
+/// its name: a picture alone says too little.
 #[derive(Clone, Copy, Hash, Debug, PartialEq, Eq)]
 enum Labels {
     Full,
     Names,
     Active,
-    Icons,
+}
+
+/// The widest a name gets on a person's or a group's tab.
+const NAME_MAX: f32 = 104.0;
+/// The picture on a person's tab.
+const FACE: f32 = 18.0;
+/// The cross on a person's tab.
+const CROSS: f32 = 18.0;
+/// The button that lists the tabs without room.
+const MORE: f32 = 44.0;
+
+impl Tab {
+    fn width(&self, on: bool, labels: Labels) -> f32 {
+        let name = self
+            .name
+            .chars()
+            .map(|ch| if ch.is_ascii() { 7.4 } else { 13.0 })
+            .sum::<f32>();
+        let badge = if self.unread > 0 { 30.0 } else { 0.0 };
+        if self.view.own().is_some() {
+            let cross = if on && self.view.is_person() {
+                CROSS + 4.0
+            } else {
+                0.0
+            };
+            return name.min(NAME_MAX) + 38.0 + badge + cross;
+        }
+        match labels {
+            Labels::Full => name + 33.0 + badge,
+            Labels::Names => name + 15.0 + badge,
+            Labels::Active if on => name + 38.0,
+            Labels::Active => 32.0,
+        }
+    }
+}
+
+/// Which tabs stand in a row `available` wide, by their places, and how the
+/// fixed ones are named. The one shown always stands. Where not all have
+/// room, the fixed ones come first, then the people, the newest first, then
+/// the groups; the rest is on the list behind the button at the row's end.
+fn lay(available: f32, tabs: &[Tab], shown: &ChatView) -> (Labels, Vec<usize>) {
+    let on = |tab: &Tab| tab.view == *shown;
+    for labels in [Labels::Full, Labels::Names, Labels::Active] {
+        let width: f32 = tabs.iter().map(|tab| tab.width(on(tab), labels)).sum();
+        if width <= available {
+            return (labels, (0..tabs.len()).collect());
+        }
+    }
+    let labels = Labels::Active;
+    let mut stand: Vec<usize> = tabs.iter().position(on).into_iter().collect();
+    let mut used: f32 = MORE
+        + stand
+            .iter()
+            .map(|at| tabs[*at].width(true, labels))
+            .sum::<f32>();
+    let kinds: [fn(&ChatView) -> bool; 3] = [
+        |view| view.own().is_none(),
+        ChatView::is_person,
+        |view| view.own().is_some() && !view.is_person(),
+    ];
+    'row: for kind in kinds {
+        for (at, tab) in tabs.iter().enumerate() {
+            if on(tab) || !kind(&tab.view) {
+                continue;
+            }
+            let width = tab.width(false, labels);
+            if used + width > available {
+                break 'row;
+            }
+            used += width;
+            stand.push(at);
+        }
+    }
+    stand.sort_unstable();
+    (labels, stand)
 }
 
 /// Keep every channel reachable at minimum width. Layout only changes
 /// when crossing a threshold, not on each pixel of a resize.
-#[derive(Clone, Copy, Hash)]
+#[derive(Clone, Hash)]
+#[allow(clippy::struct_excessive_bools)] // each says whether one thing stands
 pub(super) struct Style {
     labels: Labels,
+    /// The tabs with room in the row, by their places.
+    stand: Vec<usize>,
     frame: Frame,
     filter: Filter,
     /// The older tables' button: whether it stands, and is pressed in.
     older: (bool, bool),
+    /// The list of all tabs stands in the tab's place.
+    pub(super) listing: bool,
     pub(super) compact: bool,
     pub(super) searching: bool,
     /// Only the head stands.
@@ -41,13 +156,13 @@ impl Style {
         width: f32,
         frame: Frame,
         guest: bool,
-        counts: &[(ChatTab, u32, bool)],
-        active: ChatTab,
-        lang: Lang,
+        tabs: &[Tab],
+        shown: &ChatView,
         filter: &TabFilter,
         older: (bool, bool),
     ) -> Self {
         let lobby = frame == Frame::Lobby;
+        let active = shown.tab();
         let tools = 2.0
             + f32::from(older.0)
             + f32::from(!guest)
@@ -58,32 +173,7 @@ impl Style {
                 1. + f32::from(frame != Frame::Room)
             };
         let available = width - resize::HANDLE - 12.0 - tools * (HEAD_BTN + 4.0);
-        let mut icons = 0.0;
-        let mut names = 0.0;
-        let mut full = 0.0;
-        let mut current = 0.0;
-        for &(tab, count, _) in counts {
-            let name = tab_name(tab, lang)
-                .chars()
-                .map(|ch| if ch.is_ascii() { 7.4 } else { 13.0 })
-                .sum::<f32>();
-            let badge = if count > 0 { 30.0 } else { 0.0 };
-            icons += 32.0;
-            names += name + 15.0 + badge;
-            full += name + 33.0 + badge;
-            if active == tab {
-                current = name + 6.0;
-            }
-        }
-        let labels = if available >= full {
-            Labels::Full
-        } else if available >= names {
-            Labels::Names
-        } else if available >= icons + current {
-            Labels::Active
-        } else {
-            Labels::Icons
-        };
+        let (labels, stand) = lay(available, tabs, shown);
         let filter = if filter::hidden_channel(active, filter).is_some() {
             Filter::Hidden
         } else if *filter == TabFilter::standard(active) {
@@ -93,9 +183,11 @@ impl Style {
         };
         Self {
             labels,
+            stand,
             frame,
             filter,
             older,
+            listing: false,
             compact: false,
             searching: false,
             folded: false,
@@ -104,7 +196,8 @@ impl Style {
     }
 }
 
-fn channel(tab: ChatTab, inks: &Inks) -> (char, Color) {
+/// A kind of tab's mark and its ink.
+pub(super) fn channel(tab: ChatTab, inks: &Inks) -> (char, Color) {
     match tab {
         ChatTab::Global => (glyph::CHAT, rows::GLOBAL_INK),
         ChatTab::Table => (glyph::CHAIR, inks.accent),
@@ -116,34 +209,17 @@ fn channel(tab: ChatTab, inks: &Inks) -> (char, Color) {
     }
 }
 
-fn tab_chip(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    lang: Lang,
-    (tab, unread, urgent): (ChatTab, u32, bool),
-    on: bool,
-    inks: &Inks,
-    labels: Labels,
-) -> Entity {
-    let (mark, accent) = channel(tab, inks);
-    let ink = if on {
-        accent
-    } else if unread > 0 {
-        inks.ink
-    } else {
-        inks.soft
-    };
+/// A tab's own ground and the line under it, lit while it is the one shown.
+fn chip(commands: &mut Commands, tab: &Tab, on: bool, accent: Color) -> Entity {
     let bg = if on {
         accent.with_alpha(0.105)
     } else {
         Color::NONE
     };
-    let caption = tab_name(tab, lang);
-    let compact = matches!(labels, Labels::Active | Labels::Icons);
-    let button = commands
+    commands
         .spawn((
             UiButton,
-            ChatPress::Tab(tab),
+            ChatPress::Tab(tab.view.clone()),
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
@@ -158,10 +234,65 @@ fn tab_chip(
             BackgroundColor(bg),
             BorderColor::all(if on { accent } else { Color::NONE }),
             Feel::new(bg),
-            super::super::hint_bundle(caption),
+            super::super::hint_bundle(tab.face.clone().unwrap_or_else(|| tab.name.clone())),
         ))
-        .id();
-    if labels != Labels::Names {
+        .id()
+}
+
+/// A tab's name.
+fn chip_name(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    tab: &Tab,
+    on: bool,
+    ink: Color,
+    most: Val,
+) -> Entity {
+    commands
+        .spawn((
+            Text::new(tab.name.clone()),
+            if on {
+                tf_bold(fonts, z(12.5))
+            } else {
+                tf(fonts, z(12.5))
+            },
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Node {
+                min_width: zpx(0.0),
+                max_width: most,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+fn tab_chip(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    tab: &Tab,
+    on: bool,
+    inks: &Inks,
+    labels: Labels,
+) -> Entity {
+    let (mark, accent) = channel(tab.view.tab(), inks);
+    let ink = if on {
+        accent
+    } else if tab.unread > 0 {
+        inks.ink
+    } else {
+        inks.soft
+    };
+    let button = chip(commands, tab, on, accent);
+    let own = tab.view.own();
+    let compact = own.is_none() && labels == Labels::Active;
+    if let Some(face) = &tab.face {
+        let face = crate::shellkit::avatar::disc(commands, fonts, face, z(FACE));
+        commands.entity(button).add_child(face);
+    } else if own.is_some() || labels != Labels::Names {
         let icon = commands
             .spawn((
                 Text::new(mark.to_string()),
@@ -172,29 +303,17 @@ fn tab_chip(
             .id();
         commands.entity(button).add_child(icon);
     }
-    if !compact || (on && labels == Labels::Active) {
-        let label = commands
-            .spawn((
-                Text::new(caption),
-                if on {
-                    tf_bold(fonts, z(12.5))
-                } else {
-                    tf(fonts, z(12.5))
-                },
-                TextColor(ink),
-                TextLayout::no_wrap(),
-                Node {
-                    min_width: zpx(0.0),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(button).add_child(label);
+    if !compact || on {
+        let most = if own.is_some() {
+            zpx(NAME_MAX)
+        } else {
+            Val::Auto
+        };
+        let name = chip_name(commands, fonts, tab, on, ink, most);
+        commands.entity(button).add_child(name);
     }
-    if unread > 0 {
-        let pill = count_pill(commands, fonts, unread, urgent, inks);
+    if tab.unread > 0 {
+        let pill = count_pill(commands, fonts, tab.unread, tab.urgent, inks);
         if compact {
             commands
                 .entity(pill)
@@ -207,7 +326,49 @@ fn tab_chip(
         }
         commands.entity(button).add_child(pill);
     }
+    if on && let Some(cross) = cross(commands, fonts, lang, &tab.view, inks) {
+        commands.entity(button).add_child(cross);
+    }
     button
+}
+
+/// The cross that closes a person's tab; no other tab has one.
+pub(super) fn cross(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    view: &ChatView,
+    inks: &Inks,
+) -> Option<Entity> {
+    let conv = view.own().filter(|_| view.is_person())?.clone();
+    Some(
+        commands
+            .spawn((
+                UiButton,
+                ChatPress::CloseTab(conv),
+                Node {
+                    width: zpx(CROSS),
+                    height: zpx(CROSS),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(Val::Px(
+                        crate::shellkit::tokens::RADIUS_CONTROL,
+                    )),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                Feel::new(Color::NONE),
+                super::super::hint_bundle(ChatPhrase::CloseTab.text(lang)),
+                children![(
+                    Text::new(glyph::CLOSE.to_string()),
+                    icon_tf(fonts, z(9.0)),
+                    TextColor(inks.soft),
+                    Pickable::IGNORE,
+                )],
+            ))
+            .id(),
+    )
 }
 
 /// The tab row's contents: the tabs left, the head's buttons right.
@@ -215,22 +376,70 @@ pub(super) fn head_parts(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
-    counts: &[(ChatTab, u32, bool)],
-    active: ChatTab,
-    style: Style,
+    tabs: &[Tab],
+    shown: &ChatView,
+    style: &Style,
 ) -> Vec<Entity> {
     let inks = style.frame.inks();
     let mut out = Vec::new();
-    for &entry in counts {
-        out.push(tab_chip(
+    for (place, tab) in style
+        .stand
+        .iter()
+        .filter_map(|at| tabs.get(*at))
+        .enumerate()
+    {
+        let chip = tab_chip(
             commands,
             fonts,
             lang,
-            entry,
-            entry.0 == active,
+            tab,
+            tab.view == *shown,
             &inks,
             style.labels,
-        ));
+        );
+        if let Some(walks) = stops::item("tab", place) {
+            commands.entity(chip).insert(walks);
+        }
+        out.push(chip);
+    }
+    if style.stand.len() < tabs.len() || style.listing {
+        let folded = tabs
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| !style.stand.contains(at));
+        let (unread, urgent) = folded.fold((0, false), |(sum, urgent), (_, tab)| {
+            (sum + tab.unread, urgent || tab.urgent)
+        });
+        let press = ChatPress::Older(if style.listing {
+            OlderPress::Back
+        } else {
+            OlderPress::Talks
+        });
+        let more = tool(
+            commands,
+            fonts,
+            &inks,
+            style.listing,
+            (
+                glyph::CHEVRON_DOWN,
+                press,
+                ChatPhrase::AllConversations.text(lang).to_owned(),
+            ),
+        );
+        commands.entity(more).insert(stops::one("more"));
+        if unread > 0 {
+            let pill = count_pill(commands, fonts, unread, urgent, &inks);
+            commands
+                .entity(pill)
+                .entry::<Node>()
+                .and_modify(|mut node| {
+                    node.position_type = PositionType::Absolute;
+                    node.top = zpx(-6.0);
+                    node.right = zpx(-10.0);
+                });
+            commands.entity(more).add_child(pill);
+        }
+        out.push(more);
     }
     let spacer = commands
         .spawn((
@@ -242,7 +451,7 @@ pub(super) fn head_parts(
         ))
         .id();
     out.push(spacer);
-    append_tools(commands, fonts, lang, active, style, &inks, &mut out);
+    append_tools(commands, fonts, lang, shown.tab(), style, &inks, &mut out);
     out
 }
 
@@ -319,7 +528,7 @@ fn walked_tool(
     commands: &mut Commands,
     fonts: &UiFonts,
     inks: &Inks,
-    style: Style,
+    style: &Style,
     (glyph, press, tip): (char, ChatPress, String),
 ) -> Entity {
     let walks = match press {
@@ -344,7 +553,7 @@ fn append_tools(
     fonts: &UiFonts,
     lang: Lang,
     active: ChatTab,
-    style: Style,
+    style: &Style,
     inks: &Inks,
     out: &mut Vec<Entity>,
 ) {
@@ -485,136 +694,29 @@ pub(crate) fn count_pill(
         .id()
 }
 
-/// The Group tab's bar: the shown group's name with its dropdown, and its
-/// member count.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one part, top to bottom
+/// A group's bar: its name, and how many are in it and here.
 pub(super) fn group_bar(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
-    machine: &Social,
-    groups: &[(String, String, u32)],
-    shown: Option<&str>,
-    menu: bool,
+    name: &str,
+    (members, online): (usize, usize),
     inks: &Inks,
 ) -> Vec<Entity> {
-    let Some(shown) = shown else {
-        let label = commands
-            .spawn((
-                Text::new(ChatPhrase::NoGroupYet.text(lang)),
-                tf(fonts, z(11.5)),
-                TextColor(inks.soft),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let new = text_button(
-            commands,
-            fonts,
-            ChatPhrase::NewGroupButton.text(lang),
-            ChatPress::NewGroup,
-            inks,
-        );
-        return vec![label, new];
-    };
-    let name = groups
-        .iter()
-        .find(|(id, _, _)| id == shown)
-        .map_or_else(String::new, |(_, n, _)| n.clone());
-    let group = machine.contacts().group(shown);
-    let members = group.map_or(0, |g| g.members.len());
-    let online = group.map_or(0, |g| {
-        g.members
-            .iter()
-            .filter(|m| {
-                m.person.tag == machine.me().tag
-                    || machine.contacts().friend(&m.person.tag).is_some_and(|f| {
-                        f.presence.status != baylee_protocol::social::Shown::Offline
-                    })
-            })
-            .count()
-    });
-    let picker = commands
+    let name = commands
         .spawn((
-            UiButton,
-            ChatPress::GroupMenu,
+            Text::new(name),
+            tf_bold(fonts, z(11.5)),
+            TextColor(rows::GROUP_INK),
+            TextLayout::no_wrap(),
             Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: zpx(6.0),
+                min_width: zpx(0.0),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::NONE),
-            Feel::new(Color::NONE),
-            children![
-                (
-                    Text::new(name),
-                    tf_bold(fonts, z(11.5)),
-                    TextColor(rows::GROUP_INK),
-                    Pickable::IGNORE,
-                ),
-                (
-                    Text::new(glyph::CHEVRON_DOWN.to_string()),
-                    icon_tf(fonts, z(8.0)),
-                    TextColor(inks.soft),
-                    Pickable::IGNORE,
-                ),
-            ],
+            Pickable::IGNORE,
         ))
         .id();
-    if menu {
-        let list = commands
-            .spawn((
-                ChatSurface,
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: zpx(SUB_H),
-                    left: zpx(0.0),
-                    min_width: zpx(220.0),
-                    flex_direction: FlexDirection::Column,
-                    // A menu of the kit's: its radius, ground and rim.
-                    padding: UiRect::all(zpx(6.0)),
-                    border: UiRect::all(zpx(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(
-                        crate::shellkit::tokens::RADIUS_PANEL,
-                    )),
-                    ..default()
-                },
-                BackgroundColor(Color::NONE),
-                crate::shellkit::glass::ground_of(
-                    inks.hour.look(),
-                    crate::shellkit::glass::Density::Solid,
-                ),
-                crate::shellkit::glass::rim_of(inks.hour.look()),
-                crate::shellkit::surfaces::elevation_popover(),
-                stacked(20),
-            ))
-            .id();
-        for (id, name, unread) in groups {
-            let tick = if id == shown { "\u{2713} " } else { "   " };
-            let label = if *unread > 0 {
-                format!("{tick}{name}  ({unread})")
-            } else {
-                format!("{tick}{name}")
-            };
-            let row = text_button(
-                commands,
-                fonts,
-                &label,
-                ChatPress::ShowGroup(id.clone()),
-                inks,
-            );
-            commands.entity(list).add_child(row);
-        }
-        let new = text_button(
-            commands,
-            fonts,
-            ChatPhrase::NewGroupButton.text(lang),
-            ChatPress::NewGroup,
-            inks,
-        );
-        commands.entity(list).add_child(new);
-        commands.entity(picker).add_child(list);
-    }
     let count = commands
         .spawn((
             Text::new(
@@ -622,10 +724,29 @@ pub(super) fn group_bar(
             ),
             tf(fonts, z(11.0)),
             TextColor(inks.soft),
+            Node {
+                flex_shrink: 0.0,
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id();
-    vec![picker, count]
+    vec![name, count]
+}
+
+/// How many are in a group, and how many of them are here.
+pub(super) fn group_count(machine: &Social, id: &str) -> (usize, usize) {
+    let Some(group) = machine.contacts().group(id) else {
+        return (0, 0);
+    };
+    let here = group.members.iter().filter(|m| {
+        m.person.tag == machine.me().tag
+            || machine
+                .contacts()
+                .friend(&m.person.tag)
+                .is_some_and(|f| f.presence.status != baylee_protocol::social::Shown::Offline)
+    });
+    (group.members.len(), here.count())
 }
 
 /// An answer under a line, reached by the keyboard's cursor as well.

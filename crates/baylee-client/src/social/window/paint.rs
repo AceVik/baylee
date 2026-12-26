@@ -25,34 +25,26 @@ pub(super) fn fill(
 ) {
     let inks = frame.inks();
     let game_open = duel.is_some();
-    let tabs = drawn_tabs(machine, game_open);
     // The head.
     if let Some(head) = drawn.head {
-        let counts: Vec<(ChatTab, u32, bool)> = tabs
-            .iter()
-            .map(|t| {
-                if t.is_chat() {
-                    let (n, urgent) = machine.unread_where(&tab_filter(machine, ui, *t));
-                    (*t, n, urgent)
-                } else {
-                    (*t, 0, false)
-                }
-            })
-            .collect();
+        let tabs = head::tabs(machine, &ui.view, game_open, lang);
         let guest = machine.me().guest;
         let mut style = head::Style::new(
             width,
             frame,
             guest,
-            &counts,
-            ui.tab,
-            lang,
-            &machine.prefs().filter(ui.tab),
-            (
-                ui.older.is_some() || machine.has_older_tables(),
-                ui.older.is_some(),
-            ),
+            &tabs,
+            &ui.view,
+            &machine.prefs().filter(ui.tab()),
+            {
+                let reading = ui
+                    .older
+                    .as_ref()
+                    .is_some_and(|older| *older != Older::Talks);
+                (reading || machine.has_older_tables(), reading)
+            },
         );
+        style.listing = ui.older == Some(Older::Talks);
         style.compact = ui.compact;
         style.folded = ui.minimised;
         style.searching = ui.history_find.is_some();
@@ -69,40 +61,33 @@ pub(super) fn fill(
                 Status::Dnd => ChatPhrase::StatusDnd,
             }
         });
-        let key = key_of(&(&counts, ui.tab, lang as u8, style));
+        let key = key_of(&(&tabs, &ui.view, lang as u8, &style));
         if key != drawn.head_key {
             drawn.head_key = key;
             commands.entity(head).despawn_children();
-            let kids = head_parts(commands, fonts, lang, &counts, ui.tab, style);
+            let kids = head_parts(commands, fonts, lang, &tabs, &ui.view, &style);
             commands.entity(head).add_children(&kids);
         }
     }
-    // The Group tab's bar.
+    // The bar under the tabs: a group's, and what stands in a tab's place.
     if let Some(sub) = drawn.sub {
-        let groups: Vec<(String, String, u32)> = machine
-            .contacts()
-            .groups
-            .iter()
-            .map(|g| {
-                let conv = Conv::Group { id: g.id.clone() };
-                let unread = machine.conversation(&conv).map_or(0, |c| c.unread);
-                (g.id.clone(), g.name.clone(), unread)
-            })
-            .collect();
-        let shown = shown_group(machine, ui);
+        let group = match &ui.view {
+            ChatView::With(Conv::Group { id }) => Some((
+                view_name(machine, &ui.view, lang),
+                head::group_count(machine, id),
+            )),
+            _ => None,
+        };
         let older = ui.older.as_ref();
         let key = key_of(&(
-            ui.tab == ChatTab::Group,
+            &group,
             older.map(|view| (view, &ui.older_armed, machine.revision())),
-            &groups,
-            &shown,
-            ui.group_menu,
             lang as u8,
         ));
         if key != drawn.sub_key {
             drawn.sub_key = key;
             commands.entity(sub).despawn_children();
-            if ui.tab == ChatTab::Group || older.is_some() {
+            if group.is_some() || older.is_some() {
                 commands.entity(sub).insert(Node {
                     display: Display::Flex,
                     height: zpx(SUB_H),
@@ -114,18 +99,12 @@ pub(super) fn fill(
                     border: UiRect::bottom(zpx(1.0)),
                     ..default()
                 });
-                let kids = match older {
-                    Some(view) => older::bar(commands, fonts, lang, machine, ui, view, &inks),
-                    None => group_bar(
-                        commands,
-                        fonts,
-                        lang,
-                        machine,
-                        &groups,
-                        shown.as_deref(),
-                        ui.group_menu,
-                        &inks,
-                    ),
+                let kids = match (older, &group) {
+                    (Some(view), _) => older::bar(commands, fonts, lang, machine, ui, view, &inks),
+                    (None, Some((name, count))) => {
+                        group_bar(commands, fonts, lang, name, *count, &inks)
+                    }
+                    (None, None) => Vec::new(),
                 };
                 commands.entity(sub).add_children(&kids);
             } else {
@@ -138,13 +117,13 @@ pub(super) fn fill(
     }
     // The encryption's line.
     if let Some(note) = drawn.note {
-        let conv = tab_conv(machine, ui, ui.tab);
+        let conv = machine.view_conv(&ui.view);
         let to = conv.as_ref().and_then(|c| machine.encrypted_to(c));
         let verified = conv
             .as_ref()
             .and_then(|c| c.partner(&machine.me().tag))
             .is_some_and(|t| machine.safety_verified(t));
-        let show_note = ui.tab != ChatTab::Log
+        let show_note = ui.tab() != ChatTab::Log
             && ui.older.is_none()
             && (backup.is_some()
                 || trouble.is_some()
@@ -245,8 +224,8 @@ pub(super) fn fill(
     }
     // The composer.
     if let Some(composer) = drawn.composer {
-        // An older table is read, not written to.
-        let hidden = ui.older.is_some();
+        // An older table and the game's log are read, not written to.
+        let hidden = ui.older.is_some() || ui.tab() == ChatTab::Log;
         if drawn.unwritable != hidden {
             drawn.unwritable = hidden;
             commands

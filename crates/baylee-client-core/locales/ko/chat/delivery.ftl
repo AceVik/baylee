@@ -20,3 +20,7 @@ SendUpdate = 전송되지 않음 · Baylee를 업데이트한 뒤 다시 보내�
 UnopenedKey = { $player } 님의 메시지를 아직 열 수 없습니다. 키를 알 수 없어 Baylee가 계속 요청합니다.
 UnopenedDamaged = { $player } 님의 메시지를 열 수 없습니다. 손상되었거나 이전 키로 보낸 것입니다. 다시 보내 달라고 하세요.
 UnopenedNewer = { $player } 님의 메시지를 표시할 수 없습니다. 더 새로운 버전의 Baylee에서 작성했습니다. 읽으려면 Baylee를 업데이트하세요.
+CloseTab = 이 대화 닫기
+AllConversations = 모든 대화
+EmptyPerson = { $name } 님과 나눈 메시지가 아직 없습니다.
+WriteInATab = 대화를 고르거나 /w 이름#태그 입력…

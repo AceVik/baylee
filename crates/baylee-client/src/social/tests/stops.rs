@@ -2,6 +2,7 @@
 //! the head's buttons and the older tables, presses and deletes them, and
 //! gives every key back.
 
+use baylee_client_core::social::ChatTab;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
@@ -87,6 +88,17 @@ fn to_the_buttons(rig: &mut Rig) {
     key(rig, KeyCode::ArrowUp, &Key::ArrowUp, alt);
 }
 
+/// On from wherever the cursor is, to the button `id`.
+fn go_to(rig: &mut Rig, id: &str) {
+    for _ in 0..12 {
+        if at(rig).is_some_and(|(at, _)| at == id) {
+            return;
+        }
+        tab(rig);
+    }
+    panic!("the walk never came to {id}");
+}
+
 fn at(rig: &Rig) -> Option<(&'static str, u16)> {
     let report = rig.app.world().resource::<FocusReport>();
     report.stop.map(|stop| {
@@ -118,12 +130,22 @@ fn the_cursor_comes_when_it_is_asked_for_and_goes_a_step_at_a_time() {
     to_the_buttons(&mut rig);
     assert!(!ui(&rig).typing && held_from_the_game(&rig));
     let mut walked = vec![at(&rig)];
-    for _ in 0..2 {
+    while walked.last() != Some(&Some(("close", 0))) && walked.len() < 12 {
         tab(&mut rig);
         walked.push(at(&rig));
     }
-    let head = ["older", "close", "older"].map(|id| Some((id, 0)));
-    assert_eq!(walked, head, "the head's buttons, as they are drawn");
+    let shown = rig.ui().view.clone();
+    let place = rig
+        .machine()
+        .views(&shown, true)
+        .iter()
+        .position(|view| *view == shown)
+        .and_then(|at| u16::try_from(at).ok())
+        .expect("the tab shown stands");
+    let head = [("tab", place), ("older", 0), ("close", 0)].map(Some);
+    assert_eq!(walked[0], head[0], "on the tab shown");
+    assert_eq!(walked[walked.len() - 2..], head[1..], "then the buttons");
+    go_to(&mut rig, "older");
 
     enter(&mut rig);
     assert_eq!(ui(&rig).older, Some(Older::List));
@@ -147,6 +169,7 @@ fn the_cursor_comes_when_it_is_asked_for_and_goes_a_step_at_a_time() {
 fn an_older_table_is_deleted_by_the_delete_key_on_its_second_press() {
     let mut rig = writing();
     to_the_buttons(&mut rig);
+    go_to(&mut rig, "older");
     enter(&mut rig);
     delete(&mut rig);
     assert_eq!(older(&rig), 2, "asked first");
@@ -198,4 +221,38 @@ fn a_chat_that_is_gone_gives_the_keys_back() {
         assert!(!ui(&rig).open, "{way}");
         assert!(!ui(&rig).walking && !held_from_the_game(&rig), "{way}");
     }
+}
+
+/// A person's tab is picked with the arrows, closed, and brought back by the
+/// next message, by the keyboard alone.
+#[test]
+fn a_persons_tab_is_picked_and_closed_by_the_keyboard() {
+    let mut rig = writing();
+    rig.bob_says("hello");
+    rig.frames(4);
+    let bob = super::pane::view(ChatTab::Private);
+    let views = |rig: &Rig| rig.machine().views(&ui(rig).view, true);
+    let place = views(&rig).iter().position(|view| *view == bob);
+    let place = u16::try_from(place.expect("Bob has a tab")).expect("few tabs");
+
+    to_the_buttons(&mut rig);
+    for _ in 0..place {
+        if at(&rig) == Some(("tab", place)) {
+            break;
+        }
+        key(&mut rig, KeyCode::ArrowRight, &Key::ArrowRight, None);
+    }
+    assert_eq!(at(&rig), Some(("tab", place)));
+    enter(&mut rig);
+    assert_eq!(ui(&rig).view, bob, "picked");
+    assert!(ui(&rig).typing, "and the box writes to it");
+
+    to_the_buttons(&mut rig);
+    assert_eq!(at(&rig), Some(("tab", place)), "on the tab shown");
+    delete(&mut rig);
+    assert_ne!(ui(&rig).view, bob, "closed");
+    assert!(!views(&rig).contains(&bob));
+    rig.bob_says("still there?");
+    rig.frames(4);
+    assert!(views(&rig).contains(&bob), "the next message brings it back");
 }

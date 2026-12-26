@@ -700,9 +700,6 @@ impl Social {
             }
         };
         if text.is_empty() {
-            if !matches!(to, Target::Sticky) {
-                self.composer.set_target(to.clone());
-            }
             self.open_conv(&conv, now_ms, out);
             return Ran::Done;
         }
@@ -721,10 +718,6 @@ impl Social {
             if context.original(self, &conv).is_some() {
                 body.attachment = Some(context);
             }
-        }
-        if !matches!(to, Target::Sticky) && !matches!(to, Target::Whisper(_)) {
-            // `/t`, `/team`, `/g`: WoW keeps the channel for the next line.
-            self.composer.set_target(to.clone());
         }
         self.send(&conv, body, now_ms, rng, out);
         Ran::Sent
@@ -772,6 +765,13 @@ impl Social {
                 Conv::dm(&self.me.tag, &tag).ok_or(CommandFault::NotHere(target.clone()))
             }
             Target::Unaddressed(_) => Err(CommandFault::NotHere(target.clone())),
+            // What is typed in a person's or a group's tab goes there, whatever
+            // name the chip shows and wherever a command wrote before.
+            Target::Sticky if matches!(self.active, Some(Conv::Dm { .. } | Conv::Group { .. })) => {
+                self.active
+                    .clone()
+                    .ok_or(CommandFault::NotHere(Target::Sticky))
+            }
             Target::Sticky => match self.composer.target() {
                 Target::Sticky => self
                     .active

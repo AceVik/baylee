@@ -71,3 +71,16 @@ UnopenedDamaged = A message from { $player } can't be opened: it is damaged or w
 # In place of a message this version cannot show.
 # Arguments: player
 UnopenedNewer = A message from { $player } can't be shown: a newer version of Baylee wrote it. Update Baylee to read it.
+
+# The cross on a person's chat tab; it comes back with the next message.
+CloseTab = Close this conversation
+
+# The button at the end of the chat's tabs, and the title of the list it opens: every tab, those without room included.
+AllConversations = All conversations
+
+# A person's own chat tab before anything was said.
+# Arguments: name
+EmptyPerson = Nothing has been said with { $name } yet.
+
+# The box on the All tab, which writes to nobody by itself.
+WriteInATab = Choose a conversation, or type /w Name#tag…

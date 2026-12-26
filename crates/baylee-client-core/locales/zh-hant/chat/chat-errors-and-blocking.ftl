@@ -82,7 +82,6 @@ LeaveGroup = 離開群組
 InviteToGroup = 邀請好友…
 DeleteGroup = 刪除群組
 GroupCount = { $count } 人 · { $online } 人線上
-NoGroupYet = 尚無群組
 GroupNameLabel = 群組名稱
 NicknameLabel = { $player } 的暱稱
 InviteLabel = 邀請好友（Name#tag）

@@ -1,11 +1,13 @@
-//! The chat window's fixed tabs and what each shows (the chat window
-//! design, §3): All · Log · Table · Team · Private · Group, each with a
-//! filter of the kinds of line it admits.
+//! The chat window's tabs and what each shows (the chat window design, §3):
+//! All · Lobby · Log · Table · Team, then one tab for each group and one for
+//! each person written with ([`ChatView`]), each with a filter of the kinds
+//! of line it admits.
 //!
-//! The tabs are fixed in v1: a player picks only what a tab shows
-//! ([`TabFilter`]), never its name or where its composer writes. The
-//! filters ride in [`super::ChatPrefs::tabs`], which travels with the
-//! account (`Preferences.chat`).
+//! A player picks only what a tab shows ([`TabFilter`]), never its name or
+//! where its composer writes. The filters ride in
+//! [`super::ChatPrefs::tabs`], which travels with the account
+//! (`Preferences.chat`), one for each [`ChatTab`]: the people's tabs share one
+//! and the groups' tabs another.
 
 use serde::{Deserialize, Serialize};
 
@@ -63,7 +65,53 @@ fn shifted_channels(tabs: &[TabFilter]) -> bool {
         && !group.whispers
 }
 
-/// One of the chat window's tabs, in drawn order.
+/// One tab of the chat window as it is drawn and shown.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ChatView {
+    /// A tab there is one of: All, the lobby, the log, the table, the team.
+    Fixed(ChatTab),
+    /// One conversation, with a person or of a group: it shows and writes to
+    /// that one and to nobody else.
+    With(ConvId),
+}
+
+impl ChatView {
+    /// The tab `conv`'s lines are read on.
+    #[must_use]
+    pub fn of(conv: &ConvId) -> Self {
+        match conv {
+            Conv::Dm { .. } | Conv::Group { .. } => Self::With(conv.clone()),
+            Conv::Global | Conv::Table { .. } | Conv::Team { .. } => Self::Fixed(ChatTab::of(conv)),
+        }
+    }
+
+    /// Its kind, which names its stored filter.
+    #[must_use]
+    pub fn tab(&self) -> ChatTab {
+        match self {
+            Self::Fixed(tab) => *tab,
+            Self::With(conv) => ChatTab::of(conv),
+        }
+    }
+
+    /// The conversation it is the tab of, where it is one's own.
+    #[must_use]
+    pub fn own(&self) -> Option<&ConvId> {
+        match self {
+            Self::Fixed(_) => None,
+            Self::With(conv) => Some(conv),
+        }
+    }
+
+    /// The tab of a person, which can be closed.
+    #[must_use]
+    pub fn is_person(&self) -> bool {
+        matches!(self, Self::With(Conv::Dm { .. }))
+    }
+}
+
+/// The kinds of tab, in drawn order. The number of a kind is its place in the
+/// stored filters, so none goes and none moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChatTab {
@@ -77,14 +125,14 @@ pub enum ChatTab {
     Table,
     /// The team's chat, at a team table.
     Team,
-    /// Every whisper, interleaved.
+    /// The people's tabs, one each.
     Private,
-    /// The shown group's lines.
+    /// The groups' tabs, one each.
     Group,
 }
 
 impl ChatTab {
-    /// Every tab, in the order they are drawn.
+    /// Every kind, in the order they are drawn.
     pub const ALL: [Self; 7] = [
         Self::All,
         Self::Global,
@@ -193,6 +241,10 @@ pub struct TabFilter {
     pub friends_presence: bool,
     /// Each line's time.
     pub timestamps: bool,
+    /// Only this conversation, whatever else is ticked: a person's or a
+    /// group's own tab. Never stored.
+    #[serde(skip)]
+    pub only: Option<ConvId>,
 }
 
 impl Default for TabFilter {
@@ -215,6 +267,20 @@ impl TabFilter {
             notices: false,
             friends_presence: false,
             timestamps: true,
+            only: None,
+        }
+    }
+
+    /// What `conv`'s own tab shows: that conversation, always. Of the filter
+    /// stored for its kind only the notices and the times count: no stored
+    /// tick can hide a person's messages from their own tab.
+    #[must_use]
+    pub fn of_one(conv: &ConvId, stored: &Self) -> Self {
+        Self {
+            notices: stored.notices,
+            timestamps: stored.timestamps,
+            only: Some(conv.clone()),
+            ..Self::standard(ChatTab::of(conv))
         }
     }
 
@@ -271,6 +337,9 @@ impl TabFilter {
     /// Whether a conversation's lines may show at all under this filter.
     #[must_use]
     pub fn admits_conv(&self, conv: &ConvId) -> bool {
+        if let Some(only) = &self.only {
+            return only == conv;
+        }
         match conv {
             Conv::Global => self.global,
             Conv::Dm { .. } => self.whispers,

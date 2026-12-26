@@ -20,3 +20,7 @@ SendUpdate = Nicht gesendet · aktualisiere Baylee und sende es dann noch einmal
 UnopenedKey = Eine Nachricht von { $player } lässt sich noch nicht öffnen: Der Schlüssel dazu ist nicht bekannt. Baylee fragt weiter danach.
 UnopenedDamaged = Eine Nachricht von { $player } lässt sich nicht öffnen: Sie ist beschädigt oder war für einen früheren Schlüssel von dir. Bitte darum, sie noch einmal zu senden.
 UnopenedNewer = Eine Nachricht von { $player } lässt sich nicht anzeigen: Eine neuere Version von Baylee hat sie geschrieben. Aktualisiere Baylee, um sie zu lesen.
+CloseTab = Unterhaltung schließen
+AllConversations = Alle Unterhaltungen
+EmptyPerson = Mit { $name } wurde noch nichts geschrieben.
+WriteInATab = Unterhaltung wählen oder /w Name#Tag tippen …

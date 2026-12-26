@@ -178,7 +178,6 @@ LeaveGroup
 InviteToGroup
 DeleteGroup
 GroupCount
-NoGroupYet
 GroupNameLabel
 NicknameLabel
 InviteLabel
@@ -218,8 +217,6 @@ EmptyGlobalGuest
 EmptyTable
 EmptyRoom
 EmptyTeam
-EmptyPrivate
-EmptyGroupNone
 EmptyGroup
 EmptyAll
 EmptyFiltered
@@ -391,3 +388,7 @@ HeadUpdate
 HeadUnreachable
 HeadArchive
 HeadTable
+CloseTab
+AllConversations
+EmptyPerson
+WriteInATab

@@ -1,12 +1,12 @@
-//! The chat window's fixed tabs: what each admits (§3), the filters that ride in `ChatPrefs`, and the machine's answers to "which lines" and "how many unread" for a filter.
+//! The chat window's tabs: which stand, what each admits (§3), the filters that ride in `ChatPrefs`, and the machine's answers to "which lines" and "how many unread" for a filter.
 
 use baylee_protocol::social::{Conv, Down, Notice, Person};
 
 use super::fakegw::{Client, Gateway};
 use crate::social::convs::Body;
 use crate::social::{
-    ChatLine, ChatPhrase, ChatPrefs, ChatTab, ConvId, GroupPick, Intent, LineKey, LineKind,
-    LineState, RosterSeat, TabFilter, TableContext,
+    ChatLine, ChatPhrase, ChatPrefs, ChatTab, ChatView, ConvId, GroupPick, Intent, LineKey,
+    LineKind, LineState, RosterSeat, TabFilter, TableContext,
 };
 
 const ALICE: &str = "af03";
@@ -142,6 +142,7 @@ fn each_tabs_standard_filter_shows_what_the_design_says() {
             notices,
             friends_presence: false,
             timestamps: true,
+            only: None,
         };
         assert_eq!(TabFilter::standard(tab), want, "{tab:?}");
     };
@@ -726,38 +727,161 @@ fn a_muted_conversation_adds_nothing_to_a_tabs_unread_or_its_urgency() {
 }
 
 #[test]
-fn private_and_group_without_a_recipient_never_write_to_the_previous_channel() {
-    let (mut gw, mut alice, _) = evening();
+fn all_writes_to_nobody_until_a_line_names_somebody() {
+    let (mut gw, mut alice, mut bob) = evening();
     for previous in [Conv::Global, table()] {
         alice.act(&mut gw, Intent::Panel(Some(previous.clone())));
         alice.social.composer_mut().typed("old draft");
-        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Private));
+        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::All));
         assert_eq!(alice.social.panel(), (true, None));
         assert_eq!(alice.social.composer().text(), "");
-        alice.say(&mut gw, "private draft");
-        assert_eq!(alice.social.composer().text(), "private draft");
-        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Group));
-        assert_eq!(alice.social.composer().text(), "");
-        alice.say(&mut gw, "group draft");
-        assert_eq!(alice.social.composer().text(), "group draft");
-        alice.social.composer_mut().clear();
+        alice.say(&mut gw, "to nobody");
+        assert_eq!(alice.social.composer().text(), "to nobody", "it stays");
         alice.act(&mut gw, Intent::Panel(Some(previous.clone())));
         assert_eq!(alice.social.composer().text(), "old draft");
         alice.social.composer_mut().clear();
         assert!(alice.texts(&previous.to_string()).is_empty());
-        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Private));
-        assert_eq!(alice.social.composer().text(), "private draft");
+        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::All));
+        assert_eq!(alice.social.composer().text(), "to nobody");
         alice.social.composer_mut().clear();
     }
-}
-
-#[test]
-fn a_first_whisper_can_still_be_addressed_with_the_command() {
-    let (mut gw, mut alice, mut bob) = evening();
-    alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Private));
     alice.say(&mut gw, "/w Bob secret");
     bob.deliver(&mut gw);
     assert_eq!(bob.texts(&dm().to_string()), ["secret"]);
+}
+
+/// The names of the tabs that stand, as the head draws them.
+fn standing(client: &Client, shown: &ChatView) -> Vec<String> {
+    client
+        .social
+        .views(shown, false)
+        .iter()
+        .map(|view| {
+            client
+                .social
+                .view_title(view)
+                .unwrap_or_else(|| view.tab().name().to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn each_person_has_a_tab_of_their_own_the_newest_first() {
+    let (mut gw, mut alice, mut bob) = evening();
+    gw.befriend(BOB, CAROL);
+    let mut carol = Client::new(&mut gw, CAROL, "Carol#0c11", 3);
+    bob.link_down(&mut gw);
+    bob.link_up(&mut gw);
+    let lobby = ChatView::Fixed(ChatTab::Global);
+    let before = standing(&bob, &lobby);
+    assert!(
+        !before
+            .iter()
+            .any(|name| name == "private" || name == "Alice#af03")
+    );
+    alice.say(&mut gw, "/w Bob from alice");
+    bob.deliver(&mut gw);
+    bob.now += 1_000;
+    carol.now = bob.now;
+    carol.say(&mut gw, "/w Bob from carol");
+    bob.deliver(&mut gw);
+    let people = |client: &Client| {
+        let mut names = standing(client, &lobby);
+        names.retain(|name| name.contains('#'));
+        names
+    };
+    assert_eq!(people(&bob), ["Carol#0c11", "Alice#af03"]);
+
+    // Each shows its own lines and counts its own.
+    let with = |tag: &str| ChatView::With(Conv::dm(BOB, tag).unwrap());
+    for (tag, said) in [(ALICE, "from alice"), (CAROL, "from carol")] {
+        let filter = bob.social.view_filter(&with(tag));
+        assert_eq!(texts(&bob, &filter, 100), [said]);
+        assert_eq!(bob.social.view_unread(&with(tag)), (1, true));
+    }
+
+    // Closed it goes, and the next message brings it back, first.
+    bob.act(&mut gw, Intent::CloseConv(Conv::dm(BOB, ALICE).unwrap()));
+    assert_eq!(people(&bob), ["Carol#0c11"]);
+    alice.now = bob.now + 1_000;
+    alice.say(&mut gw, "/w Bob again");
+    bob.deliver(&mut gw);
+    assert_eq!(people(&bob), ["Alice#af03", "Carol#0c11"]);
+}
+
+#[test]
+fn no_stored_filter_hides_a_person_from_their_own_tab() {
+    let (mut gw, mut alice, mut bob) = evening();
+    let mut prefs = ChatPrefs::default();
+    prefs.set_filter(ChatTab::Private, TabFilter::nothing());
+    prefs.set_filter(ChatTab::Group, TabFilter::nothing());
+    bob.act(&mut gw, Intent::SetPrefs(prefs));
+    alice.say(&mut gw, "/w Bob you see this");
+    bob.deliver(&mut gw);
+    let view = ChatView::of(&dm());
+    assert_eq!(
+        texts(&bob, &bob.social.view_filter(&view), 100),
+        ["you see this"]
+    );
+    assert_eq!(bob.social.view_unread(&view), (1, true));
+    let group = ChatView::With(group(GROUP));
+    assert!(
+        bob.social
+            .view_filter(&group)
+            .admits_conv(group.own().unwrap())
+    );
+    // What only one conversation shows is never stored.
+    let stored = serde_json::to_value(bob.social.view_filter(&view)).unwrap();
+    assert!(stored.get("only").is_none(), "{stored}");
+}
+
+#[test]
+fn a_line_goes_where_its_tab_says_whatever_a_command_wrote_before() {
+    let (mut gw, mut alice, mut bob) = evening();
+    alice.act(&mut gw, Intent::OpenConv(dm()));
+    alice.say(&mut gw, "/t for the table");
+    alice.say(&mut gw, "for bob alone");
+    bob.deliver(&mut gw);
+    assert_eq!(bob.texts(&table().to_string()), ["for the table"]);
+    assert_eq!(bob.texts(&dm().to_string()), ["for bob alone"]);
+}
+
+#[test]
+fn the_next_tab_is_one_that_can_be_written_in() {
+    let (mut gw, mut alice, mut bob) = evening();
+    alice.say(&mut gw, "/w Bob hello");
+    bob.deliver(&mut gw);
+    let all = ChatView::Fixed(ChatTab::All);
+    let mut at = all.clone();
+    let mut walked = Vec::new();
+    for _ in 0..bob.social.views(&all, true).len() {
+        at = bob.social.next_view(&at, true, true).unwrap();
+        assert!(bob.social.view_conv(&at).is_some(), "{at:?}");
+        walked.push(at.clone());
+    }
+    assert!(walked.contains(&ChatView::of(&dm())));
+    assert!(!walked.contains(&all) && !walked.contains(&ChatView::Fixed(ChatTab::Log)));
+    let back = bob.social.next_view(&walked[1], true, false);
+    assert_eq!(back.as_ref(), Some(&walked[0]));
+}
+
+#[test]
+fn what_is_unread_is_found_the_table_s_own_first() {
+    let (mut gw, mut alice, mut bob) = evening();
+    let lobby = ChatView::Fixed(ChatTab::Global);
+    assert_eq!(bob.social.waiting_view(&lobby, true), None);
+    alice.say(&mut gw, "/w Bob private");
+    bob.deliver(&mut gw);
+    assert_eq!(
+        bob.social.waiting_view(&lobby, true),
+        Some(ChatView::of(&dm()))
+    );
+    alice.say(&mut gw, "/t table");
+    bob.deliver(&mut gw);
+    assert_eq!(
+        bob.social.waiting_view(&lobby, true),
+        Some(ChatView::Fixed(ChatTab::Table))
+    );
 }
 
 #[test]

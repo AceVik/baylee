@@ -49,20 +49,20 @@ fn the_first_tab_press_after_opening_with_a_focused_composer_works_on_mouse_and_
         host.machine = Some(machine);
         crate::social::header_ask(&mut host, &mut ui, crate::lobby::ShellAsk::Chat);
         assert!(ui.typing);
-        assert_eq!(ui.tab, ChatTab::Private);
+        assert_eq!(ui.tab(), ChatTab::Global, "nobody was written with yet");
+        ui.view = person(1).view;
         app.insert_resource(ui);
-        let counts = [
-            (ChatTab::Global, 8, false),
-            (ChatTab::Private, 0, false),
-            (ChatTab::Group, 0, false),
+        let tabs = [
+            fixed(ChatTab::Global, Lang::De, 8),
+            person(1),
+            group("Cube Pod"),
         ];
         let style = head::Style::new(
             560.,
             Frame::Lobby,
             false,
-            &counts,
-            ChatTab::Private,
-            Lang::De,
+            &tabs,
+            &tabs[1].view,
             &TabFilter::standard(ChatTab::Private),
             (false, false),
         );
@@ -70,9 +70,9 @@ fn the_first_tab_press_after_opening_with_a_focused_composer_works_on_mouse_and_
             &mut app.world_mut().commands(),
             &UiFonts::default(),
             Lang::De,
-            &counts,
-            ChatTab::Private,
-            style,
+            &tabs,
+            &tabs[1].view,
+            &style,
         );
         app.world_mut().flush();
         for action in [
@@ -81,7 +81,7 @@ fn the_first_tab_press_after_opening_with_a_focused_composer_works_on_mouse_and_
         ] {
             testing::frame(&mut app, pointer, Some(controls[0]), &[action]);
         }
-        assert_eq!(app.world().resource::<ChatUi>().tab, ChatTab::Global);
+        assert_eq!(app.world().resource::<ChatUi>().tab(), ChatTab::Global);
         assert_eq!(
             app.world()
                 .resource::<SocialHost>()
@@ -107,7 +107,7 @@ fn nested_window_buttons_only_toggle_the_inner_action_once() {
         .id();
     testing::click(&mut app, icon);
     let ui = app.world().resource::<ChatUi>();
-    assert_eq!(ui.filters, Some(ui.tab));
+    assert_eq!(ui.filters, Some(ui.tab()));
     assert!(!ui.drawer, "the outer button did not also toggle");
     assert_eq!(app.world().resource::<testing::Activations>().0, [inner]);
     assert!(app.world().get::<Pressed>(inner).is_none());
@@ -132,7 +132,7 @@ fn a_disabled_window_button_blocks_its_descendants_and_recovers_on_remove() {
         .remove::<InteractionDisabled>();
     testing::click(&mut app, icon);
     let ui = app.world().resource::<ChatUi>();
-    assert_eq!(ui.filters, Some(ui.tab));
+    assert_eq!(ui.filters, Some(ui.tab()));
     assert_eq!(app.world().resource::<testing::Activations>().0, [gear]);
 }
 
@@ -162,7 +162,7 @@ fn secondary_activate_is_ignored_but_touch_toggles_once_on_release() {
         &[PointerAction::Release(PointerButton::Primary)],
     );
     let ui = app.world().resource::<ChatUi>();
-    assert_eq!(ui.filters, Some(ui.tab));
+    assert_eq!(ui.filters, Some(ui.tab()));
     app.update();
     assert!(
         app.world().resource::<ChatUi>().filters.is_some(),
@@ -583,19 +583,19 @@ fn head_parts_omits_friends_button_for_guest_sessions() {
     for guest in [false, true] {
         let mut app = app();
         let fonts = UiFonts::default();
+        let tabs = [fixed(ChatTab::Table, Lang::En, 0)];
         let _ = head::head_parts(
             &mut app.world_mut().commands(),
             &fonts,
             Lang::En,
-            &[(ChatTab::Table, 0, false)],
-            ChatTab::Table,
-            head::Style::new(
+            &tabs,
+            &tabs[0].view,
+            &head::Style::new(
                 LOBBY_W,
                 Frame::Lobby,
                 guest,
-                &[(ChatTab::Table, 0, false)],
-                ChatTab::Table,
-                Lang::En,
+                &tabs,
+                &tabs[0].view,
                 &TabFilter::standard(ChatTab::Table),
                 (false, false),
             ),
@@ -607,46 +607,155 @@ fn head_parts_omits_friends_button_for_guest_sessions() {
     }
 }
 
+/// A fixed tab as the head draws it.
+fn fixed(tab: ChatTab, lang: Lang, unread: u32) -> head::Tab {
+    head::Tab {
+        view: ChatView::Fixed(tab),
+        name: tab_name(tab, lang).to_owned(),
+        face: None,
+        unread,
+        urgent: false,
+    }
+}
+
+/// The tab of the `nth` person.
+fn person(nth: u16) -> head::Tab {
+    let tag = format!("{nth:04x}");
+    head::Tab {
+        view: ChatView::With(Conv::dm("ab12", &tag).expect("two tags")),
+        name: format!("Player#{tag}"),
+        face: Some(format!("Player#{tag}")),
+        unread: 1,
+        urgent: true,
+    }
+}
+
+fn group(name: &str) -> head::Tab {
+    head::Tab {
+        view: ChatView::With(Conv::Group { id: name.into() }),
+        name: name.into(),
+        face: None,
+        unread: 0,
+        urgent: false,
+    }
+}
+
+/// What the head draws of `tabs`: its presses, each with its tooltip.
+fn drawn_head(
+    tabs: &[head::Tab],
+    shown: &ChatView,
+    lang: Lang,
+    (frame, width): (Frame, f32),
+) -> Vec<(ChatPress, String)> {
+    let mut app = App::new();
+    let filter = TabFilter::standard(shown.tab());
+    let style = head::Style::new(width, frame, false, tabs, shown, &filter, (true, false));
+    head::head_parts(
+        &mut app.world_mut().commands(),
+        &UiFonts::default(),
+        lang,
+        tabs,
+        shown,
+        &style,
+    );
+    app.world_mut().flush();
+    app.world_mut()
+        .query::<(&ChatPress, &crate::lobby::HoverHint, &crate::hud::Hint)>()
+        .iter(app.world())
+        .map(|(press, lobby, table)| {
+            assert_eq!(lobby.0, table.0);
+            (press.clone(), lobby.0.clone())
+        })
+        .collect()
+}
+
+/// Wherever a tab has no room, the button at the row's end leads to the list
+/// that has it, and the tab shown always stands.
 #[test]
-fn narrow_chat_keeps_each_channel_named_by_its_own_tooltip() {
-    let counts = [
-        (ChatTab::Global, 3, false),
-        (ChatTab::Table, 107, false),
-        (ChatTab::Team, 0, false),
-        (ChatTab::Private, 1, true),
-        (ChatTab::Group, 4, false),
-    ];
+fn every_tab_is_in_the_head_or_one_press_away_at_every_width_and_in_every_language() {
     for lang in Lang::ALL {
-        let mut app = App::new();
-        let style = head::Style::new(
-            320.0,
-            Frame::Table,
-            false,
-            &counts,
-            ChatTab::Private,
-            lang,
-            &TabFilter::standard(ChatTab::Private),
-            (false, false),
-        );
-        head::head_parts(
-            &mut app.world_mut().commands(),
-            &UiFonts::default(),
-            lang,
-            &counts,
-            ChatTab::Private,
-            style,
-        );
-        app.world_mut().flush();
-        let mut buttons = app
-            .world_mut()
-            .query::<(&ChatPress, &crate::lobby::HoverHint, &crate::hud::Hint)>();
-        for (tab, _, _) in counts {
-            assert!(buttons.iter(app.world()).any(|(press, lobby, table)| {
-                *press == ChatPress::Tab(tab)
-                    && lobby.0 == tab_name(tab, lang)
-                    && table.0 == lobby.0
-            }));
+        let mut tabs = vec![
+            fixed(ChatTab::All, lang, 0),
+            fixed(ChatTab::Global, lang, 3),
+            fixed(ChatTab::Log, lang, 0),
+            fixed(ChatTab::Table, lang, 107),
+            fixed(ChatTab::Team, lang, 0),
+            group("Cube Pod"),
+        ];
+        tabs.extend((1..=30).map(person));
+        for width in [300.0, 320.0, 390.0, 560.0, 844.0, 2_000.0, 9_000.0] {
+            for frame in [Frame::Table, Frame::Lobby, Frame::Room] {
+                for shown in [0, 3, 5, 35] {
+                    let shown = &tabs[shown].view;
+                    let drawn = drawn_head(&tabs, shown, lang, (frame, width));
+                    let stands = |view: &ChatView| {
+                        drawn
+                            .iter()
+                            .find(|(p, _)| *p == ChatPress::Tab(view.clone()))
+                    };
+                    assert!(stands(shown).is_some(), "{shown:?} at {width}");
+                    let all = tabs.iter().all(|tab| stands(&tab.view).is_some());
+                    let more = drawn
+                        .iter()
+                        .any(|(p, _)| *p == ChatPress::Older(OlderPress::Talks));
+                    assert_eq!(more, !all, "at {width}");
+                    for tab in &tabs {
+                        if let Some((_, tip)) = stands(&tab.view) {
+                            assert_eq!(*tip, tab.name);
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+/// Where not all have room the people come before the groups, and the newest
+/// before the older ones.
+#[test]
+fn a_narrow_head_keeps_the_newest_people() {
+    let mut tabs = vec![fixed(ChatTab::All, Lang::En, 0)];
+    tabs.push(fixed(ChatTab::Global, Lang::En, 0));
+    tabs.push(group("Cube Pod"));
+    tabs.extend((1..=9).map(person));
+    let drawn = drawn_head(&tabs, &tabs[1].view, Lang::En, (Frame::Lobby, 760.0));
+    let people: Vec<&str> = drawn
+        .iter()
+        .filter(|(p, _)| matches!(p, ChatPress::Tab(view) if view.is_person()))
+        .map(|(_, tip)| tip.as_str())
+        .collect();
+    assert!(!people.is_empty() && people.len() < 9, "{people:?}");
+    let newest: Vec<String> = (1..=people.len())
+        .map(|nth| format!("Player#{nth:04x}"))
+        .collect();
+    assert_eq!(people, newest);
+    assert!(!drawn.iter().any(|(_, tip)| tip == "Cube Pod"));
+}
+
+/// Only a person's tab closes, and only the one shown wears the cross.
+#[test]
+fn the_cross_stands_on_the_person_shown() {
+    let tabs = [
+        fixed(ChatTab::Global, Lang::En, 0),
+        group("Cube Pod"),
+        person(1),
+        person(2),
+    ];
+    for shown in &tabs {
+        let drawn = drawn_head(&tabs, &shown.view, Lang::En, (Frame::Lobby, 2_000.0));
+        let crosses: Vec<&ChatPress> = drawn
+            .iter()
+            .map(|(p, _)| p)
+            .filter(|p| matches!(p, ChatPress::CloseTab(_)))
+            .collect();
+        let wanted: Vec<ChatPress> = shown
+            .view
+            .own()
+            .filter(|_| shown.view.is_person())
+            .map(|conv| ChatPress::CloseTab(conv.clone()))
+            .into_iter()
+            .collect();
+        assert_eq!(crosses, wanted.iter().collect::<Vec<_>>());
     }
 }
 
@@ -656,7 +765,7 @@ fn revealing_an_intentionally_hidden_channel_only_enables_that_kind() {
     let mut prefs = ChatPrefs::default();
     let mut filter = TabFilter::standard(ChatTab::Global);
     filter.timestamps = false;
-    prefs.set_filter(ChatTab::Private, filter.clone());
+    prefs.set_filter(ChatTab::Table, filter.clone());
     let (machine, _) = Social::start(
         Me {
             tag: "AB12".into(),
@@ -672,20 +781,20 @@ fn revealing_an_intentionally_hidden_channel_only_enables_that_kind() {
     );
     let mut app = app();
     app.world_mut().resource_mut::<SocialHost>().machine = Some(machine);
-    app.world_mut().resource_mut::<ChatUi>().tab = ChatTab::Private;
+    app.world_mut().resource_mut::<ChatUi>().view = ChatView::Fixed(ChatTab::Table);
     let button = filter::hidden_notice(
         &mut app.world_mut().commands(),
         &UiFonts::default(),
         Lang::En,
-        ChatTab::Private,
+        ChatTab::Table,
         LOBBY_INKS,
     );
     app.world_mut().flush();
     testing::click(&mut app, button);
     testing::click(&mut app, button);
     let machine = app.world().resource::<SocialHost>().machine().unwrap();
-    filter.whispers = true;
-    assert_eq!(machine.prefs().filter(ChatTab::Private), filter);
+    filter.table = true;
+    assert_eq!(machine.prefs().filter(ChatTab::Table), filter);
 }
 
 #[test]

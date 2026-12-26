@@ -63,7 +63,7 @@ pub use notify::{ChatCue, Notify, NotifyContext};
 pub use select::{DrawnLine, Pos, Selection, copy_text};
 pub use steps::{Dropping, Step, Waiting};
 pub use table::{RosterSeat, TableContext, tag_of};
-pub use tabs::{ChatTab, GroupPick, TabFilter};
+pub use tabs::{ChatTab, ChatView, GroupPick, TabFilter};
 pub use vault::{KeyHome, MemorySecrets, SecretSlot, SecretStore};
 pub use words::ChatPhrase;
 

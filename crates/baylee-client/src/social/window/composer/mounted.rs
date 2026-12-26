@@ -34,7 +34,11 @@ impl Mounted {
                 .map(|g| (&g.id, &g.name)),
             _ => None,
         };
-        let chrome = key_of(&(c.target(), group, lang as u8, machine.me().guest));
+        let own = machine
+            .panel()
+            .1
+            .and_then(|conv| machine.view_title(&ChatView::of(conv)));
+        let chrome = key_of(&(c.target(), group, own, lang as u8, machine.me().guest));
         if self.chrome != Some(chrome) {
             let (row, editor) = mount(commands, fonts, lang, machine, frame);
             commands.entity(parent).despawn_children().add_child(row);

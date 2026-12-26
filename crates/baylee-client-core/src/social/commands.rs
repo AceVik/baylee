@@ -127,10 +127,8 @@ impl CommandFault {
             Self::NotHere(Target::Group(GroupRef::Number(n))) => {
                 (ChatPhrase::NoGroupNumber, vec![n.to_string()])
             }
-            Self::NotHere(
-                Target::Group(GroupRef::Current) | Target::Unaddressed(super::ChatTab::Group),
-            ) => (ChatPhrase::NoGroup, Vec::new()),
-            Self::NotHere(Target::Unaddressed(_)) => (ChatPhrase::TypeWhisper, Vec::new()),
+            Self::NotHere(Target::Group(GroupRef::Current)) => (ChatPhrase::NoGroup, Vec::new()),
+            Self::NotHere(Target::Unaddressed(_)) => (ChatPhrase::WriteInATab, Vec::new()),
             Self::NotHere(Target::Whisper(_)) => (ChatPhrase::NoReply, Vec::new()),
             Self::NotHere(Target::Global | Target::Table | Target::Sticky) => {
                 (ChatPhrase::NoTable, Vec::new())

@@ -5,24 +5,6 @@
 use super::*;
 use baylee_client_core::social::InView;
 
-/// The tabs drawn, in order (§3.1): Lobby (everyone online); Table and Team
-/// while seated; Private; Group for a registered account.
-pub(crate) fn drawn_tabs(machine: &Social, _game_open: bool) -> Vec<ChatTab> {
-    let table = machine.table();
-    let seated = table.is_some_and(|t| t.table_conv().is_some());
-    let team = table.is_some_and(|t| t.team_conv().is_some());
-    ChatTab::ALL
-        .into_iter()
-        .filter(|tab| match tab {
-            ChatTab::All | ChatTab::Log => false,
-            ChatTab::Global | ChatTab::Private => true,
-            ChatTab::Table => seated,
-            ChatTab::Team => team,
-            ChatTab::Group => !machine.me().guest,
-        })
-        .collect()
-}
-
 /// What a tab is called.
 pub(crate) fn tab_name(tab: ChatTab, lang: Lang) -> &'static str {
     match tab {
@@ -36,95 +18,37 @@ pub(crate) fn tab_name(tab: ChatTab, lang: Lang) -> &'static str {
     }
 }
 
-/// The conversation a chat tab writes to and reads (§3.1's "Composer
-/// target"): the global lobby's, the table's, the team's, the last whisper
-/// partner's, the shown group's.
-pub(crate) fn tab_conv(machine: &Social, ui: &ChatUi, tab: ChatTab) -> Option<ConvId> {
-    match tab {
-        ChatTab::Global => Some(Conv::Global),
-        ChatTab::Table => machine.table().and_then(TableContext::table_conv),
-        ChatTab::Team => machine.table().and_then(TableContext::team_conv),
-        ChatTab::Private => {
-            // A new sender may become /r's target but cannot take over a
-            // draft or steal the caret from the partner selected in the UI.
-            let composer = machine.composer();
-            if !composer.text().is_empty()
-                || composer.quoted().is_some()
-                || (ui.typing && ui.field == Field::Composer)
-            {
-                if let (true, Some(active @ Conv::Dm { .. })) = machine.panel() {
-                    return Some(active.clone());
-                }
-                if !composer.text().is_empty()
-                    && matches!(composer.target(), Target::Unaddressed(ChatTab::Private))
-                {
-                    return None;
-                }
-            }
-            let partner = machine
-                .last_whisper_partner()
-                .map(str::to_string)
-                .or_else(|| {
-                    machine
-                        .conversations()
-                        .iter()
-                        .filter(|c| matches!(c.id, Conv::Dm { .. }))
-                        .max_by_key(|c| c.lines.last().map_or(0, |l| l.at))
-                        .and_then(|c| c.id.partner(&machine.me().tag).map(str::to_string))
-                })?;
-            Conv::dm(&machine.me().tag, &partner)
-        }
-        ChatTab::Group => shown_group(machine, ui).map(|id| Conv::Group { id }),
-        ChatTab::All | ChatTab::Log => None,
-    }
+/// What a tab is called as it is drawn: a person by name, a group by its own.
+pub(crate) fn view_name(machine: &Social, view: &ChatView, lang: Lang) -> String {
+    machine
+        .view_title(view)
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| tab_name(view.tab(), lang).to_owned())
 }
 
-pub(super) fn panel_intent(tab: ChatTab, conv: Option<ConvId>) -> Intent {
-    if conv.is_none() && matches!(tab, ChatTab::Private | ChatTab::Group) {
-        Intent::AwaitRecipient(tab)
+/// What the machine is told of the tab shown: All writes to nobody until a
+/// line names somebody, and the log is no chat.
+pub(super) fn panel_intent(view: &ChatView, conv: Option<ConvId>) -> Intent {
+    if *view == ChatView::Fixed(ChatTab::All) {
+        Intent::AwaitRecipient(ChatTab::All)
     } else {
         Intent::Panel(conv)
     }
 }
 
-/// The group the Group tab shows: the picked one while it exists, else the
-/// first.
-pub(crate) fn shown_group(machine: &Social, ui: &ChatUi) -> Option<String> {
-    let groups = &machine.contacts().groups;
-    ui.shown_group
-        .as_ref()
-        .filter(|id| groups.iter().any(|g| &g.id == *id))
-        .cloned()
-        .or_else(|| groups.first().map(|g| g.id.clone()))
-}
-
-/// What a tab shows: the stored filter, with the Group tab narrowed to the
-/// shown group.
-pub(crate) fn tab_filter(machine: &Social, ui: &ChatUi, tab: ChatTab) -> TabFilter {
-    let mut filter = machine.prefs().filter(tab);
-    if tab == ChatTab::Group && filter.groups != baylee_client_core::social::GroupPick::None {
-        filter.groups = shown_group(machine, ui)
-            .map_or(baylee_client_core::social::GroupPick::None, |id| {
-                baylee_client_core::social::GroupPick::Only(vec![id])
-            });
-    }
-    filter
-}
-
-/// Shows `tab`, telling the machine which conversation is read and written
+/// Shows `view`, telling the machine which conversation is read and written
 /// there (the composer's target follows).
-pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
-    ui.tab = tab;
+pub(crate) fn select(host: &mut SocialHost, ui: &mut ChatUi, view: ChatView) {
     ui.close_older();
-    ui.group_menu = false;
     ui.follow = true;
-    if tab.is_chat() {
-        ui.last_chat_tab = Some(tab);
+    if view.tab() != ChatTab::Log {
+        ui.last_view = Some(view.clone());
     }
     // The "New" divider is noted before the machine reads the tab's
     // conversation (`Intent::Panel` clears its count).
-    ui.marker = host.machine().and_then(|m| first_unread(m, ui, tab));
-    let conv = host.machine().and_then(|m| tab_conv(m, ui, tab));
+    ui.marker = host.machine().and_then(|m| first_unread(m, ui, &view));
+    let conv = host.machine().and_then(|m| m.view_conv(&view));
+    ui.view = view;
     if let Some(machine) = host.machine.as_mut() {
         // The selected tab follows its end. A previously closed or
         // scrolled-back viewport must not suppress the read on open.
@@ -135,27 +59,73 @@ pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
             InView::Read
         });
     }
-    host.act(panel_intent(tab, conv));
+    host.act(panel_intent(&ui.view, conv));
 }
 
-/// The first line of `tab` that is not read yet, by arrival: where its
+/// Shows the next tab one can write in, or the one before it.
+pub(crate) fn select_next(host: &mut SocialHost, ui: &mut ChatUi, forward: bool) {
+    let next = host
+        .machine()
+        .and_then(|machine| machine.next_view(&ui.view, ui.at_table, forward));
+    if let Some(next) = next {
+        select(host, ui, next);
+    }
+}
+
+/// Shows the only tab of its kind.
+pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
+    select(host, ui, ChatView::Fixed(tab));
+}
+
+/// Closes a person's tab: it is read, it comes back with the next message, and
+/// where it was the one shown its neighbour takes its place.
+pub(crate) fn close_view(host: &mut SocialHost, ui: &mut ChatUi, conv: ConvId) {
+    let gone = ChatView::With(conv.clone());
+    let next = host.machine().filter(|_| ui.view == gone).map(|machine| {
+        let views = machine.views(&ui.view, ui.at_table);
+        let at = views.iter().position(|view| *view == gone).unwrap_or(0);
+        let beside = |view: Option<&ChatView>| view.filter(|v| v.is_person()).cloned();
+        beside(views.get(at + 1))
+            .or_else(|| beside(at.checked_sub(1).and_then(|i| views.get(i))))
+            .unwrap_or_else(|| home(&views))
+    });
+    host.act(Intent::CloseConv(conv));
+    if ui.last_view.as_ref() == Some(&gone) {
+        ui.last_view = None;
+    }
+    if let Some(next) = next {
+        select(host, ui, next);
+    }
+}
+
+/// The tab the window falls back to: the table's while there is one.
+fn home(views: &[ChatView]) -> ChatView {
+    let table = ChatView::Fixed(ChatTab::Table);
+    if views.contains(&table) {
+        table
+    } else {
+        ChatView::Fixed(ChatTab::Global)
+    }
+}
+
+/// The first line of `view` that is not read yet, by arrival: where its
 /// "New" divider stands.
 pub(super) fn first_unread(
     machine: &Social,
     ui: &ChatUi,
-    tab: ChatTab,
-) -> Option<(ChatTab, baylee_client_core::social::LineKey)> {
-    if !tab.is_chat() && tab != ChatTab::All {
+    view: &ChatView,
+) -> Option<(ChatView, baylee_client_core::social::LineKey)> {
+    if view.tab() == ChatTab::Log {
         return None;
     }
-    let filter = tab_filter(machine, ui, tab);
+    let filter = machine.view_filter(view);
     machine
         .conversations()
         .iter()
         .filter(|c| c.unread > 0 && filter.admits_conv(&c.id) && machine.is_current(&c.id))
         .filter_map(|c| c.unread_lines().next().map(|l| l.key.clone()))
         .min_by_key(|k| ui.arrivals.chat.get(k).copied().unwrap_or(u64::MAX))
-        .map(|k| (tab, k))
+        .map(|k| (view.clone(), k))
 }
 
 /// Opens the window on the last chat tab used (never Log): the chat door,
@@ -164,17 +134,19 @@ pub(crate) fn open_on_chat(host: &mut SocialHost, ui: &mut ChatUi, duel: Option<
     let Some(machine) = host.machine() else {
         return;
     };
-    let tabs = drawn_tabs(machine, duel.is_some());
-    let first = if duel.is_some() {
-        ChatTab::Table
-    } else {
-        ChatTab::Private
-    };
-    let tab = ui
-        .last_chat_tab
-        .filter(|t| tabs.contains(t))
-        .or_else(|| tabs.contains(&first).then_some(first))
-        .unwrap_or(ChatTab::Private);
+    // Back to where the player last was; without that to the table's chat in a
+    // game, else to what is unread, to whoever was last written with, to the
+    // lobby.
+    let views = machine.views(ui.last_view.as_ref().unwrap_or(&ui.view), duel.is_some());
+    let table = ChatView::Fixed(ChatTab::Table);
+    let view = ui
+        .last_view
+        .clone()
+        .filter(|view| views.contains(view))
+        .or_else(|| (duel.is_some() && views.contains(&table)).then_some(table))
+        .or_else(|| machine.waiting_view(&ui.view, duel.is_some()))
+        .or_else(|| views.iter().find(|view| view.is_person()).cloned())
+        .unwrap_or_else(|| home(&views));
     ui.open = true;
     ui.minimised = false;
     if let Some(duel) = duel {
@@ -182,24 +154,7 @@ pub(crate) fn open_on_chat(host: &mut SocialHost, ui: &mut ChatUi, duel: Option<
         duel.ai_log_open = false;
         duel.game_menu = false;
     }
-    select_tab(host, ui, tab);
-}
-
-/// Where the table's button leads: to what is unread, the table's own first
-/// and then the most personal, else to the table.
-fn waiting(machine: &Social, ui: &ChatUi) -> Option<ChatTab> {
-    let drawn = drawn_tabs(machine, true);
-    let order = [
-        ChatTab::Table,
-        ChatTab::Team,
-        ChatTab::Private,
-        ChatTab::Group,
-        ChatTab::Global,
-    ];
-    let mut tabs = order.into_iter().filter(|tab| drawn.contains(tab));
-    tabs.clone()
-        .find(|tab| machine.unread_where(&tab_filter(machine, ui, *tab)).0 > 0)
-        .or_else(|| tabs.next().filter(|tab| *tab == ChatTab::Table))
+    select(host, ui, view);
 }
 
 /// Shuts the window; what was begun in its field waits there.
@@ -208,7 +163,6 @@ pub(crate) fn shut(host: &mut SocialHost, ui: &mut ChatUi) {
     ui.typing = false;
     ui.walking = false;
     ui.filters = None;
-    ui.group_menu = false;
     host.act(Intent::Panel(None));
 }
 
@@ -257,10 +211,18 @@ pub(super) fn doors(
             if ui.open && !ui.minimised {
                 shut(&mut host, ui);
             } else {
-                let waiting = host.machine().and_then(|m| waiting(m, ui));
+                // It leads to what is unread, the table's own first and then
+                // the most personal, else to the table.
+                let waiting = host.machine().and_then(|machine| {
+                    let table = ChatView::Fixed(ChatTab::Table);
+                    machine.waiting_view(&ui.view, true).or_else(|| {
+                        let stands = machine.views(&ui.view, true).contains(&table);
+                        stands.then_some(table)
+                    })
+                });
                 open_on_chat(&mut host, ui, Some(&mut duel));
-                if let Some(tab) = waiting {
-                    select_tab(&mut host, ui, tab);
+                if let Some(view) = waiting {
+                    select(&mut host, ui, view);
                 }
                 ui.typing = true;
                 ui.field = Field::Composer;
@@ -269,7 +231,7 @@ pub(super) fn doors(
     }
 }
 
-/// Keeps the shown tab one that is drawn (a table ended, a guest).
+/// Keeps the shown tab one that is drawn (a table ended, a group left).
 pub(super) fn keep_the_tab(
     host: Res<SocialHost>,
     mut ui: ResMut<ChatUi>,
@@ -286,16 +248,12 @@ pub(super) fn keep_the_tab(
         // before.
         ui.close_older();
     }
-    let tabs = drawn_tabs(machine, playing);
-    if entered_table && tabs.contains(&ChatTab::Table) && ui.tab == ChatTab::Global {
-        ui.tab = ChatTab::Table;
+    let table = ChatView::Fixed(ChatTab::Table);
+    let views = machine.views(&ui.view, playing);
+    if entered_table && views.contains(&table) && ui.view == ChatView::Fixed(ChatTab::Global) {
+        ui.view = table;
     }
-    if !tabs.contains(&ui.tab) {
-        let next = if playing && tabs.contains(&ChatTab::Table) {
-            ChatTab::Table
-        } else {
-            ChatTab::Global
-        };
-        ui.tab = next;
+    if !views.contains(&ui.view) {
+        ui.view = home(&views);
     }
 }

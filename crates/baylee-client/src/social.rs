@@ -24,8 +24,8 @@
 use std::collections::VecDeque;
 
 use baylee_client_core::social::{
-    self, ChatCue, ChatTab, ChatToast, ConvId, Effect, Entropy, Intent, Me, Social, SocialLink,
-    TableContext,
+    self, ChatCue, ChatTab, ChatToast, ChatView, ConvId, Effect, Entropy, Intent, Me, Social,
+    SocialLink, TableContext,
 };
 use bevy::prelude::*;
 
@@ -362,9 +362,9 @@ pub struct ChatUi {
     /// Native password-vault sheet holds input independently of chat.
     pub(crate) vault_open: bool,
     /// The tab shown.
-    pub tab: ChatTab,
-    /// The last chat tab used (where the chat door lands).
-    pub last_chat_tab: Option<ChatTab>,
+    pub view: ChatView,
+    /// The last tab read, but the log (where the chat door lands).
+    pub last_view: Option<ChatView>,
     /// The composer has the caret: every key is the chat's (state 3).
     pub typing: bool,
     /// The frame the composer let go of the keys: they are swallowed so the
@@ -392,16 +392,12 @@ pub struct ChatUi {
     /// all): its next press deletes.
     #[allow(clippy::option_option)] // "none armed" and "armed for all" are two states
     pub(crate) older_armed: Option<Option<String>>,
-    /// The group the Group tab shows, by id.
-    pub shown_group: Option<String>,
     /// The friends drawer stands.
     pub drawer: bool,
     /// The sheet over everything, when one is up.
     pub sheet: Option<sheet::Sheet>,
     /// The filter dialog for this tab, when up.
     pub filters: Option<ChatTab>,
-    /// The group dropdown is open.
-    pub group_menu: bool,
     /// The target chip's menu is open.
     pub chip_menu: bool,
     /// A line's row menu, by its key.
@@ -428,7 +424,7 @@ pub struct ChatUi {
     pub selection: Option<social::Selection>,
     /// The first line that was unread when the shown tab was last opened:
     /// the history draws its "New" divider above it until the tab goes.
-    pub marker: Option<(ChatTab, social::LineKey)>,
+    pub marker: Option<(ChatView, social::LineKey)>,
     /// The All tab's arrival stamps: chat lines by key, log lines by the
     /// book's length when they arrived.
     pub(crate) arrivals: Arrivals,
@@ -439,8 +435,8 @@ impl Default for ChatUi {
         Self {
             open: false,
             vault_open: false,
-            tab: ChatTab::Global,
-            last_chat_tab: None,
+            view: ChatView::Fixed(ChatTab::Global),
+            last_view: None,
             typing: false,
             swallow: false,
             walking: false,
@@ -452,11 +448,9 @@ impl Default for ChatUi {
             room: None,
             older: None,
             older_armed: None,
-            shown_group: None,
             drawer: false,
             sheet: None,
             filters: None,
-            group_menu: false,
             chip_menu: false,
             row_menu: None,
             drawer_menu: None,
@@ -475,6 +469,12 @@ impl Default for ChatUi {
 }
 
 impl ChatUi {
+    /// The kind of the tab shown.
+    #[must_use]
+    pub fn tab(&self) -> ChatTab {
+        self.view.tab()
+    }
+
     /// Whether the chat holds every key this frame: the composer or one of
     /// the chat's boxes has the caret, or let go of it this frame, or the
     /// keyboard cursor walks its buttons.
@@ -1189,17 +1189,15 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
             "restore_error": host.vault.error.map(|error| format!("{error:?}")),
         });
     };
-    let tabs: Vec<serde_json::Value> = window::drawn_tabs(machine, ui.at_table)
+    let tabs: Vec<serde_json::Value> = machine
+        .views(&ui.view, ui.at_table)
         .into_iter()
-        .map(|tab| {
-            let filter = window::tab_filter(machine, ui, tab);
-            let (unread, urgent) = if tab.is_chat() {
-                machine.unread_where(&filter)
-            } else {
-                (0, false)
-            };
+        .map(|view| {
+            let filter = machine.view_filter(&view);
+            let (unread, urgent) = machine.view_unread(&view);
             serde_json::json!({
-                "name": tab.name(), "unread": unread, "urgent": urgent,
+                "name": view.tab().name(), "title": machine.view_title(&view),
+                "shown": view == ui.view, "unread": unread, "urgent": urgent,
                 "filter": {
                     "global": filter.global, "log": filter.log, "table": filter.table,
                     "team": filter.team, "whispers": filter.whispers,
@@ -1224,13 +1222,12 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
         "device": machine.device_id(),
         "key_home": format!("{:?}", machine.encryption_note().home),
         "open": ui.open,
-        "tab": ui.tab.name(),
+        "tab": ui.tab().name(),
         "tabs": tabs,
         "typing": ui.typing,
         "field": format!("{:?}", ui.field),
         "drawer": ui.drawer,
         "sheet": ui.sheet.as_ref().map(|s| format!("{s:?}")),
-        "group_shown": ui.shown_group,
         "composer": {
             "target": format!("{:?}", composer.target()),
             "text": composer.text(),

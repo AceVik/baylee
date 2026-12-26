@@ -11,12 +11,13 @@ use super::*;
 use crate::shellkit::focus::{self, Activated, Remembered, Stop, TabOrder};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 
-/// The order of the walk, as the window reads: the head's buttons, the bar
-/// over the older tables, their rows, the answers under a line.
+/// The order of the walk, as the window reads: the tabs, the head's buttons,
+/// the bar over what stands in a tab's place, its rows, the answers under a
+/// line.
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "chat",
     stops: &[
-        "older", "larger", "fold", "close", "back", "delete", "row", "answer",
+        "tab", "more", "older", "larger", "fold", "close", "back", "delete", "row", "answer",
     ],
     modal: true,
 };
@@ -30,11 +31,16 @@ pub(super) const fn one(id: &'static str) -> Walks {
     Walks(Stop::new(ORDER.name, id))
 }
 
-/// The stop of the list's row `at`. The walker counts to 256: what lies
-/// deeper in the list is the pointer's.
+/// The stop of the list's row `at`.
 pub(super) fn row(at: usize) -> Option<Walks> {
+    item("row", at)
+}
+
+/// The stop of one of several alike. The walker counts to 256: what lies
+/// deeper is the pointer's.
+pub(super) fn item(id: &'static str, at: usize) -> Option<Walks> {
     let at = u8::try_from(at).ok()?;
-    Some(Walks(Stop::item(ORDER.name, "row", at)))
+    Some(Walks(Stop::item(ORDER.name, id, at)))
 }
 
 pub(super) fn install(app: &mut App) {
@@ -71,9 +77,10 @@ pub(super) struct Landed {
     gone: u8,
 }
 
-/// Puts the cursor down where the player will look next: on the first button
-/// when it is asked for, on the list's first row when the list opens, on the
-/// row a table was read from when it is shut again. A window that is drawn
+/// Puts the cursor down where the player will look next: on the tab shown
+/// when it is asked for, on the list's first row when a list opens, on the
+/// row a table was read from when it is shut again, and on a list's own button
+/// when that is shut. A window that is drawn
 /// anew under it keeps it, and one that is gone gives the keys back.
 #[allow(clippy::type_complexity)] // the stops with what they do
 pub(super) fn land(
@@ -109,8 +116,15 @@ pub(super) fn land(
             .min_by_key(|(_, stop, _)| stop.item)
     };
     let target = if moved {
-        let read = match landed.view.take().flatten() {
-            Some(Older::Table(game)) => Some(ChatPress::Older(OlderPress::Open(game))),
+        let from = landed.view.take().flatten();
+        let read = match &from {
+            Some(Older::Table(game)) => Some(ChatPress::Older(OlderPress::Open(game.clone()))),
+            _ => None,
+        };
+        // Out of a list, back onto the button that opened it.
+        let door = match from {
+            Some(Older::List) => first("older"),
+            Some(Older::Talks) => first("more"),
             _ => None,
         };
         match ui.older {
@@ -119,8 +133,12 @@ pub(super) fn land(
                 .find(|(.., press)| Some(*press) == read.as_ref())
                 .or_else(|| first("row"))
                 .or_else(|| first("back")),
+            Some(Older::Talks) => first("row").or_else(|| first("back")),
             Some(Older::Table(_)) => first("back"),
-            None => None,
+            None => door.or_else(|| {
+                let shown = ChatPress::Tab(ui.view.clone());
+                stops.iter().find(|(.., press)| **press == shown)
+            }),
         }
     } else {
         stops
