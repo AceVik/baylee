@@ -5310,7 +5310,7 @@ above, the same bounds, the same headers.
 
 | order | body beside `token` | what it does |
 | --- | --- | --- |
-| `POST /manage/players/{id}/ban` | `reason` (500 characters), `until` or `null` | as `PUT /admin/accounts/{id}/ban`; not one's own account (`409`) |
+| `POST /manage/players/{id}/ban` | `reason` (500 characters), `until` or `null` | as `PUT /admin/accounts/{id}/ban`; not one's own account, nor another administrator's of this gateway or its owner's (`409`): the gateway keeps no list of them and asks Central (`GatewayAdministrator`), and refuses (`503`) when it does not answer |
 | `POST /manage/players/{id}/unban` | | as `DELETE /admin/accounts/{id}/ban` |
 | `POST /manage/cards/blocks` | `card`, `reason` (200), `until` or `null` | as `POST /admin/cards/blocks` |
 | `POST /manage/cards/blocks/{id}/lift` | | as `DELETE /admin/cards/blocks/{id}` |
@@ -5377,6 +5377,11 @@ server cannot do it yet, and everything else works.
 - "Back" is an account, no guest, that is here again after more than 14 days;
   counted for each day since this release (`people_day`). An account is away by
   its `last_here`.
+- What was there before migrations 44 and 45 is filled in behind the running
+  gateway, for some minutes after the first start with them: the kind of older
+  games, `last_here`, the bans before. Until then it is unknown, as `unknown`,
+  `null`, `away_unknown` or a history without the ban in force; `back_since` is
+  the end of it.
 - A language model is called what its program called itself, which nobody
   checked. When such a program answers without asking its model, no record says
   so; `stood_in` counts only answers the house gave because the program was gone.

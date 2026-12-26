@@ -7,7 +7,7 @@
 use crate::common::{self, http, json_field};
 use crate::e2e_manage::{ADMIN, COLLEAGUE, House, NO_GAME, PLAYER, SPECTATOR};
 use crate::e2e_rematch::{concede, opening};
-use crate::stub_central::linked;
+use crate::stub_central::{Says, linked};
 use baylee_client_core::manage::ai_results::{AiKind, AiResults};
 use baylee_client_core::manage::asks::{Order, Question, Sought};
 use baylee_client_core::manage::balance::Balance;
@@ -649,6 +649,30 @@ fn an_order_is_good_for_one_thing_and_once() {
     assert_eq!(http(port, "POST", &path, Some(&admin), &huge).0, 413);
 }
 
+/// Who administers is Central's to say, whether they are signed in or not.
+#[test]
+fn nobody_bans_another_administrator_or_anybody_while_central_is_silent() {
+    let house = House::new("administration_peers");
+    let port = house.port();
+    let colleague = linked(&house.gw, &house.stub, COLLEAGUE);
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let (them, me) = (account_of(&house, &colleague), account_of(&house, &player));
+    let admin = house.admin();
+
+    let (status, body) = give(&house, &admin, &ban(&them, "x"));
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(http(port, "GET", "/me", Some(&colleague), "").0, 200);
+    let token = house
+        .stub
+        .order_token(port, ADMIN, 0, claim(&ban(&me, "x")));
+    house.stub.say(Says::Down);
+    assert_eq!(post(&house, &admin, &ban(&me, "x"), &token).0, 503);
+    assert_eq!(http(port, "GET", "/me", Some(&player), "").0, 200);
+    house.stub.say(Says::Good);
+    assert_eq!(give(&house, &admin, &ban(&me, "x")).0, 204);
+    assert_eq!(http(port, "GET", "/me", Some(&player), "").0, 401);
+}
+
 #[test]
 fn a_ban_and_a_block_leave_a_history_that_names_who_ordered_them() {
     let house = House::new("administration_history");
@@ -763,12 +787,20 @@ fn a_line_reaches_those_who_sit_there_and_a_person_is_taken_out_of_a_room() {
     let host = linked(&house.gw, &house.stub, PLAYER);
     let guest = linked(&house.gw, &house.stub, SPECTATOR);
     let other = linked(&house.gw, &house.stub, COLLEAGUE);
+    // The stand-in has one session a key: they sit down before they administer.
+    let own = room(&house, &linked(&house.gw, &house.stub, ADMIN));
     let admin = house.admin();
     let game = room(&house, &host);
     join(&house, &guest, &game);
 
     assert_eq!(give(&house, &admin, &say(NO_GAME, "x")).0, 404);
     assert_eq!(give(&house, &admin, &say(&game, "Please be kind")).0, 204);
+    assert_eq!(give(&house, &admin, &say(&own, "x")).0, 409, "their own");
+    let tables: Tables = answer(&house, &admin, &Question::Tables);
+    for (id, may) in [(&game, true), (&own, false)] {
+        let table = tables.tables.iter().find(|table| table.id == *id);
+        assert_eq!(table.map(|table| table.say), Some(may));
+    }
     for (player, lines) in [(&host, 1), (&guest, 1), (&other, 0)] {
         let list = listing(&house, player);
         let said = list["lines"].as_array().map_or(0, Vec::len);
@@ -787,8 +819,6 @@ fn a_line_reaches_those_who_sit_there_and_a_person_is_taken_out_of_a_room() {
     assert_eq!(give(&house, &admin, &remove(&stranger)).0, 404);
     let them = account_of(&house, &guest);
     assert_eq!(give(&house, &admin, &remove(&them)).0, 204);
-    // The stand-in has one session a key: they sit down before they administer.
-    let own = room(&house, &linked(&house.gw, &house.stub, ADMIN));
     assert_eq!(give(&house, &admin, &remove(&them)).0, 404, "gone");
     let seats = |player: &str| {
         let list = listing(&house, player);
@@ -796,12 +826,6 @@ fn a_line_reaches_those_who_sit_there_and_a_person_is_taken_out_of_a_room() {
         let room = rooms.find(|room| room["id"] == *game).expect("the room");
         let taken = room["seats"].as_array().expect("seats").iter();
         taken.filter(|seat| seat["player"].is_string()).count()
-    assert_eq!(give(&house, &admin, &say(&own, "x")).0, 409, "their own");
-    let tables: Tables = answer(&house, &admin, &Question::Tables);
-    for (id, may) in [(&game, true), (&own, false)] {
-        let table = tables.tables.iter().find(|table| table.id == *id);
-        assert_eq!(table.map(|table| table.say), Some(may));
-    }
     };
     assert_eq!(seats(&host), 1);
     // They may sit down again. The host goes the same way, and the room is

@@ -3421,7 +3421,9 @@ paths:
       description: |-
         Bans an account the way `PUT /admin/accounts/{id}/ban` does,
         replacing any ban it had: it leaves every room and game, its sockets close
-        and its sessions here end. Nobody bans their own account from here. Asked for
+        and its sessions here end. Nobody bans their own account from here, nor that of
+        another administrator of this gateway or of its owner: Baylee Central is asked
+        whether it is one, and nobody is banned while it does not answer. Asked for
         with a token Central signed at that moment for this account. Logged with the
         administrator's account at Central, without the reason.
       operationId: manage_ban
@@ -3477,7 +3479,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: It is the caller's own account
+          description: It is the caller's own account, or this gateway's administrator or owner
           content:
             application/json:
               schema:
