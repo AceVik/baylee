@@ -153,6 +153,11 @@ class PlayerNet4(nn.Module):
             + self.seat_rel_emb(seat_ids)
             + self.token_type_emb.weight[1]
         )
+        # G3 retains the G2-C export's fixed pilot on the viewing seat only.
+        pilot = getattr(self, "fixed_pilot", None)
+        if pilot is not None:
+            viewing = (seat_feat[:, :, SEAT_FEAT_SELF] > 0.5).to(seat_feat.dtype)
+            s_tok = s_tok + viewing.unsqueeze(-1) * pilot.to(seat_feat.dtype)
         e_tok = (
             self.entity_proj(symlog(entity_feat))
             + self.dsl_proj(symlog(entity_dsl))

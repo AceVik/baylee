@@ -1,4 +1,4 @@
-"""Thinking revision 2: deliberation over the offered answers.
+"""Thinking revisions 2 and 3: deliberation over the offered answers.
 
 After the heads have scored a decision once, a small block with shared weights
 runs `S` steps over one decision token and the `M` best candidates by those
@@ -29,22 +29,46 @@ PROPOSAL_FEATURES = 7
 # FP16-safe stand-in for "not offered" inside the block's own arithmetic.
 NEG = -1.0e4
 CONTRACT = "deliberation_v1"
+G3_CONTRACT = "deliberation_v2"
+G3_DEPTHS = (3, 5, 7, 11)
+
+
+class BudgetUpdate(nn.Module):
+    """G3 re-reads the initial proposal and learns a step size per token and channel."""
+
+    def __init__(self, width):
+        super().__init__()
+        self.condition = nn.Linear(2, width)
+        self.recall = nn.Linear(width, width, bias=False)
+        self.rate = nn.Linear(width, width)
+        nn.init.constant_(self.rate.bias, -1.0)
+
+    def forward(self, initial, budget, step):
+        # A step at the end of K=3 and the same step early in K=11
+        # answer different questions. Passive rows are masked by the caller.
+        progress = (step + 1) / budget.clamp_min(1)
+        clock = torch.stack((progress, budget / G3_DEPTHS[-1]), dim=-1)
+        return initial + self.condition(clock).unsqueeze(1)
 
 
 class Deliberation(nn.Module):
     def __init__(self, d_model: int, width: int, heads: int, steps: int, candidates: int,
-                 feedback: bool = True):
+                 feedback: bool = True, *, budgeted: bool = False):
         super().__init__()
-        if not 1 <= steps <= MAX_STEPS:
+        max_steps = G3_DEPTHS[-1] if budgeted else MAX_STEPS
+        if budgeted and steps != max_steps:
+            raise ValueError("G3 requires the full 3/5/7/11 depth ladder")
+        if not 1 <= steps <= max_steps:
             raise ValueError(f"deliberation steps must lie in 1..{MAX_STEPS}")
-        if candidates < 2 or width % heads:
+        if candidates < 2 or width <= 0 or heads <= 0 or width % heads:
             raise ValueError("deliberation needs two or more candidates and a width its heads divide")
         self.steps, self.candidates, self.feedback = steps, candidates, feedback
         self.state_in = nn.Sequential(nn.LayerNorm(d_model), nn.Linear(d_model, width))
         self.cand_in = nn.Sequential(nn.LayerNorm(d_model), nn.Linear(d_model, width))
         self.board_in = nn.Sequential(nn.LayerNorm(d_model), nn.Linear(d_model, width))
         self.decision_emb = nn.Parameter(torch.zeros(width))
-        self.step_emb = nn.Embedding(MAX_STEPS, width)
+        self.step_emb = nn.Embedding(max_steps, width)
+        self.update = BudgetUpdate(width) if budgeted else None
         self.proposal_in = nn.Linear(PROPOSAL_FEATURES, width)
         self.decision_in = nn.Linear(PROPOSAL_FEATURES, width)
         self.norm_self = nn.LayerNorm(width)
@@ -66,6 +90,25 @@ class Deliberation(nn.Module):
         self.last_confidence = None
         # A measurement may fix the eager depth (`thinking_probe5.py`).
         self.steps_override = None
+
+    def _budget(self, depth, limit):
+        if self.steps_override is not None and limit is None:
+            limit = self.steps_override
+            if depth is not None:
+                depth = (depth > 0).long() * limit
+        if limit is None:
+            if depth is None:
+                limit = self.steps
+            else:
+                if depth.dtype not in (torch.int32, torch.int64) or depth.ndim != 1:
+                    raise ValueError("G3 depth needs one integer per row")
+                depths = set(depth.detach().tolist())
+                if not depths.issubset((0, *G3_DEPTHS)):
+                    raise ValueError("G3 supports only observation or 3/5/7/11 steps")
+                limit = max(depths)
+        if type(limit) is not int or limit not in (0, *G3_DEPTHS):
+            raise ValueError("Invalid G3 graph depth")
+        return depth, limit
 
     def _features(self, current, previous_share, consequence, confidence, chosen, first):
         """What a step reads of the proposal so far; detached by the caller."""
@@ -108,7 +151,9 @@ class Deliberation(nn.Module):
         """
         b = logits.shape[0]
         m = self.candidates
-        if limit is None:
+        if self.update is not None:
+            depth, limit = self._budget(depth, limit)
+        elif limit is None:
             if self.steps_override is not None:
                 limit, depth = self.steps_override, None
             elif depth is None or self.training:
@@ -131,6 +176,9 @@ class Deliberation(nn.Module):
         board = self.board_in(tokens)
         board_kv = self.cross_attn.project_kv(board, board)
         token_pad = torch.cat((torch.zeros_like(chosen[:, :1]), ~chosen), dim=1)
+        if self.update is not None:
+            recall = self.update.recall(x)
+            budget = (x.new_full((b,), limit) if depth is None else depth.to(x.dtype))
 
         current = first_scores
         share = torch.zeros_like(current)
@@ -145,11 +193,16 @@ class Deliberation(nn.Module):
                 per_candidate, decision = torch.zeros_like(per_candidate), torch.zeros_like(decision)
             y = x + self.step_emb.weight[s] + torch.cat(
                 (self.decision_in(decision).unsqueeze(1), self.proposal_in(per_candidate)), dim=1)
+            if self.update is not None:
+                y = y + self.update(recall, budget, s)
             normed = self.norm_self(y)
             y = y + self.self_attn(normed, normed, normed, key_padding_mask=token_pad)
             y = y + self.cross_attn(self.norm_cross(y), board, board, key_padding_mask=pad,
                                     projected_kv=board_kv)
             y = y + self.ff(self.norm_ff(y))
+            if self.update is not None:
+                rate = torch.sigmoid(self.update.rate(self.norm_out(y)))
+                y = x + rate * (y - x)
             out = self.norm_out(y)
             step_correction = self.correction(out[:, 1:]).squeeze(-1) * chosen
             step_consequence = self.consequence(out[:, 1:]).squeeze(-1)
@@ -198,7 +251,7 @@ def warmstart_thinking(state_dict, net):
     starts a fresh optimizer; never use this to repair or resume a checkpoint.
     """
     if getattr(net, "deliberation", None) is None:
-        raise ValueError("Thinking warmstart requires thinking revision 2")
+        raise ValueError("Thinking warmstart requires a deliberation block")
     expected = net.state_dict()
     added = {key for key in expected if key.startswith("deliberation.")}
     if set(state_dict) != set(expected) - added:

@@ -1482,6 +1482,50 @@ with the block attached plays as its source until trained.
 - Measure: `thinking_probe5.py` (what each step corrects and breaks,
   confidence calibration), `bench_thinking5.py` (latency per depth graph).
 
+### G3 from G2-C (thinking revision 3)
+
+G3 keeps the G2-C K2 scratchpad and observes each new view once. One
+shared candidate block reads the initial candidate states, the encoded
+board and the previous proposal. Each update receives the fraction of
+the requested steps used and the budget divided by eleven. A learned
+sigmoid gate scales each component of the change in the latent state.
+The output correction starts at zero. The first 16 candidates are picked
+once by the initial scores. Scalar and blocker-pair heads remain unchanged.
+
+The four budgets are 3, 5, 7 and 11. K0 observes only. A shorter budget
+has a different clock, so a K3 trace is not a prefix of K11. Export
+produces exactly five graphs with the `deliberation_v2` confidence contract.
+The Rust offline players validate the complete graph set and select the
+requested graph directly. The default decision budget is 3. Older graphs
+keep their existing depth mapping.
+
+The first G3 checkpoint is a weights-only transfer of the accepted G2-C
+round 1 checkpoint. Keep the original untouched and use separate outputs.
+The transfer checks the input digest, copies the Terra-low pilot vector
+onto the viewing seat as a fixed buffer, and discards the old PPO state.
+Its weights still implement the source policy until trained.
+
+```text
+python3 tools/trainer/attach_thinking5.py --g3 --init G2_C_R1_DIR --out G3_INIT_DIR --source-sha256 5347cf2c50cc6e312f51178bae4054d806ab774327ca58d38b7a3e1195489a99
+python3 tools/trainer/export_onnx4.py --model G3_INIT_DIR --out G3_FP32_DIR --precision float32
+```
+
+For the first supervised run use a separate training split and a held-out
+split with the same Encoder11 rule catalog. Add the following to the
+`train5.py` dataset, optimizer and output arguments.
+
+```text
+--init G3_INIT_DIR --encoder-version 11 --relational-revision 2 --d-model 640 --heads 10 --layers 18 --d-ff 2560 --activation-checkpointing --thinking-steps 2 --thinking-revision 3 --train-thinking-only --think-supervision --board-chunk 2 --decision-chunk 2 --loss-version 5 --loss-normalization unroll_per_head
+```
+
+The consumed batch number cycles through 3, 5, 7 and 11 with one budget
+per batch. The saved cursor restores the phase. The scratchpad remains
+at two. Per-step supervision uses the actual trace for each budget.
+Validation selects by the three-step model to bound cost. Compare all
+four depths separately in paired play before interpreting a strength
+change. The trained-step field in the graph manifest describes the maximum
+configured budget. It does not certify training or playing strength.
+
 ### Grouped decode at priority (`--grouped-decode`)
 
 Off by default, in `seat4` and `eval4` (`netplay4::grouped`, contract

@@ -228,8 +228,11 @@ def main(default_architecture="v4") -> None:
         cfg.relational_steps = args.relational_steps
         cfg.relational_revision = args.relational_revision
         cfg.candidate_context_revision = args.candidate_context_revision
-        if args.thinking_revision == 2:
-            cfg.thinking_revision = 2
+        if args.thinking_revision >= 2:
+            cfg.thinking_revision = args.thinking_revision
+            if cfg.thinking_revision == 3:
+                cfg.default_thinking_steps = M.G3_DEPTHS[0]
+                cfg.max_thinking_steps = M.G3_DEPTHS[-1]
             cfg.scratchpad_steps = args.thinking_steps
             cfg.deliberation_steps = args.deliberation_steps
             cfg.deliberation_width = args.deliberation_width
@@ -250,14 +253,21 @@ def main(default_architecture="v4") -> None:
     net.board_token_budget = args.board_token_budget
     net.gpu_prefetch = args.gpu_prefetch
     net.prune_unused_policy_heads = args.prune_unused_policy_heads
-    if args.thinking_revision == 2:
-        # Training and validation always run the configured steps on every row.
-        net.deliberation.steps_override = cfg.deliberation_steps
+    if args.thinking_revision >= 2:
+        net.deliberation.steps_override = (cfg.default_thinking_steps if args.thinking_revision == 3
+                                           else cfg.deliberation_steps)
         net.deliberation.collect = args.think_loss is not None
     if args.init:
         init_p = Path(args.init).expanduser()
         init_pt = init_p / "net.pt" if init_p.is_dir() else init_p
         ckpt_init = torch.load(init_pt, map_location="cpu", weights_only=False)
+        if args.thinking_revision == 3:
+            if (ckpt_init.get("model_version") != 5
+                    or ckpt_init.get("thinking", {}).get("contract") != M.G3_CONTRACT
+                    or ckpt_init.get("thinking", {}).get("depths") != list(M.G3_DEPTHS)
+                    or ckpt_init.get("thinking_warmstart", {}).get("pilot") != M.G3_PILOT):
+                raise ValueError("G3 initialization requires the fixed-pilot G3 transfer")
+            identity["thinking_warmstart"] = ckpt_init["thinking_warmstart"]
         if (ckpt_init.get("trajectory_version") != M.TRAJECTORY_VERSION or ckpt_init.get("model_version") not in ((3, 5) if args.architecture == "v5" else (3,))):
             raise ValueError("Initial checkpoint uses an incompatible memory contract")
         from encoder_contract import check_initial_encoder
@@ -582,6 +592,9 @@ def main(default_architecture="v4") -> None:
             return last_validation_metrics
         print(f"[validation4] starting full held-out validation at step={step_num}", flush=True)
         was_training = net.training
+        if args.thinking_revision == 3:
+            # Select by the same budget on every validation, regardless of resume point.
+            net.deliberation.steps_override = M.G3_DEPTHS[0]
         if reference is not None:
             from .distill import evaluate_distill
             metrics = evaluate_distill(net, reference, val_loader, device, scope,
@@ -731,7 +744,7 @@ def main(default_architecture="v4") -> None:
             epoch_stats = torch.zeros(5, device=device)
             epoch_distill = None
             epoch_drift = None
-            think_stats = None
+            stats_by_depth = {}
             ep_batches = 0
             h = resume_h if epoch == resume_epoch else None
             train_sampler.epoch = epoch - 1
@@ -743,6 +756,11 @@ def main(default_architecture="v4") -> None:
             for batch_idx, (host, staged) in enumerate(profile.wrap(prefetch_batches(train_loader, device, args.gpu_prefetch)),
                                                       start=train_sampler.start_batch):
                 profile.begin_step(step_num, host)
+                if args.thinking_revision == 3:
+                    # The saved batch cursor determines the budget, even across a resume.
+                    net.deliberation.steps_override = M.G3_DEPTHS[step_num % len(M.G3_DEPTHS)]
+                budget = net.deliberation.steps_override if args.thinking_revision >= 2 else None
+                think_stats = stats_by_depth.get(budget)
                 # A rare name-card question can pad many ordinary frames to a very
                 # wide C. Keep large batches on the host and transfer one time step.
                 plans = None if args.reference_execution else plan_batch(host, step_num, schedule=depth_schedule)
@@ -921,6 +939,8 @@ def main(default_architecture="v4") -> None:
                 optimizer_updates += int(updated)
                 net.clear_structure()
 
+                if think_stats is not None:
+                    stats_by_depth[budget] = think_stats
                 step_num += 1
                 ep_batches += 1
                 next_batch = batch_idx + 1
@@ -936,10 +956,12 @@ def main(default_architecture="v4") -> None:
                         from .distill import drift_means
                         print(f"[distill] drift step={step_num} " + json.dumps(drift_means(distill_drift)), flush=True)
                         distill_drift = None
-                    if think_stats is not None:
+                    for depth, totals in stats_by_depth.items():
                         # Share of this epoch's decisions each step answers as the target; step 0 is the first proposal.
-                        per_step = (think_stats[:-1] / think_stats[-1].clamp(min=1)).tolist()
-                        print("[think] step=%d right_by_step=%s" % (step_num, json.dumps([round(x, 4) for x in per_step])), flush=True)
+                        per_step = (totals[:-1] / totals[-1].clamp(min=1)).tolist()
+                        label = f" depth={depth}" if args.thinking_revision == 3 else ""
+                        print(f"[think] step={step_num}{label} right_by_step="
+                              + json.dumps([round(x, 4) for x in per_step]), flush=True)
                 profile.end_step()
                 if (windows is not None and args.window_state_refresh and updated
                         and optimizer_updates % args.window_state_refresh == 0):

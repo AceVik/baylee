@@ -5,8 +5,10 @@ from torch import nn
 from model4.activation_checkpoint import checkpoint_activation
 import model4 as V4
 from model4.config import *
+from .deliberation import G3_CONTRACT, G3_DEPTHS
 
 MODEL_VERSION = 5
+G3_PILOT = "llm:gpt-6.1-terra@low"
 ARCHITECTURE = "baylee_ai_v5_relational_v1"
 CANDIDATE_ARCHITECTURE = "baylee_ai_v5_relational_v2_candidate_v2"
 DECODER_ARCHITECTURE = "baylee_ai_v5_relational_v2_candidate_v3"
@@ -20,7 +22,7 @@ THINKING_FIELDS = ("thinking_revision", "scratchpad_steps", "deliberation_steps"
 
 def architecture_for_config(cfg):
     # The label names the relational and candidate revisions the loaders bind
-    # to. Thinking revision 2 lives inside the graph behind the same tensors,
+    # to. Thinking revisions 2 and 3 live inside the graph behind the same tensors,
     # so it is declared in the configuration, not in the label.
 
     if cfg.candidate_context_revision in CANDIDATE_ARCHITECTURES:
@@ -65,19 +67,26 @@ class Config5(V4.Config4):
             raise ValueError("relational_steps must be between zero and four")
         if self.relational_width < 1:
             raise ValueError("relational_width must be positive")
-        if type(self.thinking_revision) is not int or self.thinking_revision not in (1, 2):
+        if type(self.thinking_revision) is not int or self.thinking_revision not in (1, 2, 3):
             raise ValueError("Unsupported thinking revision")
-        if self.thinking_revision == 2:
+        if self.thinking_revision >= 2:
             if self.relational_revision != 2:
-                raise ValueError("Thinking revision2 requires relational revision2")
+                raise ValueError("Deliberation requires relational revision2")
             if not 0 <= self.scratchpad_steps <= self.max_thinking_steps:
                 raise ValueError("scratchpad_steps must lie within the thinking steps")
             if not 1 <= self.deliberation_steps <= self.max_thinking_steps:
                 raise ValueError("deliberation_steps must lie within the thinking steps")
+        if self.thinking_revision == 3:
+            depths = (self.scratchpad_steps, self.default_thinking_steps,
+                      self.deliberation_steps, self.max_thinking_steps)
+            if (self.entity_feat_width != ENTITY_FEAT_WIDTH11
+                    or any(type(k) is not int for k in depths)
+                    or depths != (2, G3_DEPTHS[0], G3_DEPTHS[-1], G3_DEPTHS[-1])):
+                raise ValueError("G3 needs Encoder11, the K2 scratchpad and 3/5/7/11 deliberation steps")
 
     def to_dict(self) -> dict:
         """Archived configurations stay as they were written: the thinking
-        fields appear only where revision 2 is declared."""
+        fields appear only where a deliberation block is declared."""
         values = super().to_dict()
         if self.thinking_revision == 1:
             for key in THINKING_FIELDS:
@@ -95,6 +104,8 @@ class PlayerNet5(V4.PlayerNet4):
     def __init__(self, cfg: Config5):
         cfg.__post_init__()
         super().__init__(cfg)
+        if cfg.thinking_revision == 3:
+            self.register_buffer("fixed_pilot", torch.zeros(cfg.d_model))
         with torch.random.fork_rng(devices=[]):
             processor = RelationalProcessor if cfg.relational_revision == 1 else RelationalProcessorV2
             self.relational = processor(cfg)
@@ -106,10 +117,11 @@ class PlayerNet5(V4.PlayerNet4):
                 self.cand_decoder = nn.ModuleList(
                     CandidateDecoderLayer(cfg.d_model, cfg.n_heads, 2 * cfg.d_model)
                     for _ in range(cfg.candidate_decoder_layers))
-            if cfg.thinking_revision == 2:
+            if cfg.thinking_revision >= 2:
                 self.deliberation = Deliberation(
                     cfg.d_model, cfg.deliberation_width, cfg.deliberation_heads, cfg.deliberation_steps,
-                    cfg.deliberation_candidates, cfg.deliberation_feedback)
+                    cfg.deliberation_candidates, cfg.deliberation_feedback,
+                    budgeted=cfg.thinking_revision == 3)
 
     def scratchpad_limit(self, steps):
         if self.cfg.thinking_revision == 1:
@@ -123,7 +135,7 @@ class PlayerNet5(V4.PlayerNet4):
 
     def thinking_keys(self, z_out, board, pad_mask):
         """Thinking revision 2: the thought-through summary slots, then every entity."""
-        if self.cfg.thinking_revision != 2:
+        if self.cfg.thinking_revision == 1:
             return None
         return torch.cat([z_out.to(board.dtype), board[..., RECURRENT_SLOTS:, :]], dim=-2), pad_mask
 
