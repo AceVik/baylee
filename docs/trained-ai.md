@@ -1577,6 +1577,36 @@ hand. Check solvability by replaying a win in a fresh session. Keep the
 private notes separate. Follow failures with a simpler decision before
 combining it with other mechanics, then check transfer on new cards.
 
+#### Training the first priority decision
+
+For private Sol positions, run
+`puzzle4 --model G3_FP32_DIR --out NEW_DIR --timing-pairs PAIRS.json`.
+The manifest is a JSON array. Each entry has a `split` (`fit` or `dev`)
+and three paths relative to the manifest. `position` names the authored
+position, `win` and `loss` name arrays of solver actions. Both continuations
+must replay to the claimed winner from the same start. The first actions
+must contrast passing priority with activating a mana ability. Include
+both directions in each split, with distinct positions across the whole
+manifest. The exporter captures the solver's initial view and legal menu
+at depth 3. Keep the solutions and the Advent evaluation separate.
+
+Run `python3 tools/trainer/train_puzzle5.py --init G3_DIR --pairs NEW_DIR/pairs.json --out NEW_TRIAL --device cuda --cycles 8 --lr 0.00005`
+with the matching `trajectory_cache4` on PATH. The trainer checks the
+checkpoint digest and depth-3 action against Rust, freezes the rest of
+G3 and fits its deliberation block at depths 3, 5, 7 and 11. Only fit
+positions contribute gradients. The trial writes `delta.pt` and
+`report.json`. Its accuracy measures the first choice among the full
+menu. Other actions such as casting before paying have no outcome label.
+A winning and a losing continuation can also differ later in the game.
+
+To evaluate full puzzles locally, use the same `--init` and `--pairs`
+with `--apply-delta NEW_TRIAL/delta.pt --out NEW_CANDIDATE`. This checks
+both source digests and restores just the deliberation block into a
+weights-only candidate. Export with `export_onnx4.py --model NEW_CANDIDATE
+--out NEW_CANDIDATE/onnx --precision float32` and run the blind evaluation
+above on both models. Include unseen cards and check for regressions
+at every depth before drawing conclusions about solving ability.
+
 #### Learning when to pass the stack
 
 Run `priority4 --fit FIT_RECORDS --dev DEV_RECORDS --out NEW_REPORT.json`

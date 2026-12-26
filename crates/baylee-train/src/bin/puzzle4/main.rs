@@ -1,4 +1,4 @@
-//! Offline, blind G3 puzzle evaluation. No calendar claims, coaching, search or learning.
+//! Offline G3 puzzle evaluation and a separate first-decision export for authored positions.
 use anyhow::{Context as _, Result, ensure};
 use baylee_cards_pool as _;
 use baylee_core::ids::PlayerId;
@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod authored;
+mod timing;
 
 #[derive(Parser)]
 struct Args {
@@ -34,6 +35,10 @@ struct Args {
     /// one per line. Each position gets a fresh seat at each requested depth.
     #[arg(long)]
     authored: bool,
+    /// Verify explicit pairs of authored continuations and capture only
+    /// the first priority menu. Never reads the calendar or its traces.
+    #[arg(long, conflicts_with_all = ["authored", "traces", "depths"])]
+    timing_pairs: Option<PathBuf>,
 }
 
 const SEAT: PlayerId = PlayerId::new(0);
@@ -99,6 +104,10 @@ impl Puzzle {
         if let Self::Door(door) = self {
             return Ok(advent::verify_solution(*door, actions)?);
         }
+        Ok(self.position_winner(actions)? == Some(Victor::Player(SEAT)))
+    }
+
+    fn position_winner(&self, actions: &[PlayerAction]) -> Result<Option<Victor>> {
         let mut game = self.launch()?;
         game.discard_frames();
         let _ = game.pump();
@@ -115,7 +124,7 @@ impl Puzzle {
         let Pending::GameOver(result) = game.pending() else {
             anyhow::bail!("authored puzzle replay did not finish")
         };
-        Ok(result.winner == Some(Victor::Player(SEAT)))
+        Ok(result.winner)
     }
 
     fn details(&self) -> Result<(String, Value)> {
@@ -193,6 +202,9 @@ fn main() -> Result<()> {
         );
     }
     std::fs::create_dir(&args.out)?;
+    if let Some(path) = &args.timing_pairs {
+        return timing::export(&model, path, &args.out);
+    }
     let mut report = json!({"model":id,"depths":args.depths,"policy":"strict_raw","authored":args.authored,
         "temperature":0,"catalog":"exact","initial_deck_known":false,
         "evaluator":baylee_build::COMMIT,"rows":[]});
