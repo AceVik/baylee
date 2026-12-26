@@ -1,0 +1,12 @@
+{
+  "answer": "overview",
+  "overview": {
+    "accounts": 1911,
+    "accounts_week": 143,
+    "moved": 402,
+    "gateways_pending": 2,
+    "gateways_approved": 11,
+    "gateways_disabled": 1,
+    "gateways_online": 6
+  }
+}

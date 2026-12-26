@@ -1,0 +1,26 @@
+{
+  "cards": [
+    {
+      "card": 18231,
+      "name": "Shahrazad",
+      "set": "arn",
+      "coverage": "partial",
+      "block": {
+        "id": "01a2ad15-48d8-700c-800c-000000000003",
+        "card": 18231,
+        "name": "Shahrazad",
+        "reason": "Its subgame stops the engine. A repair is on its way.",
+        "at": "2026-12-22T09:30:00Z",
+        "until": null,
+        "by": "Edda#1040",
+        "lifted_at": null,
+        "lifted_by": null,
+        "in_force": true
+      }
+    },
+    {"card": 3310, "name": "Shah of Naar Isle", "set": "dis", "coverage": "implemented", "block": null},
+    {"card": 11872, "name": "Shahid's Vanguard", "set": "tst", "coverage": "generated", "block": null},
+    {"card": 902, "name": "Shahra the Unwritten", "set": "tst", "coverage": "unimplemented", "block": null}
+  ],
+  "total": 4
+}

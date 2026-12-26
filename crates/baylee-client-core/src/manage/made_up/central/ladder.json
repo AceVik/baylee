@@ -1,0 +1,205 @@
+{
+  "answer": "ladder",
+  "ladder": {
+    "formats": [
+      {
+        "format": "standard",
+        "people": {
+          "accounts": 120,
+          "median": 1548,
+          "mean": 1552,
+          "steps": [
+            {"from": 1200, "accounts": 6},
+            {"from": 1300, "accounts": 12},
+            {"from": 1400, "accounts": 24},
+            {"from": 1500, "accounts": 36},
+            {"from": 1600, "accounts": 24},
+            {"from": 1700, "accounts": 12},
+            {"from": 1800, "accounts": 6}
+          ]
+        },
+        "ais": {
+          "accounts": 20,
+          "median": 1748,
+          "mean": 1752,
+          "steps": [
+            {"from": 1400, "accounts": 1},
+            {"from": 1500, "accounts": 2},
+            {"from": 1600, "accounts": 4},
+            {"from": 1700, "accounts": 6},
+            {"from": 1800, "accounts": 4},
+            {"from": 1900, "accounts": 2},
+            {"from": 2000, "accounts": 1}
+          ]
+        }
+      },
+      {
+        "format": "commander",
+        "people": {
+          "accounts": 40,
+          "median": 1548,
+          "mean": 1552,
+          "steps": [
+            {"from": 1200, "accounts": 2},
+            {"from": 1300, "accounts": 4},
+            {"from": 1400, "accounts": 8},
+            {"from": 1500, "accounts": 12},
+            {"from": 1600, "accounts": 8},
+            {"from": 1700, "accounts": 4},
+            {"from": 1800, "accounts": 2}
+          ]
+        },
+        "ais": {
+          "accounts": 11,
+          "median": 1648,
+          "mean": 1652,
+          "steps": [
+            {"from": 1300, "accounts": 1},
+            {"from": 1400, "accounts": 1},
+            {"from": 1500, "accounts": 2},
+            {"from": 1600, "accounts": 3},
+            {"from": 1700, "accounts": 2},
+            {"from": 1800, "accounts": 1},
+            {"from": 1900, "accounts": 1}
+          ]
+        }
+      }
+    ],
+    "days": [
+      {
+        "day": 20806,
+        "format": "commander",
+        "people": {"results": 18, "gained": 41, "mean": 1552},
+        "ais": {"results": 9, "gained": 22, "mean": 1700},
+        "up": 3,
+        "down": 1
+      },
+      {
+        "day": 20806,
+        "format": "standard",
+        "people": {"results": 36, "gained": 82, "mean": 1552},
+        "ais": {"results": 18, "gained": 44, "mean": 1700},
+        "up": 6,
+        "down": 2
+      },
+      {
+        "day": 20807,
+        "format": "commander",
+        "people": {"results": 19, "gained": 32, "mean": 1555},
+        "ais": {"results": 10, "gained": 18, "mean": 1702},
+        "up": 3,
+        "down": 2
+      },
+      {
+        "day": 20807,
+        "format": "standard",
+        "people": {"results": 37, "gained": 73, "mean": 1555},
+        "ais": {"results": 19, "gained": 40, "mean": 1702},
+        "up": 6,
+        "down": 3
+      },
+      {
+        "day": 20808,
+        "format": "commander",
+        "people": {"results": 20, "gained": 23, "mean": 1558},
+        "ais": {"results": 11, "gained": 14, "mean": 1704},
+        "up": 3,
+        "down": 1
+      },
+      {
+        "day": 20808,
+        "format": "standard",
+        "people": {"results": 38, "gained": 64, "mean": 1558},
+        "ais": {"results": 20, "gained": 36, "mean": 1704},
+        "up": 6,
+        "down": 2
+      },
+      {
+        "day": 20809,
+        "format": "commander",
+        "people": {"results": 21, "gained": 14, "mean": 1561},
+        "ais": {"results": 12, "gained": 10, "mean": 1706},
+        "up": 3,
+        "down": 2
+      },
+      {
+        "day": 20809,
+        "format": "standard",
+        "people": {"results": 39, "gained": 55, "mean": 1561},
+        "ais": {"results": 21, "gained": 32, "mean": 1706},
+        "up": 6,
+        "down": 3
+      },
+      {
+        "day": 20810,
+        "format": "commander",
+        "people": {"results": 22, "gained": 5, "mean": 1564},
+        "ais": {"results": 13, "gained": 6, "mean": 1708},
+        "up": 3,
+        "down": 1
+      },
+      {
+        "day": 20810,
+        "format": "standard",
+        "people": {"results": 40, "gained": 46, "mean": 1564},
+        "ais": {"results": 22, "gained": 28, "mean": 1708},
+        "up": 6,
+        "down": 2
+      },
+      {
+        "day": 20811,
+        "format": "commander",
+        "people": {"results": 23, "gained": -4, "mean": 1567},
+        "ais": {"results": 14, "gained": 2, "mean": 1710},
+        "up": 3,
+        "down": 2
+      },
+      {
+        "day": 20811,
+        "format": "standard",
+        "people": {"results": 41, "gained": 37, "mean": 1567},
+        "ais": {"results": 23, "gained": 24, "mean": 1710},
+        "up": 6,
+        "down": 3
+      },
+      {
+        "day": 20812,
+        "format": "commander",
+        "people": {"results": 24, "gained": -13, "mean": 1570},
+        "ais": {"results": 15, "gained": -2, "mean": 1712},
+        "up": 3,
+        "down": 1
+      },
+      {
+        "day": 20812,
+        "format": "standard",
+        "people": {"results": 42, "gained": 28, "mean": 1570},
+        "ais": {"results": 24, "gained": 20, "mean": 1712},
+        "up": 6,
+        "down": 2
+      }
+    ],
+    "now": {
+      "matches": 402,
+      "filled": 161,
+      "waits": 611,
+      "median_wait_secs": 22,
+      "p90_wait_secs": 140,
+      "people": {"results": 643, "gained": 611, "mean": 1571},
+      "ais": {"results": 161, "gained": 240, "mean": 1712},
+      "up": 63,
+      "down": 21
+    },
+    "before": {
+      "matches": 377,
+      "filled": 170,
+      "waits": 0,
+      "median_wait_secs": null,
+      "p90_wait_secs": null,
+      "people": {"results": 584, "gained": 402, "mean": 1566},
+      "ais": {"results": 170, "gained": 210, "mean": 1706},
+      "up": 51,
+      "down": 24
+    }
+  }
+}

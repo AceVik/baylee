@@ -1491,6 +1491,38 @@ fn a_projection_is_the_same_every_time() {
     }
 }
 
+#[test]
+fn the_records_end_says_who_began_and_what_the_cards_did() {
+    let mut session = played(3);
+    let written = lines(&session.take_record());
+    let Some(Line::End {
+        acts: Some(acts), ..
+    }) = written.last()
+    else {
+        panic!("the game ended");
+    };
+    assert!(acts.began.is_some_and(|seat| seat < 2));
+    let inputs = input_positions(&written).len();
+    for counted in [&acts.cast, &acts.used] {
+        assert!(!counted.is_empty(), "a whole game with real decks");
+        assert!(counted.is_sorted_by(|(a, _), (b, _)| a < b));
+        assert!(counted.iter().all(|(_, times)| *times > 0));
+        let all: u32 = counted.iter().map(|(_, times)| times).sum();
+        assert!(all as usize <= inputs * 8, "{all} of {inputs} inputs");
+    }
+    // Only cards the decks hold, or could have copied, have a name here.
+    let known =
+        |card: u32| baylee_cards::by_index(baylee_core::ids::CardIndex::new(card)).is_some();
+    assert!(acts.cast.iter().all(|(card, _)| known(*card)));
+
+    // A record from before it reads as it did.
+    let mut old = serde_json::to_value(written.last().expect("an end")).expect("json");
+    old.as_object_mut().expect("an object").remove("acts");
+    let old: Line = serde_json::from_value(old).expect("an end from before");
+    assert!(matches!(old, Line::End { acts: None, .. }));
+    assert!(!serde_json::to_string(&old).expect("json").contains("acts"));
+}
+
 // ---- the list's summary
 
 #[test]

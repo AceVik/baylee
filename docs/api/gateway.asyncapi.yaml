@@ -54181,6 +54181,41 @@ components:
       - building
       - house
       description: "What a client says it is doing, which the gateway cannot see itself: `building` (in the deck builder) or `house` (playing the house AI in a local game)."
+    Announcement:
+      type: object
+      properties:
+        id:
+          type: string
+          description: >-
+            Its id. The list comes with every push, so a client knows by it what it has
+            shown.
+        weight:
+          type: string
+          description: How grave it is. `maintenance` has a beginning to count down to.
+          enum:
+          - note
+          - warning
+          - maintenance
+        text:
+          type: string
+          description: "The text: one line of at most 300 characters."
+        starts_at:
+          type:
+          - string
+          - "null"
+          description: When what it speaks of begins; `null` for all but a maintenance.
+          format: date-time
+        until:
+          type: string
+          description: Until when it is shown.
+          format: date-time
+      required:
+      - id
+      - weight
+      - text
+      - starts_at
+      - until
+      description: "An announcement of this gateway's administration to everybody on it. Plain text: no markup, no link."
     BansFrom:
       type: string
       enum:
@@ -55381,6 +55416,13 @@ components:
     LobbyListing:
       type: object
       properties:
+        announcements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Announcement"
+          description: >-
+            What this gateway's administration tells everybody now, the newest first;
+            absent for nothing. A client shows each id once, and counts down to a maintenance.
         agents_available:
           type: boolean
           description: "Whether any engine agent is connected, so whether a game can start at all: without one the lobby still lists rooms, and opening or starting a game answers `503`."
@@ -55397,6 +55439,13 @@ components:
           items:
             $ref: "#/components/schemas/LobbyTable"
           description: "The tables: rooms waiting for players and games being played. A finished game is in no listing."
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/TableLine"
+          description: >-
+            What the administration said to the tables the caller sat at within the last
+            two minutes, the oldest first; absent for nothing. A client shows each id once.
       required:
       - agents_available
       - games
@@ -56779,6 +56828,31 @@ components:
       - table
       - expires_in
       description: An invite to sit at, or watch, a table. It lives ten minutes.
+    TableLine:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Its id.
+          format: uuid
+        game_id:
+          type: string
+          description: The game or room it was said to.
+        text:
+          type: string
+          description: "The line: at most 200 characters."
+        at:
+          type: string
+          description: When it was said.
+          format: date-time
+      required:
+      - id
+      - game_id
+      - text
+      - at
+      description: >-
+        A line this gateway's administration said to the table the caller sits at.
+        Plain text.
     TableList:
       type: object
       properties:

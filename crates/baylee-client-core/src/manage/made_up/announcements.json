@@ -1,0 +1,52 @@
+{
+  "announcements": [
+    {
+      "id": "01a2ad16-3720-700d-800d-000000000004",
+      "weight": "maintenance",
+      "text": "The gateway is updated. Running games are picked up again afterwards.",
+      "starts_at": "2026-12-24T19:00:00Z",
+      "until": "2026-12-24T19:20:00Z",
+      "at": "2026-12-24T18:10:00Z",
+      "by": "Edda#1040",
+      "ended_at": null,
+      "ended_by": null,
+      "shown": true
+    },
+    {
+      "id": "01a2ad15-48d8-700d-800d-000000000003",
+      "weight": "note",
+      "text": "Happy holidays! The tables have a tree until Twelfth Night.",
+      "starts_at": null,
+      "until": "2027-01-06T08:00:00Z",
+      "at": "2026-12-23T08:00:00Z",
+      "by": "Finn#1041",
+      "ended_at": null,
+      "ended_by": null,
+      "shown": true
+    },
+    {
+      "id": "01a2ad14-5a90-700d-800d-000000000002",
+      "weight": "warning",
+      "text": "Ranked search takes longer than usual right now.",
+      "starts_at": null,
+      "until": "2026-12-21T17:05:00Z",
+      "at": "2026-12-20T17:05:00Z",
+      "by": "Edda#1040",
+      "ended_at": "2026-12-20T18:31:00Z",
+      "ended_by": "Edda#1040",
+      "shown": false
+    },
+    {
+      "id": "01a2ad13-6c48-700d-800d-000000000001",
+      "weight": "note",
+      "text": "A new set is here: look at the card list.",
+      "starts_at": null,
+      "until": "2026-12-14T09:00:00Z",
+      "at": "2026-12-11T09:00:00Z",
+      "by": "Finn#1041",
+      "ended_at": null,
+      "ended_by": null,
+      "shown": false
+    }
+  ]
+}

@@ -264,7 +264,29 @@ pub enum Line {
         /// The turn it ended on; `None` in a record from before it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         turn: Option<u32>,
+        /// What the game's log adds up to, for statistics: nothing reads it
+        /// to play the game again. `None` in a record from before it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        acts: Option<Box<Acts>>,
     },
+}
+
+/// What a finished game's log adds up to: who began, and which cards did
+/// something, in counts over the whole table.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct Acts {
+    /// The seat whose turn was the first; `None` for a game that ended before
+    /// a turn began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub began: Option<u8>,
+    /// Each card that was cast or played as a land, and how often, in the order
+    /// of its index. Pairs and not a map: a tagged line cannot read a map's
+    /// numbers back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cast: Vec<(u32, u32)>,
+    /// Each card an ability of which went on the stack, and how often.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub used: Vec<(u32, u32)>,
 }
 
 /// Why a replay stopped.

@@ -306,6 +306,7 @@ mod tests {
             ranked_match: None,
             ranked_generation: None,
             act: None,
+            order: None,
             name: None,
             tag: None,
             legacy_id: None,

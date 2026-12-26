@@ -78,6 +78,7 @@ pub mod import;
 pub mod llm_access;
 pub mod mana;
 pub mod mana_compare;
+pub mod manage;
 pub mod migration;
 pub mod pictures;
 pub mod precons;

@@ -34,6 +34,8 @@ use sea_orm_migration::MigratorTrait as _;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+#[path = "schema/administration.rs"]
+mod administration;
 #[path = "schema/browser_sessions.rs"]
 mod browser_sessions;
 #[path = "schema/challenges.rs"]
@@ -46,6 +48,8 @@ mod old_friends;
 mod ranked;
 #[path = "schema/running.rs"]
 mod running;
+#[path = "schema/tallies.rs"]
+mod tallies;
 #[path = "schema/world_encounter.rs"]
 mod world_encounter;
 
@@ -3157,6 +3161,7 @@ async fn a_players_games_are_listed_newest_first_with_what_the_engine_said() {
             build: Some(build.to_owned()),
             checked: true,
             allow_spectators: Some(true),
+            ..Opening::default()
         },
         &[
             (Seat::played_by(a), person(Some("UB"), None)),
@@ -3543,6 +3548,7 @@ async fn the_opening_is_kept_the_end_is_noted_and_bad_values_are_refused() {
         build: Some("first".to_owned()),
         checked: true,
         allow_spectators: Some(false),
+        ..Opening::default()
     };
     records::open_with(
         db,
@@ -3559,6 +3565,7 @@ async fn the_opening_is_kept_the_end_is_noted_and_bad_values_are_refused() {
             build: Some("second".to_owned()),
             checked: false,
             allow_spectators: Some(true),
+            ..Opening::default()
         },
         &[
             (Seat::default(), facts(Seated::House, "R", Some(2))),

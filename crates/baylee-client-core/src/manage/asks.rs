@@ -1,0 +1,384 @@
+//! What the page asks a gateway (`docs/protocol.md` §"More of the
+//! administration from the client"): every reading question with its address
+//! ([`Question`]), and every order with its address, its body and what
+//! Baylee Central is asked to sign for it ([`Order`]).
+//!
+//! An order goes in two steps. Central signs [`Order::token`] for one order on
+//! one object, good for 30 seconds and once
+//! (`central_client::Session::gateway_order_token`), and the gateway takes that
+//! token inside [`Order::body`]. A gateway or a Central from before these
+//! questions answers `404` or `Rejected`: the page then has nothing to show,
+//! and the session is as good as before.
+
+use central_api::wire::GatewayOrder;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::card_use::CardList;
+use super::cards::Coverage;
+use super::games::Played;
+use super::notices::Weight;
+
+/// The periods the statistics cover, in days.
+pub const PERIODS: [u16; 4] = [7, 30, 90, 365];
+
+/// The hours the server's measurements cover.
+pub const HOURS: [u8; 3] = [1, 6, 24];
+
+/// The longest reason of a ban, in characters: its player reads it.
+pub const MAX_BAN_REASON: usize = 500;
+/// The longest reason of a card block, in characters: players read it.
+pub const MAX_BLOCK_REASON: usize = 200;
+/// The longest announcement, in characters.
+pub const MAX_ANNOUNCEMENT: usize = 300;
+/// The longest line to a table, in characters.
+pub const MAX_LINE: usize = 200;
+
+/// How many cards a page of [`Question::CardUse`] has.
+pub const CARDS_A_PAGE: u32 = 50;
+
+/// Which finished games.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sought {
+    /// Of one kind; [`Played::Unknown`] for those nothing says it of.
+    pub kind: Option<Played>,
+    /// Of one format, by Scryfall's key.
+    pub format: Option<String>,
+    /// That this account sat in, by its id at the gateway.
+    pub player: Option<String>,
+    /// Begun on this UTC day, `2026-12-24`.
+    pub day: Option<String>,
+    /// Older than this one: [`super::games::GamePage::next`].
+    pub before: Option<String>,
+}
+
+/// Something the page asks a gateway.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Question {
+    /// The games and players of a period. Answered with
+    /// [`super::statistics::Statistics`].
+    Statistics {
+        /// One of [`PERIODS`].
+        days: u16,
+    },
+    /// What became of the cards people played. Answered with
+    /// [`super::card_use::CardUse`].
+    CardUse {
+        /// One of [`PERIODS`].
+        days: u16,
+        /// Which cards, and in which order.
+        list: CardList,
+        /// Only those of this coverage.
+        coverage: Option<Coverage>,
+        /// How many to skip; a page has [`CARDS_A_PAGE`].
+        offset: u32,
+    },
+    /// Who wins. Answered with [`super::balance::Balance`].
+    Balance {
+        /// One of [`PERIODS`].
+        days: u16,
+        /// Only games in which nobody but people sat.
+        people_only: bool,
+    },
+    /// When people play, and who comes and stays away. Answered with
+    /// [`super::play_times::People`].
+    People {
+        /// One of [`PERIODS`].
+        days: u16,
+    },
+    /// Lost connections, clocks and answer times. Answered with
+    /// [`super::connections::Connections`].
+    Connections {
+        /// One of [`PERIODS`].
+        days: u16,
+    },
+    /// How the house and the models do. Answered with
+    /// [`super::ai_results::AiResults`].
+    AiResults {
+        /// One of [`PERIODS`].
+        days: u16,
+    },
+    /// What is played and how it goes. Answered with [`super::modes::Modes`].
+    Modes {
+        /// One of [`PERIODS`].
+        days: u16,
+    },
+    /// Finished games, the newest first. Answered with
+    /// [`super::games::GamePage`].
+    Games(Sought),
+    /// The gateway's accounts. Answered with [`super::players::PlayerPage`].
+    Players {
+        /// A part of a display name, or a tag as `#af03`; empty for all.
+        text: String,
+        /// How many to skip.
+        offset: u32,
+    },
+    /// One account. Answered with [`super::players::Person`].
+    Player {
+        /// Its id at the gateway.
+        id: String,
+    },
+    /// Cards by name. Answered with [`super::cards::CardPage`].
+    Cards {
+        /// A part of an English name, two characters or more.
+        text: String,
+    },
+    /// The blocked cards and those that were. Answered with
+    /// [`super::cards::BlockPage`].
+    Blocks {
+        /// How many to skip.
+        offset: u32,
+    },
+    /// How far the cards of each set are. Answered with
+    /// [`super::cards::Sets`].
+    Sets,
+    /// One set's cards. Answered with [`super::cards::SetCards`].
+    Set {
+        /// Its code.
+        code: String,
+    },
+    /// The announcements, the newest first. Answered with
+    /// [`super::notices::Announcements`].
+    Announcements,
+    /// How the running games stand. Answered with [`super::tables::Tables`].
+    Tables,
+    /// The machine and what runs on it. Answered with
+    /// [`super::server::Server`].
+    Server {
+        /// One of [`HOURS`].
+        hours: u8,
+    },
+}
+
+impl Question {
+    /// The address it is asked at.
+    #[must_use]
+    pub fn path(&self) -> String {
+        match self {
+            Self::Statistics { days } => format!("/manage/statistics?days={days}"),
+            Self::CardUse {
+                days,
+                list,
+                coverage,
+                offset,
+            } => {
+                let (days, offset) = (days.to_string(), offset.to_string());
+                address(
+                    "/manage/statistics/cards",
+                    &[
+                        ("days", Some(&days)),
+                        ("list", Some(list.key())),
+                        ("coverage", coverage.map(Coverage::key)),
+                        ("offset", (offset != "0").then_some(&*offset)),
+                    ],
+                )
+            }
+            Self::Balance { days, people_only } => {
+                let only = if *people_only {
+                    "&people_only=true"
+                } else {
+                    ""
+                };
+                format!("/manage/statistics/balance?days={days}{only}")
+            }
+            Self::People { days } => format!("/manage/statistics/people?days={days}"),
+            Self::Connections { days } => format!("/manage/statistics/connections?days={days}"),
+            Self::AiResults { days } => format!("/manage/statistics/ai?days={days}"),
+            Self::Modes { days } => format!("/manage/statistics/modes?days={days}"),
+            Self::Games(sought) => {
+                let kind = sought.kind.map(Played::key);
+                address(
+                    "/manage/games",
+                    &[
+                        ("kind", kind),
+                        ("format", sought.format.as_deref()),
+                        ("player", sought.player.as_deref()),
+                        ("day", sought.day.as_deref()),
+                        ("before", sought.before.as_deref()),
+                    ],
+                )
+            }
+            Self::Players { text, offset } => paged("/manage/players", "q", text, *offset),
+            Self::Player { id } => format!("/manage/players/{}", part(id)),
+            Self::Cards { text } => address("/manage/cards", &[("q", Some(text))]),
+            Self::Blocks { offset } => paged("/manage/cards/blocks", "q", "", *offset),
+            Self::Sets => "/manage/sets".to_owned(),
+            Self::Set { code } => format!("/manage/sets/{}", part(code)),
+            Self::Announcements => "/manage/announcements".to_owned(),
+            Self::Tables => "/manage/tables".to_owned(),
+            Self::Server { hours } => format!("/manage/server?hours={hours}"),
+        }
+    }
+}
+
+/// `path` with those of `pairs` that say something.
+fn address(path: &str, pairs: &[(&str, Option<&str>)]) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    for (key, value) in pairs {
+        if let Some(value) = value.filter(|value| !value.is_empty()) {
+            query.append_pair(key, value);
+        }
+    }
+    let query = query.finish();
+    if query.is_empty() {
+        path.to_owned()
+    } else {
+        format!("{path}?{query}")
+    }
+}
+
+fn paged(path: &str, key: &str, text: &str, offset: u32) -> String {
+    let offset = (offset > 0).then(|| offset.to_string());
+    address(path, &[(key, Some(text)), ("offset", offset.as_deref())])
+}
+
+/// `text` as one part of a path: an id or a set's code. What is neither names
+/// nothing.
+fn part(text: &str) -> &str {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    if !text.is_empty() && text.len() <= 64 && text.chars().all(plain) {
+        text
+    } else {
+        "-"
+    }
+}
+
+/// Something an administrator orders at a gateway, beside ending and following
+/// a table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Ban an account. It leaves every table and is signed out.
+    Ban {
+        /// Its id at the gateway.
+        account: String,
+        /// Why, which its player reads: one line, at most [`MAX_BAN_REASON`].
+        reason: String,
+        /// When it ends, RFC 3339; none for never.
+        until: Option<String>,
+    },
+    /// Lift an account's ban.
+    LiftBan {
+        /// Its id at the gateway.
+        account: String,
+    },
+    /// Take a card out of play on this gateway.
+    BlockCard {
+        /// Its `CardIndex`.
+        card: u32,
+        /// Why, which players read: one line, at most [`MAX_BLOCK_REASON`].
+        reason: String,
+        /// When it ends, RFC 3339; none for never.
+        until: Option<String>,
+    },
+    /// Put a card back into play.
+    LiftBlock {
+        /// The block's id.
+        block: String,
+    },
+    /// Tell everybody on this gateway something.
+    Announce {
+        /// The text: one line, at most [`MAX_ANNOUNCEMENT`].
+        text: String,
+        /// How grave it is.
+        weight: Weight,
+        /// When what it speaks of begins, RFC 3339: a maintenance's countdown
+        /// goes there. Needed for a maintenance, and for nothing else.
+        starts_at: Option<String>,
+        /// Until when it is shown, RFC 3339: at most 14 days on.
+        until: String,
+    },
+    /// Take an announcement back.
+    EndAnnouncement {
+        /// Its id.
+        announcement: String,
+    },
+    /// Say a line to one table, as the administration.
+    Say {
+        /// The game's id.
+        game: String,
+        /// The line, at most [`MAX_LINE`].
+        text: String,
+    },
+    /// Take a person out of a waiting room.
+    Remove {
+        /// The game's id.
+        game: String,
+        /// Their account's id at the gateway.
+        account: String,
+    },
+}
+
+impl Order {
+    /// The address it is posted to.
+    #[must_use]
+    pub fn path(&self) -> String {
+        match self {
+            Self::Ban { account, .. } => format!("/manage/players/{}/ban", part(account)),
+            Self::LiftBan { account } => format!("/manage/players/{}/unban", part(account)),
+            Self::BlockCard { .. } => "/manage/cards/blocks".to_owned(),
+            Self::LiftBlock { block } => format!("/manage/cards/blocks/{}/lift", part(block)),
+            Self::Announce { .. } => "/manage/announcements".to_owned(),
+            Self::EndAnnouncement { announcement } => {
+                format!("/manage/announcements/{}/end", part(announcement))
+            }
+            Self::Say { game, .. } => format!("/manage/games/{}/say", part(game)),
+            Self::Remove { game, .. } => format!("/manage/games/{}/remove", part(game)),
+        }
+    }
+
+    /// What Central is asked to sign for it; none where an id is none, and
+    /// there is nothing to order then.
+    #[must_use]
+    pub fn token(&self) -> Option<GatewayOrder> {
+        let id = |text: &str| Uuid::parse_str(text).ok().map(Uuid::into_bytes);
+        Some(match self {
+            Self::Ban { account, .. } => GatewayOrder::Ban {
+                account: id(account)?,
+            },
+            Self::LiftBan { account } => GatewayOrder::LiftBan {
+                account: id(account)?,
+            },
+            Self::BlockCard { card, .. } => GatewayOrder::BlockCard { card: *card },
+            Self::LiftBlock { block } => GatewayOrder::LiftBlock { block: id(block)? },
+            Self::Announce { .. } => GatewayOrder::Announce {},
+            Self::EndAnnouncement { announcement } => GatewayOrder::EndAnnouncement {
+                announcement: id(announcement)?,
+            },
+            Self::Say { game, .. } => GatewayOrder::Say { game: id(game)? },
+            Self::Remove { game, account } => GatewayOrder::Remove {
+                game: id(game)?,
+                account: id(account)?,
+            },
+        })
+    }
+
+    /// The body it is posted with, `token` being Central's answer to
+    /// [`Order::token`].
+    #[must_use]
+    pub fn body(&self, token: &str) -> Value {
+        match self {
+            Self::Ban { reason, until, .. } => {
+                json!({"token": token, "reason": reason, "until": until})
+            }
+            Self::BlockCard {
+                card,
+                reason,
+                until,
+            } => json!({"token": token, "card": card, "reason": reason, "until": until}),
+            Self::Announce {
+                text,
+                weight,
+                starts_at,
+                until,
+            } => json!({
+                "token": token, "text": text, "weight": weight.key(),
+                "starts_at": starts_at, "until": until,
+            }),
+            Self::Say { text, .. } => json!({"token": token, "text": text}),
+            Self::Remove { account, .. } => json!({"token": token, "account": account}),
+            Self::LiftBan { .. } | Self::LiftBlock { .. } | Self::EndAnnouncement { .. } => {
+                json!({"token": token})
+            }
+        }
+    }
+}

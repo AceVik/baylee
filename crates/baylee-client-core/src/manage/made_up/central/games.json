@@ -1,0 +1,110 @@
+{
+  "answer": "games",
+  "games": [
+    {
+      "id": [1, 162, 174, 227, 226, 160, 112, 14, 128, 14, 0, 0, 0, 0, 1, 244],
+      "format": "standard",
+      "finished_at": 1798136760,
+      "seconds": 1110,
+      "origin": "https://play.example",
+      "arranged": null,
+      "players": [
+        {
+          "account": [1, 162, 173, 18, 126, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 0],
+          "display_name": "Ada",
+          "tag": 4096,
+          "ai": null,
+          "result": "win",
+          "delta": 14
+        },
+        {
+          "account": [1, 162, 173, 19, 108, 72, 112, 14, 128, 14, 0, 0, 0, 0, 0, 1],
+          "display_name": "Bram",
+          "tag": 4097,
+          "ai": null,
+          "result": "loss",
+          "delta": -10
+        }
+      ]
+    },
+    {
+      "id": [1, 162, 174, 226, 244, 88, 112, 14, 128, 14, 0, 0, 0, 0, 1, 243],
+      "format": "highlander",
+      "finished_at": 1798135380,
+      "seconds": 1320,
+      "origin": "https://play.example",
+      "arranged": "fill_in",
+      "players": [
+        {
+          "account": [1, 162, 173, 21, 72, 216, 112, 14, 128, 14, 0, 0, 0, 0, 0, 3],
+          "display_name": "Dov",
+          "tag": 4099,
+          "ai": null,
+          "result": "loss",
+          "delta": -8
+        },
+        {
+          "account": [1, 162, 173, 92, 244, 128, 112, 14, 128, 14, 0, 0, 0, 0, 0, 80],
+          "display_name": "Quill",
+          "tag": 4176,
+          "ai": {"kind": "model", "label": "Quill · Large"},
+          "result": "win",
+          "delta": 9
+        }
+      ]
+    },
+    {
+      "id": [1, 162, 174, 226, 6, 16, 112, 14, 128, 14, 0, 0, 0, 0, 1, 242],
+      "format": "commander",
+      "finished_at": 1798134000,
+      "seconds": 2010,
+      "origin": "https://play.example",
+      "arranged": "carousel",
+      "players": [
+        {
+          "account": [1, 162, 173, 93, 226, 200, 112, 14, 128, 14, 0, 0, 0, 0, 0, 81],
+          "display_name": "Hearth",
+          "tag": 4177,
+          "ai": {"kind": "house", "label": "House AI · Expert"},
+          "result": "draw",
+          "delta": 0
+        },
+        {
+          "account": [1, 162, 173, 94, 209, 16, 112, 14, 128, 14, 0, 0, 0, 0, 0, 82],
+          "display_name": "Lattice",
+          "tag": 4178,
+          "ai": {"kind": "net", "label": "Trained · 2"},
+          "result": "draw",
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "id": [1, 162, 174, 225, 23, 200, 112, 14, 128, 14, 0, 0, 0, 0, 1, 241],
+      "format": "standard",
+      "finished_at": 1798132620,
+      "seconds": 640,
+      "origin": "https://play.example",
+      "arranged": null,
+      "players": [
+        {
+          "account": [1, 162, 173, 23, 37, 104, 112, 14, 128, 14, 0, 0, 0, 0, 0, 5],
+          "display_name": "Finn",
+          "tag": 4101,
+          "ai": null,
+          "result": "loss",
+          "delta": null
+        },
+        {
+          "account": [1, 162, 173, 24, 19, 176, 112, 14, 128, 14, 0, 0, 0, 0, 0, 6],
+          "display_name": "Gwen",
+          "tag": 4102,
+          "ai": null,
+          "result": "win",
+          "delta": null
+        }
+      ]
+    }
+  ],
+  "next": [1, 162, 174, 225, 23, 200, 112, 14, 128, 14, 0, 0, 0, 0, 1, 241]
+}

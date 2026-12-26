@@ -1,0 +1,53 @@
+{
+  "blocks": [
+    {
+      "id": "01a2ad15-48d8-700c-800c-000000000003",
+      "card": 18231,
+      "name": "Shahrazad",
+      "reason": "Its subgame stops the engine. A repair is on its way.",
+      "at": "2026-12-22T09:30:00Z",
+      "until": null,
+      "by": "Edda#1040",
+      "lifted_at": null,
+      "lifted_by": null,
+      "in_force": true
+    },
+    {
+      "id": "01a2ad14-5a90-700c-800c-000000000002",
+      "card": 20917,
+      "name": "Chaos Orb",
+      "reason": "Cannot be played without a table to flip it on.",
+      "at": "2026-12-01T12:00:00Z",
+      "until": "2027-01-31T12:00:00Z",
+      "by": "Finn#1041",
+      "lifted_at": null,
+      "lifted_by": null,
+      "in_force": true
+    },
+    {
+      "id": "01a2ad13-6c48-700c-800c-000000000001",
+      "card": 9120,
+      "name": "Panglacial Wurm",
+      "reason": "Casting it while searching goes wrong.",
+      "at": "2026-11-20T10:00:00Z",
+      "until": null,
+      "by": "Edda#1040",
+      "lifted_at": "2026-12-03T16:20:00Z",
+      "lifted_by": "Edda#1040",
+      "in_force": false
+    },
+    {
+      "id": "01a2ad12-7e00-700c-800c-000000000000",
+      "card": 7744,
+      "name": "Mindslaver",
+      "reason": "Looked at after a report.",
+      "at": "2026-11-02T10:00:00Z",
+      "until": "2026-11-05T10:00:00Z",
+      "by": "Finn#1041",
+      "lifted_at": null,
+      "lifted_by": null,
+      "in_force": false
+    }
+  ],
+  "total": 4
+}

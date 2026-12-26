@@ -146,6 +146,14 @@ impl Host {
         Some(games)
     }
 
+    /// Whether `game` is a match of a draft. Call without the lobby lock.
+    pub(crate) fn holds(&self, game: &str) -> bool {
+        let pods = self.pods.lock();
+        pods.iter()
+            .flat_map(|pod| pod.round.games.iter().flatten())
+            .any(|id| id == game)
+    }
+
     /// The engine named the winners of a game. Call without the lobby lock.
     pub(crate) fn ended(&self, game: &str, winners: &[u32]) {
         let mut pods = self.pods.lock();

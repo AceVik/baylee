@@ -1,4 +1,6 @@
 //! Private native Tower routing; no rules, rewards or legacy replay writes here.
+//! A fight that ended leaves one row for the gateway's counts
+//! (`baylee_db::manage::games::tower_ended`), and nothing of how it went.
 use super::{
     Envelope, Incoming, LobbyState, Shared, Uuid, WebSocket, as_current_view, auth, end_game,
     execution, mpsc, next_envelope, outbox_of, send_queued, v1,
@@ -141,12 +143,51 @@ async fn attached(
                         let mut lobby = state.lobby.lock();
                         if let Some(table) = lobby.games.get_mut(id) { table.end_participation(&ended.seats); }
                     }
-                    Incoming::Msg(v1::envelope::Msg::GameEnded(ended)) if session.sealed && ended.game_id == id => {},
+                    Incoming::Msg(v1::envelope::Msg::GameEnded(ended)) if session.sealed && ended.game_id == id => {
+                        counted(state, ended).await;
+                    },
                     Incoming::Ignored => {},
                     _ => return Err("Tower engine direction refused".into()),
                 }
             }
         }
+    }
+}
+
+/// Notes a fight that just ended for the administration's counts. The Tower is
+/// the authority on its runs: a row that fails is a warning and stops nothing.
+async fn counted(state: &Shared, ended: v1::GameEnded) {
+    let table = {
+        let lobby = state.lobby.lock();
+        lobby.games.get(&ended.game_id).map(|table| {
+            (
+                table.started_at.unwrap_or(table.created_at),
+                table.seats.iter().find_map(|seat| seat.account_id.clone()),
+                table.execution.as_ref().map(|of| of.build.clone()),
+            )
+        })
+    };
+    let Some((began, account, build)) = table else {
+        return;
+    };
+    let began = i64::try_from(began)
+        .ok()
+        .and_then(|at| time::OffsetDateTime::from_unix_timestamp(at).ok());
+    let game = baylee_db::manage::games::TowerGame {
+        id: ended.game_id,
+        account: account.and_then(|id| Uuid::parse_str(&id).ok()),
+        started_at: began.unwrap_or_else(time::OffsetDateTime::now_utc),
+        build,
+        winners: ended
+            .winners
+            .iter()
+            .filter_map(|&seat| u8::try_from(seat).ok())
+            .collect(),
+        turn: Some(ended.turn).filter(|turn| *turn > 0),
+        reason: ended.reason,
+    };
+    if let Err(e) = baylee_db::manage::games::tower_ended(&state.db, game).await {
+        tracing::warn!("a Tower fight is not counted: {e}");
     }
 }
 

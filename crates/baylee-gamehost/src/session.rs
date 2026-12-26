@@ -561,8 +561,9 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
                 .collect();
             let reason = format!("{:?}", result.reason);
             let turn = self.engine.state().turn.number;
+            let acts = self.log.acts();
             if let Some(record) = self.record.as_mut() {
-                record.end(winners, reason, turn);
+                record.end(winners, reason, turn, acts);
             }
         }
     }

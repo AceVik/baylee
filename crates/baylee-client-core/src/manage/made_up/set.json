@@ -1,0 +1,26 @@
+{
+  "set": {
+    "code": "arn",
+    "total": 78,
+    "implemented": 71,
+    "generated": 2,
+    "partial": 4,
+    "unimplemented": 1,
+    "absent": 0
+  },
+  "cards": [
+    {"card": 301, "name": "Abu Ja'far", "coverage": "implemented", "note": null},
+    {"card": 302, "name": "Aladdin", "coverage": "implemented", "note": null},
+    {"card": 303, "name": "Aladdin's Lamp", "coverage": "generated", "note": null},
+    {"card": 304, "name": "Aladdin's Ring", "coverage": "implemented", "note": null},
+    {
+      "card": 305,
+      "name": "Bottle of Suleiman",
+      "coverage": "partial",
+      "note": "The coin flip is made, the Djinn token is not."
+    },
+    {"card": 18231, "name": "Shahrazad", "coverage": "partial", "note": "The subgame is not played."},
+    {"card": 341, "name": "City in a Bottle", "coverage": "unimplemented", "note": null},
+    {"card": 342, "name": "Old Man of the Sea", "coverage": "absent", "note": null}
+  ]
+}

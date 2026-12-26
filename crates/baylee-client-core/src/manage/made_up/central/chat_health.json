@@ -1,0 +1,28 @@
+{
+  "answer": "chat_health",
+  "chat": {
+    "accounts": 141,
+    "devices": 203,
+    "since": 1797638400,
+    "now": {
+      "accepted": 812,
+      "refused": [
+        {"reason": "rejected", "count": 19},
+        {"reason": "busy", "count": 3}
+      ]
+    },
+    "before": {
+      "accepted": 0,
+      "refused": []
+    },
+    "days": [
+      {"day": 20806, "accepted": 90, "refused": 4},
+      {"day": 20807, "accepted": 101, "refused": 0},
+      {"day": 20808, "accepted": 132, "refused": 6},
+      {"day": 20809, "accepted": 120, "refused": 2},
+      {"day": 20810, "accepted": 99, "refused": 1},
+      {"day": 20811, "accepted": 130, "refused": 5},
+      {"day": 20812, "accepted": 140, "refused": 4}
+    ]
+  }
+}

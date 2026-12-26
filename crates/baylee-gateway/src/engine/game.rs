@@ -152,6 +152,8 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
                 build: Some(hello.build.clone()).filter(|b| !b.is_empty()),
                 checked: !hello.build.is_empty(),
                 allow_spectators: Some(game.allow_spectators),
+                kind: Some(crate::admin::TableKind::of(game).key()),
+                format: game.format_played(),
             };
             Ok((
                 (opening, seats),
@@ -174,7 +176,7 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
             ))
         }
     };
-    let ((opening, seats), setup) = match setup {
+    let ((mut opening, seats), setup) = match setup {
         Ok(setup) => setup,
         Err(why) => {
             let _ = send(&mut socket, &refusal(&why)).await;
@@ -185,6 +187,11 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
     if send(&mut socket, &setup).await.is_err() {
         end_game(&state, &game_id);
         return;
+    }
+    // A draft's decks are of no format, and its matches look like any table.
+    if state.drafts.holds(&game_id) {
+        opening.kind = Some(crate::admin::TableKind::Draft.key());
+        opening.format = None;
     }
     // Only now: a seat socket that sees this waits no longer, and everything
     // it then says has somewhere to go.

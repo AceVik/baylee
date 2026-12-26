@@ -5,8 +5,10 @@
 //! would call a player who closed the lid last week "online". What does say
 //! it is a live connection. Lobby, social and player seat sockets each hold
 //! a [`Present`], and the stats route counts distinct accounts holding one
-//! or playing through a seat bridge. In memory only, never stored,
-//! never logged, and never answered as anything but a count.
+//! or playing through a seat bridge. In memory only, never logged, and never
+//! answered to a player as anything but a count. Of all of it the store keeps
+//! the day an account was here last ([`spawn_days`]), for whoever administers
+//! the gateway.
 
 use crate::{AppState, ErrorBody, Json, Shared, StatusCode, auth, err};
 use parking_lot::Mutex;
@@ -83,6 +85,9 @@ pub(crate) struct Presence {
     /// different number is a player who came back in between, even if they
     /// have left again since and the later departure is the one to act.
     visits: Mutex<BTreeMap<String, u64>>,
+    /// Who opened a socket since [`Presence::seen`] was asked last, for the day
+    /// they were here last ([`spawn_days`]).
+    came: Mutex<BTreeSet<String>>,
     /// Wakes `/lobby/ws` when an account's first socket opens or its last
     /// closes, so `players_online` is pushed rather than polled; `None` in a
     /// book nobody listens to.
@@ -176,6 +181,47 @@ pub(crate) fn spawn(state: Shared) {
     });
 }
 
+/// How often the day somebody was here last is written.
+const DAYS_EVERY: Duration = Duration::from_secs(60);
+
+/// Writes the UTC day each account is here on, once a day for each: whoever
+/// administers the gateway sees when an account was last used, and no more than
+/// the day (`docs/privacy.md`).
+pub(crate) fn spawn_days(state: Shared) {
+    tokio::spawn(async move {
+        let mut written = (None, BTreeSet::new());
+        let mut interval = tokio::time::interval(DAYS_EVERY);
+        loop {
+            interval.tick().await;
+            let now = time::OffsetDateTime::now_utc();
+            if written.0 != Some(now.date()) {
+                written = (Some(now.date()), BTreeSet::new());
+            }
+            // A pseudonym of a ranked match is no account's id.
+            let here: Vec<uuid::Uuid> = state
+                .presence
+                .seen()
+                .iter()
+                .filter_map(|id| uuid::Uuid::parse_str(id).ok())
+                .filter(|id| !written.1.contains(id))
+                .collect();
+            if here.is_empty() {
+                continue;
+            }
+            match baylee_db::manage::players::are_here(&state.db, here.clone(), now).await {
+                Ok(()) => written.1.extend(here),
+                Err(e) => {
+                    // Those who have left meanwhile are written next time.
+                    let mut came = state.presence.came.lock();
+                    came.extend(here.iter().map(ToString::to_string));
+                    drop(came);
+                    tracing::warn!("the day accounts were here last: {e}");
+                }
+            }
+        }
+    });
+}
+
 impl Presence {
     /// Builds a presence book that wakes `changed` when `players_online`
     /// moves, at most once a round ([`WAKE_AT_MOST`], [`spawn`]).
@@ -213,6 +259,7 @@ impl Presence {
             first
         };
         *self.visits.lock().entry(account_id.to_owned()).or_default() += 1;
+        self.came.lock().insert(account_id.to_owned());
         if first && let Some(wake) = &self.wake {
             wake.came_or_went(Instant::now());
         }
@@ -251,6 +298,13 @@ impl Presence {
             .iter()
             .map(|(id, here)| (id.clone(), here.since))
             .collect()
+    }
+
+    /// The accounts that are here or were since this was asked last.
+    fn seen(&self) -> BTreeSet<String> {
+        let mut seen = std::mem::take(&mut *self.came.lock());
+        seen.extend(self.accounts());
+        seen
     }
 
     /// The accounts with at least one socket open.

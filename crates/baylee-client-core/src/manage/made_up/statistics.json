@@ -1,0 +1,158 @@
+{
+  "at": "2026-12-24T18:30:00Z",
+  "days": 30,
+  "kinds_since": "2026-12-05T06:00:00Z",
+  "daily": {
+    "day": [
+      "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01",
+      "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08",
+      "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15",
+      "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22",
+      "2026-12-23", "2026-12-24"
+    ],
+    "players": [
+      45, 43, 73, 81, 88, 56, 59, 48, 52, 78, 74, 69, 44, 43, 39, 29, 50, 55, 45, 26, 28, 32, 30, 50, 51,
+      58, 46, 41, 47, 48
+    ],
+    "kinds": [
+      {
+        "kind": "ranked",
+        "games": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 42, 50, 27, 21, 23, 17, 27, 26, 22, 13, 16, 18, 17, 34, 41, 32, 24,
+          24, 31, 30
+        ]
+      },
+      {
+        "kind": "room",
+        "games": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 30, 26, 19, 18, 12, 13, 19, 17, 15, 10, 9, 14, 11, 23, 26, 28, 18,
+          20, 24, 20
+        ]
+      },
+      {
+        "kind": "draft",
+        "games": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 5, 3, 4, 3, 2, 2, 3, 2, 0, 0, 2, 1, 3, 3, 6, 3, 4, 5, 5]
+      },
+      {
+        "kind": "tower",
+        "games": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 19, 9, 7, 8, 6, 12, 10, 8, 5, 5, 6, 7, 12, 11, 16, 8, 10, 12, 10]
+      },
+      {
+        "kind": "adventure",
+        "games": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 13, 7, 6, 5, 4, 5, 3, 6, 3, 2, 4, 5, 7, 10, 8, 7, 8, 8, 8]
+      },
+      {
+        "kind": "challenge",
+        "games": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 19, 18, 12, 11, 11, 10, 14, 13, 13, 8, 8, 9, 8, 16, 16, 16, 12, 12,
+          12, 14
+        ]
+      },
+      {
+        "kind": "unknown",
+        "games": [
+          69, 76, 134, 142, 153, 98, 96, 98, 100, 133, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0
+        ]
+      }
+    ],
+    "formats": [
+      {
+        "format": "commander",
+        "games": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 44, 45, 26, 23, 21, 18, 27, 24, 22, 13, 14, 18, 17, 32, 36, 36, 24,
+          27, 31, 30
+        ]
+      },
+      {
+        "format": "standard",
+        "games": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 29, 29, 17, 15, 14, 11, 17, 16, 15, 9, 9, 12, 11, 21, 24, 23, 16, 17,
+          20, 19
+        ]
+      },
+      {
+        "format": "highlander",
+        "games": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 18, 11, 9, 9, 7, 11, 10, 9, 5, 6, 7, 7, 13, 15, 15, 10, 11, 13, 12]
+      },
+      {
+        "format": "modern",
+        "games": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 7, 4, 3, 3, 3, 4, 4, 3, 2, 2, 3, 2, 5, 5, 5, 4, 4, 5, 4]
+      },
+      {
+        "format": null,
+        "games": [
+          69, 76, 134, 142, 153, 98, 96, 98, 100, 133, 33, 32, 19, 17, 15, 13, 20, 18, 17, 10, 9, 13, 12, 24,
+          27, 27, 18, 19, 23, 22
+        ]
+      }
+    ]
+  },
+  "lengths": {"games": 2636, "median_secs": 1140, "p90_secs": 3720, "median_turns": 9, "p90_turns": 17},
+  "kinds": [
+    {"kind": "ranked", "games": 530, "median_secs": 980, "p90_secs": 2410, "median_turns": 8, "p90_turns": 14},
+    {"kind": "room", "games": 366, "median_secs": 1720, "p90_secs": 5240, "median_turns": 11, "p90_turns": 21},
+    {"kind": "draft", "games": 62, "median_secs": 1310, "p90_secs": 2980, "median_turns": 9, "p90_turns": 15},
+    {"kind": "tower", "games": 199, "median_secs": 760, "p90_secs": 1630, "median_turns": 7, "p90_turns": 12},
+    {
+      "kind": "adventure",
+      "games": 132,
+      "median_secs": 690,
+      "p90_secs": 1480,
+      "median_turns": 7,
+      "p90_turns": 12
+    },
+    {
+      "kind": "challenge",
+      "games": 251,
+      "median_secs": 540,
+      "p90_secs": 1210,
+      "median_turns": 5,
+      "p90_turns": 9
+    },
+    {
+      "kind": "unknown",
+      "games": 1096,
+      "median_secs": 1190,
+      "p90_secs": 3810,
+      "median_turns": 9,
+      "p90_turns": 18
+    }
+  ],
+  "ends": {"won": 2585, "drawn": 9, "given_up": null, "abandoned": 38, "closed": 4, "cut_off": 17, "other": 0},
+  "against": {"people": 1380, "models": 239, "house": 716, "nobody": 12, "unknown": 306},
+  "commanders": [
+    {"card": 4100, "name": "Omnath, Locus of Mana", "decks": 61},
+    {"card": 4137, "name": "Krenko, Mob Boss", "decks": 48},
+    {"card": 4174, "name": "Talrand, Sky Summoner", "decks": 39},
+    {"card": 4211, "name": "Edgar Markov", "decks": 33},
+    {"card": 4248, "name": "Atraxa, Praetors' Voice", "decks": 31},
+    {"card": 4285, "name": "Marwyn, the Nurturer", "decks": 26},
+    {"card": 4322, "name": "Yuriko, the Tiger's Shadow", "decks": 22},
+    {"card": 4359, "name": "Purphoros, God of the Forge", "decks": 14},
+    {"card": 4396, "name": "Karn, Silver Golem", "decks": 9},
+    {"card": 4433, "name": "Selvala, Heart of the Wilds", "decks": 7}
+  ],
+  "colours": [
+    {"colours": "G", "decks": 212},
+    {"colours": "R", "decks": 187},
+    {"colours": "U", "decks": 141},
+    {"colours": "WB", "decks": 133},
+    {"colours": "B", "decks": 117},
+    {"colours": "UB", "decks": 96},
+    {"colours": "W", "decks": 88},
+    {"colours": "RG", "decks": 74},
+    {"colours": "WUBG", "decks": 52},
+    {"colours": "WUBRG", "decks": 31},
+    {"colours": "", "decks": 18}
+  ],
+  "listed_from": 5,
+  "players": 388,
+  "before": {
+    "kinds": [{"kind": "unknown", "games": 2310}],
+    "players": 341,
+    "lengths": {"games": 2288, "median_secs": 1180, "p90_secs": 3810, "median_turns": 9, "p90_turns": 18},
+    "ends": {"won": 2241, "drawn": 11, "given_up": null, "abandoned": 33, "closed": 3, "cut_off": 22, "other": 0},
+    "against": {"people": 1204, "models": 160, "house": 640, "nobody": 9, "unknown": 297}
+  }
+}

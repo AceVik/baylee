@@ -1,0 +1,51 @@
+{
+  "answer": "accounts",
+  "accounts": [
+    {
+      "id": [1, 162, 173, 18, 126, 0, 112, 14, 128, 14, 0, 0, 0, 0, 0, 0],
+      "display_name": "Ada",
+      "tag": 4096,
+      "source": "registered",
+      "state": "enrolled",
+      "created_at": 1797964200,
+      "last_sign_in_at": 1798136700
+    },
+    {
+      "id": [1, 162, 173, 19, 108, 72, 112, 14, 128, 14, 0, 0, 0, 0, 0, 1],
+      "display_name": "Bram",
+      "tag": 4097,
+      "source": "registered",
+      "state": "enrolled",
+      "created_at": 1797877800,
+      "last_sign_in_at": 1798132080
+    },
+    {
+      "id": [1, 162, 173, 20, 90, 144, 112, 14, 128, 14, 0, 0, 0, 0, 0, 2],
+      "display_name": null,
+      "tag": null,
+      "source": "registered",
+      "state": "pending",
+      "created_at": 1797791400,
+      "last_sign_in_at": null
+    },
+    {
+      "id": [1, 162, 173, 21, 72, 216, 112, 14, 128, 14, 0, 0, 0, 0, 0, 3],
+      "display_name": "Dov",
+      "tag": 4099,
+      "source": "legacy",
+      "state": "restored",
+      "created_at": 1797705000,
+      "last_sign_in_at": 1798122840
+    },
+    {
+      "id": [1, 162, 173, 22, 55, 32, 112, 14, 128, 14, 0, 0, 0, 0, 0, 4],
+      "display_name": "Edda",
+      "tag": 4100,
+      "source": "registered",
+      "state": "enrolled",
+      "created_at": 1797618600,
+      "last_sign_in_at": 1798118220
+    }
+  ],
+  "more": true
+}

@@ -25,7 +25,7 @@ mod transport;
 mod trust;
 mod webplay;
 pub(crate) use link::{console_routes, restore};
-pub(crate) use routes::{Word, proves, router};
+pub(crate) use routes::{Word, orders, proves, router};
 pub(crate) use sync::spawn as spawn_sync;
 pub(crate) use webplay::{Door as CodeDoor, NextKey, spawn as spawn_web_play_look};
 

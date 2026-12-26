@@ -1,0 +1,266 @@
+{
+  "games": [
+    {
+      "id": "01a2b058-3320-700b-800b-000000000384",
+      "kind": "room",
+      "format": "commander",
+      "started_at": "2026-12-24T17:00:00Z",
+      "ended_at": "2026-12-24T18:14:00Z",
+      "length_secs": 4440,
+      "turns": 13,
+      "end": "won",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Ada#1000",
+          "account_id": "01a2ad12-7e00-700a-800a-000000000000",
+          "won": false
+        },
+        {
+          "seat": 1,
+          "sitter": "person",
+          "player": "Bram#1001",
+          "account_id": "01a2ad13-6c48-700a-800a-000000000001",
+          "won": true
+        },
+        {
+          "seat": 2,
+          "sitter": "person",
+          "player": "Cleo#1002",
+          "account_id": "01a2ad14-5a90-700a-800a-000000000002",
+          "won": false
+        },
+        {"seat": 3, "sitter": "house", "player": null, "account_id": null, "won": false}
+      ]
+    },
+    {
+      "id": "01a2b057-44d8-700b-800b-000000000383",
+      "kind": "ranked",
+      "format": "standard",
+      "started_at": "2026-12-24T16:23:00Z",
+      "ended_at": "2026-12-24T16:41:00Z",
+      "length_secs": 1080,
+      "turns": 8,
+      "end": "won",
+      "build": "0.5.2",
+      "chairs": [
+        {"seat": 0, "sitter": "person", "player": null, "account_id": null, "won": true},
+        {"seat": 1, "sitter": "person", "player": null, "account_id": null, "won": false}
+      ]
+    },
+    {
+      "id": "01a2b056-5690-700b-800b-000000000382",
+      "kind": "ranked",
+      "format": "highlander",
+      "started_at": "2026-12-24T15:46:00Z",
+      "ended_at": "2026-12-24T16:07:00Z",
+      "length_secs": 1260,
+      "turns": 9,
+      "end": "won",
+      "build": "0.5.2",
+      "chairs": [
+        {"seat": 0, "sitter": "model", "player": null, "account_id": null, "won": true},
+        {"seat": 1, "sitter": "person", "player": null, "account_id": null, "won": false}
+      ]
+    },
+    {
+      "id": "01a2b055-6848-700b-800b-000000000381",
+      "kind": "draft",
+      "format": null,
+      "started_at": "2026-12-24T15:09:00Z",
+      "ended_at": "2026-12-24T15:35:00Z",
+      "length_secs": 1560,
+      "turns": 10,
+      "end": "won",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Edda#1004",
+          "account_id": "01a2ad16-3720-700a-800a-000000000004",
+          "won": true
+        },
+        {
+          "seat": 1,
+          "sitter": "person",
+          "player": "Finn#1005",
+          "account_id": "01a2ad17-2568-700a-800a-000000000005",
+          "won": false
+        }
+      ]
+    },
+    {
+      "id": "01a2b054-7a00-700b-800b-000000000380",
+      "kind": "tower",
+      "format": null,
+      "started_at": "2026-12-24T14:32:00Z",
+      "ended_at": "2026-12-24T14:44:00Z",
+      "length_secs": 720,
+      "turns": 7,
+      "end": "won",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Gwen#1006",
+          "account_id": "01a2ad18-13b0-700a-800a-000000000006",
+          "won": true
+        },
+        {"seat": 1, "sitter": "house", "player": null, "account_id": null, "won": false}
+      ]
+    },
+    {
+      "id": "01a2b053-8bb8-700b-800b-00000000037f",
+      "kind": "room",
+      "format": "modern",
+      "started_at": "2026-12-24T13:55:00Z",
+      "ended_at": "2026-12-24T14:04:00Z",
+      "length_secs": 540,
+      "turns": 4,
+      "end": "abandoned",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Hale#1007",
+          "account_id": "01a2ad19-01f8-700a-800a-000000000007",
+          "won": false
+        },
+        {"seat": 1, "sitter": "house", "player": null, "account_id": null, "won": false}
+      ]
+    },
+    {
+      "id": "01a2b052-9d70-700b-800b-00000000037e",
+      "kind": "challenge",
+      "format": null,
+      "started_at": "2026-12-24T13:18:00Z",
+      "ended_at": "2026-12-24T13:26:00Z",
+      "length_secs": 480,
+      "turns": 5,
+      "end": "won",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Iris#1008",
+          "account_id": "01a2ad19-f040-700a-800a-000000000008",
+          "won": true
+        },
+        {"seat": 1, "sitter": "house", "player": null, "account_id": null, "won": false}
+      ]
+    },
+    {
+      "id": "01a2b051-af28-700b-800b-00000000037d",
+      "kind": "adventure",
+      "format": null,
+      "started_at": "2026-12-24T12:41:00Z",
+      "ended_at": "2026-12-24T12:52:00Z",
+      "length_secs": 660,
+      "turns": 7,
+      "end": "won",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Jory#1009",
+          "account_id": "01a2ad1a-de88-700a-800a-000000000009",
+          "won": true
+        },
+        {
+          "seat": 1,
+          "sitter": "person",
+          "player": "Kaia#1010",
+          "account_id": "01a2ad1b-ccd0-700a-800a-00000000000a",
+          "won": true
+        },
+        {"seat": 2, "sitter": "house", "player": null, "account_id": null, "won": false}
+      ]
+    },
+    {
+      "id": "01a2b050-c0e0-700b-800b-00000000037c",
+      "kind": "room",
+      "format": "commander",
+      "started_at": "2026-12-24T12:04:00Z",
+      "ended_at": "2026-12-24T12:35:00Z",
+      "length_secs": 1860,
+      "turns": 6,
+      "end": "closed",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Levi#1011",
+          "account_id": "01a2ad1c-bb18-700a-800a-00000000000b",
+          "won": false
+        },
+        {"seat": 1, "sitter": "model", "player": null, "account_id": null, "won": false}
+      ]
+    },
+    {
+      "id": "01a2b04f-d298-700b-800b-00000000037b",
+      "kind": "ranked",
+      "format": "commander",
+      "started_at": "2026-12-24T11:27:00Z",
+      "ended_at": null,
+      "length_secs": null,
+      "turns": null,
+      "end": "cut_off",
+      "build": "0.5.2",
+      "chairs": [
+        {"seat": 0, "sitter": "person", "player": null, "account_id": null, "won": false},
+        {"seat": 1, "sitter": "person", "player": null, "account_id": null, "won": false}
+      ]
+    },
+    {
+      "id": "01a2b04e-e450-700b-800b-00000000037a",
+      "kind": "room",
+      "format": "standard",
+      "started_at": "2026-12-24T10:50:00Z",
+      "ended_at": "2026-12-24T11:34:00Z",
+      "length_secs": 2640,
+      "turns": 31,
+      "end": "drawn",
+      "build": "0.5.2",
+      "chairs": [
+        {
+          "seat": 0,
+          "sitter": "person",
+          "player": "Ada#1000",
+          "account_id": "01a2ad12-7e00-700a-800a-000000000000",
+          "won": false
+        },
+        {
+          "seat": 1,
+          "sitter": "person",
+          "player": "Dov#1003",
+          "account_id": "01a2ad15-48d8-700a-800a-000000000003",
+          "won": false
+        }
+      ]
+    },
+    {
+      "id": "01a2b04d-f608-700b-800b-000000000379",
+      "kind": "unknown",
+      "format": null,
+      "started_at": "2026-12-24T10:13:00Z",
+      "ended_at": "2026-12-24T11:05:00Z",
+      "length_secs": 3120,
+      "turns": 12,
+      "end": "won",
+      "build": "0.5.0",
+      "chairs": [
+        {"seat": 0, "sitter": "unknown", "player": null, "account_id": null, "won": false},
+        {"seat": 1, "sitter": "unknown", "player": null, "account_id": null, "won": true}
+      ]
+    }
+  ],
+  "next": "01a2b04d-f608-700b-800b-000000000379"
+}

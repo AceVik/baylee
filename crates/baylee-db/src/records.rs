@@ -92,6 +92,9 @@ pub struct SeatFacts {
     pub commander: Option<u32>,
 }
 
+/// The longest key of a format, as the table holds it.
+const MAX_FORMAT: usize = 40;
+
 /// What the replay list shows of a game, known when it starts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Opening {
@@ -101,6 +104,12 @@ pub struct Opening {
     pub checked: bool,
     /// Whether the table allowed spectators.
     pub allow_spectators: Option<bool>,
+    /// What kind of game it is: `room`, `ranked`, `draft`, `adventure`,
+    /// `challenge` or `lab`. Not said for one from before it was kept.
+    pub kind: Option<&'static str>,
+    /// Its format, by Scryfall's key, where it has one. A word that cannot be a
+    /// key is left out: a deck says its own, and the record is worth more.
+    pub format: Option<String>,
 }
 
 /// Starts a game's record: its row, and who sat in which seat (nobody, for
@@ -129,19 +138,38 @@ pub async fn open_with(
     opening: &Opening,
     seats: &[(Seat, SeatFacts)],
 ) -> Result<(), DbErr> {
+    let format = opening
+        .format
+        .clone()
+        .filter(|key| (1..=MAX_FORMAT).contains(&key.chars().count()));
+    let mut values = vec![
+        game_id.into(),
+        Value::String(opening.build.clone()),
+        opening.checked.into(),
+        Value::Bool(opening.allow_spectators),
+    ];
+    // Named only by a game that says them, so that one that does not can be
+    // opened on a schema from before them.
+    let said = if opening.kind.is_some() || format.is_some() {
+        values.extend([
+            Value::String(opening.kind.map(str::to_owned)),
+            Value::String(format),
+        ]);
+        (", kind, format", ", $5, $6")
+    } else {
+        ("", "")
+    };
     let txn = db.begin().await?;
     let backend = txn.get_database_backend();
     let made = txn
         .execute_raw(Statement::from_sql_and_values(
             backend,
-            "INSERT INTO game_record (game_id, build, checked, allow_spectators) \
-             VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
-            [
-                game_id.into(),
-                Value::String(opening.build.clone()),
-                opening.checked.into(),
-                Value::Bool(opening.allow_spectators),
-            ],
+            format!(
+                "INSERT INTO game_record (game_id, build, checked, allow_spectators{}) \
+                 VALUES ($1, $2, $3, $4{}) ON CONFLICT DO NOTHING",
+                said.0, said.1
+            ),
+            values,
         ))
         .await?;
     if made.rows_affected() == 1 {

@@ -24,6 +24,7 @@ mod stub_central;
 
 mod e2e_account;
 mod e2e_admin;
+mod e2e_administration;
 mod e2e_admission;
 mod e2e_art;
 mod e2e_banlists;

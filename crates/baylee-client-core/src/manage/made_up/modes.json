@@ -1,0 +1,31 @@
+{
+  "at": "2026-12-25T21:00:00Z",
+  "days": 30,
+  "modes": [
+    {
+      "kind": "ranked",
+      "now": {"begun": 702, "won": 590, "lost": 101, "drawn": 3, "given_up": 61, "abandoned": 0, "void": 8, "median_secs": 812},
+      "before": {"begun": 611, "won": 520, "lost": 80, "drawn": 2, "given_up": 0, "abandoned": 0, "void": 9, "median_secs": 830}
+    },
+    {
+      "kind": "room",
+      "now": {"begun": 488, "won": 301, "lost": 150, "drawn": 2, "given_up": 40, "abandoned": 20, "void": 15, "median_secs": 905},
+      "before": {"begun": 470, "won": 288, "lost": 151, "drawn": 1, "given_up": 0, "abandoned": 18, "void": 12, "median_secs": 911}
+    },
+    {
+      "kind": "adventure",
+      "now": {"begun": 120, "won": 88, "lost": 25, "drawn": 0, "given_up": 6, "abandoned": 4, "void": 3, "median_secs": 610},
+      "before": {"begun": 64, "won": 40, "lost": 20, "drawn": 0, "given_up": 0, "abandoned": 2, "void": 2, "median_secs": 644}
+    },
+    {
+      "kind": "tower",
+      "now": {"begun": 81, "won": 51, "lost": 29, "drawn": 1, "given_up": 3, "abandoned": 0, "void": 0, "median_secs": 702},
+      "before": {"begun": 0, "won": 0, "lost": 0, "drawn": 0, "given_up": 0, "abandoned": 0, "void": 0, "median_secs": null}
+    },
+    {
+      "kind": "unknown",
+      "now": {"begun": 0, "won": 0, "lost": 0, "drawn": 0, "given_up": 0, "abandoned": 0, "void": 0, "median_secs": null},
+      "before": {"begun": 99, "won": 60, "lost": 30, "drawn": 1, "given_up": 0, "abandoned": 2, "void": 6, "median_secs": 840}
+    }
+  ]
+}

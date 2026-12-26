@@ -65,6 +65,7 @@ mod sessions;
 mod sets;
 mod social;
 mod store;
+mod tallies;
 mod terms;
 mod termsadmin;
 mod texts;
@@ -100,6 +101,7 @@ use store::Deck;
 use tokio::sync::broadcast::error::RecvError;
 use tracing_subscriber::EnvFilter;
 
+mod announce;
 mod app;
 use app::AppState;
 

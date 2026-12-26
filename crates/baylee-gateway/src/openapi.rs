@@ -45,6 +45,8 @@
 //!     description: 'Baylee Central accounts at this gateway'
 //!   - name: Reports
 //!     description: 'Bug reports a client sends on'
+//!   - name: Administration
+//!     description: 'What a gateway''s administrator sees and orders from the game client'
 //! components:
 //!   securitySchemes:
 //!     bearer:
@@ -104,6 +106,21 @@
 //! @return 401: `$ErrorBody` "No bearer token, or one that is invalid or expired"
 //! @return 403: `$ErrorBody` "The account is banned (`ban`)"
 //! @return 503: `$ErrorBody` "The account store is unavailable"
+//!
+//! @openapi-fragment `ManageRefusals`
+//! @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
+//! @return 403: `$ErrorBody` "A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is read"
+//! @return 429: `$ErrorBody` "More than ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
+//! @return-header 429 Retry-After: u64 "Seconds to wait"
+//! @return 503: `$ErrorBody` "The gateway's database is unavailable"
+//!
+//! @openapi-fragment `ManageOrderRefusals`
+//! @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
+//! @return 403: `$ErrorBody` "A browser's request, or the token is not for this session and exactly this order, is older than 30 seconds, was used before, or was refused"
+//! @return 413: "The body is over 4 KiB"
+//! @return 429: `$ErrorBody` "As for a read, or more than ten orders, games followed or ended in a minute"
+//! @return-header 429 Retry-After: u64 "Seconds to wait, where it is a read's bound"
+//! @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable"
 //!
 //! @asyncapi
 //! @scope public

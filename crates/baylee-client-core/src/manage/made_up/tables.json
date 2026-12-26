@@ -1,0 +1,33 @@
+{
+  "at": "2026-12-24T18:30:00Z",
+  "tables": [
+    {
+      "id": "game-0",
+      "turn": 7,
+      "life": [34, 12, 40, 21],
+      "asked": [{"seat": 1, "since": "2026-12-24T18:28:41Z"}],
+      "away": [],
+      "say": true,
+      "remove": false
+    },
+    {
+      "id": "game-1",
+      "turn": 3,
+      "life": [20, 17],
+      "asked": [{"seat": 0, "since": "2026-12-24T18:29:52Z"}, {"seat": 1, "since": "2026-12-24T18:29:52Z"}],
+      "away": [{"seat": 1, "since": "2026-12-24T18:29:10Z", "until": "2026-12-24T18:34:10Z"}],
+      "say": false,
+      "remove": false
+    },
+    {
+      "id": "game-2",
+      "turn": null,
+      "life": null,
+      "asked": [],
+      "away": [{"seat": 0, "since": "2026-12-24T18:12:00Z", "until": null}],
+      "say": true,
+      "remove": false
+    },
+    {"id": "room-0", "turn": null, "life": null, "asked": [], "away": [], "say": true, "remove": true}
+  ]
+}
