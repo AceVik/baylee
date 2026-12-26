@@ -21,6 +21,7 @@ pub mod draft;
 pub mod gateway_info;
 pub mod gateway_list;
 pub mod gateway_use;
+pub mod heard;
 pub mod home;
 pub mod hosted;
 pub mod library;
@@ -1569,6 +1570,8 @@ pub struct Lobby {
     ended: Option<String>,
     /// The closed tables the last list named, which this player was told of.
     closed: Vec<String>,
+    /// What the administration told players in the last list.
+    heard: heard::Heard,
     /// The tables whose chairs we have already asked to be handed back.
     ///
     /// One request per table, not one per listing: the ask fires off a

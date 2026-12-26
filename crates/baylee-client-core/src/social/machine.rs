@@ -646,7 +646,8 @@ impl Social {
             | About::Ranked
             | About::Update
             | About::Answer
-            | About::Trouble => false,
+            | About::Trouble
+            | About::Administration { .. } => false,
         }
     }
 

@@ -220,15 +220,28 @@ pub enum About {
     Answer,
     /// Something went wrong, or was refused.
     Trouble,
+    /// What the gateway's administration says: to everybody, or to the table
+    /// the player sits at.
+    Administration {
+        /// The id of what it said.
+        id: String,
+        /// Whether it is over before the player has played on: a line to
+        /// their table, a warning, a maintenance.
+        urgent: bool,
+    },
 }
 
 impl About {
     /// Whether it may come up while the player owes the table a decision, or
     /// has a sheet in front of them: a ranked game found starts without
-    /// them, and trouble may be about the very answer they are giving.
+    /// them, trouble may be about the very answer they are giving, and what
+    /// the administration has to say at once is of the next minutes.
     #[must_use]
     pub const fn cannot_wait(&self) -> bool {
-        matches!(self, Self::Ranked | Self::Trouble)
+        matches!(
+            self,
+            Self::Ranked | Self::Trouble | Self::Administration { urgent: true, .. }
+        )
     }
 }
 
