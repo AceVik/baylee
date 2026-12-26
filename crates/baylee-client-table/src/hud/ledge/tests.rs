@@ -31,11 +31,22 @@ pub(super) fn both_ends(window_w: i32, controls: Controls, chat: bool) -> (f32, 
     )
 }
 
-/// What a finger's tray has between them.
+/// What a finger's tray has between them, for none to all of the doors that
+/// come and go: the chat's, the Tower's and the AI log's.
 #[allow(clippy::cast_precision_loss)] // logical window width
-pub(super) fn finger_room(window_w: i32, controls: Controls) -> controls::Room {
-    let (left, right) = both_ends(window_w, controls, true);
-    controls::Room::between(left, right, window_w as f32)
+pub(super) fn finger_rooms(window_w: i32, controls: Controls) -> [controls::Room; 4] {
+    let left = tools::reserved(1, controls);
+    [0, 1, 2, 3].map(|more| {
+        let doors = tray::Doors {
+            switches: true,
+            chat: more > 0,
+            tower: more > 1,
+            ai_log: more > 2,
+            ..default()
+        };
+        let right = doors.sized(controls, window_w).reserved(controls);
+        controls::Room::between(left, right, window_w as f32)
+    })
 }
 
 mod answer_tests;

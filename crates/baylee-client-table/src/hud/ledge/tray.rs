@@ -114,10 +114,10 @@ pub(in crate::hud) struct Doors {
     pub(super) built: Controls,
 }
 
-/// What a question keeps between the two ends before the doors beside a
-/// finger's switches grow to their width: the widest pay row a phone has,
-/// with the words about life before it.
-const QUESTION_ROOM: f32 = 876.0;
+/// What a finger's question keeps between the two ends before the doors take
+/// more than their squares: the widest pay row, with three lines of words
+/// about life before it, at the size it has on a tablet.
+const QUESTION_ROOM: f32 = 728.0;
 
 impl Doors {
     pub(super) fn of(duel: &Duel, news: Option<&crate::outside::ChatNews>) -> Self {
@@ -130,32 +130,45 @@ impl Doors {
         }
     }
 
-    /// The doors in a window this wide: a finger's width as the switches
-    /// beside them have, so that the right end is one set of buttons, or the
-    /// pointer's squares where that would take the question's room.
+    /// The doors in a window this wide. A pointer's are squares. A finger's
+    /// share what the question leaves: they are as wide as the switches
+    /// beside them where there is room for it, and each less, all alike,
+    /// where there is not.
     #[allow(clippy::cast_precision_loss)] // logical window width
     pub(super) fn sized(self, controls: Controls, window_w: i32) -> Self {
-        let [narrow, wide] = [Controls::default(), controls].map(|built| Self { built, ..self });
-        let left = super::tools::reserved(1, controls);
-        let right = wide.reserved(controls);
-        let room = super::controls::Room::between(left, right, window_w as f32);
-        if controls.gestures && room.width() >= QUESTION_ROOM {
-            wide
-        } else {
-            narrow
+        let faced = |face| Self {
+            built: Controls {
+                face: Some(face),
+                ..controls
+            },
+            ..self
+        };
+        if !controls.gestures {
+            return Self {
+                built: controls,
+                ..self
+            };
         }
+        let left = super::tools::reserved(1, controls);
+        let right = faced(icons::ICON).reserved(controls);
+        let room = super::controls::Room::between(left, right, window_w as f32).width();
+        let spare = room - controls.size(QUESTION_ROOM);
+        let share = (spare / (1 + self.count()) as f32).floor();
+        faced((icons::ICON + share).clamp(icons::ICON, controls.icon()))
+    }
+
+    /// How many doors stand, the burger left out.
+    fn count(self) -> usize {
+        let doors = [true, true, self.ai_log, self.chat, self.tower];
+        doors.into_iter().filter(|stands| *stands).count()
     }
 
     /// How much of the shelf the right end takes, the burger and the window's
     /// edge counted in. No button in it has a word, so this is arithmetic and
     /// the same in every language.
+    #[allow(clippy::cast_precision_loss)] // five at most
     pub(super) fn reserved(self, controls: Controls) -> f32 {
-        let doors = [true, true, self.ai_log, self.chat, self.tower];
-        let doors: f32 = doors
-            .into_iter()
-            .filter(|stands| *stands)
-            .map(|_| self.built.icon() + TRAY_GAP)
-            .sum();
+        let doors = self.count() as f32 * (self.built.icon() + TRAY_GAP);
         let switches = if self.switches {
             super::switches::width(controls)
         } else {

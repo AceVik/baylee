@@ -7,12 +7,16 @@ use crate::shellkit::tokens::HIT;
 pub(in crate::hud) struct Controls {
     pub(super) hit: f32,
     pub(super) gestures: bool,
+    /// The width of an icon button that has not its hand's own
+    /// ([`tray::Doors::sized`]). What a press reaches below it stays.
+    pub(super) face: Option<f32>,
 }
 
 impl Controls {
     pub(in crate::hud) const PHONE: Self = Self {
         hit: HIT,
         gestures: false,
+        face: None,
     };
 
     pub(in crate::hud) fn touch(ui: f32) -> Self {
@@ -25,6 +29,7 @@ impl Controls {
                 HIT
             },
             gestures: true,
+            face: None,
         }
     }
 
@@ -45,7 +50,8 @@ impl Controls {
 
     /// How wide an icon button of the shelf is: its square, or a finger.
     pub(super) fn icon(self) -> f32 {
-        if self.gestures { self.hit } else { icons::ICON }
+        let own = if self.gestures { self.hit } else { icons::ICON };
+        self.face.unwrap_or(own)
     }
 
     pub(super) fn roomy(self) -> bool {

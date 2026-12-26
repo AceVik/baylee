@@ -11281,10 +11281,12 @@ the doors that stand. Under 1400 px the question gained 58 px, over it 106
 lays the whole shelf out from 640 × 360 to 4K in every language. Under a
 finger the switches and the sort button are a finger wide, their face stays
 28 px, and `icons::Reach` takes the rest of the height below them, under the
-hand's cards. The doors and the burger beside them have the same width where
-the question keeps 876 px between the ends (`tray::Doors::sized`), so that the
-right end is one set of buttons, and are 28 px squares where it would not: on
-a phone with the chat's or the Tower's door; the question's tray stands on the window's middle and slides
+hand's cards. The doors and the burger beside them share what the widest
+pay row leaves (`tray::Doors::sized`): on a phone they are as wide as the
+switches, with the chat's or the Tower's door each is less, all alike, and
+none is ever under its 28 px square. A press reaches as far below them as
+below the switches;
+the question's tray stands on the window's middle and slides
 off it only where an end is in the way (`controls::Room`). A pointer's
 question that is too long for one line between the ends is written on two
 (`arrange`'s last rung, `buttons::TWO_LINE_PT`): on one it ran on, and took
@@ -11296,7 +11298,7 @@ stands over its control, else under it, else beside it, never on it and never
 out of the window's safe area (`hint::place`, measured, in the frame it is
 shown). It keeps up with a control that says something else (a switch that was
 pressed) and with one the shelf drew anew, and goes when a press was its
-answer. Its words wrap at 318 px: the limit stands on the lines and not on
+answer. Its two texts wrap at 320 px each: the limit stands on the lines and not on
 the bubble, which was laid out a line too short while it stood there. The
 focus a key moved shows it too; the focus a click leaves does not
 (`InputFocusVisible`). A finger gets the shell's panel on a hold
