@@ -43,7 +43,7 @@ pub(super) fn server(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         hours: cx.desk.hours,
     })?
     else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let mut page = Vec::new();
     if let Some(metrics) = metrics(cx) {

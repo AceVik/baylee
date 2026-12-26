@@ -783,8 +783,8 @@ mod tests {
             (false, Some(Error::Unavailable), Err(Trouble::Unreachable)),
         ] {
             let door = Pretend {
-                password,
                 central,
+                password,
                 ..Pretend::default()
             };
             let mut worker = Worker::start(door).expect("a thread");

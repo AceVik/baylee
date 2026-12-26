@@ -119,7 +119,7 @@ fn all(cx: &Cx<'_>) -> Page {
 fn here(cx: &Cx<'_>) -> Page {
     let lang = cx.lang;
     let Answered::Live(live) = cx.get(&Wanted::Live)? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let rows = player_rows(live, "", PlayerSort::Name)
         .into_iter()
@@ -143,7 +143,7 @@ fn here(cx: &Cx<'_>) -> Page {
                     },
                 ],
             );
-            line.opens = person.then(|| Act::Open(Detail::Player(row.id)));
+            line.opens = person.then_some(Act::Open(Detail::Player(row.id)));
             line
         })
         .collect();
@@ -236,7 +236,7 @@ fn bans(cx: &Cx<'_>, bans: &[Ban], in_force: Option<&Ban>) -> Table {
 pub(super) fn person(cx: &Cx<'_>, id: &str) -> Page {
     let lang = cx.lang;
     let Answered::Person(person) = cx.at_gateway(Question::Player { id: id.to_owned() })? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let player = &person.player;
     let (state, tone) = state(cx, player);
@@ -245,9 +245,7 @@ pub(super) fn person(cx: &Cx<'_>, id: &str) -> Page {
         Fact::new(cx.text(Phrase::ManageLastHere), last_here(cx, player).text),
         Fact::new(
             cx.text(Phrase::ManageAccountSince),
-            seconds(&player.since)
-                .map(|at| cx.clock.day(lang, at.div_euclid(86_400)))
-                .unwrap_or_default(),
+            seconds(&player.since).map_or_default(|at| cx.clock.day(lang, at.div_euclid(86_400))),
         ),
         Fact::new(cx.text(Phrase::ManageGames), cx.count(player.games)),
         Fact::new(cx.text(Phrase::RoomDecks), cx.count(person.decks)),
@@ -316,7 +314,7 @@ pub(super) fn notices(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         .weighing(Weight::First),
     );
     let Answered::Announcements(all) = cx.at_gateway(Question::Announcements)? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let rows = all
         .announcements

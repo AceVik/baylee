@@ -24,9 +24,10 @@ use baylee_account::Following;
 use baylee_client_core::administrator::Withheld;
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::manage::desk::moments::Clock;
+use baylee_client_core::manage::desk::orders::Asked;
 use baylee_client_core::manage::desk::section::Rights;
 use baylee_client_core::manage::desk::sheet::{Block, Plot, Tone};
-use baylee_client_core::manage::desk::wanted::{Trouble, Wanted};
+use baylee_client_core::manage::desk::wanted::{Slot, Trouble, Wanted};
 use baylee_client_core::manage::desk::{Act, Desk, Effect, Sheet};
 use baylee_client_core::wsticket::TicketAnswer;
 use bevy::prelude::*;
@@ -134,7 +135,7 @@ impl Page {
     /// The gateway said that the right is over.
     fn right_ended(&self) -> bool {
         let slot = self.desk.answers().of(&Wanted::Overview);
-        self.open && slot.and_then(|slot| slot.trouble()) == Some(Trouble::RightEnded)
+        self.open && slot.and_then(Slot::trouble) == Some(Trouble::RightEnded)
     }
 
     /// What it says.
@@ -142,6 +143,10 @@ impl Page {
         self.sheet.as_ref().map(|(_, sheet)| sheet)
     }
 
+    #[cfg_attr(
+        not(any(test, feature = "dev-control")),
+        expect(clippy::unused_self, reason = "only a made-up stand has its own clock")
+    )]
     fn clock(&self) -> Clock {
         #[cfg(any(test, feature = "dev-control"))]
         if self.made_up.is_some() {
@@ -173,6 +178,10 @@ impl Page {
     }
 
     /// Whether somebody else than the servers answers.
+    #[cfg_attr(
+        not(any(test, feature = "dev-control")),
+        expect(clippy::unused_self, reason = "nothing is made up in what ships")
+    )]
     fn is_made_up(&self) -> bool {
         #[cfg(any(test, feature = "dev-control"))]
         return self.made_up.is_some();
@@ -535,7 +544,7 @@ fn typed(
                 }
             }
             Field::Reason => {
-                let most = page.desk.asked().map_or(0, |asked| asked.most());
+                let most = page.desk.asked().map_or(0, Asked::most);
                 if field.value.chars().count() > most {
                     field.value = field.value.chars().take(most).collect();
                 }

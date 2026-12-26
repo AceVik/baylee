@@ -33,7 +33,7 @@ use orders::{Asked, Deed, Intent};
 use section::{Rights, Section, Side};
 use sheet::{Block, Control, State, Tone};
 use table::View;
-use wanted::{Answered, Answers, AtCentral, Seats, Trouble, Wanted};
+use wanted::{Answered, Answers, AtCentral, Seats, Slot, Trouble, Wanted};
 
 /// How long a line about something done stands, in seconds.
 const SAID_FOR: f64 = 8.0;
@@ -422,7 +422,7 @@ impl Desk {
     /// `text` stands in the search.
     pub fn typed(&mut self, text: &str, now: f64) {
         if self.find != text {
-            self.find = text.to_owned();
+            text.clone_into(&mut self.find);
             self.typed_at = now;
             for view in self.views.values_mut() {
                 view.page = 0;
@@ -477,7 +477,6 @@ impl Desk {
         self.changed();
         match &answer {
             Ok(Answered::Metrics(metrics)) => self.history.take(metrics),
-            Ok(_) => {}
             Err(Trouble::Missing) => self.misses(wanted),
             &Err(trouble) if trouble.ends() && wanted.side() == Side::Gateway => {
                 // What was read under a right that is over is shown no longer.
@@ -485,7 +484,7 @@ impl Desk {
                 self.history = History::default();
                 self.asked = None;
             }
-            Err(_) => {}
+            Ok(_) | Err(_) => {}
         }
         if answer.is_ok() && *wanted == Wanted::Central(AtCentral::Overview) {
             self.rights.central = Some(true);
@@ -560,6 +559,7 @@ impl Desk {
     }
 
     /// Carries out a press. `text` is what stands in the question's field.
+    #[expect(clippy::too_many_lines, reason = "one list: a press, what it does")]
     pub fn press(
         &mut self,
         act: Act,
@@ -866,13 +866,13 @@ impl<'a> Cx<'a> {
     }
 
     /// The answer to `wanted`, or what to show in its place.
-    fn get(&self, wanted: &Wanted) -> Result<&'a Answered, Block> {
+    fn get(&self, wanted: &Wanted) -> Result<&'a Answered, State> {
         self.wants(wanted);
         let slot = self.desk.answers.of(wanted);
         if let Some(answer) = slot.and_then(|slot| slot.answer()) {
             return Ok(answer);
         }
-        Err(Block::State(match slot.and_then(|slot| slot.trouble()) {
+        Err(match slot.and_then(Slot::trouble) {
             None => State::Loading,
             Some(trouble) => State::Refused(
                 self.text(trouble.phrase()),
@@ -881,14 +881,14 @@ impl<'a> Cx<'a> {
                     Trouble::Missing | Trouble::RightEnded | Trouble::WhileRanked
                 ),
             ),
-        }))
+        })
     }
 
-    fn at_gateway(&self, question: Question) -> Result<&'a Answered, Block> {
+    fn at_gateway(&self, question: Question) -> Result<&'a Answered, State> {
         self.get(&Wanted::Gateway(question))
     }
 
-    fn at_central(&self, question: AtCentral) -> Result<&'a Answered, Block> {
+    fn at_central(&self, question: AtCentral) -> Result<&'a Answered, State> {
         self.get(&Wanted::Central(question))
     }
 

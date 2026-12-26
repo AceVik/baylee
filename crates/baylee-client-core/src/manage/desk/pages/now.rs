@@ -5,7 +5,7 @@ use super::super::orders::Intent;
 use super::super::{Answered, Question, Wanted};
 use super::{
     Act, Block, Cell, Column, Control, Cx, Detail, Fact, Page, Phrase, Plot, Row, Scale, Series,
-    Table, Tile, Tone, by_day, danger, fact, format, halves, hue, kind, part, reasons,
+    State, Table, Tile, Tone, by_day, danger, fact, format, halves, hue, kind, part, reasons,
 };
 use crate::manage::answers::{Agent, Metrics, Seat, Stage};
 use crate::manage::games::Played;
@@ -17,7 +17,7 @@ const BACKUP_OLD: u64 = 36 * 3600;
 
 pub(super) fn overview(cx: &Cx<'_>) -> Page {
     let Answered::Overview(overview) = cx.get(&Wanted::Overview)? else {
-        return Err(Block::State(super::State::Loading));
+        return Err(State::Loading);
     };
     let lang = cx.lang;
     let stats = &overview.stats;
@@ -169,7 +169,7 @@ pub(super) fn full(share: Option<f64>) -> Tone {
 pub(super) fn engines(cx: &Cx<'_>, agents: &[Agent]) -> Tile {
     let games: u64 = agents.iter().map(|agent| u64::from(agent.games)).sum();
     let places: u64 = agents.iter().map(|agent| u64::from(agent.capacity)).sum();
-    let share = (places > 0).then(|| games as f64 / places as f64);
+    let share = (places > 0).then_some(games as f64 / places as f64);
     let tile = Tile::new(
         cx.text(Phrase::ManageEnginesBusy),
         Phrase::ManageOfTotal.fill(cx.lang, &[&cx.count(games), &cx.count(places)]),
@@ -189,9 +189,9 @@ pub(super) fn engines(cx: &Cx<'_>, agents: &[Agent]) -> Tile {
 }
 
 /// The games and the players of each of the last thirty days.
-fn played(cx: &Cx<'_>) -> Result<Block, Block> {
+fn played(cx: &Cx<'_>) -> Result<Block, State> {
     let Answered::Statistics(sums) = cx.at_gateway(Question::Statistics { days: 30 })? else {
-        return Err(Block::State(super::State::Loading));
+        return Err(State::Loading);
     };
     Ok(halves(
         Block::Plot(games_by_day(cx, &sums.daily)),
@@ -266,10 +266,10 @@ impl TablesNow {
     }
 }
 
-fn live<'a>(cx: &Cx<'a>) -> Result<&'a Live, Block> {
+fn live<'a>(cx: &Cx<'a>) -> Result<&'a Live, State> {
     match cx.get(&Wanted::Live)? {
         Answered::Live(live) => Ok(live),
-        _ => Err(Block::State(super::State::Loading)),
+        _ => Err(State::Loading),
     }
 }
 
@@ -287,6 +287,7 @@ fn since(cx: &Cx<'_>, now: &str, at: &str) -> Option<u64> {
     u64::try_from(now - seconds(at)?).ok()
 }
 
+#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 pub(super) fn tables(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     let lang = cx.lang;
     controls.push(cx.find(Phrase::ManageFindGame));

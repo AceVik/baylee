@@ -346,7 +346,7 @@ pub(super) fn apply_visual_overrides(
 pub(super) fn answer(
     body: &str,
     host: Option<&mut SocialHost>,
-    lobby: Option<&mut LobbyState>,
+    mut lobby: Option<&mut LobbyState>,
     mut duel: Option<&mut Duel>,
     pictures: Option<&mut Pictures>,
 ) -> String {
@@ -360,10 +360,7 @@ pub(super) fn answer(
     {
         return r#"{"error":"expected login:0..3, login:reveal, ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
     }
-    let mut lobby = lobby;
-    if let (Some(left), Some(lobby)) = (seed.maintenance, lobby.as_deref_mut()) {
-        tell(lobby, left);
-    }
+    tell(lobby.as_deref_mut(), seed.maintenance);
     let mut social = 0;
     if seed.chat_preview
         && !(lobby.as_deref().is_some_and(|lobby| lobby.lobby.offline())
@@ -457,9 +454,12 @@ pub(super) fn answer(
 
 /// What an administration says to its players, `left` seconds before a
 /// maintenance; nothing any more with less than none.
-fn tell(lobby: &mut LobbyState, left: i64) {
+fn tell(lobby: Option<&mut LobbyState>, left: Option<i64>) {
     use baylee_client_core::manage::desk::moments::written;
     use baylee_client_core::manage::notices::{Announcement, TableLine, Weight};
+    let (Some(lobby), Some(left)) = (lobby, left) else {
+        return;
+    };
     let (mut announced, mut lines) = (Vec::new(), Vec::new());
     if left >= 0 {
         let starts = crate::wallclock::unix() + left;

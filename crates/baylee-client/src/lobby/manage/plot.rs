@@ -78,6 +78,10 @@ fn height(kit: Kit, plot: &Plot) -> f32 {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one card, from its title to its axis"
+)]
 pub(super) fn draw(
     commands: &mut Commands,
     room: Room,
@@ -445,6 +449,10 @@ pub(super) fn paint(
 /// Follows the pointer, the finger and the arrows over the charts, and shows
 /// what stands there.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pointer, from where it is to what it says"
+)]
 pub(super) fn point(
     mut commands: Commands,
     mut page: ResMut<Page>,

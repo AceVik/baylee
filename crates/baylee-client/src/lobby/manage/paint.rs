@@ -198,7 +198,7 @@ pub(super) fn paint(plot: &Plot, axis: &Axis, brush: Brush) -> Vec<u8> {
     // One pixel each, whatever the zoom: they are to be looked past.
     for line in &axis.lines {
         let at = up(*line).round().clamp(1.0, height);
-        let strong = *line == 0.0 || *line == axis.least;
+        let strong = *line == 0.0 || (*line - axis.least).abs() < f64::EPSILON;
         let alpha = if strong { 0.30 } else { 0.10 };
         let area = Rect::new(0.0, at - 1.0, brush.size.x as f32, at);
         canvas.block(area, 0.0, false, brush.ink.with_alpha(alpha));

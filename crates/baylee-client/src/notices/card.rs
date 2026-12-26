@@ -109,10 +109,11 @@ pub(super) fn draw(
     let (icon, accent, title) = head(machine, item, lang);
     let sentence = match &item.what {
         What::Social(toast) => social(commands, kit, machine, toast),
-        What::Said(Tone::Note | Tone::Refusal, said) => words(commands, kit, said),
         What::Table(news) => words(commands, kit, &news.sentence(lang)),
         What::Ranked => words(commands, kit, Phrase::RankedOpponentWaiting.text(lang)),
-        What::Announced(_, said) | What::ToTheTable(said) => words(commands, kit, said),
+        What::Said(Tone::Note | Tone::Refusal, said)
+        | What::Announced(_, said)
+        | What::ToTheTable(said) => words(commands, kit, said),
     };
     let ceiling = match &item.what {
         What::Said(..) | What::Announced(..) | What::ToTheTable(_) => SAID_MAX_HEIGHT,

@@ -19,10 +19,10 @@ const FORMATS: [&str; 3] = ["standard", "highlander", "commander"];
 
 pub(super) fn ladder(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     let Answered::Central(answer) = cx.at_central(AtCentral::Ladder(cx.desk.days))? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let Answer::Ladder { ladder } = &**answer else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let lang = cx.lang;
     // One format at a time: the ratings of two ladders have nothing in common.
@@ -312,7 +312,7 @@ fn leagues(cx: &Cx<'_>, chosen: &str) -> Table {
     let rows = lines
         .into_iter()
         .map(|((place, name), line)| {
-            let share = (people > 0).then(|| line.people as f64 / people as f64);
+            let share = (people > 0).then_some(line.people as f64 / people as f64);
             Row::new(
                 line.league.clone(),
                 vec![
@@ -465,7 +465,7 @@ pub(super) fn pages(
     cx: &Cx<'_>,
     table: &str,
     ask: impl Fn(Option<[u8; 16]>) -> AtCentral,
-) -> Result<(Vec<Game>, bool), Block> {
+) -> Result<(Vec<Game>, bool), State> {
     let mut found: Vec<Game> = Vec::new();
     let mut before = None;
     for page in 0..=cx.further(table) {

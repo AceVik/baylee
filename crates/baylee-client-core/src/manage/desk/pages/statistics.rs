@@ -16,7 +16,7 @@ use crate::manage::sums::{Compared, Share};
 pub(super) fn statistics(cx: &Cx<'_>) -> Page {
     let Answered::Statistics(sums) = cx.at_gateway(Question::Statistics { days: cx.desk.days })?
     else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let mut page = vec![
         Block::Tiles(tiles(cx, sums)),
@@ -395,7 +395,7 @@ fn modes_table(cx: &Cx<'_>, modes: &Modes) -> Table {
 pub(super) fn hours(cx: &Cx<'_>) -> Page {
     let lang = cx.lang;
     let Answered::People(people) = cx.at_gateway(Question::People { days: cx.desk.days })? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let mut tiles = vec![
         cx.compared(Phrase::ManageTabPlayers, people.players, Higher::Better)
@@ -485,7 +485,7 @@ pub(super) fn connections(cx: &Cx<'_>) -> Page {
     let Answered::Connections(answer) =
         cx.at_gateway(Question::Connections { days: cx.desk.days })?
     else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let (now, was) = (answer.now, answer.before);
     let both = |of: fn(&Losses) -> u64| Compared {

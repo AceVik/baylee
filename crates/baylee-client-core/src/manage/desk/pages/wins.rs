@@ -75,6 +75,7 @@ fn shares(
     })
 }
 
+#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 pub(super) fn balance(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     let only = cx.desk.filters.people_only;
     controls.push(cx.choice(
@@ -97,7 +98,7 @@ pub(super) fn balance(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         people_only: only,
     })?
     else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let lang = cx.lang;
     let (now, was) = (&balance.now, &balance.before);
@@ -331,7 +332,7 @@ pub(super) fn ai(cx: &Cx<'_>) -> Page {
     let lang = cx.lang;
     let Answered::AiResults(answer) = cx.at_gateway(Question::AiResults { days: cx.desk.days })?
     else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let rows = answer
         .ais

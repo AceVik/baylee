@@ -26,7 +26,7 @@ pub(super) struct Room<'a> {
 /// A part that stands, and what it was drawn from.
 pub(super) enum Kept {
     Plain {
-        block: Block,
+        block: Box<Block>,
         at: usize,
         entity: Entity,
     },
@@ -103,7 +103,7 @@ fn same(commands: &mut Commands, room: Room, block: &Block, at: usize, part: &mu
                 ..
             },
             block,
-        ) => was == block && (*named == at || names_of(block) == 0),
+        ) => **was == *block && (*named == at || names_of(block) == 0),
         (Kept::Table(drawn), Block::Table(table)) => drawn.renew(commands, room, table, at),
         (Kept::Halves { entity, sides }, Block::Halves(a, b)) => {
             let half = half(room);
@@ -199,7 +199,7 @@ fn draw(commands: &mut Commands, room: Room, block: &Block, at: usize) -> Kept {
         Block::State(state) => state_of(commands, room, state, stops::part(at)),
     };
     Kept::Plain {
-        block: block.clone(),
+        block: Box::new(block.clone()),
         at,
         entity,
     }

@@ -486,6 +486,10 @@ impl Plot {
 
 /// A table.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says something of its own, and all go together"
+)]
 pub struct Table {
     /// Which, among those of the page.
     pub id: &'static str,

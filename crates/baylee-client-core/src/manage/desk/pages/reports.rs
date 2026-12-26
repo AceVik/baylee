@@ -146,13 +146,14 @@ pub(super) fn reports(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     })])
 }
 
+#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 pub(super) fn report(cx: &Cx<'_>, id: Id) -> Page {
     let lang = cx.lang;
     let Answered::Central(answer) = cx.at_central(AtCentral::Report(id))? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let Answer::Report { report: page } = &**answer else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let report = &page.report;
     let states = STATES

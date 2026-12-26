@@ -101,6 +101,10 @@ fn apart(kit: Kit, table: &Table, at: usize) -> f32 {
     if behind { kit.m.scaled(18.0) } else { 0.0 }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one row of widths, shared out in turn"
+)]
 fn lay_out(room: Room, table: &Table) -> Layout {
     let kit = room.kit;
     let letter = size(kit) * UI_SCALE * 0.52;

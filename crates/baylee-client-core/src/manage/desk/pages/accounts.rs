@@ -14,10 +14,10 @@ use crate::manage::central::{
 };
 use crate::manage::sums::Share;
 
-fn answer<'a>(cx: &Cx<'a>, asked: AtCentral) -> Result<&'a Answer, Block> {
+fn answer<'a>(cx: &Cx<'a>, asked: AtCentral) -> Result<&'a Answer, State> {
     match cx.at_central(asked)? {
         Answered::Central(answer) => Ok(answer),
-        _ => Err(Block::State(State::Loading)),
+        _ => Err(State::Loading),
     }
 }
 
@@ -118,7 +118,7 @@ pub(super) fn accounts(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
 pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
     let lang = cx.lang;
     let Answer::Account { account, gateways } = answer(cx, AtCentral::Account(id))? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let (state, tone) = state(cx, account);
     let day = account.created_at.div_euclid(86_400);
@@ -179,7 +179,7 @@ pub(super) fn account(cx: &Cx<'_>, id: Id) -> Page {
                 empty: Some(cx.text(Phrase::ManageNothingYet)),
                 ..ladder::games(cx, "account-games", &found)
             }),
-            Err(instead) => instead,
+            Err(instead) => Block::State(instead),
         },
     );
     Ok(page)
@@ -241,7 +241,7 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     ));
     let lang = cx.lang;
     let Answer::AiPlayers { players } = answer(cx, AtCentral::AiPlayers)? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let results = match cx.know(&Wanted::Central(AtCentral::AiResults(cx.desk.days))) {
         Some(Answered::Central(answer)) => match &**answer {
@@ -289,16 +289,18 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     Ok(vec![Block::Table(Table {
         id: "ai-players",
         columns: vec![
-            Column::text(cx.text(Phrase::ManageSortName), 9.0).growing(1.2),
-            Column::text(cx.text(Phrase::ManageKind), 6.0)
-                .growing(0.5)
-                .spare(4),
-            Column::text(cx.text(Phrase::ManageState), 4.5).growing(0.3),
-            Column::text(cx.text(Phrase::ManageBestElo), 9.0).growing(0.7),
-            Column::number(cx.text(Phrase::ManageRunningNow), 5.0).spare(3),
-            Column::number(cx.text(Phrase::ManageGamesToday), 6.0).spare(1),
-            Column::number(cx.text(Phrase::ManageWinsPeople), 8.0).spare(2),
-            Column::text(cx.text(Phrase::ManageRunner), 10.0).spare(5),
+            Column::text(cx.text(Phrase::ManageSortName), 9.0).growing(0.8),
+            Column::text(cx.text(Phrase::ManageKind), 8.0)
+                .growing(0.3)
+                .spare(5),
+            Column::text(cx.text(Phrase::ManageState), 4.5).growing(0.2),
+            Column::text(cx.text(Phrase::ManageBestElo), 11.5).growing(0.5),
+            Column::number(cx.text(Phrase::ManageRunningNow), 5.0).spare(4),
+            Column::number(cx.text(Phrase::ManageGamesToday), 6.0).spare(2),
+            Column::number(cx.text(Phrase::ManageWinsPeople), 8.0).spare(3),
+            Column::text(cx.text(Phrase::ManageRunner), 13.0)
+                .growing(1.2)
+                .spare(1),
         ],
         rows,
         per_page: 15,
@@ -307,10 +309,11 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     })])
 }
 
+#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
     let lang = cx.lang;
     let Answer::AiPlayers { players } = answer(cx, AtCentral::AiPlayers)? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let Some(player) = players.iter().find(|player| player.account == id) else {
         return Ok(vec![super::nothing(cx, Phrase::ManageNotFound)]);
@@ -432,7 +435,7 @@ fn ai_settings(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         changed_at,
     } = answer(cx, AtCentral::AiSettings)?
     else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let draft = cx.desk.draft.unwrap_or(*stand);
     let set = |change: AiSettings| Act::Settings(change);

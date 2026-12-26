@@ -250,9 +250,7 @@ fn read(
             .link
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(link) = held.as_mut() else {
-            return None;
-        };
+        let link = held.as_mut()?;
         let events = crate::transport::drain_socket(&link.receiver);
         #[cfg(not(target_arch = "wasm32"))]
         if link.silence.expired(time.delta_secs(), !events.is_empty()) {

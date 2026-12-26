@@ -373,6 +373,8 @@ impl Trouble {
     }
 }
 
+/// Before every moment: nothing is waited for.
+const AT_ONCE: f64 = f64::NEG_INFINITY;
 /// How soon after a failure something is asked for again, in seconds.
 const AGAIN: f64 = 5.0;
 /// How soon after an answer that says there is none.
@@ -453,7 +455,7 @@ impl Answers {
                     came: None,
                     asked: false,
                     outdated: false,
-                    not_before: 0.0,
+                    not_before: AT_ONCE,
                     trouble: None,
                     used: 0.0,
                 });
@@ -493,7 +495,7 @@ impl Answers {
                 slot.answer = Some(answer);
                 slot.came = Some(now);
                 slot.trouble = None;
-                slot.not_before = 0.0;
+                slot.not_before = AT_ONCE;
             }
             Err(trouble) => {
                 slot.trouble = Some(trouble);
@@ -518,14 +520,14 @@ impl Answers {
         for slot in &mut self.slots {
             if slot.wanted.side() == side {
                 slot.outdated = true;
-                slot.not_before = 0.0;
+                slot.not_before = AT_ONCE;
             }
         }
     }
 
     /// `wanted` may be asked for again at once.
     pub fn again(&mut self, wanted: &Wanted) {
-        self.slot(wanted).not_before = 0.0;
+        self.slot(wanted).not_before = AT_ONCE;
     }
 
     /// Nothing of `side` is known any longer, for `trouble`. All of it waits

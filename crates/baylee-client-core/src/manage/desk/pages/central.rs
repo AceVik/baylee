@@ -16,10 +16,10 @@ use crate::manage::sums::{Share, change as moved};
 /// The most days Central counts at once.
 const MOST_DAYS: u16 = 366;
 
-fn answer<'a>(cx: &Cx<'a>, asked: AtCentral) -> Result<&'a Answer, Block> {
+fn answer<'a>(cx: &Cx<'a>, asked: AtCentral) -> Result<&'a Answer, State> {
     match cx.at_central(asked)? {
         Answered::Central(answer) => Ok(answer),
-        _ => Err(Block::State(State::Loading)),
+        _ => Err(State::Loading),
     }
 }
 
@@ -33,13 +33,13 @@ struct Periods<'a> {
     both: bool,
 }
 
-fn periods<'a>(cx: &Cx<'a>) -> Result<Periods<'a>, Block> {
+fn periods<'a>(cx: &Cx<'a>) -> Result<Periods<'a>, State> {
     let days = cx.desk.days;
     // Its answer has no period before: twice the days are asked for and split.
     let both = days * 2 <= MOST_DAYS;
     let asked = if both { days * 2 } else { days };
     let Answer::Statistics { statistics } = answer(cx, AtCentral::Statistics(asked))? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     Ok(Periods {
         sums: statistics,
@@ -78,17 +78,17 @@ fn counted(cx: &Cx<'_>, label: Phrase, (now, before): (u64, Option<u64>), higher
 
 pub(super) fn central(cx: &Cx<'_>) -> Page {
     let Answer::Overview { overview } = answer(cx, AtCentral::Overview)? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let periods = periods(cx);
     let mut page = vec![Block::Tiles(tiles(cx, overview, periods.as_ref().ok()))];
     match periods {
         Ok(periods) => page.extend(sums(cx, &periods)),
-        Err(instead) => page.push(instead),
+        Err(instead) => page.push(Block::State(instead)),
     }
     match countries(cx) {
         Ok(blocks) => page.extend(blocks),
-        Err(instead) => page.push(instead),
+        Err(instead) => page.push(Block::State(instead)),
     }
     Ok(page)
 }
@@ -154,6 +154,7 @@ fn tiles(cx: &Cx<'_>, overview: &Overview, periods: Option<&Periods<'_>>) -> Vec
     tiles
 }
 
+#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 fn sums(cx: &Cx<'_>, periods: &Periods<'_>) -> Vec<Block> {
     let lang = cx.lang;
     let sums = periods.sums;
@@ -301,7 +302,7 @@ fn retention(cx: &Cx<'_>, sums: &Statistics) -> Plot {
                     let cell = sums.retention.iter().find(|cell| {
                         cell.cohort == cohort.day && (cell.week - cell.cohort) / 7 == week
                     })?;
-                    (cohort.count > 0).then(|| cell.accounts as f64 / cohort.count as f64)
+                    (cohort.count > 0).then_some(cell.accounts as f64 / cohort.count as f64)
                 })
                 .collect(),
         })
@@ -331,7 +332,7 @@ fn retention(cx: &Cx<'_>, sums: &Statistics) -> Plot {
 fn countries(cx: &Cx<'_>) -> Page {
     let lang = cx.lang;
     let Answer::Countries { counts } = answer(cx, AtCentral::Countries)? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let mut lines: Vec<(i64, &str)> = Vec::new();
     for count in counts {
@@ -441,9 +442,10 @@ fn task_kind(cx: &Cx<'_>, kind: &str) -> String {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 pub(super) fn challenges(cx: &Cx<'_>) -> Page {
     let Answer::Challenges { challenges } = answer(cx, AtCentral::Challenges(cx.desk.days))? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let lang = cx.lang;
     let Challenges {
@@ -598,7 +600,7 @@ fn refused(cx: &Cx<'_>, reason: &str) -> String {
 
 pub(super) fn chat(cx: &Cx<'_>) -> Page {
     let Answer::ChatHealth { chat } = answer(cx, AtCentral::ChatHealth(cx.desk.days))? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let lang = cx.lang;
     let all = |sums: &crate::manage::central::sums::ChatSums| -> u64 {
@@ -675,6 +677,7 @@ pub(super) fn chat(cx: &Cx<'_>) -> Page {
     Ok(page)
 }
 
+#[expect(clippy::too_many_lines, reason = "one page, from top to bottom")]
 pub(super) fn gateways(cx: &Cx<'_>) -> Page {
     let lang = cx.lang;
     let mut found = Vec::new();
@@ -782,7 +785,7 @@ pub(super) fn gateways(cx: &Cx<'_>) -> Page {
                 Column::text(cx.text(Phrase::ManageAddress), 10.0)
                     .growing(1.4)
                     .spare(4),
-                Column::text(cx.text(Phrase::ManageState), 7.5).growing(0.4),
+                Column::text(cx.text(Phrase::ManageState), 8.5).growing(0.4),
                 Column::text(cx.text(Phrase::ManageSeen), 7.0)
                     .growing(0.5)
                     .spare(1),

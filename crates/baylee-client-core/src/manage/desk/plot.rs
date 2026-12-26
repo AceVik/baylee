@@ -77,7 +77,7 @@ pub fn axis(plot: &Plot) -> Axis {
         least = least.min(0.0);
         most = most.max(0.0);
     }
-    if most - least < f64::EPSILON {
+    if (most - least).abs() < f64::EPSILON {
         most = least
             + if plot.scale == Scale::Points {
                 10.0
@@ -176,7 +176,7 @@ pub fn tile_spans(count: usize, most: usize) -> (usize, Vec<usize>) {
         return (columns, vec![1; count]);
     }
     let mut parts = columns;
-    while parts % left != 0 {
+    while !parts.is_multiple_of(left) {
         parts += columns;
     }
     let spans = (0..count)

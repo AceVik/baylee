@@ -50,7 +50,10 @@ pub(super) fn blocks(cx: &Cx<'_>) -> (Vec<Control>, Vec<Block>) {
     if detail.is_some() {
         controls = vec![Control::press(cx.text(Phrase::LibraryBack), Act::Back)];
     }
-    (controls, page.unwrap_or_else(|instead| vec![instead]))
+    (
+        controls,
+        page.unwrap_or_else(|instead| vec![Block::State(instead)]),
+    )
 }
 
 fn page(
@@ -65,12 +68,10 @@ fn page(
                 under, table, key, ..
             }),
             _,
-        ) => line(
-            cx,
-            &page(cx, section, under.as_deref(), controls)?,
-            table,
-            key,
-        ),
+        ) => {
+            let page = page(cx, section, under.as_deref(), controls)?;
+            Ok(line(cx, &page, table, key))
+        }
         (Some(Detail::Table(id)), _) => now::table(cx, id),
         (Some(Detail::Player(id)), _) => people::person(cx, id),
         (Some(Detail::Set(code)), _) => cards::set(cx, code),
@@ -146,11 +147,11 @@ fn find<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Table> {
 }
 
 /// One row of a table with all it says.
-fn line(cx: &Cx<'_>, page: &[Block], table: &str, key: &str) -> Page {
+fn line(cx: &Cx<'_>, page: &[Block], table: &str, key: &str) -> Vec<Block> {
     let Some((table, row)) = find(page, table)
         .and_then(|table| Some((table, table.rows.iter().find(|row| row.key == key)?)))
     else {
-        return Ok(vec![nothing(cx, Phrase::ManageNotFound)]);
+        return vec![nothing(cx, Phrase::ManageNotFound)];
     };
     let mut blocks = Vec::new();
     let named = row.cells.get(table.about);
@@ -177,7 +178,7 @@ fn line(cx: &Cx<'_>, page: &[Block], table: &str, key: &str) -> Page {
         }
     }
     blocks.push(Block::Facts(facts));
-    Ok(blocks)
+    blocks
 }
 
 /// Why what is not to be pressed cannot be, a line each.
@@ -196,12 +197,12 @@ fn reasons(controls: &[Control]) -> Option<Block> {
     (!lines.is_empty()).then(|| Block::Note(lines.join("\n"), Tone::Quiet))
 }
 
-type Page = Result<Vec<Block>, Block>;
+type Page = Result<Vec<Block>, State>;
 
 /// A part of a page that has its own answer: what to show in its place is
 /// shown there and leaves the rest standing.
-fn part(part: Result<Block, Block>) -> Block {
-    part.unwrap_or_else(|instead| instead)
+fn part(part: Result<Block, State>) -> Block {
+    part.unwrap_or_else(Block::State)
 }
 
 fn halves(a: Block, b: Block) -> Block {

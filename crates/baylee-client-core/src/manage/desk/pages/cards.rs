@@ -48,7 +48,7 @@ fn search(cx: &Cx<'_>) -> Page {
         text: text.to_owned(),
     })?
     else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let rows = found
         .cards
@@ -249,7 +249,7 @@ fn pool(cx: &Cx<'_>, pool: &SetLine) -> Vec<Tile> {
 
 fn sets(cx: &Cx<'_>) -> Page {
     let Answered::Sets(sets) = cx.at_gateway(Question::Sets)? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let rows = sets
         .sets
@@ -285,7 +285,7 @@ pub(super) fn set(cx: &Cx<'_>, code: &str) -> Page {
         code: code.to_owned(),
     })?
     else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let rows = set
         .cards
@@ -364,7 +364,7 @@ pub(super) fn card_use(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     controls.push(cx.choice(None, lists));
     controls.push(cx.find(Phrase::ManageFindHere));
     let Answered::CardUse(first) = cx.get(&ask(0))? else {
-        return Err(Block::State(State::Loading));
+        return Err(State::Loading);
     };
     let mut found: Vec<_> = first.cards.iter().collect();
     for page in 1..=cx.further("card-use") {
@@ -465,7 +465,7 @@ fn coverages(cx: &Cx<'_>, sums: &CardUse) -> Table {
         .iter()
         .map(|line| {
             let this = chosen == Some(line.coverage);
-            let share = (line.cards > 0).then(|| line.played as f64 / line.cards as f64);
+            let share = (line.cards > 0).then_some(line.played as f64 / line.cards as f64);
             let mut cells = vec![
                 Cell::text(coverage(lang, line.coverage)),
                 Cell::count(lang, line.cards),

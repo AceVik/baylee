@@ -400,6 +400,21 @@ fn a_server_that_says_nothing_leaves_skeletons_and_one_that_refuses_says_so() {
 }
 
 #[test]
+fn an_answer_stays_with_its_age_while_the_server_says_nothing_more() {
+    let mut app = app();
+    stood(&mut app, "statistics old");
+    let sheet = page(&app).sheet().expect("said").clone();
+    let why = sheet.stale.clone().expect("it says that this is old");
+    assert!(why.starts_with(Trouble::Unreachable.phrase().text(Lang::En)));
+    assert!(
+        matches!(sheet.blocks.first(), Some(Block::Tiles(_))),
+        "{:?}",
+        sheet.blocks.first()
+    );
+    assert!(says(&mut app, &why));
+}
+
+#[test]
 fn what_was_read_under_a_right_that_is_over_is_shown_no_longer() {
     let mut app = app();
     stood(&mut app, "tables");

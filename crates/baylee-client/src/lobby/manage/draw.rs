@@ -403,6 +403,10 @@ pub(super) fn draw(
 }
 
 /// The frame with its empty parts.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one frame, from its head to its foot"
+)]
 fn frame(commands: &mut Commands, kit: Kit, plan: Plan, name: &str) -> Vec<(Slot, Entity)> {
     let phone = kit.m.frame == Frame::Phone;
     let surface = surfaces::dialog(
@@ -890,6 +894,18 @@ fn said_line(
     drawn.said = Some(said.cloned());
 }
 
+/// What scrolls, seen from what lies in it and is none itself.
+type Lists<'w, 's, Inner> = Query<
+    'w,
+    's,
+    (
+        &'static ComputedNode,
+        &'static UiGlobalTransform,
+        &'static mut ScrollPosition,
+    ),
+    (With<Scroller>, Without<Inner>),
+>;
+
 /// The entry of the side list one is at.
 #[derive(Component)]
 pub(super) struct Current;
@@ -898,10 +914,7 @@ pub(super) struct Current;
 /// than a phone is high and may be opened by something else than a press on it.
 pub(super) fn show_current(
     current: Query<(Entity, &ComputedNode, &UiGlobalTransform, &ChildOf), With<Current>>,
-    mut lists: Query<
-        (&ComputedNode, &UiGlobalTransform, &mut ScrollPosition),
-        (With<Scroller>, Without<Current>),
-    >,
+    mut lists: Lists<'_, '_, Current>,
     mut last: Local<Option<Entity>>,
 ) {
     let Ok((entity, control, at, parent)) = current.single() else {
@@ -926,10 +939,7 @@ pub(super) fn reveal(
     visible: Option<Res<InputFocusVisible>>,
     stops: Query<(&Stop, &ComputedNode, &UiGlobalTransform)>,
     parents: Query<&ChildOf>,
-    mut lists: Query<
-        (&ComputedNode, &UiGlobalTransform, &mut ScrollPosition),
-        (With<Scroller>, Without<Stop>),
-    >,
+    mut lists: Lists<'_, '_, Stop>,
     mut last: Local<Option<Stop>>,
 ) {
     let focused = focus
