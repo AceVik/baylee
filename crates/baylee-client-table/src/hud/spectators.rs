@@ -408,8 +408,13 @@ mod tests {
         duel.hear_hidden(Told::Unavailable(Withheld::SwitchedOff), 0.0);
         let mut app = banner_of(duel, Lang::En, size);
         assert_eq!(switches(&mut app), 0);
-        let line = Phrase::AdminSwitchedOff.text(Lang::En);
-        assert_eq!(said(&mut app), [Phrase::AdminView.text(Lang::En), line]);
+        let mut said = said(&mut app);
+        // In no order: a query answers in its own.
+        said.sort();
+        let mut expected =
+            [Phrase::AdminView, Phrase::AdminSwitchedOff].map(|it| it.text(Lang::En).to_string());
+        expected.sort();
+        assert_eq!(said, expected);
     }
 
     #[test]
