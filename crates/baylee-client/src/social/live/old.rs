@@ -4,6 +4,7 @@
 use super::client::{Client, Machine, Player, Servers, arrived, line, sent};
 use super::passes;
 use super::tables::{everybody_reads, sit_down};
+use serde_json::json;
 use std::path::PathBuf;
 
 /// The old client's test program, where one was given.
@@ -98,4 +99,67 @@ fn what_an_old_client_held_back_is_shown_and_sent_by_this_one() {
     a.until("the old client reads the same archive", |s| {
         sent(s, &conv, "now I do") && arrived(s, &conv, "at last")
     });
+}
+
+/// Somebody whose other computer still has 0.5.2: an archive this client wrote
+/// opens there, and a line that waits here still goes afterwards. Over the same
+/// disk the old one opens, reads and writes too, but knows no lines that wait
+/// and forgets them (`docs/client.md` §"Friends and chat").
+#[test]
+#[ignore = "needs the servers of cargo dev central chat"]
+fn an_old_client_opens_what_this_one_left() {
+    let Some(old) = old_client() else { return };
+    let servers = Servers::stand();
+    let [ada, ben, cleo] = ["ada", "ben", "cleo"].map(|name| Player::register(&servers, name));
+    servers.befriend(&ada, &ben);
+    servers.befriend(&ada, &cleo);
+    let (one, other, two) = (Machine::new(), Machine::new(), Machine::new());
+    let (mut a, mut b) = (one.start(), two.start());
+    a.sign_in(&servers, &ada, true);
+    b.sign_in(&servers, &ben, true);
+    let (with_ben, with_cleo) = (ada.with(&ben), ada.with(&cleo));
+    passes(&mut a, &mut b, &with_ben, "from the new one");
+    a.say(&with_cleo, "hello Cleo");
+    let waits = |s: &serde_json::Value| {
+        line(s, &with_cleo, "hello Cleo").is_some_and(|line| line["state"] == "pending")
+    };
+    a.until("it waits for Cleo's first sign-in", waits);
+    a.tell(&json!({ "do": "close", "conv": with_ben }));
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    a.quit();
+
+    let mut round = |machine: &Machine, place: &str| {
+        let mut a = started(machine, &old);
+        a.sign_in(&servers, &ada, true);
+        a.until("the old client opened it", |s| {
+            sent(s, &with_ben, "from the new one")
+        });
+        let (says, reads) = (format!("old, {place}"), format!("read, {place}"));
+        passes(&mut a, &mut b, &with_ben, &says);
+        passes(&mut b, &mut a, &with_ben, &reads);
+        a.quit();
+        let mut a = one.start();
+        a.sign_in(&servers, &ada, true);
+        a.until("what the old one wrote is here", |s| {
+            sent(s, &with_ben, &says) && arrived(s, &with_ben, &reads)
+        });
+        a
+    };
+    let mut a = round(&other, "elsewhere");
+    a.until("the line still waits", waits);
+    let mut c = Machine::new().start();
+    c.sign_in(&servers, &cleo, true);
+    // Her words bring her keys at once; without them it takes a minute.
+    c.say(&with_cleo, "who is there?");
+    a.until("the line that waited goes", |s| {
+        sent(s, &with_cleo, "hello Cleo")
+    });
+    c.until("and arrives", |s| arrived(s, &with_cleo, "hello Cleo"));
+    a.tell(&json!({ "do": "close", "conv": with_ben }));
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    a.quit();
+
+    let mut a = round(&one, "over the same disk");
+    passes(&mut a, &mut b, &with_ben, "and the new one goes on");
+    passes(&mut c, &mut a, &with_cleo, "with everybody");
 }

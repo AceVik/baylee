@@ -448,16 +448,53 @@ impl Social {
     /// to a person or a group goes on its way again, and one a service
     /// refused, or said at a table that may be over, asks the player.
     pub(super) fn restore_unsent(&mut self, now_ms: u64) {
-        for unsent in std::mem::take(&mut self.state.unsent) {
+        let unsent = std::mem::take(&mut self.state.unsent);
+        self.take_up(unsent, now_ms);
+    }
+
+    /// Takes up the lines a merged copy of this chat had not sent, and lets
+    /// go of those it knows to be sent. The copy an account starts from may
+    /// be older than what lies on this computer: a line written while the
+    /// account could not be reached waits here alone. Says whether any came.
+    pub(super) fn merge_unsent(&mut self, unsent: Vec<Unsent>, now_ms: u64) -> bool {
+        let convs = &self.convs;
+        self.outbox.retain(|pending| {
+            let line = convs
+                .iter()
+                .find(|conv| conv.id == pending.key.conv)
+                .and_then(|conv| conv.line(&pending.key.id));
+            line.is_none_or(|line| line.state != LineState::Final)
+        });
+        if self.prefs.history_days == 0 {
+            return false;
+        }
+        self.take_up(unsent, now_ms)
+    }
+
+    /// Puts each of `unsent` where it stood, unless it stands here already,
+    /// was sent or removed ([`super::StoredState::seen`]), or is too old.
+    fn take_up(&mut self, unsent: Vec<Unsent>, now_ms: u64) -> bool {
+        let room = UNSENT_KEPT.saturating_sub(self.unsent().len());
+        let mut taken = 0;
+        for unsent in unsent {
             let Ok(conv) = unsent.conv.parse::<Conv>() else {
                 continue;
             };
-            if self.state.seen.contains_key(&unsent.id)
+            let here = self
+                .conversation(&conv)
+                .is_some_and(|held| held.line(&unsent.id).is_some());
+            let foreign = matches!(conv, Conv::Dm { .. }) && conv.partner(&self.me.tag).is_none();
+            if here
+                || foreign
+                || taken == room
+                || self.state.seen.contains_key(&unsent.id)
+                || !self.state.forgotten.keeps(&conv, unsent.at)
                 || sealing::uuid_ms(&unsent.id).is_none()
                 || now_ms.saturating_sub(unsent.at) > UNSENT_KEPT_MS
             {
                 continue;
             }
+            taken += 1;
             let failed = unsent.failed || super::scope::game(&conv);
             let key = LineKey {
                 conv: conv.clone(),
@@ -471,6 +508,7 @@ impl Social {
                 }
             }
         }
+        taken > 0
     }
 
     /// Puts an own line not sent into its conversation.

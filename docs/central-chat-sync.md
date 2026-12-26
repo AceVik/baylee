@@ -256,6 +256,10 @@ holds its copy, was read to its end (`Social::on_inbox_read`).
 Every line not sent is kept in the sealed state (`StoredState.unsent`, at most 200 for 30
 days, none with the history off) and goes on after a restart; one said at a table asks
 first whether it still goes.
+A session starts from the account's copy, which may be older than this computer's folder
+or written by another client since. So merging a copy also takes up the lines that waited
+there (`Social::merge_unsent`), unless they stand here, were sent, or were removed: both
+leave their ID in `seen`.
 Local queue saturation keeps a send pending for retry. Locally abandoned sends,
 such as a pending message to a group the account has left, release their cached
 ciphertext before the next personal send. Active uncertain requests keep theirs.

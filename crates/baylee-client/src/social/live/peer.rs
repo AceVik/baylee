@@ -98,6 +98,7 @@ fn obey(world: &mut World, order: &Value, password: &str) -> Value {
         "accept" => act(world, Intent::Accept { tag: need("tag") }),
         "whisper" => act(world, Intent::Whisper { tag: need("tag") }),
         "open" => act(world, Intent::OpenConv(conv(&need("conv")))),
+        "close" => act(world, Intent::CloseConv(conv(&need("conv")))),
         "new_group" => act(world, Intent::NewGroup { name: need("name") }),
         "invite_to_group" => act(
             world,

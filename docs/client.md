@@ -12989,9 +12989,10 @@ recipient's connection or whether they read it.
 is (`Social::line_status`): on its way, sent, waiting with the reason in
 words (no connection, no keys yet, the recipient has no chat yet, the server
 is busy), or not sent with the reason and **Send again** and **Remove** right
-under it. A line that waits survives a restart. A message that cannot be opened
-stands as one, with its sender and the reason, and is tried again when keys
-come. A question about somebody's new key stands under the line that waits for
+under it. A line that waits survives a restart; only a client up to 0.5.2 run
+over the same disk forgets it, since it knows no such lines. A message that
+cannot be opened stands as one, with its sender and the reason, and is tried
+again when keys come. A question about somebody's new key stands under the line that waits for
 it (`central-chat-sync.md` §"The rule of trust"). What keeps the chat from
 working at all (`social/standing.rs`: the session ended, no display name, terms,
 an update, no connection, the archive, the table's server) takes the place of

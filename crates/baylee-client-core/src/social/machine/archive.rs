@@ -39,6 +39,9 @@ struct ArchiveState {
     convs: Vec<StoredConv>,
     #[serde(default)]
     forgotten: super::tables::Forgotten,
+    /// Own lines that waited there ([`Social::merge_unsent`]).
+    #[serde(default)]
+    unsent: Vec<super::Unsent>,
 }
 
 struct ImportedConversation {
@@ -159,6 +162,7 @@ impl Social {
         let Some((state, state_bytes)) = state else {
             return Ok(Vec::new());
         };
+        let archived_unsent = state.unsent;
         let mut forgotten = self.state.forgotten.clone();
         forgotten.learn(&state.forgotten, now_ms);
         let learned = |id: &Conv| forgotten.until(id) != self.state.forgotten.until(id);
@@ -215,7 +219,11 @@ impl Social {
                 visible,
             });
         }
-        if imported.is_empty() && deleted.is_empty() && forgotten == self.state.forgotten {
+        if imported.is_empty()
+            && deleted.is_empty()
+            && archived_unsent.is_empty()
+            && forgotten == self.state.forgotten
+        {
             return Ok(effects);
         }
         // Seal the resulting conversation index before any in-memory mutation.
@@ -236,24 +244,29 @@ impl Social {
             }
         }
         if state != self.state || self.dirty {
-            let json = Zeroizing::new(serde_json::to_vec(&state).map_err(|_| ArchiveError)?);
-            let sealed = at_rest_seal(
-                self.device.vault_key(),
-                RestKind::State,
-                STATE_FILE,
-                &json,
-                rng,
-            )
-            .map_err(|_| ArchiveError)?;
-            effects.push(Effect::SaveState(sealed));
+            effects.push(self.sealed_state(&state, rng)?);
         }
         self.state = state;
         self.drop_conversations(&deleted);
         self.drop_forgotten_lines();
         self.install_archive(imported, now_ms);
-        self.dirty = false;
+        self.dirty = self.merge_unsent(archived_unsent, now_ms);
+        // At once: the caller writes this over the copy they came from.
+        self.flush_state(&mut effects, rng);
         self.bump();
         Ok(effects)
+    }
+
+    fn sealed_state(
+        &self,
+        state: &super::StoredState,
+        rng: &mut dyn Entropy,
+    ) -> Result<Effect, ArchiveError> {
+        let json = Zeroizing::new(serde_json::to_vec(state).map_err(|_| ArchiveError)?);
+        let key = self.device.vault_key();
+        at_rest_seal(key, RestKind::State, STATE_FILE, &json, rng)
+            .map(Effect::SaveState)
+            .map_err(|_| ArchiveError)
     }
 
     /// The chats deleted elsewhere of which only this device still has a log.

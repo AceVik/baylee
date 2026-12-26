@@ -385,9 +385,14 @@ impl Social {
                 }
             }
             Intent::Forget { line } => {
-                if let Some(conv) = self.convs.iter_mut().find(|c| c.id == line.conv) {
-                    conv.lines
-                        .retain(|l| !(l.key == line && l.state == LineState::Failed));
+                if let Some(conv) = self.convs.iter_mut().find(|c| c.id == line.conv)
+                    && conv
+                        .line(&line.id)
+                        .is_some_and(|l| l.state == LineState::Failed)
+                {
+                    conv.remove_line(&line.id);
+                    // An older copy of this chat brings it back otherwise.
+                    self.state.seen.insert(line.id, now_ms);
                     self.dirty = true;
                 }
             }

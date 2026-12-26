@@ -7,6 +7,7 @@ use baylee_protocol::social::{Conv, Down, Header, Up, Why};
 use baylee_seal::b64::url;
 use baylee_seal::testkit::registered;
 
+use super::deletions::{archive, state, unlock};
 use super::fakegw::{Client, Device, Gateway};
 use crate::social::{
     ChatPhrase, ChatPrefs, Delay, Effect, HttpTag, Intent, LineState, RosterSeat, TableContext,
@@ -125,6 +126,96 @@ fn what_is_unsent_survives_a_restart_and_goes_once() {
     assert_eq!(bob.texts(DM), ["written offline"]);
     assert_eq!(bob.texts(TABLE), ["to the table"]);
     assert_eq!(headers(&gw, &alice).len(), 2, "neither goes twice");
+}
+
+/// The states of the own lines of `conv`.
+fn states(client: &Client, conv: &str) -> Vec<LineState> {
+    own(client, conv).into_iter().map(|line| line.1).collect()
+}
+
+/// A session at Central starts from the account's copy, which another
+/// computer or an older client may have written since, or which never heard
+/// of a line because Central could not be reached.
+#[test]
+fn what_waits_in_this_computer_s_folder_alone_is_taken_up_and_goes_once() {
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob before");
+    let account = archive(&alice);
+    alice.link_down(&mut gw);
+    alice.say(&mut gw, "/w Bob written offline");
+    let folder = archive(&alice);
+    unlock(&mut gw, &mut alice, &account, &folder);
+    let later = alice.now + MINUTE;
+    alice.tick(&mut gw, later);
+    assert_eq!(states(&alice, DM), [LineState::Final; 2]);
+
+    // The folder of a computer that has not heard of it since.
+    let account = archive(&alice);
+    unlock(&mut gw, &mut alice, &account, &folder);
+    alice.tick(&mut gw, later + MINUTE);
+    assert_eq!(states(&alice, DM), [LineState::Final; 2]);
+    bob.deliver(&mut gw);
+    assert_eq!(bob.texts(DM), ["before", "written offline"]);
+    assert_eq!(headers(&gw, &alice).len(), 2, "each went once");
+}
+
+#[test]
+fn a_line_for_somebody_without_chat_waits_through_every_merge() {
+    const CLEO: &str = "dm:0c1e:af03";
+    let (mut gw, mut alice, _bob) = pair();
+    gw.handles.insert("0c1e".into(), "Cleo#0c1e".into());
+    gw.befriend(ALICE, "0c1e");
+    alice.restart(&mut gw);
+    let account = archive(&alice);
+    alice.say(&mut gw, "/w Cleo#0c1e hello");
+    let folder = archive(&alice);
+    unlock(&mut gw, &mut alice, &account, &folder);
+    assert_eq!(states(&alice, CLEO), [LineState::Pending]);
+    assert_eq!(state(&alice)["unsent"].as_array().unwrap().len(), 1);
+
+    let mut cleo = Client::new(&mut gw, "0c1e", "Cleo#0c1e", 3);
+    let later = alice.now + 60 * MINUTE;
+    alice.tick(&mut gw, later);
+    cleo.deliver(&mut gw);
+    assert_eq!(cleo.texts(CLEO), ["hello"]);
+    assert_eq!(states(&alice, CLEO), [LineState::Final]);
+}
+
+/// The account's copy still has it waiting, this computer's knows it sent.
+#[test]
+fn what_another_copy_knows_as_sent_is_not_sent_again() {
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.link_down(&mut gw);
+    alice.say(&mut gw, "/w Bob once");
+    let account = archive(&alice);
+    alice.link_up(&mut gw);
+    assert_eq!(states(&alice, DM), [LineState::Final]);
+    let folder = archive(&alice);
+    // Its copy is gone from the inbox, and the one try before the folder is
+    // read is put off: only the folder says that it was sent.
+    gw.slots.remove(&alice.device());
+    gw.refuse_sends.push_back(Why::Rate);
+    unlock(&mut gw, &mut alice, &account, &folder);
+    assert_eq!(headers(&gw, &alice).len(), 2);
+    let later = alice.now + MINUTE;
+    alice.tick(&mut gw, later);
+    assert_eq!(states(&alice, DM), [LineState::Final]);
+    assert_eq!(headers(&gw, &alice).len(), 2, "it left the queue");
+    bob.deliver(&mut gw);
+    assert_eq!(bob.texts(DM), ["once"]);
+}
+
+#[test]
+fn a_removed_line_does_not_come_back_from_an_older_copy() {
+    let (mut gw, mut alice, _bob) = pair();
+    gw.refuse_sends.push_back(Why::NotMember);
+    alice.say(&mut gw, "/w Bob never mind");
+    let folder = archive(&alice);
+    let line = alice.message_lines(DM)[0].key.clone();
+    alice.act(&mut gw, Intent::Forget { line });
+    let account = archive(&alice);
+    unlock(&mut gw, &mut alice, &account, &folder);
+    assert_eq!(own(&alice, DM), []);
 }
 
 #[test]
