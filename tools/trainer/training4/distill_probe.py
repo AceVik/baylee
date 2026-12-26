@@ -66,6 +66,7 @@ import torch.nn.functional as F
 from .coarse import key
 
 CONTRACT = "distill_probe_v1"
+G3_SELECTION = "g3_terminal_pairs_v1"
 VERSION = 1
 INDEX = np.dtype([("game", "<u4"), ("cursor", "<u4"), ("seat", "u1"), ("subtype", "u1"), ("worlds", "<u2"),
                   ("n_idx", "<u2"), ("r_idx", "<u2"), ("fired", "<u8"), ("mean", "<f4"), ("se", "<f4"),
@@ -124,6 +125,24 @@ class Probes:
                                   or entry.get("rows", header["rows"]) != header["rows"]):
             raise ValueError("meta.json's bundle_distillation.probe names another probe sidecar")
         return cls(np.frombuffer(raw, dtype=INDEX), header)
+
+    def check_g3(self, entry, coarse):
+        """Only train on the complete, paired targets selected by convert4 --g3-outcomes."""
+        if (entry.get("selection") != G3_SELECTION or self.header.get("selection") != G3_SELECTION
+                or not len(self.keys) or not entry.get("index_sha256")):
+            raise ValueError("G3 pairwise training requires convert4 --g3-outcomes on both splits")
+        if coarse is None or not np.isin(self.keys, coarse.keys).all():
+            raise ValueError("G3 outcomes require a recorded original answer for every probe")
+        self.check_recorded(coarse)
+        p = self.index
+        # Widen before doubling. Missing, censored or conflicting pairs cannot serve as outcomes.
+        valid = ((p["worlds"] >= 4) & (p["terminal"] == 2 * p["worlds"].astype(np.int64))
+                 & (p["stops"] == 0) & (p["house_answers"] == 0)
+                 & (p["se"] >= 0) & (np.abs(p["mean"]) > p["se"]))
+        for half in ("half_even", "half_odd"):
+            valid &= np.isfinite(p[half]) & (np.sign(p[half]) == np.sign(p["mean"]))
+        if not valid.all():
+            raise ValueError("Invalid G3 terminal pair in the training targets")
 
     def check_recorded(self, coarse):
         """Every probe's N is the N the coarse-class sidecar recorded at its frame. Checked once, as

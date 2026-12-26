@@ -139,7 +139,8 @@ def parse_args(default_architecture="v4"):
                     help="2: menu-context gate; 3: gate plus candidate-to-board attention")
     ap.add_argument("--candidate-context-warmstart", action="store_true", help="Explicit weights-only candidate context revision 1 to 2 transfer")
     ap.add_argument("--thinking-revision", type=int, choices=(1, 2, 3), default=1,
-                    help="2: fixed deliberation. 3: G3 from attach_thinking5 --g3, cycling 3/5/7/11 per batch. "
+                    help="2: fixed deliberation. 3: G3 cycling 3/5/7/11 per batch, with --think-supervision "
+                         "or --distill-bundle --distill-advantage pairwise on convert4 --g3-outcomes. "
                          "--thinking-steps remains the source scratchpad depth")
     ap.add_argument("--deliberation-steps", type=int)
     ap.add_argument("--deliberation-width", type=int, default=256)
@@ -245,11 +246,16 @@ def parse_args(default_architecture="v4"):
         ap.error("Candidate context warmstart requires v5 relational2 candidate2+ and --init only; no simultaneous encoder transfer")
     args.think_loss = None
     if args.thinking_revision == 3:
+        if args.distill_advantage and args.validation_data:
+            ap.error("G3 pairwise training uses the two splits checked together by convert4 --g3-outcomes. "
+                     "Omit --validation-data")
         if (args.architecture != "v5" or args.thinking_steps != 2 or args.deliberation_steps is not None
                 or args.encoder_version != 11 or args.thinking_warmstart
-                or not args.train_thinking_only or not args.think_supervision):
-            ap.error("G3 needs Encoder11, K2 scratchpad, --train-thinking-only --think-supervision "
-                     "and a G3 checkpoint from attach_thinking5 --g3. Depths are fixed at 3/5/7/11")
+                or not args.train_thinking_only
+                or not (args.think_supervision or args.distill_advantage == "pairwise")):
+            ap.error("G3 needs Encoder11, K2 scratchpad, --train-thinking-only and a G3 checkpoint. "
+                     "Use --think-supervision or --distill-bundle --distill-advantage pairwise. "
+                     "Depths are fixed at 3/5/7/11")
         args.deliberation_steps = M.G3_DEPTHS[-1]
     elif args.deliberation_steps is None:
         args.deliberation_steps = 4

@@ -110,7 +110,7 @@ def main(default_architecture="v4") -> None:
         # chains on them, and training reports the pass drift at its chain starts. With
         # coarse distillation off they change no loss term.
         from .coarse import CoarseClasses
-        from .distill_probe import Probes, check_splits, named
+        from .distill_probe import G3_SELECTION, Probes, check_splits, named
         for dataset in (train_ds, val_ds):
             directory = getattr(dataset, "data_dir", None)
             sidecar = None if directory is None else Path(directory) / "bundle-distill"
@@ -127,7 +127,11 @@ def main(default_architecture="v4") -> None:
                                  "(bundle_distillation.probe, bundle-distill/probe.*), training and validation")
             if probe is not None and sidecar is not None:
                 dataset.probes = Probes.load(sidecar, probe)
-                if present:
+                if args.thinking_revision == 3 and args.distill_advantage:
+                    dataset.probes.check_g3(probe, dataset.coarse if present else None)
+                elif G3_SELECTION in (probe.get("selection"), dataset.probes.header.get("selection")):
+                    raise ValueError("G3 outcomes require --thinking-revision 3 --distill-advantage pairwise")
+                elif present:
                     dataset.probes.check_recorded(dataset.coarse)
         if args.distill_advantage:
             # Before anything trains: probes to learn from, and both sides of them to select on.
@@ -423,6 +427,8 @@ def main(default_architecture="v4") -> None:
                                                              rows=len(train_ds.coarse.index))
         if args.distill_advantage:
             # Named only when set, so every earlier run's identity stays as it was.
+            if args.thinking_revision == 3:
+                identity["thinking"].update(targets=G3_SELECTION, reference="same_budget_frozen_init")
             identity["bundle_distillation"]["advantage"] = dict(
                 mode=args.distill_advantage, beta=args.distill_advantage_beta, clip=args.distill_advantage_clip,
                 weight=args.distill_advantage_weight, min_worlds=args.distill_advantage_min_worlds,
@@ -584,6 +590,13 @@ def main(default_architecture="v4") -> None:
             raise ValueError("Regional compilation is currently verified on CUDA only")
         compile_regions(net, readouts=args.compile_readouts)
 
+    def set_g3_budget(steps):
+        net.deliberation.steps_override = steps
+        if args.distill_advantage:
+            # With a previously trained G3, K0 would erase its learned corrections
+            # even on unprobed moves. Compare the same budget before and after.
+            reference.net.deliberation.steps_override = steps
+
     def validate_and_save():
         nonlocal best_score, best_state, best_val_metrics, best_step
         nonlocal best_optimizer_updates
@@ -594,7 +607,7 @@ def main(default_architecture="v4") -> None:
         was_training = net.training
         if args.thinking_revision == 3:
             # Select by the same budget on every validation, regardless of resume point.
-            net.deliberation.steps_override = M.G3_DEPTHS[0]
+            set_g3_budget(M.G3_DEPTHS[0])
         if reference is not None:
             from .distill import evaluate_distill
             metrics = evaluate_distill(net, reference, val_loader, device, scope,
@@ -758,7 +771,7 @@ def main(default_architecture="v4") -> None:
                 profile.begin_step(step_num, host)
                 if args.thinking_revision == 3:
                     # The saved batch cursor determines the budget, even across a resume.
-                    net.deliberation.steps_override = M.G3_DEPTHS[step_num % len(M.G3_DEPTHS)]
+                    set_g3_budget(M.G3_DEPTHS[step_num % len(M.G3_DEPTHS)])
                 budget = net.deliberation.steps_override if args.thinking_revision >= 2 else None
                 think_stats = stats_by_depth.get(budget)
                 # A rare name-card question can pad many ordinary frames to a very

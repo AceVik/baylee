@@ -1526,6 +1526,74 @@ four depths separately in paired play before interpreting a strength
 change. The trained-step field in the graph manifest describes the maximum
 configured budget. It does not certify training or playing strength.
 
+#### G3 on unfamiliar decks
+
+Changing the shuffle seed tests a new deal. To test transfer, set aside the
+deck lists before collecting any targets. Run `audit_unseen4` once per
+candidate pool. Supply the actual previously seated decks, including
+validation and parent training history, plus any pools reserved for fitting
+or model selection. Each `--history` takes a deck_catalog4 export, an eval4
+run.json or a v4 deck manifest. Only manifests use `--history-split`.
+
+```text
+audit_unseen4 --history parent.json --history pilot.json --history current.json --history-split train --candidates current.json --split test --near 0.8 --out test-audit
+```
+
+In `audit.json`, inspect the nearest neighbours by distinct cards and by
+copies in the nonbasic main deck. Either similarity reaching the threshold,
+a matching key or identical combined cards excludes the candidate. A v4
+input yields a filtered `clean-manifest.json` in original order. A common
+commander is reported separately. An older run with flattened cards cannot
+establish commander identity. The result is relative to the supplied
+history. A new combination of familiar cards may still be a familiar
+strategy. Reserve entire archetypes separately when testing that claim.
+
+Play the same matchups twice per seed with the model seats reversed. Match
+the initial and trained weights on the same tables, opponent, search settings
+and exact catalog. Report results per format and deck, including the
+disagreements, failed games and uncertainty by paired table. Record prior
+deck strength with independent house pilots. Keep test outcomes away from
+selection, data collection and updates.
+
+#### Learning from two completed continuations
+
+Use two disjoint pools within the **training** split for fitting and
+development validation. The separate final benchmark stays sealed. In
+each pool collect fresh raw-policy games. At a priority decision where
+the tactical layer suggests another legal answer, the model plays its
+own choice. In the background, the engine compares both answers in the
+same sampled worlds. Hidden cards are sampled from the player's information.
+The net plays all seats in each continuation, each from its own view.
+
+```text
+eval4 --model G3_FP32_DIR --thinking-steps 3 --shape constructed --decks-manifest POOL --deck-split train --generated 0 --against sharp --no-baseline --seats 2 --deals DEALS --first-seed FIRST --raw-policy --temperature 0 --distill-labels all --search 2,4,512 --search-fair --search-neural-opponent --search-house-free --search-select measure --search-rival distill --search-until-game-over --search-min-turn 6 --search-max-decisions-per-game 2 --record-out RECORDS --out SUMMARY
+convert4 --runs FIT_RECORDS --val-runs DEV_RECORDS --train-manifest COMBINED_TRAIN_MANIFEST --out DATA --encoder-version 11 --bundle-distill --include-passive-obs --g3-outcomes
+```
+
+Use separate seed ranges. `convert4` writes `g3_terminal_pairs_v1` in
+the probe header and dataset metadata. Each selected pair has at least
+four worlds, every continuation reached a result, and none used a house
+answer. The even and odd worlds must both favour the same move, and
+the absolute mean difference must exceed one standard error. These are
+filters for a training signal. They do not establish playing strength.
+The full histories remain intact, with rejection counts in the sidecar.
+
+For `train5.py` keep `--train-thinking-only`, omit `--think-supervision`
+and add the following options to the G3 recipe.
+
+```text
+--distill-bundle --distill-kinds 0 --distill-advantage pairwise --distill-advantage-min-worlds 4 --checkpoint-selection distill_advantage
+```
+
+Only the final scores at that batch's budget receive the pairwise loss.
+The target moves toward whichever choice did better. The KL on the other
+decisions and the pairwise reference both use the frozen starting G3 at
+the same budget, even for an already trained block. Validation compares
+both networks at three steps and requires examples favouring each side.
+This first experiment covers priority decisions with a tactical alternative.
+The existing candidate shortlist and the unchanged scalar and blocker heads
+still limit which mistakes the block can correct.
+
 ### Grouped decode at priority (`--grouped-decode`)
 
 Off by default, in `seat4` and `eval4` (`netplay4::grouped`, contract
