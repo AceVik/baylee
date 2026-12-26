@@ -1105,6 +1105,30 @@ mod tests {
     }
 
     #[test]
+    fn g3_requires_the_recorded_answer_to_be_the_networks_own() {
+        use crate::probes::{Row, g3};
+        for executed in [1, 2] {
+            let mut decision = label(2, 1, executed);
+            decision.probe = Some(DistillProbe4 {
+                own_index: 1,
+                rival_index: 2,
+                worlds: vec![[0.0, 1.0]; 4],
+                ends: vec![["terminal".into(), "terminal".into()]; 4],
+                rollouts: 8,
+                house_answers: 0,
+            });
+            let mut step = frame(0, Some(0), executed);
+            Cursor::new(&game(vec![Some(decision)]))
+                .apply(&mut step)
+                .unwrap();
+            let row = Row::of(&step).unwrap();
+            assert!(g3::check_recorded(&row, &step).is_err());
+            step.cand_classes = Some(vec![0, 1, 2]);
+            assert_eq!(g3::check_recorded(&row, &step).is_ok(), executed == 1);
+        }
+    }
+
+    #[test]
     fn only_a_declared_run_is_admitted_and_the_meta_names_the_contract() {
         let mut runs = Runs::new(manifest());
         let dir = std::path::Path::new("runs/r");
