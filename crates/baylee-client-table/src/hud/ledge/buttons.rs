@@ -35,7 +35,7 @@ pub(super) fn column_node(side: Side) -> impl Bundle {
             // One button today, and the step is kept at a button's rather
             // than a sentence's against the day there are two again: this
             // column used to hold the pair that is now behind the burger, and
-            // [`RIGHT_RESERVED`] is measured with this gap in it.
+            // the right end's room ([`tray::Doors::reserved`]) leaves it out.
             node.column_gap = px(baylee_client_core::ledge::BUTTON_GAP);
         }
         // Full width and centred, so the question stands on the **window's**
@@ -87,14 +87,33 @@ pub(super) fn column_node(side: Side) -> impl Bundle {
 pub(super) fn ways_out(
     commands: &mut Commands,
     fonts: &UiFonts,
+    lang: Lang,
     column: Entity,
     revision: &LedgeRevision,
 ) {
     if revision.over {
         return;
     }
-    let burger = menu::burger(commands, fonts, revision.menu_open);
+    let burger = menu::burger(commands, fonts, lang, revision);
     commands.entity(column).add_child(burger);
+}
+
+/// The size of a sentence on two lines: the largest the shelf's height takes
+/// two of. A face is drawn a good third larger than the size it is asked for.
+pub(super) const TWO_LINE_PT: f32 = 11.5;
+
+/// Gives a sentence that does not fit on one line this much room and a second
+/// line. It used to run on, and took the answers beside it under the doors.
+pub(super) fn on_two_lines(commands: &mut Commands, line: Entity, width: f32) {
+    commands
+        .entity(line)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.width = px(width.max(0.0));
+            n.flex_shrink = 0.0;
+            n.max_height = px(hand::LEDGE_H - 2.0 * LIP);
+            n.overflow = Overflow::clip();
+        });
 }
 
 /// The shelf's prose: the question, or whatever has replaced it.
@@ -499,9 +518,7 @@ pub(super) fn mid_width(
                 Says::Command(
                     super::MenuAction::ToggleGrantedActions | super::MenuAction::KeepWatching,
                 ) => 13.0 + CAP_GAP,
-                Says::Switch(_) | Says::Answer(PromptAction::Remember) => {
-                    super::switches::extra_width()
-                }
+                Says::Answer(PromptAction::Remember) => super::remember::extra_width(),
                 _ => 0.0,
             };
             cap + icon + super::text_width(label, LABEL_PT, true) + 2.0 * BUTTON_PAD_X

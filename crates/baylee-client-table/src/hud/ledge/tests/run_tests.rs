@@ -18,7 +18,7 @@ fn row(table: &mut Table) -> Vec<(PromptAction, String)> {
     .into_iter()
     .filter_map(|(says, words)| match says {
         Says::Answer(action) => Some((action, words)),
-        _ => None,
+        Says::Command(_) => None,
     })
     .collect()
 }

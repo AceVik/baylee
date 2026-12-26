@@ -641,6 +641,7 @@ fn life_disc(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, scale:
 
 mod placement;
 pub(crate) use placement::place;
+pub(in crate::hud::hint) use placement::{area, move_tree};
 
 #[test]
 fn custom_team_labels_stay_on_their_own_table() {

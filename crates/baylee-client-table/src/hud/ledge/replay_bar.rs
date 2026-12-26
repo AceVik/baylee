@@ -214,12 +214,13 @@ impl BarLook {
             window_w,
             compact: window_w < 1250,
             viewer: status.origin.viewer,
-            right: RIGHT_RESERVED
-                + if chat_door {
-                    super::tray::CHAT_DOOR
-                } else {
-                    0.0
-                },
+            right: super::tray::Doors {
+                // The live game's AI may have spoken before its tape is seen.
+                ai_log: true,
+                chat: chat_door,
+                ..default()
+            }
+            .reserved(Controls::default()),
             on_hud,
         }
     }

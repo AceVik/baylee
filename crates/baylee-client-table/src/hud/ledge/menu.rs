@@ -47,8 +47,8 @@
 //!
 //! # What the shelf gets back
 //!
-//! [`super::RIGHT_RESERVED`] was 222 px — the widest the pair ever gets — and
-//! is now a burger and the margin. The width goes to the question in the
+//! The right end took 222 px — the widest the pair ever gets — and took a
+//! burger and the margin then. The width goes to the question in the
 //! middle, which is the same trade the hand's tools made on the left when the
 //! mana pool left that column.
 //!
@@ -150,10 +150,7 @@ const VERSION_PT: f32 = POOL_LABEL_PT;
 /// Square and a row button's own height, so it stands in the row rather than
 /// beside it. [`super::tray`]'s two doors stand in the same row since #264
 /// and take this size, so the three at the bar's right end are one set.
-pub(super) const BURGER: f32 = BUTTON_H;
-
-/// The glyph's size in it, the tray button's.
-const BURGER_PT: f32 = 12.0;
+pub(super) const BURGER: f32 = icons::ICON;
 
 /// The retained panel.
 #[derive(Component)]
@@ -303,40 +300,33 @@ pub(in crate::hud) fn spawn_menu_panel(commands: &mut Commands) -> Entity {
 /// the menu is open is the panel standing on the button, and the button's own
 /// ground going to [`palette::DIALOG_LIT`] — which is exactly how
 /// [`super::tray`]'s button says the same thing about the zone dialog.
-pub(super) fn burger(commands: &mut Commands, fonts: &UiFonts, open: bool) -> Entity {
-    let ground = if open {
-        palette::DIALOG_LIT
-    } else {
-        palette::DIALOG
-    };
-    commands
-        .spawn((
-            Node {
-                width: px(BURGER),
-                height: px(BURGER),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px(1)),
-                border_radius: btn_radius(),
-                ..default()
-            },
-            BackgroundColor(ground),
-            BorderColor::all(palette::DIALOG_LINE),
-            crate::shellkit::surfaces::elevation_control(),
-            UiButton,
-            Feel::new(ground),
-            crate::ambience::FeelShadow,
-            MenuButton {
-                action: MenuAction::ToggleGameMenu,
-            },
-            children![(
-                Text::new(glyph::BARS.to_string()),
-                icon_tf(fonts, BURGER_PT),
-                TextColor(palette::DIALOG_SOFT),
-                Pickable::IGNORE,
-            )],
-        ))
-        .id()
+pub(super) fn burger(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    revision: &super::LedgeRevision,
+) -> Entity {
+    let button = icons::icon_button(
+        commands,
+        fonts,
+        // A finger's burger is the square it was; only the switches and the
+        // sort button grew.
+        Controls::default(),
+        glyph::BARS,
+        Look::door(revision.menu_open),
+    );
+    commands.entity(button).insert((
+        MenuButton {
+            action: MenuAction::ToggleGameMenu,
+        },
+        icons::tip(
+            lang,
+            Phrase::WorldMenu.text(lang),
+            None,
+            Phrase::ShelfTipMenu.text(lang),
+        ),
+    ));
+    button
 }
 
 /// Fills the panel, or redraws it when what its rows say has changed.

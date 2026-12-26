@@ -12,7 +12,35 @@ const SOURCE: &str = concat!(
     include_str!("../ledge.rs"),
 );
 
+/// What the shelf's two ends take of a window: the hand's sort buttons, and
+/// the switches with every door a Tower duel has beside them. The AI log's is
+/// left out: it stands in a debug build alone.
+pub(super) fn both_ends(window_w: i32, controls: Controls, chat: bool) -> (f32, f32) {
+    let orders = tools::orders(&Duel::default(), window_w, controls);
+    let doors = tray::Doors {
+        switches: true,
+        ai_log: false,
+        chat,
+        tower: true,
+    };
+    (
+        tools::reserved(orders.len(), controls),
+        doors.reserved(controls),
+    )
+}
+
+/// What a finger's tray has between them.
+#[allow(clippy::cast_precision_loss)] // logical window width
+pub(super) fn finger_room(window_w: i32, controls: Controls) -> controls::Room {
+    let (left, right) = both_ends(window_w, controls, true);
+    controls::Room::between(left, right, window_w as f32)
+}
+
 mod answer_tests;
 mod button_tests;
+mod fit_tests;
+mod icon_tests;
 mod run_tests;
 mod shelf_tests;
+mod switch_tests;
+mod table;

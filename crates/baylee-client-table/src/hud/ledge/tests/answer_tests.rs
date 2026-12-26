@@ -56,13 +56,12 @@ fn temporary_payment_presenter_fits_at_960_and_1280_with_every_control() {
         let caps_w = caps.iter().flatten().map(|c| cap_width(c) + CAP_GAP).sum();
         let mid = mid_width(Some(&sentence), Clock::None, &[], &[]) + row.width(false, lang);
         for width in [960, 1280] {
+            // At 960, which only a browser's window still is, without the
+            // chat's door.
+            let (left, right) = both_ends(width, Controls::default(), width > 960);
             let layout = baylee_client_core::ledge::arrange(
                 width as f32,
-                baylee_client_core::ledge::Columns {
-                    left: tools_reserved(width),
-                    mid,
-                    right: RIGHT_RESERVED,
-                },
+                baylee_client_core::ledge::Columns { left, mid, right },
                 caps_w,
             );
             assert_ne!(
@@ -290,8 +289,9 @@ fn retarget_confirmation_rebuilds_when_only_the_original_version_changes() {
         false,
     );
     let width = mid_width(Some(&text), Clock::None, &answers, &caps);
+    let (left, right) = both_ends(960, Controls::default(), true);
     assert!(
-        width + tools_reserved(960) + RIGHT_RESERVED < 960.0,
+        width + left + right < 960.0,
         "Retarget question and confirmation must fit beside both toolbars: {width}"
     );
     let old = damage_confirm_ids(&mut app);
