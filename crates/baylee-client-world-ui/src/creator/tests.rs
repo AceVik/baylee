@@ -169,9 +169,11 @@ fn drag_and_keyboard_shape_only_the_draft_until_entering() {
     show(&mut game, UpdateEvent::Create);
     game.update();
     let height = slider(&mut game, "height");
-    let track = bounds(game.world(), height);
-    assert!(track.width() >= 120.);
     for (x, expected) in [(0., -25), (0.5, 0), (1., 25)] {
+        // The page still glides to its place, by the real clock: where the
+        // track stands is asked anew before each drag.
+        let track = bounds(game.world(), height);
+        assert!(track.width() >= 120.);
         game.world_mut().trigger(PointerDrag {
             entity: height,
             pointer: Pointer::new(
