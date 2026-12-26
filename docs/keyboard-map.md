@@ -104,7 +104,7 @@ away a sheet that lies over it.
 | Let the stack resolve (stop asking me) | `F6` | implemented |
 | Nothing more this turn (stop asking me) | `F7` | implemented |
 | Ask me again (cancel a hold) | `F6` / `F7`, or the way out on the shelf | implemented |
-| Auto-pass turns / auto-pass stack (standing switches, on until pressed off; only priority, never a decision; §Automation) | the two switches on the shelf while this seat is not being asked, or Settings › Gameplay › Automation | implemented |
+| Auto-pass turns / auto-pass stack (standing switches, on until pressed off; only priority, never a decision; §Automation) | no key until one is bound (`AutoPassTurns`, `AutoPassStack`; Settings → Keys, group Phases); the two switches at the shelf's right end, or Settings › Gameplay › Automation | implemented |
 | Report a problem: the report form, over the lobby or the table (#309); while it is up every key is the form's, `Esc` shuts it, `Ctrl`/`Cmd`+`V` pastes | `F8`, the table's corner button or game menu row, or the lobby's button | implemented |
 | Settings over the table (report of 30.10.2026): the settings screen's own sections that leave the table where it is; while it stands every key is the screen's: Tab and the arrows walk it, `Enter`/`Space` press, its search and a row being rebound type, and the table, the chat's `/` and `R` and a replay's keys hear none; `Esc` empties the search, closes a sheet, then puts it away (a report form over it has its `Esc` first) | the game menu's row | implemented |
 | Report sheet (window B): Tab walks kind → text → Attachments (and its rows while open) → What is sent → Copy as text (nowhere only) → Close → Send; the confirmation Back → Send now. `Ctrl`/`Cmd`+`Enter` sends from the text, `Enter` is a line break. `#` + a letter or `@` + a character opens suggestions (field behaviour, a text change, so `AltGr`+`Q` typing `@` fires nothing): `↑`/`↓` move, `Enter`/`Tab` take, `Esc` puts them away, a second `Esc` closes the sheet (draft kept) | in the report sheet | implemented |
@@ -297,9 +297,9 @@ end of the table. Nobody but the seat being asked may wind its clock.
 This section used to say there was deliberately no "never ask me again". The
 owner overrode that on 15.12.2026 for a five-player table, where a seat is
 handed priority dozens of times a turn and answers almost none of them: *"man
-wird nur dann aufgefordert, wenn man eine Entscheidung treffen muss"*. So
-while this seat is **not** being asked, two switches stand on the shelf where
-its answers stand (`hud/ledge/switches.rs`):
+wird nur dann aufgefordert, wenn man eine Entscheidung treffen muss"*. So two
+switches stand at the shelf's right end for as long as this player has a seat
+in a live game, asked or not (`hud/ledge/switches.rs`):
 
 - **Auto-pass turns** (de *Züge automatisch passen*, a fast-forward mark):
   `AutoRules::skip_opponent_turns`, the same switch as *Pass through
@@ -316,11 +316,17 @@ its answers stand (`hud/ledge/switches.rs`):
   the stack is a stack like any other.
 
 Both stay on until pressed off (they are the account's, like the rail), and
-each draws its state: a candle edge, candle marks and a lit switch glyph when
-on, a hairline ghost when off. A switch answers the **press**: the shelf is
-rebuilt on every view, and views stream in exactly while the switches are
-passing for the seat, so a click whose release landed on the rebuilt shelf
-would be lost.
+each draws its state: a lit ground, a candle ring twice as wide and a candle
+mark when on, a quiet mark when off. They are icons, and the tooltip says the
+name, whether it is on, what a press does and what the order is. A mouse is
+answered on the **press**, before the orders act on that frame; a finger when
+it lifts, because a hold asks for the tooltip (`docs/client.md` §"The shelf's
+two switches").
+
+Each has a row in the keymap since 26.12.2026 (`Action::AutoPassTurns`,
+`Action::AutoPassStack`), without a key, as `Friends` has: a stored keymap
+from before reads as it was and gives neither a key, and a player binds one
+in Settings → Keys. The key then stands in the switch's tooltip.
 
 Why they are safe to leave on where a hold that outlived its reason was not:
 they answer **only a plain priority window** (`Pending::Priority`) and
