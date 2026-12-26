@@ -99,7 +99,10 @@ impl Plugin for UiButtonPlugin {
 /// This is not Bevy's source-less `Activate`: keyboard actions stay with
 /// the existing keymap and focus handlers.
 #[derive(Message)]
-struct ButtonClick(Entity);
+struct ButtonClick {
+    button: Entity,
+    pointer: PointerId,
+}
 
 /// One native button can be held by more than one pointer. Bevy's single
 /// `Pressed` marker does not record ownership, so a different pointer's
@@ -164,7 +167,10 @@ fn pointer_click(
                 && hold.button == event.entity
         })
     {
-        clicks.write(ButtonClick(event.entity));
+        clicks.write(ButtonClick {
+            button: event.entity,
+            pointer: event.pointer.id,
+        });
         // The accepted owner gets one tick. Neither virtual mouse clicks nor
         // cancelled touch drags should make a phone vibrate.
         // PLATFORM(mobile): each system has its own call for it.
@@ -304,11 +310,17 @@ impl<T: Deed> Clicks<'_, '_, T> {
     /// panel drawn anew during the press, up to this very frame, takes
     /// nothing from it ([`redrawn`]).
     pub fn read(&mut self) -> Vec<T> {
+        self.read_from().into_iter().map(|(_, deed)| deed).collect()
+    }
+
+    /// The same, each with the pointer that made it.
+    pub fn read_from(&mut self) -> Vec<(PointerId, T)> {
         self.events
             .read()
             .filter_map(|event| {
-                let standing = self.actions.get(event.0).ok().cloned();
-                standing.or_else(|| self.clicked.gone(event.0))
+                let standing = self.actions.get(event.button).ok().cloned();
+                let deed = standing.or_else(|| self.clicked.gone(event.button))?;
+                Some((event.pointer, deed))
             })
             .collect()
     }

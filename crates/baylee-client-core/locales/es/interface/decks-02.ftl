@@ -124,3 +124,9 @@ BuildHandSummary =
        *[other] otras cartas
     }
 DecksAllFormats = Todos los formatos
+DeckWithCommander =
+    { $cards } + { $commanders } { $commanders ->
+        [one] comandante
+       *[other] comandantes
+    }
+BuildStatsBesideCommander = sin comandante

@@ -120,8 +120,9 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, mana_sources: [u32; 5]) -
             tokens::MUTED,
         ));
         if deck.missing().is_empty() {
+            let leader = deck.leader_pips();
             for (at, colour) in ["W", "U", "B", "R", "G"].iter().enumerate() {
-                if pips[at] > 0 && mana_sources[at] == 0 {
+                if (pips[at] > 0 || leader[at] > 0) && mana_sources[at] == 0 {
                     pip_items.push(wrapping(
                         commands,
                         kit,

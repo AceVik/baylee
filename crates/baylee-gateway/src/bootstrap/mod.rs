@@ -153,8 +153,11 @@ pub(super) async fn run() {
         var("BAYLEE_SOCIAL_KEEP_DAYS").as_deref(),
     )
     .unwrap_or_else(|why| panic!("{why}"));
-    let manage = crate::manage::Limits::from_env(var("BAYLEE_ADMIN_WATCH").as_deref())
-        .unwrap_or_else(|why| panic!("{why}"));
+    let manage = crate::manage::Limits::from_env(
+        var("BAYLEE_ADMIN_WATCH").as_deref(),
+        var("BAYLEE_ADMIN_WATCH_EVERYTHING").as_deref(),
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
     let seathost_token = seathost::token_from_env(
         var("BAYLEE_SEATHOST_TOKEN").as_deref(),
         &[
@@ -245,7 +248,7 @@ pub(super) async fn run() {
             GUESTS_A_DAY_PER_ADDRESS,
         ),
         door: crate::door::Tries::default(),
-        lobby: Mutex::new(Lobby::default()),
+        lobby: Arc::new(Mutex::new(Lobby::default())),
         ranked: crate::ranked::Host::default(),
         challenge_starts: tokio::sync::Mutex::new(()),
         challenge_owner: std::sync::atomic::AtomicBool::new(false),
@@ -331,6 +334,7 @@ pub(super) async fn run() {
     metrics::spawn(state.clone());
     presence::spawn(state.clone());
     presence::spawn_days(state.clone());
+    crate::fill::spawn(state.clone());
     crate::tallies::spawn(state.clone());
     crate::metrics::spawn_answer_times(state.clone());
     if let Err(e) = state.board.reload(&state.db).await {

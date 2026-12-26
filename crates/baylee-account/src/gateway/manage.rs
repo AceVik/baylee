@@ -102,11 +102,31 @@ fn bearer_of(mut admission: Admission) -> Zeroizing<String> {
     Zeroizing::new(std::mem::take(&mut admission.token))
 }
 
-/// What following a game unseen takes: a ticket for one socket.
+/// What following a game unseen takes: a ticket for one socket. Never
+/// Debug-printed.
 #[derive(serde::Deserialize)]
-struct Ticket {
+pub struct Following {
+    /// The ticket.
     #[serde(deserialize_with = "super::seat_secret")]
-    ticket: Zeroizing<String>,
+    pub ticket: Zeroizing<String>,
+    /// Whether the socket may be asked for every hidden card. A gateway of
+    /// before they were shown does not say, and neither does one whose engine
+    /// for this game is of that time.
+    #[serde(default)]
+    pub everything: bool,
+    /// Why it may not, in the gateway's word: [`Self::switched_off`] reads the
+    /// one that is not about the game. Absent where it may, and from a gateway
+    /// of before it could be switched.
+    #[serde(default)]
+    pub withheld: Option<String>,
+}
+
+impl Following {
+    /// Whether the gateway's operator has not switched the hidden cards on.
+    #[must_use]
+    pub fn switched_off(&self) -> bool {
+        self.withheld.as_deref() == Some("switched_off")
+    }
 }
 
 impl Administration {
@@ -169,15 +189,14 @@ impl Administration {
     ///
     /// # Errors
     /// As [`Administration::end_game`].
-    pub fn follow(&self, game: &str, token: &SignedToken) -> Result<Zeroizing<String>, Turned> {
+    pub fn follow(&self, game: &str, token: &SignedToken) -> Result<Following, Turned> {
         let path = format!("/manage/games/{}/watch", named(game)?);
         let response = self.post(&path, &super::Presented { token })?;
-        let ticket: Ticket =
+        let following: Following =
             crate::http::decode_response(response).map_err(|_| Error::Unavailable)?;
-        let plain =
-            ticket.ticket.len() == 64 && ticket.ticket.bytes().all(|byte| byte.is_ascii_hexdigit());
-        if plain {
-            Ok(ticket.ticket)
+        let ticket = following.ticket.as_bytes();
+        if ticket.len() == 64 && ticket.iter().all(u8::is_ascii_hexdigit) {
+            Ok(following)
         } else {
             Err(Error::Unavailable.into())
         }
@@ -340,6 +359,45 @@ mod tests {
         assert!(heard.starts_with("POST /manage/games/g-1/close "));
         assert!(heard.contains("Bearer admin-bearer"));
         assert!(heard.contains(r#"{"reason":"stuck","token":"aGVhZA.Ym9keQ.c2ln"}"#));
+    }
+
+    /// The hidden cards are offered by a word of the gateway's, and the
+    /// silence of an older one is a no.
+    #[test]
+    fn a_gateway_says_whether_the_game_shows_everything() {
+        let ticket = "ab".repeat(32);
+        let said = |rest: &str| -> &'static str {
+            let body = format!(r#"{{"ticket":"{ticket}"{rest}}}"#);
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .leak()
+        };
+        for (rest, everything, switched_off) in [
+            (r#","everything":true"#, true, false),
+            (r#","everything":true,"withheld":null"#, true, false),
+            (r#","everything":false"#, false, false),
+            (
+                r#","everything":false,"withheld":"before_update""#,
+                false,
+                false,
+            ),
+            (
+                r#","everything":false,"withheld":"switched_off""#,
+                false,
+                true,
+            ),
+            ("", false, false),
+        ] {
+            let (open, served) = answering(vec![said(rest)]);
+            let token = serde_json::from_str(r#""aGVhZA.Ym9keQ.c2ln""#).expect("a token");
+            let following = open.follow("g-1", &token).expect("a ticket");
+            assert_eq!(following.ticket.as_str(), ticket);
+            assert_eq!(following.everything, everything, "{rest}");
+            assert_eq!(following.switched_off(), switched_off, "{rest}");
+            served.join().expect("the gateway");
+        }
     }
 
     /// Whoever is told that their right is over loses the page: no other refusal

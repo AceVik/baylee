@@ -468,15 +468,13 @@ mod tests {
     /// neighbours take.
     ///
     /// `RIGHT` is the column **at rest**. An armed concession is wider than
-    /// both buttons together and is drawn alone for exactly that reason; the
-    /// renderer's own `RIGHT_RESERVED` carries the measurement and the
-    /// argument.
+    /// both buttons together and is drawn alone for exactly that reason.
     ///
     /// It is **historical** now in the same way `LEFT` is, and for the same
     /// kind of reason. Both of those sentences are about a column holding two
-    /// labels, and since September 2026 it holds one 28-pixel burger — the
-    /// renderer reserves `EDGE + BURGER`, which is 40. So this rung too is
-    /// stated against a neighbour five times wider than any the client draws.
+    /// labels, and since September 2026 it holds one 28-pixel burger. The
+    /// doors and the two standing orders have come to stand beside it since:
+    /// `ledge::tray::Doors::reserved` in the renderer says what they take.
     ///
     /// `LEFT` is the **historical** worst case and is kept at it deliberately.
     /// The renderer moved the mana pool off this shelf in September 2026 and

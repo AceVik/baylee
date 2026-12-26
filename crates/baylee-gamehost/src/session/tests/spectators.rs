@@ -4,13 +4,15 @@
 
 use super::*;
 use crate::view::SPECTATOR;
-use baylee_view::{LogEntry, LogEvent, LogTail};
+use baylee_view::{AdministratorReader, AdministratorSender, LogEntry, LogEvent, LogTail};
 
 /// Who watches a table.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Watched {
     ByNobody,
     Unseen,
+    /// By one of the unseen who asked for everything.
+    Everything,
     ByASpectator,
 }
 
@@ -24,7 +26,7 @@ fn house_table(by: Watched) -> Session {
     let mut session = Session::new_recorded(&preset, "test").expect("session builds");
     match by {
         Watched::ByNobody => {}
-        Watched::Unseen => {
+        Watched::Unseen | Watched::Everything => {
             session.set_unseen(1);
             session.unseen_snapshot();
         }
@@ -59,6 +61,32 @@ fn read(book: &mut Vec<LogEntry>, frames: &[Envelope]) -> Option<u32> {
     from
 }
 
+/// Reads the administrators' next frame, and says whether there was one. A
+/// frame of its own reads as a whole table with both hands in it.
+fn shown_everything(session: &Session, sent: &mut AdministratorSender) -> bool {
+    let whole = session
+        .administrator_envelope(&mut AdministratorSender::default(), &[])
+        .expect("the first frame says everything");
+    let Some(v1::envelope::Msg::AdministratorTable(table)) = whole.msg else {
+        panic!("not an administrator's table");
+    };
+    let mut reader = AdministratorReader::default();
+    let view = reader
+        .read(table.layout, &table.frame)
+        .expect("it reads")
+        .expect("it begins a stream");
+    assert_eq!(view.seats.len(), 2);
+    for seat in &view.seats {
+        assert!(
+            seat.library.len() > 20,
+            "a library of {}",
+            seat.library.len()
+        );
+    }
+    assert!(view.seats.iter().any(|seat| !seat.hand.is_empty()));
+    session.administrator_envelope(sent, &[]).is_some()
+}
+
 /// The record of a game somebody followed unseen is the record of the game
 /// nobody followed, byte for byte, and so is its log. A spectator's is not,
 /// which is what makes this a test: being told seals the log.
@@ -67,13 +95,18 @@ fn an_unseen_watcher_leaves_no_trace_in_the_record() {
     let played = |by| {
         let mut session = house_table(by);
         let mut told = 0;
+        let (mut sent, mut hidden) = (AdministratorSender::default(), 0);
         for _ in 0..200 {
             told += session.pump_slice(1).len();
+            if by == Watched::Everything {
+                hidden += usize::from(shown_everything(&session, &mut sent));
+            }
             if !session.needs_pump() {
                 break;
             }
         }
         assert_eq!(told > 0, by != Watched::ByNobody, "who is told");
+        assert_eq!(hidden > 20, by == Watched::Everything, "{hidden} frames");
         (
             public_log(&session),
             session.log.sealed(),
@@ -84,6 +117,8 @@ fn an_unseen_watcher_leaves_no_trace_in_the_record() {
     let nobody = played(Watched::ByNobody);
     assert!(nobody.0.len() > 20, "{} lines", nobody.0.len());
     assert!(played(Watched::Unseen) == nobody, "a trace of the unseen");
+    let everything = played(Watched::Everything);
+    assert!(everything == nobody, "a trace of who sees the hands");
     let spectator = played(Watched::ByASpectator);
     assert_ne!(spectator.1, nobody.1);
     assert!(spectator.3 != nobody.3, "a spectator settles the log");

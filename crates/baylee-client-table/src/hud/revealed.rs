@@ -126,7 +126,7 @@ pub struct RevealFaces<'w> {
 }
 
 impl RevealFaces<'_> {
-    fn revision(&self, settings: &crate::settings::ClientSettings) -> (u64, bool, bool) {
+    pub(super) fn revision(&self, settings: &crate::settings::ClientSettings) -> (u64, bool, bool) {
         (
             self.texts
                 .as_deref()
@@ -136,17 +136,17 @@ impl RevealFaces<'_> {
         )
     }
 
-    /// The face to draw for `link` instead of its art, or `None` for the art.
-    fn face(
+    /// The face to draw for `card` instead of its art, or `None` for the art.
+    pub(super) fn face(
         &self,
-        link: &LogLink,
+        card: Option<baylee_view::CardIdentity>,
         settings: &crate::settings::ClientSettings,
         textures: &CardTextures,
         key: ImageKey,
     ) -> Option<baylee_client_core::card_face::CardFace> {
         let held = crate::face::FaceMode::default();
         let mode = self.mode.as_deref().unwrap_or(&held);
-        let card = link.card?;
+        let card = card?;
         let texts = self.texts.as_deref()?;
         crate::face::wants_face(mode, settings, textures, Some(key))
             .then(|| crate::face::of_identity(card.index, card.face, texts))
@@ -233,7 +233,7 @@ pub fn sync(
             let Some(key) = link.art(ArtSize::Normal) else {
                 return blank(commands, width, height);
             };
-            let built = faces.face(&link, &settings, &textures, key);
+            let built = faces.face(link.card, &settings, &textures, key);
             let image = textures.get(key, statics, &assets);
             let card = spawn_card_art(
                 commands,
@@ -536,7 +536,7 @@ pub fn room(window: Vec2) -> (f32, f32) {
 }
 
 /// A card with no picture to draw: a token whose art is not in this build.
-fn blank(commands: &mut Commands, width: f32, height: f32) -> Entity {
+pub(super) fn blank(commands: &mut Commands, width: f32, height: f32) -> Entity {
     commands
         .spawn((
             Node {

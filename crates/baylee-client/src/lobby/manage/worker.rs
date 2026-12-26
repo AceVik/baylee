@@ -10,7 +10,7 @@
 use super::super::central;
 use baylee_account::admin::client;
 use baylee_account::wire::GatewayAct;
-use baylee_account::{Administration, Error, ListedGateway, Reading, Refusal, Turned};
+use baylee_account::{Administration, Error, Following, ListedGateway, Reading, Refusal, Turned};
 use baylee_client_core::manage::asks::{Order, Question};
 use baylee_client_core::manage::desk::orders::Deed;
 use baylee_client_core::manage::desk::section::Side;
@@ -18,7 +18,6 @@ use baylee_client_core::manage::desk::wanted::{Answered, Listed, Trouble, Wanted
 use baylee_client_core::wsticket::TicketAnswer;
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
-use zeroize::Zeroizing;
 
 /// How often the session is carried on with Central's newest word. The
 /// gateway reads nothing out on a word older than fifteen minutes.
@@ -116,7 +115,7 @@ pub(super) enum Said {
     Read(Wanted, Result<Answered, Trouble>),
     /// The oldest order on its way was carried out, or was not.
     Done(Result<(), Trouble>),
-    Followed(String, Result<Zeroizing<String>, Trouble>),
+    Followed(String, Result<Following, Trouble>),
 }
 
 /// The gateway and Central, as the thread needs them.
@@ -135,7 +134,7 @@ pub(super) trait Door: Send + 'static {
     fn change(&self, change: client::Change) -> Result<bool, Error>;
     fn end(&self, game: &str, reason: &str) -> Result<(), Trouble>;
     fn order(&self, order: &Order) -> Result<(), Trouble>;
-    fn follow(&self, game: &str) -> Result<Zeroizing<String>, Trouble>;
+    fn follow(&self, game: &str) -> Result<Following, Trouble>;
     fn leave(&mut self);
 }
 
@@ -236,7 +235,7 @@ impl Door for AtGateway {
         })
     }
 
-    fn follow(&self, game: &str) -> Result<Zeroizing<String>, Trouble> {
+    fn follow(&self, game: &str) -> Result<Following, Trouble> {
         self.proven(GatewayAct::Watch, game, |session, token| {
             session.follow(game, token)
         })
@@ -341,7 +340,7 @@ fn work(mut door: impl Door, asked: &mpsc::Receiver<Ask>, say: &mpsc::Sender<Sai
             Ask::Ticket { game, give } => {
                 give(
                     match asked_of(&mut door, &mut open, |door| door.follow(&game)) {
-                        Ok(ticket) => TicketAnswer::Ticket(ticket.as_str().to_owned()),
+                        Ok(following) => TicketAnswer::Ticket(following.ticket.as_str().to_owned()),
                         Err(Trouble::RightEnded) => TicketAnswer::Unauthorized,
                         Err(trouble) => TicketAnswer::Failed(format!("{trouble:?}")),
                     },
@@ -531,8 +530,12 @@ mod tests {
             self.ordered.fetch_add(1, Ordering::SeqCst);
             self.ends.map_or(Ok(()), Err)
         }
-        fn follow(&self, game: &str) -> Result<Zeroizing<String>, Trouble> {
-            Ok(Zeroizing::new(format!("ticket for {game}")))
+        fn follow(&self, game: &str) -> Result<Following, Trouble> {
+            Ok(Following {
+                ticket: zeroize::Zeroizing::new(format!("ticket for {game}")),
+                everything: true,
+                withheld: None,
+            })
         }
         fn leave(&mut self) {
             self.left.fetch_add(1, Ordering::SeqCst);

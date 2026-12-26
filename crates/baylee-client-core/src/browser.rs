@@ -30,7 +30,10 @@
 //! way [`BoardModel`](crate::BoardModel) derives lanes from a view. Two
 //! copies of a selection cannot disagree if there is only one.
 
+mod hidden;
 mod shown_hands;
+
+pub use hidden::Secret;
 
 use baylee_core::color::Color;
 use baylee_core::ids::{ObjectId, PlayerId};
@@ -69,6 +72,11 @@ pub enum BrowseZone {
     Command(PlayerId),
     /// Another seat's hand, visible by a game rule or teammate sharing.
     ShownHand(PlayerId),
+    /// A seat's library in its order, which only an administrator who follows
+    /// the game unseen is shown ([`Browser::show_hidden`]).
+    Library(PlayerId),
+    /// A seat's sideboard, for the same eyes.
+    Sideboard(PlayerId),
     /// This seat's own hand, for a question about cards still in it
     /// (Library of Leng's discard): never a tab, since the hand is on the
     /// table already, only the zone its rows name.
@@ -81,8 +89,19 @@ impl BrowseZone {
     pub fn seat(self) -> Option<PlayerId> {
         match self {
             Self::Looking | Self::Battlefield | Self::Stack | Self::Hand => None,
-            Self::Graveyard(p) | Self::Exile(p) | Self::Command(p) | Self::ShownHand(p) => Some(p),
+            Self::Graveyard(p)
+            | Self::Exile(p)
+            | Self::Command(p)
+            | Self::ShownHand(p)
+            | Self::Library(p)
+            | Self::Sideboard(p) => Some(p),
         }
+    }
+
+    /// Whether only an administrator who follows the game unseen can open it.
+    #[must_use]
+    pub const fn is_hidden(self) -> bool {
+        matches!(self, Self::Library(_) | Self::Sideboard(_))
     }
 
     /// The panel a pile standing beside the table opens, when it opens one.
@@ -127,6 +146,8 @@ impl BrowseZone {
                 .iter()
                 .find(|hand| hand.player == p)
                 .map_or(0, |hand| hand.cards.len()),
+            // No view holds these; the panel counts what it was lent.
+            Self::Library(_) | Self::Sideboard(_) => 0,
         }
     }
 
@@ -141,6 +162,8 @@ impl BrowseZone {
             Self::Exile(_) => Phrase::BrowseExile,
             Self::Command(_) => Phrase::BrowseCommand,
             Self::Hand | Self::ShownHand(_) => Phrase::BrowseHand,
+            Self::Library(_) => Phrase::EchoesRunLibrary,
+            Self::Sideboard(_) => Phrase::BuildTabSide,
         }
     }
 
@@ -221,6 +244,8 @@ pub struct BrowseRow {
     /// How often this card was found before by the card that searches now
     /// ([`Browser::remember`]). These rows stand first, whatever the sort.
     pub often: Option<u16>,
+    /// What only an administrator who follows the game unseen reads on it.
+    pub secret: Option<Secret>,
 }
 
 /// How the pending question stands towards one row.
@@ -279,6 +304,8 @@ pub struct Names<'a> {
     pub shown: &'a dyn Fn(&PublicObject) -> Option<String>,
     /// Localized hand-card names, returning `None` without a catalog.
     pub hand: &'a dyn Fn(&baylee_view::HandObject) -> Option<String>,
+    /// Localized names of the hidden cards an administrator is shown.
+    pub hidden: &'a dyn Fn(&baylee_view::HiddenCard) -> Option<String>,
     /// The gateway's table, lent by the lobby: what `r:`, `s:` and `f:` read
     /// off the card a row names. `None` offline, and those keys then answer
     /// nothing rather than something wrong.
@@ -313,6 +340,7 @@ impl Names<'_> {
         Names {
             shown: &SHOWN,
             hand: &|_| None,
+            hidden: &|_| None,
             facts: None,
             lists: None,
             registry: None,
@@ -803,6 +831,8 @@ enum Opening {
     reason = "independent facts about the sheet, each with its own reader"
 )]
 pub struct Browser {
+    /// The hidden cards, for an administrator who follows the game unseen.
+    hidden: Option<std::sync::Arc<baylee_view::AdministratorView>>,
     /// A mixed choice sheet must not hide the offered battlefield answers.
     obscured_battlefield: bool,
     open: Opening,
@@ -906,9 +936,12 @@ impl Browser {
     /// The one place the empty set's meaning lives. Every reader that wants
     /// "is this zone being listed" goes through here, so a ticked set and a
     /// merged list cannot disagree about what "Alle" is.
+    ///
+    /// A library and a sideboard an administrator is shown are listed only
+    /// when they are asked for: eight libraries are eight hundred cards.
     #[must_use]
     pub fn shows(&self, zone: BrowseZone) -> bool {
-        self.tabs.is_empty() || self.tabs.contains(&zone)
+        self.tabs.contains(&zone) || (self.tabs.is_empty() && !zone.is_hidden())
     }
 
     /// The tab the pending question pins, when it pins one.
@@ -1438,7 +1471,7 @@ impl Browser {
         // it here rather than in `rows` keeps one answer to "what is ticked":
         // a set that listed a zone the panel has no chip for would be a state
         // the player could see the effect of and not the cause.
-        let alive: BTreeSet<BrowseZone> = zones_of(view).into_iter().collect();
+        let alive: BTreeSet<BrowseZone> = self.zones(view).into_iter().collect();
         self.tabs.retain(|zone| alive.contains(zone));
         if let Some(it) = interaction.filter(|it| Self::wanted(view, it)) {
             self.open = Opening::ForChoice;
@@ -1636,6 +1669,40 @@ impl Browser {
         all_under || crowded
     }
 
+    /// The cards of this seat's own hand that `it` arranges, but for the ones
+    /// already `drawn`.
+    fn hand_rows(
+        view: &PlayerView,
+        it: &Interaction,
+        arrangement: &crate::arrange::Arrangement,
+        drawn: &[ObjectId],
+    ) -> Vec<BrowseRow> {
+        view.hand
+            .iter()
+            .filter(|h| arrangement.dealt().contains(&h.id) && !drawn.contains(&h.id))
+            .map(|card| BrowseRow {
+                id: card.id,
+                name: card.name.clone(),
+                art: Some(ImageKey::of(card.card, ArtSize::Small)),
+                zone: BrowseZone::Hand,
+                standing: RowStanding {
+                    selectable: it.selectable().contains(&card.id),
+                    selected: it.is_selected(card.id),
+                    focused: it.aim() == Some(crate::interaction::Pick::Object(card.id)),
+                },
+                place: it.arrange_place(card.id),
+                pile: arrangement.slot(card.id).map(|(row, _)| row),
+                mana_value: card.mana_value,
+                types: card.types,
+                token: false,
+                time: None,
+                symbols: None,
+                often: None,
+                secret: None,
+            })
+            .collect()
+    }
+
     /// Triggers going on the stack are no objects yet and stand in no zone,
     /// so their rows are the view's own account of them
     /// ([`PlayerView::trigger_order`]). What each is about tells apart two of
@@ -1668,6 +1735,7 @@ impl Browser {
                 time: None,
                 symbols: None,
                 often: None,
+                secret: None,
             })
             .collect()
     }
@@ -1733,6 +1801,15 @@ impl Browser {
     #[must_use]
     pub fn zones(&self, view: &PlayerView) -> Vec<BrowseZone> {
         let mut zones = zones_of(view);
+        if self.hidden.is_some() {
+            for seat in seats_from(view) {
+                for zone in self.hidden_zones(seat) {
+                    if !zones.contains(&zone) {
+                        zones.push(zone);
+                    }
+                }
+            }
+        }
         if self.for_choice() && self.obscured_battlefield {
             zones.push(BrowseZone::Battlefield);
             zones.sort_unstable();
@@ -1805,6 +1882,10 @@ impl Browser {
             if !self.shows(zone) {
                 continue;
             }
+            if let Some(rows) = self.hidden_rows(zone, &query, names) {
+                out.extend(rows);
+                continue;
+            }
             out.extend(shown_hands::rows(
                 view, zone, mine, &query, self.open, names,
             ));
@@ -1812,6 +1893,10 @@ impl Browser {
                 // The engine's explicit offer remains the selection authority.
                 let selectable = mine.is_some_and(|it| it.selectable().contains(&object.id));
                 if !self.shows_choice_row(zone, mine, selectable) {
+                    continue;
+                }
+                if let Some(row) = self.turned_up(object, zone, &query, names) {
+                    out.extend(row);
                     continue;
                 }
                 let shown = (names.shown)(object).unwrap_or_else(|| object.name.to_string());
@@ -1850,6 +1935,7 @@ impl Browser {
                     time: crate::suspended::time_of(object),
                     symbols: mine.and_then(|it| it.symbols_of(object.id)),
                     often: None,
+                    secret: None,
                 });
             }
         }
@@ -1863,31 +1949,7 @@ impl Browser {
             && let Some(arrangement) = it.arrangement()
         {
             let drawn: Vec<ObjectId> = out.iter().map(|row| row.id).collect();
-            for card in view
-                .hand
-                .iter()
-                .filter(|h| arrangement.dealt().contains(&h.id) && !drawn.contains(&h.id))
-            {
-                out.push(BrowseRow {
-                    id: card.id,
-                    name: card.name.clone(),
-                    art: Some(ImageKey::of(card.card, ArtSize::Small)),
-                    zone: BrowseZone::Hand,
-                    standing: RowStanding {
-                        selectable: it.selectable().contains(&card.id),
-                        selected: it.is_selected(card.id),
-                        focused: it.aim() == Some(crate::interaction::Pick::Object(card.id)),
-                    },
-                    place: it.arrange_place(card.id),
-                    pile: arrangement.slot(card.id).map(|(row, _)| row),
-                    mana_value: card.mana_value,
-                    types: card.types,
-                    token: false,
-                    time: None,
-                    symbols: None,
-                    often: None,
-                });
-            }
+            out.extend(Self::hand_rows(view, it, arrangement, &drawn));
             out.extend(Self::trigger_rows(view, it));
         }
         // An arrangement is read in its own order and in no other: the
@@ -1958,6 +2020,9 @@ impl Browser {
         view: &PlayerView,
         interaction: Option<&Interaction>,
     ) -> usize {
+        if let Some(count) = self.hidden_count(zone) {
+            return count;
+        }
         if zone != BrowseZone::Looking || self.open != Opening::ForChoice {
             return zone.count_in(view);
         }
@@ -2205,7 +2270,10 @@ fn objects_in(view: &PlayerView, zone: BrowseZone) -> &[PublicObject] {
         BrowseZone::Command(p) => pile(&view.command, p),
         // A hand holds `HandObject`s, not public objects: `Browser::rows`
         // draws the hand cards an arrangement asks about by itself.
-        BrowseZone::Hand | BrowseZone::ShownHand(_) => &[],
+        BrowseZone::Hand
+        | BrowseZone::ShownHand(_)
+        | BrowseZone::Library(_)
+        | BrowseZone::Sideboard(_) => &[],
     }
 }
 

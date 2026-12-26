@@ -6,7 +6,11 @@ const EDGE: f32 = 12.;
 const GAP: f32 = 16.;
 
 /// Keep the decorative frame inside the cutout-safe part of the window.
-fn area(window: &Window, ui: Option<&UiScale>, edges: Option<&scale::SafeEdges>) -> Rect {
+pub(in crate::hud::hint) fn area(
+    window: &Window,
+    ui: Option<&UiScale>,
+    edges: Option<&scale::SafeEdges>,
+) -> Rect {
     let canvas = scale::space(window, ui);
     let margin = edges.map_or(Vec2::ZERO, |e| e.margin(window, ui.map_or(1., |s| s.0)));
     let hi = canvas - margin;
@@ -68,7 +72,7 @@ fn fade_shade(panel: &Panel, shades: &mut Query<&mut BackgroundColor>, amount: f
 
 /// The panel starts hidden and layout has already run. Move its actual
 /// pixels and all its descendants to the final anchor on the first frame.
-fn move_tree(
+pub(in crate::hud::hint) fn move_tree(
     entity: Entity,
     center: Vec2,
     scale: f32,

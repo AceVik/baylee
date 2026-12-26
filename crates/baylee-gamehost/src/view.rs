@@ -26,10 +26,12 @@ use baylee_view::{
 
 pub use baylee_view as wire;
 
+mod administrator;
 mod object;
 mod stack;
 mod zones;
 
+pub(crate) use administrator::administrator_view;
 use object::{ViewBoard, exact_object_view_with_access, public_object, target_objects};
 pub(crate) use stack::rules_face;
 pub(crate) use stack::stack_item;
@@ -190,6 +192,15 @@ pub(crate) fn known_name(obj: &GameObject) -> baylee_core::ids::NameRef {
 /// the battlefield while either door is locked (CR 709.5). Read only after the
 /// caller has checked inspection rights.
 pub(crate) fn split_name(state: &GameState, obj: &GameObject) -> Option<String> {
+    split_whole(state, obj, known_name(obj))
+}
+
+/// [`split_name`] of an object whose left half, or only name, is `name`.
+fn split_whole(
+    state: &GameState,
+    obj: &GameObject,
+    name: baylee_core::ids::NameRef,
+) -> Option<String> {
     if obj.zone == baylee_engine::zone::Zone::Stack
         || (obj.doors.is_room() && (!obj.doors.is_unlocked(0) || !obj.doors.is_unlocked(1)))
     {
@@ -202,8 +213,7 @@ pub(crate) fn split_name(state: &GameState, obj: &GameObject) -> Option<String> 
     let [left, right] = def.faces else {
         return None;
     };
-    (state.names.get(known_name(obj)) == left.name)
-        .then(|| format!("{} // {}", left.name, right.name))
+    (state.names.get(name) == left.name).then(|| format!("{} // {}", left.name, right.name))
 }
 
 /// The name an object is known by, its whole name for a split card off the
@@ -1079,22 +1089,25 @@ pub fn game_static(
                     .get(i)
                     .copied()
                     .unwrap_or(false)
-                    .then(|| baylee_view::PrintEntry {
-                        scryfall_id: p.scryfall_id.to_string(),
-                        lang: p.lang.clone(),
-                        finish: match p.finish {
-                            baylee_core::preset::Finish::Foil => baylee_view::Finish::Foil,
-                            baylee_core::preset::Finish::Etched => baylee_view::Finish::Etched,
-                            baylee_core::preset::Finish::Holographic => {
-                                baylee_view::Finish::Holographic
-                            }
-                            baylee_core::preset::Finish::Glitter => baylee_view::Finish::Glitter,
-                            baylee_core::preset::Finish::Galaxy => baylee_view::Finish::Galaxy,
-                            baylee_core::preset::Finish::Normal => baylee_view::Finish::Normal,
-                        },
-                    })
+                    .then(|| print_entry(p))
             })
             .collect(),
+    }
+}
+
+/// A printing as a client's print table holds it.
+pub(crate) fn print_entry(p: &baylee_core::preset::PrintInfo) -> baylee_view::PrintEntry {
+    baylee_view::PrintEntry {
+        scryfall_id: p.scryfall_id.to_string(),
+        lang: p.lang.clone(),
+        finish: match p.finish {
+            baylee_core::preset::Finish::Foil => baylee_view::Finish::Foil,
+            baylee_core::preset::Finish::Etched => baylee_view::Finish::Etched,
+            baylee_core::preset::Finish::Holographic => baylee_view::Finish::Holographic,
+            baylee_core::preset::Finish::Glitter => baylee_view::Finish::Glitter,
+            baylee_core::preset::Finish::Galaxy => baylee_view::Finish::Galaxy,
+            baylee_core::preset::Finish::Normal => baylee_view::Finish::Normal,
+        },
     }
 }
 

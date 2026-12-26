@@ -516,7 +516,14 @@ fn open_when_asked(
             .spawn(async move { (opening, LocalRecord::pack(&jsonl)) })
     });
     shot::cancel(&mut commands, &mut desk);
-    desk.capture = shot::take(&mut commands, opening);
+    // What an administrator is shown of a table's hidden cards leaves this
+    // client in no report, so none of them is in a picture of it either.
+    let sees_all = duel
+        .and_then(|duel| duel.administrator.as_ref())
+        .is_some_and(|administrator| administrator.shown().is_some());
+    if !sees_all {
+        desk.capture = shot::take(&mut commands, opening);
+    }
     desk.shooting = desk.capture.is_some();
 }
 

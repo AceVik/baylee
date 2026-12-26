@@ -6516,13 +6516,30 @@ and a headline ("Legal for Commander", "Not legal for Commander: 3 problems", "C
 say whether this is legal for Modern"), the count against what the format takes
 (`57 of 100 cards`, `52 cards, at least 60`), and the first three problems, each a
 press on its card; a row wears the fault in a word (`buildui::legality::badge`) and
-the card window the sentence. A standing reads by its mark as well as its ink, and
+the card window the sentence. A deck with a commander says both its numbers,
+`99 + 1 of 100 cards` (below). A standing reads by its mark as well as its ink, and
 one nobody could fully check never wears legal's: without the gateway's table the
 foot says bans and restrictions could not be checked, and the deck is not called
 legal. *Format and list* opens a sheet: the format's chips (from the table, or
 offline the shapes this build knows; a deck of no format is checked for nothing),
 the lists when signed in, and everything the check found. None of this greys the
 save button: a deck is never refused for being illegal.
+
+**A commander stands once (owner, 25.12.2026).** It has its own place at the top of
+the deck, and the list, its headings (`Creatures 31`) and every number beside them
+hold the other cards only, so 99 and 1 add up to the hundred a player counts. A deck
+is still *stored* as a hundred rows with the commander among them, and the save, the
+import, the export, the check and the wire all read it so: `DeckBuilder::entries`,
+`rows` and `counts` are the stored deck, `listed`, `listed_of`, `library_counts` and
+`led` (`deckbuilder/leaders.rs`) are what the screen draws, and a stored deck outside
+the builder is parted by `deckled::Parted` (the preview, the history, a variant).
+A size is written by `deckled::Led`: `99 + 1`, or in words `99 + 1 commander`. A
+**surplus copy of the commander stays in the list**, in its own row and in the number
+(`100 + 1`), because it is a mistake the player has to see; taking it out never takes
+the copy that leads. The Stats page counts the same cards as the list, says
+`without commander` beside its first line, and still warns when a colour only the
+commander asks for has no source. New code that shows a deck uses one of the two and
+never prints `counts().main` or a snapshot's rows as they are.
 
 **A list is edited over the builder** (`buildui/lists.rs`, `banlist::ListEditor`): its
 name, its format, a search that is the builder's own over the builder's pool (so it
@@ -9680,9 +9697,9 @@ the left side."*
   stands on the tray's top edge.
 - **The log's and the zones' doors** stand in the bar's own row, directly left
   of the burger and its size (`ledge::tray::root_node`; the right column
-  reserves `tray::WIDTH` for them). They are still a retained node of their
-  own and not the shelf's children, because the shelf is rebuilt on every
-  sentence and the doors must always be there.
+  reserves `tray::Doors::reserved` for them). They are still a retained node
+  of their own and not the shelf's children, because the shelf is rebuilt on
+  every sentence and the doors must always be there.
 - **The players' strip** (`ledge::players`) hangs off the left end: one chip
   per seat, the reader's first, then the table's order with each team
   together. Between the portrait and life discs, the first line carries the
@@ -11228,22 +11245,53 @@ pushed past its own span.
 **The hand's sorting buttons took the shelf's left column, and got smaller.**
 *"Dafür verschiebe die Hand Sorting Buttons in der Actions-Bar ganz nach links
 und mache sie etwas kleiner"*, which is the other half of the same request:
-the pool's 365 px of reservation left the shelf with it, the tools moved from
-`LEFT_RESERVED` to `EDGE`, and `TOOL_H` is `BUTTON_H` less the eight pixels
-that make a row of standing preferences read as quieter than a row of answers.
-`LEFT_RESERVED` is gone and `tools_reserved(window_w)` is what `arrange` is
-fed — 296 at a window wide enough for all five buttons and 128 at one that
-cycles through them, against 675 and 510 before. The left neighbour is a third
-of what it was, and every pixel of that goes to the question in the middle.
+the pool's 365 px of reservation left the shelf with it, and the tools moved to
+`EDGE`, quieter and lower than a row of answers. They had words then, and
+`arrange` was fed what the wider language took: 312 px at a window wide enough
+for all five and 128 at one that cycles through them, against 675 and 510
+before.
 
-The reservation stayed a reservation and stopped being a refusal. §2.3 will
-not centre the question between its neighbours, so that it does not move when
-a mana pip arrives; the pool's contents changed *inside* one question and a
-reservation that followed them would have undone that one level down. The
-tools' width changes with the interface language and with whether the window
-is wide enough for five buttons, neither of which can move while a question
-stands — so reserving the wider language is caution here rather than a
-requirement.
+A reservation is not a refusal. §2.3 will not centre the question between its
+neighbours, so that it does not move when one of them changes *inside* a
+question. How many sort buttons stand is the window's width and the hand
+playing it, and neither moves while a question stands.
+
+**The shelf's icons have no words** (owner, 26.12.2026). The sort buttons are
+an icon each (`ledge::tools`), 28 px and 6 px apart like the doors at the
+other end, and so are the two standing orders, which stand there now
+(§"The shelf's two switches"). One builder draws them all
+(`ledge::icons::icon_button`), in one of four looks: quiet, open (the door's
+panel is up), on (lit ground, a candle ring twice as wide, the candle mark)
+and held. The order the hand is in is *on*. In a window under 1400 px and
+under a finger one sort button stands for the order the hand is in, and a
+press goes to the next.
+
+What the word said is the tooltip's (`icons::tip`): the name with its key as
+the player bound it, and under it a sentence. The same words are the button's
+`AccessibilityNode`. A finger is told of no key.
+
+The ends therefore cost the same in every language, and what they cost is
+arithmetic: `tools::reserved` and `tray::Doors::reserved`, which counts only
+the doors that stand. Under 1400 px the question gained 58 px, over it 106
+(`the_question_has_more_room_than_it_had`), and `ledge/tests/fit_tests.rs`
+lays the whole shelf out from 640 × 360 to 4K in every language. Under a
+finger the switches and the sort button are a finger wide, their face stays
+28 px, and `icons::Reach` takes the rest of the height below them, under the
+hand's cards; the question's tray stands on the window's middle and slides
+off it only where an end is in the way (`controls::Room`). A pointer's
+question that is too long for one line between the ends is written on two
+(`arrange`'s last rung, `buttons::TWO_LINE_PT`): on one it ran on, and took
+its answers under the doors.
+
+**The tooltip** (`hud::hint`, `Hint`) is one bubble for the whole table. It
+comes after 0.4 s of rest, and at once along a row where one was just up. It
+stands over its control, else under it, else beside it, never on it and never
+out of the window's safe area (`hint::place`, measured, in the frame it is
+shown). It keeps up with a control that says something else (a switch that was
+pressed) and with one the shelf drew anew, and goes when a press was its
+answer. The focus a key moved shows it too; the focus a click leaves does not
+(`InputFocusVisible`). A finger gets the shell's panel on a hold
+(`TouchHelp`), which presses nothing.
 
 **The two ways out became a burger, and its panel is the fourth retained
 attachment.** *"Aus den zwei Buttons rechts wird ein Burger Menü. Es geht auf
@@ -11261,7 +11309,7 @@ the engine's question. Hanging the burger off a strip would have made the two
 strips asymmetric in kind on the day they were made symmetric in shape, and
 it is the further of the two readings of *"die zwei Buttons rechts"*.
 
-What it is worth is `RIGHT_RESERVED`, **222 px down to 40**. The old number
+What it was worth was the right end's room, **222 px down to 40**. The old number
 was "Remis anbieten" beside "Aufgeben" — measured, and paid on every window at
 every question, because §2.3 reserves what the neighbours take whether or not
 they are drawn. An armed concession is wider than both buttons together and
@@ -11815,16 +11863,23 @@ before it reads a hard stop as a stop, and drops it when it saves the
 account's preferences, after which it is a stop.
 
 **The shelf's two switches** (owner, 15.12.2026; `docs/keyboard-map.md`
-§"The shelf's two switches"). While this seat is not being asked, the
-answers' row holds *Auto-pass turns* (`skip_opponent_turns`, the row above
-on this page) and *Auto-pass stack* (`AutoRules::pass_stack`, appended last
-to the stored blob, so a client from before reads it as off and drops it
-when it saves, as with `hard`), each drawn on or off and flipped on its
-press (`hud/ledge/switches.rs`, `Says::Switch` in the row, `ShelfSwitch`,
-`press_switches`). They take the answers' height (`BUTTON_H`, the touch
-hit), so the shelf neither grows nor moves when the question comes back,
-and their state is in `LedgeRevision::switches`, so a press on this page
-redraws them. `automation::auto_answer` passes for them only
+§"The shelf's two switches"). *Auto-pass turns* (`skip_opponent_turns`, the
+row above on this page) and *Auto-pass stack* (`AutoRules::pass_stack`,
+appended last to the stored blob, so a client from before reads it as off and
+drops it when it saves, as with `hard`) stand at the shelf's right end, left
+of the doors and parted from them by a wider gap, for as long as this player
+has a seat in a live game (`switches::stand`). They were in the answers' row
+until 26.12.2026, and only while this seat was not asked: the question that
+took them away put "Skip turn" under the pointer that had come to turn them
+off. No question moves them now (`hud/ledge/switches.rs`, `SwitchPair` in the
+tray's strip). The pair outlives every rebuild around it, and
+`sync_switches` writes a state changed here, on this page or by a key into
+the standing button. `press_switches` runs before `run_autopilot` on the same
+frame, so off is off for the question of that very frame. A mouse is answered
+on its press; a finger on its release, because a hold asks for the tooltip,
+and what a finger rests on passes nothing meanwhile (`switches::Resting`). A
+press on them leaves an open sheet or cast chooser open.
+`automation::auto_answer` passes for them only
 `Pending::Priority`, above the opposing-stack guard and below the payment
 and run-item ones; every decision is still asked
 (`automation::shelf_switches`).

@@ -1924,6 +1924,8 @@ fn partner_commanders_stack_and_stats_tiles_fit_at_1280() {
         assert!(deck.add(1, Zone::Main));
         assert!(deck.set_commander(0));
         assert!(deck.add_partner(1));
+        // Stats counts the cards beside the commanders, so it needs one.
+        assert!(deck.add(1, Zone::Main));
     }
     app.update();
     app.update();

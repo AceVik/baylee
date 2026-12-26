@@ -82,7 +82,8 @@ CheckCountAtLeast =
        *[other] cards
     }, at least { $need }
 
-# The deck's size against a format that takes exactly this many.
+# The deck's size against a format that takes exactly this many. A deck with
+# a commander says both numbers for the first, "99 + 1 of 100 cards".
 # Arguments: have, need
 CheckCountExactly =
     { $have } of { $need } { $need ->

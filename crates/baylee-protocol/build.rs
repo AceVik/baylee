@@ -14,6 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .bytes([
             ".baylee.v1.SeatFrame.envelope",
             ".baylee.v1.SpectatorFrame.envelope",
+            ".baylee.v1.AdministratorFrame.envelope",
         ])
         .compile_protos(&["proto/baylee/v1/transport.proto"], &["proto"])?;
     println!("cargo:rerun-if-changed=proto/baylee/v1/transport.proto");

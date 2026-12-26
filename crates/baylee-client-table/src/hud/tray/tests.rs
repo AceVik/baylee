@@ -1706,6 +1706,7 @@ fn a_row_keeps_its_name_at_every_width() {
         time: None,
         symbols: None,
         often: None,
+        secret: None,
     };
     let texts = crate::cardtext::CardTexts::default();
     let mode = crate::face::FaceMode::default();

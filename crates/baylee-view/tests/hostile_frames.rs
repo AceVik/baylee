@@ -7,30 +7,45 @@
 #![allow(clippy::cast_possible_truncation)] // bytes cut from words on purpose
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::cell::Cell;
 
 use baylee_core::wire;
-use baylee_view::{PlayerView, ViewFrame, ViewPatch, ViewReader};
+use baylee_view::{
+    ADMINISTRATOR_VERSION, AdministratorReader, AdministratorSender, AdministratorView, PlayerView,
+    ViewFrame, ViewPatch, ViewReader,
+};
 
-/// Tracks the bytes held and the most held since the last reset.
+/// Tracks the bytes held and the most held since the last reset, for each thread
+/// by itself: the tests of this file run beside one another, and none may read
+/// another's.
 struct Counting;
 
-static HELD: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    static HELD: Cell<isize> = const { Cell::new(0) };
+    static PEAK: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Notes `bytes` more held by this thread, or fewer. What one thread allocates
+/// another may free, so the count may fall below nought.
+fn note(bytes: isize) {
+    let held = HELD.get().wrapping_add(bytes);
+    HELD.set(held);
+    PEAK.set(PEAK.get().max(held));
+}
 
 // SAFETY: every call goes straight to `System` with the arguments it was given,
-// so the allocator's contract is `System`'s. The counters are plain atomics and
-// allocate nothing.
+// so the allocator's contract is `System`'s. The counters are `const` cells
+// without a destructor: they allocate nothing and are there for as long as
+// their thread is.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let held = HELD.fetch_add(layout.size(), Ordering::Relaxed) + layout.size();
-        PEAK.fetch_max(held, Ordering::Relaxed);
+        note(layout.size().cast_signed());
         // SAFETY: the caller's layout is passed on unchanged.
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        HELD.fetch_sub(layout.size(), Ordering::Relaxed);
+        note(-layout.size().cast_signed());
         // SAFETY: `ptr` came from `System.alloc` with this layout.
         unsafe { System.dealloc(ptr, layout) }
     }
@@ -41,10 +56,10 @@ static ALLOCATOR: Counting = Counting;
 
 /// The most `run` held above what was held when it started.
 fn peak_of(run: impl FnOnce()) -> usize {
-    let before = HELD.load(Ordering::Relaxed);
-    PEAK.store(before, Ordering::Relaxed);
+    let before = HELD.get();
+    PEAK.set(before);
     run();
-    PEAK.load(Ordering::Relaxed).saturating_sub(before)
+    usize::try_from(PEAK.get() - before).unwrap_or(0)
 }
 
 /// `value` as `postcard` writes a length: seven bits a byte, low first.
@@ -338,4 +353,89 @@ fn a_log_line_s_step_survives_the_wire_and_every_damage() {
         wire::decode::<LogTail>(&unnamed).is_err(),
         "the thirteenth step does not exist"
     );
+}
+
+/// An administrator's two frames of a small table: everything, and a card drawn.
+fn administrators_frames() -> [Vec<u8>; 2] {
+    use baylee_core::color::ColorSet;
+    use baylee_core::ids::{CardIndex, ObjectId, PlayerId, PrintRef};
+    use baylee_core::types::TypeSet;
+    use baylee_view::{AskedSeat, CardIdentity, HiddenCard, HiddenSeat};
+    let card = |n: u16| HiddenCard {
+        id: ObjectId::new(n.into(), 0),
+        card: Some(CardIdentity {
+            index: CardIndex::new(n.into()),
+            print: PrintRef::new(n),
+            face: 0,
+        }),
+        token: None,
+        name: "a card".into(),
+        mana_value: 2,
+        colors: ColorSet::default(),
+        types: TypeSet::CREATURE,
+        commander: false,
+    };
+    let mut view = AdministratorView {
+        seq: 1,
+        seats: vec![HiddenSeat {
+            player: PlayerId::new(0),
+            hand: vec![card(1)],
+            library: vec![card(2), card(3)],
+            sideboard: vec![card(4)],
+        }],
+        face_down: vec![card(5)],
+        asked: vec![AskedSeat {
+            player: PlayerId::new(0),
+            waited_ms: 5,
+        }],
+    };
+    let print = |_| {
+        Some(baylee_view::PrintEntry {
+            scryfall_id: "a print".into(),
+            lang: "EN".into(),
+            finish: baylee_view::Finish::Normal,
+        })
+    };
+    let mut sender = AdministratorSender::default();
+    let whole = sender.next(view.clone(), Vec::new(), print);
+    let drawn = view.seats[0].library.remove(0);
+    view.seats[0].hand.push(drawn);
+    let drew = sender.next(view, Vec::new(), print);
+    [whole.expect("everything"), drew.expect("a draw")]
+}
+
+/// An administrator's frame is a host's as well, and any gateway can send its
+/// own administrators one: every cut and every flipped byte is refused or read,
+/// never a panic, and a claimed length holds nothing for the claim.
+#[test]
+fn an_administrators_frame_survives_every_damage() {
+    let [whole, drew] = administrators_frames();
+    let held = |frames: &[&[u8]]| {
+        let mut reader = AdministratorReader::default();
+        for frame in frames {
+            let _ = reader.read(ADMINISTRATOR_VERSION, frame);
+        }
+        reader.view().is_some()
+    };
+    assert!(held(&[&whole, &drew]));
+    for frame in [&whole, &drew] {
+        for cut in 0..frame.len() {
+            assert!(!held(&[&whole, &frame[..cut]]), "a cut at {cut} is held");
+        }
+        for at in 0..frame.len() {
+            for flip in [0x01, 0x80, 0xff] {
+                let mut damaged = frame.clone();
+                damaged[at] ^= flip;
+                let _ = held(&[&whole, &damaged]);
+            }
+            for claim in [1 << 20, 1 << 40, u64::MAX] {
+                let mut claimed = frame[..at].to_vec();
+                claimed.extend(varint(claim));
+                let peak = peak_of(|| {
+                    let _ = held(&[&claimed]);
+                });
+                assert!(peak < BOUND, "a claim of {claim} at {at} held {peak} bytes");
+            }
+        }
+    }
 }

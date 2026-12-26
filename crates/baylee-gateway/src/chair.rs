@@ -175,7 +175,7 @@ pub const GUEST_REFUSED: &str =
 /// @path-param seat: usize "The chair, counted from 0"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`); this gateway hands no chair to a seat bridge, the caller is a guest, or it is not the room's host"
 /// @return 404: `$ErrorBody` "No such room (`no such game`) or chair (`no such seat`)"
-/// @return 409: `$ErrorBody` "The game has started, or the chair is not an open person's chair"
+/// @return 409: `$ErrorBody` "The game has started, the chair is not an open person's chair, or the caller was shown this table's hidden cards as an administrator"
 /// @return 429: `$ErrorBody` "More than 30 chair tickets asked for by this host in a minute"
 /// @return 503: `$ErrorBody` "The account store is unavailable, or too many chairs are being handed over"
 pub(crate) async fn mint(
@@ -239,8 +239,8 @@ pub(crate) fn hand_over(
         ));
     }
     match &order {
-        Some(order) => ordered_chair(game, seat, order).map(drop)?,
-        None => open_chair(game, seat).map(drop)?,
+        Some(order) => ordered_chair(game, seat, order, &host).map(drop)?,
+        None => open_chair(game, seat, &host).map(drop)?,
     }
     let grant = wsticket::Grant::Chair {
         game_id: id.to_string(),
@@ -263,16 +263,19 @@ pub(crate) fn hand_over(
 }
 
 /// The chair `seat` of `game` when the hosted model ordered as `order` may
-/// sit there now: the chair still holds that order, nobody sits in it yet,
-/// and the room is still being arranged.
+/// sit there now for `by`: the chair still holds that order, nobody sits in
+/// it yet, the room is still being arranged, and `by` has not seen its hidden
+/// cards.
 pub(crate) fn ordered_chair<'a>(
     game: &'a lobby::LobbyGame,
     seat: usize,
     order: &str,
+    by: &str,
 ) -> Result<&'a lobby::LobbySeat, (StatusCode, Json<ErrorBody>)> {
     if game.state != lobby::LobbyState::Waiting {
         return Err(err(StatusCode::CONFLICT, "game already started"));
     }
+    game.refuse_who_saw(by)?;
     let chair = game
         .seats
         .get(seat)
@@ -290,15 +293,18 @@ pub(crate) fn ordered_chair<'a>(
     Ok(chair)
 }
 
-/// The chair `seat` of `game` when a seat bridge could sit there now: a
-/// person's chair nobody sits in, at a room still being arranged.
-pub(crate) fn open_chair(
-    game: &lobby::LobbyGame,
+/// The chair `seat` of `game` when a seat bridge could sit there now for `by`:
+/// a person's chair nobody sits in, at a room still being arranged whose hidden
+/// cards `by` has not seen.
+pub(crate) fn open_chair<'a>(
+    game: &'a lobby::LobbyGame,
     seat: usize,
-) -> Result<&lobby::LobbySeat, (StatusCode, Json<ErrorBody>)> {
+    by: &str,
+) -> Result<&'a lobby::LobbySeat, (StatusCode, Json<ErrorBody>)> {
     if game.state != lobby::LobbyState::Waiting {
         return Err(err(StatusCode::CONFLICT, "game already started"));
     }
+    game.refuse_who_saw(by)?;
     let chair = game
         .seats
         .get(seat)
@@ -369,7 +375,7 @@ pub(crate) struct ChairGrant {
 /// @return 401: `$ErrorBody` "No ticket, or one that opens nothing: unknown, spent, expired, for another chair, or its host's session ended (`ticket expired or used`)"
 /// @return 403: `$ErrorBody` "This gateway hands no chair to a seat bridge, or the host who handed the chair over no longer hosts the room"
 /// @return 404: `$ErrorBody` "No such room (`no such game`) or chair (`no such seat`)"
-/// @return 409: `$ErrorBody` "The game has started, or the chair was taken meanwhile (or no longer waits for this hosted model)"
+/// @return 409: `$ErrorBody` "The game has started, the chair was taken meanwhile (or no longer waits for this hosted model), or its host was shown this table's hidden cards as an administrator"
 /// @return 429: `$ErrorBody` "More than 30 redemptions from this address in a minute"
 pub(crate) async fn redeem(
     State(state): State<Shared>,
@@ -448,8 +454,8 @@ pub(crate) async fn redeem(
             return Err(err(StatusCode::BAD_REQUEST, NAME_REFUSED));
         }
         match &order {
-            Some(order) => ordered_chair(game, seat, order).map(drop)?,
-            None => open_chair(game, seat).map(drop)?,
+            Some(order) => ordered_chair(game, seat, order, &host).map(drop)?,
+            None => open_chair(game, seat, &host).map(drop)?,
         }
         let decide_secs = game.house_rules.decision_timeout_secs;
         let chair = &mut game.seats[seat];
@@ -933,14 +939,26 @@ mod tests {
     fn only_a_waiting_person_s_empty_chair_is_open() {
         let mut lobby = room("host");
         let game = lobby.games.get_mut("g1").unwrap();
-        assert_eq!(status_of(open_chair(game, 1)), Ok(()));
-        assert_eq!(status_of(open_chair(game, 0)), Err(StatusCode::CONFLICT));
-        assert_eq!(status_of(open_chair(game, 3)), Err(StatusCode::NOT_FOUND));
+        assert_eq!(status_of(open_chair(game, 1, "host")), Ok(()));
+        assert_eq!(
+            status_of(open_chair(game, 0, "host")),
+            Err(StatusCode::CONFLICT)
+        );
+        assert_eq!(
+            status_of(open_chair(game, 3, "host")),
+            Err(StatusCode::NOT_FOUND)
+        );
         game.seats[1].kind = lobby::SeatKind::Ai;
-        assert_eq!(status_of(open_chair(game, 1)), Err(StatusCode::CONFLICT));
+        assert_eq!(
+            status_of(open_chair(game, 1, "host")),
+            Err(StatusCode::CONFLICT)
+        );
         for state in [lobby::LobbyState::Playing, lobby::LobbyState::Over] {
             game.state = state;
-            assert_eq!(status_of(open_chair(game, 2)), Err(StatusCode::CONFLICT));
+            assert_eq!(
+                status_of(open_chair(game, 2, "host")),
+                Err(StatusCode::CONFLICT)
+            );
         }
     }
 
@@ -949,26 +967,29 @@ mod tests {
         let mut lobby = room("host");
         let game = lobby.games.get_mut("g1").unwrap();
         assert_eq!(
-            status_of(ordered_chair(game, 1, "o")),
+            status_of(ordered_chair(game, 1, "o", "host")),
             Err(StatusCode::CONFLICT),
             "a chair nobody ordered"
         );
         game.seats[1].hosted = Some(hosted("o"));
-        assert_eq!(status_of(ordered_chair(game, 1, "o")), Ok(()));
+        assert_eq!(status_of(ordered_chair(game, 1, "o", "host")), Ok(()));
         for (seat, order, want) in [
             (1, "", StatusCode::CONFLICT),
             (1, "o2", StatusCode::CONFLICT),
             (2, "o", StatusCode::CONFLICT),
             (9, "o", StatusCode::NOT_FOUND),
         ] {
-            assert_eq!(status_of(ordered_chair(game, seat, order)), Err(want));
+            assert_eq!(
+                status_of(ordered_chair(game, seat, order, "host")),
+                Err(want)
+            );
         }
         // An order that failed, a chair a person or a bridge has meanwhile.
         game.seats[1].hosted.as_mut().unwrap().note = Some("failed".into());
-        assert!(ordered_chair(game, 1, "o").is_err());
+        assert!(ordered_chair(game, 1, "o", "host").is_err());
         game.seats[1].hosted = Some(hosted("o"));
         game.seats[1].account_id = Some("person".into());
-        assert!(ordered_chair(game, 1, "o").is_err());
+        assert!(ordered_chair(game, 1, "o", "host").is_err());
         game.seats[1].account_id = None;
         game.seats[1].delegate = Some(lobby::Delegate {
             mcp: false,
@@ -977,10 +998,10 @@ mod tests {
             ready: false,
             reported: false,
         });
-        assert!(ordered_chair(game, 1, "o").is_err());
+        assert!(ordered_chair(game, 1, "o", "host").is_err());
         game.seats[1].delegate = None;
         game.state = lobby::LobbyState::Playing;
-        assert!(ordered_chair(game, 1, "o").is_err());
+        assert!(ordered_chair(game, 1, "o", "host").is_err());
     }
 
     /// The ticket of one chair is no word for another, nor for the room's

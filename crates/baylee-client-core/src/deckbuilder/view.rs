@@ -132,12 +132,15 @@ pub const STAT_GROUPS: [Group; 6] = [
 
 impl DeckBuilder {
     /// One zone's rows in sections, sections in their printed order and
-    /// rows in deck-list order inside each.
+    /// rows in deck-list order inside each. A commander stands in its own
+    /// place above the list, so neither its row nor its copy is in one
+    /// ([`Self::listed`]).
     #[must_use]
     pub fn sections(&self, zone: Zone, grouping: Grouping) -> Vec<Section> {
         let mut out: Vec<Section> = Vec::new();
         for (at, entry) in self.entries(zone).iter().enumerate() {
-            if self.fixed_commander(entry.slot) {
+            let copies = u32::from(self.listed(at, zone));
+            if copies == 0 {
                 continue;
             }
             let Some(card) = self.pool.get(entry.slot) else {
@@ -145,12 +148,12 @@ impl DeckBuilder {
             };
             let key = section_of(card, grouping);
             if let Some(section) = out.iter_mut().find(|s| s.key == key) {
-                section.cards += u32::from(entry.count);
+                section.cards += copies;
                 section.rows.push(at);
             } else {
                 out.push(Section {
                     key,
-                    cards: u32::from(entry.count),
+                    cards: copies,
                     rows: vec![at],
                 });
             }
@@ -184,19 +187,20 @@ impl DeckBuilder {
         out
     }
 
-    /// The main deck's curve, each bucket as (all nonland cards, those of
-    /// `lit`'s type): the Stats tab's bars with one type lit.
+    /// The main deck's curve beside its commanders, each bucket as (all
+    /// nonland cards, those of `lit`'s type): the Stats tab's bars with one
+    /// type lit.
     #[must_use]
     pub fn curve_lit(&self, lit: Option<Group>) -> [(u16, u16); CURVE_BUCKETS] {
         let mut curve = [(0u16, 0u16); CURVE_BUCKETS];
-        for entry in &self.main {
+        for (entry, copies) in self.beside_leaders() {
             if let Some(card) = self.pool.get(entry.slot)
                 && let Some(bucket) = card.bucket()
             {
                 let bar = &mut curve[bucket];
-                bar.0 = bar.0.saturating_add(entry.count);
+                bar.0 = bar.0.saturating_add(copies);
                 if lit.is_some_and(|group| card.group() == group) {
-                    bar.1 = bar.1.saturating_add(entry.count);
+                    bar.1 = bar.1.saturating_add(copies);
                 }
             }
         }
@@ -205,19 +209,20 @@ impl DeckBuilder {
 
     /// How many main-deck cards each group of [`STAT_GROUPS`] holds, with
     /// planeswalkers and battles and the rest counted where a deck list
-    /// would print them (a planeswalker is not a creature).
+    /// would print them (a planeswalker is not a creature). A commander is in
+    /// none, so the numbers are those of the list's own headings.
     #[must_use]
     pub fn group_counts(&self) -> Vec<(Group, u32)> {
         let mut out: Vec<(Group, u32)> = Vec::new();
-        for entry in &self.main {
+        for (entry, copies) in self.beside_leaders() {
             let Some(card) = self.pool.get(entry.slot) else {
                 continue;
             };
             let group = card.group();
             if let Some(found) = out.iter_mut().find(|(g, _)| *g == group) {
-                found.1 += u32::from(entry.count);
+                found.1 += u32::from(copies);
             } else {
-                out.push((group, u32::from(entry.count)));
+                out.push((group, u32::from(copies)));
             }
         }
         for group in STAT_GROUPS {

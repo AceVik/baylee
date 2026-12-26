@@ -245,8 +245,9 @@ pub async fn known(
     .collect()
 }
 
-/// Notes a ban of `account` in its history, in the transaction that makes it.
-/// One in force before is over with it, by the same hand.
+/// Notes a ban of `account` in its history, in the transaction that makes it and
+/// before its own row says so: `at` is the moment both hold. One in force before
+/// is over with it, by the same hand.
 ///
 /// # Errors
 ///
@@ -276,7 +277,8 @@ pub async fn banned(
     Ok(())
 }
 
-/// Notes in its history that the ban in force on `account` was lifted.
+/// Notes in its history that the ban in force on `account` was lifted, in the
+/// transaction that lifts it and before its own row says so.
 ///
 /// # Errors
 ///
@@ -287,6 +289,7 @@ pub async fn lifted(
     at: OffsetDateTime,
     by: &str,
 ) -> Result<(), DbErr> {
+    super::fill::bans(db, Some(account)).await?;
     db.execute_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
         "UPDATE account_ban SET lifted_at = $2, lifted_by = $3 \

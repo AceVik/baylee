@@ -270,6 +270,8 @@ impl Pod {
         game.name = format!("Draft · {}", self.round.number);
         game.house_rules = rules;
         game.allow_spectators = false;
+        let everybody = self.players.iter().flatten();
+        game.pod = everybody.map(|player| player.account.clone()).collect();
         Ok(game)
     }
 }

@@ -117,6 +117,7 @@ pub fn sync_overlay(
     // that cannot hear you makes every other line on the bar moot.
     let link_note = duel.link_note.filter(|_| !over);
     let hovered = duel.hovered.filter(|_| !over);
+    let secret = Secret::of(&duel, hovered);
     let held =
         duel.hovered_log.is_none() && hovered.is_some_and(|id| motion.touch.reading.held(id));
     let selected: Vec<ObjectId> = duel
@@ -180,6 +181,7 @@ pub fn sync_overlay(
         && revision.error == error
         && revision.link_note == link_note
         && revision.hovered == hovered
+        && revision.secret == secret
         && revision.reading_by_touch == held
         && revision.mana_preview == duel.mana_preview
         && revision.hovered_log == duel.hovered_log
@@ -215,6 +217,7 @@ pub fn sync_overlay(
     revision.error.clone_from(&error);
     revision.link_note = link_note;
     revision.hovered = hovered;
+    revision.secret = secret;
     revision.reading_by_touch = held;
     revision.mana_preview.clone_from(&duel.mana_preview);
     revision.hovered_log = duel.hovered_log;
@@ -497,6 +500,7 @@ pub fn sync_overlay(
         // stack's sentence) is then asked about none, since the line's card
         // is not the object as it stands now and may be nowhere at all.
         let hovered = hovered.filter(|_| duel.hovered_log.is_none());
+        let secret = secret.filter(|_| duel.hovered_log.is_none());
         let anchor = match duel.hovered_log {
             // A revealed card's link lies over the whole card, so the
             // preview opens at that card's edge as a permanent's does — the
@@ -508,14 +512,17 @@ pub fn sync_overlay(
                     log.card.map_or(PreviewAt::Pointer(log.at), PreviewAt::Card),
                 )
             }),
-            None => preview_anchor(
-                board,
-                view,
-                hovered,
-                layout,
-                duel.hand_scroll,
-                duel.hovered_at,
-            ),
+            None => match secret {
+                Some(secret) => Some((secret.art, PreviewAt::of(duel.hovered_at))),
+                None => preview_anchor(
+                    board,
+                    view,
+                    hovered,
+                    layout,
+                    duel.hand_scroll,
+                    duel.hovered_at,
+                ),
+            },
         };
         let anchor = anchor.map(|(art, at)| {
             // A finger covers part of the screen above its contact. Even a
@@ -582,18 +589,23 @@ pub fn sync_overlay(
                 &mode,
                 &settings,
             );
-            let built = hovered
-                .filter(|_| hidden.is_none())
-                .and_then(|id| preview_face(&faces, view, &textures, id, shown));
+            let built = match secret {
+                Some(secret) => secret.face(&faces, &textures, shown),
+                None => hovered
+                    .filter(|_| hidden.is_none())
+                    .and_then(|id| preview_face(&faces, view, &textures, id, shown)),
+            };
             // How the picture is read (owner, 13.10.2026): a split card and a
             // battle lie across their box, and a flip card or an Aftermath
             // card rotates to its other half under shift. Only a scan is
             // turned — a constructed text face is drawn upright already.
+            let pictured = match (duel.hovered_log, secret) {
+                (Some(log), _) => log.link.card,
+                (None, Some(secret)) => secret.card,
+                (None, None) => super::preview::hovered_card(view, hovered),
+            };
             let reading = match (key, built.as_ref()) {
-                (Some(_), None) => super::preview::reading_of(match duel.hovered_log {
-                    Some(log) => log.link.card,
-                    None => super::preview::hovered_card(view, hovered),
-                }),
+                (Some(_), None) => super::preview::reading_of(pictured),
                 _ => crate::flip::Reading::UPRIGHT,
             };
             // The sentence the stack is abbreviating, when that is what the
@@ -604,18 +616,18 @@ pub fn sync_overlay(
             // The one hint a preview wears, and only where it says something
             // about this card: the key that shows its other side. Part of the
             // bubble's size, like the sheet. See `super::preview_keys`.
-            let has_back = match duel.hovered_log {
-                Some(log) => log
-                    .link
-                    .card
-                    .is_some_and(|card| baylee_cards::sides::has_back_image(card.index)),
-                None => has_back_image(view, hovered),
-            };
+            let has_back =
+                pictured.is_some_and(|card| baylee_cards::sides::has_back_image(card.index));
             let reverse = far_face(key, has_back);
             let turn = super::preview_keys::turn(reading, reverse.is_some() || held);
             let guidance = hovered
                 .and_then(|id| super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y));
-            let hint_h = super::preview_keys::hint_height(turn, held);
+            // What only an administrator's preview says: the others see a blank.
+            let note = secret
+                .filter(|secret| secret.face_down)
+                .map(|_| Phrase::CardFaceDown);
+            let hint_h =
+                super::preview_keys::hint_height(turn, held) + super::preview_keys::room(note);
             let keys_h = hint_h + guidance.as_ref().map_or(0.0, super::mana::Guidance::height);
             let impact = hovered
                 .filter(|_| !over && duel.hovered_log.is_none() && duel.is_my_turn_to_act())
@@ -1095,6 +1107,11 @@ pub fn sync_overlay(
             if let Some(guide) = guidance {
                 let info = guide.spawn(&mut commands, &fonts, &faces.widths, card_box.x);
                 commands.entity(bubble).add_child(info);
+            }
+            if let Some(note) = note {
+                let words = note.text(lang);
+                let note = super::preview_keys::note(&mut commands, &fonts, words, card_box.x);
+                commands.entity(tooltip).add_child(note);
             }
             if let Some(turn) = turn {
                 let hint =

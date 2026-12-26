@@ -319,6 +319,15 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // Cards another seat revealed, after the shelf for the
                     // log's reason (both hang off the overlay's root).
                     hud::revealed::sync.after(hud::sync_ledge),
+                    // Every hand of a table an administrator follows.
+                    (
+                        hud::administrator::sync,
+                        hud::administrator::run_the_clocks,
+                        hud::administrator::light_the_hovered,
+                    )
+                        .chain()
+                        .after(hud::sync_ledge)
+                        .after(hud::hover_log_links),
                     // The map of a dungeon, on the same terms, and then what
                     // moves and changes on it.
                     (
@@ -351,7 +360,11 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // filled. Nested with the doors, because the tuple around
                 // them is at bevy's twenty.
                 (
-                    hud::sync_tray_strip.after(hud::sync_ledge),
+                    // The standing orders beside the doors are kept when the
+                    // doors are redrawn, so they come after them.
+                    (hud::sync_tray_strip, hud::sync_switches)
+                        .chain()
+                        .after(hud::sync_ledge),
                     hud::sync_players.after(hud::sync_ledge),
                     hud::glow_the_players.after(hud::sync_players),
                     hud::show_the_tags.after(hud::sync_players),
@@ -462,10 +475,6 @@ pub(super) fn add_input_systems(app: &mut App) {
             // ordering: a press outside it shuts it, and a press on its
             // own button is spared so the click can toggle.
             input::close_the_menu_on_a_press_outside_it.before(input::pointer),
-            // On the press, before the click: the shelf rebuilds on every
-            // view, and a switch must not lose the press that turns it off
-            // (`hud::ledge::switches`).
-            hud::press_switches.before(input::pointer),
             input::pointer,
             input::pointer_hover
                 .before(input::pointer)
@@ -550,7 +559,7 @@ impl Plugin for DuelPlugin {
             .add_systems(OnExit(DuelPhase::Playing), hud::hint::seat::release);
         app.init_resource::<hud::hint::seat::Request>().add_systems(
             PostUpdate,
-            hud::hint::seat::place
+            (hud::hint::seat::place, hud::hint::place)
                 .after(bevy::ui::UiSystems::Layout)
                 .before(bevy::ui::UiSystems::PostLayout),
         );
@@ -717,7 +726,7 @@ impl Plugin for DuelPlugin {
                     answer_the_chosen_life,
                     recall::answer_what_is_known,
                     searched::keep_searches,
-                    run_autopilot,
+                    standing_orders(),
                     flush_outbox,
                     // After the answer went out, so a question answered by
                     // the standing orders this frame reads as answered, and

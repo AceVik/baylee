@@ -83,6 +83,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         MenuAction::DismissReveal => {
             duel.reveals.dismiss();
         }
+        MenuAction::AsASpectator | MenuAction::OpenHidden(_) => duel.administrators_click(action),
         MenuAction::FoldReveal => {
             let number = duel.reveals.current().map(|r| r.number);
             duel.reveal_fold.toggle(number);
@@ -233,14 +234,17 @@ fn correct_the_draft(duel: &mut Duel, action: MenuAction) {
 /// sheet and open that one, rather than doing both to the same card.
 ///
 /// Two exemptions, which are the owner's own words for it — the dialog and
-/// the card. Neither of them is *answering* anything: the card is where the
-/// sheet came from and a second tap on it is a no-op ([`activate_card`] makes
-/// sure of that), so a player rummaging around the permanent they are reading
-/// about cannot lose their place.
+/// the card — and the shelf's two switches since 26.12.2026, which are turned
+/// with a sheet open as well as without. None of them is *answering*
+/// anything: the card is where the sheet came from and a second tap on it is
+/// a no-op ([`activate_card`] makes sure of that), so a player rummaging
+/// around the permanent they are reading about cannot lose their place.
+#[allow(clippy::too_many_arguments)] // a Bevy system
 pub fn close_the_sheet_on_a_press_outside_it(
     buttons: Res<ButtonInput<MouseButton>>,
     hovers: Res<bevy::picking::hover::HoverMap>,
     sheet: Query<&crate::hud::AbilitySheetRoot>,
+    switches: Query<&crate::hud::ShelfSwitch>,
     cards: Query<&CardVisual>,
     hand_cards: Query<&HandCardVisual>,
     parents: Query<&ChildOf>,
@@ -263,6 +267,7 @@ pub fn close_the_sheet_on_a_press_outside_it(
     }
     for hovered in hovers.values().flat_map(|over| over.keys().copied()) {
         let spared = find_in_lineage(hovered, &sheet, &parents).is_some()
+            || find_in_lineage(hovered, &switches, &parents).is_some()
             || find_in_lineage(hovered, &cards, &parents).is_some_and(|v| v.object == object)
             || find_in_lineage(hovered, &hand_cards, &parents).is_some_and(|h| h.object == object);
         if spared {
@@ -420,7 +425,11 @@ pub(super) fn browser_click(
     }
     if let Some(card) = find_in_lineage(entity, &tray.cards, parents) {
         duel.browser.stop_typing();
-        activate_card(duel, card.object);
+        // A hidden card is read and never played: whoever is shown it holds
+        // no seat.
+        if duel.hidden_card(card.object).is_none() {
+            activate_card(duel, card.object);
+        }
         return true;
     }
     // The end of a pile: the held card goes last in it. Drawn only while

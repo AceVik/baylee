@@ -137,7 +137,9 @@ pub const PROTOCOL_VERSION: u32 = 70;
 ///   and holds a game a stop asked for (`FlushRecord.hold`).
 /// - 2: sends the public stream for watchers it tells nobody of
 ///   (`SpectatorsChanged.unseen`).
-pub const ENGINE_LINK: u32 = 2;
+/// - 3: sends those of them who ask what the public stream leaves out
+///   (`SpectatorsChanged.unseen_everything`, `AdministratorFrame`).
+pub const ENGINE_LINK: u32 = 3;
 
 /// The engine link revision from which an engine resumes a game from its
 /// stored record: one from before would start the game anew instead.
@@ -210,6 +212,26 @@ pub fn watch_socket_path(game_id: &str, ticket: &str) -> String {
     format!("/games/{game_id}/watch?ticket={ticket}&protocol={PROTOCOL_VERSION}")
 }
 
+/// [`watch_socket_path`] for an administrator who follows the game unseen and
+/// wants what the public stream leaves out as well (`docs/protocol.md` §"What
+/// the administrator sees"). Only the ticket decides: with a spectator's it
+/// changes nothing, and a gateway from before it passes over the word.
+#[must_use]
+pub fn administrator_socket_path(game_id: &str, ticket: &str) -> String {
+    format!("{}&everything=true", watch_socket_path(game_id, ticket))
+}
+
+/// How an encoded `Envelope` with an `AdministratorTable` begins: the tag of
+/// its field 56. The gateway looks for it at every other socket's door.
+const ADMINISTRATOR_TABLE: [u8; 2] = [0xc2, 0x03];
+
+/// Whether these bytes are an administrator's table: an `Envelope` that only
+/// the sockets of administrators may be handed.
+#[must_use]
+pub fn is_administrator_table(envelope: &[u8]) -> bool {
+    envelope.starts_with(&ADMINISTRATOR_TABLE)
+}
+
 /// Where a room's host asks for a chair ticket for its seat bridge:
 /// `POST`, `Authorization: Bearer <session>`, answered `{ticket,
 /// expires_in}` (`docs/protocol.md` §"A host's chair for a seat bridge").
@@ -271,8 +293,45 @@ pub mod v1 {
 
 #[cfg(test)]
 mod tests {
-    use super::{PROTOCOL_VERSION, v1};
+    use super::{
+        PROTOCOL_VERSION, administrator_socket_path, is_administrator_table, v1, watch_socket_path,
+    };
     use prost::Message;
+
+    /// The bytes the gateway looks for are the ones an administrator's table
+    /// begins with, and nothing else a table sends begins so.
+    #[test]
+    fn an_administrators_table_is_known_by_its_first_bytes() {
+        use v1::envelope::Msg;
+        let bytes = |msg| v1::Envelope { msg: Some(msg) }.encode_to_vec();
+        for frame in [Vec::new(), vec![7; 900]] {
+            assert!(is_administrator_table(&bytes(Msg::AdministratorTable(
+                v1::AdministratorTable { layout: 1, frame }
+            ))));
+        }
+        for other in [
+            Msg::GameStatic(v1::GameStaticMsg::default()),
+            Msg::StateDelta(v1::StateDelta::default()),
+            Msg::ChoiceRequest(v1::ChoiceRequest::default()),
+            Msg::Spectators(v1::Spectators { count: 1 }),
+            Msg::Curtain(v1::Curtain {}),
+            Msg::GameClosed(v1::GameClosed::default()),
+            Msg::SeatInputs(v1::SeatInputs::default()),
+        ] {
+            assert!(!is_administrator_table(&bytes(other)));
+        }
+        assert!(!is_administrator_table(&[]));
+    }
+
+    #[test]
+    fn everything_is_asked_for_at_the_watch_socket() {
+        let public = watch_socket_path("g1", "t1");
+        assert!(!public.contains("everything"));
+        assert_eq!(
+            administrator_socket_path("g1", "t1"),
+            format!("{public}&everything=true")
+        );
+    }
 
     /// The nesting contract, which is what lets the gateway run no rules.
     ///

@@ -40,6 +40,7 @@
 use baylee_cards_pool as _;
 
 pub mod abilitysheet;
+pub mod administrator;
 pub mod aiplayers;
 pub mod airborne;
 pub mod aisaid;
@@ -75,6 +76,7 @@ pub mod damage;
 pub mod decisionclock;
 pub mod deckbuilder;
 pub mod deckcheck;
+pub mod deckled;
 pub mod deeplink;
 pub mod depart;
 pub mod dial;

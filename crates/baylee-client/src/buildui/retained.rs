@@ -15,8 +15,10 @@
 use super::{BuildMenu, BuildUi, DeckTab, Env, Layout, Nav, Pane, SaveState};
 use crate::cardmat::UiCards;
 use baylee_client_core::deckbuilder::{
-    BuildField, Entry, Grouping, Rarity, SectionKey, Sort, SortDir, Zone, transfer::Transfer,
+    BuildField, DeckBuilder, Entry, Grouping, Rarity, SectionKey, Sort, SortDir, Zone,
+    transfer::Transfer,
 };
+use baylee_client_core::deckled::Led;
 use baylee_client_core::filterdialog::FilterPanel;
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::textbuf::TextBuffer;
@@ -229,6 +231,8 @@ struct HeadKey {
     undo: bool,
     commanders: Vec<usize>,
     commander_rows: Vec<Option<Entry>>,
+    /// The commander's place wears the check's mark.
+    faults: Vec<baylee_cardtext::Problem>,
     counts: (u32, u32, u32, u32, u32),
     expedition_copies: Option<(u16, u16)>,
     tab: DeckTab,
@@ -281,14 +285,17 @@ struct FootKey {
     shaky: u32,
     missing: Vec<String>,
     check: CheckKey,
-    counted: u32,
+    counted: Led,
 }
 
 /// The phone rail's key.
 #[derive(Clone, PartialEq)]
 struct RailKey {
     commanders: Vec<usize>,
+    commander_rows: Vec<Option<Entry>>,
+    faults: Vec<baylee_cardtext::Problem>,
     counts: (u32, u32),
+    listed: Vec<u16>,
     tab: DeckTab,
     last: Vec<usize>,
     revision: u64,
@@ -298,7 +305,7 @@ struct RailKey {
 #[derive(Clone, PartialEq)]
 struct TabbarKey {
     pane: Pane,
-    main: u32,
+    size: Led,
 }
 
 /// The open menu's key, with what its items read.
@@ -762,8 +769,19 @@ fn over_key(env: &Env) -> OverKey {
 }
 
 fn counts(env: &Env) -> (u32, u32, u32, u32, u32) {
-    let c = env.deck().counts();
+    let c = env.deck().library_counts();
     (c.main, c.side, c.lands, c.creatures, c.spells)
+}
+
+/// The deck rows the commanders' own place draws, printings included.
+fn commander_rows(deck: &DeckBuilder) -> Vec<Option<Entry>> {
+    deck.commanders()
+        .iter()
+        .map(|slot| {
+            deck.commander_row(*slot)
+                .and_then(|at| deck.entries(Zone::Main).get(at).cloned())
+        })
+        .collect()
 }
 
 fn head_key(env: &Env) -> HeadKey {
@@ -772,14 +790,8 @@ fn head_key(env: &Env) -> HeadKey {
     HeadKey {
         undo: env.state.draft_undoes(),
         commanders: deck.commanders().to_vec(),
-        commander_rows: deck
-            .commanders()
-            .iter()
-            .map(|slot| {
-                deck.commander_row(*slot)
-                    .and_then(|at| deck.entries(Zone::Main).get(at).cloned())
-            })
-            .collect(),
+        commander_rows: commander_rows(deck),
+        faults: deck.report().problems.clone(),
         counts: counts(env),
         expedition_copies: deck.expedition_copies(),
         tab: ui.tab,
@@ -851,16 +863,24 @@ fn foot_key(env: &Env) -> FootKey {
         shaky: deck.counts().shaky,
         missing: deck.missing().to_vec(),
         check: check_key(env),
-        counted: deck.counts().main,
+        counted: deck.led(),
     }
 }
 
 fn rail_key(env: &Env) -> RailKey {
     let deck = env.deck();
-    let c = deck.counts();
+    let c = deck.library_counts();
+    let zone = env.ui().zone().unwrap_or(Zone::Main);
     RailKey {
         commanders: deck.commanders().to_vec(),
+        commander_rows: commander_rows(deck),
+        faults: deck.report().problems.clone(),
         counts: (c.main, c.side),
+        listed: deck
+            .last_added()
+            .iter()
+            .map(|slot| deck.listed_of(*slot, zone))
+            .collect(),
         tab: env.ui().tab,
         last: deck.last_added().to_vec(),
         revision: deck.pool_revision(),
@@ -870,7 +890,7 @@ fn rail_key(env: &Env) -> RailKey {
 fn tabbar_key(env: &Env) -> TabbarKey {
     TabbarKey {
         pane: env.ui().pane,
-        main: env.deck().counts().main,
+        size: env.deck().led(),
     }
 }
 

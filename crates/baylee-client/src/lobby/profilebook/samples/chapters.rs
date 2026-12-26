@@ -101,8 +101,10 @@ pub(super) fn file(shelf: &mut Shelf) {
 /// The deck's cards and when it was saved, as the lobby says it.
 fn size(deck: &Deck, lang: Lang) -> String {
     let now = crate::lobby::parts::now_secs();
+    let leaders = deck.size.leaders;
     let summary = DeckSummary {
-        copies: deck.copies,
+        copies: deck.size.cards + leaders,
+        commanders: (0..leaders).map(|at| at.to_string()).collect(),
         updated_at: now.saturating_sub(3 * 24 * 60 * 60),
         ..DeckSummary::default()
     };

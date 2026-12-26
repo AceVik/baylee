@@ -13,7 +13,7 @@ use baylee_account::{Endpoint, SignedToken, Token};
 use central_crypto::jwt::{
     Act, ActClaim, GatewayClaims, KeySet, OrderClaim, Purpose, RevocationClaims, SigningKey,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -51,6 +51,8 @@ pub struct Shared {
     web: Mutex<webplay::Web>,
     /// The account each first byte names.
     accounts: Mutex<HashMap<u8, uuid::Uuid>>,
+    /// Those of them that administer the gateway.
+    administrators: Mutex<HashSet<u8>>,
     /// The revoked sessions in the order they ended: number one is first.
     revoked: Mutex<Vec<String>>,
     /// The gateway its messages are for.
@@ -171,6 +173,7 @@ impl Stub {
             ranked_capacity: AtomicU64::new(0),
             web: Mutex::default(),
             accounts: Mutex::default(),
+            administrators: Mutex::default(),
             revoked: Mutex::default(),
             gateway: Mutex::default(),
             delay: AtomicU64::new(u64::try_from(delay.as_millis()).expect("fits")),
@@ -210,6 +213,12 @@ impl Stub {
     #[must_use]
     pub fn account(&self, key: u8) -> uuid::Uuid {
         self.shared.accounts.lock().expect("the map")[&key]
+    }
+
+    /// The account of `key` administers the gateway.
+    pub fn appoint(&self, key: u8) {
+        let mut administrators = self.shared.administrators.lock().expect("the set");
+        administrators.insert(key);
     }
 
     /// `key` names a new account.
@@ -438,6 +447,14 @@ fn good_answer(line: &str, body: &[u8], shared: &Shared) -> Answer {
             None => ("409 Conflict", "application/json", Vec::new()),
         },
         Ok(Request::RegisterInvalidate { .. }) => json(&Response::Done),
+        Ok(Request::GatewayAdministrator { account }) => {
+            let accounts = shared.accounts.lock().expect("the map");
+            let administrators = shared.administrators.lock().expect("the set");
+            let administers = administrators
+                .iter()
+                .any(|key| accounts[key].as_bytes() == &account);
+            json(&Response::GatewayAdministrator { administers })
+        }
         Ok(Request::GatewayRevocations { after }) => {
             let last = shared.last();
             let token = (after < last).then(|| {

@@ -168,14 +168,19 @@ pub enum Action {
     /// 2 life, then none again (CR 107.4f).
     PayLife,
     /// Remember the answer to the question that stands, for longer with each
-    /// press (`recall`). Last in the enum, so a stored keymap's order does
-    /// not move.
+    /// press (`recall`).
     Remember,
+    /// Turn [`AutoRule::SkipOpponentTurns`] on or off, as its switch on the
+    /// shelf does (unbound by default, like [`Action::Friends`]).
+    AutoPassTurns,
+    /// The same for [`AutoRule::PassStack`]. Last in the enum with the row
+    /// above, so a stored keymap's order does not move.
+    AutoPassStack,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 58] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
@@ -207,6 +212,8 @@ impl Action {
         Self::RailDown,
         Self::HoldForStack,
         Self::HoldForTurn,
+        Self::AutoPassTurns,
+        Self::AutoPassStack,
         Self::MulliganKeep,
         Self::MulliganTake,
         Self::AnswerYes,
@@ -299,6 +306,8 @@ impl Action {
             Self::ArrangeBoards => Phrase::ActArrangeBoards,
             Self::PayLife => Phrase::ActPayLife,
             Self::Remember => Phrase::RecallChip,
+            Self::AutoPassTurns => Phrase::AutoPassTurnsSwitch,
+            Self::AutoPassStack => Phrase::AutoPassStackSwitch,
         }
     }
 
@@ -338,7 +347,9 @@ impl Action {
             | Self::RailUp
             | Self::RailDown
             | Self::HoldForStack
-            | Self::HoldForTurn => Phrase::GroupPhases,
+            | Self::HoldForTurn
+            | Self::AutoPassTurns
+            | Self::AutoPassStack => Phrase::GroupPhases,
             Self::MulliganKeep
             | Self::MulliganTake
             | Self::AnswerYes
@@ -679,6 +690,8 @@ impl Keymap {
             }],
         );
         bind(Action::Friends, Vec::new());
+        bind(Action::AutoPassTurns, Vec::new());
+        bind(Action::AutoPassStack, Vec::new());
         Self { bindings }
     }
 
@@ -732,6 +745,8 @@ impl Keymap {
         map.bindings.remove(&Action::CyclePerspective);
         map.bindings.remove(&Action::ArrangeBoards);
         map.bindings.remove(&Action::PayLife);
+        map.bindings.remove(&Action::AutoPassTurns);
+        map.bindings.remove(&Action::AutoPassStack);
         map
     }
 
@@ -983,6 +998,16 @@ impl AutoRule {
             Self::SkipEmptyAttacks => Phrase::AutoSkipAttacksDetail,
             Self::SkipEmptyBlocks => Phrase::AutoSkipBlocksDetail,
             Self::PassStack => Phrase::AutoPassStackDetail,
+        }
+    }
+
+    /// The key row that turns it, for the two that stand on the table's shelf.
+    #[must_use]
+    pub const fn action(self) -> Option<Action> {
+        match self {
+            Self::SkipOpponentTurns => Some(Action::AutoPassTurns),
+            Self::PassStack => Some(Action::AutoPassStack),
+            Self::PassWhenNothingToDo | Self::SkipEmptyAttacks | Self::SkipEmptyBlocks => None,
         }
     }
 
@@ -1714,9 +1739,18 @@ mod tests {
     #[test]
     fn the_standard_keymap_binds_every_action_exactly_once() {
         let map = Keymap::standard();
-        // The friends drawer is a pointer-first surface: it ships with a row
-        // and no key (the player may bind one), so it is the one exemption.
-        for action in Action::ALL.into_iter().filter(|a| *a != Action::Friends) {
+        // The friends drawer and the shelf's two switches are pointer-first:
+        // they ship with a row and no key (the player may bind one).
+        let keyless = [
+            Action::Friends,
+            Action::AutoPassTurns,
+            Action::AutoPassStack,
+        ];
+        for action in keyless {
+            assert!(map.bindings.contains_key(&action), "{action:?} has no row");
+            assert!(map.chords(action).is_empty(), "{action:?} ships with a key");
+        }
+        for action in Action::ALL.into_iter().filter(|a| !keyless.contains(a)) {
             assert!(
                 !map.chords(action).is_empty(),
                 "{action:?} has no default binding, so a keyboard player cannot reach it"
@@ -2331,7 +2365,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 56);
+        assert_eq!(Action::ALL.len(), 58);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,
@@ -2377,6 +2411,43 @@ mod tests {
             map.chords(Action::ChatOpen)[0],
             *map.chords(Action::Confirm).first().unwrap(),
             "plain Enter stays the table's"
+        );
+    }
+
+    /// The shelf's two switches came with a row each and no key. A keymap
+    /// saved before them reads as it was, and one the player gives a key
+    /// keeps it.
+    #[test]
+    fn a_keymap_from_before_the_shelf_switches_reads_as_it_was() {
+        let rows = [AutoRule::SkipOpponentTurns, AutoRule::PassStack]
+            .map(|rule| rule.action().expect("a switch on the shelf has a row"));
+        assert_eq!(rows, [Action::AutoPassTurns, Action::AutoPassStack]);
+        for action in rows {
+            assert_eq!(action.group(), Phrase::GroupPhases, "{action:?}");
+        }
+        let mut before = Keymap::standard();
+        before.bindings.retain(|action, _| !rows.contains(action));
+        before.bind(Action::ToggleLog, vec![Chord::key("KeyO")]);
+        let stored = |keymap: &Keymap| {
+            Preferences::from_json(
+                &Preferences {
+                    keymap: keymap.clone(),
+                    ..Preferences::default()
+                }
+                .to_json(),
+            )
+            .keymap
+        };
+        let read = stored(&before);
+        assert_eq!(read, before);
+        for action in rows {
+            assert!(read.chords(action).is_empty(), "{action:?} took a key");
+        }
+        let mut own = read;
+        own.bind(Action::AutoPassStack, vec![Chord::key("KeyY")]);
+        assert_eq!(
+            stored(&own).chords(Action::AutoPassStack),
+            &[Chord::key("KeyY")]
         );
     }
 

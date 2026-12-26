@@ -494,15 +494,11 @@ pub(super) fn preview_sheet(
         tokens::ACCENT,
     );
     commands.entity(meta_badges).add_child(fmt_badge);
-    let copies = if deck.copies > 0 {
-        deck.copies
-    } else {
-        u32::try_from(deck.cards).unwrap_or(0)
-    };
+    let side = u32::try_from(deck.sideboard).unwrap_or(u32::MAX);
     let count_badge = parts::badge(
         commands,
         kit,
-        &Phrase::DeckMeta.fill(lang, &[&copies.to_string(), &deck.sideboard.to_string()]),
+        &deck.led().with_side(lang, side),
         tokens::INK,
     );
     commands.entity(meta_badges).add_child(count_badge);
@@ -556,28 +552,31 @@ pub(super) fn preview_sheet(
     // 3. Card sections
     match &lib.preview {
         Some((id, snapshot)) if *id == deck.id => {
-            if !snapshot.commanders.is_empty() {
+            // The commander stands in its own section, so the sections below
+            // hold and count the other cards.
+            let parted = snapshot.parted();
+            if !parted.leaders.is_empty() {
                 body.push(parts::caption(
                     commands,
                     kit,
                     &format!(
                         "{} ({})",
                         Phrase::LibraryCommanders.text(lang),
-                        snapshot.commanders.len()
+                        parted.leaders.len()
                     ),
                 ));
                 body.push(spawn_preview_section_container(
                     commands,
                     kit,
-                    &snapshot.commanders,
+                    &parted.leaders,
                     p_view,
                 ));
             }
-            if !snapshot.cards.is_empty() {
+            if !parted.cards.is_empty() {
                 if grouped {
                     let mut buckets: std::collections::BTreeMap<(u8, &'static str), Vec<String>> =
                         std::collections::BTreeMap::new();
-                    for line in &snapshot.cards {
+                    for line in &parted.cards {
                         let row = baylee_core::deckrow::parse(line).ok();
                         let name = row.as_ref().map_or(line.as_str(), |r| r.name.as_str());
                         let key = lookup_pool_card(name)
@@ -612,7 +611,7 @@ pub(super) fn preview_sheet(
                     body.push(spawn_preview_section_container(
                         commands,
                         kit,
-                        &snapshot.cards,
+                        &parted.cards,
                         p_view,
                     ));
                 }

@@ -4,7 +4,8 @@
 //! wins ([`balance`]), when people play ([`people`]), how connections held
 //! ([`connections`]), how the AIs did ([`ai_results`]) and what is played
 //! ([`modes`]), its finished games ([`games`]), its accounts and their bans
-//! ([`players`]) and what everybody here was told ([`notices`]).
+//! ([`players`]) and what everybody here was told ([`notices`]). What was there
+//! before any of it is filled in behind the running gateway ([`fill`]).
 //!
 //! Nothing here answers with a sign-in name, an address, a session or a deck's
 //! cards. A record is read by the background alone, which adds up what
@@ -15,6 +16,7 @@ pub mod ai_results;
 pub mod balance;
 pub mod card_use;
 pub mod connections;
+pub mod fill;
 pub mod games;
 pub mod modes;
 pub mod notices;

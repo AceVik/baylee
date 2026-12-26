@@ -599,6 +599,8 @@ pub struct TrayRevision {
     browser: super::BrowserGate,
     /// The snapshot the rows describe.
     seq: Option<u64>,
+    /// And the hidden cards an administrator is shown beside it.
+    hidden: Option<u64>,
     /// The cards that stand first in a search, and how often they were found.
     often: Vec<(ObjectId, u16)>,
     /// Which rows are ticked — and, in an ordering, their place numbers.
@@ -735,6 +737,10 @@ pub fn sync_tray(
         commands.insert_resource(TraySyntax { open: false });
     }
     let seq = duel.board.as_ref().map(|b| b.seq);
+    let hidden = duel
+        .administrator
+        .as_ref()
+        .map(baylee_client_core::administrator::Administrator::revision);
     let selected: Vec<ObjectId> = duel
         .interaction
         .as_ref()
@@ -777,6 +783,7 @@ pub fn sync_tray(
     let showing = drawn && !reveal.closing;
     if revision.browser == browser
         && revision.seq == seq
+        && revision.hidden == hidden
         && revision.selected == selected
         && revision.aim == aim
         && revision.arrangement.as_ref() == arrangement
@@ -811,6 +818,7 @@ pub fn sync_tray(
     revision.stale = false;
     revision.browser = browser.clone();
     revision.seq = seq;
+    revision.hidden = hidden;
     revision.often = duel.browser.often().to_vec();
     revision.selected.clone_from(&selected);
     revision.aim = aim;

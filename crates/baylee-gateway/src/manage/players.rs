@@ -310,7 +310,9 @@ struct ManageBan {
 /// @summary Ban an account, as its gateway's administrator
 /// @description Bans an account the way `PUT /admin/accounts/{id}/ban` does,
 /// replacing any ban it had: it leaves every room and game, its sockets close
-/// and its sessions here end. Nobody bans their own account from here. Asked for
+/// and its sessions here end. Nobody bans their own account from here, nor that of
+/// another administrator of this gateway or of its owner: Baylee Central is asked
+/// whether it is one, and nobody is banned while it does not answer. Asked for
 /// with a token Central signed at that moment for this account. Logged with the
 /// administrator's account at Central, without the reason.
 /// @tag Administration
@@ -320,7 +322,7 @@ struct ManageBan {
 /// @return 204: "Banned"
 /// @return 400: `$ErrorBody` "Not a ban (an unknown field included), no reason, one over 500 characters or of two lines, or an end that is not RFC 3339 or has passed"
 /// @return 404: `$ErrorBody` "No such account"
-/// @return 409: `$ErrorBody` "It is the caller's own account"
+/// @return 409: `$ErrorBody` "It is the caller's own account, or this gateway's administrator or owner"
 /// @insert `ManageOrderRefusals`
 async fn ban(
     State(state): State<Shared>,
@@ -342,7 +344,14 @@ async fn ban(
     }
     let account = id.into_bytes();
     ordered(&state, &admin, &order.token, OrderClaim::Ban { account }).await?;
-    crate::moderation::ban_account(&state, &id.to_string(), ban, &by(&admin)).await?;
+    let id = id.to_string();
+    if crate::central::administers(&state, &id).await? {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "this account administers this gateway",
+        ));
+    }
+    crate::moderation::ban_account(&state, &id, ban, &by(&admin)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

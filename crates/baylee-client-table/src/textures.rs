@@ -753,6 +753,12 @@ pub fn drive_preloads(
                 // shown. Preloading it would be fetching the art of a card the
                 // player is not entitled to know is in the game at all.
                 .filter(|print| statics.print(*print).is_some())
+                // One an administrator is lent is a card in a hand or a
+                // library: it is fetched when it is looked at.
+                .filter(|print| {
+                    let lender = duel.administrator.as_ref();
+                    !lender.is_some_and(|lender| lender.lent(*print))
+                })
                 .map(|print| ImageKey::new(print, 0, ArtSize::Small))
                 .filter(|k| !preload.queued.contains(k))
                 .collect();

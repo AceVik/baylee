@@ -75,7 +75,13 @@ fn a_tap_reads_a_card_of_the_deck_that_stands_and_a_press_beside_puts_it_down() 
     };
     let read = |app: &mut App| {
         press(app, Press::Draft(Action::Read(Spot::Row(1))));
-        app.update();
+        // A page drawn again in the same step has its card back in the next.
+        for _ in 0..4 {
+            app.update();
+            if large(app).is_some() {
+                break;
+            }
+        }
         assert_eq!(large(app), Some(Spot::Row(1)));
     };
     read(&mut app);

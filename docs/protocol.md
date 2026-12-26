@@ -4268,8 +4268,9 @@ count of open watch sockets).
 An administrator of a gateway may follow a running game there without anybody
 at the table being told (owner, 22.12.2026), a table closed to spectators
 included. They are shown what a spectator is shown, built from the same
-`SpectatorView`: no hand, no face-down card, no chat, and nothing they send
-is read.
+`SpectatorView`, and beside it, where the operator switched that on and on a
+stream of its own, what the table hides (owner, 25.12.2026; §"What the
+administrator sees"). They see no chat, and nothing they send is read.
 
 **It is on unless the gateway's operator sets `BAYLEE_ADMIN_WATCH=off`** (owner,
 23.12.2026), apart from the rest of the administration: then
@@ -4299,9 +4300,12 @@ is read.
 - **Not every game.** `409` for a game that is not being played or whose
   engine is still coming, one whose engine speaks an engine link below 2
   (started before the update that brought this: it would count the socket as
-  a spectator), one the administrator has a chair in, a ranked match two hosts
-  run together, and an Adventure encounter, a Tower run or a challenge, whose
-  own rules say who sees them.
+  a spectator), one the administrator has a chair in, any pairing of a draft
+  they were in when it began (its players are their next opponents, with the
+  same decks; one who leaves the draft waits until that pairing is over), a
+  ranked match two hosts run together, and an Adventure encounter, a Tower run
+  or a challenge, whose own rules say who sees them. They end none of the first
+  two either.
 - **Bounds.** Two games for an administrator, two administrators for a game,
   eight sockets for a gateway (`429`).
 - **The end of the right.** The socket is bound to the administrator's
@@ -4311,6 +4315,68 @@ is read.
   it Central's word of that moment.
 - Watching this way is not logged, as no reading by an administrator is
   (owner, 18.12.2026).
+
+### What the administrator sees
+
+Every hand, every library in its order from the top, the sideboards where a
+game has them, the face of every permanent and exiled card that lies face
+down, and which seat is being asked right now and for how long. It is the one
+exception to "hidden information is unrepresentable in a view", and it is an
+exception by being no view: `PlayerView` and `SpectatorView` have no field for
+any of it (`docs/architecture.md` §"The one exception").
+
+- **Off until the operator switches it on**
+  (`BAYLEE_ADMIN_WATCH_EVERYTHING=on`). Until then every game is followed as a
+  spectator sees it, whatever a socket asks for: no watcher counts as one who
+  wants everything, so no engine builds a frame of it.
+- **Asked for.** The watch socket is opened with `&everything=true`. That says
+  something only on a ticket of `POST /manage/games/{id}/watch`; on a
+  spectator's it changes nothing. Of the ticket's answer, `everything` says
+  whether this game shows it, and where it does not, `withheld` says why:
+  `switched_off` (the operator), or `before_update` for an engine link below 3
+  (a game that began before the update). Such a game is followed as a spectator
+  sees it, and the client says which of the two it is in one line.
+- **Who has seen it takes no chair there.** The gateway remembers, for as long
+  as it holds the game, which accounts were given the hidden cards, and hands
+  that on to the game's rematch, which plays the same decks: joining, a seat
+  bridge, a hosted model and an agent in their name are refused with `409`. A
+  chair is only ever taken while a table waits, so in the running game itself
+  there is none to take. It is in no listing and in no kept row: a restart
+  forgets it.
+- **Engine to gateway.** `SpectatorsChanged.unseen_everything` counts the
+  sockets that asked. While there is one, the engine sends
+  `AdministratorFrame { envelope }` (link 3), a message of its own and no mark
+  on a `SpectatorFrame`: a gateway that does not know it passes over it. With
+  no such socket none is built, and with one only when the game moved, a seat was
+  asked anew or somebody came. It goes out behind what the same step tells
+  everybody else (`deliver`), and counts in no game's traffic. `unseen_joined`
+  starts the stream again with a whole frame.
+- **Gateway to socket.** The envelope holds an `AdministratorTable { layout,
+  frame }`. The gateway keeps it on a channel only these sockets listen to, in
+  a type only their code can open (`routes/watch/hidden.rs`), and asks before
+  every frame whether the right still stands and the administrator has no chair
+  in the game. A frame for a seat or for the spectators that is one of these is
+  dropped and logged without a card.
+- **`frame`** is an `AdministratorFrame` of `baylee-view`
+  (`administrator.rs`), postcard as every view is, in the layout `layout`
+  names (`ADMINISTRATOR_VERSION`, apart from the views' own). The first is
+  whole; those after it carry the zones that changed. A client that misses one
+  opens a new socket, and one that does not know the layout shows the
+  spectator's table and says so. The frame brings the printings of the cards
+  in it, since the public print table holds only what the public has seen.
+- **Beside the public stream, not in it.** The two are not ordered against
+  each other. A client keeps the hidden cards apart from its view and draws
+  them over it by object id, so a card that is on its way between two zones is
+  for a moment in both or in neither.
+- **Nobody else.** A seat, a spectator, the record, the tape, the log and every
+  engine hash are byte for byte what they are with nobody watching: the three
+  tests above run with everything shown as well, and
+  `a_hidden_card_is_named_to_the_administrator_and_to_no_other_socket` (the
+  engine) and `the_houses_hand_reaches_the_administrator_and_no_other_socket`
+  (the gateway) read every message to every other socket of such a game. The
+  reader every other table's
+  client uses drops both messages (`baylee_local_link::host_message`).
+- A table on the local network, a Tower run and a match of two hosts send none.
 
 ## The curtain: prepare together, enter together (#256)
 
@@ -4495,7 +4561,9 @@ restored game is not given to an engine below that (it would start the game
 anew), which ends the game with "this engine cannot pick a game up from its
 record"; from 2 it knows a spectator nobody is told of
 (`SpectatorsChanged.unseen`, §"Watching as an administrator"), which a game on
-an engine below that does not get. A client from before #271
+an engine below that does not get; from 3 it sends an administrator who follows
+the game what the table hides (`AdministratorFrame`, §"What the administrator
+sees"), and below that they see what a spectator sees. A client from before #271
 says no protocol and is refused. It does not know `HelloAck`, so it sees a
 socket that closed, dials again on its schedule and gives up as unreachable.
 A client that is already shipped cannot be taught more than that.
@@ -5246,7 +5314,7 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 | `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
 | `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
 | `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says, or closes it as §"Closing a waiting table" does; `202`; `404`, `409` as there, and `409` for a table the caller has a chair in, an Adventure encounter and a Tower run |
-| `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in"}` for §"Watching as an administrator" |
+| `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in", "everything", "withheld"}` for §"Watching as an administrator"; `everything` says whether the socket can carry §"What the administrator sees", and `withheld` why it cannot |
 
 One reading of the lobby or of the measurements answers everybody who asks
 within the next second; what the caller may do at a table (`acts`) is looked up
@@ -5305,19 +5373,25 @@ above, the same bounds, the same headers.
 | `GET /manage/cards/blocks?offset=` | the blocks and their history, those in force first |
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
-| `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether a line can be said there (`say`) and a person taken out (`remove`) |
+| `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
 | `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it |
 
 | order | body beside `token` | what it does |
 | --- | --- | --- |
-| `POST /manage/players/{id}/ban` | `reason` (500 characters), `until` or `null` | as `PUT /admin/accounts/{id}/ban`; not one's own account (`409`) |
+| `POST /manage/players/{id}/ban` | `reason` (500 characters), `until` or `null` | as `PUT /admin/accounts/{id}/ban`; not one's own account, nor another administrator's of this gateway or its owner's (`409`): the gateway keeps no list of them and asks Central (`GatewayAdministrator`), and refuses (`503`) when it does not answer |
 | `POST /manage/players/{id}/unban` | | as `DELETE /admin/accounts/{id}/ban` |
 | `POST /manage/cards/blocks` | `card`, `reason` (200), `until` or `null` | as `POST /admin/cards/blocks` |
 | `POST /manage/cards/blocks/{id}/lift` | | as `DELETE /admin/cards/blocks/{id}` |
 | `POST /manage/announcements` | `text` (300), `weight`, `starts_at` for a maintenance, `until` (14 days at most) | tells everybody here; ten hold at most (`409`) |
 | `POST /manage/announcements/{id}/end` | | takes it back |
-| `POST /manage/games/{id}/say` | `text` (200) | says a line to one table; not to a ranked match (`409`) |
+| `POST /manage/games/{id}/say` | `text` (200) | says a line to one table; not to a ranked match, nor to a table the caller sits at or hosts (`409`) |
 | `POST /manage/games/{id}/remove` | `account` | takes a person out of a waiting room of the lobby, its host too; not out of a running game (`409`) |
+
+**What an administrator writes for players** (a reason, an announcement, a line)
+is one plain line: a control character, a line or paragraph separator (U+2028,
+U+2029), a sign that turns the text's direction or one of the unseen U+200B to
+U+200F is `400`. The zero-width joiner (U+200D) is taken inside an emoji alone.
+The console's routes hold to the same.
 
 **An order's token** is not the token of an act. Central signs it for this
 session and **this very order on this very thing** (`Request::GatewayOrder`,
@@ -5345,7 +5419,8 @@ server cannot do it yet, and everything else works.
 - A ranked chair has a name only at Central. It is a chair without a person
   here: such a game counts in every sum but `players`, and is on nobody's page.
 - A commander or a colour identity that fewer than five decks had is not listed
-  (`listed_from`): it would tell of a person.
+  (`listed_from`): it would tell of a person. Nor is a card in any list of
+  `/manage/statistics/cards` but `never`; the sums of a coverage hold it.
 - Every sum of `/manage/statistics` is counted at most once a minute for a period
   of up to 30 days and once in ten for a longer one, one at a time in the whole
   gateway, in one read-only transaction whose queries end after 20 seconds.
@@ -5371,6 +5446,11 @@ server cannot do it yet, and everything else works.
 - "Back" is an account, no guest, that is here again after more than 14 days;
   counted for each day since this release (`people_day`). An account is away by
   its `last_here`.
+- What was there before migrations 44 and 45 is filled in behind the running
+  gateway, for some minutes after the first start with them: the kind of older
+  games, `last_here`, the bans before. Until then it is unknown, as `unknown`,
+  `null`, `away_unknown` or a history without the ban in force; `back_since` is
+  the end of it.
 - A language model is called what its program called itself, which nobody
   checked. When such a program answers without asking its model, no record says
   so; `stood_in` counts only answers the house gave because the program was gone.

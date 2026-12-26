@@ -17,15 +17,19 @@
 
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
+use icons::Look;
 
 pub(super) mod ai_log;
 mod controls;
+mod icons;
 pub(in crate::hud) use controls::Controls;
 pub(super) mod drawer;
 pub mod log;
 pub(super) mod menu;
 pub(super) mod players;
+mod remember;
 pub mod switches;
+mod tools;
 // The transport bar a replay stands in the shelf's middle.
 pub mod replay_bar;
 // Not `hud::tray`, which is the zone dialog. These are the two doors in the
@@ -191,9 +195,9 @@ pub struct LedgeRevision {
     /// Whether the table plays a replay: the replay bar stands in the
     /// shelf's place and the hand's tools step aside for it.
     pub(super) replay: bool,
-    /// The shelf's two switches, on or off ([`switches::SWITCHES`]): a
-    /// press here or on the settings' row redraws them on the next frame.
-    pub(super) switches: [bool; 2],
+    /// What stands in the row at the right end, which is how much of the shelf
+    /// the question has to leave it.
+    pub(super) doors: tray::Doors,
     /// What the memory has to say to the question, and how far a run of
     /// equal triggers is picked: both follow the pointer and not the board.
     pub(super) recall: crate::recall::Face,
@@ -227,136 +231,6 @@ const BUTTON_PAD_X: f32 = 10.0;
 /// `BoxSizing::BorderBox` a 28-pixel outside and a 1-pixel border leave 26,
 /// and this is what a 13-point line is given of it.
 const BUTTON_PAD_Y: f32 = 4.0;
-
-/// What the left of the shelf takes: the hand's sorting buttons, at the
-/// window's own edge.
-///
-/// It was the mana pool's worst case, 365 px of label and six entries, until
-/// the owner moved the pool off this shelf and put these in its place —
-/// *"Dafür verschiebe die Hand Sorting Buttons in der Actions-Bar ganz nach
-/// links und mache sie etwas kleiner"* (19.09.2026). The tools used to stand
-/// at `LEFT_RESERVED` with their own measured width added on top of it; now
-/// they start at [`EDGE`] and this is the whole of the left column.
-///
-/// **Reserved rather than followed**, still, and that is not the same
-/// argument it was. §2.3 refuses to centre the question between its
-/// neighbours so that it does not move when a mana pip arrives; the pool's
-/// contents changed *inside* one question and a reservation that followed
-/// them would have been that refusal undone one level down. These do not.
-/// What changes this row's width is the interface language and whether the
-/// window is wide enough for all five buttons, neither of which can move
-/// while a question stands — so reserving the wider language is caution and
-/// no longer a requirement.
-///
-/// The number is **measured**, as its predecessor was, because
-/// [`super::text_width`] is an estimator that was four pixels low on the
-/// pool's own label — and it is measured in two halves, because the client
-/// draws one language at a time. The German row was photographed at 1728 and
-/// runs from [`EDGE`] to 281.0, so it is **269.0** wide; the five labels'
-/// own widths came out of the shipped `AlegreyaSans-Bold` at the pixel size
-/// this row sets it (`TOOL_PT` × [`super::UI_SCALE`]), where English is 14.5
-/// wider than German across the five. 269.0 + 14.5 is 283.5 and this rounds
-/// up. The current readability scale adds ten percent; reserve that increase
-/// over the whole row so the marks and padding keep some spare room too.
-///
-/// English is the wider of the two here, which is the opposite way round from
-/// [`RIGHT_RESERVED`]: "Draw order" is 10.6 px wider than "Zugfolge" and
-/// "Type" 5.6 wider than "Typ", against "Color" saving 1.8 on "Farbe".
-const TOOLS_WIDE: f32 = 312.0;
-
-/// The same row when the window is too narrow for all five, and one button
-/// cycles through the orders instead.
-///
-/// Its label is the longest of the five wearing `Hand: … ›`, so it is wider
-/// than any single button of the wide row and narrower than two of them.
-/// `Hand: Draw order ›` sets 89.8 wide in the same face at the same size, and
-/// what a button puts around its label — two borders, the air either side,
-/// the step to the mark and the mark itself — measured 23.2 to 25.7 across
-/// the five photographed buttons, the spread being the marks' own advances.
-/// The former scale reserved 89.8 + 25.7, rounded up. The current reservation
-/// includes the ten-percent readability increase.
-const TOOLS_NARROW: f32 = 128.0;
-
-/// What the left column takes at this width, [`EDGE`] included.
-///
-/// The threshold is [`sync_ledge`]'s own — a window at least 1400 px wide is
-/// given all five buttons — and it is written in both places rather than
-/// passed, because the row is *built* there and *reserved* here and a
-/// parameter would only make it look as though one of them decided.
-fn tools_reserved(window_w: i32) -> f32 {
-    EDGE + if window_w >= WIDE_ENOUGH_FOR_FIVE {
-        TOOLS_WIDE
-    } else {
-        TOOLS_NARROW
-    }
-}
-
-/// How wide a window has to be before the hand is sorted by five buttons
-/// rather than by one that cycles.
-const WIDE_ENOUGH_FOR_FIVE: i32 = 1400;
-
-/// How tall one of those buttons is.
-///
-/// *"und mache sie etwas kleiner"*, which is a comparison and needs the thing
-/// it is smaller **than**: [`BUTTON_H`], the height of anything a player
-/// presses on this shelf. These are the one row here that is not an answer to
-/// the question — a standing preference, set once and read at a glance — so
-/// they are the one row allowed under that height. Eight pixels of it, which
-/// is twice what a strip's own button gives up ([`STRIP_H`] takes four) — the
-/// strip is still a control the player presses and this row is a label they
-/// read, so the two are smaller than a button for different amounts and for
-/// different reasons.
-const TOOL_H: f32 = BUTTON_H - 8.0;
-
-/// A sorting button's own air, left and right of its contents.
-const TOOL_PAD_X: f32 = 5.0;
-
-/// Between the mark and the word it belongs to.
-const TOOL_MARK_GAP: f32 = 3.0;
-
-/// And between two of the buttons.
-const TOOL_GAP: f32 = 3.0;
-
-/// The size a sorting button's word is set at.
-const TOOL_PT: f32 = 10.0;
-
-/// And its mark, which is a picture and carries the smaller of the two.
-const TOOL_MARK_PT: f32 = 9.0;
-
-/// The same for the right column: the burger, and the log's and the zones'
-/// doors beside it.
-///
-/// **Measured** like [`TOOLS_WIDE`] and for the same reason — `arrange`
-/// slides the question to clear what it is told the neighbours take, so a
-/// column wider than it says crowds the question by the difference. Here the
-/// measurement is short, because no button in it has a label: [`EDGE`],
-/// [`menu::BURGER`] and [`tray::WIDTH`], 108 px against the 222 the pair
-/// took. The doors are not the shelf's children ([`tray`] says why), but
-/// they stand in its row, so their room is reserved here all the same
-/// (#264).
-///
-/// What the 222 was, kept because it is what the number is *against*: the
-/// shipped Bold at 13 points put "Remis anbieten" at 119.1 as a button,
-/// "Aufgeben" at 82.9, `BUTTON_GAP` between them and `EDGE` outside — German
-/// being the wider of the two, English 193.4. §2.3 had estimated 214.
-///
-/// And the **armed** concession was never in it, which was §10.2 step 5's
-/// finding rather than an omission: "Aufgeben? Nochmal drücken" is 200.4
-/// wide, so §4.3's pair-that-grows-leftwards would have been 339.5. Reserving
-/// that would have dropped every 1280 window to `Compact` for the whole game
-/// to pay for a state lasting one click; drawing it unreserved put it 71.5 px
-/// over the middle's last button — and the right column is spawned after the
-/// middle, so the grown button would win the pick over the right end of "Zug
-/// überspringen" and a skip-turn click would concede the game. The answer was
-/// that the armed concession **stood alone**, with the draw offer taken out
-/// from beside it.
-///
-/// That whole knot is gone rather than smaller. The concession is a row in a
-/// panel of fixed width now ([`menu`]), so there is nothing for it to grow
-/// over and no reason to take its neighbour away — and the draw offer keeps
-/// its place as a dead row, which is what stops the confirm row sliding up
-/// under a pointer that is about to press it.
-const RIGHT_RESERVED: f32 = EDGE + menu::BURGER + tray::WIDTH;
 
 /// What the left column calls itself, set quietly.
 ///

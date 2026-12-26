@@ -1271,6 +1271,7 @@ pub struct DeckBuilder {
 pub mod advisor;
 mod builder;
 pub mod goldfish;
+mod leaders;
 pub mod legality;
 pub mod limited;
 pub mod saves;
@@ -1298,6 +1299,8 @@ pub fn rarity_label(rarity: Rarity, lang: Lang) -> &'static str {
 mod edits_tests;
 #[cfg(test)]
 mod flavor_tests;
+#[cfg(test)]
+mod leaders_tests;
 #[cfg(test)]
 mod legality_tests;
 #[cfg(test)]

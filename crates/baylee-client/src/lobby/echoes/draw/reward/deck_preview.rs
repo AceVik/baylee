@@ -97,9 +97,8 @@ fn mana_curve_strip(commands: &mut Commands, parent: Entity, kit: Kit, run: &api
         let slot = usize::try_from(face.mana_cost.cmc()).unwrap_or(6).min(6);
         bins[slot] = bins[slot].saturating_add(copies);
     };
-    if let Some(formation) = &run.cards.formation {
-        count_card(formation.commander, 1);
-    }
+    // The library alone, as the builder's own curve is: the commander stands
+    // in the section above it.
     for stack in &run.cards.deck {
         count_card(stack.card, u16::from(stack.copies));
     }

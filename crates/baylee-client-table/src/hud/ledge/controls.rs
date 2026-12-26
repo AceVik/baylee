@@ -28,6 +28,26 @@ impl Controls {
         }
     }
 
+    /// The controls of a seat at this table: a finger's while a finger plays a
+    /// live seat, a pointer's otherwise.
+    pub(super) fn of(
+        duel: &Duel,
+        input: Option<&crate::shellkit::InputClass>,
+        ui: Option<&UiScale>,
+    ) -> Self {
+        let finger = input.copied().unwrap_or_default() == crate::shellkit::InputClass::Touch;
+        if finger && duel.ending().is_none() && duel.replay.is_none() && !duel.watching {
+            Self::touch(ui.map_or(1., |s| s.0))
+        } else {
+            Self::default()
+        }
+    }
+
+    /// How wide an icon button of the shelf is: its square, or a finger.
+    pub(super) fn icon(self) -> f32 {
+        if self.gestures { self.hit } else { icons::ICON }
+    }
+
     pub(super) fn roomy(self) -> bool {
         self.hit > 56.
     }
@@ -55,7 +75,7 @@ impl Controls {
         self,
         commands: &mut Commands,
         parent: Entity,
-        available: f32,
+        room: Room,
         sheet: bool,
     ) -> Entity {
         if !self.gestures {
@@ -66,11 +86,14 @@ impl Controls {
             .entity(parent)
             .entry::<Node>()
             .and_modify(move |mut n| {
+                n.left = px(room.left);
+                n.right = px(room.right);
                 n.top = px(-rise - LIP);
                 n.bottom = px(0);
                 n.padding = UiRect::default();
+                n.column_gap = px(0);
             });
-        let max_width = available.max(self.hit);
+        let max_width = room.width().max(self.hit);
         let panel = commands
             .spawn((
                 Node {
@@ -95,7 +118,27 @@ impl Controls {
                 Pickable::default(),
             ))
             .id();
-        commands.entity(parent).add_child(panel);
+        // The panel stands on the window's middle. The side with more room has
+        // a slack that gives way before the panel does, so a wide one slides
+        // off the middle instead of shrinking or running under a button.
+        let slack = room.right - room.left;
+        let give = commands
+            .spawn((
+                Node {
+                    width: px(slack.abs()),
+                    min_width: px(0),
+                    flex_shrink: 10_000.,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let order = if slack > 0. {
+            [give, panel]
+        } else {
+            [panel, give]
+        };
+        commands.entity(parent).add_children(&order);
         panel
     }
 
@@ -107,7 +150,9 @@ impl Controls {
         if !self.gestures {
             return;
         }
-        let width = crate::hud::text_width(text, self.size(SENTENCE_PT), false);
+        // Two pixels over its letters: laid out on whole screen pixels, a word
+        // that fitted to a hair was broken off and clipped on a phone.
+        let width = crate::hud::text_width(text, self.size(SENTENCE_PT), false) + 2.;
         commands
             .entity(line)
             .entry::<Node>()
@@ -158,11 +203,36 @@ impl Controls {
     }
 }
 
-/// The widest a finger's tray may stand between the hand's tools and the
-/// table's doors, about the middle of a `window_w`-wide window.
-#[allow(clippy::cast_precision_loss)] // logical window width
-pub(super) fn tray_room(window_w: i32) -> f32 {
-    window_w as f32 - 2. * (EDGE + TOOLS_NARROW).max(RIGHT_RESERVED + 2. * tray::CHAT_DOOR)
+/// What a finger's tray may take between the shelf's two ends.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Room {
+    left: f32,
+    right: f32,
+    window: f32,
+}
+
+impl Room {
+    /// Between columns of these widths, the window's edges counted in.
+    pub(super) fn between(left: f32, right: f32, window: f32) -> Self {
+        Self {
+            left: left + EDGE,
+            right: right + EDGE,
+            window,
+        }
+    }
+
+    fn width(self) -> f32 {
+        self.window - self.left - self.right
+    }
+
+    /// Where a panel this wide has its middle: the window's, or as near to it
+    /// as both ends leave it. The drawer over the tray stands on the same.
+    pub(super) fn middle(self, panel: f32) -> f32 {
+        let half = panel.min(self.width()) / 2.;
+        (self.window / 2.)
+            .min(self.window - self.right - half)
+            .max(self.left + half)
+    }
 }
 
 #[test]

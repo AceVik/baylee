@@ -156,7 +156,7 @@ pub(super) fn head(commands: &mut Commands, holder: Entity, env: &Env) {
         return;
     }
 
-    let counts = deck.counts();
+    let counts = deck.library_counts();
     let mut items = vec![(Phrase::BuildTabMain.text(lang), Some(counts.main))];
     if !deck.adventure() {
         items.push((Phrase::BuildTabSide.text(lang), Some(counts.side)));
@@ -398,7 +398,9 @@ fn grouping_controls(commands: &mut Commands, env: &Env) -> Vec<Entity> {
 }
 
 /// The commander slot: the leader's print (or an empty frame), who it is
-/// or "none · choose", the badge and the identity's discs.
+/// or "none · choose", the badge and the identity's discs. It is the one
+/// place a commander stands in, so it says what a deck row would: the mark
+/// of the check, and the card at a press anywhere on the line.
 #[allow(clippy::too_many_lines)] // empty single row or multi-row leader stack with per-leader thumb & remove
 fn commander_slot(commands: &mut Commands, env: &Env, compact: bool) -> Entity {
     let kit = env.kit;
@@ -522,7 +524,17 @@ fn commander_slot(commands: &mut Commands, env: &Env, compact: bool) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    let label = caption(commands, kit, Phrase::BuildCommander.text(lang));
+    // Counted as a section's heading counts its cards, so the numbers beside
+    // each other add up to the deck.
+    let label = caption(
+        commands,
+        kit,
+        &format!(
+            "{} \u{b7} {}",
+            Phrase::BuildCommander.text(lang),
+            leaders.len()
+        ),
+    );
     let mut head_kids = vec![label];
     if !deck.expedition() {
         head_kids.push(link(
@@ -561,7 +573,7 @@ fn commander_slot(commands: &mut Commands, env: &Env, compact: bool) -> Entity {
     commands.entity(container).add_child(head);
 
     let thumb_h = m.scaled(if compact { 36.0 } else { 35.0 });
-    for &slot in leaders {
+    for (nth, &slot) in leaders.iter().enumerate() {
         let Some(card) = deck.card(slot) else {
             continue;
         };
@@ -584,7 +596,9 @@ fn commander_slot(commands: &mut Commands, env: &Env, compact: bool) -> Entity {
             surfaces::elevation_control(),
             hover.clone(),
         ));
-        if held.is_some() && !deck.expedition() {
+        // A finger opens the card, whose window has the printings: the
+        // picture is too small to aim at beside the line it stands on.
+        if held.is_some() && !deck.expedition() && !m.touch() {
             entity.insert((
                 crate::ambience::Feel::tinting_to(tokens::CONTROL, tokens::SELECTED),
                 crate::ambience::FeelBorder {
@@ -601,7 +615,8 @@ fn commander_slot(commands: &mut Commands, env: &Env, compact: bool) -> Entity {
             entity.insert(Pickable::IGNORE);
         }
 
-        let name = cell(commands, kit, &card.name, m.text, tokens::INK, true);
+        let ink = super::rows::card_ink(deck, card);
+        let name = cell(commands, kit, &card.name, m.text, ink, true);
         commands.entity(name).insert(Node {
             flex_grow: 1.0,
             flex_shrink: 1.0,
@@ -612,18 +627,36 @@ fn commander_slot(commands: &mut Commands, env: &Env, compact: bool) -> Entity {
         });
         let entry_row = commands
             .spawn((
+                Role::Row,
                 Node {
                     width: Val::Percent(100.0),
+                    min_height: px_fixed(if m.touch() { m.hit } else { 0.0 }),
                     align_items: AlignItems::Center,
                     column_gap: m.px(8.0),
                     min_width: px_fixed(0.0),
+                    border_radius: BorderRadius::all(px_fixed(4.0)),
                     ..default()
                 },
+                BackgroundColor(Color::NONE),
+                crate::ambience::Feel::tinting_to(Color::NONE, super::rows::ROW_HOT),
+                Press::Build(BuildPress::InspectCommander(slot)),
+                Stop::item(BUILDER, "leader", u8::try_from(nth).unwrap_or(0)),
                 hover,
                 Pickable::default(),
             ))
             .id();
         let mut row_kids = vec![thumb, name];
+        row_kids.extend(super::rows::check_mark(commands, kit, env.state, slot));
+        if !compact
+            && let Some(cost) = crate::manaui::spawn_cost_or_text(
+                commands,
+                kit.fonts,
+                &card.mana_cost,
+                m.small * 1.15,
+            )
+        {
+            row_kids.push(cost);
+        }
         if !compact && !deck.fixed_commander(slot) {
             let remove = icon_button(
                 commands,
@@ -689,14 +722,13 @@ pub(super) fn foot(commands: &mut Commands, holder: Entity, env: &Env) {
 /// added, Stats.
 pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
     let kit = env.kit;
-    let m = kit.m;
     let lang = env.lang();
     let deck = env.deck();
     if !deck.adventure() || deck.expedition() {
         let slot = commander_slot(commands, env, true);
         commands.entity(holder).add_child(slot);
     }
-    let counts = deck.counts();
+    let counts = deck.library_counts();
     let mut zones = vec![(Phrase::BuildTabMain.text(lang), Some(counts.main))];
     if !deck.adventure() {
         zones.push((Phrase::BuildTabSide.text(lang), Some(counts.side)));
@@ -713,14 +745,68 @@ pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
             Current(i == selected),
         )
     });
-    commands.entity(holder).add_child(tabs);
-    let label = caption(commands, kit, Phrase::BuildLastAdded.text(lang));
-    commands.entity(holder).add_child(label);
+    let added = last_added(commands, env);
+    let stats = controls::button(
+        commands,
+        kit,
+        Phrase::BuildTabStats.text(lang),
+        Weight::Secondary,
+        Live::Yes,
+        None,
+        (Press::Build(BuildPress::OpenStatsSheet), stop("lit")),
+    );
+    commands.entity(holder).add_children(&[tabs, added, stats]);
+}
+
+/// The rail's newest additions: as many whole rows as it has room for, which
+/// two commanders on a phone may leave none of, since the button below has to
+/// stay on the screen. A row that does not fit wraps into a column of its
+/// own, beside the rail, and is cut there with the heading if it is the first.
+fn last_added(commands: &mut Commands, env: &Env) -> Entity {
+    let kit = env.kit;
+    let m = kit.m;
+    let lang = env.lang();
+    let deck = env.deck();
+    let gap = m.px(8.0);
+    let added = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_height: px_fixed(0.0),
+                flex_direction: FlexDirection::Column,
+                flex_wrap: FlexWrap::Wrap,
+                align_content: AlignContent::FlexStart,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    // A column keeps its first item whether it fits or not, so that one has
+    // no height, and the column's width, which the next one starts after.
+    let nothing = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(added).add_child(nothing);
+    let mut heading = Some(caption(commands, kit, Phrase::BuildLastAdded.text(lang)));
     let zone = env.ui().zone().unwrap_or(Zone::Main);
     for &slot in deck.last_added() {
         let Some(card) = deck.card(slot) else {
             continue;
         };
+        let listed = deck.listed_of(slot, zone);
+        if listed == 0 && deck.is_commander(slot) {
+            // It stands above, in the commander's own place.
+            continue;
+        }
         let hover = crate::buildui::print_hover(deck, card, None, lang);
         let row = commands
             .spawn((
@@ -728,6 +814,7 @@ pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
                 Node {
                     width: Val::Percent(100.0),
                     height: px_fixed(m.hit),
+                    margin: UiRect::top(gap),
                     flex_shrink: 0.0,
                     align_items: AlignItems::Center,
                     column_gap: m.px(8.0),
@@ -755,28 +842,30 @@ pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
             overflow: Overflow::clip_x(),
             ..default()
         });
-        let n = words(
-            commands,
-            kit,
-            &deck.count_of(slot, zone).to_string(),
-            m.small,
-            tokens::GOLD,
-        );
+        let n = words(commands, kit, &listed.to_string(), m.small, tokens::GOLD);
         commands.entity(row).add_children(&[thumb, name, n]);
-        commands.entity(holder).add_child(row);
+        let Some(heading) = heading.take() else {
+            commands.entity(added).add_child(row);
+            continue;
+        };
+        let headed = commands
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(headed).add_children(&[heading, row]);
+        commands.entity(added).add_child(headed);
     }
-    let gap = spring(commands);
-    commands.entity(holder).add_child(gap);
-    let stats = controls::button(
-        commands,
-        kit,
-        Phrase::BuildTabStats.text(lang),
-        Weight::Secondary,
-        Live::Yes,
-        None,
-        (Press::Build(BuildPress::OpenStatsSheet), stop("lit")),
-    );
-    commands.entity(holder).add_child(stats);
+    if let Some(heading) = heading {
+        commands.entity(added).add_child(heading);
+    }
+    added
 }
 
 /// Narrow's bottom tab bar: Pool · Deck n · Stats.
@@ -784,7 +873,7 @@ pub(super) fn tabbar(commands: &mut Commands, holder: Entity, env: &Env) {
     let kit = env.kit;
     let m = kit.m;
     let lang = env.lang();
-    let main = env.deck().counts().main;
+    let size = env.deck().led().brief();
     let bar = commands
         .spawn((
             Role::Panel,
@@ -819,7 +908,7 @@ pub(super) fn tabbar(commands: &mut Commands, holder: Entity, env: &Env) {
         (Pane::Pool, Phrase::BuildPanePool.text(lang).to_string()),
         (
             Pane::Deck,
-            format!("{} \u{b7} {main}", Phrase::BuildPaneDeck.text(lang)),
+            format!("{} \u{b7} {size}", Phrase::BuildPaneDeck.text(lang)),
         ),
         (Pane::Stats, Phrase::BuildTabStats.text(lang).to_string()),
     ];

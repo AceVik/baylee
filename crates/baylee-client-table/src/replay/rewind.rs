@@ -200,6 +200,7 @@ impl Duel {
             own_deck: old.own_deck,
             watching: old.watching,
             spectators: old.spectators,
+            administrator: old.administrator,
             link_note: old.link_note,
             replay: old.replay,
         };

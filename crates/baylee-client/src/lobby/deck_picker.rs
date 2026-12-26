@@ -196,23 +196,18 @@ pub(crate) fn filter_and_sort(
         .collect()
 }
 
-/// Compact summary of card and sideboard counts, e.g. `"60 cards · +15 SB"`.
+/// Compact summary of card and sideboard counts, e.g. `"60 cards · +15 SB"`,
+/// or `"99 + 1 commander"` for a deck with one.
 #[must_use]
 pub(crate) fn count_summary(deck: &DeckSummary, lang: Lang) -> String {
-    let main = if deck.copies > 0 {
-        deck.copies
-    } else {
-        u32::try_from(deck.cards).unwrap_or(0)
-    };
-    let side = if deck.side_copies > 0 {
-        deck.side_copies
-    } else {
-        u32::try_from(deck.sideboard).unwrap_or(0)
-    };
-    if main == 0 {
+    let led = deck.led();
+    let side = deck.side();
+    if led.cards == 0 {
         return String::new();
     }
-    let cards = Phrase::DeckPickerCount.text_count(lang, main as usize);
+    let cards = led
+        .words(lang)
+        .unwrap_or_else(|| Phrase::DeckPickerCount.text_count(lang, led.cards as usize));
     if side > 0 {
         format!("{cards} · +{side} SB")
     } else {
@@ -416,5 +411,22 @@ mod tests {
         }
         deck.copies = 1;
         assert_eq!(count_summary(&deck, Lang::En), "1 card");
+    }
+
+    /// A deck's hundred cards are ninety-nine and the one that leads them.
+    #[test]
+    fn count_summary_sets_the_commanders_beside_the_rest() {
+        let mut deck = sample("1", "Atraxa", "commander", "WUBG", 100);
+        deck.commanders = vec!["Atraxa".into()];
+        assert_eq!(count_summary(&deck, Lang::En), "99 + 1 commander");
+        assert_eq!(count_summary(&deck, Lang::De), "99 + 1 Commander");
+        assert_eq!(count_summary(&deck, Lang::Ru), "99 + 1 командир");
+        deck.commanders.push("Another".into());
+        assert_eq!(count_summary(&deck, Lang::En), "98 + 2 commanders");
+        assert_eq!(count_summary(&deck, Lang::Ru), "98 + 2 командира");
+        // Two copies too many stay in the number, as they stay in the list.
+        deck.copies = 102;
+        deck.side_copies = 5;
+        assert_eq!(count_summary(&deck, Lang::En), "100 + 2 commanders · +5 SB");
     }
 }

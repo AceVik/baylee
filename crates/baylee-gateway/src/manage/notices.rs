@@ -296,10 +296,21 @@ struct Say {
     text: String,
 }
 
-/// Whether a line can be said to `game`: not to a ranked table, whose players
-/// this gateway does not know by their accounts, so that nobody would read it.
-pub(super) fn hears(game: &crate::lobby::LobbyGame) -> bool {
-    game.state != crate::lobby::LobbyState::Over && ranked_match(game).is_none()
+/// Why the administrator `account` can say no line to `game`; `None` when they
+/// can. The players of a ranked table are not known here by their accounts, so
+/// nobody would read it, and at a table of their own they are one of the players
+/// and not the server.
+pub(super) fn silent(game: &crate::lobby::LobbyGame, account: &str) -> Option<&'static str> {
+    if ranked_match(game).is_some() {
+        Some("the players of a ranked table are not known here")
+    } else if crate::moderation::people(game)
+        .iter()
+        .any(|who| who == account)
+    {
+        Some("you are at this table yourself")
+    } else {
+        None
+    }
 }
 
 /// `POST /manage/games/{id}/say {"token","text"}`: a line to one table, as the
@@ -311,9 +322,9 @@ pub(super) fn hears(game: &crate::lobby::LobbyGame) -> bool {
 /// @description The people of a waiting room or a running game have the line in
 /// their lobby listing (`lines`) for two minutes. It is no chat: nobody can
 /// answer it, and it says that the administration speaks, not who. Not to a
-/// ranked table, whose chairs have only pseudonyms here. Asked for with a token
-/// Central signed at that moment for this table. Logged with the administrator's
-/// account at Central, without the line.
+/// ranked table, whose chairs have only pseudonyms here, nor to one the caller is
+/// at. Asked for with a token Central signed at that moment for this table. Logged
+/// with the administrator's account at Central, without the line.
 /// @tag Administration
 /// @security bearer
 /// @path-param id: String "The game's id"
@@ -321,7 +332,7 @@ pub(super) fn hears(game: &crate::lobby::LobbyGame) -> bool {
 /// @return 204: "The table is told"
 /// @return 400: `$ErrorBody` "Not a line (an unknown field included), none, one over 200 characters or of two lines"
 /// @return 404: `$ErrorBody` "No such table"
-/// @return 409: `$ErrorBody` "It is a ranked table"
+/// @return 409: `$ErrorBody` "It is a ranked table, or one the caller sits at or hosts"
 /// @insert `ManageOrderRefusals`
 async fn say(
     State(state): State<Shared>,
@@ -341,11 +352,8 @@ async fn say(
             .get(&game_id)
             .filter(|game| game.state != crate::lobby::LobbyState::Over)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, NONE))?;
-        if !hears(game) {
-            return Err(err(
-                StatusCode::CONFLICT,
-                "the players of a ranked table are not known here",
-            ));
+        if let Some(why) = silent(game, admin.live.account()) {
+            return Err(err(StatusCode::CONFLICT, why));
         }
         let line = TableLine {
             id: auth::new_id(),

@@ -1,4 +1,4 @@
-//! The rebuild: `sync_ledge`, and the hand tools.
+//! The rebuild: `sync_ledge`.
 
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
@@ -54,16 +54,8 @@ pub fn sync_ledge(
     };
     let window_w =
         crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200, |w| w.x as i32);
-    let controls = if input.as_deref().copied().unwrap_or_default()
-        == crate::shellkit::InputClass::Touch
-        && !over
-        && duel.replay.is_none()
-        && !duel.watching
-    {
-        Controls::touch(ui.as_deref().map_or(1., |s| s.0))
-    } else {
-        Controls::default()
-    };
+    let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
+    let doors = tray::Doors::of(&duel, chat_news.as_deref());
     // Both spectator choices are local. Changes in a survivor's stack,
     // priority, clock or decision between press and release must not replace
     // the UI entity that owns the click.
@@ -78,6 +70,7 @@ pub fn sync_ledge(
             lang: Some(lang),
             window_w,
             controls,
+            doors,
             ..default()
         }
     } else {
@@ -133,7 +126,7 @@ pub fn sync_ledge(
             window_w,
             controls,
             replay: duel.replay.is_some(),
-            switches: super::switches::SWITCHES.map(|rule| rule.get(prefs.auto())),
+            doors,
             recall: duel.recall_face(&prefs.all().recall),
         }
     };
@@ -169,59 +162,25 @@ pub fn sync_ledge(
         }
     }
 
-    let tools = commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(EDGE),
-                top: px(LEDGE_PAD_Y - LIP + 2.0),
-                column_gap: px(TOOL_GAP),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    crate::hud::add_child_if_alive(&mut commands, shelf, tools);
-    // A replay's bar takes the shelf's whole width: the hand's tools are
-    // the live table's, and a spectator holds no hand to sort.
-    let wide_tools = window_w >= WIDE_ENOUGH_FOR_FIVE && !controls.gestures;
-    let orders = if duel.replay.is_some() || duel.watching || duel.my_seat_eliminated() {
-        Vec::new()
-    } else if wide_tools {
-        crate::hand_order::HandOrder::ALL.to_vec()
-    } else {
-        vec![duel.hand_order]
-    };
-    for order in orders {
-        let label = if wide_tools {
-            order.label(lang).to_string()
-        } else {
-            format!("Hand: {} ›", order.label(lang))
-        };
-        let weight = if order == duel.hand_order {
-            Weight::Candle
-        } else {
-            Weight::Secondary
-        };
-        let button = hand_tool(&mut commands, &fonts, &label, order, weight);
-        commands.entity(button).insert(MenuButton {
-            action: MenuAction::SortHand(if wide_tools { order } else { order.next() }),
-        });
-        commands.entity(tools).add_child(button);
-    }
+    let orders = tools::orders(&duel, window_w, controls);
+    let hand = tools::spawn(
+        &mut commands,
+        &fonts,
+        lang,
+        controls,
+        &orders,
+        duel.hand_order,
+    );
+    crate::hud::add_child_if_alive(&mut commands, shelf, hand);
 
     // The middle is built first because it is the only one that knows how
     // wide it is, and how wide it is decides the arrangement of all three.
-    let mut answers = answers_in(
+    let answers = answers_in(
         &duel,
         lang,
         (over, waiting, elsewhere),
         Some((&texts, &prefs.all().recall)),
     );
-    // While nobody asks this seat anything, the shelf's two switches stand
-    // where its answers stand (`ledge/switches.rs`).
-    answers.extend(super::switches::switches(&duel, lang, over, waiting));
     // A payment being drafted — an armed deed that taps for its mana, or an
     // open window — is answered on one row of its own, whoever it is for
     // (`ledge/payrow.rs`), in place of the armed row and the window's
@@ -325,36 +284,38 @@ pub fn sync_ledge(
             &caps,
         )
     };
+    let left = tools::reserved(orders.len(), controls);
+    let right = doors.reserved(controls);
     #[allow(clippy::cast_precision_loss)]
-    let arrangement = baylee_client_core::ledge::arrange(
-        window_w as f32,
-        baylee_client_core::ledge::Columns {
-            left: tools_reserved(window_w),
-            mid,
-            right: RIGHT_RESERVED
-                + if crate::hud::tower::available(&duel) {
-                    tray::CHAT_DOOR
-                } else {
-                    0.0
-                }
-                + if chat_news.as_ref().is_some_and(|news| news.door) {
-                    tray::CHAT_DOOR
-                } else {
-                    0.0
-                },
-        },
-        caps_w,
-    );
+    let window = window_w as f32;
+    let columns = baylee_client_core::ledge::Columns { left, mid, right };
+    let mut arrangement = baylee_client_core::ledge::arrange(window, columns, caps_w);
+    // The last rung has no room for the sentence on one line. It has it on
+    // two then, in what the answers leave of the room between the ends.
+    let two_lines = (arrangement.density == baylee_client_core::ledge::Density::Split
+        && !controls.gestures)
+        .then(|| {
+            let gap = baylee_client_core::ledge::COLUMN_GAP;
+            let room = window - left - right - 2.0 * gap;
+            arrangement.mid_x = left + gap + room / 2.0;
+            room - (mid - caps_w)
+        });
     // The drawer stands over the question, so it has to be told where the
     // question ended up. Written here rather than read from the node, because
     // a `Node`'s padding is bevy_ui's to lay out and would be a frame stale by
     // the time anything read it back.
-    layout.mid_x = arrangement.mid_x;
     layout.window_w = window_w;
     layout.controls = if !answers.is_empty() || pay.is_some() || armed.is_some() {
         controls
     } else {
         Controls::default()
+    };
+    let sheet = super::drawer::sheet_asked(&duel);
+    let room = controls::Room::between(left, right, window);
+    layout.mid_x = if layout.controls.gestures {
+        room.middle(if sheet { controls.panel_width() } else { 0. })
+    } else {
+        arrangement.mid_x
     };
 
     // Two, not three. The left column is gone: the mana pool hangs off the
@@ -367,20 +328,12 @@ pub fn sync_ledge(
     .map(|node| commands.spawn(node).id());
     crate::hud::add_children_if_alive(&mut commands, shelf, &columns);
 
-    ways_out(&mut commands, &fonts, columns[1], &revision);
+    ways_out(&mut commands, &fonts, lang, columns[1], &revision);
 
-    let middle = layout.controls.middle(
-        &mut commands,
-        columns[0],
-        super::controls::tray_room(window_w),
-        super::drawer::sheet_asked(&duel),
-    );
+    let middle = layout
+        .controls
+        .middle(&mut commands, columns[0], room, sheet);
 
-    // `Split` is the rung that sends the sentence into the drawer, and there
-    // is no drawer yet. Until there is, it draws what `Compact` draws: a
-    // question the player has already read is worth less than the buttons,
-    // which is exactly why `Split` gives it up — but dropping it on the floor
-    // instead of putting it somewhere is not the same trade.
     // Left of the sentence, because a clock is read before the words it is
     // about. It is built here and written by `count_down_the_decision`, which
     // is why it starts empty: one frame with no digits is invisible, and a
@@ -426,14 +379,13 @@ pub fn sync_ledge(
         } else {
             palette::DIALOG_INK
         };
-        let line = self::sentence(
-            &mut commands,
-            &fonts,
-            &text,
-            layout.controls.size(SENTENCE_PT),
-            ink,
-        );
+        let size = two_lines.map_or(layout.controls.size(SENTENCE_PT), |_| TWO_LINE_PT);
+        let line = self::sentence(&mut commands, &fonts, &text, size, ink);
         layout.controls.hold_sentence(&mut commands, line, &text);
+        if let Some(over) = two_lines {
+            let room = super::text_width(&text, SENTENCE_PT, false) + over;
+            self::on_two_lines(&mut commands, line, room);
+        }
         commands.entity(middle).add_child(line);
     }
 
@@ -486,7 +438,7 @@ pub fn sync_ledge(
                 // and are not what the confirm key sends.
                 Says::Answer(PromptAction::No | PromptAction::StopRemembered) => Weight::Secondary,
                 Says::Answer(PromptAction::Remember) => {
-                    let button = super::switches::remember(
+                    let button = super::remember::remember(
                         &mut commands,
                         &fonts,
                         lang,
@@ -499,24 +451,9 @@ pub fn sync_ledge(
                 }
                 Says::Answer(_) if i == 0 => Weight::Candle,
                 Says::Answer(_) | Says::Command(_) => Weight::Secondary,
-                Says::Switch(rule) => {
-                    let on = rule.get(prefs.auto());
-                    let button = super::switches::switch(
-                        &mut commands,
-                        &fonts,
-                        lang,
-                        controls,
-                        (*rule, label.as_str()),
-                        on,
-                    );
-                    commands.entity(row).add_child(button);
-                    continue;
-                }
             };
             let button = controls.answer(&mut commands, &fonts, label, weight, cap);
             match *says {
-                // Drawn whole above, never reached.
-                Says::Switch(_) => {}
                 Says::Answer(action) => {
                     commands.entity(button).insert(PromptButton {
                         action,
@@ -553,60 +490,4 @@ pub fn sync_ledge(
             commands.entity(row).add_child(button);
         }
     }
-}
-
-/// Compact, framed category controls; icons and text share one hit target.
-fn hand_tool(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    label: &str,
-    order: crate::hand_order::HandOrder,
-    weight: Weight,
-) -> Entity {
-    use crate::hand_order::HandOrder;
-    let mark = match order {
-        HandOrder::Draw => baylee_client_core::tableicons::ZONES[0],
-        HandOrder::Mana => '\u{f162}', // numeric ascending
-        HandOrder::Name => '\u{f15d}', // alphabetic ascending
-        HandOrder::Type => glyph::LIBRARY,
-        HandOrder::Color => '\u{f53f}', // palette
-    };
-    let (fill, edge, ink) = weight.colours();
-    let button = commands
-        .spawn((
-            Node {
-                height: px(TOOL_H),
-                align_items: AlignItems::Center,
-                column_gap: px(TOOL_MARK_GAP),
-                padding: UiRect::axes(px(TOOL_PAD_X), px(1)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(3)),
-                ..default()
-            },
-            BackgroundColor(fill),
-            BorderColor::all(edge),
-        ))
-        .id();
-    if let Some(feel) = weight.feel() {
-        commands.entity(button).insert(feel);
-    }
-    let icon = commands
-        .spawn((
-            Text::new(mark.to_string()),
-            table_icon_tf(fonts, mark, TOOL_MARK_PT),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let label = commands
-        .spawn((
-            Text::new(label),
-            tf_bold(fonts, TOOL_PT),
-            TextLayout::no_wrap(),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(button).add_children(&[icon, label]);
-    button
 }

@@ -80,6 +80,24 @@ async fn source(
     Ok((text.len() <= byte_limit).then_some(text))
 }
 
+/// The id at Central of the account `account` here; `None` when it has none.
+///
+/// # Errors
+/// Reports database or invalid-identifier errors.
+pub async fn central_id_of(
+    db: &impl ConnectionTrait,
+    account: &str,
+) -> Result<Option<Uuid>, DbErr> {
+    let row = db
+        .query_one_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "SELECT central_id FROM central_account_link WHERE account_id = $1",
+            [id(account)?.into()],
+        ))
+        .await?;
+    row.map_or(Ok(None), |row| row.try_get("", "central_id"))
+}
+
 /// Whether a legacy account has moved to Central and been linked here.
 ///
 /// # Errors

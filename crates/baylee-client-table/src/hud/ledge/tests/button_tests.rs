@@ -272,7 +272,7 @@ fn the_mulligan_button_goes_when_the_question_takes_no_further_one() {
             .into_iter()
             .filter_map(|(says, _)| match says {
                 Says::Answer(action) => Some(action),
-                Says::Command(_) | Says::Switch(_) => None,
+                Says::Command(_) => None,
             })
             .collect();
         assert_eq!(answers, offered, "can_take {can_take}");

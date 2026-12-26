@@ -356,7 +356,9 @@ pub(super) fn look_around(
     if fired.has(Action::CyclePerspective) {
         duel.cycle_perspective(true);
     }
-    if fired.has(Action::HandDrawer) {
+    // An administrator's hands are everybody's, and the same key puts them
+    // away: the table as a spectator sees it.
+    if fired.has(Action::HandDrawer) && !duel.see_as_a_spectator() {
         duel.toggle_hand_drawer();
     }
     // The question's sheet folds to its pill and back; only while a sheet
@@ -380,6 +382,12 @@ pub(super) fn look_around(
         }
         if fired.has(Action::NextTurn) {
             duel.skip_turn();
+        }
+    }
+    // The shelf's two switches. Neither has a key until the player binds one.
+    for rule in baylee_client_core::prefs::AutoRule::ALL {
+        if rule.action().is_some_and(|action| fired.has(action)) {
+            rule.toggle(&mut prefs.edit().auto);
         }
     }
     if fired.has(Action::ToggleTextView) {

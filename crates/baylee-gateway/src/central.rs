@@ -1032,6 +1032,36 @@ pub(crate) async fn administrator(
     }))
 }
 
+/// Whether `account` administers or owns this gateway. Only Baylee Central knows:
+/// the gateway sees an administrator while they are signed in as one and keeps no
+/// list. Without its word nobody is banned, so an account that has none at
+/// Central is the only one answered for here.
+pub(crate) async fn administers(
+    state: &Shared,
+    account: &str,
+) -> Result<bool, crate::admin::Refusal> {
+    let silent = || {
+        crate::err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Baylee Central did not say whether this account administers this gateway",
+        )
+    };
+    let central = baylee_db::central::central_id_of(&state.db, account)
+        .await
+        .map_err(|e| crate::admin::db_failed(&e))?;
+    let Some(central) = central else {
+        return Ok(false);
+    };
+    let request = wire::Request::GatewayAdministrator {
+        account: central.into_bytes(),
+    };
+    let bridge = state.central.get().ok_or_else(silent)?;
+    match bridge.exchange(request).await {
+        Ok(wire::Response::GatewayAdministrator { administers }) => Ok(administers),
+        _ => Err(silent()),
+    }
+}
+
 /// Bind a seat capability to the session which authorized its creation: a
 /// Central session's key, or nothing for a local one, whose chair stands on
 /// the account (`routes::seat_socket::account_capability`).

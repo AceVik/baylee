@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
-use super::notices::hears;
+use super::notices::silent;
 use super::orders::{by, id_of, ordered, read};
 use super::{MOST, newest, secret};
 use crate::admin::Refusal;
@@ -60,7 +60,8 @@ pub(crate) struct TableNow {
     /// come back.
     away: Vec<AwayNow>,
     /// @description Whether a line can be said to it (`POST
-    /// /manage/games/{id}/say`): not to a ranked table.
+    /// /manage/games/{id}/say`): not to a ranked table, nor to one of the
+    /// caller's own.
     say: bool,
     /// @description Whether a person can be taken out of it (`POST
     /// /manage/games/{id}/remove`): a waiting room of the lobby.
@@ -122,7 +123,8 @@ fn away(game: &LobbyGame) -> Vec<AwayNow> {
         .collect()
 }
 
-fn now_at(game: &LobbyGame, now: u64) -> TableNow {
+/// How `game` stands, for the administrator `account`.
+fn now_at(game: &LobbyGame, account: &str, now: u64) -> TableNow {
     let playing = game.state == LobbyState::Playing;
     let asked = if playing {
         game.traffic.asked()
@@ -143,7 +145,7 @@ fn now_at(game: &LobbyGame, now: u64) -> TableNow {
             })
             .collect(),
         away: away(game),
-        say: hears(game),
+        say: silent(game, account).is_none(),
         remove: waiting_room(game),
     }
 }
@@ -161,7 +163,10 @@ fn now_at(game: &LobbyGame, now: u64) -> TableNow {
 /// @tag Administration
 /// @security bearer
 /// @insert `ManageRefusals`
-async fn tables(State(state): State<Shared>) -> Json<ManageTables> {
+async fn tables(
+    State(state): State<Shared>,
+    axum::Extension(admin): axum::Extension<Administrator>,
+) -> Json<ManageTables> {
     let now = auth::now_secs();
     let mut tables: Vec<TableNow> = {
         let lobby = state.lobby.lock();
@@ -169,7 +174,7 @@ async fn tables(State(state): State<Shared>) -> Json<ManageTables> {
             .games
             .values()
             .filter(|game| game.state != LobbyState::Over)
-            .map(|game| now_at(game, now))
+            .map(|game| now_at(game, admin.live.account(), now))
             .collect()
     };
     newest(&mut tables, MOST.tables, |table| &table.id);
