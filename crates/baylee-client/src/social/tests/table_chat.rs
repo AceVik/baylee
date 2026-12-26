@@ -63,7 +63,7 @@ fn said(rig: &mut Rig) -> String {
         .collect()
 }
 
-fn press(rig: &mut Rig, wanted: &ChatPress) {
+pub(super) fn press(rig: &mut Rig, wanted: &ChatPress) {
     let control = rig
         .app
         .world_mut()

@@ -107,12 +107,6 @@ impl Access {
         self.came_back(Error::SignedOut, now);
     }
 
-    /// The player asks for the next try at once.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn try_now(&mut self) {
-        self.busy_until = 0;
-    }
-
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn clear_sync(&mut self) {
         self.sync = None;
@@ -203,12 +197,11 @@ impl SyncStatus {
     }
 }
 
+// PLATFORM(browser): a page keeps no vault and has no session at Central.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn follow(_host: &mut SocialHost, lobby: &mut LobbyState) {
-    // Browser chat remains explicitly ephemeral; no password is kept for it.
-    lobby.vault_login = None;
-}
-
+mod browser;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use browser::follow;
 #[cfg(not(target_arch = "wasm32"))]
 use native::Job;
 #[cfg(not(target_arch = "wasm32"))]

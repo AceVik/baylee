@@ -2,7 +2,7 @@
 //! the head's buttons and the older tables, presses and deletes them, and
 //! gives every key back.
 
-use baylee_client_core::social::ChatTab;
+use baylee_client_core::social::{ChatTab, ChatView, Intent};
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
@@ -12,14 +12,19 @@ use super::pane::Rig;
 use super::table_chat::at_a_table;
 use crate::outside::{OuterKeys, TellTheTable};
 use crate::shellkit::focus::{self, FocusReport, Stop};
-use crate::social::window::{Older, stops};
-use crate::social::{ChatUi, keys};
+use crate::social::window::{ChatPress, Older, OlderPress, stops};
+use crate::social::{ChatUi, SocialHost, keys};
 use crate::{ChatDoor, Duel};
 
 /// At the third table of the evening, the box with the caret, the shell's
 /// walker and the chat's keys as the client runs them.
 fn writing() -> Rig {
-    let mut rig = at_a_table(1280.0);
+    writing_at(1280.0)
+}
+
+/// The same in a window `width` wide.
+fn writing_at(width: f32) -> Rig {
+    let mut rig = at_a_table(width);
     let app = &mut rig.app;
     app.init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>()
@@ -258,4 +263,66 @@ fn a_persons_tab_is_picked_and_closed_by_the_keyboard() {
         views(&rig).contains(&bob),
         "the next message brings it back"
     );
+}
+
+/// With more people than the row has room for, all of them stand in the list
+/// behind the button at its end: picked there by the keyboard and by the
+/// pointer, on a phone held sideways as on a desk.
+#[test]
+fn many_people_are_picked_from_the_list_of_all_conversations() {
+    for width in [844.0, 1280.0] {
+        let mut rig = writing_at(width);
+        let mut host = rig.app.world_mut().resource_mut::<SocialHost>();
+        for nth in 1..=30 {
+            host.act(Intent::Whisper {
+                tag: format!("{nth:04x}"),
+            });
+            // A tab without a line stands while something begun waits in it.
+            let machine = host.machine.as_mut().expect("Alice's machine");
+            machine.composer_mut().typed("hello");
+        }
+        rig.frames(4);
+        let more = ChatPress::Older(OlderPress::Talks);
+        let views = rig.machine().views(&ui(&rig).view, true);
+        // The last one's words are still in the box and not put by.
+        assert_eq!(views.iter().filter(|view| view.is_person()).count(), 29);
+        let row = |nth: usize| ChatPress::Tab(views[nth].clone());
+
+        to_the_buttons(&mut rig);
+        go_to(&mut rig, "more");
+        enter(&mut rig);
+        assert_eq!(ui(&rig).older, Some(Older::Talks), "at {width}");
+        assert_eq!(at(&rig), Some(("row", 0)));
+        for view in &views {
+            let wanted = ChatPress::Tab(view.clone());
+            assert!(controls(&mut rig, &wanted) > 0, "{view:?} is listed");
+        }
+        escape(&mut rig);
+        assert_eq!(ui(&rig).older, None);
+        assert_eq!(at(&rig), Some(("more", 0)), "back on its button");
+
+        enter(&mut rig);
+        let last = views.len() - 1;
+        for _ in 0..last {
+            key(&mut rig, KeyCode::ArrowDown, &Key::ArrowDown, None);
+        }
+        assert_eq!(at(&rig).map(|(id, _)| id), Some("row"));
+        enter(&mut rig);
+        assert_eq!(ui(&rig).older, None, "a pick shuts the list");
+        assert_eq!(ui(&rig).view, views[last], "at {width}");
+        assert!(matches!(ui(&rig).view, ChatView::With(_)));
+        assert!(controls(&mut rig, &row(last)) > 0, "it stands in the row");
+
+        super::table_chat::press(&mut rig, &more);
+        super::table_chat::press(&mut rig, &row(last - 3));
+        assert_eq!(ui(&rig).view, views[last - 3], "by the pointer");
+        assert_eq!(ui(&rig).older, None);
+    }
+}
+
+/// How many controls do `wanted`.
+fn controls(rig: &mut Rig, wanted: &ChatPress) -> usize {
+    let world = rig.app.world_mut();
+    let mut drawn = world.query::<&ChatPress>();
+    drawn.iter(world).filter(|press| *press == wanted).count()
 }

@@ -17,6 +17,7 @@ use baylee_client_core::social::vault::{
 static WORKER_BUSY: AtomicBool = AtomicBool::new(false);
 
 pub(crate) mod central;
+mod standing;
 
 pub(crate) struct Ready {
     machine: Social,
@@ -54,6 +55,11 @@ const BUSY_WAIT_MAX_MS: u64 = 60_000;
 const FAILED_WAIT_MAX_MS: u64 = 300_000;
 
 impl Access {
+    /// The player asks for the next try at once.
+    pub(crate) fn try_now(&mut self) {
+        self.busy_until = 0;
+    }
+
     pub(crate) fn busy(&self) -> bool {
         self.job.is_some()
     }

@@ -157,8 +157,7 @@ pub(super) fn drive(
             Arrived::Clock(offset) => {
                 // Baylee Central's own clock counts where it keeps the
                 // account; no game gateway sets the time of what goes there.
-                #[cfg(not(target_arch = "wasm32"))]
-                if host.central.is_some() {
+                if host.on_central() {
                     continue;
                 }
                 if let Some(machine) = host.machine.as_mut() {
