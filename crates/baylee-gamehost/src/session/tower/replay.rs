@@ -118,6 +118,8 @@ pub(super) fn apply<D: LoopDetection, R: SessionRegistry>(
             winners,
             reason,
             turn,
+            // Counts for statistics, which decide nothing here.
+            acts: _,
         } if n == next => {
             let Pending::GameOver(result) = session.engine.pending() else {
                 return Err(Refused::Invalid);
