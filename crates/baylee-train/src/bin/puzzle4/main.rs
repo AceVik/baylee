@@ -1,4 +1,4 @@
-//! Offline G3 puzzle evaluation and a separate first-decision export for authored positions.
+//! Offline G3 puzzle evaluation and a separate decision export for authored positions.
 use anyhow::{Context as _, Result, ensure};
 use baylee_cards_pool as _;
 use baylee_core::ids::PlayerId;
@@ -35,8 +35,8 @@ struct Args {
     /// one per line. Each position gets a fresh seat at each requested depth.
     #[arg(long)]
     authored: bool,
-    /// Verify explicit pairs of authored continuations and capture only
-    /// the first priority menu. Never reads the calendar or its traces.
+    /// Verify pairs of authored continuations and capture the priority
+    /// menu at each divergence. Never reads the calendar or its traces.
     #[arg(long, conflicts_with_all = ["authored", "traces", "depths"])]
     timing_pairs: Option<PathBuf>,
 }
