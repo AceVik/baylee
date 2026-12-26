@@ -90,6 +90,14 @@ fn point_at_nothing(client: &Client) -> Result<()> {
     Ok(())
 }
 
+/// The chat's door, which a signed-in player has.
+fn with_the_chat(client: &Client) -> Result<()> {
+    let session = json!({"friends": 8, "lines": 6});
+    client.devctl().post("seed", &session)?;
+    client.wait_until("the chat's door", |s| s.control("ToggleChat").is_some())?;
+    Ok(())
+}
+
 /// The whole table, and the shelf cut out of it with what stands over it.
 fn picture(client: &mut Client, name: &str, over: f32) -> Result<()> {
     let screen = client.screen()?;
@@ -348,11 +356,7 @@ fn the_shelf_of_eight() {
         client.wait_for("the opening hand", Duration::from_secs(180), |s| {
             s.in_duel() && s.at_rest() && s.control("Keep").is_some()
         })?;
-        // With the chat's door, which a signed-in player has.
-        client
-            .devctl()
-            .post("seed", &json!({"friends": 8, "lines": 6}))?;
-        client.wait_until("the chat's door", |s| s.control("ToggleChat").is_some())?;
+        with_the_chat(client)?;
         every_state(client, "eight")
     });
 }
@@ -374,6 +378,11 @@ fn the_shelf_under_a_finger() {
         }
         client.settled()?;
         picture(client, "finger", 0.0)?;
+        // With the chat's door, which a signed-in player has, the doors share
+        // what the question leaves them.
+        with_the_chat(client)?;
+        client.settled()?;
+        picture(client, "finger-chat", 0.0)?;
         let (x, y) = client.locate(&press(STACK))?.centre();
         client.touch_start(1, x, y)?;
         sleep(Duration::from_millis(900));
@@ -381,6 +390,15 @@ fn the_shelf_under_a_finger() {
         client.touch_end(1, x, y)?;
         client.settled()?;
         ensure!(is_on(&client.screen()?, STACK) == Some(false), "it pressed");
+        to_my_main_phase(client)?;
+        client.tap(in_hand("Dismember"))?;
+        client.settled()?;
+        if client.screen()?.at("/armed").is_null() {
+            client.tap(in_hand("Dismember"))?;
+        }
+        client.wait_until("a spell armed", |s| !s.at("/armed").is_null())?;
+        client.settled()?;
+        picture(client, "finger-chat-paying-life", 0.0)?;
         Ok(())
     });
 }
