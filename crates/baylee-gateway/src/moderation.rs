@@ -186,8 +186,8 @@ pub(crate) fn one_line(what: &str, text: &str, max: usize) -> Result<String, Ref
 }
 
 /// Whether players are shown `text` as one line and as it was written: nothing in
-/// it breaks the line, turns its order or is there unseen. The one hidden sign it
-/// may have is the joiner between two pictures of one emoji.
+/// it breaks the line or turns its order, and it has none of the unseen signs from
+/// U+200B to U+200F but the joiner between two pictures of one emoji.
 pub(crate) fn plain_line(text: &str) -> bool {
     let mut picture = false;
     let mut signs = text.chars().peekable();
