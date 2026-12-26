@@ -150,7 +150,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 26.12.2026 Baylee pins Central `f00a6193b82315c7c7d76a74fb204d351ebda9d3`
+On 26.12.2026 Baylee pins Central `b25eb082cfbcd3bdb7ce518da926c3d39ef0041b`
 (Central's branch `claude/admin-suite` on top of #205) for the order tokens of a
 gateway's administrators (`GatewayOrderToken`), for whether an account is one of
 them (`GatewayAdministrator`) and for what Central's own administrators ask from
