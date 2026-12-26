@@ -787,12 +787,21 @@ fn a_line_reaches_those_who_sit_there_and_a_person_is_taken_out_of_a_room() {
     assert_eq!(give(&house, &admin, &remove(&stranger)).0, 404);
     let them = account_of(&house, &guest);
     assert_eq!(give(&house, &admin, &remove(&them)).0, 204);
+    // The stand-in has one session a key: they sit down before they administer.
+    let own = room(&house, &linked(&house.gw, &house.stub, ADMIN));
     assert_eq!(give(&house, &admin, &remove(&them)).0, 404, "gone");
     let seats = |player: &str| {
         let list = listing(&house, player);
-        let room = &list["games"][0];
+        let mut rooms = list["games"].as_array().expect("rooms").iter();
+        let room = rooms.find(|room| room["id"] == *game).expect("the room");
         let taken = room["seats"].as_array().expect("seats").iter();
         taken.filter(|seat| seat["player"].is_string()).count()
+    assert_eq!(give(&house, &admin, &say(&own, "x")).0, 409, "their own");
+    let tables: Tables = answer(&house, &admin, &Question::Tables);
+    for (id, may) in [(&game, true), (&own, false)] {
+        let table = tables.tables.iter().find(|table| table.id == *id);
+        assert_eq!(table.map(|table| table.say), Some(may));
+    }
     };
     assert_eq!(seats(&host), 1);
     // They may sit down again. The host goes the same way, and the room is

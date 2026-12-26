@@ -3104,9 +3104,9 @@ paths:
         The people of a waiting room or a running game have the line in
         their lobby listing (`lines`) for two minutes. It is no chat: nobody can
         answer it, and it says that the administration speaks, not who. Not to a
-        ranked table, whose chairs have only pseudonyms here. Asked for with a token
-        Central signed at that moment for this table. Logged with the administrator's
-        account at Central, without the line.
+        ranked table, whose chairs have only pseudonyms here, nor to one the caller is
+        at. Asked for with a token Central signed at that moment for this table. Logged
+        with the administrator's account at Central, without the line.
       operationId: say
       tags:
       - Administration
@@ -3159,7 +3159,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: It is a ranked table
+          description: It is a ranked table, or one the caller sits at or hosts
           content:
             application/json:
               schema:
@@ -21091,7 +21091,7 @@ components:
           description: The people of a running game without a socket, who may still come back.
         say:
           type: boolean
-          description: "Whether a line can be said to it (`POST /manage/games/{id}/say`): not to a ranked table."
+          description: "Whether a line can be said to it (`POST /manage/games/{id}/say`): not to a ranked table, nor to one of the caller's own."
         remove:
           type: boolean
           description: "Whether a person can be taken out of it (`POST /manage/games/{id}/remove`): a waiting room of the lobby."

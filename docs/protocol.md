@@ -5305,7 +5305,7 @@ above, the same bounds, the same headers.
 | `GET /manage/cards/blocks?offset=` | the blocks and their history, those in force first |
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
-| `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether a line can be said there (`say`) and a person taken out (`remove`) |
+| `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
 | `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it |
 
 | order | body beside `token` | what it does |
@@ -5316,7 +5316,7 @@ above, the same bounds, the same headers.
 | `POST /manage/cards/blocks/{id}/lift` | | as `DELETE /admin/cards/blocks/{id}` |
 | `POST /manage/announcements` | `text` (300), `weight`, `starts_at` for a maintenance, `until` (14 days at most) | tells everybody here; ten hold at most (`409`) |
 | `POST /manage/announcements/{id}/end` | | takes it back |
-| `POST /manage/games/{id}/say` | `text` (200) | says a line to one table; not to a ranked match (`409`) |
+| `POST /manage/games/{id}/say` | `text` (200) | says a line to one table; not to a ranked match, nor to a table the caller sits at or hosts (`409`) |
 | `POST /manage/games/{id}/remove` | `account` | takes a person out of a waiting room of the lobby, its host too; not out of a running game (`409`) |
 
 **What an administrator writes for players** (a reason, an announcement, a line)
