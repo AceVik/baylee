@@ -179,14 +179,36 @@ pub(crate) fn one_line(what: &str, text: &str, max: usize) -> Result<String, Ref
     if text.chars().count() > max {
         return refused(format!("{what} is at most {max} characters"));
     }
-    // Nor what would show the players another line than was written.
-    if text
-        .chars()
-        .any(|c| c.is_control() || crate::is_bidi_control(c))
-    {
+    if !plain_line(text) {
         return refused(format!("{what} is one line of text"));
     }
     Ok(text.to_owned())
+}
+
+/// Whether players are shown `text` as one line and as it was written: nothing in
+/// it breaks the line, turns its order or is there unseen. The one hidden sign it
+/// may have is the joiner between two pictures of one emoji.
+pub(crate) fn plain_line(text: &str) -> bool {
+    let mut picture = false;
+    let mut signs = text.chars().peekable();
+    while let Some(sign) = signs.next() {
+        let fine = match sign {
+            '\u{200D}' => picture && signs.peek().is_some_and(|next| pictures(*next)),
+            '\u{200B}'..='\u{200F}' | '\u{2028}' | '\u{2029}' => false,
+            _ => !sign.is_control() && !crate::is_bidi_control(sign),
+        };
+        if !fine {
+            return false;
+        }
+        // The sign that asks for the coloured form belongs to the picture before it.
+        picture = pictures(sign) || (picture && sign == '\u{FE0F}');
+    }
+    true
+}
+
+/// Whether `sign` is in the blocks that emoji are made of.
+const fn pictures(sign: char) -> bool {
+    matches!(sign, '\u{2190}'..='\u{2BFF}' | '\u{1F000}'..='\u{1FAFF}')
 }
 
 /// `until` as unix seconds, in the future, or why not.
@@ -760,6 +782,33 @@ mod tests {
         assert!(reason_of(&"ü".repeat(10), 10).is_ok());
         assert!(reason_of("two\nlines", 100).is_err());
         assert!(reason_of("a \u{202e}reversed\u{202c} one", 100).is_err());
+    }
+
+    #[test]
+    fn a_line_holds_nothing_unseen_but_the_joiner_of_an_emoji() {
+        for fine in [
+            "Grüße, 祝, שלום",
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} family",
+            "\u{2764}\u{FE0F}\u{200D}\u{1F525} on fire",
+            "\u{1F469}\u{1F3FD}\u{200D}\u{2695}\u{FE0F} a doctor",
+        ] {
+            assert!(plain_line(fine), "{fine}");
+        }
+        for hidden in '\u{200B}'..='\u{200F}' {
+            assert!(!plain_line(&format!("a{hidden}b")), "{hidden:?}");
+            assert!(!plain_line(&format!("\u{1F468}{hidden}b")), "{hidden:?}");
+        }
+        for broken in [
+            "two\u{2028}lines",
+            "two\u{2029}parts",
+            "\u{200D}\u{1F468}",
+            "\u{1F468}\u{200D}",
+            "\u{1F468}\u{200D}\u{200D}\u{1F469}",
+            "a\u{FE0F}\u{200D}\u{1F469}",
+            "a\tb",
+        ] {
+            assert!(!plain_line(broken), "{broken:?}");
+        }
     }
 
     /// Whoever answers for a seat bridge has a stake in the table without a

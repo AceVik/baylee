@@ -5319,6 +5319,11 @@ above, the same bounds, the same headers.
 | `POST /manage/games/{id}/say` | `text` (200) | says a line to one table; not to a ranked match (`409`) |
 | `POST /manage/games/{id}/remove` | `account` | takes a person out of a waiting room of the lobby, its host too; not out of a running game (`409`) |
 
+**What an administrator writes for players** (a reason, an announcement, a line)
+is one plain line: a control character, a line or paragraph separator, a sign that
+turns the text's direction or one that is not seen is `400`. The zero-width joiner
+is taken inside an emoji alone. The console's routes hold to the same.
+
 **An order's token** is not the token of an act. Central signs it for this
 session and **this very order on this very thing** (`Request::GatewayOrder`,
 purpose `admin_order`, claim `order`): the account of a ban, the card of a block,
