@@ -16,7 +16,6 @@ from model5.deliberation import G3_CONTRACT, G3_DEPTHS
 from torch_io4 import atomic_copy, atomic_json, file_digest
 
 import numpy as np
-import onnxruntime as ort
 import torch
 
 import dataset4 as D4
@@ -316,6 +315,9 @@ def convert_to_float16(path: Path) -> None:
 
 
 def main() -> None:
+    # Checkpoint readers also serve PyTorch-only training runtimes.
+    import onnxruntime as ort
+
     ap = argparse.ArgumentParser(description="Export bounded-depth Playernet v4/v5 graphs")
     ap.add_argument("--model", required=True)
     ap.add_argument("--data", default="")
