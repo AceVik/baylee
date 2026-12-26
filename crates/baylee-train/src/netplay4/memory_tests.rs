@@ -15,6 +15,7 @@ fn model() -> Option<NetPlayer4> {
         NetPlayer4::load_with(Path::new(&dir), CatalogPolicy4::Drift)
             .unwrap()
             .with_thinking_steps(2)
+            .unwrap()
             .with_policy_mode(PolicyMode4::Raw),
     )
 }

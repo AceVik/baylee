@@ -445,7 +445,10 @@ impl BatchedNet4 {
     /// A depth graph that does not open.
     pub fn open_lanes(&self, thinking: impl IntoIterator<Item = u8>) -> anyhow::Result<()> {
         for k in thinking {
-            self.queue_for(super::depth_graph(k))?;
+            if k != 0 {
+                self.model.identity.validate_thinking_steps(k)?;
+            }
+            self.queue_for(self.model.identity.depth_graph(k))?;
         }
         Ok(())
     }
@@ -462,7 +465,7 @@ impl BatchedNet4 {
 
     /// Runs one packed step in the next call of its depth graph.
     pub(super) fn run(&self, row: StepRow) -> anyhow::Result<StepOutputs> {
-        let queue = self.queue_for(super::depth_graph(row.k_val))?;
+        let queue = self.queue_for(self.model.identity.depth_graph(row.k_val))?;
         let (reply, answer) = mpsc::sync_channel(1);
         {
             let (lock, ready) = &*queue;
@@ -491,7 +494,7 @@ impl BatchedNet4 {
         let mut by_depth: BTreeMap<u8, Vec<Job>> = BTreeMap::new();
         for (row, reply) in steps {
             by_depth
-                .entry(super::depth_graph(row.k_val))
+                .entry(self.model.identity.depth_graph(row.k_val))
                 .or_default()
                 .push(Job { row, reply });
         }

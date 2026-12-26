@@ -5,7 +5,7 @@
 //! - Any table size `2..=8` (`--seats`) and team configuration (`--teams`);
 //! - Duplicate deal evaluation: compares `NetPlayer4` on Side A against a
 //!   matched `House` baseline on Side A with the exact same deal seed and decks;
-//! - Dynamic latent thinking depth `--thinking-steps` (`K in {1, 2, 4, 8}`);
+//! - Export-specific thinking depth `--thinking-steps`;
 //! - Zero-shot unseen card evaluation (`--held-out-cards`), generating decks
 //!   that include the 5% held-out card pool excluded from training runs;
 //! - Multi-seat RL rollout recording (`--record-out <dir>`), writing `run.json`,
@@ -47,7 +47,7 @@ use baylee_train::netplay4::{
 use baylee_train::selfplay::table_for;
 use baylee_train::working::{Working, repo_root};
 use baylee_train_ops::evaluation::games;
-use clap::Parser;
+use clap::{CommandFactory as _, FromArgMatches as _, Parser};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use serde_json::{Value, json};
@@ -113,7 +113,8 @@ fn main() -> anyhow::Result<()> {
     {
         return failure_terminal::audit::run();
     }
-    let mut args = Args::parse();
+    let matches = Args::command().get_matches();
+    let mut args = Args::from_arg_matches(&matches)?;
     // Reports name the model as asked for; its identity says which graphs ran.
     let given_model = args.model.clone();
     choose_exports(&mut args)?;
@@ -146,11 +147,27 @@ fn main() -> anyhow::Result<()> {
     if args.thinking_steps == 0 && args.legacy_v3 {
         bail!("--legacy-v3 has no thinking steps to leave out");
     }
+    let model_identity = if args.legacy_v3 {
+        None
+    } else {
+        let model = inspect_model_identity(&args.model)?;
+        if model.uses_g3_depths()
+            && matches.value_source("thinking_steps")
+                == Some(clap::parser::ValueSource::DefaultValue)
+        {
+            args.thinking_steps = 3;
+        }
+        model.validate_thinking_steps(args.thinking_steps)?;
+        Some(model)
+    };
     let think_adaptive = args
         .think_adaptive
         .as_deref()
         .map(|text| baylee_train::netplay4::AdaptiveThinking4::parse(text, args.thinking_steps))
         .transpose()?;
+    if let (Some(model), Some(adaptive)) = (&model_identity, think_adaptive) {
+        model.validate_thinking_steps(adaptive.deep)?;
+    }
     let grouped_decode = args.grouped_decode;
     if grouped_decode
         && (args.legacy_v3
@@ -177,11 +194,6 @@ fn main() -> anyhow::Result<()> {
         PolicyMode4::Raw
     } else {
         PolicyMode4::Tactical
-    };
-    let model_identity = if args.legacy_v3 {
-        None
-    } else {
-        Some(inspect_model_identity(&args.model)?)
     };
     if let Some(refusal) = catalog_refusal(&args) {
         bail!(refusal);
