@@ -528,9 +528,19 @@ impl Answers {
         self.slot(wanted).not_before = 0.0;
     }
 
-    /// Nothing of `side` is known any longer.
-    pub fn end(&mut self, side: Side) {
-        self.slots.retain(|slot| slot.wanted.side() != side);
+    /// Nothing of `side` is known any longer, for `trouble`. All of it waits
+    /// before it is asked for again: the answers that say so would otherwise
+    /// end one another, and each be asked for at once.
+    pub fn end(&mut self, side: Side, trouble: Trouble, now: f64) {
+        for slot in &mut self.slots {
+            if slot.wanted.side() == side {
+                slot.answer = None;
+                slot.came = None;
+                slot.outdated = false;
+                slot.trouble = Some(trouble);
+                slot.not_before = now + AGAIN;
+            }
+        }
     }
 
     /// The answers nobody looked at for the longest go first.
@@ -604,8 +614,11 @@ mod tests {
         let central = Wanted::Central(AtCentral::Overview);
         answers.take(&Wanted::Live, 1.0, Ok(live()));
         answers.take(&central, 1.0, Ok(live()));
-        answers.end(Side::Gateway);
-        assert!(answers.of(&Wanted::Live).is_none());
+        answers.end(Side::Gateway, Trouble::RightEnded, 0.0);
+        let live = answers.of(&Wanted::Live).expect("it says why");
+        assert!(live.answer().is_none() && live.came().is_none());
+        assert_eq!(live.trouble(), Some(Trouble::RightEnded));
+        assert!(!answers.due(&Wanted::Live, 1.0, 0.0));
         assert!(answers.of(&central).is_some());
         answers.outdated(Side::Central);
         assert!(answers.due(&central, 2.0, 0.0));

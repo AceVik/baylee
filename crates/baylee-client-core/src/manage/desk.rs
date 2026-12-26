@@ -479,9 +479,9 @@ impl Desk {
             Ok(Answered::Metrics(metrics)) => self.history.take(metrics),
             Ok(_) => {}
             Err(Trouble::Missing) => self.misses(wanted),
-            Err(trouble) if trouble.ends() && wanted.side() == Side::Gateway => {
+            &Err(trouble) if trouble.ends() && wanted.side() == Side::Gateway => {
                 // What was read under a right that is over is shown no longer.
-                self.answers.end(Side::Gateway);
+                self.answers.end(Side::Gateway, trouble, now);
                 self.history = History::default();
                 self.asked = None;
             }

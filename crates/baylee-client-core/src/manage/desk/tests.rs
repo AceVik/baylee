@@ -362,6 +362,18 @@ fn nothing_is_shown_once_the_right_is_over() {
             sheet.blocks
         );
         assert!(desk.gateway_name().is_none());
+        // Every answer says so, and none starts the others again.
+        for wanted in &sheet.wants {
+            if wanted.side() == Side::Gateway {
+                desk.take(wanted, Err(Trouble::RightEnded), 1.0);
+            }
+        }
+        let sheet = desk.sheet(Lang::En, CLOCK, 1.0);
+        let due = desk.due(&sheet.wants, 1.5);
+        assert!(
+            due.iter().all(|wanted| wanted.side() == Side::Central),
+            "{section:?} asks for {due:?} again"
+        );
     }
 }
 
