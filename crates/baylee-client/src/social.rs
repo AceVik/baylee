@@ -82,15 +82,22 @@ pub(crate) fn now_ms() -> u64 {
     let now = web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-    // A client of `live` may be given a clock that is wrong.
-    #[cfg(test)]
-    if let Some(off) = std::env::var("BAYLEE_CHAT_PEER_CLOCK")
+    now.saturating_add_signed(set_wrong())
+}
+
+/// How far this client's clock is set wrong, in milliseconds: only a client
+/// of the `live` tests ever is.
+#[cfg(not(test))]
+const fn set_wrong() -> i64 {
+    0
+}
+
+#[cfg(test)]
+fn set_wrong() -> i64 {
+    std::env::var("BAYLEE_CHAT_PEER_CLOCK")
         .ok()
-        .and_then(|off| off.parse::<i64>().ok())
-    {
-        return now.saturating_add_signed(off);
-    }
-    now
+        .and_then(|off| off.parse().ok())
+        .unwrap_or(0)
 }
 
 /// The signed-in account the chat speaks for.

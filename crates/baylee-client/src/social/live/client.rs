@@ -82,6 +82,23 @@ impl Servers {
             .unwrap()
     }
 
+    /// A device of `player` from long ago: signed as it was, and nobody has
+    /// its keys any more.
+    pub(super) fn old_device(&self, player: &Player, seed: u64) {
+        let (_, public) = baylee_seal::testkit::registered(&player.tag, seed);
+        let hex = baylee_client_core::social::sealing::hex;
+        let tag = u32::from_str_radix(&player.tag, 16).unwrap();
+        self.gateway_sql(&format!(
+            "INSERT INTO social_device (id, account_id, ik, dk, dsig, label, added_at) \
+             SELECT '{}', id, decode('{}', 'hex'), decode('{}', 'hex'), decode('{}', 'hex'), \
+             'macOS', now() - interval '60 days' FROM account WHERE tag = {tag}",
+            public.id,
+            hex(&public.ik),
+            hex(&public.dk),
+            hex(&public.dsig),
+        ));
+    }
+
     /// Makes two accounts friends at Baylee Central, one of whom may never
     /// have started a client.
     pub(super) fn befriend(&self, one: &Player, two: &Player) {

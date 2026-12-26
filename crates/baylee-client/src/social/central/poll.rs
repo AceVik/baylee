@@ -3,7 +3,7 @@ use super::{
     Answer, Down, Error, Flight, HttpTag, Job, OsEntropy, Reply, SocialHost, apply, http_answer,
     keys, refused, wire, worker,
 };
-use crate::social::standing::Trouble;
+use crate::social::{set_wrong, standing::Trouble};
 use baylee_client_core::social::{ChatPhrase, Delay, RetainedMessage, SocialLink};
 use std::{
     collections::BTreeSet,
@@ -103,7 +103,8 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
     let (send, receive) = mpsc::sync_channel(1);
     if bridge.handle.submit(move |account| {
         let reply = worker::run(account, &work, &retries);
-        let _ = send.send((reply, account.clock_offset()));
+        let clock = account.clock_offset().map(|by| by - set_wrong());
+        let _ = send.send((reply, clock));
     }) {
         bridge.jobs.pop_front();
         bridge.flight = Some(Flight {

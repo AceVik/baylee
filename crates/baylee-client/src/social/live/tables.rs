@@ -93,18 +93,17 @@ fn five_old_devices_leave_room_for_the_table_s_chat() {
     let servers = Servers::stand();
     let players = ["ada", "ben"].map(|name| Player::register(&servers, name));
     let machines = [Machine::new(), Machine::new()];
-    // The first client registers its device at the gateway; the old ones
-    // fill what is left, and that device goes as the oldest installations'
-    // did not: the next start finds no room.
+    // The gateway knows the account with the five devices of its earlier
+    // installations and not with this one: the next start finds no room.
     let mut a = machines[0].start();
     a.sign_in(&servers, &players[0], true);
-    for seed in 1..=4 {
-        a.tell(&json!({ "do": "old_device", "seed": seed_of(&players[0], seed) }));
-    }
     let own = a.state()["device"].as_str().unwrap().to_owned();
-    a.gateway("DELETE", &format!("/social/devices/{own}"), &Value::Null);
-    a.tell(&json!({ "do": "old_device", "seed": seed_of(&players[0], 5) }));
     a.quit();
+    servers.gateway_sql(&format!("DELETE FROM social_device WHERE id = '{own}'"));
+    for nth in 1..=5 {
+        servers.old_device(&players[0], seed_of(&players[0], nth));
+    }
+    assert_eq!(servers.devices_at_gateway(&players[0].tag), 5);
     let mut a = machines[0].start();
     a.sign_in(&servers, &players[0], true);
     let mut b = machines[1].start();
@@ -113,6 +112,7 @@ fn five_old_devices_leave_room_for_the_table_s_chat() {
     let conv = sit_down(&mut table);
     everybody_reads(&mut table, 0, &conv, "is there room for me?");
     everybody_reads(&mut table, 1, &conv, "there is");
+    assert_eq!(servers.devices_at_gateway(&players[0].tag), 1);
 }
 
 /// An account's devices from October were registered under the tag it had at
@@ -141,10 +141,10 @@ fn devices_from_under_an_older_tag_silence_nobody() {
         assert_eq!(made["status"], 201, "{made}");
     }
     a.quit();
+    assert_eq!(servers.devices_at_gateway(&format!("{then:04x}")), 2);
     // The next sign-in takes Central's tag again, as every one does.
     let mut a = machines[0].start();
     a.sign_in(&servers, &players[0], true);
-    assert_eq!(servers.devices_at_gateway(&players[0].tag), 3);
     let [mut b, mut c] = [1, 2].map(|at| {
         let mut client = machines[at].start();
         client.sign_in(&servers, &players[at], true);
