@@ -161,7 +161,7 @@ pub(super) fn drive(
                     continue;
                 }
                 if let Some(machine) = host.machine.as_mut() {
-                    machine.set_clock_offset(offset);
+                    machine.set_gateway_clock(offset);
                 }
             }
             Arrived::Ticket(status, body) => {

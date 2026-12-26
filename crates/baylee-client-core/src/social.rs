@@ -275,6 +275,9 @@ pub enum Effect {
     /// Write what is known of the kept tables ([`disk::TABLES_FILE`]),
     /// already sealed: this device only, never the account's archive.
     SaveTables(Vec<u8>),
+    /// Write the game's messages that do not open ([`disk::UNOPENED_FILE`]),
+    /// already sealed: this device only, like [`Effect::SaveTables`].
+    SaveUnopened(Vec<u8>),
     /// Add a sealed record to a history log.
     AppendHistory {
         /// The log's path in the chat folder.

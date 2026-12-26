@@ -59,6 +59,8 @@ pub struct Gateway {
     /// Refusals the next sends get, in order, before any rule is applied
     /// (a rate limit, a refusal the rules alone would not make here).
     pub refuse_sends: VecDeque<Why>,
+    /// Who blocked whom, as the snapshots say it.
+    pub blocks: Vec<(String, String)>,
 }
 
 impl Gateway {
@@ -131,6 +133,12 @@ impl Gateway {
                     name: "Kitchen table".into(),
                     members: m.iter().map(|t| self.person(t)).collect(),
                 })
+                .collect(),
+            blocked: self
+                .blocks
+                .iter()
+                .filter(|(by, _)| by == tag)
+                .map(|(_, who)| self.person(who))
                 .collect(),
             ..Snapshot::default()
         }
@@ -481,6 +489,7 @@ impl Client {
             linked: false,
         };
         client.run(gw, effects);
+        client.social.restore_unopened(&client.disk, client.now);
         client
     }
 
@@ -620,6 +629,7 @@ impl Client {
     pub fn restore(&mut self, gw: &mut Gateway) -> Vec<Effect> {
         let effects = self.social.restore(&self.disk, self.now, &mut self.rng);
         self.run(gw, effects.clone());
+        self.social.restore_unopened(&self.disk, self.now);
         effects
     }
 

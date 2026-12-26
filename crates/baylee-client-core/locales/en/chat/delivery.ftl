@@ -144,3 +144,7 @@ CheckAsksYou = Waits for your answer about their new key: write to them, and the
 
 # A message this computer sealed for itself does not open on it.
 CheckKeysBroken = This computer's chat keys don't work. Sign out and sign in again.
+
+# A received message that is dated in the future, which happens where a computer's clock is wrong.
+# Arguments: player
+UnopenedAhead = A message from { $player } can't be shown yet: it is dated in the future. Check this computer's clock.

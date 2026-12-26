@@ -51,12 +51,15 @@ impl Social {
                 format!("/social/friends/{}", segment(&tag)),
                 None,
             )),
-            Intent::Block { tag } => out.push(http(
-                HttpTag::Friendship(tag.clone()),
-                Method::Post,
-                "/social/blocks".into(),
-                Some(serde_json::json!({ "tag": tag })),
-            )),
+            Intent::Block { tag } => {
+                self.fail_lines_to(&tag, now_ms);
+                out.push(http(
+                    HttpTag::Friendship(tag.clone()),
+                    Method::Post,
+                    "/social/blocks".into(),
+                    Some(serde_json::json!({ "tag": tag })),
+                ));
+            }
             Intent::Unblock { tag } => out.push(http(
                 HttpTag::Friendship(tag.clone()),
                 Method::Delete,
@@ -90,6 +93,9 @@ impl Social {
                     self.dirty = true;
                 }
                 if self.active.as_ref() == Some(&id) {
+                    // What was begun there stays there, and never stands in
+                    // the box of the tab shown next.
+                    self.composer.leave_tab(Some(&id));
                     self.active = None;
                 }
             }
@@ -304,6 +310,7 @@ impl Social {
                 if shorter {
                     // Pruned on the next start, as at every start (§10.2).
                     self.dirty = true;
+                    self.unopened_file.dirty = true;
                 }
             }
             Intent::Verify { tag, expected } => {

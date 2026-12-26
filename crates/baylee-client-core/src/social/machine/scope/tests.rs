@@ -1,8 +1,8 @@
 use super::*;
-use crate::social::{ChatPrefs, Me, SocialLink, vault};
+use crate::social::{ChatPrefs, Me, SocialLink, disk::STATE_FILE, vault};
 use baylee_protocol::social::{AccountKeys, DeviceKey, KeysAnswer};
 use baylee_seal::{
-    DeviceSecrets,
+    DeviceSecrets, RestKind, at_rest_seal,
     b64::url,
     testkit::{Seeded, registered},
 };
@@ -366,4 +366,65 @@ fn former_central_group_history_uses_personal_pins_without_granting_membership()
     );
     assert!(machine.contacts().groups.is_empty());
     assert!(machine.encrypted_to(&conv.parse().unwrap()).is_none());
+}
+
+/// Quits and starts again from the state as it stands.
+fn again(machine: &mut Social, own: &DeviceSecrets, rng: &mut Seeded) -> Social {
+    machine.select_key_scope(false);
+    let json = serde_json::to_vec(&machine.state).unwrap();
+    let sealed = at_rest_seal(own.vault_key(), RestKind::State, STATE_FILE, &json, rng).unwrap();
+    let secrets = Some(vault::encode_secrets(own).to_string());
+    let me = machine.me.clone();
+    let (mut machine, _) = Social::start(me, Some(sealed), secrets, ChatPrefs::default(), 100, rng);
+    machine.use_account_transport();
+    machine.on_link(SocialLink::Up, 100);
+    machine
+}
+
+#[test]
+fn who_was_verified_in_an_older_client_is_held_to_at_the_gateway_that_knew_them() {
+    let (mut machine, own, mut rng) = start();
+    let (known, _) = registered("0009", 81);
+    let (extra, _) = registered("0009", 82);
+    for game in [false, true] {
+        let rows = vec![keys("0007", &own), keys("0009", &known)];
+        answer(&mut machine, game, rows, &mut rng);
+    }
+    // Up to 0.5.2 the verification stayed with the contacts.
+    machine.select_key_scope(false);
+    let expected = machine.state.keys.get("0009").unwrap().public_keys();
+    assert!(machine.state.keys.verify("0009", &expected));
+    machine.state.game_held = false;
+    let mut machine = again(&mut machine, &own, &mut rng);
+    let both = || {
+        let mut row = keys("0009", &known);
+        row.devices.extend(keys("0009", &extra).devices);
+        row
+    };
+    answer(&mut machine, true, vec![both()], &mut rng);
+    let table = |machine: &Social| {
+        let game = machine.state.game_keys.as_ref().unwrap();
+        game.get("0009").unwrap().requires_confirmation
+    };
+    assert!(table(&machine), "a device the gateway adds is not taken");
+    // What the player answers there stands from then on.
+    let game = machine.state.game_keys.as_mut().unwrap();
+    let expected = game.get("0009").unwrap().public_keys();
+    assert!(game.accept("0009", &expected));
+    let mut machine = again(&mut machine, &own, &mut rng);
+    answer(&mut machine, true, vec![both()], &mut rng);
+    assert!(!table(&machine));
+}
+
+#[test]
+fn only_the_latest_lines_of_the_account_s_inbox_are_remembered_as_shown() {
+    let (mut machine, _, _) = start();
+    machine.state.seen.insert("another".into(), 1);
+    for n in 0..600_u64 {
+        assert!(machine.first_shown(format!("unopened-account-{n}"), 1_000 + n));
+    }
+    assert!(!machine.first_shown("unopened-account-599".into(), 2_000));
+    assert!(machine.first_shown("unopened-account-0".into(), 2_000));
+    assert_eq!(machine.state.seen.len(), 513);
+    assert!(machine.state.seen.contains_key("another"));
 }

@@ -307,6 +307,13 @@ impl KeyCache {
         }
     }
 
+    /// [`Self::hold_to`] for everybody `account` has verified by hand.
+    pub fn hold_to_all(&mut self, account: &Self) {
+        for (tag, contact) in &account.accounts {
+            self.hold_to(tag, contact);
+        }
+    }
+
     /// Verifies exactly the displayed public keys; stale, empty and unknown sets
     /// are refused. A later directory change cannot inherit this confirmation.
     pub fn verify(&mut self, tag: &str, expected: &[([u8; 32], [u8; 32])]) -> bool {

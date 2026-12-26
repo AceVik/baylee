@@ -13058,7 +13058,9 @@ is busy), or not sent with the reason and **Send again** and **Remove** right
 under it. A line that waits survives a restart; only a client up to 0.5.2 run
 over the same disk forgets it, since it knows no such lines. A message that
 cannot be opened stands as one, with its sender and the reason, and is tried
-again when keys come. A question about somebody's new key stands under the line that waits for
+again when keys come, also after a restart. Nothing that waits goes to somebody
+the player has blocked since: it fails, with the reason. What was begun in a tab
+stays with it when it is closed. A question about somebody's new key stands under the line that waits for
 it (`central-chat-sync.md` §"The rule of trust"). What keeps the chat from
 working at all (`social/standing.rs`: the session ended, no display name, terms,
 an update, no connection, the archive, the table's server) takes the place of

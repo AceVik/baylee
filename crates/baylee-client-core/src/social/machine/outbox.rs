@@ -12,6 +12,9 @@ use super::*;
 const HEADER_FRESH_MS: u64 = 5 * 60 * 1000;
 /// The longest wait between two tries of one line.
 const LONGEST_WAIT_MS: u64 = 60 * 1000;
+/// The most a game gateway's `Date` moves this computer's clock: more than
+/// any wrong time zone, and no more than `seen` is kept longer for it.
+pub(super) const LONGEST_OFFSET_MS: u64 = 24 * 60 * 60 * 1000;
 /// How often somebody without chat is looked up again while a line waits.
 const ASK_AGAIN_MS: u64 = 60 * 1000;
 /// How long an own line not sent is kept over restarts.
@@ -174,6 +177,20 @@ impl Social {
         }
     }
 
+    /// The player blocked `tag`: what still waits to go to them does not.
+    pub(super) fn fail_lines_to(&mut self, tag: &str, now_ms: u64) {
+        let Some(conv) = Conv::dm(&self.me.tag, tag) else {
+            return;
+        };
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.outbox)
+            .into_iter()
+            .partition(|p| p.key.conv == conv && p.wait != Wait::Answer);
+        self.outbox = kept;
+        for pending in gone {
+            self.fail(&pending.key, ChatPhrase::SendNotAllowed, now_ms);
+        }
+    }
+
     /// Queues an own line that stands in its conversation.
     pub(super) fn enqueue(&mut self, key: LineKey, body: Body) {
         let req = self.next_req;
@@ -248,11 +265,22 @@ impl Social {
     pub fn set_clock_offset(&mut self, offset_ms: i64) {
         /// What a slow answer may look like.
         const NOTHING_MS: u64 = 30_000;
-        self.clock_offset = if offset_ms.unsigned_abs() < NOTHING_MS {
+        let offset = if offset_ms.unsigned_abs() < NOTHING_MS {
             0
         } else {
             offset_ms
         };
+        // It is another by a few milliseconds each time.
+        let moved = offset.abs_diff(self.clock_offset) >= NOTHING_MS;
+        self.clock_offset = offset;
+        self.clock_moved |= moved && self.waits_for_the_clock();
+    }
+
+    /// The same from a game gateway, whose word moves the clock by a day at
+    /// most: it decides what counts as too old and too new to be shown.
+    pub fn set_gateway_clock(&mut self, offset_ms: i64) {
+        let longest = LONGEST_OFFSET_MS.cast_signed();
+        self.set_clock_offset(offset_ms.clamp(-longest, longest));
     }
 
     /// `now_ms` by the service's clock.

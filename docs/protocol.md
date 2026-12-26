@@ -6001,6 +6001,12 @@ stops then fails visibly instead of waiting.
 TOFU does not authenticate a peer's first directory against a malicious gateway;
 an independent safety-number comparison remains necessary for that guarantee.
 
+Which directory a conversation relies on depends on where it is carried. At a table or
+in a team, the keys of the people there come from the directory of the gateway that hosts
+the table. Private chats and groups between Central accounts take theirs from Baylee
+Central and never from a gateway. The client keeps the two apart; only what the player
+verified by hand among their contacts also holds at the table.
+
 ### Delivering: `msg`, `ack`
 
 `{"t":"msg","seq":41,"at":…,"conv":…,"from":{tag,handle,device},"sealed":{hdr,n,ct,epk,sig,k}}`
@@ -6011,7 +6017,10 @@ a slot never sent is never deleted by an ack, so `seq`s may arrive out of
 order (a later-committed message can carry a lower `seq`) and a client
 de-duplicates by the message `id`, never by `seq`. Up to 256 deliveries are
 in flight per socket; more follow as acks come. A slot not acked is sent
-again on the next connection (at least once). Undelivered slots expire
+again on the next connection (at least once). The client shows none dated more
+than 30 days before or 10 minutes ahead of the service's clock (one ahead stands
+as a message that cannot be shown yet), and takes at most a day of difference
+between its own clock and the gateway's from the `Date` of an answer. Undelivered slots expire
 after `BAYLEE_SOCIAL_KEEP_DAYS` (14 unless set, 1 to 30), **1 day for a
 guest's device**; a message goes with its last slot (the sweep runs at start
 and every ten minutes, logging counts).
