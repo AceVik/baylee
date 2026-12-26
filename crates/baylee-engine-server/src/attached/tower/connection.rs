@@ -27,7 +27,7 @@ impl<'a, S: AsyncRead + AsyncWrite + Unpin> Connection<'a, S> {
     }
 
     pub(super) async fn frames(&mut self, frames: &[Envelope]) -> Result<(), Failure> {
-        super::super::send_batch(self.socket, frames).await
+        Ok(super::super::send_batch(self.socket, frames).await?)
     }
 
     async fn read(&mut self) -> Result<Envelope, Failure> {

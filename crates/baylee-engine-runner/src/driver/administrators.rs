@@ -11,6 +11,11 @@ use crate::{EngineRunner, Envelope, LoopDetection, SessionRegistry, frames, reco
 use baylee_core::ids::{PlayerId, SeatSet};
 use baylee_view::{AdministratorSender, AskedSeat};
 
+/// A seat that owes an answer, the question it was asked
+/// ([`Session::asked_at`](baylee_gamehost::Session::asked_at)) and the wall time
+/// it was first seen owing it.
+type Owes = (PlayerId, u64, u64);
+
 /// Whom the table waits for, and what the administrators were told.
 #[derive(Debug, Default)]
 pub(crate) struct Administrators {
@@ -18,11 +23,16 @@ pub(crate) struct Administrators {
     count: u32,
     /// What they were told, all of them alike.
     sent: AdministratorSender,
-    /// Every seat that owes an answer, the question it was asked
-    /// ([`Session::asked_at`]) and the wall time it was first seen owing it.
-    /// Kept while nobody watches too: whoever comes wants to know how long it
-    /// has been.
-    asked: Vec<(PlayerId, u64, u64)>,
+    /// Every seat that owes an answer. Kept while nobody watches too: whoever
+    /// comes wants to know how long it has been.
+    asked: Vec<Owes>,
+    /// What the last table built for them was built from: the session's `seq`,
+    /// which counts everything that moves the game, and [`Self::asked`]. While both stand there is nothing new to build. `None`
+    /// when somebody waits for the whole of it.
+    built: Option<(u64, Vec<Owes>)>,
+    /// How many tables were built.
+    #[cfg(test)]
+    pub(crate) builds: u32,
 }
 
 impl Administrators {
@@ -32,7 +42,21 @@ impl Administrators {
         self.count = count;
         if joined || count == 0 {
             self.sent.forget();
+            self.built = None;
         }
+    }
+
+    /// Whether a table at `seq` says something the last one built did not, and
+    /// from here on that it was built.
+    fn due(&mut self, seq: u64) -> bool {
+        let stands = self
+            .built
+            .as_ref()
+            .is_some_and(|(at, asked)| *at == seq && *asked == self.asked);
+        if !stands {
+            self.built = Some((seq, self.asked.clone()));
+        }
+        !stands
     }
 
     /// Notes at `now` who owes an answer to what.
@@ -53,10 +77,11 @@ impl Administrators {
 impl<D: LoopDetection, R: SessionRegistry, T: recording::Transport> EngineRunner<D, R, T> {
     /// The frames for the administrators who asked for everything, after a call
     /// that may have moved the game. Empty while there is none, and when
-    /// nothing they are shown has changed.
+    /// nothing they are shown has changed; then nothing is built either.
     ///
     /// To be asked after every other call, also while there is none: it is what
-    /// notes since when a seat has been waited for.
+    /// notes since when a seat has been waited for. The engine's program does
+    /// (`baylee_engine_server::deliver`).
     pub fn administrators_frames(&mut self) -> Vec<Envelope> {
         let Some(session) = self.session.as_ref() else {
             return Vec::new();
@@ -73,8 +98,12 @@ impl<D: LoopDetection, R: SessionRegistry, T: recording::Transport> EngineRunner
                 .filter_map(|seat| Some((seat, session.asked_at(seat)?))),
             self.now,
         );
-        if self.administrators.count == 0 {
+        if self.administrators.count == 0 || !self.administrators.due(session.seq()) {
             return Vec::new();
+        }
+        #[cfg(test)]
+        {
+            self.administrators.builds += 1;
         }
         let asked: Vec<(AskedSeat, u64)> = self
             .administrators
