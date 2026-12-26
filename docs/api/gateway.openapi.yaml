@@ -12443,7 +12443,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: Accounts with a lobby socket open.
+          description: "Accounts with a socket open and no chair at a running game: a client keeps a lobby socket at its table too."
         seated:
           type: integer
           format: int64

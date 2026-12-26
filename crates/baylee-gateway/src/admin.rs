@@ -519,7 +519,7 @@ pub(crate) async fn stats_now(app: &Shared) -> Result<ConsoleStats, Refusal> {
         let players = seated.union(&in_lobby).count();
         let running = lobby.running();
         (
-            in_lobby.len(),
+            in_lobby.difference(&seated).count(),
             seated.len(),
             players,
             running.clone().count(),
@@ -693,7 +693,8 @@ pub(crate) struct ConsoleOnline {
     /// @description Accounts with a lobby socket open or a chair at a
     /// running game (`GET /lobby/stats`'s `players_online`).
     players: usize,
-    /// @description Accounts with a lobby socket open.
+    /// @description Accounts with a socket open and no chair at a running
+    /// game: a client keeps a lobby socket at its table too.
     in_lobby: usize,
     /// @description Accounts in a chair of a running game.
     seated: usize,
