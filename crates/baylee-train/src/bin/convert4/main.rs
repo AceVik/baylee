@@ -145,6 +145,13 @@ struct Args {
     /// `coarse_classes.rs`).
     #[arg(long, requires = "bundle_distill")]
     coarse_classes: Option<PathBuf>,
+    /// Keep only decisive terminal N/R pairs in the probe index for G3.
+    /// Requires Encoder11 and fair, house-free measuring searches on train
+    /// decks. Supply separate --runs and --val-runs with disjoint decks
+    /// and table seeds. Also writes recorded choices under OUT/bundle-distill.
+    #[arg(long, requires_all = ["bundle_distill", "runs", "val_runs"],
+        conflicts_with_all = ["val_every", "first_games"])]
+    g3_outcomes: bool,
     /// With `--search-targets`: the policy weight of the net's own
     /// unsearched decisions (0 leaves them out).
     #[arg(long, requires = "search_targets", default_value_t = 0.0)]
@@ -358,7 +365,10 @@ fn main() -> anyhow::Result<()> {
     {
         return research::run();
     }
-    let args = Args::parse();
+    let mut args = Args::parse();
+    if args.g3_outcomes {
+        probes::g3::configure(&mut args)?;
+    }
     if let Some(revision) = args.rules_revision {
         baylee_train::card_revision::read_at(revision)?;
     }
@@ -474,6 +484,7 @@ fn main() -> anyhow::Result<()> {
     vocab_set.insert(UNKNOWN_CARD);
 
     let mut opened = 0;
+    let mut g3_train = probes::g3::TrainPool::default();
     'runs: for run_dir in args.runs.iter().chain(&args.val_runs) {
         opened += 1;
         let run_json: Value = serde_json::from_slice(
@@ -486,6 +497,11 @@ fn main() -> anyhow::Result<()> {
         } else {
             admit_run(run_dir, &run_json)?;
         }
+        let g3_seeds = args
+            .g3_outcomes
+            .then(|| g3_train.check_run(&run_json, opened > args.runs.len()))
+            .transpose()
+            .with_context(|| run_dir.display().to_string())?;
         #[cfg(feature = "onnx")]
         if let Some(decks) = &search_decks {
             let seated = decks.seated(run_dir, &run_json)?;
@@ -646,6 +662,13 @@ fn main() -> anyhow::Result<()> {
                 None
             };
             let seed = v["seed"].as_u64().unwrap_or(0);
+            if let Some(range) = &g3_seeds {
+                anyhow::ensure!(
+                    v["seed"].as_u64().is_some_and(|s| range.contains(&s)),
+                    "{}: --g3-outcomes needs each game to name a seed in {range:?}",
+                    run_dir.display()
+                );
+            }
             let sidecar: Option<Vec<RolloutStepSidecar4>> =
                 match (&run_exploration, v.get("rollout_sidecar")) {
                     // An exploring game's records are read whole or not at all.
@@ -1021,6 +1044,7 @@ fn main() -> anyhow::Result<()> {
     );
     let coarse_rows = Arc::new(Mutex::new(Vec::<coarse_classes::Row>::new()));
     let write_coarse = args.coarse_classes.is_some();
+    let g3_outcomes = args.g3_outcomes;
     // Runs that probed the layer's answers give the dataset its probe sidecar.
     let probe_rows = Arc::new(Mutex::new(Vec::<probes::Row>::new()));
     let write_probes = distill_runs
@@ -1179,7 +1203,12 @@ fn main() -> anyhow::Result<()> {
                     if let Some(cursor) = &mut distill_cursor { cursor.apply(&mut step)?; }
                     if let Some(steps) = &mut distill_steps { steps.push(&step)?; }
                     if write_coarse { game_coarse.extend(coarse_classes::Row::of(&step)); }
-                    if write_probes { game_probes.extend(probes::Row::of(&step)); }
+                    if write_probes {
+                        if let Some(row) = probes::Row::of(&step) {
+                            if g3_outcomes { probes::g3::check_recorded(&row, &step)?; }
+                            game_probes.push(row);
+                        }
+                    }
                     if let Some(labels) = &mut frame_labels { labels.push(&step)?; }
                     if let Some(labels)=&mut llm_labels {labels.push(&step)?;}
                     if live_bc && step.is_decision && step.loss_weight > 0.0 {
@@ -1472,10 +1501,15 @@ fn main() -> anyhow::Result<()> {
             let dir = args.out.join("bundle-distill");
             let source = json!({"runs": source_runs, "val_runs": validation_runs, "dataset": args.out,
                 "steps_sha256": meta["bundle_distillation_steps_sha256"]});
-            let header = probes::write(&dir, rows, &source)?;
-            meta["bundle_distillation"]["probe"] = json!({"dir": dir, "rows": header["rows"],
-                "contract": header["contract"], "header": "probe.json",
-                "index_sha256": header["index"]["sha256"]});
+            let g3_validation = g3_outcomes.then(|| {
+                games_arc
+                    .iter()
+                    .filter(|game| game.validation)
+                    .map(|game| game.game_id)
+                    .collect()
+            });
+            meta["bundle_distillation"]["probe"] =
+                probes::publish(&dir, rows, &source, g3_validation.as_ref())?;
         }
     }
     #[cfg(feature = "onnx")]

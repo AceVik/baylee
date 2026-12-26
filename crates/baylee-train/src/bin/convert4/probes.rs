@@ -17,7 +17,7 @@
 //! - `probe.json`: the header: the layout, the files' SHA-256 and what the
 //!   probes say by subtype and by group.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -27,6 +27,8 @@ use baylee_train::convert4::distill_labels::{
     DISTILL_PROBE_CONTRACT, DistillFrame4, DistillSubtype4, FIRED_GROUPS,
 };
 use serde_json::{Value, json};
+
+pub(super) mod g3;
 
 /// The bytes of one row.
 pub(super) const ROW_BYTES: usize = 56;
@@ -53,6 +55,8 @@ pub(super) struct Row {
     terminal: u16,
     stops: u16,
     house_answers: u32,
+    /// Includes any incomplete round. Used for selection only, not part of the index.
+    rollouts: u64,
 }
 
 /// A count as a float, for means.
@@ -114,6 +118,7 @@ impl Row {
             terminal: count(&["terminal"]),
             stops: count(&["stopped", "house_stop", "taken_back"]),
             house_answers: u32::try_from(probe.house_answers).unwrap_or(u32::MAX),
+            rollouts: probe.rollouts,
         })
     }
 
@@ -182,11 +187,37 @@ fn subtype_name(code: u8) -> &'static str {
         .map_or("none", |s| s.name())
 }
 
+/// Write the sidecar and return its entry for the dataset's meta.json.
+pub(super) fn publish(
+    dir: &Path,
+    rows: Vec<Row>,
+    extra: &Value,
+    g3_validation: Option<&BTreeSet<u32>>,
+) -> anyhow::Result<Value> {
+    let header = write(dir, rows, extra, g3_validation)?;
+    let mut entry = json!({"dir": dir, "rows": header["rows"],
+        "contract": header["contract"], "header": "probe.json",
+        "index_sha256": header["index"]["sha256"]});
+    if g3_validation.is_some() {
+        entry["selection"] = header["selection"].clone();
+        entry["selection_counts"] = header["selection_counts"].clone();
+    }
+    Ok(entry)
+}
+
 /// Writes the files under `dir` and returns the header.
 ///
 /// # Errors
-/// When a file exists already or cannot be written.
-pub(super) fn write(dir: &Path, mut rows: Vec<Row>, extra: &Value) -> anyhow::Result<Value> {
+/// When the G3 selection is empty or a file exists already or cannot be written.
+fn write(
+    dir: &Path,
+    mut rows: Vec<Row>,
+    extra: &Value,
+    g3_validation: Option<&BTreeSet<u32>>,
+) -> anyhow::Result<Value> {
+    let selection = g3_validation
+        .map(|validation| g3::select(&mut rows, validation))
+        .transpose()?;
     fs::create_dir_all(dir)?;
     let index_path = dir.join("probe.index.bin");
     let header_path = dir.join("probe.json");
@@ -217,7 +248,7 @@ pub(super) fn write(dir: &Path, mut rows: Vec<Row>, extra: &Value) -> anyhow::Re
         }
     }
     fs::write(&index_path, &index)?;
-    let header = json!({
+    let mut header = json!({
         "version": VERSION,
         "contract": DISTILL_PROBE_CONTRACT,
         "frames": "every labelled frame whose N and R were probed in the same fair worlds",
@@ -239,6 +270,13 @@ pub(super) fn write(dir: &Path, mut rows: Vec<Row>, extra: &Value) -> anyhow::Re
             "r_ahead": "mean - se > 0", "n_ahead": "mean + se < 0"},
         "source": extra,
     });
+    if let Some(counts) = selection {
+        header["selection"] = json!(g3::SELECTION);
+        header["selection_counts"] = counts;
+        header["frames"] = json!(
+            "N and R both finished without house answers in at least four fair worlds, both interleaved halves agree and |mean| > se"
+        );
+    }
     fs::write(&header_path, serde_json::to_vec_pretty(&header)?)
         .with_context(|| format!("writing {}", header_path.display()))?;
     Ok(header)
@@ -287,6 +325,82 @@ mod tests {
         Row::of_frame(game, cursor, 1, &frame)
     }
 
+    fn terminal(worlds: &[[f32; 2]]) -> DistillProbe4 {
+        let mut p = probe(worlds);
+        p.ends.fill(["terminal".into(), "terminal".into()]);
+        p
+    }
+
+    #[test]
+    fn g3_indexes_only_pairs_with_a_decisive_lead_in_either_direction() {
+        let ahead = [0.0, 1.0];
+        let behind = [1.0, 0.0];
+        let tied = [1.0, 1.0];
+        let mut censored = terminal(&[ahead; 4]);
+        censored.ends[3][0] = "horizon".into();
+        let mut stopped = terminal(&[ahead; 4]);
+        stopped.ends[1][1] = "house_stop".into();
+        let mut incomplete = terminal(&[ahead; 4]);
+        incomplete.rollouts += 1;
+        let mut house = terminal(&[behind; 4]);
+        house.house_answers = 1;
+        let rows = [
+            terminal(&[ahead; 4]),
+            terminal(&[behind; 5]),
+            terminal(&[ahead; 3]),
+            censored,
+            stopped,
+            incomplete,
+            house,
+            // Both contiguous halves favour R. The odd worlds are tied.
+            terminal(&[ahead, tied, ahead, tied]),
+            terminal(&[ahead, behind, ahead, behind]),
+            terminal(&[ahead, ahead, [0.5, 0.0], [0.5, 0.0]]),
+        ]
+        .into_iter()
+        .zip(0..)
+        .map(|(p, cursor)| row(cursor + 1, cursor, Some(p)).unwrap())
+        .collect();
+        let dir = tempfile::tempdir().unwrap();
+        let meta = publish(dir.path(), rows, &json!({}), Some(&BTreeSet::from([2]))).unwrap();
+        let header: Value =
+            serde_json::from_slice(&fs::read(dir.path().join("probe.json")).unwrap()).unwrap();
+        let index = fs::read(dir.path().join("probe.index.bin")).unwrap();
+        assert_eq!(index.len(), 2 * ROW_BYTES);
+        assert_eq!(header["selection"], "g3_terminal_pairs_v1");
+        assert_eq!(meta["selection"], header["selection"]);
+        assert_eq!(meta["selection_counts"], header["selection_counts"]);
+        assert_eq!(
+            meta["selection_counts"],
+            json!({
+                "total": 10, "kept": 2, "training": 1, "validation": 1,
+                "dropped": 8, "dropped_by_reason": {
+                    "too_few_worlds": 1, "incomplete_round": 1, "house_answers": 1,
+                    "nonterminal": 2, "halves_tied_or_disagree": 2, "within_standard_error": 1
+                }
+            })
+        );
+        assert_eq!(meta["index_sha256"], crate::shadow::sha(&index));
+        assert_eq!(header["counts"]["all"]["r_ahead"], 1);
+        assert_eq!(header["counts"]["all"]["n_ahead"], 1);
+    }
+
+    #[test]
+    fn g3_refuses_an_empty_selection_including_a_lead_of_exactly_one_standard_error() {
+        let mut tied = row(0, 0, Some(terminal(&[[0.0, 1.0]; 4]))).unwrap();
+        tied.se = tied.mean;
+        let dir = tempfile::tempdir().unwrap();
+        let err = publish(dir.path(), vec![tied], &json!({}), Some(&BTreeSet::new())).unwrap_err();
+        assert!(err.to_string().contains("within_standard_error"));
+        for validation in [BTreeSet::new(), BTreeSet::from([1])] {
+            let only = row(1, 0, Some(terminal(&[[0.0, 1.0]; 4]))).unwrap();
+            let err = publish(dir.path(), vec![only], &json!({}), Some(&validation)).unwrap_err();
+            assert!(err.to_string().contains("both training and validation"));
+        }
+        assert!(!dir.path().join("probe.json").exists());
+        assert!(!dir.path().join("probe.index.bin").exists());
+    }
+
     #[test]
     fn a_probed_frame_is_one_sorted_row_and_the_header_tallies_it() {
         assert_eq!(row(1, 4, None), None, "no probe, no row");
@@ -302,7 +416,8 @@ mod tests {
 
         let dir = std::env::temp_dir().join(format!("probes-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let header = write(&dir, vec![ahead, behind], &json!({"runs": ["r"]})).unwrap();
+        let header = write(&dir, vec![ahead, behind], &json!({"runs": ["r"]}), None).unwrap();
+        assert!(header.get("selection").is_none());
         let index = fs::read(dir.join("probe.index.bin")).unwrap();
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(index.len(), 2 * ROW_BYTES);
