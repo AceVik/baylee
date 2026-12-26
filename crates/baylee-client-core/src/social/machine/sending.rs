@@ -180,8 +180,9 @@ impl Social {
         now_ms: u64,
         out: &mut Vec<Effect>,
     ) -> Result<Vec<String>, Hindrance> {
-        if matches!(conv, Conv::Group { .. }) && !self.contacts_heard {
-            // Its members come with the account's contacts.
+        if matches!(conv, Conv::Group { .. } | Conv::Dm { .. }) && !self.contacts_heard {
+            // A group's members come with the account's contacts, and whom
+            // the player blocked, here or on another computer.
             return Err(Hindrance::Wait(Wait::Link, Vec::new()));
         }
         let Some(mut tags) = self.members(conv) else {

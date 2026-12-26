@@ -310,6 +310,7 @@ impl Social {
                 if shorter {
                     // Pruned on the next start, as at every start (§10.2).
                     self.dirty = true;
+                    self.unopened_file.dirty = true;
                 }
             }
             Intent::Verify { tag, expected } => {

@@ -23,9 +23,9 @@ pub const KIND_TEXT: &str = "text";
 /// A message older than this (by its sender's clock) is refused on arrival
 /// (§4.2 step 4), and seen ids are kept this long (§4.6).
 pub const MAX_AGE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
-/// How far ahead of the service's clock a message may be dated; the services
+/// How far ahead of the service's clock a message may be dated: the services
 /// take no send further from their own.
-pub const AHEAD_MS: u64 = 10 * 60 * 1000;
+pub const AHEAD_MS: u64 = baylee_protocol::social::MAX_CLOCK_SKEW_MS;
 
 /// A `UUIDv7` (RFC 9562) from `now_ms` and ten drawn bytes: 48 bits of
 /// milliseconds, version 7, 74 random bits, the RFC's variant. Lower case,

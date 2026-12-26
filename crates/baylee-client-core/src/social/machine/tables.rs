@@ -305,11 +305,13 @@ impl Social {
             });
         }
         self.drop_conversations(&gone);
+        self.drop_forgotten_unopened();
     }
 
     /// Takes the deleted lines of a chat that went on after its deletion off
     /// the list.
     pub(super) fn drop_forgotten_lines(&mut self) {
+        self.drop_forgotten_unopened();
         let forgotten = &self.state.forgotten;
         if forgotten.is_empty() {
             return;

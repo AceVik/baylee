@@ -662,6 +662,53 @@ fn a_line_that_waits_does_not_go_to_somebody_blocked_meanwhile() {
 }
 
 #[test]
+fn a_line_that_waited_for_the_link_goes_only_once_the_blocks_are_known() {
+    for restarted in [true, false] {
+        let (mut gw, mut alice, mut bob) = pair();
+        alice.say(&mut gw, "/w Bob before");
+        alice.link_down(&mut gw);
+        alice.say(&mut gw, "/w Bob while away");
+        // Blocked on another computer meanwhile.
+        gw.blocks.push((ALICE.into(), BOB.into()));
+        if restarted {
+            alice.restart(&mut gw);
+            alice.restore(&mut gw);
+        }
+        alice.link_up(&mut gw);
+        bob.deliver(&mut gw);
+        assert_eq!(bob.texts(DM), ["before"], "restarted: {restarted}");
+        assert_eq!(own(&alice, DM)[1].1, LineState::Failed);
+    }
+}
+
+#[test]
+fn a_deleted_chat_and_a_history_turned_off_empty_the_kept_messages() {
+    let kept = |bob: &Client| bob.disk.read(disk::UNOPENED_FILE).unwrap().len();
+    for delete in [true, false] {
+        let (mut gw, mut alice, mut bob) = pair();
+        alice.say(&mut gw, "/t damaged");
+        let mut frame = gw.waiting(&bob.device()).pop().unwrap();
+        let Down::Msg { sealed, .. } = &mut frame else {
+            panic!("delivery")
+        };
+        sealed.sig = url::encode(&[7; 64]);
+        bob.feed(&mut gw, frame);
+        let before = kept(&bob);
+        if delete {
+            bob.act(&mut gw, Intent::ForgetTables(None));
+        } else {
+            let history_days = 0;
+            let prefs = ChatPrefs {
+                history_days,
+                ..bob.prefs.clone()
+            };
+            bob.act(&mut gw, Intent::SetPrefs(prefs));
+        }
+        assert!(kept(&bob) < before / 4, "delete: {delete}");
+    }
+}
+
+#[test]
 fn what_was_typed_in_a_closed_tab_does_not_go_to_the_one_beside_it() {
     let (mut gw, mut alice, _bob) = pair();
     let (dm, table): (Conv, Conv) = (DM.parse().unwrap(), TABLE.parse().unwrap());

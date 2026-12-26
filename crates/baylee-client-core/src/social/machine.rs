@@ -1232,6 +1232,8 @@ impl Social {
                     self.link = Link::Down;
                 }
                 self.unlink(false);
+                // They come whole with the next welcome.
+                self.contacts_heard = false;
                 // A delivery not acked is delivered again after reconnecting.
                 self.held.clear();
                 self.high = self.acked;

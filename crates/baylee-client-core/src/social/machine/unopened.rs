@@ -315,6 +315,17 @@ impl Social {
         }
     }
 
+    /// Forgets those of a chat the player deleted.
+    pub(super) fn drop_forgotten_unopened(&mut self) {
+        let forgotten = &self.state.forgotten;
+        let before = self.unopened.len();
+        self.unopened.retain(|kept| {
+            let conv = kept.msg.conv.parse::<Conv>();
+            conv.is_ok_and(|conv| forgotten.keeps(&conv, kept.msg.at))
+        });
+        self.unopened_file.dirty |= self.unopened.len() != before;
+    }
+
     /// Whether a message waits for the right clock.
     pub(super) fn waits_for_the_clock(&self) -> bool {
         self.unopened
