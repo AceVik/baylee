@@ -77,14 +77,23 @@ pub fn elide_cells(
     mut texts: Query<(
         &mut Text,
         &mut ElideText,
-        &bevy::text::TextLayoutInfo,
+        Ref<bevy::text::TextLayoutInfo>,
         &ChildOf,
     )>,
     clips: Query<&ComputedNode>,
+    ticks: bevy::ecs::system::SystemChangeTick,
 ) {
     for (mut text, mut elide, layout, parent) in &mut texts {
         let laid_w = layout.size.x;
         if laid_w <= 0.0 {
+            continue;
+        }
+        // Cut since it was measured: the measure is of the longer words, and
+        // by it the line would be cut again, down to its first letters.
+        if text
+            .last_changed()
+            .is_newer_than(layout.last_changed(), ticks.this_run())
+        {
             continue;
         }
         let Ok(clip) = clips.get(parent.parent()) else {
