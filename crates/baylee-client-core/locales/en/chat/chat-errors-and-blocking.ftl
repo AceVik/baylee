@@ -261,9 +261,6 @@ DeleteGroup = Delete group
 # Arguments: count, online
 GroupCount = { $count } · { $online } online
 
-# The Group tab with no group.
-NoGroupYet = No group yet
-
 # The new group's name box.
 GroupNameLabel = Group name
 

@@ -22,6 +22,8 @@ mod tower_native;
 use crate::common;
 #[path = "central/challenges.rs"]
 mod challenges;
+#[path = "central/chat_servers.rs"]
+mod chat_servers;
 #[path = "central/deck_import.rs"]
 mod deck_import;
 #[path = "central/demo.rs"]

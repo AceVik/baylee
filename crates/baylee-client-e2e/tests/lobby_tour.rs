@@ -405,11 +405,11 @@ fn the_waiting_room(walk: &mut Walk<'_>, words: &Words) -> Result<()> {
     if walk.client.locate(&chat).is_ok() {
         walk.press(chat.clone())?;
         rest(1.5);
-        walk.press(press("Tab(Global)"))?;
+        walk.press(press("Tab(Fixed(Global))"))?;
         rest(0.5);
         // The first press on a window just opened can go to the window itself.
         if walk.client.screen()?.at("/chat/tab") != "global" {
-            walk.client.click(press("Tab(Global)"))?;
+            walk.client.click(press("Tab(Fixed(Global))"))?;
         }
         walk.until("the lobby's conversation", |s| {
             s.at("/chat/tab") == "global"

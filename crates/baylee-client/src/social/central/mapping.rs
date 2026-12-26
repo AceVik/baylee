@@ -64,29 +64,20 @@ pub(super) fn snapshot(account: &Account) -> Result<wire::Snapshot, Error> {
         .collect();
     Ok(state)
 }
-pub(super) fn delivery(delivery: chat::Delivery, device: &str) -> Result<RetainedMessage, Error> {
-    let sealed = delivery.sealed;
-    if sealed.wraps.len() != 1 || sealed.wraps[0].device != device {
-        return Err(Error::Rejected);
-    }
-    if sealed.hdr.len() > wire::MAX_HEADER_BYTES * 2 {
-        return Err(Error::Rejected);
-    }
-    let bytes = baylee_seal::b64::url::decode(&sealed.hdr).map_err(|_| Error::Rejected)?;
-    let header: wire::Header = serde_json::from_slice(&bytes).map_err(|_| Error::Rejected)?;
+/// One delivery as the machine takes it. What cannot be read goes to it as it
+/// came, in the conversation with its sender, where it stands as a message
+/// that cannot be opened: the machine reads the frame again and says so.
+pub(super) fn delivery(delivery: chat::Delivery, own: &str, device: &str) -> RetainedMessage {
+    let conv = conversation(&delivery, device);
     let sender = person(delivery.sender);
-    if header.from != sender.tag
-        || header.dev != delivery.device.id
-        || delivery.seq == 0
-        || delivery.seq > 9_007_199_254_740_991
-        || header.ts.abs_diff(delivery.at) > 600_000
-    {
-        return Err(Error::Rejected);
-    }
-    Ok(RetainedMessage {
+    let sealed = delivery.sealed;
+    let readable = conv.is_some();
+    RetainedMessage {
         seq: delivery.seq,
         at: delivery.at,
-        conv: header.conv,
+        conv: conv.unwrap_or_else(|| {
+            wire::Conv::dm(own, &sender.tag).map_or_default(|conv| conv.to_string())
+        }),
         from: wire::Sender {
             tag: sender.tag,
             handle: sender.handle,
@@ -94,12 +85,30 @@ pub(super) fn delivery(delivery: chat::Delivery, device: &str) -> Result<Retaine
             guest: false,
         },
         sealed: wire::Delivered {
-            hdr: sealed.hdr,
+            hdr: if readable { sealed.hdr } else { String::new() },
             n: sealed.n,
             ct: sealed.ct,
             epk: sealed.epk,
             sig: sealed.sig,
-            k: sealed.wraps[0].k.clone(),
+            k: sealed.wraps.first().map_or_default(|wrap| wrap.k.clone()),
         },
-    })
+    }
+}
+
+/// The conversation a delivery's header names, if the delivery holds
+/// together: sealed for this device alone, by the sender Central says.
+fn conversation(delivery: &chat::Delivery, device: &str) -> Option<String> {
+    let sealed = &delivery.sealed;
+    if sealed.wraps.len() != 1
+        || sealed.wraps[0].device != device
+        || sealed.hdr.len() > wire::MAX_HEADER_BYTES * 2
+    {
+        return None;
+    }
+    let bytes = baylee_seal::b64::url::decode(&sealed.hdr).ok()?;
+    let header: wire::Header = serde_json::from_slice(&bytes).ok()?;
+    (header.from == format!("{:04x}", delivery.sender.tag)
+        && header.dev == delivery.device.id
+        && header.ts.abs_diff(delivery.at) <= 600_000)
+        .then_some(header.conv)
 }

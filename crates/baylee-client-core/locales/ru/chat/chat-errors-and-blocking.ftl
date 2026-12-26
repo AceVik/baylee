@@ -82,7 +82,6 @@ LeaveGroup = Покинуть группу
 InviteToGroup = Пригласить друга…
 DeleteGroup = Удалить группу
 GroupCount = Участников: { $count } · в сети: { $online }
-NoGroupYet = Групп пока нет
 GroupNameLabel = Название группы
 NicknameLabel = Псевдоним для { $player }
 InviteLabel = Пригласить друга (Имя#тег)

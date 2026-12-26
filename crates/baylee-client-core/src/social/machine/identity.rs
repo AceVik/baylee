@@ -84,6 +84,7 @@ mod tests {
             convs: vec![super::super::StoredConv {
                 id: "dm:0007:0009".into(),
                 title: "Bob".into(),
+                shut: false,
             }],
             ..StoredState::default()
         }

@@ -10,6 +10,7 @@
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 use crate::lobby::LobbyState;
+use baylee_client_core::social::TableContext;
 use bevy::ui::UiGlobalTransform;
 
 /// What the least height has room for: the head, the line about who can read

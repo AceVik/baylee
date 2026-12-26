@@ -9,7 +9,9 @@
 //! table's `KeyClaims`, the shell's `KitHolds`, its walker and its stack.
 
 use baylee_client_core::prefs::Action;
-use baylee_client_core::social::{ChatPhrase, ComposerKey, ComposerOutcome, Intent};
+use baylee_client_core::social::{
+    ChatPhrase, ChatTab, ChatView, ComposerKey, ComposerOutcome, Intent,
+};
 use baylee_client_core::textbuf::{Dir, Step, TextBuffer};
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
@@ -135,7 +137,7 @@ fn doors_by_key(
     };
     let ui = &mut *ui;
     ui.close_older();
-    if ui.open && ui.tab.is_chat() {
+    if ui.open && ui.tab() != ChatTab::Log {
         duel.log_open = false;
         duel.ai_log_open = false;
     } else {
@@ -277,12 +279,12 @@ fn typing(
                 }
                 ComposerOutcome::SwitchTab(n) => {
                     if let Some(machine) = host.machine() {
-                        let tabs = window::drawn_tabs(machine, at_table);
-                        if let Some(tab) = usize::from(n)
+                        let tabs = machine.views(&ui.view, at_table);
+                        if let Some(view) = usize::from(n)
                             .checked_sub(1)
-                            .and_then(|i| tabs.get(i).copied())
+                            .and_then(|i| tabs.get(i).cloned())
                         {
-                            window::select_tab(&mut host, ui, tab);
+                            window::select(&mut host, ui, view);
                             ui.open = true;
                             if let Some(duel) = duel.as_deref_mut() {
                                 duel.log_open = false;
@@ -290,10 +292,11 @@ fn typing(
                         }
                     }
                 }
+                ComposerOutcome::NextTab(forward) => window::select_next(&mut host, ui, forward),
                 ComposerOutcome::Copy(text) => host.copy = Some(text),
                 ComposerOutcome::Submit => {
-                    // What was sent shows on the tab it was sent from; a
-                    // whisper from the Table tab is read on Private and All.
+                    // What was sent shows on its own tab: a whisper written
+                    // at the table's stands on that person's.
                     ui.follow = true;
                 }
                 ComposerOutcome::Nothing
@@ -319,7 +322,7 @@ fn typing(
 /// The keys the walker does not know while the cursor walks the chat's own
 /// buttons: `Esc` goes back a step at a time and then lets go, `Alt`+`↓` is
 /// the way back into the box, and `Delete` on an older table asks and, once
-/// more, deletes its chat.
+/// more, deletes its chat; on a person's tab it closes that.
 #[allow(clippy::too_many_arguments)] // a Bevy system: the cursor and what may stand over the chat
 fn walking(
     codes: Res<ButtonInput<KeyCode>>,
@@ -358,7 +361,9 @@ fn walking(
             Key::Escape if ui.older_armed.is_some() => ui.older_armed = None,
             Key::Escape => match ui.older {
                 Some(Older::Table(_)) => older::press(&mut host, ui, OlderPress::List),
-                Some(Older::List) => older::press(&mut host, ui, OlderPress::Back),
+                Some(Older::List | Older::Talks) => {
+                    older::press(&mut host, ui, OlderPress::Back);
+                }
                 None => {
                     ui.walking = false;
                     ui.swallow = true;
@@ -372,14 +377,25 @@ fn walking(
             }
             Key::Delete | Key::Backspace => {
                 let row = focus.as_deref().and_then(|at| controls.get(at.get()?).ok());
-                if let Some(ChatPress::Older(OlderPress::Open(game))) = row {
-                    let what = OlderPress::Delete(Some(game.clone()));
-                    older::press(&mut host, ui, what);
+                match row {
+                    Some(ChatPress::Older(OlderPress::Open(game))) => {
+                        let what = OlderPress::Delete(Some(game.clone()));
+                        older::press(&mut host, ui, what);
+                    }
+                    Some(ChatPress::Tab(ChatView::With(conv))) if row_is_person(row) => {
+                        window::close_view(&mut host, ui, conv.clone());
+                    }
+                    _ => {}
                 }
             }
             _ => {}
         }
     }
+}
+
+/// Whether a control is a person's tab, which can be closed.
+fn row_is_person(row: Option<&ChatPress>) -> bool {
+    matches!(row, Some(ChatPress::Tab(view)) if view.is_person())
 }
 
 /// A paste lands in the box that has the caret.

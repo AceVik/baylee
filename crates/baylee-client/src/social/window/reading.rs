@@ -50,13 +50,13 @@ pub(crate) fn window_focused(windows: &Query<&Window>) -> bool {
 /// Whether the chat's own parts leave nothing of the conversation to see.
 pub(super) fn covered(machine: &Social, ui: &ChatUi) -> bool {
     !ui.shown()
-        || ui.tab == ChatTab::Log
+        || ui.tab() == ChatTab::Log
         || ui.history_find.is_some()
         || ui.sheet.is_some()
         || ui.filters.is_some()
         || ui.vault_open
         || ui.older.is_some()
-        || filter::hidden_channel(ui.tab, &machine.prefs().filter(ui.tab)).is_some()
+        || filter::hidden_channel(ui.tab(), &machine.prefs().filter(ui.tab())).is_some()
 }
 
 /// Whether another surface stands over the chat: the report form over any of
@@ -78,7 +78,7 @@ pub(super) fn mark_read(
     sheets: Option<Res<crate::shellkit::keys::ShellStack>>,
     mut previous: Local<Option<u64>>,
 ) {
-    let visible = ui.shown() && ui.tab != ChatTab::Log;
+    let visible = ui.shown() && ui.tab() != ChatTab::Log;
     let account = host
         .machine()
         .map(|m| key_of(&(&m.me().gateway, &m.me().tag, &m.me().handle)));
@@ -127,7 +127,7 @@ pub(super) fn mark_read(
     if shown != InView::Read {
         return;
     }
-    let filter = tab_filter(machine, &ui, ui.tab);
+    let filter = machine.view_filter(&ui.view);
     let unread: Vec<ConvId> = machine
         .conversations()
         .iter()
@@ -135,7 +135,7 @@ pub(super) fn mark_read(
         .map(|c| c.id.clone())
         .collect();
     if !unread.is_empty() {
-        ui.marker = first_unread(machine, &ui, ui.tab);
+        ui.marker = first_unread(machine, &ui, &ui.view);
     }
     for conv in unread {
         host.act(Intent::MarkRead(conv));
@@ -148,28 +148,30 @@ pub(super) fn mark_read(
 pub(super) fn panel_follows_the_window(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
-    mut was: Local<(bool, Option<ConvId>)>,
+    mut was: Local<(Option<ChatView>, Option<ConvId>)>,
 ) {
     let shown = ui.shown();
     let Some(machine) = host.machine() else {
         return;
     };
-    let conv = shown.then(|| tab_conv(machine, &ui, ui.tab)).flatten();
-    if was.0 == shown && was.1 == conv {
+    let conv = machine.view_conv(&ui.view).filter(|_| shown);
+    // The tab as well as its conversation: All and the log have none.
+    let now = (shown.then(|| ui.view.clone()), conv.clone());
+    if *was == now {
         return;
     }
-    let became_shown = shown && !was.0;
-    *was = (shown, conv.clone());
+    let became_shown = shown && was.0.is_none();
+    *was = now;
     if !shown {
         host.act(Intent::Panel(None));
         return;
     }
     if became_shown {
         // Shown again: the divider is noted before the machine reads the tab.
-        let marker = first_unread(machine, &ui, ui.tab);
+        let marker = first_unread(machine, &ui, &ui.view);
         if marker.is_some() {
             ui.marker = marker;
         }
     }
-    host.act(panel_intent(ui.tab, conv));
+    host.act(panel_intent(&ui.view, conv));
 }

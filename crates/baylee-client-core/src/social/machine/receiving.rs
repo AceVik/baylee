@@ -63,6 +63,7 @@ impl Social {
             hidden: ignored,
             mentions_me,
             failure: None,
+            unchecked: false,
         });
         // The public lobby channel is a crowd: its lines count only when
         // they mention this player (owner, 15.12.2026).
@@ -76,6 +77,7 @@ impl Social {
             mine,
             body,
             evidence: None,
+            unchecked: false,
         };
         self.append_history(&conv, &record, rng, out);
         if !mine {
@@ -124,30 +126,50 @@ impl Social {
         let verdict = self.open_delivery(&msg, retried, now_ms, rng, out);
         match verdict {
             Verdict::Hold => {
-                if !self
-                    .held
-                    .iter()
-                    .any(|h| h.seq == seq && h.retained == retained)
-                {
-                    let bytes = self.held.iter().fold(msg.bytes(), |total, entry| {
-                        total.saturating_add(entry.bytes())
-                    });
-                    if self.held.len() >= MAX_HELD_DELIVERIES || bytes > MAX_HELD_BYTES {
-                        self.held_paused = true;
-                        self.link = Link::Stopped;
-                        out.push(Effect::Hang);
-                        return;
-                    }
-                    self.held.push(msg);
-                }
+                self.hold(msg, out);
                 return;
             }
-            Verdict::Done => {}
+            Verdict::Shown(kind) => {
+                self.step(Step::Opened { seq, kind });
+                self.drop_unopened(&msg);
+            }
+            Verdict::Unopened(conv, why) => {
+                self.step(Step::Unopened { seq, why });
+                self.show_unopened(&msg, &conv, why, now_ms);
+            }
+            Verdict::Dropped(why) => {
+                self.step(Step::Dropped { seq, why });
+                self.drop_unopened(&msg);
+            }
         }
         self.held.retain(|h| h.seq != seq || h.retained != retained);
         if !retained {
             self.high = self.high.max(seq);
         }
+    }
+
+    /// Keeps `msg` until its sender's keys are here. So many at once that
+    /// they no longer fit pause the inbox until then; nothing is passed over,
+    /// since what is not acked comes again.
+    fn hold(&mut self, msg: Held, out: &mut Vec<Effect>) {
+        let same = |h: &Held| h.seq == msg.seq && h.retained == msg.retained;
+        if self.held.iter().any(same) {
+            return;
+        }
+        if let Ok(conv) = msg.conv.parse::<Conv>() {
+            let kind = ConvKind::of(&conv);
+            self.step(Step::Held { seq: msg.seq, kind });
+        }
+        let bytes = self.held.iter().fold(msg.bytes(), |total, entry| {
+            total.saturating_add(entry.bytes())
+        });
+        if self.held.len() >= MAX_HELD_DELIVERIES || bytes > MAX_HELD_BYTES {
+            self.held_paused = true;
+            self.link = Link::Stopped;
+            out.push(Effect::Hang);
+            return;
+        }
+        self.held.push(msg);
     }
 
     pub(super) fn ack(&mut self, out: &mut Vec<Effect>) {
@@ -181,11 +203,21 @@ impl Social {
         let original = self.game_keys_active;
         for msg in held {
             self.select_key_scope(!msg.retained);
-            if !self.fetching.contains(&msg.from.tag) {
+            if !self.is_fetching(&msg.from.tag) {
                 self.receive(msg, true, now_ms, rng, out);
             }
         }
         self.select_key_scope(original);
+        if self.held_paused && self.held.len() < MAX_HELD_DELIVERIES {
+            // The bounded inbox was not acknowledged. Reconnect for a complete
+            // replay rather than advancing across discarded frames.
+            self.held_paused = false;
+            self.held.clear();
+            self.high = self.acked;
+            self.link = Link::Down;
+            out.push(Effect::Dial);
+        }
+        self.retry_unopened(now_ms, rng, out);
     }
 
     #[allow(clippy::too_many_lines)]
@@ -198,9 +230,9 @@ impl Social {
         out: &mut Vec<Effect>,
     ) -> Verdict {
         let Ok(conv) = msg.conv.parse::<Conv>() else {
-            return Verdict::Done;
+            return Verdict::Dropped(Dropping::Conversation);
         };
-        // A notice goes only where the sender may write: a forged delivery
+        // A line goes only where the sender may write: a forged delivery
         // must not open a tab (or a state entry) for a conversation this
         // account isn't in.
         // A retained Central delivery was authorized at send time. Leaving a
@@ -213,54 +245,38 @@ impl Social {
         let decoded = match Decoded::read(&msg.conv, &msg.from, &msg.sealed) {
             Ok(decoded) => decoded,
             Err(fault) => {
-                if member {
-                    let phrase = if fault == OpenFault::Mismatch {
-                        ChatPhrase::MisaddressedDropped
-                    } else {
-                        ChatPhrase::MessageDropped
-                    };
-                    self.notice(&conv, phrase, Vec::new(), now_ms);
-                }
-                return Verdict::Done;
+                let why = if fault == OpenFault::Mismatch {
+                    Dropping::Misaddressed
+                } else {
+                    Dropping::Unreadable
+                };
+                return if member {
+                    Verdict::Unopened(conv, why)
+                } else {
+                    Verdict::Dropped(why)
+                };
             }
         };
-        if !member || self.contacts.is_blocked(&msg.from.tag) {
-            return Verdict::Done;
+        if !member {
+            return Verdict::Dropped(Dropping::NotMember);
         }
-        // Known directory changes cannot authenticate a new incoming identity.
-        // Retain the previous pins while confirmation is pending, so legitimate
-        // old inbox deliveries still open without accepting injected candidates.
-        let contact = self.state.keys.get(&msg.from.tag);
+        if self.contacts.is_blocked(&msg.from.tag) {
+            return Verdict::Dropped(Dropping::Blocked);
+        }
+        // Which keys sign for the sender is the directory's word alone, never
+        // the message's: a device it does not name is looked up there, and
+        // the message says it cannot be opened when it names it not.
+        let me = msg.from.tag == self.me.tag;
         let device = self
-            .state
-            .keys
-            .get(&msg.from.tag)
-            .and_then(|k| k.pinned_device(&msg.from.device))
-            .filter(|device| {
-                msg.from.tag != self.me.tag
-                    || self
-                        .trusted_own_devices
-                        .as_ref()
-                        .is_none_or(|keys| keys.contains(&(device.ik, device.dk)))
-            })
-            .cloned();
-        let Some(device) = device else {
-            if contact.is_some_and(|keys| {
-                keys.device(&msg.from.device).is_some()
-                    || keys.pinned_device(&msg.from.device).is_some()
-            }) {
-                // A device the directory lists but the player has not
-                // confirmed: held until they verify, and the conversation
-                // says so once per person and run instead of staying empty.
-                if msg.from.tag != self.me.tag
-                    && self
-                        .this_run
-                        .told_held
-                        .insert((conv.to_string(), msg.from.tag.clone()))
-                {
-                    let name = self.shown_name(&self.person_of(&msg.from.tag));
-                    self.notice(&conv, ChatPhrase::VerifyToRead, vec![name], now_ms);
-                }
+            .known_device(&msg.from.tag, &msg.from.device)
+            .filter(|(device, _)| {
+                !me || self
+                    .trusted_own_devices
+                    .as_ref()
+                    .is_none_or(|keys| keys.contains(&(device.ik, device.dk)))
+            });
+        let Some((device, pinned)) = device else {
+            if self.is_fetching(&msg.from.tag) {
                 return Verdict::Hold;
             }
             if !retried && !self.refetched.contains(&msg.from.tag) {
@@ -268,47 +284,45 @@ impl Social {
                 self.request_keys(std::slice::from_ref(&msg.from.tag), out);
                 return Verdict::Hold;
             }
-            if self.fetching.contains(&msg.from.tag) {
-                return Verdict::Hold;
-            }
-            if member {
-                let name = self.shown_name(&self.person_of(&msg.from.tag));
-                self.notice(&conv, ChatPhrase::UnknownDevice, vec![name], now_ms);
-            }
-            return Verdict::Done;
+            return if me {
+                // Under this account's name and none of its keys: no message
+                // of anybody's.
+                Verdict::Dropped(Dropping::UnknownDevice)
+            } else {
+                Verdict::Unopened(conv, Dropping::UnknownDevice)
+            };
         };
         let Ok(opened) = decoded.open(&self.device, &device) else {
-            if member {
-                self.notice(&conv, ChatPhrase::MessageDropped, Vec::new(), now_ms);
-            }
-            return Verdict::Done;
+            return Verdict::Unopened(conv, Dropping::Sealed);
         };
         let header = &decoded.header;
         // §4.2 step 4: a repeat, or a message too old.
-        if self.state.seen.contains_key(&header.id)
-            || now_ms.saturating_sub(header.ts) > MAX_AGE_MS
-            || sealing::uuid_ms(&header.id).is_none()
-        {
-            return Verdict::Done;
+        if self.state.seen.contains_key(&header.id) {
+            return Verdict::Dropped(Dropping::Seen);
+        }
+        if self.service_time(now_ms).saturating_sub(header.ts) > MAX_AGE_MS {
+            return Verdict::Dropped(Dropping::TooOld);
+        }
+        if sealing::uuid_ms(&header.id).is_none() {
+            return Verdict::Dropped(Dropping::Unreadable);
         }
         // Step 5: the body.
         let Some(body) = opened.body.clone().checked() else {
-            if member {
-                self.notice(&conv, ChatPhrase::MessageDropped, Vec::new(), now_ms);
-            }
-            return Verdict::Done;
+            return Verdict::Unopened(conv, Dropping::Body);
         };
-        // Step 6: membership — what stops a forwarded message.
-        if !member {
-            return Verdict::Done;
-        }
+        // Step 6, membership, which stops a forwarded message, was checked
+        // before anything was opened.
         self.state.seen.insert(header.id.clone(), now_ms);
         self.dirty = true;
         // Said before the player deleted this table's chat, delivered after.
-        if self.contacts.is_blocked(&msg.from.tag) || !self.state.forgotten.keeps(&conv, msg.at) {
-            return Verdict::Done;
+        if !self.state.forgotten.keeps(&conv, msg.at) {
+            return Verdict::Dropped(Dropping::Forgotten);
         }
-        let mine = msg.from.tag == self.me.tag;
+        let mine = me;
+        if mine {
+            // A send whose answer was lost: the inbox proves it was taken.
+            self.outbox.retain(|p| p.key.id != header.id);
+        }
         let from = Person {
             tag: msg.from.tag.clone(),
             handle: super::super::text::clean_name(&msg.from.handle),
@@ -357,6 +371,7 @@ impl Social {
             hidden: ignored,
             mentions_me,
             failure: None,
+            unchecked: !pinned && !mine,
         });
         if !(mine || read || ignored) {
             entry.note_unread(&key.id);
@@ -369,6 +384,7 @@ impl Social {
             mine,
             body: body.clone(),
             evidence,
+            unchecked: !pinned && !mine,
         };
         self.append_history(&conv, &record, rng, out);
         if !mine {
@@ -395,7 +411,7 @@ impl Social {
                 out.push(Effect::Sound(cue));
             }
         }
-        Verdict::Done
+        Verdict::Shown(kind)
     }
 
     /// The toast a line from someone else raises: a mention, a group line,
@@ -472,6 +488,7 @@ impl Social {
             hidden: false,
             mentions_me,
             failure: None,
+            unchecked: false,
         });
         if !read {
             entry.note_unread(id);

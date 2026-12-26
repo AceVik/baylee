@@ -76,12 +76,6 @@ EmptyRoom = Say hello — the players who sit down here will read it.
 # The Team tab, empty.
 EmptyTeam = No team talk yet. Only your team reads this tab.
 
-# The Private tab, empty.
-EmptyPrivate = No whispers yet. Type /w Name#tag, or click a name in the chat.
-
-# The Group tab with no group.
-EmptyGroupNone = You're in no group yet.
-
 # The Group tab, empty.
 # Arguments: group
 EmptyGroup = Nobody has written in { $group } yet.

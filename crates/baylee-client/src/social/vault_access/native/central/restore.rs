@@ -33,7 +33,7 @@ pub(super) fn start(
     let slot = social::SecretSlot::new(&session.tag, &session.gateway);
     let mut records = handle
         .chat_devices(session.gateway.clone(), session.tag.clone())
-        .map_err(account_err)?;
+        .map_err(account_err("reading the account's chat records"))?;
     for record in &records {
         if baylee_seal::DeviceSecrets::from_bytes(record.key.bytes()).device_id() != record.device {
             return Err(Error::Format);
@@ -43,7 +43,9 @@ pub(super) fn start(
     // Prefer the original archive. An account created under the new address
     // alone keeps that slot. Only authenticated history crosses between them.
     let secondary = split_archives(&mut records);
-    let derived = handle.chat_identity().map_err(account_err)?;
+    let derived = handle
+        .chat_identity()
+        .map_err(account_err("reading the account's chat identity"))?;
     let (device, base) = identity::prepare(&handle, &session, &mut records, derived, |source| {
         bootstrap::archive(&handle, source, &context)
     })?;
@@ -67,7 +69,9 @@ pub(super) fn start(
         ensure_running(cancelled)?;
         let keys = baylee_seal::DeviceSecrets::from_bytes(record.key.bytes());
         let archive = MemoryDisk {
-            files: handle.chat_history(record.clone()).map_err(account_err)?,
+            files: handle
+                .chat_history(record.clone())
+                .map_err(account_err("reading an older archive"))?,
         };
         merge(&mut machine, &keys, &archive, &mut disk)?;
     }
@@ -89,11 +93,11 @@ pub(super) fn start(
     repairs.publish(&target, &device, disk, |files| {
         handle
             .remember_chat_installation(device.clone(), installation)
-            .map_err(account_err)?;
+            .map_err(account_err("noting this installation"))?;
         ensure_running(cancelled)?;
         handle
             .upload_chat_history(device.clone(), files)
-            .map_err(account_err)?;
+            .map_err(account_err("keeping the merged archive"))?;
         ensure_running(cancelled)
     })?;
     #[cfg(all(not(test), any(windows, target_os = "macos", target_os = "linux")))]
@@ -179,16 +183,24 @@ fn folder(context: &ContextGuard, device: &ChatDevice) -> std::path::PathBuf {
         .join(format!("central-{}.chat", device.device))
 }
 
-const fn account_err(error: baylee_account::Error) -> Error {
+/// What Baylee Central's refusal of `step` means for the restore. The log
+/// names the step: four of its refusals read alike in the error alone.
+fn account_err(step: &'static str) -> impl Fn(baylee_account::Error) -> Error {
+    move |error| {
+        bevy::log::warn!("chat: {step} failed: {error:?}");
+        met(error)
+    }
+}
+
+const fn met(error: baylee_account::Error) -> Error {
     match error {
-        // Back off and re-read the authenticated document after transport loss or
-        // another writer's update. A one-off failure must not disable chat until logout.
-        baylee_account::Error::Busy
-        | baylee_account::Error::TermsRequired
-        | baylee_account::Error::Unavailable
-        | baylee_account::Error::Conflict => Error::Busy,
-        baylee_account::Error::Rejected => Error::Authentication,
-        baylee_account::Error::UpdateRequired => Error::Io,
+        // Every one of them is tried again (`native::follow`): a one-off failure
+        // must not disable chat until logout. The reason is what the player reads.
+        baylee_account::Error::Busy | baylee_account::Error::Conflict => Error::Busy,
+        baylee_account::Error::TermsRequired => Error::Terms,
+        baylee_account::Error::Unavailable => Error::Offline,
+        baylee_account::Error::Rejected => Error::SignedOut,
+        baylee_account::Error::UpdateRequired => Error::Update,
     }
 }
 
@@ -260,16 +272,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn temporary_central_failures_retry_but_authentication_never_falls_back() {
+    fn what_central_refuses_keeps_its_reason() {
         use baylee_account::Error as Central;
-        for error in [Central::Busy, Central::Unavailable, Central::Conflict] {
-            assert!(matches!(account_err(error), Error::Busy));
+        for (error, met_as) in [
+            (Central::Busy, Error::Busy),
+            (Central::Conflict, Error::Busy),
+            (Central::Unavailable, Error::Offline),
+            (Central::TermsRequired, Error::Terms),
+            (Central::Rejected, Error::SignedOut),
+            (Central::UpdateRequired, Error::Update),
+        ] {
+            assert_eq!(met(error), met_as);
         }
-        assert!(matches!(
-            account_err(Central::Rejected),
-            Error::Authentication
-        ));
-        assert!(matches!(account_err(Central::UpdateRequired), Error::Io));
     }
 
     /// The live gateway's chat after its move: the vault context an

@@ -125,6 +125,13 @@ Run `cargo dev lan-network` on a Linux machine at the commit to be released. It
 reaches a LAN party from other addresses, which neither the gate nor CI does
 (`docs/lan-party.md` §"What the tests reach").
 
+Run `cargo dev central chat --old-client <path>` at the commit to be released.
+It lets real clients write to each other over a real Central and gateway:
+privately both ways, after a restart, from a second machine, under new keys, in
+a group, at a table, and against the release before (`docs/dev/e2e.md` §"Chat
+between real clients", which says where the older program comes from). Neither
+the gate nor CI runs it, and no release goes out while it fails.
+
 1. On `main`, bump `version` in `[workspace.package]`, rewrite the API
    documents (`cargo dev api`: they name the version, and the gate's `api`
    step refuses stale ones) and measure the card status

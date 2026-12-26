@@ -14,6 +14,7 @@ pub(super) fn handles(tag: &HttpTag) -> bool {
             | HttpTag::AddFriend(_)
             | HttpTag::Friendship(_)
             | HttpTag::Group
+            | HttpTag::CheckInbox
     )
 }
 
@@ -67,33 +68,16 @@ pub(super) fn run(
                 .collect();
             Ok((200, json!({ "devices": devices })))
         }
-        HttpTag::Lookup(handle) => {
-            let wanted = tag(handle)?;
-            let api::SocialResponse::Person {
-                person: Some(person),
-            } = account.social(api::SocialRequest::Lookup { tag: wanted })?
-            else {
-                return Ok((404, json!({})));
-            };
-            let relations = contacts(account)?;
-            let relation = relations
-                .iter()
-                .find(|row| row.person.tag == wanted)
-                .map(|row| row.relation);
-            let person = super::mapping::person(person);
-            Ok((
-                200,
-                json!(wire::PlayerLookup {
-                    tag: person.tag,
-                    handle: person.handle,
-                    friend: relation == Some(api::Relation::Friend),
-                    incoming: relation == Some(api::Relation::Incoming),
-                    outgoing: relation == Some(api::Relation::Outgoing),
-                    blocked: relation == Some(api::Relation::Blocked),
-                    guest: false,
-                }),
-            ))
+        // Its first page, read as every page is and then let go: the inbox
+        // keeps what it holds, and this device has its own place in it.
+        HttpTag::CheckInbox => {
+            let device = field(body, "device")?;
+            match chat(account, chat::ChatRequest::Inbox { device, after: 0 })? {
+                chat::ChatResponse::Inbox { .. } => Ok((200, json!({}))),
+                _ => Err(Error::Rejected),
+            }
         }
+        HttpTag::Lookup(handle) => lookup(account, handle),
         HttpTag::AddFriend(handle) => {
             done(
                 account,
@@ -141,6 +125,35 @@ pub(super) fn run(
         }
         _ => Err(Error::Rejected),
     }
+}
+
+/// Who a tag is, and how this account stands with them.
+fn lookup(account: &Account, handle: &str) -> Result<(u16, Value), Error> {
+    let wanted = tag(handle)?;
+    let api::SocialResponse::Person {
+        person: Some(person),
+    } = account.social(api::SocialRequest::Lookup { tag: wanted })?
+    else {
+        return Ok((404, json!({})));
+    };
+    let relations = contacts(account)?;
+    let relation = relations
+        .iter()
+        .find(|row| row.person.tag == wanted)
+        .map(|row| row.relation);
+    let person = super::mapping::person(person);
+    Ok((
+        200,
+        json!(wire::PlayerLookup {
+            tag: person.tag,
+            handle: person.handle,
+            friend: relation == Some(api::Relation::Friend),
+            incoming: relation == Some(api::Relation::Incoming),
+            outgoing: relation == Some(api::Relation::Outgoing),
+            blocked: relation == Some(api::Relation::Blocked),
+            guest: false,
+        }),
+    ))
 }
 
 fn done(account: &Account, request: api::SocialRequest) -> Result<(), Error> {

@@ -3,11 +3,11 @@
 //! The checks run in the design's order: the shapes and sizes, the header
 //! (sender, device, conversation, id, clock), membership, the send
 //! allowance, then completeness (the wraps name exactly the current devices
-//! of every member but the sending one, plus an optional sender wrap for
-//! crash-safe inbox recovery, blocked recipients included), the
-//! per-device cap, a duplicate id, and storage. The gateway never opens
-//! anything it carries: `hdr` is the only part it parses, and only for the
-//! fields it checks.
+//! ([`super::devices::of`]) of every member but the sending one, plus an
+//! optional sender wrap for crash-safe inbox recovery, blocked recipients
+//! included), the per-device cap, a duplicate id, and storage. The gateway
+//! never opens anything it carries: `hdr` is the only part it parses, and
+//! only for the fields it checks.
 
 use super::{members, millis, now_millis, person, uid};
 use crate::Shared;
@@ -207,7 +207,8 @@ async fn try_send(
         return refuse(Why::Rate);
     }
     let ids: Vec<uuid::Uuid> = members.iter().filter_map(|m| uid(m)).collect();
-    let devices = baylee_db::social::devices_of(&state.db, &ids).await?;
+    let whos = baylee_db::social::who_by_ids(&state.db, &ids).await?;
+    let devices = super::devices::of(state, &whos).await?;
     let expected: BTreeSet<&str> = devices
         .iter()
         .map(|d| d.id.as_str())
@@ -245,8 +246,7 @@ async fn try_send(
         .await?
         .into_iter()
         .collect();
-    let guests: BTreeSet<uuid::Uuid> = baylee_db::social::who_by_ids(&state.db, &ids)
-        .await?
+    let guests: BTreeSet<uuid::Uuid> = whos
         .into_iter()
         .filter(|who| who.guest)
         .map(|who| who.id)

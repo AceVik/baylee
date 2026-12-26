@@ -223,6 +223,19 @@ enum Central {
         #[arg(long)]
         exercise_failure: bool,
     },
+    /// Several clients chatting over a real gateway and Central, without a
+    /// window (`docs/dev/e2e.md` §"Chat between real clients").
+    Chat {
+        /// Only tests whose names contain this.
+        filter: Option<String>,
+        /// An older client's test program, for the tests of an old client
+        /// with a new one.
+        #[arg(long)]
+        old_client: Option<PathBuf>,
+        /// Only hold the servers up, for tests started by hand.
+        #[arg(long)]
+        servers_only: bool,
+    },
     /// The dev-control client signing in against the integration fixture.
     Client {
         /// A non-primary display index or the Mac's built-in display.
@@ -462,6 +475,18 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
                     central::Only::Everything
                 },
             ),
+        ),
+        Central::Chat {
+            filter,
+            old_client,
+            servers_only,
+        } => (
+            "central chat",
+            central::chat(&central::Chat {
+                filter: filter.as_deref(),
+                old_client: old_client.as_deref(),
+                servers_only,
+            }),
         ),
         Central::Client {
             monitor,

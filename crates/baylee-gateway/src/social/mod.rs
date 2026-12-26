@@ -18,6 +18,7 @@
 //! - [`report`]: `POST /social/reports`.
 //! - [`sweep`]: the expiry sweep.
 
+pub(crate) mod devices;
 pub(crate) mod invites;
 pub(crate) mod members;
 pub(crate) mod presence;
@@ -138,6 +139,8 @@ pub(crate) struct Social {
     pub(crate) registrations: RateLimiter,
     /// Message reports, per account: 10 an hour.
     pub(crate) reports: RateLimiter,
+    /// Which devices' statements hold.
+    pub(crate) statements: devices::Statements,
     /// Recent messages in the public lobby chat (`Conv::Global`), kept in
     /// memory (up to 50) for newly joining sockets.
     global_history: Mutex<std::collections::VecDeque<Down>>,
@@ -195,6 +198,7 @@ impl Social {
             new_groups: RateLimiter::new(DAY, 10),
             registrations: RateLimiter::new(DAY, 5),
             reports: RateLimiter::new(HOUR, 10),
+            statements: devices::Statements::default(),
             global_history: Mutex::new(std::collections::VecDeque::with_capacity(
                 GLOBAL_HISTORY_CAP,
             )),

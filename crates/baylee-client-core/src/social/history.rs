@@ -56,6 +56,10 @@ pub struct Record {
     /// What a report needs, for a received message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<Evidence>,
+    /// Written under a key the player had not agreed to
+    /// ([`ChatLine::unchecked`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unchecked: bool,
 }
 
 impl Record {
@@ -77,6 +81,7 @@ impl Record {
             hidden: false,
             mentions_me: !self.mine && self.body.mentions_tag(me),
             failure: None,
+            unchecked: self.unchecked,
         }
     }
 }

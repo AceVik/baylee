@@ -11,5 +11,5 @@ CopyChatReplay = 리플레이 ID 복사
 ShareHint = 편집기에서 덱을 열거나 리플레이에서 함께 플레이한 게임을 불러온 후 개인 채팅으로 전환하세요.
 DeckContents = 카드 목록만 전송하며 판본과 메모는 제외됩니다
 ChatAwaitKeys = 암호화 준비 중
-ChatVerifyKeys = 전송 전에 자물쇠 아이콘을 눌러 기기를 확인하세요
+ChatVerifyKeys = 새 키에 대한 답을 기다리고 있습니다
 ChatRateRetry = 전송 한도 도달 · 자동 재시도

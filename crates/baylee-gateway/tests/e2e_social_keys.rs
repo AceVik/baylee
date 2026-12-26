@@ -244,19 +244,28 @@ async fn open(port: u16, who: &Account, device: &str) -> (Socket, Snapshot) {
     (ws, snapshot)
 }
 
-/// Five devices for the account `username`, put straight into the table:
-/// a sixth over HTTP can then only meet the cap, not the allowance.
-fn seed_devices(gw: &Gateway, username: &str, count: u32) {
+/// Devices of the account `username`, signed for `tag` and put straight into
+/// the table: one more over HTTP can then only meet the cap, not the
+/// allowance. Their ids.
+fn seed_devices(gw: &Gateway, username: &str, tag: &str, count: u32) -> Vec<String> {
     let id = gw.text(&format!(
         "SELECT id::text FROM account WHERE username = '{username}'"
     ));
-    for n in 1..=count {
+    let hex = baylee_client_core::social::sealing::hex;
+    let seeded = (1..=count).map(|n| {
+        let (_, public) = baylee_seal::testkit::registered(tag, 100 + u64::from(n));
+        let device = baylee_seal::device_id(&public.ik);
         gw.sql(&format!(
             "INSERT INTO social_device (id, account_id, ik, dk, dsig, label) VALUES \
-             ('000000000000000{n}', '{id}', decode(lpad('{n}', 64, '0'), 'hex'), \
-              decode(lpad('{n}', 64, '1'), 'hex'), decode(lpad('{n}', 128, '2'), 'hex'), 'seeded')"
+             ('{device}', '{id}', decode('{}', 'hex'), decode('{}', 'hex'), \
+              decode('{}', 'hex'), 'seeded')",
+            hex(&public.ik),
+            hex(&public.dk),
+            hex(&public.dsig),
         ));
-    }
+        device
+    });
+    seeded.collect()
 }
 
 #[tokio::test]
@@ -331,6 +340,43 @@ async fn a_tag_change_keeps_friend_requests_and_device_signatures_on_the_same_ac
     assert_eq!(directory[0].devices.len(), 1);
     assert_eq!(directory[0].devices[0].id, id);
     assert_verified(&directory[0]);
+}
+
+/// A tag can change (Baylee Central gives a player the one they have there),
+/// and what was signed for the old one no longer counts: it is named to
+/// nobody, so nobody has to write to it, and it makes room for the device
+/// that registers now.
+#[tokio::test]
+async fn devices_from_before_a_tag_change_are_named_to_nobody_and_make_room() {
+    let gw = spawn_gateway("social_keys_old_tag");
+    let port = gw.port;
+    let before = account(port, "ann");
+    let bob = account(port, "bob");
+    for seed in 1..=5 {
+        device(port, &before, seed);
+    }
+    gw.sql("UPDATE account SET display_name = 'Player', tag = 4919 WHERE username = 'ann'");
+    let (_, me) = http(port, "GET", "/me", Some(&before.session), "");
+    let after = from_me(before.session, &me);
+    befriend(port, &bob, &after);
+    let named = keys(port, &bob, &[&after.tag]);
+    assert_eq!(named.len(), 1, "the account itself is still there");
+    assert_eq!(named[0].devices, [], "none of its old devices is");
+
+    // Five would be too many for a sixth; none of these counts any more.
+    gw.sql("UPDATE social_device SET added_at = now() - interval '60 days'");
+    let (status, body) = try_register(port, &after, &after.tag, 5);
+    assert_eq!(status, 201, "the same computer again: {body}");
+    let left: Vec<String> = list_devices(port, &after)
+        .into_iter()
+        .map(|d| d.id)
+        .collect();
+    let own = baylee_seal::testkit::device(5).device_id().to_string();
+    assert_eq!(left, std::slice::from_ref(&own), "the four others went");
+    let named = keys(port, &bob, &[&after.tag]);
+    assert_eq!(named[0].devices.len(), 1);
+    assert_eq!(named[0].devices[0].id, own);
+    assert_verified(&named[0]);
 }
 
 #[tokio::test]
@@ -447,7 +493,7 @@ async fn a_registered_account_at_its_cap_is_told_so_by_a_conflict() {
     let gw = spawn_gateway("social_keys_cap");
     let port = gw.port;
     let ann = account(port, "ann");
-    seed_devices(&gw, "ann", 5);
+    let seeded = seed_devices(&gw, "ann", &ann.tag, 5);
     assert_eq!(list_devices(port, &ann).len(), 5);
 
     let (status, body) = try_register(port, &ann, &ann.tag, 6);
@@ -457,7 +503,7 @@ async fn a_registered_account_at_its_cap_is_told_so_by_a_conflict() {
     let (status, _) = http(
         port,
         "DELETE",
-        "/social/devices/0000000000000003",
+        &format!("/social/devices/{}", seeded[2]),
         Some(&ann.session),
         "",
     );

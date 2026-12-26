@@ -1,6 +1,8 @@
-//! The tables sat at before, behind a button in the chat's head, wherever
-//! the chat stands: a list by table (when, who else sat there, which format),
-//! one table's chat to read, and the way to delete one or all of them.
+//! What stands in the place of a tab. The tables sat at before, behind a
+//! button in the chat's head, wherever the chat stands: a list by table (when,
+//! who else sat there, which format), one table's chat to read, and the way to
+//! delete one or all of them. And the list of all conversations, where the
+//! head has no room for every tab.
 
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
@@ -13,6 +15,8 @@ pub(crate) enum Older {
     List,
     /// The chat of this table, by its game.
     Table(String),
+    /// Every tab there is, those without room in the head included.
+    Talks,
 }
 
 /// A press on the list or the bar over it.
@@ -20,6 +24,8 @@ pub(crate) enum Older {
 pub(crate) enum OlderPress {
     /// Shows the list.
     List,
+    /// Shows every tab in a list.
+    Talks,
     /// Back to the tab.
     Back,
     /// Reads one table's chat.
@@ -33,6 +39,7 @@ pub(in crate::social) fn press(host: &mut SocialHost, ui: &mut ChatUi, press: Ol
     let armed = ui.older_armed.take();
     match press {
         OlderPress::List => ui.older = Some(Older::List),
+        OlderPress::Talks => ui.older = Some(Older::Talks),
         OlderPress::Back => ui.older = None,
         OlderPress::Open(game) => ui.older = Some(Older::Table(game)),
         OlderPress::Delete(what) => {
@@ -47,11 +54,11 @@ pub(in crate::social) fn press(host: &mut SocialHost, ui: &mut ChatUi, press: Ol
     // Reading is not writing: the keys are the table's.
     ui.typing = false;
     // A chat opens at its end, the list at its top.
-    ui.follow = !matches!(ui.older, Some(Older::List));
+    ui.follow = !matches!(ui.older, Some(Older::List | Older::Talks));
 }
 
 /// When a table was, as the player's own clock has it: `22. December · 20:14`.
-fn when(at: u64, lang: Lang) -> String {
+pub(crate) fn when(at: u64, lang: Lang) -> String {
     let day = i64::try_from(at / 1000)
         .ok()
         .and_then(|secs| time::OffsetDateTime::from_unix_timestamp(secs).ok())
@@ -120,6 +127,12 @@ pub(super) fn bar(
                     format!("{} · {}", people(t, lang), about(t, lang))
                 }),
             Some(Some(game.clone())),
+        ),
+        Older::Talks => (
+            OlderPress::Back,
+            ChatPhrase::BackToChat,
+            ChatPhrase::AllConversations.text(lang).to_owned(),
+            None,
         ),
     };
     let delete =
@@ -328,6 +341,142 @@ pub(super) fn list_rows(
             ))
             .add_children(&[words, delete])
             .id();
+        if let Some(walks) = stops::row(at) {
+            commands.entity(row).insert(walks);
+        }
+        kids.push(row);
+    }
+    kids
+}
+
+/// One row of the list of all conversations: its tab, and what was said last.
+#[derive(Hash)]
+pub(super) struct Talk {
+    tab: head::Tab,
+    last: Option<String>,
+}
+
+/// Every tab whose name carries what is searched.
+pub(super) fn talks(machine: &Social, ui: &ChatUi, query: &str, lang: Lang) -> Vec<Talk> {
+    let needle = query.trim().to_lowercase();
+    head::tabs(machine, &ui.view, ui.at_table, lang)
+        .into_iter()
+        .filter(|tab| needle.is_empty() || tab.name.to_lowercase().contains(&needle))
+        .map(|tab| {
+            let last = machine
+                .view_conv(&tab.view)
+                .and_then(|conv| machine.conversation(&conv))
+                .and_then(|conv| {
+                    let line = conv.lines.iter().rev().find(|line| !line.hidden)?;
+                    let said = line.body()?.preview().text;
+                    Some(format!("{} · {}", rows::clock(line.at), said))
+                });
+            Talk { tab, last }
+        })
+        .collect()
+}
+
+/// The list's rows: who it is with, what was said last and what is unread. A
+/// person's has the cross that closes it.
+pub(super) fn talk_rows(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    shown: &ChatView,
+    talks: &[Talk],
+    inks: &Inks,
+) -> Vec<Entity> {
+    let mut kids = Vec::new();
+    for (at, Talk { tab, last }) in talks.iter().enumerate() {
+        let (mark, accent) = head::channel(tab.view.tab(), inks);
+        let face = if let Some(face) = &tab.face {
+            crate::shellkit::avatar::disc(commands, fonts, face, z(24.0))
+        } else {
+            commands
+                .spawn((
+                    Text::new(mark.to_string()),
+                    icon_tf(fonts, z(13.0)),
+                    TextColor(accent),
+                    TextLayout::justify(Justify::Center),
+                    Node {
+                        width: zpx(24.0),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id()
+        };
+        let one_line = || Node {
+            min_width: zpx(0.0),
+            overflow: Overflow::clip(),
+            ..default()
+        };
+        let words = commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    min_width: zpx(0.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+                children![(
+                    Text::new(tab.name.clone()),
+                    tf_bold(fonts, z(inks.pt)),
+                    TextColor(if tab.view == *shown { accent } else { inks.ink }),
+                    TextLayout::no_wrap(),
+                    one_line(),
+                    Pickable::IGNORE,
+                )],
+            ))
+            .id();
+        if let Some(last) = last {
+            let last = commands
+                .spawn((
+                    Text::new(last.clone()),
+                    tf(fonts, z(inks.pt - 1.5)),
+                    TextColor(inks.soft),
+                    TextLayout::no_wrap(),
+                    one_line(),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(words).add_child(last);
+        }
+        let ground = inks
+            .accent
+            .with_alpha(if tab.view == *shown { 0.12 } else { 0.05 });
+        let row = commands
+            .spawn((
+                UiButton,
+                ChatPress::Tab(tab.view.clone()),
+                Node {
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: zpx(8.0),
+                    flex_shrink: 0.0,
+                    min_height: zpx(36.0),
+                    padding: UiRect::axes(zpx(8.0), zpx(4.0)),
+                    margin: UiRect::bottom(zpx(2.0)),
+                    border_radius: BorderRadius::all(Val::Px(
+                        crate::shellkit::tokens::RADIUS_CONTROL,
+                    )),
+                    ..default()
+                },
+                BackgroundColor(ground),
+                Feel::tinting_to(ground, inks.accent.with_alpha(0.16)),
+            ))
+            .add_children(&[face, words])
+            .id();
+        if tab.unread > 0 {
+            let pill = head::count_pill(commands, fonts, tab.unread, tab.urgent, inks);
+            commands.entity(row).add_child(pill);
+        }
+        // The cross is `Delete` on the row: one stop a conversation, not two.
+        if let Some(cross) = head::cross(commands, fonts, lang, &tab.view, inks) {
+            commands.entity(row).add_child(cross);
+        }
         if let Some(walks) = stops::row(at) {
             commands.entity(row).insert(walks);
         }

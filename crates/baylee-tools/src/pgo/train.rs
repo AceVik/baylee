@@ -915,11 +915,11 @@ fn read_the_chat(client: &Client) -> Result<()> {
         .map(|control| control.press.clone())
         .filter(|press| press.starts_with("Tab("))
         .collect();
-    if !drawn.contains("Tab(Global)") {
+    if !drawn.contains("Tab(Fixed(Global))") {
         bail!("the chat draws no lobby tab: {drawn:?}");
     }
     let mut tabs: Vec<String> = drawn.into_iter().collect();
-    tabs.sort_by_key(|tab| tab != "Tab(Global)");
+    tabs.sort_by_key(|tab| tab != "Tab(Fixed(Global))");
     for tab in tabs {
         client.click(press(tab))?;
         linger(0.8);

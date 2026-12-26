@@ -23,6 +23,7 @@ fn record(index: u32) -> history::Record {
             ..Body::default()
         },
         evidence: None,
+        unchecked: false,
     }
 }
 
@@ -170,15 +171,48 @@ fn archives_merge_full_logs_across_devices_idempotently_without_protocol_state()
     }));
 }
 
+/// A send whose answer was lost was dated by both clocks, and its two copies
+/// met in the archive: that kept the whole chat from opening at every start.
 #[test]
-fn damaged_or_conflicting_archive_never_changes_the_live_machine() {
+fn two_copies_of_one_message_that_differ_do_not_stop_the_restore() {
+    let mut rng = Seeded::new(57);
+    let old = DeviceSecrets::generate(&mut rng);
+    let active = DeviceSecrets::generate(&mut rng);
+    let conv = CONV.parse().unwrap();
+    let mut both = archive(&old, 0..3, &mut rng);
+    let mut earlier = record(1);
+    earlier.at -= 500;
+    let mut nobody = record(7);
+    nobody.mine = true;
+    for record in [&earlier, &nobody] {
+        let sealed = history::seal_record(old.vault_key(), &conv, record, &mut rng).unwrap();
+        both.append(&history::file_path(old.vault_key(), &conv), &sealed)
+            .unwrap();
+    }
+    let (mut social, current) = start(&active, 30, &mut rng);
+    social
+        .restore_archive(&old, &both, &current, NOW, &mut rng)
+        .expect("restored");
+    let lines = &social.conversation(&conv).unwrap().lines;
+    let kept: Vec<_> = lines
+        .iter()
+        .map(|line| (line.key.id.clone(), line.at))
+        .collect();
+    let expected: Vec<_> = [&earlier, &record(0), &record(2)]
+        .map(|record| (record.id.clone(), record.at))
+        .into();
+    assert_eq!(kept, expected);
+}
+
+#[test]
+fn a_damaged_archive_never_changes_the_live_machine() {
     let mut rng = Seeded::new(52);
     let old = DeviceSecrets::generate(&mut rng);
     let active = DeviceSecrets::generate(&mut rng);
     let good = archive(&old, 0..3, &mut rng);
     let (mut social, current) = start(&active, 30, &mut rng);
     let path = history::file_path(old.vault_key(), &CONV.parse().unwrap());
-    for corruption in 0..7 {
+    for corruption in 0..6 {
         let mut bad = good.clone();
         match corruption {
             0 => {
@@ -193,30 +227,11 @@ fn damaged_or_conflicting_archive_never_changes_the_live_machine() {
                 bad.files
                     .insert("history/0000000000000000.log".into(), vec![0; 8]);
             }
-            5 => {
+            _ => {
                 bad.files.insert("unexpected.bin".into(), vec![0; 8]);
             }
-            _ => {
-                let mut conflicting = record(1);
-                conflicting.body.text = "conflicting contents".into();
-                bad.append(
-                    &path,
-                    &history::seal_record(
-                        old.vault_key(),
-                        &CONV.parse().unwrap(),
-                        &conflicting,
-                        &mut rng,
-                    )
-                    .unwrap(),
-                )
-                .unwrap();
-            }
         }
-        assert_eq!(
-            Social::validate_archive_files(&old, &bad).is_ok(),
-            corruption == 6,
-            "conflicting messages are authentic and must not trigger cache repair"
-        );
+        assert!(Social::validate_archive_files(&old, &bad).is_err());
         let revision = social.revision();
         let conversations = social.conversations().to_vec();
         assert!(

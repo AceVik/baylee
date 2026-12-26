@@ -630,6 +630,23 @@ impl Client {
         effects
     }
 
+    /// The game gateway's own connection, beside the account's service.
+    pub fn game_link(&mut self, gw: &mut Gateway, up: bool) {
+        let effects = self.social.on_game_link(up, self.now, &mut self.rng);
+        self.run(gw, effects);
+    }
+
+    /// The messages of `conv` that came and could not be opened, by reason.
+    pub fn unopened(&self, conv: &str) -> Vec<ChatPhrase> {
+        self.lines(conv)
+            .into_iter()
+            .filter_map(|line| match line.kind {
+                LineKind::Unopened { phrase, .. } => Some(phrase),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The socket closed.
     pub fn link_down(&mut self, gw: &mut Gateway) {
         self.linked = false;

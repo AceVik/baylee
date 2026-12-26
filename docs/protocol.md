@@ -5920,7 +5920,9 @@ a tag change, registering the same device with a new verified statement
 updates only its signature. The device keeps its original registration
 time and pending deliveries. The gateway broadcasts `keys_changed` so peers
 can fetch the current statement. A concurrent tag change invalidates the
-registration before it can store a signature for the old tag.
+registration before it can store a signature for the old tag. The account's other
+devices from before the change count no more: `GET /social/keys` leaves them out,
+completeness asks nobody to write to them, and the next registration removes them.
 
 ### Conversations and who is in them
 
@@ -5955,7 +5957,8 @@ every value base64url without padding. The gateway checks, in this order:
 4. the send allowance: 8 at once then 1 a second, a guest 4 then 1 every
    3 s (`rate`; retry after a second);
 5. **completeness**: the wraps name exactly the current devices of every
-   member except the sending one, blocked recipients included (`devices`,
+   member except the sending one (those whose statement holds for the account's
+   tag, as `GET /social/keys` lists them), blocked recipients included (`devices`,
    with `missing` and `extra` device ids; refetch the keys and seal again).
    An additional wrap for the sending device is allowed; new clients include
    it so a crash before `sent` can recover the message from their own inbox;
@@ -5977,17 +5980,17 @@ table or a team the client leaves that member out: the message goes to the other
 and the conversation says once per member that this one won't see it. Completeness
 asks nothing for a member without devices, so the gateway accepts it. A direct
 message to such an account would reach no one but the sender, and a group waits for
-all its members: both wait, the conversation says once that this one has no chat
-yet, and the account's first device is verified like any device that comes.
+all its members: both wait, the line says that this one has no chat yet, and the keys are
+asked for again every minute until there is one.
 
-Clients pin the first valid peer directory (TOFU). Any later device that comes, or
-known device whose identity or agreement keys change, pauses sends and retries until
-the player explicitly verifies the exact displayed set; the conversation says once
-whom a held send waits for, and once per sender that a delivery from a device not
-yet verified is held unread until then. A device that goes leaves fewer
-recipients and pauses nothing; the conversation still says so, and a verified
-mark drops with it. This barrier persists across refetches and restart;
-ambiguous, duplicated or partially invalid directories never replace trusted keys.
+Clients take a peer's devices from this directory: a new or changed device of a contact
+the player never verified by hand is written to and read at once, and the conversation
+says so in one line. A contact verified by hand is written to again only after the
+player agreed to exactly the displayed set; the question stands under the waiting line.
+Reading goes on, marked (`docs/central-chat-sync.md` §"The rule of trust"). A device whose
+statement does not hold for the account's tag is left out by the gateway and by the
+client. A device that goes leaves fewer recipients and pauses nothing. Ambiguous or
+duplicated directories never replace known keys.
 Central-backed clients additionally restrict their own-account recipients to public
 keys restored from their authenticated Central archive, including the active device.
 A gateway cannot add an own-account recipient through first-use trust or a UI click.
@@ -6038,7 +6041,7 @@ its one device, fetch keys, block, set its settings and report.
 | `POST /social/devices` | `{ik, dk, dsig, label}` | `201 {id}` (the same device again: `201`) | `400` a bad key, label or statement (`baylee_seal::verify_device` for the account's tag); `409` five devices already, or a key another device has (a guest's new device replaces its old one); `429` past 5 a day |
 | `GET /social/devices` | — | `{devices:[{id,label,added_at,seen_at}]}` | |
 | `DELETE /social/devices/{id}` | — | `204`; its socket closes | `404` |
-| `GET /social/keys?tag=a&tag=b` (or `tag=a,b`; up to 60) | — | `{keys:[{tag,handle,devices:[{id,ik,dk,dsig,label,added_at}]}]}` | only tags the caller may write to (itself, friends, group co-members, players at its tables); any other is left out. `429` past 20 at once then 1 a second |
+| `GET /social/keys?tag=a&tag=b` (or `tag=a,b`; up to 60) | — | `{keys:[{tag,handle,devices:[{id,ik,dk,dsig,label,added_at}]}]}` | only tags the caller may write to (itself, friends, group co-members, players at its tables); any other is left out, and so is a device whose statement does not hold for the tag. `429` past 20 at once then 1 a second |
 | `GET /social/players/{handle}` | — | `{tag,handle,friend,incoming,outgoing,blocked,guest}`, `guest` only when true, never an id | `400` without `#`, `404` |
 | `POST /social/friends/requests` | `{handle}` | `201 {state:"pending"\|"friends"}` | `403` a guest either side, or requests off; `404`; `409` already friends, or 300 friends / 50 open requests; `429` past 20 an hour. A request to someone who blocks you looks sent and never arrives |
 | `POST /social/friends/requests/{tag}/accept` · `…/decline` | — | `204` | `404` |

@@ -2,7 +2,7 @@
 //! opens from the head wherever the chat stands, one table's chat is read
 //! there, and deleting asks once.
 
-use baylee_client_core::social::{ChatTab, Effect, RosterSeat, TableContext};
+use baylee_client_core::social::{ChatTab, ChatView, Effect, RosterSeat, TableContext};
 use baylee_protocol::social::{Conv, Person};
 use bevy::prelude::*;
 
@@ -179,7 +179,10 @@ fn in_the_lobby_the_older_tables_stand_behind_the_heads_button_on_every_tab() {
     sit(&mut rig, Some(FIRST));
     hear(&mut rig, FIRST, "at the first");
     sit(&mut rig, None);
-    let tabs = window::drawn_tabs(rig.machine(), false);
+    let views = rig
+        .machine()
+        .views(&ChatView::Fixed(ChatTab::Global), false);
+    let tabs: Vec<ChatTab> = views.iter().map(ChatView::tab).collect();
     assert!(!tabs.contains(&ChatTab::Table));
     for tab in tabs {
         rig.open(tab);
@@ -188,7 +191,7 @@ fn in_the_lobby_the_older_tables_stand_behind_the_heads_button_on_every_tab() {
         assert!(words(&mut rig).iter().any(|w| w == "Bob"), "{tab:?}");
         assert!(!composer_shows(&mut rig));
         press(&mut rig, OlderPress::Back);
-        assert_eq!(rig.app.world().resource::<ChatUi>().tab, tab);
+        assert_eq!(rig.app.world().resource::<ChatUi>().tab(), tab);
         assert!(composer_shows(&mut rig), "{tab:?} is written to again");
     }
 }
@@ -209,7 +212,7 @@ fn a_table_without_a_chat_of_its_own_leaves_the_tab_alone() {
         .set(crate::DuelPhase::Playing);
     rig.frames(4);
     let ui = rig.app.world().resource::<ChatUi>();
-    assert_eq!((ui.tab, &ui.older), (ChatTab::Global, &None));
+    assert_eq!((ui.tab(), &ui.older), (ChatTab::Global, &None));
     assert!(composer_shows(&mut rig));
 }
 
