@@ -25,7 +25,7 @@ mod manage;
 #[cfg(feature = "client")]
 pub(crate) use manage::listed;
 #[cfg(feature = "client")]
-pub use manage::{Administration, ListedGateway, Reading};
+pub use manage::{Administration, ListedGateway, Reading, Refusal};
 
 #[cfg(feature = "client")]
 #[path = "gateway/tower.rs"]

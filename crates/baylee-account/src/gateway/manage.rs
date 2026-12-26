@@ -3,11 +3,16 @@
 //!
 //! The bearer is one of its own, in memory alone and wiped on drop. It opens
 //! nothing but `/manage/…` and dies when the page that asked for it closes.
+#[path = "manage/pages.rs"]
+mod pages;
+
 use super::{Admission, Error, GatewayHttp, Turned};
 use crate::SignedToken;
 use central_client as sdk;
 use std::io::Read as _;
 use zeroize::Zeroizing;
+
+pub use pages::Refusal;
 
 /// The largest answer that is read: an hour of samples and five hundred games
 /// stay well below it.
@@ -279,7 +284,9 @@ mod tests {
     }
 
     /// A gateway that answers each of `answers` once and says what it was sent.
-    fn answering(answers: Vec<&'static str>) -> (Administration, std::thread::JoinHandle<String>) {
+    pub(super) fn answering(
+        answers: Vec<&'static str>,
+    ) -> (Administration, std::thread::JoinHandle<String>) {
         use std::io::Write as _;
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let origin = format!("http://{}", listener.local_addr().expect("its address"));
