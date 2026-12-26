@@ -141,18 +141,20 @@ reaches Central, so nobody's load can cost another account its session.
   upload stays on `CentralHttp`.
 - **The queue is bounded.** 16 exchanges are on their way at once and 256 may
   wait, two seconds at most. Only the gateway's own rounds, a key it does not
-  hold and a browser's session that is carried on or ended use it, so nobody
-  fills it from outside. A replay list's question about ranked games takes two
+  hold, a browser's session that is carried on or ended and an administrator's
+  ban (whether its account administers here, ten orders a minute) use it, so
+  nobody fills it from outside. A replay list's question about ranked games takes two
   of the 16 at most, and without an answer it falls back to the list without
   ranked games (`ranked/played.rs`). The one question a stranger can cause, whether a
   browser's code is good, has its own way (§"Signing in from a browser").
 
 ## Bigint advisory scope
 
-On 26.12.2026 Baylee pins Central `d6154340c979579e39533e2e1f167c9b39d5c9b4`
+On 26.12.2026 Baylee pins Central `f00a6193b82315c7c7d76a74fb204d351ebda9d3`
 (Central's branch `claude/admin-suite` on top of #205) for the order tokens of a
-gateway's administrators (`GatewayOrderToken`) and for what Central's own
-administrators ask from the game client (`AdminClient`), its sums among them.
+gateway's administrators (`GatewayOrderToken`), for whether an account is one of
+them (`GatewayAdministrator`) and for what Central's own administrators ask from
+the game client (`AdminClient`), its sums among them.
 Central's locked dependencies are unchanged from the pin below, and its
 migrations 000081 (#205) and 000082 (two new tables) go with it; the central-crypto tree is `821a07372372882f00d14aa0583c3e2df05fdb87`.
 
