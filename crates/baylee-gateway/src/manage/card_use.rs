@@ -1,6 +1,7 @@
 //! What became of the cards of a period: `GET /manage/statistics/cards`. The
 //! sums are the background's (`crate::tallies`); no deck and no player is in
-//! them.
+//! them, and a card that a few decks had is in the sums alone: its row would
+//! tell of a person.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,6 +13,7 @@ use axum::response::Json;
 use axum::routing::get;
 use baylee_db::manage::balance::SHARE_FROM;
 use baylee_db::manage::card_use::{self as store, Uses};
+use baylee_db::manage::statistics::LISTED_FROM;
 use baylee_db::manage::tallies;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -43,7 +45,8 @@ struct CardUseAsked {
     /// first, `won` and `lost` those with the highest and the lowest share of
     /// wins that have one, `cast` those cast most often, `faults` those in the
     /// most stopped or reported games, `never` those no counted deck ever held,
-    /// by name.
+    /// by name. All but `never` list only what at least five decks had in the
+    /// period.
     #[serde(default)]
     list: List,
     /// @description Only those this gateway plays so far.
@@ -115,7 +118,7 @@ pub(crate) struct CoverageUseCounts {
     cards: usize,
     /// @description Those no counted deck ever held.
     never: usize,
-    /// @description Those in a deck in the period.
+    /// @description Those in a deck in the period, listed or not.
     played: usize,
     /// @description Those in a deck in the one before.
     played_before: usize,
@@ -288,12 +291,12 @@ impl Table {
         let mut rows: Vec<&CardUseRow> = rows
             .iter()
             .filter(|row| coverage.is_none_or(|coverage| row.coverage == coverage))
+            .filter(|row| list == List::Never || row.now.decks >= LISTED_FROM)
             .filter(|row| match list {
-                List::Played => row.now.decks > 0,
+                List::Played | List::Never => true,
                 List::Won | List::Lost => row.now.won.is_some(),
                 List::Cast => row.now.cast > 0,
                 List::Faults => row.now.faults() > 0,
-                List::Never => true,
             })
             .collect();
         // Two shares compare as fractions do, without a rounding.
@@ -332,7 +335,8 @@ impl Table {
 /// or 365 UTC days: how many decks, how many of them won, how often a card was
 /// cast and used, and how many of its games stopped or were reported, for each
 /// card and for all of one coverage together, beside the same of as many days
-/// before. Added up from the finished games one by one in the background; no
+/// before. A card that fewer than five decks had in the period is in the sums and
+/// not listed. Added up from the finished games one by one in the background; no
 /// deck and no player is in it. Counted at most once a minute for each period,
 /// of 90 days or more every ten minutes. A read is not logged.
 /// @tag Administration
@@ -412,23 +416,28 @@ mod tests {
     fn table() -> Table {
         let pool = [
             (1, "Bear", "implemented"),
+            (7, "Gnu", "implemented"),
             (2, "Ant", "generated"),
             (3, "Cat", "generated"),
             (4, "Dog", "implemented"),
             (5, "Eel", "unimplemented"),
             (6, "Fox", "absent"),
         ];
-        let mut broken = uses(3, 4, 0, 0);
+        let mut broken = uses(3, 5, 0, 0);
         (broken.cut_off, broken.reported) = (2, 1);
+        // Four decks are too few to be listed, whatever is asked for.
+        let mut few = uses(7, 4, 4, 4);
+        few.reported = 4;
         let cards = store::Cards {
             now: vec![
                 uses(1, 40, 40, 20),
                 uses(2, 30, 30, 20),
                 broken,
+                few,
                 uses(9, 9, 9, 9),
             ],
             before: vec![uses(4, 19, 19, 1)],
-            ever: vec![1, 2, 3, 4, 9],
+            ever: vec![1, 2, 3, 4, 7, 9],
         };
         let (coverage, rows, never) = tabled(pool.into_iter(), &cards);
         Table {
@@ -469,9 +478,10 @@ mod tests {
             (generated.cards, generated.never, generated.played),
             (2, 0, 2)
         );
-        assert_eq!((generated.now.decks, generated.now.won), (34, Some(20)));
+        assert_eq!((generated.now.decks, generated.now.won), (35, Some(20)));
         assert_eq!(generated.now.faults(), 3);
-        assert_eq!((ours.played, ours.played_before), (1, 1));
+        assert_eq!((ours.played, ours.played_before), (2, 1), "a few count too");
+        assert_eq!((ours.now.decks, ours.now.won), (44, Some(24)));
         assert_eq!((ours.before.decided, ours.before.won), (19, None));
         assert_eq!((none.cards, none.never, none.now.decks), (1, 1, 0));
     }

@@ -5345,7 +5345,8 @@ server cannot do it yet, and everything else works.
 - A ranked chair has a name only at Central. It is a chair without a person
   here: such a game counts in every sum but `players`, and is on nobody's page.
 - A commander or a colour identity that fewer than five decks had is not listed
-  (`listed_from`): it would tell of a person.
+  (`listed_from`): it would tell of a person. Nor is a card in any list of
+  `/manage/statistics/cards` but `never`; the sums of a coverage hold it.
 - Every sum of `/manage/statistics` is counted at most once a minute for a period
   of up to 30 days and once in ten for a longer one, one at a time in the whole
   gateway, in one read-only transaction whose queries end after 20 seconds.

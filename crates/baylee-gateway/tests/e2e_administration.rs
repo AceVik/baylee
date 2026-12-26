@@ -519,16 +519,22 @@ async fn a_finished_game_is_added_up_in_the_background() {
     let told: CardUse = answer(&house, &admin, &cards);
     assert_eq!((told.days, told.waiting), (7, 0));
     assert!(told.acts_since.is_some() && told.reports_since.is_some());
-    assert!(told.total > 0 && !told.cards.is_empty());
-    for card in &told.cards {
+    // One deck is in the sums, and in no list.
+    assert_eq!((told.total, told.cards.len()), (0, 0));
+    let played: u64 = told.coverage.iter().map(|of| of.played).sum();
+    assert!(played > 0);
+    let raised = "WITH more AS (UPDATE card_day SET decks = 5, decided = 5 RETURNING 1) \
+                  SELECT count(*) FROM more";
+    assert_eq!(u64::try_from(house.gw.scalar(raised)), Ok(played));
+    let five: CardUse = answer(&house, &admin, &sums(30)[0]);
+    assert_eq!(five.total, played);
+    for card in &five.cards {
         assert_eq!(
             (card.now.decks, card.now.decided, card.now.won),
-            (1, 1, None)
+            (5, 5, None)
         );
         assert!(!card.name.is_empty());
     }
-    let played: u64 = told.coverage.iter().map(|of| of.played).sum();
-    assert_eq!(played, told.total);
     let never: CardUse = answer(
         &house,
         &admin,
