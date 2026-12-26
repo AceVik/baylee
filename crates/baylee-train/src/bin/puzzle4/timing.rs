@@ -1,4 +1,4 @@
-//! Evidence for the first priority decision of a hand-authored puzzle.
+//! Evidence for distinct priority decisions of a hand-authored puzzle.
 //! Keep actions, future views and the preset out of the neural inputs.
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -12,11 +12,12 @@ use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_engine::win::Victor;
 use baylee_train::features4::{SourceKind4, encode_executed_action4};
 use baylee_train::netplay4::{BatchedNet4, NetPlayer4, PolicyMode4, capture::RowCapture4};
-use baylee_train_ops::files::{atomic_json, sha256};
+use baylee_train_ops::files::{atomic_json, hex, sha256};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
-use super::{Puzzle, SEAT, TEAMS, authored};
+use super::{Puzzle, SEAT, TEAMS, advent, authored};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,10 +26,16 @@ struct Pair {
     position: PathBuf,
     win: PathBuf,
     loss: PathBuf,
+    #[serde(default)]
+    additional_losses: Vec<PathBuf>,
 }
 
-fn witness(puzzle: &Puzzle, path: &Path, winner: PlayerId) -> Result<PlayerAction> {
+fn witness(puzzle: &Puzzle, path: &Path, winner: PlayerId) -> Result<Vec<PlayerAction>> {
     let actions: Vec<PlayerAction> = serde_json::from_slice(&std::fs::read(path)?)?;
+    ensure!(
+        (1..=advent::MAX_SOLUTION_ACTIONS).contains(&actions.len()),
+        "invalid witness length"
+    );
     ensure!(
         !actions.iter().any(PlayerAction::is_automation_setting),
         "automated trace"
@@ -38,7 +45,17 @@ fn witness(puzzle: &Puzzle, path: &Path, winner: PlayerId) -> Result<PlayerActio
         "wrong outcome for {}",
         path.display()
     );
-    actions.into_iter().next().context("missing first action")
+    Ok(actions)
+}
+
+fn divergence(win: &[PlayerAction], loss: &[PlayerAction]) -> Result<usize> {
+    let at = win
+        .iter()
+        .zip(loss)
+        .position(|(a, b)| a != b)
+        .context("no divergence")?;
+    contrast(&win[at], &loss[at])?;
+    Ok(at)
 }
 
 fn contrast<'a>(good: &'a PlayerAction, bad: &'a PlayerAction) -> Result<(bool, &'a PlayerAction)> {
@@ -77,6 +94,7 @@ fn capture(
     model: &Arc<BatchedNet4>,
     puzzle: &Puzzle,
     file: &Path,
+    prefix: &[PlayerAction],
     good: &PlayerAction,
     bad: &PlayerAction,
 ) -> Result<Value> {
@@ -89,11 +107,28 @@ fn capture(
         .with_temperature(0.0);
     net.set_strict_raw();
     net.init_own_seat(SEAT, &[], &TEAMS)?;
-    net.observe(&session.observe_view_with_context(SEAT))?;
+    // Match blind play's observation cadence, including the house actions.
+    // Only the shared history is visible. The decision graph reads the
+    // recurrent state, which advances solely through observe().
+    let mut previous = prefix.iter();
+    let mut observations = 0;
+    loop {
+        ensure!(observations < 4096, "unreached priority window");
+        net.observe(&session.observe_view_with_context(SEAT))?;
+        observations += 1;
+        if session.needs_pump() {
+            session.pump_at_most(1);
+        } else if let Some(action) = previous.next() {
+            session
+                .act_slice(SEAT, action.clone(), 0)
+                .map_err(anyhow::Error::msg)?;
+        } else {
+            break;
+        }
+    }
     let (pending, view) = session.view_for_with_context(SEAT).context("no question")?;
     ensure!(
         matches!(pending, Pending::Priority { .. })
-            && view.stack.is_empty()
             && view.owed.is_none()
             && view.casting.is_none(),
         "not ordinary priority"
@@ -130,9 +165,10 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path) -> Resu
     let base = input.parent().context("no manifest directory")?;
     let pairs: Vec<Pair> = serde_json::from_slice(&std::fs::read(input)?)?;
     let mut seen = BTreeSet::new();
+    let mut menus = BTreeSet::new();
     let mut coverage = BTreeSet::new();
     let mut rows = Vec::new();
-    for (i, pair) in pairs.into_iter().enumerate() {
+    for pair in pairs {
         ensure!(
             matches!(pair.split.as_str(), "fit" | "dev"),
             "unknown split"
@@ -152,13 +188,28 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path) -> Resu
             preset: Box::new(preset),
         };
         let good = witness(&puzzle, &base.join(pair.win), SEAT)?;
-        let bad = witness(&puzzle, &base.join(pair.loss), PlayerId::new(1))?;
-        let mut row = capture(model, &puzzle, &out.join(format!("{i}.rows")), &good, &bad)
-            .with_context(|| file.display().to_string())?;
-        row["split"] = json!(pair.split);
-        row["position_sha256"] = json!(digest);
-        coverage.insert((pair.split, good == PlayerAction::PassPriority));
-        rows.push(row);
+        let mut windows = BTreeSet::new();
+        for loss in std::iter::once(pair.loss).chain(pair.additional_losses) {
+            let bad = witness(&puzzle, &base.join(&loss), PlayerId::new(1))?;
+            let at = divergence(&good, &bad).with_context(|| loss.display().to_string())?;
+            ensure!(
+                windows.insert(at),
+                "repeated decision in {}",
+                file.display()
+            );
+            let raw = out.join(format!("{}.rows", rows.len()));
+            let mut row = capture(model, &puzzle, &raw, &good[..at], &good[at], &bad[at])
+                .with_context(|| format!("{} at action {at}", file.display()))?;
+            let menu = hex(&Sha256::digest(serde_json::to_vec(&row["tensors"])?));
+            ensure!(menus.insert(menu.clone()), "repeated neural inputs");
+            row["split"] = json!(pair.split);
+            row["position_sha256"] = json!(digest);
+            row["decision_sha256"] = json!(menu);
+            row["prefix_len"] = json!(at);
+            rows.push(row);
+        }
+        ensure!(windows.contains(&0), "need a first-decision comparison");
+        coverage.insert((pair.split, good[0] == PlayerAction::PassPriority));
     }
     ensure!(
         coverage.len() == 4,
@@ -171,14 +222,14 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path) -> Resu
         .context("missing checkpoint digest")?;
     atomic_json(
         &out.join("pairs.json"),
-        &json!({"contract":"sol_timing_v1",
+        &json!({"contract":"sol_timing_v2",
         "source_sha256":source,"rows":rows}),
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{PlayerAction, Result, contrast};
+    use super::{PlayerAction, Result, contrast, divergence};
     use crate::Args;
     use clap::Parser as _;
 
@@ -192,6 +243,20 @@ mod tests {
         assert!(contrast(&pass, &pass).is_err());
         assert!(contrast(&tap, &tap).is_err());
         assert!(contrast(&pass, &cast).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn compare_only_the_first_difference_after_a_shared_line() -> Result<()> {
+        let pass = PlayerAction::PassPriority;
+        let tap: PlayerAction = serde_json::from_str(r#"{"ActivateManaAbility":{"source":1}}"#)?;
+        let cast = serde_json::from_str(r#"{"CastSpell":{"card":2}}"#)?;
+        let win = [pass.clone(), pass.clone(), tap.clone(), cast];
+        assert_eq!(divergence(&win, &[pass.clone(), pass.clone(), pass])?, 2);
+        assert_eq!(divergence(&win, std::slice::from_ref(&tap))?, 0);
+        assert!(divergence(&win, &win[..2]).is_err());
+        assert!(divergence(&win, &win).is_err());
+        assert!(divergence(&win, &[win[3].clone(), tap]).is_err());
         Ok(())
     }
 
