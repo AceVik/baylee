@@ -43,3 +43,4 @@ CheckNoAnswer = 응답이 없습니다. 인터넷 연결을 확인하세요. Bay
 CheckDeviceMissing = 채팅이 이 컴퓨터를 모릅니다. 로그아웃한 뒤 다시 로그인하세요.
 CheckAsksYou = 새 키에 대한 답을 기다립니다. 메시지를 쓰면 대화에서 물어봅니다.
 CheckKeysBroken = 이 컴퓨터의 채팅 키가 작동하지 않습니다. 로그아웃한 뒤 다시 로그인하세요.
+UnopenedAhead = { $player } 님의 메시지를 아직 표시할 수 없습니다. 날짜가 미래로 되어 있습니다. 이 컴퓨터의 시계를 확인하세요.

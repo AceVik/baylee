@@ -23,7 +23,7 @@ use super::disk::{ChatDisk, STATE_FILE};
 use super::history::{self, Evidence, Record};
 use super::keys::{CachedDevice, ContactKeys, KeyCache, KeyDiff};
 use super::notify::{self, ChatCue, NotifyContext};
-use super::sealing::{self, Decoded, MAX_AGE_MS, OpenFault, SealFault};
+use super::sealing::{self, AHEAD_MS, Decoded, MAX_AGE_MS, OpenFault, SealFault};
 use super::steps::{Dropping, Step, Waiting};
 use super::table::TableContext;
 use super::vault::{self, KeyHome, SecretSlot};
@@ -88,9 +88,10 @@ mod views;
 pub use archive::{ARCHIVE_KEEPS, ArchiveError, MAX_CONVERSATIONS};
 pub use check::{Check, CheckStep, Finding};
 pub use outbox::{Delay, KeyAsk};
-use outbox::{Pending, Unsent, Wait};
+use outbox::{LONGEST_OFFSET_MS, Pending, Unsent, Wait};
 pub use retained::RetainedMessage;
 pub use tables::OlderTable;
+use unopened::{Unopened, UnopenedFile};
 
 /// What the state file holds (§10.2): no secret, only public keys, ids,
 /// tags and preferences. Sealed under the vault key before it leaves.
@@ -134,6 +135,10 @@ struct StoredState {
     /// Own lines not sent, so that they survive a restart.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     unsent: Vec<Unsent>,
+    /// What the player verified by hand among their contacts was carried over
+    /// to `game_keys`, which clients up to 0.5.2 did not do.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    game_held: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,8 +171,9 @@ pub struct RecentPlayer {
 }
 
 /// A delivery waiting for its sender's keys.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Held {
+    /// Its sender was a member of its conversation when it came.
     legacy_member: bool,
     retained: bool,
     seq: u64,
@@ -244,9 +250,14 @@ pub struct Social {
     /// answer, without acknowledging gaps.
     held_paused: bool,
     /// Deliveries that did not open and say so, tried again when keys come.
-    unopened: Vec<Held>,
-    /// When the keys they lack are asked for again, and how often they were.
-    unopened_ask: (u64, u8),
+    unopened: Vec<Unopened>,
+    /// What this device's file of them needs.
+    unopened_file: UnopenedFile,
+    /// When the keys they lack are asked for again, and how often they were:
+    /// for each sender, and whether at the account's service.
+    unopened_ask: BTreeMap<(String, bool), (u64, u8)>,
+    /// The service's clock was measured anew while a message waits for it.
+    clock_moved: bool,
     /// Tags whose keys are being fetched, since when.
     fetching: BTreeMap<String, u64>,
     /// Tags fetched once for a held delivery: a second miss says so.
@@ -374,7 +385,12 @@ impl Social {
         state.keys.heal();
         if let Some(game) = &mut state.game_keys {
             game.heal();
+            // Once: an answer given at a table since then stands.
+            if !state.game_held {
+                game.hold_to_all(&state.keys);
+            }
         }
+        state.game_held = true;
         let (choice, quiet) = kept_choice(state.choice, state.quiet, state.status);
         let mut social = Self {
             me,
@@ -399,7 +415,9 @@ impl Social {
             held: Vec::new(),
             held_paused: false,
             unopened: Vec::new(),
-            unopened_ask: (0, 0),
+            unopened_file: UnopenedFile::default(),
+            unopened_ask: BTreeMap::new(),
+            clock_moved: false,
             fetching: BTreeMap::new(),
             refetched: BTreeSet::new(),
             ask_again_at: 0,
@@ -724,6 +742,9 @@ impl Social {
     pub fn flush(&mut self, now_ms: u64, rng: &mut dyn Entropy) -> Vec<Effect> {
         self.last_now = self.last_now.max(now_ms);
         let mut out = std::mem::take(&mut self.queued);
+        if std::mem::take(&mut self.clock_moved) {
+            self.retry_unopened(now_ms, rng, &mut out);
+        }
         self.pump(now_ms, rng, &mut out);
         self.flush_into(&mut out, rng);
         self.ack(&mut out);
@@ -1317,7 +1338,7 @@ impl Social {
     /// [`Social::flush`] (or any call with entropy) soon.
     #[must_use]
     pub fn wants_entropy(&self) -> bool {
-        self.dirty || self.outbox.iter().any(|p| p.wait == Wait::Keys)
+        self.dirty || self.clock_moved || self.outbox.iter().any(|p| p.wait == Wait::Keys)
     }
 
     /// What the player asked for.
@@ -1894,6 +1915,7 @@ impl Social {
     fn flush_into(&mut self, out: &mut Vec<Effect>, rng: &mut dyn Entropy) {
         if !self.removed {
             self.flush_tables(out, rng);
+            self.flush_unopened(out, rng);
         }
         self.flush_state(out, rng);
     }
@@ -1971,11 +1993,17 @@ impl Social {
         }
     }
 
+    /// Forgets the ids no message can come back under. An id stays as long as
+    /// one could still pass for new by the clock of a service, which may be
+    /// moved ([`Self::set_gateway_clock`]); a time ahead of now, which only a
+    /// sender or a service can have written, counts as now.
     fn prune_seen(&mut self, now_ms: u64) {
-        let floor = now_ms.saturating_sub(MAX_AGE_MS);
-        self.state
-            .seen
-            .retain(|id, at| sealing::uuid_ms(id).unwrap_or(*at) >= floor || *at >= floor);
+        let floor = now_ms.saturating_sub(MAX_AGE_MS + 2 * LONGEST_OFFSET_MS + AHEAD_MS);
+        self.state.seen.retain(|id, at| {
+            *at = (*at).min(now_ms);
+            let dated = sealing::uuid_ms(id).filter(|dated| *dated <= now_ms);
+            dated.is_some_and(|dated| dated >= floor) || *at >= floor
+        });
     }
 
     fn local_key(&mut self, conv: &ConvId) -> LineKey {

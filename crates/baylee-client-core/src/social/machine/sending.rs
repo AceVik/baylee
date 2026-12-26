@@ -187,6 +187,14 @@ impl Social {
         let Some(mut tags) = self.members(conv) else {
             return Err(Hindrance::Fail(ChatPhrase::SendNotAllowed));
         };
+        // The line may have waited for weeks, and the block may have been
+        // made on another computer.
+        if conv
+            .partner(&self.me.tag)
+            .is_some_and(|tag| self.contacts.is_blocked(tag))
+        {
+            return Err(Hindrance::Fail(ChatPhrase::SendNotAllowed));
+        }
         let table = matches!(conv, Conv::Table { .. } | Conv::Team { .. });
         if table && !self.linked(conv) {
             return Err(Hindrance::Wait(Wait::Link, Vec::new()));

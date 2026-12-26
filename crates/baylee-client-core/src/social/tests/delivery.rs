@@ -3,12 +3,13 @@
 //! clock and a lost answer do not end it, and that a message that cannot be
 //! opened stands there as one.
 
-use baylee_protocol::social::{Conv, Down, Header, Up, Why};
+use baylee_protocol::social::{Conv, Down, FriendEvent, Header, Up, Why};
 use baylee_seal::b64::url;
 use baylee_seal::testkit::registered;
 
 use super::deletions::{archive, state, unlock};
 use super::fakegw::{Client, Device, Gateway};
+use crate::social::disk::{self, ChatDisk};
 use crate::social::{
     ChatPhrase, ChatPrefs, Delay, Effect, HttpTag, Intent, LineState, RosterSeat, TableContext,
     vault,
@@ -122,6 +123,7 @@ fn what_is_unsent_survives_a_restart_and_goes_once() {
     alice.social.on_table(Some(room()));
     alice.act(&mut gw, Intent::Retry { line });
     alice.restart(&mut gw);
+    bob.now = alice.now;
     bob.deliver(&mut gw);
     assert_eq!(bob.texts(DM), ["written offline"]);
     assert_eq!(bob.texts(TABLE), ["to the table"]);
@@ -176,6 +178,7 @@ fn a_line_for_somebody_without_chat_waits_through_every_merge() {
     let mut cleo = Client::new(&mut gw, "0c1e", "Cleo#0c1e", 3);
     let later = alice.now + 60 * MINUTE;
     alice.tick(&mut gw, later);
+    cleo.now = alice.now;
     cleo.deliver(&mut gw);
     assert_eq!(cleo.texts(CLEO), ["hello"]);
     assert_eq!(states(&alice, CLEO), [LineState::Final]);
@@ -263,6 +266,7 @@ fn a_line_that_waited_long_is_dated_anew_under_its_old_id() {
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[0].id, sent[1].id);
     assert_eq!((sent[0].ts, sent[1].ts), (1_000, now));
+    bob.now = alice.now;
     bob.deliver(&mut gw);
     assert_eq!(bob.texts(DM), ["patience"]);
 }
@@ -409,6 +413,7 @@ fn a_line_perhaps_taken_is_looked_for_in_the_inbox_before_it_is_dated_anew() {
     alice.run(&mut gw, effects);
     assert_eq!(own(&alice, DM)[2].1, LineState::Final);
     assert_eq!(headers(&gw, &alice).len(), 3);
+    bob.now = alice.now;
     bob.deliver(&mut gw);
     assert_eq!(bob.texts(DM), ["first", "taken", "lost"]);
 }
@@ -479,6 +484,7 @@ fn an_unopened_message_shown_before_is_not_new_at_the_next_start() {
     assert_eq!(alice.unopened(DM).len(), 1, "it stands there once");
     alice.act(&mut gw, Intent::CloseConv(conv));
     alice.restart(&mut gw);
+    alice.restore(&mut gw);
     alice.feed(&mut gw, frame);
     assert_eq!(alice.unopened(DM).len(), 1);
     assert_eq!(alice.conv(DM).unwrap().unread, 0);
@@ -536,4 +542,206 @@ fn a_table_line_waits_for_the_gateway_and_a_private_one_does_not() {
     alice.game_link(&mut gw, true);
     bob.deliver(&mut gw);
     assert_eq!(bob.texts(TABLE), ["table", "later"]);
+}
+
+/// Alice does not know the device Bob wrote from: the message stands
+/// unopened. Gives the directory back as it was.
+fn from_an_unlisted_device(gw: &mut Gateway, alice: &mut Client, bob: &mut Client) -> Vec<Device> {
+    bob.say(gw, "/w Alice from a device that is gone");
+    let listed = gw.devices.clone();
+    gw.devices.retain(|device| device.tag != BOB);
+    alice.deliver(gw);
+    assert_eq!(alice.unopened(DM), [ChatPhrase::UnopenedKey]);
+    assert!(gw.waiting(&alice.device()).is_empty(), "handed over once");
+    listed
+}
+
+#[test]
+fn a_message_handed_over_once_stands_unopened_after_a_restart_and_opens_later() {
+    let (mut gw, mut alice, mut bob) = pair();
+    let listed = from_an_unlisted_device(&mut gw, &mut alice, &mut bob);
+    let kept = alice.disk.read(disk::UNOPENED_FILE).expect("written down");
+    for _ in 0..2 {
+        alice.restart(&mut gw);
+        alice.restore(&mut gw);
+        assert_eq!(alice.unopened(DM), [ChatPhrase::UnopenedKey]);
+        assert_eq!(alice.conv(DM).unwrap().unread, 0, "not new again");
+    }
+    let travels = state(&alice).to_string();
+    assert!(!travels.contains("unopened"), "this device's alone");
+    alice.link_up(&mut gw);
+    gw.devices = listed;
+    alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
+    assert_eq!(alice.texts(DM), ["from a device that is gone"]);
+    assert!(alice.unopened(DM).is_empty());
+    assert_ne!(alice.disk.read(disk::UNOPENED_FILE).unwrap(), kept);
+    alice.restart(&mut gw);
+    alice.restore(&mut gw);
+    assert!(alice.unopened(DM).is_empty());
+    assert_eq!(alice.texts(DM), ["from a device that is gone"]);
+}
+
+#[test]
+fn an_unopened_message_of_another_gateway_acks_nothing_at_this_one() {
+    let (mut gw, mut alice, mut bob) = pair();
+    bob.say(&mut gw, "/w Alice elsewhere");
+    let mut frame = gw.waiting(&alice.device()).pop().unwrap();
+    let Down::Msg { seq, .. } = &mut frame else {
+        panic!("delivery")
+    };
+    *seq = 900;
+    let listed = gw.devices.clone();
+    gw.devices.retain(|device| device.tag != BOB);
+    alice.feed(&mut gw, frame);
+    assert_eq!(alice.unopened(DM).len(), 1);
+    alice.restart(&mut gw);
+    alice.restore(&mut gw);
+    alice.link_up(&mut gw);
+    gw.devices = listed;
+    alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
+    assert_eq!(alice.texts(DM), ["elsewhere"]);
+    bob.say(&mut gw, "/w Alice here");
+    alice.deliver(&mut gw);
+    assert_eq!(alice.texts(DM), ["elsewhere", "here"]);
+}
+
+#[test]
+fn a_table_s_undecodable_messages_leave_no_mark_that_travels() {
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/t damaged");
+    let mut frame = gw.waiting(&bob.device()).pop().unwrap();
+    let Down::Msg { sealed, at, .. } = &mut frame else {
+        panic!("delivery")
+    };
+    sealed.sig = url::encode(&[7; 64]);
+    *at = u64::MAX;
+    bob.feed(&mut gw, frame.clone());
+    bob.feed(&mut gw, frame);
+    assert_eq!(bob.unopened(TABLE), [ChatPhrase::UnopenedDamaged]);
+    assert_eq!(bob.lines(TABLE).last().unwrap().at, bob.now + 10 * MINUTE);
+    bob.act(&mut gw, Intent::Ignore { tag: "0c11".into() });
+    assert!(!state(&bob).to_string().contains("unopened"));
+}
+
+#[test]
+fn a_line_that_waits_does_not_go_to_somebody_blocked_meanwhile() {
+    for here in [true, false] {
+        let (mut gw, mut alice, bob) = pair();
+        let listed = gw.devices.clone();
+        gw.devices.retain(|device| device.tag != BOB);
+        alice.say(&mut gw, "/w Bob before the block");
+        assert_eq!(own(&alice, DM)[0].1, LineState::Pending);
+        if here {
+            alice.act(&mut gw, Intent::Block { tag: BOB.into() });
+            assert_eq!(own(&alice, DM)[0].1, LineState::Failed, "at once");
+        } else {
+            // Another computer of the account blocked them.
+            let event = FriendEvent::Blocked;
+            let person = gw.person_of(BOB);
+            let presence = None;
+            alice.feed(
+                &mut gw,
+                Down::Friend {
+                    event,
+                    person,
+                    presence,
+                },
+            );
+        }
+        gw.devices = listed;
+        alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
+        alice.tick(&mut gw, 5 * MINUTE);
+        assert_eq!(gw.sends_from(&alice.device()), 0);
+        assert!(gw.waiting(&bob.device()).is_empty());
+        let (_, line, phrase) = own(&alice, DM)[0].clone();
+        assert_eq!(
+            (line, phrase),
+            (LineState::Failed, ChatPhrase::SendNotAllowed)
+        );
+    }
+}
+
+#[test]
+fn what_was_typed_in_a_closed_tab_does_not_go_to_the_one_beside_it() {
+    let (mut gw, mut alice, _bob) = pair();
+    let (dm, table): (Conv, Conv) = (DM.parse().unwrap(), TABLE.parse().unwrap());
+    alice.act(&mut gw, Intent::OpenConv(dm.clone()));
+    alice.social.composer_mut().typed("for Bob alone");
+    alice.act(&mut gw, Intent::CloseConv(dm.clone()));
+    assert_eq!(alice.social.composer().text(), "");
+    alice.act(&mut gw, Intent::OpenConv(table));
+    assert_eq!(alice.social.composer().text(), "");
+    alice.act(&mut gw, Intent::OpenConv(dm));
+    assert_eq!(alice.social.composer().text(), "for Bob alone");
+}
+
+#[test]
+fn a_message_dated_ahead_of_the_service_opens_once_the_clock_is_measured() {
+    let (mut gw, mut alice, mut bob) = pair();
+    bob.now = alice.now + 9 * MINUTE;
+    bob.say(&mut gw, "/w Alice a little ahead");
+    bob.now = alice.now + 60 * MINUTE;
+    bob.say(&mut gw, "/w Alice an hour ahead");
+    bob.now = alice.now + 40 * 24 * 60 * MINUTE;
+    bob.say(&mut gw, "/w Alice next year");
+    alice.deliver(&mut gw);
+    assert_eq!(alice.texts(DM), ["a little ahead"]);
+    assert_eq!(alice.unopened(DM), [ChatPhrase::UnopenedAhead; 2]);
+    // It was this computer's clock that was behind, by an hour.
+    let hour = i64::try_from(60 * MINUTE).unwrap();
+    alice.social.set_gateway_clock(hour);
+    alice.tick(&mut gw, alice.now + 1_000);
+    assert_eq!(alice.texts(DM), ["a little ahead", "an hour ahead"]);
+    // A gateway may not move it by weeks.
+    alice.social.set_gateway_clock(40 * 24 * hour);
+    alice.tick(&mut gw, alice.now + 1_000);
+    assert_eq!(alice.unopened(DM), [ChatPhrase::UnopenedAhead]);
+}
+
+#[test]
+fn a_moved_clock_brings_no_message_back_whose_id_was_forgotten() {
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.now = 100 * 24 * 60 * MINUTE;
+    bob.now = alice.now;
+    bob.say(&mut gw, "/w Alice once");
+    let frame = gw.waiting(&alice.device()).pop().unwrap();
+    alice.deliver(&mut gw);
+    assert_eq!(alice.texts(DM), ["once"]);
+    // Handed over again a month later, under a clock set back by a day.
+    alice.now += 30 * 24 * 60 * MINUTE + 12 * 60 * MINUTE;
+    alice.restart(&mut gw);
+    alice
+        .social
+        .set_gateway_clock(-i64::try_from(24 * 60 * MINUTE).unwrap());
+    alice.feed(&mut gw, frame);
+    assert!(alice.texts(DM).is_empty());
+}
+
+#[test]
+fn new_unopened_messages_keep_nobody_else_s_waiting() {
+    let (mut gw, mut alice, mut bob) = pair();
+    gw.handles.insert("0c11".into(), "Carol#0c11".into());
+    gw.befriend(ALICE, "0c11");
+    let mut carol = Client::new(&mut gw, "0c11", "Carol#0c11", 3);
+    alice.link_down(&mut gw);
+    alice.link_up(&mut gw);
+    let asked = |alice: &Client| {
+        let of = |e: &&Effect| matches!(e, Effect::Http { tag: HttpTag::Keys(t), .. } if t.contains(&BOB.to_string()));
+        alice.log.iter().filter(of).count()
+    };
+    from_an_unlisted_device(&mut gw, &mut alice, &mut bob);
+    gw.devices.retain(|device| device.tag != "0c11");
+    let before = asked(&alice);
+    let start = alice.now;
+    for n in 1..=120 {
+        carol.say(&mut gw, "/w Alice noise");
+        alice.deliver(&mut gw);
+        alice.tick(&mut gw, start + n * 5_000);
+    }
+    // After 10, 20, 40, 80, 160 and 320 seconds, and once more.
+    let asked = asked(&alice) - before;
+    assert!(
+        (5..=8).contains(&asked),
+        "asked {asked} times in ten minutes"
+    );
 }

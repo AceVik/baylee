@@ -481,6 +481,7 @@ impl Client {
             linked: false,
         };
         client.run(gw, effects);
+        client.social.restore_unopened(&client.disk, client.now);
         client
     }
 
@@ -620,6 +621,7 @@ impl Client {
     pub fn restore(&mut self, gw: &mut Gateway) -> Vec<Effect> {
         let effects = self.social.restore(&self.disk, self.now, &mut self.rng);
         self.run(gw, effects.clone());
+        self.social.restore_unopened(&self.disk, self.now);
         effects
     }
 

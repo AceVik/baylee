@@ -142,7 +142,7 @@ impl Social {
                 self.drop_unopened(&msg);
             }
         }
-        self.held.retain(|h| h.seq != seq || h.retained != retained);
+        self.held.retain(|held| !held.is(&msg));
         if !retained {
             self.high = self.high.max(seq);
         }
@@ -152,8 +152,7 @@ impl Social {
     /// they no longer fit pause the inbox until then; nothing is passed over,
     /// since what is not acked comes again.
     fn hold(&mut self, msg: Held, out: &mut Vec<Effect>) {
-        let same = |h: &Held| h.seq == msg.seq && h.retained == msg.retained;
-        if self.held.iter().any(same) {
+        if self.held.iter().any(|held| held.is(&msg)) {
             return;
         }
         if let Ok(conv) = msg.conv.parse::<Conv>() {
@@ -302,6 +301,12 @@ impl Social {
         }
         if self.service_time(now_ms).saturating_sub(header.ts) > MAX_AGE_MS {
             return Verdict::Dropped(Dropping::TooOld);
+        }
+        // Nobody can send one like it now, and it could be handed over again
+        // once its id is forgotten. With a clock that was not measured yet it
+        // may be this computer that is wrong: it is tried again then.
+        if header.ts > self.service_time(now_ms) + AHEAD_MS {
+            return Verdict::Unopened(conv, Dropping::Ahead);
         }
         if sealing::uuid_ms(&header.id).is_none() {
             return Verdict::Dropped(Dropping::Unreadable);

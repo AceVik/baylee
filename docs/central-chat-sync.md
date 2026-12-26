@@ -42,7 +42,8 @@ before (an account left out, an empty list) takes nothing back.
   nothing; the verified mark drops with it.
 - What was verified by hand among Central's contacts holds at every table's gateway too
   (`KeyCache::hold_to`), so a gateway that adds a device to such a contact is asked
-  about like any other change.
+  about like any other change. A state from before 0.5.3 is brought to that once, when it
+  is loaded; what the player answers at a table afterwards stands.
 - A state written by a client up to 0.5.2, which held every change until a click, is
   put under this rule when it is loaded (`KeyCache::heal`), and what it held is shown.
 
@@ -58,7 +59,11 @@ Native Central also pins every own-account recipient key to the authenticated en
 archive, so a gateway cannot add an attacker device to the sender's own recipients.
 Messages of a device this client does not know are asked about at the directory and wait
 meanwhile, shown as messages that cannot be opened yet (`machine/unopened.rs`, at most
-128 and 1 MiB); they open when the keys come.
+128 and 1 MiB); they open when the keys come. Those of a gateway, which hands each over
+once, are also written down on this device (`unopened.bin`, sealed like the rest and no
+part of the archive: the newest 64, at most 256 KiB, for 30 days, none with the history
+off). The keys are asked for again after 10 seconds and then ever later, for each sender
+apart.
 
 Central authorizes personal group membership; the gateway supplies table membership. Verifying individual
 peer keys does not prove that each listed member is authorized: a malicious membership service

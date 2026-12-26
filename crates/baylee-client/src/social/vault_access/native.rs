@@ -174,6 +174,7 @@ fn follow_with(
                     // above was restored on the copy the account's archive is
                     // built from.
                     ready.machine.restore_tables(&*ready.disk);
+                    ready.machine.restore_unopened(&*ready.disk, now_ms());
                     bevy::log::info!("chat: opened");
                     host.machine = Some(ready.machine);
                     host.store = Some(ready.store);

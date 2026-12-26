@@ -22,6 +22,11 @@ pub const STATE_FILE: &str = "state.bin";
 /// [`HISTORY_DIR`] and refuses any other name.
 pub const TABLES_FILE: &str = "tables.bin";
 
+/// The messages of the game's inbox that do not open
+/// ([`super::Effect::SaveUnopened`]). This device's alone, as they are
+/// sealed for it: like [`TABLES_FILE`] no part of an archive.
+pub const UNOPENED_FILE: &str = "unopened.bin";
+
 /// The folder history logs live in.
 pub const HISTORY_DIR: &str = "history";
 
@@ -96,12 +101,13 @@ pub trait ChatDisk {
 }
 
 /// Carries out a disk effect ([`Effect::SaveState`], [`Effect::SaveTables`],
-/// [`Effect::AppendHistory`], [`Effect::RewriteHistory`],
+/// [`Effect::SaveUnopened`], [`Effect::AppendHistory`], [`Effect::RewriteHistory`],
 /// [`Effect::DeleteAllLocal`]) on `disk`; `None` for any other effect.
 pub fn apply(effect: &Effect, disk: &mut dyn ChatDisk) -> Option<Result<(), String>> {
     Some(match effect {
         Effect::SaveState(bytes) => disk.write(STATE_FILE, bytes),
         Effect::SaveTables(bytes) => disk.keep(TABLES_FILE, bytes),
+        Effect::SaveUnopened(bytes) => disk.keep(UNOPENED_FILE, bytes),
         Effect::AppendHistory { file, record } => disk.append(file, record),
         Effect::RewriteHistory { file, bytes } if bytes.is_empty() => disk.remove(file),
         Effect::RewriteHistory { file, bytes } => disk.write(file, bytes),

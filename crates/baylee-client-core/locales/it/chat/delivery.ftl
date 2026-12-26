@@ -43,3 +43,4 @@ CheckNoAnswer = Nessuna risposta. Controlla la connessione a internet; Baylee co
 CheckDeviceMissing = La chat non riconosce questo computer. Esci e accedi di nuovo.
 CheckAsksYou = Aspetta la tua risposta sulla nuova chiave: scrivi qualcosa e la conversazione te la chiederà.
 CheckKeysBroken = Le chiavi della chat di questo computer non funzionano. Esci e accedi di nuovo.
+UnopenedAhead = Un messaggio di { $player } non si può ancora mostrare: ha una data futura. Controlla l’orologio di questo computer.

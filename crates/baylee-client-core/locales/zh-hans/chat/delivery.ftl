@@ -43,3 +43,4 @@ CheckNoAnswer = 没有应答。请检查网络连接；Baylee 会自动继续尝
 CheckDeviceMissing = 聊天不认识此电脑。请退出后重新登录。
 CheckAsksYou = 等待你对新密钥的答复：写一条消息，对话中会询问你。
 CheckKeysBroken = 此电脑的聊天密钥无法使用。请退出后重新登录。
+UnopenedAhead = 来自 { $player } 的一条消息暂时无法显示：它的日期在未来。请检查这台电脑的时钟。

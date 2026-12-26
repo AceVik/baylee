@@ -47,6 +47,8 @@ pub enum Dropping {
     Seen,
     /// It is older than what is kept.
     TooOld,
+    /// It is dated ahead of the service's clock.
+    Ahead,
     /// Its text is none this build can show.
     Body,
     /// The player deleted that chat after it was written.
