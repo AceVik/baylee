@@ -2,7 +2,7 @@
 //! decision it is unsure of is thought through again in the deeper graph.
 //!
 //! Only a model with the deliberation block states a confidence (output
-//! `think_confidence`, contract [`THINKING_CONTRACT`] in its metadata; see
+//! `think_confidence`, deliberation v1 or v2 in its metadata; see
 //! `docs/proposals/baylee-ai-thinking.md`). The threshold compares the net's
 //! own output; no rule of the game is read here.
 
@@ -10,14 +10,93 @@ use anyhow::{Context as _, ensure};
 
 /// The metadata contract of a graph that states a confidence.
 pub const THINKING_CONTRACT: &str = "deliberation_v1";
+const G3_CONTRACT: &str = "deliberation_v2";
+const G3_GRAPHS: [u8; 5] = [0, 3, 5, 7, 11];
+
+/// Only G3 has a fixed graph per decision depth. Older exports use the
+/// next power of two and supply the actual step count as a graph input.
+pub(super) fn graph_depths(meta: &serde_json::Value) -> anyhow::Result<[u8; 5]> {
+    let cfg = &meta["config"];
+    let output = &meta["thinking_outputs"];
+    if cfg["thinking_revision"] != 3 && output["contract"] != G3_CONTRACT {
+        return Ok([0, 1, 2, 4, 8]);
+    }
+    ensure!(
+        meta["model_version"] == 5
+            && cfg["thinking_revision"] == 3
+            && cfg["max_thinking_steps"] == 11
+            && cfg["default_thinking_steps"] == 3
+            && cfg["deliberation_steps"] == 11
+            && cfg["scratchpad_steps"] == 2
+            && output["contract"] == G3_CONTRACT
+            && output["depth"] == "deliberation_steps"
+            && output["trained_steps"] == 11
+            && output["scratchpad_steps"] == 2
+            && states_confidence(meta),
+        "invalid G3 deliberation_v2 configuration or confidence contract"
+    );
+    let graphs = meta["graphs"].as_object().context("missing G3 graphs")?;
+    ensure!(
+        graphs.len() == G3_GRAPHS.len()
+            && G3_GRAPHS.iter().all(|k| {
+                graphs
+                    .get(&k.to_string())
+                    .is_some_and(|path| *path == format!("model.k{k}.onnx"))
+            }),
+        "G3 requires exactly the observation and decision graphs for 0, 3, 5, 7 and 11 steps"
+    );
+    ensure!(
+        G3_GRAPHS[1..].iter().any(|&k| meta["thinking_steps"] == k),
+        "G3 model.onnx must be a decision graph at 3, 5, 7 or 11 steps"
+    );
+    Ok(G3_GRAPHS)
+}
+
+impl super::ModelIdentity {
+    /// Only a validated G3 export fingerprints K11. Stray files in a
+    /// legacy export never participate in its identity or depth selection.
+    #[must_use]
+    pub fn uses_g3_depths(&self) -> bool {
+        self.depth_graph_sha256.contains_key(&11)
+    }
+
+    /// Check a requested decision depth before starting a game.
+    ///
+    /// # Errors
+    /// G3 reserves K0 for observations. Legacy eval4 permits it as an ablation.
+    pub fn validate_thinking_steps(&self, k: u8) -> anyhow::Result<()> {
+        if self.uses_g3_depths() {
+            ensure!(
+                G3_GRAPHS[1..].contains(&k),
+                "G3 requires --thinking-steps 3, 5, 7 or 11, got {k}"
+            );
+        } else {
+            ensure!(
+                k <= 8,
+                "this export supports at most 8 thinking steps, got {k}"
+            );
+        }
+        Ok(())
+    }
+
+    pub(super) fn depth_graph(&self, k: u8) -> u8 {
+        if self.uses_g3_depths() {
+            k
+        } else {
+            super::depth_graph(k)
+        }
+    }
+}
 
 /// Whether a model's metadata declares the confidence output.
 #[must_use]
 pub(super) fn states_confidence(meta: &serde_json::Value) -> bool {
-    meta["thinking_outputs"]["contract"] == THINKING_CONTRACT
-        && meta["thinking_outputs"]["names"]
-            .as_array()
-            .is_some_and(|names| names.iter().any(|name| name == "think_confidence"))
+    matches!(
+        meta["thinking_outputs"]["contract"].as_str(),
+        Some(THINKING_CONTRACT | G3_CONTRACT)
+    ) && meta["thinking_outputs"]["names"]
+        .as_array()
+        .is_some_and(|names| names.iter().any(|name| name == "think_confidence"))
 }
 
 /// When a decision is thought through again, and how deep.
@@ -33,12 +112,14 @@ impl AdaptiveThinking4 {
     /// A second pass at `deep` steps for answers less sure than `threshold`.
     ///
     /// # Errors
-    /// When `deep` is not deeper than `shallow` within `1..=8`, or the
+    /// When no supported export can play the requested pair, or the
     /// threshold is not a probability above zero.
     pub fn new(shallow: u8, deep: u8, threshold: f32) -> anyhow::Result<Self> {
         ensure!(
-            (1..=8).contains(&shallow) && deep > shallow && deep <= 8,
-            "the deeper pass must think longer than the first, within 1..=8 steps"
+            shallow > 0
+                && deep > shallow
+                && (deep <= 8 || (deep == 11 && G3_GRAPHS.contains(&shallow))),
+            "the second pass must be deeper, within 1..=8 or G3 depths 3, 5, 7 and 11"
         );
         ensure!(
             threshold > 0.0 && threshold <= 1.0,

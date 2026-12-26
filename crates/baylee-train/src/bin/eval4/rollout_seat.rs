@@ -295,22 +295,22 @@ pub(super) fn load(
     leaf: RolloutLeaf4,
     compare: Vec<RolloutLeaf4>,
 ) -> anyhow::Result<RolloutSeat> {
-    let configure = |net: NetPlayer4| {
+    let configure = |net: NetPlayer4| -> anyhow::Result<NetPlayer4> {
         let mut net = net
-            .with_thinking_steps(depth)
+            .with_thinking_steps(depth)?
             .with_temperature(temperature)
             .with_policy_mode(policy_mode);
         if depth == 0 {
-            net.set_no_thinking();
+            net.set_no_thinking()?;
         }
-        net
+        Ok(net)
     };
-    let net = configure(NetPlayer4::shared(learner));
+    let net = configure(NetPlayer4::shared(learner))?;
     anyhow::ensure!(
         expected_identity == Some(net.model_identity()),
         "worker model identity differs from evaluation/run metadata"
     );
-    let rollout = configure(NetPlayer4::shared(rollout));
+    let rollout = configure(NetPlayer4::shared(rollout))?;
     anyhow::ensure!(
         rollout.is_encoder7() == net.is_encoder7()
             && rollout.uses_payment_context() == net.uses_payment_context()

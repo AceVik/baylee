@@ -140,7 +140,7 @@ impl NetWorkerPoolExt for NpuWorkerPool4 {
                 .with_policy_mode(policy_mode)
                 .with_temperature(temperature);
             if let Some(k) = thinking_steps {
-                player.set_thinking_steps(k);
+                player.set_thinking_steps(k)?;
             }
             workers.push(player);
         }

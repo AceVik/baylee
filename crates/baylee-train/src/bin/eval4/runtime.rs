@@ -622,11 +622,11 @@ fn load_player(
             None => NetPlayer4::load_with(path, catalog)?,
         };
         let mut player = player
-            .with_thinking_steps(depth)
+            .with_thinking_steps(depth)?
             .with_temperature(temperature)
             .with_policy_mode(policy_mode);
         if depth == 0 {
-            player.set_no_thinking();
+            player.set_no_thinking()?;
         }
         anyhow::ensure!(
             expected_identity == Some(player.model_identity()),

@@ -49,6 +49,23 @@ fn answers(net: &mut NetPlayer4, seed: u64, limit: usize) -> Vec<(String, u8)> {
 }
 
 #[test]
+#[ignore = "needs BAYLEE_TEST_THINK_MODEL pointing to the zero-correction G3 transfer"]
+fn g3_initial_graphs_agree_on_game_actions_and_report_their_depth() {
+    let mut net = model().expect("G3 transfer directory");
+    assert!(net.model_identity.uses_g3_depths());
+    let mut baseline = None;
+    for k in [3, 5, 7, 11] {
+        net.set_thinking_steps(k).unwrap();
+        let played = answers(&mut net, 4711, 12);
+        assert_eq!(played.len(), 12);
+        assert!(played.iter().any(|(_, depth)| *depth == k));
+        assert!(played.iter().all(|(_, depth)| *depth == 0 || *depth == k));
+        let actions = played.into_iter().map(|(a, _)| a).collect::<Vec<_>>();
+        assert_eq!(&actions, baseline.get_or_insert_with(|| actions.clone()));
+    }
+}
+
+#[test]
 #[ignore = "needs BAYLEE_TEST_THINK_MODEL, an export with the deliberation block"]
 fn a_second_pass_answers_as_the_deep_graph_and_none_as_the_shallow_one() {
     let (Some(shallow), Some(deep), Some(always), Some(never)) =
@@ -56,15 +73,22 @@ fn a_second_pass_answers_as_the_deep_graph_and_none_as_the_shallow_one() {
     else {
         return;
     };
-    let mut shallow = shallow.with_thinking_steps(1);
-    let mut deep = deep.with_thinking_steps(4);
+    let (lo, hi) = if shallow.model_identity.uses_g3_depths() {
+        (3, 11)
+    } else {
+        (1, 4)
+    };
+    let mut shallow = shallow.with_thinking_steps(lo).unwrap();
+    let mut deep = deep.with_thinking_steps(hi).unwrap();
     let mut always = always
-        .with_thinking_steps(1)
-        .with_adaptive_thinking(4, 1.0)
+        .with_thinking_steps(lo)
+        .unwrap()
+        .with_adaptive_thinking(hi, 1.0)
         .unwrap();
     let mut never = never
-        .with_thinking_steps(1)
-        .with_adaptive_thinking(4, f32::MIN_POSITIVE)
+        .with_thinking_steps(lo)
+        .unwrap()
+        .with_adaptive_thinking(hi, f32::MIN_POSITIVE)
         .unwrap();
     let quick = answers(&mut shallow, 4711, 160);
     let slow = answers(&mut deep, 4711, 160);
@@ -90,13 +114,13 @@ fn a_second_pass_answers_as_the_deep_graph_and_none_as_the_shallow_one() {
     let used = always.take_thinking_use();
     assert!(used.decisions > 0);
     assert_eq!(used.escalated, used.decisions);
-    assert!(again.iter().any(|(_, depth)| *depth == 4));
-    assert!(again.iter().all(|(_, depth)| matches!(depth, 0 | 1 | 4)));
+    assert!(again.iter().any(|(_, depth)| *depth == hi));
+    assert!(again.iter().all(|(_, depth)| [0, lo, hi].contains(depth)));
     assert_eq!(always.take_thinking_use(), ThinkingUse4::default());
 
     let differing = quick.iter().zip(&slow).filter(|(a, b)| a.0 != b.0).count();
     eprintln!(
-        "{} answers; depth 1 and depth 4 part ways after {} shared answers ({} of the \
+        "{} answers; depth {lo} and depth {hi} part ways after {} shared answers ({} of the \
          compared differ); {} of {} choices thought through again",
         quick.len(),
         quick

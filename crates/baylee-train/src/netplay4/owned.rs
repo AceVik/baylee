@@ -33,10 +33,10 @@ impl super::NetPlayer4 {
             anyhow::bail!("expected dedicated duel sessions");
         };
         anyhow::ensure!(
-            self.adaptive.is_none() && (1..=8).contains(&self.thinking_steps),
+            self.adaptive.is_none() && self.thinking_steps > 0,
             "expected fixed duel depth"
         );
-        for depth in [0, super::depth_graph(self.thinking_steps)] {
+        for depth in [0, self.model_identity.depth_graph(self.thinking_steps)] {
             session(
                 sessions,
                 &self.model_dir,
@@ -71,7 +71,7 @@ mod tests {
         );
         assert!(matches!(&player.backend, Backend::Owned(sessions) if sessions.is_empty()));
         assert!(player.knowledge.is_empty() && player.h_states.is_empty());
-        player.set_no_thinking();
+        player.set_no_thinking().unwrap();
         assert!(
             player
                 .prepare_duel_graphs()

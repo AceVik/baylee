@@ -278,8 +278,9 @@ struct Args {
     /// with knobs as `--against` takes them.
     #[arg(long, default_value = "steady")]
     baseline: String,
-    /// Latent thinking steps `K` (`1..=8`).
-    #[arg(long, default_value_t = 2)]
+    /// Decision steps. G3 supports 3 (default), 5, 7 or 11. Older models
+    /// support 1..=8 (default 2) or 0 for the no-thinking measurement.
+    #[arg(long, default_value_t = 2, hide_default_value = true)]
     thinking_steps: u8,
     /// Sampling temperature `tau` (`0.0` = greedy argmax).
     #[arg(long, default_value_t = 0.0)]

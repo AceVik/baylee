@@ -87,6 +87,9 @@ fn bind_v5_contract(meta: &Value, result: &mut Value) -> anyhow::Result<()> {
         _ => anyhow::bail!("unsupported V5 architecture"),
     };
     let cfg = &meta["config"];
+    if cfg["thinking_revision"] == 3 {
+        result["thinking_revision"] = serde_json::json!(3);
+    }
     ensure!(
         cfg["candidate_context_revision"] == candidate_revision
             || (candidate_revision == 1 && cfg["candidate_context_revision"].is_null()),
@@ -128,6 +131,10 @@ fn bind_v5_contract(meta: &Value, result: &mut Value) -> anyhow::Result<()> {
 }
 
 impl Selected {
+    pub fn uses_g3_depths(&self) -> bool {
+        self.contract["thinking_revision"] == 3
+    }
+
     pub fn fixed(model: &Path) -> anyhow::Result<Self> {
         let model = model
             .canonicalize()

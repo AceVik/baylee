@@ -54,7 +54,7 @@ pub(super) fn validate(provenance: StepProvenance4) -> anyhow::Result<()> {
     ensure!(
         provenance.temperature.is_finite()
             && provenance.temperature >= 0.0
-            && provenance.thinking_steps <= 8
+            && matches!(provenance.thinking_steps, 0..=8 | 11)
             && provenance.behavior_logprob.is_finite(),
         "invalid live decision provenance"
     );

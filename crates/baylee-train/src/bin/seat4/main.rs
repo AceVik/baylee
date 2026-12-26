@@ -24,7 +24,7 @@ use baylee_train::live4::{LiveReport4, LiveSeat4};
 use baylee_train::netplay4::{
     CatalogPolicy4, NetPlayer4, PolicyMode4, TacticRules4, valid_raw_temperature,
 };
-use clap::Parser;
+use clap::{CommandFactory as _, FromArgMatches as _, Parser};
 
 #[derive(Parser)]
 #[command(about = "Play a frozen v4/v5 checkpoint through a gateway; observes every received view")]
@@ -69,12 +69,13 @@ struct Args {
     /// Join a waiting room instead of hosting a two-player room.
     #[arg(long)]
     join: Option<String>,
-    /// Fixed inference depth; by default the depth the net is measured at
-    /// (`baylee_train_ops::measured`).
+    /// G3 supports 3 (default), 5, 7 or 11 steps. Older models default to
+    /// the measured depth and support 1..=8.
     #[arg(
         long,
         default_value_t = baylee_train_ops::measured::THINKING_STEPS,
-        value_parser = clap::value_parser!(u8).range(1..=8)
+        hide_default_value = true,
+        value_parser = clap::value_parser!(u8).range(1..=11)
     )]
     thinking_steps: u8,
     /// At priority, decide between pass and act by the policy's summed
@@ -204,7 +205,8 @@ fn main() -> anyhow::Result<()> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn room() -> anyhow::Result<()> {
-    let args = Args::parse();
+    let matches = Args::command().get_matches();
+    let mut args = Args::from_arg_matches(&matches)?;
     validate_sampling(&args)?;
     ensure!(
         args.join.is_none() || args.games == 1,
@@ -227,6 +229,11 @@ async fn room() -> anyhow::Result<()> {
     let name = seat_name(Disclosure::Net, &args.name)?;
     // Validate/load the model before opening a room. A failed load leaves no chair.
     let mut selected = model_selection::Selected::fixed(&args.model)?;
+    if selected.uses_g3_depths()
+        && matches.value_source("thinking_steps") == Some(clap::parser::ValueSource::DefaultValue)
+    {
+        args.thinking_steps = 3;
+    }
     // Bind the initial fallback to its benchmark when the supervisor names the
     // same artifact. A different candidate is considered only after room start.
     if let Some(path) = &args.model_selection
@@ -611,7 +618,7 @@ fn configure_brain(policy: &Policy, brain: NetPlayer4) -> anyhow::Result<NetPlay
             PolicyMode4::Tactical
         })
         .with_temperature(policy.temperature)
-        .with_thinking_steps(policy.thinking_steps);
+        .with_thinking_steps(policy.thinking_steps)?;
     if let Some(text) = &policy.think_adaptive {
         let adaptive =
             baylee_train::netplay4::AdaptiveThinking4::parse(text, policy.thinking_steps)?;
@@ -716,6 +723,14 @@ mod tests {
 #[cfg(test)]
 mod policy_cli_tests {
     use super::*;
+
+    #[test]
+    fn g3_can_request_eleven_steps() {
+        let args =
+            Args::try_parse_from(["seat4", "--model", "/model", "--thinking-steps", "11"]).unwrap();
+        assert_eq!(args.policy().thinking_steps, 11);
+    }
+
     /// A seat started with no policy flags plays what is measured: the depth
     /// and the rule groups `eval4` and `ladder4` measure the net at.
     #[test]

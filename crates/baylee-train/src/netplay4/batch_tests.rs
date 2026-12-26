@@ -105,7 +105,7 @@ fn single(net: &mut NetPlayer4, row: &StepRow) -> StepOutputs {
     let Backend::Owned(sessions) = &mut net.backend else {
         panic!("a test model owns its sessions");
     };
-    let depth = depth_graph(row.k_val);
+    let depth = net.model_identity.depth_graph(row.k_val);
     let session = sessions.entry(depth).or_insert_with(|| {
         load_session(&net.model_dir.join(format!("model.k{depth}.onnx"))).unwrap()
     });
@@ -132,7 +132,9 @@ fn batched_calls_answer_every_row_as_its_single_step() {
             let Backend::Owned(sessions) = &mut net.backend else {
                 unreachable!()
             };
-            let session = sessions.get_mut(&depth_graph(k)).unwrap();
+            let session = sessions
+                .get_mut(&net.model_identity.depth_graph(k))
+                .unwrap();
             let together = run_rows(session, &batch, net.d_model).unwrap();
             for (&i, out) in call.iter().zip(&together) {
                 let reference = &alone[i];
@@ -244,7 +246,7 @@ fn batched_call_cost_on_the_cpu() {
         eprintln!("k{k}: {n} rows, {tokens:.1} tokens a row on average");
         let path = net
             .model_dir
-            .join(format!("model.k{}.onnx", depth_graph(k)));
+            .join(format!("model.k{}.onnx", net.model_identity.depth_graph(k)));
         for &t in &threads {
             for spinning in if t > 1 { vec![true, false] } else { vec![true] } {
                 let intra = IntraOp4 {

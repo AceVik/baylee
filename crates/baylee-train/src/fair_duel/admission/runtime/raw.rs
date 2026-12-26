@@ -28,7 +28,7 @@ impl RawPolicy {
         let mut player = NetPlayer4::load(path)?
             .with_policy_mode(PolicyMode4::Raw)
             .with_temperature(0.0)
-            .with_thinking_steps(depth);
+            .with_thinking_steps(depth)?;
         ensure!(player.model_identity() == expected, "wrong duel model");
         let binding = player.catalog_binding().context("missing duel catalog")?;
         ensure!(

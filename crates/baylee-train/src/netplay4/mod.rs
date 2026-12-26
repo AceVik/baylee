@@ -2,7 +2,7 @@
 //!
 //! - Persistent per-seat recurrent hidden state (`h_state`, `9 x d_model`) and
 //!   [`SeatKnowledge4`] across an entire match;
-//! - Dynamic latent thinking depth `K` (`1, 2, 4, 8`) at decision time;
+//! - Legacy latent thinking or G3 deliberation at 3, 5, 7 or 11 steps;
 //! - Temperature-controlled sampling (`tau`) with exact conditional
 //!   `behavior_logprob` for recurrent PPO (`league.rs`);
 //! - View-only stall/loop guard ([`view_only_state_hash`]) that never reads
@@ -321,7 +321,7 @@ fn load_session_with_hardware(
     baylee_driver::ort_env::build_session(path, hw, worker_slots)
 }
 
-/// The depth graph that runs `k` thinking steps: `0` for an observation,
+/// The legacy depth graph that runs `k` thinking steps: `0` for an observation,
 /// otherwise the next exported power of two.
 const fn depth_graph(k: u8) -> u8 {
     if k == 0 {
@@ -372,9 +372,12 @@ impl ModelFiles {
         let (onnx_path, meta, identity) = identity::read_model(path)?;
         let encoder_version = identity.encoder_version;
         let d_model = meta["d_model"].as_u64().context("missing d_model")? as usize;
-        let thinking_steps = meta["thinking_steps"]
-            .as_u64()
-            .context("missing thinking_steps")? as u8;
+        let thinking_steps = u8::try_from(
+            meta["thinking_steps"]
+                .as_u64()
+                .context("missing thinking_steps")?,
+        )?;
+        identity.validate_thinking_steps(thinking_steps)?;
         let session = match hw {
             Some((cfg, slots)) => load_session_with_hardware(&onnx_path, cfg, slots)?,
             None => load_session(&onnx_path)?,
@@ -639,8 +642,13 @@ impl NetPlayer4 {
     /// Decides with no thinking steps, on the graph observations run on
     /// (`eval4 --thinking-steps 0`, a measurement). No model was trained to
     /// answer there.
-    pub const fn set_no_thinking(&mut self) {
+    ///
+    /// # Errors
+    /// G3 reserves depth zero for observations.
+    pub fn set_no_thinking(&mut self) -> anyhow::Result<()> {
+        self.model_identity.validate_thinking_steps(0)?;
         self.thinking_steps = 0;
+        Ok(())
     }
 
     /// A player whose steps run in `net`'s batches, together with every
@@ -798,16 +806,26 @@ impl NetPlayer4 {
         self.temperature = tau.max(0.0);
     }
 
-    /// Sets the number of latent thinking steps `K` (`1..=8`).
-    #[must_use]
-    pub fn with_thinking_steps(mut self, k: u8) -> Self {
-        self.thinking_steps = k.clamp(1, 8);
-        self
+    /// Sets the number of thinking steps for each decision.
+    ///
+    /// # Errors
+    /// When the requested depth does not belong to this model.
+    pub fn with_thinking_steps(mut self, k: u8) -> anyhow::Result<Self> {
+        self.set_thinking_steps(k)?;
+        Ok(self)
     }
 
-    /// Updates the number of latent thinking steps `K` (`1..=8`) in place.
-    pub fn set_thinking_steps(&mut self, k: u8) {
-        self.thinking_steps = k.clamp(1, 8);
+    /// Updates the decision depth in place.
+    ///
+    /// # Errors
+    /// As [`Self::with_thinking_steps`].
+    pub fn set_thinking_steps(&mut self, k: u8) -> anyhow::Result<()> {
+        self.model_identity.validate_thinking_steps(k)?;
+        if let Some(adaptive) = self.adaptive {
+            AdaptiveThinking4::new(k, adaptive.deep, adaptive.threshold)?;
+        }
+        self.thinking_steps = k.max(1);
+        Ok(())
     }
 
     /// Thinks a decision through again at `deep` steps when the first pass
@@ -831,12 +849,14 @@ impl NetPlayer4 {
         anyhow::ensure!(
             self.states_confidence,
             "adaptive thinking needs a model whose graphs state a confidence \
-             (thinking_outputs {THINKING_CONTRACT} in its metadata)"
+             (thinking_outputs deliberation_v1 or deliberation_v2 in its metadata)"
         );
+        self.model_identity.validate_thinking_steps(deep)?;
         let adaptive = AdaptiveThinking4::new(self.thinking_steps, deep, threshold)?;
-        let graph = self
-            .model_dir
-            .join(format!("model.k{}.onnx", depth_graph(adaptive.deep)));
+        let graph = self.model_dir.join(format!(
+            "model.k{}.onnx",
+            self.model_identity.depth_graph(adaptive.deep)
+        ));
         anyhow::ensure!(
             graph.is_file(),
             "the deeper pass needs {}, which the export lacks",
@@ -1018,7 +1038,12 @@ impl NetPlayer4 {
         )?;
         self.rule_refs_left_out += row.rules_left_out;
         if let Some(capture) = &mut self.capture {
-            capture.record(&row, cands, depth_graph(k_val), self.d_model)?;
+            capture.record(
+                &row,
+                cands,
+                self.model_identity.depth_graph(k_val),
+                self.d_model,
+            )?;
         }
         let sessions = match &mut self.backend {
             Backend::Shared(net) => return net.run(row),
@@ -1030,7 +1055,7 @@ impl NetPlayer4 {
             &self.model_dir,
             &self.model_identity,
             self.encoder_version,
-            depth_graph(k_val),
+            self.model_identity.depth_graph(k_val),
         )?;
         inference::run_rows(session, &[&row], self.d_model)?
             .pop()

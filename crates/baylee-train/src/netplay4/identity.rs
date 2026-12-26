@@ -217,11 +217,21 @@ pub(super) fn read_model(path: &Path) -> anyhow::Result<(PathBuf, Value, ModelId
     );
     let parent = graph.parent().context("model graph parent")?;
     let mut depth_graph_sha256 = BTreeMap::new();
-    for depth in [0, 1, 2, 4, 8] {
+    let depths = super::thinking::graph_depths(&meta)?;
+    let g3 = depths.contains(&11);
+    for depth in depths {
         let path = parent.join(format!("model.k{depth}.onnx"));
-        if path.exists() {
+        if g3 || path.exists() {
             depth_graph_sha256.insert(depth, file_digest(&path)?);
         }
+    }
+    let onnx_sha256 = file_digest(&graph)?;
+    if g3 {
+        let k = u8::try_from(version(&meta, "thinking_steps")?)?;
+        anyhow::ensure!(
+            depth_graph_sha256.get(&k) == Some(&onnx_sha256),
+            "G3 default graph differs from model.k{k}.onnx"
+        );
     }
     let identity = ModelIdentity {
         model_family,
@@ -239,7 +249,7 @@ pub(super) fn read_model(path: &Path) -> anyhow::Result<(PathBuf, Value, ModelId
         } else {
             None
         },
-        onnx_sha256: file_digest(&graph)?,
+        onnx_sha256,
         depth_graph_sha256,
         metadata_sha256: hex_digest(&Sha256::digest(&bytes)),
         source_checkpoint_sha256,
@@ -442,6 +452,94 @@ mod tests {
             std::fs::write(directory.path().join(name), bytes).unwrap();
         }
         directory
+    }
+
+    #[test]
+    fn g3_fingerprints_and_uses_only_exact_declared_depths() {
+        let directory = model_dir(&["model.onnx.json", "model.onnx", "model.k2.onnx"]);
+        let dir = directory.path();
+        let mut meta: Value =
+            serde_json::from_slice(&std::fs::read(dir.join("model.onnx.json")).unwrap()).unwrap();
+        let write = |meta: &Value| {
+            std::fs::write(
+                dir.join("model.onnx.json"),
+                serde_json::to_vec(meta).unwrap(),
+            )
+            .unwrap();
+        };
+        for depth in [0, 3, 5, 7, 11] {
+            let name = format!("model.k{depth}.onnx");
+            std::fs::write(dir.join(&name), name.as_bytes()).unwrap();
+            meta["graphs"][depth.to_string()] = json!(name);
+        }
+        // Stale G3 files cannot alter the graph mapping of a legacy export.
+        let old = inspect_model_identity(dir).unwrap();
+        assert_eq!(
+            old.depth_graph_sha256.keys().copied().collect::<Vec<_>>(),
+            [0, 2]
+        );
+        assert_eq!(
+            [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|k| old.depth_graph(k)),
+            [0, 1, 2, 4, 4, 8, 8, 8, 8]
+        );
+        assert!(old.validate_thinking_steps(11).is_err());
+        meta["config"] = json!({"thinking_revision":3, "max_thinking_steps":11,
+            "default_thinking_steps":3, "deliberation_steps":11, "scratchpad_steps":2});
+        meta["thinking_outputs"] = json!({"contract":"deliberation_v2", "depth":"deliberation_steps",
+            "trained_steps":11, "scratchpad_steps":2, "names":["think_confidence"]});
+        meta["thinking_steps"] = json!(3);
+        write(&meta);
+        assert!(
+            inspect_model_identity(dir).is_err(),
+            "mismatched default graph"
+        );
+        std::fs::copy(dir.join("model.k3.onnx"), dir.join("model.onnx")).unwrap();
+        let g3 = inspect_model_identity(dir).unwrap();
+        assert_eq!(
+            g3.depth_graph_sha256.keys().copied().collect::<Vec<_>>(),
+            [0, 3, 5, 7, 11]
+        );
+        assert_eq!(g3.depth_graph(0), 0);
+        let mut net = super::super::NetPlayer4::without_graphs(7, 8);
+        net.model_dir = dir.to_owned();
+        net.model_identity = g3;
+        net.states_confidence = super::super::thinking::states_confidence(&meta);
+        for depth in [3, 5, 7, 11] {
+            net.set_thinking_steps(depth).unwrap();
+            assert_eq!(net.thinking_steps, depth);
+            assert_eq!(net.model_identity.depth_graph(depth), depth);
+        }
+        for depth in [0, 1, 2, 4, 6, 8, 9, 10, 12, u8::MAX] {
+            assert!(net.set_thinking_steps(depth).is_err());
+            assert_eq!(net.thinking_steps, 11);
+        }
+        assert!(net.set_no_thinking().is_err());
+        net.set_thinking_steps(3).unwrap();
+        assert!(net.set_adaptive_thinking(4, 0.7).is_err());
+        net.set_adaptive_thinking(11, 0.7).unwrap();
+        assert!(net.set_thinking_steps(11).is_err());
+        for key in [
+            "/config/thinking_revision",
+            "/config/default_thinking_steps",
+            "/config/max_thinking_steps",
+            "/config/deliberation_steps",
+            "/config/scratchpad_steps",
+            "/thinking_outputs/scratchpad_steps",
+            "/thinking_outputs/names",
+            "/thinking_outputs/trained_steps",
+            "/thinking_outputs/contract",
+            "/thinking_outputs/depth",
+            "/graphs/5",
+            "/thinking_steps",
+        ] {
+            let mut broken = meta.clone();
+            *broken.pointer_mut(key).unwrap() = Value::Null;
+            write(&broken);
+            assert!(inspect_model_identity(dir).is_err(), "{key}");
+        }
+        write(&meta);
+        std::fs::remove_file(dir.join("model.k11.onnx")).unwrap();
+        assert!(inspect_model_identity(dir).is_err());
     }
 
     /// A missing graph or metadata is named by its path, not only by the

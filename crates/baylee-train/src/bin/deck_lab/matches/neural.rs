@@ -40,7 +40,7 @@ pub(super) fn load(path: &Path, drift: bool) -> Result<Pilot> {
     };
     let mut net = NetPlayer4::load_with(path, policy)?
         .with_policy_mode(PolicyMode4::Raw)
-        .with_thinking_steps(2)
+        .with_thinking_steps(2)?
         .with_temperature(0.0);
     net.set_strict_raw();
     Ok(Pilot::Net(Box::new(net)))
