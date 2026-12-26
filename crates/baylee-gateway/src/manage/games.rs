@@ -32,7 +32,7 @@ pub(super) fn routes() -> Router<Shared> {
 }
 
 /// The games that are being played now, which are not finished.
-pub(super) fn running(state: &Shared) -> Vec<String> {
+pub(crate) fn running(state: &Shared) -> Vec<String> {
     let lobby = state.lobby.lock();
     lobby.running().map(|game| game.id.clone()).collect()
 }

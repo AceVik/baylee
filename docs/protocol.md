@@ -3673,8 +3673,12 @@ card, controller, tapped and face-down, sorted; the stack's size), cards by
 their append-only `CardIndex`. It means the same on every build, so a replay
 on a later one is checked against what the table showed (§"Replays"). The
 encoding is frozen (a golden test pins it): a change is a new field name,
-never an edit. The end line carries `turn`, the turn the game ended on. Both
-are optional and skipped when absent: a record from before them reads as it
+never an edit. The end line carries `turn`, the turn the game ended on, and
+`acts`: which seat's turn was the first (`began`), and as `[CardIndex, times]`
+pairs how often each card was `cast` or played as a land and how often an
+ability of it was `used`, counted from the game's log for the administration's
+sums (§"More of the administration from the client"). No replay reads them.
+All are optional and skipped when absent: a record from before them reads as it
 did, `RECORD_VERSION` stays 1, and a replay of it on a later build is
 unverified.
 
@@ -5287,7 +5291,13 @@ above, the same bounds, the same headers.
 
 | route | answer |
 | --- | --- |
-| `GET /manage/statistics?days=7\|30\|90\|365` | the games begun in the period: a day by kind and by format, the players a day, lengths and turns (median, nine of ten), how they ended, against whom people played, the commanders and colours they played most |
+| `GET /manage/statistics?days=7\|30\|90\|365` | the games begun in the period: a day by kind and by format, the players a day, lengths and turns (median, nine of ten), how they ended, against whom people played, the commanders and colours they played most; `before` has the same of as many days before |
+| `GET /manage/statistics/cards?days=&list=&coverage=&offset=` | what became of the cards of people's decks: in how many decks, how many of those won, how often a card was cast and used, its stopped and reported games; for each coverage together and for the cards of one `list` (`played`, `won`, `lost`, `cast`, `faults`, `never`), 50 a page |
+| `GET /manage/statistics/balance?days=&people_only=` | shares of wins: of whoever began (and by format), by colours, commander and deck size; and the turns games ended on |
+| `GET /manage/statistics/people?days=` | the hours of the week people play at; how many accounts played, were made and came back; how many are away for 14 and 30 days |
+| `GET /manage/statistics/connections?days=` | lost connections, clocks that ran out, and how fast the games answered by the hour (median, 95 of 100) |
+| `GET /manage/statistics/ai?days=` | each level of the house AI and each language model against people and against AIs: games, wins, lengths, answers the house gave for it |
+| `GET /manage/statistics/modes?days=` | each kind of game a person sat in: begun, won, lost, given up, left |
 | `GET /manage/games?kind=&format=&player=&day=&before=` | the finished games, the newest first, 25 a page; `next` is the next page's `before` |
 | `GET /manage/players?q=&offset=` | the accounts, guests among them, 50 a page: `Name#Tag`, since when, the UTC day they were here last, games, the ban in force. Searched by a part of the display name, `#tag` or both; a sign-in name is neither shown nor searched |
 | `GET /manage/players/{id}` | one of them: beside that how many decks, the latest ten games and the latest twenty bans |
@@ -5336,8 +5346,34 @@ server cannot do it yet, and everything else works.
   here: such a game counts in every sum but `players`, and is on nobody's page.
 - A commander or a colour identity that fewer than five decks had is not listed
   (`listed_from`): it would tell of a person.
-- The statistics are counted at most once a minute for each period, one count at
-  a time, in one read-only transaction.
+- Every sum of `/manage/statistics` is counted at most once a minute for a period
+  of up to 30 days and once in ten for a longer one, one at a time in the whole
+  gateway, in one read-only transaction whose queries end after 20 seconds.
+  Each has the period before beside it.
+- **What the records say is added up in the background** (`src/tallies.rs`,
+  `baylee_db::manage::tallies`): one finished game after the other, the newest
+  first and the older ones as well, with a rest after each that is longer than
+  the reading. `waiting` is how many are still to be read. A game without an end
+  is read a day after it began, unless it still runs. What is kept of a game is
+  who began, and of each chair what sat there, how many cards its deck had and
+  how its connection held; of a card, a day's sums. No deck is kept, and nothing
+  says whose a card was. A record over 8 MiB, or one this build cannot read, is
+  passed over.
+- Who began and what the cards did is in the record's last line since this
+  release (`acts`, counted from the game's log); `acts_since` and `began_since`
+  say since when. `reported` counts games whose own player reported a `bug` or a
+  `crash` (`POST /reports`, a chair's report), each game once.
+- A share of wins is told from 20 games on (`share_from`), over games of two
+  chairs that one of them won. A drawn, closed or abandoned game decides nothing.
+- An answer's time is what `GET /manage/metrics` means by it. It is kept as a
+  count on a scale of forty steps, each a third longer than the one before, for
+  each hour (`answer_hour`), so a median is the upper end of a step.
+- "Back" is an account, no guest, that is here again after more than 14 days;
+  counted for each day since this release (`people_day`). An account is away by
+  its `last_here`.
+- A language model is called what its program called itself, which nobody
+  checked. When such a program answers without asking its model, no record says
+  so; `stood_in` counts only answers the house gave because the program was gone.
 - The turn and the life totals of a running game (`turn`, `life`) are `null`:
   the gateway runs no rules and does not open the frames it passes on. Whose
   answer is waited for it knows from the question the engine sends to that seat.

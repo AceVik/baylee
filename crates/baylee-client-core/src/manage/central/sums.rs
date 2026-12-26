@@ -315,3 +315,6 @@ pub struct ChatDay {
     /// Refused.
     pub refused: u64,
 }
+
+#[cfg(test)]
+mod tests;

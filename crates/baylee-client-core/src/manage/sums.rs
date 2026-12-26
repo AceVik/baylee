@@ -28,7 +28,7 @@ impl Compared {
 #[must_use]
 #[expect(clippy::cast_precision_loss, reason = "a share of a count, to be read")]
 pub fn change(now: u64, before: u64) -> Option<f64> {
-    (before > 0).then(|| (now as f64 - before as f64) / before as f64)
+    (before > 0).then_some((now as f64 - before as f64) / before as f64)
 }
 
 /// How often something won, and of how many games. The servers name no share of
@@ -47,7 +47,7 @@ impl Share {
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "a share of a count, to be read")]
     pub fn share(self) -> Option<f64> {
-        (self.games > 0).then(|| self.won as f64 / self.games as f64)
+        (self.games > 0).then_some(self.won as f64 / self.games as f64)
     }
 }
 

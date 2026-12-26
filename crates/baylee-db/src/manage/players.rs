@@ -297,7 +297,8 @@ pub async fn lifted(
     Ok(())
 }
 
-/// Notes that `accounts` are here on the UTC day of `now`. A row that says so
+/// Notes that `accounts` are here on the UTC day of `now`, and how many of them
+/// had not been for more than 14 days, guests aside. A row that says the day
 /// already is not written again.
 ///
 /// # Errors
@@ -313,9 +314,13 @@ pub async fn are_here(
     }
     db.execute_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
-        "UPDATE account SET last_here = ($2::timestamptz AT TIME ZONE 'UTC')::date \
-         WHERE id = ANY($1::uuid[]) \
-         AND last_here IS DISTINCT FROM ($2::timestamptz AT TIME ZONE 'UTC')::date",
+        "WITH today AS (SELECT ($2::timestamptz AT TIME ZONE 'UTC')::date AS day), \
+         here AS (UPDATE account SET last_here = today.day FROM today \
+             WHERE account.id = ANY($1::uuid[]) AND account.last_here IS DISTINCT FROM today.day \
+             RETURNING NOT account.guest AND old.last_here < today.day - 14 AS back) \
+         INSERT INTO people_day (day, back) \
+         SELECT today.day, count(*) FROM today, here WHERE here.back GROUP BY today.day \
+         ON CONFLICT (day) DO UPDATE SET back = people_day.back + EXCLUDED.back",
         [accounts.into(), now.into()],
     ))
     .await?;

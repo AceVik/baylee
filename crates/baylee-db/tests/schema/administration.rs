@@ -13,17 +13,17 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 const THIS: &str = "m20261225_000044_administration";
-const ADA: &str = "019b0000-0000-7000-8000-00000000000a";
-const BEN: &str = "019b0000-0000-7000-8000-00000000000b";
+pub(super) const ADA: &str = "019b0000-0000-7000-8000-00000000000a";
+pub(super) const BEN: &str = "019b0000-0000-7000-8000-00000000000b";
 
-async fn run(db: &DatabaseConnection, sql: &str) {
+pub(super) async fn run(db: &DatabaseConnection, sql: &str) {
     db.execute_unprepared(sql)
         .await
         .unwrap_or_else(|e| panic!("{sql}: {e}"));
 }
 
 /// 2027-01-15 08:00 UTC.
-fn now() -> OffsetDateTime {
+pub(super) fn now() -> OffsetDateTime {
     OffsetDateTime::from_unix_timestamp(1_800_000_000).expect("a moment")
 }
 
@@ -32,7 +32,7 @@ fn id(text: &str) -> Uuid {
 }
 
 /// An account that came on `since`.
-async fn account(db: &DatabaseConnection, who: &str, name: &str, since: &str) {
+pub(super) async fn account(db: &DatabaseConnection, who: &str, name: &str, since: &str) {
     let mut row = named(&format!("{name}@example.org"), name);
     row.id = sea_orm::ActiveValue::Set(id(who));
     Account::insert(row).exec(db).await.expect("an account");
@@ -46,7 +46,7 @@ async fn account(db: &DatabaseConnection, who: &str, name: &str, since: &str) {
 /// A game on record: `rest` is `kind, format, started_at, ended_at, turn,
 /// winners, end_reason` as SQL, and each chair `account, seated, colours,
 /// commander`.
-async fn game(db: &DatabaseConnection, name: &str, rest: &str, chairs: &[&str]) {
+pub(super) async fn game(db: &DatabaseConnection, name: &str, rest: &str, chairs: &[&str]) {
     run(
         db,
         &format!(
@@ -435,6 +435,12 @@ async fn a_period_is_counted_and_names_nothing_a_few_had() {
         [CardSum { card: 7, n: 6 }, CardSum { card: 9, n: 5 }]
     );
     assert_eq!(sums(&told.colours), [sum("WG", 6), sum("U", 5)]);
+    assert_eq!(told.accounts, 2, "whoever played on three days is one");
+    let before = &told.before;
+    assert_eq!(sums(&before.kinds), [sum("ranked", 1)]);
+    assert_eq!(sums(&before.ends), [sum("drawn", 1)]);
+    assert_eq!(sums(&before.against), [sum("models", 1)]);
+    assert_eq!((before.accounts, before.lengths[0].games), (1, 1));
     Account::delete_by_id(id(BEN)).exec(db).await.expect("gone");
     run(db, "DELETE FROM game_record WHERE game_id = 'first'").await;
     let told = statistics::of(db, now(), 7, &running)

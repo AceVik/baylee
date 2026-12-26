@@ -1,17 +1,28 @@
 //! What an administrator asks this gateway's store from the game client
 //! (`docs/protocol.md` §"More of the administration from the client"): its
-//! statistics ([`statistics`]), its finished games ([`games`]), its accounts
-//! and their bans ([`players`]) and what everybody here was told
-//! ([`notices`]).
+//! statistics ([`statistics`]), what became of the cards ([`card_use`]), who
+//! wins ([`balance`]), when people play ([`people`]), how connections held
+//! ([`connections`]), how the AIs did ([`ai_results`]) and what is played
+//! ([`modes`]), its finished games ([`games`]), its accounts and their bans
+//! ([`players`]) and what everybody here was told ([`notices`]).
 //!
-//! Nothing here reads a record, a sign-in name, an address, a session or a
-//! deck's cards. The answers are rows of this crate's own; the gateway writes
-//! them out field by field.
+//! Nothing here answers with a sign-in name, an address, a session or a deck's
+//! cards. A record is read by the background alone, which adds up what
+//! [`tallies`] keeps. The answers are rows of this crate's own; the gateway
+//! writes them out field by field.
 
+pub mod ai_results;
+pub mod balance;
+pub mod card_use;
+pub mod connections;
 pub mod games;
+pub mod modes;
 pub mod notices;
+pub mod people;
+mod period;
 pub mod players;
 pub mod statistics;
+pub mod tallies;
 
 /// `to_char` of a `timestamptz` as every answer writes a moment.
 macro_rules! iso {

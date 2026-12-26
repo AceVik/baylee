@@ -762,6 +762,9 @@ async fn forward(
             .await
             .inspect_err(|_| give_back())?,
     };
+    // A fault in a game the reporter sat at counts against its cards.
+    let faulty = game_id
+        .filter(|_| record.is_some() && matches!(report.kind, ReportKind::Bug | ReportKind::Crash));
     let out = Outgoing {
         gateway: GatewayInfo {
             name: state.display_name.as_deref(),
@@ -785,6 +788,11 @@ async fn forward(
         To::Central(bridge) => to_central(feedback, bridge, slot, out, attribution).await,
     };
     let report_id = sent.inspect_err(|_| give_back())?;
+    if let Some(game) = faulty
+        && let Err(e) = baylee_db::manage::tallies::reported(&state.db, game).await
+    {
+        tracing::warn!("a reported game is not counted: {e}");
+    }
     Ok((StatusCode::CREATED, Json(Created { report_id })))
 }
 

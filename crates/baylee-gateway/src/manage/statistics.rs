@@ -3,50 +3,26 @@
 //! a colour identity a handful of decks had is left out.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
 use axum::response::Json;
 use axum::routing::get;
 use baylee_db::manage::statistics::{self as store, Counted, LISTED_FROM};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use time::OffsetDateTime;
-use tokio::time::Instant;
 
 use super::games::{KINDS, running};
-use super::shared;
+use super::period::{Kept, PeriodAsked, period};
+use crate::Shared;
 use crate::admin::{Refusal, db_failed};
 use crate::blocks::iso;
-use crate::{Shared, err};
 
-/// The periods there are, in days.
-const PERIODS: [u16; 4] = [7, 30, 90, 365];
-/// How long a count serves every administrator who asks for the same period.
-const COUNTED_FOR: Duration = Duration::from_secs(60);
 /// The formats that have a column of their own; the rest are one.
 const FORMATS: usize = 8;
 
 pub(super) fn routes() -> Router<Shared> {
     Router::new().route("/manage/statistics", get(statistics))
-}
-
-/// The last counts, one for each period. Whoever asks while one is made waits
-/// for it, whichever period it is of: a year is one pass over every game here,
-/// and never two at once.
-#[derive(Default)]
-pub(crate) struct Counts(tokio::sync::Mutex<BTreeMap<u16, (Instant, Arc<ManageStatistics>)>>);
-
-/// Which period `GET /manage/statistics` counts.
-/// @openapi
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StatisticsAsked {
-    /// @description How many UTC days, today the last.
-    /// @openapi enum: [7, 30, 90, 365]
-    days: u16,
 }
 
 /// `GET /manage/statistics`.
@@ -62,6 +38,9 @@ pub(crate) struct ManageStatistics {
     /// before it is `unknown` unless a ledger of this gateway names it.
     /// @openapi format: date-time
     kinds_since: Option<String>,
+    /// @description The accounts, guests among them, that sat in any of its
+    /// games; as for a day, a ranked chair is not among them.
+    players: i64,
     /// @description Day by day.
     daily: DailyCounts,
     /// @description How long the games were that began in the period and ended.
@@ -81,6 +60,34 @@ pub(crate) struct ManageStatistics {
     /// @description How many decks a commander or a colour identity must have
     /// been played with to be listed.
     listed_from: i64,
+    /// @description The same sums of the period before, which is as long.
+    before: StatisticsBefore,
+}
+
+/// The sums of the period before.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct StatisticsBefore {
+    /// @description The games begun, for each kind that was played.
+    kinds: Vec<KindCount>,
+    /// @description The accounts that sat in them.
+    players: i64,
+    /// @description How long those were that ended.
+    lengths: LengthCounts,
+    /// @description How they ended.
+    ends: EndCounts,
+    /// @description Against whom people played.
+    against: AgainstCounts,
+}
+
+/// How many games of one kind were begun.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct KindCount {
+    /// @description Which, as in `GET /manage/games`.
+    kind: String,
+    /// @description How many.
+    games: i64,
 }
 
 /// Counts for each day: every list has one number a day.
@@ -282,28 +289,86 @@ fn count(sums: &[store::Sum], what: &str) -> i64 {
         .map_or(0, |sum| sum.n)
 }
 
-/// The counts as they are shown.
-fn shown(at: OffsetDateTime, days: u16, counts: &store::Statistics) -> ManageStatistics {
-    let length = usize::from(days);
-    let first = counts.first.unwrap_or_else(|| at.date());
-    let lengths = |of: &store::Lengths| LengthCounts {
+fn lengths(of: &store::Lengths) -> LengthCounts {
+    LengthCounts {
         games: of.games,
         median_secs: of.median_secs,
         p90_secs: of.p90_secs,
         median_turns: of.median_turns,
         p90_turns: of.p90_turns,
-    };
-    let given_up = count(&counts.ends, "given_up");
-    // Engines say it since the same release that keeps a game's kind.
-    let said = given_up > 0
-        || counts
-            .kinds_since
-            .as_deref()
-            .is_some_and(|since| since < first.to_string().as_str());
+    }
+}
+
+/// How long all games were.
+fn all_lengths(counts: &[store::Lengths]) -> LengthCounts {
+    let all = counts.iter().find(|of| of.kind.is_none());
+    all.map_or_default(lengths)
+}
+
+/// How they ended. Who gave up is told where some did, or where the engines of
+/// the whole period `said` so.
+fn ends(counts: &[store::Sum], said: bool) -> EndCounts {
+    let given_up = count(counts, "given_up");
+    EndCounts {
+        won: count(counts, "won"),
+        drawn: count(counts, "drawn"),
+        given_up: (said || given_up > 0).then_some(given_up),
+        abandoned: count(counts, "abandoned"),
+        closed: count(counts, "closed"),
+        cut_off: count(counts, "cut_off"),
+        other: count(counts, "other"),
+    }
+}
+
+fn against(counts: &[store::Sum]) -> AgainstCounts {
+    AgainstCounts {
+        people: count(counts, "people"),
+        models: count(counts, "models"),
+        house: count(counts, "house"),
+        nobody: count(counts, "nobody"),
+        unknown: count(counts, "unknown"),
+    }
+}
+
+fn before(first: time::Date, days: u16, counts: &store::Statistics) -> StatisticsBefore {
+    let of = &counts.before;
+    let first = first - time::Duration::days(i64::from(days));
+    StatisticsBefore {
+        kinds: KINDS
+            .into_iter()
+            .filter_map(|kind| {
+                let games = count(&of.kinds, kind);
+                (games > 0).then(|| KindCount {
+                    kind: kind.to_owned(),
+                    games,
+                })
+            })
+            .collect(),
+        players: of.accounts,
+        lengths: all_lengths(&of.lengths),
+        ends: ends(&of.ends, said_from(counts, first)),
+        against: against(&of.against),
+    }
+}
+
+/// Whether every game since `first` says when a side gave up: engines say it
+/// since the same release that keeps a game's kind.
+fn said_from(counts: &store::Statistics, first: time::Date) -> bool {
+    counts
+        .kinds_since
+        .as_deref()
+        .is_some_and(|since| since < first.to_string().as_str())
+}
+
+/// The counts as they are shown.
+fn shown(at: OffsetDateTime, days: u16, counts: &store::Statistics) -> ManageStatistics {
+    let length = usize::from(days);
+    let first = counts.first.unwrap_or_else(|| at.date());
     ManageStatistics {
         at: iso(at),
         days,
         kinds_since: counts.kinds_since.clone(),
+        players: counts.accounts,
         daily: DailyCounts {
             day: (0..i64::from(days))
                 .map(|day| (first + time::Duration::days(day)).to_string())
@@ -314,11 +379,7 @@ fn shown(at: OffsetDateTime, days: u16, counts: &store::Statistics) -> ManageSta
             kinds: kinds(&counts.kinds, length),
             formats: formats(&counts.formats, length),
         },
-        lengths: counts
-            .lengths
-            .iter()
-            .find(|of| of.kind.is_none())
-            .map_or_default(lengths),
+        lengths: all_lengths(&counts.lengths),
         kinds: KINDS
             .into_iter()
             .filter_map(|kind| {
@@ -332,22 +393,8 @@ fn shown(at: OffsetDateTime, days: u16, counts: &store::Statistics) -> ManageSta
                 })
             })
             .collect(),
-        ends: EndCounts {
-            won: count(&counts.ends, "won"),
-            drawn: count(&counts.ends, "drawn"),
-            given_up: said.then_some(given_up),
-            abandoned: count(&counts.ends, "abandoned"),
-            closed: count(&counts.ends, "closed"),
-            cut_off: count(&counts.ends, "cut_off"),
-            other: count(&counts.ends, "other"),
-        },
-        against: AgainstCounts {
-            people: count(&counts.against, "people"),
-            models: count(&counts.against, "models"),
-            house: count(&counts.against, "house"),
-            nobody: count(&counts.against, "nobody"),
-            unknown: count(&counts.against, "unknown"),
-        },
+        ends: ends(&counts.ends, said_from(counts, first)),
+        against: against(&counts.against),
         commanders: counts
             .commanders
             .iter()
@@ -369,13 +416,9 @@ fn shown(at: OffsetDateTime, days: u16, counts: &store::Statistics) -> ManageSta
             })
             .collect(),
         listed_from: LISTED_FROM,
+        before: before(first, days, counts),
     }
 }
-
-/// [`ManageStatistics`], which several readers may hold.
-#[derive(Serialize)]
-#[serde(transparent)]
-struct Kept(#[serde(serialize_with = "shared")] Arc<ManageStatistics>);
 
 /// `GET /manage/statistics`: the games and players of a period, in counts.
 ///
@@ -386,39 +429,30 @@ struct Kept(#[serde(serialize_with = "shared")] Arc<ManageStatistics>);
 /// @description The games begun in the last 7, 30, 90 or 365 UTC days: how many
 /// a day by kind and by format, how many people played, how long the games were,
 /// how they ended, against whom people played, and which commanders and colours
-/// they played most. Sums only: nobody is named, and what fewer than
-/// `listed_from` decks had is not listed. Counted at most once a minute for each
-/// period. A read is not logged.
+/// they played most; and the same of as many days before. Sums only: nobody is
+/// named, and what fewer than `listed_from` decks had is not listed. A period is
+/// counted at most once a minute, one of 90 days or more every ten minutes. A
+/// read is not logged.
 /// @tag Administration
 /// @security bearer
-/// @query-params `$StatisticsAsked`
+/// @query-params `$PeriodAsked`
 /// @return 200: `$ManageStatistics` "The period"
 /// @return 400: `$ErrorBody` "Another number of days"
 /// @insert `ManageRefusals`
 async fn statistics(
     State(state): State<Shared>,
-    Query(asked): Query<StatisticsAsked>,
-) -> Result<Json<Kept>, Refusal> {
-    let days = asked.days;
-    if !PERIODS.contains(&days) {
-        return Err(err(
-            StatusCode::BAD_REQUEST,
-            "a period is 7, 30, 90 or 365 days",
-        ));
-    }
-    let mut held = state.manage.counts.0.lock().await;
-    if let Some((at, counted)) = held.get(&days)
-        && at.elapsed() < COUNTED_FOR
-    {
-        return Ok(Json(Kept(Arc::clone(counted))));
-    }
-    let now = OffsetDateTime::now_utc();
-    let counts = store::of(&state.db, now, days, &running(&state))
-        .await
-        .map_err(|e| db_failed(&e))?;
-    let counted = Arc::new(shown(now, days, &counts));
-    held.insert(days, (Instant::now(), Arc::clone(&counted)));
-    Ok(Json(Kept(counted)))
+    Query(asked): Query<PeriodAsked>,
+) -> Result<Json<Kept<ManageStatistics>>, Refusal> {
+    let days = period(asked.days)?;
+    let make = async {
+        let now = OffsetDateTime::now_utc();
+        let counts = store::of(&state.db, now, days, &running(&state))
+            .await
+            .map_err(|e| db_failed(&e))?;
+        Ok(shown(now, days, &counts))
+    };
+    let counts = &state.manage.sums.statistics;
+    Ok(Json(Kept(counts.or(&state, days, days, make).await?)))
 }
 
 #[cfg(test)]

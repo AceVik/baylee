@@ -360,6 +360,38 @@ impl GameLog {
         self.lines.len()
     }
 
+    /// What the lines add up to, for the record's last one: who began, and how
+    /// often each card was cast, played as a land and used, by anybody. A face
+    /// down card has no name here either, and a token is no card.
+    pub(crate) fn acts(&self) -> crate::record::Acts {
+        let mut began = None;
+        let [mut cast, mut used] = [const { BTreeMap::<u32, u32>::new() }; 2];
+        for line in &self.lines {
+            let (counted, object) = match &line.event {
+                LogEvent::TurnStarted { active } => {
+                    began = began.or(Some(active.get()));
+                    continue;
+                }
+                LogEvent::Cast { spell, .. } => (&mut cast, spell),
+                LogEvent::LandPlayed { land, .. } => (&mut cast, land),
+                LogEvent::Ability { source, .. } => (&mut used, source),
+                _ => continue,
+            };
+            if let LogObject::Known {
+                card: Some(card), ..
+            } = object
+            {
+                let times = counted.entry(card.index.get()).or_default();
+                *times = times.saturating_add(line.repeat.max(1));
+            }
+        }
+        crate::record::Acts {
+            began,
+            cast: cast.into_iter().collect(),
+            used: used.into_iter().collect(),
+        }
+    }
+
     /// How well this log has named what it named, so far.
     #[cfg(test)]
     #[must_use]

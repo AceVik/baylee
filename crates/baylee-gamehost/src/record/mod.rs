@@ -57,7 +57,7 @@ use baylee_protocol::v1;
 use crate::session::RegistryLookup;
 
 pub use baylee_record::{
-    ChairChange, ConnectionChange, Line, Mind, MindKind, RECORD_VERSION, Source,
+    Acts, ChairChange, ConnectionChange, Line, Mind, MindKind, RECORD_VERSION, Source,
 };
 
 /// A hash as the record writes it: fixed-width hex, because a `u64` in JSON
@@ -213,7 +213,7 @@ impl Recorder {
     }
 
     /// Writes [`Line::End`] the first time it is called.
-    pub(crate) fn end(&mut self, winners: Vec<u8>, reason: String, turn: u32) {
+    pub(crate) fn end(&mut self, winners: Vec<u8>, reason: String, turn: u32, acts: Acts) {
         if std::mem::replace(&mut self.ended, true) {
             return;
         }
@@ -223,6 +223,7 @@ impl Recorder {
             winners,
             reason,
             turn: Some(turn),
+            acts: Some(Box::new(acts)),
         };
         self.write(&line);
     }
@@ -1096,6 +1097,7 @@ pub(crate) mod tests {
             winners: vec![1],
             reason: "last standing".into(),
             turn: None,
+            acts: None,
         };
         let json = serde_json::to_string(&end).unwrap();
         assert!(json.starts_with(r#"{"kind":"end""#), "{json}");
@@ -1204,6 +1206,7 @@ pub(crate) mod tests {
             winners: vec![0],
             reason: "r".into(),
             turn: None,
+            acts: None,
         };
         for line in [header, input, end] {
             let json = serde_json::to_string(&line).unwrap();
@@ -1221,6 +1224,7 @@ pub(crate) mod tests {
             winners: vec![0],
             reason: "r".into(),
             turn: Some(7),
+            acts: None,
         };
         let json = serde_json::to_string(&with).unwrap();
         assert!(json.contains(r#""turn":7"#), "{json}");

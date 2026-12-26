@@ -24,11 +24,13 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 
 mod answer;
+mod answer_times;
 mod day;
 mod host;
 mod traffic;
 
 pub use answer::{GameColumns, HostNow, MetricsHistory, MetricsSnapshot, RelayShown, SampleShown};
+pub use answer_times::{Counted, spawn_answer_times};
 pub use day::{DayHistory, ErrorCounts};
 use host::{DISK_PATH, DbReading, Reading, clock_ticks, read};
 pub use traffic::{Totals, Traffic};

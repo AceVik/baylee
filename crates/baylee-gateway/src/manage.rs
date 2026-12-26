@@ -7,7 +7,10 @@
 //! names nothing. Here are the counts, who is here and at which table, the
 //! last hour's measurements, ending a running game, closing a waiting table
 //! or a draft, and following a game unseen; and, each in a module of its own,
-//! a period in counts (`statistics`), the finished games (`games`), accounts
+//! a period in counts (`statistics`, and what became of its cards, who won, when
+//! people played, how their connections held, how the AIs did and what was
+//! played: `card_use`, `balance`, `people`, `connections`, `ai_results`,
+//! `modes`), the finished games (`games`), accounts
 //! and bans (`players`), cards, their blocks and the sets (`cards`),
 //! announcements and lines to a table (`notices`), how the tables stand and
 //! taking a person out of a waiting room (`tables`), and a day of the machine
@@ -51,14 +54,25 @@
 //! one and every other order are, with the administrator's account at Central
 //! and without the words that were typed.
 
+mod ai_results;
+mod balance;
+mod card_use;
 mod cards;
+mod connections;
 mod games;
+mod modes;
 mod notices;
 mod orders;
+mod people;
+mod period;
 mod players;
 mod server;
 mod statistics;
 mod tables;
+
+pub(crate) use games::running;
+
+use period::Counts;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -120,9 +134,24 @@ pub(crate) struct Limits {
     /// The tokens for an act that were used here, each held until it could no
     /// longer verify.
     spent: parking_lot::Mutex<ReplayCache>,
-    counts: statistics::Counts,
+    /// The sums of the periods that were asked for last.
+    sums: Sums,
+    /// Held by whoever counts one: never two at once.
+    counting: tokio::sync::Mutex<()>,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
     metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
+}
+
+/// The last counts of each topic.
+#[derive(Default)]
+struct Sums {
+    statistics: Counts<u16, statistics::ManageStatistics>,
+    cards: Counts<u16, card_use::Table>,
+    balance: Counts<(u16, bool), balance::ManageBalance>,
+    people: Counts<u16, people::ManagePeople>,
+    connections: Counts<u16, connections::ManageConnections>,
+    ais: Counts<u16, ai_results::ManageAiResults>,
+    modes: Counts<u16, modes::ManageModes>,
 }
 
 /// Which measurements were asked for: since when, and the game named.
@@ -192,7 +221,8 @@ impl Limits {
             requests: auth::RateLimiter::new(minute, MAX_REQUESTS),
             acts: auth::RateLimiter::new(minute, MAX_ACTS),
             spent: parking_lot::Mutex::new(ReplayCache::new(MAX_SPENT)),
-            counts: statistics::Counts::default(),
+            sums: Sums::default(),
+            counting: tokio::sync::Mutex::default(),
             live: Held::new(),
             metrics: Held::new(),
         })
@@ -215,6 +245,12 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .route("/manage/games/{id}/close", post(close))
         .route("/manage/games/{id}/watch", post(watch))
         .merge(statistics::routes())
+        .merge(card_use::routes())
+        .merge(balance::routes())
+        .merge(people::routes())
+        .merge(connections::routes())
+        .merge(ai_results::routes())
+        .merge(modes::routes())
         .merge(games::routes())
         .merge(players::routes())
         .merge(cards::routes())

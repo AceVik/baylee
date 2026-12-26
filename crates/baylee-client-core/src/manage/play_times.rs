@@ -23,9 +23,9 @@ pub struct People {
     pub players: Compared,
     /// Accounts made; guests are not among them.
     pub newcomers: Compared,
-    /// Guests made.
+    /// Guests made that are still there: one that is not used is removed.
     pub guests: Compared,
-    /// How often an account was here again that had not been for more than 14
+    /// How often an account, no guest, was here again that had not been for more than 14
     /// days; none while it is not counted yet.
     pub back: Option<Compared>,
     /// Since when that is counted.
