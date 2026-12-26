@@ -3,7 +3,7 @@
 use super::super::moments::seconds;
 use super::super::wanted::Wanted;
 use super::super::{Answered, Question};
-use super::now::{BYTES, full, used};
+use super::now::{BYTES, engines as engines_busy, full, used};
 use super::{
     Block, Cell, Column, Control, Cx, Hue, Page, Phrase, Plot, Row, Scale, Series, Shape, State,
     Table, Tile, Tone, halves,
@@ -47,7 +47,9 @@ pub(super) fn server(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     };
     let mut page = Vec::new();
     if let Some(metrics) = metrics(cx) {
-        page.push(Block::Tiles(tiles(cx, metrics, Some(server))));
+        let mut tiles = tiles(cx, metrics, Some(server));
+        tiles.push(engines_busy(cx, agents));
+        page.push(Block::Tiles(tiles));
     }
     page.extend(over_time(cx, server));
     page.push(halves(
@@ -173,7 +175,12 @@ fn chart(
         })
         .collect::<Vec<_>>();
     let count = places.len();
+    let clock = at
+        .iter()
+        .map(|at| cx.clock.of_day(i64::try_from(*at).unwrap_or(0)))
+        .collect();
     Block::Plot(Plot {
+        clock,
         id,
         title: cx.text(title),
         note: None,
@@ -193,7 +200,7 @@ fn chart(
                 }
             })
             .collect(),
-        opens: Vec::new(),
+        ..Plot::default()
     })
 }
 
@@ -223,7 +230,7 @@ fn over_time(cx: &Cx<'_>, server: &Server) -> Vec<Block> {
                 "memory",
                 Phrase::ManageMemory,
                 BYTES,
-                vec![(Phrase::ManageMemory, Hue::Two, mem_used)],
+                vec![(Phrase::ManageMemory, Hue::One, mem_used)],
             ),
         ),
         halves(
@@ -232,8 +239,8 @@ fn over_time(cx: &Cx<'_>, server: &Server) -> Vec<Block> {
                 Phrase::ManageCarried,
                 Scale::Count,
                 vec![
-                    (Phrase::ManageConnections, Hue::Three, sockets),
-                    (Phrase::ManageRunningGames, Hue::Four, games),
+                    (Phrase::ManageConnections, Hue::One, sockets),
+                    (Phrase::ManageRunningGames, Hue::Two, games),
                 ],
             ),
             one(
@@ -241,8 +248,8 @@ fn over_time(cx: &Cx<'_>, server: &Server) -> Vec<Block> {
                 Phrase::ManageDatabase,
                 Scale::Millis,
                 vec![
-                    (Phrase::ManageMiddle, Hue::Five, db_ms),
-                    (Phrase::ManageSlowest, Hue::Six, db_ms_max),
+                    (Phrase::ManageMiddle, Hue::One, db_ms),
+                    (Phrase::ManageSlowest, Hue::Two, db_ms_max),
                 ],
             ),
         ),
@@ -251,13 +258,13 @@ fn over_time(cx: &Cx<'_>, server: &Server) -> Vec<Block> {
                 "requests",
                 Phrase::ManageRequests,
                 Scale::Rate,
-                vec![(Phrase::ManageRequests, Hue::Seven, requests)],
+                vec![(Phrase::ManageRequests, Hue::One, requests)],
             ),
             one(
                 "errors",
                 Phrase::ManageFailedRequests,
                 Scale::Count,
-                vec![(Phrase::ManageFailedRequests, Hue::Two, errors)],
+                vec![(Phrase::ManageFailedRequests, Hue::One, errors)],
             ),
         ),
         one(
@@ -290,46 +297,32 @@ fn last_hour(cx: &Cx<'_>, metrics: &Metrics) -> Vec<Block> {
             .map(|share| share.map(|share| f64::from(share) * most))
             .collect()
     };
-    let one = |id, title: Phrase, scale, hue, column| {
+    let one = |id, title: Phrase, scale, column| {
         chart(
             cx,
             id,
             title,
             scale,
             &at,
-            vec![(title, hue, &measured(column))],
+            vec![(title, Hue::One, &measured(column))],
         )
     };
     vec![
         halves(
-            one(
-                "cpu",
-                Phrase::ManageCpu,
-                Scale::Share,
-                Hue::One,
-                Measured::Cpu,
-            ),
-            one(
-                "memory",
-                Phrase::ManageMemory,
-                BYTES,
-                Hue::Two,
-                Measured::Memory,
-            ),
+            one("cpu", Phrase::ManageCpu, Scale::Share, Measured::Cpu),
+            one("memory", Phrase::ManageMemory, BYTES, Measured::Memory),
         ),
         halves(
             one(
                 "database",
                 Phrase::ManageDatabase,
                 Scale::Millis,
-                Hue::Five,
                 Measured::Database,
             ),
             one(
                 "answers",
                 Phrase::ManageAnswer,
                 Scale::Millis,
-                Hue::Three,
                 Measured::Answer,
             ),
         ),

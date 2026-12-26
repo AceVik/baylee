@@ -13,7 +13,7 @@ use crate::shellkit::focus::OwnArrows;
 use crate::shellkit::{Frame, InputClass, px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::manage::desk::Act;
-use baylee_client_core::manage::desk::plot::{Axis, axis, named};
+use baylee_client_core::manage::desk::plot::{Axis, axis, names as on_axis};
 use baylee_client_core::manage::desk::sheet::{Plot, Shape};
 use baylee_client_kit::fonts::tf_bold;
 use baylee_client_kit::glass;
@@ -189,6 +189,8 @@ pub(super) fn draw(
         .spawn((
             Node {
                 width: percent(100),
+                // Beside a chart with a longer head the feet are level.
+                margin: UiRect::top(Val::Auto),
                 padding: UiRect {
                     right: px_fixed(over),
                     // The highest value's name stands half over the picture.
@@ -211,7 +213,7 @@ pub(super) fn draw(
             Pickable::IGNORE,
         ))
         .with_children(|under| {
-            for place in named(count, across, widest) {
+            for (place, name) in on_axis(plot, across, widest) {
                 let middle = gutter + (place as f32 + 0.5) / count as f32 * across;
                 under
                     .spawn((
@@ -225,7 +227,7 @@ pub(super) fn draw(
                         Pickable::IGNORE,
                     ))
                     .with_child((
-                        Text::new(&plot.places[place].1),
+                        Text::new(name),
                         figures(tf(kit.fonts, small)),
                         TextColor(kit.look().muted),
                         TextLayout::no_wrap(),

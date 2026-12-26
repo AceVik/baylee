@@ -189,7 +189,7 @@ pub(super) fn report(cx: &Cx<'_>, id: Id) -> Page {
             cx.text(Phrase::ManageChangedLast),
             cx.clock.moment(lang, report.updated_at),
         ),
-        Fact::new(cx.text(Phrase::ManageGateway), report.gateway.clone()),
+        Fact::new(cx.text(Phrase::ManageOneGateway), report.gateway.clone()),
     ];
     facts.extend(fact(cx, Phrase::ManageBuild, report.build.clone()));
     facts.extend(fact(cx, Phrase::ManageGame, page.game.clone()));

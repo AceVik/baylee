@@ -40,7 +40,37 @@ pub(super) fn blocks(cx: &Cx<'_>) -> (Vec<Control>, Vec<Block>) {
     if section.of_a_period() {
         controls.push(cx.days());
     }
-    let page = match (&cx.desk.detail, section) {
+    let detail = cx.desk.detail.as_ref();
+    let mut page = page(cx, section, detail, &mut controls);
+    if let Ok(blocks) = &mut page {
+        for block in blocks {
+            open_lines(block, section, detail);
+        }
+    }
+    if detail.is_some() {
+        controls = vec![Control::press(cx.text(Phrase::LibraryBack), Act::Back)];
+    }
+    (controls, page.unwrap_or_else(|instead| vec![instead]))
+}
+
+fn page(
+    cx: &Cx<'_>,
+    section: Section,
+    detail: Option<&Detail>,
+    controls: &mut Vec<Control>,
+) -> Page {
+    match (detail, section) {
+        (
+            Some(Detail::Line {
+                under, table, key, ..
+            }),
+            _,
+        ) => line(
+            cx,
+            &page(cx, section, under.as_deref(), controls)?,
+            table,
+            key,
+        ),
         (Some(Detail::Table(id)), _) => now::table(cx, id),
         (Some(Detail::Player(id)), _) => people::person(cx, id),
         (Some(Detail::Set(code)), _) => cards::set(cx, code),
@@ -48,33 +78,122 @@ pub(super) fn blocks(cx: &Cx<'_>) -> (Vec<Control>, Vec<Block>) {
         (Some(Detail::Ai(id)), _) => accounts::ai_player(cx, *id),
         (Some(Detail::Report(id)), _) => reports::report(cx, *id),
         (None, Section::Overview) => now::overview(cx),
-        (None, Section::Tables) => now::tables(cx, &mut controls),
-        (None, Section::Games) => games::finished(cx, &mut controls),
-        (None, Section::Players) => people::players(cx, &mut controls),
-        (None, Section::Cards) => cards::cards(cx, &mut controls),
-        (None, Section::CardUse) => cards::card_use(cx, &mut controls),
+        (None, Section::Tables) => now::tables(cx, controls),
+        (None, Section::Games) => games::finished(cx, controls),
+        (None, Section::Players) => people::players(cx, controls),
+        (None, Section::Cards) => cards::cards(cx, controls),
+        (None, Section::CardUse) => cards::card_use(cx, controls),
         (None, Section::Statistics) => statistics::statistics(cx),
-        (None, Section::Balance) => wins::balance(cx, &mut controls),
+        (None, Section::Balance) => wins::balance(cx, controls),
         (None, Section::Hours) => statistics::hours(cx),
         (None, Section::Connections) => statistics::connections(cx),
         (None, Section::Ai) => wins::ai(cx),
-        (None, Section::Notices) => people::notices(cx, &mut controls),
-        (None, Section::Server) => server::server(cx, &mut controls),
+        (None, Section::Notices) => people::notices(cx, controls),
+        (None, Section::Server) => server::server(cx, controls),
         (None, Section::Central) => central::central(cx),
-        (None, Section::Ladder) => ladder::ladder(cx, &mut controls),
-        (None, Section::Matches) => ladder::matches(cx, &mut controls),
-        (None, Section::Accounts) => accounts::accounts(cx, &mut controls),
-        (None, Section::AiPlayers) => accounts::ai_players(cx, &mut controls),
-        (None, Section::Reports) => reports::reports(cx, &mut controls),
+        (None, Section::Ladder) => ladder::ladder(cx, controls),
+        (None, Section::Matches) => ladder::matches(cx, controls),
+        (None, Section::Accounts) => accounts::accounts(cx, controls),
+        (None, Section::AiPlayers) => accounts::ai_players(cx, controls),
+        (None, Section::Reports) => reports::reports(cx, controls),
         (None, Section::Challenges) => central::challenges(cx),
         (None, Section::Chat) => central::chat(cx),
         (None, Section::Gateways) => central::gateways(cx),
         (None, Section::Audit) => central::audit(cx),
-    };
-    if cx.desk.detail.is_some() {
-        controls = vec![Control::press(cx.text(Phrase::LibraryBack), Act::Back)];
     }
-    (controls, page.unwrap_or_else(|instead| vec![instead]))
+}
+
+/// How many columns a table has before its rows open: fewer are never left
+/// out.
+const MANY: usize = 5;
+/// From how many letters on words stand by themselves and not among facts.
+const LONG: usize = 60;
+
+/// The rows of a wide table that lead nowhere else open themselves.
+fn open_lines(block: &mut Block, section: Section, under: Option<&Detail>) {
+    match block {
+        Block::Halves(a, b) => {
+            open_lines(a, section, under);
+            open_lines(b, section, under);
+        }
+        Block::Table(table)
+            if table.columns.len() >= MANY
+                && !table.of_chart
+                && table.rows.iter().all(|row| row.opens.is_none())
+                && !matches!(under, Some(Detail::Line { .. })) =>
+        {
+            for row in &mut table.rows {
+                row.opens = Some(Act::Open(Detail::Line {
+                    section,
+                    under: under.cloned().map(Box::new),
+                    table: table.id,
+                    key: row.key.clone(),
+                }));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn find<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Table> {
+    blocks.iter().find_map(|block| match block {
+        Block::Table(table) if table.id == id => Some(table),
+        Block::Halves(a, b) => {
+            find(std::slice::from_ref(a), id).or_else(|| find(std::slice::from_ref(b), id))
+        }
+        _ => None,
+    })
+}
+
+/// One row of a table with all it says.
+fn line(cx: &Cx<'_>, page: &[Block], table: &str, key: &str) -> Page {
+    let Some((table, row)) = find(page, table)
+        .and_then(|table| Some((table, table.rows.iter().find(|row| row.key == key)?)))
+    else {
+        return Ok(vec![nothing(cx, Phrase::ManageNotFound)]);
+    };
+    let mut blocks = Vec::new();
+    let named = row.cells.get(table.about);
+    let named = named.filter(|cell| cell.text.chars().count() < LONG);
+    if let Some(cell) = named {
+        blocks.push(Block::Heading(cell.text.clone()));
+    }
+    let presses: Vec<Control> = row.presses.iter().chain(&row.leads).cloned().collect();
+    if !presses.is_empty() {
+        blocks.push(Block::Controls(presses));
+    }
+    let mut facts = Vec::new();
+    for (at, (column, cell)) in table.columns.iter().zip(&row.cells).enumerate() {
+        if at == table.about && named.is_some() {
+            continue;
+        }
+        if cell.text.chars().count() < LONG {
+            facts.push(Fact::of(column.name.clone(), cell));
+        } else {
+            blocks.push(Block::Words {
+                label: column.name.clone(),
+                text: cell.text.clone(),
+            });
+        }
+    }
+    blocks.push(Block::Facts(facts));
+    Ok(blocks)
+}
+
+/// Why what is not to be pressed cannot be, a line each.
+fn reasons(controls: &[Control]) -> Option<Block> {
+    let lines: Vec<String> = controls
+        .iter()
+        .filter_map(|control| match control {
+            Control::Press {
+                text,
+                off: Some(why),
+                ..
+            } if !why.is_empty() => Some(format!("{text}: {why}")),
+            _ => None,
+        })
+        .collect();
+    (!lines.is_empty()).then(|| Block::Note(lines.join("\n"), Tone::Quiet))
 }
 
 type Page = Result<Vec<Block>, Block>;
@@ -314,10 +433,12 @@ impl Cx<'_> {
         let day = super::moments::seconds(since)
             .map(|at| at.div_euclid(86_400))
             .or_else(|| super::moments::day_number(since))?;
-        Some(Block::Note(
-            what.fill(self.lang, &[&self.clock.day(self.lang, day)]),
-            Tone::Quiet,
-        ))
+        // "19. Dez." ends in a dot of its own.
+        let text = what.fill(self.lang, &[&self.clock.day(self.lang, day)]);
+        let text = text
+            .strip_suffix("..")
+            .map_or(text.clone(), |text| format!("{text}."));
+        Some(Block::Note(text, Tone::Quiet))
     }
 
     /// That some kept games are not in the sums yet.
@@ -355,8 +476,7 @@ fn by_day(cx: &Cx<'_>, id: &'static str, title: Phrase, days: Vec<(String, Strin
         scale: Scale::Count,
         places: days,
         along: cx.text(Phrase::ManageDay),
-        series: Vec::<Series>::new(),
-        opens: Vec::new(),
+        ..Plot::default()
     }
 }
 

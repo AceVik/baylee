@@ -6198,6 +6198,8 @@ ManageBy
 ManageText
 ManageGames
 ManageGame
+ManageWinner
+ManageOneGateway
 ManageBuild
 ManageThisPeriod
 ManagePeriodBefore
@@ -6446,6 +6448,12 @@ ManageRunner
 ManageRunnerCurrent
 ManageRunnerBehind
 ManageRunnerNever
+ManageProblemMind
+ManageProblemNotReady
+ManageProblemFacts
+ManageProblemDeck
+ManageProblemStopping
+ManageProblemOther
 ManageAiLabel
 ManageAiProfile
 ManageRatings

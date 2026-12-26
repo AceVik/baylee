@@ -55,6 +55,17 @@ pub enum Detail {
     Ai(Id),
     /// A bug report.
     Report(Id),
+    /// A row of a table: all it says, also what a narrow table leaves out.
+    Line {
+        /// The section the table is in.
+        section: Section,
+        /// What was looked at closely there.
+        under: Option<Box<Detail>>,
+        /// Which table.
+        table: &'static str,
+        /// Which row.
+        key: String,
+    },
 }
 
 impl Detail {
@@ -68,6 +79,7 @@ impl Detail {
             Self::Account(_) => Section::Accounts,
             Self::Ai(_) => Section::AiPlayers,
             Self::Report(_) => Section::Reports,
+            Self::Line { section, .. } => *section,
         }
     }
 }

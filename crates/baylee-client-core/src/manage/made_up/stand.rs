@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::super::central::{Answer, DayCount, GameDay, Statistics};
 use super::super::desk::moments::Clock;
 use super::super::desk::section::{Rights, Section};
+use super::super::desk::sheet::Block;
 use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
 use super::super::desk::{Act, Desk, Detail};
 use super::{
@@ -97,6 +98,19 @@ pub fn pages(clock: Clock) -> Vec<(String, Desk)> {
             pages.push((name, desk));
         }
     }
+    // A row that leads nowhere else opens itself.
+    for section in Section::ALL {
+        let mut desk = desk();
+        press(&mut desk, Act::Section(section));
+        who.stand(&mut desk, clock, 0.0);
+        let blocks = desk.sheet(Lang::En, clock, 0.0).blocks;
+        let line = blocks.iter().find_map(first_line);
+        if let Some(act) = line {
+            press(&mut desk, act);
+            who.stand(&mut desk, clock, 0.0);
+            pages.push((format!("{}-line", section.key()), desk));
+        }
+    }
     for (name, detail) in details() {
         let mut desk = desk();
         press(&mut desk, Act::Open(detail));
@@ -104,6 +118,18 @@ pub fn pages(clock: Clock) -> Vec<(String, Desk)> {
         pages.push((name.to_owned(), desk));
     }
     pages
+}
+
+fn first_line(block: &Block) -> Option<Act> {
+    match block {
+        Block::Table(table) => table.rows.iter().find_map(|row| {
+            row.opens
+                .clone()
+                .filter(|act| matches!(act, Act::Open(Detail::Line { .. })))
+        }),
+        Block::Halves(a, b) => first_line(a).or_else(|| first_line(b)),
+        _ => None,
+    }
 }
 
 /// One of each thing that is looked at closely.

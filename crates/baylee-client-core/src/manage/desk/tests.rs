@@ -89,7 +89,7 @@ fn block_words(block: &Block, lang: Lang, words: &mut Vec<String>) {
             block_words(a, lang, words);
             block_words(b, lang, words);
         }
-        Block::Controls(controls) => {
+        Block::Controls(controls) | Block::Settings(controls) => {
             for control in controls {
                 control_words(control, words);
             }
@@ -638,11 +638,11 @@ fn the_settings_of_the_ai_players_are_changed_together() {
         desk.sheet(Lang::En, CLOCK, 0.0)
             .blocks
             .into_iter()
-            .filter_map(|block| match block {
-                Block::Controls(controls) => controls.into_iter().next(),
+            .find_map(|block| match block {
+                Block::Settings(controls) => Some(controls),
                 _ => None,
             })
-            .collect::<Vec<_>>()
+            .unwrap_or_default()
     };
     let before = steps(&desk);
     assert_eq!(before.len(), 7);

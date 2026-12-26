@@ -42,6 +42,8 @@ pub enum Block {
     Halves(Box<Block>, Box<Block>),
     /// Controls in a row.
     Controls(Vec<Control>),
+    /// What is set, each with its name, one under the other.
+    Settings(Vec<Control>),
     /// What is known of one thing, a name and a value a line.
     Facts(Vec<Fact>),
     /// Words somebody else wrote, shown as they are.
@@ -75,6 +77,8 @@ pub struct Fact {
     pub value: String,
     /// How that is meant.
     pub tone: Tone,
+    /// As a cell's.
+    pub hint: Option<String>,
 }
 
 impl Fact {
@@ -84,6 +88,16 @@ impl Fact {
             name: name.into(),
             value: value.into(),
             tone: Tone::Plain,
+            hint: None,
+        }
+    }
+
+    /// What `cell` says, under a name of its own.
+    pub fn of(name: impl Into<String>, cell: &Cell) -> Self {
+        Self {
+            tone: cell.tone,
+            hint: cell.hint.clone(),
+            ..Self::new(name, cell.text.clone())
         }
     }
 
@@ -317,13 +331,19 @@ impl Scale {
     #[must_use]
     pub fn say(self, lang: Lang, value: f64) -> String {
         match self {
-            Self::Count | Self::Points => {
+            Self::Count => {
                 if value < 0.0 {
                     format!("\u{2212}{}", say::number(lang, -value))
                 } else {
                     say::number(lang, value)
                 }
             }
+            // A rating is written in one: 1712.
+            Self::Points => {
+                let sign = if value < -0.5 { "\u{2212}" } else { "" };
+                format!("{sign}{:.0}", value.abs())
+            }
+            Self::Bytes if value < 1.0 => "0".to_owned(),
             Self::Share => say::percent(lang, value),
             Self::Millis => say::millis(lang, value),
             Self::Bytes => say::bytes(lang, value.max(0.0) as u64),
@@ -333,9 +353,10 @@ impl Scale {
 }
 
 /// How a chart is drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shape {
     /// A bar for each place, the series on top of one another.
+    #[default]
     Bars,
     /// A bar for each series at each place, side by side.
     Beside,
@@ -391,7 +412,7 @@ impl Series {
 }
 
 /// A chart.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plot {
     /// Which, among those of the page.
     pub id: &'static str,
@@ -406,6 +427,9 @@ pub struct Plot {
     /// What each place is called: in full under the pointer, and short on the
     /// axis.
     pub places: Vec<(String, String)>,
+    /// The time of day of each place in seconds, where the places are moments
+    /// of a day or two: the axis then names round hours.
+    pub clock: Vec<i64>,
     /// What the places are, for the head of its table.
     pub along: String,
     /// The series.
@@ -469,6 +493,8 @@ pub struct Table {
     pub title: Option<String>,
     /// What else is to be known of it.
     pub note: Option<String>,
+    /// The column that names a row on its own page.
+    pub about: usize,
     /// Its columns.
     pub columns: Vec<Column>,
     /// Its rows, in the order they come in until a column is chosen.
@@ -559,6 +585,8 @@ pub struct Row {
     pub opens: Option<Act>,
     /// Buttons behind it.
     pub presses: Vec<Control>,
+    /// Where it leads on, on its own page.
+    pub leads: Vec<Control>,
 }
 
 impl Row {
@@ -604,6 +632,8 @@ pub struct Cell {
     pub bar: Option<f32>,
     /// What it says in a copy, where that is something else.
     pub copied: Option<String>,
+    /// What stands beside it once one points at it: the server's own word.
+    pub hint: Option<String>,
 }
 
 impl Cell {

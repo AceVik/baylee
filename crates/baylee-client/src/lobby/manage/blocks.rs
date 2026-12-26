@@ -9,7 +9,7 @@ use crate::shellkit::focus::Current;
 use crate::shellkit::{px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::manage::desk::Act;
-use baylee_client_core::manage::desk::plot::tile_columns;
+use baylee_client_core::manage::desk::plot::{tile_columns, tile_spans};
 use baylee_client_core::manage::desk::sheet::{self, Block, Control, Fact, State, Tile, Tone, Way};
 use baylee_client_kit::fonts::{icon_tf, tf_bold};
 use bevy::prelude::*;
@@ -84,7 +84,11 @@ pub(super) fn renew(
 fn names_of(block: &Block) -> usize {
     match block {
         Block::Halves(a, b) => names_of(a) + names_of(b),
-        Block::Plot(_) | Block::Table(_) | Block::Controls(_) | Block::State(_) => 1,
+        Block::Plot(_)
+        | Block::Table(_)
+        | Block::Controls(_)
+        | Block::Settings(_)
+        | Block::State(_) => 1,
         _ => 0,
     }
 }
@@ -189,6 +193,7 @@ fn draw(commands: &mut Commands, room: Room, block: &Block, at: usize) -> Kept {
         Block::Tiles(tiles) => all_tiles(commands, room, tiles),
         Block::Plot(plot) => plot::draw(commands, room, plot, stops::part(at)),
         Block::Controls(controls) => row_of(commands, room, controls, stops::part(at)),
+        Block::Settings(controls) => settings(commands, room, controls, stops::part(at)),
         Block::Facts(facts) => all_facts(commands, room, facts),
         Block::Words { label, text } => words(commands, kit, label, text),
         Block::State(state) => state_of(commands, room, state, stops::part(at)),
@@ -304,14 +309,14 @@ fn all_tiles(commands: &mut Commands, room: Room, tiles: &[Tile]) -> Entity {
     let least = (least + rim(kit) + 2.0).clamp(kit.m.scaled(142.0), kit.m.scaled(300.0));
     let most = ((room.wide + gap) / (least + gap)).floor().max(1.0) as usize;
     // On a wide page a few tiles are no banners.
-    let columns = tile_columns(tiles.len(), most.min(8));
+    let (parts, spans) = tile_spans(tiles.len(), most.min(8));
     let grid = commands
         .spawn((
             Node {
                 display: Display::Grid,
                 width: percent(100),
                 grid_template_columns: RepeatedGridTrack::minmax(
-                    u16::try_from(columns).unwrap_or(1),
+                    u16::try_from(parts).unwrap_or(1),
                     MinTrackSizingFunction::Px(0.0),
                     MaxTrackSizingFunction::Fraction(1.0),
                 ),
@@ -323,8 +328,13 @@ fn all_tiles(commands: &mut Commands, room: Room, tiles: &[Tile]) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    for tile in tiles {
+    for (tile, span) in tiles.iter().zip(spans) {
         let drawn = one_tile(commands, kit, tile);
+        let span = GridPlacement::span(u16::try_from(span).unwrap_or(1));
+        commands
+            .entity(drawn)
+            .entry::<Node>()
+            .and_modify(move |mut node| node.grid_column = span);
         commands.entity(grid).add_child(drawn);
     }
     grid
@@ -465,11 +475,11 @@ fn meter(commands: &mut Commands, kit: Kit, share: f32, tone: Tone) -> Entity {
 fn all_facts(commands: &mut Commands, room: Room, facts: &[Fact]) -> Entity {
     let kit = room.kit;
     let plate = card(commands, kit);
-    let columns: u16 = if room.wide >= kit.m.scaled(620.0) && facts.len() > 3 {
-        2
-    } else {
-        1
-    };
+    let gap = kit.m.scaled(22.0);
+    let inner = room.wide - rim(kit);
+    let most = ((inner + gap) / (kit.m.scaled(232.0) + gap)).floor() as usize;
+    let columns = tile_columns(facts.len(), most.clamp(1, 4));
+    let columns = u16::try_from(columns).unwrap_or(1);
     commands
         .entity(plate)
         .entry::<Node>()
@@ -480,58 +490,54 @@ fn all_facts(commands: &mut Commands, room: Room, facts: &[Fact]) -> Entity {
                 MinTrackSizingFunction::Px(0.0),
                 MaxTrackSizingFunction::Fraction(1.0),
             );
-            node.column_gap = kit.m.px(28.0);
-            node.row_gap = px_fixed(0.0);
+            node.column_gap = px_fixed(gap);
+            node.row_gap = kit.m.px(12.0);
         });
-    for (n, fact) in facts.iter().enumerate() {
-        let last = n + usize::from(columns) >= facts.len();
-        let name = commands
+    for fact in facts {
+        let one = commands
             .spawn((
-                Text::new(&fact.name),
-                tf(kit.fonts, kit.m.small * 1.04),
-                TextColor(kit.look().muted),
                 Node {
-                    flex_shrink: 0.0,
-                    max_width: percent(56),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: kit.m.px(1.0),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
+            .with_children(|one| {
+                one.spawn((
+                    Text::new(&fact.name),
+                    tf(kit.fonts, kit.m.small),
+                    TextColor(kit.look().muted),
+                    Pickable::IGNORE,
+                ));
+                one.spawn((
+                    Text::new(&fact.value),
+                    figures(tf_bold(kit.fonts, kit.m.small * 1.12)),
+                    TextColor(ink(kit, fact.tone)),
+                    TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
+                    Node {
+                        max_width: percent(100),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            })
             .id();
-        let value = commands
-            .spawn((
-                Text::new(&fact.value),
-                figures(tf(kit.fonts, kit.m.small * 1.08)),
-                TextColor(ink(kit, fact.tone)),
-                TextLayout::justify(Justify::Right),
-                Node {
-                    flex_shrink: 1.0,
-                    min_width: px_fixed(0.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let row = commands
-            .spawn((
-                Node {
-                    width: percent(100),
-                    min_height: kit.m.px(30.0),
-                    padding: UiRect::vertical(kit.m.px(4.0)),
-                    column_gap: kit.m.px(14.0),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::SpaceBetween,
-                    border: UiRect::bottom(px_fixed(if last { 0.0 } else { 1.0 })),
-                    ..default()
-                },
-                BorderColor::all(kit.look().border.with_alpha(0.22)),
-                Pickable::IGNORE,
-            ))
-            .add_children(&[name, value])
-            .id();
-        commands.entity(plate).add_child(row);
+        if let Some(hint) = &fact.hint {
+            hinted(commands, kit, one, hint);
+        }
+        commands.entity(plate).add_child(one);
     }
     plate
+}
+
+/// Says `hint` beside `entity` while one points at it.
+pub(super) fn hinted(commands: &mut Commands, kit: Kit, entity: Entity, hint: &str) {
+    commands.entity(entity).insert(Pickable {
+        should_block_lower: false,
+        is_hoverable: true,
+    });
+    controls::attach_tooltip(commands, entity, kit, hint);
 }
 
 /// Somebody's own words, as they wrote them.
@@ -575,6 +581,7 @@ fn state_of(commands: &mut Commands, room: Room, state: &State, names: stops::Na
     let line = commands
         .spawn((
             Node {
+                width: percent(100),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(9.0),
                 min_height: kit.m.px(28.0),
@@ -598,7 +605,8 @@ fn state_of(commands: &mut Commands, room: Room, state: &State, names: stops::Na
                     kit.look().muted
                 }),
                 Node {
-                    flex_shrink: 1.0,
+                    flex_grow: 1.0,
+                    flex_basis: px_fixed(0.0),
                     min_width: px_fixed(0.0),
                     ..default()
                 },
@@ -668,8 +676,73 @@ fn row_of(
     row
 }
 
+/// What is set, a line each: its name at the left, what it is at the right.
+fn settings(
+    commands: &mut Commands,
+    room: Room,
+    controls: &[Control],
+    names: stops::Names,
+) -> Entity {
+    let kit = room.kit;
+    let plate = card(commands, kit);
+    commands
+        .entity(plate)
+        .entry::<Node>()
+        .and_modify(|mut node| node.row_gap = px_fixed(0.0));
+    let mut item = 0;
+    for (n, set) in controls.iter().enumerate() {
+        let (label, bare) = match set {
+            Control::Choice { label, options } => (
+                label.clone().unwrap_or_default(),
+                Control::Choice {
+                    label: None,
+                    options: options.clone(),
+                },
+            ),
+            Control::Step { label, .. } => (label.clone(), set.clone()),
+            other => (String::new(), other.clone()),
+        };
+        let words = commands
+            .spawn((
+                Text::new(label),
+                tf(kit.fonts, kit.m.small * 1.06),
+                TextColor(kit.look().ink),
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px_fixed(0.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let (drawn, items) = control(commands, kit, room.wide * 0.5, &bare, names.rows, item);
+        item += items;
+        let line = commands
+            .spawn((
+                Node {
+                    width: percent(100),
+                    min_height: kit.m.px(44.0),
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(12.0),
+                    border: UiRect::bottom(px_fixed(if n + 1 == controls.len() {
+                        0.0
+                    } else {
+                        1.0
+                    })),
+                    ..default()
+                },
+                BorderColor::all(kit.look().border.with_alpha(0.18)),
+                Pickable::IGNORE,
+            ))
+            .add_children(&[words, drawn])
+            .id();
+        commands.entity(plate).add_child(line);
+    }
+    plate
+}
+
 /// What a press is drawn with beside its words.
-const fn icon(act: &Act) -> Option<char> {
+pub(super) const fn icon(act: &Act) -> Option<char> {
     match act {
         Act::Back => Some(glyph::ARROW_LEFT),
         Act::Copy(_) => Some(glyph::COPY),
@@ -685,7 +758,8 @@ pub(super) const fn weight(weight: sheet::Weight) -> Weight {
     match weight {
         sheet::Weight::Plain => Weight::Secondary,
         sheet::Weight::First => Weight::Primary,
-        sheet::Weight::Danger => Weight::Danger,
+        // Filled is only the answer to the question it leads to.
+        sheet::Weight::Danger => Weight::DangerOutline,
     }
 }
 
@@ -732,11 +806,9 @@ pub(super) fn control(
         }
         // The search is the page's own, and stands over it.
         Control::Find(_) => (commands.spawn(Node::default()).id(), 0),
+        // Its name stands before it ([`settings`]).
         Control::Step {
-            label,
-            value,
-            less,
-            more,
+            value, less, more, ..
         } => {
             let step = |commands: &mut Commands, sign: &str, act: &Option<Act>, item: usize| {
                 let live = if act.is_some() {
@@ -760,7 +832,7 @@ pub(super) fn control(
             let shown = commands
                 .spawn((
                     Node {
-                        min_width: kit.m.px(76.0),
+                        width: kit.m.px(92.0),
                         justify_content: JustifyContent::Center,
                         ..default()
                     },
@@ -774,36 +846,17 @@ pub(super) fn control(
                     Pickable::IGNORE,
                 ))
                 .id();
-            let words = commands
-                .spawn((
-                    Text::new(label),
-                    tf(kit.fonts, kit.m.small * 1.06),
-                    TextColor(kit.look().muted),
-                    Node {
-                        flex_grow: 1.0,
-                        flex_basis: px_fixed(0.0),
-                        min_width: px_fixed(0.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let columns = if room >= kit.m.scaled(720.0) {
-                0.5
-            } else {
-                1.0
-            };
             let row = commands
                 .spawn((
                     Node {
-                        width: px_fixed((room * columns - kit.m.scaled(12.0)).floor()),
                         align_items: AlignItems::Center,
                         column_gap: kit.m.px(4.0),
+                        flex_shrink: 0.0,
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
-                .add_children(&[words, minus, shown, plus])
+                .add_children(&[minus, shown, plus])
                 .id();
             (row, 2)
         }

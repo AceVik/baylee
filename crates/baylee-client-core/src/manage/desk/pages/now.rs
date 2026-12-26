@@ -5,7 +5,7 @@ use super::super::orders::Intent;
 use super::super::{Answered, Question, Wanted};
 use super::{
     Act, Block, Cell, Column, Control, Cx, Detail, Fact, Page, Phrase, Plot, Row, Scale, Series,
-    Table, Tile, Tone, by_day, danger, fact, format, halves, hue, kind, part,
+    Table, Tile, Tone, by_day, danger, fact, format, halves, hue, kind, part, reasons,
 };
 use crate::manage::answers::{Agent, Metrics, Seat, Stage};
 use crate::manage::games::Played;
@@ -166,7 +166,7 @@ pub(super) fn full(share: Option<f64>) -> Tone {
 }
 
 /// How many games the engine hosts play, of how many they could.
-fn engines(cx: &Cx<'_>, agents: &[Agent]) -> Tile {
+pub(super) fn engines(cx: &Cx<'_>, agents: &[Agent]) -> Tile {
     let games: u64 = agents.iter().map(|agent| u64::from(agent.games)).sum();
     let places: u64 = agents.iter().map(|agent| u64::from(agent.capacity)).sum();
     let share = (places > 0).then(|| games as f64 / places as f64);
@@ -372,7 +372,7 @@ pub(super) fn tables(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         Column::text(cx.text(Phrase::ManageKind), 9.0)
             .growing(0.4)
             .spare(5),
-        Column::text(cx.text(Phrase::ManageState), 5.0)
+        Column::text(cx.text(Phrase::ManageState), 7.0)
             .growing(0.4)
             .spare(4),
         Column::text(cx.text(Phrase::ManageTabPlayers), 18.0).growing(1.6),
@@ -540,7 +540,7 @@ pub(super) fn table(cx: &Cx<'_>, id: &str) -> Page {
         })
         .collect();
     let mut columns = vec![
-        Column::number(cx.text(Phrase::ManageSeatNumber), 3.0),
+        Column::text(cx.text(Phrase::ManageSeatNumber), 3.0).growing(0.1),
         Column::text(cx.text(Phrase::ProfilePlayer), 9.0),
         Column::text(cx.text(Phrase::ManageState), 10.0).growing(1.6),
     ];
@@ -584,20 +584,21 @@ pub(super) fn table(cx: &Cx<'_>, id: &str) -> Page {
                 .map(|why| say::unclosed(lang, row.stage, why).to_owned()),
         ),
     );
-    Ok(vec![
-        Block::Heading(row.name.clone()),
-        Block::Controls(acts),
-        Block::Facts(facts),
-        Block::Table(Table {
-            id: "chairs",
-            title: Some(cx.text(Phrase::ManageChairs)),
-            columns,
-            rows: chairs,
-            per_page: 12,
-            searched: true,
-            ..Table::default()
-        }),
-    ])
+    let mut page = vec![Block::Heading(row.name.clone())];
+    let why = reasons(&acts);
+    page.push(Block::Controls(acts));
+    page.extend(why);
+    page.push(Block::Facts(facts));
+    page.push(Block::Table(Table {
+        id: "chairs",
+        title: Some(cx.text(Phrase::ManageChairs)),
+        columns,
+        rows: chairs,
+        per_page: 12,
+        searched: true,
+        ..Table::default()
+    }));
+    Ok(page)
 }
 
 /// The scale of what an engine host uses.

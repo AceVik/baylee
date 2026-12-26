@@ -374,7 +374,7 @@ mod tests {
                     values,
                 })
                 .collect(),
-            opens: Vec::new(),
+            ..Plot::default()
         }
     }
 

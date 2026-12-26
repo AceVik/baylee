@@ -64,6 +64,9 @@ pub enum Weight {
     Ghost,
     /// Delete, and Leave while hosting.
     Danger,
+    /// What a question follows that is asked in [`Weight::Danger`]: its
+    /// outline and words are of that colour, its face is quiet.
+    DangerOutline,
 }
 
 impl Weight {
@@ -71,7 +74,7 @@ impl Weight {
         match self {
             Self::Primary => look.primary,
             Self::Gold => tokens::GOLD,
-            Self::Secondary => look.control,
+            Self::Secondary | Self::DangerOutline => look.control,
             Self::Ghost => Color::NONE,
             Self::Danger => tokens::DANGER,
         }
@@ -81,7 +84,7 @@ impl Weight {
         match self {
             Self::Primary => look.primary_rim,
             Self::Gold => Color::srgba(0.98, 0.84, 0.44, 0.92),
-            Self::Danger => Color::srgba(0.96, 0.46, 0.48, 0.88),
+            Self::Danger | Self::DangerOutline => Color::srgba(0.96, 0.46, 0.48, 0.88),
             Self::Secondary => look.control_rim,
             Self::Ghost => look.ghost_rim,
         }
@@ -92,6 +95,7 @@ impl Weight {
             // Dark ink on the two light faces.
             Self::Gold | Self::Danger => tokens::INK_ON_LIGHT,
             Self::Primary | Self::Secondary | Self::Ghost => look.ink,
+            Self::DangerOutline => crate::feel::lighter(tokens::DANGER, 0.3),
         }
     }
 }
@@ -584,7 +588,7 @@ pub fn button_surface_gradient(look: &Look, weight: Weight, dead: bool) -> Backg
                 ColorStop::percent(Color::srgba(0.75, 0.18, 0.22, 0.03), 44.0),
                 ColorStop::percent(Color::srgba(0.14, 0.02, 0.03, 0.22), 100.0),
             ],
-            Weight::Secondary => lit(look.sheen[1], 45.0),
+            Weight::Secondary | Weight::DangerOutline => lit(look.sheen[1], 45.0),
             Weight::Ghost => lit(look.sheen[2], 48.0),
         }
     };
@@ -615,7 +619,7 @@ pub fn attach_live_feel(
     // shadow rather than moving the control under the pointer.
     let feel = if ground.alpha() < 0.01 {
         crate::feel::Feel::tinting_to(ground, look.ghost_hot)
-    } else if weight == Weight::Secondary {
+    } else if matches!(weight, Weight::Secondary | Weight::DangerOutline) {
         crate::feel::Feel {
             lift: 0.0,
             ..crate::feel::Feel::rising_to(ground, look.control_hot)
@@ -641,7 +645,7 @@ pub fn attach_live_feel(
             Color::srgb(1.0, 0.94, 0.72),
             crate::feel::lighter(tokens::GOLD, -0.15),
         ),
-        Weight::Danger => (
+        Weight::Danger | Weight::DangerOutline => (
             Color::srgb(1.0, 0.76, 0.78),
             crate::feel::lighter(tokens::DANGER, -0.15),
         ),
@@ -654,7 +658,7 @@ pub fn attach_live_feel(
     let pulse = match weight {
         Weight::Primary => crate::feel::ClickPulse::primary(look),
         Weight::Gold => crate::feel::ClickPulse::gold(),
-        Weight::Danger => crate::feel::ClickPulse::danger(),
+        Weight::Danger | Weight::DangerOutline => crate::feel::ClickPulse::danger(),
         Weight::Secondary => crate::feel::ClickPulse::secondary(look),
         Weight::Ghost => crate::feel::ClickPulse::ghost(look),
     };

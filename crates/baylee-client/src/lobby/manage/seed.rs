@@ -108,6 +108,7 @@ pub(super) fn stand(page: &mut Page, desk: Desk) {
 /// - `open`: the first thing it lists, looked at closely
 /// - `loading`, `refused`, `ended`, `old`: no answer yet, none at all, a right
 ///   that is over, and answers from a while ago with none since
+/// - `found`: the search with something typed into it
 /// - `ask`: the question before the first thing it offers to do
 pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     let words: Vec<&str> = spec.split_whitespace().collect();
@@ -135,6 +136,10 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         if has(word) {
             press(&mut desk, Act::Part(part));
         }
+    }
+    if has("found") {
+        desk.typed("shah", -1.0);
+        desk.tick(0.0);
     }
     let mood = if has("loading") {
         Mood::Silent

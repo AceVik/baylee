@@ -369,6 +369,7 @@ pub(super) fn notices(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         .collect();
     Ok(vec![Block::Table(Table {
         id: "notices",
+        about: 2,
         columns: vec![
             Column::text(cx.text(Phrase::ManageState), 5.5).growing(0.3),
             Column::text(cx.text(Phrase::ManageWeight), 6.0).growing(0.3),

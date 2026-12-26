@@ -21,16 +21,25 @@ pub(super) fn end(lang: Lang, end: End) -> (&'static str, Tone) {
     (phrase.text(lang), tone)
 }
 
-/// Who sat in a chair, with a sign where they won.
+/// Who sat in a chair.
 fn sat(lang: Lang, chair: &Chair) -> String {
-    let who = match (&chair.player, chair.sitter) {
+    match (&chair.player, chair.sitter) {
         (Some(name), _) => name.clone(),
         (None, Sitter::House) => Phrase::SeatHouse.text(lang).to_owned(),
         (None, Sitter::Model) => Phrase::ManageAiModel.text(lang).to_owned(),
         (None, Sitter::Person) => Phrase::ManageRankedPlayer.text(lang).to_owned(),
         (None, Sitter::Unknown) => Phrase::ManageNotRecorded.text(lang).to_owned(),
-    };
-    if chair.won { format!("★ {who}") } else { who }
+    }
+}
+
+/// Who won, by name.
+pub(super) fn won_by(lang: Lang, names: impl Iterator<Item = String>) -> Cell {
+    let names: Vec<String> = names.collect();
+    if names.is_empty() {
+        Cell::unknown(lang)
+    } else {
+        Cell::text(names.join(", "))
+    }
 }
 
 /// A table of finished games.
@@ -42,12 +51,13 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
             let at = game.ended_at.as_deref().unwrap_or(&game.started_at);
             let (how, tone) = end(lang, game.end);
             let people: Vec<String> = game.chairs.iter().map(|chair| sat(lang, chair)).collect();
-            // The page of the only person who sat there.
-            let mut persons = game
-                .chairs
-                .iter()
-                .filter_map(|chair| chair.account_id.as_ref().filter(|_| chair.player.is_some()));
-            let only = persons.next().filter(|_| persons.next().is_none());
+            // Who has no name here is not said to have won: "a ranked player"
+            // is both of them.
+            let winners = game.chairs.iter().filter(|chair| {
+                chair.won
+                    && (chair.player.is_some()
+                        || matches!(chair.sitter, Sitter::House | Sitter::Model))
+            });
             let mut row = Row::new(
                 game.id.clone(),
                 vec![
@@ -55,6 +65,7 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
                     Cell::text(kind(lang, game.kind)),
                     Cell::text(super::format(lang, game.format.as_deref())),
                     Cell::text(people.join(", ")),
+                    won_by(lang, winners.map(|chair| sat(lang, chair))),
                     Cell::text(how).meant(tone),
                     Cell::length(lang, game.length_secs),
                     game.turns.map_or_else(
@@ -66,12 +77,20 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
                         .map_or_else(|| Cell::unknown(lang), Cell::text),
                 ],
             );
-            row.opens = only.map(|account| Act::Open(Detail::Player(account.clone())));
+            row.leads = game
+                .chairs
+                .iter()
+                .filter_map(|chair| {
+                    let (name, account) = (chair.player.clone()?, chair.account_id.clone()?);
+                    Some(Control::press(name, Act::Open(Detail::Player(account))))
+                })
+                .collect();
             row
         })
         .collect();
     Table {
         id,
+        about: 3,
         columns: vec![
             Column::text(cx.text(Phrase::ManageEndedAt), 7.0).growing(0.3),
             Column::text(cx.text(Phrase::ManageKind), 5.5)
@@ -81,6 +100,9 @@ pub(super) fn table(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
                 .growing(0.5)
                 .spare(4),
             Column::text(cx.text(Phrase::ManageTabPlayers), 12.0).growing(2.0),
+            Column::text(cx.text(Phrase::ManageWinner), 7.0)
+                .growing(0.6)
+                .spare(5),
             Column::text(cx.text(Phrase::ManageEndHow), 6.5).growing(0.5),
             Column::number(cx.text(Phrase::ManageLength), 6.0).spare(1),
             Column::number(cx.text(Phrase::ManageTurns), 4.5).spare(2),

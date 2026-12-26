@@ -209,7 +209,7 @@ fn sums(cx: &Cx<'_>, periods: &Periods<'_>) -> Vec<Block> {
             Block::Plot(Plot {
                 series: vec![Series::counts(
                     cx.text(Phrase::ManageNewAccounts),
-                    Hue::Four,
+                    Hue::One,
                     &new,
                 )],
                 ..by_day(
@@ -231,7 +231,7 @@ fn sums(cx: &Cx<'_>, periods: &Periods<'_>) -> Vec<Block> {
                     },
                     Series {
                         name: cx.text(Phrase::ManageOnTheWeek),
-                        hue: Hue::Three,
+                        hue: Hue::Two,
                         values: active(|day| day.weekly),
                     },
                 ],
@@ -243,7 +243,7 @@ fn sums(cx: &Cx<'_>, periods: &Periods<'_>) -> Vec<Block> {
     let hosts = cx.ranking(
         "hosts",
         Phrase::ManageHostedBy,
-        Phrase::ManageGateway,
+        Phrase::ManageOneGateway,
         Phrase::ManageGames,
         sums.hosts
             .iter()
@@ -295,7 +295,7 @@ fn retention(cx: &Cx<'_>, sums: &Statistics) -> Plot {
         .iter()
         .map(|cohort| Series {
             name: cx.clock.day(cx.lang, cohort.day),
-            hue: Hue::Three,
+            hue: Hue::One,
             values: (0..=weeks)
                 .map(|week| {
                     let cell = sums.retention.iter().find(|cell| {
@@ -322,7 +322,7 @@ fn retention(cx: &Cx<'_>, sums: &Statistics) -> Plot {
             .collect(),
         along: cx.text(Phrase::ManageWeeksAfter),
         series,
-        opens: Vec::new(),
+        ..Plot::default()
     }
 }
 
@@ -521,7 +521,7 @@ pub(super) fn challenges(cx: &Cx<'_>) -> Page {
         series: vec![
             Series::counts(
                 cx.text(Phrase::ManageThisPeriod),
-                Hue::Four,
+                Hue::One,
                 &tower.now.cleared,
             ),
             Series::counts(
@@ -530,7 +530,7 @@ pub(super) fn challenges(cx: &Cx<'_>) -> Page {
                 &tower.before.cleared,
             ),
         ],
-        opens: Vec::new(),
+        ..Plot::default()
     };
     let mut columns = vec![Column::text(cx.text(Phrase::ManageFloor), 5.0)];
     columns.extend(tries_columns(cx));

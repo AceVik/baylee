@@ -775,18 +775,25 @@ fn draw_cell(commands: &mut Commands, kit: Kit, cell: &Cell, place: Place, first
                 padding: UiRect::left(px_fixed(place.apart)),
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Column,
-                row_gap: px_fixed(1.0),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .add_child(clip)
         .id();
+    if let Some(hint) = &cell.hint {
+        blocks::hinted(commands, kit, drawn, hint);
+    }
     if let Some(share) = cell.bar {
         let bar = commands
             .spawn((
+                // Under the words and out of their way: they stand on one
+                // line with the row's others.
                 Node {
-                    width: percent(100),
+                    position_type: PositionType::Absolute,
+                    left: px_fixed(place.apart),
+                    right: px_fixed(0.0),
+                    bottom: px_fixed(-4.0),
                     height: px_fixed(3.0),
                     border_radius: BorderRadius::all(px_fixed(1.5)),
                     overflow: Overflow::clip(),
@@ -833,14 +840,39 @@ fn presses(
             Pickable::IGNORE,
         ))
         .id();
+    let alone = row.presses.len() == 1;
     for (at, press) in row.presses.iter().take(BEHIND - 1).enumerate() {
         let item = n * BEHIND + at + 1;
-        let (drawn, _) = blocks::control(commands, kit, width, press, names.rows, item);
-        let apart = match press {
-            Control::Press { weight, .. } if *weight == sheet::Weight::Danger && at > 0 => {
-                kit.m.scaled(10.0)
-            }
-            _ => 0.0,
+        let Control::Press {
+            text,
+            act,
+            weight,
+            off,
+        } = press
+        else {
+            continue;
+        };
+        // One under the other they are of one width.
+        let button = if alone {
+            controls::button_compact_wide
+        } else {
+            controls::button_compact_squared
+        };
+        // A list full of red buttons says nothing: what is to be thought
+        // about is red in the question that follows.
+        let drawn = button(
+            commands,
+            kit,
+            blocks::icon(act),
+            text,
+            Weight::Secondary,
+            off.as_deref().map_or(Live::Yes, Live::No),
+            (Action::Do(act.clone()), stops::nth(names.rows, item)),
+        );
+        let apart = if *weight == sheet::Weight::Danger && at > 0 {
+            kit.m.scaled(10.0)
+        } else {
+            0.0
         };
         // As high as the row: a finger's place reaches over its lines.
         let above = if kit.m.touch() {
@@ -856,6 +888,7 @@ fn presses(
                     left: px_fixed(apart),
                     ..UiRect::vertical(px_fixed(above))
                 };
+                node.flex_grow = if alone { 1.0 } else { 0.0 };
             });
         commands.entity(behind).add_child(drawn);
     }

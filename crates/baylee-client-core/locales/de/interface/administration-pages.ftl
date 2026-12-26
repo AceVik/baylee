@@ -155,8 +155,8 @@ ManageChange = Änderung
 ManageNothingYet = Noch nichts da.
 ManageWaitingGames =
     { $count ->
-        [one] { $count } Partie ist noch zu zählen.
-       *[other] { $count } Partien sind noch zu zählen.
+        [one] { $count } Partie wird noch ausgewertet.
+       *[other] { $count } Partien werden noch ausgewertet.
     }
 ManageDay = Tag
 ManageWhen = Wann
@@ -168,6 +168,8 @@ ManageBy = Von
 ManageText = Text
 ManageGames = Partien
 ManageGame = Partie
+ManageWinner = Sieger
+ManageOneGateway = Gateway
 ManageBuild = Version
 ManageThisPeriod = Dieser Zeitraum
 ManagePeriodBefore = Zeitraum davor
@@ -294,7 +296,7 @@ ManageUsed = Benutzt
 ManageCutOffGames = Abgebrochen
 ManageReported = Gemeldet
 ManageMedianLength = Mittlere Länge
-ManageMedianTurns = Mittlere Züge
+ManageMedianTurns = Mittlere Zugzahl
 ManageNineOfTenLength = 9 von 10 bis
 ManageNineOfTenTurns = Züge, 9 von 10
 ManageWithoutResult = Ohne Ergebnis
@@ -308,8 +310,8 @@ ManageAlone = Niemand
 ManageFormats = Formate
 ManageColours = Deckfarben
 ManageColour = Farben
-ManageCommanders = Kommandeure
-ManageListedFrom = Ein Kommandeur wird ab { $count } Decks genannt.
+ManageCommanders = Commander
+ManageListedFrom = Ein Commander wird ab { $count } Decks genannt.
 ManageKindsSince = Die Arten von Partien werden seit { $day } unterschieden.
 ManageLengths = Länge der Partien
 ManageModes = Arten von Partien
@@ -368,7 +370,7 @@ ManageThisMachine = Dieser Server
 ManageNewAccounts = Neue Konten
 ManagePending = Warten auf Zulassung
 ManageRankedGames = Ranglistenspiele
-ManageAmongAisCount = davon { $count } unter KI-Spielern
+ManageAmongAisCount = unter KI-Spielern: { $count }
 ManageFilledShare = Von KI-Spielern gefüllt
 ManageActive = Angemeldete Menschen
 ManageOnTheDay = Am Tag
@@ -428,6 +430,12 @@ ManageRunner = Programm
 ManageRunnerCurrent = aktuell
 ManageRunnerBehind = spielt mit älteren Einstellungen
 ManageRunnerNever = hat sich noch nie angemeldet
+ManageProblemMind = spielt mit anderer KI als gewählt
+ManageProblemNotReady = KI ist nicht bereit
+ManageProblemFacts = weiß nicht, welche Karten erlaubt sind
+ManageProblemDeck = hat kein gültiges Deck
+ManageProblemStopping = fährt gerade herunter
+ManageProblemOther = bietet keine Partien an
 ManageAiLabel = Name in den Listen
 ManageAiProfile = Profil
 ManageRatings = Wertungen

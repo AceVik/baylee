@@ -12,6 +12,9 @@
 
 use super::LobbyState;
 use super::central;
+use super::front::door::CommunityRow;
+use super::header::RetainedHeader;
+use super::shell::{LobbyRoot, RankedDesk};
 use crate::DuelPhase;
 use crate::net::{PendingTicket, Tickets, Unseen};
 use crate::shellkit::focus::{Activated, FocusSystems, ShellField};
@@ -255,7 +258,14 @@ pub(super) fn install(app: &mut App) {
         )
         .add_systems(
             Update,
-            (follow_the_right, hear, ask, draw::draw, question::draw)
+            (
+                follow_the_right,
+                hear,
+                ask,
+                draw::draw,
+                question::draw,
+                clear_behind,
+            )
                 .chain()
                 .after(act)
                 .after(typed)
@@ -277,6 +287,35 @@ fn leave_for_a_table(state: Option<Res<LobbyState>>, mut page: ResMut<Page>) {
     if page.open {
         page.back = state.is_some_and(|state| state.unseen.is_some());
         page.close();
+    }
+}
+
+/// What of the lobby steps back while the page stands over it. The parts the
+/// lobby keeps when it is drawn anew are named beside its root: moved to a
+/// hidden root they stay visible (Bevy's `visibility_propagate_system` takes
+/// them for parts without a parent).
+type Behind = (
+    Or<(With<LobbyRoot>, With<RankedDesk>, With<CommunityRow>)>,
+    Without<RetainedHeader>,
+);
+
+/// The lobby steps back while the page stands over it: its words would show
+/// through the page's glass. The header stays.
+fn clear_behind(
+    page: Res<Page>,
+    mut lobby: Query<&mut Visibility, Behind>,
+    mut header: Query<&mut Visibility, With<RetainedHeader>>,
+) {
+    let (behind, over) = if page.open {
+        (Visibility::Hidden, Visibility::Visible)
+    } else {
+        (Visibility::Inherited, Visibility::Inherited)
+    };
+    for mut seen in &mut lobby {
+        seen.set_if_neq(behind);
+    }
+    for mut seen in &mut header {
+        seen.set_if_neq(over);
     }
 }
 

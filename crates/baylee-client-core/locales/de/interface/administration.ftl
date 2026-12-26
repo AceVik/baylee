@@ -27,7 +27,7 @@ ManageMachine = Rechner
 ManageHosts = Spielrechner
 ManageUptime = Läuft seit
 # Arguments: days, hours
-ManageDays = { $days } T. { $hours } Std.
+ManageDays = { $days } T { $hours } h
 ManageAccounts = Konten
 ManageGuests = Gäste
 ManageGamesToday = Partien heute
@@ -92,7 +92,7 @@ ManageCloseBody = Hier kann niemand mehr Platz nehmen oder eine Partie starten. 
 ManageCloseDraft = Der Draft endet für alle, ebenso die Partien, die daraus gerade laufen. Niemand gewinnt oder verliert. Die Spieler lesen deinen Grund.
 # Arguments: table
 ManageClosed = „{ $table }“ wurde geschlossen.
-ManageDrafting = Draft läuft
+ManageDrafting = Im Draft
 # Arguments: count
 ManageFreeChairs = Freie Plätze: { $count }
 # Arguments: player

@@ -30,18 +30,6 @@ impl Axis {
 /// A round step so that `lines` of them reach over `span`.
 fn round_step(span: f64, lines: f64, scale: Scale) -> f64 {
     let rough = (span / lines).max(f64::MIN_POSITIVE);
-    if scale == Scale::Bytes {
-        // Whole and even steps of the unit it is said in.
-        let unit = 1024_f64.powf(rough.log(1024.0).floor().max(0.0));
-        let steps = [1.0, 2.0, 4.0, 5.0, 8.0, 10.0, 16.0, 20.0, 32.0, 50.0, 64.0];
-        let over = [100.0, 128.0, 200.0, 256.0, 500.0, 512.0, 1024.0];
-        return steps
-            .iter()
-            .chain(&over)
-            .map(|step| step * unit)
-            .find(|step| *step >= rough)
-            .unwrap_or(1024.0 * unit);
-    }
     let ten = 10_f64.powf(rough.log10().floor());
     let step = [1.0, 2.0, 2.5, 5.0, 10.0]
         .into_iter()
@@ -50,7 +38,7 @@ fn round_step(span: f64, lines: f64, scale: Scale) -> f64 {
         .unwrap_or(10.0 * ten);
     match scale {
         // There is no half of a game.
-        Scale::Count | Scale::Points => step.ceil().max(1.0),
+        Scale::Count | Scale::Points | Scale::Bytes => step.ceil().max(1.0),
         _ => step,
     }
 }
@@ -123,6 +111,44 @@ pub fn named(count: usize, room: f32, name: f32) -> Vec<usize> {
     (0..count).step_by(step).collect()
 }
 
+/// What `plot`'s axis is named with, `room` wide, where the widest name is
+/// `name` wide: which place, and its name. Moments of a day are named at round
+/// hours, whenever the values between them were measured.
+#[must_use]
+pub fn names(plot: &Plot, room: f32, name: f32) -> Vec<(usize, String)> {
+    let count = plot.places.len();
+    if plot.clock.len() == count && count > 1 && room > 0.0 {
+        let each = room / count as f32;
+        for minutes in [5, 10, 15, 30, 60, 120, 180, 240, 360, 720] {
+            let step = minutes * 60;
+            let round: Vec<(usize, String)> = plot
+                .clock
+                .iter()
+                .enumerate()
+                .filter_map(|(at, clock)| {
+                    let turn = clock.div_euclid(step);
+                    let before = match at.checked_sub(1) {
+                        Some(before) => plot.clock[before].div_euclid(step),
+                        None => (clock - 1).div_euclid(step),
+                    };
+                    let minute = (turn * step).rem_euclid(86_400) / 60;
+                    (turn != before).then(|| (at, format!("{:02}:{:02}", minute / 60, minute % 60)))
+                })
+                .collect();
+            let fits = round
+                .windows(2)
+                .all(|two| (two[1].0 - two[0].0) as f32 * each >= name * 1.35);
+            if fits && round.len() > 1 {
+                return round;
+            }
+        }
+    }
+    named(count, room, name)
+        .into_iter()
+        .map(|at| (at, plot.places[at].1.clone()))
+        .collect()
+}
+
 /// How many columns `count` tiles stand in where at most `most` fit: as many as
 /// fill every row, and where no number does, the one that leaves the fewest
 /// gaps.
@@ -137,6 +163,26 @@ pub fn tile_columns(count: usize, most: usize) -> usize {
             (gaps, count.div_ceil(*columns))
         })
         .unwrap_or(most)
+}
+
+/// How `count` tiles share rows of at most `most` without a hole: into how many
+/// equal parts a row is cut, and how many of them each tile takes. The last
+/// row's tiles share it evenly where they are fewer.
+#[must_use]
+pub fn tile_spans(count: usize, most: usize) -> (usize, Vec<usize>) {
+    let columns = tile_columns(count, most);
+    let left = count % columns;
+    if left == 0 {
+        return (columns, vec![1; count]);
+    }
+    let mut parts = columns;
+    while parts % left != 0 {
+        parts += columns;
+    }
+    let spans = (0..count)
+        .map(|at| parts / if at < count - left { columns } else { left })
+        .collect();
+    (parts, spans)
 }
 
 #[cfg(test)]
@@ -161,7 +207,7 @@ mod tests {
                     values: values.iter().copied().map(Some).collect(),
                 })
                 .collect(),
-            opens: Vec::new(),
+            ..Plot::default()
         }
     }
 
@@ -177,8 +223,9 @@ mod tests {
         assert_eq!(axis_of(Scale::Count, &[2.0]).lines, [0.0, 1.0, 2.0]);
         let elo = axis_of(Scale::Points, &[1552.0, 1571.0]);
         assert_eq!((elo.least, elo.most), (1550.0, 1580.0));
-        let memory = axis_of(Scale::Bytes, &[6.2 * 1024_f64.powi(3)]);
-        assert_eq!(memory.most, 8.0 * 1024_f64.powi(3));
+        // Sizes are said in decimal units, so that is what their steps are in.
+        let memory = axis_of(Scale::Bytes, &[9.1e9]);
+        assert_eq!(memory.lines, [0.0, 5e9, 10e9]);
         let one = axis_of(Scale::Points, &[1500.0]);
         assert!(one.most > one.least);
         assert!((axis_of(Scale::Count, &[0.0, 60.0]).share(30.0) - 0.5).abs() < 1e-9);
@@ -206,6 +253,59 @@ mod tests {
         }
         assert_eq!(named(7, 700.0, 40.0).len(), 7);
         assert!(named(0, 700.0, 40.0).is_empty());
+    }
+
+    /// Quarters of an hour from half past seven on: the names are at full
+    /// hours, as many as there is room for, and over midnight.
+    #[test]
+    fn moments_of_a_day_are_named_at_round_hours() {
+        let mut day = plot(Shape::Lines, Scale::Share, &[&[0.5; 96]]);
+        day.clock = (0..96)
+            .map(|at| (19 * 3600 + 30 * 60 + at * 900) % 86_400)
+            .collect();
+        let named = |room: f32| names(&day, room, 40.0);
+        let wide = named(1200.0);
+        assert_eq!(wide[0], (2, "20:00".to_owned()));
+        assert_eq!(wide[1], (10, "22:00".to_owned()));
+        for room in [300.0, 550.0, 1200.0, 4000.0] {
+            let named = named(room);
+            assert!(named.len() > 1, "{room}: {named:?}");
+            assert!(named.iter().any(|(_, name)| name == "00:00"), "{room}");
+            for two in named.windows(2) {
+                let apart = (two[1].0 - two[0].0) as f32 * room / 96.0;
+                assert!(apart >= 40.0, "{room}: {two:?}");
+            }
+        }
+        // Measured a little after the hour, it is named for the hour.
+        day.clock = (0..96).map(|at| (70 + at * 900) % 86_400).collect();
+        assert!(
+            names(&day, 550.0, 40.0)
+                .iter()
+                .all(|(_, name)| name.ends_with(":00"))
+        );
+        // Without a clock the places have their own names.
+        day.clock.clear();
+        assert_eq!(names(&day, 550.0, 40.0)[0], (0, day.places[0].1.clone()));
+    }
+
+    #[test]
+    fn no_row_of_tiles_has_a_hole() {
+        assert_eq!(tile_spans(4, 4), (4, vec![1; 4]));
+        assert_eq!(tile_spans(5, 3), (6, vec![2, 2, 2, 3, 3]));
+        assert_eq!(tile_spans(11, 4), (12, [vec![3; 8], vec![4; 3]].concat()));
+        for count in 1..20 {
+            for most in 1..9 {
+                let (parts, spans) = tile_spans(count, most);
+                assert_eq!(spans.len(), count);
+                let mut row = 0;
+                for span in spans {
+                    row += span;
+                    assert!(row <= parts, "{count} of {most}");
+                    row %= parts;
+                }
+                assert_eq!(row, 0, "{count} of {most}");
+            }
+        }
     }
 
     #[test]

@@ -445,7 +445,7 @@ pub(super) fn hours(cx: &Cx<'_>) -> Page {
             .enumerate()
             .map(|(day, games)| Series::counts(weekday(lang, day), Hue::One, games))
             .collect(),
-        opens: Vec::new(),
+        ..Plot::default()
     };
     let mut page = vec![Block::Tiles(tiles), Block::Plot(week)];
     let days = |rows: &[Vec<u64>]| -> Vec<u64> {
@@ -583,7 +583,7 @@ fn answers_by_hour(cx: &Cx<'_>, answer: &crate::manage::connections::Connections
         series: vec![
             Series {
                 name: cx.text(Phrase::ManageMiddle),
-                hue: Hue::Three,
+                hue: Hue::One,
                 values: line(|answers| answers.median_ms),
             },
             Series {
@@ -592,6 +592,6 @@ fn answers_by_hour(cx: &Cx<'_>, answer: &crate::manage::connections::Connections
                 values: line(|answers| answers.p95_ms),
             },
         ],
-        opens: Vec::new(),
+        ..Plot::default()
     }
 }

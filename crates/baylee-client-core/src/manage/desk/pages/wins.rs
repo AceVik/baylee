@@ -315,7 +315,7 @@ fn turns(cx: &Cx<'_>, turns: &[TurnEnds]) -> Plot {
         .into_iter()
         .flatten()
         .collect(),
-        opens: Vec::new(),
+        ..Plot::default()
     }
 }
 

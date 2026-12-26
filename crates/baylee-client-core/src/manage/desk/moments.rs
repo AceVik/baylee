@@ -90,6 +90,12 @@ impl Clock {
         }
     }
 
+    /// The seconds since midnight.
+    #[must_use]
+    pub fn of_day(self, at: i64) -> i64 {
+        (at + i64::from(self.offset)).rem_euclid(DAY)
+    }
+
     /// The hour and the minute.
     #[must_use]
     pub fn hour(self, at: i64) -> String {

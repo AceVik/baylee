@@ -195,15 +195,27 @@ fn kind(cx: &Cx<'_>, kind: &str) -> String {
 }
 
 /// What is known of the program behind an AI player.
-fn runner(cx: &Cx<'_>, player: &AiPlayer) -> (String, Tone) {
+fn runner(cx: &Cx<'_>, player: &AiPlayer) -> Cell {
     if let Some(problem) = &player.runner.problem {
-        return (problem.clone(), Tone::Bad);
+        let words = match problem.as_str() {
+            "wrong_mind" => Phrase::ManageProblemMind,
+            "mind_not_ready" => Phrase::ManageProblemNotReady,
+            "no_facts" => Phrase::ManageProblemFacts,
+            "no_deck" => Phrase::ManageProblemDeck,
+            "stopping" => Phrase::ManageProblemStopping,
+            _ => Phrase::ManageProblemOther,
+        };
+        return Cell {
+            hint: Some(problem.clone()),
+            ..Cell::text(cx.text(words)).meant(Tone::Bad)
+        };
     }
-    match player.runner.setup {
+    let (words, tone) = match player.runner.setup {
         SetupRead::Current => (cx.text(Phrase::ManageRunnerCurrent), Tone::Good),
         SetupRead::Behind => (cx.text(Phrase::ManageRunnerBehind), Tone::Warn),
         SetupRead::Never => (cx.text(Phrase::ManageRunnerNever), Tone::Warn),
-    }
+    };
+    Cell::text(words).meant(tone)
 }
 
 fn today(cx: &Cx<'_>, player: &AiPlayer) -> Cell {
@@ -246,7 +258,6 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                 .iter()
                 .find(|line| line.account == player.account)
                 .map(|line| line.now.people.decided());
-            let (runner, tone) = runner(cx, player);
             Row::new(
                 written(player.account),
                 vec![
@@ -269,7 +280,7 @@ pub(super) fn ai_players(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                     Cell::count(lang, u64::from(player.live_matches)),
                     today(cx, player),
                     Cell::share(lang, result.and_then(Share::share)),
-                    Cell::text(runner).meant(tone),
+                    runner(cx, player),
                 ],
             )
             .opening(Act::Open(Detail::Ai(player.account)))
@@ -316,7 +327,6 @@ pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
     } else {
         Control::press(cx.text(Phrase::ManageSwitchOn), switch)
     };
-    let (runner, tone) = runner(cx, player);
     let mut facts = vec![
         Fact::new(
             cx.text(Phrase::ManageState),
@@ -345,7 +355,7 @@ pub(super) fn ai_player(cx: &Cx<'_>, id: Id) -> Page {
                 ],
             ),
         ),
-        Fact::new(cx.text(Phrase::ManageRunner), runner).meant(tone),
+        Fact::of(cx.text(Phrase::ManageRunner), &runner(cx, player)),
     ];
     facts.extend(fact(
         cx,
@@ -427,33 +437,26 @@ fn ai_settings(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     let draft = cx.desk.draft.unwrap_or(*stand);
     let set = |change: AiSettings| Act::Settings(change);
     let words = settings(cx.lang, &draft);
-    let mut lines = Vec::new();
+    let fill_in = |fill_in: bool| {
+        (
+            Cell::yes(cx.lang, fill_in).text,
+            set(AiSettings { fill_in, ..draft }),
+            draft.fill_in == fill_in,
+        )
+    };
+    let mut lines = vec![Control::Choice {
+        label: Some(words[0].0.clone()),
+        options: vec![fill_in(false), fill_in(true)],
+    }];
     let mut line = |at: usize, (less, more): (Option<Act>, Option<Act>)| {
         let (label, value) = words[at].clone();
-        lines.push(Block::Controls(vec![Control::Step {
+        lines.push(Control::Step {
             label,
             value,
             less,
             more,
-        }]));
+        });
     };
-    line(
-        0,
-        (
-            draft.fill_in.then(|| {
-                set(AiSettings {
-                    fill_in: false,
-                    ..draft
-                })
-            }),
-            (!draft.fill_in).then(|| {
-                set(AiSettings {
-                    fill_in: true,
-                    ..draft
-                })
-            }),
-        ),
-    );
     let both =
         |(less, more): (Option<AiSettings>, Option<AiSettings>)| (less.map(set), more.map(set));
     macro_rules! stepped {
@@ -492,13 +495,14 @@ fn ai_settings(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
             Act::Unsettled,
         ));
     }
+    let mut page = vec![Block::Settings(lines)];
     if let Some(at) = changed_at {
-        lines.push(Block::Note(
+        page.push(Block::Note(
             Phrase::ManageChangedAt.fill(cx.lang, &[&cx.clock.moment(cx.lang, *at)]),
             Tone::Quiet,
         ));
     }
-    Ok(lines)
+    Ok(page)
 }
 
 #[cfg(test)]

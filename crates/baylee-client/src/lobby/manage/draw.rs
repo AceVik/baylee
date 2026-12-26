@@ -450,6 +450,13 @@ fn frame(commands: &mut Commands, kit: Kit, plan: Plan, name: &str) -> Vec<(Slot
             Slot::Tools,
             Node {
                 width: percent(100),
+                // As high with a search in it as without: what is under it
+                // starts at one height in every section.
+                min_height: px_fixed(
+                    kit.m.hit.max(kit.m.control)
+                        + kit.m.scaled(if phone { 4.0 } else { 12.0 })
+                        + 1.0,
+                ),
                 padding: UiRect::axes(px_fixed(kit.m.pad), kit.m.px(if phone { 2.0 } else { 6.0 })),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(12.0),

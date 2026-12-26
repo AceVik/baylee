@@ -3,6 +3,7 @@
 
 use super::super::wanted::{AtCentral, Seats, Wanted};
 use super::super::{Answered, Detail};
+use super::games::won_by;
 use super::{
     Act, Block, Cell, Column, Control, Cx, Higher, Hue, Page, Phrase, Plot, Row, Scale, Series,
     Shape, State, Table, Tile, Tone, by_day, change, format, halves,
@@ -197,7 +198,7 @@ fn spread(cx: &Cx<'_>, line: &LadderFormat) -> Plot {
                 &of(&line.ais),
             ),
         ],
-        opens: Vec::new(),
+        ..Plot::default()
     }
 }
 
@@ -339,14 +340,14 @@ fn leagues(cx: &Cx<'_>, chosen: &str) -> Table {
     }
 }
 
+fn named(lang: Lang, player: &GamePlayer) -> String {
+    handle(player.display_name.as_deref(), player.tag)
+        .unwrap_or_else(|| Phrase::ManageUnnamed.text(lang).to_owned())
+}
+
+/// Who played, and what it did to their rating.
 fn player(lang: Lang, player: &GamePlayer) -> String {
-    let name = handle(player.display_name.as_deref(), player.tag)
-        .unwrap_or_else(|| Phrase::ManageUnnamed.text(lang).to_owned());
-    let name = if player.result == GameResult::Win {
-        format!("★ {name}")
-    } else {
-        name
-    };
+    let name = named(lang, player);
     match player.delta {
         Some(delta) => format!("{name} ({})", points(i64::from(delta))),
         None => name,
@@ -375,6 +376,13 @@ pub(super) fn games(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
                     ),
                     Cell::text(format(lang, Some(&game.format))),
                     Cell::text(names.join(", ")),
+                    won_by(
+                        lang,
+                        game.players
+                            .iter()
+                            .filter(|line| line.result == GameResult::Win)
+                            .map(|line| named(lang, line)),
+                    ),
                     Cell::text(how).meant(Tone::Quiet),
                     Cell::length(lang, Some(u64::from(game.seconds))),
                     Cell::text(game.origin.clone()).meant(Tone::Quiet),
@@ -384,17 +392,21 @@ pub(super) fn games(cx: &Cx<'_>, id: &'static str, games: &[Game]) -> Table {
         .collect();
     Table {
         id,
+        about: 2,
         columns: vec![
             Column::text(cx.text(Phrase::ManageEndedAt), 7.0).growing(0.3),
             Column::text(cx.text(Phrase::CheckFormat), 6.5)
                 .growing(0.4)
                 .spare(2),
             Column::text(cx.text(Phrase::ManageTabPlayers), 14.0).growing(2.4),
+            Column::text(cx.text(Phrase::ManageWinner), 7.0)
+                .growing(0.5)
+                .spare(4),
             Column::text(cx.text(Phrase::ManageArranged), 7.0)
                 .growing(0.5)
                 .spare(3),
             Column::number(cx.text(Phrase::ManageLength), 6.0).spare(1),
-            Column::text(cx.text(Phrase::ManageGateway), 8.0)
+            Column::text(cx.text(Phrase::ManageOneGateway), 8.0)
                 .growing(0.6)
                 .spare(5),
         ],

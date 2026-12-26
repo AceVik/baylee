@@ -14,6 +14,7 @@ use crate::shellkit::{InputClass, ShellMetrics, px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::manage::desk::Act;
 use baylee_client_core::manage::desk::orders::{Asked, Intent, Pick, Said};
+use baylee_client_core::manage::desk::sheet;
 use baylee_client_core::manage::desk::wanted::Trouble;
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
@@ -161,8 +162,10 @@ fn ask(
                     tf(kit.fonts, kit.m.small),
                     TextColor(kit.look().muted),
                     Node {
-                        flex_shrink: 1.0,
-                        min_width: px_fixed(0.0),
+                        // Not one that shrinks: the sheet's body would be
+                        // measured with it at its narrowest, and scroll.
+                        flex_shrink: 0.0,
+                        max_width: percent(80),
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -360,7 +363,10 @@ fn answer(commands: &mut Commands, at: Entity, kit: Kit, asked: &Asked, said: &S
         commands,
         kit,
         &said.go,
-        blocks::weight(said.weight),
+        match said.weight {
+            sheet::Weight::Danger => Weight::Danger,
+            other => blocks::weight(other),
+        },
         live,
         None,
         (Action::Do(Act::Go), Stop::new(stops::QUESTION.name, "go")),
