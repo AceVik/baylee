@@ -130,9 +130,9 @@ fn spawn(commands: &mut Commands, kit: Kit, now: &Drawn, said: String) {
                 ..default()
             },
             glass::pane_of(kit.look(), glass::Density::Solid),
-            BorderColor::all(ink.with_alpha(0.6)),
             Pickable::IGNORE,
         ))
+        .insert(BorderColor::all(ink.with_alpha(0.6)))
         .with_children(|plate| {
             plate.spawn((
                 Text::new(WRENCH.to_string()),
