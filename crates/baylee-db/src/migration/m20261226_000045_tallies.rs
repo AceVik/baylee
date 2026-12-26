@@ -11,7 +11,11 @@
 //! - `game_reported`: the games somebody reported a fault about.
 //! - `answer_hour`: how many answers of the games took how long, by the hour.
 //! - `people_day`: how many accounts were here again after more than 14 days.
-//! - `counted_since`: since when each of these is counted.
+//! - `counted_since`: since when each of these is counted. Who came back is not
+//!   until it is filled in when each account was here last (migration 44).
+//!
+//! The index over the games not added up is built as migration 44's is: behind
+//! the running gateway (`baylee_db::manage::fill`), or here in a new database.
 
 use sea_orm_migration::prelude::*;
 
@@ -22,7 +26,13 @@ pub struct Migration;
 /// The statements `up` runs, in order.
 const UP: &[&str] = &[
     "ALTER TABLE game_record ADD COLUMN tallied boolean NOT NULL DEFAULT false",
-    "CREATE INDEX game_record_untallied ON game_record (started_at) WHERE NOT tallied",
+    "DO $index$ BEGIN \
+         IF NOT EXISTS (SELECT FROM game_record) THEN \
+             CREATE INDEX game_record_untallied ON game_record (started_at) WHERE NOT tallied; \
+         ELSE \
+             INSERT INTO administration_fill (what) VALUES ('indexes') ON CONFLICT DO NOTHING; \
+         END IF; \
+     END $index$",
     "CREATE TABLE game_tally (
         game_id text PRIMARY KEY REFERENCES game_record(game_id) ON DELETE CASCADE,
         began smallint NULL
@@ -74,7 +84,9 @@ const UP: &[&str] = &[
         what text PRIMARY KEY CHECK (what IN ('acts', 'answers', 'back', 'reports')),
         since timestamptz NOT NULL DEFAULT now()
     )",
-    "INSERT INTO counted_since (what) VALUES ('answers'), ('back'), ('reports')",
+    "INSERT INTO counted_since (what) VALUES ('answers'), ('reports')",
+    "INSERT INTO counted_since (what) \
+         SELECT 'back' WHERE NOT EXISTS (SELECT FROM administration_fill WHERE what = 'accounts')",
 ];
 
 /// What `down` runs, in order. A table is dropped from the schema being

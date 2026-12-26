@@ -2,12 +2,13 @@
 
 use super::{Sandbox, before, named};
 use baylee_db::entity::prelude::Account;
+use baylee_db::manage::fill;
 use baylee_db::manage::games::{Sought, TowerGame, finished, tower_ended};
 use baylee_db::manage::notices::{self, NewAnnouncement};
 use baylee_db::manage::players::{self, Sought as Named};
 use baylee_db::manage::statistics::{self, CardSum, Counted, LISTED_FROM, Sum};
 use baylee_db::migration::Migrator;
-use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait};
+use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait, Statement};
 use sea_orm_migration::MigratorTrait as _;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -109,29 +110,43 @@ async fn what_was_known_of_games_and_bans_is_written_down_and_steps_back() {
     )
     .await;
 
-    Migrator::up(db, Some(1)).await.expect("up");
-    let games = finished(db, &Sought::default(), &[], 10)
-        .await
-        .expect("games");
-    let kinds: Vec<_> = games.iter().map(|g| (&*g.id, &*g.kind)).collect();
+    Migrator::up(db, None).await.expect("up");
+    // Nothing of it is known yet, and nothing wrong is said.
+    let kinds = async || -> Vec<(String, String)> {
+        let games = finished(db, &Sought::default(), &[], 10)
+            .await
+            .expect("games");
+        games.into_iter().map(|g| (g.id, g.kind)).collect()
+    };
+    let known = async |who: &str| {
+        players::one(db, id(who), now())
+            .await
+            .expect("asked")
+            .expect("one")
+    };
+    let kind = |id: &str, kind: &str| (id.to_owned(), kind.to_owned());
+    let ranked = ranked.to_string();
     assert_eq!(
-        kinds,
-        [("plain", "unknown"), (&*ranked.to_string(), "adventure")]
+        kinds().await,
+        [kind("plain", "unknown"), kind(&ranked, "unknown")]
     );
-    let (ada, bans) = players::one(db, id(ADA), now())
-        .await
-        .expect("asked")
-        .expect("ada");
+    let (ben, bans) = known(BEN).await;
+    assert_eq!((ben.last_here, bans.len()), (None, 0));
+    assert!(ben.ban.is_some(), "the ban itself holds");
+
+    filled(db).await;
+    assert_eq!(
+        kinds().await,
+        [kind("plain", "unknown"), kind(&ranked, "adventure")]
+    );
+    let (ada, bans) = known(ADA).await;
     assert_eq!(
         ada.last_here.as_deref(),
         Some("2026-12-02"),
         "their last game"
     );
     assert!(bans.is_empty() && ada.ban.is_none());
-    let (ben, bans) = players::one(db, id(BEN), now())
-        .await
-        .expect("asked")
-        .expect("ben");
+    let (ben, bans) = known(BEN).await;
     assert_eq!(
         ben.last_here.as_deref(),
         Some("2026-10-02"),
@@ -143,8 +158,124 @@ async fn what_was_known_of_games_and_bans_is_written_down_and_steps_back() {
         (1, "Spam", "ops")
     );
 
-    Migrator::down(db, Some(1)).await.expect("down");
-    Migrator::up(db, Some(1)).await.expect("and up again");
+    let steps = u32::try_from(Migrator::migrations().len()).expect("few") - before(THIS);
+    Migrator::down(db, Some(steps)).await.expect("down");
+    Migrator::up(db, Some(steps)).await.expect("and up again");
+    sandbox.close().await;
+}
+
+/// Fills in to the end, and answers in how many steps.
+async fn filled(db: &DatabaseConnection) -> usize {
+    let mut steps = 0;
+    while fill::step(db).await.expect("a step") {
+        steps += 1;
+        assert!(steps < 100, "it ends");
+    }
+    steps
+}
+
+/// One number that `sql` answers as `n`.
+async fn number(db: &DatabaseConnection, sql: &str) -> i64 {
+    db.query_one_raw(Statement::from_string(db.get_database_backend(), sql))
+        .await
+        .expect(sql)
+        .expect("a row")
+        .try_get("", "n")
+        .expect("a number")
+}
+
+#[tokio::test]
+async fn what_was_there_is_filled_in_by_steps_that_may_stop() {
+    let sandbox = Sandbox::open_at("administration_fill", Some(before(THIS))).await;
+    let db = &sandbox.db;
+    account(db, ADA, "ada", "2026-10-01T00:00:00Z").await;
+    run(
+        db,
+        &format!(
+            "UPDATE account SET banned_at = '2026-11-01T00:00:00Z', ban_reason = 'Spam', \
+                 banned_by = 'ops' WHERE id = '{ADA}'"
+        ),
+    )
+    .await;
+    run(
+        db,
+        "INSERT INTO game_record (game_id, started_at) \
+         SELECT uuidv7(), '2026-12-01T10:00:00Z' FROM generate_series(1, 1200)",
+    )
+    .await;
+    run(
+        db,
+        "INSERT INTO ranked_run (match_id, game) SELECT uuidv7(), game_id::uuid FROM game_record",
+    )
+    .await;
+    Migrator::up(db, None).await.expect("up");
+    // An index whose building broke off keeps its name and is of no use.
+    db.execute_unprepared(
+        "CREATE UNIQUE INDEX CONCURRENTLY game_record_newest ON game_record ((1))",
+    )
+    .await
+    .expect_err("they are not one");
+
+    let ranked = "SELECT count(*) AS n FROM game_record WHERE kind = 'ranked'";
+    let open = "SELECT count(*) AS n FROM administration_fill";
+    let back = "SELECT count(*) AS n FROM counted_since WHERE what = 'back'";
+    assert_eq!((number(db, open).await, number(db, back).await), (4, 0));
+    // Somebody lifts the ban before its turn: it is not lost.
+    players::lifted(db, id(ADA), now(), "it")
+        .await
+        .expect("lifted");
+    run(
+        db,
+        "UPDATE account SET banned_at = NULL, ban_reason = NULL, banned_by = NULL",
+    )
+    .await;
+    // Two indexes, that there are no more, the bans, and the first of the games.
+    for _ in 0..5 {
+        assert!(fill::step(db).await.expect("a step"));
+    }
+    assert_eq!(number(db, ranked).await, 500, "a part of them");
+    assert_eq!(number(db, open).await, 2);
+    // A game that says its kind meanwhile keeps it.
+    run(
+        db,
+        "UPDATE game_record SET kind = 'lab' \
+         WHERE game_id = (SELECT max(game_id) FROM game_record)",
+    )
+    .await;
+    assert_eq!(filled(db).await, 3, "two parts of the games, the account");
+    assert_eq!(number(db, ranked).await, 1199);
+    assert_eq!((number(db, open).await, number(db, back).await), (0, 1));
+    assert!(!fill::step(db).await.expect("nothing"), "and it stays so");
+    let (ada, bans) = players::one(db, id(ADA), now())
+        .await
+        .expect("asked")
+        .expect("ada");
+    assert_eq!(ada.last_here.as_deref(), Some("2026-10-01"));
+    assert_eq!(bans.len(), 1);
+    assert_eq!(
+        (&*bans[0].reason, bans[0].lifted_by.as_deref()),
+        ("Spam", Some("it"))
+    );
+
+    // A new database has the same indexes and nothing to fill in.
+    let fresh = Sandbox::open("administration_fresh").await;
+    assert_eq!(filled(&fresh.db).await, 0);
+    assert_eq!(number(&fresh.db, back).await, 1);
+    let whole = "SELECT string_agg(replace(pg_get_indexdef(indexrelid), \
+                 current_schema() || '.', ''), ';' ORDER BY indexrelid::regclass::text) AS defs \
+             FROM pg_index WHERE indrelid = 'game_record'::regclass AND indisvalid";
+    let indexes = async |db: &DatabaseConnection| -> String {
+        db.query_one_raw(Statement::from_string(db.get_database_backend(), whole))
+            .await
+            .expect("asked")
+            .expect("a row")
+            .try_get("", "defs")
+            .expect("indexes")
+    };
+    let told = indexes(db).await;
+    assert!(told.contains("game_record_newest") && told.contains("game_record_untallied"));
+    assert_eq!(told, indexes(&fresh.db).await);
+    fresh.close().await;
     sandbox.close().await;
 }
 
@@ -531,7 +662,8 @@ async fn accounts_are_found_by_name_and_tag_and_keep_their_bans() {
         ]
     );
     // One that ran out by itself was not lifted.
-    players::banned(db, id(BEN), "Third", now(), ends, "ops")
+    let later = now() + Duration::minutes(5);
+    players::banned(db, id(BEN), "Third", later, ends, "ops")
         .await
         .expect("banned");
     players::lifted(db, id(BEN), now() + hour * 2, "ops")

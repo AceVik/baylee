@@ -1143,19 +1143,17 @@ pub async fn ban(
     let Some(row) = Accounts::find_by_id(id).one(&tx).await? else {
         return Ok(Banned::Nobody);
     };
+    // Its history first: it reads there which ban this one replaces.
+    let now = OffsetDateTime::now_utc();
+    baylee_db::manage::players::banned(&tx, id, reason, now, until.map(at), by).await?;
     Accounts::update_many()
-        .col_expr(
-            account::Column::BannedAt,
-            Expr::value(OffsetDateTime::now_utc()),
-        )
+        .col_expr(account::Column::BannedAt, Expr::value(now))
         .col_expr(account::Column::BannedUntil, Expr::value(until.map(at)))
         .col_expr(account::Column::BanReason, Expr::value(reason))
         .col_expr(account::Column::BannedBy, Expr::value(by))
         .filter(account::Column::Id.eq(id))
         .exec(&tx)
         .await?;
-    let now = OffsetDateTime::now_utc();
-    baylee_db::manage::players::banned(&tx, id, reason, now, until.map(at), by).await?;
     let banned = if row.guest {
         Banned::Guest
     } else {
@@ -1179,6 +1177,7 @@ pub async fn unban(db: &DatabaseConnection, account_id: &str, by: &str) -> Resul
     let none: Option<OffsetDateTime> = None;
     let no_text: Option<String> = None;
     let tx = db.begin().await?;
+    baylee_db::manage::players::lifted(&tx, id, OffsetDateTime::now_utc(), by).await?;
     let lifted = Accounts::update_many()
         .col_expr(account::Column::BannedAt, Expr::value(none))
         .col_expr(account::Column::BannedUntil, Expr::value(none))
@@ -1190,9 +1189,6 @@ pub async fn unban(db: &DatabaseConnection, account_id: &str, by: &str) -> Resul
         .await?
         .rows_affected
         > 0;
-    if lifted {
-        baylee_db::manage::players::lifted(&tx, id, OffsetDateTime::now_utc(), by).await?;
-    }
     tx.commit().await?;
     Ok(lifted)
 }
