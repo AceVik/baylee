@@ -141,6 +141,7 @@ fn stage(
         }
         let source = evidence.join("publication.json");
         private_write(&source, &central_api::encode(&publication)?)?;
+        super::write_report(&evidence, &candidate, &publication)?;
         sync_directory(&evidence)?;
         // A second worker cannot replace a slot's prepared content. Both workers
         // retain their evidence; Central still enforces the final immutable slot.
@@ -279,9 +280,18 @@ mod tests {
         let evidence = paths.iter().find(|path| path.is_dir()).unwrap();
         assert_eq!(
             fs::read_dir(evidence).unwrap().count(),
-            4,
-            "three complete records and their publication"
+            5,
+            "three complete records, their publication and the private certification report"
         );
+        let report: serde_json::Value =
+            serde_json::from_slice(&fs::read(evidence.join("report.json")).unwrap()).unwrap();
+        assert_eq!(
+            report["publication_digest"],
+            baylee_train_ops::files::hex(&first.digest)
+        );
+        assert_eq!(report["proofs"], first.certificate.witnesses.len());
+        assert_eq!(report["period"], serde_json::json!(period));
+        assert!(report["mana_ai"].is_object());
         for proof in &first.certificate.witnesses {
             use sha2::{Digest, Sha256};
             assert!((0..3).any(|index| {

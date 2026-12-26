@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod authored;
+mod calendar;
 mod timing;
 
 #[derive(Parser)]
@@ -35,6 +36,9 @@ struct Args {
     /// one per line. Each position gets a fresh seat at each requested depth.
     #[arg(long)]
     authored: bool,
+    /// Trusted Daily or Weekly evidence manifest. Never starts an online attempt.
+    #[arg(long, conflicts_with_all = ["authored", "timing_pairs", "traces"])]
+    calendar: Option<PathBuf>,
     /// Verify pairs of authored continuations and capture the priority
     /// menu at each divergence. Never reads the calendar or its traces.
     #[arg(long, conflicts_with_all = ["authored", "traces", "depths"])]
@@ -51,7 +55,12 @@ struct Trace {
     observations: usize,
 }
 
-fn play(net: &mut NetPlayer4, session: &mut Session, trace: &mut Trace) -> Result<bool> {
+fn play(
+    net: &mut NetPlayer4,
+    session: &mut Session,
+    trace: &mut Trace,
+    action_limit: usize,
+) -> Result<bool> {
     session.discard_frames();
     // The puzzle player sees only seat zero's views, including its visible hand.
     // Supplying the preset would also supply library information.
@@ -67,10 +76,7 @@ fn play(net: &mut NetPlayer4, session: &mut Session, trace: &mut Trace) -> Resul
             session.pump_at_most(1);
             continue;
         }
-        ensure!(
-            trace.actions.len() < advent::MAX_SOLUTION_ACTIONS,
-            "action limit"
-        );
+        ensure!(trace.actions.len() < action_limit, "action limit");
         let (pending, view) = session
             .view_for_with_context(SEAT)
             .context("no player question")?;
@@ -85,6 +91,7 @@ fn play(net: &mut NetPlayer4, session: &mut Session, trace: &mut Trace) -> Resul
 
 enum Puzzle {
     Door(u8),
+    Calendar(Box<calendar::Task>),
     Position {
         name: String,
         digest: String,
@@ -96,6 +103,7 @@ impl Puzzle {
     fn launch(&self) -> Result<Session> {
         match self {
             Self::Door(door) => Ok(advent::launch_local(*door)?),
+            Self::Calendar(task) => task.launch(),
             Self::Position { preset, .. } => Session::new(preset).context("invalid position"),
         }
     }
@@ -129,6 +137,7 @@ impl Puzzle {
 
     fn details(&self) -> Result<(String, Value)> {
         Ok(match self {
+            Self::Calendar(task) => task.details(),
             Self::Door(door) => {
                 let meta = advent::meta(*door).context("invalid Advent door")?;
                 (
@@ -152,7 +161,13 @@ fn trial(model: &Arc<BatchedNet4>, args: &Args, puzzle: &Puzzle, depth: u8) -> R
     net.set_strict_raw();
     let mut session = puzzle.launch()?;
     let mut trace = Trace::default();
-    let result = play(&mut net, &mut session, &mut trace);
+    let calendar = matches!(puzzle, Puzzle::Calendar(_));
+    let action_limit = if calendar {
+        baylee_train::challenges::Limits::default().answers as usize
+    } else {
+        advent::MAX_SOLUTION_ACTIONS
+    };
+    let result = play(&mut net, &mut session, &mut trace, action_limit);
     let (key, mut row) = puzzle.details()?;
     row["depth"] = json!(depth);
     row["actions"] = json!(trace.actions.len());
@@ -161,12 +176,24 @@ fn trial(model: &Arc<BatchedNet4>, args: &Args, puzzle: &Puzzle, depth: u8) -> R
     row["rule_refs_left_out"] = json!(net.rule_refs_left_out());
     match result {
         Ok(won) => {
-            let verified = puzzle.verify(&trace.actions)?;
+            let verified = puzzle.verify(&trace.actions).map_err(|error| {
+                if calendar {
+                    anyhow::anyhow!("calendar replay failed")
+                } else {
+                    error
+                }
+            })?;
             ensure!(won == verified, "disagreement on replay of {key} K{depth}");
             row["solved"] = json!(verified);
+            if calendar {
+                row["turn"] = json!(session.state().turn.number);
+            }
             if let Pending::GameOver(end) = session.pending() {
                 row["result"] = json!(end);
             }
+        }
+        Err(_) if calendar => {
+            row["error"] = json!("incomplete calendar trial");
         }
         Err(error) => {
             row["error"] = json!(format!("{error:#}"));
@@ -184,6 +211,7 @@ fn trial(model: &Arc<BatchedNet4>, args: &Args, puzzle: &Puzzle, depth: u8) -> R
 fn main() -> Result<()> {
     let args = Args::parse();
     ensure!(!args.out.exists(), "use a fresh directory");
+    let tasks = args.calendar.as_deref().map(calendar::read).transpose()?;
     let model = BatchedNet4::load_served(
         &args.model,
         BatchLimits4::for_rows(1),
@@ -201,12 +229,18 @@ fn main() -> Result<()> {
             "invalid or repeated depth"
         );
     }
-    std::fs::create_dir(&args.out)?;
+    let mut directory = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        directory.mode(0o700);
+    }
+    directory.create(&args.out)?;
     if let Some(path) = &args.timing_pairs {
         return timing::export(&model, path, &args.out);
     }
     let mut report = json!({"model":id,"depths":args.depths,"policy":"strict_raw","authored":args.authored,
-        "temperature":0,"catalog":"exact","initial_deck_known":false,
+        "temperature":0,"catalog":"exact","initial_deck_known":false,"calendar":tasks.is_some(),
         "evaluator":baylee_build::COMMIT,"rows":[]});
     let path = args.out.join("report.json");
     atomic_json(&path, &report)?;
@@ -222,7 +256,14 @@ fn main() -> Result<()> {
         report["calls"] = json!(model.by_depth());
         atomic_json(&path, &report)
     };
-    if args.authored {
+    if let Some(tasks) = tasks {
+        for task in tasks {
+            let puzzle = Puzzle::Calendar(Box::new(task));
+            for &depth in &args.depths {
+                score(&puzzle, depth)?;
+            }
+        }
+    } else if args.authored {
         let mut seen = std::collections::BTreeSet::new();
         for line in std::io::stdin().lock().lines() {
             let file = PathBuf::from(line?);
