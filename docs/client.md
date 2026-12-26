@@ -9680,9 +9680,9 @@ the left side."*
   stands on the tray's top edge.
 - **The log's and the zones' doors** stand in the bar's own row, directly left
   of the burger and its size (`ledge::tray::root_node`; the right column
-  reserves `tray::Doors::reserved` for them). They are still a retained node of their
-  own and not the shelf's children, because the shelf is rebuilt on every
-  sentence and the doors must always be there.
+  reserves `tray::Doors::reserved` for them). They are still a retained node
+  of their own and not the shelf's children, because the shelf is rebuilt on
+  every sentence and the doors must always be there.
 - **The players' strip** (`ledge::players`) hangs off the left end: one chip
   per seat, the reader's first, then the table's order with each team
   together. Between the portrait and life discs, the first line carries the
@@ -11261,7 +11261,10 @@ lays the whole shelf out from 640 × 360 to 4K in every language. Under a
 finger the switches and the sort button are a finger wide, their face stays
 28 px, and `icons::Reach` takes the rest of the height below them, under the
 hand's cards; the question's tray stands on the window's middle and slides
-off it only where an end is in the way (`controls::Room`).
+off it only where an end is in the way (`controls::Room`). A pointer's
+question that is too long for one line between the ends is written on two
+(`arrange`'s last rung, `buttons::TWO_LINE_PT`): on one it ran on, and took
+its answers under the doors.
 
 **The tooltip** (`hud::hint`, `Hint`) is one bubble for the whole table. It
 comes after 0.4 s of rest, and at once along a row where one was just up. It

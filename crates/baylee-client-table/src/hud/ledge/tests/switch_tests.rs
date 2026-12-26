@@ -3,6 +3,7 @@ use super::table::{FINGER, Shelf, decision, game, priority};
 use super::*;
 use crate::shellkit::InputClass;
 use baylee_client_core::prefs::AutoRule;
+use baylee_core::ids::PlayerId;
 use baylee_engine::choice::PlayerAction;
 use bevy::picking::pointer::PointerId;
 
@@ -81,6 +82,13 @@ fn the_switches_leave_with_the_seat() {
             reason: baylee_engine::win::EndReason::Draw,
         },
     ));
+    let mut replayed = game(3, 1);
+    replayed.replay = Some(crate::replay::status_tests::status(
+        0,
+        2,
+        baylee_client_core::replay::Perspective::Seat(PlayerId::new(0)),
+        baylee_client_core::replay::Perspectives::LOCAL,
+    ));
     let none = |duel: Duel, what: &str| {
         assert!(!switches::stand(&duel), "{what}");
         let mut shelf = Shelf::new(duel, DESK, InputClass::Pointer);
@@ -92,6 +100,7 @@ fn the_switches_leave_with_the_seat() {
     none(watching, "a spectator");
     none(out, "a seat that is out");
     none(over, "after the game");
+    none(replayed, "a replay");
     // And they go with it from a table where they stood.
     let mut shelf = Shelf::new(game(3, 1), DESK, InputClass::Pointer);
     assert_eq!(both(&mut shelf).len(), 2);

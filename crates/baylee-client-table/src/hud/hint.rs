@@ -365,3 +365,33 @@ fn spawn_bubble(commands: &mut Commands, fonts: &UiFonts) {
 /// floating chat/vault dialogs (`900..970`), so disabled-control explanations
 /// on modal sheets are never buried underneath the sheet they explain.
 const G_HINT: i32 = 1200;
+
+/// Wherever the control is, the bubble is off it and in the window: over it,
+/// under it at the top edge, and beside one that is as tall as the window.
+#[cfg(test)]
+#[test]
+fn the_bubble_is_off_its_control_and_in_the_window() {
+    let area = Rect::new(0.0, 0.0, 1280.0, 720.0);
+    let size = Vec2::new(300.0, 60.0);
+    for (owner, side) in [
+        (Rect::new(1240.0, 520.0, 1268.0, 548.0), Vec2::NEG_Y),
+        (Rect::new(12.0, 520.0, 40.0, 548.0), Vec2::NEG_Y),
+        (Rect::new(600.0, 4.0, 640.0, 32.0), Vec2::Y),
+        (Rect::new(20.0, 10.0, 300.0, 715.0), Vec2::X),
+        (Rect::new(900.0, 10.0, 1270.0, 715.0), Vec2::NEG_X),
+    ] {
+        let corner = beside(owner, owner.center(), size, area);
+        let bubble = Rect::from_corners(corner, corner + size);
+        assert!(
+            bubble.intersect(owner).is_empty(),
+            "{bubble:?} on {owner:?}"
+        );
+        assert!(area.contains(bubble.min) && area.contains(bubble.max));
+        let away = (bubble.center() - owner.center()) * side;
+        assert!(away.max_element() > 0.0, "{bubble:?} beside {owner:?}");
+    }
+    // One that fills the window: at least off the pointer.
+    let at = Vec2::new(640.0, 360.0);
+    let corner = beside(area, at, size, area);
+    assert!(!Rect::from_corners(corner, corner + size).contains(at));
+}
