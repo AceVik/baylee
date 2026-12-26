@@ -1,0 +1,614 @@
+### The pages of the administration: what its sections, tables and orders say.
+
+# The sections of the administration's page, in its list at the side.
+ManageSectionGames = Finished games
+ManageSectionCards = Cards
+ManageSectionCardUse = Card use
+ManageSectionStatistics = Statistics
+ManageSectionBalance = Balance
+ManageSectionHours = Play times
+ManageSectionAi = AI opponents
+ManageSectionNotices = Announcements
+ManageSectionCentral = Baylee Central
+ManageSectionLadder = Ladder
+ManageSectionMatches = Ranked games
+ManageSectionAiPlayers = AI players
+ManageSectionReports = Reports
+ManageSectionChallenges = Tasks & Tower
+ManageSectionChat = Chat
+ManageSectionAudit = Audit log
+# Days, seen from today, and the weekdays in short.
+ManageToday = Today
+ManageYesterday = Yesterday
+# Arguments: count
+ManageDaysAgo =
+    { $count ->
+        [one] { $count } day ago
+       *[other] { $count } days ago
+    }
+ManageMonday = Mon
+ManageTuesday = Tue
+ManageWednesday = Wed
+ManageThursday = Thu
+ManageFriday = Fri
+ManageSaturday = Sat
+ManageSunday = Sun
+# Why an answer is missing or an order was not carried out.
+ManageNotNow = Not possible right now.
+ManageMissing = This server does not offer that.
+ManageUnfit = The answer could not be read.
+ManagePasswordFirst = Sign in with your password again first.
+# How long something holds or stands.
+ManageForOneHour = 1 hour
+ManageForSixHours = 6 hours
+ManageForOneDay = 1 day
+ManageForSevenDays = 7 days
+ManageForThirtyDays = 30 days
+ManageForNinetyDays = 90 days
+ManageUntilLifted = until lifted
+# Arguments: moment
+# Arguments: moment
+ManageUntil = until { $moment }
+ManageWeightNote = Note
+ManageWeightWarning = Warning
+ManageWeightMaintenance = Maintenance
+ManageWeight = Weight
+ManageHowLong = For how long
+ManageStands = Stands for
+ManageBegins = Begins
+# Arguments: minutes
+ManageInMinutes = in { $minutes } min
+# What is typed into a question, and who reads it.
+ManageBanReason = Reason, the player reads it
+ManageBlockReason = Reason, players read it
+ManageSayLine = One line for everyone at the table
+ManageAnnounceText = What everyone reads
+ManageNoteText = Note, players never see it
+# The questions before an order, its button, and what is said once it is done.
+ManageSay = Say something
+# Arguments: table
+ManageSayTitle = Say something to “{ $table }”?
+ManageSayBody = Everyone at the table sees this line for two minutes.
+# Arguments: table
+ManageSaidDone = “{ $table }” has your line.
+ManageRemove = Remove
+# Arguments: player
+ManageRemoveTitle = Remove { $player } from the table?
+# Arguments: table
+ManageRemoveBody = The chair at “{ $table }” is freed. They may sit down again.
+# Arguments: player
+ManageRemoved = { $player } is no longer at the table.
+ManageBan = Ban
+# Arguments: player
+ManageBanTitle = Ban { $player }?
+ManageBanBody = They are signed out at once and cannot sign in here while the ban holds. A game they are in goes on without them.
+# Arguments: player
+ManageBanned = { $player } is banned.
+ManageLiftBan = Lift the ban
+# Arguments: player
+ManageLiftBanTitle = Lift the ban on { $player }?
+ManageLiftBanBody = They can sign in again at once.
+# Arguments: player
+ManageBanLifted = { $player } may sign in again.
+ManageBlock = Block
+# Arguments: card
+ManageBlockTitle = Block “{ $card }”?
+ManageBlockBody = No new game takes a deck with this card. Running games go on.
+# Arguments: card
+ManageBlocked = “{ $card }” is blocked.
+ManageLiftBlock = Lift the block
+# Arguments: card
+ManageLiftBlockTitle = Lift the block on “{ $card }”?
+ManageLiftBlockBody = Decks with this card can be played again at once.
+# Arguments: card
+ManageBlockLifted = “{ $card }” can be played again.
+ManageAnnounce = Announce
+ManageAnnounceNew = New announcement
+ManageAnnounceTitle = Tell everyone on this gateway?
+ManageAnnounceBody = Everyone in the lobby and at a table sees it once. It is plain text.
+ManageAnnounceMaintenance = Everyone sees a countdown until it begins. The gateway is not stopped by this.
+ManageAnnounced = Everyone is being told.
+ManageEndNotice = Take back
+ManageEndNoticeTitle = Take this announcement back?
+ManageEndNoticeBody = It disappears for everyone. Whoever has read it is told nothing.
+ManageNoticeEnded = The announcement is gone.
+ManageSwitchOn = Switch on
+ManageSwitchOff = Switch off
+# Arguments: player
+ManageAiOnTitle = Switch { $player } on?
+ManageAiOnBody = It gets matches again.
+# Arguments: player
+ManageAiOffTitle = Switch { $player } off?
+ManageAiOffBody = It gets no more matches. Running ones are played to the end.
+# Arguments: player
+ManageAiIsOn = { $player } is switched on.
+# Arguments: player
+ManageAiIsOff = { $player } is switched off.
+ManageAiSettingsTitle = Save the settings of all AI players?
+ManageAiSettingsSaved = The settings are saved.
+ManageStopAi = Stop all AI players
+ManageStopAiTitle = Stop all AI players?
+ManageStopAiBody = None gets another match until you change the settings again. Running matches are played to the end.
+ManageAiStopped = No AI player gets another match.
+ManageSet = Change
+# Arguments: state
+ManageReportStateTitle = Set this report to “{ $state }”?
+ManageReportStateBody = The person who sent it can see the new state.
+# Arguments: state
+ManageReportStateSet = The report is now “{ $state }”.
+ManageNoteAdd = Add a note
+ManageNoteTitle = Add a note to this report?
+ManageNoteBody = Only administrators read it.
+ManageNoteAdded = The note is saved.
+ManageApprove = Approve
+# Arguments: gateway
+ManageApproveTitle = Approve “{ $gateway }”?
+ManageApproveBody = Every player sees it in the list of gateways and can sign in there.
+# Arguments: gateway
+ManageApproved = “{ $gateway }” is approved.
+ManageDisable = Disable
+# Arguments: gateway
+ManageDisableTitle = Disable “{ $gateway }”?
+ManageDisableBody = It leaves the list, and nobody can sign in there with a Baylee account.
+# Arguments: gateway
+ManageDisabled = “{ $gateway }” is disabled.
+# The states of a report.
+ManageReportNew = New
+ManageReportTriaged = Read
+ManageReportInProgress = In progress
+ManageReportResolved = Solved
+ManageReportWontFix = Not planned
+ManageReportDuplicate = Duplicate
+ManageNotRecorded = Not recorded
+# The settings of the AI players.
+ManageAiFillIn = AI players fill searches
+ManageAiFillAfter = A search is filled after
+ManageAiDrain = Time to finish before a restart
+ManageAiSeats = Matches of all AI players at once
+ManageAiReserve = Engine places kept for people
+ManageAiCarousel = Matches between AI players at once
+ManageAiCarouselDaily = Matches between AI players a day
+ManageAiSettingsPart = Settings
+ManageNothingChanged = Nothing is changed yet.
+ManageDiscard = Discard
+# Arguments: moment
+ManageChangedAt = Last changed: { $moment }
+# What every section shares.
+# Arguments: count
+ManageCopied =
+    { $count ->
+        [one] { $count } row copied.
+       *[other] { $count } rows copied.
+    }
+# Arguments: count
+ManagePeriod =
+    { $count ->
+        [one] { $count } day
+       *[other] { $count } days
+    }
+# Arguments: count
+ManageHours =
+    { $count ->
+        [one] { $count } hour
+       *[other] { $count } hours
+    }
+ManageShare = Share
+ManageChange = Change
+ManageNothingYet = Nothing here yet.
+# Arguments: count
+ManageWaitingGames =
+    { $count ->
+        [one] { $count } game is still to be counted.
+       *[other] { $count } games are still to be counted.
+    }
+ManageDay = Day
+ManageWhen = When
+ManageState = State
+ManageKind = Kind
+ManageReason = Reason
+ManageHolds = Holds
+ManageBy = By
+ManageText = Text
+ManageGames = Games
+ManageGame = Game
+ManageBuild = Version
+ManageThisPeriod = This period
+ManagePeriodBefore = Period before
+# Arguments: day
+ManageCountedSince = Counted since { $day }.
+ManageFindHere = Search this table…
+ManageAnyDay = Any day
+ManageAnyFormat = All formats
+# Arguments: count
+ManageInSevenDays = { $count } new in 7 days
+# Arguments: count
+ManageADay = { $count } a day
+# Arguments: span
+ManageAgo = { $span } ago
+# Arguments: value
+# Arguments: value
+ManageNineOfTen = 9 of 10: up to { $value }
+# Arguments: value
+ManageNineteenOfTwenty = 19 of 20: up to { $value }
+# Arguments: count, share
+ManageInGames = in { $count } games ({ $share })
+# Arguments: count
+ManageOfGames = Games counted: { $count }
+# Arguments: share
+ManageWonOf = { $share } won
+# A share's change in points of a hundred: from 50 % to 53 % is +3.
+# Arguments: points
+ManagePoints = { $points } pts
+# Overview.
+ManageRunningGames = Games running
+# Arguments: count
+ManageOpenTables = Open tables: { $count }
+ManageNewAccountsToday = New accounts today
+# Arguments: count
+ManageGuestsNow = Guests online: { $count }
+ManageFailedRequests = Failed requests
+# Arguments: recent, day
+ManageErrorsIn = 5 min: { $recent } · 24 h: { $day }
+ManageLastBackup = Last backup
+ManageEnginesBusy = Engine places in use
+ManageNoEngineHost = No engine host is connected.
+# Arguments: count
+ManageEngineHosts =
+    { $count ->
+        [one] on { $count } machine
+       *[other] on { $count } machines
+    }
+ManageGamesADay = Games a day
+ManagePlayersADay = Players a day
+ManageWithoutRanked = Without ranked games
+# Tables that are open now.
+ManageTable = Table
+ManagePlayed = Playing
+ManageWaitsFor = Waiting for
+ManageAway = Away
+ManageSince = Duration
+ManageSpectators = Spectators
+# Arguments: count
+ManageMoreTables =
+    { $count ->
+        [one] { $count } more table is not listed.
+       *[other] { $count } more tables are not listed.
+    }
+# Arguments: count
+ManageMorePlayers =
+    { $count ->
+        [one] { $count } more player is not listed.
+       *[other] { $count } more players are not listed.
+    }
+ManageTableGone = This table is no longer open.
+# Arguments: number
+ManageSeat = Seat { $number }
+ManageSeatNumber = Seat
+ManageChairs = Seats
+# Arguments: span
+ManageAwayFor = away for { $span }
+# Arguments: moment
+ManageHouseFrom = the house AI plays from { $moment }
+# Arguments: span
+ManageThinksFor = thinking for { $span }
+ManageFree = free
+ManageLife = Life
+ManageSayNot = A line can only be said to a table that is being played.
+# Finished games.
+ManageEndedAt = Ended
+ManageEndHow = Outcome
+ManageLength = Length
+ManageTurns = Turns
+ManageGivenUp = Given up
+ManageAbandoned = Left alone
+ManageEndClosed = Closed by an administrator
+ManageCutOff = Broken off
+ManageOtherEnd = Other
+ManageFindFinished = Find a player by name…
+ManageRankedNoNames = A ranked duel does not name its players here.
+# Players.
+ManageHereNow = Here now
+ManageIsBanned = Banned
+ManageLastHere = Last here
+ManageAccountSince = Account since
+ManageBans = Bans
+ManageNoBan = Never banned.
+# Arguments: moment
+ManageLifted = lifted { $moment }
+# Arguments: moment, who
+ManageLiftedBy = lifted { $moment } by { $who }
+ManageYourself = This is you.
+ManageLatestGames = Latest games
+# Announcements.
+ManageShownNow = Shown
+ManageOver = Over
+# Arguments: moment
+ManageTakenBack = taken back { $moment }
+# Arguments: moment, who
+ManageTakenBackBy = taken back { $moment } by { $who }
+ManageNoNotice = Nothing has been announced yet.
+# Cards.
+ManageCard = Card
+ManageCardsFind = Search
+ManageCardsBlocks = Blocks
+ManageCardsSets = Sets
+ManageFindCard = Find a card by name…
+ManageFindCardHow = Type at least two letters of a card’s name.
+ManageFindMore = Not all are listed. Type more of the name.
+ManageFindBlock = Find a blocked card…
+ManageFindSet = Find a set…
+ManageIsBlocked = Blocked
+ManageNoBlock = No card has been blocked yet.
+ManageCoverage = Completeness
+ManageCoverageImplemented = Complete
+ManageCoverageGenerated = Generated
+ManageCoveragePartial = In part
+ManageCoverageUnimplemented = Not playable
+ManageCoverageAbsent = Missing
+ManagePlayable = Playable
+ManageNotPlayable = Not playable
+ManageCardsPlayable = Playable cards
+ManageCardsAll = Cards
+ManageMissingPart = What is missing
+# How often cards are played.
+ManageCoverageUse = Played cards by completeness
+ManageCoverageHow = Press a row to list only its cards.
+ManageCardsPlayed = Played
+ManageCardsNever = Never played
+ManageListPlayed = Most played
+ManageListWon = Most wins
+ManageListLost = Most losses
+ManageListCast = Most cast
+ManageListFaults = Conspicuous
+ManageListNever = Never played
+# Arguments: count
+ManageShareFrom = A share is shown from { $count } games on.
+# Arguments: day
+ManageCastSince = Casts and uses are counted since { $day }.
+ManageWinShare = Wins
+ManageDecided = Decided
+ManageCast = Cast
+ManageUsed = Used
+ManageCutOffGames = Broken off
+ManageReported = Reported
+# Statistics.
+ManageMedianLength = Median length
+ManageMedianTurns = Median turns
+ManageNineOfTenLength = 9 of 10 up to
+ManageNineOfTenTurns = Turns, 9 of 10
+ManageWithoutResult = Without a result
+ManageEnds = How games ended
+ManageAgainst = Who people played against
+ManageOpponent = Opponent
+ManageAiHouse = House AI
+ManageAiModel = Language model
+ManageAiNet = Trained AI
+ManageAlone = Nobody
+ManageFormats = Formats
+ManageColours = Deck colours
+ManageColour = Colours
+ManageCommanders = Commanders
+# Arguments: count
+ManageListedFrom = A commander is listed from { $count } decks on.
+# Arguments: day
+ManageKindsSince = The kinds of games are told apart since { $day }.
+ManageLengths = Length of the games
+ManageModes = Kinds of games
+ManageModesHow = Shares of the games begun, as they went for the people in them.
+ManageBegun = Begun
+ManagePeopleWon = People won
+ManagePeopleLost = People lost
+# When people play.
+ManageNewcomers = New players
+ManageCameBack = Came back
+ManageAwayTwoWeeks = Away for 2 weeks
+ManageAwayMonth = Away for 30 days
+ManageWeek = Games by weekday and hour
+ManageWeekHow = When games began, in your time.
+ManageHour = Hour
+ManageWeekday = Weekday
+ManageWeekdays = Games by weekday
+# Arguments: day
+ManageBackSince = Who came back is counted since { $day }.
+# Arguments: count
+ManageAwayUnknown = Accounts whose last visit is not known: { $count }
+# How well games run.
+ManageLost = Connections lost
+ManageBackInTime = Back in time
+ManageStoodIn = House AI took over
+ManageGamesLost = Games lost by it
+ManageClocks = Time ran out
+ManageAnswersByHour = Answer time by hour
+# Arguments: day
+ManageAnswersSince = Answer times are kept since { $day }.
+ManageMiddle = Median
+ManageSlowTwentieth = 19 of 20 up to
+# Who wins.
+ManageAllGames = All games
+ManagePeopleOnly = People only
+ManageTooFew = Too few games for a share.
+ManageBegan = Wins of who began
+ManageBeganByFormat = Wins of who began, by format
+# Arguments: day
+ManageBeganSince = Who began is recorded since { $day }.
+ManageDeckSizes = Wins by deck size
+ManageCardsInDeck = Cards in the deck
+ManageHalfOver = Half are over by turn
+ManageTurnsEnded = On which turn games ended
+# Arguments: turn
+ManageTurnNumber = Turn { $turn }
+# AIs in games with and without people.
+ManageAis = The AIs
+ManageAgainstPeople = Games with people
+ManageAmongAis = Games among AIs
+ManageAnswers = Decisions
+ManageStoodInAnswers = Decided by the stand-in
+ManageStoodInShare = Stand-in
+ManageWinsPeople = Wins against people
+ManageWinsAis = Wins against AIs
+ManageAiNames = A language model’s name is what it calls itself.
+# The server.
+# Arguments: rate
+ManageReceived = { $rate } received
+ManageCarried = Connections and games
+ManageSlowest = Slowest
+ManageEngines = Running engines
+ManageNoEngine = No engine is running.
+ManageCurrentBuild = current
+ManageOlderBuild = older, runs out
+ManageThisMachine = This server
+# Baylee Central.
+ManageNewAccounts = New accounts
+ManagePending = Waiting for approval
+ManageRankedGames = Ranked games
+# Arguments: count
+ManageAmongAisCount = { $count } of them among AI players
+ManageFilledShare = Filled by AI players
+ManageActive = People signed in
+ManageOnTheDay = On the day
+ManageOnTheWeek = In the 7 days to it
+ManageRetention = Who came back
+ManageRetentionHow = Of the accounts made in a week, the share seen again in the weeks after.
+# Arguments: week
+ManageWeekNumber = Week { $week } after
+ManageWeeksAfter = Weeks after
+ManageHostedBy = Where ranked games ran
+ManageCountries = Countries
+ManageCountry = Country
+ManageMonth = Month
+ManageSignIns = Sign-ins
+ManageRegistrations = Registrations
+ManageFewerThanFive = fewer than 5
+# The ladder.
+ManageMatchesPlayed = Matches played
+ManageWait = Median wait
+ManageWentUp = Promotions
+# Arguments: count
+ManageWentDown = Relegations: { $count }
+ManageMeanElo = Mean Elo, people
+# Arguments: elo
+ManageAiMean = AI players: { $elo }
+ManagePointsGained = Points gained, people
+# Arguments: points
+ManagePointsHow = AI players: { $points }
+ManageSpread = Elo of everyone
+# Arguments: people, ais
+ManageSpreadHow = Median: people { $people }, AI players { $ais }
+ManageElo = Elo
+ManageMeans = Mean Elo of who played
+ManageMoves = Points gained by people
+ManageMovesHow = Above zero the ladder rises.
+ManageLeagues = Leagues
+ManageLeague = League
+ManageLadderHow = Only the current season is counted.
+ManageArranged = Arranged
+ManageTwoPeople = Two people
+ManageFilledIn = Filled by an AI player
+ManageCarousel = Two AI players
+# Accounts of Baylee Central.
+ManageFindAccount = Find a name…
+ManageAccountPending = Not set up
+ManageAccountEnrolled = Set up
+ManageAccountUsed = In use
+ManageAccountMoved = Moved over
+ManageAccountRegistered = Registered
+ManageLastSignIn = Last sign-in
+ManageOrigin = Came by
+ManageAccountsHow = Rights, resets and deletions are done on the website.
+ManageAddress = Address
+ManageIsApproved = Approved
+ManageIsPending = Waiting
+ManageIsDisabled = Disabled
+ManageSeen = Seen
+ManageOwner = Owner
+# AI players of the ladder.
+ManageIsOn = On
+ManageIsOff = Off
+ManageBestElo = Best Elo
+ManageRunningNow = Running
+ManageRunner = Program
+ManageRunnerCurrent = up to date
+ManageRunnerBehind = plays older settings
+ManageRunnerNever = has not signed in yet
+ManageAiLabel = Name in the lists
+ManageAiProfile = Profile
+ManageRatings = Ratings
+ManageLosses = Losses
+# Reports.
+ManageFindReport = Search the reports…
+ManageReceivedAt = Received
+ManagePriority = Priority
+ManagePriorityCritical = Critical
+ManagePriorityHigh = High
+ManagePriorityNormal = Normal
+ManagePriorityLow = Low
+ManageNotes = Notes
+ManageReportBug = Bug
+ManageReportImprovement = Wish
+ManageReportFeedback = Feedback
+ManageReportCrash = Crash
+ManageReportOther = Other
+ManageReportWords = What was written
+ManageChangedLast = Last changed
+ManageLabels = Labels
+ManageIssue = Issue
+ManageRecord = Record of the game
+ManageNoteByYou = Your note
+ManageNoteByOther = Note of another administrator
+ManageNoteByProgram = Note of a program
+# Daily and Weekly tasks, and the Tower.
+ManageExpeditions = Expeditions
+ManageConquered = Tower conquered
+ManageFloorsCleared = Floors cleared in an expedition
+ManageFloors = Floors
+ManageFloor = Floor
+# Arguments: count
+ManageFloorsCount =
+    { $count ->
+        [one] { $count } floor
+       *[other] { $count } floors
+    }
+ManageFloorDuels = Duels by floor
+ManageTasks = Tasks
+ManageWonShare = Won
+ManageWonOnTurn = Won on turn
+# The chat, in numbers only.
+ManageMessagesSent = Messages sent
+ManageMessagesRefused = Messages refused
+ManageMessagesADay = Messages a day
+ManageMessagesHead = Messages
+ManageWhyRefused = Why messages were refused
+ManageChatAccounts = Accounts with chat
+# Arguments: count
+ManageChatDevices = Devices: { $count }
+ManageChatRejected = Not valid
+ManageChatBusy = Too many at once
+ManageChatConflict = Out of order
+ManageChatUnavailable = Server not ready
+ManageChatHow = Messages are encrypted. Only their number is known.
+# The audit log.
+ManageWho = Who
+ManageDidWhat = Did what
+ManageAbout = About
+ManageDidAdminGranted = made an administrator
+ManageDidAdminRemoved = removed as an administrator
+ManageDidResetIssued = sign-in reset issued
+ManageDidTagChanged = tag changed
+ManageDidLocked = account locked
+ManageDidErased = account erased
+ManageDidAiCreated = AI player created
+ManageDidAiChanged = AI player changed
+ManageDidAiEnabled = AI player switched on
+ManageDidAiDisabled = AI player switched off
+ManageDidAiRemoved = AI player removed
+ManageDidAiSettings = AI settings changed
+ManageDidAiRating = AI player’s rating set
+ManageDidApproved = gateway approved
+ManageDidDisabled = gateway disabled
+ManageDidRankedVerified = gateway cleared for ranked
+ManageDidRankedRevoked = gateway no longer ranked
+ManageDidTokenRevoked = gateway’s key withdrawn
+ManageDidRegistrationOpened = registration opened
+ManageDidRegistrationClosed = registration closed
+ManageDidReportStatus = report’s state changed
+ManageDidReportNote = note added to a report

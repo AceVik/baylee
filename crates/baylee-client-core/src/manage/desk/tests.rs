@@ -1,0 +1,785 @@
+//! The page over made-up answers: what every section says, in every language,
+//! with every answer, without one, and what an order asks before it is given.
+
+use std::collections::BTreeSet;
+
+use super::moments::Clock;
+use super::orders::{Deed, Intent};
+use super::section::{Rights, Section, Side};
+use super::sheet::{Block, Control, State, Tone, Weight};
+use super::wanted::{Answered, AtCentral, Trouble, Wanted};
+use super::{Act, Desk, Detail, Effect};
+use crate::i18n::Lang;
+use crate::manage::asks::{Order, Question};
+use crate::manage::made_up::stand::{MadeUp, NOW};
+use crate::manage::{Kind, Stage};
+
+const CLOCK: Clock = Clock {
+    now: NOW,
+    offset: 3_600,
+};
+const BOTH: Rights = Rights {
+    gateway: true,
+    central: Some(true),
+};
+
+fn desk() -> Desk {
+    let mut desk = Desk::default();
+    desk.grant(BOTH);
+    desk.opened(0.0);
+    desk
+}
+
+fn press(desk: &mut Desk, act: Act) -> Vec<Effect> {
+    desk.press(act, "", Lang::En, CLOCK, 0.0)
+}
+
+fn turned(section: Section, made_up: MadeUp) -> Desk {
+    let mut desk = desk();
+    press(&mut desk, Act::Section(section));
+    made_up.stand(&mut desk, CLOCK, 0.0);
+    desk
+}
+
+/// Every page there is: the sections, their parts, and the pages of one thing.
+fn pages() -> Vec<(String, Desk)> {
+    let mut pages = Vec::new();
+    for section in Section::ALL {
+        let desk = turned(section, MadeUp::default());
+        let parts = match section {
+            Section::Players | Section::AiPlayers => 2,
+            Section::Cards => 3,
+            _ => 1,
+        };
+        for part in 0..parts {
+            let mut desk = desk.clone();
+            press(&mut desk, Act::Part(part));
+            if section == Section::Cards && part == 0 {
+                desk.typed("shah", 0.0);
+                desk.tick(1.0);
+            }
+            MadeUp::default().stand(&mut desk, CLOCK, 0.0);
+            pages.push((format!("{}-{part}", section.key()), desk));
+        }
+    }
+    let id = |hex: &str| -> [u8; 16] {
+        let mut id = [0; 16];
+        for (at, byte) in id.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&hex[at * 2..at * 2 + 2], 16).unwrap();
+        }
+        id
+    };
+    let first = |wanted: AtCentral| -> [u8; 16] {
+        use crate::manage::central::Answer;
+        let Ok(Answered::Central(answer)) = MadeUp::default().answer(&Wanted::Central(wanted))
+        else {
+            panic!("no answer");
+        };
+        match *answer {
+            Answer::Accounts { accounts, .. } => accounts[0].id,
+            Answer::AiPlayers { players } => players[0].account,
+            Answer::Reports { reports, .. } => reports[0].id,
+            _ => id("00000000000000000000000000000000"),
+        }
+    };
+    let details = [
+        Detail::Table("game-0".into()),
+        Detail::Table("room-0".into()),
+        Detail::Player("019a0000-0000-7000-8000-000000000001".into()),
+        Detail::Set("arn".into()),
+        Detail::Account(first(AtCentral::Accounts {
+            text: String::new(),
+            before: None,
+        })),
+        Detail::Ai(first(AtCentral::AiPlayers)),
+        Detail::Report(first(AtCentral::Reports {
+            state: None,
+            text: String::new(),
+            offset: 0,
+        })),
+    ];
+    for (at, detail) in details.into_iter().enumerate() {
+        let mut desk = desk();
+        press(&mut desk, Act::Open(detail));
+        MadeUp::default().stand(&mut desk, CLOCK, 0.0);
+        pages.push((format!("detail-{at}"), desk));
+    }
+    pages
+}
+
+fn control_words(control: &Control, words: &mut Vec<String>) {
+    match control {
+        Control::Choice { label, options } => {
+            words.extend(label.clone());
+            words.extend(options.iter().map(|option| option.0.clone()));
+        }
+        Control::Press { text, off, .. } => {
+            words.push(text.clone());
+            words.extend(off.clone());
+        }
+        Control::Find(text) => words.push(text.clone()),
+        Control::Step { label, value, .. } => words.extend([label.clone(), value.clone()]),
+    }
+}
+
+fn block_words(block: &Block, lang: Lang, words: &mut Vec<String>) {
+    match block {
+        Block::Heading(text) | Block::Note(text, _) => words.push(text.clone()),
+        Block::Tiles(tiles) => {
+            for tile in tiles {
+                words.extend([tile.label.clone(), tile.value.clone()]);
+                words.extend(tile.note.clone());
+                words.extend(tile.change.as_ref().map(|change| change.text.clone()));
+            }
+        }
+        Block::Plot(plot) => {
+            words.extend([plot.title.clone(), plot.along.clone()]);
+            words.extend(plot.series.iter().map(|series| series.name.clone()));
+            block_words(&Block::Table(plot.table(lang)), lang, words);
+        }
+        Block::Table(table) => {
+            words.extend(table.title.clone());
+            words.extend(table.note.clone());
+            words.extend(table.columns.iter().map(|column| column.name.clone()));
+            for row in &table.rows {
+                words.extend(row.cells.iter().map(|cell| cell.text.clone()));
+                for press in &row.presses {
+                    control_words(press, words);
+                }
+                assert_eq!(row.cells.len(), table.columns.len(), "{}", table.id);
+            }
+            let keys: BTreeSet<&str> = table.rows.iter().map(|row| row.key.as_str()).collect();
+            assert_eq!(keys.len(), table.rows.len(), "{} has a key twice", table.id);
+        }
+        Block::Halves(a, b) => {
+            block_words(a, lang, words);
+            block_words(b, lang, words);
+        }
+        Block::Controls(controls) => {
+            for control in controls {
+                control_words(control, words);
+            }
+        }
+        Block::Facts(facts) => {
+            for fact in facts {
+                words.extend([fact.name.clone(), fact.value.clone()]);
+            }
+        }
+        Block::Words { label, text } => words.extend([label.clone(), text.clone()]),
+        Block::State(State::Empty(text) | State::Refused(text, _)) => words.push(text.clone()),
+        Block::State(State::Loading) => {}
+    }
+}
+
+fn words(desk: &Desk, lang: Lang) -> Vec<String> {
+    let sheet = desk.sheet(lang, CLOCK, 0.0);
+    let mut words = Vec::new();
+    for control in &sheet.controls {
+        control_words(control, &mut words);
+    }
+    for block in &sheet.blocks {
+        block_words(block, lang, &mut words);
+    }
+    words
+}
+
+fn states(blocks: &[Block]) -> Vec<&State> {
+    let mut found = Vec::new();
+    for block in blocks {
+        match block {
+            Block::State(state) => found.push(state),
+            Block::Halves(a, b) => {
+                found.extend(states(std::slice::from_ref(a)));
+                found.extend(states(std::slice::from_ref(b)));
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+fn table<'a>(blocks: &'a [Block], id: &str) -> &'a super::sheet::Table {
+    fn find<'a>(block: &'a Block, id: &str) -> Option<&'a super::sheet::Table> {
+        match block {
+            Block::Table(table) if table.id == id => Some(table),
+            Block::Halves(a, b) => find(a, id).or_else(|| find(b, id)),
+            _ => None,
+        }
+    }
+    blocks
+        .iter()
+        .find_map(|block| find(block, id))
+        .unwrap_or_else(|| panic!("no table {id}"))
+}
+
+fn plot<'a>(blocks: &'a [Block], id: &str) -> &'a super::sheet::Plot {
+    fn find<'a>(block: &'a Block, id: &str) -> Option<&'a super::sheet::Plot> {
+        match block {
+            Block::Plot(plot) if plot.id == id => Some(plot),
+            Block::Halves(a, b) => find(a, id).or_else(|| find(b, id)),
+            _ => None,
+        }
+    }
+    blocks
+        .iter()
+        .find_map(|block| find(block, id))
+        .unwrap_or_else(|| panic!("no chart {id}"))
+}
+
+#[test]
+fn every_page_says_something_in_every_language() {
+    for (name, desk) in pages() {
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        assert!(!sheet.blocks.is_empty(), "{name} is blank");
+        for state in states(&sheet.blocks) {
+            assert!(
+                matches!(state, State::Empty(_)),
+                "{name}: {state:?} with every answer there"
+            );
+        }
+        for lang in Lang::ALL {
+            for word in words(&desk, lang) {
+                assert!(!word.contains(['{', '}']), "{name} {lang:?}: {word}");
+                assert!(!word.trim().is_empty(), "{name} {lang:?} has an empty word");
+            }
+        }
+    }
+}
+
+#[test]
+fn without_an_answer_a_page_is_loading_and_shows_no_number() {
+    for section in Section::ALL {
+        let mut desk = desk();
+        press(&mut desk, Act::Section(section));
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        assert!(
+            states(&sheet.blocks).contains(&&State::Loading)
+                || section == Section::Cards && !states(&sheet.blocks).is_empty(),
+            "{section:?} does not say that it is loading"
+        );
+        assert!(
+            !sheet
+                .blocks
+                .iter()
+                .any(|block| matches!(block, Block::Tiles(_))),
+            "{section:?} shows tiles without an answer"
+        );
+    }
+}
+
+#[test]
+fn a_refused_answer_is_said_and_can_be_asked_for_again() {
+    let mut desk = desk();
+    press(&mut desk, Act::Section(Section::Statistics));
+    let wants = desk.sheet(Lang::En, CLOCK, 0.0).wants;
+    for wanted in &wants {
+        desk.sent(wanted);
+        desk.take(wanted, Err(Trouble::Busy), 1.0);
+    }
+    let sheet = desk.sheet(Lang::En, CLOCK, 1.0);
+    let states = states(&sheet.blocks);
+    assert!(
+        matches!(states[..], [State::Refused(_, true)]),
+        "{states:?}"
+    );
+    assert!(desk.due(&wants, 2.0).is_empty(), "asked again at once");
+    press(&mut desk, Act::Retry);
+    assert_eq!(desk.due(&wants, 2.0), wants);
+}
+
+#[test]
+fn an_old_answer_stays_and_says_its_age() {
+    let mut desk = turned(Section::Statistics, MadeUp::default());
+    let before = words(&desk, Lang::En);
+    for wanted in desk.sheet(Lang::En, CLOCK, 0.0).wants {
+        desk.sent(&wanted);
+        desk.take(&wanted, Err(Trouble::Unreachable), 400.0);
+    }
+    assert_eq!(words(&desk, Lang::En), before);
+    let sheet = desk.sheet(Lang::En, CLOCK, 420.0);
+    let stale = sheet.stale.expect("it is old");
+    assert!(stale.contains("7 min"), "{stale}");
+    assert_eq!(sheet.as_of, Some(NOW - 420));
+}
+
+#[test]
+fn an_account_sees_the_sections_of_its_rights() {
+    let mut desk = Desk::default();
+    desk.grant(Rights {
+        gateway: true,
+        central: Some(false),
+    });
+    assert!(desk.sections().iter().all(|s| s.side() == Side::Gateway));
+    assert!(desk.sections().contains(&Section::Statistics));
+    desk.grant(Rights {
+        gateway: false,
+        central: Some(true),
+    });
+    assert!(desk.sections().iter().all(|s| s.side() == Side::Central));
+    assert_eq!(
+        desk.section().side(),
+        Side::Central,
+        "it left the gateway's"
+    );
+    desk.grant(BOTH);
+    assert_eq!(desk.sections().len(), Section::ALL.len());
+}
+
+#[test]
+fn central_opens_its_sections_only_once_it_answered() {
+    let mut desk = Desk::default();
+    desk.grant(Rights {
+        gateway: true,
+        central: None,
+    });
+    assert!(!desk.sections().contains(&Section::Ladder));
+    let wanted = Wanted::Central(AtCentral::Overview);
+    desk.take(&wanted, MadeUp::default().answer(&wanted), 0.0);
+    assert!(desk.sections().contains(&Section::Ladder));
+    let mut other = Desk::default();
+    other.grant(Rights {
+        gateway: true,
+        central: None,
+    });
+    other.take(&wanted, Err(Trouble::Missing), 0.0);
+    assert!(!other.sections().contains(&Section::Ladder));
+}
+
+#[test]
+fn an_older_gateway_shows_what_it_has_and_no_error() {
+    let old = MadeUp {
+        older: true,
+        central: false,
+        ..MadeUp::default()
+    };
+    let mut desk = Desk::default();
+    desk.grant(Rights {
+        gateway: true,
+        central: Some(false),
+    });
+    press(&mut desk, Act::Section(Section::Tables));
+    old.stand(&mut desk, CLOCK, 0.0);
+    let sections = desk.sections();
+    assert_eq!(
+        sections,
+        Section::ALL
+            .into_iter()
+            .filter(|section| section.of_old())
+            .collect::<Vec<_>>()
+    );
+    assert!(sections.contains(&Section::Overview) && sections.contains(&Section::Server));
+    for section in sections {
+        press(&mut desk, Act::Section(section));
+        old.stand(&mut desk, CLOCK, 0.0);
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        assert!(
+            states(&sheet.blocks)
+                .iter()
+                .all(|state| matches!(state, State::Empty(_))),
+            "{section:?}: {:?}",
+            states(&sheet.blocks)
+        );
+        assert!(
+            // Its tables tell that it is still the older one.
+            !sheet
+                .wants
+                .iter()
+                .any(|w| matches!(w, Wanted::Gateway(question) if *question != Question::Tables)),
+            "{section:?} asks an older gateway what it does not have"
+        );
+    }
+}
+
+#[test]
+fn a_section_its_server_does_not_have_leaves_the_list() {
+    let mut desk = desk();
+    press(&mut desk, Act::Section(Section::Balance));
+    let wanted = Wanted::Gateway(Question::Balance {
+        days: 30,
+        people_only: false,
+    });
+    assert!(desk.sheet(Lang::En, CLOCK, 0.0).wants.contains(&wanted));
+    desk.take(&wanted, Err(Trouble::Missing), 0.0);
+    let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+    assert!(matches!(
+        states(&sheet.blocks)[..],
+        [State::Refused(_, false)]
+    ));
+    press(&mut desk, Act::Section(Section::Overview));
+    assert!(!desk.sections().contains(&Section::Balance));
+    assert!(desk.sections().contains(&Section::Statistics));
+}
+
+#[test]
+fn nothing_is_shown_once_the_right_is_over() {
+    for section in Section::ALL {
+        if section.side() == Side::Central {
+            continue;
+        }
+        let mut desk = turned(section, MadeUp::default());
+        desk.take(&Wanted::Overview, Err(Trouble::RightEnded), 1.0);
+        let sheet = desk.sheet(Lang::En, CLOCK, 1.0);
+        assert!(
+            sheet.blocks.iter().all(|block| matches!(
+                block,
+                Block::State(State::Refused(_, _) | State::Loading | State::Empty(_))
+            )),
+            "{section:?} still shows {:?}",
+            sheet.blocks
+        );
+        assert!(desk.gateway_name().is_none());
+    }
+}
+
+#[test]
+fn an_order_asks_once_and_is_given_once() {
+    let mut desk = turned(Section::Tables, MadeUp::default());
+    let close = Intent::Close {
+        game: "game-0".into(),
+        name: "Forest night".into(),
+        kind: Kind::Room,
+        stage: Stage::Playing,
+    };
+    assert!(press(&mut desk, Act::Ask(close.clone())).is_empty());
+    let said = desk.asked().expect("it asks").said(Lang::En);
+    assert!(said.title.contains("Forest night"), "{}", said.title);
+    assert_eq!(said.weight, Weight::Danger);
+    // It wants a reason, and does nothing without one.
+    assert!(press(&mut desk, Act::Go).is_empty());
+    let done = desk.press(Act::Go, " Update ", Lang::En, CLOCK, 0.0);
+    assert_eq!(
+        done,
+        [Effect::Do(Deed::Close {
+            game: "game-0".into(),
+            reason: "Update".into()
+        })]
+    );
+    assert!(
+        desk.press(Act::Go, "Update", Lang::En, CLOCK, 0.0)
+            .is_empty()
+    );
+    // Closed and opened again, it is still on its way.
+    press(&mut desk, Act::Cancel);
+    press(&mut desk, Act::Ask(close));
+    assert!(desk.asked().is_some_and(|asked| asked.sent));
+    desk.carried(Ok(()), Lang::En, 1.0);
+    assert!(desk.asked().is_none());
+    let line = desk.said().expect("it says so");
+    assert_eq!(line.tone, Tone::Good);
+    assert!(line.text.contains("Forest night"), "{}", line.text);
+    // What the order changed is asked for again.
+    let wants = desk.sheet(Lang::En, CLOCK, 1.0).wants;
+    assert!(desk.due(&wants, 1.0).contains(&Wanted::Live));
+}
+
+#[test]
+fn a_refused_order_keeps_its_question_and_says_why() {
+    let mut desk = desk();
+    let ban = Intent::Ban {
+        account: "019a0000-0000-7000-8000-000000000001".into(),
+        name: "Bram#1001".into(),
+    };
+    press(&mut desk, Act::Ask(ban));
+    press(&mut desk, Act::Choose { pick: 0, option: 4 });
+    let done = desk.press(Act::Go, "Spam", Lang::En, CLOCK, 0.0);
+    let [Effect::Do(Deed::Gateway(Order::Ban { until, .. }))] = &done[..] else {
+        panic!("{done:?}");
+    };
+    assert_eq!(*until, None, "until lifted");
+    desk.carried(Err(Trouble::Refused), Lang::En, 1.0);
+    let asked = desk.asked().expect("the question stands");
+    assert!(!asked.sent);
+    assert_eq!(asked.trouble, Some(Trouble::Refused));
+    // The thing is gone: the question goes too.
+    desk.press(Act::Go, "Spam", Lang::En, CLOCK, 2.0);
+    desk.carried(Err(Trouble::NotNow), Lang::En, 3.0);
+    assert!(desk.asked().is_none());
+    assert_eq!(desk.said().map(|line| line.tone), Some(Tone::Bad));
+}
+
+#[test]
+fn what_cannot_be_undone_stands_apart_from_what_can() {
+    for (name, desk) in pages() {
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        let mut rows = vec![sheet.controls.clone()];
+        for block in &sheet.blocks {
+            if let Block::Controls(controls) = block {
+                rows.push(controls.clone());
+            }
+        }
+        for row in rows {
+            let danger = |control: &Control| {
+                matches!(
+                    control,
+                    Control::Press {
+                        weight: Weight::Danger,
+                        ..
+                    }
+                )
+            };
+            let first = row.iter().position(danger).unwrap_or(row.len());
+            assert!(
+                row[first..].iter().all(danger) || name.starts_with("ai-players"),
+                "{name}: a harmless control follows a dangerous one"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_copied_table_is_what_was_found_in_its_order() {
+    let mut desk = turned(Section::Statistics, MadeUp::default());
+    let effects = press(&mut desk, Act::Copy("commanders"));
+    let [Effect::Copy(text)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+    let table = table(&sheet.blocks, "commanders");
+    assert_eq!(lines.len(), table.found + 1);
+    let columns = lines[0].split('\t').count();
+    assert!(lines.iter().all(|line| line.split('\t').count() == columns));
+    // A chart's numbers too.
+    let effects = press(&mut desk, Act::Copy("games-by-day"));
+    assert!(matches!(&effects[..], [Effect::Copy(text)] if text.lines().count() > 20));
+}
+
+#[test]
+fn a_sum_nobody_counted_yet_is_left_out() {
+    let mut desk = desk();
+    press(&mut desk, Act::Section(Section::Statistics));
+    let wanted = Wanted::Gateway(Question::Statistics { days: 30 });
+    let Ok(Answered::Statistics(mut sums)) = MadeUp::default().answer(&wanted) else {
+        panic!("no statistics");
+    };
+    let rows = |desk: &Desk| {
+        table(&desk.sheet(Lang::En, CLOCK, 0.0).blocks, "ends")
+            .rows
+            .iter()
+            .map(|row| row.key.clone())
+            .collect::<Vec<_>>()
+    };
+    sums.ends.given_up = Some(0);
+    desk.take(&wanted, Ok(Answered::Statistics(sums.clone())), 0.0);
+    assert!(rows(&desk).contains(&"Given up".to_owned()));
+    sums.ends.given_up = None;
+    sums.before = None;
+    desk.take(&wanted, Ok(Answered::Statistics(sums)), 0.0);
+    assert!(!rows(&desk).contains(&"Given up".to_owned()));
+    // Without the period before there is no change, not one of nothing.
+    let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+    let Block::Tiles(tiles) = &sheet.blocks[0] else {
+        panic!("no tiles");
+    };
+    assert!(tiles.iter().all(|tile| tile.change.is_none()));
+}
+
+#[test]
+fn a_wait_nobody_kept_is_not_a_wait_of_nothing() {
+    use crate::manage::central::Answer;
+    let wanted = Wanted::Central(AtCentral::Ladder(30));
+    let mut desk = turned(Section::Ladder, MadeUp::default());
+    let tiles = |desk: &Desk| {
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        let Block::Tiles(tiles) = &sheet.blocks[0] else {
+            panic!("no tiles");
+        };
+        tiles.iter().map(|t| t.label.clone()).collect::<Vec<_>>()
+    };
+    assert!(tiles(&desk).contains(&"Median wait".to_owned()));
+    let Ok(Answered::Central(mut answer)) = MadeUp::default().answer(&wanted) else {
+        panic!("no ladder");
+    };
+    if let Answer::Ladder { ladder } = &mut *answer {
+        ladder.now.waits = 0;
+    }
+    desk.take(&wanted, Ok(Answered::Central(answer)), 0.0);
+    assert!(!tiles(&desk).contains(&"Median wait".to_owned()));
+}
+
+#[test]
+fn central_counts_both_periods_from_one_answer() {
+    let desk = turned(Section::Central, MadeUp::default());
+    let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+    assert!(
+        sheet
+            .wants
+            .contains(&Wanted::Central(AtCentral::Statistics(60)))
+    );
+    let Block::Tiles(tiles) = &sheet.blocks[0] else {
+        panic!("no tiles");
+    };
+    let new = tiles
+        .iter()
+        .find(|tile| tile.label == "New accounts")
+        .expect("a tile of the new accounts");
+    assert_eq!(new.change.as_ref().map(|c| c.tone), Some(Tone::Good));
+    let days = plot(&sheet.blocks, "ranked-by-day");
+    assert_eq!(days.places.len(), 30);
+    let first = days.series.iter().find_map(|s| s.values.last().copied());
+    assert!(first.flatten().is_some());
+}
+
+#[test]
+fn the_week_is_told_in_the_readers_time() {
+    let desk = turned(Section::Hours, MadeUp::default());
+    let sum = |offset: i32| -> f64 {
+        let clock = Clock { now: NOW, offset };
+        let sheet = desk.sheet(Lang::En, clock, 0.0);
+        plot(&sheet.blocks, "week")
+            .series
+            .iter()
+            .flat_map(|series| series.values.iter().flatten())
+            .sum()
+    };
+    let at = |offset: i32| {
+        let clock = Clock { now: NOW, offset };
+        let sheet = desk.sheet(Lang::En, clock, 0.0);
+        plot(&sheet.blocks, "week").series[0].values.clone()
+    };
+    assert!(
+        (sum(0) - sum(3_600)).abs() < f64::EPSILON,
+        "a game was lost"
+    );
+    assert_eq!(at(0)[10], at(3_600)[11]);
+}
+
+#[test]
+fn a_day_of_the_chart_opens_its_games() {
+    let mut desk = turned(Section::Statistics, MadeUp::default());
+    let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+    let act = plot(&sheet.blocks, "games-by-day").opens[3].clone();
+    let Act::GamesOf(day) = act else {
+        panic!("{act:?}");
+    };
+    press(&mut desk, act);
+    assert_eq!(desk.section(), Section::Games);
+    let wants = desk.sheet(Lang::En, CLOCK, 0.0).wants;
+    let sought = wants.iter().find_map(|wanted| match wanted {
+        Wanted::Gateway(Question::Games(sought)) => Some(sought),
+        _ => None,
+    });
+    let day = super::moments::written_day(day);
+    assert_eq!(sought.map(|sought| &sought.day), Some(&day));
+}
+
+#[test]
+fn what_is_typed_is_searched_for_after_a_moment() {
+    let mut desk = turned(Section::Players, MadeUp::default());
+    let asked = |desk: &Desk| {
+        desk.sheet(Lang::En, CLOCK, 0.0)
+            .wants
+            .into_iter()
+            .find_map(|wanted| match wanted {
+                Wanted::Gateway(Question::Players { text, .. }) => Some(text),
+                _ => None,
+            })
+    };
+    desk.typed("ad", 10.0);
+    desk.tick(10.1);
+    assert_eq!(asked(&desk).as_deref(), Some(""), "each letter asks");
+    desk.typed("ada", 10.2);
+    desk.tick(10.5);
+    assert_eq!(asked(&desk).as_deref(), Some(""));
+    desk.tick(10.7);
+    assert_eq!(asked(&desk).as_deref(), Some("ada"));
+}
+
+#[test]
+fn a_page_asks_only_for_what_it_shows() {
+    for (name, desk) in pages() {
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        assert!(sheet.wants.len() <= 7, "{name} asks {:?}", sheet.wants);
+        let mut asking = desk.clone();
+        assert!(asking.due(&sheet.wants, 1.0).is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn the_settings_of_the_ai_players_are_changed_together() {
+    let mut desk = turned(Section::AiPlayers, MadeUp::default());
+    press(&mut desk, Act::Part(1));
+    MadeUp::default().stand(&mut desk, CLOCK, 0.0);
+    let steps = |desk: &Desk| {
+        desk.sheet(Lang::En, CLOCK, 0.0)
+            .blocks
+            .into_iter()
+            .filter_map(|block| match block {
+                Block::Controls(controls) => controls.into_iter().next(),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = steps(&desk);
+    assert_eq!(before.len(), 7);
+    let Control::Step {
+        more: Some(more), ..
+    } = before[1].clone()
+    else {
+        panic!("{:?}", before[1]);
+    };
+    press(&mut desk, more);
+    assert_ne!(steps(&desk)[1], before[1]);
+    let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+    let save = sheet.controls.iter().find_map(|control| match control {
+        Control::Press {
+            act: act @ Act::Ask(Intent::AiSettings { .. }),
+            off: None,
+            ..
+        } => Some(act.clone()),
+        _ => None,
+    });
+    press(&mut desk, save.expect("it can be saved"));
+    // The question names what changes, and nothing else.
+    let said = desk.asked().expect("it asks").said(Lang::En);
+    assert_eq!(said.body.len(), 1, "{:?}", said.body);
+    let done = desk.press(Act::Go, "", Lang::En, CLOCK, 0.0);
+    assert!(matches!(done[..], [Effect::Do(Deed::Central(_))]));
+    desk.carried(Ok(()), Lang::En, 0.0);
+    press(&mut desk, Act::Unsettled);
+    assert_eq!(steps(&desk), before);
+}
+
+#[test]
+fn a_question_of_its_own_words_for_every_order() {
+    let id = [7; 16];
+    let intents = [
+        Intent::Say {
+            game: "g".into(),
+            name: "Table".into(),
+        },
+        Intent::Announce,
+        Intent::StopAllAi,
+        Intent::ReportNote { report: id },
+        Intent::GatewayApproval {
+            gateway: id,
+            name: "Quiet Corner".into(),
+            enabled: false,
+        },
+        Intent::GatewayApproval {
+            gateway: id,
+            name: "Quiet Corner".into(),
+            enabled: true,
+        },
+        Intent::BlockCard {
+            card: 1,
+            name: "Island".into(),
+        },
+        Intent::LiftBlock {
+            block: "b".into(),
+            name: "Island".into(),
+        },
+    ];
+    let mut titles = BTreeSet::new();
+    for intent in intents {
+        for lang in Lang::ALL {
+            let said = super::orders::Asked::new(intent.clone()).said(lang);
+            for text in [&said.title, &said.go].into_iter().chain(&said.body) {
+                assert!(!text.contains(['{', '}']), "{lang:?}: {text}");
+            }
+            if lang == Lang::En {
+                assert!(titles.insert(said.title));
+            }
+        }
+    }
+}
