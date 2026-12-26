@@ -857,6 +857,24 @@ floats, and the tactical guard taps mana only for a sink it can see, so in
 tactical mode the net foretells only with mana already floating; raw mode
 has no such guard.
 
+Ninjutsu needs an unblocked attacker. The engine can list the unpaid
+activation in `LegalActions.unpaid_abilities` after blockers. That hint
+is for planning. The ordinary activation candidate appears in
+`LegalActions.abilities` once the pool can pay, including for commander
+ninjutsu from the command zone. The tactical layer checks the offered
+price and reachable colors for the cost of returning an unblocked attacker.
+This keeps usable mana sources selectable even when the ability comes
+from outside the battlefield. The player can still pass.
+
+To diagnose a missed activation, replay the player's actions through
+blockers and check which card is still available, the mana pool, untapped
+sources and both lists above. Compare a separate replay that hands control
+to the player at the same window with the mana sources untapped. A third
+probe can stop just after payment to check the activation's candidate
+index and decoded source. Score only the unassisted game as a solve.
+Raw G3 puzzle runs bypass tactical choices. A change to mana planning
+in tactical play leaves the raw model and its training labels unchanged.
+
 Older encodings are byte for byte as they were:
 `encoder_contract::pins` hashes everything the four encoders write on two
 scripted games against digests taken before the change, and convert4 output

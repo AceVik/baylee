@@ -945,9 +945,37 @@ pub(super) fn active_source_requires_tap_self(
     }
 }
 
+/// The engine supplies the price only while the activation's other costs
+/// (including an unblocked attacker) can be paid. Its source is in hand or
+/// the command zone, outside the battlefield scan for mana sinks.
+fn reachable_ninjutsu(
+    view: &PlayerView,
+    legal: &LegalActions,
+    &(source, index, ref price): &(ObjectId, u32, ManaCost),
+    total_reachable: u32,
+) -> bool {
+    if view.phase != Phase::Combat || price.cmc() > total_reachable {
+        return false;
+    }
+    let Some(identity) = lookup_card_identity(view, source) else {
+        return false;
+    };
+    let Some(AbilityDef::ActivatedConditional { cost, .. } | AbilityDef::Activated { cost, .. }) =
+        baylee_cards::by_index(identity.index).and_then(|card| {
+            card.abilities_for_face(usize::from(identity.face))
+                .get(index as usize)
+        })
+    else {
+        return false;
+    };
+    let actor = view.decision_player.unwrap_or(view.seat);
+    cost.parts.contains(&CostPart::ReturnUnblockedAttacker)
+        && spell_colors_reachable_inner(view, actor, Some(legal), None, None, price)
+}
+
 #[allow(
     clippy::too_many_lines,
-    reason = "Checks owed payment, castable/payable spells, and reachable non-mana permanent abilities"
+    reason = "Checks owed payment, spells and reachable non-mana abilities"
 )]
 fn has_reachable_mana_sink(view: &PlayerView, legal: &LegalActions) -> bool {
     let actor = view.decision_player.unwrap_or(view.seat);
@@ -1136,7 +1164,10 @@ fn has_reachable_mana_sink(view: &PlayerView, legal: &LegalActions) -> bool {
         }
     }
 
-    false
+    legal
+        .unpaid_abilities
+        .iter()
+        .any(|hint| reachable_ninjutsu(view, legal, hint, total_reachable))
 }
 
 pub(super) fn abilities_of_battlefield_object(obj: &PublicObject) -> Option<&'static [AbilityDef]> {
@@ -4757,10 +4788,15 @@ fn unmet_color_deficit(view: &PlayerView, legal: &LegalActions) -> [u32; 6] {
             }
         }
         if !any_payable_accum {
-            for &(src, ab_idx, ref cost) in &legal.unpaid_abilities {
+            for hint in &legal.unpaid_abilities {
+                let &(src, ab_idx, ref cost) = hint;
                 if legal.abilities.contains(&(src, ab_idx))
                     || !is_activated_ability_worth_activating_now(view, src, ab_idx)
                 {
+                    continue;
+                }
+                if reachable_ninjutsu(view, legal, hint, total_reachable) {
+                    accum_cost(cost, false);
                     continue;
                 }
                 let Some(obj) = view.object(src) else {
