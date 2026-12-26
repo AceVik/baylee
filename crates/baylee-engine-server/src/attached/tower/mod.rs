@@ -43,7 +43,7 @@ pub(super) async fn play<S: AsyncRead + AsyncWrite + Unpin>(
             )
         })??
     } else {
-        let restored = recovery::restore(&mut connection, *setup, progress).await?;
+        let restored = Box::pin(recovery::restore(&mut connection, *setup, progress)).await?;
         progress = restored.1;
         restored.0
     };
