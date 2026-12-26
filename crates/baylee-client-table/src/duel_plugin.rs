@@ -550,7 +550,7 @@ impl Plugin for DuelPlugin {
             .add_systems(OnExit(DuelPhase::Playing), hud::hint::seat::release);
         app.init_resource::<hud::hint::seat::Request>().add_systems(
             PostUpdate,
-            hud::hint::seat::place
+            (hud::hint::seat::place, hud::hint::place)
                 .after(bevy::ui::UiSystems::Layout)
                 .before(bevy::ui::UiSystems::PostLayout),
         );

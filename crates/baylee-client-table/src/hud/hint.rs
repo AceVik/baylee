@@ -13,40 +13,69 @@
 //! bubble opens, so the lines' meaning is never colour alone.
 //!
 //! A seat routes to one detailed card, including the account when available.
-//! Other hints share a bubble. It is placed once, when the hovered control
-//! changes, beside where the pointer entered it, and then left alone: a
-//! tooltip that chased the pointer would relayout the interface on every
-//! frame the pointer moved. For fingers, the shell presents a larger shared
-//! help panel on hold. Seat cards have their own touch controls.
+//! Other hints share a bubble. It comes after a short rest, stands beside the
+//! control and not on it (over it, where there is room) and is then left
+//! alone: a tooltip that chased the pointer would relayout the interface on
+//! every frame the pointer moved. The focus a key moved is shown the same
+//! way. For fingers, the shell presents a larger shared help panel on hold.
+//! Seat cards have their own touch controls.
 
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
 pub mod seat;
 
-/// The words a control is named by.
+/// The words of a control: its name, and under it what it says about itself.
+/// A hint of one line is one sentence, as it always was; one of several has
+/// its first line set apart.
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
 #[require(bevy::picking::hover::PickingInteraction)]
 pub struct Hint(pub String);
+
+impl Hint {
+    /// Its first line, which is who it is. A control drawn anew, or saying
+    /// something else since it was pressed, is still the one it was.
+    fn name(&self) -> &str {
+        self.0.lines().next().unwrap_or_default()
+    }
+}
 
 /// The one bubble that says the hovered control's [`Hint`].
 #[derive(Component, Default)]
 pub struct HintBubble {
     /// The control it is saying, so a pointer resting on it costs nothing.
     shown: Option<Entity>,
+    /// Where the pointer came onto it: a wide control's bubble stands there.
+    entered: Option<Vec2>,
 }
 
-/// The bubble's text size.
+/// The bubble's text size, and its first line's where there is a second.
 const HINT_PT: f32 = 11.0;
+const HINT_NAME_PT: f32 = 12.0;
 
-/// Where the bubble stands from the pointer.
-const HINT_OFFSET: Vec2 = Vec2::new(14.0, 20.0);
+/// How long the pointer rests on a control before the bubble is up, seconds.
+/// Shorter reads as something the pointer does in passing.
+const HINT_PAUSE: f32 = 0.4;
+
+/// How long after one bubble the next needs no pause: a pointer going along a
+/// row of icons is reading it.
+const HINT_WARM: f32 = 0.3;
+
+/// Between the bubble and the control it names.
+const HINT_GAP: f32 = 8.0;
 
 /// The widest the bubble grows before it wraps.
 const HINT_MAX_W: f32 = 340.0;
 
-/// Keep all four corners of a rotated control clear, including when a
-/// scaled table is shown on a high-density monitor. Bevy's inverse factor already
-/// includes both DPI and `UiScale`.
+/// A control wider than this has its bubble where the pointer came onto it
+/// rather than over its middle.
+const HINT_WIDE: f32 = 96.0;
+
+/// How many frames a control may be missing before its bubble goes: the shelf
+/// is drawn anew on every view, and picking finds the new button a frame later.
+const HINT_REDRAWN: u8 = 2;
+
+/// Its center and axis-aligned extent in logical window coordinates. A
+/// rotated or scaled control has more than its untransformed size on screen.
 fn hint_bounds(owner: &ComputedNode, position: &UiGlobalTransform) -> Rect {
     let axes = position.matrix2;
     let extent = axes.x_axis.abs() * owner.size().x + axes.y_axis.abs() * owner.size().y;
@@ -54,8 +83,31 @@ fn hint_bounds(owner: &ComputedNode, position: &UiGlobalTransform) -> Rect {
     Rect::from_center_size(position.translation * factor, extent * factor)
 }
 
-/// Shows the hovered control's hint, and hides it when nothing named is
-/// under the pointer.
+/// What the pointer or the focus rests on, and since when. A system's own
+/// memory and no component: it counts frames, and counting marks nothing as
+/// changed on a table at rest.
+#[derive(Default)]
+pub struct Rest {
+    /// The [`Hint::name`] rested on; empty for none.
+    name: String,
+    /// When it was come onto.
+    since: f32,
+    /// Until when another control's bubble needs no pause.
+    warm: f32,
+    /// Frames the shown control has been gone for.
+    missing: u8,
+    /// What it said when it was last seen and not held down.
+    said: String,
+    /// Whether it is a button that is held down.
+    held: bool,
+    /// It said the same still when it was let go: the press was the answer,
+    /// and the bubble stays away until the pointer has left or the words have
+    /// changed.
+    answered: bool,
+}
+
+/// Shows the hovered control's hint after a short rest, and hides it when
+/// nothing named is under the pointer. [`place`] stands it beside the control.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system
 pub fn show_hint(
     mut commands: Commands,
@@ -68,117 +120,231 @@ pub fn show_hint(
         &Hint,
         &bevy::picking::hover::PickingInteraction,
         Option<&HintSeat>,
+        Has<crate::ui_button::UiButton>,
     )>,
-    (duel, settings, focus): (
-        Option<Res<Duel>>,
-        Option<Res<crate::settings::ClientSettings>>,
+    (focus, ring, time): (
         Option<Res<bevy::input_focus::InputFocus>>,
+        Option<Res<bevy::input_focus::InputFocusVisible>>,
+        Option<Res<Time>>,
     ),
-    transforms: Query<(&ComputedNode, &UiGlobalTransform)>,
-    mut bubble: Query<(
-        Entity,
-        &mut HintBubble,
-        &mut Node,
-        &mut Visibility,
-        &Children,
-    )>,
-    mut texts: Query<&mut Text>,
+    mut bubble: Query<(&mut HintBubble, &mut Visibility, &Children)>,
+    mut lines: Query<(&mut Text, &mut Node)>,
     mut requested: ResMut<seat::Request>,
+    mut rest: Local<Rest>,
 ) {
     use bevy::picking::hover::PickingInteraction;
-    let pointer_hit = hints.iter().find(|(_, _, i, seat)| {
-        **i == PickingInteraction::Hovered || (seat.is_some() && **i == PickingInteraction::Pressed)
-    });
-    let from_pointer = pointer_hit.is_some();
-    let active = pointer_hit.or_else(|| {
+    let under = hints
+        .iter()
+        .find(|(_, _, i, ..)| **i != PickingInteraction::None);
+    let from_pointer = under.is_some();
+    // A press leaves a control focused as well. Only the focus a key moved,
+    // which wears a ring, asks for its words.
+    let active = under.or_else(|| {
         focus
             .as_ref()
+            .filter(|_| ring.as_ref().is_none_or(|ring| ring.0))
             .and_then(|f| f.get())
             .and_then(|e| hints.get(e).ok())
     });
     let active = active.filter(|_| !touch.is_some_and(|input| input.active()));
-    let subject = active.and_then(|(entity, _, _, seat)| seat.map(|s| (entity, s.0)));
+    let subject = active.and_then(|(entity, _, _, seat, _)| seat.map(|s| (entity, s.0)));
     requested.set_if_neq(seat::Request(subject));
-    let active = active.filter(|(_, _, _, seat)| seat.is_none());
-    let Ok((_, mut state, mut node, mut seen, children)) = bubble.single_mut() else {
+    let active = active.filter(|(_, hint, _, seat, _)| seat.is_none() && !hint.0.is_empty());
+    let Ok((mut state, mut seen, children)) = bubble.single_mut() else {
         if active.is_some() {
             spawn_bubble(&mut commands, &fonts);
         }
         return;
     };
-    let Some((control, hint, _, _)) = active else {
-        if state.shown.is_some() {
-            state.shown = None;
-            *seen = Visibility::Hidden;
+    let now = time.as_ref().map_or(0.0, |time| time.elapsed_secs());
+    let pause = if time.is_some() { HINT_PAUSE } else { 0.0 };
+    let Some((control, hint, interaction, _, button)) = active else {
+        let redrawn = state.shown.is_some_and(|shown| !hints.contains(shown));
+        if redrawn && rest.missing < HINT_REDRAWN {
+            rest.missing += 1;
+            return;
+        }
+        if hide(&mut state, &mut seen) {
+            rest.warm = now + HINT_WARM;
+        }
+        if !rest.name.is_empty() {
+            *rest = Rest {
+                warm: rest.warm,
+                ..Rest::default()
+            };
         }
         return;
     };
-    let focus_box = (!from_pointer).then(|| {
-        transforms
-            .get(control)
-            .ok()
-            .filter(|(c, _)| c.size().x > 0.0 && c.size().y > 0.0)
-    });
-    if matches!(focus_box, Some(None)) {
-        if state.shown.is_some() {
-            state.shown = None;
-            *seen = Visibility::Hidden;
+    rest.missing = 0;
+    let entered = |windows: &Query<&Window>| {
+        let window = windows.single().ok().filter(|_| from_pointer)?;
+        crate::hud::scale::cursor(window, ui.as_deref())
+    };
+    if rest.name != hint.name() {
+        let warm = state.shown.is_some() || now < rest.warm;
+        *rest = Rest {
+            name: hint.name().to_owned(),
+            since: if warm { f32::MIN } else { now },
+            ..Rest::default()
+        };
+    }
+    if *interaction == PickingInteraction::Pressed {
+        rest.held |= button;
+        // What is up stays up under the press; nothing new comes.
+        if state.shown.is_none() {
+            return;
         }
+    } else {
+        let same = rest.said == hint.0;
+        let let_go = std::mem::take(&mut rest.held);
+        rest.answered = same && (rest.answered || let_go);
+        if !same {
+            hint.0.clone_into(&mut rest.said);
+        }
+    }
+    if rest.answered || now - rest.since < pause {
+        hide(&mut state, &mut seen);
         return;
     }
-    let same_control = state.shown == Some(control);
-    if same_control
-        && !duel.as_ref().is_some_and(Res::is_changed)
-        && !settings.as_ref().is_some_and(Res::is_changed)
-    {
+    say(hint, children, &mut lines);
+    if state.shown != Some(control) {
+        let entered = if state.shown.is_some_and(|shown| !hints.contains(shown)) {
+            // The same control drawn anew: the pointer has not moved.
+            state.entered
+        } else {
+            entered(&windows)
+        };
+        *state = HintBubble {
+            shown: Some(control),
+            entered,
+        };
+    }
+}
+
+/// Takes the bubble down; says whether it was up.
+fn hide(state: &mut Mut<HintBubble>, seen: &mut Mut<Visibility>) -> bool {
+    let up = state.shown.is_some();
+    if up {
+        **state = HintBubble::default();
+        **seen = Visibility::Hidden;
+    }
+    up
+}
+
+/// Writes a hint into the bubble's two lines, where it says something else.
+fn say(hint: &Hint, children: &Children, lines: &mut Query<(&mut Text, &mut Node)>) {
+    let (name, body) = hint
+        .0
+        .split_once('\n')
+        .map_or(("", hint.0.as_str()), |(name, body)| (name, body));
+    for (line, words) in children.iter().zip([name, body]) {
+        if let Ok((mut text, mut node)) = lines.get_mut(line)
+            && text.0 != words
+        {
+            words.clone_into(&mut text.0);
+            node.display = if words.is_empty() {
+                Display::None
+            } else {
+                Display::Flex
+            };
+        }
+    }
+}
+
+/// Where a bubble of this size stands: over its control, else under it, else
+/// beside it, `at` along it. Never on it and never out of `area`.
+fn beside(owner: Rect, at: Vec2, size: Vec2, area: Rect) -> Vec2 {
+    let lo = area.min + Vec2::splat(EDGE);
+    let hi = (area.max - Vec2::splat(EDGE) - size).max(lo);
+    let along = (at - size / 2.0).clamp(lo, hi);
+    let over = owner.min.y - HINT_GAP - size.y;
+    let under = owner.max.y + HINT_GAP;
+    let right = owner.max.x + HINT_GAP;
+    let left = owner.min.x - HINT_GAP - size.x;
+    if over >= lo.y {
+        Vec2::new(along.x, over)
+    } else if under <= hi.y {
+        Vec2::new(along.x, under)
+    } else if right <= hi.x {
+        Vec2::new(right, along.y)
+    } else if left >= lo.x {
+        Vec2::new(left, along.y)
+    } else {
+        // A control as large as the window has no outside: clear the pointer.
+        let clear = Vec2::new(at.x + HINT_GAP, at.y - HINT_GAP - size.y);
+        clear.clamp(lo, hi)
+    }
+}
+
+/// Stands the bubble beside its control once its words are measured, and
+/// shows it there: it is never seen anywhere else first.
+#[allow(clippy::type_complexity)] // the one bubble's row
+pub(crate) fn place(
+    windows: Query<&Window>,
+    ui: Option<Res<UiScale>>,
+    edges: Option<Res<scale::SafeEdges>>,
+    children: Query<&Children>,
+    mut bubble: Query<(
+        Entity,
+        &HintBubble,
+        &ComputedNode,
+        &mut Node,
+        &mut Visibility,
+    )>,
+    mut transforms: Query<(&ComputedNode, &mut UiGlobalTransform)>,
+) {
+    let Ok((entity, state, measured, mut node, mut seen)) = bubble.single_mut() else {
         return;
-    }
-    let words = hint.0.clone();
-    if let Some(mut text) = children.first().and_then(|c| texts.get_mut(*c).ok())
-        && text.0 != words
-    {
-        text.0 = words;
-    }
-    if same_control {
+    };
+    let Some(owner) = state
+        .shown
+        .and_then(|control| transforms.get(control).ok())
+        .filter(|(owner, _)| owner.size().min_element() > 0.0)
+        .map(|(owner, position)| hint_bounds(owner, position))
+    else {
         return;
+    };
+    let factor = measured.inverse_scale_factor();
+    let size = measured.size() * factor;
+    let Some(window) = windows.single().ok().filter(|_| size.min_element() > 0.0) else {
+        return;
+    };
+    let at = state
+        .entered
+        .filter(|_| owner.width() > HINT_WIDE)
+        .map_or(owner.center(), |at| at.clamp(owner.min, owner.max));
+    let area = seat::area(window, ui.as_deref(), edges.as_deref());
+    let corner = beside(owner, at, size, area);
+    if node.left != px(corner.x) || node.top != px(corner.y) {
+        node.left = px(corner.x);
+        node.top = px(corner.y);
+        let center = (corner + size / 2.0) / factor;
+        seat::move_tree(entity, center, 1.0, &children, &mut transforms);
     }
-    state.shown = Some(control);
-    let (window, pointer) = windows.single().ok().map_or_default(|w| {
-        (
-            crate::hud::scale::space(w, ui.as_deref()),
-            crate::hud::scale::cursor(w, ui.as_deref()).unwrap_or_default(),
-        )
-    });
-    let anchor = if let Some(Some((computed, xf))) = focus_box {
-        let owner = hint_bounds(computed, xf);
-        Vec2::new(owner.min.x, owner.max.y + 6.0)
-    } else {
-        pointer + HINT_OFFSET
-    };
-    // Kept inside the window: a bubble past the right edge flips to the
-    // pointer's left, one past the bottom stands above it.
-    let left = if anchor.x + HINT_MAX_W > window.x && window.x > 0.0 {
-        (window.x - HINT_MAX_W - EDGE).max(EDGE)
-    } else {
-        anchor.x.max(EDGE)
-    };
-    let top = if anchor.y + 60.0 > window.y && window.y > 0.0 {
-        (anchor.y - 60.0).max(EDGE)
-    } else {
-        anchor.y.max(EDGE)
-    };
-    node.left = px(left);
-    node.top = px(top);
-    *seen = Visibility::Inherited;
+    seen.set_if_neq(Visibility::Inherited);
 }
 
 /// The bubble, hidden until a hint shows.
 fn spawn_bubble(commands: &mut Commands, fonts: &UiFonts) {
+    let line = |font: TextFont| {
+        (
+            Text::new(String::new()),
+            font,
+            TextColor(palette::DIALOG_INK),
+            Node {
+                display: Display::None,
+                ..default()
+            },
+            Pickable::IGNORE,
+        )
+    };
     commands.spawn((
         HintBubble::default(),
         crate::table::DuelStage,
         Node {
             position_type: PositionType::Absolute,
+            flex_direction: FlexDirection::Column,
+            row_gap: px(2),
             max_width: px(HINT_MAX_W),
             padding: UiRect::axes(px(9), px(5)),
             border: UiRect::all(px(1)),
@@ -191,12 +357,7 @@ fn spawn_bubble(commands: &mut Commands, fonts: &UiFonts) {
         GlobalZIndex(G_HINT),
         Visibility::Hidden,
         Pickable::IGNORE,
-        children![(
-            Text::new(String::new()),
-            tf(fonts, HINT_PT),
-            TextColor(palette::DIALOG_INK),
-            Pickable::IGNORE,
-        )],
+        children![line(tf_bold(fonts, HINT_NAME_PT)), line(tf(fonts, HINT_PT))],
     ));
 }
 
