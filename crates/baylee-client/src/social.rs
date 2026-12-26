@@ -78,9 +78,18 @@ impl Entropy for OsEntropy {
 /// browser).
 #[must_use]
 pub(crate) fn now_ms() -> u64 {
-    web_time::SystemTime::now()
+    let now = web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    // A client of `live` may be given a clock that is wrong.
+    #[cfg(test)]
+    if let Some(off) = std::env::var("BAYLEE_CHAT_PEER_CLOCK")
+        .ok()
+        .and_then(|off| off.parse::<i64>().ok())
+    {
+        return now.saturating_add_signed(off);
+    }
+    now
 }
 
 /// The signed-in account the chat speaks for.
@@ -1251,3 +1260,10 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
 
 #[cfg(test)]
 mod tests;
+
+/// Clients of their own processes over real servers.
+#[cfg(all(
+    test,
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+))]
+mod live;

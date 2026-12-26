@@ -214,12 +214,16 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
         return;
     };
     match result {
-        Err(error) => failed(host, job, error, now),
+        Err(error) => {
+            bevy::log::warn!("chat: Baylee Central: {} failed: {error:?}", job.name());
+            failed(host, job, error, now);
+        }
         Ok(reply) => {
             bridge.backoff = 2000;
             bridge.next = 0;
             match reply {
                 Reply::Connected { registration } => {
+                    bevy::log::info!("chat: Baylee Central took this device");
                     bridge.ready = true;
                     bridge.game_registration = Some(registration);
                     http_answer(host, HttpTag::RegisterDevice, 201, &[]);
@@ -350,6 +354,7 @@ fn failed(host: &mut SocialHost, job: Job, error: Error, now: u64) {
 }
 
 fn reject_session(host: &mut SocialHost) {
+    bevy::log::warn!("chat: the session at Baylee Central ended, and the chat with it");
     let session = host.session.clone();
     host.end();
     host.session = session;

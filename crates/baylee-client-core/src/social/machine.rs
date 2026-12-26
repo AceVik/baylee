@@ -1,6 +1,6 @@
 //! The social machine (§10.2): every input in, every [`Effect`] out.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -24,6 +24,7 @@ use super::history::{self, Evidence, Record};
 use super::keys::{ContactKeys, KeyCache, KeyDiff};
 use super::notify::{self, ChatCue, NotifyContext};
 use super::sealing::{self, Decoded, MAX_AGE_MS, OpenFault, SealFault};
+use super::steps::{Dropping, Holding, Step, Waiting};
 use super::table::TableContext;
 use super::vault::{self, KeyHome, SecretSlot};
 use super::words::ChatPhrase;
@@ -53,6 +54,10 @@ pub const MAX_HELD_BYTES: usize = 4 * 1024 * 1024;
 /// to remove in one run: a gateway lists at most five, so this bounds only
 /// one that keeps naming new ones.
 pub const MAX_PRUNED: usize = 32;
+
+/// How many steps wait for the client's log ([`Social::steps`]); the host
+/// takes them every frame.
+const STEPS_KEPT: usize = 512;
 
 const STATE_VERSION: u32 = 1;
 
@@ -156,6 +161,8 @@ struct Pending {
     body: Body,
     reseals: u8,
     wait: Wait,
+    /// The wait the log was last told of.
+    told: Option<Waiting>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +177,19 @@ enum Wait {
     Answer,
     /// Refused for its rate: again at this time.
     RetryAt(u64),
+}
+
+impl Wait {
+    /// The wait as a step names it.
+    const fn named(self) -> Waiting {
+        match self {
+            Self::Keys => Waiting::Keys,
+            Self::Verification => Waiting::Verification,
+            Self::Link => Waiting::Link,
+            Self::Answer => Waiting::Answer,
+            Self::RetryAt(_) => Waiting::Retry,
+        }
+    }
 }
 
 /// A delivery waiting for its sender's keys.
@@ -298,6 +318,8 @@ pub struct Social {
     game_stale: BTreeSet<String>,
     /// What this run did once and does not do again; never stored.
     this_run: ThisRun,
+    /// What the client's log has not been told yet ([`Social::steps`]).
+    steps: VecDeque<Step>,
 }
 
 /// What a run of the machine did once and does not do again; never stored.
@@ -420,6 +442,7 @@ impl Social {
             game_refetched: BTreeSet::new(),
             game_stale: BTreeSet::new(),
             this_run: ThisRun::default(),
+            steps: VecDeque::new(),
         };
         social.list_kept_convs(now_ms);
         social.prune_seen(now_ms);
@@ -764,6 +787,14 @@ impl Social {
                             continue;
                         }
                         let diff = self.state.keys.take(account, now_ms);
+                        self.step(Step::KeysTaken {
+                            game: self.game_keys_active,
+                            own: diff.tag == self.me.tag,
+                            devices: account.devices.len(),
+                            added: diff.added.len(),
+                            removed: diff.removed.len(),
+                            refused: diff.refused,
+                        });
                         if diff.refused == 0 {
                             self.stale.remove(&account.tag);
                         } else {
@@ -781,6 +812,10 @@ impl Social {
                     refused.extend(invalid);
                     self.keys_refused(&refused, now_ms);
                 } else {
+                    self.step(Step::KeysFailed {
+                        game: self.game_keys_active,
+                        status,
+                    });
                     // A refused fetch (429 and the like): the sends waiting
                     // on it go again on the next tick.
                     for p in &mut self.outbox {
@@ -1801,6 +1836,19 @@ impl Social {
     // Internals.
     // -----------------------------------------------------------------
 
+    /// Notes a step for the client's log.
+    fn step(&mut self, step: Step) {
+        if self.steps.len() >= STEPS_KEPT {
+            self.steps.pop_front();
+        }
+        self.steps.push_back(step);
+    }
+
+    /// The steps since the last time, oldest first, for the client's log.
+    pub fn steps(&mut self) -> impl Iterator<Item = Step> + '_ {
+        self.steps.drain(..)
+    }
+
     fn bump(&mut self) {
         self.revision += 1;
     }
@@ -2122,9 +2170,14 @@ impl Social {
     }
 }
 
+/// What became of a delivery.
 enum Verdict {
-    Done,
-    Hold,
+    /// It stands in a conversation of this kind.
+    Shown(ConvKind),
+    /// It is done with, and not shown.
+    Dropped(Dropping),
+    /// It waits here for its sender's keys.
+    Hold(Holding),
 }
 
 fn http(tag: HttpTag, method: Method, path: String, body: Option<serde_json::Value>) -> Effect {

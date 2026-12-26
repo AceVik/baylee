@@ -151,6 +151,7 @@ fn follow_with(
                     // above was restored on the copy the account's archive is
                     // built from.
                     ready.machine.restore_tables(&*ready.disk);
+                    bevy::log::info!("chat: opened");
                     host.machine = Some(ready.machine);
                     host.store = Some(ready.store);
                     host.disk = Some(ready.disk);
@@ -165,8 +166,12 @@ fn follow_with(
                     host.vault.error = Some(Error::Busy);
                     host.vault.attempted = false;
                     host.vault.came_back_busy(now_ms());
+                    bevy::log::info!("chat: opening it has to wait, and is tried again");
                 }
-                Err(error) => host.vault.error = Some(error),
+                Err(error) => {
+                    bevy::log::warn!("chat: it could not be opened: {error:?}");
+                    host.vault.error = Some(error);
+                }
             }
         }
     }

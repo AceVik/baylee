@@ -149,6 +149,7 @@ impl Social {
             body,
             reseals: 0,
             wait: Wait::Keys,
+            told: None,
         });
         self.pump(now_ms, rng, out);
     }
@@ -183,21 +184,8 @@ impl Social {
             }
             let conv = self.outbox[i].key.conv.clone();
             if conv == Conv::Global {
-                if self.link != Link::Welcomed {
-                    self.outbox[i].wait = Wait::Link;
-                    continue;
-                }
-                let p = &self.outbox[i];
-                match serde_json::to_string(&p.body) {
-                    Ok(body) if body.len() <= baylee_protocol::social::MAX_BODY_BYTES => {
-                        out.push(Effect::Up(Up::Global {
-                            req: p.req,
-                            id: p.key.id.clone(),
-                            body,
-                        }));
-                        self.outbox[i].wait = Wait::Answer;
-                    }
-                    _ => failed.push((i, ChatPhrase::SendTooLarge)),
+                if let Some(why) = self.pump_global(i, out) {
+                    failed.push((i, why));
                 }
                 continue;
             }
@@ -273,8 +261,14 @@ impl Social {
             let p = &self.outbox[i];
             match sealing::seal_for(&self.device, &p.hdr, &p.body, &devices, rng) {
                 Ok(sealed) => {
+                    let step = Step::Leaves {
+                        req: p.req,
+                        kind: ConvKind::of(&conv),
+                        devices: devices.len(),
+                    };
                     out.push(Effect::Up(sealed.frame(p.req, &conv.to_string())));
                     self.outbox[i].wait = Wait::Answer;
+                    self.step(step);
                 }
                 Err(SealFault::TooLarge) => failed.push((i, ChatPhrase::SendTooLarge)),
                 Err(SealFault::Key) => failed.push((i, ChatPhrase::SendRefused)),
@@ -286,6 +280,45 @@ impl Social {
         }
         let missing: Vec<String> = missing.into_iter().collect();
         self.request_keys(&missing, out);
+        self.tell_waits();
+    }
+
+    /// Sends the queue's `i`th, a line of the lobby channel, which is not
+    /// sealed; why it cannot go, when it never can.
+    fn pump_global(&mut self, i: usize, out: &mut Vec<Effect>) -> Option<ChatPhrase> {
+        if self.link != Link::Welcomed {
+            self.outbox[i].wait = Wait::Link;
+            return None;
+        }
+        let pending = &self.outbox[i];
+        let body = serde_json::to_string(&pending.body)
+            .ok()
+            .filter(|body| body.len() <= baylee_protocol::social::MAX_BODY_BYTES);
+        let Some(body) = body else {
+            return Some(ChatPhrase::SendTooLarge);
+        };
+        out.push(Effect::Up(Up::Global {
+            req: pending.req,
+            id: pending.key.id.clone(),
+            body,
+        }));
+        self.outbox[i].wait = Wait::Answer;
+        None
+    }
+
+    /// Notes what each send waits for, once per wait.
+    fn tell_waits(&mut self) {
+        for i in 0..self.outbox.len() {
+            let pending = &mut self.outbox[i];
+            let wait = pending.wait.named();
+            if pending.told != Some(wait) {
+                pending.told = Some(wait);
+                let (req, kind) = (pending.req, ConvKind::of(&pending.key.conv));
+                if wait != Waiting::Answer {
+                    self.step(Step::Waits { req, kind, wait });
+                }
+            }
+        }
     }
 
     /// Table members with no chat device at this gateway (chat turned off,
@@ -363,6 +396,10 @@ impl Social {
     }
 
     pub(super) fn fail(&mut self, key: &LineKey, phrase: ChatPhrase, _now_ms: u64) {
+        self.step(Step::Failed {
+            kind: ConvKind::of(&key.conv),
+            phrase,
+        });
         if let Some(conv) = self.convs.iter_mut().find(|c| c.id == key.conv)
             && let Some(line) = conv.line_mut(&key.id)
         {
@@ -387,6 +424,7 @@ impl Social {
             return;
         }
         let p = self.outbox.remove(i);
+        self.step(Step::Taken { req });
         self.state.seen.insert(p.key.id.clone(), at);
         self.dirty = true;
         let Some(conv) = self.convs.iter_mut().find(|c| c.id == p.key.conv) else {
@@ -435,6 +473,7 @@ impl Social {
         let Some(i) = self.outbox.iter().position(|p| p.req == req) else {
             return;
         };
+        self.step(Step::Refused { req, why });
         let phrase = match why {
             Why::Devices => {
                 if self.outbox[i].reseals < MAX_RESEALS {

@@ -130,6 +130,25 @@ walks five times as fast, to rehearse, and `BAYLEE_TOUR_SPARE=1920x1080` is the
 size it goes on at when the first seconds stay under 40 frames. `BAYLEE_TOUR_CACHE=<folder>`
 keeps the card pictures from one walk to the next.
 
+## Chat between real clients
+
+`cargo dev central chat [filter]` proves that people can write to each other.
+It starts an owned PostgreSQL 18, the pinned Baylee Central and a gateway, and
+runs the tests in `crates/baylee-client/src/social/live/` against them. Each
+client is a process of its own: the client's real lobby session, account
+worker, social machine and disk, without a window. The tests give it orders
+over its standard input and read back what a player would see.
+
+- `history.rs`: private chat both ways, offline and later, a restart, a second
+  machine, a wrong clock, a friend looked up or written to before they had
+  chat, a friend's new vault, an account without a name.
+- `tables.rs`: a table's chat with three people of whom one has old devices.
+
+`--servers-only` holds the servers up and prints how to stop them.
+`--old-client <path>` gives the tests that need one the test program of an
+older client. The run needs Docker or a native PostgreSQL 18, no display and
+no credential store, and touches no server but its own.
+
 ## Upkeep dice preview
 
 Run `cargo dev e2e upkeep_dice` to test the preview at a 1920 × 1080

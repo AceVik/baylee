@@ -28,6 +28,7 @@ pub mod keys;
 pub mod notify;
 pub mod sealing;
 pub mod select;
+pub mod steps;
 pub mod tabs;
 pub mod text;
 pub mod vault;
@@ -60,6 +61,7 @@ pub use machine::{
 };
 pub use notify::{ChatCue, Notify, NotifyContext};
 pub use select::{DrawnLine, Pos, Selection, copy_text};
+pub use steps::{Dropping, Holding, Step, Waiting};
 pub use table::{RosterSeat, TableContext, tag_of};
 pub use tabs::{ChatTab, GroupPick, TabFilter};
 pub use vault::{KeyHome, MemorySecrets, SecretSlot, SecretStore};

@@ -110,6 +110,11 @@ impl Bridge {
     pub(super) fn game_registered(&self) -> bool {
         matches!(self.game_state, gateway::Registration::Ready)
     }
+    /// Whether Baylee Central took this device and the chat was welcomed.
+    #[cfg(test)]
+    pub(super) fn chat_open(&self) -> bool {
+        self.ready && self.welcomed
+    }
     pub(super) fn resume(&mut self) {
         if !self.wanted {
             self.generation = self.generation.wrapping_add(1);

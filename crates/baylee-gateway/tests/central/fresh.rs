@@ -25,7 +25,10 @@ pub(super) const DOCUMENT: &[u8] = br#"{"version":1,"gateways":["https://baylee.
 pub(super) fn password() -> &'static str {
     static PASSWORD: OnceLock<String> = OnceLock::new();
     PASSWORD.get_or_init(|| {
-        if std::env::var("BAYLEE_CENTRAL_DEMO").as_deref() == Ok("1") {
+        if let Ok(password) = std::env::var("BAYLEE_CHAT_SERVERS_PASSWORD") {
+            // The clients of `chat_servers` sign in with it too.
+            password
+        } else if std::env::var("BAYLEE_CENTRAL_DEMO").as_deref() == Ok("1") {
             std::env::var("BAYLEE_CENTRAL_DEMO_PASSWORD")
                 .expect("the demo owner must supply a per-run password through its environment")
         } else {
@@ -149,4 +152,88 @@ pub(super) fn register_as(
 
     // The native client's sign-in restores the website's document.
     Account::login(endpoint.clone(), username.into(), password, Vec::new()).unwrap()
+}
+
+/// Gives `username` a new, empty vault, as a password reset without the
+/// recovery code does: the next epoch, and with it a new chat identity.
+/// Every session of the account ends; the password stays the run's.
+pub(super) fn new_vault(
+    runtime: &Runtime,
+    service: &Arc<IdentityService>,
+    endpoint: &Endpoint,
+    operator: &sea_orm::DatabaseConnection,
+    username: &str,
+    document: &[u8],
+) {
+    use central_api::{
+        reset_code::ResetCode,
+        wire::{Discovery, ResetVault},
+    };
+    use sea_orm::ConnectionTrait as _;
+    let ask = |request: &Request| {
+        let request = serde_json::from_slice(&serde_json::to_vec(request).unwrap()).unwrap();
+        runtime
+            .block_on(service.handle_browser(request, None))
+            .unwrap()
+            .response
+    };
+    let Response::Discovery {
+        discovery: Discovery::Central { identity },
+    } = ask(&Request::Discover {
+        username: username.into(),
+    })
+    else {
+        panic!("the account is Central's");
+    };
+    let code = ResetCode::generate().unwrap();
+    let digest = code.digest().iter().fold(String::new(), |mut hex, byte| {
+        use std::fmt::Write as _;
+        write!(hex, "{byte:02x}").unwrap();
+        hex
+    });
+    let changed = runtime
+        .block_on(operator.execute_unprepared(&format!(
+            "UPDATE central_identity.accounts SET reset_digest = '\\x{digest}', \
+             reset_expires = pg_catalog.clock_timestamp() + interval '1 hour' \
+             WHERE id = '{}'",
+            sea_orm::prelude::Uuid::from_bytes(identity.account)
+        )))
+        .unwrap();
+    assert_eq!(changed.rows_affected(), 1);
+    let context = Context::new(endpoint.issuer(), identity.account, identity.epoch + 1).unwrap();
+    let (enrollment, registration) = Enrollment::start(password().to_owned(), context).unwrap();
+    let Response::ResetChallenge {
+        attempt,
+        registration,
+        ..
+    } = ask(&Request::ResetStart {
+        username: username.into(),
+        code,
+        registration,
+    })
+    else {
+        panic!("the code starts a reset");
+    };
+    let enrolled = enrollment.finish(&registration).unwrap();
+    let master = MasterKey::generate().unwrap();
+    let object = ObjectContext::new(context, identity.account, 1).unwrap();
+    let recovery = RecoveryCode::generate()
+        .unwrap()
+        .wrap(context, &master)
+        .unwrap();
+    let finish = Request::ResetFinish {
+        attempt,
+        record: enrolled.upload,
+        wrapped_master: enrolled
+            .wrapping_key
+            .wrap(&master)
+            .unwrap()
+            .as_bytes()
+            .to_vec(),
+        vault: ResetVault::New {
+            document: master.seal_object(object, document).unwrap(),
+            recovery: Some(recovery.as_bytes().to_vec()),
+        },
+    };
+    assert!(matches!(ask(&finish), Response::Done));
 }

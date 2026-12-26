@@ -851,6 +851,18 @@ pub(crate) fn endpoint() -> Result<Endpoint, Error> {
     Ok(Endpoint::live())
 }
 
+/// The next sign-in goes to `endpoint`: the chat's test between real clients
+/// (`crate::social::live`) has a Central of its own on loopback.
+#[cfg(all(
+    test,
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+))]
+pub(super) fn meet(state: &mut LobbyState, endpoint: Endpoint) {
+    if let Some(central) = &mut state.central {
+        central.endpoint = Ok(endpoint);
+    }
+}
+
 pub(super) fn login(state: &mut LobbyState, mailbox: &Mailbox, username: String, password: String) {
     state.lobby.clear_credentials();
     let Some(central) = &state.central else {

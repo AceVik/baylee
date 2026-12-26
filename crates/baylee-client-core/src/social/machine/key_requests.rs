@@ -18,6 +18,10 @@ impl Social {
             for tag in chunk {
                 self.fetching.insert(tag.clone());
             }
+            self.step(Step::KeysAsked {
+                game: self.game_keys_active,
+                people: chunk.len(),
+            });
             out.push(http(
                 if self.game_keys_active {
                     HttpTag::GameKeys(chunk.to_vec())
@@ -181,6 +185,10 @@ impl Social {
         if tags.is_empty() {
             return;
         }
+        self.step(Step::KeysWithheld {
+            game: self.game_keys_active,
+            people: tags.len(),
+        });
         // A refusal must block sending without erasing the previously seen keys:
         // otherwise an untrusted gateway can turn a replacement into first use.
         for tag in tags {

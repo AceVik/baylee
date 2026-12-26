@@ -40,6 +40,22 @@ pub(super) enum Job {
         metadata: bool,
     },
 }
+impl Job {
+    /// Its name in the log; nothing of whom or what it is about.
+    pub(super) fn name(&self) -> &'static str {
+        match self {
+            Self::Connect { .. } => "enrolling this device",
+            Self::Contacts { .. } => "reading the contacts",
+            Self::Http {
+                tag: HttpTag::Keys(_),
+                ..
+            } => "reading keys",
+            Self::Http { .. } => "a change to contacts or groups",
+            Self::Send { .. } => "a send",
+            Self::Poll { .. } => "reading the inbox",
+        }
+    }
+}
 pub(super) enum Reply {
     Connected {
         registration: Value,
