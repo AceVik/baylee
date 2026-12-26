@@ -43,6 +43,9 @@ struct Args {
     /// menu at each divergence. Never reads the calendar or its traces.
     #[arg(long, conflicts_with_all = ["authored", "traces", "depths"])]
     timing_pairs: Option<PathBuf>,
+    /// Compare the first differing single-choice actions in authored win/loss traces.
+    #[arg(long, conflicts_with_all = ["authored", "calendar", "timing_pairs", "traces", "depths"])]
+    choice_pairs: Option<PathBuf>,
 }
 
 const SEAT: PlayerId = PlayerId::new(0);
@@ -237,7 +240,10 @@ fn main() -> Result<()> {
     }
     directory.create(&args.out)?;
     if let Some(path) = &args.timing_pairs {
-        return timing::export(&model, path, &args.out);
+        return timing::export(&model, path, &args.out, timing::Mode::Timing);
+    }
+    if let Some(path) = &args.choice_pairs {
+        return timing::export(&model, path, &args.out, timing::Mode::Choice);
     }
     let mut report = json!({"model":id,"depths":args.depths,"policy":"strict_raw","authored":args.authored,
         "temperature":0,"catalog":"exact","initial_deck_known":false,"calendar":tasks.is_some(),

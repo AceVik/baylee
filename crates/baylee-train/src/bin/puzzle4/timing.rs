@@ -1,4 +1,4 @@
-//! Evidence for distinct priority decisions of a hand-authored puzzle.
+//! Evidence for distinct decisions of a hand-authored puzzle.
 //! Keep actions, future views and the preset out of the neural inputs.
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -10,14 +10,24 @@ use baylee_core::ids::PlayerId;
 use baylee_driver::rowdump::{RowReader, TensorData};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_engine::win::Victor;
-use baylee_train::features4::{SourceKind4, encode_executed_action4};
-use baylee_train::netplay4::{BatchedNet4, NetPlayer4, PolicyMode4, capture::RowCapture4};
+use baylee_train::features4::{
+    EncodedCandidates4, HeadKind4, SourceKind4, encode_executed_action4,
+};
+use baylee_train::netplay4::{
+    BatchedNet4, FallbackReason4, NetPlayer4, PolicyMode4, capture::RowCapture4,
+};
 use baylee_train_ops::files::{atomic_json, hex, sha256};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use super::{Puzzle, SEAT, TEAMS, advent, authored};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Timing,
+    Choice,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,7 +40,12 @@ struct Pair {
     additional_losses: Vec<PathBuf>,
 }
 
-fn witness(puzzle: &Puzzle, path: &Path, winner: PlayerId) -> Result<Vec<PlayerAction>> {
+fn witness(
+    puzzle: &Puzzle,
+    path: &Path,
+    winner: PlayerId,
+    mode: Mode,
+) -> Result<Vec<PlayerAction>> {
     let actions: Vec<PlayerAction> = serde_json::from_slice(&std::fs::read(path)?)?;
     ensure!(
         (1..=advent::MAX_SOLUTION_ACTIONS).contains(&actions.len()),
@@ -41,6 +56,11 @@ fn witness(puzzle: &Puzzle, path: &Path, winner: PlayerId) -> Result<Vec<PlayerA
         "automated trace"
     );
     ensure!(
+        mode == Mode::Timing || !actions.contains(&PlayerAction::Concede),
+        "concession in {}",
+        path.display()
+    );
+    ensure!(
         puzzle.position_winner(&actions)? == Some(Victor::Player(winner)),
         "wrong outcome for {}",
         path.display()
@@ -48,14 +68,90 @@ fn witness(puzzle: &Puzzle, path: &Path, winner: PlayerId) -> Result<Vec<PlayerA
     Ok(actions)
 }
 
-fn divergence(win: &[PlayerAction], loss: &[PlayerAction]) -> Result<usize> {
+fn divergence(win: &[PlayerAction], loss: &[PlayerAction], mode: Mode) -> Result<usize> {
     let at = win
         .iter()
         .zip(loss)
         .position(|(a, b)| a != b)
         .context("no divergence")?;
-    contrast(&win[at], &loss[at])?;
+    if mode == Mode::Timing {
+        contrast(&win[at], &loss[at])?;
+    }
     Ok(at)
+}
+
+// ChooseObjects is also a spelling of an object target. Normalize before
+// matching so even a non-representative member of a target group is found.
+// Never use the encoder's approximate first-target or unordered-pile matches.
+fn choice_index(
+    menu: &EncodedCandidates4,
+    pending: &Pending,
+    action: &PlayerAction,
+) -> Option<usize> {
+    let target;
+    let action = match (pending, action) {
+        (Pending::ChooseTargets { .. }, PlayerAction::ChooseObjects { objects }) => {
+            target = PlayerAction::ChooseTargets {
+                objects: objects.clone(),
+                players: Vec::new(),
+            };
+            &target
+        }
+        (_, PlayerAction::ChooseTargetBatch { .. }) => return None,
+        _ => action,
+    };
+    let index = usize::from(encode_executed_action4(menu, pending, action)?.single_idx);
+    let candidate = menu.candidates.get(index)?;
+    if candidate.action.as_ref() == Some(action) {
+        return Some(index);
+    }
+    if candidate.group_object_ids.is_empty() || matches!(action, PlayerAction::Arrange { .. }) {
+        return None;
+    }
+    if let PlayerAction::ChooseTargets { objects, players } = action
+        && (objects.len() != 1
+            || !players.is_empty()
+            || !candidate.group_object_ids.contains(&objects[0]))
+    {
+        return None;
+    }
+    Some(index)
+}
+
+fn choice_indices(
+    menu: &EncodedCandidates4,
+    pending: &Pending,
+    good: &PlayerAction,
+    bad: &PlayerAction,
+) -> Result<(usize, usize), &'static str> {
+    if menu.head != HeadKind4::SingleChoice {
+        return Err("not_single_choice");
+    }
+    if menu.candidates.len() < 2 {
+        return Err("no_group_choice");
+    }
+    let preferred = choice_index(menu, pending, good).ok_or("unrepresented_preferred")?;
+    let rejected = choice_index(menu, pending, bad).ok_or("unrepresented_rejected")?;
+    if preferred == rejected {
+        return Err("same_candidate");
+    }
+    // The intrinsic mana shortcut and an indexed activation can dispatch
+    // the same ability, even when both have their own menu entries.
+    for (a, b) in [(preferred, rejected), (rejected, preferred)] {
+        let mana = &menu.candidates[a];
+        let indexed = &menu.candidates[b];
+        if let (
+            Some(PlayerAction::ActivateManaAbility { source }),
+            Some(PlayerAction::ActivateAbility { source: other, .. }),
+        ) = (&mana.action, &indexed.action)
+            && (source == other
+                || mana.group_object_ids.contains(other)
+                || indexed.group_object_ids.contains(source))
+        {
+            return Err("mana_shortcut_alias");
+        }
+    }
+    Ok((preferred, rejected))
 }
 
 fn contrast<'a>(good: &'a PlayerAction, bad: &'a PlayerAction) -> Result<(bool, &'a PlayerAction)> {
@@ -90,6 +186,11 @@ fn inputs(path: &Path, count: usize) -> Result<Value> {
     Ok(Value::Object(tensors))
 }
 
+enum Capture {
+    Row(Value),
+    Skipped(Value),
+}
+
 fn capture(
     model: &Arc<BatchedNet4>,
     puzzle: &Puzzle,
@@ -97,7 +198,8 @@ fn capture(
     prefix: &[PlayerAction],
     good: &PlayerAction,
     bad: &PlayerAction,
-) -> Result<Value> {
+    mode: Mode,
+) -> Result<Capture> {
     let mut session = puzzle.launch()?;
     session.discard_frames();
     ensure!(!session.needs_pump(), "expected initial solver priority");
@@ -113,7 +215,7 @@ fn capture(
     let mut previous = prefix.iter();
     let mut observations = 0;
     loop {
-        ensure!(observations < 4096, "unreached priority window");
+        ensure!(observations < 4096, "unreached decision");
         net.observe(&session.observe_view_with_context(SEAT))?;
         observations += 1;
         if session.needs_pump() {
@@ -127,47 +229,77 @@ fn capture(
         }
     }
     let (pending, view) = session.view_for_with_context(SEAT).context("no question")?;
-    ensure!(
-        matches!(pending, Pending::Priority { .. })
-            && view.owed.is_none()
-            && view.casting.is_none(),
-        "not ordinary priority"
-    );
+    let (_, menu) = net.policy_encoding(&view, &pending, &TEAMS);
+    let kind = format!("{:?}", menu.pending_kind);
+    let skip =
+        |reason: &str| Capture::Skipped(json!({"kind":kind,"reason":reason,"head":menu.head}));
+    let mut row = match mode {
+        Mode::Timing => {
+            ensure!(
+                matches!(pending, Pending::Priority { .. })
+                    && view.owed.is_none()
+                    && view.casting.is_none(),
+                "not ordinary priority"
+            );
+            // Other legal actions stay visible but unlabelled.
+            let (prefer_pass, tap) = contrast(good, bad)?;
+            let index = |action| {
+                encode_executed_action4(&menu, &pending, action)
+                    .map(|t| usize::from(t.single_idx))
+                    .context("missing action")
+            };
+            let pass = index(&PlayerAction::PassPriority)?;
+            let tap = index(tap)?;
+            ensure!(pass != tap, "pass and tap share a candidate");
+            json!({"pass":pass,"taps":[tap],"prefer_pass":prefer_pass})
+        }
+        Mode::Choice => {
+            let (preferred, rejected) = match choice_indices(&menu, &pending, good, bad) {
+                Ok(pair) => pair,
+                Err(reason) => return Ok(skip(reason)),
+            };
+            json!({"preferred":preferred,"rejected":rejected,"kind":kind})
+        }
+    };
     net.set_capture(Some(RowCapture4::create(file, &json!({}))?));
     // Capture the group decision before strict play's second call(s)
     // choosing a physical member among interchangeable mana sources.
     // The session never applies this proposal.
     let answer = net.act_detailed(&view, &pending, &TEAMS);
     net.set_capture(None).context("capture lost")?.finish()?;
+    if mode == Mode::Choice
+        && (answer.provenance.source == SourceKind4::Forced
+            || net
+                .last_fallback()
+                .is_some_and(|f| f.reason == FallbackReason4::UnsupportedChoice))
+    {
+        std::fs::remove_file(file)?;
+        return Ok(skip("forced_or_unsupported"));
+    }
     ensure!(
         answer.provenance.source == SourceKind4::Net && net.rule_refs_left_out() == 0,
         "need a complete neural decision"
     );
-    let (_, menu) = net.policy_encoding(&view, &pending, &TEAMS);
-    let index = |action| {
-        encode_executed_action4(&menu, &pending, action)
-            .map(|t| usize::from(t.single_idx))
-            .context("missing action")
-    };
-    let pass = index(&PlayerAction::PassPriority)?;
-    // The full menu can also offer casting before paying. That action
-    // has no measured outcome here. Keep it visible but unlabelled.
-    let (prefer_pass, tap) = contrast(good, bad)?;
-    let tap = index(tap)?;
-    ensure!(pass != tap, "pass and tap share a candidate");
-    Ok(
-        json!({"pass":pass,"taps":[tap],"baseline":index(&answer.action)?,
-        "prefer_pass":prefer_pass,"tensors":inputs(file,menu.candidates.len())?}),
-    )
+    let baseline = encode_executed_action4(&menu, &pending, &answer.action)
+        .context("missing baseline")?
+        .single_idx;
+    ensure!(
+        baseline == answer.target.single_idx,
+        "mismatched policy label"
+    );
+    row["baseline"] = json!(baseline);
+    row["tensors"] = inputs(file, menu.candidates.len())?;
+    Ok(Capture::Row(row))
 }
 
-pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path) -> Result<()> {
+pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path, mode: Mode) -> Result<()> {
     let base = input.parent().context("no manifest directory")?;
     let pairs: Vec<Pair> = serde_json::from_slice(&std::fs::read(input)?)?;
     let mut seen = BTreeSet::new();
     let mut menus = BTreeSet::new();
     let mut coverage = BTreeSet::new();
     let mut rows = Vec::new();
+    let mut skipped = Vec::new();
     for pair in pairs {
         ensure!(
             matches!(pair.split.as_str(), "fit" | "dev"),
@@ -187,19 +319,30 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path) -> Resu
             digest: digest.clone(),
             preset: Box::new(preset),
         };
-        let good = witness(&puzzle, &base.join(pair.win), SEAT)?;
+        let good = witness(&puzzle, &base.join(pair.win), SEAT, mode)?;
         let mut windows = BTreeSet::new();
         for loss in std::iter::once(pair.loss).chain(pair.additional_losses) {
-            let bad = witness(&puzzle, &base.join(&loss), PlayerId::new(1))?;
-            let at = divergence(&good, &bad).with_context(|| loss.display().to_string())?;
+            let bad = witness(&puzzle, &base.join(&loss), PlayerId::new(1), mode)?;
+            let at = divergence(&good, &bad, mode).with_context(|| loss.display().to_string())?;
             ensure!(
                 windows.insert(at),
                 "repeated decision in {}",
                 file.display()
             );
             let raw = out.join(format!("{}.rows", rows.len()));
-            let mut row = capture(model, &puzzle, &raw, &good[..at], &good[at], &bad[at])
+            let result = capture(model, &puzzle, &raw, &good[..at], &good[at], &bad[at], mode)
                 .with_context(|| format!("{} at action {at}", file.display()))?;
+            let mut row = match result {
+                Capture::Skipped(mut info) => {
+                    info["split"] = json!(pair.split);
+                    info["position_sha256"] = json!(digest);
+                    info["prefix_len"] = json!(at);
+                    eprintln!("skipped {info}");
+                    skipped.push(info);
+                    continue;
+                }
+                Capture::Row(row) => row,
+            };
             let menu = hex(&Sha256::digest(serde_json::to_vec(&row["tensors"])?));
             ensure!(menus.insert(menu.clone()), "repeated neural inputs");
             row["split"] = json!(pair.split);
@@ -207,30 +350,49 @@ pub(super) fn export(model: &Arc<BatchedNet4>, input: &Path, out: &Path) -> Resu
             row["decision_sha256"] = json!(menu);
             row["prefix_len"] = json!(at);
             rows.push(row);
+            if mode == Mode::Choice || at == 0 {
+                coverage.insert((
+                    pair.split.clone(),
+                    mode == Mode::Timing && good[0] == PlayerAction::PassPriority,
+                ));
+            }
         }
-        ensure!(windows.contains(&0), "need a first-decision comparison");
-        coverage.insert((pair.split, good[0] == PlayerAction::PassPriority));
+        if mode == Mode::Timing {
+            ensure!(windows.contains(&0), "need a first-decision comparison");
+        }
     }
-    ensure!(
-        coverage.len() == 4,
-        "both timing directions needed in both splits"
-    );
+    let mut output = match mode {
+        Mode::Timing => {
+            ensure!(
+                coverage.len() == 4,
+                "both timing directions needed in both splits"
+            );
+            json!({"contract":"sol_timing_v2"})
+        }
+        Mode::Choice => {
+            ensure!(
+                coverage.len() == 2,
+                "need accepted comparisons in fit and dev"
+            );
+            json!({"contract":"sol_choice_v1","skipped":skipped})
+        }
+    };
     let id = model.model_identity();
     let source = id
         .source_checkpoint_sha256
         .as_deref()
         .context("missing checkpoint digest")?;
-    atomic_json(
-        &out.join("pairs.json"),
-        &json!({"contract":"sol_timing_v2",
-        "source_sha256":source,"rows":rows}),
-    )
+    output["source_sha256"] = json!(source);
+    output["rows"] = Value::Array(rows);
+    atomic_json(&out.join("pairs.json"), &output)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{PlayerAction, Result, contrast, divergence};
-    use crate::Args;
+    use super::{Mode, Pending, PlayerAction, Result, choice_indices, contrast, divergence};
+    use crate::{Args, SEAT};
+    use baylee_core::ids::ObjectId;
+    use baylee_train::features4::{Candidate4, EncodedCandidates4, HeadKind4, PendingKind4};
     use clap::Parser as _;
 
     #[test]
@@ -252,12 +414,120 @@ mod tests {
         let tap: PlayerAction = serde_json::from_str(r#"{"ActivateManaAbility":{"source":1}}"#)?;
         let cast = serde_json::from_str(r#"{"CastSpell":{"card":2}}"#)?;
         let win = [pass.clone(), pass.clone(), tap.clone(), cast];
-        assert_eq!(divergence(&win, &[pass.clone(), pass.clone(), pass])?, 2);
-        assert_eq!(divergence(&win, std::slice::from_ref(&tap))?, 0);
-        assert!(divergence(&win, &win[..2]).is_err());
-        assert!(divergence(&win, &win).is_err());
-        assert!(divergence(&win, &[win[3].clone(), tap]).is_err());
+        assert_eq!(
+            divergence(
+                &win,
+                &[pass.clone(), pass.clone(), pass.clone()],
+                Mode::Timing
+            )?,
+            2
+        );
+        assert_eq!(
+            divergence(&win, std::slice::from_ref(&tap), Mode::Timing)?,
+            0
+        );
+        for mode in [Mode::Timing, Mode::Choice] {
+            assert!(divergence(&win, &win[..2], mode).is_err());
+            assert!(divergence(&win, &win, mode).is_err());
+        }
+        let loss = [pass, win[3].clone(), tap];
+        assert!(divergence(&win, &loss, Mode::Timing).is_err());
+        assert_eq!(divergence(&win, &loss, Mode::Choice)?, 1);
         Ok(())
+    }
+
+    fn menu(pending: &Pending, actions: &[PlayerAction]) -> EncodedCandidates4 {
+        EncodedCandidates4 {
+            head: HeadKind4::SingleChoice,
+            pending_kind: PendingKind4::of(pending),
+            min_choices: 1,
+            max_choices: 1,
+            candidates: actions
+                .iter()
+                .map(|action| Candidate4 {
+                    action: Some(action.clone()),
+                    ..Candidate4::default()
+                })
+                .collect(),
+            pairs: Vec::new(),
+            pair_objects: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn only_distinct_single_choices_receive_labels() {
+        let pending = Pending::Priority {
+            player: SEAT,
+            legal: Box::default(),
+        };
+        let source = ObjectId::new(1, 0);
+        let pass = PlayerAction::PassPriority;
+        let cast = PlayerAction::CastSpell {
+            card: ObjectId::new(2, 0),
+        };
+        let tap = PlayerAction::ActivateManaAbility { source };
+        let indexed = PlayerAction::ActivateAbility {
+            source,
+            ability_index: 0,
+        };
+        let mut menu = menu(
+            &pending,
+            &[pass.clone(), cast.clone(), tap.clone(), indexed.clone()],
+        );
+        assert_eq!(choice_indices(&menu, &pending, &cast, &pass), Ok((1, 0)));
+        assert_eq!(choice_indices(&menu, &pending, &indexed, &pass), Ok((3, 0)));
+        assert_eq!(
+            choice_indices(&menu, &pending, &tap, &indexed),
+            Err("mana_shortcut_alias")
+        );
+        assert_eq!(
+            choice_indices(&menu, &pending, &tap, &PlayerAction::CancelCast),
+            Err("unrepresented_rejected")
+        );
+        menu.head = HeadKind4::SubsetPick;
+        assert_eq!(
+            choice_indices(&menu, &pending, &cast, &pass),
+            Err("not_single_choice")
+        );
+        menu.head = HeadKind4::SingleChoice;
+        menu.candidates.truncate(1);
+        assert_eq!(
+            choice_indices(&menu, &pending, &cast, &pass),
+            Err("no_group_choice")
+        );
+    }
+
+    #[test]
+    fn aliases_of_one_target_group_are_never_opposed() {
+        let a = ObjectId::new(1, 0);
+        let b = ObjectId::new(2, 0);
+        let pending = Pending::ChooseTargets {
+            player: SEAT,
+            options: vec![a, b],
+            player_options: vec![SEAT],
+            min: 1,
+            max: 1,
+            reason: Default::default(),
+        };
+        let object = PlayerAction::ChooseTargets {
+            objects: vec![a],
+            players: vec![],
+        };
+        let member = PlayerAction::ChooseObjects { objects: vec![b] };
+        let player = PlayerAction::ChooseTargets {
+            objects: vec![],
+            players: vec![SEAT],
+        };
+        let mut menu = menu(&pending, &[object.clone(), player.clone()]);
+        menu.candidates[0].group_object_ids = vec![a, b];
+        assert_eq!(
+            choice_indices(&menu, &pending, &player, &member),
+            Ok((1, 0))
+        );
+        assert_eq!(
+            choice_indices(&menu, &pending, &object, &member),
+            Err("same_candidate")
+        );
     }
 
     #[test]
@@ -274,6 +544,18 @@ mod tests {
         assert!(Args::try_parse_from(args).is_ok());
         for flag in ["--authored", "--traces", "--depths=3"] {
             assert!(Args::try_parse_from(args.into_iter().chain([flag])).is_err());
+        }
+        let mut choice = args;
+        choice[5] = "--choice-pairs";
+        assert!(Args::try_parse_from(choice).is_ok());
+        for flag in [
+            "--authored",
+            "--traces",
+            "--depths=3",
+            "--calendar=file",
+            "--timing-pairs=file",
+        ] {
+            assert!(Args::try_parse_from(choice.into_iter().chain([flag])).is_err());
         }
     }
 }

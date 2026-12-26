@@ -1,4 +1,4 @@
-"""Fit the G3 deliberation block on Sol's paired pass-versus-tap decisions.
+"""Fit the G3 deliberation block on Sol's paired decisions.
 
 Each row is one verified divergence. Repeated depths share the same frozen
 proposal and recurrent memory. Report development results only after fitting.
@@ -23,6 +23,8 @@ from model5.deliberation import G3_DEPTHS
 
 CONTRACT = "sol_timing_v1"
 MULTI_CONTRACT = "sol_timing_v2"
+CHOICE_CONTRACT = "sol_choice_v1"
+CONTRACTS = (CONTRACT, MULTI_CONTRACT, CHOICE_CONTRACT)
 DTYPES = {"bool": torch.bool, "f32": torch.float32, "i64": torch.int64}
 INTEGER_INPUTS = {"edge_index", "edge_type", "cand_entity_idx", "cand_seat_idx",
                   "pair_index", "entity_rules", "cand_rules", "thinking_steps"}
@@ -33,11 +35,26 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def validate_choice(row):
+    """Check the label against the exported mask before loading any model."""
+    require(not {"prefer_pass", "pass", "taps"}.intersection(row), "timing label in choice pair")
+    require("kind" not in row or isinstance(row["kind"], str), "expected a string kind")
+    mask = row.get("tensors", {}).get("cand_mask", {})
+    data = mask.get("data")
+    require(isinstance(data, list) and all(type(bit) is bool for bit in data)
+            and mask.get("dtype") == "bool" and mask.get("dims") == [1, len(data)],
+            "expected one boolean candidate menu")
+    require(all(type(i) is int and 0 <= i < len(data) and data[i]
+                for i in (row.get("preferred"), row.get("rejected"), row.get("baseline")))
+            and row["preferred"] != row["rejected"],
+            "preferred and rejected must be distinct legal candidates and baseline must be legal")
+
+
 def read_pairs(path, source):
     raw = path.read_bytes()
     data = json.loads(raw)
     contract = data["contract"]
-    require(contract in (CONTRACT, MULTI_CONTRACT), "expected Sol timing pairs")
+    require(contract in CONTRACTS, "expected Sol timing or choice pairs")
     require(data["source_sha256"] == source, "pairs and net.pt have different SHA-256 digests")
     positions = {}
     decisions = set()
@@ -51,15 +68,18 @@ def read_pairs(path, source):
         split = row["split"]
         require(split in ("fit", "dev"), "unknown split")
         require(positions.setdefault(sha, split) == split, f"position in both splits {sha}")
-        require(type(row["prefer_pass"]) is bool, f"{sha} needs a boolean preference")
-        if contract == MULTI_CONTRACT:
+        if contract == CHOICE_CONTRACT:
+            validate_choice(row)
+        else:
+            require(type(row["prefer_pass"]) is bool, f"{sha} needs a boolean preference")
+        if contract != CONTRACT:
             decision = row.get("decision_sha256")
             require(isinstance(decision, str) and re.fullmatch("[0-9a-f]{64}", decision)
                     and decision not in decisions, f"invalid or repeated decision SHA-256 {decision}")
             decisions.add(decision)
             prefix = row.get("prefix_len")
             require(type(prefix) is int and prefix >= 0, f"invalid prefix_len for {decision}")
-            if prefix:
+            if prefix or contract == CHOICE_CONTRACT:
                 require((sha, prefix) not in windows, f"repeated decision point {sha} at {prefix}")
                 windows.add((sha, prefix))
                 continue
@@ -69,13 +89,16 @@ def read_pairs(path, source):
         require(sha not in roots, f"repeated root position {sha}")
         roots.add(sha)
         directions.add((split, row["prefer_pass"]))
-    require(directions == {(s, p) for s in ("fit", "dev") for p in (False, True)},
-            "fit and dev must each have both pass and tap preferences at the root")
-    require(roots == set(positions), "every position needs a root decision")
+    if contract == CHOICE_CONTRACT:
+        require(set(positions.values()) == {"fit", "dev"}, "choice pairs need both fit and dev")
+    else:
+        require(directions == {(s, p) for s in ("fit", "dev") for p in (False, True)},
+                "fit and dev must each have both pass and tap preferences at the root")
+        require(roots == set(positions), "every position needs a root decision")
     return data["rows"], hashlib.sha256(raw).hexdigest(), contract
 
 
-def inputs_for(row, device):
+def inputs_for(row, device, contract=CONTRACT):
     tensors = row["tensors"]
     require(set(tensors) == set(INPUT_NAMES), "incomplete or unexpected G3 inputs")
     inputs = {}
@@ -92,18 +115,32 @@ def inputs_for(row, device):
     require(inputs["thinking_steps"].tolist() == [3], "need a K3 capture")
     mask = inputs["cand_mask"]
     require(mask.ndim == 2, "expected one candidate menu")
-    valid = set(mask[0].nonzero().flatten().tolist())
-    taps = row["taps"]
-    require(isinstance(taps, list) and taps, "missing mana taps")
-    indices = [row["pass"], *taps]
-    require(all(type(i) is int for i in [*indices, row["baseline"]])
-            and len(indices) == len(set(indices)) and set(indices) <= valid and row["baseline"] in valid,
-            "pass, distinct taps and baseline must be valid candidates")
+    if contract != CHOICE_CONTRACT:
+        valid = set(mask[0].nonzero().flatten().tolist())
+        taps = row["taps"]
+        require(isinstance(taps, list) and taps, "missing mana taps")
+        indices = [row["pass"], *taps]
+        require(all(type(i) is int for i in [*indices, row["baseline"]])
+                and len(indices) == len(set(indices)) and set(indices) <= valid and row["baseline"] in valid,
+                "pass, distinct taps and baseline must be valid candidates")
     return tuple(inputs[name].to(device) for name in INPUT_NAMES)
 
 
+class Menu:
+    def logits(self, block, depth):
+        steps = torch.tensor([depth], dtype=torch.long, device=self.proposal[0].device)
+        return block(*self.proposal, depth=steps, limit=depth)[0]
+
+    def top(self, logits):
+        return logits.masked_fill(~self.proposal[2][0], -torch.inf).argmax().item()
+
+    def log_policy(self, logits):
+        # Include every valid action, even those without a preference label.
+        return F.log_softmax(logits[self.proposal[2][0]], dim=0)
+
+
 @dataclass
-class Case:
+class Case(Menu):
     sha: str
     split: str
     prefer_pass: bool
@@ -113,23 +150,38 @@ class Case:
     decision_sha256: str | None = None
     prefix_len: int = 0
 
-    def logits(self, block, depth):
-        steps = torch.tensor([depth], dtype=torch.long, device=self.proposal[0].device)
-        return block(*self.proposal, depth=steps, limit=depth)[0]
-
     def margin(self, logits):
         gap = logits[self.passing] - logits[self.taps].amax()
         return gap if self.prefer_pass else -gap
 
-    def log_policy(self, logits):
-        # Include every valid action, even those without a timing label.
-        return F.log_softmax(logits[self.proposal[2][0]], dim=0)
+    def score(self, top):
+        return dict(prefer_pass=self.prefer_pass,
+                    correct=top == self.passing if self.prefer_pass else top in self.taps)
+
+
+@dataclass
+class ChoiceCase(Menu):
+    sha: str
+    split: str
+    preferred: int
+    rejected: int
+    proposal: tuple
+    decision_sha256: str
+    prefix_len: int
+    kind: str | None = None
+
+    def margin(self, logits):
+        return logits[self.preferred] - logits[self.rejected]
+
+    def score(self, top):
+        return dict(preferred=self.preferred, rejected=self.rejected, kind=self.kind,
+                    correct=top == self.preferred)
 
 
 @torch.no_grad()
-def cache_case(net, row, device):
+def cache_case(net, row, device, contract=CONTRACT):
     # Keep ordinary detached tensors. The block needs them for backward later.
-    inputs = inputs_for(row, device)
+    inputs = inputs_for(row, device, contract)
     captures = []
 
     def capture(_block, args):
@@ -142,12 +194,17 @@ def cache_case(net, row, device):
         hook.remove()
     sha = row["position_sha256"]
     require(len(captures) == 1 and torch.isfinite(full).all(), f"invalid K3 output for {sha}")
-    case = Case(sha, row["split"], row["prefer_pass"], row["pass"], row["taps"], captures[0],
-                row.get("decision_sha256"), row.get("prefix_len", 0))
+    if contract == CHOICE_CONTRACT:
+        case = ChoiceCase(sha, row["split"], row["preferred"], row["rejected"], captures[0],
+                          row["decision_sha256"], row["prefix_len"], row.get("kind"))
+    else:
+        case = Case(sha, row["split"], row["prefer_pass"], row["pass"], row["taps"], captures[0],
+                    row.get("decision_sha256"), row.get("prefix_len", 0))
     direct = case.logits(net.deliberation, 3)
     torch.testing.assert_close(direct, full, rtol=1e-5, atol=1e-5)
-    require(full.argmax().item() == direct.argmax().item() == row["baseline"],
-            f"{sha} K3 top differs from Rust (PyTorch {full.argmax().item()}, Rust {row['baseline']})")
+    top = case.top(full)
+    require(top == case.top(direct) == row["baseline"],
+            f"{sha} K3 top differs from Rust (PyTorch {top}, Rust {row['baseline']})")
     return case
 
 
@@ -168,10 +225,9 @@ def metrics(block, cases):
             for case in subset:
                 logits = case.logits(block, depth)
                 require(torch.isfinite(logits).all(), f"nonfinite scores for {case.sha}")
-                top = logits.argmax().item()
+                top = case.top(logits)
                 rows.append(dict(position_sha256=case.sha, decision_sha256=case.decision_sha256,
-                                 prefix_len=case.prefix_len, prefer_pass=case.prefer_pass,
-                                 top=top, correct=top == case.passing if case.prefer_pass else top in case.taps,
+                                 prefix_len=case.prefix_len, top=top, **case.score(top),
                                  margin=case.margin(logits).item()))
             scores[str(depth)] = dict(
                 count=len(rows), correct=sum(row["correct"] for row in rows),
@@ -219,7 +275,7 @@ def train(block, fit, cycles, lr, trust_kl=0.0):
 def recompose(checkpoint, net, trial, source, digest, contract=CONTRACT):
     """Rebuild a weights-only G3 for offline export without inheriting the base scores."""
     updates = trial["optimizer_updates"]
-    require(contract in (CONTRACT, MULTI_CONTRACT) and trial["contract"] == contract
+    require(contract in CONTRACTS and trial["contract"] == contract
             and trial["source_sha256"] == source
             and trial["pairs_sha256"] == digest and trial["config"] == checkpoint["config"],
             "delta does not match the checkpoint and pairs")
@@ -242,9 +298,10 @@ def recompose(checkpoint, net, trial, source, digest, contract=CONTRACT):
     result = {k: checkpoint[k] for k in keep if k in checkpoint}
     result["state_dict"] = merged
     result["pilot_weights_only"] = True
-    result["sol_timing"] = {k: trial[k] for k in ("contract", "source_sha256", "pairs_sha256", "optimizer_updates")}
+    key = "sol_choice" if contract == CHOICE_CONTRACT else "sol_timing"
+    result[key] = {k: trial[k] for k in ("contract", "source_sha256", "pairs_sha256", "optimizer_updates")}
     if "trust_kl" in trial:
-        result["sol_timing"]["trust_kl"] = trial["trust_kl"]
+        result[key]["trust_kl"] = trial["trust_kl"]
     result["step_num"] = updates
     return result
 
@@ -273,7 +330,7 @@ def run(args):
     net.rules = net.rules.freeze()
     net.eval().to(args.device)
     block = net.deliberation.requires_grad_(True)
-    cases = [cache_case(net, row, args.device) for row in rows]
+    cases = [cache_case(net, row, args.device, contract) for row in rows]
     del net, rows
     initial = metrics(block, cases)
     history = train(block, [case for case in cases if case.split == "fit"], args.cycles, args.lr, args.trust_kl)
