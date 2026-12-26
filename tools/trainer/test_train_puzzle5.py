@@ -1,13 +1,112 @@
-"""Tests for the isolated timing probe. No real puzzles or solutions."""
+"""Tests for isolated timing and choice training. No real puzzles or solutions."""
+from contextlib import redirect_stdout
+import hashlib
+import io
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 import torch
 
 from model5.deliberation import Deliberation, G3_DEPTHS
-from train_puzzle5 import Case, CONTRACT, MULTI_CONTRACT, metrics, read_pairs, recompose, train
+from train_puzzle5 import (Case, ChoiceCase, CONTRACT, MULTI_CONTRACT, CHOICE_CONTRACT,
+                           INPUT_NAMES, metrics, read_pairs, recompose, run, train)
+
+
+class ChoiceTraining(unittest.TestCase):
+    def test_choice_admission_covers_late_windows_and_disjoint_menus(self):
+        menu = dict(dtype="bool", dims=[1, 4], data=[True, False, True, True])
+        fit = dict(position_sha256="a"*64, split="fit", decision_sha256="1"*64,
+                   prefix_len=8, preferred=0, rejected=2, baseline=3, tensors=dict(cand_mask=menu))
+        later = dict(fit, decision_sha256="2"*64, prefix_len=10, kind="activate")
+        dev = dict(fit, position_sha256="b"*64, split="dev", decision_sha256="3"*64)
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "pairs.json"
+
+            def load(rows):
+                path.write_text(json.dumps(dict(contract=CHOICE_CONTRACT, source_sha256="source",
+                                                rows=rows, skipped=[])))
+                return read_pairs(path, "source")[0]
+
+            self.assertEqual(load([fit, later, dev]), [fit, later, dev])
+            for rows in ([], [fit], [dev], [fit, dict(dev, position_sha256="a"*64)],
+                         [fit, dict(dev, decision_sha256="1"*64)],
+                         [fit, dict(later, prefix_len=8), dev]):
+                with self.assertRaises(ValueError):
+                    load(rows)
+            for invalid in (dict(preferred=2), dict(baseline=1), dict(preferred=1), dict(rejected=-1),
+                            dict(preferred=4), dict(rejected=False), dict(baseline=2.0),
+                            dict(decision_sha256="bad"), dict(prefix_len=-1), dict(prefix_len=True),
+                            dict(prefer_pass=False), dict(kind=3)):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    load([dict(fit, **invalid), dev])
+
+    def test_choice_margin_and_full_legal_top_are_distinct(self):
+        torch.manual_seed(109)
+        block = Deliberation(16, 16, 2, 11, 4, budgeted=True).eval()
+        inputs = (torch.randn(1, 4, 16), torch.tensor([[2., 10., 3., 1.]]),
+                  torch.tensor([[True, False, True, True]]), torch.randn(1, 10, 16),
+                  torch.zeros(1, 10, dtype=torch.bool))
+        fit = ChoiceCase("a", "fit", 0, 3, inputs, "d1", 2, "activate")
+        dev = ChoiceCase("b", "dev", 2, 0, inputs, "d2", 7)
+        results = metrics(block, [fit, dev])
+        row = results["fit"]["3"]["rows"][0]
+        self.assertEqual((row["top"], row["correct"], row["margin"]), (2, False, 1.))
+        self.assertEqual((row["preferred"], row["rejected"], row["kind"]), (0, 3, "activate"))
+        self.assertNotIn("prefer_pass", row)
+        self.assertEqual(results["dev"]["3"]["accuracy"], 1.)
+        torch.testing.assert_close(fit.log_policy(inputs[1][0]), torch.tensor([2., 3., 1.]).log_softmax(0))
+
+    def test_choice_fit_delta_and_export_checkpoint(self):
+        from attach_thinking5 import attach_g3
+        from export_onnx4 import export_graph, load_export_checkpoint
+        from test_g3 import inputs, source
+
+        torch.manual_seed(107)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            init = base / "net.pt"
+            torch.save(attach_g3(source(), width=32, candidates=4), init)
+            _, net, _ = load_export_checkpoint(init)
+            net.rules = net.rules.freeze()
+            rows = []
+            types = {torch.bool: "bool", torch.int64: "i64", torch.float32: "f32"}
+            for i, split in enumerate(("fit", "dev")):
+                args = inputs(net.cfg, 3)
+                tensors = {name: dict(dtype=types[t.dtype], dims=list(t.shape), data=t.flatten().tolist())
+                           for name, t in zip(INPUT_NAMES, args, strict=True)}
+                with torch.no_grad():
+                    top = net(*args)[1][0].argmax().item()
+                rows.append(dict(position_sha256=f"{i:064x}", decision_sha256=f"{i+2:064x}",
+                                 split=split, prefix_len=4, baseline=top, tensors=tensors,
+                                 preferred=(top+1) % 7, rejected=top))
+            pairs = base / "pairs.json"
+            pairs.write_text(json.dumps(dict(contract=CHOICE_CONTRACT, rows=rows,
+                                             source_sha256=hashlib.sha256(init.read_bytes()).hexdigest())))
+            trial = base / "trial"
+            opts = SimpleNamespace(init=base, pairs=pairs, device="cpu", cycles=1, lr=0.00005,
+                                   out=trial, apply_delta=None, trust_kl=0.25)
+            with redirect_stdout(io.StringIO()):
+                run(opts)
+            report = json.loads((trial / "report.json").read_text())
+            self.assertEqual(report["optimizer_updates"], len(G3_DEPTHS))
+            self.assertEqual(report["initial"]["fit"]["3"]["correct"], 0)
+            self.assertEqual(report["updates"][0]["kl"], 0.)
+            self.assertGreater(report["updates"][-1]["kl"], 0.)
+            opts.out = base / "restored"
+            opts.apply_delta = trial / "delta.pt"
+            run(opts)
+            rebuilt, candidate, _ = load_export_checkpoint(opts.out / "net.pt")
+            self.assertEqual(rebuilt["sol_choice"]["contract"], CHOICE_CONTRACT)
+            self.assertNotIn("sol_timing", rebuilt)
+            with torch.no_grad():
+                logits = export_graph(candidate, False)(*args)[1][0]
+            row = report["final"]["dev"]["3"]["rows"][0]
+            self.assertEqual(logits.argmax().item(), row["top"])
+            self.assertAlmostEqual((logits[row["preferred"]] - logits[row["rejected"]]).item(),
+                                   row["margin"], places=5)
 
 
 class PuzzleTraining(unittest.TestCase):

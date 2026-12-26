@@ -1655,6 +1655,21 @@ and identical neural inputs are rejected. Keep the solutions and the
 Advent evaluation separate. Use fresh boards and different key cards
 in development to check transfer.
 
+For other decisions use
+`puzzle4 --model G3_FP32_DIR --out NEW_DIR --choice-pairs PAIRS.json`
+with the same manifest. A winning and a losing replay can first diverge
+at any decision, including an activation, a spell, a target or a yes/no
+answer. The exporter requires two distinct candidates in one single-choice
+menu. It records forced, unsupported and ambiguous comparisons in
+`skipped`, with the split, position digest, prefix length and reason.
+Both splits need at least one usable comparison. Invalid replays still fail
+the export. The `sol_choice_v1` rows identify the preferred and rejected
+candidate and the decision kind. The contrast is evidence from two played
+lines. It does not prove that the rejected move loses with every continuation.
+Keep whole puzzles in one split across trials, including additional losses.
+Report the number of skipped comparisons alongside the full blind results,
+which include puzzles without a training label.
+
 Run `python3 tools/trainer/train_puzzle5.py --init G3_DIR --pairs NEW_DIR/pairs.json --out NEW_TRIAL --device cuda --cycles 8 --lr 0.00005`
 with the matching `trajectory_cache4` on PATH. The trainer checks the
 checkpoint digest and depth-3 action against Rust, freezes the rest of
@@ -1663,8 +1678,8 @@ positions contribute gradients. Each puzzle has equal total weight,
 divided among its decisions. The optional `--trust-kl` coefficient
 (default zero) penalizes divergence from the frozen policy over the full
 menu at the same depth. The trial writes `delta.pt` and `report.json`.
-The trainer reads both single-decision `sol_timing_v1` and multi-decision
-`sol_timing_v2` exports. Count positions and decisions separately.
+The trainer reads single-decision `sol_timing_v1`, multi-decision
+`sol_timing_v2` and `sol_choice_v1` exports. Count positions and decisions separately.
 `accuracy` and `margin` average by position. `correct` and `count`
 count individual decisions. Accuracy checks the top choice across
 the full menu. Other actions such as casting before paying have no outcome label.
