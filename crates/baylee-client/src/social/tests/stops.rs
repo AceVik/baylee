@@ -254,5 +254,8 @@ fn a_persons_tab_is_picked_and_closed_by_the_keyboard() {
     assert!(!views(&rig).contains(&bob));
     rig.bob_says("still there?");
     rig.frames(4);
-    assert!(views(&rig).contains(&bob), "the next message brings it back");
+    assert!(
+        views(&rig).contains(&bob),
+        "the next message brings it back"
+    );
 }

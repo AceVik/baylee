@@ -56,8 +56,8 @@ pub use convs::{
 };
 pub use disk::{ChatDisk, MemoryDisk};
 pub use machine::{
-    ARCHIVE_KEEPS, ArchiveError, Delay, InView, KeyAsk, MAX_CONVERSATIONS, OlderTable,
-    RecentPlayer, RetainedMessage, Social,
+    ARCHIVE_KEEPS, ArchiveError, Check, CheckStep, Delay, Finding, InView, KeyAsk,
+    MAX_CONVERSATIONS, OlderTable, RecentPlayer, RetainedMessage, Social,
 };
 pub use notify::{ChatCue, Notify, NotifyContext};
 pub use select::{DrawnLine, Pos, Selection, copy_text};
@@ -209,6 +209,9 @@ pub enum HttpTag {
     PruneDevice(String),
     /// `POST /social/reports`.
     Report(LineKey),
+    /// Reads an account's inbox at its own service once, for
+    /// [`Intent::Check`]; what it holds is not taken from there.
+    CheckInbox,
 }
 
 /// A secret on its way to the credential store. `Debug` prints nothing of
@@ -522,6 +525,12 @@ pub enum Intent {
         tag: String,
         /// Exactly the keys asked about.
         expected: Vec<([u8; 32], [u8; 32])>,
+    },
+    /// Go through every step a private message takes, for whom
+    /// ([`Social::check`]).
+    Check {
+        /// Whom, by tag; with nobody only the account's own steps.
+        with: Option<String>,
     },
     /// Drop the verified mark.
     Unverify {

@@ -321,6 +321,7 @@ impl Social {
                     self.dirty = true;
                 }
             }
+            Intent::Check { with } => self.start_check(with, now_ms, rng, out),
             Intent::Unverify { tag } => {
                 self.state.keys.unverify(&tag);
                 if let Some(other) = &mut self.state.game_keys {

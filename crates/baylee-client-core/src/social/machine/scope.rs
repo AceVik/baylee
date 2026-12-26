@@ -88,7 +88,7 @@ impl Social {
             Intent::React(line, _) | Intent::Quote(line) | Intent::Retry { line } => {
                 game(&line.conv)
             }
-            Intent::Whisper { .. } | Intent::AwaitRecipient(_) => false,
+            Intent::Whisper { .. } | Intent::AwaitRecipient(_) | Intent::Check { .. } => false,
             _ => self.active.as_ref().is_some_and(game),
         };
         self.select_key_scope(is_game);

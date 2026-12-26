@@ -58,7 +58,7 @@ pub(in crate::social) fn press(host: &mut SocialHost, ui: &mut ChatUi, press: Ol
 }
 
 /// When a table was, as the player's own clock has it: `22. December · 20:14`.
-fn when(at: u64, lang: Lang) -> String {
+pub(crate) fn when(at: u64, lang: Lang) -> String {
     let day = i64::try_from(at / 1000)
         .ok()
         .and_then(|secs| time::OffsetDateTime::from_unix_timestamp(secs).ok())

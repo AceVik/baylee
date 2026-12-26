@@ -211,6 +211,38 @@ fn an_account_without_a_chosen_name_is_told_so_and_writes_once_it_has_one() {
     passes(&mut b, &mut a, &conv, "hello Ada");
 }
 
+/// "Check chat" asks the services themselves: it finds nothing where the chat
+/// works, and names the friend who has none.
+#[test]
+#[ignore = "needs the servers of cargo dev central chat"]
+fn the_check_of_the_chat_says_what_is_so() {
+    let servers = Servers::stand();
+    let [(ada, one), (ben, two)] = two(&servers);
+    let cleo = Player::register(&servers, "cleo");
+    servers.befriend(&ada, &cleo);
+    let (mut a, mut b) = (one.start(), two.start());
+    a.sign_in(&servers, &ada, true);
+    b.sign_in(&servers, &ben, true);
+    befriend((&mut a, &ada), (&mut b, &ben));
+    let conv = ada.with(&ben);
+    passes(&mut a, &mut b, &conv, "hello Ben");
+    passes(&mut b, &mut a, &conv, "hello Ada");
+    a.tell(&json!({ "do": "check", "tag": ben.tag }));
+    let done = a.until("every step works", |s| {
+        ["service", "device", "inbox", "keys", "sealing"]
+            .iter()
+            .all(|step| s["check"][step] == "works")
+    });
+    for step in ["sent", "received"] {
+        let said = done["check"][step].as_str().unwrap();
+        assert!(said.ends_with("min ago"), "{step}: {said}");
+    }
+    a.tell(&json!({ "do": "check", "tag": cleo.tag }));
+    a.until("Cleo never opened the chat", |s| {
+        s["check"]["keys"] == "fails: NoChatYet" && s["check"]["inbox"] == "works"
+    });
+}
+
 /// Somebody compared the safety number: a new key does not go unnoticed, and
 /// it stops nobody from reading.
 #[test]

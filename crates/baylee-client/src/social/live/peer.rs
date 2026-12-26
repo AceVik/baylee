@@ -115,6 +115,12 @@ fn obey(world: &mut World, order: &Value, password: &str) -> Value {
             };
             act(world, Intent::Retry { line })
         }
+        "check" => act(
+            world,
+            Intent::Check {
+                with: Some(need("tag")),
+            },
+        ),
         "verify" => verify(world, need("tag")),
         "use_new_keys" => use_new_keys(world, conv(&need("conv"))),
         "choose_name" => json!({ "asked": live::choose_name(world, need("name")) }),
@@ -273,6 +279,8 @@ fn state(world: &World) -> Value {
         "chat": true,
         "ready": host.central.as_ref().is_some_and(super::super::central::Bridge::chat_open),
         "online": machine.online(),
+        // As a problem report says it.
+        "check": crate::social::check_summary(host, crate::social::now_ms())["check"],
         "stopped": machine.stopped(),
         "vault_error": error(&host.vault),
         "trouble": host.trouble(ChatTab::Table).map(|trouble| format!("{trouble:?}")),

@@ -112,7 +112,10 @@ decoded texture accounting and the current budget in MiB, plus the resident
 handle count. It measures neither all GPU memory nor the disk cache.
 `safe_margins_xy` reports only whether each axis has a content inset.
 Unavailable readings are omitted. The settings attachment separately lists
-recognized bindings and selected display and automation preferences.
+recognized bindings and selected display and automation preferences. Its `chat`
+says how the chat stands: what is wrong with its session, how many lines wait,
+were not sent or not opened, and what the last "Check chat" found at each step.
+It carries no name, tag, id or text.
 
 `local_record` is a game the client ran in its own process (against the
 house), which no gateway keeps a record of: the client writes the same

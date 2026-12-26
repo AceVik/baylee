@@ -76,6 +76,7 @@ pub enum InView {
 }
 
 mod archive;
+mod check;
 mod identity;
 mod legacy;
 mod outbox;
@@ -85,6 +86,7 @@ mod tables;
 mod unopened;
 mod views;
 pub use archive::{ARCHIVE_KEEPS, ArchiveError, MAX_CONVERSATIONS};
+pub use check::{Check, CheckStep, Finding};
 pub use outbox::{Delay, KeyAsk};
 use outbox::{Pending, Unsent, Wait};
 pub use retained::RetainedMessage;
@@ -305,6 +307,8 @@ pub struct Social {
     this_run: ThisRun,
     /// What the client's log has not been told yet ([`Social::steps`]).
     steps: VecDeque<Step>,
+    /// The check the player asked for last ([`Intent::Check`]).
+    checking: Option<Check>,
 }
 
 /// What a run of the machine did once and does not do again; never stored.
@@ -436,6 +440,7 @@ impl Social {
             game_stale: BTreeSet::new(),
             this_run: ThisRun::default(),
             steps: VecDeque::new(),
+            checking: None,
         };
         social.list_kept_convs(now_ms);
         social.prune_seen(now_ms);
@@ -847,9 +852,13 @@ impl Social {
                         }
                     }
                 }
+                if !self.game_keys_active {
+                    self.check_keys(&tags, status);
+                }
                 self.retry_held(now_ms, rng, &mut out);
                 self.pump(now_ms, rng, &mut out);
             }
+            HttpTag::CheckInbox => self.check_inbox(status),
             HttpTag::AddFriend(handle) => match status {
                 200 | 201 => self.asked_out(&handle, body),
                 409 => {}
@@ -1300,6 +1309,7 @@ impl Social {
             self.bump();
         }
         self.ask_for_unopened(now_ms, &mut out);
+        self.check_due(now_ms);
         out
     }
 

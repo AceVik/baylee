@@ -12999,6 +12999,17 @@ the encryption line under the tabs, and of the chat's button while there is no
 chat to open. The log names each step and refusal, never a name, an id or a
 word of a message.
 
+**Check chat** (Chat & privacy; `machine/check.rs`, `sheet/check.rs`) goes
+through the steps of a private message with real answers: signed in to the
+service that carries it, this computer among the account's devices there, the
+inbox readable, the chosen friend's keys, the last line to and from them, a
+message sealed for this computer opening on it, and the table's chat at a
+table. Under a step that fails stands what helps. A step nobody answers within
+20 seconds fails with that. No service carries a message from an account to
+itself, so the test message never leaves the computer. A problem report carries
+the result in its settings (`preferences.chat`): the steps by name, counts of
+what waits, was not sent or not opened, and no name, tag or text.
+
 Draft edits retain the input field, selection and scrollback. Private drafts stay with their
 recipient even if the contact disappears.
 

@@ -84,3 +84,63 @@ EmptyPerson = Nothing has been said with { $name } yet.
 
 # The box on the All tab, which writes to nobody by itself.
 WriteInATab = Choose a conversation, or type /w Name#tag…
+
+# The button that runs the check of every step a private message takes, and the title of its window.
+CheckChat = Check chat
+
+# Runs the check of the chat once more.
+CheckAgain = Check again
+
+# Under the check's title.
+CheckHint = Goes through every step a message takes. A problem report you send carries the result, never names or messages.
+
+# Over the friends to choose from, in the check of the chat.
+CheckWith = Check with
+
+# A step of the check: the account is signed in where private messages are carried.
+CheckService = Signed in to the chat
+
+# A step of the check: the service names this computer among the account's devices.
+CheckDevice = This computer is known
+
+# A step of the check: what was sent to the account can be fetched.
+CheckInbox = New messages can be fetched
+
+# A step of the check: whether a message to the chosen person can go.
+# Arguments: name
+CheckKeys = { $name } can be written to
+
+# A step of the check: when the last own message to the chosen person went.
+# Arguments: name
+CheckSent = Your last message to { $name }
+
+# A step of the check: when the last message of the chosen person came.
+# Arguments: name
+CheckReceived = The last message from { $name }
+
+# A step of the check: a message sealed for this computer opens on it.
+CheckSealing = A test message to yourself opens
+
+# A step of the check, at a table: the game server carries the table's chat.
+CheckTable = Chat at the table
+
+# A step of the check whose answer is awaited.
+CheckAsking = checking…
+
+# A step of the check that works.
+CheckWorks = in order
+
+# The last message in one direction, when there was none.
+CheckNever = none yet
+
+# A step of the check nobody answered, and what helps.
+CheckNoAnswer = No answer. Check your internet connection; Baylee keeps trying by itself.
+
+# The service does not name this computer as the account's only one, and what helps.
+CheckDeviceMissing = The chat doesn't know this computer. Sign out and sign in again.
+
+# The chosen person, verified by hand, has a new key that waits for the player's answer.
+CheckAsksYou = Waits for your answer about their new key: write to them, and the conversation asks.
+
+# A message this computer sealed for itself does not open on it.
+CheckKeysBroken = This computer's chat keys don't work. Sign out and sign in again.

@@ -48,6 +48,7 @@ pub(crate) mod rows;
 mod share;
 pub(crate) mod sheet;
 mod standing;
+pub(crate) use sheet::check::summary as check_summary;
 mod transport;
 pub(crate) mod vault_access;
 #[cfg(not(target_arch = "wasm32"))]

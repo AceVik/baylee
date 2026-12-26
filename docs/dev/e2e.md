@@ -150,7 +150,9 @@ over its standard input and read back what a player would see.
 
 `--servers-only` holds the servers up and prints how to stop them.
 `--old-client <path>` gives the tests that need one the test program of an
-older client. The run needs Docker or a native PostgreSQL 18, no display and
+older client: `cargo test -p baylee-client --lib --no-run` in a worktree at the
+tag of the release before prints its path. (0.5.2 has no such tests of its own;
+the commit that brought them was put on top of its tag.) The run needs Docker or a native PostgreSQL 18, no display and
 no credential store, and touches no server but its own.
 
 ## Upkeep dice preview
