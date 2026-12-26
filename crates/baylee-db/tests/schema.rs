@@ -48,6 +48,8 @@ mod old_friends;
 mod ranked;
 #[path = "schema/running.rs"]
 mod running;
+#[path = "schema/tallies.rs"]
+mod tallies;
 #[path = "schema/world_encounter.rs"]
 mod world_encounter;
 

@@ -1,6 +1,7 @@
 {
   "at": "2026-12-25T21:00:00Z",
   "days": 30,
+  "waiting": 0,
   "share_from": 20,
   "began_since": "2026-12-11T08:14:02Z",
   "now": {

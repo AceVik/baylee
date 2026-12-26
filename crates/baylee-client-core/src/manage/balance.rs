@@ -13,6 +13,9 @@ pub struct Balance {
     pub at: String,
     /// How many days it covers.
     pub days: u16,
+    /// How many finished games are still to be read: the sizes of the decks and
+    /// who began come from there.
+    pub waiting: u64,
     /// How many games a share must be of to be told.
     pub share_from: u64,
     /// Since when a game says who began; none while no game does.
@@ -25,7 +28,7 @@ pub struct Balance {
 
 /// A period's sums.
 ///
-/// The shares are of the chairs of games between two sides that somebody won:
+/// The shares are of the chairs of games of two that one of them won:
 /// an even game is at one half. A chair the house or a model played counts as
 /// one that a person played, unless only games among people were asked for.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -33,7 +36,7 @@ pub struct Balance {
 pub struct Sums {
     /// The games they are of.
     pub games: u64,
-    /// The side that began; none under `share_from`.
+    /// The chair that began; none under `share_from`.
     pub began: Option<Share>,
     /// The same for each format, the most played first.
     pub began_by_format: Vec<FormatShare>,
