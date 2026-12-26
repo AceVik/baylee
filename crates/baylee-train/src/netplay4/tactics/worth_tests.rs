@@ -1,7 +1,7 @@
 //! What the layer reads as worth casting, on real tables: a pump that ends
 //! with the turn once no fight is left in it, a counter with only the seat's
 //! own spells to name, and a counter the `React` reading does not see.
-use baylee_core::ids::{ObjectId, PlayerId};
+use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::preset::{AIProfile, FormatId};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_view::{Phase, PlayerView, Step};
@@ -17,15 +17,16 @@ fn setup(
     theirs: (&[&str], &[&str]),
     first: PlayerId,
 ) -> baylee_gamehost::Session {
-    setup_at(mine, theirs, first, None)
+    setup_at(mine, theirs, first, None, None)
 }
 
-/// [`setup`], the seat starting at `life` where given.
+/// [`setup`], with optional starting life and commander for our seat.
 fn setup_at(
     mine: (&[&str], &[&str]),
     theirs: (&[&str], &[&str]),
     first: PlayerId,
     life: Option<i32>,
+    commander: Option<&str>,
 ) -> baylee_gamehost::Session {
     let deck = crate::housedeck::HouseDeck::named("victory").unwrap();
     let mut preset = crate::selfplay::table_for(915, &[&deck, &deck], &[AIProfile::STEADY; 2], &[]);
@@ -45,11 +46,13 @@ fn setup_at(
             board.iter().map(|name| card(name)).collect::<Vec<_>>(),
         )
     });
+    let commander = commander.map(card);
     for (spec, (hand, board)) in preset.seats.iter_mut().zip(sides) {
         spec.commanders.clear();
         spec.starting_hand = Some(hand);
         spec.starting_battlefield = board;
     }
+    preset.seats[0].commanders.extend(commander);
     if let Some(life) = life {
         preset.seats[0].starting_life = Some(life);
     }
@@ -240,6 +243,7 @@ fn a_modal_spells_target_is_left_to_the_net_where_its_modes_disagree() {
         (&[], &["Plains"]),
         ME,
         Some(1),
+        None,
     );
     let (_, view) = until(&mut session, |view| {
         view.active == ME && view.phase == Phase::FirstMain
@@ -288,4 +292,163 @@ fn a_modal_spells_target_is_left_to_the_net_where_its_modes_disagree() {
         false,
     );
     assert_eq!(chosen, them, "the net's aim at the other player stands");
+}
+
+const YURIKO: &str = "Yuriko, the Tiger's Shadow";
+
+/// Attack alone, passing until the first priority after blockers.
+fn ninjutsu_window(
+    hand: &[&str],
+    commander: Option<&str>,
+    board: &[&str],
+) -> baylee_gamehost::Session {
+    let mut session = setup_at((hand, board), (&[], &[]), ME, None, commander);
+    let (pending, _) = until(&mut session, |v| v.step == Step::CombatBegin);
+    let Pending::Priority { legal, .. } = pending else {
+        unreachable!()
+    };
+    assert!(legal.unpaid_abilities.is_empty());
+    session.act(ME, PlayerAction::PassPriority).unwrap();
+    session.act(THEM, PlayerAction::PassPriority).unwrap();
+    let Pending::ChooseAttackers { attackers, .. } = session.pending() else {
+        panic!("expected attacker declaration");
+    };
+    let attacker = attackers[0];
+    session
+        .act(
+            ME,
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(attacker, Defender::Player(THEM))],
+            },
+        )
+        .unwrap();
+    let (pending, view) = session.view_for_with_context(ME).unwrap();
+    assert_eq!(view.step, Step::DeclareAttackers);
+    assert_eq!(
+        tactical_choice(&view, &pending, false),
+        PlayerAction::PassPriority,
+        "no mana sink before blockers"
+    );
+    session.act(ME, PlayerAction::PassPriority).unwrap();
+    session.act(THEM, PlayerAction::PassPriority).unwrap();
+    if matches!(session.pending(), Pending::ChooseBlockers { .. }) {
+        session
+            .act(THEM, PlayerAction::DeclareBlockers { blockers: vec![] })
+            .unwrap();
+    }
+    assert_eq!(session.observe_view(ME).step, Step::DeclareBlockers);
+    session
+}
+
+/// Unless asked to pass, prefer activation, then red, blue and black mana.
+fn tactical_choice(view: &PlayerView, pending: &Pending, pass: bool) -> PlayerAction {
+    let state = crate::features11::encode_state11(view, Some(pending), None, &[]);
+    let cands = crate::features11::encode_candidates11(&state, view, pending);
+    let logits = cands
+        .candidates
+        .iter()
+        .map(|cand| match cand.action.as_ref().unwrap() {
+            PlayerAction::PassPriority if pass => 10.,
+            PlayerAction::ActivateAbility { .. } => 5.,
+            PlayerAction::ActivateManaAbility { source } => {
+                let obj = view.object(*source).unwrap();
+                if obj.name == "Mountain" {
+                    4.
+                } else if obj.name == "Island" {
+                    3.
+                } else {
+                    2.
+                }
+            }
+            _ => 0.,
+        })
+        .collect::<Vec<_>>();
+    let (chosen, _) = super::rules::single_choice(
+        &mut super::rules::TacticRules4::parse("all").unwrap(),
+        &cands,
+        &logits,
+        view,
+        pending,
+        None,
+        0.,
+        &mut crate::deckgen::Rng::new(1),
+    );
+    let mut tap_guard = guard::ChoiceGuard4::default();
+    tap_guard.enable(guard::GuardArm::Tap);
+    let chosen = guard::review(&mut tap_guard, &cands, &logits, view, pending, chosen);
+    cands.candidates[chosen].action.clone().unwrap()
+}
+
+fn pay_ninjutsu(mut game: baylee_gamehost::Session, second: &str) {
+    let (pending, view) = game.view_for_with_context(ME).unwrap();
+    assert_eq!(
+        tactical_choice(&view, &pending, true),
+        PlayerAction::PassPriority,
+        "the player can still pass with ninjutsu available"
+    );
+    for color in ["Island", second] {
+        let (pending, view) = game.view_for_with_context(ME).unwrap();
+        let Pending::Priority { legal, .. } = &pending else {
+            unreachable!()
+        };
+        assert_eq!(legal.unpaid_abilities.len(), 1);
+        let (source, index, _) = legal.unpaid_abilities[0];
+        assert!(!legal.abilities.contains(&(source, index)));
+        let action = tactical_choice(&view, &pending, false);
+        let PlayerAction::ActivateManaAbility { source } = action else {
+            panic!("expected a tap for ninjutsu, got {action:?}");
+        };
+        assert_eq!(view.object(source).unwrap().name.as_str(), color);
+        game.act(ME, action).unwrap();
+    }
+    let (pending, view) = game.view_for_with_context(ME).unwrap();
+    let action = tactical_choice(&view, &pending, false);
+    assert!(
+        matches!(action, PlayerAction::ActivateAbility { .. }),
+        "{action:?}"
+    );
+    game.act(ME, action).unwrap();
+    assert!(matches!(game.pending(), Pending::ChooseCards { .. }));
+}
+
+#[test]
+fn ninjutsu_from_hand_reserves_blue() {
+    pay_ninjutsu(
+        ninjutsu_window(
+            &["Prosperous Thief"],
+            None,
+            &["Invisible Stalker", "Mountain", "Island"],
+        ),
+        "Mountain",
+    );
+}
+
+#[test]
+fn commander_ninjutsu_uses_blue_black_instead_of_red() {
+    let board = ["Invisible Stalker", "Mountain", "Swamp", "Island"];
+    pay_ninjutsu(ninjutsu_window(&[], Some(YURIKO), &board), "Swamp");
+    pay_ninjutsu(ninjutsu_window(&[YURIKO], None, &board), "Swamp");
+}
+
+#[test]
+fn ninjutsu_needs_both_colors_and_enough_mana() {
+    for land in ["Swamp", "Island"] {
+        let board = ["Invisible Stalker", "Mountain", land];
+        let game = ninjutsu_window(&[], Some(YURIKO), &board);
+        let (pending, view) = game.view_for_with_context(ME).unwrap();
+        assert_eq!(
+            tactical_choice(&view, &pending, false),
+            PlayerAction::PassPriority
+        );
+    }
+    let game = ninjutsu_window(
+        &["Prosperous Thief"],
+        None,
+        &["Invisible Stalker", "Island"],
+    );
+    let (pending, view) = game.view_for_with_context(ME).unwrap();
+    assert_eq!(
+        tactical_choice(&view, &pending, false),
+        PlayerAction::PassPriority
+    );
 }
