@@ -5373,19 +5373,25 @@ above, the same bounds, the same headers.
 | `GET /manage/cards/blocks?offset=` | the blocks and their history, those in force first |
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
-| `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether a line can be said there (`say`) and a person taken out (`remove`) |
+| `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
 | `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it |
 
 | order | body beside `token` | what it does |
 | --- | --- | --- |
-| `POST /manage/players/{id}/ban` | `reason` (500 characters), `until` or `null` | as `PUT /admin/accounts/{id}/ban`; not one's own account (`409`) |
+| `POST /manage/players/{id}/ban` | `reason` (500 characters), `until` or `null` | as `PUT /admin/accounts/{id}/ban`; not one's own account, nor another administrator's of this gateway or its owner's (`409`): the gateway keeps no list of them and asks Central (`GatewayAdministrator`), and refuses (`503`) when it does not answer |
 | `POST /manage/players/{id}/unban` | | as `DELETE /admin/accounts/{id}/ban` |
 | `POST /manage/cards/blocks` | `card`, `reason` (200), `until` or `null` | as `POST /admin/cards/blocks` |
 | `POST /manage/cards/blocks/{id}/lift` | | as `DELETE /admin/cards/blocks/{id}` |
 | `POST /manage/announcements` | `text` (300), `weight`, `starts_at` for a maintenance, `until` (14 days at most) | tells everybody here; ten hold at most (`409`) |
 | `POST /manage/announcements/{id}/end` | | takes it back |
-| `POST /manage/games/{id}/say` | `text` (200) | says a line to one table; not to a ranked match (`409`) |
+| `POST /manage/games/{id}/say` | `text` (200) | says a line to one table; not to a ranked match, nor to a table the caller sits at or hosts (`409`) |
 | `POST /manage/games/{id}/remove` | `account` | takes a person out of a waiting room of the lobby, its host too; not out of a running game (`409`) |
+
+**What an administrator writes for players** (a reason, an announcement, a line)
+is one plain line: a control character, a line or paragraph separator (U+2028,
+U+2029), a sign that turns the text's direction or one of the unseen U+200B to
+U+200F is `400`. The zero-width joiner (U+200D) is taken inside an emoji alone.
+The console's routes hold to the same.
 
 **An order's token** is not the token of an act. Central signs it for this
 session and **this very order on this very thing** (`Request::GatewayOrder`,
@@ -5413,7 +5419,8 @@ server cannot do it yet, and everything else works.
 - A ranked chair has a name only at Central. It is a chair without a person
   here: such a game counts in every sum but `players`, and is on nobody's page.
 - A commander or a colour identity that fewer than five decks had is not listed
-  (`listed_from`): it would tell of a person.
+  (`listed_from`): it would tell of a person. Nor is a card in any list of
+  `/manage/statistics/cards` but `never`; the sums of a coverage hold it.
 - Every sum of `/manage/statistics` is counted at most once a minute for a period
   of up to 30 days and once in ten for a longer one, one at a time in the whole
   gateway, in one read-only transaction whose queries end after 20 seconds.
@@ -5439,6 +5446,11 @@ server cannot do it yet, and everything else works.
 - "Back" is an account, no guest, that is here again after more than 14 days;
   counted for each day since this release (`people_day`). An account is away by
   its `last_here`.
+- What was there before migrations 44 and 45 is filled in behind the running
+  gateway, for some minutes after the first start with them: the kind of older
+  games, `last_here`, the bans before. Until then it is unknown, as `unknown`,
+  `null`, `away_unknown` or a history without the ban in force; `back_since` is
+  the end of it.
 - A language model is called what its program called itself, which nobody
   checked. When such a program answers without asking its model, no record says
   so; `stood_in` counts only answers the house gave because the program was gone.

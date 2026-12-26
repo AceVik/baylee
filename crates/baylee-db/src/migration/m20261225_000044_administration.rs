@@ -14,6 +14,15 @@
 //! - `account_ban`: every ban with its end, beside the one in force that the
 //!   account's own row holds. It goes with the account.
 //! - `announcement`: what the administration told everybody here.
+//! - `administration_fill`: what is still to be filled in or indexed.
+//!
+//! This holds both big tables, `game_record` and `account`, for the moment a
+//! column takes and no longer: a gateway starts behind it. So it reads and
+//! writes none of their rows. What it leaves open the running gateway fills in
+//! by small steps (`baylee_db::manage::fill`), and until then it is unknown:
+//! `NULL`. The two checks of `game_record` stay `NOT VALID`: they hold for
+//! every row written from now on, and the rows before say nothing. A new
+//! database has nothing to fill in and gets its index here.
 
 use sea_orm_migration::prelude::*;
 
@@ -23,18 +32,24 @@ pub struct Migration;
 
 /// The statements `up` runs, in order.
 const UP: &[&str] = &[
-    "ALTER TABLE game_record ADD COLUMN kind text NULL \
-         CONSTRAINT game_record_kind CHECK (kind IN \
-             ('room', 'ranked', 'draft', 'adventure', 'challenge', 'lab')), \
-         ADD COLUMN format text NULL \
-         CONSTRAINT game_record_format CHECK (char_length(format) BETWEEN 1 AND 40)",
-    "UPDATE game_record r SET kind = 'ranked' FROM ranked_run b \
-         WHERE r.game_id = b.game::text",
-    "UPDATE game_record r SET kind = 'challenge' FROM challenge_run c \
-         WHERE r.game_id = c.game::text",
-    "UPDATE game_record r SET kind = 'adventure' FROM world_encounter e \
-         WHERE r.game_id = e.game::text",
-    "CREATE INDEX game_record_newest ON game_record (started_at DESC, game_id DESC)",
+    "ALTER TABLE game_record ADD COLUMN kind text NULL, ADD COLUMN format text NULL",
+    "ALTER TABLE game_record \
+         ADD CONSTRAINT game_record_kind CHECK (kind IN \
+             ('room', 'ranked', 'draft', 'adventure', 'challenge', 'lab')) NOT VALID, \
+         ADD CONSTRAINT game_record_format \
+             CHECK (char_length(format) BETWEEN 1 AND 40) NOT VALID",
+    "CREATE TABLE administration_fill (
+        what text PRIMARY KEY CHECK (what IN ('indexes', 'bans', 'games', 'accounts')),
+        after text NOT NULL DEFAULT ''
+    )",
+    "INSERT INTO administration_fill (what) \
+         SELECT unnest(ARRAY['indexes', 'games']) WHERE EXISTS (SELECT FROM game_record) \
+         UNION ALL SELECT unnest(ARRAY['bans', 'accounts']) WHERE EXISTS (SELECT FROM account)",
+    "DO $index$ BEGIN \
+         IF NOT EXISTS (SELECT FROM administration_fill WHERE what = 'indexes') THEN \
+             CREATE INDEX game_record_newest ON game_record (started_at DESC, game_id DESC); \
+         END IF; \
+     END $index$",
     "CREATE TABLE tower_game (
         game_id text PRIMARY KEY,
         account_id uuid NULL REFERENCES account(id) ON DELETE SET NULL,
@@ -48,10 +63,6 @@ const UP: &[&str] = &[
     "CREATE INDEX tower_game_newest ON tower_game (started_at DESC, game_id DESC)",
     "CREATE INDEX tower_game_by_account ON tower_game (account_id)",
     "ALTER TABLE account ADD COLUMN last_here date NULL",
-    "UPDATE account a SET last_here = (coalesce( \
-         (SELECT max(r.started_at) FROM game_record_seat s \
-            JOIN game_record r ON r.game_id = s.game_id WHERE s.account_id = a.id), \
-         a.created_at) AT TIME ZONE 'UTC')::date",
     "CREATE TABLE account_ban (
         id uuid PRIMARY KEY DEFAULT uuidv7(),
         account_id uuid NOT NULL REFERENCES account(id) ON DELETE CASCADE,
@@ -60,12 +71,9 @@ const UP: &[&str] = &[
         until timestamptz NULL,
         banned_by text NOT NULL,
         lifted_at timestamptz NULL,
-        lifted_by text NULL
+        lifted_by text NULL,
+        UNIQUE (account_id, banned_at)
     )",
-    "CREATE INDEX account_ban_newest ON account_ban (account_id, banned_at DESC, id DESC)",
-    "INSERT INTO account_ban (account_id, reason, banned_at, until, banned_by) \
-         SELECT id, coalesce(ban_reason, ''), banned_at, banned_until, coalesce(banned_by, '') \
-         FROM account WHERE banned_at IS NOT NULL",
     "CREATE TABLE announcement (
         id uuid PRIMARY KEY DEFAULT uuidv7(),
         weight text NOT NULL CHECK (weight IN ('note', 'warning', 'maintenance')),
@@ -85,7 +93,8 @@ const UP: &[&str] = &[
 /// migrated and from nowhere else.
 const DOWN: &[&str] = &[
     "DO $drop$ BEGIN EXECUTE format( \
-         'DROP TABLE %1$I.announcement, %1$I.account_ban, %1$I.tower_game', current_schema()); \
+         'DROP TABLE %1$I.announcement, %1$I.account_ban, %1$I.tower_game, \
+              %1$I.administration_fill', current_schema()); \
      END $drop$",
     "ALTER TABLE account DROP COLUMN IF EXISTS last_here",
     "DROP INDEX IF EXISTS game_record_newest",

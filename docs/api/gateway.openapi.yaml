@@ -2111,7 +2111,8 @@ paths:
         or 365 UTC days: how many decks, how many of them won, how often a card was
         cast and used, and how many of its games stopped or were reported, for each
         card and for all of one coverage together, beside the same of as many days
-        before. Added up from the finished games one by one in the background; no
+        before. A card that fewer than five decks had in the period is in the sums and
+        not listed. Added up from the finished games one by one in the background; no
         deck and no player is in it. Counted at most once a minute for each period,
         of 90 days or more every ten minutes. A read is not logged.
       operationId: manage_card_use
@@ -2135,7 +2136,7 @@ paths:
       - name: list
         in: query
         required: false
-        description: "In which order and which: `played` those in the most decks first, `won` and `lost` those with the highest and the lowest share of wins that have one, `cast` those cast most often, `faults` those in the most stopped or reported games, `never` those no counted deck ever held, by name."
+        description: "In which order and which: `played` those in the most decks first, `won` and `lost` those with the highest and the lowest share of wins that have one, `cast` those cast most often, `faults` those in the most stopped or reported games, `never` those no counted deck ever held, by name. All but `never` list only what at least five decks had in the period."
         schema:
           $ref: "#/components/schemas/List"
           default: played
@@ -3108,9 +3109,9 @@ paths:
         The people of a waiting room or a running game have the line in
         their lobby listing (`lines`) for two minutes. It is no chat: nobody can
         answer it, and it says that the administration speaks, not who. Not to a
-        ranked table, whose chairs have only pseudonyms here. Asked for with a token
-        Central signed at that moment for this table. Logged with the administrator's
-        account at Central, without the line.
+        ranked table, whose chairs have only pseudonyms here, nor to one the caller is
+        at. Asked for with a token Central signed at that moment for this table. Logged
+        with the administrator's account at Central, without the line.
       operationId: say
       tags:
       - Administration
@@ -3163,7 +3164,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: It is a ranked table
+          description: It is a ranked table, or one the caller sits at or hosts
           content:
             application/json:
               schema:
@@ -3425,7 +3426,9 @@ paths:
       description: |-
         Bans an account the way `PUT /admin/accounts/{id}/ban` does,
         replacing any ban it had: it leaves every room and game, its sockets close
-        and its sessions here end. Nobody bans their own account from here. Asked for
+        and its sessions here end. Nobody bans their own account from here, nor that of
+        another administrator of this gateway or of its owner: Baylee Central is asked
+        whether it is one, and nobody is banned while it does not answer. Asked for
         with a token Central signed at that moment for this account. Logged with the
         administrator's account at Central, without the reason.
       operationId: manage_ban
@@ -3481,7 +3484,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: It is the caller's own account
+          description: It is the caller's own account, or this gateway's administrator or owner
           content:
             application/json:
               schema:
@@ -12610,7 +12613,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: Those in a deck in the period.
+          description: Those in a deck in the period, listed or not.
         played_before:
           type: integer
           format: int64
@@ -21100,7 +21103,7 @@ components:
           description: The people of a running game without a socket, who may still come back.
         say:
           type: boolean
-          description: "Whether a line can be said to it (`POST /manage/games/{id}/say`): not to a ranked table."
+          description: "Whether a line can be said to it (`POST /manage/games/{id}/say`): not to a ranked table, nor to one of the caller's own."
         remove:
           type: boolean
           description: "Whether a person can be taken out of it (`POST /manage/games/{id}/remove`): a waiting room of the lobby."

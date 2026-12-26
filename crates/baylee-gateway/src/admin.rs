@@ -1432,8 +1432,7 @@ struct BlockBody {
     until: Option<String>,
 }
 
-/// The reason, trimmed and checked: 1 to 200 characters, no control
-/// characters.
+/// The reason, trimmed and checked: 1 to 200 characters of one plain line.
 fn block_reason(reason: &str) -> Result<String, Refusal> {
     let reason = reason.trim();
     let chars = reason.chars().count();
@@ -1443,13 +1442,10 @@ fn block_reason(reason: &str) -> Result<String, Refusal> {
             "a block gives its reason in 1-200 characters",
         ));
     }
-    if reason
-        .chars()
-        .any(|c| c.is_control() || crate::is_bidi_control(c))
-    {
+    if !crate::moderation::plain_line(reason) {
         return Err(err(
             StatusCode::BAD_REQUEST,
-            "a reason is one line without control characters",
+            "a reason is one line without control or hidden characters",
         ));
     }
     Ok(reason.to_owned())

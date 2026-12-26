@@ -334,6 +334,7 @@ pub(super) async fn run() {
     metrics::spawn(state.clone());
     presence::spawn(state.clone());
     presence::spawn_days(state.clone());
+    crate::fill::spawn(state.clone());
     crate::tallies::spawn(state.clone());
     crate::metrics::spawn_answer_times(state.clone());
     if let Err(e) = state.board.reload(&state.db).await {

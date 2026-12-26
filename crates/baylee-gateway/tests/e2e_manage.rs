@@ -53,6 +53,8 @@ impl House {
         for key in [ADMIN, PLAYER, SPECTATOR, COLLEAGUE] {
             stub.knows(key);
         }
+        stub.appoint(ADMIN);
+        stub.appoint(COLLEAGUE);
         let mut all = vec![("RUST_LOG", "baylee_gateway::audit=info,warn".to_owned())];
         all.extend(env.iter().cloned());
         let (gw, settings) = stub_central::gateway_with(&stub, label, &all);
