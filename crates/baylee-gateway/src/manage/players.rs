@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
-use super::games::{FinishedGame, running, shown};
+use super::games::{FinishedGame, shown, unsettled};
 use super::orders::{Just, by, id_of, ordered, read};
 use super::secret;
 use crate::admin::{Refusal, db_failed};
@@ -268,7 +268,7 @@ async fn player(
         player: Some(id),
         ..played::Sought::default()
     };
-    let games = played::finished(&state.db, &sought, &running(&state), LATEST)
+    let games = played::finished(&state.db, &sought, &unsettled(&state), LATEST)
         .await
         .map_err(|e| db_failed(&e))?;
     let hands = ordering(bans.iter().chain(&row.ban));

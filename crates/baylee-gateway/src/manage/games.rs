@@ -37,6 +37,17 @@ pub(crate) fn running(state: &Shared) -> Vec<String> {
     lobby.running().map(|game| game.id.clone()).collect()
 }
 
+/// The games whose record may still lack its end: those being played, and
+/// those that ended a moment ago. A record without an end is a game that was
+/// cut off unless it is one of these.
+pub(super) fn unsettled(state: &Shared) -> Vec<String> {
+    let lobby = state.lobby.lock();
+    lobby
+        .unsettled(crate::auth::now_secs())
+        .map(|game| game.id.clone())
+        .collect()
+}
+
 /// Which finished games `GET /manage/games` lists.
 /// @openapi
 #[derive(Deserialize)]
@@ -236,7 +247,7 @@ async fn games(
     Query(asked): Query<GamesAsked>,
 ) -> Result<Json<ManageGames>, Refusal> {
     let sought = asked.sought()?;
-    let mut games = store::finished(&state.db, &sought, &running(&state), PAGE + 1)
+    let mut games = store::finished(&state.db, &sought, &unsettled(&state), PAGE + 1)
         .await
         .map_err(|e| db_failed(&e))?;
     let more = games.len() > PAGE as usize;

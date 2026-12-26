@@ -376,6 +376,10 @@ pub type EngineLink = mpsc::UnboundedSender<Envelope>;
 /// seat had about this many of its own.
 pub const OUTBOX_DEPTH: usize = 128;
 
+/// How long after a game's end its record may still be on its way to the
+/// store ([`Lobby::unsettled`]).
+const SETTLES_WITHIN_SECS: u64 = 60;
+
 /// The list a room is held to, as the room holds it: its own copy, read from
 /// the store while the room waits and fixed as the game starts
 /// (`docs/banlists-and-formats.md`). A copy, so the owner deleting the list
@@ -1179,6 +1183,19 @@ impl Lobby {
             .filter(|game| game.state == LobbyState::Playing)
     }
 
+    /// The running games and those that ended within [`SETTLES_WITHIN_SECS`]
+    /// before `now`: a game leaves the running ones at once, and its record
+    /// gets its end with its last piece, a moment later.
+    pub fn unsettled(&self, now: u64) -> impl Iterator<Item = &LobbyGame> + Clone {
+        self.games.values().filter(move |game| match game.state {
+            LobbyState::Playing => true,
+            LobbyState::Over => game
+                .finished_at
+                .is_some_and(|at| now.saturating_sub(at) < SETTLES_WITHIN_SECS),
+            LobbyState::Waiting => false,
+        })
+    }
+
     /// The accounts in a chair of a running game: their own, or the one a
     /// seat bridge answers for.
     #[must_use]
@@ -1869,6 +1886,34 @@ mod tests {
             delegate: None,
             hosted: None,
         }
+    }
+
+    /// A game leaves the running ones at once, and its record is not taken
+    /// for one that was cut off while its last piece is on its way.
+    #[test]
+    fn a_game_that_has_just_ended_waits_for_its_records_end() {
+        let mut lobby = Lobby::default();
+        for (id, state) in [
+            ("waits", LobbyState::Waiting),
+            ("plays", LobbyState::Playing),
+            ("ends", LobbyState::Playing),
+        ] {
+            let mut game = LobbyGame::blank(id.into(), 0);
+            game.state = state;
+            lobby.games.insert(id.into(), game);
+        }
+        let ended = 1000;
+        lobby.games.get_mut("ends").unwrap().finish(ended);
+        let unsettled = |now| {
+            let mut ids: Vec<_> = lobby.unsettled(now).map(|game| &*game.id).collect();
+            ids.sort_unstable();
+            ids
+        };
+        let last = ended + SETTLES_WITHIN_SECS - 1;
+        assert_eq!(unsettled(ended), ["ends", "plays"]);
+        assert_eq!(unsettled(last), ["ends", "plays"]);
+        assert_eq!(unsettled(last + 1), ["plays"]);
+        assert!(lobby.running().all(|game| game.id == "plays"));
     }
 
     /// The engine is told which chairs an account sits in: a person's, and

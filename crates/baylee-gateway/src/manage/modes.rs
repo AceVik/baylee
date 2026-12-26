@@ -8,7 +8,7 @@ use baylee_db::manage::modes::{self as store, Mode};
 use serde::Serialize;
 use time::OffsetDateTime;
 
-use super::games::{KINDS, running};
+use super::games::{KINDS, unsettled};
 use super::period::{Kept, PeriodAsked, period};
 use crate::Shared;
 use crate::admin::{Refusal, db_failed};
@@ -104,7 +104,7 @@ async fn modes(
     let days = period(asked.days)?;
     let make = async {
         let at = OffsetDateTime::now_utc();
-        let [now, before] = store::of(&state.db, at, days, &running(&state))
+        let [now, before] = store::of(&state.db, at, days, &unsettled(&state))
             .await
             .map_err(|e| db_failed(&e))?;
         let both = |kind| match (counts(&now, kind), counts(&before, kind)) {

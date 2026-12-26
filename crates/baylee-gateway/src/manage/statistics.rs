@@ -12,7 +12,7 @@ use baylee_db::manage::statistics::{self as store, Counted, LISTED_FROM};
 use serde::Serialize;
 use time::OffsetDateTime;
 
-use super::games::{KINDS, running};
+use super::games::{KINDS, unsettled};
 use super::period::{Kept, PeriodAsked, period};
 use crate::Shared;
 use crate::admin::{Refusal, db_failed};
@@ -446,7 +446,7 @@ async fn statistics(
     let days = period(asked.days)?;
     let make = async {
         let now = OffsetDateTime::now_utc();
-        let counts = store::of(&state.db, now, days, &running(&state))
+        let counts = store::of(&state.db, now, days, &unsettled(&state))
             .await
             .map_err(|e| db_failed(&e))?;
         Ok(shown(now, days, &counts))
