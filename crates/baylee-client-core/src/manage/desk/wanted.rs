@@ -111,12 +111,6 @@ pub enum Seats {
     Ai,
 }
 
-/// A question of Central's that this client's copy of its words may not have
-/// yet: then there is nothing to ask, and its part of the page stays away.
-fn by_name(ask: &str, days: u16) -> Option<Ask> {
-    serde_json::from_value(serde_json::json!({"ask": ask, "days": days})).ok()
-}
-
 impl AtCentral {
     /// The question as Central takes it, at `now` in Unix seconds. None where
     /// it is none Central would answer.
@@ -182,10 +176,10 @@ impl AtCentral {
                 account: *account,
                 before: *before,
             },
-            Self::Ladder(days) => by_name("ladder", *days)?,
-            Self::AiResults(days) => by_name("ai_results", *days)?,
-            Self::Challenges(days) => by_name("challenges", *days)?,
-            Self::ChatHealth(days) => by_name("chat_health", *days)?,
+            Self::Ladder(days) => Ask::Ladder { days: *days },
+            Self::AiResults(days) => Ask::AiResults { days: *days },
+            Self::Challenges(days) => Ask::Challenges { days: *days },
+            Self::ChatHealth(days) => Ask::ChatHealth { days: *days },
         };
         ask.valid().then_some(ask)
     }

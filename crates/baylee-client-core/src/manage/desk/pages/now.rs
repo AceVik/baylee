@@ -237,7 +237,7 @@ pub(super) fn players_by_day(cx: &Cx<'_>, daily: &crate::manage::statistics::Dai
         shape: super::Shape::Lines,
         series: vec![Series::counts(
             cx.text(Phrase::ManageTabPlayers),
-            super::Hue::Three,
+            super::Hue::One,
             &daily.players,
         )],
         note: Some(cx.text(Phrase::ManageWithoutRanked)),
@@ -356,23 +356,26 @@ pub(super) fn tables(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
                 ),
             ];
             Row {
-                presses: vec![
-                    Control::press(cx.text(Phrase::ManageFollow), Act::Follow(row.id.clone()))
-                        .unless(row.watch.map(|why| say::barred(lang, why).to_owned())),
-                ],
+                // Its own page says why another one cannot be watched.
+                presses: row
+                    .watch
+                    .is_none()
+                    .then(|| Control::press(cx.text(Phrase::Watch), Act::Follow(row.id.clone())))
+                    .into_iter()
+                    .collect(),
                 ..Row::new(row.id.clone(), cells).opening(Act::Open(Detail::Table(row.id)))
             }
         })
         .collect();
     let columns = vec![
-        Column::text(cx.text(Phrase::ManageTable), 9.0),
-        Column::text(cx.text(Phrase::ManageKind), 6.0)
+        Column::text(cx.text(Phrase::ManageTable), 13.0),
+        Column::text(cx.text(Phrase::ManageKind), 9.0)
             .growing(0.4)
             .spare(5),
         Column::text(cx.text(Phrase::ManageState), 5.0)
             .growing(0.4)
             .spare(4),
-        Column::text(cx.text(Phrase::ManageTabPlayers), 11.0).growing(1.6),
+        Column::text(cx.text(Phrase::ManageTabPlayers), 18.0).growing(1.6),
         Column::text(cx.text(Phrase::ManageWaitsFor), 9.0).spare(2),
         Column::text(cx.text(Phrase::ManageAway), 6.0)
             .growing(0.6)

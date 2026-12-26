@@ -5,8 +5,10 @@
 //! gateway decides what they may read or do: what the client knows of the
 //! right ([`Right`]) hides or shows the door, nothing more.
 //!
-//! The page keeps its frame, its search and its rows while new answers come:
-//! [`draw`] builds a tab once and then changes only what a row says.
+//! What the page says is `baylee_client_core::manage::desk`'s: which section
+//! stands in front, its tiles, charts and tables in words, and what a press
+//! does. Here it is asked for ([`worker`]), drawn ([`draw`], [`blocks`],
+//! [`table`], [`plot`]) and pressed.
 
 use super::LobbyState;
 use super::central;
@@ -14,95 +16,35 @@ use crate::DuelPhase;
 use crate::net::{PendingTicket, Tickets, Unseen};
 use crate::shellkit::focus::{Activated, FocusSystems, ShellField};
 use crate::ui_button::{Clicks, UiButton};
-use baylee_account::ListedGateway;
-use baylee_client_core::i18n::Phrase;
-use baylee_client_core::manage::{
-    GameSort, History, Kind, Live, Overview, PlayerSort, Role, Stage, Table, answers::Host,
-    answers::Sample,
-};
+use crate::wallclock;
+use baylee_client_core::i18n::Lang;
+use baylee_client_core::manage::desk::moments::Clock;
+use baylee_client_core::manage::desk::section::Rights;
+use baylee_client_core::manage::desk::sheet::{Block, Plot, Tone};
+use baylee_client_core::manage::desk::wanted::{Trouble, Wanted};
+use baylee_client_core::manage::desk::{Act, Desk, Effect, Sheet};
 use baylee_client_core::wsticket::TicketAnswer;
 use bevy::prelude::*;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use zeroize::Zeroizing;
 
-mod charts;
+mod blocks;
 mod draw;
+mod paint;
+mod plot;
 mod question;
-mod rows;
 #[cfg(any(test, feature = "dev-control"))]
 pub(crate) mod seed;
+pub(crate) mod stops;
+mod table;
 #[cfg(test)]
 mod tests;
 mod worker;
 
-use worker::{Ask, AtGateway, Said, Trouble, What, Worker};
+use worker::{Ask, AtGateway, Said, Worker};
 
-/// The longest reason a gateway passes on to the players.
-const MAX_REASON: usize = 200;
-/// How long a line about something done stands, in seconds.
-const SAID_FOR: f64 = 8.0;
-/// How often each answer is asked for while its tab shows it, in seconds.
-const LIVE_EVERY: f64 = 5.0;
-const METRICS_EVERY: f64 = 5.0;
-const OVERVIEW_EVERY: f64 = 30.0;
-const GATEWAYS_EVERY: f64 = 60.0;
-/// How soon after a failure it is asked for again.
-const AGAIN: f64 = 5.0;
 /// How soon Central is asked about the right again when it said nothing.
 const RIGHT_AGAIN: f64 = 60.0;
-
-/// The page's tabs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Tab {
-    #[default]
-    Overview,
-    Players,
-    Games,
-    Server,
-    /// Every listed gateway's own counts, for Central's administrators.
-    Gateways,
-}
-
-impl Tab {
-    /// The tabs of somebody who looks as `role`.
-    fn of(role: Option<Role>) -> &'static [Self] {
-        const ALL: [Tab; 5] = [
-            Tab::Overview,
-            Tab::Players,
-            Tab::Games,
-            Tab::Server,
-            Tab::Gateways,
-        ];
-        if role == Some(Role::Central) {
-            &ALL
-        } else {
-            &ALL[..4]
-        }
-    }
-
-    const fn phrase(self) -> Phrase {
-        match self {
-            Self::Overview => Phrase::ManageTabOverview,
-            Self::Players => Phrase::ManageTabPlayers,
-            Self::Games => Phrase::ManageTabGames,
-            Self::Server => Phrase::ManageTabServer,
-            Self::Gateways => Phrase::ManageTabGateways,
-        }
-    }
-}
-
-const PLAYER_SORTS: [(PlayerSort, Phrase); 3] = [
-    (PlayerSort::Name, Phrase::ManageSortName),
-    (PlayerSort::Longest, Phrase::ManageSortLongest),
-    (PlayerSort::Place, Phrase::ManageSortPlace),
-];
-
-const GAME_SORTS: [(GameSort, Phrase); 4] = [
-    (GameSort::Newest, Phrase::ManageSortNewest),
-    (GameSort::Cpu, Phrase::ManageCpu),
-    (GameSort::Memory, Phrase::ManageMemory),
-    (GameSort::Slowest, Phrase::ManageSortSlowest),
-];
 
 /// What a control on the page does.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -112,61 +54,27 @@ pub(crate) enum Action {
     Close,
     /// A press on the page itself, which closes nothing.
     Nothing,
-    Tab(Tab),
-    PlayerSort(PlayerSort),
-    GameSort(GameSort),
-    /// Follows a game unseen.
-    Follow(String),
-    /// Asks why a game is to be ended.
-    End(String),
-    /// Ends the game asked about.
-    Confirm,
-    /// Ends nothing.
-    Cancel,
+    /// Something of the page's own.
+    Do(Act),
+    /// Opens the thing the chart shows where one points.
+    Pointed(&'static str),
 }
 
 /// Which text the kit edits on the page.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Field {
-    /// The search over the players or the games.
+    /// The search over what a section lists.
     Find,
-    /// Why a game is ended.
+    /// What is typed under a question.
     Reason,
 }
 
-/// A game somebody is about to end, or a table to close.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Ending {
-    pub(crate) game: String,
-    pub(crate) name: String,
-    pub(crate) kind: Kind,
-    /// How far it was when they asked. The order closes it however far it is.
-    pub(crate) stage: Stage,
-    /// The order is on its way.
-    pub(crate) sent: bool,
-    /// Why it was turned down.
-    trouble: Option<Trouble>,
-}
-
-/// A line about the last thing done.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Line {
-    text: Phrase,
-    /// The table it is about.
-    about: Option<String>,
-    good: bool,
-}
-
-/// When something is asked for next, whether an answer is on its way, and what
-/// came of asking.
-#[derive(Clone, Copy, Debug, Default)]
-struct Due {
-    at: f64,
-    asked: bool,
-    /// When the last answer came: that is what the page shows.
-    good: Option<f64>,
-    /// Why there was none since.
-    trouble: Option<Trouble>,
+/// What a page was said for: another of these, and it is said again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Saying {
+    revision: u64,
+    lang: Lang,
+    second: i64,
 }
 
 /// The page.
@@ -176,40 +84,25 @@ pub(crate) struct Page {
     just_closed: bool,
     /// The page stands again after a game that was followed from it.
     back: bool,
-    pub(crate) tab: Tab,
-    player_sort: PlayerSort,
-    game_sort: GameSort,
-    find: String,
+    pub(crate) desk: Desk,
+    /// What it says.
+    sheet: Option<(Saying, Arc<Sheet>)>,
+    /// Where one points at a chart.
+    pointed: plot::Pointed,
     worker: Option<Worker>,
-    due: [Due; 4],
-    /// What the gateway calls itself. It stays when the right ends, so that
-    /// the page still says which gateway that was about.
-    name: Option<String>,
-    overview: Option<Overview>,
-    pub(crate) live: Option<Live>,
-    sample: Option<Sample>,
-    host: Host,
-    cores: u32,
-    keep: usize,
-    history: History,
-    gateways: Option<Vec<ListedGateway>>,
-    said: Option<Line>,
-    said_until: f64,
-    pub(crate) ending: Option<Ending>,
-    /// The orders to end a game that are on their way, with its name: also when
-    /// the question was put away before the answer.
-    ordered: Vec<(String, (String, Stage))>,
     /// The game whose first ticket is on its way.
     following: Option<String>,
-    /// Counts what changed, for the drawing.
-    revision: u64,
+    /// Who answers in place of the servers.
+    #[cfg(any(test, feature = "dev-control"))]
+    made_up: Option<seed::Stood>,
 }
 
 impl Page {
     /// Opens the page.
-    pub(crate) fn open(&mut self) {
+    pub(crate) fn open(&mut self, now: f64) {
         self.open = true;
         self.just_closed = false;
+        self.desk.opened(now);
     }
 
     /// Whether the page stands.
@@ -223,88 +116,85 @@ impl Page {
         self.open || self.just_closed
     }
 
-    fn role(&self) -> Option<Role> {
-        self.overview.as_ref().map(|overview| overview.role)
-    }
-
-    /// Goes back to the first tab where the one in front is not this role's.
-    fn keep_to_the_tabs(&mut self) {
-        if !Tab::of(self.role()).contains(&self.tab) {
-            self.tab = Tab::default();
-        }
-    }
-
     /// Puts the page away. Its session ends with it, unless a game followed
-    /// from it still needs tickets.
+    /// from it still needs tickets; what was read goes with it.
     fn close(&mut self) {
         *self = Self {
             just_closed: true,
             back: self.back,
-            tab: self.tab,
-            player_sort: self.player_sort,
-            game_sort: self.game_sort,
-            revision: self.revision.wrapping_add(1),
+            desk: self.desk.put_away(),
             ..Self::default()
         };
     }
 
-    fn say(&mut self, now: f64, line: Line) {
-        self.said = Some(line);
-        self.said_until = now + SAID_FOR;
-        self.revision = self.revision.wrapping_add(1);
+    /// The gateway said that the right is over.
+    fn right_ended(&self) -> bool {
+        let slot = self.desk.answers().of(&Wanted::Overview);
+        self.open && slot.and_then(|slot| slot.trouble()) == Some(Trouble::RightEnded)
     }
 
-    /// What of the answers the tab in front shows.
-    fn wants(&self, what: usize) -> bool {
-        match what {
-            // The counts beside the tabs and the reader's role.
-            OVERVIEW | LIVE => true,
-            METRICS => matches!(self.tab, Tab::Overview | Tab::Games | Tab::Server),
-            _ => self.tab == Tab::Gateways,
+    /// What it says.
+    pub(crate) fn sheet(&self) -> Option<&Arc<Sheet>> {
+        self.sheet.as_ref().map(|(_, sheet)| sheet)
+    }
+
+    fn clock(&self) -> Clock {
+        #[cfg(any(test, feature = "dev-control"))]
+        if self.made_up.is_some() {
+            return seed::CLOCK;
+        }
+        Clock {
+            now: wallclock::unix(),
+            offset: wallclock::offset(),
         }
     }
 
-    /// What is wrong with what the tab in front shows, and since when it shows
-    /// the same: a right that is over, wherever that was said, or the first of
-    /// its answers that did not come.
-    fn trouble(&self) -> Option<(Trouble, Option<f64>)> {
-        let shown: &[usize] = match self.tab {
-            Tab::Overview => &[OVERVIEW, LIVE, METRICS],
-            Tab::Players => &[LIVE],
-            Tab::Games | Tab::Server => &[LIVE, METRICS],
-            Tab::Gateways => &[GATEWAYS],
+    /// Says the page again where it has something else to say.
+    fn say(&mut self, lang: Lang, now: f64) {
+        let clock = self.clock();
+        let saying = Saying {
+            revision: self.desk.revision(),
+            lang,
+            second: now as i64,
         };
-        let over = self
-            .due
-            .iter()
-            .find(|due| due.trouble.is_some_and(Trouble::ends));
-        over.or_else(|| {
-            let mut shown = shown.iter().map(|what| &self.due[*what]);
-            shown.find(|due| due.trouble.is_some())
-        })
-        .and_then(|due| Some((due.trouble?, due.good)))
+        if self.sheet.as_ref().is_none_or(|(said, _)| *said != saying) {
+            let sheet = self.desk.sheet(lang, clock, now);
+            // The same words leave everything as it stands.
+            let sheet = match self.sheet.take() {
+                Some((_, was)) if *was == sheet => was,
+                _ => Arc::new(sheet),
+            };
+            self.sheet = Some((saying, sheet));
+        }
     }
 
-    fn table(&self, game: &str) -> Option<&Table> {
-        self.live
-            .as_ref()?
-            .tables
-            .iter()
-            .find(|table| table.id == game)
+    /// Whether somebody else than the servers answers.
+    fn is_made_up(&self) -> bool {
+        #[cfg(any(test, feature = "dev-control"))]
+        return self.made_up.is_some();
+        #[cfg(not(any(test, feature = "dev-control")))]
+        false
     }
-}
 
-const OVERVIEW: usize = 0;
-const LIVE: usize = 1;
-const METRICS: usize = 2;
-const GATEWAYS: usize = 3;
+    /// What the chart `id` opens where one points.
+    fn opens(&self, id: &str) -> Option<Act> {
+        fn of<'a>(block: &'a Block, id: &str) -> Option<&'a Plot> {
+            match block {
+                Block::Plot(plot) if plot.id == id => Some(plot),
+                Block::Halves(a, b) => of(a, id).or_else(|| of(b, id)),
+                _ => None,
+            }
+        }
+        let plot = self
+            .sheet()?
+            .blocks
+            .iter()
+            .find_map(|block| of(block, id))?;
+        plot.opens.get(self.pointed.at(id)?).cloned()
+    }
 
-const fn slot(what: What) -> usize {
-    match what {
-        What::Overview => OVERVIEW,
-        What::Live => LIVE,
-        What::Metrics { .. } => METRICS,
-        What::Gateways => GATEWAYS,
+    fn asks(&self, ask: Ask) -> bool {
+        self.worker.as_ref().is_some_and(|worker| worker.ask(ask))
     }
 }
 
@@ -365,14 +255,20 @@ pub(super) fn install(app: &mut App) {
         )
         .add_systems(
             Update,
-            (follow_the_right, ask, hear, draw::draw, question::draw)
+            (follow_the_right, hear, ask, draw::draw, question::draw)
                 .chain()
                 .after(act)
                 .after(typed)
                 .run_if(resource_exists::<crate::hud::UiFonts>),
         )
-        // After layout, which says where the button is.
-        .add_systems(PostUpdate, draw::reveal.after(bevy::ui::UiSystems::Layout))
+        // After layout, which says how large a chart is and where a button is.
+        .add_systems(
+            PostUpdate,
+            (draw::reveal, plot::paint, plot::point)
+                .chain()
+                .after(bevy::ui::UiSystems::Layout)
+                .before(bevy::ui::UiSystems::PostLayout),
+        )
         .add_systems(OnEnter(DuelPhase::Opening), leave_for_a_table)
         .add_systems(OnEnter(DuelPhase::Closed), back_from_a_table);
 }
@@ -384,16 +280,16 @@ fn leave_for_a_table(state: Option<Res<LobbyState>>, mut page: ResMut<Page>) {
     }
 }
 
-/// A followed game over, its session goes, and the page stands again.
-fn back_from_a_table(state: Option<ResMut<LobbyState>>, mut page: ResMut<Page>) {
+/// A followed game over, its session goes, and the page stands again where one
+/// left it.
+fn back_from_a_table(time: Res<Time>, state: Option<ResMut<LobbyState>>, mut page: ResMut<Page>) {
     if let Some(mut state) = state
         && state.unseen.is_some()
     {
         state.unseen = None;
     }
     if std::mem::take(&mut page.back) {
-        page.tab = Tab::Games;
-        page.open();
+        page.open(time.elapsed_secs_f64());
     }
 }
 
@@ -425,9 +321,9 @@ fn follow_the_right(
             whose,
             ..Right::default()
         };
-        if page.open {
-            page.close();
-        }
+        // Another account, or another gateway: nothing of this one's stays.
+        let was = std::mem::take(&mut *page);
+        page.just_closed = was.open || was.just_closed;
     }
     if let Some(answer) = right.asking.as_mut().and_then(|asking| {
         match asking
@@ -460,7 +356,7 @@ fn follow_the_right(
         }
     }
     // The page's own session says it first when the right ends.
-    if matches!(page.trouble(), Some((Trouble::RightEnded, _))) && right.answer == Some(true) {
+    if page.right_ended() && right.answer == Some(true) {
         right.answer = None;
         right.again_at = now + RIGHT_AGAIN;
     }
@@ -468,9 +364,14 @@ fn follow_the_right(
     if state.administers != administers {
         state.administers = administers;
     }
+    if page.desk.rights().gateway != administers && !page.is_made_up() {
+        let central = page.desk.rights().central;
+        let gateway = administers || page.open;
+        page.desk.grant(Rights { gateway, central });
+    }
     if state.administration {
         state.administration = false;
-        page.open();
+        page.open(now);
     }
 }
 
@@ -482,7 +383,8 @@ fn act(
     mut keyed: MessageReader<Activated>,
     actions: Query<&Action>,
     codes: Option<Res<ButtonInput<KeyCode>>>,
-    fields: Query<(&ShellField, &Field)>,
+    mut fields: Query<(&mut ShellField, &Field)>,
+    mut state: Option<ResMut<LobbyState>>,
     mut page: ResMut<Page>,
 ) {
     let pressed: Vec<Action> = clicks
@@ -499,121 +401,118 @@ fn act(
         return;
     }
     let escaped = codes.is_some_and(|codes| codes.just_pressed(KeyCode::Escape));
-    let escape = escaped.then_some(if page.ending.is_some() {
-        Action::Cancel
+    let escape = escaped.then_some(if page.desk.asked().is_some() {
+        Action::Do(Act::Cancel)
     } else {
         Action::Close
     });
     let now = time.elapsed_secs_f64();
+    let lang = state.as_deref().map_or_default(|state| state.lobby.lang());
     for action in pressed.into_iter().chain(escape) {
-        match action {
+        let act = match action {
             Action::Close => {
                 page.close();
                 return;
             }
-            Action::Nothing => {}
-            Action::Tab(tab) => {
-                if page.tab != tab {
-                    page.tab = tab;
-                    page.find = String::new();
+            Action::Nothing => continue,
+            Action::Pointed(chart) => match page.opens(chart) {
+                Some(act) => act,
+                None => continue,
+            },
+            Action::Do(act) => act,
+        };
+        let text = fields
+            .iter()
+            .find(|(_, field)| **field == Field::Reason)
+            .map_or_default(|(field, _)| field.value.clone());
+        let clock = page.clock();
+        for effect in page.desk.press(act, &text, lang, clock, now) {
+            match effect {
+                Effect::Cleared => {
+                    for (mut field, which) in &mut fields {
+                        if *which == Field::Find && !field.value.is_empty() {
+                            field.value.clear();
+                        }
+                    }
                 }
-            }
-            Action::PlayerSort(sort) => page.player_sort = sort,
-            Action::GameSort(sort) => page.game_sort = sort,
-            Action::Follow(game) => follow(&mut page, &game, now),
-            Action::End(game) => {
-                let sent = page.ordered.iter().any(|(ordered, _)| *ordered == game);
-                let asked = page.table(&game).map(|table| Ending {
-                    game: table.id.clone(),
-                    name: table.name.clone(),
-                    kind: table.kind,
-                    stage: table.state,
-                    sent,
-                    trouble: None,
-                });
-                page.ending = asked;
-            }
-            Action::Cancel => page.ending = None,
-            Action::Confirm => {
-                let reason = fields
-                    .iter()
-                    .find(|(_, field)| **field == Field::Reason)
-                    .map_or_default(|(field, _)| field.value.trim().to_owned());
-                end(&mut page, reason);
+                effect => carry_out(&mut page, state.as_deref_mut(), effect, now),
             }
         }
     }
 }
 
-/// Asks for the first ticket of `game`, one at a time.
-fn follow(page: &mut Page, game: &str, now: f64) {
-    if page.following.is_some() {
-        return;
-    }
-    let asked = page.worker.as_ref().is_some_and(|worker| {
-        worker.ask(Ask::Follow {
-            game: game.to_owned(),
-        })
-    });
-    if asked {
-        page.following = Some(game.to_owned());
-    } else {
-        page.say(now, line_of(Trouble::Unreachable));
-    }
-}
-
-/// Sends the order to end the game asked about.
-fn end(page: &mut Page, reason: String) {
-    let Some(ending) = page.ending.as_ref().filter(|ending| !ending.sent) else {
-        return;
-    };
-    if reason.is_empty() {
-        return;
-    }
-    let game = ending.game.clone();
-    let order = (game.clone(), (ending.name.clone(), ending.stage));
-    let asked = page
-        .worker
-        .as_ref()
-        .is_some_and(|worker| worker.ask(Ask::End { game, reason }));
-    if let Some(ending) = page.ending.as_mut() {
-        ending.sent = asked;
-        ending.trouble = (!asked).then_some(Trouble::Unreachable);
-    }
-    if asked {
-        page.ordered.push(order);
+/// Does what a press came to.
+fn carry_out(page: &mut Page, state: Option<&mut LobbyState>, effect: Effect, now: f64) {
+    let lang = state.as_ref().map_or_default(|state| state.lobby.lang());
+    match (effect, state) {
+        (Effect::Copy(text), Some(state)) => state.clipboard_out = Some(text),
+        (Effect::Link(link), Some(state)) => super::source::open_address(link, state),
+        (Effect::Do(deed), _) => {
+            if page.is_made_up() && page.worker.is_none() {
+                page.desk.carried(Ok(()), lang, now);
+            } else if !page.asks(Ask::Do(deed)) {
+                page.desk.carried(Err(Trouble::Unreachable), lang, now);
+            }
+        }
+        (Effect::Follow(game), _) => {
+            // One at a time.
+            if page.following.is_none() {
+                if page.asks(Ask::Follow { game: game.clone() }) {
+                    page.following = Some(game);
+                } else {
+                    fails(page, Trouble::Unreachable, lang, now);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
-/// What is typed: the search follows it, and the reason stays within what the
-/// gateway passes on.
+fn fails(page: &mut Page, trouble: Trouble, lang: Lang, now: f64) {
+    let text = trouble.phrase().text(lang).to_owned();
+    page.desk.say(text, Tone::Bad, now);
+}
+
+/// What is typed: the search follows it, and the text under a question stays
+/// within what its server takes.
 fn typed(
+    time: Res<Time>,
     mut fields: Query<(&mut ShellField, &Field), Changed<ShellField>>,
     mut page: ResMut<Page>,
 ) {
     for (mut field, which) in &mut fields {
         match which {
             Field::Find => {
-                if page.find != field.value {
-                    page.find.clone_from(&field.value);
+                if page.desk.find() != field.value {
+                    let now = time.elapsed_secs_f64();
+                    page.desk.typed(&field.value, now);
                 }
             }
             Field::Reason => {
-                if field.value.chars().count() > MAX_REASON {
-                    field.value = field.value.chars().take(MAX_REASON).collect();
+                let most = page.desk.asked().map_or(0, |asked| asked.most());
+                if field.value.chars().count() > most {
+                    field.value = field.value.chars().take(most).collect();
                 }
             }
         }
     }
 }
 
-/// Asks for what the page shows and is due.
+/// Says the page, and asks for what it wants to know and is due.
 fn ask(time: Res<Time>, state: Option<Res<LobbyState>>, right: Res<Right>, mut page: ResMut<Page>) {
-    if !page.open || state.is_none() {
+    let Some(state) = state.filter(|_| page.open) else {
+        return;
+    };
+    let now = time.elapsed_secs_f64();
+    let lang = state.lobby.lang();
+    let page = page.bypass_change_detection();
+    page.desk.tick(now);
+    #[cfg(any(test, feature = "dev-control"))]
+    page.made_up_answers(now);
+    page.say(lang, now);
+    if page.is_made_up() {
         return;
     }
-    let now = time.elapsed_secs_f64();
-    let page = page.bypass_change_detection();
     if page.worker.is_none()
         && let Some((central, gateway)) = &right.whose
     {
@@ -623,25 +522,20 @@ fn ask(time: Res<Time>, state: Option<Res<LobbyState>>, right: Res<Right>, mut p
             session: None,
         });
     }
-    for what in [
-        What::Overview,
-        What::Live,
-        What::Metrics {
-            since: page.history.since(),
-        },
-        What::Gateways,
-    ] {
-        let at = slot(what);
-        if page.due[at].asked || now < page.due[at].at || !page.wants(at) {
-            continue;
+    let Some(sheet) = page.sheet().cloned() else {
+        return;
+    };
+    for wanted in page.desk.due(&sheet.wants, now) {
+        let since = page.desk.measured_until();
+        let ask = Ask::Read {
+            wanted: wanted.clone(),
+            since,
+        };
+        // A full channel is asked again in the next frame.
+        if !page.asks(ask) {
+            break;
         }
-        if page
-            .worker
-            .as_ref()
-            .is_some_and(|worker| worker.ask(Ask::Read(what)))
-        {
-            page.due[at].asked = true;
-        }
+        page.desk.sent(&wanted);
     }
 }
 
@@ -649,114 +543,21 @@ fn ask(time: Res<Time>, state: Option<Res<LobbyState>>, right: Res<Right>, mut p
 fn hear(time: Res<Time>, state: Option<ResMut<LobbyState>>, mut page: ResMut<Page>) {
     let now = time.elapsed_secs_f64();
     let mut state = state;
-    if page.said.is_some() && now >= page.said_until {
-        page.said = None;
-        page.revision = page.revision.wrapping_add(1);
-    }
+    let lang = state.as_deref().map_or_default(|state| state.lobby.lang());
     while let Some(said) = page
         .bypass_change_detection()
         .worker
         .as_mut()
         .and_then(Worker::said)
     {
-        take(&mut page, state.as_deref_mut(), now, said);
+        take(&mut page, state.as_deref_mut(), lang, now, said);
     }
 }
 
-/// The line for an order that was carried out: which game ended, or which table
-/// is closed.
-fn carried_out(ordered: Option<(String, Stage)>) -> Line {
-    let (about, stage) = ordered.unzip();
-    Line {
-        text: match stage {
-            Some(Stage::Waiting | Stage::Drafting) => Phrase::ManageClosed,
-            Some(Stage::Playing) | None => Phrase::ManageEnded,
-        },
-        about,
-        good: true,
-    }
-}
-
-fn take(page: &mut Page, state: Option<&mut LobbyState>, now: f64, said: Said) {
-    page.revision = page.revision.wrapping_add(1);
-    let answered = |page: &mut Page, what: usize, next: f64| {
-        page.due[what] = Due {
-            at: now + next,
-            asked: false,
-            good: Some(now),
-            trouble: None,
-        };
-        // An answer says that the right stands.
-        for due in &mut page.due {
-            due.trouble.take_if(|trouble| trouble.ends());
-        }
-    };
+fn take(page: &mut Page, state: Option<&mut LobbyState>, lang: Lang, now: f64, said: Said) {
     match said {
-        Said::Overview(overview) => {
-            answered(page, OVERVIEW, OVERVIEW_EVERY);
-            page.name.clone_from(&overview.stats.gateway.name);
-            page.overview = Some(*overview);
-            page.keep_to_the_tabs();
-        }
-        Said::Live(live) => {
-            answered(page, LIVE, LIVE_EVERY);
-            page.live = Some(*live);
-        }
-        Said::Metrics(metrics) => {
-            answered(page, METRICS, METRICS_EVERY);
-            page.history.take(&metrics);
-            page.keep = metrics.keep;
-            page.cores = metrics.cores;
-            page.host = metrics.host;
-            page.sample = metrics.now;
-        }
-        Said::Gateways(gateways) => {
-            answered(page, GATEWAYS, GATEWAYS_EVERY);
-            page.gateways = Some(gateways);
-        }
-        Said::Failed(what, trouble) => {
-            let due = &mut page.due[slot(what)];
-            *due = Due {
-                at: now + AGAIN,
-                asked: false,
-                trouble: Some(trouble),
-                ..*due
-            };
-            // What was read under a right that is over is shown no longer.
-            if trouble.ends() {
-                for due in &mut page.due {
-                    due.good = None;
-                }
-                page.overview = None;
-                page.gateways = None;
-                page.live = None;
-                page.sample = None;
-                page.history = History::default();
-                page.ending = None;
-                page.keep_to_the_tabs();
-            }
-        }
-        Said::Ended(game, done) => {
-            page.due[LIVE].at = now;
-            let at = page
-                .ordered
-                .iter()
-                .position(|(ordered, _)| *ordered == game);
-            let ordered = at.map(|at| page.ordered.swap_remove(at).1);
-            let asked = page.ending.as_mut().filter(|asked| asked.game == game);
-            match (done, asked) {
-                (Err(trouble), Some(asked)) if trouble != Trouble::NotNow => {
-                    asked.sent = false;
-                    asked.trouble = Some(trouble);
-                }
-                (done, asked) => {
-                    if asked.is_some() {
-                        page.ending = None;
-                    }
-                    page.say(now, done.map_or_else(line_of, |()| carried_out(ordered)));
-                }
-            }
-        }
+        Said::Read(wanted, answer) => page.desk.take(&wanted, answer, now),
+        Said::Done(done) => page.desk.carried(done, lang, now),
         Said::Followed(game, ticket) => {
             if page.following.as_deref() != Some(game.as_str()) {
                 return;
@@ -764,10 +565,7 @@ fn take(page: &mut Page, state: Option<&mut LobbyState>, now: f64, said: Said) {
             page.following = None;
             match ticket {
                 Ok(ticket) => sit_unseen(page, state, now, &game, ticket),
-                Err(trouble) => {
-                    page.due[LIVE].at = now;
-                    page.say(now, line_of(trouble));
-                }
+                Err(trouble) => fails(page, trouble, lang, now),
             }
         }
     }
@@ -787,14 +585,6 @@ fn sit_unseen(
     if state.lobby.watch_table(game) {
         state.unseen = Some(followed(game, ticket, asks));
     } else {
-        page.say(now, line_of(Trouble::Busy));
-    }
-}
-
-fn line_of(trouble: Trouble) -> Line {
-    Line {
-        text: trouble.phrase(),
-        about: None,
-        good: false,
+        fails(page, Trouble::Busy, state.lobby.lang(), now);
     }
 }

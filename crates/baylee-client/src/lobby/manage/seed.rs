@@ -1,9 +1,21 @@
-//! A made-up gateway for the harness's pictures and measurements (`/seed
-//! {"manage":40}`): its answers go in by the door the gateway's do, and
-//! nothing is asked of anybody.
+//! A made-up gateway and a made-up Central for the harness's pictures and
+//! measurements (`/seed {"manage":40}`): their answers go in by the door the
+//! servers' do, and nothing is asked of anybody.
 
-use super::{Page, Said, Tab, Trouble, take};
-use serde_json::json;
+use super::{Act, Page};
+use baylee_client_core::i18n::Lang;
+use baylee_client_core::manage::desk::Desk;
+use baylee_client_core::manage::desk::moments::Clock;
+use baylee_client_core::manage::desk::section::{Rights, Section};
+use baylee_client_core::manage::desk::sheet::Block;
+use baylee_client_core::manage::desk::wanted::{Answered, Trouble, Wanted};
+use baylee_client_core::manage::made_up::stand::{MadeUp, NOW};
+
+/// The time at the made-up servers: an evening in a German winter.
+pub(super) const CLOCK: Clock = Clock {
+    now: NOW,
+    offset: 3600,
+};
 
 /// What `/seed` asks for here.
 #[cfg(feature = "dev-control")]
@@ -12,7 +24,7 @@ use serde_json::json;
 struct Asked {
     /// So many players at a made-up gateway.
     manage: usize,
-    /// What [`page`] takes as `spec`: `"games"`.
+    /// What [`page`] takes as `spec`: `"statistics"`.
     manage_tab: String,
 }
 
@@ -26,212 +38,184 @@ pub(crate) fn administer(body: &str, standing: Option<&mut Page>) {
     }
 }
 
-const NAMES: [&str; 12] = [
-    "Ada", "Bram", "Cleo", "Dov", "Edda", "Finn", "Gwen", "Hale", "Iris", "Jory", "Kaia", "Levi",
-];
-const TABLES: [&str; 6] = [
-    "Forest night",
-    "Quick one",
-    "Commander evening",
-    "New deck",
-    "Best of three",
-    "Learning the ropes",
-];
+/// How the made-up servers answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mood {
+    Answers,
+    /// Not yet.
+    Silent,
+    /// Not this time.
+    Fails(Trouble),
+}
 
-/// Stands the page with `players` people at half as many games. `spec` may
-/// name a tab, `gateway` for the smaller role, `unwatched` for a gateway where
-/// no game is followed unseen, and `ended` for a right that is over.
-#[allow(clippy::cast_precision_loss)] // made-up measurements
-#[allow(clippy::too_many_lines)] // one made-up answer after another
-pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
-    let handle = |n: usize| format!("{}#{:04}", NAMES[n % NAMES.len()], 1000 + n);
-    let games = players / 3;
-    let people: Vec<_> = (0..players)
-        .map(|n| {
-            let at = (n < games * 2).then(|| format!("game-{}", n / 2));
-            json!({
-                "id": format!("player-{n}"), "handle": handle(n), "guest": n % 7 == 3,
-                "in_lobby": at.is_none(), "playing": at, "waiting": null,
-                "watching": if at.is_none() && n % 4 == 0 { json!(["game-0"]) } else { json!([]) },
-                "since": format!("2026-12-22T{:02}:{:02}:00Z", 9 + n % 9, n * 7 % 60),
-            })
-        })
-        .collect();
-    let kinds = ["room", "ranked", "room", "adventure", "room", "tower"];
-    let tables: Vec<_> = (0..games)
-        .map(|n| {
-            let kind = kinds[n % kinds.len()];
-            let seat = |s: usize| {
-                if kind == "ranked" {
-                    json!({"kind": "human", "account_id": format!("ranked/{n}/{s}")})
-                } else {
-                    json!({"kind": "human", "player": handle(n * 2 + s)})
+/// Who answers in place of the servers.
+pub(super) struct Stood {
+    who: MadeUp,
+    mood: Mood,
+}
+
+impl Stood {
+    fn answer(&self, wanted: &Wanted) -> Option<Result<Answered, Trouble>> {
+        match self.mood {
+            Mood::Answers => Some(self.who.answer(wanted)),
+            Mood::Silent => None,
+            Mood::Fails(trouble) => Some(Err(trouble)),
+        }
+    }
+}
+
+impl Page {
+    /// Lets the made-up servers answer what is due.
+    pub(super) fn made_up_answers(&mut self, now: f64) {
+        let Some(stood) = &self.made_up else { return };
+        for _ in 0..8 {
+            let wants = self.desk.sheet(Lang::En, CLOCK, now).wants;
+            let due = self.desk.due(&wants, now);
+            if due.is_empty() {
+                return;
+            }
+            for wanted in due {
+                match stood.answer(&wanted) {
+                    Some(answer) => self.desk.take(&wanted, answer, now),
+                    None => self.desk.sent(&wanted),
                 }
-            };
-            json!({
-                "id": format!("game-{n}"), "name": TABLES[n % TABLES.len()], "state": "playing",
-                "kind": kind, "created_at": "", "spectators": u32::from(n == 0),
-                "started_at": format!("2026-12-22T{:02}:{:02}:00Z", 15 + n % 3, n * 11 % 60),
-                "seats": [seat(0), seat(1)],
-            })
-        })
-        .collect();
-    // What waits: a room with a free chair, a rematch and a draft.
-    let mut tables = tables;
-    let seated = |s: usize| json!({"kind": "human", "player": handle(s), "format": "modern"});
-    let free = json!({"kind": "human"});
-    let house = json!({"kind": "ai", "ai": "steady"});
-    let model = json!({"kind": "human", "bridge": "LLM-Merlin"});
-    for (id, name, kind, state, seats) in [
-        (
-            "room",
-            "Kitchen table",
-            "room",
-            "waiting",
-            json!([seated(0), model, house, free]),
-        ),
-        (
-            "rematch",
-            "",
-            "room",
-            "waiting",
-            json!([seated(1), {"kind": "human", "player": "Wanderer-of-the-Long-Road#4821"}]),
-        ),
-        (
-            "draft",
-            "A Friday draft whose name is as long as a table may have it",
-            "draft",
-            "drafting",
-            json!([seated(3), {"kind": "ai"}]),
-        ),
-        ("lab", "Lab table", "lab", "waiting", json!([house, free])),
-    ] {
-        tables.push(json!({
-            "id": id, "name": name, "state": state, "kind": kind,
-            "host": seats[0]["player"].clone(), "seats": seats,
-            "locked": id == "room", "rematch": id == "rematch",
-            "opens": (id == "draft").then_some("Dominaria United"),
-            "formats": if id == "room" { json!(["commander"]) } else { json!([]) },
-            "created_at": "2026-12-22T17:48:00Z",
-        }));
+            }
+        }
     }
-    let off = spec.split_whitespace().any(|word| word == "unwatched");
-    let bars: Vec<_> = (0..games)
-        .map(|n| {
-            let watch = match n % 6 {
-                _ if off => json!("switched_off"),
-                2 => json!("before_update"),
-                3 | 5 => json!("own_rules"),
-                _ => json!(null),
-            };
-            let close = match n {
-                4 => json!("seated"),
-                _ if matches!(n % 6, 3 | 5) => json!("own_rules"),
-                _ => json!(null),
-            };
-            json!({"id": format!("game-{n}"), "watch": watch, "close": close})
-        })
-        .collect();
-    let bars: Vec<_> = bars
+}
+
+/// Stands `desk` on the page as it is, with the made-up servers behind it.
+#[cfg(test)]
+pub(super) fn stand(page: &mut Page, desk: Desk) {
+    *page = Page {
+        desk,
+        made_up: Some(Stood {
+            who: MadeUp::default(),
+            mood: Mood::Answers,
+        }),
+        ..Page::default()
+    };
+    page.open(0.0);
+}
+
+/// Stands the page with `players` people at a third as many games. The words of
+/// `spec`: a section by its key ([`Section::key`]) and what is made up about it.
+///
+/// - `gateway`: the account administers no more than this gateway
+/// - `unwatched`: a gateway where no game is followed unseen
+/// - `older`: a gateway from before these pages
+/// - `part1`, `part2`: another part of the section
+/// - `open`: the first thing it lists, looked at closely
+/// - `loading`, `refused`, `ended`, `old`: no answer yet, none at all, a right
+///   that is over, and answers from a while ago with none since
+/// - `ask`: the question before the first thing it offers to do
+pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
+    let words: Vec<&str> = spec.split_whitespace().collect();
+    let has = |word: &str| words.contains(&word);
+    let who = MadeUp {
+        players,
+        unwatched: has("unwatched"),
+        central: !has("gateway"),
+        older: has("older"),
+    };
+    let mut desk = Desk::default();
+    desk.grant(Rights {
+        gateway: true,
+        central: None,
+    });
+    let press = |desk: &mut Desk, act: Act| {
+        desk.press(act, "", Lang::En, CLOCK, 0.0);
+    };
+    // Whose administrator it is stands before any section of Central's.
+    who.stand(&mut desk, CLOCK, 0.0);
+    if let Some(section) = words.iter().find_map(|word| Section::of_key(word)) {
+        press(&mut desk, Act::Section(section));
+    }
+    for (word, part) in [("part1", 1), ("part2", 2), ("part3", 3)] {
+        if has(word) {
+            press(&mut desk, Act::Part(part));
+        }
+    }
+    let mood = if has("loading") {
+        Mood::Silent
+    } else if has("refused") || has("old") {
+        Mood::Fails(Trouble::Unreachable)
+    } else {
+        Mood::Answers
+    };
+    if mood == Mood::Answers || has("old") {
+        who.stand(
+            &mut desk,
+            CLOCK,
+            if has("old") { -95.0 * 60.0 } else { 0.0 },
+        );
+    }
+    if has("open")
+        && let Some(act) = desk
+            .sheet(Lang::En, CLOCK, 0.0)
+            .blocks
+            .iter()
+            .find_map(first_open)
+    {
+        press(&mut desk, act);
+        who.stand(&mut desk, CLOCK, 0.0);
+    }
+    if has("ended") {
+        desk.take(&Wanted::Overview, Err(Trouble::RightEnded), 0.0);
+    }
+    *page = Page {
+        desk,
+        made_up: Some(Stood { who, mood }),
+        ..Page::default()
+    };
+    if has("ask")
+        && let Some(act) = first_question(&page.desk)
+    {
+        press(&mut page.desk, act);
+    }
+    page.open(0.0);
+}
+
+fn tables(block: &Block) -> Vec<&baylee_client_core::manage::desk::sheet::Table> {
+    match block {
+        Block::Table(table) => vec![table],
+        Block::Halves(a, b) => tables(a).into_iter().chain(tables(b)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn first_open(block: &Block) -> Option<Act> {
+    tables(block)
         .into_iter()
-        .chain(["room", "rematch", "draft", "lab"].map(|id| {
-            let close = (id == "lab").then_some("not_playing");
-            json!({"id": id, "watch": "not_playing", "close": close})
-        }))
-        .collect();
-    let live = json!({
-        "at": "2026-12-22T18:00:00Z", "players": people, "tables": tables, "acts": bars,
-        "agents": [{"name": "engine-1", "local": true, "capacity": 64, "games": games,
-                    "cores": 8, "cpu": 0.31, "mem_total": 33_554_432_000_u64,
-                    "mem_used": 9_800_000_000_u64}],
-    });
-    let overview = json!({
-        "role": if spec.split_whitespace().any(|word| word == "gateway") { "gateway" } else { "central" },
-        "stats": {
-            "gateway": {"name": "Baylee Test Gateway",
-                        "build": {"version": "0.4.3", "commit": ""}, "uptime_secs": 273_000},
-            "accounts": {"registered": 1284, "created": {"today_utc": 7, "last_7d": 61}},
-            "guests": {"live": 19},
-            "online": {"players": players, "in_lobby": players - games * 2, "seated": games * 2},
-            "games": {"running": games, "waiting": 3,
-                      "started": {"today_utc": 96, "last_7d": 702},
-                      "finished_since": {"today_utc": 88, "last_7d": 660}},
-            "agents": {"connected": 1, "capacity": 64, "games": games},
-        },
-    });
-    let wave = |at: usize, low: f64, high: f64| {
-        let slow = (at as f64 / 90.0).sin() * 0.5 + 0.5;
-        let fast = (at as f64 / 11.0).sin() * 0.5 + 0.5;
-        low + (high - low) * (slow * 0.7 + fast * 0.3)
+        .flat_map(|table| &table.rows)
+        .find_map(|row| row.opens.clone())
+}
+
+fn first_question(desk: &Desk) -> Option<Act> {
+    use baylee_client_core::manage::desk::sheet::Control;
+    let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+    let asks = |control: &Control| match control {
+        Control::Press {
+            act: act @ Act::Ask(_),
+            off: None,
+            ..
+        } => Some(act.clone()),
+        _ => None,
     };
-    let column =
-        |low: f64, high: f64| -> Vec<f64> { (0..720).map(|at| wave(at, low, high)).collect() };
-    let used: Vec<_> = (0..games)
-        .map(|n| {
-            json!({"game_id": format!("game-{n}"), "pid": n, "cpu": wave(n * 50, 0.01, 0.4),
-                   "rss": 90_000_000 + n * 7_300_000})
-        })
-        .collect();
-    let passed: Vec<_> = (0..games)
-        .map(|n| {
-            json!({"game_id": format!("game-{n}"), "frames": 2.0, "bytes": 900.0,
-                   "answer_ms": wave(n * 70, 2.0, 60.0)})
-        })
-        .collect();
-    let metrics = json!({
-        "keep": 720, "cores": 8,
-        "host": {"mem_total": 33_554_432_000_u64, "disk_total": 512_000_000_000_u64,
-                 "db_size": 1_430_000_000_u64},
-        "now": {
-            "cpu": 0.34, "mem_used": 12_400_000_000_u64, "disk_used": 148_000_000_000_u64,
-            "net_in": 214_000.0, "net_out": 1_630_000.0, "sockets": players * 3,
-            "requests": 6.4, "frames": 38.0, "gateway_cpu": 0.07,
-            "gateway_rss": 184_000_000_u64, "db_ms": 0.8, "db_busy": 1, "answer_ms": 11.0,
-            "games": used, "relay": passed,
-        },
-        "history": {
-            "at": (0..720_u64).map(|n| 1_790_000_000 + n * 5).collect::<Vec<_>>(),
-            "cpu": column(0.12, 0.62), "mem_used": column(9.0e9, 14.0e9),
-            "gateway_cpu": column(0.02, 0.11), "gateway_rss": column(1.5e8, 1.9e8),
-            "db_ms": column(0.4, 1.6), "answer_ms": column(4.0, 31.0),
-        },
-    });
-    page.open();
-    page.tab = match spec.split_whitespace().next() {
-        Some("players") => Tab::Players,
-        Some("games") => Tab::Games,
-        Some("server") => Tab::Server,
-        Some("gateways") => Tab::Gateways,
-        _ => Tab::Overview,
-    };
-    let gateways = ["Baylee Test Gateway", "Northern Lights", "Quiet Corner"]
+    let in_rows = sheet
+        .blocks
         .iter()
-        .enumerate()
-        .map(|(n, name)| baylee_account::ListedGateway {
-            name: (*name).to_owned(),
-            origin: format!("https://gateway-{n}.example"),
-            version: "0.4.3".into(),
-            online: n != 2,
-            activity: (n == 0).then(|| baylee_account::gateway::GatewayActivity {
-                players: u32::try_from(players).unwrap_or(0),
-                playing: u32::try_from(games * 2).unwrap_or(0),
-                tables: 3,
-                games: u32::try_from(games).unwrap_or(0),
-            }),
-        })
-        .collect();
-    let mut hear = |said: Said| take(page, None, 0.0, said);
-    if let (Ok(overview), Ok(live), Ok(metrics)) = (
-        serde_json::from_value(overview),
-        serde_json::from_value(live),
-        serde_json::from_value(metrics),
-    ) {
-        hear(Said::Overview(Box::new(overview)));
-        hear(Said::Live(Box::new(live)));
-        hear(Said::Metrics(Box::new(metrics)));
-        hear(Said::Gateways(gateways));
-    }
-    if spec.contains("ended") {
-        hear(Said::Failed(super::What::Live, Trouble::RightEnded));
-    }
+        .flat_map(tables)
+        .flat_map(|table| &table.rows)
+        .flat_map(|row| &row.presses);
+    let in_blocks = sheet.blocks.iter().flat_map(|block| match block {
+        Block::Controls(controls) => controls.as_slice(),
+        _ => &[],
+    });
+    sheet
+        .controls
+        .iter()
+        .chain(in_blocks)
+        .chain(in_rows)
+        .find_map(asks)
 }

@@ -198,7 +198,6 @@ fn spread(cx: &Cx<'_>, line: &LadderFormat) -> Plot {
             ),
         ],
         opens: Vec::new(),
-        as_table: false,
     }
 }
 

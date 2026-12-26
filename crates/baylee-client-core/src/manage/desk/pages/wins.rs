@@ -157,10 +157,9 @@ pub(super) fn balance(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         },
         &as_it_is,
     );
-    let mut page = vec![
-        Block::Tiles(tiles(cx, balance)),
-        Block::Plot(turns(cx, &now.turns)),
-    ];
+    let mut page: Vec<Block> = cx.waiting(balance.waiting).into_iter().collect();
+    page.push(Block::Tiles(tiles(cx, balance)));
+    page.push(Block::Plot(turns(cx, &now.turns)));
     let sizes = shares(
         cx,
         "deck-sizes",
@@ -317,7 +316,6 @@ fn turns(cx: &Cx<'_>, turns: &[TurnEnds]) -> Plot {
         .flatten()
         .collect(),
         opens: Vec::new(),
-        as_table: false,
     }
 }
 

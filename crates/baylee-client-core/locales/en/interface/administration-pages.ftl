@@ -220,7 +220,7 @@ ManageFindHere = Search this table…
 ManageAnyDay = Any day
 ManageAnyFormat = All formats
 # Arguments: count
-ManageInSevenDays = { $count } new in 7 days
+ManageInSevenDays = { $count } in 7 days
 # Arguments: count
 ManageADay = { $count } a day
 # Arguments: span
@@ -612,3 +612,16 @@ ManageDidRegistrationOpened = registration opened
 ManageDidRegistrationClosed = registration closed
 ManageDidReportStatus = report’s state changed
 ManageDidReportNote = note added to a report
+# The parts every page is made of: a table, a chart and the frame.
+ManageAsTable = As a table
+ManageAsChart = As a chart
+ManageLoadMore = Load more
+# Arguments: time
+ManageUpdated = As of { $time }
+ManageThisGateway = This gateway
+# What players read of it: the countdown to a maintenance, and who speaks
+# Arguments: time
+MaintenanceIn = Maintenance in { $time }
+MaintenanceNow = Maintenance now
+SaidToEverybody = From the gateway
+SaidToTheTable = To your table

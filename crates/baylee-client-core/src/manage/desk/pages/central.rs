@@ -323,7 +323,6 @@ fn retention(cx: &Cx<'_>, sums: &Statistics) -> Plot {
         along: cx.text(Phrase::ManageWeeksAfter),
         series,
         opens: Vec::new(),
-        as_table: false,
     }
 }
 
@@ -532,7 +531,6 @@ pub(super) fn challenges(cx: &Cx<'_>) -> Page {
             ),
         ],
         opens: Vec::new(),
-        as_table: false,
     };
     let mut columns = vec![Column::text(cx.text(Phrase::ManageFloor), 5.0)];
     columns.extend(tries_columns(cx));

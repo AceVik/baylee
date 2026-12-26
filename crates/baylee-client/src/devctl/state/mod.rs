@@ -1221,9 +1221,9 @@ fn account_json(believed: &Believed) -> String {
                 },
                 "manage": believed.manage.as_deref().map(|page| serde_json::json!({
                     "open": page.is_open(),
-                    "tab": format!("{:?}", page.tab),
-                    "tables": page.live.as_ref().map(|live| live.tables.len()),
-                    "ending": page.ending.is_some(),
+                    "section": page.desk.section().key(),
+                    "closely": page.desk.detail().is_some(),
+                    "asks": page.desk.asked().is_some(),
                 })),
                 "invites": believed.invites.as_deref().map(|sheet| serde_json::json!({
                     "open": sheet.open(),

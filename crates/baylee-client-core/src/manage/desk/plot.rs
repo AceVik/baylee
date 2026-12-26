@@ -162,7 +162,6 @@ mod tests {
                 })
                 .collect(),
             opens: Vec::new(),
-            as_table: false,
         }
     }
 

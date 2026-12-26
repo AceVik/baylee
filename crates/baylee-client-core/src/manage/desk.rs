@@ -139,8 +139,6 @@ pub enum Act {
     Follow(String),
     /// Asks again for what did not come.
     Retry,
-    /// Signs in anew.
-    SignIn,
     /// Opens a page of the web.
     Link(&'static str),
     /// Chooses in the question.
@@ -165,8 +163,6 @@ pub enum Effect {
     Do(Deed),
     /// Follows a game unseen.
     Follow(String),
-    /// Signs out, to sign in anew.
-    SignIn,
     /// Opens a page of the web.
     Link(&'static str),
     /// The search is empty again.
@@ -299,6 +295,14 @@ impl Desk {
         self.detail.as_ref()
     }
 
+    /// Where on the page one is: the section, what is looked at closely, and
+    /// the part of it.
+    #[must_use]
+    pub fn place(&self) -> (Section, Option<Detail>, u8) {
+        let part = self.parts.get(&self.section).copied().unwrap_or(0);
+        (self.section, self.detail.clone(), part)
+    }
+
     /// What is typed into the search.
     #[must_use]
     pub fn find(&self) -> &str {
@@ -356,6 +360,21 @@ impl Desk {
     pub fn opened(&mut self, now: f64) {
         self.opened = now;
         self.changed();
+    }
+
+    /// The page put away: where one was stays, and nothing of what was read.
+    #[must_use]
+    pub fn put_away(&self) -> Self {
+        Self {
+            rights: self.rights,
+            section: self.section,
+            days: self.days,
+            hours: self.hours,
+            parts: self.parts.clone(),
+            as_tables: self.as_tables.clone(),
+            revision: self.revision.wrapping_add(1),
+            ..Self::default()
+        }
     }
 
     /// The sections of the list, as far as is known.
@@ -632,7 +651,6 @@ impl Desk {
             }
             Act::Follow(game) => return vec![Effect::Follow(game)],
             Act::Retry => self.retry(),
-            Act::SignIn => return vec![Effect::SignIn],
             Act::Link(link) => return vec![Effect::Link(link)],
             Act::Choose { pick, option } => {
                 if let Some(asked) = &mut self.asked {
@@ -721,7 +739,8 @@ impl Desk {
             return Vec::new();
         };
         let view = self.views.get(table).copied().unwrap_or_default();
-        let (text, rows) = found.copied(view, &self.find);
+        let asked = if found.of_chart { "" } else { &self.find };
+        let (text, rows) = found.copied(view, asked);
         let said = Phrase::ManageCopied.fill_count(lang, rows, &[&rows.to_string()]);
         self.say(said, Tone::Good, now);
         vec![Effect::Copy(text)]
@@ -734,7 +753,7 @@ impl Desk {
         let (controls, blocks) = pages::blocks(&cx);
         let blocks = blocks
             .into_iter()
-            .map(|block| self.arranged(block))
+            .map(|block| self.arranged(block, lang))
             .collect();
         let wants = cx.wants.into_inner();
         let (mut oldest, mut trouble) = (None::<f64>, None);
@@ -763,20 +782,21 @@ impl Desk {
         }
     }
 
-    fn arranged(&self, block: Block) -> Block {
+    fn arranged(&self, block: Block, lang: Lang) -> Block {
         let view = |id| self.views.get(id).copied().unwrap_or_default();
         match block {
             Block::Table(table) => {
                 let view = view(table.id);
                 Block::Table(table.arranged(view, &self.find))
             }
-            Block::Plot(mut plot) => {
-                plot.as_table = self.as_tables.contains(plot.id);
-                Block::Plot(plot)
+            Block::Plot(plot) if self.as_tables.contains(plot.id) => {
+                // What is searched for is no value of a chart.
+                Block::Table(plot.table(lang).arranged(view(plot.id), ""))
             }
-            Block::Halves(a, b) => {
-                Block::Halves(Box::new(self.arranged(*a)), Box::new(self.arranged(*b)))
-            }
+            Block::Halves(a, b) => Block::Halves(
+                Box::new(self.arranged(*a, lang)),
+                Box::new(self.arranged(*b, lang)),
+            ),
             other => other,
         }
     }

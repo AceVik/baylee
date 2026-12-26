@@ -8,10 +8,10 @@ use super::orders::{Deed, Intent};
 use super::section::{Rights, Section, Side};
 use super::sheet::{Block, Control, State, Tone, Weight};
 use super::wanted::{Answered, AtCentral, Trouble, Wanted};
-use super::{Act, Desk, Detail, Effect};
+use super::{Act, Desk, Effect};
 use crate::i18n::Lang;
 use crate::manage::asks::{Order, Question};
-use crate::manage::made_up::stand::{MadeUp, NOW};
+use crate::manage::made_up::stand::{MadeUp, NOW, pages};
 use crate::manage::{Kind, Stage};
 
 const CLOCK: Clock = Clock {
@@ -39,72 +39,6 @@ fn turned(section: Section, made_up: MadeUp) -> Desk {
     press(&mut desk, Act::Section(section));
     made_up.stand(&mut desk, CLOCK, 0.0);
     desk
-}
-
-/// Every page there is: the sections, their parts, and the pages of one thing.
-fn pages() -> Vec<(String, Desk)> {
-    let mut pages = Vec::new();
-    for section in Section::ALL {
-        let desk = turned(section, MadeUp::default());
-        let parts = match section {
-            Section::Players | Section::AiPlayers => 2,
-            Section::Cards => 3,
-            _ => 1,
-        };
-        for part in 0..parts {
-            let mut desk = desk.clone();
-            press(&mut desk, Act::Part(part));
-            if section == Section::Cards && part == 0 {
-                desk.typed("shah", 0.0);
-                desk.tick(1.0);
-            }
-            MadeUp::default().stand(&mut desk, CLOCK, 0.0);
-            pages.push((format!("{}-{part}", section.key()), desk));
-        }
-    }
-    let id = |hex: &str| -> [u8; 16] {
-        let mut id = [0; 16];
-        for (at, byte) in id.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&hex[at * 2..at * 2 + 2], 16).unwrap();
-        }
-        id
-    };
-    let first = |wanted: AtCentral| -> [u8; 16] {
-        use crate::manage::central::Answer;
-        let Ok(Answered::Central(answer)) = MadeUp::default().answer(&Wanted::Central(wanted))
-        else {
-            panic!("no answer");
-        };
-        match *answer {
-            Answer::Accounts { accounts, .. } => accounts[0].id,
-            Answer::AiPlayers { players } => players[0].account,
-            Answer::Reports { reports, .. } => reports[0].id,
-            _ => id("00000000000000000000000000000000"),
-        }
-    };
-    let details = [
-        Detail::Table("game-0".into()),
-        Detail::Table("room-0".into()),
-        Detail::Player("019a0000-0000-7000-8000-000000000001".into()),
-        Detail::Set("arn".into()),
-        Detail::Account(first(AtCentral::Accounts {
-            text: String::new(),
-            before: None,
-        })),
-        Detail::Ai(first(AtCentral::AiPlayers)),
-        Detail::Report(first(AtCentral::Reports {
-            state: None,
-            text: String::new(),
-            offset: 0,
-        })),
-    ];
-    for (at, detail) in details.into_iter().enumerate() {
-        let mut desk = desk();
-        press(&mut desk, Act::Open(detail));
-        MadeUp::default().stand(&mut desk, CLOCK, 0.0);
-        pages.push((format!("detail-{at}"), desk));
-    }
-    pages
 }
 
 fn control_words(control: &Control, words: &mut Vec<String>) {
@@ -228,7 +162,7 @@ fn plot<'a>(blocks: &'a [Block], id: &str) -> &'a super::sheet::Plot {
 
 #[test]
 fn every_page_says_something_in_every_language() {
-    for (name, desk) in pages() {
+    for (name, desk) in pages(CLOCK) {
         let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
         assert!(!sheet.blocks.is_empty(), "{name} is blank");
         for state in states(&sheet.blocks) {
@@ -499,7 +433,7 @@ fn a_refused_order_keeps_its_question_and_says_why() {
 
 #[test]
 fn what_cannot_be_undone_stands_apart_from_what_can() {
-    for (name, desk) in pages() {
+    for (name, desk) in pages(CLOCK) {
         let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
         let mut rows = vec![sheet.controls.clone()];
         for block in &sheet.blocks {
@@ -687,7 +621,7 @@ fn what_is_typed_is_searched_for_after_a_moment() {
 
 #[test]
 fn a_page_asks_only_for_what_it_shows() {
-    for (name, desk) in pages() {
+    for (name, desk) in pages(CLOCK) {
         let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
         assert!(sheet.wants.len() <= 7, "{name} asks {:?}", sheet.wants);
         let mut asking = desk.clone();

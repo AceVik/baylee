@@ -6,9 +6,10 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::super::central::{Answer, DayCount, GameDay, Statistics};
-use super::super::desk::Desk;
 use super::super::desk::moments::Clock;
+use super::super::desk::section::{Rights, Section};
 use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
+use super::super::desk::{Act, Desk, Detail};
 use super::{
     AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, GAMES, MODES, PEOPLE,
     PLAYER, PLAYERS, SERVER, SET, SETS, STATISTICS, TABLES, central,
@@ -54,6 +55,90 @@ impl Default for MadeUp {
             older: false,
         }
     }
+}
+
+/// Every page there is over the made-up answers, each with a name for a
+/// picture of it: the sections, their parts, and the pages of one thing.
+#[must_use]
+pub fn pages(clock: Clock) -> Vec<(String, Desk)> {
+    let who = MadeUp::default();
+    let desk = || {
+        let mut desk = Desk::default();
+        desk.grant(Rights {
+            gateway: true,
+            central: Some(true),
+        });
+        desk
+    };
+    let press = |desk: &mut Desk, act: Act| {
+        desk.press(act, "", Lang::En, clock, 0.0);
+    };
+    let mut pages = Vec::new();
+    for section in Section::ALL {
+        let parts = match section {
+            Section::Players | Section::AiPlayers => 2,
+            Section::Cards => 3,
+            _ => 1,
+        };
+        for part in 0..parts {
+            let mut desk = desk();
+            press(&mut desk, Act::Section(section));
+            press(&mut desk, Act::Part(part));
+            if section == Section::Cards && part == 0 {
+                desk.typed("shah", 0.0);
+                desk.tick(1.0);
+            }
+            who.stand(&mut desk, clock, 0.0);
+            let name = if part == 0 {
+                section.key().to_owned()
+            } else {
+                format!("{}-{part}", section.key())
+            };
+            pages.push((name, desk));
+        }
+    }
+    for (name, detail) in details() {
+        let mut desk = desk();
+        press(&mut desk, Act::Open(detail));
+        who.stand(&mut desk, clock, 0.0);
+        pages.push((name.to_owned(), desk));
+    }
+    pages
+}
+
+/// One of each thing that is looked at closely.
+fn details() -> Vec<(&'static str, Detail)> {
+    let first = |wanted: AtCentral| match MadeUp::default().answer(&Wanted::Central(wanted)) {
+        Ok(Answered::Central(answer)) => match *answer {
+            Answer::Accounts { accounts, .. } => accounts.first().map(|of| of.id),
+            Answer::AiPlayers { players } => players.first().map(|of| of.account),
+            Answer::Reports { reports, .. } => reports.first().map(|of| of.id),
+            _ => None,
+        },
+        _ => None,
+    };
+    let account = first(AtCentral::Accounts {
+        text: String::new(),
+        before: None,
+    });
+    let report = first(AtCentral::Reports {
+        state: None,
+        text: String::new(),
+        offset: 0,
+    });
+    let mut details = vec![
+        ("one-game", Detail::Table("game-0".into())),
+        ("one-table", Detail::Table("room-0".into())),
+        (
+            "one-player",
+            Detail::Player("019a0000-0000-7000-8000-000000000001".into()),
+        ),
+        ("one-set", Detail::Set("arn".into())),
+    ];
+    details.extend(account.map(|id| ("one-account", Detail::Account(id))));
+    details.extend(first(AtCentral::AiPlayers).map(|id| ("one-ai-player", Detail::Ai(id))));
+    details.extend(report.map(|id| ("one-report", Detail::Report(id))));
+    details
 }
 
 fn read<T: DeserializeOwned>(answer: Value) -> Result<T, Trouble> {

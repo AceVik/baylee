@@ -1,27 +1,25 @@
-//! "End this game?" or "Close this table?": what it does, why the players are
-//! told it ends, and the two answers.
+//! The question before something is done: what it does and to whom, what is to
+//! be chosen or written for it, and the two answers.
 
-use super::super::orders::MANAGE_END;
-use super::{Action, Ending, Field, Page, draw::metrics_of};
+use super::draw::{figures, metrics_of};
+use super::{Action, Field, Page, blocks, stops};
 use crate::hud::{UiFonts, glyph, tf};
 use crate::lobby::LobbyState;
+use crate::lobby::Press;
+use crate::lobby::header::HeaderPress;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
-use crate::shellkit::focus::{ShellField, Stop};
+use crate::shellkit::focus::{FieldWords, ShellField, Stop};
 use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
 use crate::shellkit::{InputClass, ShellMetrics, px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
-use baylee_client_core::manage::{Kind, Stage};
+use baylee_client_core::manage::desk::Act;
+use baylee_client_core::manage::desk::orders::{Asked, Intent, Pick, Said};
+use baylee_client_core::manage::desk::wanted::Trouble;
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
 
-/// What the button is called that ends a game, or closes a table that is not
-/// being played.
-pub(super) const fn act_of(stage: Stage) -> Phrase {
-    match stage {
-        Stage::Playing => Phrase::ManageEnd,
-        Stage::Waiting | Stage::Drafting => Phrase::ManageCloseTable,
-    }
-}
+/// More letters than this are written over several lines.
+const ONE_LINE: usize = 80;
 
 /// The question's root.
 #[derive(Component)]
@@ -31,11 +29,16 @@ pub(super) struct Root;
 #[derive(Component)]
 pub(super) struct Answers;
 
+/// How much of the room for the text is taken.
+#[derive(Component)]
+pub(super) struct Taken;
+
 /// What the question was drawn from.
 #[derive(Default)]
 pub(super) struct Drawn {
-    asked: Option<(String, Lang, ShellMetrics)>,
-    answers: Option<(Ending, bool)>,
+    asked: Option<(Intent, Said, Lang, ShellMetrics)>,
+    answers: Option<(bool, Option<Trouble>, bool)>,
+    taken: usize,
 }
 
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
@@ -45,15 +48,16 @@ pub(super) fn draw(
     state: Res<LobbyState>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     fonts: Res<UiFonts>,
-    windows: Query<&Window>,
+    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
     input: Option<Res<InputClass>>,
     mut focus: Option<ResMut<InputFocus>>,
     mut drawn: Local<Drawn>,
     roots: Query<Entity, With<Root>>,
     answers: Query<Entity, With<Answers>>,
     fields: Query<(&ShellField, &Field)>,
+    mut taken: Query<&mut Text, With<Taken>>,
 ) {
-    let Some(ending) = page.ending.as_ref().filter(|_| page.is_open()) else {
+    let Some(asked) = page.desk.asked().filter(|_| page.is_open()) else {
         if drawn.asked.is_some() {
             for root in &roots {
                 commands.entity(root).try_despawn();
@@ -63,72 +67,135 @@ pub(super) fn draw(
         return;
     };
     let lang = state.lobby.lang();
-    let metrics = metrics_of(windows.iter().next(), settings.as_deref(), input.as_deref());
+    let (metrics, _) = metrics_of(
+        windows.iter().next(),
+        ui.as_deref(),
+        settings.as_deref(),
+        input.as_deref(),
+    );
     let kit = Kit {
         fonts: &fonts,
         m: metrics,
         language: lang,
     };
+    let said = asked.said(lang);
+    let another = drawn
+        .asked
+        .as_ref()
+        .is_none_or(|(intent, ..)| *intent != asked.intent);
     let typed = fields
         .iter()
-        .find(|(_, field)| **field == Field::Reason)
+        .find(|(_, field)| **field == Field::Reason && !another)
         .map_or_default(|(field, _)| field.value.clone());
-    let asked = (ending.game.clone(), lang, metrics);
+    let key = (asked.intent.clone(), said, lang, metrics);
     let mut at = answers.iter().next();
-    if drawn.asked.as_ref() != Some(&asked) {
+    if drawn.asked.as_ref() != Some(&key) {
         for root in &roots {
             commands.entity(root).try_despawn();
         }
-        let (field, slot) = ask(&mut commands, kit, ending, &typed);
-        if let Some(focus) = focus.as_deref_mut() {
+        let (field, slot) = ask(&mut commands, kit, asked, &key.1, &typed);
+        if another && let (Some(focus), Some(field)) = (focus.as_deref_mut(), field) {
             focus.set(field, FocusCause::Navigated);
         }
         *drawn = Drawn {
-            asked: Some(asked),
+            asked: Some(key),
             answers: None,
+            taken: typed.chars().count(),
         };
         at = Some(slot);
     }
-    let key = (ending.clone(), !typed.trim().is_empty());
-    if drawn.answers.as_ref() != Some(&key)
+    let count = typed.chars().count();
+    if drawn.taken != count {
+        for mut text in &mut taken {
+            text.0 = counted(count, asked.most());
+        }
+        drawn.taken = count;
+    }
+    let ready = asked.most() == 0 || !typed.trim().is_empty();
+    let answers = (asked.sent, asked.trouble, ready);
+    if drawn.answers.as_ref() != Some(&answers)
         && let Some(at) = at
+        && let Some((_, said, ..)) = &drawn.asked
     {
         commands.entity(at).despawn_children();
-        answer(&mut commands, at, kit, &key.0, key.1);
-        drawn.answers = Some(key);
+        answer(&mut commands, at, kit, asked, said, ready);
+        drawn.answers = Some(answers);
     }
 }
 
-fn ask(commands: &mut Commands, kit: Kit, ending: &Ending, typed: &str) -> (Entity, Entity) {
-    let lang = kit.lang();
-    let (title, does) = match (ending.stage, ending.kind) {
-        (Stage::Playing, _) => (Phrase::ManageEndTitle, Phrase::ManageEndBody),
-        (_, Kind::Draft) => (Phrase::ManageCloseTitle, Phrase::ManageCloseDraft),
-        _ => (Phrase::ManageCloseTitle, Phrase::ManageCloseBody),
-    };
-    let mut body = vec![surfaces::prose(commands, kit, does.text(lang), false)];
-    if ending.kind == Kind::Ranked {
-        body.push(surfaces::prose(
+fn counted(count: usize, most: usize) -> String {
+    format!("{count} / {most}")
+}
+
+fn ask(
+    commands: &mut Commands,
+    kit: Kit,
+    asked: &Asked,
+    said: &Said,
+    typed: &str,
+) -> (Option<Entity>, Entity) {
+    let mut body: Vec<Entity> = said
+        .body
+        .iter()
+        .map(|text| surfaces::prose(commands, kit, text, false))
+        .collect();
+    for (n, pick) in said.picks.iter().enumerate() {
+        let drawn = one_of(commands, kit, n, pick);
+        body.push(drawn);
+    }
+    let mut field = None;
+    if let Some(wanted) = &said.typed {
+        let head = commands
+            .spawn((
+                Node {
+                    width: percent(100),
+                    justify_content: JustifyContent::SpaceBetween,
+                    column_gap: kit.m.px(10.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|head| {
+                head.spawn((
+                    Text::new(&wanted.label),
+                    tf(kit.fonts, kit.m.small),
+                    TextColor(kit.look().muted),
+                    Node {
+                        flex_shrink: 1.0,
+                        min_width: px_fixed(0.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+                head.spawn((
+                    Taken,
+                    Text::new(counted(typed.chars().count(), wanted.most)),
+                    figures(tf(kit.fonts, kit.m.small)),
+                    TextColor(kit.look().muted),
+                    TextLayout::no_wrap(),
+                    Pickable::IGNORE,
+                ));
+            })
+            .id();
+        let drawn = controls::field(
             commands,
             kit,
-            Phrase::ManageEndRanked.text(lang),
-            true,
-        ));
+            glyph::QUOTE,
+            typed,
+            &wanted.label,
+            (
+                Field::Reason,
+                ShellField::new(typed, &wanted.label),
+                Stop::new(stops::QUESTION.name, "text"),
+            ),
+        );
+        if wanted.most > ONE_LINE {
+            over_lines(commands, kit, drawn);
+        }
+        body.push(head);
+        body.push(drawn);
+        field = Some(drawn);
     }
-    let hint = Phrase::ManageEndReason.text(lang);
-    let field = controls::field(
-        commands,
-        kit,
-        glyph::QUOTE,
-        typed,
-        hint,
-        (
-            Field::Reason,
-            ShellField::new(typed, hint),
-            Stop::new(MANAGE_END.name, "reason"),
-        ),
-    );
-    body.push(field);
     let slot = commands
         .spawn((
             Answers,
@@ -144,33 +211,105 @@ fn ask(commands: &mut Commands, kit: Kit, ending: &Ending, typed: &str) -> (Enti
             Pickable::IGNORE,
         ))
         .id();
-    let title = title.fill(lang, &[&ending.name]);
-    let header = SheetHeader::new(&title).close((Action::Cancel, ()));
+    let header = SheetHeader::new(&said.title).close((Action::Do(Act::Cancel), ()));
+    let width = if asked.long() || said.picks.len() > 1 {
+        SheetWidth::Medium
+    } else {
+        SheetWidth::Small
+    };
     let surface = surfaces::sheet_box_headed(
         commands,
         kit,
-        SheetWidth::Small,
+        width,
         header,
         &body,
         &[slot],
         Action::Nothing,
     );
-    let root = surfaces::scrim(commands, kit, tokens::z::SHEET + 2, Action::Cancel, surface);
+    let root = surfaces::scrim(
+        commands,
+        kit,
+        tokens::z::SHEET + 2,
+        Action::Do(Act::Cancel),
+        surface,
+    );
     commands.entity(root).insert(Root);
     (field, slot)
 }
 
-fn answer(commands: &mut Commands, at: Entity, kit: Kit, ending: &Ending, ready: bool) {
-    let lang = kit.lang();
-    let said = match ending.trouble {
-        Some(trouble) => (trouble.phrase().text(lang), tokens::DANGER),
-        None => ("", tokens::MUTED),
+/// Lets a field have as many lines as its text needs.
+fn over_lines(commands: &mut Commands, kit: Kit, field: Entity) {
+    let height = kit.m.scaled(84.0);
+    commands.queue(move |world: &mut World| {
+        if let Some(mut node) = world.get_mut::<Node>(field) {
+            node.min_height = px_fixed(height);
+            node.align_items = AlignItems::FlexStart;
+            node.padding.top = px_fixed(9.0);
+            node.padding.bottom = px_fixed(9.0);
+        }
+        let parts: Vec<Entity> = world
+            .get::<Children>(field)
+            .map_or_default(|children| children.iter().collect());
+        for part in parts {
+            if world.get::<FieldWords>(part).is_some()
+                && let Some(mut layout) = world.get_mut::<TextLayout>(part)
+            {
+                layout.linebreak = LineBreak::WordOrCharacter;
+            }
+        }
+    });
+}
+
+/// One of the things to be chosen, under its name.
+fn one_of(commands: &mut Commands, kit: Kit, n: usize, pick: &Pick) -> Entity {
+    let options: Vec<(String, Act, bool)> = pick
+        .options
+        .iter()
+        .enumerate()
+        .map(|(option, text)| {
+            let act = Act::Choose { pick: n, option };
+            (text.clone(), act, option == pick.chosen)
+        })
+        .collect();
+    let room = kit.m.scaled(360.0);
+    let does = |option: usize| {
+        (
+            Action::Do(options[option].1.clone()),
+            Stop::nth(
+                stops::QUESTION.name,
+                stops::pick(n),
+                u16::try_from(option).unwrap_or(0),
+            ),
+            crate::shellkit::focus::Current(options[option].2),
+        )
     };
+    let choice = blocks::choice_with(commands, kit, room, &options, does);
+    let name = controls::label(commands, kit, &pick.label, kit.m.small, kit.look().muted);
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                row_gap: kit.m.px(4.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[name, choice])
+        .id()
+}
+
+fn answer(commands: &mut Commands, at: Entity, kit: Kit, asked: &Asked, said: &Said, ready: bool) {
+    let lang = kit.lang();
+    let trouble = asked
+        .trouble
+        .map_or("", |trouble| trouble.phrase().text(lang));
     let line = commands
         .spawn((
-            Text::new(said.0),
+            Text::new(trouble),
             tf(kit.fonts, kit.m.small),
-            TextColor(said.1),
+            TextColor(tokens::DANGER),
             Node {
                 flex_grow: 1.0,
                 flex_basis: px_fixed(0.0),
@@ -180,6 +319,24 @@ fn answer(commands: &mut Commands, at: Entity, kit: Kit, ending: &Ending, ready:
             Pickable::IGNORE,
         ))
         .id();
+    commands.entity(at).add_child(line);
+    if asked.trouble == Some(Trouble::Password) {
+        // Central wants to see the password, which is asked for when one
+        // signs in.
+        let out = controls::button(
+            commands,
+            kit,
+            Phrase::ShellSignOut.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            None,
+            (
+                Press::Header(HeaderPress::SignOut),
+                Stop::new(stops::QUESTION.name, "sign-in"),
+            ),
+        );
+        commands.entity(at).add_child(out);
+    }
     let cancel = controls::button(
         commands,
         kit,
@@ -187,23 +344,26 @@ fn answer(commands: &mut Commands, at: Entity, kit: Kit, ending: &Ending, ready:
         Weight::Secondary,
         Live::Yes,
         None,
-        (Action::Cancel, Stop::new(MANAGE_END.name, "cancel")),
+        (
+            Action::Do(Act::Cancel),
+            Stop::new(stops::QUESTION.name, "cancel"),
+        ),
     );
-    let live = if ending.sent {
-        Live::No(act_of(ending.stage).text(lang))
+    let live = if asked.sent {
+        Live::No(&said.go)
     } else if ready {
         Live::Yes
     } else {
-        Live::No(Phrase::ManageEndReason.text(lang))
+        Live::No(said.typed.as_ref().map_or("", |typed| &typed.label))
     };
-    let end = controls::button(
+    let go = controls::button(
         commands,
         kit,
-        act_of(ending.stage).text(lang),
-        Weight::Danger,
+        &said.go,
+        blocks::weight(said.weight),
         live,
         None,
-        (Action::Confirm, Stop::new(MANAGE_END.name, "end")),
+        (Action::Do(Act::Go), Stop::new(stops::QUESTION.name, "go")),
     );
-    commands.entity(at).add_children(&[line, cancel, end]);
+    commands.entity(at).add_children(&[cancel, go]);
 }

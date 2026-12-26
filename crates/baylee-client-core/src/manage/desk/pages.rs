@@ -357,7 +357,6 @@ fn by_day(cx: &Cx<'_>, id: &'static str, title: Phrase, days: Vec<(String, Strin
         along: cx.text(Phrase::ManageDay),
         series: Vec::<Series>::new(),
         opens: Vec::new(),
-        as_table: false,
     }
 }
 

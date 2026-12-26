@@ -62,6 +62,7 @@ impl Table {
     fn sorted(mut self, view: View, asked: &str) -> Self {
         if !self.searched {
             let words: Vec<String> = asked.split_whitespace().map(str::to_lowercase).collect();
+            let some = !self.rows.is_empty();
             self.rows.retain(|row| {
                 words.iter().all(|word| {
                     row.cells
@@ -69,6 +70,7 @@ impl Table {
                         .any(|cell| cell.text.to_lowercase().contains(word))
                 })
             });
+            self.hidden = some && self.rows.is_empty();
         }
         self.sorted = view.sort.filter(|(column, _)| *column < self.columns.len());
         if let Some((column, least)) = self.sorted {

@@ -194,7 +194,6 @@ fn chart(
             })
             .collect(),
         opens: Vec::new(),
-        as_table: false,
     })
 }
 

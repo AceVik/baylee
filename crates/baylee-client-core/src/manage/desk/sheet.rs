@@ -412,8 +412,6 @@ pub struct Plot {
     pub series: Vec<Series>,
     /// What pressing each place opens; empty where nothing.
     pub opens: Vec<Act>,
-    /// Shown as a table instead.
-    pub as_table: bool,
 }
 
 impl Plot {
@@ -448,6 +446,7 @@ impl Plot {
             columns,
             rows,
             per_page: 12,
+            of_chart: true,
             ..Table::default()
         }
     }
@@ -492,6 +491,10 @@ pub struct Table {
     pub pages: usize,
     /// How many rows were found.
     pub found: usize,
+    /// A chart's values, which it goes back to.
+    pub of_chart: bool,
+    /// It has rows, and the search left none of them.
+    pub hidden: bool,
 }
 
 /// A column.
