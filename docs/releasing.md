@@ -121,6 +121,12 @@ drain their existing matches during rollout. Test a real Ranked seat from
 the opening through the first decision on the gateway before publishing
 the client release.
 
+Run `cargo dev gate wasm` and then the browser client's own build
+(`trunk build …` and `cargo tools web smoke <dist>`, `docs/dev/commands.md`) at
+the commit to be released. The full gate leaves the browser out, the release
+builds it, and one line that only the desktop has costs the whole release run
+(0.5.3).
+
 Run `cargo dev lan-network` on a Linux machine at the commit to be released. It
 reaches a LAN party from other addresses, which neither the gate nor CI does
 (`docs/lan-party.md` §"What the tests reach").
@@ -2141,7 +2147,9 @@ A release with a profile, from the top:
    <run> -n client-profile`), upload each to the draft under the new commit's
    name, and leave the training runner's switch off until the new run's `pgo`
    jobs have ended. Each row still measures how much of the profile its build
-   took (0.5.0-beta.o1).
+   took (0.5.0-beta.o1). The same holds where the client's own source changed
+   only under a `cfg` that no profiled target takes, such as a line switched off
+   for the browser (0.5.3-beta.o1).
 4. The rows with a `profile` (today `aarch64-apple-darwin` and, since 0.3.2,
    `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`) run
    `cargo tools pgo client ship <profile> --target <row's target>`, which stops the
