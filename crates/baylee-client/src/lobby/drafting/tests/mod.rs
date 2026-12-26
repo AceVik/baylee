@@ -42,6 +42,11 @@ fn desk() -> App {
 /// The same in front of a pretended gateway.
 fn desk_at(pod: Option<&Pod>) -> App {
     let mut app = headless();
+    // The desk asks again after some seconds: a step takes the time it is given
+    // here, not what a busy machine needs for it.
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(16),
+    ));
     {
         let mut state = lobby_mut(&mut app);
         state.lobby.apply(LobbyEvent::LoggedIn {
