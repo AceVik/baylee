@@ -1577,6 +1577,36 @@ hand. Check solvability by replaying a win in a fresh session. Keep the
 private notes separate. Follow failures with a simpler decision before
 combining it with other mechanics, then check transfer on new cards.
 
+#### Learning when to pass the stack
+
+Run `priority4 --fit FIT_RECORDS --dev DEV_RECORDS --out NEW_REPORT.json`
+on two disjoint raw, greedy Encoder11 training runs from the same model
+and depth (`eval4 --distill-labels all` with measured search). The Rust
+tool verifies the records, hashes and sidecars and skips incomplete,
+capped, fallback or refused games. It fits on neural decisions only.
+Each question class needs four agreeing examples on at least two seeds.
+One contrary example in fitting disables its shortcut. The class uses
+turn, controller, targets and kind. With a possible response it also
+requires the same printed spell or ability. A tap that only produces mana
+can be an alternative to passing. It does not prove a forced answer.
+
+On development games the frozen table proposes passing the visible
+stack or stopping before the first object it would leave to G3. Watch
+the stack on both seats' actions. Interrupt on growth, replacement,
+loss of the mark, arrival at the mark, or payment. Reconsider the actual
+offers at each priority. Only an eligible `MayDo` with a known ability
+and an earlier matching answer this turn can get a repeated yes or no.
+
+These are **offline predictions**. The recorded action always plays.
+Count disagreements separately, including the first response a shortcut
+would have missed. Compare the number of proposals with neural choices,
+not all frames. A policy hit saves no recurrent observation. The table
+measures agreement with a seat that can itself make mistakes. Before
+using shortcuts in play, measure actual latency and game outcomes on
+fresh paired games with long stacks and interventions. Keep automated
+answers out of neural labels and log probabilities. Never treat a
+learned pass as a forced action.
+
 #### Learning from two completed continuations
 
 Use two disjoint pools within the **training** split for fitting and
