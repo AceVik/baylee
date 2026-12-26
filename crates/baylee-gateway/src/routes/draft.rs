@@ -14,7 +14,7 @@ use baylee_protocol::social::TableBrief;
 use parking_lot::Mutex;
 
 use crate::{
-    ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, authed_session,
+    ErrorBody, HeaderMap, Json, Lobby, Shared, State, StatusCode, auth, authed, authed_session,
     closing::{ClosedTable, Closings},
     connection::Address,
     door, err, err_saying,
@@ -146,13 +146,16 @@ impl Host {
         Some(games)
     }
 
-    /// The engine named the winners of a game. Call without the lobby lock.
-    pub(crate) fn ended(&self, game: &str, winners: &[u32]) {
+    /// The engine named the winners of a game. One of a draft is over in the
+    /// lobby before anybody can read its result here: whoever has read it asks
+    /// for the next round, and the round moves on only from a game that is over.
+    /// Call without the lobby lock.
+    pub(crate) fn ended(&self, lobby: &Mutex<Lobby>, game: &str, winners: &[u32]) {
         let mut pods = self.pods.lock();
-        for pod in pods.iter_mut() {
-            if pod.ended(game, winners) {
-                return;
-            }
+        if pods.iter_mut().any(|pod| pod.ended(game, winners))
+            && let Some(game) = lobby.lock().games.get_mut(game)
+        {
+            game.finish(auth::now_secs());
         }
     }
 

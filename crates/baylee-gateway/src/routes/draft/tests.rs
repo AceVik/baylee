@@ -397,6 +397,24 @@ fn begun(pod: &mut Pod, opponent: Opponent) -> (Lobby, String, UnboundedReceiver
     (lobby, id, told)
 }
 
+/// The result is what tells a player that they may go on, so the moment it can
+/// be read the next round has to be there.
+#[test]
+fn whoever_reads_the_result_of_a_match_can_play_the_next_round() {
+    let mut pod = complete(4);
+    pod.leave(1, 0);
+    let (lobby, id, _told) = begun(&mut pod, Opponent::House);
+    let lobby = parking_lot::Mutex::new(lobby);
+    let drafts = Host::default();
+    drafts.pods.lock().push(pod);
+    drafts.ended(&lobby, "another game", &[0]);
+    assert_eq!(lobby.lock().games[&id].state, LobbyState::Playing);
+    drafts.ended(&lobby, &id, &[1]);
+    let mut pods = drafts.pods.lock();
+    pods[0].advance(&lobby.lock(), 101);
+    assert_eq!(ok(pods[0].confirm(0, 2, 101)), Some(Opponent::House));
+}
+
 /// The engine holds a game with nobody at it for a day.
 #[test]
 fn a_match_against_the_house_is_lost_after_ten_minutes_away_and_the_round_goes_on() {
