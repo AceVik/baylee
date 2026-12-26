@@ -45,6 +45,28 @@ fn pair() -> (Gateway, Client, Client) {
     (gw, alice, bob)
 }
 
+/// Alice and Bob, who wrote to each other once; Alice verified Bob by hand.
+fn verified_pair() -> (Gateway, Client, Client) {
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob first");
+    bob.deliver(&mut gw);
+    verify(&mut alice, &mut gw, BOB);
+    assert!(alice.social.safety(BOB).unwrap().verified);
+    (gw, alice, bob)
+}
+
+/// What stands beside the newest own line of `conv`.
+fn status(client: &Client, conv: &str) -> ChatPhrase {
+    let line = client.message_lines(conv).pop().expect("a line");
+    client.social.line_status(line).0
+}
+
+/// How often `conv` says `wanted`.
+fn said(client: &Client, conv: &str, wanted: ChatPhrase) -> usize {
+    let phrases = phrases(client, conv);
+    phrases.into_iter().filter(|p| *p == wanted).count()
+}
+
 /// The sender, the "mine" mark and the body of a message line.
 fn message(line: &ChatLine) -> (&Person, bool, &Body) {
     match &line.kind {
@@ -267,11 +289,6 @@ fn a_second_device_of_the_friend_gets_the_whisper_and_my_own_second_device_draws
     bob1.deliver(&mut gw);
     bob2.deliver(&mut gw);
     alice2.deliver(&mut gw);
-    assert!(
-        alice2.message_lines(DM_AB).is_empty(),
-        "the older own device must confirm the newly added sender"
-    );
-    verify(&mut alice2, &mut gw, ALICE);
     alice1.deliver(&mut gw);
     assert_eq!(
         alice1.message_lines(DM_AB).len(),
@@ -296,27 +313,50 @@ fn a_second_device_of_the_friend_gets_the_whisper_and_my_own_second_device_draws
     assert!(gw.slots.values().all(Vec::is_empty), "every device acked");
 }
 
-/// Alice has written to Bob once (and, with `verified`, verified him); Bob
-/// then adds a second device, which Alice's key cache doesn't know; her next
-/// send is refused with `Devices` and goes again.
-fn bob_adds_a_device_and_alice_writes(verified: bool) -> (Gateway, Client, Client, Client) {
-    let (mut gw, mut alice, mut bob) = pair();
-    alice.say(&mut gw, "/w Bob first");
-    bob.deliver(&mut gw);
-    if verified {
-        verify(&mut alice, &mut gw, BOB);
-        assert!(alice.social.safety(BOB).unwrap().verified);
-    }
+/// Alice has written to Bob once and verified him; Bob then adds a second
+/// device, which Alice's key cache doesn't know; her next send is refused
+/// with `Devices`.
+fn bob_adds_a_device_and_alice_writes() -> (Gateway, Client, Client, Client) {
+    let (mut gw, mut alice, bob) = verified_pair();
     let bob2 = Client::new(&mut gw, BOB, "Bob#0012", 3);
     alice.say(&mut gw, "/w Bob second");
     (gw, alice, bob, bob2)
 }
 
 #[test]
-fn a_send_refused_for_a_new_device_waits_for_exact_confirmation_before_resealing() {
+fn a_send_refused_for_a_new_device_goes_again_at_once_and_the_conversation_says_so() {
     let (mut gw, mut alice, mut bob) = pair();
     alice.say(&mut gw, "/w Bob first");
     bob.deliver(&mut gw);
+    let mut bob2 = Client::new(&mut gw, BOB, "Bob#0012", 3);
+    let sends = gw.sends_from(&alice.device());
+    alice.say(&mut gw, "/w Bob second");
+    assert_eq!(gw.sends_from(&alice.device()) - sends, 2, "refused once");
+    assert_eq!(last_state(&alice, DM_AB), LineState::Final);
+    assert_eq!(alice.social.key_ask(&DM_AB.parse().unwrap()), None);
+    bob2.deliver(&mut gw);
+    assert_eq!(bob2.texts(DM_AB), ["second"]);
+    bob2.say(&mut gw, "/w Alice from the new one");
+    alice.deliver(&mut gw);
+    assert_eq!(
+        alice.texts(DM_AB),
+        ["first", "second", "from the new one"],
+        "and nothing it sends waits either"
+    );
+    assert!(
+        alice
+            .message_lines(DM_AB)
+            .iter()
+            .all(|line| !line.unchecked)
+    );
+    let changed = [(ChatPhrase::NewKey, vec!["Bob#0012".to_string()])];
+    assert_eq!(alice.notices(DM_AB), changed, "one quiet line");
+}
+
+#[test]
+fn a_new_device_of_somebody_verified_by_hand_is_sent_to_once_agreed() {
+    let (mut gw, mut alice, mut bob) = verified_pair();
+    let conv: Conv = DM_AB.parse().unwrap();
     let old_expected = alice.social.safety(BOB).unwrap().expected;
     let mut bob2 = Client::new(&mut gw, BOB, "Bob#0012", 3);
     let sends = gw.sends_from(&alice.device());
@@ -325,31 +365,42 @@ fn a_send_refused_for_a_new_device_waits_for_exact_confirmation_before_resealing
     assert_eq!(
         gw.sends_from(&alice.device()) - sends,
         1,
-        "refused once with Devices; no plaintext reaches the unconfirmed new device"
+        "refused once with Devices; no plaintext reaches the new device"
     );
     assert!(gw.waiting(&bob2.device()).is_empty());
-    assert_eq!(last_state(&alice, DM_AB), LineState::Pending);
+    assert_eq!(status(&alice, DM_AB), ChatPhrase::ChatVerifyKeys);
+    let ask = alice.social.key_ask(&conv).expect("asked right there");
+    assert_eq!((ask.tag.as_str(), ask.name.as_str()), (BOB, "Bob#0012"));
     alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
     alice.tick(&mut gw, 10);
-    assert_eq!(
-        gw.sends_from(&alice.device()) - sends,
-        1,
-        "refetch/tick cannot release a send"
-    );
-    alice.act(
-        &mut gw,
+    for stale in [
         Intent::Verify {
+            tag: BOB.into(),
+            expected: old_expected.clone(),
+        },
+        Intent::UseNewKeys {
+            conv: conv.clone(),
             tag: BOB.into(),
             expected: old_expected,
         },
-    );
+    ] {
+        alice.act(&mut gw, stale);
+    }
     assert_eq!(
         gw.sends_from(&alice.device()) - sends,
         1,
-        "a stale sheet cannot release a send"
+        "neither a refetch nor a click on what was shown before releases it"
     );
-    verify(&mut alice, &mut gw, BOB);
+    alice.act(
+        &mut gw,
+        Intent::UseNewKeys {
+            conv: conv.clone(),
+            tag: BOB.into(),
+            expected: ask.expected,
+        },
+    );
     assert_eq!(gw.sends_from(&alice.device()) - sends, 2);
+    assert_eq!(alice.social.key_ask(&conv), None);
     let line = alice.message_lines(DM_AB).pop().unwrap();
     assert_eq!(message(line).2.text, "second");
     assert_eq!(line.state, LineState::Final, "the second try went through");
@@ -361,30 +412,34 @@ fn a_send_refused_for_a_new_device_waits_for_exact_confirmation_before_resealing
         ["second"],
         "the new device gets what came after it"
     );
-    assert_eq!(alice.social.safety(BOB).unwrap().devices.len(), 2);
+    let safety = alice.social.safety(BOB).unwrap();
+    assert_eq!(safety.devices.len(), 2);
+    assert!(!safety.verified, "agreeing is not comparing");
 }
 
 #[test]
-fn a_directory_refusal_and_restart_cannot_turn_known_peers_into_first_use() {
-    let (mut gw, mut alice, mut bob) = pair();
-    alice.say(&mut gw, "/w Bob first");
-    bob.deliver(&mut gw);
-    let original = alice.social.contact_keys(BOB).unwrap().public_keys();
-    let effects = alice.social.on_http(
-        HttpTag::Keys(vec![BOB.into()]),
-        200,
-        br#"{"keys":[]}"#,
-        alice.now,
-        &mut alice.rng,
-    );
-    alice.run(&mut gw, effects);
-    assert_eq!(
-        alice.social.contact_keys(BOB).unwrap().public_keys(),
-        original
-    );
+fn a_directory_that_leaves_a_verified_peer_out_takes_nothing_back() {
+    let (mut gw, mut alice, _bob) = verified_pair();
+    let original = alice.social.contact_keys(BOB).unwrap().clone();
+    for answer in [
+        br#"{"keys":[]}"#.as_slice(),
+        br#"{"keys":[{"tag":"0012","handle":"Bob#0012","devices":[]}]}"#,
+    ] {
+        let effects = alice.social.on_http(
+            HttpTag::Keys(vec![BOB.into()]),
+            200,
+            answer,
+            alice.now,
+            &mut alice.rng,
+        );
+        alice.run(&mut gw, effects);
+        let keys = alice.social.contact_keys(BOB).unwrap();
+        assert_eq!(keys.pinned_devices, original.pinned_devices);
+        assert_eq!(keys.verified_iks, original.verified_iks);
+    }
     let bob2 = Client::new(&mut gw, BOB, "Bob#0012", 3);
-    alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
     alice.restart(&mut gw);
+    alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
     let sends = gw.sends_from(&alice.device());
     alice.say(&mut gw, "/w Bob after restart");
     assert_eq!(gw.sends_from(&alice.device()), sends);
@@ -394,12 +449,28 @@ fn a_directory_refusal_and_restart_cannot_turn_known_peers_into_first_use() {
 }
 
 #[test]
-fn an_old_rate_limited_send_cannot_reseal_to_a_new_unconfirmed_device() {
-    let (mut gw, mut alice, mut bob) = pair();
-    alice.say(&mut gw, "/w Bob first");
-    bob.deliver(&mut gw);
+fn a_line_to_somebody_verified_by_hand_is_not_sent_to_a_new_key_by_a_restart() {
+    let (mut gw, mut alice, _bob) = verified_pair();
+    let bob2 = Client::new(&mut gw, BOB, "Bob#0012", 3);
+    alice.say(&mut gw, "/w Bob waits");
+    let sends = gw.sends_from(&alice.device());
+    alice.restart(&mut gw);
+    alice.tick(&mut gw, 120_000);
+    assert_eq!(gw.sends_from(&alice.device()), sends);
+    assert!(gw.waiting(&bob2.device()).is_empty());
+    assert_eq!(alice.texts(DM_AB), ["waits"], "it stands there and waits");
+    assert_eq!(status(&alice, DM_AB), ChatPhrase::ChatVerifyKeys);
+    assert!(alice.social.key_ask(&DM_AB.parse().unwrap()).is_some());
+    verify(&mut alice, &mut gw, BOB);
+    assert_eq!(gw.sends_from(&alice.device()), sends + 1);
+}
+
+#[test]
+fn a_rate_limited_send_cannot_reseal_to_a_verified_peer_s_new_device() {
+    let (mut gw, mut alice, _bob) = verified_pair();
     gw.refuse_sends.push_back(Why::Rate);
     alice.say(&mut gw, "/w Bob waiting");
+    assert_eq!(status(&alice, DM_AB), ChatPhrase::ChatRateRetry);
     let bob2 = Client::new(&mut gw, BOB, "Bob#0012", 3);
     alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
     let sends = gw.sends_from(&alice.device());
@@ -422,8 +493,11 @@ fn central_own_key_whitelist_blocks_gateway_injection_even_on_first_fetch() {
     alice.say(&mut gw, "/w Bob private");
     assert_eq!(gw.sends_from(&alice.device()), 0);
     assert!(gw.waiting(&extra.device()).is_empty());
+    assert_eq!(last_state(&alice, DM_AB), LineState::Failed);
     verify(&mut alice, &mut gw, ALICE);
     assert!(!alice.social.safety(ALICE).unwrap().verified);
+    let line = alice.message_lines(DM_AB).pop().unwrap().key.clone();
+    alice.act(&mut gw, Intent::Retry { line: line.clone() });
     assert_eq!(
         gw.sends_from(&alice.device()),
         0,
@@ -434,9 +508,8 @@ fn central_own_key_whitelist_blocks_gateway_injection_even_on_first_fetch() {
     alice
         .social
         .trust_own_devices(vec![(own.ik(), own.dk()), (archived.ik(), archived.dk())]);
-    verify(&mut alice, &mut gw, ALICE);
+    alice.act(&mut gw, Intent::Retry { line });
     assert_eq!(gw.sends_from(&alice.device()), 1);
-    assert!(alice.social.safety(ALICE).unwrap().verified);
 }
 
 #[test]
@@ -457,6 +530,12 @@ fn a_central_account_with_a_stale_gateway_device_still_reaches_its_table() {
         seat(1, "Bob#0012"),
     ])));
     alice.say(&mut gw, "/t hello table");
+    assert_eq!(
+        status(&alice, "tbl:g1"),
+        ChatPhrase::ChatOffline,
+        "a line waits for the gateway's own connection"
+    );
+    alice.game_link(&mut gw, true);
     bob.deliver(&mut gw);
     assert_eq!(bob.texts("tbl:g1"), ["hello table"]);
     assert_eq!(last_state(&alice, "tbl:g1"), LineState::Final);
@@ -482,6 +561,7 @@ fn a_table_send_central_cannot_vouch_for_fails_instead_of_waiting() {
         seat(0, "Alice#af03"),
         seat(1, "Bob#0012"),
     ])));
+    alice.game_link(&mut gw, true);
     alice.say(&mut gw, "/t hello table");
     assert_eq!(gw.sends_from(&alice.device()), 0);
     assert_eq!(last_state(&alice, "tbl:g1"), LineState::Failed);
@@ -544,38 +624,44 @@ fn a_table_member_without_chat_leaves_the_table_chat_to_the_others() {
 
 #[test]
 fn a_direct_message_to_someone_without_chat_waits_for_their_first_device() {
+    for told in [true, false] {
+        let (mut gw, mut alice, _bob) = pair();
+        gw.devices.retain(|device| device.tag != BOB);
+        alice.say(&mut gw, "/w Bob anyone there");
+        alice.say(&mut gw, "/w Bob hello?");
+        assert_eq!(gw.sends_from(&alice.device()), 0);
+        for line in alice.message_lines(DM_AB) {
+            let waits = (ChatPhrase::NoChatYet, vec!["Bob#0012".to_string()]);
+            assert_eq!(alice.social.line_status(line), waits);
+        }
+        // Bob sets chat up. Alice hears of it, or asks again by herself.
+        let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 3);
+        if told {
+            alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
+        } else {
+            alice.tick(&mut gw, 62_000);
+        }
+        bob.deliver(&mut gw);
+        assert_eq!(bob.texts(DM_AB), ["anyone there", "hello?"], "{told}");
+        assert!(phrases(&alice, DM_AB).is_empty(), "nothing changed");
+    }
+}
+
+#[test]
+fn somebody_met_before_they_had_chat_is_looked_up_again_at_the_next_start() {
     let (mut gw, mut alice, _bob) = pair();
     gw.devices.retain(|device| device.tag != BOB);
-    alice.say(&mut gw, "/w Bob anyone there");
-    alice.say(&mut gw, "/w Bob hello?");
-    assert_eq!(gw.sends_from(&alice.device()), 0);
-    assert_eq!(last_state(&alice, DM_AB), LineState::Pending);
-    let said = phrases(&alice, DM_AB);
-    assert_eq!(
-        said.iter().filter(|p| **p == ChatPhrase::NoChatYet).count(),
-        1,
-        "the conversation says so once, got {said:?}"
-    );
-    assert!(!said.contains(&ChatPhrase::NoChatHere));
-    assert!(
-        !said.contains(&ChatPhrase::VerifyToSend),
-        "nothing to verify yet, got {said:?}"
-    );
-    // Bob sets chat up: his first device is verified like any that comes.
+    alice.say(&mut gw, "/w Bob early");
     let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 3);
-    alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
-    assert_eq!(gw.sends_from(&alice.device()), 0);
-    assert!(phrases(&alice, DM_AB).contains(&ChatPhrase::VerifyToSend));
-    alice.act(&mut gw, Intent::OpenConv(DM_AB.parse().unwrap()));
-    verify(&mut alice, &mut gw, BOB);
+    alice.restart(&mut gw);
+    alice.say(&mut gw, "/w Bob later");
     bob.deliver(&mut gw);
-    assert_eq!(bob.texts(DM_AB), ["anyone there", "hello?"]);
+    assert_eq!(bob.texts(DM_AB), ["early", "later"]);
 }
 
 /// A contact who played before Baylee Central moves to the account-derived
-/// identity: to everyone who pinned the old device that is a device that
-/// came. The send waits for the player to verify, and the conversation now
-/// says so; once verified it goes.
+/// identity: to everyone who knew the old device that is a new key. Both
+/// directions go on, and the conversation says so once.
 fn a_contact_moved_to_the_account_identity(conv: &str, bob_says: &str, alice_says: &str) {
     let mut gw = world();
     gw.befriend(ALICE, BOB);
@@ -591,45 +677,20 @@ fn a_contact_moved_to_the_account_identity(conv: &str, bob_says: &str, alice_say
     let legacy_id = legacy.device();
     gw.devices.retain(|d| d.id != legacy_id);
     bob.say(&mut gw, &format!("{bob_says} second"));
-    bob.say(&mut gw, &format!("{bob_says} third"));
     alice.deliver(&mut gw);
-    assert!(alice.texts(conv).is_empty(), "nothing goes unverified");
-    assert_eq!(last_state(&bob, conv), LineState::Pending);
-    let count = |client: &Client, wanted: ChatPhrase| {
-        phrases(client, conv)
-            .into_iter()
-            .filter(|phrase| *phrase == wanted)
-            .count()
-    };
-    assert_eq!(
-        count(&bob, ChatPhrase::VerifyToSend),
-        1,
-        "the conversation says what the send waits for, once"
-    );
-    // Alice writes from the new identity: held unread, and said so.
+    assert_eq!(alice.texts(conv), ["second"]);
+    assert_eq!(last_state(&bob, conv), LineState::Final);
     alice.say(&mut gw, &format!("{alice_says} hi"));
-    alice.say(&mut gw, &format!("{alice_says} still there?"));
     bob.deliver(&mut gw);
-    assert!(!bob.texts(conv).contains(&"hi".to_string()));
-    assert_eq!(count(&bob, ChatPhrase::VerifyToRead), 1);
-    let conv_id: Conv = conv.parse().unwrap();
-    bob.act(&mut gw, Intent::OpenConv(conv_id));
-    verify(&mut bob, &mut gw, ALICE);
-    alice.deliver(&mut gw);
-    let read = alice.texts(conv);
-    assert!(read.contains(&"second".to_string()) && read.contains(&"third".to_string()));
-    let read = bob.texts(conv);
-    assert!(
-        read.contains(&"hi".to_string()),
-        "held lines open once verified: {read:?}"
-    );
+    assert_eq!(bob.texts(conv), ["first", "second", "hi"]);
+    assert_eq!(phrases(&bob, conv), [ChatPhrase::NewKey]);
 }
 
 /// The live table of 02.12.2026 at once: a Central account with an old
 /// device of its own at the gateway, a seated player without chat, and a
-/// peer who moved to the account identity since this client pinned them.
+/// peer who moved to the account identity since this client knew them.
 #[test]
-fn a_table_with_every_fault_at_once_chats_after_one_verification() {
+fn a_table_with_every_fault_at_once_goes_on_without_a_click() {
     let mut gw = world();
     gw.tables.insert(
         "tbl:g1".into(),
@@ -648,52 +709,35 @@ fn a_table_with_every_fault_at_once_chats_after_one_verification() {
     alice.social.use_account_transport();
     let own = vault::decode_secrets(alice.secrets.as_deref().unwrap()).unwrap();
     alice.social.trust_own_devices(vec![(own.ik(), own.dk())]);
+    alice.game_link(&mut gw, true);
     alice.social.on_table(Some(room()));
     alice.say(&mut gw, "/t first");
     assert_eq!(last_state(&alice, "tbl:g1"), LineState::Final);
     assert!(!gw.device_ids(ALICE).contains(&legacy_alice.device()));
     // Bob moves to the account identity: a device came, one went. An old
     // installation of Alice's registers again meanwhile, so her own keys
-    // and Bob's turn out unconfirmed in the same send.
+    // and Bob's turn out to have changed in the same send.
     let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
     let before = bob_before.device();
     gw.devices.retain(|d| d.id != before);
     let stale_alice = Client::new(&mut gw, ALICE, "Alice#af03", 6);
     alice.say(&mut gw, "/t second");
     bob.deliver(&mut gw);
-    assert!(!bob.texts("tbl:g1").contains(&"second".to_string()));
-    assert_eq!(last_state(&alice, "tbl:g1"), LineState::Pending);
-    let waits: Vec<Vec<String>> = alice
-        .notices("tbl:g1")
-        .into_iter()
-        .filter(|(phrase, _)| *phrase == ChatPhrase::VerifyToSend)
-        .map(|(_, args)| args)
-        .collect();
-    assert_eq!(
-        waits,
-        [vec!["Bob#0012".to_string()]],
-        "the send waits for Bob, never for Alice herself"
-    );
-    alice.act(&mut gw, Intent::OpenConv("tbl:g1".parse().unwrap()));
-    verify(&mut alice, &mut gw, BOB);
-    bob.deliver(&mut gw);
-    assert!(bob.texts("tbl:g1").contains(&"second".to_string()));
+    assert_eq!(bob.texts("tbl:g1"), ["second"]);
     assert_eq!(last_state(&alice, "tbl:g1"), LineState::Final);
+    assert!(gw.waiting(&stale_alice.device()).is_empty());
     assert!(!gw.device_ids(ALICE).contains(&stale_alice.device()));
-    let chatless = phrases(&alice, "tbl:g1")
-        .into_iter()
-        .filter(|phrase| *phrase == ChatPhrase::NoChatHere)
-        .count();
-    assert_eq!(chatless, 1, "Carol is named once");
+    assert_eq!(said(&alice, "tbl:g1", ChatPhrase::NoChatHere), 1);
+    assert_eq!(said(&alice, "tbl:g1", ChatPhrase::NewKey), 1);
 }
 
 #[test]
-fn a_table_peer_who_moved_to_the_account_identity_is_verified_once() {
+fn a_table_peer_who_moved_to_the_account_identity_stays_in_the_talk() {
     a_contact_moved_to_the_account_identity("tbl:g1", "/t", "/t");
 }
 
 #[test]
-fn a_friend_who_moved_to_the_account_identity_is_verified_once() {
+fn a_friend_who_moved_to_the_account_identity_stays_in_the_talk() {
     a_contact_moved_to_the_account_identity(DM_AB, "/w Alice", "/w Bob");
 }
 
@@ -739,56 +783,84 @@ fn a_self_wrap_does_not_turn_an_empty_peer_directory_into_successful_delivery() 
 }
 
 #[test]
-fn incoming_new_identities_wait_unacked_while_original_pinned_inbox_messages_still_open() {
+fn a_verified_peer_s_new_device_is_read_marked_and_the_old_one_unmarked() {
     let (mut gw, mut alice, mut bob) = pair();
     bob.say(&mut gw, "/w Alice original");
     alice.deliver(&mut gw);
-    let old_expected = alice.social.safety(BOB).unwrap().expected;
+    verify(&mut alice, &mut gw, BOB);
     bob.say(&mut gw, "/w Alice old pending");
     let mut replacement = Client::new(&mut gw, BOB, "Bob#0012", 3);
-    replacement.say(&mut gw, "/w Alice unconfirmed identity");
+    replacement.say(&mut gw, "/w Alice new identity");
     // The gateway even removes the old directory record. Its already-pinned
-    // signature remains usable while the replacement is not yet confirmed.
+    // signature remains usable.
     gw.devices.retain(|device| device.id != bob.device());
     alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
     alice.deliver(&mut gw);
-    assert_eq!(alice.texts(DM_AB), ["original", "old pending"]);
-    assert_eq!(
-        gw.waiting(&alice.device()).len(),
-        1,
-        "candidate remains unacknowledged"
-    );
+    let marks = |client: &Client| -> Vec<(String, bool)> {
+        let lines = client.message_lines(DM_AB);
+        let mark = |line: &&ChatLine| (message(line).2.text.clone(), line.unchecked);
+        lines.iter().map(mark).collect()
+    };
+    let expected = [
+        ("original".to_string(), false),
+        ("old pending".to_string(), false),
+        ("new identity".to_string(), true),
+    ];
+    assert_eq!(marks(&alice), expected);
+    let newest = alice.message_lines(DM_AB).pop().unwrap();
+    assert_eq!(alice.social.line_status(newest).0, ChatPhrase::NotCompared);
+    assert!(gw.waiting(&alice.device()).is_empty(), "nothing is held");
     alice.restart(&mut gw);
     alice.restore(&mut gw);
-    alice.deliver(&mut gw);
-    assert_eq!(alice.texts(DM_AB), ["original", "old pending"]);
-    alice.act(
-        &mut gw,
-        Intent::Verify {
-            tag: BOB.into(),
-            expected: old_expected,
-        },
-    );
-    assert_eq!(gw.waiting(&alice.device()).len(), 1);
-    verify(&mut alice, &mut gw, BOB);
-    assert_eq!(
-        alice.texts(DM_AB),
-        ["original", "old pending", "unconfirmed identity"]
-    );
-    assert!(gw.waiting(&alice.device()).is_empty());
+    assert_eq!(marks(&alice), expected, "the mark is kept with the line");
+    assert_eq!(said(&alice, DM_AB, ChatPhrase::NewKey), 0);
 }
 
 #[test]
-fn unconfirmed_inbox_is_bounded_duplicates_do_not_fill_it_and_confirmation_redials_safely() {
+fn a_device_the_directory_does_not_name_is_never_believed() {
+    for by_hand in [false, true] {
+        let (mut gw, mut alice, mut bob) = pair();
+        bob.say(&mut gw, "/w Alice original");
+        alice.deliver(&mut gw);
+        if by_hand {
+            verify(&mut alice, &mut gw, BOB);
+        }
+        // A message under Bob's name from a device only its own frame names.
+        let mut forger = Client::new(&mut gw, BOB, "Bob#0012", 3);
+        forger.say(&mut gw, "/w Alice trust me");
+        let listed = gw.devices.clone();
+        gw.devices.retain(|device| device.id != forger.device());
+        alice.deliver(&mut gw);
+        assert_eq!(alice.texts(DM_AB), ["original"]);
+        assert_eq!(alice.unopened(DM_AB), [ChatPhrase::UnopenedKey]);
+        let keys = alice.social.contact_keys(BOB).unwrap();
+        assert!(keys.pinned_device(&forger.device()).is_none());
+        // Once the directory names it, the message opens in its place.
+        gw.devices = listed;
+        alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
+        assert_eq!(alice.texts(DM_AB), ["original", "trust me"]);
+        assert!(alice.unopened(DM_AB).is_empty());
+        let newest = alice.message_lines(DM_AB).pop().unwrap();
+        assert_eq!(newest.unchecked, by_hand);
+    }
+}
+
+#[test]
+fn an_inbox_waiting_for_keys_is_bounded_and_the_keys_resume_it() {
     let (mut gw, mut alice, mut bob) = pair();
-    bob.say(&mut gw, "/w Alice pinned");
+    bob.say(&mut gw, "/w Alice known");
     alice.deliver(&mut gw);
-    let mut candidate = Client::new(&mut gw, BOB, "Bob#0012", 3);
-    candidate.say(&mut gw, "/w Alice held");
-    alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
+    let mut second = Client::new(&mut gw, BOB, "Bob#0012", 3);
+    second.say(&mut gw, "/w Alice held");
     let frame = gw.waiting(&alice.device()).pop().unwrap();
+    // The answer with the keys is on its way for all of these.
+    let mut later = Vec::new();
     for _ in 0..300 {
-        alice.feed(&mut gw, frame.clone());
+        later.extend(
+            alice
+                .social
+                .on_frame(frame.clone(), alice.now, &mut alice.rng),
+        );
     }
     assert!(
         !alice.social.stopped(),
@@ -800,23 +872,20 @@ fn unconfirmed_inbox_is_bounded_duplicates_do_not_fill_it_and_confirmation_redia
             panic!("delivery")
         };
         *position = seq;
-        alice.feed(&mut gw, different);
+        later.extend(alice.social.on_frame(different, alice.now, &mut alice.rng));
     }
     assert!(alice.social.stopped());
-    assert_eq!(alice.texts(DM_AB), ["pinned"]);
-    assert!(alice.acks().iter().all(|seq| *seq < 10_000));
-    alice.feed(&mut gw, frame.clone());
-    assert!(alice.social.stopped());
-    assert_eq!(gw.waiting(&alice.device()).len(), 1, "not discarded by ACK");
-    verify(&mut alice, &mut gw, BOB);
-    assert!(
-        !alice.social.stopped(),
-        "exact confirmation redials the paused inbox"
-    );
+    assert_eq!(alice.texts(DM_AB), ["known"]);
+    let acked = later
+        .iter()
+        .any(|effect| matches!(effect, Effect::Up(Up::Ack { .. })));
+    assert!(!acked, "nothing passed over");
+    assert_eq!(gw.waiting(&alice.device()).len(), 1);
+    alice.run(&mut gw, later);
+    assert!(!alice.social.stopped(), "the keys redial the paused inbox");
     alice.deliver(&mut gw);
-    assert_eq!(alice.texts(DM_AB), ["pinned", "held"]);
+    assert_eq!(alice.texts(DM_AB), ["known", "held"]);
     assert!(gw.waiting(&alice.device()).is_empty());
-    assert!(alice.acks().iter().all(|seq| *seq < 10_000));
 }
 
 #[test]
@@ -843,20 +912,8 @@ fn oversized_ciphertext_is_rejected_before_waiting_for_an_unconfirmed_identity()
 }
 
 #[test]
-fn a_send_refused_for_a_new_device_leaves_a_device_added_line_in_the_dm() {
-    let (_gw, alice, _bob, _bob2) = bob_adds_a_device_and_alice_writes(false);
-    let notices = alice.notices(DM_AB);
-    let added = notices
-        .iter()
-        .find(|(phrase, _)| *phrase == ChatPhrase::DeviceAdded)
-        .unwrap_or_else(|| panic!("a DeviceAdded line in the DM, got {notices:?}"));
-    assert_eq!(added.1[0], "Bob#0012");
-    assert_eq!(added.1[1], crate::social::device_label());
-}
-
-#[test]
 fn a_send_refused_for_a_new_device_to_a_verified_contact_says_verify_again() {
-    let (_gw, alice, _bob, _bob2) = bob_adds_a_device_and_alice_writes(true);
+    let (_gw, alice, _bob, _bob2) = bob_adds_a_device_and_alice_writes();
     let said = phrases(&alice, DM_AB);
     assert!(
         said.contains(&ChatPhrase::VerifyAgain),
@@ -887,7 +944,7 @@ fn a_devices_refusal_that_changes_no_device_keeps_the_verified_mark() {
 
 #[test]
 fn a_send_refused_for_a_new_device_drops_the_verified_mark() {
-    let (_gw, alice, _bob, _bob2) = bob_adds_a_device_and_alice_writes(true);
+    let (_gw, alice, _bob, _bob2) = bob_adds_a_device_and_alice_writes();
     let safety = alice.social.safety(BOB).unwrap();
     assert_eq!(safety.devices.len(), 2, "the new device is in the cache");
     assert!(
@@ -909,19 +966,8 @@ fn a_keys_changed_frame_for_a_new_device_puts_the_notice_in_the_dm_and_drops_ver
     alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
 
     let notices = alice.notices(DM_AB);
-    let added: Vec<_> = notices
-        .iter()
-        .filter(|(p, _)| *p == ChatPhrase::DeviceAdded)
-        .collect();
-    assert_eq!(added.len(), 1, "one device was added, once");
-    assert_eq!(added[0].1[0], "Bob#0012");
-    assert_eq!(
-        notices
-            .iter()
-            .filter(|(p, _)| *p == ChatPhrase::VerifyAgain)
-            .count(),
-        1
-    );
+    let changed = [(ChatPhrase::VerifyAgain, vec!["Bob#0012".to_string()])];
+    assert_eq!(notices, changed, "said once");
     let safety = alice.social.safety(BOB).unwrap();
     assert!(
         !safety.verified,
@@ -1583,7 +1629,7 @@ fn a_send_refused_as_not_member_fails_the_line_with_the_phrase_and_retry_sends_i
     alice.act(&mut gw, Intent::Retry { line: key.clone() });
     let lines = alice.message_lines(DM_AB);
     assert_eq!(lines.len(), 1, "the failed line is replaced, not repeated");
-    assert_ne!(lines[0].key, key, "a new message, a new id");
+    assert_eq!(lines[0].key, key, "a service that has it says so");
     assert_eq!(lines[0].state, LineState::Final);
     assert_eq!(message(lines[0]).2.text, "please");
     bob.deliver(&mut gw);
@@ -1796,27 +1842,33 @@ fn a_delivery_from_an_unknown_device_is_held_keys_are_fetched_once_and_it_opens_
 }
 
 #[test]
-fn a_device_still_unknown_after_the_fetch_leaves_a_notice_and_the_delivery_is_acked() {
+fn a_device_still_unknown_after_the_fetch_leaves_a_line_and_the_delivery_is_acked() {
     let (mut gw, mut alice, mut bob) = pair();
     alice.say(&mut gw, "/w Bob from a device that is gone");
     // The device was removed after it sent: the gateway no longer lists it.
+    let gone = gw.devices.clone();
     gw.devices.retain(|d| d.tag != ALICE);
     bob.deliver(&mut gw);
 
     assert_eq!(bob.message_count(), 0, "nothing opened");
-    let notices = bob.notices(DM_AB);
-    assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0].0, ChatPhrase::UnknownDevice);
-    assert_eq!(notices[0].1, ["Alice#af03"]);
+    assert_eq!(bob.unopened(DM_AB), [ChatPhrase::UnopenedKey]);
+    assert_eq!(bob.conv(DM_AB).unwrap().unread, 1, "it is one to read");
     assert!(gw.waiting(&bob.device()).is_empty(), "acked, not stuck");
-    let fetches = bob
-        .log
-        .iter()
-        .filter(|e| {
-            matches!(e, Effect::Http { tag: HttpTag::Keys(t), .. } if t == &[ALICE.to_string()])
-        })
-        .count();
-    assert_eq!(fetches, 1, "fetched once, not on a loop");
+    let fetches = |bob: &Client| {
+        let asked = |e: &&Effect| matches!(e, Effect::Http { tag: HttpTag::Keys(t), .. } if t == &[ALICE.to_string()]);
+        bob.log.iter().filter(asked).count()
+    };
+    assert_eq!(fetches(&bob), 1, "fetched once, not on a loop");
+    bob.tick(&mut gw, 12_000);
+    assert_eq!(fetches(&bob), 2, "asked again in a while");
+    bob.tick(&mut gw, 13_000);
+    assert_eq!(fetches(&bob), 2, "and later the next time");
+    assert_eq!(bob.unopened(DM_AB), [ChatPhrase::UnopenedKey]);
+    gw.devices = gone;
+    bob.tick(&mut gw, 60_000);
+    assert_eq!(bob.texts(DM_AB), ["from a device that is gone"]);
+    assert!(bob.unopened(DM_AB).is_empty(), "it stands in its place");
+    assert_eq!(bob.conv(DM_AB).unwrap().unread, 1);
 }
 
 // ---------------------------------------------------------------------------

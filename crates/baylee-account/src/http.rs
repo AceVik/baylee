@@ -6,7 +6,7 @@ use crate::{
 use std::{
     io::Read,
     sync::{Mutex, PoisonError},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 use zeroize::Zeroizing;
 
@@ -15,6 +15,7 @@ pub struct CentralHttp {
     endpoint: Endpoint,
     agent: ureq::Agent,
     last_bearer: Mutex<Option<Zeroizing<String>>>,
+    clock_offset: Mutex<Option<i64>>,
 }
 
 impl CentralHttp {
@@ -26,6 +27,7 @@ impl CentralHttp {
             endpoint,
             agent,
             last_bearer: Mutex::new(None),
+            clock_offset: Mutex::new(None),
         }
     }
 
@@ -42,6 +44,27 @@ impl CentralHttp {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// How far Central's clock is ahead of this computer's, in milliseconds,
+    /// by its last answer; `None` before one. Good to a second and the time
+    /// the answer took.
+    #[must_use]
+    pub fn clock_offset(&self) -> Option<i64> {
+        *self
+            .clock_offset
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn hear_clock(&self, response: &ureq::http::Response<ureq::Body>) {
+        let date = response.headers().get("Date").and_then(|v| v.to_str().ok());
+        if let Some(offset) = date.and_then(|date| offset_of(date, SystemTime::now())) {
+            *self
+                .clock_offset
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(offset);
+        }
     }
 
     /// Central's published signing keys, as the JWKS document it serves: only
@@ -125,6 +148,7 @@ impl CentralHttp {
                 let response = asked
                     .send(bytes.as_slice())
                     .map_err(|_| Error::Unavailable)?;
+                self.hear_clock(&response);
                 decode_response(response)
             },
             std::thread::sleep,
@@ -314,6 +338,17 @@ fn agent_for(https_only: bool, total: Duration) -> ureq::Agent {
         .new_agent()
 }
 
+/// How far a `Date` header is ahead of `now`, in milliseconds.
+fn offset_of(date: &str, now: SystemTime) -> Option<i64> {
+    let theirs = httpdate::parse_http_date(date).ok()?;
+    let (ahead, by) = match theirs.duration_since(now) {
+        Ok(by) => (true, by),
+        Err(behind) => (false, behind.duration()),
+    };
+    let by = i64::try_from(by.as_millis()).ok()?;
+    Some(if ahead { by } else { -by })
+}
+
 /// What a status says went wrong; `None` for a `200`.
 pub(crate) const fn status_error(status: u16) -> Option<Error> {
     match status {
@@ -394,6 +429,17 @@ impl central_client::Transport for CentralHttp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_date_header_says_how_wrong_this_computer_s_clock_is() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_hours(20_819 * 24);
+        let date = "Fri, 01 Jan 2027 00:00:00 GMT";
+        assert_eq!(offset_of(date, now), Some(0));
+        let day = Duration::from_hours(24);
+        assert_eq!(offset_of(date, now + day), Some(-86_400_000));
+        assert_eq!(offset_of(date, now - day), Some(86_400_000));
+        assert_eq!(offset_of("yesterday", now), None);
+    }
+
     #[test]
     fn only_explicit_preexecution_capacity_rejections_are_retried() {
         let mut attempts = 0;

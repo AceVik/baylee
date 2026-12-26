@@ -28,6 +28,9 @@ pub(crate) enum Arrived {
     Info(Option<(u32, u32)>),
     /// The ticket request's answer: the status and body.
     Ticket(u16, Vec<u8>),
+    /// How far the gateway's clock is ahead of this computer's, in
+    /// milliseconds.
+    Clock(i64),
 }
 
 /// Where answers wait for the frame loop.
@@ -83,11 +86,25 @@ pub(crate) fn request(
     let mailbox = mailbox.clone();
     crate::transport::fetch(request, move |result| {
         let (status, body) = match result {
-            Ok(response) => (response.status, response.bytes),
+            Ok(response) => {
+                if let Some(offset) = clock_offset(&response) {
+                    mailbox.post(Arrived::Clock(offset));
+                }
+                (response.status, response.bytes)
+            }
             Err(_) => (0, Vec::new()),
         };
         mailbox.post(Arrived::Http { tag, status, body });
     });
+}
+
+/// How far the answer's `Date` is ahead of this computer's clock: the gateway
+/// refuses a message dated more than ten minutes from its own.
+fn clock_offset(response: &ehttp::Response) -> Option<i64> {
+    let date = httpdate::parse_http_date(response.headers.get("date")?).ok()?;
+    let there = date.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+    let here = i64::try_from(super::now_ms()).ok()?;
+    i64::try_from(there).ok()?.checked_sub(here)
 }
 
 /// Asks the gateway whether it has chat (`GET /info`'s `social`).

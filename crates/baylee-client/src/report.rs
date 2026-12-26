@@ -442,7 +442,10 @@ fn open_when_asked(
     duel: Option<ResMut<crate::Duel>>,
     host: Option<Res<crate::InstalledHost>>,
     settings: Res<ClientSettings>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
+    (prefs, chat): (
+        Option<Res<crate::prefs::Prefs>>,
+        Option<Res<crate::social::SocialHost>>,
+    ),
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
     readings: diagnostics::Readings,
@@ -490,7 +493,7 @@ fn open_when_asked(
         duel,
         host.as_deref(),
         &settings,
-        prefs.as_deref(),
+        (prefs.as_deref(), chat.as_deref()),
         windows.single().ok(),
         adapter.as_deref(),
     );
@@ -603,7 +606,10 @@ fn gather(
     duel: Option<&crate::Duel>,
     host: Option<&crate::InstalledHost>,
     settings: &ClientSettings,
-    prefs: Option<&crate::prefs::Prefs>,
+    (prefs, chat): (
+        Option<&crate::prefs::Prefs>,
+        Option<&crate::social::SocialHost>,
+    ),
     window: Option<&Window>,
     adapter: Option<&bevy::render::renderer::RenderAdapterInfo>,
 ) -> Gathered {
@@ -662,7 +668,7 @@ fn gather(
             zone_view: format!("{:?}", settings.zone_view),
             music: format!("{:?}", settings.music),
             saved_gateways: settings.gateways.len(),
-            preferences: prefs.map(|p| preferences::summary(p.all())),
+            preferences: prefs.map(|p| preferences::summary(p.all(), chat)),
         }),
         screenshot: None,
         local_record: None,

@@ -26,6 +26,7 @@ pub(super) fn presses(
         ) {
             ui.share = None;
         }
+        let walked = ui.walking;
         // What the cursor does not walk to is not the cursor's.
         if !matches!(press, ChatPress::Older(_) | ChatPress::Close) {
             ui.walking = false;
@@ -55,12 +56,18 @@ pub(super) fn presses(
                     selected.confirm(&mut host, lobby, ui);
                 }
             }
-            ChatPress::Tab(tab) => {
+            ChatPress::Tab(view) => {
                 // A tab of the folded head opens the window on it.
                 ui.unfold();
-                select_tab(&mut host, ui, tab);
+                select(&mut host, ui, view);
                 ui.filters = None;
+                if walked {
+                    // Picked by key: the next key is a letter for it.
+                    ui.typing = true;
+                    ui.field = Field::Composer;
+                }
             }
+            ChatPress::CloseTab(conv) => close_view(&mut host, ui, conv),
             ChatPress::Compact => ui.compact = !ui.compact,
             ChatPress::Search => {
                 if ui.history_find.take().is_none() {
@@ -88,13 +95,13 @@ pub(super) fn presses(
             }
             ChatPress::Gear => {
                 ui.filters = if ui.filters.is_none() {
-                    Some(ui.tab)
+                    Some(ui.tab())
                 } else {
                     None
                 };
             }
             ChatPress::Lock => {
-                let conv = host.machine().and_then(|m| tab_conv(m, ui, ui.tab));
+                let conv = host.machine().and_then(|m| m.view_conv(&ui.view));
                 ui.sheet = Some(super::super::sheet::Sheet::Encryption(conv));
             }
             ChatPress::Close => {
@@ -115,27 +122,12 @@ pub(super) fn presses(
                     ui.field = Field::Composer;
                 }
             }
-            ChatPress::Chip => {
-                if let Some(machine) = host.machine.as_mut() {
-                    let (_, effects) = machine.key(
-                        ComposerKey::Tab,
-                        super::super::now_ms(),
-                        &mut super::super::OsEntropy,
-                    );
-                    host.carry_out(effects);
-                }
-            }
+            // Who a line goes to is the tab: the chip goes to the next one.
+            ChatPress::Chip => select_next(&mut host, ui, true),
             ChatPress::Field => {
                 ui.history_find = None;
                 ui.typing = true;
                 ui.field = Field::Composer;
-                if ui.tab == ChatTab::Log
-                    && let Some(machine) = host.machine()
-                {
-                    // Writing from the Log tab writes to the last chat tab's
-                    // conversation; the tab stays.
-                    let _ = machine;
-                }
             }
             ChatPress::Send => {
                 ui.history_find = None;
@@ -158,21 +150,6 @@ pub(super) fn presses(
                 ui.typing = true;
             }
             ChatPress::Older(press) => older::press(&mut host, ui, press),
-            ChatPress::GroupMenu => ui.group_menu = !ui.group_menu,
-            ChatPress::ShowGroup(id) => {
-                ui.shown_group = Some(id);
-                ui.group_menu = false;
-                select_tab(&mut host, ui, ChatTab::Group);
-            }
-            ChatPress::NewGroup => {
-                ui.group_menu = false;
-                ui.entry = Some((
-                    super::super::Entry::NewGroup,
-                    baylee_client_core::textbuf::TextBuffer::default(),
-                ));
-                ui.field = Field::Entry;
-                ui.typing = true;
-            }
             ChatPress::Filter(kind) => {
                 let Some(tab) = ui.filters else { continue };
                 let Some(machine) = host.machine() else {
@@ -185,7 +162,7 @@ pub(super) fn presses(
                 save_prefs(&mut host, prefs.as_deref_mut(), chat);
             }
             ChatPress::RevealChannel(tab) => {
-                let Some(machine) = host.machine().filter(|_| ui.tab == tab) else {
+                let Some(machine) = host.machine().filter(|_| ui.tab() == tab) else {
                     continue;
                 };
                 let mut chat = machine.prefs().clone();
@@ -209,6 +186,20 @@ pub(super) fn presses(
             }
             ChatPress::FilterDone => ui.filters = None,
             ChatPress::Friends => ui.drawer = !ui.drawer,
+            ChatPress::Line(line, act) => match act {
+                rows::LineAct::Again => host.act(Intent::Retry { line }),
+                rows::LineAct::Remove => host.act(Intent::Forget { line }),
+                rows::LineAct::UseNewKeys(tag, expected) => host.act(Intent::UseNewKeys {
+                    conv: line.conv,
+                    tag,
+                    expected,
+                }),
+                rows::LineAct::Compare(tag) => {
+                    // The number is of the keys the line's own service lists.
+                    host.act(Intent::OpenConv(line.conv));
+                    ui.sheet = Some(super::super::sheet::Sheet::Safety(tag));
+                }
+            },
         }
     }
 }

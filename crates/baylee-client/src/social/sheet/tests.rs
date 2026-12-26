@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui_button::testing;
-use baylee_client_core::social::{ChatPrefs, Me};
+use baylee_client_core::social::{ChatPrefs, ChatView, Me};
 use bevy::picking::pointer::{PointerAction, PointerButton, PointerId};
 
 #[test]
@@ -339,5 +339,95 @@ fn a_question_is_put_away_by_either_answer() {
         app.world_mut().flush();
         testing::click(&mut app, target);
         assert_eq!(app.world().resource::<ChatUi>().sheet, None, "{press:?}");
+    }
+}
+
+/// The texts and presses of the sheet that stands.
+fn drawn(app: &mut App) -> (Vec<String>, Vec<SheetPress>) {
+    let texts = app
+        .world_mut()
+        .query::<&Text>()
+        .iter(app.world())
+        .map(|text| text.0.clone())
+        .collect();
+    let presses = app
+        .world_mut()
+        .query::<&SheetPress>()
+        .iter(app.world())
+        .cloned()
+        .collect();
+    (texts, presses)
+}
+
+/// "Check chat" opens from the chat's settings, says of each step whether it
+/// works and what helps, and a problem report says the same without a name.
+#[test]
+fn the_check_says_which_step_fails_and_a_report_carries_it_without_names() {
+    let (machine, _) = Social::start(
+        Me {
+            tag: "ab12".into(),
+            handle: "Alice#ab12".into(),
+            guest: false,
+            gateway: "https://example.test".into(),
+        },
+        None,
+        None,
+        ChatPrefs::default(),
+        1_000,
+        &mut crate::social::OsEntropy,
+    );
+    let mut app = testing::app();
+    app.insert_resource(UiFonts::default())
+        .init_resource::<crate::social::zoom::Zoom>()
+        .insert_resource(SocialHost {
+            machine: Some(machine),
+            ..default()
+        })
+        .insert_resource(ChatUi {
+            sheet: Some(Sheet::Privacy),
+            view: ChatView::With(
+                baylee_protocol::social::Conv::dm("ab12", "0c0c").expect("two tags"),
+            ),
+            ..default()
+        })
+        .add_systems(Update, (presses, sync).chain());
+    app.update();
+    let wanted = SheetPress::Check(Some("0c0c".into()));
+    let (_, offered) = drawn(&mut app);
+    assert!(offered.contains(&wanted), "whom the open tab is with");
+    let check = app
+        .world_mut()
+        .query::<(Entity, &SheetPress)>()
+        .iter(app.world())
+        .find(|(_, press)| **press == wanted)
+        .map(|(entity, _)| entity)
+        .expect("the button");
+    testing::click(&mut app, check);
+    app.update();
+    assert_eq!(app.world().resource::<ChatUi>().sheet, Some(Sheet::Check));
+    let (texts, offered) = drawn(&mut app);
+    let says = |phrase: ChatPhrase| texts.iter().any(|t| t == phrase.text(Lang::En));
+    for step in [
+        ChatPhrase::CheckService,
+        ChatPhrase::CheckDevice,
+        ChatPhrase::CheckInbox,
+        ChatPhrase::CheckSealing,
+        ChatPhrase::CheckAsking,
+        ChatPhrase::CheckWorks,
+    ] {
+        assert!(says(step), "{step:?} in {texts:?}");
+    }
+    assert!(says(ChatPhrase::CheckNoAnswer), "no connection stands");
+    assert!(offered.contains(&wanted), "it can be run again");
+
+    let host = app.world().resource::<SocialHost>();
+    let report = check::summary(host, 61_000);
+    assert_eq!(report["check"]["service"], "fails: CheckNoAnswer");
+    assert_eq!(report["check"]["sealing"], "works");
+    assert_eq!(report["check"]["sent"], "never");
+    assert_eq!(report["not_sent"], 0);
+    let said = report.to_string();
+    for private in ["Alice", "ab12", "0c0c"] {
+        assert!(!said.contains(private), "{private} in {said}");
     }
 }

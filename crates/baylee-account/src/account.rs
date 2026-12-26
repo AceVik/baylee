@@ -236,6 +236,13 @@ impl Account {
         self.http.last_bearer()
     }
 
+    /// How far Central's clock is ahead of this computer's, in milliseconds,
+    /// by its last answer ([`CentralHttp::clock_offset`]).
+    #[must_use]
+    pub fn clock_offset(&self) -> Option<i64> {
+        self.http.clock_offset()
+    }
+
     /// Public `Name#Tag` handle (or username) for the native lobby header,
     /// read after sign-in without requiring accepted terms.
     #[must_use]

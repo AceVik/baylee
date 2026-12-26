@@ -89,6 +89,9 @@ pub enum ComposerOutcome {
     ScrollHistory(i32),
     /// Show tab N (1-based).
     SwitchTab(u8),
+    /// Show the next tab one can write in, or with `false` the one before.
+    /// A box never writes anywhere but to the tab it stands in.
+    NextTab(bool),
     /// Put this on the clipboard.
     Copy(String),
 }
@@ -96,9 +99,6 @@ pub enum ComposerOutcome {
 /// What the composer is told about where it is, for Tab.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ComposeContext {
-    /// The targets Tab cycles through, in order: Table, Team, the open
-    /// whisper partners by recency, then groups by recency.
-    pub targets: Vec<Target>,
     /// The names `/w` completes: friends, recent whisper partners and the
     /// roster's handles.
     pub names: Vec<String>,
@@ -312,6 +312,12 @@ impl Composer {
     /// Puts `conv`'s draft back, if it has one.
     pub fn restore_draft(&mut self, conv: &ConvId) {
         self.restore(&Draft::Addressed(conv.clone()));
+    }
+
+    /// Whether something begun for `conv` waits.
+    #[must_use]
+    pub(super) fn has_draft(&self, conv: &ConvId) -> bool {
+        self.draft.contains_key(&Draft::Addressed(conv.clone()))
     }
 
     fn restore(&mut self, key: &Draft) {
@@ -750,19 +756,7 @@ impl Composer {
         if forward && self.complete_name(ctx) {
             return ComposerOutcome::Changed;
         }
-        if ctx.targets.is_empty() {
-            return ComposerOutcome::Nothing;
-        }
-        let n = ctx.targets.len();
-        let at = ctx.targets.iter().position(|t| *t == self.target);
-        let next = match (at, forward) {
-            (None, true) => 0,
-            (None, false) => n - 1,
-            (Some(i), true) => (i + 1) % n,
-            (Some(i), false) => (i + n - 1) % n,
-        };
-        self.set_target(ctx.targets[next].clone());
-        ComposerOutcome::Changed
+        ComposerOutcome::NextTab(forward)
     }
 
     /// In `/w name` (the caret at the end of the name), Tab completes the

@@ -634,7 +634,7 @@ fn sync(
         }
         if *mine {
             if line.state == LineState::Failed {
-                items.push((ChatPhrase::RetryButton, RowPress::Retry));
+                items.push((ChatPhrase::SendAgain, RowPress::Retry));
                 items.push((ChatPhrase::RemoveButton, RowPress::Remove));
             }
         } else {

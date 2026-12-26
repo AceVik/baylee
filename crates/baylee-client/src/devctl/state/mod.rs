@@ -1052,7 +1052,7 @@ fn portraits_json(_: &Believed) -> String {
 
 /// The chat (the chat window design §13): what the machine and the window
 /// hold, and every chat control where a pointer would press it (`press`
-/// is its Debug spelling: `Tab(Private)`, `Accept("af03")`, …).
+/// is its Debug spelling: `Tab(Fixed(Table))`, `Accept("af03")`, …).
 fn chat_json(believed: &Believed) -> String {
     let ChatBelief {
         host,

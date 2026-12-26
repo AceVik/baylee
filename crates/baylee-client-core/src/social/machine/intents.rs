@@ -87,6 +87,7 @@ impl Social {
                 if !seated && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id) {
                     conv.open = false;
                     conv.mark_read();
+                    self.dirty = true;
                 }
                 if self.active.as_ref() == Some(&id) {
                     self.active = None;
@@ -307,27 +308,25 @@ impl Social {
             }
             Intent::Verify { tag, expected } => {
                 if self.keys_fresh(&tag) && self.state.keys.verify(&tag, &expected) {
-                    for pending in &mut self.outbox {
-                        if pending.wait == super::Wait::Verification {
-                            pending.wait = super::Wait::Keys;
-                        }
-                    }
+                    self.verified_everywhere(&tag);
                     self.dirty = true;
-                    if self.held_paused {
-                        // The bounded inbox was not acknowledged. Reconnect for a
-                        // complete replay rather than advancing across discarded frames.
-                        self.held_paused = false;
-                        self.held.clear();
-                        self.high = self.acked;
-                        self.link = super::Link::Down;
-                        out.push(Effect::Dial);
-                    } else {
-                        self.retry_held(now_ms, rng, out);
-                    }
                 }
             }
+            Intent::UseNewKeys { tag, expected, .. } => {
+                if self.keys_fresh(&tag) && self.state.keys.accept(&tag, &expected) {
+                    // The same keys at the other service need no second answer.
+                    if let Some(other) = &mut self.state.game_keys {
+                        other.accept(&tag, &expected);
+                    }
+                    self.dirty = true;
+                }
+            }
+            Intent::Check { with } => self.start_check(with, now_ms, rng, out),
             Intent::Unverify { tag } => {
                 self.state.keys.unverify(&tag);
+                if let Some(other) = &mut self.state.game_keys {
+                    other.unverify(&tag);
+                }
                 self.dirty = true;
             }
             Intent::RemoveDevice { id } => out.push(http(
@@ -377,16 +376,24 @@ impl Social {
                     .filter(|l| l.state == LineState::Failed)
                     .and_then(|l| l.body().cloned());
                 if let Some(body) = failed {
-                    if let Some(conv) = self.convs.iter_mut().find(|c| c.id == line.conv) {
-                        conv.lines.retain(|l| l.key != line);
-                    }
-                    self.send(&line.conv, body, now_ms, rng, out);
+                    // Under its old id: had a service taken it after all, it
+                    // answers with that one instead of taking it twice.
+                    let at = self.service_time(now_ms);
+                    self.put_own_line(&line, at, body.clone(), false);
+                    self.enqueue(line, body);
+                    self.pump(now_ms, rng, out);
                 }
             }
             Intent::Forget { line } => {
-                if let Some(conv) = self.convs.iter_mut().find(|c| c.id == line.conv) {
-                    conv.lines
-                        .retain(|l| !(l.key == line && l.state == LineState::Failed));
+                if let Some(conv) = self.convs.iter_mut().find(|c| c.id == line.conv)
+                    && conv
+                        .line(&line.id)
+                        .is_some_and(|l| l.state == LineState::Failed)
+                {
+                    conv.remove_line(&line.id);
+                    // An older copy of this chat brings it back otherwise.
+                    self.state.seen.insert(line.id, now_ms);
+                    self.dirty = true;
                 }
             }
             Intent::NoticeSeen => self.prefs.notice_seen = true,
@@ -699,9 +706,6 @@ impl Social {
             }
         };
         if text.is_empty() {
-            if !matches!(to, Target::Sticky) {
-                self.composer.set_target(to.clone());
-            }
             self.open_conv(&conv, now_ms, out);
             return Ran::Done;
         }
@@ -720,10 +724,6 @@ impl Social {
             if context.original(self, &conv).is_some() {
                 body.attachment = Some(context);
             }
-        }
-        if !matches!(to, Target::Sticky) && !matches!(to, Target::Whisper(_)) {
-            // `/t`, `/team`, `/g`: WoW keeps the channel for the next line.
-            self.composer.set_target(to.clone());
         }
         self.send(&conv, body, now_ms, rng, out);
         Ran::Sent
@@ -771,6 +771,13 @@ impl Social {
                 Conv::dm(&self.me.tag, &tag).ok_or(CommandFault::NotHere(target.clone()))
             }
             Target::Unaddressed(_) => Err(CommandFault::NotHere(target.clone())),
+            // What is typed in a person's or a group's tab goes there, whatever
+            // name the chip shows and wherever a command wrote before.
+            Target::Sticky if matches!(self.active, Some(Conv::Dm { .. } | Conv::Group { .. })) => {
+                self.active
+                    .clone()
+                    .ok_or(CommandFault::NotHere(Target::Sticky))
+            }
             Target::Sticky => match self.composer.target() {
                 Target::Sticky => self
                     .active

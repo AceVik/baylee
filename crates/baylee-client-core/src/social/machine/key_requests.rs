@@ -9,15 +9,19 @@ impl Social {
     pub(super) fn request_keys(&mut self, tags: &[String], out: &mut Vec<Effect>) {
         let wanted: Vec<String> = tags
             .iter()
-            .filter(|t| baylee_protocol::social::valid_tag(t) && !self.fetching.contains(*t))
+            .filter(|t| baylee_protocol::social::valid_tag(t) && !self.is_fetching(t))
             .cloned()
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
         for chunk in wanted.chunks(MAX_KEY_TAGS) {
             for tag in chunk {
-                self.fetching.insert(tag.clone());
+                self.fetching.insert(tag.clone(), self.last_now);
             }
+            self.step(Step::KeysAsked {
+                game: self.game_keys_active,
+                people: chunk.len(),
+            });
             out.push(http(
                 if self.game_keys_active {
                     HttpTag::GameKeys(chunk.to_vec())
@@ -29,6 +33,14 @@ impl Social {
                 None,
             ));
         }
+    }
+
+    /// Whether `tag`'s keys are on their way. A request nobody answered in a
+    /// minute is not waited for: it went with its connection.
+    pub(super) fn is_fetching(&self, tag: &str) -> bool {
+        self.fetching
+            .get(tag)
+            .is_some_and(|since| self.last_now.saturating_sub(*since) < BACKOFF_MS)
     }
 
     pub(super) fn keys_diff(&mut self, diff: &KeyDiff, now_ms: u64, out: &mut Vec<Effect>) {
@@ -62,11 +74,15 @@ impl Social {
         if !diff.changed() {
             return;
         }
-        let must_verify = self
-            .state
-            .keys
-            .get(&diff.tag)
-            .is_some_and(|keys| keys.requires_confirmation);
+        // One quiet line, and one that asks to compare again when the player
+        // had verified them by hand.
+        let phrase = if diff.was_verified {
+            ChatPhrase::VerifyAgain
+        } else if diff.added.is_empty() {
+            ChatPhrase::DeviceRemoved
+        } else {
+            ChatPhrase::NewKey
+        };
         let person = self.person_of(&diff.tag);
         let name = self.shown_name(&person);
         let convs: Vec<ConvId> = self
@@ -81,27 +97,7 @@ impl Social {
             .map(|c| c.id.clone())
             .collect();
         for conv in convs {
-            for device in &diff.added {
-                self.notice(
-                    &conv,
-                    ChatPhrase::DeviceAdded,
-                    vec![
-                        name.clone(),
-                        device.label.clone(),
-                        day_month(device.added_at),
-                    ],
-                    now_ms,
-                );
-            }
-            if !diff.removed.is_empty() {
-                self.notice(&conv, ChatPhrase::DeviceRemoved, vec![name.clone()], now_ms);
-            }
-            // A device that went asks nothing of the player unless the
-            // account was verified (the mark drops with it); one that came
-            // holds the sends until it is (`KeyCache::take`).
-            if must_verify || diff.was_verified {
-                self.notice(&conv, ChatPhrase::VerifyAgain, vec![name.clone()], now_ms);
-            }
+            self.notice(&conv, phrase, vec![name.clone()], now_ms);
         }
     }
 
@@ -122,26 +118,42 @@ impl Social {
         if !self.prunes_own_devices() {
             return;
         }
-        let current = self.device.device_id();
-        let others: Vec<String> = self.state.keys.get(&self.me.tag).map_or_default(|keys| {
-            keys.devices
-                .iter()
-                .filter(|device| device.id != current && !self.this_run.pruned.contains(&device.id))
-                .map(|device| device.id.clone())
-                .collect()
+        let listed = self.state.keys.get(&self.me.tag).map_or_default(|keys| {
+            let ids = keys.devices.iter().map(|device| device.id.clone());
+            ids.collect()
         });
-        for id in others {
+        self.prune_game_devices(listed, out);
+    }
+
+    /// Asks the game gateway for the ids of this account's devices there. Its
+    /// key directory is not enough: a device from before Baylee Central was
+    /// registered under the tag the account had then, so its statement no
+    /// longer holds and the key cache leaves it out.
+    pub(super) fn list_own_game_devices(&self, out: &mut Vec<Effect>) {
+        if self.account_transport && self.trusted_own_devices.is_some() {
+            out.push(http(
+                HttpTag::GameDevices,
+                Method::Get,
+                "/social/devices".into(),
+                None,
+            ));
+        }
+    }
+
+    /// Asks for each of `listed`, this account's devices at the game gateway,
+    /// to go unless it is this identity.
+    pub(super) fn prune_game_devices(&mut self, listed: Vec<String>, out: &mut Vec<Effect>) {
+        for id in listed {
+            if id == self.device.device_id() || self.this_run.pruned.contains(&id) {
+                continue;
+            }
             if self.this_run.pruned.len() >= MAX_PRUNED {
                 break;
             }
             self.this_run.pruned.insert(id.clone());
             self.this_run.pruning.insert(id.clone());
-            out.push(http(
-                HttpTag::PruneDevice(id.clone()),
-                Method::Delete,
-                format!("/social/devices/{}", super::segment(&id)),
-                None,
-            ));
+            let path = format!("/social/devices/{}", super::segment(&id));
+            out.push(http(HttpTag::PruneDevice(id), Method::Delete, path, None));
         }
     }
 
@@ -150,6 +162,7 @@ impl Social {
         self.state.keys.has(tag) && !self.stale.contains(tag)
     }
 
+    /// Whether a line may be sealed for `tag`'s devices as they are known.
     pub(super) fn keys_confirmed(&self, tag: &str) -> bool {
         let Some(contact) = self.state.keys.get(tag) else {
             return false;
@@ -175,19 +188,18 @@ impl Social {
         !contact.devices.is_empty() && !contact.requires_confirmation
     }
 
-    /// Tags the gateway left out of a key answer: this account may not
-    /// write to them; sends waiting on them fail.
-    pub(super) fn keys_refused(&mut self, tags: &[String], now_ms: u64) {
+    /// Tags a key answer has nothing for: left out, since this account may not
+    /// write to them, or a list that cannot be read. What is known of them
+    /// stays, and sends waiting on them fail as `phrase`.
+    pub(super) fn keys_refused(&mut self, tags: &[String], phrase: ChatPhrase, now_ms: u64) {
         if tags.is_empty() {
             return;
         }
-        // A refusal must block sending without erasing the previously seen keys:
-        // otherwise an untrusted gateway can turn a replacement into first use.
-        for tag in tags {
-            self.stale.insert(tag.clone());
-            self.state.keys.reject(tag);
-        }
-        self.dirty = true;
+        self.step(Step::KeysWithheld {
+            game: self.game_keys_active,
+            people: tags.len(),
+        });
+        self.stale.extend(tags.iter().cloned());
         let failing: Vec<usize> = self
             .outbox
             .iter()
@@ -204,7 +216,7 @@ impl Social {
             .collect();
         for i in failing.into_iter().rev() {
             let p = self.outbox.remove(i);
-            self.fail(&p.key, ChatPhrase::SendNotAllowed, now_ms);
+            self.fail(&p.key, phrase, now_ms);
         }
     }
 }

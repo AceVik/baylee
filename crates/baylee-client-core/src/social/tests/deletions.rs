@@ -12,7 +12,7 @@ use crate::social::disk::{self, HISTORY_DIR, STATE_FILE, TABLES_FILE};
 use crate::social::{ChatDisk as _, Effect, Intent, MemoryDisk, Social, vault};
 
 /// What of this device's folder an archive carries.
-fn archive(who: &Client) -> MemoryDisk {
+pub(super) fn archive(who: &Client) -> MemoryDisk {
     let mut copy = who.disk.clone();
     copy.remove(TABLES_FILE).unwrap();
     copy
@@ -20,7 +20,7 @@ fn archive(who: &Client) -> MemoryDisk {
 
 /// A desktop start: the account's copy `remote` first, then what the folder
 /// on this device holds. Says what the folder changed.
-fn unlock(
+pub(super) fn unlock(
     gw: &mut Gateway,
     who: &mut Client,
     remote: &MemoryDisk,
@@ -44,7 +44,7 @@ fn unlock(
     changed
 }
 
-fn state(who: &Client) -> serde_json::Value {
+pub(super) fn state(who: &Client) -> serde_json::Value {
     let keys = vault::decode_secrets(who.secrets.as_deref().unwrap()).unwrap();
     let sealed = who.disk.read(STATE_FILE).unwrap();
     let plain = at_rest_open(keys.vault_key(), RestKind::State, STATE_FILE, &sealed).unwrap();

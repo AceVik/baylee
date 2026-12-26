@@ -1438,6 +1438,11 @@ mod languages;
 mod library_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod links;
+#[cfg(all(
+    test,
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+))]
+pub(crate) mod live;
 // PLATFORM-TODO(browser): the page asks through Central's account worker,
 // which a browser does not have yet, and the gateway refuses a browser's
 // requests at `/manage`; the header's popover stands there for everybody.

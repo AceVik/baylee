@@ -2,7 +2,7 @@
 //! for it, folded where there is no room, away with the page, and the same
 //! conversation once the game begins.
 
-use baylee_client_core::social::{ChatTab, TabFilter};
+use baylee_client_core::social::{ChatTab, ChatView, TabFilter};
 use bevy::prelude::*;
 use bevy::ui::UiGlobalTransform;
 
@@ -95,7 +95,7 @@ fn ask(rig: &mut Rig) {
 fn it_stands_open_in_its_place_and_what_is_said_is_read() {
     let mut rig = in_the_room(720.0);
     assert_eq!(folded(&rig), Some(false), "the page is asked for the room");
-    assert!(ui(&rig).shown() && ui(&rig).tab == ChatTab::Table);
+    assert!(ui(&rig).shown() && ui(&rig).tab() == ChatTab::Table);
     assert!(!ui(&rig).holds_keyboard(), "nobody asked to write");
     let root = rig.root();
     let node = rig.app.world().get::<Node>(root).unwrap();
@@ -149,7 +149,7 @@ fn it_goes_with_the_page_and_comes_back_as_it_was_left() {
     press(&mut rig, &ChatPress::Minimise);
     take_a_seat(&mut rig, Some(SECOND), false);
     rig.frames(3);
-    assert!(ui(&rig).shown() && ui(&rig).tab == ChatTab::Table);
+    assert!(ui(&rig).shown() && ui(&rig).tab() == ChatTab::Table);
     assert_eq!(rig.rows(), [], "this room's history only");
 }
 
@@ -158,7 +158,7 @@ fn a_low_window_starts_with_its_head_alone_however_small_the_page_is_drawn() {
     let mut rig = in_the_room(390.0);
     assert_eq!(folded(&rig), Some(true));
     assert!(!ui(&rig).shown());
-    press(&mut rig, &ChatPress::Tab(ChatTab::Table));
+    press(&mut rig, &ChatPress::Tab(ChatView::Fixed(ChatTab::Table)));
     assert!(ui(&rig).shown(), "a press on the tab opens it");
     assert_eq!(folded(&rig), Some(false));
 }

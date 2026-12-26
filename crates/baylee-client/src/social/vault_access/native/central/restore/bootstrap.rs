@@ -45,7 +45,7 @@ pub(super) fn archive(
     let remote = MemoryDisk {
         files: handle
             .chat_history(device.clone())
-            .map_err(super::account_err)?,
+            .map_err(super::account_err("reading the account's archive"))?,
     };
     let initial = local_initial(device, [folder(context, device)])?;
     Ok(initial.unwrap_or(remote))

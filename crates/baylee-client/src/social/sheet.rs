@@ -7,7 +7,7 @@
 use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
-use baylee_client_core::social::{ChatPhrase, ConvId, Intent, KeyHome, Social};
+use baylee_client_core::social::{ChatPhrase, ChatTab, ConvId, Intent, KeyHome, Social};
 use baylee_protocol::social::{SocialSettings, WhispersFrom};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
@@ -17,6 +17,8 @@ use super::{ChatUi, SocialHost};
 use crate::ambience::Feel;
 use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold};
 use crate::shellkit::tokens;
+
+pub(crate) mod check;
 
 /// Which sheet stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +30,8 @@ pub enum Sheet {
     Safety(String),
     /// Settings → Chat & privacy.
     Privacy,
+    /// What each step of a private message came to.
+    Check,
     /// A step a contact's or a group's menu takes that cannot simply be
     /// taken back, asked before it is taken (owner, 25.11.2026:
     /// "Confirmation-Dialogs wo es wichtig ist").
@@ -120,6 +124,8 @@ pub(crate) enum SheetPress {
         expected: Vec<([u8; 32], [u8; 32])>,
     },
     Unverify(String),
+    /// Runs the check, for whom.
+    Check(Option<String>),
     WhispersFrom(WhispersFrom),
     Requests,
     ShareTable,
@@ -159,7 +165,7 @@ fn first_run(host: Res<SocialHost>, mut ui: ResMut<ChatUi>) {
     } else {
         ui.open
     };
-    if asked && ui.tab.is_chat() {
+    if asked && ui.tab() != ChatTab::Log {
         ui.sheet = Some(Sheet::Encryption(None));
     }
 }
@@ -205,6 +211,10 @@ fn presses(
                 ui.sheet = None;
             }
             SheetPress::Safety(tag) => ui.sheet = Some(Sheet::Safety(tag)),
+            SheetPress::Check(with) => {
+                host.act(Intent::Check { with });
+                ui.sheet = Some(Sheet::Check);
+            }
             SheetPress::Verify { tag, expected } => host.act(Intent::Verify { tag, expected }),
             SheetPress::Unverify(tag) => host.act(Intent::Unverify { tag }),
             SheetPress::WhispersFrom(from) => host.act(Intent::SetSettings(SocialSettings {
@@ -607,6 +617,7 @@ fn sync(
             ChatPhrase::EncryptionTitle.text(lang).to_owned(),
         ),
         Sheet::Privacy => (glyph::LOCK, ChatPhrase::PrivacyTitle.text(lang).to_owned()),
+        Sheet::Check => (glyph::CHECK, ChatPhrase::CheckChat.text(lang).to_owned()),
         Sheet::Confirm(ask) => {
             let (title, _, mark, _) = ask.words();
             (mark, title.fill(lang, &[&ask.name(machine)]))
@@ -795,7 +806,26 @@ fn sync(
                 11.5,
             ));
         }
+        Sheet::Check => {
+            kids.extend(check::body(&mut commands, &fonts, lang, &host, machine));
+        }
         Sheet::Privacy => {
+            let row = line(&mut commands);
+            let partner = ui
+                .view
+                .own()
+                .and_then(|conv| conv.partner(&machine.me().tag))
+                .map(str::to_owned);
+            let check = button(
+                &mut commands,
+                &fonts,
+                ChatPhrase::CheckChat.text(lang),
+                SheetPress::Check(partner.or_else(|| machine.check_partner())),
+                false,
+            );
+            let check = stretch(&mut commands, check);
+            commands.entity(row).add_child(check);
+            kids.push(row);
             let social = machine.contacts().settings;
             let chat = machine.prefs();
             if !machine.me().guest {

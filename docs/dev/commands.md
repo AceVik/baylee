@@ -22,6 +22,7 @@ cargo dev stack gate [--features] [--workspace] # full/feature gate with an owne
 cargo dev central integration --challenges-only # only the real Daily/Weekly pipeline and recovery regressions
 cargo dev central integration --ranked-only     # single-host ranked, the ranked runners, and real mirrored engine failover and settlement
 cargo dev central integration --ai-players-only # only the ranked runners: two AI accounts with house minds play each other
+cargo dev central chat                        # the chat between real clients over a real gateway and a real Central (docs/dev/e2e.md §"Chat between real clients")
 cargo dev gate wasm                           # the browser client's crates for wasm32, warnings denied; part of `land`
 DATABASE_URL=… cargo dev land [--check]       # full + features under the cargo lock, then ff-push to main
 cargo dev --help                              # every development task (crates/baylee-dev); `cargo tools --help` the release/asset tools
