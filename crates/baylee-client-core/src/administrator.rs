@@ -18,6 +18,16 @@ mod dock;
 
 pub use dock::{Cell, Dock, FAN_GAP};
 
+/// Why a followed game shows its administrator what a spectator sees and no more.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Withheld {
+    /// The gateway's operator has not switched the hidden cards on.
+    SwitchedOff,
+    /// The game sends none this client can read: its engine is of before they
+    /// were sent, or of another layout.
+    OtherVersion,
+}
+
 /// What the followed game's socket brought.
 #[derive(Clone)]
 pub enum Told {
@@ -28,9 +38,8 @@ pub enum Told {
         /// The printings they are drawn from, where any came since last time.
         prints: Option<BTreeMap<PrintRef, PrintEntry>>,
     },
-    /// This game sends none this client can read: its engine is of before
-    /// they were sent, or of another layout.
-    Unavailable,
+    /// None will come, and why.
+    Unavailable(Withheld),
     /// The socket is closed for good, and what it brought goes with it.
     Over,
 }
@@ -39,7 +48,7 @@ impl fmt::Debug for Told {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Cards { .. } => "Told::Cards(..)",
-            Self::Unavailable => "Told::Unavailable",
+            Self::Unavailable(_) => "Told::Unavailable(..)",
             Self::Over => "Told::Over",
         })
     }
@@ -50,7 +59,7 @@ impl fmt::Debug for Told {
 pub struct Administrator {
     view: Option<Arc<AdministratorView>>,
     prints: BTreeMap<PrintRef, PrintEntry>,
-    unavailable: bool,
+    unavailable: Option<Withheld>,
     as_spectator: bool,
     /// The reader's clock, in seconds, when `view` came.
     heard_at: f64,
@@ -79,12 +88,12 @@ impl Administrator {
                 if let Some(prints) = prints {
                     self.prints = prints;
                 }
-                self.unavailable = false;
+                self.unavailable = None;
                 self.heard_at = now;
             }
-            Told::Unavailable => {
+            Told::Unavailable(why) => {
                 self.forget();
-                self.unavailable = true;
+                self.unavailable = Some(why);
             }
             Told::Over => self.forget(),
         }
@@ -106,9 +115,10 @@ impl Administrator {
         }
     }
 
-    /// Whether this game shows its administrators no more than a spectator.
+    /// Why this game shows its administrators no more than a spectator, if it
+    /// does not.
     #[must_use]
-    pub const fn unavailable(&self) -> bool {
+    pub const fn unavailable(&self) -> Option<Withheld> {
         self.unavailable
     }
 

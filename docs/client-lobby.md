@@ -1220,8 +1220,10 @@ administrator sees"):
 - **The mark** at the top says "Administrator's view", with the switch *As a
   spectator sees it* (`I`). It is this client's own and nobody is told; with it
   thrown, nothing hidden is drawn anywhere.
-- A game that cannot send it (it began before the update) is a spectator's
-  table, and a line beside the mark says so.
+- Where the gateway's operator has not switched it on
+  (`BAYLEE_ADMIN_WATCH_EVERYTHING`), and for a game that cannot send it (it began
+  before the update), it is a spectator's table, and a line beside the mark says
+  which of the two it is.
 
 The hidden cards never enter `Duel::view`; what draws one asks
 `Duel::hidden_card`. A picture of one is fetched when it is looked at and not

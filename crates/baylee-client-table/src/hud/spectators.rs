@@ -11,7 +11,7 @@ use crate::ambience::Feel;
 use crate::ui_button::UiButton;
 use crate::{Duel, DuelCommand};
 use baylee_client_core::Lang;
-use baylee_client_core::administrator::Administrator;
+use baylee_client_core::administrator::{Administrator, Withheld};
 use baylee_client_core::i18n::Phrase;
 use bevy::prelude::*;
 
@@ -33,7 +33,7 @@ enum Beside {
     /// The switch to what a spectator sees, `thrown` or not.
     Switch { thrown: bool, lang: Lang },
     /// Why there is no switch: the game shows its administrators no more.
-    OtherVersion(Lang),
+    Withheld(Withheld, Lang),
 }
 
 impl Beside {
@@ -43,8 +43,10 @@ impl Beside {
                 thrown: it.as_spectator(),
                 lang,
             },
-            Some(it) if it.unavailable() => Self::OtherVersion(lang),
-            _ => Self::Nothing,
+            Some(it) => it
+                .unavailable()
+                .map_or(Self::Nothing, |why| Self::Withheld(why, lang)),
+            None => Self::Nothing,
         }
     }
 }
@@ -124,7 +126,7 @@ fn spawn_banner(commands: &mut Commands, fonts: &UiFonts, words: String, beside:
     let (display, aside) = match beside {
         Beside::Nothing => (Display::Flex, 0.0),
         Beside::Switch { .. } => (Display::Grid, 0.0),
-        Beside::OtherVersion(_) => (Display::Flex, left),
+        Beside::Withheld(..) => (Display::Flex, left),
     };
     let side = |least| {
         let least = MinTrackSizingFunction::Px(least);
@@ -169,8 +171,12 @@ fn spawn_banner(commands: &mut Commands, fonts: &UiFonts, words: String, beside:
             let aside = commands.spawn((Node::default(), Pickable::IGNORE)).id();
             commands.entity(root).add_children(&[aside, pill, switch]);
         }
-        Beside::OtherVersion(lang) => {
-            let why = Phrase::AdminOtherVersion.text(lang).to_string();
+        Beside::Withheld(why, lang) => {
+            let why = match why {
+                Withheld::SwitchedOff => Phrase::AdminSwitchedOff,
+                Withheld::OtherVersion => Phrase::AdminOtherVersion,
+            };
+            let why = why.text(lang).to_string();
             let (why, _) = spawn_pill(commands, fonts, why, 11.5);
             commands.entity(root).add_children(&[pill, why]);
         }
@@ -347,21 +353,22 @@ mod tests {
     fn the_administrators_mark_stands_clear_of_the_corners_in_every_language() {
         for lang in Lang::ALL {
             for size in [Vec2::new(844.0, 390.0), Vec2::new(1280.0, 720.0)] {
-                for sees in [true, false] {
+                for kept in [
+                    None,
+                    Some(Withheld::SwitchedOff),
+                    Some(Withheld::OtherVersion),
+                ] {
+                    let sees = kept.is_none();
                     let mut duel = watched(4);
                     duel.spectators = 128;
-                    let heard = if sees {
-                        told(4, 7, 7)
-                    } else {
-                        Told::Unavailable
-                    };
+                    let heard = kept.map_or_else(|| told(4, 7, 7), Told::Unavailable);
                     duel.hear_hidden(heard, 0.0);
                     let mut app = banner_of(duel, lang, size);
                     assert_eq!(switches(&mut app), usize::from(sees));
                     let parts = standing(&mut app);
-                    assert_eq!(parts.len(), 2, "{lang:?} {size:?} {sees}");
+                    assert_eq!(parts.len(), 2, "{lang:?} {size:?} {kept:?}");
                     for (at, part) in parts.iter().enumerate() {
-                        let said = format!("{lang:?} {size:?} {sees}: {parts:?}");
+                        let said = format!("{lang:?} {size:?} {kept:?}: {parts:?}");
                         assert!(part.width() > 40.0 && part.height() >= 20.0, "{said}");
                         // The switch stands in the strip every panel keeps
                         // clear of; the sentence has a line under it.
@@ -395,6 +402,14 @@ mod tests {
         let mut app = banner_of(watched(2), Lang::En, size);
         assert_eq!(switches(&mut app), 0);
         assert_eq!(said(&mut app), ["You are watching"]);
+
+        // Where the operator has not switched it on they read that, once.
+        let mut duel = watched(2);
+        duel.hear_hidden(Told::Unavailable(Withheld::SwitchedOff), 0.0);
+        let mut app = banner_of(duel, Lang::En, size);
+        assert_eq!(switches(&mut app), 0);
+        let line = Phrase::AdminSwitchedOff.text(Lang::En);
+        assert_eq!(said(&mut app), [Phrase::AdminView.text(Lang::En), line]);
     }
 
     #[test]

@@ -3,6 +3,7 @@ AdminView = Administrator's view
 # The switch that hides the hidden cards again.
 AdminAsSpectator = As a spectator sees it
 AdminOtherVersion = Game of another version: you see what a spectator sees.
+AdminSwitchedOff = The operator has not switched on the hidden cards.
 # Arguments: player
 AdminLibraryOf = { $player }: open the library
 # Arguments: player

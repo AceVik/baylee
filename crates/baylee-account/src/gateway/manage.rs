@@ -109,6 +109,19 @@ pub struct Following {
     /// for this game is of that time.
     #[serde(default)]
     pub everything: bool,
+    /// Why it may not, in the gateway's word: [`Self::switched_off`] reads the
+    /// one that is not about the game. Absent where it may, and from a gateway
+    /// of before it could be switched.
+    #[serde(default)]
+    pub withheld: Option<String>,
+}
+
+impl Following {
+    /// Whether the gateway's operator has not switched the hidden cards on.
+    #[must_use]
+    pub fn switched_off(&self) -> bool {
+        self.withheld.as_deref() == Some("switched_off")
+    }
 }
 
 impl Administration {
@@ -354,16 +367,28 @@ mod tests {
             )
             .leak()
         };
-        for (rest, everything) in [
-            (r#","everything":true"#, true),
-            (r#","everything":false"#, false),
-            ("", false),
+        for (rest, everything, switched_off) in [
+            (r#","everything":true"#, true, false),
+            (r#","everything":true,"withheld":null"#, true, false),
+            (r#","everything":false"#, false, false),
+            (
+                r#","everything":false,"withheld":"before_update""#,
+                false,
+                false,
+            ),
+            (
+                r#","everything":false,"withheld":"switched_off""#,
+                false,
+                true,
+            ),
+            ("", false, false),
         ] {
             let (open, served) = answering(vec![said(rest)]);
             let token = serde_json::from_str(r#""aGVhZA.Ym9keQ.c2ln""#).expect("a token");
             let following = open.follow("g-1", &token).expect("a ticket");
             assert_eq!(following.ticket.as_str(), ticket);
             assert_eq!(following.everything, everything, "{rest}");
+            assert_eq!(following.switched_off(), switched_off, "{rest}");
             served.join().expect("the gateway");
         }
     }

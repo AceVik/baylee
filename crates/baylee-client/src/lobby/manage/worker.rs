@@ -420,6 +420,7 @@ mod tests {
             Ok(Following {
                 ticket: zeroize::Zeroizing::new(format!("ticket for {game}")),
                 everything: true,
+                withheld: None,
             })
         }
         fn leave(&mut self) {
