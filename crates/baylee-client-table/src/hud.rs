@@ -306,6 +306,11 @@ pub enum MenuAction {
     DismissReveal,
     /// Fold the reveal's sheet to its pill, or open it again.
     FoldReveal,
+    /// An administrator's switch: the table as a spectator sees it, or back
+    /// (`crate::administrator`).
+    AsASpectator,
+    /// Open a library or a sideboard an administrator is shown, or shut it.
+    OpenHidden(baylee_client_core::BrowseZone),
     /// Show the map of the dungeon this player is in (`hud::dungeonmap`).
     ShowDungeon(PlayerId),
     /// Put that map away, as `Esc` does.
@@ -921,6 +926,8 @@ pub struct HudRevision {
     /// Cursor position and choice selection — they change without a new
     /// snapshot (hover is per-frame, selection never leaves the client).
     hovered: Option<ObjectId>,
+    /// What the hovered card is, where only an administrator is shown it.
+    secret: Option<overlay::Secret>,
     /// A touch hold can take over the same card from a keyboard or mouse.
     /// Only the input mode changes layout. Sliding to turn is a transform.
     reading_by_touch: bool,
@@ -1582,6 +1589,7 @@ pub struct CardMotion<'w> {
 type SheetToRead = Or<(
     With<revealed::RevealSheet>,
     With<dungeonmap::sheet::DungeonSheet>,
+    With<administrator::HandsDock>,
 )>;
 
 /// The overlay's retained tree, as the two things a rebuild has to tell
@@ -1788,6 +1796,7 @@ mod overlay;
 pub mod peeks;
 mod preview_keys;
 pub use preview_keys::shift_keycap;
+pub mod administrator;
 pub mod rail;
 pub mod recallnote;
 pub mod revealed;

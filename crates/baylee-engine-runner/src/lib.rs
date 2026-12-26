@@ -157,8 +157,12 @@ pub struct EngineRunner<
     spectators: u32,
     /// How many sockets watch that nobody at the table is told of
     /// (`docs/protocol.md` §"Watching as an administrator"). They get the
-    /// public table and nothing else.
+    /// public table; what [`Self::administrators_frames`] adds goes to those of
+    /// them who asked for it.
     unseen: u32,
+    /// What those of them were told who asked for everything, and since when
+    /// each seat has been waited for.
+    administrators: driver::Administrators,
     /// Seats whose connection was lost (not left on purpose) and that have
     /// not come back, so their return can be told.
     lost: Vec<u8>,
@@ -225,6 +229,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Defau
             guarded_receipts: Vec::new(),
             spectators: 0,
             unseen: 0,
+            administrators: driver::Administrators::default(),
             lost: Vec::new(),
             ended: false,
             held: false,

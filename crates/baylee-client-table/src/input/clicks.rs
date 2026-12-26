@@ -83,6 +83,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         MenuAction::DismissReveal => {
             duel.reveals.dismiss();
         }
+        MenuAction::AsASpectator | MenuAction::OpenHidden(_) => duel.administrators_click(action),
         MenuAction::FoldReveal => {
             let number = duel.reveals.current().map(|r| r.number);
             duel.reveal_fold.toggle(number);
@@ -420,7 +421,11 @@ pub(super) fn browser_click(
     }
     if let Some(card) = find_in_lineage(entity, &tray.cards, parents) {
         duel.browser.stop_typing();
-        activate_card(duel, card.object);
+        // A hidden card is read and never played: whoever is shown it holds
+        // no seat.
+        if duel.hidden_card(card.object).is_none() {
+            activate_card(duel, card.object);
+        }
         return true;
     }
     // The end of a pile: the held card goes last in it. Drawn only while

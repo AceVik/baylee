@@ -24,6 +24,23 @@ pub(crate) struct WsParams {
     pub(crate) protocol: u32,
 }
 
+/// What `/games/{game_id}/watch` is opened with.
+///
+/// Never logged, and deliberately no `Debug`: the ticket rides here.
+#[derive(Deserialize)]
+pub(crate) struct WatchParams {
+    /// A ticket for watching this game.
+    #[serde(default)]
+    pub(crate) ticket: Option<String>,
+    /// The protocol the dialler speaks, as at a seat ([`WsParams`]).
+    #[serde(default)]
+    pub(crate) protocol: u32,
+    /// Whether an administrator wants what the public stream leaves out as
+    /// well. With a spectator's ticket it says nothing.
+    #[serde(default)]
+    pub(crate) everything: bool,
+}
+
 /// What `/lobby/ws` is opened with: a ticket, and the same search a
 /// `GET /lobby/games` would carry.
 #[derive(Deserialize)]

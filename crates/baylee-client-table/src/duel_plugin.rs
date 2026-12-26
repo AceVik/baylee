@@ -319,6 +319,15 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // Cards another seat revealed, after the shelf for the
                     // log's reason (both hang off the overlay's root).
                     hud::revealed::sync.after(hud::sync_ledge),
+                    // Every hand of a table an administrator follows.
+                    (
+                        hud::administrator::sync,
+                        hud::administrator::run_the_clocks,
+                        hud::administrator::light_the_hovered,
+                    )
+                        .chain()
+                        .after(hud::sync_ledge)
+                        .after(hud::hover_log_links),
                     // The map of a dungeon, on the same terms, and then what
                     // moves and changes on it.
                     (

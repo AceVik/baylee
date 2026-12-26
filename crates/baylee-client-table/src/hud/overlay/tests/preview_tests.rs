@@ -3,6 +3,13 @@
 #[allow(clippy::wildcard_imports)] // the tests' shared fixtures
 use super::*;
 
+/// Whether the hovered object has a second picture to turn over to: the
+/// overlay's own question, asked of the card the view names.
+fn has_back_image(view: &PlayerView, hovered: Option<ObjectId>) -> bool {
+    preview::hovered_card(view, hovered)
+        .is_some_and(|card| baylee_cards::sides::has_back_image(card.index))
+}
+
 /// The overlay offers a back only for a card that has a second picture.
 ///
 /// This predicate is the **second** implementation of a question
@@ -755,4 +762,35 @@ fn the_hovered_card_names_its_reading() {
         crate::hud::overlay::preview::reading_of(None),
         crate::flip::Reading::UPRIGHT
     );
+}
+
+/// What only an administrator is shown: a card in a hand, which stands nowhere
+/// in the view, and what a blank on the table really is, marked as lying face
+/// down. With the switch thrown there is neither.
+#[test]
+fn an_administrators_preview_shows_what_the_table_hides() {
+    use crate::hud::administrator::tests::{blank, followed, held};
+    let index = baylee_core::ids::CardIndex::new(1);
+    let texts = crate::cardtext::CardTexts::default();
+    let name = crate::face::of_identity(index, 0, &texts).expect("a card");
+    let note = Phrase::CardFaceDown.text(Lang::En);
+    // Whether a preview stands, names the card, and says it lies face down.
+    let seen = |object, switched: bool| {
+        let mut duel = followed(2, 3);
+        duel.hovered = Some(object);
+        if switched {
+            assert!(duel.see_as_a_spectator());
+        }
+        let mut app = bar_of(duel);
+        let said = said(&mut app);
+        let names = said.contains(&name.name);
+        let mut previews = app.world_mut().query_filtered::<(), With<PreviewResize>>();
+        let stands = previews.iter(app.world()).count() == 1;
+        (stands, names, said.iter().any(|words| words == note))
+    };
+    assert_eq!(seen(held(0), false), (true, true, false));
+    assert_eq!(seen(blank(), false), (true, true, true));
+    assert_eq!(seen(held(0), true), (false, false, false));
+    let (_, names, _) = seen(blank(), true);
+    assert!(!names, "a spectator reads a blank");
 }

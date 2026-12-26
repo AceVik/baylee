@@ -33,6 +33,7 @@
 
 pub use baylee_core::mana::ManaPayment;
 
+mod administrator;
 mod combat;
 mod counters;
 mod game_static;
@@ -49,6 +50,10 @@ mod statics_stream;
 mod status;
 mod turn;
 
+pub use administrator::{
+    ADMINISTRATOR_VERSION, AdministratorFrame, AdministratorLost, AdministratorReader,
+    AdministratorSender, AdministratorView, AskedSeat, HiddenCard, HiddenSeat,
+};
 pub use combat::{AttackerView, BlockerView, CombatView, DEATHTOUCH_BIT};
 pub use counters::{CounterEntry, CounterKind};
 pub use game_static::{Finish, GameStatic, PrintEntry, SeatIdentity};

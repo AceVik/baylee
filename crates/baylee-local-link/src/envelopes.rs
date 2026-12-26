@@ -114,6 +114,13 @@ pub fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<HostMes
                 })
                 .collect(),
         ),
+        // Hidden cards for an administrator who follows the game unseen. This
+        // is every other table's reader, and none of them is owed one: a host
+        // that sent it is wrong, and what it sent is dropped unread.
+        v1::envelope::Msg::AdministratorTable(_) | v1::envelope::Msg::AdministratorFrame(_) => {
+            tracing::warn!("a frame for administrators came to an ordinary table");
+            return None;
+        }
         _ => return None,
     })
 }
@@ -167,5 +174,30 @@ pub fn push_host_message(out: &mut Vec<HostMessage>, envelope: Envelope, views: 
     }
     if let Some(msg) = host_message(envelope, views) {
         out.push(msg);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frame of hidden cards says nothing here, whatever is in it, and
+    /// neither asks for a whole view nor moves what this seat holds.
+    #[test]
+    fn an_ordinary_table_drops_an_administrators_frame() {
+        use v1::envelope::Msg;
+        let mut views = SeatViews::default();
+        let frame = vec![0; 40];
+        let table = v1::AdministratorTable { layout: 1, frame };
+        let wrapped = v1::AdministratorFrame {
+            envelope: vec![0xc2, 0x03, 0].into(),
+        };
+        for msg in [
+            Msg::AdministratorTable(table),
+            Msg::AdministratorFrame(wrapped),
+        ] {
+            assert!(host_message(Envelope { msg: Some(msg) }, &mut views).is_none());
+            assert!(!views.take_lost());
+        }
     }
 }

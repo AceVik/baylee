@@ -1,3 +1,4 @@
+use super::administrators::Administrator;
 use super::*;
 
 // ---- spectators (`docs/protocol.md` §"Spectators")
@@ -13,7 +14,7 @@ fn audience(runner: &mut EngineRunner, count: u32, unseen: u32, joined: bool) ->
         count,
         joined,
         unseen,
-        unseen_joined: false,
+        ..v1::SpectatorsChanged::default()
     };
     let msg = Some(v1::envelope::Msg::SpectatorsChanged(changed));
     runner.handle(Envelope { msg }, &[])
@@ -114,16 +115,10 @@ fn an_action_from_no_seat_is_refused() {
     assert!(watched(&out).is_empty());
 }
 
-/// One of `unseen` arrived beside `count` spectators, or fell behind.
+/// One of `unseen` arrived beside `count` spectators, or fell behind. They want
+/// the public table and no more.
 fn unseen_joins(runner: &mut EngineRunner, count: u32, unseen: u32) -> Vec<Envelope> {
-    let changed = v1::SpectatorsChanged {
-        count,
-        joined: false,
-        unseen,
-        unseen_joined: true,
-    };
-    let msg = Some(v1::envelope::Msg::SpectatorsChanged(changed));
-    runner.handle(Envelope { msg }, &[])
+    administrators::unseen_joins(runner, count, unseen, false)
 }
 
 /// An administrator ends the game.
@@ -246,10 +241,11 @@ fn a_spectator_comes_and_goes(
 /// played beside one without a watcher sends the seats, the record and the
 /// spectators the same bytes, answer by answer, and a seat that sits down
 /// later as well. The watcher is sent the public table all the while and
-/// reads the same views the spectators do.
+/// reads the same views the spectators do. So it is when the watcher asked for
+/// everything and is sent the hidden cards beside it.
 #[test]
 fn an_unseen_watcher_changes_no_byte_for_anybody_else() {
-    for spectators in [0, 1] {
+    for (spectators, everything) in [(0, false), (1, false), (0, true), (1, true)] {
         let public = spectators > 0;
         let mut alone = EngineRunner::new();
         let mut beside = EngineRunner::new();
@@ -262,7 +258,10 @@ fn an_unseen_watcher_changes_no_byte_for_anybody_else() {
             counted: spectators,
             ..Watcher::default()
         };
-        let joined = unseen_joins(&mut beside, spectators, 1);
+        let mut administrator = Administrator::default();
+        let joined = administrators::unseen_joins(&mut beside, spectators, 1, everything);
+        administrator.listen(&mut beside);
+        assert_eq!(administrator.frames.len(), usize::from(everything));
         assert!(
             for_everybody_else(&joined).is_empty(),
             "arriving is said to somebody: {:?}",
@@ -299,9 +298,11 @@ fn an_unseen_watcher_changes_no_byte_for_anybody_else() {
                 "answer {turn} is told differently with a watcher"
             );
             watcher.read(&for_the_unseen(&b));
+            administrator.listen(&mut beside);
             // One that fell behind is brought up again, which nobody notices.
             if turn % 9 == 5 {
-                let again = unseen_joins(&mut beside, spectators, 1);
+                let again = administrators::unseen_joins(&mut beside, spectators, 1, everything);
+                administrator.listen(&mut beside);
                 assert!(for_everybody_else(&again).is_empty());
                 let held = watcher.views.last().cloned();
                 watcher.read(&stream(&again, true));
@@ -320,6 +321,7 @@ fn an_unseen_watcher_changes_no_byte_for_anybody_else() {
             );
         }
         assert!(answers > 20, "{answers} answers");
+        assert_eq!(administrator.frames.len() > 20, everything);
         assert_eq!(
             alone.session().unwrap().snapshot_hash(),
             beside.session().unwrap().snapshot_hash()

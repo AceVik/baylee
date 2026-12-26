@@ -78,7 +78,7 @@ impl House {
 
     /// `POST /manage/games/{game}/watch` with a token of `key` signed `age`
     /// seconds ago.
-    fn follow(&self, bearer: &str, game: &str, key: u8, age: i64) -> (u16, String) {
+    pub(crate) fn follow(&self, bearer: &str, game: &str, key: u8, age: i64) -> (u16, String) {
         let token = self.stub.act_token(self.port(), key, age, Act::Watch, game);
         let body = serde_json::json!({ "token": token.as_str() }).to_string();
         let path = format!("/manage/games/{game}/watch");
@@ -108,7 +108,7 @@ impl House {
     }
 
     /// A game of `player`'s against the house: its id and the seat's token.
-    fn game(&self, player: &str, extra: &str) -> (String, String) {
+    pub(crate) fn game(&self, player: &str, extra: &str) -> (String, String) {
         let create = format!(
             "{{\"deck_id\":\"{}\",\"mode\":\"ai\"{extra}}}",
             self.deck(player)
@@ -121,19 +121,29 @@ impl House {
         )
     }
 
-    /// The unseen socket of `key`'s administrator at `game`.
+    /// The unseen socket of `key`'s administrator at `game`, which asks for what
+    /// a spectator sees.
     async fn unseen(&self, bearer: &str, key: u8, game: &str) -> Socket {
+        self.unseen_socket(bearer, key, game, baylee_protocol::watch_socket_path)
+            .await
+    }
+
+    /// Their socket at the address `path` makes of the game and a ticket.
+    pub(crate) async fn unseen_socket(
+        &self,
+        bearer: &str,
+        key: u8,
+        game: &str,
+        path: fn(&str, &str) -> String,
+    ) -> Socket {
         let (status, body) = self.follow(bearer, game, key, 0);
         assert_eq!(status, 200, "a ticket: {body}");
-        let url = format!(
-            "ws://127.0.0.1:{}{}",
-            self.port(),
-            baylee_protocol::watch_socket_path(game, json_field(&body, "ticket"))
-        );
+        let path = path(game, json_field(&body, "ticket"));
+        let url = format!("ws://127.0.0.1:{}{path}", self.port());
         common::dial(&url).await.expect("the unseen socket opens")
     }
 
-    async fn spectator(&self, session: &str, game: &str) -> Socket {
+    pub(crate) async fn spectator(&self, session: &str, game: &str) -> Socket {
         let asked = format!("{{\"socket\":\"watch\",\"game\":\"{game}\"}}");
         let (status, body) = common::ask_ticket(self.port(), session, &asked);
         assert_eq!(status, 200, "{body}");
@@ -148,7 +158,7 @@ impl House {
 
 /// Everything a watcher is sent up to the curtain of one whole table, which
 /// must hold no hidden card and no question.
-async fn public_table(ws: &mut Socket) -> PlayerView {
+pub(crate) async fn public_table(ws: &mut Socket) -> PlayerView {
     tokio::time::timeout(common::WAIT_BUDGET, async {
         let mut view = None;
         loop {
@@ -169,7 +179,7 @@ async fn public_table(ws: &mut Socket) -> PlayerView {
 /// Reads the public stream until the house has kept its opening hand. From
 /// there on the game waits for the player alone and says nothing by itself,
 /// however slow the machine is.
-async fn waits_for_the_player(ws: &mut Socket) {
+pub(crate) async fn waits_for_the_player(ws: &mut Socket) {
     let kept = |delta: &v1::StateDelta| {
         let tail: Option<LogTail> = baylee_core::wire::decode(&delta.log).ok();
         tail.is_some_and(|tail| {
@@ -216,7 +226,7 @@ async fn closed(ws: &mut Socket) -> Option<u16> {
 }
 
 /// Reads until nothing has come for a while.
-async fn drained(ws: &mut Socket) {
+pub(crate) async fn drained(ws: &mut Socket) {
     while let Ok(next) = tokio::time::timeout(Duration::from_millis(700), ws.next()).await {
         assert!(matches!(next, Some(Ok(_))), "the socket closed: {next:?}");
     }
@@ -620,9 +630,40 @@ fn told(house: &House, player: &str, admin: &str, game: &str) -> Vec<String> {
     answers
 }
 
+/// The next message of the public stream on an administrator's socket. What is
+/// theirs alone comes beside it, and `hidden` counts those.
+async fn hears_in_public(ws: &mut Socket, wait: Duration, hidden: &mut usize) -> Option<Message> {
+    loop {
+        match hears(ws, wait).await {
+            Some(Message::Binary(bytes)) if baylee_protocol::is_administrator_table(&bytes) => {
+                *hidden += 1;
+            }
+            heard => return heard,
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn nobody_notices_an_administrator_who_follows_a_game() {
-    let house = House::new("manage_unseen");
+    let path = baylee_protocol::watch_socket_path;
+    Box::pin(unnoticed("manage_unseen", path)).await;
+}
+
+/// Neither do they notice one who is shown every hand: no byte of it reaches
+/// them, no message more, and the log has no line of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_notices_an_administrator_who_sees_everything() {
+    let path = baylee_protocol::administrator_socket_path;
+    let hidden = Box::pin(unnoticed("manage_everything", path)).await;
+    assert!(hidden > 0, "they were shown the hidden cards");
+}
+
+/// An administrator follows a game at the address `path`, and everybody else is
+/// told what they would be told without them. How many frames of hidden cards
+/// came beside the public stream.
+async fn unnoticed(label: &str, path: fn(&str, &str) -> String) -> usize {
+    let mut hidden = 0;
+    let house = House::new(label);
     let port = house.port();
     let _agent = common::attach_agent(&house.gw).await;
     let player = linked(&house.gw, &house.stub, PLAYER);
@@ -636,7 +677,7 @@ async fn nobody_notices_an_administrator_who_follows_a_game() {
     let before = told(&house, &player, &admin, &game);
     let lines = house.gw.logs().lines().count();
 
-    let mut unseen = house.unseen(&admin, ADMIN, &game).await;
+    let mut unseen = house.unseen_socket(&admin, ADMIN, &game, path).await;
     let view = public_table(&mut unseen).await;
     // What a spectator may see: a hand is a number, a library is a number.
     let sat = view.seats.first().expect("the first seat");
@@ -654,9 +695,10 @@ async fn nobody_notices_an_administrator_who_follows_a_game() {
 
     // From here both watchers get the same bytes.
     drop(unseen);
-    let mut unseen = house.unseen(&admin, ADMIN, &game).await;
+    let mut unseen = house.unseen_socket(&admin, ADMIN, &game, path).await;
     public_table(&mut unseen).await;
-    drained(&mut unseen).await;
+    let more = hears_in_public(&mut unseen, quiet, &mut hidden).await;
+    assert_eq!(more, None, "the table is whole");
     common::send(
         &mut seat,
         &v1::Envelope {
@@ -667,7 +709,7 @@ async fn nobody_notices_an_administrator_who_follows_a_game() {
     let wait = Duration::from_secs(3);
     let (to_public, to_unseen) = (
         hears(&mut public, wait).await,
-        hears(&mut unseen, wait).await,
+        hears_in_public(&mut unseen, wait, &mut hidden).await,
     );
     assert_eq!(to_public, to_unseen, "one stream for both");
     assert_eq!(house.gw.logs().lines().count(), lines, "no line in the log");
@@ -689,6 +731,7 @@ async fn nobody_notices_an_administrator_who_follows_a_game() {
     drained(&mut seat).await;
     drained(&mut public).await;
     assert_eq!(told(&house, &player, &admin, &game), before);
+    hidden
 }
 
 #[tokio::test(flavor = "multi_thread")]

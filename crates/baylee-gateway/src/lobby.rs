@@ -6,6 +6,7 @@
 //! hashed) bind a websocket to exactly one seat of one account; the engine
 //! token does the same for the one process allowed to play the game.
 
+use crate::routes::watch::unseen::UnseenWatcher;
 use baylee_core::preset::GamePreset;
 use baylee_protocol::v1::Envelope;
 use bytes::Bytes;
@@ -569,10 +570,13 @@ pub struct LobbyGame {
     pub watching: u32,
     /// The accounts of the administrators who follow this game unseen, one
     /// entry per socket (`manage.rs`). In no listing, count, log or record.
-    pub(crate) unseen: Vec<String>,
+    pub(crate) unseen: Vec<UnseenWatcher>,
     /// What the engine sends those: the spectators' stream, and what brings
     /// one of them up to it.
     pub(crate) unseen_outbox: broadcast::Sender<Bytes>,
+    /// The hidden cards, for those of the unseen who asked for everything
+    /// (`routes/watch/hidden.rs`).
+    pub(crate) hidden_outbox: broadcast::Sender<crate::routes::watch::hidden::Hidden>,
     /// How far this game is on its way to its end.
     pub(crate) ending: Ending,
 }
@@ -905,6 +909,7 @@ impl LobbyGame {
             watching: 0,
             unseen: Vec::new(),
             unseen_outbox: broadcast::channel(OUTBOX_DEPTH).0,
+            hidden_outbox: crate::routes::watch::hidden::outbox(),
             ending: Ending::default(),
         }
     }

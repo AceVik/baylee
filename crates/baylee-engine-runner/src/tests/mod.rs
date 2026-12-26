@@ -1,5 +1,6 @@
 use super::*;
 
+mod administrators;
 mod challenge;
 mod clocks;
 mod curtain;

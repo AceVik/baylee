@@ -150,7 +150,12 @@ pub fn slide_the_hand(
         .map(|status| bar.as_deref().is_none_or(|bar| bar.hand_open(status)));
     let open = match replay {
         Some(open) => !playing || open,
-        None if spectator => !playing,
+        // Folded, unless an administrator reads every hand there
+        // (`hud::administrator`). A phone gives it the table's height only
+        // when it is asked for.
+        None if spectator => {
+            !playing || (duel.shows_every_hand() && (!phone || duel.hand_drawer_open()))
+        }
         None if !phone && empty_hand(&duel) => {
             !playing
                 || baylee_client_core::handdrawer::needs_the_hand(
@@ -214,7 +219,11 @@ pub fn sync_hand_tab(
     let up = phase.is_some_and(|p| !matches!(p.get(), DuelPhase::Closed))
         && !outside.is_some_and(|o| o.settings_over_table);
     let next = if up && on_a_phone(&windows, ui.as_deref()) {
-        let cards = duel.view.as_ref().map_or(0, |v| v.hand.len());
+        let hidden = duel.administrator.as_ref().and_then(|a| a.shown());
+        let cards = match hidden {
+            Some(hidden) => hidden.seats.iter().map(|seat| seat.hand.len()).sum(),
+            None => duel.view.as_ref().map_or(0, |v| v.hand.len()),
+        };
         HandTabRevision {
             shown: true,
             cards,

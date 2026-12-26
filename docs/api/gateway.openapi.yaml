@@ -2223,8 +2223,9 @@ paths:
       summary: Follow a running game unseen, as its gateway's administrator
       description: |-
         A single-use ticket for `GET /games/{id}/watch`, whose socket
-        then carries the public table as a spectator sees it: no hand, no
-        face-down card, no chat. Nobody is told of it, the count of spectators
+        then carries the public table as a spectator sees it, and beside it, when
+        the socket asks with `everything=true`, what the table hides: every hand,
+        library and sideboard, and what lies face down. No chat. Nobody is told of it, the count of spectators
         included, and a table closed to spectators can be followed too. Not where
         the gateway's operator switched it off (`BAYLEE_ADMIN_WATCH=off`). Asked for
         with a token Central signed at that moment. At most two games for an
@@ -17358,9 +17359,13 @@ components:
           format: int64
           minimum: 0
           description: How many seconds it may wait to be used.
+        everything:
+          type: boolean
+          description: "Whether the socket can carry the hidden cards too (`everything=true`). `false` for a game that began before the update that lets an engine send them: it is followed as a spectator sees it."
       required:
       - ticket
       - expires_in
+      - everything
       description: What `POST /manage/games/{id}/watch` answers.
     WatchOrder:
       type: object

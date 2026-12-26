@@ -445,7 +445,8 @@ fn report(state: &Shared, agent_id: &str, status: &v1::EngineStatus) {
 /// stands for a bug report (`FlushRecord`), and passes on an admin's
 /// `CloseGame`. The engine sends each seat's frames (`SeatFrameToSeat`, for
 /// the seat's socket as they are), the spectators' stream
-/// (`SpectatorFrame`), the game record in pieces (`GameRecordChunk`, stored
+/// (`SpectatorFrame`), what an administrator who follows the game unseen sees
+/// beside it (`AdministratorFrame`), the game record in pieces (`GameRecordChunk`, stored
 /// and never forwarded to anyone), an answer to every `FlushRecord`
 /// (`RecordFlushed`), the seats that are out of the game
 /// (`SeatParticipationEnded`), and `GameEnded` last. Losing this link ends
@@ -459,6 +460,7 @@ fn report(state: &Shared, agent_id: &str, status: &v1::EngineStatus) {
 /// @receive `EngineHello`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `engine_hello`, first: `game_id` and `token` as `StartEngine` named them, `protocol_version` (another, or 0, is refused), `pid` (its process id, which a gateway on the same machine reads for the admin console; 0 says none) and `build` (its build, kept beside the game's record; empty from an older engine)."
 /// @receive `SeatFrameToSeat`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `seat_frame`: `envelope`, an encoded player-facing `Envelope`, for the socket of seat `seat`, which is handed it as it is. Dropped while that seat has no socket."
 /// @receive `SpectatorFrame`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `spectator_frame`: `envelope`, an encoded player-facing `Envelope` of the public stream, handed as it is to every watch socket of the game."
+/// @receive `AdministratorFrame`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `administrator_frame` (engine link 3): `envelope`, an encoded `Envelope` with an `AdministratorTable`, handed as it is to the sockets of administrators who asked for everything and to no other."
 /// @receive `GameRecordChunk`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `game_record_chunk`: a piece of the game's record. `seq` counts from 0, `data` is one gzip member of JSON Lines (so the pieces in `seq` order are one gzip stream), and `last` marks the piece sent just before `GameEnded`. Stored, never forwarded to a seat."
 /// @receive `RecordFlushed`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `record_flushed`: everything of the record up to the `FlushRecord` with this `nonce` was sent before this frame; `pieces` is how many pieces the engine has sent so far."
 /// @receive `SeatParticipationEnded`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `seat_participation_ended`: these `seats` lost, conceded, or were left to the house with no human playing. Their players may start or join another game on this gateway again."
@@ -473,7 +475,7 @@ fn report(state: &Shared, agent_id: &str, status: &v1::EngineStatus) {
 /// @send `SeatAttached`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `seat_attached`: seat `seat` has a socket now. With `resync` true the seat is already in the game and its socket fell behind: send it a snapshot rather than advancing the game."
 /// @send `SeatDetached`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `seat_detached`: seat `seat` has no socket any more. With `left` true its player left on purpose (`POST /lobby/depart`): the house takes the chair at once, or the game ends when no other player is at the table."
 /// @send `SeatFrameFromSeat`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `seat_frame`: `envelope` is a frame exactly as seat `seat`'s socket sent it, the seat stamped by the gateway."
-/// @send `SpectatorsChanged`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `spectators_changed`: `count` watch sockets are open now; `joined` asks for a whole spectator snapshot (one opened, or one fell behind)."
+/// @send `SpectatorsChanged`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `spectators_changed`: `count` watch sockets are open now; `joined` asks for a whole spectator snapshot (one opened, or one fell behind). `unseen` and `unseen_joined` say the same of the administrators who follow the game unseen (engine link 2), and `unseen_everything` how many of those want the hidden cards too (engine link 3)."
 /// @send `FlushRecord`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `flush_record`, for a bug report at a game that goes on: send what has gathered of the record now as a piece that is not `last`, then a `RecordFlushed` with the same `nonce`."
 /// @send `CloseGame`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `close_game`: an admin ends the game. Tell every seat and spectator `GameClosed` with `reason`, send the rest of the record and then `GameEnded` with no winners."
 /// @send `ProjectRecord`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `project_record`, replay jobs only, instead of `GameSetup`: play the stored record (`record`, one gzip stream) again and send back the tape of one perspective of it (a seat, the spectators, or a seat with other hands beside it)."

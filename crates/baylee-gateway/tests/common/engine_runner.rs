@@ -51,7 +51,7 @@ async fn run_typed<D: baylee_engine::engine::LoopDetection>(
                 protocol_version: baylee_protocol::PROTOCOL_VERSION,
                 pid: 0,
                 build: baylee_build::short().to_owned(),
-                link: baylee_protocol::ENGINE_LINK,
+                link: probe.link,
             })),
         },
     )
@@ -143,6 +143,12 @@ async fn run_typed<D: baylee_engine::engine::LoopDetection>(
         };
         for envelope in out {
             send(&mut ws, &envelope).await;
+        }
+        // As `baylee-engine-server` does since link 3; an older one never did.
+        if probe.link >= 3 {
+            for envelope in runner.administrators_frames() {
+                send(&mut ws, &envelope).await;
+            }
         }
         // After the frames went out: a test that reads the hash and then
         // asks the gateway something is asking about a game whose every

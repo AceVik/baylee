@@ -1,5 +1,6 @@
 //! Bounded frames and seat outboxes shared by the agent and engine planes.
 use super::{HELLO_TIMEOUT_SECS, Shared};
+use crate::routes::watch::hidden::Hidden;
 use axum::extract::ws::{Message, WebSocket};
 use baylee_protocol::v1::{self, Envelope};
 use bytes::Bytes;
@@ -31,23 +32,28 @@ pub(super) fn outbox_of<'a>(
     cache[seat].as_ref()
 }
 
-/// The two channels a game's public stream goes out on.
-pub(super) type Watchers = (broadcast::Sender<Bytes>, broadcast::Sender<Bytes>);
+/// The channels to those who hold no chair.
+pub(super) struct Watchers {
+    /// To every spectator.
+    pub(super) spectators: broadcast::Sender<Bytes>,
+    /// To the watchers nobody is told of: the same stream.
+    pub(super) unseen: broadcast::Sender<Bytes>,
+    /// To those of them who asked for everything: the hidden cards.
+    pub(super) hidden: broadcast::Sender<Hidden>,
+}
 
-/// The spectators' channel in `game_id` and that of the watchers nobody is
-/// told of, from `cache` or the lobby.
+/// The channels to `game_id`'s watchers, from `cache` or the lobby.
 pub(super) fn watchers_of<'a>(
     state: &Shared,
     game_id: &str,
     cache: &'a mut Option<Watchers>,
 ) -> Option<&'a Watchers> {
     if cache.is_none() {
-        *cache = state
-            .lobby
-            .lock()
-            .games
-            .get(game_id)
-            .map(|g| (g.spectator_outbox.clone(), g.unseen_outbox.clone()));
+        *cache = state.lobby.lock().games.get(game_id).map(|g| Watchers {
+            spectators: g.spectator_outbox.clone(),
+            unseen: g.unseen_outbox.clone(),
+            hidden: g.hidden_outbox.clone(),
+        });
     }
     cache.as_ref()
 }

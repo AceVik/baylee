@@ -16,6 +16,7 @@ use baylee_engine::object::PrintedFace;
 use baylee_engine::state::CardLookup;
 use baylee_view::{RulesFace, TargetRef};
 
+mod administrator;
 mod announced;
 mod casting;
 mod command_card;

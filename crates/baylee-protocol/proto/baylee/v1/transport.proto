@@ -516,6 +516,11 @@ message SpectatorsChanged {
   // One of those arrived, or fell behind: send the public table once, whole, in
   // frames marked `SpectatorFrame.unseen`. Nothing else changes for it.
   bool unseen_joined = 4;
+  // How many of `unseen` asked for everything (`&everything=true` on the
+  // watch socket): while there is one, the engine sends `AdministratorFrame`s
+  // beside the public stream, whole ones when `unseen_joined` says so. Asked
+  // only of an engine whose link is 3 or later.
+  uint32 unseen_everything = 5;
 }
 
 // Engine → gateway: one encoded player-facing Envelope for every spectator
@@ -527,6 +532,25 @@ message SpectatorFrame {
   // brings one of them up to the stream, which the spectators already hold,
   // and everything they are sent while `SpectatorsChanged.count` is 0.
   bool unseen = 2;
+}
+
+// Engine → gateway: one encoded Envelope with an `AdministratorTable`, for the
+// sockets counted in `SpectatorsChanged.unseen_everything` and for nobody else.
+// A message of its own rather than a mark on `SpectatorFrame`, so that a gateway
+// which does not know it passes over it instead of handing it to a spectator.
+message AdministratorFrame {
+  bytes envelope = 1;
+}
+
+// Engine → an administrator who follows the game unseen (docs/protocol.md
+// §"What the administrator sees"): the hands, the libraries, the sideboards,
+// what lies face down and who is being asked. No seat, no spectator and no
+// record is ever sent one, and a client refuses it on any other socket.
+message AdministratorTable {
+  // The layout of `frame` (`baylee_view::ADMINISTRATOR_VERSION`).
+  uint32 layout = 1;
+  // An `AdministratorFrame` of baylee-view, as `baylee_core::wire` writes it.
+  bytes frame = 2;
 }
 
 // Engine → seat (inside a SeatFrame): how many people are watching.
@@ -850,6 +874,11 @@ message Envelope {
     // Agent → gateway only: what its engines use. A gateway from before it
     // passes over it.
     EngineUsage engine_usage = 54;
+    // What an administrator who follows a game unseen is shown beside the
+    // public table (engine link 3). Any peer from before them passes over
+    // either.
+    AdministratorFrame administrator_frame = 55;
+    AdministratorTable administrator_table = 56;
   }
 
 }

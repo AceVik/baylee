@@ -26,6 +26,7 @@
 //! and connects. Getting that ticket is the lobby's job, and the lobby is
 //! HTTP (see [`crate::settings::gateway_url`]).
 
+mod administrator;
 mod clock;
 mod heartbeat;
 mod party;
@@ -33,6 +34,7 @@ mod party;
 pub mod replica;
 
 use crate::host::{DuelHost, HostMessage, LinkState, SeatViews, host_message};
+use baylee_client_core::administrator::Told;
 use baylee_client_core::wsticket::{Socket as TicketSocket, Step, TicketAnswer, TicketDial};
 use baylee_core::ids::PlayerId;
 use baylee_engine::choice::PlayerAction;
@@ -252,6 +254,10 @@ pub struct Unseen {
     pub game: String,
     /// Who buys its sockets' tickets.
     pub tickets: Tickets,
+    /// Whether this game shows an administrator everything
+    /// (`docs/protocol.md` §"What the administrator sees"); an older one shows
+    /// them what a spectator sees.
+    pub everything: bool,
 }
 
 /// One live connection.
@@ -336,6 +342,8 @@ pub struct NetworkHost {
     ticket: SeatTicket,
     /// Who buys the socket's tickets, where that is not the ticket's bearer.
     tickets: Option<Tickets>,
+    /// The hidden cards of a game followed unseen; no other table has any.
+    follows: Option<administrator::Follows>,
     /// The table's way to a party on this network, which needs no ticket.
     party: Option<party::Party>,
     /// The socket, once a ticket has been had for it (#294).
@@ -407,9 +415,10 @@ impl NetworkHost {
     }
 
     /// Follows the table named by a ticket that watches, its sockets' tickets
-    /// bought by `tickets`; the ticket's own bearer is never used.
+    /// bought by `tickets`; the ticket's own bearer is never used. With
+    /// `everything` its sockets are asked for the hidden cards as well.
     #[must_use]
-    pub fn followed(ticket: SeatTicket, tickets: Tickets) -> Self {
+    pub fn followed(ticket: SeatTicket, tickets: Tickets, everything: bool) -> Self {
         let mut host = Self::new(
             SeatTicket {
                 watch: true,
@@ -419,8 +428,22 @@ impl NetworkHost {
             None,
         );
         host.tickets = Some(tickets);
+        host.follows = Some(administrator::Follows::new(everything));
         host.fetch_ticket();
         host
+    }
+
+    /// The address of this table's next socket.
+    fn dial_url(&self, ticket: &str) -> String {
+        if self
+            .follows
+            .as_ref()
+            .is_some_and(administrator::Follows::everything)
+        {
+            let path = baylee_protocol::administrator_socket_path(&self.ticket.game_id, ticket);
+            return format!("{}{path}", ws_base(&self.ticket.gateway));
+        }
+        self.ticket.socket_url(ticket)
     }
 
     fn new(ticket: SeatTicket, pending: Option<PendingTicket>) -> Self {
@@ -435,6 +458,7 @@ impl NetworkHost {
             eliminated: false,
             ticket,
             tickets: None,
+            follows: None,
             party: None,
             link: Mutex::new(None),
             pending,
@@ -521,6 +545,9 @@ impl NetworkHost {
         self.clock_open = !self.ticket.watch;
         // Every attachment brings a fresh base, even at the same sequence.
         self.views = SeatViews::default();
+        if let Some(follows) = &mut self.follows {
+            follows.dialled();
+        }
         self.connection.lost = true;
         self.connection.dialling = true;
         self.prepare_resume();
@@ -583,7 +610,7 @@ impl NetworkHost {
         }
         loop {
             match step {
-                Step::Dial(ticket) => match open_socket(self.ticket.socket_url(&ticket)) {
+                Step::Dial(ticket) => match open_socket(self.dial_url(&ticket)) {
                     Ok(link) => {
                         *self.link.get_mut().unwrap_or_else(PoisonError::into_inner) = Some(link);
                         return;
@@ -608,6 +635,7 @@ impl NetworkHost {
                 // when it runs out, and a report can show which it was.
                 Step::Unauthorized => {
                     self.ticket_refusals = self.ticket_refusals.saturating_add(1);
+                    self.no_hidden_cards();
                     bevy::log::warn!(
                         refusals = self.ticket_refusals,
                         "the gateway refused this seat's socket ticket (401)"
@@ -701,6 +729,14 @@ impl NetworkHost {
         {
             bevy::log::warn!(code = refusal.code, "the gateway closed this seat");
             self.closed = Some(said);
+            self.no_hidden_cards();
+        }
+    }
+
+    /// Takes the hidden cards of a followed table off it.
+    fn no_hidden_cards(&mut self) {
+        if let Some(follows) = &mut self.follows {
+            follows.over();
         }
     }
 
@@ -722,6 +758,14 @@ impl NetworkHost {
         } else {
             (envelope, None)
         };
+        if let (Some(follows), Some(v1::envelope::Msg::AdministratorTable(table))) =
+            (&mut self.follows, &envelope.msg)
+        {
+            if !follows.read(table) {
+                let _ = self.redial();
+            }
+            return true;
+        }
         let now = self.clock_origin.elapsed().as_millis() as u64;
         match &envelope.msg {
             Some(v1::envelope::Msg::Curtain(_)) => self.clock_open = false,
@@ -1088,6 +1132,11 @@ impl DuelHost for NetworkHost {
     fn close(&mut self, said: baylee_client_core::Phrase) {
         self.suspend();
         self.closed = Some(said);
+        self.no_hidden_cards();
+    }
+
+    fn take_hidden_cards(&mut self) -> Option<Told> {
+        self.follows.as_mut()?.take()
     }
 
     fn reconnect(&mut self) -> Result<(), String> {
@@ -1347,6 +1396,7 @@ mod tests {
                 give(TicketAnswer::Unauthorized);
                 pending
             }),
+            true,
         );
         assert!(host.watching(), "it never sits");
         assert!(host.ticket.seat_token.is_empty());

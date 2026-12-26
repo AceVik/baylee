@@ -80,7 +80,8 @@ pub fn pointer(
     cards: Query<&CardVisual>,
     hand_cards: Query<&HandCardVisual>,
     mut seats: SeatPresses,
-    (peek_chips, scrollbars, group_toggles): (
+    (piles, peek_chips, scrollbars, group_toggles): (
+        Query<&crate::table::PileVisual>,
         Query<&crate::hud::peeks::PeekChip>,
         Query<&bevy::ui_widgets::Scrollbar>,
         Query<&crate::hud::stack::StackGroupToggle>,
@@ -179,6 +180,15 @@ pub fn pointer(
             // release has already taken the finger off nothing.
             let answer = activate(&mut duel, object, whole);
             crate::touch::answer_click(&mut touched, click.pointer.id, click.button, answer);
+            continue;
+        }
+        // A library on the table opens for the one who may read it.
+        if let Some(pile) = find_in_lineage(e, &piles, &parents)
+            && pile.kind == baylee_client_core::PileKind::Library
+            && duel
+                .browser
+                .open_hidden(baylee_client_core::BrowseZone::Library(pile.player))
+        {
             continue;
         }
         // A chip on a Focus ring peek stands for a permanent the table does
@@ -641,6 +651,7 @@ pub fn pointer_hover(
                 hand_cards.iter().any(|(h, _)| h.object == object)
                     || cards.iter().any(|v| v.object == object)
                     || seen_in_a_pile(&duel, object)
+                    || duel.hidden_card(object).is_some()
             }
         };
         if !alive {

@@ -687,6 +687,15 @@ pub(super) enum PreviewAt {
 }
 
 impl PreviewAt {
+    /// Where a hover happened, for everything that is not in the hand zone.
+    pub(super) const fn of(spot: Option<crate::HoverSpot>) -> Self {
+        match spot {
+            Some(crate::HoverSpot::Card(rect)) => Self::Card(rect),
+            Some(crate::HoverSpot::Point(at)) => Self::Pointer(at),
+            None => Self::Loose,
+        }
+    }
+
     /// The same place in the HUD's units: a card's rectangle and a pointer are
     /// read in logical window pixels, which the UI scale (`hud::scale`)
     /// divides; a hand card's place is the HUD's own already.
@@ -717,11 +726,7 @@ pub(super) fn preview_anchor(
     // Where the hover happened, for everything that is not in the hand zone.
     // Checked once here rather than at each arm below, because "where the
     // panel goes" is the same question whatever the card turned out to be.
-    let at = match spot {
-        Some(crate::HoverSpot::Card(rect)) => PreviewAt::Card(rect),
-        Some(crate::HoverSpot::Point(p)) => PreviewAt::Pointer(p),
-        None => PreviewAt::Loose,
-    };
+    let at = PreviewAt::of(spot);
     if let Some(i) = board.hand.iter().position(|c| c.id == h) {
         return Some((
             Some(board.hand[i].art),

@@ -1,4 +1,4 @@
-# engine link revision 2
+# engine link revision 3
 #
 # Every field, enum value and reservation of transport.proto, as protoc
 # compiled it (tests/engine_link.rs). Lines are added, never taken out.
@@ -10,6 +10,9 @@ baylee.v1.ActionStatus.ACTION_STATUS_ILLEGAL = 2
 baylee.v1.ActionStatus.ACTION_STATUS_OUTCOME_UNKNOWN = 5
 baylee.v1.ActionStatus.ACTION_STATUS_STALE = 3
 baylee.v1.ActionStatus.ACTION_STATUS_UNSPECIFIED = 0
+baylee.v1.AdministratorFrame.envelope = 1: type_bytes
+baylee.v1.AdministratorTable.frame = 2: type_bytes
+baylee.v1.AdministratorTable.layout = 1: type_uint32
 baylee.v1.AgentHello.capacity = 3: type_uint32
 baylee.v1.AgentHello.engines = 6: type_bytes repeated
 baylee.v1.AgentHello.executor = 5: type_string
@@ -84,6 +87,8 @@ baylee.v1.EngineUsage.mem_used = 5: type_uint64
 baylee.v1.Envelope reserves "hello"
 baylee.v1.Envelope reserves 1..2
 baylee.v1.Envelope.action_receipt = 52: baylee.v1.ActionReceipt in msg
+baylee.v1.Envelope.administrator_frame = 55: baylee.v1.AdministratorFrame in msg
+baylee.v1.Envelope.administrator_table = 56: baylee.v1.AdministratorTable in msg
 baylee.v1.Envelope.agent_hello = 14: baylee.v1.AgentHello in msg
 baylee.v1.Envelope.agent_welcome = 15: baylee.v1.AgentWelcome in msg
 baylee.v1.Envelope.ai_log = 33: baylee.v1.AiLog in msg
@@ -317,6 +322,7 @@ baylee.v1.Spectators.count = 1: type_uint32
 baylee.v1.SpectatorsChanged.count = 1: type_uint32
 baylee.v1.SpectatorsChanged.joined = 2: type_bool
 baylee.v1.SpectatorsChanged.unseen = 3: type_uint32
+baylee.v1.SpectatorsChanged.unseen_everything = 5: type_uint32
 baylee.v1.SpectatorsChanged.unseen_joined = 4: type_bool
 baylee.v1.StartEngine.engine_token = 2: type_string
 baylee.v1.StartEngine.execution = 4: type_bytes

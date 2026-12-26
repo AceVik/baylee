@@ -133,6 +133,8 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         let followed = self.spectators > 0;
         self.spectators = changed.count;
         self.unseen = changed.unseen;
+        self.administrators
+            .count(changed.unseen_everything, changed.unseen_joined);
         let Some(session) = self.session.as_mut() else {
             return Vec::new();
         };

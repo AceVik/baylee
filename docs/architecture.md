@@ -128,7 +128,7 @@ information is unrepresentable in a view, and the gateway runs no rules.
   including miracle and nested mana choices, without granting cancellation.
   Default, socket, Encoder-7 and Encoder-8 projections remain unchanged. No
   encoder or model consumes this experimental field yet.
-- Hidden information is unrepresentable: libraries and other hands are counts; a face-down `card` is `None` unless entitled. `crates/baylee-gamehost/src/view/tests/hidden.rs` (and its siblings) tests each guarantee; add one per new one. One deliberate exception: in debug builds only (`cfg(debug_assertions)`), an LLM seat's reasoning (`AiLog`) is forwarded to every seat at the table as a sparring tool (owner, 06.10.2026; `docs/protocol.md` §"An AI seat's reasoning"); release builds drop it.
+- Hidden information is unrepresentable: libraries and other hands are counts; a face-down `card` is `None` unless entitled. `crates/baylee-gamehost/src/view/tests/hidden.rs` (and its siblings) tests each guarantee; add one per new one. One deliberate exception: in debug builds only (`cfg(debug_assertions)`), an LLM seat's reasoning (`AiLog`) is forwarded to every seat at the table as a sparring tool (owner, 06.10.2026; `docs/protocol.md` §"An AI seat's reasoning"); release builds drop it. The other exception is no view at all: §"The one exception".
 - A seat's view goes out through a `ViewSender` (`crates/baylee-view/src/patch/`): the view whole once and then a patch on the last one (`docs/protocol.md` §"Views as patches"). One sender per seat, never shared, because what a view shows depends on who looks, and a patch is computed only from that seat's finished views, never from game state. Nothing that crosses seats may hold a sender. The spectators share one, for a view that holds nothing private.
 - Bump `VIEW_VERSION` (`crates/baylee-view/src/lib.rs`) on any breaking view change; never restate its value.
 - The game log (`crates/baylee-gamehost/src/log.rs`) tells each seat its own lines, naming an object only as that seat's view would; an object the log never saw is `Hidden` to all. A `StateDelta` carries a view frame and a `LogTail { from, entries }` in `log`; several frames may share a `seq`, the later ones with no view, so clients read the log from every frame and append by `from`. Each entry carries the host's time, which the caller sets (`Session::tell_time`, `EngineRunner::tell_time`). The Session reads no clock, because gamehost also runs in the client's `LocalHost`, on wasm too. AI agents are never handed it. `docs/protocol.md` §"The game log".
@@ -141,6 +141,36 @@ information is unrepresentable in a view, and the gateway runs no rules.
 - `SeatKind::StandIn`: house answers for an absent player (`Session::stand_in`; `SeatAttached` → `hand_back`). Each awaited seat has one clock (in the mulligan window every deciding seat is awaited): `Deadline::Decide` (answers once) or, socketless, `Deadline::StandIn` (`reconnect_window_secs`, hands the chair over) only while another player's socket is at the table; with nobody else there the game pauses (no clock, no house move) under the table's `Deadline::Hold` (24 h, then the house concedes). `SeatDetached.left` (`POST /lobby/depart`, a client quitting on purpose) stands in at once, or ends the game with no player left. A waiting room keeps a gone player's chair `BAYLEE_ROOM_GRACE_SECS` (60) after their last socket closed (`gateway/src/departure.rs`). `docs/protocol.md` §"Leaving, and losing the connection".
 - An away chair keeps `is_ai` false (`SeatIdentity.away`). The roster rides in `GameStatic`; any chair change marks every seat's roster stale.
 - Engine-server harness: `JoinGame.seat_token` is a seat number; joining an AI chair takes it over, disconnecting returns it. Each socket sends only its own seat's envelopes.
+
+### The one exception
+
+An administrator of a gateway who follows a running game there sees every
+hand, every library in its order, the sideboards and what lies face down
+(owner, 25.12.2026; `docs/protocol.md` §"What the administrator sees"). Nobody
+else ever does. What keeps it to them is the shape of the code, not care:
+
+- **A type of its own.** `AdministratorView` (`crates/baylee-view/src/administrator.rs`)
+  is built by `gamehost`'s `view/administrator.rs` and nowhere else.
+  `PlayerView` and `SpectatorView` have no field for any of it, so nothing that
+  sends, stores or hashes a view can carry it.
+- **Read, never written.** It is built from `&Session`: no cursor, no log line,
+  no printing earned, and only while somebody asks for it.
+- **A way out of its own.** `EngineRunner::administrators_frames` returns it;
+  `handle`, `pump_slice` and `timeout`, whose frames go to seats, spectators and
+  the record, never do. A host that does not ask (a table on the local network,
+  a Tower, a match of two hosts) sends none.
+- **A channel of its own.** The gateway holds each frame in a `Hidden`
+  (`routes/watch/hidden.rs`), which only the socket of somebody who follows
+  unseen can turn into a message. That socket is opened by Central's word on an
+  administrator for this one act and this one game, and before every frame the
+  gateway asks again whether the right stands and the administrator has no chair
+  there.
+- **Apart in the client too.** `Duel::administrator` is beside `Duel::view` and
+  is never merged into it. Every other table's reader drops the message.
+
+The tests that hold it are named in `docs/protocol.md`. A new way for a frame to
+leave a game (a tape, an export, a second kind of watcher) is added to
+`a_hidden_card_is_named_to_the_administrator_and_to_no_other_socket`.
 
 ## Cross-gateway ranked duels
 
