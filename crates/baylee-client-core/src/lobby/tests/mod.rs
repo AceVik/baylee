@@ -5,6 +5,7 @@ mod deletion;
 mod diagnostics;
 mod fields;
 mod guests;
+mod heard;
 mod hosted;
 mod lists;
 mod moderation;

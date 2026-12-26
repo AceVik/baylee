@@ -227,3 +227,156 @@ fn more_of_the_same_is_one_card_with_a_count() {
             .any(|t| t.0 == "3")
     );
 }
+
+/// What the administration tells is shown once each, for as long as the
+/// gateway lists it, and a line to the table also while the player is asked.
+#[test]
+fn what_the_administration_says_comes_up_once_and_goes_when_it_is_taken_back() {
+    use baylee_client_core::manage::notices::{Announcement, TableLine};
+    let mut state = LobbyState::default();
+    let mut notices = Notices::default();
+    let said = |id: &str, weight: Weight| Announcement {
+        id: id.into(),
+        weight,
+        text: format!("{id} says"),
+        ..Announcement::default()
+    };
+    let line = TableLine {
+        id: "line".into(),
+        text: "Two minutes".into(),
+        ..TableLine::default()
+    };
+    let up = |notices: &Notices, held: bool| {
+        notices
+            .lane
+            .up(held)
+            .map(|item| match &item.what {
+                What::Announced(_, text) | What::ToTheTable(text) => text.clone(),
+                what => panic!("{what:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    state.lobby.hear(
+        vec![said("new", Weight::Note), said("old", Weight::Warning)],
+        vec![line.clone()],
+    );
+    from_the_administration(&mut notices, &state);
+    assert_eq!(up(&notices, false), ["Two minutes", "new says", "old says"]);
+    // Over a question only what is of the next minutes.
+    assert_eq!(up(&notices, true), ["Two minutes", "old says"]);
+    assert_eq!(notices.cues.len(), 2, "a note makes no sound");
+    // Put away, it does not come back with the next push.
+    let first = notices.lane.up(false).next().expect("a card").id;
+    notices.lane.take(first);
+    from_the_administration(&mut notices, &state);
+    assert_eq!(up(&notices, false), ["new says", "old says"]);
+    // Taken back, it goes; and the id is forgotten with it.
+    state
+        .lobby
+        .hear(vec![said("new", Weight::Note)], vec![line]);
+    from_the_administration(&mut notices, &state);
+    assert_eq!(up(&notices, false), ["new says"]);
+    assert_eq!(notices.told, ["new", "line"]);
+    state.lobby.hear(Vec::new(), Vec::new());
+    from_the_administration(&mut notices, &state);
+    assert!(notices.lane.is_empty() && notices.told.is_empty());
+}
+
+/// At a table there is room for one card: what is said at once comes up one
+/// after the other, and a note once the player owes no answer.
+#[test]
+fn at_a_table_each_announcement_has_its_turn() {
+    use baylee_client_core::manage::notices::{Announcement, TableLine};
+    use baylee_client_core::notices::STANDS;
+    let mut state = LobbyState::default();
+    let said = |id: &str, weight: Weight| Announcement {
+        id: id.into(),
+        weight,
+        text: id.into(),
+        ..Announcement::default()
+    };
+    let line = TableLine {
+        id: "line".into(),
+        text: "line".into(),
+        ..TableLine::default()
+    };
+    state.lobby.hear(
+        vec![
+            said("note", Weight::Note),
+            said("update", Weight::Maintenance),
+            said("warning", Weight::Warning),
+        ],
+        vec![line],
+    );
+    let mut notices = Notices {
+        place: Place::Table,
+        ..Notices::default()
+    };
+    let mut seen = Vec::new();
+    for deciding in [true, true, true, true, false, false] {
+        from_the_administration(&mut notices, &state);
+        let most = room(notices.place);
+        seen.extend(
+            notices
+                .lane
+                .up(deciding)
+                .take(most)
+                .map(|item| match &item.what {
+                    What::Announced(_, text) | What::ToTheTable(text) => text.clone(),
+                    what => panic!("{what:?}"),
+                }),
+        );
+        notices.lane.step(STANDS + 0.1, deciding, most);
+    }
+    assert_eq!(seen, ["line", "update", "warning", "note"]);
+}
+
+/// The countdown stands while a maintenance is announced, changes its words
+/// alone, and goes with the announcement.
+#[test]
+fn a_maintenance_is_counted_down_to_in_one_plate() {
+    use baylee_client_core::manage::desk::moments;
+    use baylee_client_core::manage::notices::Announcement;
+    let mut app = testing::app();
+    app.init_resource::<UiFonts>()
+        .init_resource::<Notices>()
+        .init_resource::<LobbyState>()
+        .add_systems(Update, countdown::draw);
+    let announce = |app: &mut App, at: Option<i64>| {
+        let said = at.map(|at| Announcement {
+            id: "m".into(),
+            weight: Weight::Maintenance,
+            text: "An update".into(),
+            starts_at: moments::written(at),
+            ..Announcement::default()
+        });
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.hear(said.into_iter().collect(), Vec::new());
+        app.update();
+        app.update();
+    };
+    let words = |app: &mut App| {
+        app.world_mut()
+            .query_filtered::<(Entity, &Text), With<countdown::Left>>()
+            .iter(app.world())
+            .map(|(entity, text)| (entity, text.0.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert!(words(&mut app).is_empty());
+    let now = crate::wallclock::unix();
+    announce(&mut app, Some(now + 900));
+    let first = words(&mut app);
+    assert_eq!(first.len(), 1);
+    assert!(first[0].1.contains("in 1"), "{first:?}");
+    announce(&mut app, Some(now + 300));
+    let later = words(&mut app);
+    assert_eq!(later[0].0, first[0].0, "the plate stands");
+    assert_ne!(later[0].1, first[0].1);
+    announce(&mut app, Some(now - 5));
+    assert_eq!(
+        words(&mut app)[0].1,
+        baylee_client_core::i18n::Phrase::MaintenanceNow.text(Lang::En)
+    );
+    announce(&mut app, None);
+    assert!(words(&mut app).is_empty());
+}

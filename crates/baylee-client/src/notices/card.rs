@@ -2,6 +2,7 @@
 
 use baylee_client_core::i18n::{ChatPhrase, Lang, Phrase};
 use baylee_client_core::lobby::Tone;
+use baylee_client_core::manage::notices::Weight;
 use baylee_client_core::notices::{About, Item, Kind};
 use baylee_client_core::social::{Body, ChatToast, ConvId, Social, ToastButton};
 use baylee_protocol::social::{Conv, Person};
@@ -10,11 +11,14 @@ use bevy::prelude::*;
 use super::{NoticePress, What};
 use crate::hud::{glyph, tf, tf_bold};
 use crate::lobby::{HeaderPress, Press};
-use crate::shellkit::controls::{self, Kit, Live, Weight};
+use crate::shellkit::controls::{self, Kit, Live, Weight as Heavy};
 use crate::shellkit::surfaces::{NoticeHead, notice_card};
 use crate::shellkit::{px_fixed, tokens};
 use crate::social::rows;
 use crate::ui_button::UiButton;
+
+/// The sign of a maintenance.
+pub(super) const WRENCH: char = '\u{f0ad}';
 
 /// The tallest a card's words stand: five lines, room for a sentence around
 /// an 80-character preview. Anything longer is clipped here, so neither a
@@ -78,6 +82,19 @@ fn head(machine: Option<&Social>, item: &Item<What>, lang: Lang) -> (char, Color
             tokens::DANGER,
             Phrase::ToastTitleAlert.text(lang).to_string(),
         ),
+        About::Administration { .. } => {
+            let (icon, ink, phrase) = match &item.what {
+                What::ToTheTable(_) => (glyph::SHIELD, tokens::GOLD, Phrase::SaidToTheTable),
+                What::Announced(Weight::Maintenance, _) => {
+                    (WRENCH, tokens::GOLD, Phrase::ManageWeightMaintenance)
+                }
+                What::Announced(Weight::Warning, _) => {
+                    ('\u{f071}', tokens::GOLD, Phrase::SaidToEverybody)
+                }
+                _ => ('\u{f0a1}', tokens::ACCENT, Phrase::SaidToEverybody),
+            };
+            (icon, ink, phrase.text(lang).to_string())
+        }
     }
 }
 
@@ -92,12 +109,14 @@ pub(super) fn draw(
     let (icon, accent, title) = head(machine, item, lang);
     let sentence = match &item.what {
         What::Social(toast) => social(commands, kit, machine, toast),
-        What::Said(Tone::Note | Tone::Refusal, said) => words(commands, kit, said),
         What::Table(news) => words(commands, kit, &news.sentence(lang)),
         What::Ranked => words(commands, kit, Phrase::RankedOpponentWaiting.text(lang)),
+        What::Said(Tone::Note | Tone::Refusal, said)
+        | What::Announced(_, said)
+        | What::ToTheTable(said) => words(commands, kit, said),
     };
     let ceiling = match &item.what {
-        What::Said(..) => SAID_MAX_HEIGHT,
+        What::Said(..) | What::Announced(..) | What::ToTheTable(_) => SAID_MAX_HEIGHT,
         _ => WORDS_MAX_HEIGHT,
     };
     let body = commands
@@ -116,7 +135,7 @@ pub(super) fn draw(
                 .entity(body)
                 .insert(Press::Header(HeaderPress::Return));
         }
-        About::Answer | About::Trouble | About::Ranked => {
+        About::Answer | About::Trouble | About::Ranked | About::Administration { .. } => {
             commands.entity(body).insert(Pickable::IGNORE);
         }
         _ => {
@@ -157,7 +176,7 @@ pub(super) fn undo(commands: &mut Commands, kit: Kit, said: &str) -> Entity {
         kit,
         None,
         Phrase::ShellUndo.text(lang),
-        Weight::Ghost,
+        Heavy::Ghost,
         Live::Yes,
         Press::Decks(crate::lobby::DecksPress::Undo),
     );
@@ -192,9 +211,9 @@ fn buttons(commands: &mut Commands, kit: Kit, id: u64, toast: &ChatToast) -> Ent
             ToastButton::NotNow => ChatPhrase::NotNow,
         };
         let weight = if index == 0 {
-            Weight::Secondary
+            Heavy::Secondary
         } else {
-            Weight::Ghost
+            Heavy::Ghost
         };
         let control = controls::button_compact(
             commands,

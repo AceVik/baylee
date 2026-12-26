@@ -27,7 +27,7 @@
     },
     {
       "kind": "house",
-      "name": "easy",
+      "name": "casual",
       "now": {
         "people": {"games": 204, "won": 33, "drawn": 0},
         "ais": {"games": 0, "won": 0, "drawn": 0},

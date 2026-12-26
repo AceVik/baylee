@@ -1159,42 +1159,69 @@ gateway token (`Account::administers`), and only then is there a page. What it
 asks and what the gateway allows is `docs/protocol.md` §"Administration from the
 client"; the page hides and shows, the gateway decides.
 
-- **The head** says which gateway it is about and as what one looks: as an
-  administrator of Baylee Central, or of this gateway.
-- **Overview**: players, people at a table, running games, open tables, games
-  today, how long the gateway has run, its version, and two charts of the last
-  hour (processor and how long a game takes to answer).
-- **Players**: who is here, since when, and where: in the lobby, at which
-  table, or watching which. Searchable, sorted by name, time or place.
-- **Tables**: first what waits, then the drafts, then the running games. A table
-  that waits says who sits there (people, models, the house AI), how many chairs
-  are free, who opened it, its formats, whether it has a password (never which)
-  or is a rematch, and how long it has been open. *Close table* asks for a
-  reason, which whoever sits there is told; a table of another kind that waits
-  says why it is left alone. A running game says who plays, since when, and what
-  it uses of the processor and of memory. *Watch unseen* follows it; where the
-  gateway's operator switched that off (`BAYLEE_ADMIN_WATCH=off`), no row offers
-  it and the foot of the page says so. *End game* asks for a reason, which the
-  players are told; an Adventure encounter and a Tower run are not ended from
-  here. A game that cannot be followed or ended
-  says why under its name, "started before the update" among it. A ranked
-  player is shown under the name of the match, as the gateway knows no other.
-- **Server**: the machine and the gateway side by side, and the machines the
-  engines run on.
-- **Gateways**, for Baylee Central's administrators only: the public directory
-  with what each says of itself. *Switch gateway*, under every tab, leads to
-  another one; what is played there is seen only by who administers it.
+- **The head** says which gateway it is about, as what one looks (as an
+  administrator of Baylee Central, or of this gateway) and how old the oldest
+  answer on the page is.
+- **The list at the side** holds the sections, first the gateway's, then Baylee
+  Central's, and of both only what the account may see. A gateway older than a
+  section (`404`) has no such section; where only a part of one is missing, that
+  part stays away. Nothing is ever a zero that was not counted.
+- **The gateway's**: overview, tables, finished games, players, cards (blocks
+  and how complete the sets are), cards in play, statistics, balance, play
+  times, connections, AI, notices, server. **Central's**: overview, ladder,
+  matches, accounts, AI players, bug reports, Daily, Weekly and Tower, chat,
+  gateways, history.
+- **One period for the page**: 7, 30 or 90 days, or a year; for what the machine
+  measures the last hour, six or twenty-four. It stays when the section
+  changes.
 
-People and games are read every five seconds, the counts every thirty, each a
-question of the worker's own thread, never of a frame. A row stays the entity it
-was and only changes its words (`rows::Kept`), so nothing flickers, the wheel
-keeps its place and a button keeps its focus. Without an answer the page keeps
-what it had, and its foot says what went wrong and how old that is, until the
-answer the tab shows comes again (`Page::trouble`). Only a refused session
-(`401`) is a right that ended: then everything read under it is gone from the
-page. A list longer than the gateway sends or the page draws says how many there
-are in all. `/seed {"manage":40,"manage_tab":"games"}` stands the
-page over made-up answers (`lobby/manage/seed.rs`).
+What the page says is `baylee_client_core::manage::desk`, without a pixel: each
+section is a `Sheet` of tiles, charts, tables, facts and notes in words, and a
+press is an `Act`. The client draws the sheet and knows none of the sections.
+
+- **Tiles** have one height and one grid. Each says the change against the
+  period before; with nothing to compare there is no arrow, and a tile that
+  only grew is not green: only what is better or worse has a colour, beside its
+  arrow.
+- **Charts** are one component (`lobby/manage/plot.rs`) for lines and bars. A
+  chart has one measure and one axis; its series keep their colour when others
+  go; a pointer or the arrow keys show the time and every value there; labels
+  that would touch are left out by whole steps. Every chart is also a table.
+- **Tables** sort by a press on the head, search, turn pages and are copied as
+  text, tab separated (`manage::sums::tab_separated`). A narrow page drops the
+  columns that say least and shows them in the row's own page. A list longer
+  than the gateway sends says how many there are in all. A code a server sends
+  is said in words; pointing at them shows the code.
+- **Orders**: everything that ends or changes something asks once, in a
+  question that names what it does and to whom; what is typed there (a reason,
+  a notice, a line to the table) goes to players and says so. The answer stands
+  at the foot of the page. An order whose answer never came is not sent again:
+  the page says that it does not know and reads the list anew. *Watch unseen*
+  follows a game; where the gateway's operator switched that off
+  (`BAYLEE_ADMIN_WATCH=off`) no row offers it and the page says so. A game that
+  cannot be followed or ended says why.
+- **Not from the client**: giving or taking an administrator's right, resetting
+  a sign-in, tokens and keys, deleting for good, registration, tags. Central's
+  website does these.
+- **States**: loading, empty, refused and old are drawn. Without a new answer
+  the page keeps what it had and says what went wrong and how old that is. Only
+  a refused session (`401`) is a right that ended: then everything read under
+  it is gone from the page.
+
+A page names what it wants to know while it is said (`desk/wanted.rs`), so
+nothing is asked that nobody looks at. Tables, people and the machine are read
+every five seconds, the counts every thirty, sums every five minutes, each a
+question of the worker's own thread, never of a frame, and none while the page
+is closed. A part that says the same stays the entity it was: nothing flickers,
+the wheel keeps its place and a button keeps its focus. The page is measured in
+the lobby's canvas (`hud::scale::desktop_space`), not in the window; on a small
+window its words are the largest step, because the canvas is drawn smaller.
+
+`/seed {"manage":40,"manage_tab":"statistics"}` stands the page over made-up
+answers (`lobby/manage/seed.rs`): the section's key, and after it `part1` to
+`part3`, `open`, `found`, `ask`, `loading`, `refused`, `old`, `older`, `gateway`,
+`unwatched` or `ended`. The layout tests draw every section, part, detail and
+question of it in four sizes and hold them against overlaps and cut words.
 
 Following a game hands the table a ticket the page has bought already, so a
 refusal is said on the page; every later dial asks for a new one, and with it
@@ -1236,6 +1263,24 @@ passing line: which table, and the reason (`Lobby::hear_of_the_closed`,
 
 The page is not in the browser yet: the gateway refuses anything a web page
 sends there. The browser shows the popover.
+
+### What the administration says to players
+
+What the gateway's listing carries (`docs/protocol.md` §"What the administration
+tells players") is a card in the lane of notices, once per `id`, in the lobby
+and at a table (`notices.rs`). A note waits while the player is asked something;
+a warning, a maintenance and a line to the player's own table do not, and they
+sound. A card whose announcement was taken back goes with it. A table has room
+for one card: the others wait their whole time and come up in turn. The text is
+drawn as it is: no markup, no link.
+
+A maintenance also has a small plate at the top (`notices/countdown.rs`) that
+counts down to its start, says when it has come and goes when the gateway no
+longer lists it. It takes no press.
+
+The lobby's socket is therefore held at a table too (`lobby/feed.rs`), with the
+shortest listing there is. Nothing but these two lists is read from it there.
+`/seed {"maintenance":600}` shows all of it.
 
 ## Player profiles and ranked portrait frames
 

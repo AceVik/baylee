@@ -288,6 +288,10 @@ impl Lobby {
                 self.list()
             }
             LobbyEvent::Games(mut listing) => {
+                self.hear(
+                    std::mem::take(&mut listing.announcements),
+                    std::mem::take(&mut listing.lines),
+                );
                 let own = self.own_table(&listing);
                 if own.over() {
                     self.awaiting = None;

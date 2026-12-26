@@ -203,7 +203,7 @@ impl Plugin for LobbyPlugin {
             .add_systems(
                 Update,
                 (
-                    feed::feed.run_if(in_state(DuelPhase::Closed)),
+                    feed::feed,
                     chat_joins.run_if(in_state(LobbyShown)),
                     (poll, entrance::advance)
                         .chain()

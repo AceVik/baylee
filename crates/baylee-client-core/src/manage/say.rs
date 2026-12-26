@@ -33,6 +33,22 @@ fn tenths(lang: Lang, value: f64) -> String {
     )
 }
 
+/// A number: "1.204", "12,5"; one decimal where it is not whole.
+#[must_use]
+pub fn number(lang: Lang, value: f64) -> String {
+    let size = value.abs();
+    let text = if (size * 10.0).round() % 10.0 == 0.0 || size >= 999.95 {
+        lang.grouped(size.round() as u64)
+    } else {
+        tenths(lang, size)
+    };
+    if value < 0.0 && size >= 0.05 {
+        format!("\u{2212}{text}")
+    } else {
+        text
+    }
+}
+
 /// How long something took: "3.4 ms", "120 ms".
 #[must_use]
 pub fn millis(lang: Lang, ms: f64) -> String {

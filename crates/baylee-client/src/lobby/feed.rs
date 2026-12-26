@@ -28,6 +28,9 @@ use baylee_client_core::wsticket::{Socket as TicketSocket, Step, TicketDial};
 /// a stale lobby with no sign that it is stale.
 const REDIAL_SECS: f32 = 4.0;
 
+/// The same at a table, where nobody waits for the list.
+const ASIDE_SECS: f32 = 20.0;
+
 /// The push socket, and what it was opened for.
 #[derive(Resource, Default)]
 pub(super) struct Feed {
@@ -49,6 +52,10 @@ pub(super) struct Feed {
     pub(super) epoch: u64,
     /// Seconds left before another attempt, after one failed.
     cooldown: f32,
+    /// It was dialled at a table, where only what the administration tells
+    /// its players is taken from it: the lobby's own events wait until the
+    /// player is back, and nothing is said of a socket that went.
+    aside: bool,
 }
 
 /// One live listing socket.
@@ -139,19 +146,69 @@ fn subscription(state: &LobbyState) -> Option<(u64, GameQuery)> {
     }
 }
 
+/// The page the socket reads while its player sits at a table: the shortest
+/// there is, for what the administration says stands in every one.
+fn aside(state: &LobbyState) -> Option<(u64, GameQuery)> {
+    let reads = !state.gateway.is_empty() && state.lobby.token().is_some() && !state.terms.up();
+    let query = GameQuery {
+        q: String::new(),
+        offset: 0,
+        limit: 1,
+    };
+    reads.then(|| (state.lobby.session_serial(), query))
+}
+
 /// Keeps the socket pointed at the page the player is reading, and posts what
-/// arrives on it into the mailbox.
+/// arrives on it into the mailbox. At a table it keeps one for what the
+/// administration has to say.
 pub(super) fn feed(
     time: Res<Time<Real>>,
-    state: Res<LobbyState>,
+    phase: Option<Res<State<crate::DuelPhase>>>,
+    mut state: ResMut<LobbyState>,
     mailbox: Res<Mailbox>,
     mut feed: ResMut<Feed>,
 ) {
     let feed = &mut *feed;
-    let Some(wanted) = subscription(&state) else {
+    let at_table = phase.is_some_and(|phase| *phase.get() != crate::DuelPhase::Closed);
+    let wanted = if at_table {
+        aside(&state)
+    } else {
+        subscription(&state)
+    };
+    let Some(wanted) = wanted else {
         feed.hang_up();
         return;
     };
+    if feed.aside != at_table {
+        feed.hang_up();
+        feed.aside = at_table;
+        feed.cooldown = 0.;
+    }
+    if let Some((announcements, lines)) = read(&time, &state, &mailbox, feed, wanted)
+        && state
+            .bypass_change_detection()
+            .lobby
+            .hear(announcements, lines)
+    {
+        state.set_changed();
+    }
+}
+
+/// What the administration tells its players, as a list carries it.
+type Told = (
+    Vec<client_core::manage::notices::Announcement>,
+    Vec<client_core::manage::notices::TableLine>,
+);
+
+/// One frame of the socket. At a table it returns what the administration
+/// says there.
+fn read(
+    time: &Time<Real>,
+    state: &LobbyState,
+    mailbox: &Mailbox,
+    feed: &mut Feed,
+    wanted: (u64, GameQuery),
+) -> Option<Told> {
     if feed.epoch != state.gateway_epoch || feed.asked.as_ref() != Some(&wanted) {
         if feed.epoch != state.gateway_epoch {
             feed.cooldown = 0.;
@@ -159,7 +216,7 @@ pub(super) fn feed(
         feed.hang_up();
         if feed.cooldown > 0.0 {
             feed.cooldown -= time.delta_secs();
-            return;
+            return None;
         }
         let (dial, _) = TicketDial::start();
         feed.pending = Some(crate::net::request_ticket(
@@ -170,7 +227,7 @@ pub(super) fn feed(
         feed.dial = Some(dial);
         feed.epoch = state.gateway_epoch;
         feed.asked = Some(wanted);
-        return;
+        return None;
     }
     if let Some(answer) = feed
         .pending
@@ -182,26 +239,27 @@ pub(super) fn feed(
             .dial
             .as_mut()
             .map_or(Step::Wait, |d| d.answered(answer));
-        perform(feed, &state, &mailbox, step);
-        return;
+        perform(feed, state, mailbox, step);
+        return None;
     }
     let mut lost = false;
     let mut retry = None;
+    let mut told = None;
     {
         let mut held = feed
             .link
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(link) = held.as_mut() else {
-            return;
-        };
+        let link = held.as_mut()?;
         let events = crate::transport::drain_socket(&link.receiver);
         #[cfg(not(target_arch = "wasm32"))]
         if link.silence.expired(time.delta_secs(), !events.is_empty()) {
             lost = true;
         }
         for event in events {
-            say_why_it_closed(&event, &state, &mailbox);
+            if !feed.aside {
+                say_why_it_closed(&event, state, mailbox);
+            }
             match event {
                 ewebsock::WsEvent::Message(ewebsock::WsMessage::Text(text)) => {
                     // A frame we cannot read is not worth a red line across
@@ -211,7 +269,11 @@ pub(super) fn feed(
                         serde_json::from_str::<baylee_client_core::lobby::GameListing>(&text)
                     {
                         link.delivered = true;
-                        post(&mailbox, feed.epoch, LobbyEvent::Games(listing));
+                        if feed.aside {
+                            told = Some((listing.announcements, listing.lines));
+                        } else {
+                            post(mailbox, feed.epoch, LobbyEvent::Games(listing));
+                        }
                     } else {
                         debug!("the lobby feed sent something unreadable");
                     }
@@ -235,10 +297,11 @@ pub(super) fn feed(
         }
     }
     if let Some(step) = retry {
-        perform(feed, &state, &mailbox, step);
+        perform(feed, state, mailbox, step);
     } else if lost {
-        give_up(feed, &state, &mailbox);
+        give_up(feed, state, mailbox);
     }
+    told
 }
 
 /// A socket closed for a reason says it at once, in this client's words. What
@@ -292,10 +355,13 @@ fn perform(feed: &mut Feed, state: &LobbyState, mailbox: &Mailbox, mut step: Ste
             // The gateway no longer knows the session: the player signs in
             // again, as after any other signed `401`.
             Step::Unauthorized => {
-                let epoch = feed.epoch;
+                let (epoch, aside) = (feed.epoch, feed.aside);
                 feed.hang_up();
                 feed.cooldown = REDIAL_SECS;
-                if let Ok(mut box_) = mailbox.0.lock() {
+                if aside {
+                    // Heard of when the player is back in the lobby.
+                    feed.cooldown = ASIDE_SECS;
+                } else if let Ok(mut box_) = mailbox.0.lock() {
                     box_.push(Reply::Remote(epoch, Box::new(Reply::Expired)));
                 }
                 return;
@@ -313,14 +379,16 @@ fn perform(feed: &mut Feed, state: &LobbyState, mailbox: &Mailbox, mut step: Ste
 /// gateway is gone meanwhile.
 pub(super) fn give_up(feed: &mut Feed, state: &LobbyState, mailbox: &Mailbox) {
     let epoch = feed.epoch;
+    let aside = feed.aside;
     feed.hang_up();
-    feed.cooldown = REDIAL_SECS;
+    feed.cooldown = if aside { ASIDE_SECS } else { REDIAL_SECS };
     // Said at once rather than when the next poll times out; the next
     // listing, from either path, says it is back. A socket that named no
     // gateway lost none, and a session that has ended lost nothing: a gateway
     // closes the socket of the account it deletes, and this runs before
     // `poll`, so that close can stand behind the deletion's own answer.
-    if state.gateway.contains("://")
+    if !aside
+        && state.gateway.contains("://")
         && let Ok(mut box_) = mailbox.0.lock()
     {
         box_.push(Reply::Remote(

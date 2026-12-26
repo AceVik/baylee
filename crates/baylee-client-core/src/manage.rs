@@ -10,7 +10,7 @@
 //! [`games`], [`players`], [`cards`], [`notices`] to
 //! players, running [`tables`] and the [`server`]. Central's own administrators
 //! read Central's answers in [`central`]. Each of them stands made up in
-//! [`made_up`].
+//! [`made_up`]. The page itself, without its pixels, is [`desk`].
 //!
 //! The answers are read leniently: a field a newer gateway adds is passed
 //! over, and a word it says that this client does not know is `Other`.
@@ -23,6 +23,7 @@ pub mod card_use;
 pub mod cards;
 pub mod central;
 pub mod connections;
+pub mod desk;
 pub mod games;
 pub mod history;
 pub mod made_up;

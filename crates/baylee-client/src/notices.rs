@@ -11,6 +11,7 @@
 
 pub(crate) mod bubble;
 mod card;
+mod countdown;
 pub(crate) mod place;
 pub(crate) use card::conversation;
 #[cfg(test)]
@@ -19,6 +20,7 @@ mod tests;
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::lobby::strips::BellItem;
 use baylee_client_core::lobby::{Screen, Tone};
+use baylee_client_core::manage::notices::Weight;
 use baylee_client_core::notices::{About, Item, Kind, Lane, Levels};
 use baylee_client_core::settings_map;
 use baylee_client_core::social::{ChatCue, ChatToast};
@@ -37,6 +39,15 @@ use place::{LaneRest, ModalStateQuery, ToastLane, UpdateCards, modal_state, upda
 /// How many cards stand at once in the lobby, and at a table.
 const IN_THE_LOBBY: usize = 3;
 const AT_A_TABLE: usize = 1;
+
+/// How many cards there is room for.
+fn room(place: Place) -> usize {
+    if place == Place::Lobby {
+        IN_THE_LOBBY
+    } else {
+        AT_A_TABLE
+    }
+}
 /// Over a table the lane stands above the HUD's own layers, as the update
 /// card does.
 const TABLE_Z: i32 = 40;
@@ -52,6 +63,10 @@ pub(crate) enum What {
     Table(BellItem),
     /// Their ranked search found a game while they sit elsewhere.
     Ranked,
+    /// What the gateway's administration tells everybody.
+    Announced(Weight, String),
+    /// What it said to the player's table.
+    ToTheTable(String),
 }
 
 /// A press on a notice, in the lane or in the bell's list.
@@ -96,6 +111,9 @@ pub(crate) struct Notices {
     pub(crate) last_modal_foot: Option<f32>,
     drawn: Option<Drawn>,
     arrived: Vec<u64>,
+    /// The ids of what the administration said and the player was told of,
+    /// for as long as the gateway lists them.
+    told: Vec<String>,
 }
 
 /// What the lane was last drawn from.
@@ -173,6 +191,7 @@ pub(crate) fn install(app: &mut App) {
                 bubble::step,
                 bubble::draw,
                 bubble::fade,
+                countdown::draw,
                 sounds,
             )
                 .chain()
@@ -234,6 +253,7 @@ pub(crate) fn gather(
     if let Some(lobby) = lobby.as_deref() {
         let levels = prefs.map_or_else(Levels::default, |p| p.all().chat.notices.clone());
         from_the_lobby(notices, lobby, &levels);
+        from_the_administration(notices, lobby);
     }
     if let Some(host) = host.as_mut() {
         from_the_chat(
@@ -243,7 +263,8 @@ pub(crate) fn gather(
             deciding,
         );
     }
-    notices.lane.step(time.delta_secs(), notices.held);
+    let most = room(notices.place);
+    notices.lane.step(time.delta_secs(), notices.held, most);
 }
 
 /// The lobby's line, the bell and the ranked search.
@@ -312,6 +333,52 @@ fn from_the_lobby(notices: &mut Notices, state: &LobbyState, levels: &Levels) {
     }
 }
 
+/// What the gateway's administration says: each once, and gone when it is
+/// taken back.
+fn from_the_administration(notices: &mut Notices, state: &LobbyState) {
+    let (announced, lines) = (state.lobby.announcements(), state.lobby.table_lines());
+    if announced.is_empty() && lines.is_empty() && notices.told.is_empty() {
+        return;
+    }
+    let listed = |id: &str| {
+        announced.iter().any(|said| said.id == id) || lines.iter().any(|line| line.id == id)
+    };
+    // A line to the table stands out its time: its list keeps it for two
+    // minutes, and a card for less.
+    notices.lane.settle(|item| match &item.about {
+        About::Administration { id, .. } => matches!(item.what, What::Announced(..)) && !listed(id),
+        _ => false,
+    });
+    notices.told.retain(|id| listed(id));
+    let news = announced
+        .iter()
+        .rev()
+        .map(|said| {
+            let urgent = said.weight != Weight::Note;
+            let what = What::Announced(said.weight, said.text.clone());
+            (&said.id, urgent, what)
+        })
+        .chain(
+            lines
+                .iter()
+                .map(|line| (&line.id, true, What::ToTheTable(line.text.clone()))),
+        );
+    for (id, urgent, what) in news {
+        if notices.told.contains(id) {
+            continue;
+        }
+        notices.told.push(id.clone());
+        let about = About::Administration {
+            id: id.clone(),
+            urgent,
+        };
+        notices.lane.file(about, what, false);
+        if urgent {
+            notices.cues.push(ChatCue::Mention);
+        }
+    }
+}
+
 /// The chat's: what its machine raised, less what it has settled since.
 /// What is said at the table goes to its own bubble there ([`bubble`]) and
 /// nowhere else.
@@ -376,7 +443,12 @@ fn go(
             crate::social::header_ask(host, ui, crate::lobby::ShellAsk::ChatPrivacy);
         }
         // The waiting table's card carries the lobby's own Return.
-        About::MyTable | About::Ranked | About::Update | About::Answer | About::Trouble => {}
+        About::MyTable
+        | About::Ranked
+        | About::Update
+        | About::Answer
+        | About::Trouble
+        | About::Administration { .. } => {}
     }
 }
 
@@ -445,11 +517,7 @@ pub(crate) fn draw(
         |s| Lang::of(&s.lang),
     );
     let machine = host.as_deref().and_then(SocialHost::machine);
-    let most = if notices.place == Place::Lobby {
-        IN_THE_LOBBY
-    } else {
-        AT_A_TABLE
-    };
+    let most = room(notices.place);
     let undo = (!notices.held && notices.place == Place::Lobby)
         .then(|| lobby.as_deref().and_then(LobbyState::undo_words))
         .flatten();

@@ -222,5 +222,5 @@ fn a_server_that_runs_for_weeks_is_said_in_days() {
     let said = |secs| say::duration(Lang::En, secs);
     assert_eq!(said(47 * 3600), "47 h 0 min");
     assert_eq!(said(75 * 3600 + 50 * 60), "3 d 3 h");
-    assert_eq!(say::duration(Lang::De, 56 * 86_400), "56 T. 0 Std.");
+    assert_eq!(say::duration(Lang::De, 56 * 86_400), "56 T 0 h");
 }

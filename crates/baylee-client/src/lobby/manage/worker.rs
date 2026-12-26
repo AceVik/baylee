@@ -8,10 +8,13 @@
 //! ends the session at the gateway.
 
 use super::super::central;
+use baylee_account::admin::client;
 use baylee_account::wire::GatewayAct;
-use baylee_account::{Administration, Error, Following, ListedGateway, Reading, Turned};
-use baylee_client_core::i18n::Phrase;
-use baylee_client_core::manage::{Live, Metrics, Overview};
+use baylee_account::{Administration, Error, Following, ListedGateway, Reading, Refusal, Turned};
+use baylee_client_core::manage::asks::{Order, Question};
+use baylee_client_core::manage::desk::orders::Deed;
+use baylee_client_core::manage::desk::section::Side;
+use baylee_client_core::manage::desk::wanted::{Answered, Listed, Trouble, Wanted};
 use baylee_client_core::wsticket::TicketAnswer;
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -22,96 +25,84 @@ const RENEW_EVERY: Duration = Duration::from_mins(8);
 /// How soon a renewal that did not come through is tried again.
 const RENEW_AGAIN: Duration = Duration::from_secs(20);
 
-/// Why something was not done.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Trouble {
-    /// Central or the gateway says the right is over.
-    RightEnded,
-    /// Central gives nobody administration who plays a ranked match.
-    WhileRanked,
-    /// The gateway's or Central's budget is spent.
-    Busy,
-    /// Central did not vouch for this act.
-    Refused,
-    /// The game is over, or its row says why it is left alone.
-    NotNow,
-    /// No place left to follow a game.
-    Full,
-    /// No answer.
-    Unreachable,
-}
-
-impl Trouble {
-    /// Whether nothing the right let one read may be shown any longer.
-    pub(super) fn ends(self) -> bool {
-        matches!(self, Self::RightEnded | Self::WhileRanked)
-    }
-
-    pub(super) const fn phrase(self) -> Phrase {
-        match self {
-            Self::RightEnded => Phrase::ManageRightEnded,
-            Self::WhileRanked => Phrase::ManageWhileRanked,
-            Self::Busy => Phrase::ManageBusy,
-            Self::Refused => Phrase::ManageRefused,
-            Self::NotNow => Phrase::ManageBarNotPlaying,
-            Self::Full => Phrase::ManageFull,
-            Self::Unreachable => Phrase::GatewayUnreachable,
-        }
-    }
-
-    /// What Central's or the gateway's refusal to open or carry on a session
-    /// comes to.
-    fn opening(error: Error) -> Self {
-        match error {
-            Error::Conflict => Self::WhileRanked,
-            Error::Rejected | Error::TermsRequired => Self::RightEnded,
-            Error::Busy => Self::Busy,
-            _ => Self::Unreachable,
-        }
-    }
-
-    /// What the gateway's refusal of an act comes to.
-    fn acting(error: Error) -> Self {
-        match error {
-            Error::Conflict => Self::NotNow,
-            Error::TermsRequired => Self::Refused,
-            Error::Rejected => Self::RightEnded,
-            Error::Busy => Self::Busy,
-            _ => Self::Unreachable,
-        }
-    }
-
-    /// What a read that brought nothing comes to. Only the gateway says that
-    /// the right is over: Central's directory is anybody's to read.
-    fn reading(what: What, error: Error) -> Self {
-        match error {
-            Error::Rejected if what != What::Gateways => Self::RightEnded,
-            Error::Busy => Self::Busy,
-            _ => Self::Unreachable,
-        }
+/// What Central's or the gateway's refusal to open or carry on a session comes
+/// to.
+fn opening(error: Error) -> Trouble {
+    match error {
+        Error::Conflict => Trouble::WhileRanked,
+        Error::Rejected | Error::TermsRequired => Trouble::RightEnded,
+        Error::Busy => Trouble::Busy,
+        _ => Trouble::Unreachable,
     }
 }
 
-/// What the page reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum What {
-    Overview,
-    Live,
-    Metrics { since: Option<u64> },
-    Gateways,
+/// What the gateway's refusal of an act comes to.
+fn acting(error: Error) -> Trouble {
+    match error {
+        Error::Conflict => Trouble::NotNow,
+        Error::TermsRequired => Trouble::Refused,
+        Error::Rejected => Trouble::RightEnded,
+        Error::Busy => Trouble::Busy,
+        _ => Trouble::Unreachable,
+    }
+}
+
+/// What a read that brought nothing comes to. Only a refused session is a right
+/// that is over.
+fn reading(error: Error) -> Trouble {
+    match error {
+        Error::Rejected => Trouble::RightEnded,
+        Error::Busy => Trouble::Busy,
+        _ => Trouble::Unreachable,
+    }
+}
+
+/// What a gateway without an answer to a question comes to. One from before the
+/// question knows no such page: there is nothing to show then, and nothing is
+/// wrong.
+fn asking(refusal: Refusal) -> Trouble {
+    match refusal {
+        Refusal::Session => Trouble::RightEnded,
+        Refusal::Missing => Trouble::Missing,
+        Refusal::Unfit => Trouble::Unfit,
+        Refusal::Busy => Trouble::Busy,
+        Refusal::Unproven | Refusal::Conflict | Refusal::Unavailable => Trouble::Unreachable,
+    }
+}
+
+/// What a gateway's refusal of an order comes to.
+fn ordering(refusal: Refusal) -> Trouble {
+    match refusal {
+        Refusal::Session => Trouble::RightEnded,
+        Refusal::Unproven => Trouble::Refused,
+        Refusal::Unfit => Trouble::Unfit,
+        // The ban is lifted, the table is gone, the card is blocked already.
+        Refusal::Missing | Refusal::Conflict => Trouble::NotNow,
+        Refusal::Busy => Trouble::Busy,
+        Refusal::Unavailable => Trouble::Unreachable,
+    }
+}
+
+/// What Central's refusal comes to. Its right is no matter of this gateway's: an
+/// account that is none of its administrators, and a Central from before the
+/// question, leave the gateway's part of the page as it is.
+fn at_central(error: Error) -> Trouble {
+    match error {
+        Error::Rejected | Error::TermsRequired => Trouble::Missing,
+        Error::Conflict => Trouble::NotNow,
+        Error::Busy => Trouble::Busy,
+        _ => Trouble::Unreachable,
+    }
 }
 
 /// What the page or a followed table asks for.
 pub(super) enum Ask {
-    Read(What),
-    End {
-        game: String,
-        reason: String,
-    },
+    /// An answer the page shows. `since` is where its measurements end.
+    Read { wanted: Wanted, since: Option<u64> },
+    /// An order that was confirmed.
+    Do(Deed),
     /// The first ticket, which decides whether the table opens at all.
-    Follow {
-        game: String,
-    },
+    Follow { game: String },
     /// Another one, for a table that dials again.
     Ticket {
         game: String,
@@ -121,12 +112,9 @@ pub(super) enum Ask {
 
 /// What came back.
 pub(super) enum Said {
-    Overview(Box<Overview>),
-    Live(Box<Live>),
-    Metrics(Box<Metrics>),
-    Gateways(Vec<ListedGateway>),
-    Failed(What, Trouble),
-    Ended(String, Result<(), Trouble>),
+    Read(Wanted, Result<Answered, Trouble>),
+    /// The oldest order on its way was carried out, or was not.
+    Done(Result<(), Trouble>),
     Followed(String, Result<Following, Trouble>),
 }
 
@@ -136,9 +124,16 @@ pub(super) trait Door: Send + 'static {
     fn renew(&mut self) -> Result<(), Trouble>;
     /// One answer's JSON.
     fn read(&self, what: Reading<'_>) -> Result<Vec<u8>, Error>;
+    /// The answer to one of the newer pages' questions, as JSON.
+    fn question(&self, question: &Question) -> Result<Vec<u8>, Refusal>;
     /// Central's directory.
     fn gateways(&self) -> Result<Vec<ListedGateway>, Error>;
+    /// What Central answers one of its administrators.
+    fn central(&self, ask: client::Ask) -> Result<serde_json::Value, Error>;
+    /// Changes something at Central. `false`: it wants the password first.
+    fn change(&self, change: client::Change) -> Result<bool, Error>;
     fn end(&self, game: &str, reason: &str) -> Result<(), Trouble>;
+    fn order(&self, order: &Order) -> Result<(), Trouble>;
     fn follow(&self, game: &str) -> Result<Following, Trouble>;
     fn leave(&mut self);
 }
@@ -163,8 +158,8 @@ impl AtGateway {
         let token = self
             .central
             .call(move |account| account.act_token(&gateway, act, &named))
-            .map_err(Trouble::opening)?;
-        done(session, &token).map_err(|turned| Trouble::acting(turned.error))
+            .map_err(opening)?;
+        done(session, &token).map_err(|turned| acting(turned.error))
     }
 }
 
@@ -175,20 +170,20 @@ impl Door for AtGateway {
             let token = self
                 .central
                 .call(move |account| account.administrator_token(&gateway))
-                .map_err(Trouble::opening)?;
+                .map_err(opening)?;
             match session.renew(&token) {
                 Ok(()) => return Ok(()),
                 // The gateway restarted and knows the session no more: a new
                 // one is asked for below.
                 Err(Error::Rejected) => self.session = None,
-                Err(error) => return Err(Trouble::opening(error)),
+                Err(error) => return Err(opening(error)),
             }
         }
         let gateway = self.gateway.clone();
         let opened = self
             .central
             .call(move |account| account.administer(&gateway).map_err(|turned| turned.error));
-        self.session = Some(opened.map_err(Trouble::opening)?);
+        self.session = Some(opened.map_err(opening)?);
         Ok(())
     }
 
@@ -196,8 +191,42 @@ impl Door for AtGateway {
         self.session.as_ref().ok_or(Error::Rejected)?.read(what)
     }
 
+    fn question(&self, question: &Question) -> Result<Vec<u8>, Refusal> {
+        let session = self.session.as_ref().ok_or(Refusal::Session)?;
+        session.ask(&question.path())
+    }
+
     fn gateways(&self) -> Result<Vec<ListedGateway>, Error> {
         self.central.call(|account| account.listed_gateways())
+    }
+
+    fn central(&self, ask: client::Ask) -> Result<serde_json::Value, Error> {
+        self.central
+            .call(move |account| account.administration(ask))
+    }
+
+    fn change(&self, change: client::Change) -> Result<bool, Error> {
+        self.central
+            .call(move |account| account.change_at_central(change))
+    }
+
+    fn order(&self, order: &Order) -> Result<(), Trouble> {
+        let session = self.session.as_ref().ok_or(Trouble::Unreachable)?;
+        // Central signs this very order, for this moment and once.
+        let asked = order.token().ok_or(Trouble::NotNow)?;
+        let gateway = self.gateway.clone();
+        let token = self
+            .central
+            .call(move |account| account.order_token(&gateway, asked))
+            .map_err(|error| match error {
+                // A Central from before orders says no more than this, and the
+                // right to read stands as it did.
+                Error::Rejected | Error::TermsRequired => Trouble::Refused,
+                error => opening(error),
+            })?;
+        session
+            .order(&order.path(), &order.body(token.expose()))
+            .map_err(ordering)
     }
 
     fn end(&self, game: &str, reason: &str) -> Result<(), Trouble> {
@@ -282,13 +311,27 @@ fn work(mut door: impl Door, asked: &mpsc::Receiver<Ask>, say: &mpsc::Sender<Sai
         let stood = open;
         // Nobody may be left to hear it: a followed table outlives the page.
         let _ = match ask {
-            Ask::Read(what) => {
-                let read = asked_of(&mut door, &mut open, |door| read(door, what));
-                say.send(read.unwrap_or_else(|trouble| Said::Failed(what, trouble)))
+            Ask::Read { wanted, since } => {
+                let read = match wanted.side() {
+                    Side::Gateway => {
+                        asked_of(&mut door, &mut open, |door| read(door, &wanted, since))
+                    }
+                    // Central needs no session here, and says nothing about it.
+                    Side::Central => of_central(&door, &wanted),
+                };
+                say.send(Said::Read(wanted, read))
             }
-            Ask::End { game, reason } => {
-                let ended = asked_of(&mut door, &mut open, |door| door.end(&game, &reason));
-                say.send(Said::Ended(game, ended))
+            Ask::Do(deed) => {
+                let done = match &deed {
+                    Deed::Close { game, reason } => {
+                        asked_of(&mut door, &mut open, |door| door.end(game, reason))
+                    }
+                    Deed::Gateway(order) => {
+                        asked_of(&mut door, &mut open, |door| door.order(order))
+                    }
+                    Deed::Central(change) => changed(&door, change.clone()),
+                };
+                say.send(Said::Done(done))
             }
             Ask::Follow { game } => {
                 let ticket = asked_of(&mut door, &mut open, |door| door.follow(&game));
@@ -355,26 +398,76 @@ fn asked_of<D: Door, T>(
     answer
 }
 
-fn read(door: &impl Door, what: What) -> Result<Said, Trouble> {
+/// What the gateway says.
+fn read(door: &impl Door, wanted: &Wanted, since: Option<u64>) -> Result<Answered, Trouble> {
     fn from<T: serde::de::DeserializeOwned>(
         answer: Result<Vec<u8>, Error>,
-    ) -> Result<Box<T>, Error> {
-        serde_json::from_slice(&answer?).map_err(|_| Error::Unavailable)
+    ) -> Result<Box<T>, Trouble> {
+        serde_json::from_slice(&answer.map_err(reading)?).map_err(|_| Trouble::Unfit)
     }
-    match what {
-        What::Overview => from(door.read(Reading::Overview)).map(Said::Overview),
-        What::Live => from(door.read(Reading::Live)).map(Said::Live),
-        What::Metrics { since } => {
-            from(door.read(Reading::Metrics { since, game: None })).map(Said::Metrics)
+    Ok(match wanted {
+        Wanted::Overview => Answered::Overview(from(door.read(Reading::Overview))?),
+        Wanted::Live => Answered::Live(from(door.read(Reading::Live))?),
+        Wanted::Metrics => {
+            Answered::Metrics(from(door.read(Reading::Metrics { since, game: None }))?)
         }
-        What::Gateways => door.gateways().map(Said::Gateways),
+        Wanted::Gateway(question) => question
+            .answered(&door.question(question).map_err(asking)?)
+            .ok_or(Trouble::Unfit)?,
+        Wanted::Directory | Wanted::Central(_) => return Err(Trouble::Missing),
+    })
+}
+
+/// What Central says.
+fn of_central(door: &impl Door, wanted: &Wanted) -> Result<Answered, Trouble> {
+    match wanted {
+        Wanted::Directory => {
+            let gateways = door.gateways().map_err(at_central)?;
+            Ok(Answered::Directory(
+                gateways.into_iter().map(listed).collect(),
+            ))
+        }
+        Wanted::Central(asked) => {
+            // A question this client's Central does not know has no answer.
+            let ask = asked
+                .ask(crate::wallclock::unix())
+                .ok_or(Trouble::Missing)?;
+            let answer = door.central(ask).map_err(at_central)?;
+            serde_json::from_value(answer)
+                .map(|answer| Answered::Central(Box::new(answer)))
+                .map_err(|_| Trouble::Unfit)
+        }
+        _ => Err(Trouble::Missing),
     }
-    .map_err(|error| Trouble::reading(what, error))
+}
+
+fn changed(door: &impl Door, change: client::Change) -> Result<(), Trouble> {
+    match door.change(change) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Trouble::Password),
+        // Whoever may not do it may not see it either: said, not hidden.
+        Err(Error::Rejected | Error::TermsRequired) => Err(Trouble::Refused),
+        Err(error) => Err(at_central(error)),
+    }
+}
+
+fn listed(gateway: ListedGateway) -> Listed {
+    Listed {
+        name: gateway.name,
+        origin: gateway.origin,
+        version: gateway.version,
+        online: gateway.online,
+        counts: gateway
+            .activity
+            .map(|counts| (counts.players, counts.tables, counts.games)),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_client_core::manage::desk::wanted::AtCentral;
+    use baylee_client_core::manage::made_up;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -392,6 +485,12 @@ mod tests {
         fails: Option<Error>,
         ends: Option<Trouble>,
         ordered: Arc<AtomicU32>,
+        /// What a question of the newer pages comes to.
+        lacks: Option<Refusal>,
+        /// What Central says.
+        central: Option<Error>,
+        /// It wants the password before a change.
+        password: bool,
     }
 
     impl Door for Pretend {
@@ -409,8 +508,23 @@ mod tests {
             }
             self.fails.map_or_else(|| Ok(b"{}".to_vec()), Err)
         }
+        fn question(&self, _: &Question) -> Result<Vec<u8>, Refusal> {
+            let answer = made_up::STATISTICS.as_bytes().to_vec();
+            self.lacks.map_or(Ok(answer), Err)
+        }
         fn gateways(&self) -> Result<Vec<ListedGateway>, Error> {
             Err(self.fails.unwrap_or(Error::Rejected))
+        }
+        fn central(&self, _: client::Ask) -> Result<serde_json::Value, Error> {
+            let answer = serde_json::from_str(made_up::central::OVERVIEW).expect("JSON");
+            self.central.map_or(Ok(answer), Err)
+        }
+        fn change(&self, _: client::Change) -> Result<bool, Error> {
+            self.central.map_or(Ok(!self.password), Err)
+        }
+        fn order(&self, _: &Order) -> Result<(), Trouble> {
+            self.ordered.fetch_add(1, Ordering::SeqCst);
+            self.ends.map_or(Ok(()), Err)
         }
         fn end(&self, _: &str, _: &str) -> Result<(), Trouble> {
             self.ordered.fetch_add(1, Ordering::SeqCst);
@@ -427,6 +541,23 @@ mod tests {
             self.left.fetch_add(1, Ordering::SeqCst);
         }
     }
+
+    fn of(wanted: Wanted) -> Ask {
+        Ask::Read {
+            wanted,
+            since: None,
+        }
+    }
+
+    fn close() -> Ask {
+        Ask::Do(Deed::Close {
+            game: "g".into(),
+            reason: "stuck".into(),
+        })
+    }
+
+    const COUNTS: Wanted = Wanted::Gateway(Question::Statistics { days: 30 });
+    const CENTRAL: Wanted = Wanted::Central(AtCentral::Overview);
 
     fn next(worker: &mut Worker) -> Said {
         let until = Instant::now() + Duration::from_secs(10);
@@ -454,8 +585,8 @@ mod tests {
             ..Pretend::default()
         };
         let mut worker = Worker::start(door.clone()).expect("a thread");
-        assert!(worker.ask(Ask::Read(What::Live)));
-        assert!(matches!(next(&mut worker), Said::Live(_)));
+        assert!(worker.ask(of(Wanted::Live)));
+        assert!(matches!(next(&mut worker), Said::Read(Wanted::Live, Ok(_))));
         assert_eq!(door.renewed.load(Ordering::SeqCst), 2);
     }
 
@@ -468,10 +599,10 @@ mod tests {
         };
         let mut worker = Worker::start(door.clone()).expect("a thread");
         for _ in 0..2 {
-            assert!(worker.ask(Ask::Read(What::Live)));
+            assert!(worker.ask(of(Wanted::Live)));
             assert!(matches!(
                 next(&mut worker),
-                Said::Failed(What::Live, Trouble::RightEnded)
+                Said::Read(Wanted::Live, Err(Trouble::RightEnded))
             ));
         }
         assert_eq!(door.read.load(Ordering::SeqCst), 1);
@@ -491,22 +622,19 @@ mod tests {
             ..Pretend::default()
         };
         let mut worker = Worker::start(door.clone()).expect("a thread");
-        for what in [What::Live, What::Overview, What::Live, What::Live] {
-            assert!(worker.ask(Ask::Read(what)));
+        for wanted in [Wanted::Live, Wanted::Overview, COUNTS, Wanted::Live] {
+            assert!(worker.ask(of(wanted)));
             assert!(matches!(
                 next(&mut worker),
-                Said::Failed(_, Trouble::RightEnded)
+                Said::Read(_, Err(Trouble::RightEnded))
             ));
         }
         assert_eq!(door.read.load(Ordering::SeqCst), 2, "once, and once more");
         assert_eq!(door.renewed.load(Ordering::SeqCst), 2);
-        assert!(worker.ask(Ask::End {
-            game: "g".into(),
-            reason: "over".into(),
-        }));
+        assert!(worker.ask(close()));
         assert!(matches!(
             next(&mut worker),
-            Said::Ended(_, Err(Trouble::RightEnded))
+            Said::Done(Err(Trouble::RightEnded))
         ));
     }
 
@@ -526,8 +654,8 @@ mod tests {
             };
             let mut worker = Worker::start(door.clone()).expect("a thread");
             for nth in 1..=2 {
-                assert!(worker.ask(Ask::Read(What::Live)));
-                let Said::Failed(What::Live, trouble) = next(&mut worker) else {
+                assert!(worker.ask(of(Wanted::Live)));
+                let Said::Read(Wanted::Live, Err(trouble)) = next(&mut worker) else {
                     panic!("{fails:?} is no answer");
                 };
                 assert_eq!(trouble, says, "{fails:?}");
@@ -536,13 +664,13 @@ mod tests {
         }
         // Central's directory is not this gateway's right.
         let mut worker = Worker::start(Pretend::default()).expect("a thread");
-        assert!(worker.ask(Ask::Read(What::Gateways)));
+        assert!(worker.ask(of(Wanted::Directory)));
         assert!(matches!(
             next(&mut worker),
-            Said::Failed(What::Gateways, Trouble::Unreachable)
+            Said::Read(Wanted::Directory, Err(Trouble::Missing))
         ));
-        assert!(worker.ask(Ask::Read(What::Live)));
-        assert!(matches!(next(&mut worker), Said::Live(_)));
+        assert!(worker.ask(of(Wanted::Live)));
+        assert!(matches!(next(&mut worker), Said::Read(Wanted::Live, Ok(_))));
     }
 
     /// An order the gateway took no session for is given once more with a new
@@ -560,11 +688,8 @@ mod tests {
                 ..Pretend::default()
             };
             let mut worker = Worker::start(door.clone()).expect("a thread");
-            assert!(worker.ask(Ask::End {
-                game: "g".into(),
-                reason: "stuck".into(),
-            }));
-            let Said::Ended(_, Err(trouble)) = next(&mut worker) else {
+            assert!(worker.ask(close()));
+            let Said::Done(Err(trouble)) = next(&mut worker) else {
                 panic!("{ends:?} ends nothing");
             };
             assert_eq!(trouble, ends);
@@ -594,5 +719,84 @@ mod tests {
         assert_eq!(door.left.load(Ordering::SeqCst), 0);
         drop(table);
         assert!(settles(&door.left, 1), "then it signs out at the gateway");
+    }
+
+    /// A gateway from before a question, and a Central that knows nothing of
+    /// this account: their part of the page goes, and the right stays.
+    #[test]
+    fn what_a_server_does_not_have_ends_no_right() {
+        let door = Pretend {
+            lacks: Some(Refusal::Missing),
+            central: Some(Error::Rejected),
+            ..Pretend::default()
+        };
+        let mut worker = Worker::start(door.clone()).expect("a thread");
+        for wanted in [COUNTS, CENTRAL] {
+            assert!(worker.ask(of(wanted.clone())));
+            let Said::Read(said, Err(Trouble::Missing)) = next(&mut worker) else {
+                panic!("{wanted:?} is not there");
+            };
+            assert_eq!(said, wanted);
+        }
+        assert!(worker.ask(of(Wanted::Live)));
+        assert!(matches!(next(&mut worker), Said::Read(Wanted::Live, Ok(_))));
+        assert_eq!(door.renewed.load(Ordering::SeqCst), 1, "no new session");
+    }
+
+    #[test]
+    fn central_answers_without_a_session_at_the_gateway() {
+        let door = Pretend {
+            over: Some(0),
+            ..Pretend::default()
+        };
+        let mut worker = Worker::start(door).expect("a thread");
+        assert!(worker.ask(of(CENTRAL)));
+        assert!(matches!(
+            next(&mut worker),
+            Said::Read(_, Ok(Answered::Central(_)))
+        ));
+        assert!(worker.ask(of(COUNTS)));
+        assert!(matches!(
+            next(&mut worker),
+            Said::Read(_, Err(Trouble::RightEnded))
+        ));
+    }
+
+    #[test]
+    fn a_question_brings_its_own_answer() {
+        let mut worker = Worker::start(Pretend::default()).expect("a thread");
+        assert!(worker.ask(of(COUNTS)));
+        assert!(matches!(
+            next(&mut worker),
+            Said::Read(_, Ok(Answered::Statistics(_)))
+        ));
+    }
+
+    #[test]
+    fn a_change_at_central_says_what_became_of_it() {
+        for (password, central, says) in [
+            (false, None, Ok(())),
+            (true, None, Err(Trouble::Password)),
+            (false, Some(Error::Rejected), Err(Trouble::Refused)),
+            (false, Some(Error::Conflict), Err(Trouble::NotNow)),
+            (false, Some(Error::Busy), Err(Trouble::Busy)),
+            (false, Some(Error::Unavailable), Err(Trouble::Unreachable)),
+        ] {
+            let door = Pretend {
+                central,
+                password,
+                ..Pretend::default()
+            };
+            let mut worker = Worker::start(door).expect("a thread");
+            let change = client::Change::SetAiEnabled {
+                account: [1; 16],
+                enabled: false,
+            };
+            assert!(worker.ask(Ask::Do(Deed::Central(change))));
+            let Said::Done(done) = next(&mut worker) else {
+                panic!("nothing came of it");
+            };
+            assert_eq!(done, says);
+        }
     }
 }

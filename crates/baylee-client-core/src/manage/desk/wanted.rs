@@ -1,0 +1,695 @@
+//! What a page wants to know, whom it asks, what came back and how old that is.
+//!
+//! A page asks by naming the answer it shows ([`Wanted`]); what it named last is
+//! asked for while it stands, and nothing else. Every answer of an
+//! administrator's lies in one place ([`Answers`]), so that all of it goes at
+//! once when the right does.
+
+use central_api::admin::client::Ask;
+use central_api::admin::games::{GameFilter, GameSeats, LATEST};
+use central_api::ranked::Format;
+use central_api::reports::{ReportFilter, ReportSort};
+use serde::de::DeserializeOwned;
+
+use super::section::Side;
+use crate::i18n::Phrase;
+use crate::manage::asks::Question;
+use crate::manage::central::{Answer, Id, ReportState};
+use crate::manage::{
+    Live, Metrics, Overview, ai_results, balance, card_use, cards, connections, games, modes,
+    notices, play_times, players, server, statistics, tables,
+};
+
+const DAY: i64 = 86_400;
+/// How many reports are asked for at once.
+pub const REPORTS_A_PAGE: u32 = 50;
+/// How far back the ranked games are listed.
+const GAMES_BACK: i64 = central_api::admin::games::MAX_PERIOD_DAYS - 1;
+
+/// What is asked of Central by one of its administrators.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AtCentral {
+    /// Its counts.
+    Overview,
+    /// Its statistics, of so many days.
+    Statistics(u16),
+    /// Where people sign in from.
+    Countries,
+    /// Finished ranked games.
+    Games {
+        /// Of this format alone.
+        format: Option<String>,
+        /// Who sat there.
+        seats: Seats,
+        /// The `next` of the page before.
+        before: Option<Id>,
+    },
+    /// Accounts.
+    Accounts {
+        /// Part of a name, or `#` and a tag.
+        text: String,
+        /// The last of the page before.
+        before: Option<Id>,
+    },
+    /// One of them.
+    Account(Id),
+    /// Its ranked games.
+    AccountGames {
+        /// Whose.
+        account: Id,
+        /// The `next` of the page before.
+        before: Option<Id>,
+    },
+    /// The AI players.
+    AiPlayers,
+    /// Their settings.
+    AiSettings,
+    /// Bug reports.
+    Reports {
+        /// In this state alone.
+        state: Option<ReportState>,
+        /// With these words.
+        text: String,
+        /// How many to skip.
+        offset: u32,
+    },
+    /// One of them.
+    Report(Id),
+    /// Registered gateways.
+    Gateways {
+        /// The last of the page before.
+        before: Option<Id>,
+    },
+    /// The audit.
+    Audit {
+        /// About this account alone.
+        account: Option<Id>,
+        /// The last of the page before.
+        before: Option<Id>,
+    },
+    /// The ladder, of so many days.
+    Ladder(u16),
+    /// The AI players' results.
+    AiResults(u16),
+    /// The tasks and the Tower.
+    Challenges(u16),
+    /// The chat.
+    ChatHealth(u16),
+}
+
+/// Who sat in a ranked game, for the filter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Seats {
+    /// Anybody.
+    #[default]
+    Everyone,
+    /// People alone.
+    People,
+    /// A person and an AI player.
+    Mixed,
+    /// AI players alone.
+    Ai,
+}
+
+impl AtCentral {
+    /// The question as Central takes it, at `now` in Unix seconds. None where
+    /// it is none Central would answer.
+    #[must_use]
+    pub fn ask(&self, now: i64) -> Option<Ask> {
+        let ask = match self {
+            Self::Overview => Ask::Overview {},
+            Self::Statistics(days) => Ask::Statistics { days: *days },
+            Self::Countries => Ask::Countries {},
+            Self::Games {
+                format,
+                seats,
+                before,
+            } => Ask::Games {
+                filter: GameFilter {
+                    format: match format {
+                        Some(format) => Some(format.parse::<Format>().ok()?),
+                        None => None,
+                    },
+                    seats: match seats {
+                        Seats::Everyone => GameSeats::Everyone,
+                        Seats::People => GameSeats::People,
+                        Seats::Mixed => GameSeats::Mixed,
+                        Seats::Ai => GameSeats::Ai,
+                    },
+                    from: ((now.div_euclid(DAY) - GAMES_BACK) * DAY).max(0),
+                    until: ((now.div_euclid(DAY) + 1) * DAY).min(LATEST),
+                },
+                before: *before,
+            },
+            Self::Accounts { text, before } => Ask::Accounts {
+                query: Some(text.trim().to_owned()).filter(|text| !text.is_empty()),
+                before: *before,
+            },
+            Self::Account(account) => Ask::Account { account: *account },
+            Self::AccountGames { account, before } => Ask::AccountGames {
+                account: *account,
+                before: *before,
+            },
+            Self::AiPlayers => Ask::AiPlayers {},
+            Self::AiSettings => Ask::AiSettings {},
+            Self::Reports {
+                state,
+                text,
+                offset,
+            } => Ask::Reports {
+                filter: Box::new(ReportFilter {
+                    statuses: state.and_then(ReportState::status).into_iter().collect(),
+                    q: Some(text.trim().to_owned()).filter(|text| !text.is_empty()),
+                    ..ReportFilter::default()
+                }),
+                sort: ReportSort::Received,
+                descending: true,
+                offset: *offset,
+                limit: REPORTS_A_PAGE,
+            },
+            Self::Report(report) => Ask::Report { report: *report },
+            Self::Gateways { before } => Ask::Gateways {
+                state: None,
+                before: *before,
+            },
+            Self::Audit { account, before } => Ask::Audit {
+                account: *account,
+                before: *before,
+            },
+            Self::Ladder(days) => Ask::Ladder { days: *days },
+            Self::AiResults(days) => Ask::AiResults { days: *days },
+            Self::Challenges(days) => Ask::Challenges { days: *days },
+            Self::ChatHealth(days) => Ask::ChatHealth { days: *days },
+        };
+        ask.valid().then_some(ask)
+    }
+}
+
+/// An answer a page wants.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Wanted {
+    /// The gateway's counts.
+    Overview,
+    /// Who is here and which tables are open.
+    Live,
+    /// What the machine measured since the last answer.
+    Metrics,
+    /// What the listed gateways say of themselves.
+    Directory,
+    /// Another question at the gateway.
+    Gateway(Question),
+    /// A question at Central.
+    Central(AtCentral),
+}
+
+impl Wanted {
+    /// Whose right it needs. The directory is anybody's to read, and shown to
+    /// Central's administrators.
+    #[must_use]
+    pub const fn side(&self) -> Side {
+        match self {
+            Self::Overview | Self::Live | Self::Metrics | Self::Gateway(_) => Side::Gateway,
+            Self::Directory | Self::Central(_) => Side::Central,
+        }
+    }
+
+    /// How often it is asked for while a page shows it, in seconds.
+    fn every(&self) -> f64 {
+        match self {
+            Self::Live | Self::Metrics | Self::Gateway(Question::Tables) => 5.0,
+            Self::Overview => 30.0,
+            Self::Directory
+            | Self::Gateway(Question::Announcements | Question::Server { .. })
+            | Self::Central(AtCentral::Overview | AtCentral::AiPlayers) => 60.0,
+            // Counted at most once a minute, and a long answer besides.
+            _ => 300.0,
+        }
+    }
+}
+
+/// A gateway of the directory with its own counts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Listed {
+    /// Its address.
+    pub origin: String,
+    /// What its operator calls it.
+    pub name: String,
+    /// The build it reported.
+    pub version: String,
+    /// Whether Central heard from it just now.
+    pub online: bool,
+    /// Its people, tables and games, where it reports them.
+    pub counts: Option<(u32, u32, u32)>,
+}
+
+/// What came back.
+#[derive(Clone, Debug)]
+pub enum Answered {
+    /// [`Wanted::Overview`].
+    Overview(Box<Overview>),
+    /// [`Wanted::Live`].
+    Live(Box<Live>),
+    /// [`Wanted::Metrics`].
+    Metrics(Box<Metrics>),
+    /// [`Wanted::Directory`].
+    Directory(Vec<Listed>),
+    /// [`Question::Statistics`].
+    Statistics(Box<statistics::Statistics>),
+    /// [`Question::CardUse`].
+    CardUse(Box<card_use::CardUse>),
+    /// [`Question::Balance`].
+    Balance(Box<balance::Balance>),
+    /// [`Question::People`].
+    People(Box<play_times::People>),
+    /// [`Question::Connections`].
+    Connections(Box<connections::Connections>),
+    /// [`Question::AiResults`].
+    AiResults(Box<ai_results::AiResults>),
+    /// [`Question::Modes`].
+    Modes(Box<modes::Modes>),
+    /// [`Question::Games`].
+    Games(games::GamePage),
+    /// [`Question::Players`].
+    Players(players::PlayerPage),
+    /// [`Question::Player`].
+    Person(Box<players::Person>),
+    /// [`Question::Cards`].
+    Cards(cards::CardPage),
+    /// [`Question::Blocks`].
+    Blocks(cards::BlockPage),
+    /// [`Question::Sets`].
+    Sets(cards::Sets),
+    /// [`Question::Set`].
+    Set(cards::SetCards),
+    /// [`Question::Announcements`].
+    Announcements(notices::Announcements),
+    /// [`Question::Tables`].
+    Tables(tables::Tables),
+    /// [`Question::Server`].
+    Server(Box<server::Server>),
+    /// Central's.
+    Central(Box<Answer>),
+}
+
+fn read<T: DeserializeOwned>(answer: &[u8]) -> Option<T> {
+    serde_json::from_slice(answer).ok()
+}
+
+impl Question {
+    /// The gateway's answer to it. None where it is none.
+    #[must_use]
+    pub fn answered(&self, answer: &[u8]) -> Option<Answered> {
+        Some(match self {
+            Self::Statistics { .. } => Answered::Statistics(read(answer)?),
+            Self::CardUse { .. } => Answered::CardUse(read(answer)?),
+            Self::Balance { .. } => Answered::Balance(read(answer)?),
+            Self::People { .. } => Answered::People(read(answer)?),
+            Self::Connections { .. } => Answered::Connections(read(answer)?),
+            Self::AiResults { .. } => Answered::AiResults(read(answer)?),
+            Self::Modes { .. } => Answered::Modes(read(answer)?),
+            Self::Games(_) => Answered::Games(read(answer)?),
+            Self::Players { .. } => Answered::Players(read(answer)?),
+            Self::Player { .. } => Answered::Person(read(answer)?),
+            Self::Cards { .. } => Answered::Cards(read(answer)?),
+            Self::Blocks { .. } => Answered::Blocks(read(answer)?),
+            Self::Sets => Answered::Sets(read(answer)?),
+            Self::Set { .. } => Answered::Set(read(answer)?),
+            Self::Announcements => Answered::Announcements(read(answer)?),
+            Self::Tables => Answered::Tables(read(answer)?),
+            Self::Server { .. } => Answered::Server(read(answer)?),
+        })
+    }
+}
+
+/// Why something was not answered or not done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// The right over this gateway is over.
+    RightEnded,
+    /// Central gives nobody administration who plays a ranked match.
+    WhileRanked,
+    /// The budget of requests is spent.
+    Busy,
+    /// Central did not vouch for this order.
+    Refused,
+    /// The thing is no longer as the order took it: a game over, a ban lifted.
+    NotNow,
+    /// No place left to follow a game.
+    Full,
+    /// No answer.
+    Unreachable,
+    /// The server is from before the question, or the account is none of its
+    /// administrators: there is nothing to show.
+    Missing,
+    /// The server does not take the words or the moment.
+    Unfit,
+    /// Central wants the password first.
+    Password,
+}
+
+impl Trouble {
+    /// Whether nothing the right over the gateway let one read may be shown any
+    /// longer.
+    #[must_use]
+    pub const fn ends(self) -> bool {
+        matches!(self, Self::RightEnded | Self::WhileRanked)
+    }
+
+    /// What it says.
+    #[must_use]
+    pub const fn phrase(self) -> Phrase {
+        match self {
+            Self::RightEnded => Phrase::ManageRightEnded,
+            Self::WhileRanked => Phrase::ManageWhileRanked,
+            Self::Busy => Phrase::ManageBusy,
+            Self::Refused => Phrase::ManageRefused,
+            Self::NotNow => Phrase::ManageNotNow,
+            Self::Full => Phrase::ManageFull,
+            Self::Unreachable => Phrase::GatewayUnreachable,
+            Self::Missing => Phrase::ManageMissing,
+            Self::Unfit => Phrase::ManageUnfit,
+            Self::Password => Phrase::ManagePasswordFirst,
+        }
+    }
+}
+
+/// Before every moment: nothing is waited for.
+const AT_ONCE: f64 = f64::NEG_INFINITY;
+/// How soon after a failure something is asked for again, in seconds.
+const AGAIN: f64 = 5.0;
+/// How soon after an answer that says there is none.
+const MISSING_AGAIN: f64 = 600.0;
+/// An answer younger than this is shown again without asking.
+const YOUNG: f64 = 60.0;
+/// How many answers are kept.
+const KEPT: usize = 80;
+
+/// What is known of one wanted answer.
+#[derive(Clone, Debug)]
+pub struct Slot {
+    wanted: Wanted,
+    /// The last answer.
+    answer: Option<Answered>,
+    /// When it came, in the page's seconds.
+    came: Option<f64>,
+    /// Another is on its way.
+    asked: bool,
+    /// An order was given since, which may have changed it.
+    outdated: bool,
+    /// Not before then.
+    not_before: f64,
+    /// Why none came since.
+    trouble: Option<Trouble>,
+    /// When a page last wanted it.
+    used: f64,
+}
+
+impl Slot {
+    /// The answer.
+    #[must_use]
+    pub fn answer(&self) -> Option<&Answered> {
+        self.answer.as_ref()
+    }
+
+    /// When it came.
+    #[must_use]
+    pub const fn came(&self) -> Option<f64> {
+        self.came
+    }
+
+    /// Why none came since.
+    #[must_use]
+    pub const fn trouble(&self) -> Option<Trouble> {
+        self.trouble
+    }
+
+    /// Whether another is on its way.
+    #[must_use]
+    pub const fn asked(&self) -> bool {
+        self.asked
+    }
+}
+
+/// Every answer an administrator was given.
+#[derive(Clone, Debug, Default)]
+pub struct Answers {
+    slots: Vec<Slot>,
+}
+
+impl Answers {
+    /// What is known of `wanted`.
+    #[must_use]
+    pub fn of(&self, wanted: &Wanted) -> Option<&Slot> {
+        self.slots.iter().find(|slot| slot.wanted == *wanted)
+    }
+
+    fn slot(&mut self, wanted: &Wanted) -> &mut Slot {
+        let at = self
+            .slots
+            .iter()
+            .position(|slot| slot.wanted == *wanted)
+            .unwrap_or_else(|| {
+                self.slots.push(Slot {
+                    wanted: wanted.clone(),
+                    answer: None,
+                    came: None,
+                    asked: false,
+                    outdated: false,
+                    not_before: AT_ONCE,
+                    trouble: None,
+                    used: 0.0,
+                });
+                self.slots.len() - 1
+            });
+        &mut self.slots[at]
+    }
+
+    /// Whether `wanted` is to be asked for at `now`, for a page that was opened
+    /// at `opened`. Say with [`Answers::sent`] that it was.
+    pub fn due(&mut self, wanted: &Wanted, now: f64, opened: f64) -> bool {
+        let every = wanted.every();
+        let slot = self.slot(wanted);
+        slot.used = now;
+        if slot.asked || now < slot.not_before {
+            return false;
+        }
+        slot.trouble.is_some()
+            || slot.outdated
+            || slot
+                .came
+                .is_none_or(|came| now >= came + every || came < opened - YOUNG)
+    }
+
+    /// `wanted` was asked for.
+    pub fn sent(&mut self, wanted: &Wanted) {
+        self.slot(wanted).asked = true;
+    }
+
+    /// What came of asking for `wanted`.
+    pub fn take(&mut self, wanted: &Wanted, now: f64, answer: Result<Answered, Trouble>) {
+        let slot = self.slot(wanted);
+        slot.asked = false;
+        slot.outdated = false;
+        match answer {
+            Ok(answer) => {
+                slot.answer = Some(answer);
+                slot.came = Some(now);
+                slot.trouble = None;
+                slot.not_before = AT_ONCE;
+            }
+            Err(trouble) => {
+                slot.trouble = Some(trouble);
+                slot.not_before = now
+                    + if trouble == Trouble::Missing {
+                        MISSING_AGAIN
+                    } else {
+                        AGAIN
+                    };
+                if trouble == Trouble::Missing {
+                    slot.answer = None;
+                    slot.came = None;
+                }
+            }
+        }
+        self.forget();
+    }
+
+    /// Everything of `side` is asked for again as soon as a page shows it: an
+    /// order may have changed any of it.
+    pub fn outdated(&mut self, side: Side) {
+        for slot in &mut self.slots {
+            if slot.wanted.side() == side {
+                slot.outdated = true;
+                slot.not_before = AT_ONCE;
+            }
+        }
+    }
+
+    /// `wanted` may be asked for again at once.
+    pub fn again(&mut self, wanted: &Wanted) {
+        self.slot(wanted).not_before = AT_ONCE;
+    }
+
+    /// Nothing of `side` is known any longer, for `trouble`. All of it waits
+    /// before it is asked for again: the answers that say so would otherwise
+    /// end one another, and each be asked for at once.
+    pub fn end(&mut self, side: Side, trouble: Trouble, now: f64) {
+        for slot in &mut self.slots {
+            if slot.wanted.side() == side {
+                slot.answer = None;
+                slot.came = None;
+                slot.outdated = false;
+                slot.trouble = Some(trouble);
+                slot.not_before = now + AGAIN;
+            }
+        }
+    }
+
+    /// The answers nobody looked at for the longest go first.
+    fn forget(&mut self) {
+        while self.slots.len() > KEPT {
+            let oldest = self
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|(_, slot)| !slot.asked)
+                .min_by(|(_, a), (_, b)| a.used.total_cmp(&b.used))
+                .map(|(at, _)| at);
+            let Some(oldest) = oldest else { return };
+            self.slots.swap_remove(oldest);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::manage::made_up;
+
+    fn live() -> Answered {
+        Answered::Live(Box::default())
+    }
+
+    #[test]
+    fn an_answer_is_asked_for_while_it_is_shown_and_not_every_moment() {
+        let mut answers = Answers::default();
+        assert!(answers.due(&Wanted::Live, 10.0, 10.0));
+        answers.sent(&Wanted::Live);
+        assert!(!answers.due(&Wanted::Live, 20.0, 10.0), "it is on its way");
+        answers.take(&Wanted::Live, 21.0, Ok(live()));
+        assert!(!answers.due(&Wanted::Live, 24.0, 10.0));
+        assert!(answers.due(&Wanted::Live, 26.0, 10.0));
+        let long = Wanted::Gateway(Question::Statistics { days: 30 });
+        answers.sent(&long);
+        answers.take(&long, 30.0, Ok(live()));
+        assert!(!answers.due(&long, 200.0, 10.0));
+        assert!(answers.due(&long, 200.0, 199.0), "a page opened anew asks");
+        assert!(!answers.due(&long, 60.0, 59.0), "but not for a young one");
+    }
+
+    #[test]
+    fn a_failure_keeps_the_answer_and_waits() {
+        let mut answers = Answers::default();
+        answers.take(&Wanted::Live, 1.0, Ok(live()));
+        answers.take(&Wanted::Live, 9.0, Err(Trouble::Unreachable));
+        let slot = answers.of(&Wanted::Live).expect("known");
+        assert!(slot.answer().is_some());
+        assert_eq!(slot.came(), Some(1.0), "what is shown is that old");
+        assert!(!answers.due(&Wanted::Live, 12.0, 0.0));
+        assert!(answers.due(&Wanted::Live, 14.0, 0.0));
+    }
+
+    #[test]
+    fn what_a_server_does_not_have_is_not_asked_for_again_and_again() {
+        let mut answers = Answers::default();
+        let wanted = Wanted::Central(AtCentral::Overview);
+        answers.take(&wanted, 1.0, Ok(live()));
+        answers.take(&wanted, 9.0, Err(Trouble::Missing));
+        assert!(answers.of(&wanted).expect("known").answer().is_none());
+        assert!(!answers.due(&wanted, 500.0, 499.0));
+        assert!(answers.due(&wanted, 620.0, 499.0));
+    }
+
+    #[test]
+    fn a_right_that_ends_takes_its_answers_and_leaves_the_others() {
+        let mut answers = Answers::default();
+        let central = Wanted::Central(AtCentral::Overview);
+        answers.take(&Wanted::Live, 1.0, Ok(live()));
+        answers.take(&central, 1.0, Ok(live()));
+        answers.end(Side::Gateway, Trouble::RightEnded, 0.0);
+        let live = answers.of(&Wanted::Live).expect("it says why");
+        assert!(live.answer().is_none() && live.came().is_none());
+        assert_eq!(live.trouble(), Some(Trouble::RightEnded));
+        assert!(!answers.due(&Wanted::Live, 1.0, 0.0));
+        assert!(answers.of(&central).is_some());
+        answers.outdated(Side::Central);
+        assert!(answers.due(&central, 2.0, 0.0));
+    }
+
+    #[test]
+    fn only_so_many_answers_are_kept() {
+        let mut answers = Answers::default();
+        for offset in 0..200 {
+            let wanted = Wanted::Gateway(Question::Blocks { offset });
+            answers.due(&wanted, f64::from(offset), 0.0);
+            answers.take(&wanted, f64::from(offset), Ok(live()));
+        }
+        assert_eq!(answers.slots.len(), KEPT);
+        assert!(
+            answers
+                .of(&Wanted::Gateway(Question::Blocks { offset: 199 }))
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn central_takes_every_question_of_a_page() {
+        const NOW: i64 = 1_798_137_000;
+        let id = [7; 16];
+        let games = |format: Option<&str>| AtCentral::Games {
+            format: format.map(str::to_owned),
+            seats: Seats::Mixed,
+            before: Some(id),
+        };
+        for asked in [
+            AtCentral::Overview,
+            AtCentral::Statistics(180),
+            AtCentral::Countries,
+            games(None),
+            games(Some("commander")),
+            AtCentral::Accounts {
+                text: "Mic".into(),
+                before: None,
+            },
+            AtCentral::Accounts {
+                text: " ".into(),
+                before: Some(id),
+            },
+            AtCentral::Account(id),
+            AtCentral::AiPlayers,
+            AtCentral::AiSettings,
+            AtCentral::Reports {
+                state: Some(ReportState::New),
+                text: "countdown".into(),
+                offset: 50,
+            },
+            AtCentral::Report(id),
+            AtCentral::Gateways { before: None },
+            AtCentral::Audit {
+                account: None,
+                before: None,
+            },
+        ] {
+            assert!(asked.ask(NOW).is_some(), "{asked:?}");
+        }
+        assert!(games(Some("chess")).ask(NOW).is_none());
+    }
+
+    #[test]
+    fn a_gateway_answer_is_read_by_its_question() {
+        let answer = Question::Statistics { days: 30 }.answered(made_up::STATISTICS.as_bytes());
+        assert!(matches!(answer, Some(Answered::Statistics(_))));
+        let answer = Question::Server { hours: 24 }.answered(b"not json");
+        assert!(answer.is_none());
+    }
+}

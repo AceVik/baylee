@@ -142,8 +142,10 @@ fn compact(
             .id();
         commands.entity(face).add_child(mark);
     }
-    let words = commands
-        .spawn((
+    // A sign alone stands in the middle of its button, with no room kept for
+    // words beside it.
+    let words = (!text.is_empty()).then(|| {
+        let words = (
             Text::new(text),
             tf_bold(kit.fonts, kit.m.small),
             TextColor(ink),
@@ -154,11 +156,12 @@ fn compact(
                 TextLayout::no_wrap()
             },
             Pickable::IGNORE,
-        ))
-        .id();
+        );
+        commands.spawn(words).id()
+    });
     commands
         .entity(face)
-        .add_child(words)
+        .add_children(words.as_slice())
         .add_children(trailing);
     if !dead {
         if weight != Weight::Ghost {

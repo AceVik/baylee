@@ -92,7 +92,7 @@ ManageCloseBody = Plus personne ne peut s’asseoir ici ni y lancer une partie. 
 ManageCloseDraft = Le draft s’arrête pour tous, ainsi que les parties en cours qui en font partie. Personne ne gagne ni ne perd. Les joueurs lisent votre motif.
 # Arguments: table
 ManageClosed = « { $table } » a été fermée.
-ManageDrafting = Draft en cours
+ManageDrafting = En draft
 # Arguments: count
 ManageFreeChairs = Places libres : { $count }
 # Arguments: player

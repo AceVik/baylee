@@ -40,6 +40,10 @@ struct Seed {
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
     chat_preview: bool,
+    /// What the gateway's administration says, as if a list had just brought
+    /// it: so many seconds to a maintenance, with a note and a line to the
+    /// table beside it.
+    maintenance: Option<i64>,
     /// Who the player is in the seeded social session, `Seeded` unless named.
     me: String,
     /// A conversation in the lobby's chat, who and what in order:
@@ -342,7 +346,7 @@ pub(super) fn apply_visual_overrides(
 pub(super) fn answer(
     body: &str,
     host: Option<&mut SocialHost>,
-    lobby: Option<&mut LobbyState>,
+    mut lobby: Option<&mut LobbyState>,
     mut duel: Option<&mut Duel>,
     pictures: Option<&mut Pictures>,
 ) -> String {
@@ -356,6 +360,7 @@ pub(super) fn answer(
     {
         return r#"{"error":"expected login:0..3, login:reveal, ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
     }
+    tell(lobby.as_deref_mut(), seed.maintenance);
     let mut social = 0;
     if seed.chat_preview
         && !(lobby.as_deref().is_some_and(|lobby| lobby.lobby.offline())
@@ -445,6 +450,38 @@ pub(super) fn answer(
     format!(
         "{{\"ok\":true,\"frames\":{social},\"stack\":{stack},\"away\":{away},\"portraits\":{portraits}}}"
     )
+}
+
+/// What an administration says to its players, `left` seconds before a
+/// maintenance; nothing any more with less than none.
+fn tell(lobby: Option<&mut LobbyState>, left: Option<i64>) {
+    use baylee_client_core::manage::desk::moments::written;
+    use baylee_client_core::manage::notices::{Announcement, TableLine, Weight};
+    let (Some(lobby), Some(left)) = (lobby, left) else {
+        return;
+    };
+    let (mut announced, mut lines) = (Vec::new(), Vec::new());
+    if left >= 0 {
+        let starts = crate::wallclock::unix() + left;
+        announced.push(Announcement {
+            id: format!("maintenance-{starts}"),
+            weight: Weight::Maintenance,
+            text: "The gateway gets an update. Running games go on where they were.".into(),
+            starts_at: written(starts),
+            ..Announcement::default()
+        });
+        announced.push(Announcement {
+            id: format!("note-{starts}"),
+            text: "The Friday draft begins at eight.".into(),
+            ..Announcement::default()
+        });
+        lines.push(TableLine {
+            id: format!("line-{starts}"),
+            text: "Your game is saved. Please finish the turn.".into(),
+            ..TableLine::default()
+        });
+    }
+    lobby.lobby.hear(announced, lines);
 }
 
 /// What a seed's word for a picture asks: `"still"` or `"moving"` (a

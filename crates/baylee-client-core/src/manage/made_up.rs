@@ -6,6 +6,8 @@
 //! hold its real answers against them, so they stay as the gateway writes them.
 //! A build that names none of them holds none of them.
 
+pub mod stand;
+
 /// `GET /manage/statistics?days=30`.
 pub const STATISTICS: &str = include_str!("made_up/statistics.json");
 /// `GET /manage/statistics/cards?days=30`.

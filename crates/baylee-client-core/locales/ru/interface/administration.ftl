@@ -92,7 +92,7 @@ ManageCloseBody = Сесть за этот стол или начать парт
 ManageCloseDraft = Драфт закончится для всех, как и партии, которые сейчас в нём идут. Никто не выиграет и не проиграет. Игроки прочтут вашу причину.
 # Arguments: table
 ManageClosed = Стол «{ $table }» закрыт.
-ManageDrafting = Идёт драфт
+ManageDrafting = Драфт
 # Arguments: count
 ManageFreeChairs = Свободных мест: { $count }
 # Arguments: player

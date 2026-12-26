@@ -332,6 +332,7 @@ impl Lobby {
         self.performer = Performer::Nobody;
         self.decks.clear();
         self.games.clear();
+        self.heard = super::heard::Heard::default();
         self.reclaimed.clear();
         self.resume_candidates.clear();
         self.discover_seats = false;
