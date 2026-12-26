@@ -11259,8 +11259,12 @@ playing it, and neither moves while a question stands.
 **The shelf's icons have no words** (owner, 26.12.2026). The sort buttons are
 an icon each (`ledge::tools`), 28 px and 6 px apart like the doors at the
 other end, and so are the two standing orders, which stand there now
-(§"The shelf's two switches"). One builder draws them all
-(`ledge::icons::icon_button`), in one of four looks: quiet, open (the door's
+(§"The shelf's two switches"). One builder draws them all, the burger, the
+log, the zones and the chat among them (`ledge::icons::icon_button`), with a
+mark of 14 px: at 12 the digits of the mana order and the letters of the name
+order ran together at one pixel to the point. The stack's switch has two
+marks, which stand in the middle of their button together. A button has one
+of four looks: quiet, open (the door's
 panel is up), on (lit ground, a candle ring twice as wide, the candle mark)
 and held. The order the hand is in is *on*. In a window under 1400 px and
 under a finger one sort button stands for the order the hand is in, and a
@@ -11277,7 +11281,12 @@ the doors that stand. Under 1400 px the question gained 58 px, over it 106
 lays the whole shelf out from 640 × 360 to 4K in every language. Under a
 finger the switches and the sort button are a finger wide, their face stays
 28 px, and `icons::Reach` takes the rest of the height below them, under the
-hand's cards; the question's tray stands on the window's middle and slides
+hand's cards. The doors and the burger beside them share what the widest
+pay row leaves (`tray::Doors::sized`): on a phone they are as wide as the
+switches, with the chat's or the Tower's door each is less, all alike, and
+none is ever under its 28 px square. A press reaches as far below them as
+below the switches;
+the question's tray stands on the window's middle and slides
 off it only where an end is in the way (`controls::Room`). A pointer's
 question that is too long for one line between the ends is written on two
 (`arrange`'s last rung, `buttons::TWO_LINE_PT`): on one it ran on, and took
@@ -11289,7 +11298,9 @@ stands over its control, else under it, else beside it, never on it and never
 out of the window's safe area (`hint::place`, measured, in the frame it is
 shown). It keeps up with a control that says something else (a switch that was
 pressed) and with one the shelf drew anew, and goes when a press was its
-answer. The focus a key moved shows it too; the focus a click leaves does not
+answer. Its two texts wrap at 320 px each: the limit stands on the lines and not on
+the bubble, which was laid out a line too short while it stood there. The
+focus a key moved shows it too; the focus a click leaves does not
 (`InputFocusVisible`). A finger gets the shell's panel on a hold
 (`TouchHelp`), which presses nothing.
 
@@ -15229,7 +15240,9 @@ ability and choice rows by index, which is the handle those two carry
 themselves because both are rebuilt from the current `LegalActions` when
 pressed. A pointer harness needs a button's position the way a keyboard one
 needs its action, and reading it back beats measuring it off a screenshot for
-the same reason `cards` does.
+the same reason `cards` does. The shelf's two switches are in it as `kind: "switch"` with
+`on`, and `tooltip` is the bubble that is up, its `lines` and its `rect`, or
+`null`.
 
 Browser rows join that same measured list as `kind: "browser-card"`, with the
 object slot in `object` and `label`; the search field and decline control use

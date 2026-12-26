@@ -954,6 +954,25 @@ mod tests {
         (app, fonts)
     }
 
+    /// A finger's tray in the shelf of a window this wide.
+    fn finger_tray(
+        commands: &mut Commands,
+        window_w: i32,
+        controls: Controls,
+        room: super::super::controls::Room,
+    ) -> Entity {
+        let wide = f32::from(u16::try_from(window_w).unwrap());
+        let side = super::super::Side::Mid(wide / 2.0, window_w);
+        let column = commands.spawn(super::super::column_node(side)).id();
+        let shelf = Node {
+            width: px(wide),
+            height: px(super::super::hand::LEDGE_H),
+            ..default()
+        };
+        commands.spawn(shelf).add_child(column);
+        controls.middle(commands, column, room, false)
+    }
+
     /// The same words under a finger, on a phone and on a 1280 window: in the
     /// tray, beside the row, and written out within the height it has. The
     /// sentence once stood as wide as its longest word and ran down over the
@@ -983,30 +1002,18 @@ mod tests {
             });
             let mut trays = Vec::new();
             let mut commands = app.world_mut().commands();
-            for lang in Lang::ALL {
+            let rooms = super::super::tests::finger_rooms(window_w, controls);
+            for (lang, room) in Lang::ALL
+                .into_iter()
+                .flat_map(|l| rooms.map(|room| (l, room)))
+            {
                 for words in [
                     Phrase::PhyrexianOpen,
                     Phrase::PhyrexianShort,
                     Phrase::PayLifeLast,
                 ] {
                     let words = words.text(lang);
-                    let column = commands
-                        .spawn(super::super::column_node(super::super::Side::Mid(
-                            f32::from(u16::try_from(window_w).unwrap()) / 2.0,
-                            window_w,
-                        )))
-                        .id();
-                    #[allow(clippy::cast_precision_loss)] // logical window width
-                    let shelf = commands
-                        .spawn(Node {
-                            width: px(window_w as f32),
-                            height: px(super::super::hand::LEDGE_H),
-                            ..default()
-                        })
-                        .id();
-                    commands.entity(shelf).add_child(column);
-                    let room = super::super::tests::finger_room(window_w, controls);
-                    let tray = controls.middle(&mut commands, column, room, false);
+                    let tray = finger_tray(&mut commands, window_w, controls, room);
                     let line = super::super::sentence(
                         &mut commands,
                         &fonts,

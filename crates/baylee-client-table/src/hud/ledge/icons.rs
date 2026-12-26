@@ -18,8 +18,9 @@ pub(super) const ICON: f32 = BUTTON_H;
 /// Between two of them.
 pub(super) const ICON_GAP: f32 = 6.0;
 
-/// The mark's size.
-const ICON_PT: f32 = 12.0;
+/// The mark's size: half its button. At 12 the digits and letters of the two
+/// sort orders ran together on a screen of one pixel to the point.
+const ICON_PT: f32 = 14.0;
 
 /// How a button stands there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

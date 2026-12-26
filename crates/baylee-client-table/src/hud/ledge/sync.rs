@@ -52,10 +52,9 @@ pub fn sync_ledge(
     } else {
         shelf_headline(&duel, lang, &texts)
     };
-    let window_w =
-        crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200, |w| w.x as i32);
+    let window_w = self::window_w(&windows, ui.as_deref());
     let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
-    let doors = tray::Doors::of(&duel, chat_news.as_deref());
+    let doors = tray::Doors::of(&duel, chat_news.as_deref()).sized(controls, window_w);
     // Both spectator choices are local. Changes in a survivor's stack,
     // priority, clock or decision between press and release must not replace
     // the UI entity that owns the click.
@@ -490,4 +489,10 @@ pub fn sync_ledge(
             commands.entity(row).add_child(button);
         }
     }
+}
+
+/// How wide the shelf is, in the units it is laid out in.
+#[allow(clippy::cast_possible_truncation)] // whole pixels are what it is told by
+pub(super) fn window_w(windows: &Query<&Window>, ui: Option<&UiScale>) -> i32 {
+    crate::hud::scale::window_space(windows, ui).map_or(1200, |w| w.x as i32)
 }

@@ -572,6 +572,10 @@ impl Client {
 
     /// Resizes the window and waits for the new layout to come to rest.
     pub fn resize(&mut self, viewport: Viewport) -> Result<Screen> {
+        if self.resized_by_sway(viewport)? {
+            self.confirm_size(viewport)?;
+            return self.settled();
+        }
         let size = json!({"width": viewport.width, "height": viewport.height});
         self.devctl.post("window", &size)?;
         if self.confirm_size(viewport).is_err() {
@@ -581,6 +585,21 @@ impl Client {
             self.confirm_size(viewport)?;
         }
         self.settled()
+    }
+
+    /// Under sway (a machine without a screen) the compositor is asked for the
+    /// size, over the socket `SWAYSOCK` names. A window that asks for itself is
+    /// offered its old size again with every frame, and never keeps either.
+    fn resized_by_sway(&self, viewport: Viewport) -> Result<bool> {
+        if std::env::var_os("SWAYSOCK").is_none() {
+            return Ok(false);
+        }
+        let pid = self.pid().context("no client to resize")?;
+        let Viewport { width, height, .. } = viewport;
+        let command = format!("[pid={pid}] resize set {width} px {height} px");
+        let status = Command::new("swaymsg").arg("-q").arg(&command).status()?;
+        ensure!(status.success(), "sway refused `{command}`");
+        Ok(true)
     }
 
     /// Runs `check` at every viewport in turn and fails naming each one it

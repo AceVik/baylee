@@ -96,8 +96,20 @@ fn each_end_takes_what_it_says_it_takes() {
                     switches: true,
                     ai_log: true,
                     chat,
-                    tower: false,
+                    ..default()
                 };
+                let doors = doors.sized(controls, window_w);
+                // The switches are as wide as the sort buttons, and the doors
+                // all alike: a pointer's end is one set of squares.
+                for button in sorts.iter().chain(&right) {
+                    let world = shelf.app.world();
+                    let door = right.contains(button)
+                        && world.get::<switches::ShelfSwitch>(*button).is_none();
+                    let want = if door { doors.built } else { controls };
+                    let width = shelf.stands(*button).width();
+                    let same = (width - want.icon() * scale).abs() <= 1.0;
+                    assert!(same, "{size} {input:?}: {width}, door {door}");
+                }
                 let (left, right) = (union(&shelf, &sorts), union(&shelf, &right));
                 let wide = size.as_vec2().x;
                 let slack = 1.0;
@@ -120,6 +132,80 @@ fn each_end_takes_what_it_says_it_takes() {
                 assert!((left.max.y - right.max.y).abs() <= slack);
             }
         }
+    }
+}
+
+/// The hand that plays changes at a table, and the doors stand beside the
+/// burger under either; the next table's strip stands there too.
+#[test]
+fn the_right_end_follows_the_hand_that_plays() {
+    use InputClass::{Pointer, Touch};
+    let mut shelf = Shelf::new(full_table(1), UVec2::new(844, 390), Pointer);
+    for (input, new_table) in [
+        (Touch, false),
+        (Pointer, false),
+        (Touch, false),
+        (Touch, true),
+    ] {
+        shelf.app.insert_resource(input);
+        if new_table {
+            let strip = shelf.all::<tray::TrayStrip>()[0];
+            let world = shelf.app.world_mut();
+            let root = world.get::<ChildOf>(strip).map(ChildOf::parent);
+            world.despawn(strip);
+            let strip = tray::spawn_tray_strip(&mut world.commands());
+            if let Some(root) = root {
+                world.commands().entity(root).add_child(strip);
+            }
+            world.flush();
+        }
+        shelf.settle();
+        let (_, right) = ends(&mut shelf);
+        let mut places: Vec<Rect> = right.iter().map(|b| shelf.stands(*b)).collect();
+        places.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+        let gaps: Vec<f32> = places.windows(2).map(|b| b[1].min.x - b[0].max.x).collect();
+        let doors = &gaps[2..];
+        assert!(
+            gaps[1] > gaps[0],
+            "{input:?}: the pair stands apart: {gaps:?}"
+        );
+        assert!(
+            doors
+                .iter()
+                .chain(&gaps[..1])
+                .all(|gap| (2.0..=4.5).contains(gap)),
+            "{input:?}: equal gaps: {gaps:?}"
+        );
+    }
+}
+
+/// A finger's doors share what the question leaves: as wide as the switches
+/// on a phone, less with each door more, and their squares in the smallest
+/// window. A pointer's are squares in every window.
+#[test]
+fn the_doors_share_the_room_the_question_leaves() {
+    let widths = |size: UVec2, window_w: i32, controls: Controls| {
+        [(false, false), (true, false), (true, true)].map(|(chat, tower)| {
+            let doors = tray::Doors {
+                switches: true,
+                chat,
+                tower,
+                ..default()
+            };
+            let door = doors.sized(controls, window_w).built;
+            assert_eq!(door.hit, controls.hit, "{size}: a press reaches as far");
+            door.icon()
+        })
+    };
+    let phone = Controls::touch(super::table::ui_scale(WINDOWS[1]));
+    let [bare, chat, both] = widths(WINDOWS[1], 1558, phone);
+    assert_eq!(bare, phone.icon());
+    assert!(bare > chat && chat > both && both > icons::ICON);
+    let least = Controls::touch(super::table::ui_scale(WINDOWS[0]));
+    assert_eq!(widths(WINDOWS[0], 1280, least), [icons::ICON; 3]);
+    for window_w in [1280, 3840] {
+        let pointer = widths(WINDOWS[8], window_w, Controls::default());
+        assert_eq!(pointer, [icons::ICON; 3]);
     }
 }
 

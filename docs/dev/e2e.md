@@ -35,6 +35,7 @@ ranked loopback harness. It never queues a match.
 | --- | --- |
 | `log_assistant_survives` | Drag and resize the live log, open the assistant, concede with cards on both sides, check the results log and return to the offline lobby. Set `BAYLEE_E2E_VIDEO=1` for two short clips of the transitions. No external AI request. |
 | `keep_watching` | Concede in a three-player free-for-all, see two mats and another live turn without another player's hand, stop watching or leave immediately. `BAYLEE_E2E_VIDEO=1` records the change in seating. |
+| `table_shelf` | Photograph the table's shelf, the whole window and the shelf alone at 1:1: asked and not, both switches off, one on, both on, paying, choosing targets, each sort order, each tooltip, eight seats with the chat's door, and under a finger, at 844 × 390, 1280 × 720, 1920 × 1080 and 3840 × 2160. It checks that the switches keep their place in every state and answer nothing when pressed, and that a tooltip has its two texts, stays in the window and off its icon; whether it looks right is for the eye. |
 | `report_review_wait` | On a German client, review a report, go back, then submit to a one-use loopback fixture. The test captures the draft, confirmation, wait and receipt. |
 | `personal_gifts` | Stage two personal gifts at the front door, enter the offline lobby, close them one after the other, then restart: neither comes back. |
 | `gateway_activity_cache` | Open the gateway summary, hover and pin the image-cache readout, then reproduce the budget stop. |
@@ -450,7 +451,9 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   `baylee:` link on a cold start).
 - **Acting**: `click`, `right_click`, `hover`, `drag`, `scroll` (lines
   down, negative up, as the harness's `/scroll` counts them), `press`
-  (`"K"`, `Key::named("KeyP").shift()`), `type_text`, `resize`, and the
+  (`"K"`, `Key::named("KeyP").shift()`), `type_text`, `resize` (which asks
+  sway for the size where `SWAYSOCK` is set, on a machine without a screen,
+  because a window that asks for itself does not keep it there), and the
   clock: `pause`, `timescale`, `step`. A click aims at a **target** where it
   is drawn now:
   - `press("Front(PlayOffline)")`: a control by its `Press` spelling, from

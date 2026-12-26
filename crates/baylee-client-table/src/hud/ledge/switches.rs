@@ -55,7 +55,12 @@ const PAIR_GAP: f32 = 14.0;
 const FORWARD_FAST: char = '\u{f050}';
 
 /// The small one on the stack's mark.
-const CORNER_PT: f32 = 6.5;
+const CORNER_PT: f32 = 7.5;
+
+/// How far the stack's mark steps aside for the small one, so that the two
+/// stand in the middle of their button together: twice the step, since it is
+/// the padding of what is centred.
+const ASIDE: Vec2 = Vec2::new(6.0, 4.0);
 
 /// Whether the switches stand: this player has a seat in a game that goes on.
 /// Whose turn it is and what is asked is not looked at.
@@ -221,12 +226,21 @@ fn switch(
     let button = icons::icon_button(commands, fonts, controls, mark, look);
     commands.entity(button).insert(ShelfSwitch(rule));
     if stack {
+        commands
+            .entity(button)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.padding.right = px(ASIDE.x);
+                node.padding.bottom = px(ASIDE.y);
+            });
         let corner = icons::icon_ink(commands, fonts, FORWARD_FAST, CORNER_PT, look);
+        // From the button's middle, which a ring twice as wide does not move,
+        // and into the corner the stack's lowest card leaves open.
         commands.entity(corner).insert(Node {
             position_type: PositionType::Absolute,
             left: percent(50),
-            margin: UiRect::left(px(4)),
-            bottom: px(1),
+            top: percent(50),
+            margin: UiRect::new(px(2), px(0), px(3), px(0)),
             ..default()
         });
         commands.entity(button).add_child(corner);
