@@ -149,7 +149,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 26.12.2026 Baylee pins Central `fdde157c550fa227a11dbb5e34cf21dfb714e15a`
+On 26.12.2026 Baylee pins Central `d6154340c979579e39533e2e1f167c9b39d5c9b4`
 (Central's branch `claude/admin-suite` on top of #205) for the order tokens of a
 gateway's administrators (`GatewayOrderToken`) and for what Central's own
 administrators ask from the game client (`AdminClient`), its sums among them.

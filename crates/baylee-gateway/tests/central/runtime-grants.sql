@@ -143,6 +143,11 @@ GRANT SELECT ON central_identity.donation_sums, central_identity.donation_count 
 -- The administration's activity counts (migration 000069, docs/administration.md
 -- "Statistics"): the operator's sweep writes them, the runtime only reads.
 GRANT SELECT ON central_identity.activity_days, central_identity.activity_weeks TO central_runtime;
+-- Chat messages of a day, taken and refused (docs/administration.md §"From the
+-- game client"): the runtime only ever adds to them.
+GRANT SELECT, INSERT, UPDATE (messages) ON central_identity.chat_days TO central_runtime;
+-- How long a match's players had waited, written with the match (same section).
+GRANT SELECT, INSERT ON central_identity.ranked_waits TO central_runtime;
 -- The country counts (migration 000070, docs/administration.md "Countries"): the
 -- runtime adds to a month's count and changes nothing else; the sweep deletes.
 GRANT SELECT, INSERT (month, country, event, count), UPDATE (count)
