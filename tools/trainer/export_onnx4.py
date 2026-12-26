@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from model5.deliberation import G3_CONTRACT, G3_DEPTHS
 from torch_io4 import atomic_copy, atomic_json, file_digest
 
 import numpy as np
@@ -319,7 +320,7 @@ def main() -> None:
     ap.add_argument("--model", required=True)
     ap.add_argument("--data", default="")
     ap.add_argument("--entities", type=int, default=192)
-    ap.add_argument("--thinking-steps", type=int, default=2, choices=(1, 2, 4, 8))
+    ap.add_argument("--thinking-steps", type=int, help="Default graph (legacy 2, G3 3)")
     ap.add_argument("--check", type=int, default=32)
     ap.add_argument("--precision", choices=("both", "float32", "float16"), default="both",
                     help="both: FP32 graphs and, for evaluation, an FP16 export in OUT/fp16. "
@@ -350,6 +351,12 @@ def main() -> None:
     source_checkpoint_sha256 = file_digest(checkpoint_path)
     ckpt, net, model_module = load_export_checkpoint(checkpoint_path)
     cfg = net.cfg
+    g3 = getattr(cfg, "thinking_revision", 1) == 3
+    depths = G3_DEPTHS if g3 else (1, 2, 4, 8)
+    if args.thinking_steps is None:
+        args.thinking_steps = G3_DEPTHS[0] if g3 else 2
+    if args.thinking_steps not in depths:
+        ap.error(f"--thinking-steps for this checkpoint must be one of {depths}")
     structure_sha256 = net.rules.digest
     rule_table_ablation = None
     if args.blind_card_names:
@@ -399,7 +406,7 @@ def main() -> None:
         checked += 1
         return want[0], got[0]
 
-    for depth in (0, 1, 2, 4, 8):
+    for depth in (0, *depths):
         path = out_dir / f"model.k{depth}.onnx"
         export_v4_onnx(net, path, thinking_steps=depth, fixed_depth=True, embeddings=args.embeddings)
         sessions[depth] = ort.InferenceSession(str(path), sess_options=options,
@@ -470,7 +477,9 @@ def main() -> None:
            if args.embeddings else {}),
         # The depth K of a graph counts deliberation steps; the scratchpad
         # keeps the depth its trunk was trained with at every K >= 1.
-        **({"thinking_outputs": {"contract": THINKING_CONTRACT, "names": list(THINKING_NAMES),
+        **({"pilot_class": {"name": model_module.G3_PILOT, "baked": True}} if g3 else {}),
+        **({"thinking_outputs": {"contract": G3_CONTRACT if g3 else THINKING_CONTRACT,
+                                 "names": list(THINKING_NAMES),
                                  "depth": "deliberation_steps", "trained_steps": cfg.deliberation_steps,
                                  "scratchpad_steps": cfg.scratchpad_steps}}
            if has_thinking(net) else {}),
@@ -484,7 +493,8 @@ def main() -> None:
     atomic_json(out_dir / "model.onnx.json", half_meta if half else meta)
     if also_half:
         atomic_json(half_dir / "model.onnx.json", half_meta)
-    print(f"[export model_version={model_module.MODEL_VERSION} precision={args.precision}] verified {checked} frames, max error={worst_diff:.3g}; exported K=0,1,2,4,8")
+    print(f"[export model_version={model_module.MODEL_VERSION} precision={args.precision}] "
+          f"verified {checked} frames, max error={worst_diff:.3g}; exported K={','.join(map(str, sessions))}")
 
 
 if __name__ == "__main__":

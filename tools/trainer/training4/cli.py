@@ -138,10 +138,10 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--candidate-context-revision", type=int, choices=(1, 2, 3), default=1,
                     help="2: menu-context gate; 3: gate plus candidate-to-board attention")
     ap.add_argument("--candidate-context-warmstart", action="store_true", help="Explicit weights-only candidate context revision 1 to 2 transfer")
-    ap.add_argument("--thinking-revision", type=int, choices=(1, 2), default=1,
-                    help="2: deliberation over the answers (model5.deliberation); --thinking-steps is then the "
-                         "scratchpad depth of the trunk and the block runs --deliberation-steps")
-    ap.add_argument("--deliberation-steps", type=int, default=4)
+    ap.add_argument("--thinking-revision", type=int, choices=(1, 2, 3), default=1,
+                    help="2: fixed deliberation. 3: G3 from attach_thinking5 --g3, cycling 3/5/7/11 per batch. "
+                         "--thinking-steps remains the source scratchpad depth")
+    ap.add_argument("--deliberation-steps", type=int)
     ap.add_argument("--deliberation-width", type=int, default=256)
     ap.add_argument("--deliberation-candidates", type=int, default=16)
     ap.add_argument("--deliberation-no-feedback", action="store_true",
@@ -222,10 +222,10 @@ def parse_args(default_architecture="v4"):
             ap.error("--anchor-kl needs a finite nonnegative weight and --init, without --init-state: its reference "
                      "is the --init weights, which a --resume of the run names again")
         if (args.distill_bundle or args.reference_execution or args.window_burn_in >= 0 or args.passive_grad_window >= 0
-                or args.thinking_revision == 2 or args.bc_replay_data or args.freeze_trunk
+                or args.thinking_revision >= 2 or args.bc_replay_data or args.freeze_trunk
                 or args.train_candidate_column is not None or args.train_rules_only):
             ap.error("--anchor-kl is not combined with --distill-bundle (it has its own KL), --reference-execution, "
-                     "window training, --passive-grad-window, --thinking-revision 2, --bc-replay-data, --freeze-trunk, "
+                     "window training, --passive-grad-window, deliberation, --bc-replay-data, --freeze-trunk, "
                      "--train-candidate-column or --train-rules-only")
         identity["anchor_kl"] = args.anchor_kl
     elif args.anchor_kl < 0:
@@ -244,15 +244,28 @@ def parse_args(default_architecture="v4"):
     if args.candidate_context_warmstart and (not args.init or args.resume or args.init_state or args.encoder_warmstart_from7 or args.architecture != "v5" or args.relational_revision != 2 or args.candidate_context_revision < 2):
         ap.error("Candidate context warmstart requires v5 relational2 candidate2+ and --init only; no simultaneous encoder transfer")
     args.think_loss = None
-    if args.thinking_revision == 2:
+    if args.thinking_revision == 3:
+        if (args.architecture != "v5" or args.thinking_steps != 2 or args.deliberation_steps is not None
+                or args.encoder_version != 11 or args.thinking_warmstart
+                or not args.train_thinking_only or not args.think_supervision):
+            ap.error("G3 needs Encoder11, K2 scratchpad, --train-thinking-only --think-supervision "
+                     "and a G3 checkpoint from attach_thinking5 --g3. Depths are fixed at 3/5/7/11")
+        args.deliberation_steps = M.G3_DEPTHS[-1]
+    elif args.deliberation_steps is None:
+        args.deliberation_steps = 4
+    if args.thinking_revision >= 2:
         if args.architecture != "v5" or args.relational_revision != 2 or args.thinking_curriculum:
-            ap.error("Thinking revision 2 requires v5 relational revision 2 and a fixed depth schedule")
+            ap.error("Deliberation requires v5 relational revision 2 and a fixed scratchpad schedule")
         if args.init_state:
-            ap.error("Thinking revision 2 starts from --init or --resume")
-        # Every pass of this trainer runs the trunk's scratchpad depth and the
-        # block's configured steps; per-step quality is read from the trace.
+            ap.error("Deliberation starts from --init or --resume")
+        # The depth schedule here counts scratchpad passes. The block has
+        # its own training budget and exposes per-step quality via the trace.
         args.report_depths = (args.thinking_steps,)
         identity["thinking"] = {"contract": "deliberation_v1"}
+        if args.thinking_revision == 3:
+            identity["thinking"] = {"contract": M.G3_CONTRACT, "depths": list(M.G3_DEPTHS),
+                                    "schedule": "consumed_batch_cycle", "validation": M.G3_DEPTHS[0],
+                                    "pilot": M.G3_PILOT}
         if args.think_supervision:
             if args.decision_chunk <= 1:
                 ap.error("--think-supervision reads the trace of deferred readouts: needs --decision-chunk > 1")
@@ -277,7 +290,7 @@ def parse_args(default_architecture="v4"):
             ap.error("The candidate adapter leaves the deliberation block frozen; nothing to supervise")
     elif (args.thinking_warmstart or args.train_thinking_only or args.think_supervision
           or args.deliberation_no_feedback or args.thinking_lr):
-        ap.error("Deliberation flags require --thinking-revision 2")
+        ap.error("Deliberation flags require --thinking-revision 2 or 3")
     if args.thinking_warmstart and (not args.init or args.resume or args.candidate_context_warmstart
                                     or args.encoder_warmstart_from7 or args.encoder_warmstart_to9
                                     or args.encoder_warmstart_to10 or args.encoder_warmstart_to11):
