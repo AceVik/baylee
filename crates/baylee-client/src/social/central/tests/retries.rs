@@ -34,7 +34,7 @@ fn pending(host: &mut SocialHost, conv: &wire::Conv, req: u32) -> (String, wire:
         .lock()
         .unwrap()
         .insert(
-            sealed.hdr.clone(),
+            id.clone(),
             serde_json::from_value(serde_json::to_value(&sealed).unwrap()).unwrap(),
         );
     machine.on_frame(
@@ -75,7 +75,7 @@ fn losing_group_membership_releases_its_retry_slot_but_keeps_uncertain_sends() {
         .as_mut()
         .unwrap()
         .on_frame(Down::Snapshot(snapshot), 100, &mut rng);
-    let (group_id, group_sealed) = pending(&mut host, &group, 1);
+    let (group_id, _) = pending(&mut host, &group, 1);
     let (dm_id, dm_sealed) = pending(&mut host, &dm, 2);
     let machine = host.machine.as_mut().unwrap();
     machine.on_frame(Down::Snapshot(wire::Snapshot::default()), 200, &mut rng);
@@ -110,11 +110,11 @@ fn losing_group_membership_releases_its_retry_slot_but_keeps_uncertain_sends() {
     ));
     let retries = host.central.as_ref().unwrap().retries.lock().unwrap();
     assert!(
-        !retries.contains_key(&group_sealed.hdr),
+        !retries.contains_key(&group_id),
         "a locally abandoned send must not leak a retry slot"
     );
     assert_eq!(
-        serde_json::to_value(retries.get(&dm_sealed.hdr).unwrap()).unwrap(),
+        serde_json::to_value(retries.get(&dm_id).unwrap()).unwrap(),
         serde_json::to_value(&dm_sealed).unwrap()
     );
 }

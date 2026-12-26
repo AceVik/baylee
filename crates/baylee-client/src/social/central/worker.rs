@@ -9,6 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+/// The exact ciphertext of each send not answered yet, by its message's id.
 pub(super) type Retries = Arc<Mutex<BTreeMap<String, chat::Sealed>>>;
 #[derive(Clone)]
 pub(super) enum Job {
@@ -34,6 +35,7 @@ pub(super) enum Job {
         sealed: wire::Sealed,
     },
     Poll {
+        own: String,
         device: String,
         after: u64,
         generation: u64,
@@ -62,6 +64,8 @@ pub(super) enum Reply {
     },
     /// Only the authenticated account worker can supply a replacement tag.
     ProfileChanged(String),
+    /// Central refused this device because the account has no display name.
+    Unnamed,
     Contacts {
         generation: u64,
         snapshot: wire::Snapshot,
@@ -84,7 +88,8 @@ pub(super) enum Reply {
     Poll {
         generation: u64,
         metadata: Metadata,
-        keys: Vec<wire::AccountKeys>,
+        /// The senders' keys, unless Central's answer could not be read.
+        keys: Option<Vec<wire::AccountKeys>>,
         messages: Vec<RetainedMessage>,
         after: u64,
         more: bool,
@@ -127,6 +132,7 @@ pub(super) fn run(account: &Account, job: &Job, retries: &Retries) -> Result<Rep
                         .filter(|handle| changed_tag(own, handle))
                     {
                         Some(handle) => Ok(Reply::ProfileChanged(handle)),
+                        None if account.named() == Ok(false) => Ok(Reply::Unnamed),
                         None => Err(error),
                     }
                 }
@@ -171,11 +177,12 @@ pub(super) fn run(account: &Account, job: &Job, retries: &Retries) -> Result<Rep
             sealed,
         } => send(account, retries, *req, conv, tags, sealed),
         Job::Poll {
+            own,
             device,
             after,
             generation,
             metadata,
-        } => poll(account, device, *after, *generation, *metadata),
+        } => poll(account, own, device, *after, *generation, *metadata),
     }
 }
 pub(super) fn changed_tag(own: &str, profile: &str) -> bool {
@@ -228,16 +235,21 @@ fn send(
     tags: &[String],
     sealed: &wire::Sealed,
 ) -> Result<Reply, Error> {
-    let key = sealed.hdr.clone();
+    let key = message_id(&sealed.hdr).ok_or(Error::Rejected)?;
     let previous = retries
         .lock()
         .map_err(|_| Error::Unavailable)?
         .get(&key)
+        .filter(|previous| previous.hdr == sealed.hdr)
         .cloned();
     let prepared = if let Some(previous) = previous {
         previous
     } else {
-        let keys = http::keys(account, tags)?;
+        let keys = http::keys(account, tags).map_err(|error| match error {
+            // Not this message's refusal: the directory was not read.
+            Error::Rejected => Error::Unavailable,
+            error => error,
+        })?;
         if keys.len() != tags.len()
             || tags
                 .iter()
@@ -250,16 +262,12 @@ fn send(
             .and_then(serde_json::from_value)
             .map_err(|_| Error::Rejected)?;
         let mut cache = retries.lock().map_err(|_| Error::Unavailable)?;
-        if cache.len() >= 64 {
+        if cache.len() >= 64 && !cache.contains_key(&key) {
             return Err(Error::Busy);
         }
         cache.insert(key.clone(), selected.clone());
         selected
     };
-    let header: wire::Header = serde_json::from_slice(
-        &baylee_seal::b64::url::decode(&prepared.hdr).map_err(|_| Error::Rejected)?,
-    )
-    .map_err(|_| Error::Rejected)?;
     let response = http::chat(
         account,
         chat::ChatRequest::Send {
@@ -273,9 +281,7 @@ fn send(
         retries.lock().map_err(|_| Error::Unavailable)?.remove(&key);
     }
     match response? {
-        chat::ChatResponse::Sent { id, at }
-            if id == header.id && header.ts.abs_diff(at) <= 600_000 =>
-        {
+        chat::ChatResponse::Sent { id, at } if id == key => {
             // Kept until the main thread applies the receipt. A network retry
             // always uses identical ciphertext, nonce and recipient wraps.
             Ok(Reply::Sent { req, id, at })
@@ -284,8 +290,16 @@ fn send(
     }
 }
 
+/// The id of the message a sealed header names.
+pub(super) fn message_id(hdr: &str) -> Option<String> {
+    let bytes = baylee_seal::b64::url::decode(hdr).ok()?;
+    let header: wire::Header = serde_json::from_slice(&bytes).ok()?;
+    Some(header.id)
+}
+
 fn poll(
     account: &Account,
+    own: &str,
     device: &str,
     after: u64,
     generation: u64,
@@ -319,12 +333,17 @@ fn poll(
         }
         cursor = message.seq;
         tags.insert(format!("{:04x}", message.sender.tag));
-        deliveries.push(mapping::delivery(message, device)?);
+        // One that cannot be read ends neither the page nor the session.
+        deliveries.push(mapping::delivery(message, own, device));
     }
     let keys = if tags.is_empty() {
-        Vec::new()
+        Some(Vec::new())
     } else {
-        http::keys(account, &tags.into_iter().collect::<Vec<_>>())?
+        match http::keys(account, &tags.into_iter().collect::<Vec<_>>()) {
+            // The inbox beside it was served, so the session stands.
+            Err(Error::Rejected) => None,
+            read => Some(read?),
+        }
     };
     Ok(Reply::Poll {
         generation,

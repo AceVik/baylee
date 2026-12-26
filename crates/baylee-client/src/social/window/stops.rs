@@ -12,10 +12,12 @@ use crate::shellkit::focus::{self, Activated, Remembered, Stop, TabOrder};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 
 /// The order of the walk, as the window reads: the head's buttons, the bar
-/// over the older tables, their rows.
+/// over the older tables, their rows, the answers under a line.
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "chat",
-    stops: &["older", "larger", "fold", "close", "back", "delete", "row"],
+    stops: &[
+        "older", "larger", "fold", "close", "back", "delete", "row", "answer",
+    ],
     modal: true,
 };
 

@@ -4,6 +4,14 @@
 #[allow(clippy::wildcard_imports)] // the machine's own vocabulary
 use super::*;
 
+/// Why a line cannot be sealed now.
+enum Hindrance {
+    /// It waits, perhaps for the keys of these.
+    Wait(Wait, Vec<String>),
+    /// It never can be, and says why.
+    Fail(ChatPhrase),
+}
+
 impl Social {
     // ---- sending ----
 
@@ -12,19 +20,6 @@ impl Social {
     #[must_use]
     pub fn has_pending_message(&self, id: &str) -> bool {
         self.outbox.iter().any(|pending| pending.key.id == id)
-    }
-
-    /// What an outstanding send is waiting for. There is deliberately no
-    /// recipient read or delivery state inferred from a server response.
-    #[must_use]
-    pub fn pending_status(&self, line: &LineKey) -> ChatPhrase {
-        match self.outbox.iter().find(|p| &p.key == line).map(|p| p.wait) {
-            Some(Wait::Link) => ChatPhrase::ChatOffline,
-            Some(Wait::Keys) => ChatPhrase::ChatAwaitKeys,
-            Some(Wait::Verification) => ChatPhrase::ChatVerifyKeys,
-            Some(Wait::RetryAt(_)) => ChatPhrase::ChatRateRetry,
-            Some(Wait::Answer) | None => ChatPhrase::MessagePending,
-        }
     }
 
     /// The member tags of a conversation this account may write to now,
@@ -105,52 +100,16 @@ impl Social {
         if !strays.is_empty() {
             self.notice(conv, ChatPhrase::RosterMismatch, Vec::new(), now_ms);
         }
-        let id = sealing::uuid_v7(now_ms, rng);
-        let hdr = sealing::header_bytes(
-            &id,
-            &conv.to_string(),
-            &self.me.tag,
-            self.device.device_id(),
-            now_ms,
-        );
+        let at = self.service_time(now_ms);
         let key = LineKey {
             conv: conv.clone(),
-            id,
+            id: sealing::uuid_v7(at, rng),
         };
-        let me = Person {
-            tag: self.me.tag.clone(),
-            handle: self.me.handle.clone(),
-            guest: self.me.guest,
-        };
-        let entry = self.conv_entry(conv, now_ms);
-        entry.open = true;
-        entry.insert(ChatLine {
-            key: key.clone(),
-            at: now_ms,
-            kind: LineKind::Message {
-                from: me,
-                mine: true,
-                body: body.clone(),
-            },
-            state: LineState::Pending,
-            hidden: false,
-            mentions_me: false,
-            failure: None,
-        });
+        self.put_own_line(&key, at, body.clone(), false);
         if let Conv::Group { id } = conv {
             self.last_group = Some(id.clone());
         }
-        let req = self.next_req;
-        self.next_req = self.next_req.wrapping_add(1).max(1);
-        self.outbox.push(Pending {
-            req,
-            key,
-            hdr,
-            body,
-            reseals: 0,
-            wait: Wait::Keys,
-            told: None,
-        });
+        self.enqueue(key, body);
         self.pump(now_ms, rng, out);
     }
 
@@ -179,99 +138,30 @@ impl Social {
         let mut missing: BTreeSet<String> = BTreeSet::new();
         let mut failed: Vec<(usize, ChatPhrase)> = Vec::new();
         for i in 0..self.outbox.len() {
-            if self.outbox[i].wait != Wait::Keys && self.outbox[i].wait != Wait::Link {
+            // Whatever else a line waits for may have come meanwhile.
+            if matches!(self.outbox[i].wait, Wait::Answer | Wait::Retry(..)) {
                 continue;
             }
-            let conv = self.outbox[i].key.conv.clone();
-            if conv == Conv::Global {
-                if let Some(why) = self.pump_global(i, out) {
-                    failed.push((i, why));
-                }
-                continue;
-            }
-            let Some(tags) = self.members(&conv) else {
-                failed.push((i, ChatPhrase::SendNotAllowed));
-                continue;
-            };
-            // A table whose member list hasn't come yet (just sat down):
-            // wait for `Members` rather than seal for nobody.
-            let unlisted = matches!(conv, Conv::Table { .. } | Conv::Team { .. })
-                && self
-                    .conversation(&conv)
-                    .is_none_or(|c| c.members.is_empty());
-            if unlisted {
-                self.outbox[i].wait = Wait::Keys;
-                continue;
-            }
-            let lacking: Vec<&String> = tags.iter().filter(|t| !self.keys_fresh(t)).collect();
-            if !lacking.is_empty() {
-                missing.extend(lacking.into_iter().cloned());
-                self.outbox[i].wait = Wait::Keys;
-                continue;
-            }
-            let mut tags = tags;
-            if matches!(conv, Conv::Table { .. } | Conv::Team { .. }) {
-                self.leave_out_chatless(&conv, &mut tags, now_ms);
-            }
-            let mut unconfirmed: Vec<String> = tags
-                .iter()
-                .filter(|tag| !self.keys_confirmed(tag))
-                .cloned()
-                .collect();
-            if !unconfirmed.is_empty() {
-                // This account's own devices at the game gateway, under
-                // Central's whitelist: no click can widen that, so they wait
-                // only while old devices are being removed there, and the
-                // send fails visibly once nothing more can be done.
-                if unconfirmed.contains(&self.me.tag) && self.prunes_own_devices() {
-                    // Keys kept from an earlier run were never tidied.
-                    self.prune_own_game_devices(out);
-                    if self.this_run.pruning.is_empty() {
-                        failed.push((i, ChatPhrase::SendFailed));
-                        continue;
-                    }
-                    unconfirmed.retain(|tag| *tag != self.me.tag);
-                    if unconfirmed.is_empty() {
-                        self.outbox[i].wait = Wait::Keys;
-                        continue;
-                    }
-                }
-                // A direct message or group to someone with no chat at all:
-                // nothing to verify yet. It waits for their keys, so their
-                // first device sends it on to the verification below.
-                if self.say_no_chat_yet(&conv, &unconfirmed, now_ms) {
-                    self.outbox[i].wait = Wait::Keys;
-                    continue;
-                }
-                // Someone else's devices: the player's to verify. Verifying
-                // sends it on; by then the removals have been answered.
-                self.say_verification_holds(&conv, &unconfirmed, now_ms);
-                self.outbox[i].wait = Wait::Verification;
-                continue;
-            }
-            if self.link != Link::Welcomed {
+            if self.must_look_first(i, now_ms) {
                 self.outbox[i].wait = Wait::Link;
                 continue;
             }
-            let devices: Vec<&super::super::keys::CachedDevice> = tags
-                .iter()
-                .filter_map(|t| self.state.keys.get(t))
-                .flat_map(|k| k.devices.iter())
-                .collect();
-            let p = &self.outbox[i];
-            match sealing::seal_for(&self.device, &p.hdr, &p.body, &devices, rng) {
-                Ok(sealed) => {
-                    let step = Step::Leaves {
-                        req: p.req,
-                        kind: ConvKind::of(&conv),
-                        devices: devices.len(),
-                    };
-                    out.push(Effect::Up(sealed.frame(p.req, &conv.to_string())));
-                    self.outbox[i].wait = Wait::Answer;
-                    self.step(step);
+            let conv = self.outbox[i].key.conv.clone();
+            let gone = if conv == Conv::Global {
+                self.pump_global(i, out)
+            } else {
+                match self.readers(&conv, now_ms, out) {
+                    Ok(readers) => self.pump_sealed(i, &readers, now_ms, rng, out),
+                    Err(Hindrance::Wait(wait, lacking)) => {
+                        self.outbox[i].wait = wait;
+                        missing.extend(lacking);
+                        None
+                    }
+                    Err(Hindrance::Fail(phrase)) => Some(phrase),
                 }
-                Err(SealFault::TooLarge) => failed.push((i, ChatPhrase::SendTooLarge)),
-                Err(SealFault::Key) => failed.push((i, ChatPhrase::SendRefused)),
+            };
+            if let Some(phrase) = gone {
+                failed.push((i, phrase));
             }
         }
         for (i, phrase) in failed.into_iter().rev() {
@@ -283,10 +173,106 @@ impl Social {
         self.tell_waits();
     }
 
+    /// The tags a line in `conv` can be sealed for now, or what it waits for.
+    fn readers(
+        &mut self,
+        conv: &ConvId,
+        now_ms: u64,
+        out: &mut Vec<Effect>,
+    ) -> Result<Vec<String>, Hindrance> {
+        if matches!(conv, Conv::Group { .. }) && !self.contacts_heard {
+            // Its members come with the account's contacts.
+            return Err(Hindrance::Wait(Wait::Link, Vec::new()));
+        }
+        let Some(mut tags) = self.members(conv) else {
+            return Err(Hindrance::Fail(ChatPhrase::SendNotAllowed));
+        };
+        let table = matches!(conv, Conv::Table { .. } | Conv::Team { .. });
+        if table && !self.linked(conv) {
+            return Err(Hindrance::Wait(Wait::Link, Vec::new()));
+        }
+        // A table whose member list hasn't come yet (just sat down): wait
+        // for `Members` rather than seal for nobody.
+        if table && self.conversation(conv).is_none_or(|c| c.members.is_empty()) {
+            return Err(Hindrance::Wait(Wait::Link, Vec::new()));
+        }
+        let lacking: Vec<String> = tags
+            .iter()
+            .filter(|tag| !self.keys_fresh(tag))
+            .cloned()
+            .collect();
+        if !lacking.is_empty() {
+            return Err(Hindrance::Wait(Wait::Keys, lacking));
+        }
+        if table {
+            self.leave_out_chatless(conv, &mut tags, now_ms);
+        } else if !self.chatless(&tags).is_empty() {
+            // A direct message or group would reach no one else: it waits for
+            // their first device, says so ([`Social::line_status`]) and asks
+            // again meanwhile ([`Social::look_again`]).
+            return Err(Hindrance::Wait(Wait::NoChat, Vec::new()));
+        }
+        if self.trusted_own_devices.is_some() && !self.keys_confirmed(&self.me.tag) {
+            // This account's own devices at the game gateway, under Central's
+            // whitelist: no click can widen that, so they wait only while old
+            // devices are being removed there, and the send fails visibly
+            // once nothing more can be done.
+            self.prune_own_game_devices(out);
+            return Err(if self.this_run.pruning.is_empty() {
+                Hindrance::Fail(ChatPhrase::SendFailed)
+            } else {
+                Hindrance::Wait(Wait::Keys, Vec::new())
+            });
+        }
+        let others = tags.iter().filter(|tag| **tag != self.me.tag);
+        if others.into_iter().any(|tag| !self.keys_confirmed(tag)) {
+            // Somebody the player verified by hand has new keys: theirs to
+            // agree to, with the answer right there ([`Social::key_ask`]).
+            return Err(Hindrance::Wait(Wait::Verification, Vec::new()));
+        }
+        if !self.linked(conv) {
+            return Err(Hindrance::Wait(Wait::Link, Vec::new()));
+        }
+        Ok(tags)
+    }
+
+    /// Seals the queue's `i`th for everybody in `readers` and hands it over;
+    /// why it cannot go, when it never can.
+    fn pump_sealed(
+        &mut self,
+        i: usize,
+        readers: &[String],
+        now_ms: u64,
+        rng: &mut dyn Entropy,
+        out: &mut Vec<Effect>,
+    ) -> Option<ChatPhrase> {
+        self.head(i, now_ms);
+        let devices: Vec<&super::super::keys::CachedDevice> = readers
+            .iter()
+            .filter_map(|t| self.state.keys.get(t))
+            .flat_map(|k| k.devices.iter())
+            .collect();
+        let p = &self.outbox[i];
+        let sealed = match sealing::seal_for(&self.device, &p.hdr, &p.body, &devices, rng) {
+            Ok(sealed) => sealed,
+            Err(SealFault::TooLarge) => return Some(ChatPhrase::SendTooLarge),
+            Err(SealFault::Key) => return Some(ChatPhrase::SendRefused),
+        };
+        let step = Step::Leaves {
+            req: p.req,
+            kind: ConvKind::of(&p.key.conv),
+            devices: devices.len(),
+        };
+        out.push(Effect::Up(sealed.frame(p.req, &p.key.conv.to_string())));
+        self.outbox[i].wait = Wait::Answer;
+        self.step(step);
+        None
+    }
+
     /// Sends the queue's `i`th, a line of the lobby channel, which is not
     /// sealed; why it cannot go, when it never can.
     fn pump_global(&mut self, i: usize, out: &mut Vec<Effect>) -> Option<ChatPhrase> {
-        if self.link != Link::Welcomed {
+        if !self.linked(&Conv::Global) {
             self.outbox[i].wait = Wait::Link;
             return None;
         }
@@ -306,21 +292,6 @@ impl Social {
         None
     }
 
-    /// Notes what each send waits for, once per wait.
-    fn tell_waits(&mut self) {
-        for i in 0..self.outbox.len() {
-            let pending = &mut self.outbox[i];
-            let wait = pending.wait.named();
-            if pending.told != Some(wait) {
-                pending.told = Some(wait);
-                let (req, kind) = (pending.req, ConvKind::of(&pending.key.conv));
-                if wait != Waiting::Answer {
-                    self.step(Step::Waits { req, kind, wait });
-                }
-            }
-        }
-    }
-
     /// Table members with no chat device at this gateway (chat turned off,
     /// or an installation that never set it up there) can read nothing at
     /// the table. They are left out of a send, which goes to the others, and
@@ -333,17 +304,8 @@ impl Social {
         tags.retain(|tag| !chatless.contains(tag));
     }
 
-    /// Whether any of `tags` has no chat device at all; the conversation
-    /// says so once per person and run. Only a table or team leaves such a
-    /// member out: a direct message or group would reach no one else.
-    fn say_no_chat_yet(&mut self, conv: &ConvId, tags: &[String], now_ms: u64) -> bool {
-        let chatless = self.chatless(tags);
-        self.say_chatless(conv, &chatless, ChatPhrase::NoChatYet, now_ms);
-        !chatless.is_empty()
-    }
-
     /// The others among `tags` whose keys list no device.
-    fn chatless(&self, tags: &[String]) -> Vec<String> {
+    pub(super) fn chatless(&self, tags: &[String]) -> Vec<String> {
         tags.iter()
             .filter(|tag| {
                 **tag != self.me.tag
@@ -377,24 +339,6 @@ impl Social {
         }
     }
 
-    /// A send held until the player verifies someone's devices says so in
-    /// its conversation, once per person and run: a "devices changed" line
-    /// comes only with a change this run saw, and a contact kept from an
-    /// older client asks for one confirmation with no change at all.
-    fn say_verification_holds(&mut self, conv: &ConvId, tags: &[String], now_ms: u64) {
-        for tag in tags {
-            if self
-                .this_run
-                .told_verify
-                .insert((conv.to_string(), tag.clone()))
-            {
-                let person = self.person_of(tag);
-                let name = self.shown_name(&person);
-                self.notice(conv, ChatPhrase::VerifyToSend, vec![name], now_ms);
-            }
-        }
-    }
-
     pub(super) fn fail(&mut self, key: &LineKey, phrase: ChatPhrase, _now_ms: u64) {
         self.step(Step::Failed {
             kind: ConvKind::of(&key.conv),
@@ -406,6 +350,7 @@ impl Social {
             line.state = LineState::Failed;
             line.failure = Some(phrase);
         }
+        self.dirty = true;
         self.bump();
     }
 
@@ -425,8 +370,12 @@ impl Social {
         }
         let p = self.outbox.remove(i);
         self.step(Step::Taken { req });
-        self.state.seen.insert(p.key.id.clone(), at);
         self.dirty = true;
+        if self.state.seen.insert(p.key.id.clone(), at).is_some() {
+            // Its own copy came from the inbox before this answer: it stands
+            // there already, and its record is written.
+            return;
+        }
         let Some(conv) = self.convs.iter_mut().find(|c| c.id == p.key.conv) else {
             return;
         };
@@ -458,6 +407,7 @@ impl Social {
             mine: true,
             body: p.body,
             evidence: None,
+            unchecked: false,
         };
         self.append_history(&p.key.conv, &record, rng, out);
     }
@@ -485,28 +435,41 @@ impl Social {
                     // set, so the answer's diff says what changed (§4.5) and
                     // a verified mark drops only if the devices did.
                     self.stale.extend(tags);
+                    if self.game_keys_active {
+                        // It may name a device of this account that no key
+                        // directory shows ([`Social::list_own_game_devices`]).
+                        self.list_own_game_devices(out);
+                    }
                     self.pump(now_ms, rng, out);
                     return;
                 }
                 ChatPhrase::SendFailed
             }
             Why::Rate => {
-                self.outbox[i].wait = Wait::RetryAt(now_ms + RATE_RETRY_MS);
+                self.outbox[i].put_off(Delay::Busy, now_ms);
+                return;
+            }
+            Why::Stale => {
+                self.renew_header(req, now_ms);
+                self.pump(now_ms, rng, out);
                 return;
             }
             Why::Duplicate => {
                 // The gateway already holds this id: an earlier attempt got
                 // through before the link dropped.
-                let id = self.outbox[i].key.id.clone();
-                self.sent(req, &id, now_ms, rng, out);
+                let key = self.outbox[i].key.clone();
+                let at = self
+                    .conversation(&key.conv)
+                    .and_then(|conv| conv.line(&key.id))
+                    .map_or(now_ms, |line| line.at);
+                self.sent(req, &key.id, at, rng, out);
                 return;
             }
             Why::NotMember => ChatPhrase::SendNotAllowed,
-            Why::TooLarge | Why::BadSealed => ChatPhrase::SendTooLarge,
-            Why::Stale => ChatPhrase::SendStale,
+            Why::TooLarge => ChatPhrase::SendTooLarge,
             Why::RecipientFull => ChatPhrase::SendRecipientFull,
             Why::Off => ChatPhrase::ChatOff,
-            Why::Protocol | Why::Device => ChatPhrase::SendRefused,
+            Why::Protocol | Why::Device | Why::BadSealed => ChatPhrase::SendRefused,
         };
         let p = self.outbox.remove(i);
         self.fail(&p.key, phrase, now_ms);

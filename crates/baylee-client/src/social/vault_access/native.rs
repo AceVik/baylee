@@ -48,22 +48,39 @@ pub(crate) enum Choice {
 const BUSY_WAIT_FIRST_MS: u64 = 2_000;
 /// The longest: Central answering 429 is asked once a minute, not each frame.
 const BUSY_WAIT_MAX_MS: u64 = 60_000;
+/// The longest for anything else: an archive that cannot be read, a session
+/// that ended. It may heal (another sign-in, a repaired file), and nothing
+/// else would ever open the chat again.
+const FAILED_WAIT_MAX_MS: u64 = 300_000;
 
 impl Access {
     pub(crate) fn busy(&self) -> bool {
         self.job.is_some()
     }
 
-    /// Whether a busy error may be cleared so the restore starts again: the
-    /// local worker is free and any wait a busy restore earned has passed.
+    /// Whether an error may be cleared so the restore starts again: the local
+    /// worker is free and the wait the last one earned has passed. An account
+    /// at Central is opened again after any error; a vault behind a password
+    /// waits for its player to type it.
     fn busy_retry_due(&self, worker_busy: bool, now: u64) -> bool {
-        matches!(self.error, Some(Error::Busy)) && !worker_busy && now >= self.busy_until
+        self.job.is_none()
+            && self
+                .error
+                .is_some_and(|error| error == Error::Busy || self.central.is_some())
+            && !worker_busy
+            && now >= self.busy_until
     }
 
-    /// A restore came back busy: the next waits, longer each time in a row.
-    /// Only the timing changes; nothing about keys or the job.
-    fn came_back_busy(&mut self, now: u64) {
-        self.busy_wait = (self.busy_wait * 2).clamp(BUSY_WAIT_FIRST_MS, BUSY_WAIT_MAX_MS);
+    /// A restore came back without a chat: the next waits, longer each time in
+    /// a row. Only the timing changes; nothing about keys or the job.
+    pub(super) fn came_back(&mut self, error: Error, now: u64) {
+        self.error = Some(error);
+        let most = if matches!(error, Error::Busy | Error::Offline | Error::Terms) {
+            BUSY_WAIT_MAX_MS
+        } else {
+            FAILED_WAIT_MAX_MS
+        };
+        self.busy_wait = (self.busy_wait * 2).clamp(BUSY_WAIT_FIRST_MS, most);
         self.busy_until = now.saturating_add(self.busy_wait);
     }
 }
@@ -163,14 +180,13 @@ fn follow_with(
                     host.carry_out(ready.effects);
                 }
                 Err(Error::Busy) => {
-                    host.vault.error = Some(Error::Busy);
                     host.vault.attempted = false;
-                    host.vault.came_back_busy(now_ms());
+                    host.vault.came_back(Error::Busy, now_ms());
                     bevy::log::info!("chat: opening it has to wait, and is tried again");
                 }
                 Err(error) => {
                     bevy::log::warn!("chat: it could not be opened: {error:?}");
-                    host.vault.error = Some(error);
+                    host.vault.came_back(error, now_ms());
                 }
             }
         }

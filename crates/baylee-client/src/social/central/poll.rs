@@ -1,9 +1,10 @@
 //! Coalesced polling, backoff and account-worker completions.
 use super::{
-    Down, Error, Flight, HttpTag, Job, OsEntropy, Reply, SocialHost, apply, http_answer, keys,
-    refused, wire, worker,
+    Answer, Down, Error, Flight, HttpTag, Job, OsEntropy, Reply, SocialHost, apply, http_answer,
+    keys, refused, wire, worker,
 };
-use baylee_client_core::social::{RetainedMessage, SocialLink};
+use crate::social::standing::Trouble;
+use baylee_client_core::social::{ChatPhrase, Delay, RetainedMessage, SocialLink};
 use std::{
     collections::BTreeSet,
     sync::{Mutex, mpsc},
@@ -24,23 +25,20 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
         return;
     };
     if !bridge.handle.is_active() {
-        reject_session(host);
+        reject_session(host, now);
         return;
     }
-    let arrived = bridge.flight.as_ref().and_then(|flight| {
-        let Ok(receive) = flight.receive.lock() else {
-            return Some(Err(Error::Unavailable));
-        };
-        match receive.try_recv() {
-            Ok(reply) => Some(reply),
-            Err(mpsc::TryRecvError::Empty) => None,
-            Err(mpsc::TryRecvError::Disconnected) => Some(Err(Error::Unavailable)),
-        }
-    });
-    if let Some(result) = arrived {
+    let arrived = bridge.flight.as_ref().and_then(landed);
+    if let Some((result, clock)) = arrived {
         let Some(flight) = bridge.flight.take() else {
             return;
         };
+        if let Some(offset) = clock
+            && let Some(machine) = host.machine.as_mut()
+        {
+            bridge.clock = clock;
+            machine.set_clock_offset(offset);
+        }
         complete(host, flight.job, result, now);
     }
     let Some(bridge) = host.central.as_mut() else {
@@ -76,8 +74,12 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
         if !bridge.wanted || now < bridge.next {
             return;
         }
-        if bridge.ready {
+        if !bridge.ready && bridge.refusal.is_some() && now >= bridge.connect_at {
+            let again = bridge.enrolment();
+            bridge.jobs.push_back(again);
+        } else if bridge.ready {
             bridge.jobs.push_back(Job::Poll {
+                own: bridge.session.tag.clone(),
                 device: bridge.device.clone(),
                 after: bridge.cursor,
                 generation: bridge.generation,
@@ -100,7 +102,8 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
     let retries = bridge.retries.clone();
     let (send, receive) = mpsc::sync_channel(1);
     if bridge.handle.submit(move |account| {
-        let _ = send.send(worker::run(account, &work, &retries));
+        let reply = worker::run(account, &work, &retries);
+        let _ = send.send((reply, account.clock_offset()));
     }) {
         bridge.jobs.pop_front();
         bridge.flight = Some(Flight {
@@ -109,6 +112,19 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
         });
     } else {
         bridge.next = now + 1000;
+    }
+}
+
+/// What the worker answered with Central's clock, once it has; a worker that
+/// is gone is an answer too.
+fn landed(flight: &Flight) -> Option<Answer> {
+    let Ok(receive) = flight.receive.lock() else {
+        return Some((Err(Error::Unavailable), None));
+    };
+    match receive.try_recv() {
+        Ok(reply) => Some(reply),
+        Err(mpsc::TryRecvError::Empty) => None,
+        Err(mpsc::TryRecvError::Disconnected) => Some((Err(Error::Unavailable), None)),
     }
 }
 
@@ -160,6 +176,7 @@ fn apply_personal_snapshot(host: &mut SocialHost, snapshot: Option<wire::Snapsho
     };
     bridge.personal = snapshot;
     bridge.contacts_loaded = true;
+    bridge.unreadable = false;
     // Never "not until a push": a socket that drops mid-poll leaves this as
     // it stands, and contacts must still come again within the minute.
     bridge.metadata_at = if bridge.handle.ws_live() {
@@ -171,6 +188,14 @@ fn apply_personal_snapshot(host: &mut SocialHost, snapshot: Option<wire::Snapsho
     apply(host, Down::Snapshot(merged));
 }
 
+/// Central did not take this device. It is asked again slowly: a name chosen
+/// or a device made room for must not need a restart. Contacts are read
+/// meanwhile.
+fn refuse(bridge: &mut super::Bridge, why: Trouble, now: u64) {
+    bridge.refusal = Some(why);
+    bridge.connect_at = now + LIVE_POLL_MS;
+}
+
 /// Contacts and groups this build could not read, on a session that stands
 /// (`worker::Metadata::Unreadable`): chat goes on with the ones read last,
 /// and they are asked for again a minute on rather than with every read.
@@ -179,6 +204,7 @@ fn unreadable_metadata(host: &mut SocialHost, now: u64) {
         return;
     };
     bridge.metadata_at = now + LIVE_POLL_MS;
+    bridge.unreadable = true;
     bevy::log::warn!(
         "chat: Central's contacts and groups could not be read; this build may be older than Central"
     );
@@ -187,7 +213,7 @@ fn unreadable_metadata(host: &mut SocialHost, now: u64) {
 /// Apply the senders' keys before handing the inbox page to the chat machine.
 fn apply_messages(
     host: &mut SocialHost,
-    fetched: Vec<wire::AccountKeys>,
+    fetched: Option<Vec<wire::AccountKeys>>,
     messages: Vec<RetainedMessage>,
     now: u64,
 ) {
@@ -197,7 +223,9 @@ fn apply_messages(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
-    if !tags.is_empty() {
+    if let Some(fetched) = fetched
+        && !tags.is_empty()
+    {
         keys(host, true, tags, fetched);
     }
     for message in messages {
@@ -221,15 +249,21 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
         Ok(reply) => {
             bridge.backoff = 2000;
             bridge.next = 0;
+            bridge.outage = None;
             match reply {
                 Reply::Connected { registration } => {
                     bevy::log::info!("chat: Baylee Central took this device");
                     bridge.ready = true;
+                    bridge.refusal = None;
                     bridge.game_registration = Some(registration);
                     http_answer(host, HttpTag::RegisterDevice, 201, &[]);
                 }
                 Reply::ProfileChanged(profile) => {
                     bridge.refreshed_profile = Some(profile);
+                }
+                Reply::Unnamed => {
+                    bevy::log::warn!("chat: the account has no display name yet");
+                    refuse(bridge, Trouble::NoName, now);
                 }
                 Reply::Contacts {
                     generation,
@@ -254,10 +288,8 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
                     keys: fetched,
                 } => keys(host, true, tags, fetched),
                 Reply::Sent { req, id, at } => {
-                    if let Job::Send { sealed, .. } = &job
-                        && let Ok(mut cache) = bridge.retries.lock()
-                    {
-                        cache.remove(&sealed.hdr);
+                    if let Ok(mut cache) = bridge.retries.lock() {
+                        cache.remove(&id);
                     }
                     apply(host, Down::Sent { req, id, at });
                 }
@@ -295,6 +327,10 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
                         } else {
                             now + 2000
                         };
+                        if !more && let Some(machine) = host.machine.as_mut() {
+                            let effects = machine.on_inbox_read(now, &mut OsEntropy);
+                            host.carry_out(effects);
+                        }
                     }
                 }
             }
@@ -309,6 +345,12 @@ fn failed(host: &mut SocialHost, job: Job, error: Error, now: u64) {
 
     bridge.next = now + bridge.backoff;
     bridge.backoff = (bridge.backoff * 2).min(30_000);
+    match error {
+        Error::Unavailable => bridge.outage = Some(Trouble::Unreachable),
+        Error::TermsRequired => bridge.outage = Some(Trouble::Terms),
+        Error::UpdateRequired => bridge.outage = Some(Trouble::Update),
+        Error::Busy | Error::Conflict | Error::Rejected => {}
+    }
     match job {
         job @ Job::Connect { .. }
             if matches!(
@@ -319,7 +361,12 @@ fn failed(host: &mut SocialHost, job: Job, error: Error, now: u64) {
             bridge.jobs.push_front(job);
         }
         Job::Connect { .. } => {
-            http_answer(host, HttpTag::RegisterDevice, worker::status(error), &[]);
+            // The player is told once; the head goes on saying it.
+            let first = bridge.refusal.is_none();
+            refuse(bridge, Trouble::Refused, now);
+            if first {
+                http_answer(host, HttpTag::RegisterDevice, worker::status(error), &[]);
+            }
         }
         Job::Contacts { .. } => {
             // Keep the last known blocks. A failed account read supplies
@@ -327,38 +374,68 @@ fn failed(host: &mut SocialHost, job: Job, error: Error, now: u64) {
             bridge.metadata_at = now + LIVE_POLL_MS;
         }
         Job::Http { tag, .. } => http_answer(host, tag, worker::status(error), &[]),
-        Job::Send { req, sealed, .. } => {
-            // These refusals end the core request. A manual retry creates a
-            // new message ID, so retaining this ciphertext would leak a slot.
-            // Busy/unavailable requests still need their exact sealed retry.
-            if matches!(error, Error::Rejected | Error::TermsRequired)
-                && let Ok(mut retries) = bridge.retries.lock()
-            {
-                retries.remove(&sealed.hdr);
-            }
-            let why = match error {
-                Error::Conflict => wire::Why::Devices,
-                // Keep the core's request ID and the worker's exact ciphertext,
-                // while allowing directory/inbox jobs between bounded retries.
-                Error::Busy | Error::Unavailable => wire::Why::Rate,
-                // Terminal: a client too old gets no further by trying again.
-                Error::Rejected | Error::TermsRequired | Error::UpdateRequired => {
-                    wire::Why::NotMember
-                }
-            };
-            refused(host, req, why);
-        }
-        Job::Poll { .. } if error == Error::Rejected => reject_session(host),
+        Job::Send { req, sealed, .. } => send_failed(host, req, &sealed, error, now),
+        Job::Poll { .. } if error == Error::Rejected => reject_session(host, now),
         Job::Poll { .. } => {}
     }
 }
 
-fn reject_session(host: &mut SocialHost) {
+/// How far a header may be from Central's clock before a refusal counts as
+/// one for its time; Central itself allows ten minutes.
+const HEADER_OFF_MS: u64 = 5 * 60 * 1000;
+
+/// A send came back. What Central cannot take now goes again by itself, with
+/// the same ciphertext; what it refused is told to the line.
+fn send_failed(host: &mut SocialHost, req: u32, sealed: &wire::Sealed, error: Error, now: u64) {
+    let delay = match error {
+        Error::Conflict => return refused(host, req, wire::Why::Devices),
+        Error::Busy => Some(Delay::Busy),
+        Error::Unavailable => Some(Delay::Unreachable),
+        Error::TermsRequired => Some(Delay::Terms),
+        Error::Rejected | Error::UpdateRequired => None,
+    };
+    let (Some(bridge), Some(machine)) = (host.central.as_mut(), host.machine.as_mut()) else {
+        return;
+    };
+    if let Some(delay) = delay {
+        machine.put_off(req, delay, now);
+        return;
+    }
+    let header = baylee_seal::b64::url::decode(&sealed.hdr)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<wire::Header>(&bytes).ok());
+    if let Some(header) = &header
+        && let Ok(mut retries) = bridge.retries.lock()
+    {
+        retries.remove(&header.id);
+    }
+    // Central says no more than that it refuses. Its clock tells whether the
+    // header's time was the reason: that one is written anew.
+    let there = bridge.clock.map(|offset| now.saturating_add_signed(offset));
+    let effects = if error == Error::Rejected
+        && let (Some(header), Some(there)) = (header, there)
+        && header.ts.abs_diff(there) > HEADER_OFF_MS
+    {
+        machine.header_refused(req, now, &mut OsEntropy)
+    } else {
+        let phrase = if error == Error::UpdateRequired {
+            ChatPhrase::SendUpdate
+        } else {
+            ChatPhrase::SendNotAllowed
+        };
+        machine.send_failed(req, phrase, now, &mut OsEntropy)
+    };
+    host.carry_out(effects);
+}
+
+/// Central ended this session. The chat closes with its keys, the window's
+/// head says why, and opening it is tried again from the start.
+fn reject_session(host: &mut SocialHost, now: u64) {
     bevy::log::warn!("chat: the session at Baylee Central ended, and the chat with it");
     let session = host.session.clone();
     host.end();
     host.session = session;
-    host.vault.reject_transport();
+    host.vault.reject_transport(now);
 }
 
 #[cfg(test)]

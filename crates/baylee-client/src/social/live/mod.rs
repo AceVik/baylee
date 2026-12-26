@@ -6,6 +6,7 @@
 //! database of their own. Nothing here opens a window or leaves loopback.
 mod client;
 mod history;
+mod old;
 mod peer;
 mod tables;
 

@@ -60,6 +60,27 @@ pub(crate) fn token(world: &World) -> Option<String> {
     state.lobby.token().map(ToOwned::to_owned)
 }
 
+/// Chooses the account's display name, as its page does, and shows the lobby
+/// the new handle as the page does once it read it.
+pub(crate) fn choose_name(world: &mut World, name: String) -> bool {
+    let mut state = world.resource_mut::<LobbyState>();
+    let Some(account) = state.central_handle() else {
+        return false;
+    };
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    let asked = account.submit(move |account| {
+        let handle = account.set_display_name(&name).ok();
+        let _ = send.send(handle.and_then(|()| account.profile_handle()));
+    });
+    let Some(handle) = asked.then(|| receive.recv().ok().flatten()).flatten() else {
+        return false;
+    };
+    if let Some(central) = state.central.as_mut() {
+        central.profile_handle = Some(handle);
+    }
+    true
+}
+
 /// Asks the gateway for its tables, which is how the lobby learns its own.
 pub(crate) fn list_tables(world: &mut World) {
     let mailbox = world.resource::<Mailbox>().clone();

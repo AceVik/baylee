@@ -428,6 +428,7 @@ pub(super) fn sync_lobby_window(
         lang,
         machine,
         host.vault.sync_status(),
+        host.trouble(ui.tab),
         &ui,
         duel.as_deref(),
         texts.as_deref(),

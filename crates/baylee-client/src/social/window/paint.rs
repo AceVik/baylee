@@ -11,6 +11,7 @@ pub(super) fn fill(
     lang: Lang,
     machine: &Social,
     backup: Option<crate::social::vault_access::SyncStatus>,
+    trouble: Option<crate::social::standing::Trouble>,
     ui: &ChatUi,
     duel: Option<&Duel>,
     texts: Option<&crate::cardtext::CardTexts>,
@@ -145,8 +146,10 @@ pub(super) fn fill(
             .is_some_and(|t| machine.safety_verified(t));
         let show_note = ui.tab != ChatTab::Log
             && ui.older.is_none()
-            && (backup.is_some() || conv.as_ref().is_some_and(|c| !matches!(c, Conv::Global)));
-        let key = key_of(&(&conv, to, verified, backup, show_note, lang as u8));
+            && (backup.is_some()
+                || trouble.is_some()
+                || conv.as_ref().is_some_and(|c| !matches!(c, Conv::Global)));
+        let key = key_of(&(&conv, to, verified, backup, trouble, show_note, lang as u8));
         if key != drawn.note_key {
             drawn.note_key = key;
             commands.entity(note).despawn_children();
@@ -189,10 +192,19 @@ pub(super) fn fill(
                         words.push_str(backup.phrase().text(lang));
                     }
                 }
-                let ink = if verified { inks.accent } else { inks.soft };
+                // What keeps the chat from working stands in place of all of
+                // it: nothing else about it matters until then.
+                let (mark, ink, said) = match trouble {
+                    Some(trouble) => {
+                        words = trouble.phrase().text(lang).to_string();
+                        (glyph::INFO, palette::CANDLE, palette::CANDLE)
+                    }
+                    None if verified => (glyph::LOCK, inks.accent, inks.soft),
+                    None => (glyph::LOCK, inks.soft, inks.soft),
+                };
                 let lock = commands
                     .spawn((
-                        Text::new(glyph::LOCK.to_string()),
+                        Text::new(mark.to_string()),
                         icon_tf(fonts, z(8.5)),
                         TextColor(ink),
                         Pickable::IGNORE,
@@ -202,7 +214,7 @@ pub(super) fn fill(
                     .spawn((
                         Text::new(words),
                         tf(fonts, z(10.5)),
-                        TextColor(inks.soft),
+                        TextColor(said),
                         Pickable::IGNORE,
                     ))
                     .id();

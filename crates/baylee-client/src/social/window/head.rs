@@ -628,6 +628,24 @@ pub(super) fn group_bar(
     vec![picker, count]
 }
 
+/// An answer under a line, reached by the keyboard's cursor as well.
+pub(crate) fn line_button(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    label: &str,
+    press: ChatPress,
+    inks: &Inks,
+) -> Entity {
+    let button = text_button(commands, fonts, label, press, inks);
+    let ground = inks.accent.with_alpha(0.14);
+    commands.entity(button).insert((
+        BackgroundColor(ground),
+        Feel::new(ground),
+        stops::one("answer"),
+    ));
+    button
+}
+
 /// A plain text button.
 pub(crate) fn text_button(
     commands: &mut Commands,

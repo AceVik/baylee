@@ -39,108 +39,197 @@ fn verify(cache: &mut KeyCache, tag: &str) -> bool {
     cache.verify(tag, &expected)
 }
 
-#[test]
-fn signed_agreement_key_rotation_requires_exact_confirmation() {
-    let mut cache = KeyCache::default();
-    let original = row("0012", 1);
-    cache.take(&account("0012", vec![original.clone()]), 1);
-    let old = cache.get("0012").unwrap().public_keys();
-    let (secret, _) = registered("0012", 1);
+/// `original` with another agreement key, signed by the same identity.
+fn rotated(tag: &str, seed: u64) -> DeviceKey {
+    let (secret, _) = registered(tag, seed);
     let mut bytes = secret.to_bytes();
     bytes[40] ^= 1;
     let rotated = baylee_seal::DeviceSecrets::from_bytes(&bytes)
-        .public("0012")
+        .public(tag)
         .unwrap();
     assert_eq!(rotated.ik, secret.ik());
     assert_ne!(rotated.dk, secret.dk());
-    let changed = DeviceKey {
+    DeviceKey {
         dk: url::encode(&rotated.dk),
         dsig: url::encode(&rotated.dsig),
-        ..original
-    };
-    let diff = cache.take(&account("0012", vec![changed]), 2);
-    assert!(diff.changed());
-    assert!(cache.get("0012").unwrap().requires_confirmation);
-    assert!(
-        !cache.verify("0012", &old),
-        "an old safety-sheet click cannot approve changed DK"
-    );
-    assert!(verify(&mut cache, "0012"));
-    assert!(cache.get("0012").unwrap().verified());
+        ..row(tag, seed)
+    }
 }
 
 #[test]
-fn ambiguous_directories_preserve_pins_and_the_barrier_survives_refetch_and_reload() {
-    let original = row("0012", 1);
-    for devices in [
-        vec![original.clone(), original.clone()],
-        vec![original.clone(), row("0099", 2)],
-        (1..=6).map(|seed| row("0012", seed)).collect(),
+fn whoever_was_never_verified_by_hand_is_written_to_under_any_change() {
+    let (a, b) = (row("0012", 1), row("0012", 2));
+    for change in [
+        vec![b.clone()],
+        vec![a.clone(), b.clone()],
+        vec![rotated("0012", 1)],
     ] {
         let mut cache = KeyCache::default();
+        cache.take(&account("0012", vec![a.clone()]), 1);
+        let diff = cache.take(&account("0012", change.clone()), 2);
+        assert!(diff.changed() && !diff.was_verified);
+        let keys = cache.get("0012").unwrap();
+        assert!(!keys.requires_confirmation && !keys.verified());
+        assert!(change.iter().all(|device| {
+            let pinned = keys.pinned_device(&device.id).unwrap();
+            url::encode(&pinned.dk) == device.dk
+        }));
+        assert!(
+            keys.pinned_device(&a.id).is_some(),
+            "what the older device sent still opens"
+        );
+    }
+}
+
+#[test]
+fn a_change_of_somebody_verified_by_hand_asks_for_exactly_what_was_shown() {
+    for change in [row("0012", 2), rotated("0012", 1)] {
+        let mut cache = KeyCache::default();
+        let original = row("0012", 1);
         cache.take(&account("0012", vec![original.clone()]), 1);
-        let before = cache.get("0012").unwrap().devices.clone();
-        let refused = cache.take(&account("0012", devices), 2);
-        assert!(refused.refused > 0);
-        assert_eq!(cache.get("0012").unwrap().devices, before);
-        cache.take(&account("0012", vec![original.clone()]), 3);
-        let json = serde_json::to_vec(&cache).unwrap();
-        let mut cache: KeyCache = serde_json::from_slice(&json).unwrap();
-        cache.unverify("0012");
-        assert!(cache.get("0012").unwrap().requires_confirmation);
         assert!(verify(&mut cache, "0012"));
+        let old = cache.get("0012").unwrap().public_keys();
+        let diff = cache.take(&account("0012", vec![change.clone()]), 2);
+        assert!(diff.changed() && diff.was_verified);
+        let keys = cache.get("0012").unwrap();
+        assert!(keys.requires_confirmation && keys.by_hand());
+        assert_eq!(
+            keys.pinned_device(&original.id)
+                .map(|pin| url::encode(&pin.dk)),
+            Some(original.dk),
+            "the new keys open nothing unmarked"
+        );
+        assert!(
+            !cache.verify("0012", &old) && !cache.accept("0012", &old),
+            "a click on what was shown before agrees to nothing"
+        );
+        assert!(cache.get("0012").unwrap().requires_confirmation);
+        let mut accepted = cache.clone();
+        let shown = accepted.get("0012").unwrap().public_keys();
+        assert!(accepted.accept("0012", &shown));
+        let keys = accepted.get("0012").unwrap();
+        assert!(!keys.requires_confirmation && !keys.by_hand());
+        assert!(verify(&mut cache, "0012"));
+        assert!(cache.get("0012").unwrap().verified());
         assert!(!cache.get("0012").unwrap().requires_confirmation);
     }
 }
 
 #[test]
-fn older_states_without_continuity_history_require_confirmation_once() {
+fn a_directory_that_names_one_device_twice_or_too_many_changes_nothing() {
+    let original = row("0012", 1);
+    for devices in [
+        vec![original.clone(), original.clone()],
+        (1..=6).map(|seed| row("0012", seed)).collect(),
+    ] {
+        for by_hand in [false, true] {
+            let mut cache = KeyCache::default();
+            cache.take(&account("0012", vec![original.clone()]), 1);
+            if by_hand {
+                assert!(verify(&mut cache, "0012"));
+            }
+            let before = cache.clone();
+            let refused = cache.take(&account("0012", devices.clone()), 2);
+            assert_eq!(refused.refused, devices.len());
+            assert!(!refused.changed());
+            assert_eq!(cache, before);
+        }
+    }
+}
+
+#[test]
+fn the_barrier_of_somebody_verified_by_hand_survives_refetch_reload_and_healing() {
     let mut cache = KeyCache::default();
     cache.take(&account("0012", vec![row("0012", 1)]), 1);
-    let mut old = serde_json::to_value(&cache).unwrap();
-    old["accounts"]["0012"]
-        .as_object_mut()
-        .unwrap()
-        .remove("requires_confirmation");
-    old["accounts"]["0012"]
-        .as_object_mut()
-        .unwrap()
-        .remove("pinned_devices");
-    let mut restored: KeyCache = serde_json::from_value(old).unwrap();
-    assert!(restored.get("0012").unwrap().requires_confirmation);
-    let original = row("0012", 1);
-    let replacement = row("0012", 2);
-    restored.take(&account("0012", vec![replacement.clone()]), 2);
+    assert!(verify(&mut cache, "0012"));
+    for answer in [vec![row("0012", 2)], Vec::new(), vec![row("0012", 2)]] {
+        cache.take(&account("0012", answer), 2);
+    }
+    let json = serde_json::to_vec(&cache).unwrap();
+    let mut cache: KeyCache = serde_json::from_slice(&json).unwrap();
+    cache.heal();
+    let keys = cache.get("0012").unwrap();
+    assert!(keys.requires_confirmation && keys.by_hand());
+    assert!(keys.pinned_device(&row("0012", 1).id).is_some());
+    assert!(keys.pinned_device(&row("0012", 2).id).is_none());
+    cache.take(&account("0012", vec![row("0012", 1)]), 3);
     assert!(
-        restored
-            .get("0012")
-            .unwrap()
-            .pinned_device(&original.id)
-            .is_some()
+        cache.get("0012").unwrap().verified(),
+        "the verified set came back"
     );
+}
+
+/// `cache` as a client of before 0.5.3 stored it: a barrier for everybody
+/// whose keys changed or who had none at first, and at one time neither field.
+fn stored_before(cache: &KeyCache, tag: &str, fields: bool) -> KeyCache {
+    let mut old = serde_json::to_value(cache).unwrap();
+    let contact = old["accounts"][tag].as_object_mut().unwrap();
+    if fields {
+        contact.insert("requires_confirmation".into(), true.into());
+        contact.insert("pinned_devices".into(), serde_json::json!([]));
+    } else {
+        contact.remove("requires_confirmation");
+        contact.remove("pinned_devices");
+    }
+    serde_json::from_value(old).unwrap()
+}
+
+#[test]
+fn a_state_from_before_holds_nobody_who_was_not_verified_by_hand() {
+    for fields in [true, false] {
+        let mut cache = KeyCache::default();
+        cache.take(&account("0012", vec![row("0012", 1)]), 1);
+        let mut restored = stored_before(&cache, "0012", fields);
+        assert!(restored.get("0012").unwrap().requires_confirmation);
+        restored.heal();
+        let keys = restored.get("0012").unwrap();
+        assert!(!keys.requires_confirmation && !keys.verified());
+        assert!(keys.pinned_device(&row("0012", 1).id).is_some());
+    }
+}
+
+#[test]
+fn a_state_from_before_keeps_a_verification_by_hand() {
+    let mut cache = KeyCache::default();
+    cache.take(&account("0012", vec![row("0012", 1)]), 1);
+    assert!(verify(&mut cache, "0012"));
+    let mut restored = stored_before(&cache, "0012", false);
+    restored.heal();
+    assert!(restored.get("0012").unwrap().verified());
+    restored.take(&account("0012", vec![row("0012", 2)]), 2);
+    let keys = restored.get("0012").unwrap();
+    assert!(keys.requires_confirmation && !keys.verified());
+}
+
+#[test]
+fn an_account_of_many_devices_over_time_keeps_the_newest_ones() {
+    let mut cache = KeyCache::default();
+    for seed in 1..=40 {
+        cache.take(&account("0012", vec![row("0012", seed)]), seed);
+    }
+    let keys = cache.get("0012").unwrap();
+    assert_eq!(keys.pinned_devices.as_ref().map(Vec::len), Some(16));
+    assert!(keys.pinned_device(&row("0012", 40).id).is_some());
+    assert!(keys.pinned_device(&row("0012", 25).id).is_some());
+    assert!(keys.pinned_device(&row("0012", 24).id).is_none());
+}
+
+#[test]
+fn a_verification_among_contacts_holds_at_a_table_s_gateway() {
+    let mut contacts = KeyCache::default();
+    contacts.take(&account("0012", vec![row("0012", 1)]), 1);
+    let mut game = KeyCache::default();
+    game.take(&account("0012", vec![row("0012", 2)]), 1);
+    game.hold_to("0012", contacts.get("0012").unwrap());
     assert!(
-        restored
-            .get("0012")
-            .unwrap()
-            .pinned_device(&replacement.id)
-            .is_none()
+        !game.get("0012").unwrap().requires_confirmation,
+        "nothing was verified yet"
     );
-    assert!(verify(&mut restored, "0012"));
-    assert!(!restored.get("0012").unwrap().requires_confirmation);
-    assert!(
-        restored
-            .get("0012")
-            .unwrap()
-            .pinned_device(&replacement.id)
-            .is_some()
-    );
-    assert!(
-        restored
-            .get("0012")
-            .unwrap()
-            .pinned_device(&original.id)
-            .is_none()
-    );
+    assert!(verify(&mut contacts, "0012"));
+    game.hold_to("0012", contacts.get("0012").unwrap());
+    assert!(game.get("0012").unwrap().requires_confirmation);
+    game.take(&account("0012", vec![row("0012", 1)]), 2);
+    assert!(game.get("0012").unwrap().verified());
 }
 
 /// Flips one bit of a base64url-encoded value.
@@ -232,7 +321,7 @@ fn a_statement_made_for_another_tag_is_refused_and_counted() {
     let diff = cache.take(&account("0012", vec![stolen]), 1);
     assert_eq!(diff.refused, 1);
     assert!(diff.added.is_empty());
-    assert!(cache.get("0012").is_none());
+    assert!(!cache.lists("0012"));
 }
 
 #[test]
@@ -243,7 +332,7 @@ fn an_id_that_is_not_the_identity_keys_is_refused() {
     assert_ne!(forged.id, row("0012", 1).id);
     let diff = cache.take(&account("0012", vec![forged]), 1);
     assert_eq!(diff.refused, 1);
-    assert!(cache.get("0012").is_none());
+    assert!(!cache.lists("0012"));
 }
 
 #[test]
@@ -275,19 +364,24 @@ fn a_damaged_signature_or_key_is_refused() {
         let mut cache = KeyCache::default();
         let diff = cache.take(&account("0012", vec![device]), 1);
         assert_eq!(diff.refused, 1, "case {case}");
-        assert!(cache.get("0012").is_none(), "case {case}");
+        assert!(!cache.lists("0012"), "case {case}");
     }
 }
 
 #[test]
-fn one_bad_device_refuses_the_complete_directory() {
+fn a_bad_device_is_left_out_and_the_others_stand() {
     let mut cache = KeyCache::default();
     let good = row("0012", 1);
     let stolen = row("0099", 2);
-    let diff = cache.take(&account("0012", vec![stolen, good.clone()]), 1);
+    let both = account("0012", vec![stolen.clone(), good.clone()]);
+    let diff = cache.take(&both, 1);
     assert_eq!(diff.refused, 1);
-    assert!(diff.added.is_empty());
-    assert!(cache.get("0012").is_none());
+    assert_eq!(ids(&diff.added), std::slice::from_ref(&good.id));
+    let keys = cache.get("0012").unwrap();
+    assert!(keys.device(&stolen.id).is_none() && keys.pinned_device(&stolen.id).is_none());
+    assert!(verify(&mut cache, "0012"));
+    assert!(!cache.take(&both, 2).changed());
+    assert!(cache.get("0012").unwrap().verified());
 }
 
 #[test]
@@ -325,29 +419,37 @@ fn a_removed_device_also_drops_the_verified_mark() {
 }
 
 #[test]
-fn a_device_that_goes_holds_no_send_but_one_that_comes_back_does() {
+fn a_device_that_goes_holds_no_send_and_neither_does_a_verified_one_that_comes_back() {
     let mut cache = KeyCache::default();
     let (a, b) = (row("0012", 1), row("0012", 2));
-    cache.take(&account("0012", vec![a.clone(), b.clone()]), 1);
-    let gone = cache.take(&account("0012", vec![a.clone()]), 2);
+    let both = account("0012", vec![a.clone(), b.clone()]);
+    cache.take(&both, 1);
+    assert!(verify(&mut cache, "0012"));
+    let gone = cache.take(&account("0012", vec![a]), 2);
     assert!(gone.changed(), "the conversation still hears of it");
-    assert!(!cache.get("0012").unwrap().requires_confirmation);
-    cache.take(&account("0012", vec![a, b]), 3);
-    assert!(
-        cache.get("0012").unwrap().requires_confirmation,
-        "a device back is a device added"
-    );
+    let keys = cache.get("0012").unwrap();
+    assert!(!keys.requires_confirmation && !keys.verified());
+    cache.take(&both, 3);
+    assert!(cache.get("0012").unwrap().verified());
 }
 
 #[test]
-fn emptied_by_removals_an_account_still_confirms_whatever_comes_next() {
-    let mut cache = KeyCache::default();
-    cache.take(&account("0012", vec![row("0012", 1)]), 1);
-    cache.take(&account("0012", Vec::new()), 2);
-    assert!(!cache.get("0012").unwrap().requires_confirmation);
-    let next = cache.take(&account("0012", vec![row("0012", 9)]), 3);
-    assert!(!next.first, "an emptied account is no first use");
-    assert!(cache.get("0012").unwrap().requires_confirmation);
+fn an_emptied_account_keeps_what_was_known_of_it() {
+    for by_hand in [false, true] {
+        let mut cache = KeyCache::default();
+        cache.take(&account("0012", vec![row("0012", 1)]), 1);
+        if by_hand {
+            assert!(verify(&mut cache, "0012"));
+        }
+        cache.take(&account("0012", Vec::new()), 2);
+        assert!(!cache.get("0012").unwrap().requires_confirmation);
+        assert_eq!(cache.without_devices().collect::<Vec<_>>(), ["0012"]);
+        let next = cache.take(&account("0012", vec![row("0012", 9)]), 3);
+        assert!(!next.first, "an emptied account is no first use");
+        let keys = cache.get("0012").unwrap();
+        assert_eq!(keys.requires_confirmation, by_hand);
+        assert!(keys.pinned_device(&row("0012", 1).id).is_some());
+    }
 }
 
 #[test]
@@ -392,13 +494,15 @@ fn unverify_drops_the_mark() {
 }
 
 #[test]
-fn an_empty_directory_cannot_be_verified_or_autoapprove_a_later_device() {
+fn somebody_met_before_they_had_chat_is_met_for_the_first_time_with_it() {
     let mut cache = KeyCache::default();
     cache.take(&account("0012", Vec::new()), 1);
     assert!(!verify(&mut cache, "0012"));
-    cache.take(&account("0012", vec![row("0012", 1)]), 2);
-    assert!(!cache.get("0012").unwrap().verified());
-    assert!(cache.get("0012").unwrap().requires_confirmation);
+    let diff = cache.take(&account("0012", vec![row("0012", 1)]), 2);
+    assert!(diff.first && !diff.changed());
+    let keys = cache.get("0012").unwrap();
+    assert!(!keys.verified() && !keys.requires_confirmation);
+    assert!(cache.lists("0012"));
 }
 
 #[test]

@@ -194,14 +194,13 @@ fn account_err(step: &'static str) -> impl Fn(baylee_account::Error) -> Error {
 
 const fn met(error: baylee_account::Error) -> Error {
     match error {
-        // Back off and re-read the authenticated document after transport loss or
-        // another writer's update. A one-off failure must not disable chat until logout.
-        baylee_account::Error::Busy
-        | baylee_account::Error::TermsRequired
-        | baylee_account::Error::Unavailable
-        | baylee_account::Error::Conflict => Error::Busy,
-        baylee_account::Error::Rejected => Error::Authentication,
-        baylee_account::Error::UpdateRequired => Error::Io,
+        // Every one of them is tried again (`native::follow`): a one-off failure
+        // must not disable chat until logout. The reason is what the player reads.
+        baylee_account::Error::Busy | baylee_account::Error::Conflict => Error::Busy,
+        baylee_account::Error::TermsRequired => Error::Terms,
+        baylee_account::Error::Unavailable => Error::Offline,
+        baylee_account::Error::Rejected => Error::SignedOut,
+        baylee_account::Error::UpdateRequired => Error::Update,
     }
 }
 
@@ -273,13 +272,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn temporary_central_failures_retry_but_authentication_never_falls_back() {
+    fn what_central_refuses_keeps_its_reason() {
         use baylee_account::Error as Central;
-        for error in [Central::Busy, Central::Unavailable, Central::Conflict] {
-            assert!(matches!(met(error), Error::Busy));
+        for (error, met_as) in [
+            (Central::Busy, Error::Busy),
+            (Central::Conflict, Error::Busy),
+            (Central::Unavailable, Error::Offline),
+            (Central::TermsRequired, Error::Terms),
+            (Central::Rejected, Error::SignedOut),
+            (Central::UpdateRequired, Error::Update),
+        ] {
+            assert_eq!(met(error), met_as);
         }
-        assert!(matches!(met(Central::Rejected), Error::Authentication));
-        assert!(matches!(met(Central::UpdateRequired), Error::Io));
     }
 
     /// The live gateway's chat after its move: the vault context an

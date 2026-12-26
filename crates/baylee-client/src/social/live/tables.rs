@@ -13,7 +13,7 @@ fn deck(client: &mut Client) -> String {
 }
 
 /// Opens a waiting room and seats everybody; the table's conversation.
-fn sit_down(clients: &mut [&mut Client]) -> String {
+pub(super) fn sit_down(clients: &mut [&mut Client]) -> String {
     let seats = clients.len();
     let (host, guests) = clients.split_first_mut().unwrap();
     let deck_id = deck(host);
@@ -54,7 +54,7 @@ fn members(state: &Value, conv: &str) -> usize {
 }
 
 /// `text` from the first is taken and arrives at all the others.
-fn everybody_reads(clients: &mut [&mut Client], from: usize, conv: &str, text: &str) {
+pub(super) fn everybody_reads(clients: &mut [&mut Client], from: usize, conv: &str, text: &str) {
     clients[from].say(conv, text);
     clients[from].until("it is sent", |s| sent(s, conv, text));
     for (at, client) in clients.iter_mut().enumerate() {

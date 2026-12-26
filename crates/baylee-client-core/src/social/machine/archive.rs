@@ -221,6 +221,7 @@ impl Social {
         // Seal the resulting conversation index before any in-memory mutation.
         // Other state fields remain exactly the current device's values.
         let mut state = self.state.clone();
+        state.unsent = self.unsent();
         state.forgotten = forgotten;
         for id in &deleted {
             super::tables::unlist(&mut state, id);
@@ -230,6 +231,7 @@ impl Social {
                 state.convs.push(StoredConv {
                     id: item.stored.id.clone(),
                     title: super::super::text::clean_name(&item.stored.title),
+                    shut: item.stored.shut,
                 });
             }
         }
@@ -271,8 +273,7 @@ impl Social {
         forgotten: &super::tables::Forgotten,
         now_ms: u64,
     ) -> Result<(Vec<Record>, bool), ArchiveError> {
-        let mut remaining = MAX_ARCHIVE_BYTES;
-        let local = read_log(&self.device, current, id, &mut remaining)?.unwrap_or_default();
+        let local = read_own_log(&self.device, current, id)?;
         let mut memory = Vec::new();
         if let Some(conv) = self.conversation(id) {
             for line in &conv.lines {
@@ -286,13 +287,14 @@ impl Social {
                         mine: *mine,
                         body: body.clone(),
                         evidence: self.evidence.get(&line.key).cloned().flatten(),
+                        unchecked: line.unchecked,
                     });
                 }
             }
         }
         let mut merged = BTreeMap::new();
         for record in local.iter().chain(records).chain(&memory) {
-            merge_record(&mut merged, record, &self.me.tag)?;
+            merge_record(&mut merged, record, &self.me.tag);
         }
         let keep_after = now_ms.saturating_sub(u64::from(self.prefs.history_days) * 86_400_000);
         let mut records: Vec<_> = merged
@@ -331,7 +333,9 @@ impl Social {
                 conv.insert(line);
             }
             if !existed {
-                conv.open = false;
+                conv.open = matches!(item.id, Conv::Dm { .. } | Conv::Group { .. })
+                    && !item.stored.shut
+                    && !conv.lines.is_empty();
                 conv.title = super::super::text::clean_name(&item.stored.title);
             }
         }
@@ -361,30 +365,27 @@ fn newest(device: &DeviceSecrets, id: &Conv, log: &[u8]) -> u64 {
         .map_or(0, |record| record.at)
 }
 
-fn merge_record<'a>(
-    merged: &mut BTreeMap<&'a str, &'a Record>,
-    record: &'a Record,
-    me: &str,
-) -> Result<(), ArchiveError> {
+/// Adds `record` to `merged`. Two copies of one message may differ: a send
+/// whose answer was lost was dated twice, once by each clock. The earlier
+/// stays, and the one that stands when they are of different people; a record
+/// that belongs to nobody is left out. None of it stops the others from being
+/// read.
+fn merge_record<'a>(merged: &mut BTreeMap<&'a str, &'a Record>, record: &'a Record, me: &str) {
     if record.id.is_empty()
         || record.id.len() > 64
         || record.mine != (record.from.tag == me)
         || !baylee_protocol::social::valid_tag(&record.from.tag)
     {
-        return Err(ArchiveError);
+        return;
     }
-    if let Some(existing) = merged.get(record.id.as_str()) {
-        if existing.at != record.at
-            || existing.from.tag != record.from.tag
-            || existing.mine != record.mine
-            || existing.body != record.body
-        {
-            return Err(ArchiveError);
-        }
-    } else {
-        merged.insert(&record.id, record);
-    }
-    Ok(())
+    merged
+        .entry(record.id.as_str())
+        .and_modify(|kept| {
+            if kept.from.tag == record.from.tag && record.at < kept.at {
+                *kept = record;
+            }
+        })
+        .or_insert(record);
 }
 
 fn read_state(
@@ -439,6 +440,29 @@ fn parse_state(
         }
     }
     Ok((state, expected))
+}
+
+/// This computer's own log of a conversation, as far as it can be read: what
+/// a crash cut off does not keep the account's archive from being restored.
+fn read_own_log(
+    device: &DeviceSecrets,
+    disk: &dyn ChatDisk,
+    id: &Conv,
+) -> Result<Vec<Record>, ArchiveError> {
+    let name = history::file_name(device.vault_key(), id);
+    let bytes = disk
+        .read(&history::file_path(device.vault_key(), id))
+        .unwrap_or_default();
+    if bytes.len() > MAX_ARCHIVE_BYTES {
+        return Err(ArchiveError);
+    }
+    Ok(super::super::disk::frames(&bytes)
+        .into_iter()
+        .filter_map(|frame| {
+            let plain = at_rest_open(device.vault_key(), RestKind::History, &name, frame).ok()?;
+            serde_json::from_slice(&plain).ok()
+        })
+        .collect())
 }
 
 fn read_log(

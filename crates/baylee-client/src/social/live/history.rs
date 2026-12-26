@@ -181,9 +181,11 @@ fn a_friend_with_a_new_vault_is_read_and_written_to_at_once() {
     passes(&mut a, &mut b, &conv, "never mind");
 }
 
+/// Baylee Central carries no message of an account without a display name:
+/// the window's head says so, and the chat stands once the name is chosen.
 #[test]
 #[ignore = "needs the servers of cargo dev central chat"]
-fn an_account_without_a_chosen_name_writes_too() {
+fn an_account_without_a_chosen_name_is_told_so_and_writes_once_it_has_one() {
     let servers = Servers::stand();
     let (ada, ben) = (
         Player::nameless(&servers, "ada"),
@@ -192,11 +194,112 @@ fn an_account_without_a_chosen_name_writes_too() {
     servers.befriend(&ada, &ben);
     let (one, two) = (Machine::new(), Machine::new());
     let (mut a, mut b) = (one.start(), two.start());
+    b.sign_in(&servers, &ben, true);
+    a.log_in(&servers, &ada, true);
+    a.until("the head says what is missing", |s| {
+        s["trouble"] == "NoName"
+    });
+    let conv = ada.with(&ben);
+    a.say(&conv, "hello Ben");
+
+    let name = format!("Ada{}", &ada.tag[..4]);
+    a.tell(&json!({ "do": "choose_name", "name": name }));
+    a.until("the line waited for the name", |s| {
+        sent(s, &conv, "hello Ben")
+    });
+    b.until("it arrives", |s| arrived(s, &conv, "hello Ben"));
+    passes(&mut b, &mut a, &conv, "hello Ada");
+}
+
+/// Somebody compared the safety number: a new key does not go unnoticed, and
+/// it stops nobody from reading.
+#[test]
+#[ignore = "needs the servers of cargo dev central chat"]
+fn a_verified_friend_with_a_new_vault_is_read_and_asked_about_once() {
+    let servers = Servers::stand();
+    let [(ada, one), (ben, two)] = two(&servers);
+    servers.befriend(&ada, &ben);
+    let (mut a, mut b) = (one.start(), two.start());
     a.sign_in(&servers, &ada, true);
     b.sign_in(&servers, &ben, true);
     let conv = ada.with(&ben);
     passes(&mut a, &mut b, &conv, "hello Ben");
-    passes(&mut b, &mut a, &conv, "hello Ada");
+    let verified = a.tell(&json!({ "do": "verify", "tag": ben.tag }));
+    assert_eq!(verified["verified"], true);
+    passes(&mut a, &mut b, &conv, "I compared your number");
+    b.quit();
+    servers.new_vault(&ben);
+
+    let mut b = Machine::new().start();
+    b.sign_in(&servers, &ben, true);
+    passes(&mut b, &mut a, &conv, "is it still me?");
+    let read = a.until("it is marked", |s| {
+        line(s, &conv, "is it still me?").is_some_and(|line| line["unchecked"] == true)
+    });
+    assert_eq!(asks(&read, &conv), None, "reading asks nothing");
+    a.say(&conv, "I will ask");
+    let asked = a.until("sending asks", |s| asks(s, &conv).is_some());
+    assert_eq!(asks(&asked, &conv).as_deref(), Some(&*ben.tag));
+    a.tell(&json!({ "do": "use_new_keys", "conv": conv }));
+    a.until("it goes", |s| sent(s, &conv, "I will ask"));
+    b.until("it arrives", |s| arrived(s, &conv, "I will ask"));
+    passes(&mut a, &mut b, &conv, "and never again");
+    // The other way there never was anything to ask.
+    passes(&mut b, &mut a, &conv, "good");
+}
+
+/// Whose new key a line of `conv` asks about.
+fn asks(state: &serde_json::Value, conv: &str) -> Option<String> {
+    let held = state["conversations"].as_array()?;
+    let held = held.iter().find(|held| held["id"] == conv)?;
+    held["asks"].as_str().map(ToOwned::to_owned)
+}
+
+/// A group is sealed for everybody in it, whoever is away.
+#[test]
+#[ignore = "needs the servers of cargo dev central chat"]
+fn a_group_of_three_reads_each_other_and_waits_for_the_one_away() {
+    let servers = Servers::stand();
+    let players = ["ada", "ben", "cleo"].map(|name| Player::register(&servers, name));
+    servers.befriend(&players[0], &players[1]);
+    servers.befriend(&players[0], &players[2]);
+    let machines = [Machine::new(), Machine::new(), Machine::new()];
+    let [mut a, mut b, mut c] = [0, 1, 2].map(|at| {
+        let mut client = machines[at].start();
+        client.sign_in(&servers, &players[at], true);
+        client
+    });
+    a.tell(&json!({ "do": "new_group", "name": "Friday" }));
+    let stands = a.until("the group stands", |s| {
+        s["groups"]
+            .as_array()
+            .is_some_and(|groups| !groups.is_empty())
+    });
+    let id = stands["groups"][0]["id"].as_str().unwrap().to_owned();
+    for (client, player) in [(&mut b, &players[1]), (&mut c, &players[2])] {
+        a.tell(&json!({ "do": "invite_to_group", "id": id, "tag": player.tag }));
+        client.until("the invitation arrives", |s| {
+            s["group_invites"]
+                .as_array()
+                .is_some_and(|ids| ids.contains(&json!(id)))
+        });
+        client.tell(&json!({ "do": "join_group", "id": id }));
+    }
+    for client in [&mut a, &mut b, &mut c] {
+        client.until("everybody is in", |s| s["groups"][0]["members"] == 3);
+    }
+    let conv = format!("grp:{id}");
+    passes(&mut a, &mut b, &conv, "Ada to all");
+    c.until("it arrives", |s| arrived(s, &conv, "Ada to all"));
+    // Ben and Cleo are no contacts of each other.
+    passes(&mut b, &mut c, &conv, "Ben to all");
+    c.quit();
+    passes(&mut a, &mut b, &conv, "Cleo is away");
+    let mut c = machines[2].start();
+    c.sign_in(&servers, &players[2], true);
+    c.until("it waited for Cleo", |s| arrived(s, &conv, "Cleo is away"));
+    passes(&mut c, &mut a, &conv, "I am back");
+    b.until("it arrives", |s| arrived(s, &conv, "I am back"));
 }
 
 #[test]

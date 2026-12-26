@@ -11,5 +11,5 @@ CopyChatReplay = 複製重播 ID
 ShareHint = 在編輯器中開啟套牌，或先在重播中載入一起玩過的對局，再切換至私人對話。
 DeckContents = 僅分享牌表，不含版本或備註
 ChatAwaitKeys = 正在準備加密
-ChatVerifyKeys = 傳送前請點選鎖頭圖示驗證裝置
+ChatVerifyKeys = 等待你對新金鑰的答覆
 ChatRateRetry = 已達傳送上限 · 將自動重試

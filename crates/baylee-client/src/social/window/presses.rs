@@ -209,6 +209,20 @@ pub(super) fn presses(
             }
             ChatPress::FilterDone => ui.filters = None,
             ChatPress::Friends => ui.drawer = !ui.drawer,
+            ChatPress::Line(line, act) => match act {
+                rows::LineAct::Again => host.act(Intent::Retry { line }),
+                rows::LineAct::Remove => host.act(Intent::Forget { line }),
+                rows::LineAct::UseNewKeys(tag, expected) => host.act(Intent::UseNewKeys {
+                    conv: line.conv,
+                    tag,
+                    expected,
+                }),
+                rows::LineAct::Compare(tag) => {
+                    // The number is of the keys the line's own service lists.
+                    host.act(Intent::OpenConv(line.conv));
+                    ui.sheet = Some(super::super::sheet::Sheet::Safety(tag));
+                }
+            },
         }
     }
 }

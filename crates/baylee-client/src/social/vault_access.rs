@@ -89,21 +89,28 @@ pub(crate) struct Access {
     ack: AckGate,
     #[cfg(not(target_arch = "wasm32"))]
     job: Option<Job>,
-    /// A restore that came back busy (Central's 429, its terms) is not
-    /// started again before this `now_ms`; zero when none did.
+    /// A restore that came back without a chat is not started again before
+    /// this `now_ms`; zero when none did.
     #[cfg(not(target_arch = "wasm32"))]
     busy_until: u64,
-    /// The wait the next busy restore gets, in milliseconds: zero until one
-    /// came back busy, then doubling to `native::BUSY_WAIT_MAX_MS`.
+    /// The wait the next such restore gets, in milliseconds: zero until one
+    /// failed, then doubling to `native::BUSY_WAIT_MAX_MS` or, for what heals
+    /// more slowly, `native::FAILED_WAIT_MAX_MS`.
     #[cfg(not(target_arch = "wasm32"))]
     busy_wait: u64,
 }
 
 impl Access {
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn reject_transport(&mut self) {
+    pub(crate) fn reject_transport(&mut self, now: u64) {
         self.attempted = true;
-        self.error = Some(Error::Authentication);
+        self.came_back(Error::SignedOut, now);
+    }
+
+    /// The player asks for the next try at once.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn try_now(&mut self) {
+        self.busy_until = 0;
     }
 
     #[cfg(not(target_arch = "wasm32"))]

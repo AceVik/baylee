@@ -140,9 +140,13 @@ worker, social machine and disk, without a window. The tests give it orders
 over its standard input and read back what a player would see.
 
 - `history.rs`: private chat both ways, offline and later, a restart, a second
-  machine, a wrong clock, a friend looked up or written to before they had
-  chat, a friend's new vault, an account without a name.
-- `tables.rs`: a table's chat with three people of whom one has old devices.
+  machine and back, a wrong clock, a friend looked up or written to before they
+  had chat, a friend's new vault with and without a verification by hand, an
+  account without a name, a group of three, an account without any gateway.
+- `tables.rs`: a table's chat with three people of whom one has old devices, five
+  old devices that leave no room, devices from under an earlier tag.
+- `old.rs`: a client of an earlier release and this one, both ways, and what the
+  earlier one had held back. It is skipped without `--old-client`.
 
 `--servers-only` holds the servers up and prints how to stop them.
 `--old-client <path>` gives the tests that need one the test program of an

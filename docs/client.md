@@ -12982,8 +12982,23 @@ Insert Global after All during loading so that a private tab still selects
 whispers. A tab that deliberately hides the selected channel offers to
 show it without resetting the other filters. A clock marks a pending send,
 a single check means server acceptance and makes no claim about the
-recipient's connection or whether they read it. Draft edits retain the
-input field, selection and scrollback. Private drafts stay with their
+recipient's connection or whether they read it.
+
+**Nothing waits in silence** (owner, 25.12.2026). Every own line says where it
+is (`Social::line_status`): on its way, sent, waiting with the reason in
+words (no connection, no keys yet, the recipient has no chat yet, the server
+is busy), or not sent with the reason and **Send again** and **Remove** right
+under it. A line that waits survives a restart. A message that cannot be opened
+stands as one, with its sender and the reason, and is tried again when keys
+come. A question about somebody's new key stands under the line that waits for
+it (`central-chat-sync.md` §"The rule of trust"). What keeps the chat from
+working at all (`social/standing.rs`: the session ended, no display name, terms,
+an update, no connection, the archive, the table's server) takes the place of
+the encryption line under the tabs, and of the chat's button while there is no
+chat to open. The log names each step and refusal, never a name, an id or a
+word of a message.
+
+Draft edits retain the input field, selection and scrollback. Private drafts stay with their
 recipient even if the contact disappears.
 
 `crates/baylee-client/src/social/` draws and carries out what

@@ -56,12 +56,12 @@ pub use convs::{
 };
 pub use disk::{ChatDisk, MemoryDisk};
 pub use machine::{
-    ARCHIVE_KEEPS, ArchiveError, InView, MAX_CONVERSATIONS, OlderTable, RecentPlayer,
-    RetainedMessage, Social,
+    ARCHIVE_KEEPS, ArchiveError, Delay, InView, KeyAsk, MAX_CONVERSATIONS, OlderTable,
+    RecentPlayer, RetainedMessage, Social,
 };
 pub use notify::{ChatCue, Notify, NotifyContext};
 pub use select::{DrawnLine, Pos, Selection, copy_text};
-pub use steps::{Dropping, Holding, Step, Waiting};
+pub use steps::{Dropping, Step, Waiting};
 pub use table::{RosterSeat, TableContext, tag_of};
 pub use tabs::{ChatTab, GroupPick, TabFilter};
 pub use vault::{KeyHome, MemorySecrets, SecretSlot, SecretStore};
@@ -199,6 +199,9 @@ pub enum HttpTag {
     AnswerInvite(String),
     /// `DELETE /social/devices/{id}`.
     RemoveDevice(String),
+    /// `GET /social/devices` at the game gateway for a Central account, whose
+    /// own service lists its devices elsewhere: the ids to tidy there.
+    GameDevices,
     /// `DELETE /social/devices/{id}` at the game gateway for a Central
     /// account's own device there that is not its account identity: one
     /// left by an installation from before Baylee Central
@@ -507,6 +510,17 @@ pub enum Intent {
         /// Whom.
         tag: String,
         /// The exact sorted identity/agreement-key snapshot displayed for confirmation.
+        expected: Vec<([u8; 32], [u8; 32])>,
+    },
+    /// Go on with the new keys of somebody verified by hand without comparing
+    /// them ([`Social::key_ask`]): what waits is sent, and they are verified
+    /// no longer.
+    UseNewKeys {
+        /// Where it was asked: each service has its own directory.
+        conv: ConvId,
+        /// Whom.
+        tag: String,
+        /// Exactly the keys asked about.
         expected: Vec<([u8; 32], [u8; 32])>,
     },
     /// Drop the verified mark.

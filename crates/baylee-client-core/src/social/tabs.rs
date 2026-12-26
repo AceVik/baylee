@@ -289,7 +289,7 @@ impl TabFilter {
             return false;
         }
         match line.kind {
-            LineKind::Message { .. } | LineKind::Notice { .. } => true,
+            LineKind::Message { .. } | LineKind::Unopened { .. } | LineKind::Notice { .. } => true,
             LineKind::Server { .. } => self.notices,
         }
     }

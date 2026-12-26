@@ -47,6 +47,7 @@ pub(crate) mod menu;
 pub(crate) mod rows;
 mod share;
 pub(crate) mod sheet;
+mod standing;
 mod transport;
 pub(crate) mod vault_access;
 #[cfg(not(target_arch = "wasm32"))]

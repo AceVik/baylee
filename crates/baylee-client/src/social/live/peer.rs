@@ -6,7 +6,7 @@
 //! Baylee Central and its socket to the gateway. Only what draws is absent.
 use crate::lobby::{LobbyState, live};
 use crate::social::{ChatUi, SocialHost, driver, table_context, vault_access::Access};
-use baylee_client_core::social::{Conversation, Intent, LineKind, LineState};
+use baylee_client_core::social::{ChatTab, Conversation, Intent, LineKind, LineState, Social};
 use bevy::prelude::*;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -115,45 +115,16 @@ fn obey(world: &mut World, order: &Value, password: &str) -> Value {
             };
             act(world, Intent::Retry { line })
         }
-        "verify" => {
-            let tag = need("tag");
-            let expected = world
-                .resource::<SocialHost>()
-                .machine()
-                .and_then(|machine| machine.safety(&tag))
-                .map(|safety| safety.expected);
-            let Some(expected) = expected else {
-                return json!({ "verified": false });
-            };
-            act(world, Intent::Verify { tag, expected });
-            json!({ "verified": true })
-        }
+        "verify" => verify(world, need("tag")),
+        "use_new_keys" => use_new_keys(world, conv(&need("conv"))),
+        "choose_name" => json!({ "asked": live::choose_name(world, need("name")) }),
         "tables" => {
             live::list_tables(world);
             json!({})
         }
-        // A device of this account from before Baylee Central: registered at
-        // the gateway, with keys nobody has any more.
         "old_device" => {
             let seed = order["seed"].as_u64().expect("the order names a seed");
-            // Under the tag the account has now, or had then.
-            let tag = text("tag")
-                .or_else(|| {
-                    let host = world.resource::<SocialHost>();
-                    host.machine().map(|machine| machine.me().tag.clone())
-                })
-                .expect("the chat stands");
-            let (_, public) = baylee_seal::testkit::registered(&tag, seed);
-            let encode = baylee_seal::b64::url::encode;
-            let body = json!({
-                "ik": encode(&public.ik),
-                "dk": encode(&public.dk),
-                "dsig": encode(&public.dsig),
-                "label": "macOS",
-            });
-            let gateway = world.resource::<LobbyState>().gateway.clone();
-            let token = live::token(world).expect("a session at the gateway");
-            http(&gateway, &token, "POST", "/social/devices", &body)
+            old_device(world, seed, text("tag"))
         }
         "http" => {
             let gateway = world.resource::<LobbyState>().gateway.clone();
@@ -169,6 +140,63 @@ fn obey(world: &mut World, order: &Value, password: &str) -> Value {
         "quit" => json!({}),
         other => panic!("no such order: {other}"),
     }
+}
+
+/// Compares the safety number of `tag` and says it is right.
+fn verify(world: &mut World, tag: String) -> Value {
+    let expected = world
+        .resource::<SocialHost>()
+        .machine()
+        .and_then(|machine| machine.safety(&tag))
+        .map(|safety| safety.expected);
+    let Some(expected) = expected else {
+        return json!({ "verified": false });
+    };
+    act(world, Intent::Verify { tag, expected });
+    json!({ "verified": true })
+}
+
+/// The answer under a line of `conv` that asks about somebody's new key.
+fn use_new_keys(world: &mut World, conv: baylee_client_core::social::ConvId) -> Value {
+    let ask = world
+        .resource::<SocialHost>()
+        .machine()
+        .and_then(|machine| machine.key_ask(&conv));
+    let Some(ask) = ask else {
+        return json!({ "asked": false });
+    };
+    act(
+        world,
+        Intent::UseNewKeys {
+            conv,
+            tag: ask.tag,
+            expected: ask.expected,
+        },
+    );
+    json!({ "asked": true })
+}
+
+/// A device of this account from before Baylee Central: registered at the
+/// gateway, with keys nobody has any more, under `tag` or the tag the
+/// account has now.
+fn old_device(world: &mut World, seed: u64, tag: Option<String>) -> Value {
+    let tag = tag
+        .or_else(|| {
+            let host = world.resource::<SocialHost>();
+            host.machine().map(|machine| machine.me().tag.clone())
+        })
+        .expect("the chat stands");
+    let (_, public) = baylee_seal::testkit::registered(&tag, seed);
+    let encode = baylee_seal::b64::url::encode;
+    let body = json!({
+        "ik": encode(&public.ik),
+        "dk": encode(&public.dk),
+        "dsig": encode(&public.dsig),
+        "label": "macOS",
+    });
+    let gateway = world.resource::<LobbyState>().gateway.clone();
+    let token = live::token(world).expect("a session at the gateway");
+    http(&gateway, &token, "POST", "/social/devices", &body)
 }
 
 fn conv(id: &str) -> baylee_client_core::social::ConvId {
@@ -230,6 +258,7 @@ fn state(world: &World) -> Value {
             "chat": false,
             "session": host.session.is_some(),
             "vault_error": error(&host.vault),
+            "trouble": host.trouble(ChatTab::Table).map(|trouble| format!("{trouble:?}")),
             "signed_in": lobby.central_ready(),
             "at_gateway": live::token(world).is_some(),
             "busy": lobby.lobby.busy(),
@@ -246,6 +275,7 @@ fn state(world: &World) -> Value {
         "online": machine.online(),
         "stopped": machine.stopped(),
         "vault_error": error(&host.vault),
+        "trouble": host.trouble(ChatTab::Table).map(|trouble| format!("{trouble:?}")),
         "signed_in": lobby.central_ready(),
         "at_gateway": live::token(world).is_some(),
         "tag": machine.me().tag,
@@ -258,18 +288,20 @@ fn state(world: &World) -> Value {
         })).collect::<Vec<_>>(),
         "group_invites": contacts.group_invites.iter().map(|g| g.group.clone()).collect::<Vec<_>>(),
         "table": machine.table().map(|table| table.game.clone()),
-        "conversations": machine.conversations().iter().map(conversation).collect::<Vec<_>>(),
+        "conversations": machine.conversations().iter().map(|conv| conversation(machine, conv)).collect::<Vec<_>>(),
         "notices": host.toasts.iter().map(|toast| format!("{toast:?}")).collect::<Vec<_>>(),
     })
 }
 
-fn conversation(conv: &Conversation) -> Value {
+fn conversation(machine: &Social, conv: &Conversation) -> Value {
     json!({
         "id": conv.id.to_string(),
         "unread": conv.unread,
         "open": conv.open,
         "members": conv.members.len(),
+        "asks": machine.key_ask(&conv.id).map(|ask| ask.tag),
         "lines": conv.lines.iter().map(|line| {
+            let (status, about) = machine.line_status(line);
             let mut said = json!({
                 "id": line.key.id,
                 "state": match line.state {
@@ -279,12 +311,19 @@ fn conversation(conv: &Conversation) -> Value {
                 },
                 "hidden": line.hidden,
                 "failure": line.failure.map(|phrase| format!("{phrase:?}")),
+                "status": format!("{status:?}"),
+                "about": about,
+                "unchecked": line.unchecked,
             });
             match &line.kind {
                 LineKind::Message { from, mine, body } => {
                     said["from"] = json!(from.tag);
                     said["mine"] = json!(mine);
                     said["text"] = json!(body.text);
+                }
+                LineKind::Unopened { from, phrase } => {
+                    said["from"] = json!(from.tag);
+                    said["unopened"] = json!(format!("{phrase:?}"));
                 }
                 LineKind::Notice { phrase, .. } | LineKind::Server { phrase, .. } => {
                     said["notice"] = json!(format!("{phrase:?}"));

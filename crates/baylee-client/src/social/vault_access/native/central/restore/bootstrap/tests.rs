@@ -226,6 +226,7 @@ fn folder_of(keys: &DeviceSecrets, convs: &[(String, u64)]) -> MemoryDisk {
                 ..social::Body::default()
             },
             evidence: None,
+            unchecked: false,
         };
         let line = history::seal_record(keys.vault_key(), &id, &record, &mut OsEntropy).unwrap();
         disk.append(&history::file_path(keys.vault_key(), &id), &line)

@@ -50,6 +50,14 @@ pub enum Error {
     Missing,
     /// The account or gateway does not match the unlocked store.
     Scope,
+    /// The service that keeps the account ended this sign-in.
+    SignedOut,
+    /// It does not answer.
+    Offline,
+    /// Its terms wait to be accepted.
+    Terms,
+    /// It and this build do not understand each other.
+    Update,
 }
 
 impl std::fmt::Display for Error {
@@ -63,6 +71,10 @@ impl std::fmt::Display for Error {
             Self::Exists => "A vault already exists. Unlock it instead.",
             Self::Missing => "Choose to import existing keys or create a new encrypted vault.",
             Self::Scope => "The vault belongs to another account or gateway.",
+            Self::SignedOut => "The account's sign-in has ended.",
+            Self::Offline => "The account's service does not answer.",
+            Self::Terms => "The account's service waits for its terms to be accepted.",
+            Self::Update => "This build does not understand the account's service.",
         })
     }
 }

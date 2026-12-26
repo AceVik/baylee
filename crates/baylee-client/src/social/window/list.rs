@@ -5,7 +5,13 @@
 use super::*;
 
 /// Message identity first so acknowledgement changes can patch the same row.
-pub(super) type Signature = (String, String, u8, bool, bool, Option<ChatPhrase>);
+pub(super) type Signature = (String, String, u8, bool, bool, Option<Waiting>);
+
+/// What a line on its way says and asks.
+type Waiting = (
+    (ChatPhrase, Vec<String>),
+    Option<baylee_client_core::social::KeyAsk>,
+);
 
 /// Fills the list: the Log tab from the book (only what arrived, when only
 /// that changed), a chat tab from the machine, All by merging both in
@@ -216,7 +222,7 @@ pub(super) fn fill_list(
                 l.hidden,
                 original,
                 (l.state == baylee_client_core::social::LineState::Pending)
-                    .then(|| machine.pending_status(&l.key)),
+                    .then(|| (machine.line_status(l), rows::question(machine, c, l))),
             )
         })
         .collect();

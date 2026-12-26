@@ -35,6 +35,7 @@ use frame::{pop_the_lobby_chat, sync_lobby_window};
 #[cfg(test)]
 pub(crate) use head::COUNT_PILL;
 pub(crate) use head::count_pill;
+pub(crate) use head::line_button;
 use head::{group_bar, head_parts};
 // What the chat's tests read of a line's arrival.
 #[cfg(test)]
@@ -177,6 +178,9 @@ pub(crate) enum ChatPress {
     FilterDone,
     /// The head's friends button: the drawer.
     Friends,
+    /// An answer under a line: to one that was not sent, or to the question
+    /// whether it goes to somebody's new keys.
+    Line(baylee_client_core::social::LineKey, rows::LineAct),
 }
 
 /// One box of the filter dialog.

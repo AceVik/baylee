@@ -14,7 +14,9 @@ use super::{ChatPhrase, ConvKind};
 pub enum Waiting {
     /// The keys of somebody it goes to.
     Keys,
-    /// The player, to confirm somebody's changed keys.
+    /// Somebody it goes to, to have chat at all.
+    NoChat,
+    /// The player, to agree to the new keys of somebody verified by hand.
     Verification,
     /// The service's connection.
     Link,
@@ -22,15 +24,6 @@ pub enum Waiting {
     Answer,
     /// Its next try, after a refusal for now.
     Retry,
-}
-
-/// Why a delivery is kept back.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Holding {
-    /// Its sender's keys are being fetched.
-    Keys,
-    /// Its sender's keys changed and wait for the player.
-    Verification,
 }
 
 /// Why a delivery is not shown.
@@ -107,14 +100,19 @@ pub enum Step {
         /// Where it was said.
         kind: ConvKind,
     },
-    /// A delivery is kept back.
+    /// A delivery is kept back while its sender's keys are fetched.
     Held {
         /// Its place in the inbox.
         seq: u64,
         /// Where it was said.
         kind: ConvKind,
+    },
+    /// A delivery cannot be opened, and its conversation says so.
+    Unopened {
+        /// Its place in the inbox.
+        seq: u64,
         /// Why.
-        why: Holding,
+        why: Dropping,
     },
     /// A delivery is not shown.
     Dropped {
@@ -194,8 +192,11 @@ impl fmt::Display for Step {
             Self::Refused { req, why } => write!(f, "send {req} refused: {why:?}"),
             Self::Failed { kind, phrase } => write!(f, "a line ({kind:?}) failed: {phrase:?}"),
             Self::Opened { seq, kind } => write!(f, "delivery {seq} ({kind:?}) opened"),
-            Self::Held { seq, kind, why } => {
-                write!(f, "delivery {seq} ({kind:?}) held: {why:?}")
+            Self::Held { seq, kind } => {
+                write!(f, "delivery {seq} ({kind:?}) waits for its sender's keys")
+            }
+            Self::Unopened { seq, why } => {
+                write!(f, "delivery {seq} cannot be opened: {why:?}")
             }
             Self::Dropped { seq, why } => write!(f, "delivery {seq} not shown: {why:?}"),
             Self::KeysAsked { game, people } => {

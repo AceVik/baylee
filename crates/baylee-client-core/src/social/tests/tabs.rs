@@ -45,6 +45,7 @@ fn line(kind: LineKind) -> ChatLine {
         hidden: false,
         mentions_me: false,
         failure: None,
+        unchecked: false,
     }
 }
 

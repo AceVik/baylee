@@ -371,6 +371,7 @@ fn line(conv: &ConvId, id: &str, at: u64, kind: LineKind) -> ChatLine {
         hidden: false,
         mentions_me: false,
         failure: None,
+        unchecked: false,
     }
 }
 
