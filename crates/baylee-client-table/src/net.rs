@@ -1396,7 +1396,7 @@ mod tests {
                 give(TicketAnswer::Unauthorized);
                 pending
             }),
-            true,
+            None,
         );
         assert!(host.watching(), "it never sits");
         assert!(host.ticket.seat_token.is_empty());
