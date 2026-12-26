@@ -202,6 +202,15 @@ pub enum LineKind {
         /// What it says.
         body: Body,
     },
+    /// A message that came and cannot be opened, with the reason in plain
+    /// words. It is tried again when its sender's keys come, and the message
+    /// takes this line's place then.
+    Unopened {
+        /// Who sent it, by the service's word.
+        from: Person,
+        /// Why; `{0}` is the sender.
+        phrase: ChatPhrase,
+    },
     /// A line this client writes (a device change, a refusal, a command's
     /// answer): never a message, never sent.
     Notice {
@@ -238,6 +247,9 @@ pub struct ChatLine {
     pub mentions_me: bool,
     /// Why a failed line failed.
     pub failure: Option<ChatPhrase>,
+    /// Written under a new key of somebody the player had verified by hand,
+    /// before they agreed to it: drawn with a mark.
+    pub unchecked: bool,
 }
 
 impl ChatLine {
@@ -245,7 +257,7 @@ impl ChatLine {
     #[must_use]
     pub fn from_tag(&self) -> Option<&str> {
         match &self.kind {
-            LineKind::Message { from, .. } => Some(&from.tag),
+            LineKind::Message { from, .. } | LineKind::Unopened { from, .. } => Some(&from.tag),
             _ => None,
         }
     }
@@ -363,6 +375,13 @@ impl Conversation {
         // A very old envelope can fall out of the bounded history on arrival.
         if self.line(id).is_some() && self.unread_ids.insert(id.to_owned()) {
             self.unread += 1;
+        }
+    }
+
+    pub(super) fn remove_line(&mut self, id: &str) {
+        self.lines.retain(|line| line.key.id != id);
+        if self.unread_ids.remove(id) {
+            self.unread = self.unread_ids.len() as u32;
         }
     }
 

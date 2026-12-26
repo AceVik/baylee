@@ -51,19 +51,8 @@ VaultExists = A vault or chat data already exists. Unlocking preserves the exist
 # Local encrypted vault.
 VaultFailed = The vault could not be safely read or saved. Existing data was preserved.
 
-# A line that failed its signature, wrap or body check.
-MessageDropped = A message failed its check and was dropped
-
-# A line from a device this client couldn't find.
-# Arguments: player
-UnknownDevice = A message from { $player } came from a device that couldn't be checked and was dropped
-
 # A line addressed somewhere it doesn't belong.
 MisaddressedDropped = A message that didn't belong in this conversation was dropped
-
-# A contact added a device.
-# Arguments: player, device, date
-DeviceAdded = { $player } added a device ({ $device } · { $date })
 
 # A contact removed a device.
 # Arguments: player
@@ -72,14 +61,6 @@ DeviceRemoved = { $player } removed a device
 # A verified contact's devices changed.
 # Arguments: player
 VerifyAgain = { $player }'s devices changed · Verify again
-
-# A send held until the player verifies someone's devices (the lock beside the conversation).
-# Arguments: player
-VerifyToSend = Your message waits until you verify { $player }'s devices · open the lock
-
-# A message held until the player verifies its sender's devices.
-# Arguments: player
-VerifyToRead = { $player } wrote from devices you haven't verified yet · open the lock to read it
 
 # This account gained a device.
 # Arguments: device, date

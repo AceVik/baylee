@@ -9,8 +9,8 @@ use std::collections::HashSet;
 
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{
-    Body, BodyLink, BodyMention, ChatLine, ChatPhrase, ChatPrefs, ChatTab, ConvId, LineKey,
-    LineKind, LineState, Me, RosterSeat, Social, TableContext,
+    Body, BodyLink, BodyMention, ChatLine, ChatPhrase, ChatPrefs, ChatTab, ChatView, ConvId,
+    LineKey, LineKind, LineState, Me, RosterSeat, Social, TableContext,
 };
 use baylee_protocol::social::{Conv, Person};
 use bevy::prelude::*;
@@ -371,6 +371,7 @@ fn line(conv: &ConvId, id: &str, at: u64, kind: LineKind) -> ChatLine {
         hidden: false,
         mentions_me: false,
         failure: None,
+        unchecked: false,
     }
 }
 
@@ -571,49 +572,37 @@ fn a_whisper_between_two_others_has_no_prefix() {
 
 // ── window ──────────────────────────────────────────────────────────────
 
+/// The fixed tabs that stand.
+fn fixed(social: &Social, in_game: bool) -> Vec<ChatTab> {
+    let lobby = ChatView::Fixed(ChatTab::Global);
+    let views = social.views(&lobby, in_game);
+    assert!(views.iter().all(|view| view.own().is_none()), "{views:?}");
+    views.iter().map(ChatView::tab).collect()
+}
+
 #[test]
-fn a_seated_member_in_a_game_sees_every_tab_in_order() {
-    let social = machine(false);
+fn a_seated_member_in_a_game_sees_every_fixed_tab_in_order() {
     assert_eq!(
-        window::drawn_tabs(&social, true),
+        fixed(&machine(false), true),
         [
+            ChatTab::All,
             ChatTab::Global,
+            ChatTab::Log,
             ChatTab::Table,
             ChatTab::Team,
-            ChatTab::Private,
-            ChatTab::Group,
         ]
     );
 }
 
+/// Neither the mixed tab of all whispers nor an empty one for groups stands:
+/// a conversation is a tab of its own.
 #[test]
-fn neither_log_nor_all_is_drawn_as_a_chat_tab() {
-    let social = machine(false);
-    for game_open in [false, true] {
-        let tabs = window::drawn_tabs(&social, game_open);
-        assert!(!tabs.contains(&ChatTab::Log));
-        assert!(!tabs.contains(&ChatTab::All));
+fn off_a_table_only_all_and_the_lobby_are_fixed() {
+    for guest in [false, true] {
+        let mut social = machine(guest);
+        social.on_table(None);
+        assert_eq!(fixed(&social, false), [ChatTab::All, ChatTab::Global]);
     }
-}
-
-#[test]
-fn off_a_table_only_lobby_private_and_group_are_drawn() {
-    let mut social = machine(false);
-    social.on_table(None);
-    assert_eq!(
-        window::drawn_tabs(&social, false),
-        [ChatTab::Global, ChatTab::Private, ChatTab::Group]
-    );
-}
-
-#[test]
-fn a_guest_has_no_group_tab() {
-    let mut social = machine(true);
-    social.on_table(None);
-    assert_eq!(
-        window::drawn_tabs(&social, false),
-        [ChatTab::Global, ChatTab::Private]
-    );
 }
 
 #[test]
@@ -628,7 +617,7 @@ fn a_table_without_teams_draws_no_team_tab() {
         watching: false,
         format: None,
     }));
-    let tabs = window::drawn_tabs(&social, false);
+    let tabs = fixed(&social, false);
     assert!(tabs.contains(&ChatTab::Table));
     assert!(!tabs.contains(&ChatTab::Team));
 }
@@ -645,7 +634,7 @@ fn a_watcher_has_no_table_or_team_tab() {
         watching: true,
         format: None,
     }));
-    let tabs = window::drawn_tabs(&social, true);
+    let tabs = fixed(&social, true);
     assert!(!tabs.contains(&ChatTab::Table));
     assert!(!tabs.contains(&ChatTab::Team));
 }
@@ -1605,6 +1594,14 @@ mod pane {
         social
     }
 
+    /// The tab of a kind: the people's is Bob's.
+    pub(super) fn view(tab: ChatTab) -> ChatView {
+        match tab {
+            ChatTab::Private => ChatView::With(Conv::dm(ALICE, BOB).expect("two tags")),
+            tab => ChatView::Fixed(tab),
+        }
+    }
+
     /// A card the composer knows by name.
     fn bolt() -> CardRef {
         CardRef {
@@ -1702,7 +1699,7 @@ mod pane {
             let mut ui = self.ui();
             ui.open = true;
             ui.minimised = false;
-            ui.tab = tab;
+            ui.view = view(tab);
         }
 
         /// The window shut as its cross does: the machine is told nothing
@@ -2087,9 +2084,9 @@ mod pane {
         rig.open(ChatTab::Private);
         rig.frames(30);
         let before = rig.rows();
-        rig.ui().tab = ChatTab::Global;
+        rig.ui().view = view(ChatTab::Global);
         rig.frames(3);
-        rig.ui().tab = ChatTab::Private;
+        rig.ui().view = view(ChatTab::Private);
         rig.frames(3);
         let after = rig.rows();
         assert_eq!(after.len(), 2);
@@ -2110,9 +2107,10 @@ mod pane {
     fn a_new_whisper_never_steals_a_draft_addressed_to_another_player() {
         use baylee_client_core::social::Intent;
         let mut rig = Rig::new(true);
-        rig.open(ChatTab::Private);
+        rig.open(ChatTab::Global);
         rig.frames(4);
-        assert_eq!(rig.machine().panel(), (true, None));
+        let lobby = baylee_protocol::social::Conv::Global;
+        assert_eq!(rig.machine().panel(), (true, Some(&lobby)));
         let carol = baylee_protocol::social::Conv::dm(ALICE, "0c11").unwrap();
         rig.app
             .world_mut()
@@ -2182,7 +2180,7 @@ mod pane {
         rig.frames(10);
         let marker = rig.ui().marker.clone();
         let (tab, key) = marker.expect("the first unread line is marked");
-        assert_eq!(tab, ChatTab::Private);
+        assert_eq!(tab, view(ChatTab::Private));
         assert_eq!(
             key.id, ids[1],
             "the marker is the first unread, not the last"
@@ -2223,7 +2221,7 @@ mod pane {
         assert_eq!(rig.machine().unread_total(), 0, "the new line was read");
 
         // Another tab has nothing unread, so nothing to divide.
-        rig.ui().tab = ChatTab::Global;
+        rig.ui().view = view(ChatTab::Global);
         rig.frames(3);
         assert!(rig.ui().marker.is_none(), "the marker went with the tab");
         assert_eq!(rig.dividers().len(), 0);
@@ -2250,7 +2248,10 @@ mod pane {
         rig.open_by_door();
         assert_eq!(rig.machine().unread_total(), 0, "the door read the tab");
         let (tab, key) = rig.ui().marker.clone().expect("noted before it was read");
-        assert_eq!((tab, key.id.as_str()), (ChatTab::Private, ids[1].as_str()));
+        assert_eq!(
+            (tab, key.id.as_str()),
+            (view(ChatTab::Private), ids[1].as_str())
+        );
         rig.frames(10);
         assert_eq!(
             rig.ui().marker.as_ref().map(|(_, k)| k.id.clone()),
@@ -2311,7 +2312,7 @@ mod pane {
             .world_mut()
             .resource_scope(|world, mut host: Mut<SocialHost>| {
                 let mut ui = world.resource_mut::<ChatUi>();
-                window::select_tab(&mut host, &mut ui, ChatTab::Group);
+                window::select_tab(&mut host, &mut ui, ChatTab::Global);
             });
         rig.frames(3);
         assert!(rig.ui().marker.is_none(), "a tab with nothing unread");
@@ -2429,7 +2430,7 @@ mod pane {
             Display::Flex,
             "the line shows on a tab with a conversation"
         );
-        rig.ui().tab = ChatTab::Global;
+        rig.ui().view = view(ChatTab::Global);
         rig.frames(3);
         let note = rig.part(Part::Note);
         assert_eq!(

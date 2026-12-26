@@ -1,6 +1,6 @@
 //! The social machine (§10.2): every input in, every [`Effect`] out.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -15,21 +15,22 @@ use central_api::presence::{Activity as Doing, Choice};
 
 use crate::bugreport::refs::{Candidates, CardRef, PlayerRef};
 
-use super::commands::{GroupRef, Target};
+use super::commands::Target;
 use super::compose::{ComposeContext, Composer, ComposerKey, ComposerOutcome, LinkedCard};
 use super::contacts::{Contacts, FriendsView, HeldInvite, Invited};
 use super::convs::{Body, ChatLine, ConvId, ConvKind, Conversation, LineKey, LineKind, LineState};
 use super::disk::{ChatDisk, STATE_FILE};
 use super::history::{self, Evidence, Record};
-use super::keys::{ContactKeys, KeyCache, KeyDiff};
+use super::keys::{CachedDevice, ContactKeys, KeyCache, KeyDiff};
 use super::notify::{self, ChatCue, NotifyContext};
 use super::sealing::{self, Decoded, MAX_AGE_MS, OpenFault, SealFault};
+use super::steps::{Dropping, Step, Waiting};
 use super::table::TableContext;
 use super::vault::{self, KeyHome, SecretSlot};
 use super::words::ChatPhrase;
 use super::{
-    ChatPrefs, ChatToast, DeviceRow, Effect, HttpTag, Intent, Me, Method, NoteState, SafetyView,
-    SecretValue, SocialLink, ToastButton, device_label,
+    ChatPrefs, ChatTab, ChatToast, DeviceRow, Effect, HttpTag, Intent, Me, Method, NoteState,
+    SafetyView, SecretValue, SocialLink, ToastButton, device_label,
 };
 use crate::notices::{About, Kind};
 
@@ -54,6 +55,10 @@ pub const MAX_HELD_BYTES: usize = 4 * 1024 * 1024;
 /// one that keeps naming new ones.
 pub const MAX_PRUNED: usize = 32;
 
+/// How many steps wait for the client's log ([`Social::steps`]); the host
+/// takes them every frame.
+const STEPS_KEPT: usize = 512;
+
 const STATE_VERSION: u32 = 1;
 
 /// How much of the open conversation the player has before them.
@@ -71,12 +76,19 @@ pub enum InView {
 }
 
 mod archive;
+mod check;
 mod identity;
 mod legacy;
+mod outbox;
 mod retained;
 mod scope;
 mod tables;
+mod unopened;
+mod views;
 pub use archive::{ARCHIVE_KEEPS, ArchiveError, MAX_CONVERSATIONS};
+pub use check::{Check, CheckStep, Finding};
+pub use outbox::{Delay, KeyAsk};
+use outbox::{Pending, Unsent, Wait};
 pub use retained::RetainedMessage;
 pub use tables::OlderTable;
 
@@ -119,12 +131,18 @@ struct StoredState {
     /// another copy of the same chat goes as well.
     #[serde(skip_serializing_if = "tables::Forgotten::is_empty")]
     forgotten: tables::Forgotten,
+    /// Own lines not sent, so that they survive a restart.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unsent: Vec<Unsent>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct StoredConv {
     id: String,
     title: String,
+    /// The player closed its tab, and nothing was said there since.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shut: bool,
 }
 
 /// A player sat with recently (§13): offered for Add friend.
@@ -145,31 +163,6 @@ pub struct RecentPlayer {
     /// tun hatte, z.B. gespielt").
     #[serde(default)]
     pub played: bool,
-}
-
-/// A send not yet answered.
-#[derive(Clone, Debug)]
-struct Pending {
-    req: u32,
-    key: LineKey,
-    hdr: Vec<u8>,
-    body: Body,
-    reseals: u8,
-    wait: Wait,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Wait {
-    /// For a member's keys, or to be sealed.
-    Keys,
-    /// A known peer's changed public keys require explicit safety confirmation.
-    Verification,
-    /// For the socket.
-    Link,
-    /// For `Sent` or `Refused`.
-    Answer,
-    /// Refused for its rate: again at this time.
-    RetryAt(u64),
 }
 
 /// A delivery waiting for its sender's keys.
@@ -247,12 +240,23 @@ pub struct Social {
     next_req: u32,
     next_local: u64,
     held: Vec<Held>,
-    /// Inbox backpressure: resume only after explicit key confirmation, without acknowledging gaps.
+    /// Inbox backpressure while a sender's keys are fetched: resumed with the
+    /// answer, without acknowledging gaps.
     held_paused: bool,
-    /// Tags whose keys are being fetched.
-    fetching: BTreeSet<String>,
-    /// Tags fetched once for a held delivery: a second miss drops it.
+    /// Deliveries that did not open and say so, tried again when keys come.
+    unopened: Vec<Held>,
+    /// When the keys they lack are asked for again, and how often they were.
+    unopened_ask: (u64, u8),
+    /// Tags whose keys are being fetched, since when.
+    fetching: BTreeMap<String, u64>,
+    /// Tags fetched once for a held delivery: a second miss says so.
     refetched: BTreeSet<String>,
+    /// When people without chat are looked up again for a line that waits.
+    ask_again_at: u64,
+    /// The service's clock less this computer's ([`Social::set_clock_offset`]).
+    clock_offset: i64,
+    /// The account's contacts and groups are known.
+    contacts_heard: bool,
     acked: u64,
     high: u64,
     retry_register_at: Option<u64>,
@@ -292,31 +296,33 @@ pub struct Social {
     /// directory. Absence retains the legacy TOFU/device-confirmation policy.
     trusted_own_devices: Option<Vec<([u8; 32], [u8; 32])>>,
     account_transport: bool,
+    /// The game gateway is connected beside the account's service
+    /// ([`Social::on_game_link`]).
+    game_linked: bool,
     game_keys_active: bool,
-    game_fetching: BTreeSet<String>,
+    game_fetching: BTreeMap<String, u64>,
     game_refetched: BTreeSet<String>,
     game_stale: BTreeSet<String>,
     /// What this run did once and does not do again; never stored.
     this_run: ThisRun,
+    /// What the client's log has not been told yet ([`Social::steps`]).
+    steps: VecDeque<Step>,
+    /// The check the player asked for last ([`Intent::Check`]).
+    checking: Option<Check>,
 }
 
 /// What a run of the machine did once and does not do again; never stored.
 #[derive(Default)]
 struct ThisRun {
     /// Own devices at the game gateway it asked to remove
-    /// ([`HttpTag::PruneDevice`]), each once, at most [`MAX_PRUNED`].
+    /// ([`HttpTag::PruneDevice`]), each once unless the gateway did not
+    /// answer, at most [`MAX_PRUNED`].
     pruned: BTreeSet<String>,
     /// Those of them whose answer has not come.
     pruning: BTreeSet<String>,
     /// Table members without a chat device the table was told of, by
     /// conversation and tag.
     told_chatless: BTreeSet<(String, String)>,
-    /// Sends held for a verification the conversation was told of, by
-    /// conversation and tag.
-    told_verify: BTreeSet<(String, String)>,
-    /// Deliveries held for a verification the conversation was told of, by
-    /// conversation and sender.
-    told_held: BTreeSet<(String, String)>,
 }
 
 impl Social {
@@ -325,7 +331,8 @@ impl Social {
     /// `None` on a new device. A new device draws its secrets from `rng`
     /// and asks to keep them ([`Effect::StoreSecrets`]); a device whose
     /// state doesn't say it was registered registers, then dials.
-    #[allow(clippy::needless_pass_by_value)] // the §10.2 contract's shape
+    // The §10.2 contract's shape, and one field after another.
+    #[allow(clippy::needless_pass_by_value, clippy::too_many_lines)]
     pub fn start(
         me: Me,
         stored: Option<Vec<u8>>,
@@ -362,6 +369,12 @@ impl Social {
             });
         // An older client kept the people of a waiting room too (`played`).
         state.recent.retain(|r| r.played);
+        // Before 0.5.3 a change nobody had verified anything against held
+        // the chat in both directions.
+        state.keys.heal();
+        if let Some(game) = &mut state.game_keys {
+            game.heal();
+        }
         let (choice, quiet) = kept_choice(state.choice, state.quiet, state.status);
         let mut social = Self {
             me,
@@ -385,8 +398,13 @@ impl Social {
             next_local: 0,
             held: Vec::new(),
             held_paused: false,
-            fetching: BTreeSet::new(),
+            unopened: Vec::new(),
+            unopened_ask: (0, 0),
+            fetching: BTreeMap::new(),
             refetched: BTreeSet::new(),
+            ask_again_at: 0,
+            clock_offset: 0,
+            contacts_heard: false,
             acked: 0,
             high: 0,
             retry_register_at: None,
@@ -415,15 +433,20 @@ impl Social {
             removed: false,
             trusted_own_devices: None,
             account_transport: false,
+            game_linked: false,
             game_keys_active: false,
-            game_fetching: BTreeSet::new(),
+            game_fetching: BTreeMap::new(),
             game_refetched: BTreeSet::new(),
             game_stale: BTreeSet::new(),
             this_run: ThisRun::default(),
+            steps: VecDeque::new(),
+            checking: None,
         };
         social.list_kept_convs(now_ms);
         social.prune_seen(now_ms);
         social.state.forgotten.prune(now_ms);
+        social.restore_unsent(now_ms);
+        social.look_again(now_ms);
         if social.state.registered {
             out.push(Effect::Dial);
         } else {
@@ -433,14 +456,16 @@ impl Social {
         (social, out)
     }
 
-    /// Lists the conversations the state knows, shut and without their lines.
+    /// Lists the conversations the state knows, without their lines: the
+    /// ones with people and groups open unless the player closed them, a
+    /// table's shut, since it is over.
     fn list_kept_convs(&mut self, now_ms: u64) {
         for conv in self.state.convs.clone() {
             if let Ok(id) = conv.id.parse::<Conv>() {
                 let muted = self.state.muted.contains(&conv.id);
                 let c = self.conv_entry(&id, now_ms);
                 c.muted = muted;
-                c.open = false;
+                c.open = matches!(c.kind(), ConvKind::Whisper | ConvKind::Group) && !conv.shut;
             }
         }
     }
@@ -650,9 +675,18 @@ impl Social {
         }
     }
 
-    /// Whether `conv` is the chat that stands open on the screen.
+    /// Whether `conv` is a chat that stands open on the screen: its own tab,
+    /// or All where that shows it.
     fn in_front(&self, conv: &ConvId) -> bool {
-        self.panel_open && self.in_view != InView::Covered && self.active.as_ref() == Some(conv)
+        self.panel_open
+            && self.in_view != InView::Covered
+            && match &self.active {
+                Some(active) => active == conv,
+                None => {
+                    self.composer.target() == &Target::Unaddressed(ChatTab::All)
+                        && self.prefs.filter(ChatTab::All).admits_conv(conv)
+                }
+            }
     }
 
     /// Whether what arrives in `conv` now is read as it arrives.
@@ -746,6 +780,7 @@ impl Social {
             HttpTag::Keys(tags) | HttpTag::GameKeys(tags) => {
                 for tag in &tags {
                     self.fetching.remove(tag);
+                    self.refetched.remove(tag);
                 }
                 if ok {
                     let answer = serde_json::from_slice::<KeysAnswer>(body)
@@ -764,37 +799,66 @@ impl Social {
                             continue;
                         }
                         let diff = self.state.keys.take(account, now_ms);
-                        if diff.refused == 0 {
-                            self.stale.remove(&account.tag);
-                        } else {
+                        self.step(Step::KeysTaken {
+                            game: self.game_keys_active,
+                            own: diff.tag == self.me.tag,
+                            devices: account.devices.len(),
+                            added: diff.added.len(),
+                            removed: diff.removed.len(),
+                            refused: diff.refused,
+                        });
+                        self.stale.remove(&account.tag);
+                        if !self.state.keys.has(&account.tag) {
                             invalid.push(account.tag.clone());
+                        }
+                        // Somebody met first at a table is held to what the
+                        // player verified by hand among their contacts.
+                        if diff.first
+                            && self.game_keys_active
+                            && let Some(known) = &self.state.game_keys
+                            && let Some(contact) = known.get(&account.tag)
+                        {
+                            self.state.keys.hold_to(&account.tag, contact);
                         }
                         self.dirty = true;
                         self.keys_diff(&diff, now_ms, &mut out);
                     }
                     let answered: BTreeSet<&String> = answer.keys.iter().map(|k| &k.tag).collect();
-                    let mut refused: Vec<String> = tags
+                    let withheld: Vec<String> = tags
                         .iter()
                         .filter(|t| !answered.contains(t))
                         .cloned()
                         .collect();
-                    refused.extend(invalid);
-                    self.keys_refused(&refused, now_ms);
+                    self.keys_refused(&withheld, ChatPhrase::SendNotAllowed, now_ms);
+                    self.keys_refused(&invalid, ChatPhrase::SendRefused, now_ms);
                 } else {
+                    self.step(Step::KeysFailed {
+                        game: self.game_keys_active,
+                        status,
+                    });
                     // A refused fetch (429 and the like): the sends waiting
-                    // on it go again on the next tick.
+                    // on it go again in a while.
+                    let delay = match status {
+                        429 => Delay::Busy,
+                        451 => Delay::Terms,
+                        _ => Delay::Unreachable,
+                    };
                     for p in &mut self.outbox {
                         if p.wait == Wait::Keys
                             && (!self.account_transport
                                 || scope::game(&p.key.conv) == self.game_keys_active)
                         {
-                            p.wait = Wait::RetryAt(now_ms + RATE_RETRY_MS);
+                            p.put_off(delay, now_ms);
                         }
                     }
+                }
+                if !self.game_keys_active {
+                    self.check_keys(&tags, status);
                 }
                 self.retry_held(now_ms, rng, &mut out);
                 self.pump(now_ms, rng, &mut out);
             }
+            HttpTag::CheckInbox => self.check_inbox(status),
             HttpTag::AddFriend(handle) => match status {
                 200 | 201 => self.asked_out(&handle, body),
                 409 => {}
@@ -826,12 +890,24 @@ impl Social {
                     out.push(refusal_toast(status));
                 }
             }
+            HttpTag::GameDevices => {
+                if let Ok(list) = serde_json::from_slice::<DeviceList>(body)
+                    && ok
+                {
+                    let ids = list.devices.into_iter().map(|device| device.id);
+                    self.prune_game_devices(ids.collect(), &mut out);
+                }
+            }
             HttpTag::PruneDevice(id) => {
                 // Gone (or gone already, `404`) or refused: either way the
                 // account's devices there are fetched again once the last
                 // answer is in, and a send that still cannot go fails then
-                // (`pump_scope`).
+                // (`pump_scope`). One the gateway did not answer for is
+                // asked about again with the next list.
                 self.this_run.pruning.remove(&id);
+                if status == 0 || status == 429 || status >= 500 {
+                    self.this_run.pruned.remove(&id);
+                }
                 if self.this_run.pruning.is_empty() {
                     self.stale.insert(self.me.tag.clone());
                 }
@@ -880,6 +956,8 @@ impl Social {
                     self.link = Link::Welcomed;
                     self.me.handle = super::text::clean_name(&handle);
                     self.me.guest = guest;
+                    // An answer lost with the old connection never comes.
+                    self.fetching.clear();
                     let me = self.me.tag.clone();
                     self.request_keys(&[me], &mut out);
                     out.push(http(
@@ -888,16 +966,14 @@ impl Social {
                         "/social/devices".into(),
                         None,
                     ));
-                    for p in &mut self.outbox {
-                        if p.wait == Wait::Link || p.wait == Wait::Answer {
-                            p.wait = Wait::Keys;
-                        }
-                    }
+                    self.resend(false);
+                    self.look_again(now_ms);
                     self.pump(now_ms, rng, &mut out);
                 }
             }
             Down::Snapshot(snapshot) => {
                 self.contacts = Contacts::from_snapshot(&snapshot, now_ms);
+                self.contacts_heard = true;
                 let live: BTreeSet<String> =
                     snapshot.tables.iter().map(|t| t.conv.clone()).collect();
                 for table in &snapshot.tables {
@@ -1107,6 +1183,7 @@ impl Social {
                         hidden: false,
                         mentions_me: false,
                         failure: None,
+                        unchecked: false,
                     });
                 }
             }
@@ -1133,11 +1210,7 @@ impl Social {
                 if self.link != Link::Stopped {
                     self.link = Link::Down;
                 }
-                for p in &mut self.outbox {
-                    if p.wait == Wait::Answer {
-                        p.wait = Wait::Link;
-                    }
-                }
+                self.unlink(false);
                 // A delivery not acked is delivered again after reconnecting.
                 self.held.clear();
                 self.high = self.acked;
@@ -1195,7 +1268,7 @@ impl Social {
             let table_conv = new.table_conv();
             if let Some(conv) = table_conv {
                 self.conv_entry(&conv, 0).ended_at = None;
-                if matches!(self.composer.target(), Target::Sticky | Target::Global) {
+                if self.active.is_none() && self.composer.target() == &Target::Sticky {
                     self.composer.set_target(Target::Table);
                 }
             }
@@ -1211,8 +1284,8 @@ impl Social {
     }
 
     /// The clock: auto-away after ten idle minutes and back on input,
-    /// sends refused for their rate, a registration that waits, invites
-    /// that lapse, table conversations past their hour.
+    /// sends put off, keys a line or a delivery still lacks, a registration
+    /// that waits, invites that lapse, table conversations past their hour.
     pub fn tick(&mut self, now_ms: u64, idle_ms: u64) -> Vec<Effect> {
         let mut out = Vec::new();
         self.last_now = self.last_now.max(now_ms);
@@ -1231,19 +1304,12 @@ impl Social {
         if !self.contacts.expire_invites(now_ms).is_empty() {
             self.bump();
         }
-        let due = self
-            .outbox
-            .iter()
-            .any(|p| matches!(p.wait, Wait::RetryAt(at) if at <= now_ms));
-        if due {
-            for p in &mut self.outbox {
-                if matches!(p.wait, Wait::RetryAt(at) if at <= now_ms) {
-                    p.wait = Wait::Keys;
-                }
-            }
+        if self.due(now_ms) {
             // Sealing needs entropy: the next call that has it sends them.
             self.bump();
         }
+        self.ask_for_unopened(now_ms, &mut out);
+        self.check_due(now_ms);
         out
     }
 
@@ -1561,36 +1627,12 @@ impl Social {
         &mut self.composer
     }
 
-    /// What Tab cycles through and `/w` completes, here.
+    /// What `/w` completes, here.
     #[must_use]
     pub fn compose_context(&self) -> ComposeContext {
-        let mut targets = Vec::new();
-        if let Some(table) = &self.table {
-            if table.table_conv().is_some() {
-                targets.push(Target::Table);
-            }
-            if table.team_conv().is_some() {
-                targets.push(Target::Team);
-            }
-        }
-        let mut recent: Vec<&Conversation> = self.convs.iter().filter(|c| c.open).collect();
-        recent.sort_by_key(|c| std::cmp::Reverse(c.lines.last().map_or(0, |l| l.at)));
-        for conv in &recent {
-            if let Some(partner) = conv.id.partner(&self.me.tag) {
-                targets.push(Target::Whisper(self.person_of(partner).handle));
-            }
-        }
-        for conv in &recent {
-            if let Conv::Group { id } = &conv.id
-                && let Some(n) = self.contacts.groups.iter().position(|g| g.id == *id)
-                && n < 9
-            {
-                targets.push(Target::Group(GroupRef::Number(n as u8 + 1)));
-            }
-        }
         let mut names: Vec<String> = self.known_people().into_iter().map(|p| p.handle).collect();
         names.dedup();
-        ComposeContext { targets, names }
+        ComposeContext { names }
     }
 
     /// The conversation a target writes to here, if any.
@@ -1658,20 +1700,13 @@ impl Social {
 
     /// The game gateway turned this identity's registration away because the
     /// account holds as many devices as it may: its own devices there are
-    /// fetched again, so those that are not this identity go
+    /// listed, so those that are not this identity go
     /// ([`HttpTag::PruneDevice`]) and the next registration finds room. For a
     /// Central account only; otherwise nothing.
     pub fn recheck_own_game_devices(&mut self, now_ms: u64, rng: &mut dyn Entropy) -> Vec<Effect> {
         let mut out = Vec::new();
-        if !self.account_transport || self.trusted_own_devices.is_none() {
-            return out;
-        }
         self.last_now = self.last_now.max(now_ms);
-        self.select_key_scope(true);
-        let me = self.me.tag.clone();
-        self.stale.insert(me.clone());
-        self.request_keys(&[me], &mut out);
-        self.select_key_scope(false);
+        self.list_own_game_devices(&mut out);
         self.finish(&mut out, rng);
         out
     }
@@ -1801,6 +1836,19 @@ impl Social {
     // Internals.
     // -----------------------------------------------------------------
 
+    /// Notes a step for the client's log.
+    fn step(&mut self, step: Step) {
+        if self.steps.len() >= STEPS_KEPT {
+            self.steps.pop_front();
+        }
+        self.steps.push_back(step);
+    }
+
+    /// The steps since the last time, oldest first, for the client's log.
+    pub fn steps(&mut self) -> impl Iterator<Item = Step> + '_ {
+        self.steps.drain(..)
+    }
+
     fn bump(&mut self) {
         self.revision += 1;
     }
@@ -1855,6 +1903,15 @@ impl Social {
     fn flush_state(&mut self, out: &mut Vec<Effect>, rng: &mut dyn Entropy) {
         if !self.dirty || self.removed {
             return;
+        }
+        self.state.unsent = self.unsent();
+        for stored in &mut self.state.convs {
+            // One whose lines were not read yet says nothing about its tab.
+            if let Some(conv) = self.convs.iter().find(|c| c.id.to_string() == stored.id)
+                && (conv.open || !conv.lines.is_empty())
+            {
+                stored.shut = !conv.open;
+            }
         }
         // The persistent names always mean Personal and Game, regardless of which
         // input is currently being processed. Never persist the temporary swap.
@@ -1941,6 +1998,7 @@ impl Social {
             self.state.convs.push(StoredConv {
                 id: text.clone(),
                 title: title.clone(),
+                shut: false,
             });
             self.dirty = true;
         }
@@ -1986,6 +2044,7 @@ impl Social {
             hidden: false,
             mentions_me: false,
             failure: None,
+            unchecked: false,
         });
     }
 
@@ -2122,8 +2181,15 @@ impl Social {
     }
 }
 
+/// What became of a delivery.
 enum Verdict {
-    Done,
+    /// It stands in a conversation of this kind.
+    Shown(ConvKind),
+    /// It is done with, and not shown.
+    Dropped(Dropping),
+    /// It does not open, and its conversation says so.
+    Unopened(ConvId, Dropping),
+    /// It waits here for its sender's keys.
     Hold,
 }
 

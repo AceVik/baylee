@@ -82,7 +82,6 @@ LeaveGroup = Salir del grupo
 InviteToGroup = Invitar a un amigo…
 DeleteGroup = Eliminar grupo
 GroupCount = { $count } · { $online } en línea
-NoGroupYet = Aún no hay grupos
 GroupNameLabel = Nombre del grupo
 NicknameLabel = Apodo para { $player }
 InviteLabel = Amigo a invitar (Nombre#etiqueta)

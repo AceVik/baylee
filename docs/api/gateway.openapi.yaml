@@ -8978,7 +8978,8 @@ paths:
         The public keys of every device of the accounts named by
         tag that the caller may write to: itself, its friends, its groups'
         members and the players at its tables. Any other tag is left out
-        rather than refused. At most 60 tags, as `tag=a&tag=b` or `tag=a,b`.
+        rather than refused, and so is a device whose statement does not hold
+        for its account's tag. At most 60 tags, as `tag=a&tag=b` or `tag=a,b`.
       operationId: social_keys
       tags:
       - Social

@@ -5,7 +5,9 @@ mod smoke;
 
 // Flows through the fake gateway (one writer).
 mod archive;
+mod check;
 mod deletions;
+mod delivery;
 mod flows;
 mod history_disk;
 mod status;

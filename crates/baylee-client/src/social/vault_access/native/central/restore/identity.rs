@@ -26,7 +26,7 @@ pub(super) fn prepare(
     if !known {
         handle
             .archive_chat_device(device.clone())
-            .map_err(super::account_err)?;
+            .map_err(super::account_err("filing this account's chat record"))?;
         records.push(device.clone());
     }
     Ok((device, base))

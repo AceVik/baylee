@@ -85,6 +85,9 @@ pub(super) fn install(app: &mut App) {
 
 fn act(press: Press, form: &mut Form, host: &mut SocialHost, ui: &mut ChatUi) {
     match press {
+        // An account at Baylee Central has no password sheet: the button
+        // says what is wrong, and a press tries again at once.
+        Press::Open if host.vault.is_central() => host.vault.try_now(),
         Press::Open => {
             ui.vault_open = true;
             form.focus = 0;
@@ -426,8 +429,13 @@ fn draw(
         ui.open,
         ui.minimised
     );
+    let trouble = host
+        .vault
+        .is_central()
+        .then(|| host.account_trouble())
+        .flatten();
     let key = format!(
-        "{key}:{:?}:{at_table}:{left:?}:{:?}:{:?}",
+        "{key}:{trouble:?}:{:?}:{at_table}:{left:?}:{:?}:{:?}",
         host.session.as_ref().map(|s| (&s.gateway, &s.handle)),
         action_disabled_reason(Choice::Unlock, &form, &host),
         action_disabled_reason(Choice::Create, &form, &host),
@@ -444,7 +452,8 @@ fn draw(
     for root in &roots {
         commands.entity(root).try_despawn();
     }
-    if !visible || host.vault.is_central() {
+    let shut = trouble.filter(|_| host.session.as_ref().is_some_and(|s| !s.guest));
+    if shut.is_none() && (!visible || host.vault.is_central()) {
         return;
     }
     // Unlocked, nothing here is drawn, and nothing locks the chat again
@@ -454,14 +463,20 @@ fn draw(
     if host.active() {
         return;
     }
-    if !ui.vault_open {
+    if !ui.vault_open || shut.is_some() {
         let root = button(
             &mut commands,
             &fonts,
-            ChatPhrase::VaultOpen.text(lang),
+            shut.map_or(ChatPhrase::VaultOpen, super::standing::Trouble::phrase)
+                .text(lang),
             Press::Open,
             false,
         );
+        if shut.is_some() {
+            commands
+                .entity(root)
+                .insert(super::hint_bundle(ChatPhrase::RetryButton.text(lang)));
+        }
         // Locked, the way back in stands where the chat's pill would: the
         // lobby's bottom-left corner, clear of the memorial's caption, and
         // at a table under the arrangement pill, off the hand.
@@ -766,6 +781,11 @@ fn error_words(error: Error) -> ChatPhrase {
         Error::Busy => ChatPhrase::VaultBusy,
         Error::Exists => ChatPhrase::VaultExists,
         Error::Format | Error::Entropy | Error::Io | Error::Scope => ChatPhrase::VaultFailed,
+        // Only an account at Baylee Central, which has no vault of its own.
+        Error::SignedOut => ChatPhrase::HeadSignedOut,
+        Error::Offline => ChatPhrase::HeadUnreachable,
+        Error::Terms => ChatPhrase::HeadTerms,
+        Error::Update => ChatPhrase::HeadUpdate,
     }
 }
 

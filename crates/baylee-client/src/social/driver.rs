@@ -154,6 +154,16 @@ pub(super) fn drive(
                     host.carry_out(effects);
                 }
             }
+            Arrived::Clock(offset) => {
+                // Baylee Central's own clock counts where it keeps the
+                // account; no game gateway sets the time of what goes there.
+                if host.on_central() {
+                    continue;
+                }
+                if let Some(machine) = host.machine.as_mut() {
+                    machine.set_clock_offset(offset);
+                }
+            }
             Arrived::Ticket(status, body) => {
                 host.socket.ticket(
                     status,
@@ -237,6 +247,15 @@ pub(super) fn drive(
         host.idle = 0.0;
     } else {
         host.idle += dt;
+    }
+    if let Some(machine) = host.machine.as_mut() {
+        for step in machine.steps() {
+            if step.quiet() {
+                debug!("chat: {step}");
+            } else {
+                info!("chat: {step}");
+            }
+        }
     }
     host.since_tick += dt;
     if host.since_tick >= TICK_SECS {

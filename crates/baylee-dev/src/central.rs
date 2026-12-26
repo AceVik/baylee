@@ -4,6 +4,8 @@
 //! - `db`: `baylee-db`'s schema suite, plus named gateway e2e targets.
 //! - `integration`: a real gateway and Central against the same isolated
 //!   database (`baylee-gateway`'s ignored `e2e_central` tests, a module of its `e2e` test program).
+//! - `chat`: several headless clients chatting over a real gateway and
+//!   Central (`baylee-client`'s ignored `social::live` tests).
 //! - `client`: the native client driven through dev-control against that
 //!   integration fixture.
 //!
@@ -381,6 +383,9 @@ pub fn integration(
                 selector,
                 "--ignored",
                 "--test-threads=1",
+                // It holds servers up for clients (`central chat`).
+                "--skip",
+                "chat_servers",
             ],
         );
         if let Some(publisher) = &publisher {
@@ -471,8 +476,10 @@ pub(crate) fn databases(names: &[&str]) -> String {
     sql
 }
 
+mod chat;
 mod client;
 pub(crate) mod verification;
+pub use chat::{Chat, chat};
 pub use client::client;
 #[cfg(test)]
 use client::loopback_origin;

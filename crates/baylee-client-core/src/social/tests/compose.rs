@@ -4,7 +4,7 @@ use baylee_core::ids::CardIndex;
 use baylee_view::SeenIn;
 
 use crate::bugreport::refs::{Candidates, CardRef, PlayerRef, RefPrint};
-use crate::social::commands::{GroupRef, Target};
+use crate::social::commands::Target;
 use crate::social::compose::{
     ComposeContext, Composer, ComposerKey, ComposerOutcome, LinkedCard, SENT_KEPT, SuggestItem,
 };
@@ -354,14 +354,8 @@ fn up_in_a_box_of_several_lines_moves_between_lines_before_walking_the_sent_ones
 
 // --- Tab -------------------------------------------------------------------
 
-fn targets() -> ComposeContext {
+fn names() -> ComposeContext {
     ComposeContext {
-        targets: vec![
-            Target::Table,
-            Target::Team,
-            Target::Whisper("Bob#0012".into()),
-            Target::Group(GroupRef::Number(1)),
-        ],
         names: vec![
             "Bob#0012".to_string(),
             "Bobby#0099".to_string(),
@@ -376,12 +370,9 @@ fn tab_takes_the_suggestion_before_anything_else() {
     c.set_target(Target::Table);
     c.typed("/w Bo #lig");
     assert!(c.suggestions().is_some());
-    assert_eq!(
-        c.key(ComposerKey::Tab, &targets()),
-        ComposerOutcome::Changed
-    );
+    assert_eq!(c.key(ComposerKey::Tab, &names()), ComposerOutcome::Changed);
     assert_eq!(c.text(), "/w Bo [Lightning Bolt] ");
-    assert_eq!(*c.target(), Target::Table, "the target did not cycle");
+    assert_eq!(*c.target(), Target::Table, "the tab stays");
 }
 
 #[test]
@@ -389,7 +380,7 @@ fn shift_tab_takes_the_suggestion_too() {
     let mut c = composer();
     c.typed("#lig");
     assert_eq!(
-        c.key(ComposerKey::ShiftTab, &targets()),
+        c.key(ComposerKey::ShiftTab, &names()),
         ComposerOutcome::Changed
     );
     assert_eq!(c.text(), "[Lightning Bolt] ");
@@ -397,14 +388,11 @@ fn shift_tab_takes_the_suggestion_too() {
 }
 
 #[test]
-fn tab_in_a_whisper_name_completes_it_before_the_target_cycles() {
+fn tab_in_a_whisper_name_completes_it_before_it_goes_on() {
     let mut c = composer();
     c.set_target(Target::Table);
     c.typed("/w Bo");
-    assert_eq!(
-        c.key(ComposerKey::Tab, &targets()),
-        ComposerOutcome::Changed
-    );
+    assert_eq!(c.key(ComposerKey::Tab, &names()), ComposerOutcome::Changed);
     assert_eq!(c.text(), "/w Bob#0012");
     assert_eq!(*c.target(), Target::Table);
 }
@@ -413,7 +401,7 @@ fn tab_in_a_whisper_name_completes_it_before_the_target_cycles() {
 fn repeated_tab_cycles_through_the_names_that_match() {
     let mut c = composer();
     c.typed("/w bo");
-    let ctx = targets();
+    let ctx = names();
     c.key(ComposerKey::Tab, &ctx);
     assert_eq!(c.text(), "/w Bob#0012");
     c.key(ComposerKey::Tab, &ctx);
@@ -427,7 +415,7 @@ fn repeated_tab_cycles_through_the_names_that_match() {
 fn tab_after_a_space_completes_the_first_name() {
     let mut c = composer();
     c.typed("/w ");
-    c.key(ComposerKey::Tab, &targets());
+    c.key(ComposerKey::Tab, &names());
     assert_eq!(c.text(), "/w Bob#0012");
 }
 
@@ -438,7 +426,7 @@ fn name_completion_works_in_the_other_commands_that_take_a_name() {
     ] {
         let mut c = composer();
         c.typed(&format!("/{command} ali"));
-        c.key(ComposerKey::Tab, &targets());
+        c.key(ComposerKey::Tab, &names());
         assert_eq!(c.text(), format!("/{command} Alice#0001"), "/{command}");
     }
 }
@@ -447,7 +435,7 @@ fn name_completion_works_in_the_other_commands_that_take_a_name() {
 fn a_typed_key_between_tabs_restarts_the_name_cycle() {
     let mut c = composer();
     c.typed("/w Bo");
-    let ctx = targets();
+    let ctx = names();
     c.key(ComposerKey::Tab, &ctx);
     assert_eq!(c.text(), "/w Bob#0012");
     c.key(ComposerKey::End, &ctx);
@@ -460,82 +448,31 @@ fn a_typed_key_between_tabs_restarts_the_name_cycle() {
 }
 
 #[test]
-fn tab_cycles_the_target_when_no_name_is_being_typed() {
-    let ctx = targets();
+fn tab_asks_for_the_next_tab_when_no_name_is_being_typed_and_moves_no_target() {
+    let ctx = names();
     for text in ["hello", "/t Bo", "/w Bob#0012 and then some", "/w Zed", ""] {
         let mut c = composer();
+        c.set_target(Target::Whisper("Bob#0012".into()));
         c.typed(text);
         assert_eq!(
             c.key(ComposerKey::Tab, &ctx),
-            ComposerOutcome::Changed,
+            ComposerOutcome::NextTab(true),
             "{text:?}"
         );
-        assert_eq!(*c.target(), Target::Table, "{text:?}: the first stop");
+        assert_eq!(*c.target(), Target::Whisper("Bob#0012".into()), "{text:?}");
         assert_eq!(c.text(), text, "the text is not touched");
     }
 }
 
 #[test]
-fn tab_cycles_the_targets_in_order_and_wraps() {
-    let ctx = targets();
-    let mut c = composer();
-    let mut seen = Vec::new();
-    for _ in 0..5 {
-        c.key(ComposerKey::Tab, &ctx);
-        seen.push(c.target().clone());
-    }
-    assert_eq!(
-        seen,
-        [
-            Target::Table,
-            Target::Team,
-            Target::Whisper("Bob#0012".into()),
-            Target::Group(GroupRef::Number(1)),
-            Target::Table,
-        ]
-    );
-}
-
-#[test]
-fn shift_tab_cycles_the_targets_backwards() {
-    let ctx = targets();
-    let mut c = composer();
-    c.set_target(Target::Team);
-    c.key(ComposerKey::ShiftTab, &ctx);
-    assert_eq!(*c.target(), Target::Table);
-    c.key(ComposerKey::ShiftTab, &ctx);
-    assert_eq!(
-        *c.target(),
-        Target::Group(GroupRef::Number(1)),
-        "wraps to the last"
-    );
-    c.key(ComposerKey::ShiftTab, &ctx);
-    assert_eq!(*c.target(), Target::Whisper("Bob#0012".into()));
-}
-
-#[test]
-fn shift_tab_from_the_sticky_target_goes_to_the_last_one() {
-    let mut c = composer();
-    c.key(ComposerKey::ShiftTab, &targets());
-    assert_eq!(*c.target(), Target::Group(GroupRef::Number(1)));
-}
-
-#[test]
-fn shift_tab_in_a_whisper_name_cycles_the_target_not_the_name() {
+fn shift_tab_goes_back_also_in_a_whisper_name() {
     let mut c = composer();
     c.typed("/w Bo");
-    c.key(ComposerKey::ShiftTab, &targets());
+    assert_eq!(
+        c.key(ComposerKey::ShiftTab, &names()),
+        ComposerOutcome::NextTab(false)
+    );
     assert_eq!(c.text(), "/w Bo");
-    assert_eq!(*c.target(), Target::Group(GroupRef::Number(1)));
-}
-
-#[test]
-fn tab_with_no_targets_does_nothing() {
-    let mut c = composer();
-    c.typed("hello");
-    assert_eq!(key(&mut c, ComposerKey::Tab), ComposerOutcome::Nothing);
-    assert_eq!(key(&mut c, ComposerKey::ShiftTab), ComposerOutcome::Nothing);
-    assert_eq!(*c.target(), Target::Sticky);
 }
 
 // --- Right-clicking a card -------------------------------------------------

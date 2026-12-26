@@ -82,7 +82,6 @@ LeaveGroup = グループを退出
 InviteToGroup = フレンドを招待…
 DeleteGroup = グループを削除
 GroupCount = { $count }人 · オンライン{ $online }人
-NoGroupYet = グループはまだありません
 GroupNameLabel = グループ名
 NicknameLabel = { $player }のニックネーム
 InviteLabel = 招待するフレンド（Name#tag）

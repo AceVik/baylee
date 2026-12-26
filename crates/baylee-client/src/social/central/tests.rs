@@ -102,6 +102,7 @@ fn backpressure_drops_queued_reads_and_invalidates_all_late_inbox_answers() {
     bridge.cursor = 99;
     let generation = bridge.generation;
     assert!(bridge.queue(Job::Poll {
+        own: bridge.session.tag.clone(),
         device: bridge.device.clone(),
         after: 99,
         generation,

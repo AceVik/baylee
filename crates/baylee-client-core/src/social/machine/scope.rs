@@ -81,13 +81,14 @@ impl Social {
     /// Verification applies to the open conversation's exact displayed key set.
     pub fn act(&mut self, intent: Intent, now_ms: u64, rng: &mut dyn Entropy) -> Vec<Effect> {
         let is_game = match &intent {
-            Intent::OpenConv(conv) | Intent::Panel(Some(conv)) | Intent::Share(conv, _) => {
-                game(conv)
-            }
+            Intent::OpenConv(conv)
+            | Intent::Panel(Some(conv))
+            | Intent::Share(conv, _)
+            | Intent::UseNewKeys { conv, .. } => game(conv),
             Intent::React(line, _) | Intent::Quote(line) | Intent::Retry { line } => {
                 game(&line.conv)
             }
-            Intent::Whisper { .. } | Intent::AwaitRecipient(_) => false,
+            Intent::Whisper { .. } | Intent::AwaitRecipient(_) | Intent::Check { .. } => false,
             _ => self.active.as_ref().is_some_and(game),
         };
         self.select_key_scope(is_game);

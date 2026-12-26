@@ -1,8 +1,8 @@
 //! Account-owned personal chat beside the gateway's game-specific transport.
-use super::{OsEntropy, Session, SocialHost, now_ms, transport};
+use super::{OsEntropy, Session, SocialHost, now_ms, standing::Trouble, transport};
 use crate::lobby::central::Handle;
 use baylee_account::Error;
-use baylee_client_core::social::{HttpTag, Method};
+use baylee_client_core::social::{Delay, HttpTag, Method};
 use baylee_protocol::social::{self as wire, Down, Up};
 use std::{
     collections::{BTreeSet, VecDeque},
@@ -22,9 +22,12 @@ pub(super) use gateway::{gateway_http, gateway_news};
 pub(super) use poll::tick;
 pub(super) use status::choose;
 
+/// What a job came back with, and how far Central's clock is ahead of ours.
+type Answer = (Result<Reply, Error>, Option<i64>);
+
 struct Flight {
     job: Job,
-    receive: Mutex<mpsc::Receiver<Result<Reply, Error>>>,
+    receive: Mutex<mpsc::Receiver<Answer>>,
 }
 #[allow(clippy::struct_excessive_bools)]
 pub(super) struct Bridge {
@@ -60,6 +63,18 @@ pub(super) struct Bridge {
     live_poll_at: u64,
     metadata_at: u64,
     backoff: u64,
+    /// How far Central's clock is ahead of this computer's, in milliseconds.
+    clock: Option<i64>,
+    /// Why Central did not take this device, until it does.
+    refusal: Option<Trouble>,
+    /// When it is asked again.
+    connect_at: u64,
+    /// Why the last job failed, until one succeeds.
+    outage: Option<Trouble>,
+    /// Central's contacts and groups could not be read by this build.
+    unreadable: bool,
+    /// The game gateway refused this device or hung up, until it welcomes.
+    game_refused: bool,
     seen_chat_seq: u64,
     seen_social_seq: u64,
     seen_presence_seq: u64,
@@ -101,14 +116,43 @@ impl Bridge {
             live_poll_at: 0,
             metadata_at: 0,
             backoff: 2000,
+            clock: None,
+            refusal: None,
+            connect_at: 0,
+            outage: None,
+            unreadable: false,
+            game_refused: false,
             seen_chat_seq,
             seen_social_seq,
             seen_presence_seq,
             status,
         }
     }
+    /// The job that has Central take this device.
+    fn enrolment(&self) -> Job {
+        Job::Connect {
+            own: self.session.tag.clone(),
+            device: self.device.clone(),
+        }
+    }
+    /// What keeps private messages from going and arriving.
+    pub(super) fn trouble(&self) -> Option<Trouble> {
+        self.refusal
+            .or(self.outage)
+            .or_else(|| self.unreadable.then_some(Trouble::Update))
+            .or_else(|| (!self.ready).then_some(Trouble::Opening))
+    }
+    /// Whether the game gateway keeps this computer out of its chat.
+    pub(super) fn table_refused(&self) -> bool {
+        self.game_refused
+    }
     pub(super) fn game_registered(&self) -> bool {
         matches!(self.game_state, gateway::Registration::Ready)
+    }
+    /// Whether Baylee Central took this device and the chat was welcomed.
+    #[cfg(test)]
+    pub(super) fn chat_open(&self) -> bool {
+        self.ready && self.welcomed
     }
     pub(super) fn resume(&mut self) {
         if !self.wanted {
@@ -274,11 +318,13 @@ pub(super) fn rebind_session(host: &mut SocialHost, session: Session) {
         bridge.game_requests.clear();
         bridge.game_state = gateway::Registration::Waiting(0);
         bridge.game_welcomed = false;
+        bridge.game_refused = false;
         bridge.settings_heard = false;
         (bridge.ready && bridge.welcomed).then(|| bridge.snapshot())
     } else {
         None
     };
+    gateway::link(host, false);
     if let Some(snapshot) = snapshot {
         apply(host, Down::Snapshot(snapshot));
     }
@@ -348,37 +394,20 @@ pub(super) fn up(host: &mut SocialHost, up: &Up) -> bool {
                 sealed: sealed.clone(),
             };
             if !bridge.queue(job) {
-                refused(host, *req, wire::Why::Rate);
+                put_off(host, *req, Delay::Busy);
             }
             true
         }
-        Up::Send { req, conv, sealed } => {
+        Up::Send { req, .. } | Up::Global { req, .. } => {
             if bridge.game_requests.len() >= 64 {
-                refused(host, *req, wire::Why::Rate);
-                return true;
-            }
-            bridge.game_requests.insert(*req);
-            if !serde_json::to_string(&Up::Send {
-                req: *req,
-                conv: conv.clone(),
-                sealed: sealed.clone(),
-            })
-            .is_ok_and(|text| host.socket.send(text))
-            {
-                bridge.game_requests.remove(req);
-                refused(host, *req, wire::Why::Off);
-            }
-            true
-        }
-        Up::Global { req, .. } => {
-            if bridge.game_requests.len() >= 64 {
-                refused(host, *req, wire::Why::Rate);
+                put_off(host, *req, Delay::Busy);
                 return true;
             }
             bridge.game_requests.insert(*req);
             if !serde_json::to_string(up).is_ok_and(|text| host.socket.send(text)) {
+                // The socket went and nobody said so yet: it goes again.
                 bridge.game_requests.remove(req);
-                refused(host, *req, wire::Why::Off);
+                put_off(host, *req, Delay::Unreachable);
             }
             true
         }
@@ -420,6 +449,12 @@ fn refused(host: &mut SocialHost, req: u32, why: wire::Why) {
             message: None,
         },
     );
+}
+/// A send that finds no room or no connection goes again by itself.
+fn put_off(host: &mut SocialHost, req: u32, delay: Delay) {
+    if let Some(machine) = host.machine.as_mut() {
+        machine.put_off(req, delay, now_ms());
+    }
 }
 fn keys(host: &mut SocialHost, central: bool, tags: Vec<String>, keys: Vec<wire::AccountKeys>) {
     let tag = if central {

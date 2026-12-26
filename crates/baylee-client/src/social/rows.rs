@@ -272,10 +272,171 @@ pub(crate) fn plain_text(machine: &Social, conv: &ConvId, line: &ChatLine) -> St
                 format!("{time} {prefix} {name}: {}", body.text)
             }
         }
+        LineKind::Unopened { from, phrase } => {
+            let name = short_name(&machine.shown_name(from));
+            format!("{time} {}", phrase.fill(lang, &[&name]))
+        }
         LineKind::Notice { phrase, args } | LineKind::Server { phrase, args } => {
             format!("{time} {}", notice_text(*phrase, args, lang))
         }
     }
+}
+
+/// What stands in words behind a line: why it was not sent, what it waits
+/// for, or that its key was not compared. `None` for a line on its way or
+/// done: its mark says enough.
+pub(crate) fn status_words(
+    machine: &Social,
+    line: &ChatLine,
+    lang: Lang,
+) -> Option<(String, Color)> {
+    let (phrase, args) = machine.line_status(line);
+    let words = notice_text(phrase, &args, lang);
+    match phrase {
+        // What is asked stands under the line, with its answers.
+        ChatPhrase::MessageAccepted
+        | ChatPhrase::MessagePending
+        | ChatPhrase::ChatAwaitKeys
+        | ChatPhrase::ChatVerifyKeys => None,
+        _ if line.state == LineState::Failed => Some((words, palette::DANGER)),
+        _ => Some((words, palette::CANDLE)),
+    }
+}
+
+/// A question, if there is one, and its two answers.
+type Asked = (Option<String>, [(ChatPhrase, LineAct); 2]);
+
+/// What a line asks of the player, right under it.
+fn asked(machine: &Social, conv: &ConvId, line: &ChatLine, lang: Lang) -> Option<Asked> {
+    if line.state == LineState::Failed {
+        return Some((
+            None,
+            [
+                (ChatPhrase::SendAgain, LineAct::Again),
+                (ChatPhrase::RemoveButton, LineAct::Remove),
+            ],
+        ));
+    }
+    let ask = question(machine, conv, line)?;
+    let name = short_name(&ask.name);
+    Some((
+        Some(ChatPhrase::NewKeyAsk.fill(lang, &[&name])),
+        [
+            (
+                ChatPhrase::UseNewKey,
+                LineAct::UseNewKeys(ask.tag.clone(), ask.expected),
+            ),
+            (ChatPhrase::CompareKeys, LineAct::Compare(ask.tag)),
+        ],
+    ))
+}
+
+/// Whose new keys `line` asks about. Several lines may wait for that: the
+/// last of them asks for all.
+pub(crate) fn question(machine: &Social, conv: &ConvId, line: &ChatLine) -> Option<social::KeyAsk> {
+    if line.state != LineState::Pending {
+        return None;
+    }
+    let ask = machine.key_ask(conv)?;
+    let waits = |line: &&ChatLine| {
+        line.state == LineState::Pending
+            && machine.line_status(line).0 == ChatPhrase::ChatVerifyKeys
+    };
+    let last = machine.conversation(conv)?.lines.iter().rev().find(waits)?;
+    (last.key == line.key).then_some(ask)
+}
+
+/// The question and its answers under `row`, and the entity the line itself
+/// is drawn in: `row`, while it asks nothing.
+#[allow(clippy::too_many_arguments)] // what every row builder here takes
+fn ask_under(
+    commands: &mut Commands,
+    row: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    machine: &Social,
+    conv: &ConvId,
+    line: &ChatLine,
+    inks: &Inks,
+    style: RowStyle,
+) -> Entity {
+    let asked = asked(machine, conv, line, lang);
+    let column = asked.is_some();
+    commands
+        .entity(row)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.flex_direction = if column {
+                FlexDirection::Column
+            } else {
+                FlexDirection::Row
+            };
+        });
+    let Some((question, answers)) = asked else {
+        return row;
+    };
+    let inner = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: zpx(SWATCH_GAP),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let bar = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: zpx(6.0),
+                row_gap: zpx(2.0),
+                margin: UiRect::left(zpx(if style.room.tight() { 6.0 } else { 36.0 })),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    if let Some(question) = question {
+        let words = commands
+            .spawn((
+                Text::new(question),
+                tf(fonts, z(inks.pt)),
+                TextColor(palette::CANDLE),
+                Node {
+                    flex_shrink: 1.0,
+                    overflow: TEXT_OWN_HEIGHT,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(bar).add_child(words);
+    }
+    for (label, act) in answers {
+        let press = super::window::ChatPress::Line(line.key.clone(), act);
+        let button = super::window::line_button(commands, fonts, label.text(lang), press, inks);
+        commands.entity(bar).add_child(button);
+    }
+    commands.entity(row).add_children(&[inner, bar]);
+    inner
+}
+
+/// An answer under a line ([`super::window::ChatPress::Line`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum LineAct {
+    /// Send it again.
+    Again,
+    /// Take it away.
+    Remove,
+    /// Send to somebody's new keys, exactly these, without comparing them.
+    UseNewKeys(String, Vec<([u8; 32], [u8; 32])>),
+    /// Compare somebody's safety number first.
+    Compare(String),
 }
 
 /// Distinct speaker colour so the sender's name and left message bar stand out
@@ -372,9 +533,11 @@ pub(crate) fn fill_row(
     style: RowStyle,
     swatch: Option<Color>,
 ) {
+    let row = ask_under(commands, row, fonts, lang, machine, conv, line, inks, style);
     let ink = channel_ink(conv, inks);
     let bar_col = match &line.kind {
         LineKind::Message { from, mine, .. } => Some(sender_colour(&from.tag, *mine, swatch, inks)),
+        LineKind::Unopened { from, .. } => Some(sender_colour(&from.tag, false, swatch, inks)),
         _ => swatch,
     };
     if !line.hidden
@@ -438,6 +601,26 @@ pub(crate) fn fill_row(
         );
     }
     match &line.kind {
+        LineKind::Unopened { from, phrase } => {
+            span(
+                commands,
+                glyph::LOCK.to_string(),
+                icon_tf(fonts, z(inks.pt * 0.8)),
+                palette::CANDLE,
+            );
+            let name = short_name(&machine.shown_name(from));
+            let words = if line.hidden {
+                ChatPhrase::HiddenLine.text(lang).to_owned()
+            } else {
+                phrase.fill(lang, &[&name])
+            };
+            span(
+                commands,
+                format!("  {words}"),
+                tf_italic(fonts, z(inks.pt)),
+                inks.soft,
+            );
+        }
         LineKind::Notice { phrase, args } | LineKind::Server { phrase, args } => {
             let colour = if is_error(*phrase) {
                 palette::DANGER
@@ -661,14 +844,13 @@ pub(crate) fn fill_row(
                     }
                 }
             }
-            if line.state == LineState::Failed {
-                let why = line.failure.unwrap_or(ChatPhrase::SendFailed).text(lang);
-                span(
-                    commands,
-                    format!(" · {why}"),
-                    tf_bold(fonts, z(inks.pt)),
-                    palette::DANGER,
-                );
+            if let Some((why, colour)) = status_words(machine, line, lang) {
+                let font = if line.state == LineState::Failed {
+                    tf_bold(fonts, z(inks.pt))
+                } else {
+                    tf_italic(fonts, z(inks.pt))
+                };
+                span(commands, format!(" · {why}"), font, colour);
             }
             if *mine {
                 let status = send_status(commands, fonts, lang, machine, line, inks);
@@ -712,24 +894,16 @@ fn send_status(
     line: &ChatLine,
     inks: &Inks,
 ) -> Entity {
-    let (mark, color, hint) = match line.state {
-        LineState::Pending => {
-            let hint = machine.pending_status(&line.key);
-            match hint {
-                ChatPhrase::ChatVerifyKeys => (glyph::LOCK, palette::CANDLE, hint),
-                ChatPhrase::ChatAwaitKeys => (glyph::LOCK, inks.soft, hint),
-                ChatPhrase::ChatOffline | ChatPhrase::ChatRateRetry => {
-                    (glyph::CLOCK, palette::CANDLE, hint)
-                }
-                _ => (glyph::CLOCK, inks.soft, hint),
-            }
-        }
-        LineState::Final => (glyph::CHECK, TEAM_INK, ChatPhrase::MessageAccepted),
-        LineState::Failed => (
-            glyph::CLOSE,
-            palette::DANGER,
-            line.failure.unwrap_or(ChatPhrase::SendFailed),
-        ),
+    let (hint, args) = machine.line_status(line);
+    let (mark, color) = match line.state {
+        LineState::Pending => match hint {
+            ChatPhrase::ChatVerifyKeys => (glyph::LOCK, palette::CANDLE),
+            ChatPhrase::ChatAwaitKeys => (glyph::LOCK, inks.soft),
+            ChatPhrase::MessagePending => (glyph::CLOCK, inks.soft),
+            _ => (glyph::CLOCK, palette::CANDLE),
+        },
+        LineState::Final => (glyph::CHECK, TEAM_INK),
+        LineState::Failed => (glyph::CLOSE, palette::DANGER),
     };
     commands
         .spawn((
@@ -740,7 +914,7 @@ fn send_status(
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            super::hint_bundle(hint.text(lang)),
+            super::hint_bundle(notice_text(hint, &args, lang)),
             children![(
                 Text::new(mark.to_string()),
                 icon_tf(fonts, z(10.0)),
@@ -772,8 +946,6 @@ fn is_error(phrase: ChatPhrase) -> bool {
             | ChatPhrase::SendStale
             | ChatPhrase::ChatOff
             | ChatPhrase::RosterMismatch
-            | ChatPhrase::MessageDropped
-            | ChatPhrase::UnknownDevice
             | ChatPhrase::MisaddressedDropped
     )
 }

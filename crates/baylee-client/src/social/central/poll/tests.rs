@@ -3,6 +3,7 @@ use super::*;
 
 fn poll(generation: u64) -> Job {
     Job::Poll {
+        own: "0007".into(),
         device: "synthetic".into(),
         after: 0,
         generation,
@@ -19,7 +20,7 @@ fn answer(generation: u64) -> Reply {
     Reply::Poll {
         generation,
         metadata: Metadata::Read(Box::new(snapshot)),
-        keys: vec![],
+        keys: Some(vec![]),
         messages: vec![],
         after: 99,
         more: false,
@@ -297,10 +298,20 @@ fn an_uncertain_send_does_not_starve_directory_and_inbox_reads() {
 
 #[test]
 fn a_terminal_send_failure_releases_only_its_own_retry_slot() {
-    for error in [Error::Rejected, Error::TermsRequired] {
+    // Terms are not final: the same ciphertext goes again once they are read.
+    for error in [Error::Rejected, Error::UpdateRequired] {
         let mut host = host();
+        let header = wire::Header {
+            v: wire::HEADER_VERSION,
+            id: "terminal request".into(),
+            conv: "dm:0007:0009".into(),
+            from: "0007".into(),
+            dev: "synthetic".into(),
+            ts: 100,
+            kind: "text".into(),
+        };
         let sealed = wire::Sealed {
-            hdr: "terminal request".into(),
+            hdr: baylee_seal::b64::url::encode(&serde_json::to_vec(&header).unwrap()),
             n: String::new(),
             ct: String::new(),
             epk: String::new(),

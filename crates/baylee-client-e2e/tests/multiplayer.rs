@@ -229,10 +229,10 @@ fn offline_chat() {
             })?;
             client.click(press("GotIt"))?;
             client.wait_until("chat ready", |s| {
-                s.control("GotIt").is_none() && s.control("Tab(Global)").is_some()
+                s.control("GotIt").is_none() && s.control("Tab(Fixed(Global))").is_some()
             })?;
             client.settled()?;
-            client.click(press("Tab(Global)"))?;
+            client.click(press("Tab(Fixed(Global))"))?;
             client.wait_until("global conversation", |s| {
                 s.at("/chat/tab") == "global" && s.shows("Wer mischt?")
             })?;

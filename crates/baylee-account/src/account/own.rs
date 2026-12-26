@@ -216,6 +216,19 @@ impl Account {
         export_text(&export, &email)
     }
 
+    /// Whether the account has a display name and its tag. Without them
+    /// Central carries no chat message of it.
+    ///
+    /// # Errors
+    /// What kept Central from answering.
+    pub fn named(&self) -> Result<bool, Error> {
+        let summary = self.session.account_summary(&self.http)?;
+        Ok(summary.tag.is_some()
+            && summary
+                .display_name
+                .is_some_and(|name| !name.trim().is_empty()))
+    }
+
     /// Chooses the display name of an account that has none; it is not
     /// changed later.
     ///

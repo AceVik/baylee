@@ -22,24 +22,43 @@ keys and membership for game/table chat. These are separate trust namespaces,
 including pending directory requests, safety numbers, confirmations and persisted
 pins. A gateway update cannot approve or replace a Central peer's keys.
 
-Both directories retain the existing TOFU limitation. The chat key cache checks
-each device's self-signature and binds its ID to that key, but a malicious directory
-can insert its own self-signed device on a peer's first lookup. Compare safety numbers through another
-trusted channel before relying on that first contact. A device added to a known
-IK/DK set, or a known device's changed keys, blocks sends until explicit
-verification of the exact displayed key snapshot; refetch/reconnect cannot silently
-clear that requirement. A device removed from the set blocks nothing: it can read
-nothing new. Its conversation notice stays and a verified mark drops. Native Central also pins
-every own-account recipient key to the authenticated encrypted archive, so a gateway
-cannot add an attacker device to the sender's own recipients. Invalid or duplicated
-directory entries fail closed. A separately authenticated account-bound peer-key
-directory would still be required to eliminate first-contact TOFU. Central archive
-ciphertext remains protected by account keys independently of this limitation.
-Previously accepted sender keys stay pinned while a changed directory is awaiting
-confirmation. Old pinned inbox messages remain readable; messages from unconfirmed
-new identities are held without display or ACK. The held inbox is bounded to 256
-messages and 4 MiB. Backpressure pauses reception; exact confirmation permits retry
-and redial rather than acknowledging a gap.
+### The rule of trust
+
+The directory of the service that keeps an account says which devices that account
+has. The chat key cache checks each listed device's self-signature for the account's
+tag and binds its ID to that key; a device whose statement does not hold is left out
+and the others stand, which gives a lying directory no more than not listing it would.
+A key is never taken from the message it signs, and an answer that says less than
+before (an account left out, an empty list) takes nothing back.
+
+- **A contact never verified by hand**: a new or changed device is taken over at once,
+  for writing and for reading. The conversation says so in one quiet line. Nothing is
+  held and nothing waits for a click.
+- **A contact verified by hand** (`ContactKeys::by_hand`, the safety sheet): a device
+  that was not verified makes the next send ask once, under the line itself, with
+  "Send" and "Compare" right there (`Social::key_ask`). "Send" agrees to exactly the
+  keys shown and takes the verification back; "Compare" opens the safety number.
+  Reading goes on, each such line marked as not compared. A device that goes blocks
+  nothing; the verified mark drops with it.
+- What was verified by hand among Central's contacts holds at every table's gateway too
+  (`KeyCache::hold_to`), so a gateway that adds a device to such a contact is asked
+  about like any other change.
+- A state written by a client up to 0.5.2, which held every change until a click, is
+  put under this rule when it is loaded (`KeyCache::heal`), and what it held is shown.
+
+This gives a malicious directory what it already had on first contact (TOFU): it can
+insert a device of its own for a contact nobody compared. It is said in the
+conversation, and comparing safety numbers through another trusted channel rules it out
+from then on. Holding everybody's messages at every key change did not: players could
+not tell a new computer from an attack, saw no reason, and lost their chat for weeks
+(25.12.2026). An account-bound peer-key directory would still be required to eliminate
+it. Central archive ciphertext remains protected by account keys independently of this.
+
+Native Central also pins every own-account recipient key to the authenticated encrypted
+archive, so a gateway cannot add an attacker device to the sender's own recipients.
+Messages of a device this client does not know are asked about at the directory and wait
+meanwhile, shown as messages that cannot be opened yet (`machine/unopened.rs`, at most
+128 and 1 MiB); they open when the keys come.
 
 Central authorizes personal group membership; the gateway supplies table membership. Verifying individual
 peer keys does not prove that each listed member is authorized: a malicious membership service
@@ -76,9 +95,11 @@ successful encrypted upload (`password-vault.md`).
 When a newly authenticated session replaces an older local client, startup waits up
 to 15 seconds for that client's real OS guard to be released, with cancellation.
 It never breaks the lock or applies state while another process owns the directory.
-At startup, temporary service failures and concurrent document changes use
-the same bounded retry delay as rate limiting. A retry refreshes the account
-document. Authentication failures never authorize a fallback.
+At startup every failure is tried again with a growing delay: up to a minute for a
+service that is busy, unreachable or waits for its terms, up to five minutes for
+anything else (an ended session, an archive that cannot be read). A retry refreshes the
+account document. The reason stands where the chat's button would be, and a press tries
+at once. Authentication failures never authorize a fallback.
 
 Startup first restores and validates the Central document. Both official gateway
 addresses resolve to one chat scope. The original slot takes precedence when
@@ -124,7 +145,10 @@ other own device listed there was registered by an installation from before Bayl
 Central (or was put there by the gateway). Its keys may sit in the archive; no
 installation writes from it any more. While the gateway lists such a device whose
 keys the archive lacks, Central's whitelist holds every table send, and five such
-devices leave the derived identity no room (`409`). The client therefore asks the game gateway to remove each own
+devices leave the derived identity no room (`409`). A device registered under an
+earlier tag of the account no longer counts: the gateway names it to nobody, asks nobody
+to write to it, and removes it when the account registers a device
+(`baylee-gateway/src/social/devices.rs`). The client therefore asks the game gateway to remove each own
 device that is not the derived identity, once per run and at most 32
 (`HttpTag::PruneDevice`): when the derived identity's registration is refused as
 full, and whenever it reads its own devices there. Its peers see a device that
@@ -221,8 +245,21 @@ stopped pushing without closing cannot stop chat; the socket is redialled after
 two seconds, doubling to a minute while dials keep failing, and starts over only
 after a socket stood live for thirty seconds. Definitive session rejection drops
 unlocked keys and prevents automatic legacy fallback. Late inbox pages cannot advance a restarted or locked session's
-cursor. Uncertain sends retain the exact ciphertext and request ID across retries;
+cursor. Uncertain sends retain the exact ciphertext and message ID across retries;
 retries leave room for inbox and directory reads.
+A message header carries its time, and Central refuses one more than ten minutes off its
+own clock. The client takes Central's clock from the `Date` of its answers and writes a
+header anew, under the same message ID, when it is more than five minutes old: so neither
+a wrong clock nor a line that waited is refused. Central takes one ID once and no second
+header for it: a line that may have been taken is dated anew only after the inbox, which
+holds its copy, was read to its end (`Social::on_inbox_read`).
+Every line not sent is kept in the sealed state (`StoredState.unsent`, at most 200 for 30
+days, none with the history off) and goes on after a restart; one said at a table asks
+first whether it still goes.
+A session starts from the account's copy, which may be older than this computer's folder
+or written by another client since. So merging a copy also takes up the lines that waited
+there (`Social::merge_unsent`), unless they stand here, were sent, or were removed: both
+leave their ID in `seen`.
 Local queue saturation keeps a send pending for retry. Locally abandoned sends,
 such as a pending message to a group the account has left, release their cached
 ciphertext before the next personal send. Active uncertain requests keep theirs.
@@ -257,14 +294,17 @@ tag on that same sign-in reopens chat in the new tag's archive scope. The
 client keeps the old archive separate. A game gateway cannot supply this
 correction. The profile read can be unavailable without recent authentication.
 
-If Central refuses to register a chat device, the native client still reads
-contacts and groups through the authenticated account session. This uses the
+If Central refuses to register a chat device, the native client asks again every minute,
+says why in the window's head (an account without a display name cannot chat at all),
+and still reads contacts and groups through the authenticated account session. This uses the
 same refresh interval and social push notifications. Friend requests can be
 answered while the encrypted inbox stays closed. A contacts read never registers
 a device, moves an inbox cursor or grants access to message keys.
 
-Only a refused inbox read ends the session. Contacts and groups are read beside
-it, and Central's types refuse a field they do not know, so a newer Central
+Only a refused inbox read ends the session. One message of a page that cannot be read
+stands as such in its conversation and ends nothing; a refused read of its sender's keys
+is asked again. Contacts and groups are read beside
+the inbox, and Central's types refuse a field they do not know, so a newer Central
 answers an older build in a shape it cannot read (group administrators did this
 in November 2026). When that read is refused and the inbox beside it is served,
 the session stands: chat goes on with the contacts read last, the inbox is still

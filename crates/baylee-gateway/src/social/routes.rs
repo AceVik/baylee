@@ -215,7 +215,8 @@ async fn register_device(
     // The day's allowance counts new devices only: the same device again
     // (a client registering on each start) is free, and a full account is
     // told it is full rather than that it asked too often.
-    let have = db::devices_of(&state.db, &[caller.id])
+    // Devices from before the account had this tag no longer count, and go.
+    let have = super::devices::tidied(&state, caller.id, account.tag, &id)
         .await
         .map_err(down)?;
     let again = have.iter().any(|d| d.id == id);
@@ -363,7 +364,8 @@ fn tags_in(query: Option<&str>) -> Vec<String> {
 /// @description The public keys of every device of the accounts named by
 /// tag that the caller may write to: itself, its friends, its groups'
 /// members and the players at its tables. Any other tag is left out
-/// rather than refused. At most 60 tags, as `tag=a&tag=b` or `tag=a,b`.
+/// rather than refused, and so is a device whose statement does not hold
+/// for its account's tag. At most 60 tags, as `tag=a&tag=b` or `tag=a,b`.
 /// @tag Social
 /// @security bearer
 /// @insert `SessionRefusals`
@@ -400,8 +402,7 @@ async fn keys(
         .into_iter()
         .filter(|who| may.contains(&who.id.to_string()))
         .collect();
-    let ids: Vec<Uuid> = whos.iter().map(|w| w.id).collect();
-    let devices = db::devices_of(&state.db, &ids).await.map_err(down)?;
+    let devices = super::devices::of(&state, &whos).await.map_err(down)?;
     let mut by_account: BTreeMap<Uuid, Vec<DeviceKey>> = BTreeMap::new();
     for d in devices {
         by_account.entry(d.account_id).or_default().push(DeviceKey {

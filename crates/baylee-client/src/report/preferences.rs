@@ -16,7 +16,10 @@ fn known_chord(chord: &ShellChord) -> bool {
     }
 }
 
-pub(super) fn summary(prefs: &Preferences) -> serde_json::Value {
+pub(super) fn summary(
+    prefs: &Preferences,
+    chat: Option<&crate::social::SocialHost>,
+) -> serde_json::Value {
     // Bindings can come from older or newer builds and contain arbitrary
     // strings. Emit only keys this client recognises and one-character binds.
     let keymap = Action::ALL
@@ -57,6 +60,7 @@ pub(super) fn summary(prefs: &Preferences) -> serde_json::Value {
         "sky": prefs.sky,
         "atmosphere": prefs.atmosphere,
         "sound": prefs.sound,
+        "chat": chat.map(|host| crate::social::check_summary(host, crate::social::now_ms())),
     })
 }
 
@@ -81,7 +85,7 @@ mod tests {
             Action::Report,
             vec![Chord::key("F8"), Chord::key("private-token")],
         );
-        let summary = summary(&prefs);
+        let summary = summary(&prefs, None);
         assert_eq!(summary["keymap"]["report"][0]["key"], "F8");
         assert!(summary.get("orders").is_some());
         assert!(summary.get("deck_variants").is_none());

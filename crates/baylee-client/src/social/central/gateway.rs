@@ -47,8 +47,13 @@ pub(in crate::social) fn gateway_http(
             } else {
                 Registration::Waiting(now_ms() + 30_000)
             };
+            bridge.game_refused |= !registered;
             if registered && bridge.wanted {
                 host.socket.want();
+            } else if !registered {
+                bevy::log::warn!(
+                    "chat: the game gateway did not take this device ({status}); asked again"
+                );
             }
         }
         // A full account (`409`, five devices from before Baylee Central):
@@ -98,10 +103,9 @@ pub(in crate::social) fn gateway_news(host: &mut SocialHost, news: &transport::L
         | transport::LinkNews::Refused
         | transport::LinkNews::Unauthorized => {
             bridge.game_welcomed = false;
-            let pending = std::mem::take(&mut bridge.game_requests);
-            for req in pending {
-                super::refused(host, req, wire::Why::Off);
-            }
+            bridge.game_refused = true;
+            bridge.game_requests.clear();
+            link(host, false);
         }
     }
     true
@@ -111,6 +115,7 @@ fn receive_frame(host: &mut SocialHost, frame: Down) {
     let Some(bridge) = host.central.as_mut() else {
         return;
     };
+    let was_welcomed = bridge.game_welcomed;
     let forwarded = match frame {
         Down::Welcome { .. }
         | Down::Friend { .. }
@@ -119,6 +124,7 @@ fn receive_frame(host: &mut SocialHost, frame: Down) {
         Down::Snapshot(snapshot) => {
             bridge.game = snapshot;
             bridge.game_welcomed = true;
+            bridge.game_refused = false;
             bridge.settings_heard = true;
             Some(Down::Snapshot(bridge.snapshot()))
         }
@@ -202,8 +208,21 @@ fn receive_frame(host: &mut SocialHost, frame: Down) {
         }
         _ => Some(frame),
     };
+    let linked = bridge.game_welcomed && !was_welcomed;
     if let Some(frame) = forwarded {
         apply(host, frame);
+    }
+    if linked {
+        link(host, true);
+    }
+}
+
+/// The game gateway's own connection came or went: a line said at a table
+/// waits for it, and goes once the gateway said who sits there.
+pub(super) fn link(host: &mut SocialHost, up: bool) {
+    if let Some(machine) = host.machine.as_mut() {
+        let effects = machine.on_game_link(up, now_ms(), &mut OsEntropy);
+        host.carry_out(effects);
     }
 }
 

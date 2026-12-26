@@ -82,7 +82,6 @@ LeaveGroup = 그룹 나가기
 InviteToGroup = 친구 초대…
 DeleteGroup = 그룹 삭제
 GroupCount = { $count }명 · 온라인 { $online }명
-NoGroupYet = 아직 그룹 없음
 GroupNameLabel = 그룹 이름
 NicknameLabel = { $player } 님의 별명
 InviteLabel = 초대할 친구 (Name#tag)

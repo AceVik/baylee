@@ -63,7 +63,7 @@ fn said(rig: &mut Rig) -> String {
         .collect()
 }
 
-fn press(rig: &mut Rig, wanted: &ChatPress) {
+pub(super) fn press(rig: &mut Rig, wanted: &ChatPress) {
     let control = rig
         .app
         .world_mut()
@@ -90,7 +90,7 @@ fn a_game_begins_with_nothing_but_the_button() {
 
     door(&mut rig);
     assert!(ui(&rig).open && ui(&rig).typing);
-    assert_eq!(ui(&rig).tab, ChatTab::Table);
+    assert_eq!(ui(&rig).tab(), ChatTab::Table);
     assert!(said(&mut rig).ends_with("hello"));
     assert_eq!(unread(&rig), 0, "read once it stands");
 
@@ -112,7 +112,7 @@ fn the_button_leads_to_a_whisper_that_waits() {
     rig.frames(3);
     door(&mut rig);
     assert!(ui(&rig).open);
-    assert_eq!(ui(&rig).tab, ChatTab::Private);
+    assert_eq!(ui(&rig).tab(), ChatTab::Private);
     let composer = rig.part(Part::Composer);
     assert!(rig.app.world().get_entity(composer).is_ok());
 }
@@ -186,7 +186,7 @@ fn what_is_said_while_it_is_shut_comes_up_at_the_button() {
     assert_eq!(said, "Bob: hello?", "counted from the start again");
     testing::click(&mut rig.app, at);
     rig.frames(3);
-    assert!(ui(&rig).open && ui(&rig).tab == ChatTab::Table);
+    assert!(ui(&rig).open && ui(&rig).tab() == ChatTab::Table);
     assert_eq!(unread(&rig), 0, "read, and the button counts none");
     assert!(bubble(&mut rig).is_none());
     hear(&mut rig, FIRST, "there you are");

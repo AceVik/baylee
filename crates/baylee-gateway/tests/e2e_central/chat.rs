@@ -60,6 +60,7 @@ pub(super) fn first_device(account: &mut Account, gateway: &str) -> Fixture {
                 text: format!("synthetic private history {number}: {}", "x".repeat(600)),
                 ..Body::default()
             },
+            unchecked: false,
             evidence: None,
         };
         archive

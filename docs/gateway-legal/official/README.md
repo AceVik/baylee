@@ -89,6 +89,13 @@ new became shorter; nothing else changed. **Players are asked to accept them onl
 once a version with them is published**: on 23.12.2026 the live gateway still
 serves 2026-10-21.
 
+On 26.12.2026 the owner released that administrators who follow a game also see
+its hands, libraries, sideboards and face-down cards (§ 6.3, § 16.6;
+`updated: 2026-12-26`). The gateway shows them only with
+`BAYLEE_ADMIN_WATCH_EVERYTHING=on`, which the official gateway sets no earlier
+than the day a version with these sentences is in force. The default terms one
+folder up keep their sentence: it is true while the setting is off, its default.
+
 The landing page shows whatever version is in force, read from the gateway
 (`web/site/nutzungsbedingungen.html`, `web/site/README.md` §"The terms of
 use").
