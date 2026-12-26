@@ -65,6 +65,7 @@ mod sessions;
 mod sets;
 mod social;
 mod store;
+mod tallies;
 mod terms;
 mod termsadmin;
 mod texts;

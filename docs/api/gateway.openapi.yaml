@@ -1931,6 +1931,281 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /manage/statistics/ai:
+    get:
+      summary: How the AIs do at a gateway, for its administrator
+      description: |-
+        Each level of the house AI and each language model that played in
+        the last 7, 30, 90 or 365 UTC days or in as many before: its games against
+        people and against other AIs, how many it won, how long they were, and how
+        often the house answered because its program was gone. The AI players of the
+        ladder are Baylee Central's to name; here they are models. Counted at most once
+        a minute for each period, of 90 days or more every ten minutes. A read is not
+        logged.
+      operationId: manage_ai_results
+      tags:
+      - Administration
+      parameters:
+      - name: days
+        in: query
+        required: true
+        description: How many UTC days, today the last.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          enum:
+          - 7
+          - 30
+          - 90
+          - 365
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The period and the one before
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageAiResults"
+        "400":
+          description: Another number of days
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/statistics/balance:
+    get:
+      summary: Who wins at a gateway, for its administrator
+      description: |-
+        Shares of wins over the games of two that one of them won in the
+        last 7, 30, 90 or 365 UTC days: of whoever began, by format, colours,
+        commander and size of the deck; and on which turn games ended; beside the same
+        of as many days before. A share of fewer than `share_from` games is left out.
+        Counted at most once a minute for each period, of 90 days or more every ten
+        minutes. A read is not logged.
+      operationId: manage_balance
+      tags:
+      - Administration
+      parameters:
+      - name: days
+        in: query
+        required: true
+        description: How many UTC days, today the last.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          enum:
+          - 7
+          - 30
+          - 90
+          - 365
+      - name: people_only
+        in: query
+        required: false
+        description: Only games in which nobody but people sat.
+        schema:
+          type: boolean
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The period and the one before
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageBalance"
+        "400":
+          description: Another number of days
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/statistics/cards:
+    get:
+      summary: What became of a gateway's cards, for its administrator
+      description: |-
+        The cards people's decks held in the games of the last 7, 30, 90
+        or 365 UTC days: how many decks, how many of them won, how often a card was
+        cast and used, and how many of its games stopped or were reported, for each
+        card and for all of one coverage together, beside the same of as many days
+        before. Added up from the finished games one by one in the background; no
+        deck and no player is in it. Counted at most once a minute for each period,
+        of 90 days or more every ten minutes. A read is not logged.
+      operationId: manage_card_use
+      tags:
+      - Administration
+      parameters:
+      - name: days
+        in: query
+        required: true
+        description: How many UTC days, today the last.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          enum:
+          - 7
+          - 30
+          - 90
+          - 365
+      - name: list
+        in: query
+        required: false
+        description: "In which order and which: `played` those in the most decks first, `won` and `lost` those with the highest and the lowest share of wins that have one, `cast` those cast most often, `faults` those in the most stopped or reported games, `never` those no counted deck ever held, by name."
+        schema:
+          $ref: "#/components/schemas/List"
+          default: played
+      - name: coverage
+        in: query
+        required: false
+        description: Only those this gateway plays so far.
+        schema:
+          type: string
+          enum:
+          - implemented
+          - generated
+          - partial
+          - unimplemented
+      - name: offset
+        in: query
+        required: false
+        description: How many to leave out from the first.
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageCardUse"
+        "400":
+          description: Another number of days, or no such coverage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/cards:
     get:
       summary: Cards by name, for a gateway's administrator
@@ -2352,6 +2627,86 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /manage/statistics/connections:
+    get:
+      summary: How connections held at a gateway, for its administrator
+      description: |-
+        Sums over the games of the last 7, 30, 90 or 365 UTC days beside
+        as many days before: how often a player's connection was lost and came back,
+        how often the house sat down and the game was lost, how often a clock ran out,
+        and how fast the games answered by the hour. Nobody is named. Counted at most
+        once a minute for each period, of 90 days or more every ten minutes. A read is
+        not logged.
+      operationId: manage_connections
+      tags:
+      - Administration
+      parameters:
+      - name: days
+        in: query
+        required: true
+        description: How many UTC days, today the last.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          enum:
+          - 7
+          - 30
+          - 90
+          - 365
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The period and the one before
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageConnections"
+        "400":
+          description: Another number of days
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/games:
     get:
       summary: A gateway's finished games, for its administrator
@@ -2417,6 +2772,85 @@ paths:
                 $ref: "#/components/schemas/ManageGames"
         "400":
           description: "Not a search: a kind that is none, a format over 40 characters, an id or a day that is none, or an unknown field"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/statistics/modes:
+    get:
+      summary: What people play at a gateway, for its administrator
+      description: |-
+        Each kind of game a person sat in during the last 7, 30, 90 or
+        365 UTC days beside as many days before: how many were begun, won, lost, given
+        up and left. The floors of the Tower and the Daily and Weekly tasks are Baylee
+        Central's to tell. Counted at most once a minute for each period, of 90 days or
+        more every ten minutes. A read is not logged.
+      operationId: manage_modes
+      tags:
+      - Administration
+      parameters:
+      - name: days
+        in: query
+        required: true
+        description: How many UTC days, today the last.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          enum:
+          - 7
+          - 30
+          - 90
+          - 365
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The period and the one before
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageModes"
+        "400":
+          description: Another number of days
           content:
             application/json:
               schema:
@@ -2746,6 +3180,85 @@ paths:
               description: Seconds to wait, where it is a read's bound
         "503":
           description: The gateway's database or Central's keys are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/statistics/people:
+    get:
+      summary: When people play at a gateway and how many come, for its administrator
+      description: |-
+        Counts of the last 7, 30, 90 or 365 UTC days beside as many days
+        before: at which hours of the week games began, how many accounts played, were
+        made and came back, and how many are away now. Nobody is named. Counted at most
+        once a minute for each period, of 90 days or more every ten minutes. A read is
+        not logged.
+      operationId: manage_people
+      tags:
+      - Administration
+      parameters:
+      - name: days
+        in: query
+        required: true
+        description: How many UTC days, today the last.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          enum:
+          - 7
+          - 30
+          - 90
+          - 365
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The period and the one before
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagePeople"
+        "400":
+          description: Another number of days
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -3152,9 +3665,10 @@ paths:
         The games begun in the last 7, 30, 90 or 365 UTC days: how many
         a day by kind and by format, how many people played, how long the games were,
         how they ended, against whom people played, and which commanders and colours
-        they played most. Sums only: nobody is named, and what fewer than
-        `listed_from` decks had is not listed. Counted at most once a minute for each
-        period. A read is not logged.
+        they played most; and the same of as many days before. Sums only: nobody is
+        named, and what fewer than `listed_from` decks had is not listed. A period is
+        counted at most once a minute, one of 90 days or more every ten minutes. A
+        read is not logged.
       operationId: manage_statistics
       tags:
       - Administration
@@ -9945,6 +10459,78 @@ components:
       - nobody
       - unknown
       description: Against whom people played, in games; each is counted once.
+    AiCounts:
+      type: object
+      properties:
+        people:
+          $ref: "#/components/schemas/ResultCounts"
+          description: Those with a person at the table.
+        ais:
+          $ref: "#/components/schemas/ResultCounts"
+          description: Those with nobody but AIs.
+        median_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The median of their length.
+        median_turns:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: The median of their turns.
+        answers:
+          type: integer
+          format: int64
+          description: The answers given at its chairs.
+        stood_in:
+          type: integer
+          format: int64
+          description: >-
+            Those the house gave because its program was gone. A model's program that
+            answers without its model says so nowhere.
+        games_stood_in:
+          type: integer
+          format: int64
+          description: Games with such an answer.
+      required:
+      - people
+      - ais
+      - median_secs
+      - median_turns
+      - answers
+      - stood_in
+      - games_stood_in
+      description: One AI's games that ended with a result, one for each chair it had.
+    AiResultRow:
+      type: object
+      properties:
+        kind:
+          type: string
+          description: "`house` for a level of the house AI, `model` for a language model or another program at the chair."
+          enum:
+          - house
+          - model
+        name:
+          type:
+          - string
+          - "null"
+          description: >-
+            The level, or what the program says it is, which nobody checked; `null` where
+            nothing says it.
+        now:
+          $ref: "#/components/schemas/AiCounts"
+          description: The period.
+        before:
+          $ref: "#/components/schemas/AiCounts"
+          description: The one before it.
+      required:
+      - kind
+      - name
+      - now
+      - before
+      description: One AI.
     Announce:
       type: object
       properties:
@@ -10054,6 +10640,36 @@ components:
       - starts_at
       - until
       description: "An announcement of this gateway's administration to everybody on it. Plain text: no markup, no link."
+    AnswerCounts:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: How many were timed.
+        median_ms:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: "Half were at least this fast, in milliseconds: the upper end of a step of a fixed scale, each a third longer than the one before."
+        p95_ms:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: 95 of 100 were at least this fast.
+      required:
+      - count
+      - median_ms
+      - p95_ms
+      description: >-
+        How long the games took to answer a player's action, without the player's own
+        network.
     AskedNow:
       type: object
       properties:
@@ -10214,6 +10830,54 @@ components:
       required:
       - at
       description: A backup.
+    BalanceSums:
+      type: object
+      properties:
+        games:
+          type: integer
+          format: int64
+          description: How many such games there were.
+        began:
+          anyOf:
+          - $ref: "#/components/schemas/WinShare"
+          - type: "null"
+          description: >-
+            How often the chair won that began; `null` for fewer than `share_from` games
+            that say it.
+        began_by_format:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatWinShare"
+          description: The same by format, the most played first.
+        colours:
+          type: array
+          items:
+            $ref: "#/components/schemas/ColourWinShare"
+          description: By the colours of the deck, the most played first.
+        commanders:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommanderWinShare"
+          description: By the commander, the most played first, at most forty.
+        deck_sizes:
+          type: array
+          items:
+            $ref: "#/components/schemas/SizeWinShare"
+          description: By the number of cards in the deck.
+        turns:
+          type: array
+          items:
+            $ref: "#/components/schemas/TurnCounts"
+          description: On which turn every finished game ended, however many sat there.
+      required:
+      - games
+      - began
+      - began_by_format
+      - colours
+      - commanders
+      - deck_sizes
+      - turns
+      description: A period's shares, over the chairs of games of two that one of them won.
     BanBody:
       type: object
       properties:
@@ -10728,6 +11392,40 @@ components:
       - lang
       - faces
       description: Every face of one card, in one language, read from one printing.
+    CardUseRow:
+      type: object
+      properties:
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Its `CardIndex`.
+        name:
+          type: string
+          description: Its English name.
+        coverage:
+          type: string
+          description: How far this gateway's build plays it.
+          enum:
+          - implemented
+          - generated
+          - partial
+          - unimplemented
+          - absent
+        now:
+          $ref: "#/components/schemas/UseCounts"
+          description: What became of it in the period.
+        before:
+          $ref: "#/components/schemas/UseCounts"
+          description: In the one before.
+      required:
+      - card
+      - name
+      - coverage
+      - now
+      - before
+      description: One card.
     CatalogHealth:
       type: object
       oneOf:
@@ -11315,6 +12013,17 @@ components:
       - colours
       - decks
       description: A colour identity and how often people played it.
+    ColourWinShare:
+      type: object
+      properties:
+        colours:
+          type: string
+          description: "`WUBRG` letters; empty for colourless."
+      required:
+      - colours
+      allOf:
+      - $ref: "#/components/schemas/WinShare"
+      description: A share of the decks of one colour identity.
     CommanderCount:
       type: object
       properties:
@@ -11336,6 +12045,88 @@ components:
       - name
       - decks
       description: A commander and how often people played it.
+    CommanderWinShare:
+      type: object
+      properties:
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Its `CardIndex`.
+        name:
+          type: string
+          description: Its English name.
+      required:
+      - card
+      - name
+      allOf:
+      - $ref: "#/components/schemas/WinShare"
+      description: A share of the decks with one commander.
+    ComparedCount:
+      type: object
+      properties:
+        now:
+          type: integer
+          format: int64
+          description: In the period.
+        before:
+          type: integer
+          format: int64
+          description: In the one before it.
+      required:
+      - now
+      - before
+      description: A count of the period beside that of the one before it.
+    ConnectionCounts:
+      type: object
+      properties:
+        games:
+          type: integer
+          format: int64
+          description: The games they are of.
+        games_with_a_loss:
+          type: integer
+          format: int64
+          description: Games in which a connection was lost.
+        lost:
+          type: integer
+          format: int64
+          description: How often one was lost.
+        back:
+          type: integer
+          format: int64
+          description: How often its player was back before the house sat down.
+        stood_in:
+          type: integer
+          format: int64
+          description: How often the house sat down for one who was gone.
+        games_lost:
+          type: integer
+          format: int64
+          description: Chairs that lost while the house still sat there for them.
+        clocks:
+          type: integer
+          format: int64
+          description: How often a decision's clock ran out.
+        games_with_a_clock:
+          type: integer
+          format: int64
+          description: Games in which one did.
+        answers:
+          $ref: "#/components/schemas/AnswerCounts"
+          description: How fast the games answered.
+      required:
+      - games
+      - games_with_a_loss
+      - lost
+      - back
+      - stood_in
+      - games_lost
+      - clocks
+      - games_with_a_clock
+      - answers
+      description: A period's sums over the chairs of people, from the records of its games.
     ConsoleAccountCounts:
       type: object
       properties:
@@ -11784,6 +12575,52 @@ components:
       - connected
       - games
       description: How many are connected, and the games they run.
+    CoverageUseCounts:
+      type: object
+      properties:
+        coverage:
+          type: string
+          description: Which.
+          enum:
+          - implemented
+          - generated
+          - partial
+          - unimplemented
+        cards:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The cards of it there are.
+        never:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Those no counted deck ever held.
+        played:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Those in a deck in the period.
+        played_before:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Those in a deck in the one before.
+        now:
+          $ref: "#/components/schemas/UseCounts"
+          description: The sums of its cards in the period.
+        before:
+          $ref: "#/components/schemas/UseCounts"
+          description: In the one before.
+      required:
+      - coverage
+      - cards
+      - never
+      - played
+      - played_before
+      - now
+      - before
+      description: All cards of one coverage together.
     CreateGameBody:
       type: object
       properties:
@@ -14178,6 +15015,19 @@ components:
       required:
       - format
       description: A format the table admits.
+    FormatWinShare:
+      type: object
+      properties:
+        format:
+          type:
+          - string
+          - "null"
+          description: Which, by Scryfall's key; `null` for games that say none.
+      required:
+      - format
+      allOf:
+      - $ref: "#/components/schemas/WinShare"
+      description: A share of one format's games.
     FriendRequest:
       type: object
       properties:
@@ -15250,6 +16100,20 @@ components:
       enum:
       - sleeve
       - playmat
+    KindCount:
+      type: object
+      properties:
+        kind:
+          type: string
+          description: Which, as in `GET /manage/games`.
+        games:
+          type: integer
+          format: int64
+          description: How many.
+      required:
+      - kind
+      - games
+      description: How many games of one kind were begun.
     KindDays:
       type: object
       properties:
@@ -15425,6 +16289,17 @@ components:
       allOf:
       - $ref: "#/components/schemas/Stray"
       description: "A tap made for no payment: mana the player asked for by itself."
+    List:
+      type: string
+      enum:
+      - played
+      - won
+      - lost
+      - cast
+      - faults
+      - never
+      default: played
+      description: Which cards are listed, and in which order.
     ListBody:
       type: object
       properties:
@@ -16185,6 +17060,36 @@ components:
       - "Off"
       default: RunOnceThenBreak
       description: "Automatic repetition handling: `Off`, `RunOnceThenBreak`, or `CompRulesDraw`. New ordinary tables use `Off`."
+    ManageAiResults:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it counted.
+          format: date-time
+        days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          description: How many days it covers.
+        waiting:
+          type: integer
+          format: int64
+          description: How many finished games are still to be read before every game is in it.
+        ais:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiResultRow"
+          description: >-
+            Each AI that played in either period, the most played first, at most a hundred
+            of each.
+      required:
+      - at
+      - days
+      - waiting
+      - ais
+      description: "`GET /manage/statistics/ai`."
     ManageAnnouncements:
       type: object
       properties:
@@ -16196,6 +17101,50 @@ components:
       required:
       - announcements
       description: "`GET /manage/announcements`."
+    ManageBalance:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it counted.
+          format: date-time
+        days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          description: How many days it covers.
+        waiting:
+          type: integer
+          format: int64
+          description: >-
+            How many finished games are still to be read; the sizes of decks and who began
+            come from there.
+        share_from:
+          type: integer
+          format: int64
+          description: How many games a share must be of to be told.
+        began_since:
+          type:
+          - string
+          - "null"
+          description: Since when a game says who began; `null` while none does.
+          format: date-time
+        now:
+          $ref: "#/components/schemas/BalanceSums"
+          description: The period.
+        before:
+          $ref: "#/components/schemas/BalanceSums"
+          description: The one before it, which is as long.
+      required:
+      - at
+      - days
+      - waiting
+      - share_from
+      - began_since
+      - now
+      - before
+      description: "`GET /manage/statistics/balance`."
     ManageBan:
       type: object
       properties:
@@ -16265,6 +17214,65 @@ components:
       - blocks
       - total
       description: "`GET /manage/cards/blocks`."
+    ManageCardUse:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it counted.
+          format: date-time
+        days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          description: How many days it covers.
+        waiting:
+          type: integer
+          format: int64
+          description: How many finished games are still to be read before every game is in it.
+        acts_since:
+          type:
+          - string
+          - "null"
+          description: Since when a game says which cards were cast and used; `null` while none does.
+          format: date-time
+        reports_since:
+          type:
+          - string
+          - "null"
+          description: Since when a reported game is counted.
+          format: date-time
+        share_from:
+          type: integer
+          format: int64
+          description: How many decided decks a card must have been in for `won` to be told.
+        coverage:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoverageUseCounts"
+          description: The cards of each coverage together.
+        cards:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardUseRow"
+          description: The cards that were asked for, at most fifty.
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many the list has.
+      required:
+      - at
+      - days
+      - waiting
+      - acts_since
+      - reports_since
+      - share_from
+      - coverage
+      - cards
+      - total
+      description: "`GET /manage/statistics/cards`."
     ManageCards:
       type: object
       properties:
@@ -16298,6 +17306,51 @@ components:
       - token
       additionalProperties: false
       description: What `POST /manage/games/{id}/close` takes.
+    ManageConnections:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it counted.
+          format: date-time
+        days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          description: How many days it covers.
+        waiting:
+          type: integer
+          format: int64
+          description: How many finished games are still to be read before every game is in it.
+        answers_since:
+          type:
+          - string
+          - "null"
+          description: Since when answers are timed.
+          format: date-time
+        now:
+          $ref: "#/components/schemas/ConnectionCounts"
+          description: The period.
+        before:
+          $ref: "#/components/schemas/ConnectionCounts"
+          description: The one before it.
+        hours:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnswerCounts"
+          description: >-
+            The answers for each hour of the day in UTC, from midnight, all days of the
+            period together.
+      required:
+      - at
+      - days
+      - waiting
+      - answers_since
+      - now
+      - before
+      - hours
+      description: "`GET /manage/statistics/connections`."
     ManageGames:
       type: object
       properties:
@@ -16342,6 +17395,29 @@ components:
       allOf:
       - $ref: "#/components/schemas/MetricsSnapshot"
       description: "`GET /manage/metrics`."
+    ManageModes:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it counted.
+          format: date-time
+        days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          description: How many days it covers.
+        modes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModeRow"
+          description: Each kind played in either period.
+      required:
+      - at
+      - days
+      - modes
+      description: "`GET /manage/statistics/modes`."
     ManageOverview:
       type: object
       properties:
@@ -16358,6 +17434,90 @@ components:
       - role
       - stats
       description: "`GET /manage/overview`."
+    ManagePeople:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it counted.
+          format: date-time
+        days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          description: How many days it covers.
+        hours:
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+              format: int64
+          description: >-
+            Games begun with a person at the table, for each day from Monday to Sunday a
+            number for each hour, in UTC.
+        hours_before:
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+              format: int64
+          description: The same in the period before.
+        players:
+          $ref: "#/components/schemas/ComparedCount"
+          description: >-
+            The accounts, guests among them, that played. A ranked chair has no account
+            here and is not among them.
+        newcomers:
+          $ref: "#/components/schemas/ComparedCount"
+          description: The accounts made, without guests.
+        guests:
+          $ref: "#/components/schemas/ComparedCount"
+          description: The guests made that still have their account.
+        back:
+          $ref: "#/components/schemas/ComparedCount"
+          description: >-
+            How often an account, no guest, was here again after more than 14 days; counted
+            since `back_since`.
+        back_since:
+          type:
+          - string
+          - "null"
+          description: Since when that is counted.
+          format: date-time
+        accounts:
+          type: integer
+          format: int64
+          description: The accounts there are, without guests.
+        away_14:
+          type: integer
+          format: int64
+          description: Those not here for more than 14 days.
+        away_30:
+          type: integer
+          format: int64
+          description: Those not here for more than 30 days.
+        away_unknown:
+          type: integer
+          format: int64
+          description: Those nothing says it of.
+      required:
+      - at
+      - days
+      - hours
+      - hours_before
+      - players
+      - newcomers
+      - guests
+      - back
+      - back_since
+      - accounts
+      - away_14
+      - away_30
+      - away_unknown
+      description: "`GET /manage/statistics/people`."
     ManagePlayer:
       type: object
       properties:
@@ -16524,6 +17684,12 @@ components:
             Since when every game says its kind and its format. One from before it is
             `unknown` unless a ledger of this gateway names it.
           format: date-time
+        players:
+          type: integer
+          format: int64
+          description: >-
+            The accounts, guests among them, that sat in any of its games; as for a day, a
+            ranked chair is not among them.
         daily:
           $ref: "#/components/schemas/DailyCounts"
           description: Day by day.
@@ -16557,10 +17723,14 @@ components:
           description: >-
             How many decks a commander or a colour identity must have been played with to
             be listed.
+        before:
+          $ref: "#/components/schemas/StatisticsBefore"
+          description: The same sums of the period before, which is as long.
       required:
       - at
       - days
       - kinds_since
+      - players
       - daily
       - lengths
       - kinds
@@ -16569,6 +17739,7 @@ components:
       - commanders
       - colours
       - listed_from
+      - before
       description: "`GET /manage/statistics`."
     ManageTables:
       type: object
@@ -17058,6 +18229,70 @@ components:
       - history
       - games
       description: "`GET /admin/metrics`."
+    ModeCounts:
+      type: object
+      properties:
+        begun:
+          type: integer
+          format: int64
+          description: Begun, those that are being played among them.
+        won:
+          type: integer
+          format: int64
+          description: A person won.
+        lost:
+          type: integer
+          format: int64
+          description: Somebody won who is no person.
+        drawn:
+          type: integer
+          format: int64
+          description: Drawn.
+        given_up:
+          type: integer
+          format: int64
+          description: Of `won` and `lost`, those that ended because a side gave up.
+        abandoned:
+          type: integer
+          format: int64
+          description: Everybody left.
+        void:
+          type: integer
+          format: int64
+          description: "Ended without a result: closed by an administrator, or stopped."
+        median_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The median length of those that ended.
+      required:
+      - begun
+      - won
+      - lost
+      - drawn
+      - given_up
+      - abandoned
+      - void
+      - median_secs
+      description: What became of the games of one kind a person sat in.
+    ModeRow:
+      type: object
+      properties:
+        kind:
+          type: string
+          description: Which, as in `GET /manage/games`.
+        now:
+          $ref: "#/components/schemas/ModeCounts"
+          description: The period.
+        before:
+          $ref: "#/components/schemas/ModeCounts"
+          description: The one before it.
+      required:
+      - kind
+      - now
+      - before
+      description: One kind of game.
     NamedDeck:
       type: object
       properties:
@@ -18575,6 +19810,26 @@ components:
       - pending
       - friends
       description: "Where a friend request stands: `pending` (sent, unanswered) or `friends` (they had asked already)."
+    ResultCounts:
+      type: object
+      properties:
+        games:
+          type: integer
+          format: int64
+          description: How many.
+        won:
+          type: integer
+          format: int64
+          description: Won.
+        drawn:
+          type: integer
+          format: int64
+          description: Drawn.
+      required:
+      - games
+      - won
+      - drawn
+      description: Games and how they went; the rest were lost.
     ResumableSeat:
       type: object
       properties:
@@ -19371,6 +20626,29 @@ components:
       - deck_id
       - legality
       description: One deck of the shared shelf and what is against it.
+    SizeWinShare:
+      type: object
+      properties:
+        from:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          description: The fewest cards.
+        to:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 0
+          maximum: 65535
+          description: The most; `null` for any number.
+      required:
+      - from
+      - to
+      allOf:
+      - $ref: "#/components/schemas/WinShare"
+      description: A share of the decks of one size.
     SocialInfo:
       type: object
       properties:
@@ -19519,6 +20797,34 @@ components:
       - kind
       - amount
       description: One kind of counter a starting permanent carries, and how many.
+    StatisticsBefore:
+      type: object
+      properties:
+        kinds:
+          type: array
+          items:
+            $ref: "#/components/schemas/KindCount"
+          description: The games begun, for each kind that was played.
+        players:
+          type: integer
+          format: int64
+          description: The accounts that sat in them.
+        lengths:
+          $ref: "#/components/schemas/LengthCounts"
+          description: How long those were that ended.
+        ends:
+          $ref: "#/components/schemas/EndCounts"
+          description: How they ended.
+        against:
+          $ref: "#/components/schemas/AgainstCounts"
+          description: Against whom people played.
+      required:
+      - kinds
+      - players
+      - lengths
+      - ends
+      - against
+      description: The sums of the period before.
     Step:
       type: object
       properties:
@@ -20155,6 +21461,40 @@ components:
           description: The action that ended the payment sent.
       additionalProperties: false
       description: How long a payment took, in milliseconds after its `t` (N3).
+    TurnCounts:
+      type: object
+      properties:
+        turn:
+          type: integer
+          format: int32
+          description: The turn.
+        later:
+          type: boolean
+          description: Whether every later turn is in it.
+        won:
+          type: integer
+          format: int64
+          description: Somebody won.
+        drawn:
+          type: integer
+          format: int64
+          description: Nobody won, by the rules.
+        given_up:
+          type: integer
+          format: int64
+          description: Somebody won because the others gave up.
+        other:
+          type: integer
+          format: int64
+          description: Another end.
+      required:
+      - turn
+      - later
+      - won
+      - drawn
+      - given_up
+      - other
+      description: The games that ended on one turn.
     Unlisted:
       type: object
       properties:
@@ -20172,6 +21512,52 @@ components:
       - more_players
       - more_tables
       description: What an answer does not list, counted.
+    UseCounts:
+      type: object
+      properties:
+        decks:
+          type: integer
+          format: int64
+          description: The decks it was in.
+        decided:
+          type: integer
+          format: int64
+          description: Those that won or lost.
+        won:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Those that won; `null` for fewer than `share_from` decided ones.
+        cast:
+          type: integer
+          format: int64
+          description: >-
+            How often it was cast or played as a land, by anybody at the table; counted
+            since `acts_since`.
+        used:
+          type: integer
+          format: int64
+          description: How often an ability of it went on the stack.
+        cut_off:
+          type: integer
+          format: int64
+          description: Games of its decks that stopped without an end.
+        reported:
+          type: integer
+          format: int64
+          description: Games of its decks somebody reported a fault in; counted since `reports_since`.
+      required:
+      - decks
+      - decided
+      - won
+      - cast
+      - used
+      - cut_off
+      - reported
+      description: >-
+        What became of a card. A deck counts once for each game it was played in, and
+        only people's decks do.
     Variant:
       type: string
       enum:
@@ -20213,6 +21599,21 @@ components:
       - friends_and_tables
       default: friends_and_tables
       description: "Who may whisper an account: `friends`, or `friends_and_tables` (also the players with a chair at a table it sits at; the default)."
+    WinShare:
+      type: object
+      properties:
+        games:
+          type: integer
+          format: int64
+          description: How many.
+        won:
+          type: integer
+          format: int64
+          description: How many were won.
+      required:
+      - games
+      - won
+      description: How many games, and how many of them were won.
     WireRefusal:
       type: object
       description: Why, for a client to say in its own words; docs/protocol.md "Refusals".

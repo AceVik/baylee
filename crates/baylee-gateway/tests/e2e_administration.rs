@@ -8,9 +8,15 @@ use crate::common::{self, http, json_field};
 use crate::e2e_manage::{ADMIN, COLLEAGUE, House, NO_GAME, PLAYER, SPECTATOR};
 use crate::e2e_rematch::{concede, opening};
 use crate::stub_central::linked;
+use baylee_client_core::manage::ai_results::{AiKind, AiResults};
 use baylee_client_core::manage::asks::{Order, Question, Sought};
+use baylee_client_core::manage::balance::Balance;
+use baylee_client_core::manage::card_use::{CardList, CardUse};
+use baylee_client_core::manage::connections::Connections;
 use baylee_client_core::manage::games::{End, GamePage, Played, Sitter};
+use baylee_client_core::manage::modes::Modes;
 use baylee_client_core::manage::notices::{Announcements, Weight};
+use baylee_client_core::manage::play_times::People;
 use baylee_client_core::manage::players::{Person, PlayerPage};
 use baylee_client_core::manage::statistics::Statistics;
 use baylee_client_core::manage::tables::Tables;
@@ -57,6 +63,29 @@ fn questions() -> Vec<Question> {
         Question::Announcements,
         Question::Tables,
         Question::Server { hours: 24 },
+    ]
+    .into_iter()
+    .chain(sums(30))
+    .collect()
+}
+
+/// The sums the background adds up, over `days`.
+fn sums(days: u16) -> [Question; 6] {
+    [
+        Question::CardUse {
+            days,
+            list: CardList::Played,
+            coverage: None,
+            offset: 0,
+        },
+        Question::Balance {
+            days,
+            people_only: false,
+        },
+        Question::People { days },
+        Question::Connections { days },
+        Question::AiResults { days },
+        Question::Modes { days },
     ]
 }
 
@@ -243,6 +272,15 @@ fn nobody_but_an_administrators_program_comes_in() {
         "/manage/players?offset=100001",
         "/manage/cards?q=s",
         "/manage/server?hours=48",
+        "/manage/statistics/cards?days=1",
+        "/manage/statistics/cards?days=7&list=best",
+        "/manage/statistics/cards?days=7&coverage=absent",
+        "/manage/statistics/cards?days=7&offset=-1",
+        "/manage/statistics/balance?days=7&people_only=perhaps",
+        "/manage/statistics/people?days=0",
+        "/manage/statistics/connections?days=7&player=ada",
+        "/manage/statistics/ai",
+        "/manage/statistics/modes?days=31",
     ] {
         assert_eq!(house.get(Some(&admin), wrong).0, 400, "{wrong}");
     }
@@ -354,6 +392,12 @@ async fn the_answers_are_those_the_page_was_built_from() {
             Question::Announcements => made_up::ANNOUNCEMENTS,
             Question::Tables => made_up::TABLES,
             Question::Server { .. } => made_up::SERVER,
+            Question::CardUse { .. } => made_up::CARD_USE,
+            Question::Balance { .. } => made_up::BALANCE,
+            Question::People { .. } => made_up::PEOPLE,
+            Question::Connections { .. } => made_up::CONNECTIONS,
+            Question::AiResults { .. } => made_up::AI_RESULTS,
+            Question::Modes { .. } => made_up::MODES,
         };
         let made: Value = serde_json::from_str(made).expect("json");
         same_shape(&question.path(), &real, &made);
@@ -444,6 +488,104 @@ async fn the_answers_are_those_the_page_was_built_from() {
     assert_eq!(real.decks, 1);
     let server: server::Server = answer(&house, &admin, &Question::Server { hours: 1 });
     assert_eq!(server.step_secs, 60);
+}
+
+/// A whole game, from the engine's log to the page: its cards, who began, who
+/// left and how fast it answered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_game_is_added_up_in_the_background() {
+    let house = House::new("administration_sums");
+    let port = house.port();
+    let _agent = common::attach_agent_recording(&house.gw).await;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let admin = house.admin();
+    let create = json!({"deck_id": house.deck(&player), "mode": "ai"}).to_string();
+    let (status, body) = http(port, "POST", "/lobby/games", Some(&player), &create);
+    assert_eq!(status, 200, "{body}");
+    let (over, seat) = (
+        json_field(&body, "game_id").to_owned(),
+        json_field(&body, "seat_token").to_owned(),
+    );
+    let mut ws = common::dial_seat(port, &over, &seat).await;
+    opening(&mut ws).await;
+    concede(&mut ws).await;
+    soon("the game is added up", || {
+        (house.gw.scalar("SELECT count(*) FROM game_tally") == 1).then_some(())
+    })
+    .await;
+    drop(ws);
+
+    let [cards, balance, people, connections, ais, modes] = sums(7);
+    let told: CardUse = answer(&house, &admin, &cards);
+    assert_eq!((told.days, told.waiting), (7, 0));
+    assert!(told.acts_since.is_some() && told.reports_since.is_some());
+    assert!(told.total > 0 && !told.cards.is_empty());
+    for card in &told.cards {
+        assert_eq!(
+            (card.now.decks, card.now.decided, card.now.won),
+            (1, 1, None)
+        );
+        assert!(!card.name.is_empty());
+    }
+    let played: u64 = told.coverage.iter().map(|of| of.played).sum();
+    assert_eq!(played, told.total);
+    let never: CardUse = answer(
+        &house,
+        &admin,
+        &Question::CardUse {
+            days: 7,
+            list: CardList::Never,
+            coverage: None,
+            offset: 50,
+        },
+    );
+    assert_eq!(never.cards.len(), 50);
+    assert_eq!(
+        never.total,
+        told.coverage.iter().map(|of| of.never).sum::<u64>()
+    );
+
+    let told: Balance = answer(&house, &admin, &balance);
+    assert_eq!(
+        (told.now.games, told.now.began),
+        (1, None),
+        "one is too few"
+    );
+    assert_eq!(told.now.turns.iter().map(|of| of.given_up).sum::<u64>(), 1);
+    assert_eq!(
+        told.before,
+        baylee_client_core::manage::balance::Sums::default()
+    );
+
+    let told: People = answer(&house, &admin, &people);
+    assert_eq!(told.hours.iter().flatten().sum::<u64>(), 1);
+    assert_eq!((told.players.now, told.players.before), (1, 0));
+    // The administrator has an account as well, and played nothing.
+    assert_eq!((told.newcomers.now, told.accounts), (2, 2));
+
+    let told: Connections = answer(&house, &admin, &connections);
+    assert_eq!(
+        (told.now.games, told.now.lost, told.now.games_lost),
+        (1, 0, 0)
+    );
+    assert_eq!(told.hours.len(), 24);
+
+    let told: AiResults = answer(&house, &admin, &ais);
+    let [house_ai] = &told.ais[..] else {
+        panic!("the house played: {told:?}");
+    };
+    assert_eq!(house_ai.kind, AiKind::House);
+    assert!(house_ai.name.is_some());
+    assert_eq!((house_ai.now.people.games, house_ai.now.people.won), (1, 1));
+
+    let told: Modes = answer(&house, &admin, &modes);
+    let [room] = &told.modes[..] else {
+        panic!("one kind was played: {told:?}");
+    };
+    assert_eq!(
+        (room.now.begun, room.now.lost, room.now.given_up),
+        (1, 1, 1)
+    );
 }
 
 #[test]

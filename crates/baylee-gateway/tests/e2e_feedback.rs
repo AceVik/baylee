@@ -545,6 +545,9 @@ async fn a_report_goes_from_the_client_through_the_gateway_to_the_service() {
     let blank = service.report(&blank);
     assert_eq!(blank["game_id"], serde_json::Value::Null);
     assert_eq!(blank["has_record"], false);
+    // The bug of somebody who sat there is a fault of that game, once for the
+    // administration's sums; an opinion and a stranger's word are none.
+    assert_eq!(gw.scalar("SELECT count(*) FROM game_reported"), 1);
 
     // One pseudonym per account, a different one per account, and nothing
     // in any report that names an account.

@@ -107,9 +107,10 @@ impl Traffic {
             return;
         }
         let since = asked.swap(0, Ordering::Relaxed);
+        let waited = self.now().saturating_sub(since);
         self.answers.fetch_add(1, Ordering::Relaxed);
-        self.waited
-            .fetch_add(self.now().saturating_sub(since), Ordering::Relaxed);
+        self.waited.fetch_add(waited, Ordering::Relaxed);
+        super::answer_times::answered(waited);
     }
 
     /// The engine sent `frame` to everybody who watches.
