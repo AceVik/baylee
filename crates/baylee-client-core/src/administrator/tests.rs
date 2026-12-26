@@ -86,12 +86,15 @@ fn what_the_socket_brought_goes_with_it() {
     let mut administrator = Administrator::default();
     administrator.hear(told(true), 0.0);
     administrator.hear(Told::Over, 1.0);
-    assert!(administrator.shown().is_none() && !administrator.unavailable());
+    assert!(administrator.shown().is_none() && administrator.unavailable().is_none());
     assert!(!administrator.lent(PrintRef::new(5)));
-    administrator.hear(Told::Unavailable, 2.0);
-    assert!(administrator.unavailable());
-    administrator.hear(told(true), 3.0);
-    assert!(!administrator.unavailable() && administrator.shown().is_some());
+    for why in [Withheld::SwitchedOff, Withheld::OtherVersion] {
+        administrator.hear(Told::Unavailable(why), 2.0);
+        assert_eq!(administrator.unavailable(), Some(why));
+        assert!(administrator.shown().is_none());
+        administrator.hear(told(true), 3.0);
+        assert!(administrator.unavailable().is_none() && administrator.shown().is_some());
+    }
 }
 
 #[test]

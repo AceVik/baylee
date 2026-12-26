@@ -4268,9 +4268,9 @@ count of open watch sockets).
 An administrator of a gateway may follow a running game there without anybody
 at the table being told (owner, 22.12.2026), a table closed to spectators
 included. They are shown what a spectator is shown, built from the same
-`SpectatorView`, and beside it, on a stream of its own, what the table hides
-(owner, 25.12.2026; §"What the administrator sees"). They see no chat, and
-nothing they send is read.
+`SpectatorView`, and beside it, where the operator switched that on and on a
+stream of its own, what the table hides (owner, 25.12.2026; §"What the
+administrator sees"). They see no chat, and nothing they send is read.
 
 **It is on unless the gateway's operator sets `BAYLEE_ADMIN_WATCH=off`** (owner,
 23.12.2026), apart from the rest of the administration: then
@@ -4300,9 +4300,12 @@ nothing they send is read.
 - **Not every game.** `409` for a game that is not being played or whose
   engine is still coming, one whose engine speaks an engine link below 2
   (started before the update that brought this: it would count the socket as
-  a spectator), one the administrator has a chair in, a ranked match two hosts
-  run together, and an Adventure encounter, a Tower run or a challenge, whose
-  own rules say who sees them.
+  a spectator), one the administrator has a chair in, any pairing of a draft
+  they were in when it began (its players are their next opponents, with the
+  same decks; one who leaves the draft waits until that pairing is over), a
+  ranked match two hosts run together, and an Adventure encounter, a Tower run
+  or a challenge, whose own rules say who sees them. They end none of the first
+  two either.
 - **Bounds.** Two games for an administrator, two administrators for a game,
   eight sockets for a gateway (`429`).
 - **The end of the right.** The socket is bound to the administrator's
@@ -4322,18 +4325,32 @@ exception to "hidden information is unrepresentable in a view", and it is an
 exception by being no view: `PlayerView` and `SpectatorView` have no field for
 any of it (`docs/architecture.md` §"The one exception").
 
+- **Off until the operator switches it on**
+  (`BAYLEE_ADMIN_WATCH_EVERYTHING=on`). Until then every game is followed as a
+  spectator sees it, whatever a socket asks for: no watcher counts as one who
+  wants everything, so no engine builds a frame of it.
 - **Asked for.** The watch socket is opened with `&everything=true`. That says
   something only on a ticket of `POST /manage/games/{id}/watch`; on a
   spectator's it changes nothing. Of the ticket's answer, `everything` says
-  whether this game's engine can send it: `false` for an engine link below 3
-  (a game that began before the update), which is followed as a spectator
-  sees it. The client says so in one line.
+  whether this game shows it, and where it does not, `withheld` says why:
+  `switched_off` (the operator), or `before_update` for an engine link below 3
+  (a game that began before the update). Such a game is followed as a spectator
+  sees it, and the client says which of the two it is in one line.
+- **Who has seen it takes no chair there.** The gateway remembers, for as long
+  as it holds the game, which accounts were given the hidden cards, and hands
+  that on to the game's rematch, which plays the same decks: joining, a seat
+  bridge, a hosted model and an agent in their name are refused with `409`. A
+  chair is only ever taken while a table waits, so in the running game itself
+  there is none to take. It is in no listing and in no kept row: a restart
+  forgets it.
 - **Engine to gateway.** `SpectatorsChanged.unseen_everything` counts the
   sockets that asked. While there is one, the engine sends
   `AdministratorFrame { envelope }` (link 3), a message of its own and no mark
   on a `SpectatorFrame`: a gateway that does not know it passes over it. With
-  no such socket none is built. `unseen_joined` starts the stream again with a
-  whole frame.
+  no such socket none is built, and with one only when the game moved, a seat was
+  asked anew or somebody came. It goes out behind what the same step tells
+  everybody else (`deliver`), and counts in no game's traffic. `unseen_joined`
+  starts the stream again with a whole frame.
 - **Gateway to socket.** The envelope holds an `AdministratorTable { layout,
   frame }`. The gateway keeps it on a channel only these sockets listen to, in
   a type only their code can open (`routes/watch/hidden.rs`), and asks before
@@ -5297,7 +5314,7 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 | `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
 | `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
 | `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says, or closes it as §"Closing a waiting table" does; `202`; `404`, `409` as there, and `409` for a table the caller has a chair in, an Adventure encounter and a Tower run |
-| `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in", "everything"}` for §"Watching as an administrator"; `everything` says whether the socket can carry §"What the administrator sees" |
+| `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in", "everything", "withheld"}` for §"Watching as an administrator"; `everything` says whether the socket can carry §"What the administrator sees", and `withheld` why it cannot |
 
 One reading of the lobby or of the measurements answers everybody who asks
 within the next second; what the caller may do at a table (`acts`) is looked up

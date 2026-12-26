@@ -698,9 +698,9 @@ pub(super) fn poll(
         .unseen
         .as_ref()
         .filter(|followed| watch && followed.game == ticket.game_id)
-        .map(|followed| (followed.tickets.clone(), followed.everything));
+        .map(|followed| (followed.tickets.clone(), followed.withheld));
     let host = match followed {
-        Some((tickets, everything)) => Ok(NetworkHost::followed(ticket, tickets, everything)),
+        Some((tickets, withheld)) => Ok(NetworkHost::followed(ticket, tickets, withheld)),
         None => NetworkHost::connect(ticket),
     };
     match host {

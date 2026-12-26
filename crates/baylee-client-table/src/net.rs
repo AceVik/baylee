@@ -34,7 +34,7 @@ mod party;
 pub mod replica;
 
 use crate::host::{DuelHost, HostMessage, LinkState, SeatViews, host_message};
-use baylee_client_core::administrator::Told;
+use baylee_client_core::administrator::{Told, Withheld};
 use baylee_client_core::wsticket::{Socket as TicketSocket, Step, TicketAnswer, TicketDial};
 use baylee_core::ids::PlayerId;
 use baylee_engine::choice::PlayerAction;
@@ -254,10 +254,10 @@ pub struct Unseen {
     pub game: String,
     /// Who buys its sockets' tickets.
     pub tickets: Tickets,
-    /// Whether this game shows an administrator everything
-    /// (`docs/protocol.md` §"What the administrator sees"); an older one shows
-    /// them what a spectator sees.
-    pub everything: bool,
+    /// Why this game shows them what a spectator sees and no more; `None` where
+    /// it shows them everything (`docs/protocol.md` §"What the administrator
+    /// sees").
+    pub withheld: Option<Withheld>,
 }
 
 /// One live connection.
@@ -415,10 +415,10 @@ impl NetworkHost {
     }
 
     /// Follows the table named by a ticket that watches, its sockets' tickets
-    /// bought by `tickets`; the ticket's own bearer is never used. With
-    /// `everything` its sockets are asked for the hidden cards as well.
+    /// bought by `tickets`; the ticket's own bearer is never used. Its sockets
+    /// are asked for the hidden cards as well unless they are `withheld`.
     #[must_use]
-    pub fn followed(ticket: SeatTicket, tickets: Tickets, everything: bool) -> Self {
+    pub fn followed(ticket: SeatTicket, tickets: Tickets, withheld: Option<Withheld>) -> Self {
         let mut host = Self::new(
             SeatTicket {
                 watch: true,
@@ -428,7 +428,7 @@ impl NetworkHost {
             None,
         );
         host.tickets = Some(tickets);
-        host.follows = Some(administrator::Follows::new(everything));
+        host.follows = Some(administrator::Follows::new(withheld));
         host.fetch_ticket();
         host
     }
@@ -1396,7 +1396,7 @@ mod tests {
                 give(TicketAnswer::Unauthorized);
                 pending
             }),
-            true,
+            None,
         );
         assert!(host.watching(), "it never sits");
         assert!(host.ticket.seat_token.is_empty());

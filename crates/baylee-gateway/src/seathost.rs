@@ -768,7 +768,7 @@ pub(crate) struct OrderBody {
 /// @return 202: `$HostedOrdered` "Ordered; the chair is starting"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`); a guest asked, the profile is not open to the account, or the caller is not the room's host"
 /// @return 404: `$ErrorBody` "No such room (`no such game`) or chair (`no such seat`)"
-/// @return 409: `{ anyOf: [ { $ref: $ErrorBody }, { $ref: $HostedUnavailable } ] }` "The chair is not an open person's chair of a waiting room (an error alone), or the profile is not available now or no seat agent holds it (with `state` and `until_unix`)"
+/// @return 409: `{ anyOf: [ { $ref: $ErrorBody }, { $ref: $HostedUnavailable } ] }` "The chair is not an open person's chair of a waiting room, or the caller was shown this table's hidden cards as an administrator (an error alone), or the profile is not available now or no seat agent holds it (with `state` and `until_unix`)"
 /// @return 413: `$ErrorBody` "The deck text is longer than 64 KiB"
 /// @return 429: `$ErrorBody` "Too many chairs asked for by this host in a minute"
 /// @return 503: `$ErrorBody` "No seat agent is connected, the account store, Baylee Central or the gateway's database is unavailable, too many chairs are being handed over, or the seat agent went away"
@@ -975,7 +975,7 @@ fn seat_it(
             "only the room's host seats a hosted model",
         ));
     }
-    chair::open_chair(game, seat)?;
+    chair::open_chair(game, seat, host)?;
     game.seats[seat].hosted = Some(picked);
     let minted = chair::hand_over(
         &lobby,

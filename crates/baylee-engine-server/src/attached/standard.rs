@@ -51,23 +51,23 @@ where
             .map(|at| now + std::time::Duration::from_millis(at.saturating_sub(wall_ms())));
         let next = armed.next();
         let needs_pump = runner.needs_pump();
-        tokio::select! {
+        let told = tokio::select! {
             biased;
             () = deadline(record_at) => {
                 runner.measure_until(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
                 runner.tell_time(wall_ms());
-                send_batch(&mut ws, &progress.work(|| runner.flush_record_due())?).await?;
+                progress.work(|| runner.flush_record_due())?
             }
             () = deadline(arrival) => {
                 runner.measure_until(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
                 runner.tell_time(wall_ms());
-                send_batch(&mut ws, &progress.work(|| runner.finish_entrance())?).await?;
+                progress.work(|| runner.finish_entrance())?
             }
             () = deadline(curtain_at) => {
                 runner.measure_until(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
                 tracing::info!(game_id = attach.game_id, "table preparation timed out");
                 runner.tell_time(wall_ms());
-                send_batch(&mut ws, &progress.work(|| runner.preparation_expired())?).await?;
+                progress.work(|| runner.preparation_expired())?
             }
             () = deadline(next.map(|(_, at)| at)) => {
                 runner.measure_until(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
@@ -77,7 +77,7 @@ where
                 tracing::info!(seat = clock.seat.get(), "decision timed out");
                 armed.fired(clock);
                 runner.tell_time(wall_ms());
-                send_batch(&mut ws, &progress.work(|| runner.timeout(clock))?).await?;
+                progress.work(|| runner.timeout(clock))?
             }
             frame = ws.next() => {
                 runner.measure_until(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
@@ -111,18 +111,16 @@ where
                 }
                 let remaining = remaining_now(&armed);
                 runner.tell_time(wall_ms());
-                send_batch(&mut ws, &progress.work(|| runner.handle(envelope, &remaining))?).await?;
+                progress.work(|| runner.handle(envelope, &remaining))?
             }
             () = tokio::task::yield_now(), if needs_pump => {
                 runner.measure_until(u64::try_from(measured_from.elapsed().as_millis()).unwrap_or(u64::MAX));
                 let remaining = remaining_now(&armed);
                 runner.tell_time(wall_ms());
-                send_batch(&mut ws, &progress.work(|| runner.pump_slice(&remaining))?).await?;
+                progress.work(|| runner.pump_slice(&remaining))?
             }
-        }
-        // A batch of its own: what `handle` and the rest return is what every
-        // seat, spectator and the record are told, with or without it.
-        send_batch(&mut ws, &progress.work(|| runner.administrators_frames())?).await?;
+        };
+        baylee_engine_server::deliver(&mut ws, &mut runner, &told).await?;
         if runner.finished() {
             break;
         }

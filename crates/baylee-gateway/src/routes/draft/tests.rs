@@ -40,7 +40,11 @@ fn ok<T>(value: Result<T, Failure>) -> T {
 }
 
 fn complete(n: usize) -> Pod {
-    let mut pod = pod(n);
+    completed(pod(n))
+}
+
+/// `pod` once every deck is built.
+fn completed(mut pod: Pod) -> Pod {
     ok(pod.start(0, 0));
     for _ in 0..64 {
         if pod.draft.phase() == DraftPhase::Complete {
@@ -192,6 +196,36 @@ fn a_confirmed_duel_uses_only_registered_copies_and_can_be_reclaimed_once_per_ac
     pod.advance(&lobby, 501);
     assert!(pod.table(0, &lobby, 501).done);
     assert!(pod.confirm(1, 1, 502).is_err());
+}
+
+/// The players of one pairing meet the others next with the same decks, so to an
+/// administrator in the draft each of its pairings is a table they sit at.
+#[test]
+fn nobody_follows_another_pairing_of_their_own_draft() {
+    use crate::routes::watch::unseen::{Barred, barred};
+    let mut pod = pod(4);
+    for name in ["Cy", "Di"] {
+        pod.join(player(name));
+    }
+    let mut pod = completed(pod);
+    let pairing = |pod: &Pod| {
+        let (blocks, rules) = (Blocks::default(), HouseRules::new_table());
+        let mut game = ok(pod.game(&blocks, 0, Opponent::Human, rules, 12));
+        game.engine = Some(unbounded_channel().0);
+        game.engine_link = baylee_protocol::ENGINE_LINK;
+        game
+    };
+    let game = pairing(&pod);
+    let without = ["private-Cy", "private-Di"];
+    for name in without {
+        assert_eq!(game.resumable_seat(name), None, "{name} plays elsewhere");
+        assert_eq!(barred(&game, name), Some(Barred::Seated), "{name}");
+    }
+    assert_eq!(barred(&game, "private-Eve"), None, "a stranger to it");
+    // Who left it comes back to no draft, and meets nobody of it.
+    let cy = pod.seat("private-Cy").expect("a chair");
+    pod.leave(cy, 13);
+    assert_eq!(barred(&pairing(&pod), "private-Cy"), None);
 }
 
 /// The rematch room copies each player's saved deck, and a drafted deck is
@@ -361,6 +395,24 @@ fn begun(pod: &mut Pod, opponent: Opponent) -> (Lobby, String, UnboundedReceiver
     lobby.games.insert(id.clone(), game);
     pod.launched(0, id.clone(), 100);
     (lobby, id, told)
+}
+
+/// The result is what tells a player that they may go on, so the moment it can
+/// be read the next round has to be there.
+#[test]
+fn whoever_reads_the_result_of_a_match_can_play_the_next_round() {
+    let mut pod = complete(4);
+    pod.leave(1, 0);
+    let (lobby, id, _told) = begun(&mut pod, Opponent::House);
+    let lobby = parking_lot::Mutex::new(lobby);
+    let drafts = Host::default();
+    drafts.pods.lock().push(pod);
+    drafts.ended(&lobby, "another game", &[0]);
+    assert_eq!(lobby.lock().games[&id].state, LobbyState::Playing);
+    drafts.ended(&lobby, &id, &[1]);
+    let mut pods = drafts.pods.lock();
+    pods[0].advance(&lobby.lock(), 101);
+    assert_eq!(ok(pods[0].confirm(0, 2, 101)), Some(Opponent::House));
 }
 
 /// The engine holds a game with nobody at it for a day.

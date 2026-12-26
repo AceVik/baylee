@@ -577,6 +577,15 @@ pub struct LobbyGame {
     /// The hidden cards, for those of the unseen who asked for everything
     /// (`routes/watch/hidden.rs`).
     pub(crate) hidden_outbox: broadcast::Sender<crate::routes::watch::hidden::Hidden>,
+    /// The accounts of the administrators who were shown those, here or in a
+    /// game this one is a rematch of. None of them takes a chair here
+    /// ([`Self::refuse_who_saw`]). As [`Self::unseen`] in nothing that is
+    /// listed, logged or kept: a restart forgets it.
+    pub(crate) saw_everything: std::collections::BTreeSet<String>,
+    /// Everybody of the draft this game is a pairing of, as it began. A draft
+    /// takes nobody in once it plays, so whoever is in it is here; empty for
+    /// every other game.
+    pub(crate) pod: Vec<String>,
     /// How far this game is on its way to its end.
     pub(crate) ending: Ending,
 }
@@ -910,6 +919,8 @@ impl LobbyGame {
             unseen: Vec::new(),
             unseen_outbox: broadcast::channel(OUTBOX_DEPTH).0,
             hidden_outbox: crate::routes::watch::hidden::outbox(),
+            saw_everything: std::collections::BTreeSet::new(),
+            pod: Vec::new(),
             ending: Ending::default(),
         }
     }
@@ -956,8 +967,28 @@ impl LobbyGame {
             parent: Some(parent.id.clone()),
             allow_spectators: parent.allow_spectators,
             spectators_said: parent.spectators_said,
+            // The same decks again, for whoever has read them.
+            saw_everything: parent.saw_everything.clone(),
             ..Self::blank(id, created_at)
         }
+    }
+
+    /// Refuses `account` a chair, for themselves or for a model that plays for
+    /// them, when they were shown the hidden cards of this table.
+    ///
+    /// # Errors
+    /// The answer to give, when they were.
+    pub(crate) fn refuse_who_saw(
+        &self,
+        account: &str,
+    ) -> Result<(), (crate::StatusCode, crate::Json<crate::ErrorBody>)> {
+        if self.saw_everything.contains(account) {
+            return Err(crate::err(
+                crate::StatusCode::CONFLICT,
+                "you have seen the hidden cards of this table and cannot play at it",
+            ));
+        }
+        Ok(())
     }
 
     /// Marks the game finished. Idempotent: the engine says a game is over

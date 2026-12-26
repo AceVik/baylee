@@ -15,6 +15,7 @@ use crate::net::{PendingTicket, Tickets, Unseen};
 use crate::shellkit::focus::{Activated, FocusSystems, ShellField};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_account::{Following, ListedGateway};
+use baylee_client_core::administrator::Withheld;
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::manage::{
     GameSort, History, Kind, Live, Overview, PlayerSort, Role, Stage, Table, answers::Host,
@@ -311,7 +312,11 @@ const fn slot(what: What) -> usize {
 /// bought, every later one asks for another, with Central's word of that
 /// moment. Holding it keeps the administrator's session.
 fn followed(game: &str, first: Following, asks: mpsc::SyncSender<Ask>) -> Unseen {
-    let everything = first.everything;
+    let withheld = match &first {
+        first if first.everything => None,
+        first if first.switched_off() => Some(Withheld::SwitchedOff),
+        _ => Some(Withheld::OtherVersion),
+    };
     let first = Mutex::new(Some(first.ticket));
     let id = game.to_owned();
     let tickets: Tickets = Arc::new(move || {
@@ -337,7 +342,7 @@ fn followed(game: &str, first: Following, asks: mpsc::SyncSender<Ask>) -> Unseen
     Unseen {
         game: game.to_owned(),
         tickets,
-        everything,
+        withheld,
     }
 }
 

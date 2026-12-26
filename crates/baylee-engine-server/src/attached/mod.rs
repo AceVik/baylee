@@ -1,5 +1,6 @@
 //! The gateway attachment, outside the deterministic rules driver.
 use super::{Attach, wall_ms, ws_config};
+use baylee_engine_server::send_batch;
 #[cfg(not(feature = "tower"))]
 use baylee_engine_server::variant::CompiledRunner as EngineRunner;
 use baylee_protocol::v1::{self, Envelope};
@@ -157,23 +158,5 @@ where
 {
     ws.send(Message::Binary(envelope.encode_to_vec().into()))
         .await?;
-    Ok(())
-}
-
-async fn send_batch<S>(
-    ws: &mut tokio_tungstenite::WebSocketStream<S>,
-    envelopes: &[Envelope],
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
-where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
-{
-    if envelopes.is_empty() {
-        return Ok(());
-    }
-    for envelope in envelopes {
-        ws.feed(Message::Binary(envelope.encode_to_vec().into()))
-            .await?;
-    }
-    ws.flush().await?;
     Ok(())
 }

@@ -1413,6 +1413,7 @@ YouAreWatching
 AdminView
 AdminAsSpectator
 AdminOtherVersion
+AdminSwitchedOff
 AdminLibraryOf
 AdminSideboardOf
 AdminAskedFor

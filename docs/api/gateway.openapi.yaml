@@ -882,7 +882,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: The room is playing or the chair is occupied
+          description: >-
+            The room is playing, the chair is occupied, or the caller was shown this
+            table's hidden cards as an administrator
           content:
             application/json:
               schema:
@@ -1151,7 +1153,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: The game has started, or the chair is not an open person's chair
+          description: >-
+            The game has started, the chair is not an open person's chair, or the caller
+            was shown this table's hidden cards as an administrator
           content:
             application/json:
               schema:
@@ -1244,8 +1248,9 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: >-
-            The game has started, or the chair was taken meanwhile (or no longer waits for
-            this hosted model)
+            The game has started, the chair was taken meanwhile (or no longer waits for
+            this hosted model), or its host was shown this table's hidden cards as an
+            administrator
           content:
             application/json:
               schema:
@@ -4142,7 +4147,8 @@ paths:
           description: >-
             The table is neither being played nor a waiting room, the game ended by its
             rules before the order came, another order for it is on its way, the caller sits at
-            it, two hosts run it, or it is an Adventure encounter or a Tower run
+            it or is in the draft it belongs to, two hosts run it, or it is an Adventure
+            encounter or a Tower run
           content:
             application/json:
               schema:
@@ -4175,9 +4181,11 @@ paths:
       description: |-
         A single-use ticket for `GET /games/{id}/watch`, whose socket
         then carries the public table as a spectator sees it, and beside it, when
-        the socket asks with `everything=true`, what the table hides: every hand,
-        library and sideboard, and what lies face down. No chat. Nobody is told of it, the count of spectators
-        included, and a table closed to spectators can be followed too. Not where
+        the operator switched that on (`BAYLEE_ADMIN_WATCH_EVERYTHING=on`) and the
+        socket asks with `everything=true`, what the table hides: every hand,
+        library and sideboard, and what lies face down. Whoever was given that takes
+        no chair at the table or its rematch. No chat. Nobody is told of it, the
+        count of spectators included, and a table closed to spectators can be followed too. Not where
         the gateway's operator switched it off (`BAYLEE_ADMIN_WATCH=off`). Asked for
         with a token Central signed at that moment. At most two games for an
         administrator, two administrators for a game and eight sockets for a
@@ -4241,8 +4249,9 @@ paths:
         "409":
           description: >-
             It is switched off at this gateway, the game is not being played or still
-            starting, it started before the update that allows this, the caller sits at it, two
-            hosts run it, or it is an Adventure encounter, a Tower run or a challenge
+            starting, it started before the update that allows this, the caller sits at it or is
+            in the draft it belongs to, two hosts run it, or it is an Adventure encounter, a
+            Tower run or a challenge
           content:
             application/json:
               schema:
@@ -7354,8 +7363,8 @@ paths:
         "409":
           description: >-
             The game has started, the caller already sits there, the chair is taken, the
-            table is full, the deck holds a card blocked here, or the caller is still playing a
-            running game
+            table is full, the deck holds a card blocked here, the caller was shown this
+            table's hidden cards as an administrator, or they are still playing a running game
           content:
             application/json:
               schema:
@@ -8629,9 +8638,9 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: >-
-            The chair is not an open person's chair of a waiting room (an error alone), or
-            the profile is not available now or no seat agent holds it (with `state` and
-            `until_unix`)
+            The chair is not an open person's chair of a waiting room, or the caller was
+            shown this table's hidden cards as an administrator (an error alone), or the
+            profile is not available now or no seat agent holds it (with `state` and `until_unix`)
           content:
             application/json:
               schema:
@@ -21579,11 +21588,19 @@ components:
           description: How many seconds it may wait to be used.
         everything:
           type: boolean
-          description: "Whether the socket can carry the hidden cards too (`everything=true`). `false` for a game that began before the update that lets an engine send them: it is followed as a spectator sees it."
+          description: >-
+            Whether the socket can carry the hidden cards too (`everything=true`). While it
+            is `false` the game is followed as a spectator sees it, and `withheld` says why.
+        withheld:
+          anyOf:
+          - $ref: "#/components/schemas/Withheld"
+          - type: "null"
+          description: "Why the hidden cards are not shown; `null` when they are. `switched_off`: the operator has not switched them on (`BAYLEE_ADMIN_WATCH_EVERYTHING`). `before_update`: the game began before the update that lets an engine send them."
       required:
       - ticket
       - expires_in
       - everything
+      - withheld
       description: What `POST /manage/games/{id}/watch` answers.
     WatchOrder:
       type: object
@@ -21636,6 +21653,12 @@ components:
           maxLength: 200
       required:
       - code
+    Withheld:
+      type: string
+      enum:
+      - switched_off
+      - before_update
+      description: Why a watcher of a game is shown what a spectator sees and no more.
     WorldHealth:
       type: object
       properties:

@@ -396,6 +396,57 @@ fn an_administrator_is_told_who_is_asked_and_since_when() {
     assert_eq!(late.view().asked[0].waited_ms, 0);
 }
 
+/// The table is built when the game moved, when a seat is asked anew or when
+/// somebody comes, and in no pass of the loop between. Nothing is missed by it:
+/// after every move of a whole game what they know is the table as it stands.
+#[test]
+fn the_hidden_table_is_built_when_it_moved_and_never_in_between() {
+    let builds = |runner: &EngineRunner| runner.administrators.builds;
+    let mut runner = EngineRunner::new();
+    setup(&mut runner, &singletons());
+    unseen_joins(&mut runner, 0, 1, true);
+    let mut administrator = Administrator::default();
+    administrator.listen(&mut runner);
+    assert_eq!(builds(&runner), 1);
+    sit_both(&mut runner);
+    keep_both(&mut runner);
+    administrator.listen(&mut runner);
+    for turn in 0..160_u32 {
+        let seat = turn % 2;
+        let moved = next_move(&runner, u8::try_from(seat).unwrap());
+        let before = builds(&runner);
+        if let Some(action) = moved {
+            act(&mut runner, seat, &action);
+        }
+        administrator.listen(&mut runner);
+        assert!(builds(&runner) - before <= 1);
+        let after = builds(&runner);
+        for pass in 0..5 {
+            runner.tell_time(1_000_000 + u64::from(turn * 10 + pass));
+            assert!(runner.administrators_frames().is_empty());
+        }
+        assert_eq!(builds(&runner), after, "nothing moved");
+
+        // The table from nothing, beside what they were told step by step.
+        let session = runner.session().expect("a game");
+        let whole = session
+            .administrator_envelope(&mut baylee_view::AdministratorSender::default(), &[])
+            .and_then(|envelope| envelope.msg);
+        let Some(v1::envelope::Msg::AdministratorTable(whole)) = whole else {
+            panic!("a table from nothing is a frame");
+        };
+        let mut fresh = AdministratorReader::default();
+        let now = fresh.read(whole.layout, &whole.frame).expect("it reads");
+        let (now, known) = (now.expect("a whole table"), administrator.view());
+        assert_eq!(now.seats, known.seats, "turn {turn}");
+        assert_eq!(now.face_down, known.face_down, "turn {turn}");
+    }
+    let before = builds(&runner);
+    unseen_joins(&mut runner, 0, 2, true);
+    administrator.listen(&mut runner);
+    assert_eq!(builds(&runner), before + 1, "a new one wants all of it");
+}
+
 /// Everything goes only to those who asked for it, and to nobody after the last
 /// of them went.
 #[test]

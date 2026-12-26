@@ -6,7 +6,7 @@
 //! reads it: the reader every other table shares passes it over
 //! (`baylee_local_link::host_message`).
 
-use baylee_client_core::administrator::Told;
+use baylee_client_core::administrator::{Told, Withheld};
 use baylee_protocol::v1;
 use baylee_view::{AdministratorLost, AdministratorReader};
 use std::sync::Arc;
@@ -23,12 +23,12 @@ pub(super) struct Follows {
 }
 
 impl Follows {
-    pub(super) fn new(everything: bool) -> Self {
+    pub(super) fn new(withheld: Option<Withheld>) -> Self {
         Self {
-            everything,
+            everything: withheld.is_none(),
             reader: AdministratorReader::default(),
             prints: 0,
-            told: (!everything).then_some(Told::Unavailable),
+            told: withheld.map(Told::Unavailable),
         }
     }
 
@@ -83,7 +83,7 @@ impl Follows {
                 bevy::log::warn!("the hidden cards cannot be read: {why}");
                 self.dialled();
                 self.everything = false;
-                self.told = Some(Told::Unavailable);
+                self.told = Some(Told::Unavailable(Withheld::OtherVersion));
                 true
             }
         }
@@ -151,7 +151,7 @@ mod tests {
         }
     }
 
-    fn follower(everything: bool) -> NetworkHost {
+    fn follower(withheld: Option<Withheld>) -> NetworkHost {
         let ticket = SeatTicket {
             gateway: "http://127.0.0.1:9".into(),
             game_id: "g1".into(),
@@ -160,7 +160,7 @@ mod tests {
             watch: false,
         };
         let never: Tickets = Arc::new(|| PendingTicket::promised().0);
-        NetworkHost::followed(ticket, never, everything)
+        NetworkHost::followed(ticket, never, withheld)
     }
 
     fn hears(host: &mut NetworkHost, envelope: Envelope) {
@@ -181,7 +181,7 @@ mod tests {
     /// them, and what was taken is not told again.
     #[test]
     fn a_followed_table_hears_the_hidden_cards() {
-        let (mut host, mut sender) = (follower(true), AdministratorSender::default());
+        let (mut host, mut sender) = (follower(None), AdministratorSender::default());
         assert!(host.take_hidden_cards().is_none());
         hears(&mut host, frame(&mut sender, 2, ADMINISTRATOR_VERSION));
         hears(&mut host, frame(&mut sender, 3, ADMINISTRATOR_VERSION));
@@ -215,7 +215,7 @@ mod tests {
     /// again; what comes of the old one meanwhile is passed over.
     #[test]
     fn a_missing_frame_dials_again() {
-        let (mut host, mut sender) = (follower(true), AdministratorSender::default());
+        let (mut host, mut sender) = (follower(None), AdministratorSender::default());
         hears(&mut host, frame(&mut sender, 1, ADMINISTRATOR_VERSION));
         assert_eq!(held(host.take_hidden_cards()).0, 1);
         let _lost = frame(&mut sender, 2, ADMINISTRATOR_VERSION);
@@ -239,25 +239,33 @@ mod tests {
     /// read, are watched as a spectator does, and the client is told so once.
     #[test]
     fn an_older_or_newer_game_says_so_and_is_followed_all_the_same() {
-        let mut old = follower(false);
-        assert!(matches!(old.take_hidden_cards(), Some(Told::Unavailable)));
-        assert!(old.take_hidden_cards().is_none());
-        let mut newer = follower(true);
+        let why = |host: &mut NetworkHost| match host.take_hidden_cards() {
+            Some(Told::Unavailable(why)) => Some(why),
+            Some(other) => panic!("{other:?}"),
+            None => None,
+        };
+        for withheld in [Withheld::SwitchedOff, Withheld::OtherVersion] {
+            let mut kept = follower(Some(withheld));
+            assert_eq!(why(&mut kept), Some(withheld));
+            assert_eq!(why(&mut kept), None, "once");
+        }
+        let mut newer = follower(None);
         let mut sender = AdministratorSender::default();
         hears(&mut newer, frame(&mut sender, 1, ADMINISTRATOR_VERSION + 1));
-        assert!(matches!(newer.take_hidden_cards(), Some(Told::Unavailable)));
+        assert_eq!(why(&mut newer), Some(Withheld::OtherVersion));
         hears(&mut newer, frame(&mut sender, 2, ADMINISTRATOR_VERSION + 1));
-        assert!(newer.take_hidden_cards().is_none());
+        assert_eq!(why(&mut newer), None);
     }
 
     /// Only the socket of a game that shows everything is asked for it, and
     /// never a spectator's.
     #[test]
     fn the_socket_is_asked_for_everything_only_where_it_is_offered() {
-        assert!(follower(true).dial_url("t1").ends_with("&everything=true"));
+        assert!(follower(None).dial_url("t1").ends_with("&everything=true"));
         for url in [
-            follower(false).dial_url("t1"),
-            follower(false).ticket.socket_url("t1"),
+            follower(Some(Withheld::SwitchedOff)).dial_url("t1"),
+            follower(Some(Withheld::OtherVersion)).dial_url("t1"),
+            follower(None).ticket.socket_url("t1"),
         ] {
             assert!(!url.contains("everything"), "{url}");
         }
@@ -271,7 +279,7 @@ mod tests {
             |host| host.close(baylee_client_core::Phrase::LinkGaveUp),
         ];
         for end in ended {
-            let (mut host, mut sender) = (follower(true), AdministratorSender::default());
+            let (mut host, mut sender) = (follower(None), AdministratorSender::default());
             hears(&mut host, frame(&mut sender, 1, ADMINISTRATOR_VERSION));
             end(&mut host);
             assert!(matches!(host.take_hidden_cards(), Some(Told::Over)));
