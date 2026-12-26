@@ -1555,6 +1555,28 @@ disagreements, failed games and uncertainty by paired table. Record prior
 deck strength with independent house pilots. Keep test outcomes away from
 selection, data collection and updates.
 
+#### Blind puzzle evaluation
+
+`puzzle4 --model G3_FP32_DIR --out NEW_DIR [--traces]` (feature
+`onnx`) plays the 24 local Advent positions at depths 3, 5, 7 and 11.
+Each attempt starts with a fresh greedy raw seat, an exact catalog, no
+deck list and only the player's observations. Each result must agree
+with a second play through the Advent verifier. Incomplete attempts are
+errors, never losses. Read `report.json` for the model, graph calls and
+per-position results. Compare the same doors across depths as paired
+observations. Keep Advent and its private traces out of training.
+
+With `--authored`, supply one file path per line on stdin. Sol writes
+one position at a time after reviewing the preceding attempt. The runner
+reads explicit positions, never generates puzzles or reads solution notes.
+Each JSON object has a `name`, two starting life totals (`life`), a
+solver `hand`, two lists of permanents (`board`), two basic land names
+(`library`, twenty copies each), and a turn limit (`max_turns`). The
+solver starts in first main against a fixed house opponent with an empty
+hand. Check solvability by replaying a win in a fresh session. Keep the
+private notes separate. Follow failures with a simpler decision before
+combining it with other mechanics, then check transfer on new cards.
+
 #### Learning from two completed continuations
 
 Use two disjoint pools within the **training** split for fitting and
