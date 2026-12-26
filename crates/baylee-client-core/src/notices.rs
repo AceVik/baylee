@@ -318,10 +318,16 @@ impl<T> Lane<T> {
 
     /// One frame of `dt` seconds. While the lane is `held` (the player owes
     /// the table a decision, or a sheet covers it) only what cannot wait
-    /// ages: nothing runs out unseen.
-    pub fn step(&mut self, dt: f32, held: bool) {
-        for item in &mut self.items {
-            if !item.asks && (!held || item.about.cannot_wait()) {
+    /// ages, and of that only the first `most`, which there is room for:
+    /// nothing runs out unseen.
+    pub fn step(&mut self, dt: f32, held: bool, most: usize) {
+        let seen = self
+            .items
+            .iter_mut()
+            .filter(|item| !held || item.about.cannot_wait())
+            .take(most);
+        for item in seen {
+            if !item.asks {
                 item.left -= dt;
             }
         }

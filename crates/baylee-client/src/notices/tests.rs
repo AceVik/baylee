@@ -282,6 +282,55 @@ fn what_the_administration_says_comes_up_once_and_goes_when_it_is_taken_back() {
     assert!(notices.lane.is_empty() && notices.told.is_empty());
 }
 
+/// At a table there is room for one card: what is said at once comes up one
+/// after the other, and a note once the player owes no answer.
+#[test]
+fn at_a_table_each_announcement_has_its_turn() {
+    use baylee_client_core::manage::notices::{Announcement, TableLine};
+    use baylee_client_core::notices::STANDS;
+    let mut state = LobbyState::default();
+    let said = |id: &str, weight: Weight| Announcement {
+        id: id.into(),
+        weight,
+        text: id.into(),
+        ..Announcement::default()
+    };
+    let line = TableLine {
+        id: "line".into(),
+        text: "line".into(),
+        ..TableLine::default()
+    };
+    state.lobby.hear(
+        vec![
+            said("note", Weight::Note),
+            said("update", Weight::Maintenance),
+            said("warning", Weight::Warning),
+        ],
+        vec![line],
+    );
+    let mut notices = Notices {
+        place: Place::Table,
+        ..Notices::default()
+    };
+    let mut seen = Vec::new();
+    for deciding in [true, true, true, true, false, false] {
+        from_the_administration(&mut notices, &state);
+        let most = room(notices.place);
+        seen.extend(
+            notices
+                .lane
+                .up(deciding)
+                .take(most)
+                .map(|item| match &item.what {
+                    What::Announced(_, text) | What::ToTheTable(text) => text.clone(),
+                    what => panic!("{what:?}"),
+                }),
+        );
+        notices.lane.step(STANDS + 0.1, deciding, most);
+    }
+    assert_eq!(seen, ["line", "update", "warning", "note"]);
+}
+
 /// The countdown stands while a maintenance is announced, changes its words
 /// alone, and goes with the announcement.
 #[test]

@@ -1270,8 +1270,9 @@ What the gateway's listing carries (`docs/protocol.md` §"What the administratio
 tells players") is a card in the lane of notices, once per `id`, in the lobby
 and at a table (`notices.rs`). A note waits while the player is asked something;
 a warning, a maintenance and a line to the player's own table do not, and they
-sound. A card whose announcement was taken back goes with it. The text is drawn
-as it is: no markup, no link.
+sound. A card whose announcement was taken back goes with it. A table has room
+for one card: the others wait their whole time and come up in turn. The text is
+drawn as it is: no markup, no link.
 
 A maintenance also has a small plate at the top (`notices/countdown.rs`) that
 counts down to its start, says when it has come and goes when the gateway no

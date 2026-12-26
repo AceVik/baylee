@@ -39,6 +39,15 @@ use place::{LaneRest, ModalStateQuery, ToastLane, UpdateCards, modal_state, upda
 /// How many cards stand at once in the lobby, and at a table.
 const IN_THE_LOBBY: usize = 3;
 const AT_A_TABLE: usize = 1;
+
+/// How many cards there is room for.
+fn room(place: Place) -> usize {
+    if place == Place::Lobby {
+        IN_THE_LOBBY
+    } else {
+        AT_A_TABLE
+    }
+}
 /// Over a table the lane stands above the HUD's own layers, as the update
 /// card does.
 const TABLE_Z: i32 = 40;
@@ -254,7 +263,8 @@ pub(crate) fn gather(
             deciding,
         );
     }
-    notices.lane.step(time.delta_secs(), notices.held);
+    let most = room(notices.place);
+    notices.lane.step(time.delta_secs(), notices.held, most);
 }
 
 /// The lobby's line, the bell and the ranked search.
@@ -507,11 +517,7 @@ pub(crate) fn draw(
         |s| Lang::of(&s.lang),
     );
     let machine = host.as_deref().and_then(SocialHost::machine);
-    let most = if notices.place == Place::Lobby {
-        IN_THE_LOBBY
-    } else {
-        AT_A_TABLE
-    };
+    let most = room(notices.place);
     let undo = (!notices.held && notices.place == Place::Lobby)
         .then(|| lobby.as_deref().and_then(LobbyState::undo_words))
         .flatten();
