@@ -11,10 +11,10 @@ mod tower_stock;
 
 use anyhow::{Context, Result};
 use baylee_train::challenges::{self, Kind, Limits};
-use central_api::challenges::Period;
+use central_api::challenges::{Period, Publication};
 use clap::{Parser, Subcommand};
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
 struct Cli {
@@ -86,13 +86,13 @@ fn generate(args: &Args) -> Result<()> {
             .context("candidate seed overflow")?;
         match generator.generate(kind, seed, Limits::default()) {
             Ok(candidate) => {
-                selected = Some((seed, candidate));
+                selected = Some(candidate);
                 break;
             }
             Err(error) => eprintln!("Candidate {} rejected: {error}", offset + 1),
         }
     }
-    let (seed, candidate) = selected.context("no candidate satisfied certification")?;
+    let candidate = selected.context("no candidate satisfied certification")?;
     let publication = candidate.publication(Period::containing(kind, args.at)?)?;
     stock::private_new_directory(&args.out).context("create new evidence directory")?;
     stock::private_write(
@@ -105,11 +105,29 @@ fn generate(args: &Args) -> Result<()> {
             &proof.record,
         )?;
     }
+    write_report(&args.out, &candidate, &publication)?;
+    println!(
+        "Certified {}: {} proofs; evidence in {}",
+        args.kind,
+        candidate.proofs.len(),
+        args.out.display()
+    );
+    Ok(())
+}
+
+// Keep the operator's certification evidence private, including the seed.
+// Only the original publication is eligible to reach the calendar.
+fn write_report(
+    directory: &Path,
+    candidate: &challenges::Certified,
+    publication: &Publication,
+) -> Result<()> {
     let report = json!({
         "executor": candidate.package.executor,
-        "kind": args.kind,
-        "seed": seed,
+        "kind": candidate.kind.name(),
+        "seed": candidate.package.preset.seed,
         "period": publication.description.period,
+        "publication_digest": baylee_train_ops::files::hex(&publication.digest),
         "proofs": candidate.proofs.len(),
         "winning_turns": candidate.proofs.iter().map(|proof| proof.turn).collect::<Vec<_>>(),
         "fresh_execution": true,
@@ -118,14 +136,7 @@ fn generate(args: &Args) -> Result<()> {
         "mana_ai": candidate.mana.report(),
     });
     stock::private_write(
-        &args.out.join("report.json"),
+        &directory.join("report.json"),
         &serde_json::to_vec_pretty(&report)?,
-    )?;
-    println!(
-        "Certified {}: {} proofs; evidence in {}",
-        args.kind,
-        candidate.proofs.len(),
-        args.out.display()
-    );
-    Ok(())
+    )
 }

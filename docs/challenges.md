@@ -51,7 +51,8 @@ is replayed, when it resumes the record. A solution therefore replays live
 with the same taps and the same board. A challenge is thus certified against
 one Mana-AI: its payment mode plus the model's `MODEL_SUM` (the checksum of the
 embedded `.bmn`, with its format). `baylee_train::challenges::Certified::mana`
-carries both and the `report.json` written by `challenge generate` and
+carries both and the `report.json` written by `challenge generate`,
+`challenge stock` for newly staged Daily and Weekly tasks, and
 `challenge tower` holds them as `mana_ai`. `Identity::ensure_running` refuses a
 challenge certified under another sum or mode. The Central package and the
 tower bundle have no field for it: compare `report.json`. **Any change of the
@@ -110,6 +111,13 @@ responses reuse this evidence, then re-read Central's inventory. Concurrent
 workers cannot replace an already staged slot; Central independently enforces
 one immutable publication per period. Unix evidence directories are `0700` and
 files `0600`. Keep this directory with the executor's audit data.
+
+New Daily and Weekly evidence directories also contain a private
+`report.json` beside `publication.json`. Both generation and staging bind
+the report to `publication_digest` and record the Mana-AI, executor, deal
+seed and proof checks. Only the publication is sent to Central. Staging
+does not backfill old slots. The [offline G3 check](trained-ai.md#checking-daily-and-weekly-offline)
+uses the report and publication without reading the solution records.
 
 A staged task from another executor build is refused. Upgrade planning must
 retain the executors needed by already published tasks; silently regenerating

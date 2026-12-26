@@ -1577,6 +1577,43 @@ hand. Check solvability by replaying a win in a fresh session. Keep the
 private notes separate. Follow failures with a simpler decision before
 combining it with other mechanics, then check transfer on new cards.
 
+For Sol's curriculum, keep each block of 100 hand-authored positions in
+ordered learning paths. Record the prerequisite, a replayed win and a
+replayed loss per position outside the repository. Hold back whole paths
+with different cards for transfer checks. Measure complete blind solves,
+losses and incomplete trials separately, by stage and depth. Use the
+results to choose the next block's prerequisites and difficulty. A longer
+recorded solution can still admit a short alternative. The first target
+is one frozen policy at one depth solving all 24 doors and both current
+calendar positions. Never fit a policy on the calendar or its witnesses.
+
+#### Checking Daily and Weekly offline
+
+Use `puzzle4 --model G3_FP32_DIR --out NEW_DIR --calendar MANIFEST.json`.
+Obtain a saved public Central `Response::Catalogue` and the operator's
+matching private [challenge evidence](challenges.md#producing-and-retaining-stock).
+Paths are relative to the manifest. Supply at least one of the two slots.
+Use UTC Unix seconds for `at` to select the day and the week starting Monday.
+
+```json
+{
+  "source": "catalogue",
+  "at": 1798243200,
+  "catalogue": "catalogue.json",
+  "daily": {"id": "<daily UUIDv7>", "publication": "day/publication.json", "report": "day/report.json"},
+  "weekly": {"id": "<weekly UUIDv7>", "publication": "week/publication.json", "report": "week/report.json"}
+}
+```
+
+The public entry must be open and unwithdrawn with matching ID, description
+and digest. For a local practice check use `"source": "local"`, omit
+`catalogue` and supply the 64 lowercase hex digits of `Publication.digest`
+as each ID. Local checks do not establish which task was published.
+Both modes require the exact executor and certified Mana-AI. Use trusted
+reports only. Legacy reports lack the publication digest. The runner
+reads no solution records, writes no action traces, submits no attempts
+and checks terminal results by replay. Keep the inputs and results private.
+
 #### Training priority decisions in authored puzzles
 
 For private Sol positions, run
