@@ -221,7 +221,7 @@ impl Room {
         }
     }
 
-    fn width(self) -> f32 {
+    pub(super) fn width(self) -> f32 {
         self.window - self.left - self.right
     }
 

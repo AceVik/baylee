@@ -129,6 +129,83 @@ fn a_door_names_the_key_it_is_bound_to() {
     assert_eq!(first(&mut shelf), "Game log", "a finger has no keys");
 }
 
+/// The bubble is as tall as what is written in it: a sentence that wrapped
+/// hung a line out of its frame.
+#[test]
+fn a_tooltip_holds_every_line_of_its_words() {
+    let mut shelf = table(DESK);
+    for lang in Lang::ALL {
+        shelf
+            .app
+            .world_mut()
+            .resource_mut::<crate::settings::ClientSettings>()
+            .lang = lang.code().to_owned();
+        shelf.settle();
+        for icon in every_icon(&mut shelf) {
+            let at = shelf.stands(icon).center();
+            // Away from the row first: the next one's words are then written
+            // into a bubble that is down, at the place it last stood.
+            shelf.rest_at(PointerId::Mouse, Vec2::new(720.0, 20.0));
+            shelf.frames(PAUSE);
+            assert_eq!(bubble(&mut shelf), None);
+            shelf.rest_at(PointerId::Mouse, at);
+            shelf.frames(PAUSE);
+            let (frame, words) = bubble(&mut shelf).expect("its tooltip");
+            let world = shelf.app.world_mut();
+            let mut bubbles = world.query_filtered::<&Children, With<HintBubble>>();
+            let lines: Vec<Entity> = bubbles.single(world).expect("one bubble").to_vec();
+            let written: f32 = lines
+                .iter()
+                .filter_map(|line| world.get::<bevy::text::TextLayoutInfo>(*line))
+                .map(|text| text.size.y)
+                .sum();
+            assert!(
+                written + 10.0 <= frame.height() + 0.5,
+                "{lang:?}: {written} of letters in {frame:?}: {words}"
+            );
+            for line in lines {
+                let line = shelf.stands(line);
+                assert!(
+                    line.is_empty() || frame.contains(line.max),
+                    "{lang:?}: {words}"
+                );
+            }
+        }
+    }
+}
+
+/// The mark of every icon stands in the middle of its button, and the two of
+/// the stack's switch do so together.
+#[test]
+fn a_mark_stands_in_the_middle_of_its_button() {
+    let mut shelf = table(DESK);
+    for on in [false, true] {
+        shelf.set(AutoRule::PassStack, on);
+        shelf.settle();
+        for icon in every_icon(&mut shelf) {
+            let button = shelf.stands(icon);
+            let world = shelf.app.world();
+            let children = world.get::<Children>(icon).expect("a mark");
+            let marks: Vec<Entity> = children
+                .iter()
+                // Not the chat's count, which hangs on the corner.
+                .filter(|child| world.get::<Text>(*child).is_some())
+                .collect();
+            let ink = marks
+                .iter()
+                .map(|mark| shelf.stands(*mark))
+                .reduce(|a, b| a.union(b))
+                .expect("a mark");
+            let off = (ink.center() - button.center()).abs();
+            assert!(off.max_element() <= 1.5, "{off} off in {button:?}: {ink:?}");
+            assert!(
+                button.contains(ink.min) && button.contains(ink.max),
+                "{ink:?}"
+            );
+        }
+    }
+}
+
 /// The tooltip of every icon, in the smallest window, a phone's and a large
 /// one: after a rest and not before, off its button and in the window.
 #[test]

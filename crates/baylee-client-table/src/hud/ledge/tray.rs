@@ -90,27 +90,16 @@
 
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
-use crate::ui_button::UiButton;
 use baylee_client_core::prefs::Action;
 
 /// The gap between two buttons in the row, and between the row and the
 /// burger to its right.
 const TRAY_GAP: f32 = icons::ICON_GAP;
 
-/// A button in the row: the burger's size, so the doors at the bar's right
-/// end are one set.
-const TRAY_BTN: f32 = icons::ICON;
-
-/// The icon in a tray button.
-const TRAY_ICON_PT: f32 = 12.0;
-
-/// The glyph on a button the player may press.
-const FREE_INK: Color = palette::DIALOG_SOFT;
-
 /// What stands in the row beside the log and the zones, which always do: it
 /// decides how much of the shelf the right end takes.
 #[allow(clippy::struct_excessive_bools)] // independent doors, not states of one machine
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub(in crate::hud) struct Doors {
     /// The two standing orders ([`super::switches`]).
     pub(super) switches: bool,
@@ -121,7 +110,14 @@ pub(in crate::hud) struct Doors {
     pub(super) chat: bool,
     /// The Tower's gear, while a run has any.
     pub(super) tower: bool,
+    /// Whose width the doors and the burger have ([`Self::sized`]).
+    pub(super) built: Controls,
 }
+
+/// What a question keeps between the two ends before the doors beside a
+/// finger's switches grow to their width: the widest pay row a phone has,
+/// with the words about life before it.
+const QUESTION_ROOM: f32 = 876.0;
 
 impl Doors {
     pub(super) fn of(duel: &Duel, news: Option<&crate::outside::ChatNews>) -> Self {
@@ -130,6 +126,23 @@ impl Doors {
             ai_log: duel.ai_log_heard,
             chat: news.is_some_and(|news| news.door),
             tower: crate::hud::tower::available(duel),
+            built: Controls::default(),
+        }
+    }
+
+    /// The doors in a window this wide: a finger's width as the switches
+    /// beside them have, so that the right end is one set of buttons, or the
+    /// pointer's squares where that would take the question's room.
+    #[allow(clippy::cast_precision_loss)] // logical window width
+    pub(super) fn sized(self, controls: Controls, window_w: i32) -> Self {
+        let [narrow, wide] = [Controls::default(), controls].map(|built| Self { built, ..self });
+        let left = super::tools::reserved(1, controls);
+        let right = wide.reserved(controls);
+        let room = super::controls::Room::between(left, right, window_w as f32);
+        if controls.gestures && room.width() >= QUESTION_ROOM {
+            wide
+        } else {
+            narrow
         }
     }
 
@@ -141,14 +154,14 @@ impl Doors {
         let doors: f32 = doors
             .into_iter()
             .filter(|stands| *stands)
-            .map(|_| TRAY_BTN + TRAY_GAP)
+            .map(|_| self.built.icon() + TRAY_GAP)
             .sum();
         let switches = if self.switches {
             super::switches::width(controls)
         } else {
             0.0
         };
-        EDGE + menu::BURGER + doors + switches
+        EDGE + self.built.icon() + doors + switches
     }
 }
 
@@ -167,7 +180,7 @@ pub struct TrayZones;
 /// the shelf changes on the question's, and one counter would have to lie
 /// about one of them.
 #[allow(clippy::struct_excessive_bools)] // independent facts about five doors, not states of one machine
-#[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Resource, Default, Clone, Copy, PartialEq, Debug)]
 pub struct StripRevision {
     /// Whether the sheet is up. The button says which way it points.
     open: bool,
@@ -190,6 +203,8 @@ pub struct StripRevision {
     /// The view while a question holds the zones' door, whose tooltip repeats
     /// the question.
     held_at: Option<u64>,
+    /// Whose width the doors have ([`Doors::sized`]).
+    pub(in crate::hud) built: Controls,
     /// Whether a finger plays: it is told of no keys.
     finger: bool,
     /// Active UI language for door tooltips.
@@ -201,13 +216,13 @@ pub struct StripRevision {
 ///
 /// Its own function so a test can read it without an app, which is what
 /// [`super::drawer::root_node`] has for the same reason.
-pub(in crate::hud) fn root_node() -> Node {
+pub(in crate::hud) fn root_node(controls: Controls) -> Node {
     Node {
         position_type: PositionType::Absolute,
         // The shelf's own row: its bottom padding up from the shelf's
         // bottom, which is the hand zone's height less the shelf's.
         bottom: px(hand::HAND_ZONE_H - hand::LEDGE_H + LEDGE_PAD_Y),
-        right: px(EDGE + menu::BURGER + TRAY_GAP),
+        right: px(EDGE + controls.icon() + TRAY_GAP),
         height: px(BUTTON_H),
         flex_direction: FlexDirection::Row,
         align_items: AlignItems::Center,
@@ -241,9 +256,9 @@ pub(in crate::hud) fn root_node() -> Node {
 /// where the shelf does. The endpoint is then a few pixels out — it is where
 /// a movement *aims*, not where anything is drawn, so a short window costs a
 /// slightly crooked flight and nothing else.
-pub(in crate::hud) fn zones_button_centre(band: (f32, f32)) -> Vec2 {
+pub(in crate::hud) fn zones_button_centre(band: (f32, f32), controls: Controls) -> Vec2 {
     Vec2::new(
-        band.0 - EDGE - menu::BURGER - TRAY_GAP - TRAY_BTN / 2.0,
+        band.0 - EDGE - TRAY_GAP - 1.5 * controls.icon(),
         band.1 + LEDGE_PAD_Y + BUTTON_H / 2.0,
     )
 }
@@ -253,7 +268,7 @@ pub(in crate::hud) fn spawn_tray_strip(commands: &mut Commands) -> Entity {
     commands
         .spawn((
             TrayStrip,
-            root_node(),
+            root_node(Controls::default()),
             ZIndex(Z_TRAY),
             // Unlike the drawer's root this node is exactly as wide as what
             // is in it, so it could answer the pointer without stealing
@@ -283,7 +298,8 @@ pub fn sync_tray_strip(
     chat_news: Option<Res<crate::outside::ChatNews>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
-    (ui, input): (
+    (windows, ui, input): (
+        Query<&Window>,
         Option<Res<UiScale>>,
         Option<Res<crate::shellkit::InputClass>>,
     ),
@@ -302,6 +318,10 @@ pub fn sync_tray_strip(
         .map(|news| (news.lit, news.unread, news.urgent));
     let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
     let rebound = keys.read(prefs.as_ref(), controls);
+    let window_w = super::sync::window_w(&windows, ui.as_deref());
+    let built = Doors::of(&duel, chat_news.as_deref())
+        .sized(controls, window_w)
+        .built;
     let free = duel.browser.may_be_put_away();
     let next = StripRevision {
         open: duel.browser.is_open(),
@@ -312,6 +332,7 @@ pub fn sync_tray_strip(
         ai_log: duel.ai_log_open,
         chat,
         held_at: duel.board.as_ref().filter(|_| !free).map(|board| board.seq),
+        built,
         finger: controls.gestures,
         lang: Some(lang),
     };
@@ -329,6 +350,12 @@ pub fn sync_tray_strip(
     if *revision == next && !rebound && doors().next().is_some() {
         return;
     }
+    // Every time, and not only when the width changed: a new table's strip is
+    // spawned for a pointer while the revision is still the last table's.
+    commands
+        .entity(strip)
+        .entry::<Node>()
+        .and_modify(move |mut node| node.right = root_node(built).right);
     *revision = next;
     for door in doors() {
         commands.entity(*door).try_despawn();
@@ -339,33 +366,15 @@ pub fn sync_tray_strip(
     // left of the scroll.
     let mut doors = Vec::with_capacity(5);
     if next.ai_heard {
-        doors.push(ai_log_button(&mut commands, &fonts, next.ai_log, lang));
+        doors.push(ai_log_button(&mut commands, &fonts, next, lang));
     }
-    if let Some((lit, count, urgent)) = next.chat {
-        doors.push(chat_button(
-            &mut commands,
-            &fonts,
-            lit,
-            count,
-            urgent,
-            lang,
-            keys.chat.as_deref(),
-        ));
+    if let Some(news) = next.chat {
+        let key = keys.chat.as_deref();
+        doors.push(chat_button(&mut commands, &fonts, built, news, lang, key));
     }
     if let Some(open) = next.tower {
-        let button = panel_button(
-            &mut commands,
-            &fonts,
-            open,
-            glyph::DIAMOND,
-            icons::tip(
-                lang,
-                Phrase::EchoesRunTableItems.text(lang),
-                keys.tower.as_deref(),
-                Phrase::ActToggleTowerItems.text(lang),
-            ),
-            MenuAction::ToggleTowerItems,
-        );
+        let look = (built, open);
+        let button = tower_button(&mut commands, &fonts, look, lang, keys.tower.as_deref());
         if let Some(object) = duel.ability_menu
             && crate::hud::tower::can_use(&duel, object)
         {
@@ -379,7 +388,7 @@ pub fn sync_tray_strip(
     doors.push(panel_button(
         &mut commands,
         &fonts,
-        next.log,
+        (built, next.log),
         glyph::LOG,
         icons::tip(
             lang,
@@ -397,7 +406,7 @@ pub fn sync_tray_strip(
     doors.push(zone_button(
         &mut commands,
         &fonts,
-        next.open,
+        (built, next.open),
         held_by.as_deref(),
         lang,
         keys.zones.as_deref(),
@@ -441,7 +450,12 @@ impl Keys {
 }
 
 /// The AI log's door: what an AI seat's mind said (debug builds only).
-fn ai_log_button(commands: &mut Commands, fonts: &UiFonts, open: bool, lang: Lang) -> Entity {
+fn ai_log_button(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    next: StripRevision,
+    lang: Lang,
+) -> Entity {
     let name = format!(
         "{} · {}",
         Phrase::RoomAi.text(lang),
@@ -450,125 +464,126 @@ fn ai_log_button(commands: &mut Commands, fonts: &UiFonts, open: bool, lang: Lan
     panel_button(
         commands,
         fonts,
-        open,
+        (next.built, next.ai_log),
         glyph::HOUSE,
         icons::tip(lang, &name, None, Phrase::ShelfTipAiLog.text(lang)),
         MenuAction::ToggleAiLog,
     )
 }
 
-/// The chat's door (the beta.8 chat window design §4.1): two speech bubbles,
-/// left of the log's scroll, with the unread count at its top-right corner,
-/// outside it, as the card's count badge stands; rose while a whisper or a
-/// mention is among them. Never held.
-fn chat_button(
+/// The door to the gear of a Tower run.
+fn tower_button(
     commands: &mut Commands,
     fonts: &UiFonts,
-    open: bool,
-    count: u32,
-    urgent: bool,
+    look: (Controls, bool),
     lang: Lang,
     key: Option<&str>,
 ) -> Entity {
-    let ground = if open {
-        palette::DIALOG_LIT
-    } else {
-        palette::DIALOG
-    };
-    let hint = if count > 0 {
-        baylee_client_core::social::ChatPhrase::ChatDoor.fill(lang, &[&count.to_string()])
-    } else {
-        baylee_client_core::social::ChatPhrase::ChatTitle
-            .text(lang)
-            .to_string()
-    };
-    let button = commands
-        .spawn((
-            Node {
-                width: px(TRAY_BTN),
-                height: px(TRAY_BTN),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px(1)),
-                border_radius: btn_radius(),
-                ..default()
-            },
-            BackgroundColor(ground),
-            BorderColor::all(palette::DIALOG_LINE),
-            crate::shellkit::surfaces::elevation_control(),
-            UiButton,
-            Feel::new(ground),
-            crate::ambience::FeelShadow,
-            icons::tip(lang, &hint, key, Phrase::ShelfTipChat.text(lang)),
-            MenuButton {
-                action: MenuAction::ToggleChat,
-            },
-            children![(
-                Text::new(glyph::CHAT.to_string()),
-                icon_tf(fonts, TRAY_ICON_PT),
-                TextColor(FREE_INK),
-                Pickable::IGNORE,
-            )],
-        ))
-        .id();
+    let name = Phrase::EchoesRunTableItems.text(lang);
+    let says = Phrase::ActToggleTowerItems.text(lang);
+    let words = icons::tip(lang, name, key, says);
+    let action = MenuAction::ToggleTowerItems;
+    panel_button(commands, fonts, look, glyph::DIAMOND, words, action)
+}
+
+/// The chat's door: whether its window is up, how much is unread, and whether
+/// a whisper or a mention is among it. Never held.
+fn chat_button(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    built: Controls,
+    (open, count, urgent): (bool, u32, bool),
+    lang: Lang,
+    key: Option<&str>,
+) -> Entity {
+    let button = panel_button(
+        commands,
+        fonts,
+        (built, open),
+        glyph::CHAT,
+        chat_words(lang, count, key),
+        MenuAction::ToggleChat,
+    );
     if count > 0 {
-        let text = if count > 99 {
-            "99+".to_string()
-        } else {
-            count.to_string()
-        };
-        let badge = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: px(-7),
-                    right: px(-7),
-                    min_width: px(14),
-                    height: px(14),
-                    padding: UiRect::horizontal(px(3)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    border_radius: BorderRadius::all(px(7)),
-                    ..default()
-                },
-                BackgroundColor(if urgent {
-                    crate::chatglass::WHISPER_INK
-                } else {
-                    palette::CANDLE
-                }),
-                BoxShadow::new(
-                    Color::srgba(0.0, 0.0, 0.0, 0.42),
-                    px(0.0),
-                    px(1.5),
-                    px(0.0),
-                    px(4.0),
-                ),
-                Pickable::IGNORE,
-                children![(
-                    Text::new(text),
-                    tf(fonts, 8.5),
-                    TextColor(palette::DIALOG),
-                    Pickable::IGNORE,
-                )],
-            ))
-            .id();
+        let badge = unread_badge(commands, fonts, count, urgent);
         commands.entity(button).add_child(badge);
     }
     button
 }
 
+/// What the chat's door is called: with its unread count while it has one.
+fn chat_words(
+    lang: Lang,
+    count: u32,
+    key: Option<&str>,
+) -> (crate::hud::Hint, bevy::a11y::AccessibilityNode) {
+    use baylee_client_core::social::ChatPhrase;
+    let name = if count > 0 {
+        ChatPhrase::ChatDoor.fill(lang, &[&count.to_string()])
+    } else {
+        ChatPhrase::ChatTitle.text(lang).to_string()
+    };
+    icons::tip(lang, &name, key, Phrase::ShelfTipChat.text(lang))
+}
+
+/// The unread count at the top-right corner of the chat's door (the beta.8
+/// chat window design §4.1), outside it, as the card's count badge stands;
+/// rose while a whisper or a mention is among them.
+fn unread_badge(commands: &mut Commands, fonts: &UiFonts, count: u32, urgent: bool) -> Entity {
+    let text = if count > 99 {
+        "99+".to_string()
+    } else {
+        count.to_string()
+    };
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(-7),
+                right: px(-7),
+                min_width: px(14),
+                height: px(14),
+                padding: UiRect::horizontal(px(3)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(px(7)),
+                ..default()
+            },
+            BackgroundColor(if urgent {
+                crate::chatglass::WHISPER_INK
+            } else {
+                palette::CANDLE
+            }),
+            BoxShadow::new(
+                Color::srgba(0.0, 0.0, 0.0, 0.42),
+                px(0.0),
+                px(1.5),
+                px(0.0),
+                px(4.0),
+            ),
+            Pickable::IGNORE,
+            children![(
+                Text::new(text),
+                tf(fonts, 8.5),
+                TextColor(palette::DIALOG),
+                Pickable::IGNORE,
+            )],
+        ))
+        .id()
+}
+
 /// A door to a panel: the game log's scroll (#262), the Tower's gear, the AI
-/// log. `open` lights its ground the way the zones button's is lit while the
-/// sheet is up.
+/// log, the chat's two speech bubbles. `open` lights its ground the way the
+/// zones button's is lit while the sheet is up.
 fn panel_button(
     commands: &mut Commands,
     fonts: &UiFonts,
-    open: bool,
+    (controls, open): (Controls, bool),
     mark: char,
     words: (crate::hud::Hint, bevy::a11y::AccessibilityNode),
     action: MenuAction,
 ) -> Entity {
-    let button = icons::icon_button(commands, fonts, Controls::default(), mark, Look::door(open));
+    let button = icons::icon_button(commands, fonts, controls, mark, Look::door(open));
     commands
         .entity(button)
         .insert((words, MenuButton { action }));
@@ -591,7 +606,7 @@ fn panel_button(
 fn zone_button(
     commands: &mut Commands,
     fonts: &UiFonts,
-    open: bool,
+    (controls, open): (Controls, bool),
     held_by: Option<&str>,
     lang: Lang,
     key: Option<&str>,
@@ -601,7 +616,7 @@ fn zone_button(
     } else {
         Look::door(open)
     };
-    let button = icons::icon_button(commands, fonts, Controls::default(), glyph::ZONES, look);
+    let button = icons::icon_button(commands, fonts, controls, glyph::ZONES, look);
     let name = Phrase::ShelfZones.text(lang);
     if let Some(question) = held_by {
         let says = Phrase::ShelfTipZonesHeld.fill(lang, &[question]);
@@ -647,7 +662,7 @@ mod tests {
     /// burger's size.
     #[test]
     fn the_doors_stand_in_the_bar_directly_left_of_the_burger() {
-        let node = root_node();
+        let node = root_node(Controls::default());
         let (Val::Px(bottom), Val::Px(h)) = (node.bottom, node.height) else {
             panic!("the row is placed in pixels or this test reads nothing");
         };
@@ -674,13 +689,13 @@ mod tests {
         );
         assert_eq!(node.left, Val::Auto, "a left edge would stretch it wide");
         assert_eq!(
-            px(TRAY_BTN),
+            px(icons::ICON),
             px(menu::BURGER),
             "three doors of two sizes are not a set"
         );
         assert_eq!(
             node.height,
-            px(TRAY_BTN),
+            px(icons::ICON),
             "the row is its buttons and nothing round them"
         );
     }
@@ -731,12 +746,19 @@ mod tests {
                 zone_button(
                     &mut commands,
                     &fonts,
-                    true,
+                    (Controls::default(), true),
                     Some("Choose a card"),
                     Lang::En,
                     Some("G"),
                 ),
-                zone_button(&mut commands, &fonts, true, None, Lang::En, Some("G")),
+                zone_button(
+                    &mut commands,
+                    &fonts,
+                    (Controls::default(), true),
+                    None,
+                    Lang::En,
+                    Some("G"),
+                ),
             )
         };
         queue.apply(app.world_mut());
@@ -757,11 +779,15 @@ mod tests {
             "a key that does nothing now is not named"
         );
         assert!(
-            app.world().get::<UiButton>(held).is_none(),
+            app.world()
+                .get::<crate::ui_button::UiButton>(held)
+                .is_none(),
             "a held tray button still answers the pointer"
         );
         assert!(
-            app.world().get::<UiButton>(free).is_some(),
+            app.world()
+                .get::<crate::ui_button::UiButton>(free)
+                .is_some(),
             "a free tray button answers nothing"
         );
         assert!(
@@ -791,7 +817,10 @@ mod tests {
             })
             .init_resource::<StripRevision>()
             .add_systems(Update, sync_tray_strip);
-        let strip = app.world_mut().spawn((TrayStrip, root_node())).id();
+        let strip = app
+            .world_mut()
+            .spawn((TrayStrip, root_node(Controls::default())))
+            .id();
         app.update();
         let kids: Vec<Entity> = app
             .world()
@@ -856,7 +885,7 @@ mod tests {
         /// function takes a `Query<&Window>` and this test has no world.
         const BAND: (f32, f32) = (1200.0, 800.0 - EDGE - hand::HAND_ZONE_H);
 
-        let node = root_node();
+        let node = root_node(Controls::default());
         let Val::Px(right) = node.right else {
             panic!("the strip is placed in pixels or this test reads nothing");
         };
@@ -869,14 +898,14 @@ mod tests {
 
         // Where the layout puts the button, from the window's own edges: the
         // zones are the row's right end.
-        let want_x = BAND.0 - right - TRAY_BTN / 2.0;
+        let want_x = BAND.0 - right - icons::ICON / 2.0;
         // `bottom` is measured up from the window's bottom edge and the band
         // stops `hand::HAND_ZONE_H` above it, so the row's own top is this
         // far below the band's bottom, down in the shelf.
         let row_top = BAND.1 + (hand::HAND_ZONE_H - bottom) - height;
         let want_y = row_top + height / 2.0;
 
-        let got = zones_button_centre(BAND);
+        let got = zones_button_centre(BAND, Controls::default());
         assert!(
             (got.x - want_x).abs() < 0.01 && (got.y - want_y).abs() < 0.01,
             "the flight is aimed at {got:?}, the button is drawn at \

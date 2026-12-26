@@ -96,8 +96,17 @@ fn each_end_takes_what_it_says_it_takes() {
                     switches: true,
                     ai_log: true,
                     chat,
-                    tower: false,
+                    ..default()
                 };
+                let doors = doors.sized(controls, window_w);
+                // A pointer's two ends are one set of buttons, and a finger's
+                // wherever the question has the room it needs beside them.
+                let one_set = sorts.iter().chain(&right).all(|button| {
+                    let width = shelf.stands(*button).width();
+                    (width - controls.icon() * scale).abs() <= 1.0
+                });
+                assert_eq!(one_set, doors.built == controls, "{size} {input:?}");
+                assert!(one_set || (input == InputClass::Touch && size.x < 1920));
                 let (left, right) = (union(&shelf, &sorts), union(&shelf, &right));
                 let wide = size.as_vec2().x;
                 let slack = 1.0;
@@ -120,6 +129,50 @@ fn each_end_takes_what_it_says_it_takes() {
                 assert!((left.max.y - right.max.y).abs() <= slack);
             }
         }
+    }
+}
+
+/// The hand that plays changes at a table, and the doors stand beside the
+/// burger under either; the next table's strip stands there too.
+#[test]
+fn the_right_end_follows_the_hand_that_plays() {
+    use InputClass::{Pointer, Touch};
+    let mut shelf = Shelf::new(full_table(1), UVec2::new(844, 390), Pointer);
+    for (input, new_table) in [
+        (Touch, false),
+        (Pointer, false),
+        (Touch, false),
+        (Touch, true),
+    ] {
+        shelf.app.insert_resource(input);
+        if new_table {
+            let strip = shelf.all::<tray::TrayStrip>()[0];
+            let world = shelf.app.world_mut();
+            let root = world.get::<ChildOf>(strip).map(ChildOf::parent);
+            world.despawn(strip);
+            let strip = tray::spawn_tray_strip(&mut world.commands());
+            if let Some(root) = root {
+                world.commands().entity(root).add_child(strip);
+            }
+            world.flush();
+        }
+        shelf.settle();
+        let (_, right) = ends(&mut shelf);
+        let mut places: Vec<Rect> = right.iter().map(|b| shelf.stands(*b)).collect();
+        places.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+        let gaps: Vec<f32> = places.windows(2).map(|b| b[1].min.x - b[0].max.x).collect();
+        let doors = &gaps[2..];
+        assert!(
+            gaps[1] > gaps[0],
+            "{input:?}: the pair stands apart: {gaps:?}"
+        );
+        assert!(
+            doors
+                .iter()
+                .chain(&gaps[..1])
+                .all(|gap| (2.0..=4.5).contains(gap)),
+            "{input:?}: equal gaps: {gaps:?}"
+        );
     }
 }
 

@@ -66,6 +66,9 @@ const HINT_GAP: f32 = 8.0;
 /// The widest the bubble grows before it wraps.
 const HINT_MAX_W: f32 = 340.0;
 
+/// The air left and right of its words.
+const HINT_PAD_X: f32 = 9.0;
+
 /// A control wider than this has its bubble where the pointer came onto it
 /// rather than over its middle.
 const HINT_WIDE: f32 = 96.0;
@@ -333,6 +336,10 @@ fn spawn_bubble(commands: &mut Commands, fonts: &UiFonts) {
             TextColor(palette::DIALOG_INK),
             Node {
                 display: Display::None,
+                // On the words and not on the bubble: an absolute node's
+                // height is taken before its own widest is applied, and was a
+                // line short of a sentence that wrapped.
+                max_width: px(HINT_MAX_W - 2.0 * (HINT_PAD_X + 1.0)),
                 ..default()
             },
             Pickable::IGNORE,
@@ -345,8 +352,7 @@ fn spawn_bubble(commands: &mut Commands, fonts: &UiFonts) {
             position_type: PositionType::Absolute,
             flex_direction: FlexDirection::Column,
             row_gap: px(2),
-            max_width: px(HINT_MAX_W),
-            padding: UiRect::axes(px(9), px(5)),
+            padding: UiRect::axes(px(HINT_PAD_X), px(5)),
             border: UiRect::all(px(1)),
             border_radius: BorderRadius::all(px(5)),
             ..default()

@@ -309,9 +309,7 @@ pub(super) fn burger(
     let button = icons::icon_button(
         commands,
         fonts,
-        // A finger's burger is the square it was; only the switches and the
-        // sort button grew.
-        Controls::default(),
+        revision.doors.built,
         glyph::BARS,
         Look::door(revision.menu_open),
     );

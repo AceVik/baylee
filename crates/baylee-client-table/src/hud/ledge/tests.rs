@@ -22,7 +22,9 @@ pub(super) fn both_ends(window_w: i32, controls: Controls, chat: bool) -> (f32, 
         ai_log: false,
         chat,
         tower: true,
+        ..default()
     };
+    let doors = doors.sized(controls, window_w);
     (
         tools::reserved(orders.len(), controls),
         doors.reserved(controls),

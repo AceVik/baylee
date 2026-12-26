@@ -193,6 +193,7 @@ pub fn reveal_tray(
     prefs: Res<crate::prefs::Prefs>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
+    strip: Option<Res<super::StripRevision>>,
     mut reveal: ResMut<TrayReveal>,
     mut panels: Query<(&Node, &mut UiTransform), With<TrayPanel>>,
     // The same two queries [`sync_tray`] tears the sheet down with, and
@@ -225,7 +226,8 @@ pub fn reveal_tray(
     }
 
     let band = band_of(&windows, ui.as_deref());
-    let target = super::ledge::tray::zones_button_centre(band);
+    let controls = strip.map_or_else(default, |strip| strip.built);
+    let target = super::ledge::tray::zones_button_centre(band, controls);
     // Ease-out on the way in, ease-*in* on the way out: a thing arriving
     // slows into place and a thing leaving gathers speed, which is the same
     // pair `motion::opening` and `motion::shutting` are.
