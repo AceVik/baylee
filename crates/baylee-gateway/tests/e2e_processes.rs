@@ -66,32 +66,113 @@ async fn a_real_agent_starts_a_real_engine_for_a_real_seat() {
     a_game_is_played(gw.port).await;
 }
 
-/// The same with nothing set up but the database: the gateway starts the
-/// agent beside it, and nobody is left when it is killed.
-#[tokio::test]
-#[ignore = "needs programs built first; see the module header"]
-async fn a_gateway_with_only_a_database_brings_its_own_agent() {
+/// A gateway with nothing set up but its database, and nothing fetched.
+fn turnkey(label: &str, state: &std::path::Path) -> common::Gateway {
     assert!(
         sibling("baylee-agent").is_some() && sibling("baylee-engine-server").is_some(),
         "build the programs first, as the module header says"
     );
-    let state = tempfile::tempdir().expect("a state directory");
-    let mut gw = common::spawn_gateway_with(
-        "turnkey",
+    common::spawn_gateway_with(
+        label,
         &[
             ("BAYLEE_COMPANIONS", String::new()),
             ("BAYLEE_AGENT_TOKEN", String::new()),
-            // Nothing is fetched in a test.
             ("BAYLEE_PACKAGES", "off".into()),
-            ("BAYLEE_STATE_DIR", state.path().display().to_string()),
+            ("BAYLEE_STATE_DIR", state.display().to_string()),
         ],
-    );
-    a_game_is_played(gw.port).await;
-    gw.crash();
+    )
 }
 
-/// Somebody signs in, brings a deck and is asked something by an engine.
-async fn a_game_is_played(port: u16) {
+/// Every process `of` started, and what those started, by `ps`.
+fn descendants(of: u32) -> Vec<u32> {
+    let all = std::process::Command::new("ps")
+        .args(["-A", "-o", "pid=,ppid="])
+        .output()
+        .unwrap();
+    let all: Vec<(u32, u32)> = String::from_utf8(all.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|l| {
+            let mut ids = l.split_whitespace().filter_map(|id| id.parse().ok());
+            Some((ids.next()?, ids.next()?))
+        })
+        .collect();
+    let mut found = vec![of];
+    let mut at = 0;
+    while let Some(parent) = found.get(at).copied() {
+        found.extend(all.iter().filter(|(_, p)| *p == parent).map(|(id, _)| *id));
+        at += 1;
+    }
+    found.split_off(1)
+}
+
+fn signal(name: &str, ids: &[u32]) -> bool {
+    std::process::Command::new("kill")
+        .arg(name)
+        .args(ids.iter().map(ToString::to_string))
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+async fn all_gone(ids: &[u32]) {
+    for _ in 0..common::WAIT_TRIES {
+        if ids.iter().all(|id| !signal("-0", &[*id])) {
+            return;
+        }
+        tokio::time::sleep(common::WAIT_STEP).await;
+    }
+    panic!("somebody of {ids:?} is still there");
+}
+
+/// The same with nothing set up but the database: the gateway starts the
+/// agent beside it, and nobody is left when it is killed, however the agent
+/// ended before.
+#[tokio::test]
+#[ignore = "needs programs built first; see the module header"]
+async fn a_gateway_with_only_a_database_brings_its_own_agent() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let mut gw = turnkey("turnkey", state.path());
+    a_game_is_played(gw.port).await;
+    let mut everybody = descendants(gw.pid());
+    // The gateway, the agent and one engine.
+    assert_eq!(everybody.len(), 3, "{everybody:?}");
+    let agent = everybody
+        .iter()
+        .copied()
+        .find(|id| descendants(gw.pid()).contains(id) && descendants(*id).len() == 1)
+        .expect("the agent with its engine");
+    assert!(signal("-KILL", &[agent]));
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    everybody.extend(descendants(gw.pid()));
+    assert!(everybody.len() > 4, "another agent: {everybody:?}");
+    gw.crash();
+    all_gone(&everybody).await;
+}
+
+/// systemd signals every process of a service at once. The game is stored
+/// all the same, and goes on when the service is back.
+#[tokio::test]
+#[ignore = "needs programs built first; see the module header"]
+async fn a_running_game_survives_a_signal_to_everybody() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let mut gw = turnkey("turnkey_term", state.path());
+    let (game, seat) = a_game_is_played(gw.port).await;
+    let everybody = descendants(gw.pid());
+    assert_eq!(everybody.len(), 3, "{everybody:?}");
+    assert!(signal("-TERM", &everybody));
+    assert!(gw.stop(), "it stops cleanly");
+    all_gone(&everybody).await;
+
+    gw.restart();
+    let mut ws = common::dial_seat(gw.port, &game, &seat).await;
+    is_asked(&mut ws).await;
+}
+
+/// Somebody signs in, brings a deck and is asked something by an engine; the
+/// game and their seat's token.
+async fn a_game_is_played(port: u16) -> (String, String) {
     let token = login(port, "processes", "process_player");
     let (status, body) = http(
         port,
@@ -126,28 +207,29 @@ async fn a_game_is_played(port: u16) {
     // win on an idle machine, which is the same assumption the wait budgets
     // above were raised for.
     let mut ws = common::dial_seat(port, &game_id, &seat_token).await;
+    is_asked(&mut ws).await;
+    (game_id, seat_token)
+}
 
+/// The seat is dealt in and asked something.
+async fn is_asked(ws: &mut common::Socket) {
     // The seat's first frame is the roster and the print table — and it came
     // out of a process the gateway started through an agent and cannot read.
-    let first = next(&mut ws).await;
+    let first = next(ws).await;
     assert!(
         matches!(first, Some(v1::envelope::Msg::GameStatic(_))),
         "expected the opening payload, got {first:?}"
     );
     // And then the game actually asks the player something.
     for _ in 0..20 {
-        if let Some(v1::envelope::Msg::ChoiceRequest(_)) = next(&mut ws).await {
+        if let Some(v1::envelope::Msg::ChoiceRequest(_)) = next(ws).await {
             return;
         }
     }
     panic!("the engine never asked the seat anything");
 }
 
-async fn next(
-    ws: &mut tokio_tungstenite::WebSocketStream<
-        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
-    >,
-) -> Option<v1::envelope::Msg> {
+async fn next(ws: &mut common::Socket) -> Option<v1::envelope::Msg> {
     loop {
         let frame = tokio::time::timeout(std::time::Duration::from_secs(20), ws.next())
             .await
