@@ -7,7 +7,9 @@ mod support;
 
 use baylee_update::apply::{self, Install};
 use baylee_update::check::{Checker, Context, Manual, Outcome};
+use baylee_update::download::Manners;
 use baylee_update::download::Tuning;
+use baylee_update::pace::Pace;
 use baylee_update::plan::Os;
 use baylee_update::progress::{Stage, Transfer};
 use baylee_update::service::{Command, Report, Service, Settings};
@@ -440,7 +442,7 @@ fn service(origin: &Origin, install: &Install, tuning: Tuning) -> Service {
         context(install),
         Settings::default(),
         false,
-        Duration::from_hours(1),
+        Pace::every(Duration::from_hours(1)),
     )
     .unwrap()
 }
@@ -525,4 +527,80 @@ fn cancel_throws_away_what_arrived() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(origin.requests_for(&path).len(), asked);
     assert_eq!(apply::staged(&install), None);
+}
+
+/// [`service`], with a game on from its first moment and a short pace.
+fn beside_a_game(origin: &Origin, install: &Install, streams: usize) -> Service {
+    let api = format!("{}/releases", origin.base);
+    Service::start_with(
+        move |control| {
+            control.behave(Manners::Quiet);
+            let mut checker = Checker::with_control(api, OLD, control);
+            checker.tune(quick(streams));
+            checker
+        },
+        context(install),
+        Settings::default(),
+        false,
+        Pace {
+            first: [Duration::from_millis(50); 3],
+            ..Pace::default()
+        },
+    )
+    .unwrap()
+}
+
+/// While a game is on, a download keeps to one connection and a gentle rate,
+/// and still ends with the update staged.
+#[test]
+fn beside_a_game_a_download_is_one_gentle_stream() {
+    let origin = Origin::start();
+    let (path, bytes) = publish(&origin);
+    let (_, install, _) = installed(OS, OLD, "dl-quiet");
+    let begun = Instant::now();
+    let service = beside_a_game(&origin, &install, 3);
+    let reports = until_done(&service);
+    assert!(
+        matches!(reports.last(), Some(Report::Done(Outcome::Staged { .. }))),
+        "{reports:?}"
+    );
+    let least = Duration::from_micros(bytes.len() as u64 * 8 / 10);
+    assert!(begun.elapsed() >= least, "faster than the gentle rate");
+    assert_eq!(origin.most_at_once(), 1);
+    assert!(!origin.requests_for(&path).is_empty());
+}
+
+/// A download reads nothing while the game's own connection suffers, and is
+/// neither paused nor failed by it. The game over, it ends at full speed.
+#[test]
+fn a_download_yields_to_the_games_connection_and_carries_on_after_it() {
+    let origin = Origin::start();
+    let (_, bytes) = publish(&origin);
+    let (_, install, _) = installed(OS, OLD, "dl-yield");
+    let service = beside_a_game(&origin, &install, 2);
+    let mut seen = Vec::new();
+    until_received(&service, 32 * 1024, &mut seen);
+    service.behave(Manners::Yield);
+    std::thread::sleep(Duration::from_millis(600));
+    let received = |reports: &mut dyn Iterator<Item = Report>| {
+        reports
+            .filter_map(|r| match r {
+                Report::Stage(Stage::Downloading(r)) => Some(r.received),
+                Report::Done(outcome) => panic!("ended: {outcome:?}"),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    received(&mut service.reports.try_iter());
+    std::thread::sleep(Duration::from_millis(700));
+    let mut held = received(&mut service.reports.try_iter());
+    held.dedup();
+    assert!(held.len() <= 1, "bytes arrived meanwhile: {held:?}");
+    assert!(held.iter().all(|received| *received < bytes.len() as u64));
+    service.behave(Manners::Free);
+    let reports = until_done(&service);
+    assert!(
+        matches!(reports.last(), Some(Report::Done(Outcome::Staged { .. }))),
+        "{reports:?}"
+    );
 }

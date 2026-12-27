@@ -55,7 +55,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UpdatePrefs {
-    /// Ask GitHub at start and every six hours. Off: no request at all.
+    /// Ask GitHub at start, every hour, and whenever a gateway names a newer
+    /// version. Off: no request at all.
     pub check: bool,
     /// Download, verify and install a newer release by itself.
     pub install: bool,
@@ -553,6 +554,9 @@ pub struct UpdateNotice {
     pub last: Option<Progress>,
     /// What the last check said about the newer release.
     pub offered: Option<Offered>,
+    /// The release that is awaited: a gateway named it, or it is published
+    /// without this platform's package. It comes by itself.
+    pub expecting: Option<String>,
     /// When the last check ended.
     pub checked: Option<web_time::SystemTime>,
     /// The version running now.

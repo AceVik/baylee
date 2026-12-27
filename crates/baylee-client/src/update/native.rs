@@ -3,8 +3,9 @@
 //! At start, before anything else reads the installation, an update a crash
 //! interrupted is finished or undone, and one that finished last time is
 //! announced once ("Updated to X"). Then a thread (`baylee_update::service`)
-//! asks GitHub at start and every six hours, unless the player switched that
-//! off, and downloads, verifies and unpacks a newer release beside the
+//! asks GitHub at start, every hour, and soon and often while a gateway says
+//! that a release is coming ([`UpdateRequest::Hint`]), unless the player
+//! switched that off, and downloads, verifies and unpacks a newer release beside the
 //! installation. When the program ends (the `Drop` of its resource), a
 //! staged update replaces it. `docs/client.md` §"Updating" is the whole story.
 //!
@@ -32,11 +33,12 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_update::apply::{self, Install, Recovery, Unplaceable};
 use baylee_update::check::{Context, GITHUB_RELEASES, Interrupt, Manual, Outcome};
 use baylee_update::launch::{self, Blocked};
+use baylee_update::pace::Pace;
 use baylee_update::plan::Os;
 use baylee_update::progress::Stage;
 use baylee_update::relaunch;
 use baylee_update::relocate::{self, Destination, Moved, SystemTrash, Trash};
-use baylee_update::service::{self, Command, Report, Service, Settings};
+use baylee_update::service::{Command, Report, Service, Settings};
 use baylee_update::{VerifyingKey, Version, sign};
 use bevy::prelude::*;
 use std::path::{Path, PathBuf};
@@ -474,7 +476,7 @@ fn start(build: &Build, prefs: UpdatePrefs, notes: &mut Notes) -> Option<Service
         context,
         settings(prefs),
         build.dev,
-        service::EVERY,
+        Pace::default(),
     ) {
         Ok(service) => Some(service),
         Err(err) => {
@@ -561,6 +563,12 @@ fn receive(updater: Res<Updater>, mut notice: ResMut<UpdateNotice>, mut timed: L
 pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
     match report {
         Report::Checking { .. } => {}
+        Report::Expecting(version) => {
+            if let Some(version) = &version {
+                info!("updates: {version} is on its way");
+            }
+            notice.expecting = version;
+        }
         Report::Stage(Stage::Offered(details)) => {
             notice.offered = Some(Offered {
                 version: details.version,
@@ -692,7 +700,8 @@ pub(crate) fn finish(notice: &mut UpdateNotice, outcome: Outcome) {
     let asked = notice.asked == Some(Asked::Checking);
     let mut paused = None;
     let found = match outcome {
-        Outcome::UpToDate => return no_offer(notice, Asked::UpToDate),
+        // Not there for this platform yet: awaited, and nothing to offer.
+        Outcome::UpToDate | Outcome::Preparing { .. } => return no_offer(notice, Asked::UpToDate),
         Outcome::Unknown(why) => {
             info!("updates: could not check: {why}");
             return no_offer(notice, Asked::Failed);
