@@ -130,7 +130,9 @@ pub fn press(duel: &mut crate::Duel, control: TriggerPress) {
 const SOFT: Color = Color::srgb(0.66, 0.71, 0.78);
 /// The ground of a card row, over the panel's glass.
 const PLATE: Color = Color::srgba(0.60, 0.72, 0.84, 0.07);
-/// The same in the player's hand: it covers what it passes over.
+/// The ground under a row in the player's hand.
+const CARRIED: Color = Color::srgb(0.055, 0.07, 0.10);
+/// A card row in the player's hand: it covers what it passes over.
 const LIFTED: Color = Color::srgb(0.17, 0.21, 0.26);
 /// A control at rest.
 const KEY: Color = Color::srgba(0.60, 0.72, 0.84, 0.10);

@@ -324,7 +324,10 @@ pub fn move_the_rows(
     let mut gap = None;
     if let (Some(carried), Some(pressed)) = (drag.carried.as_mut(), drag.pressed) {
         let pointer = pressed.at.y / ui - list_top;
-        if held {
+        // A sheet drawn anew has no place on the screen for a frame, and
+        // nothing can be measured against it.
+        let stands = view > 0.0;
+        if held && stands {
             let push = if pointer < EDGE {
                 (pointer - EDGE).max(-EDGE) / EDGE
             } else if pointer > view - EDGE {
@@ -350,8 +353,11 @@ pub fn move_the_rows(
             .position(|(_, row)| row.object == carried.object)
         {
             let row = laid[from].1;
-            let at = (pointer + scroll.y - carried.grab)
-                .clamp(-row.height / 2.0, top - row.height / 2.0);
+            let at = if stands {
+                (pointer + scroll.y - carried.grab).clamp(-row.height / 2.0, top - row.height / 2.0)
+            } else {
+                row.top + row.off
+            };
             let middle = at + row.height / 2.0;
             let to = laid
                 .iter()
@@ -360,7 +366,7 @@ pub fn move_the_rows(
                 .count();
             // The order goes with the row, so the numbers and what they lead
             // to are said as it moves.
-            if to != carried.to {
+            if stands && to != carried.to {
                 carried.to = to;
                 crate::triggersheet::place(&mut duel, carried.object, to);
             }

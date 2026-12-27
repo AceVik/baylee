@@ -2661,27 +2661,34 @@ keeps; under it stand undo, redo and the quick orders (`triggerorder::ways`), of
 which only those are drawn that would change something. A row is its place on the
 rail, the card, its sentence with what it does in the brighter ink, a mark each for
 optional, a target or a mode still to be chosen, and remembered, and what the order
-has led to once it has resolved. From seven rows the rows stand close together. The
-foot says how many wait and the sum of it. A row moves by dragging (the others make
-room, `triggers::drag`), by its arrows, or from the keyboard; a finger carries it by
-its grip or after a hold, and otherwise scrolls. Its picture is the link to the
+has led to once it has resolved. The rows stand close
+together where they would only just not fit, and from seven rows (`sheet::MANY`)
+each says only what it does. The foot says how many wait and the sum of it. A row
+moves by dragging (the others make room, `triggers::drag`), by its arrows, or from
+the keyboard; a finger carries it by its grip or after a hold, and otherwise
+scrolls. The order goes with a carried row (`triggersheet::carry`), so numbers,
+forecast and warnings are said as it moves; it stays a row of its own beside its
+twins until it is let go, and one undo takes the whole carry back. Its picture is the link to the
 hover preview, because a preview opened from the row would stand over the words
 being read; the row under the pointer, or the keyboard's, lights on the table what
 it comes from and is about (`triggersheet::Lit`). *Look at the table* folds the
 sheet to a bar and lifts the veil. The clock's answer is the offer, so
 `ledge::clock_answer` names Confirm only while the rows stand as offered; the
-sheet's head shows the time once it is short.
+sheet's head shows the time once it is short. The player's text step scales the
+whole sheet (`triggers::Size`), not below 0.9; a low window gets a size of its own
+that is read at arm's length, over the whole width and below the corner's controls.
 
 **The forecast** (`triggerorder::forecast`) runs the order over life, poison and
 draws by the same arithmetic as `outcome`, and says only what is certain. A row
-about which something is still to be decided is marked open and moves nothing, and
+about which something is still to be decided is marked open (an ellipsis) and moves nothing, and
 nothing is said of what a trigger sets off that is not one of these.
 
 **How far an answer reaches** (`triggerorder::rule::Reach`) is chosen beside
 Confirm: only this time (nothing is kept), remember (the pairs above, as before and
 the default), this whole game, or always. The last two lay down a rule: the order
 of a set of abilities, however many copies of each wait, and a question of exactly
-that set is answered by it without asking. A rule of the game is kept in this
+that set is answered by it without asking, once (`Triggers::sent`): nothing is
+drawn while the answer is on its way, and a refusal leaves the sheet to the player. A rule of the game is kept in this
 device's book under the game's name, so a restart keeps it, and ends with the game;
 one for always is an entry of `TriggerMemory::rules` and rides with the account.
 There is no rule over a trigger without a key, for an order that parts copies of

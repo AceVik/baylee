@@ -1,5 +1,5 @@
-TriggerSortTitle = Auslöser ordnen
-TriggerSortCount = { $count } Auslöser
+TriggerSortTitle = Trigger ordnen
+TriggerSortCount = { $count } Trigger
 TriggerSortSame = Jede Reihenfolge führt zum selben Ergebnis.
 TriggerSortHeldLoss = Deine Regel würde hier verlieren, darum entscheidest du.
 TriggerSortHeldWin = Deine Regel würde hier einen Sieg verpassen, darum entscheidest du.
@@ -28,8 +28,8 @@ TriggerReachGame = Ganze Partie
 TriggerReachGameTip = In dieser Partie nicht mehr gefragt, egal wie viele Kopien warten.
 TriggerReachAlways = Immer
 TriggerReachAlwaysTip = Zu genau diesen Fähigkeiten in keiner Partie mehr gefragt.
-TriggerNoRuleNameless = Diesen Auslöser von { $card } könnte eine Regel nicht wiedererkennen.
-TriggerNoRuleApart = Eine Regel hält alle Auslöser von { $card } zusammen, wie vorgeschlagen.
+TriggerNoRuleNameless = Diesen Trigger von { $card } könnte eine Regel nicht wiedererkennen.
+TriggerNoRuleApart = Eine Regel hält alle Trigger von { $card } zusammen, wie vorgeschlagen.
 TriggerNoRuleTooMany = Zu viele verschiedene Fähigkeiten für eine Regel.
 TriggerForecast =
     Wohin das führt
@@ -52,7 +52,7 @@ TriggerStatsMet = Diese zusammen
 TriggerStatsRules = Von Regeln geordnet
 TriggerStatsBrought = Diese Partie gebracht
 TriggerStatsSplit = { $game } diese Partie · { $all } insgesamt
-TriggerRuleSorted = { $count } Auslöser nach deiner Regel geordnet
+TriggerRuleSorted = { $count } Trigger nach deiner Regel geordnet
 TriggerRuleAsk = Wieder fragen
 TriggerRuleAskTip = Die Regel endet. Ihre Reihenfolge bleibt als Vorschlag.
 TriggerRuleHead = Ohne Fragen geordnet · { $reach }

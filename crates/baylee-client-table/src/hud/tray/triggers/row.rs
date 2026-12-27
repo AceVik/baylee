@@ -142,6 +142,13 @@ fn spawn_row(
     trigger: &OrderedTrigger,
     state: Standing,
 ) -> Entity {
+    // In the hand it hides what it passes over, its figures and its number
+    // among them.
+    let (ground, warm) = if state.carried {
+        (CARRIED, CARRIED)
+    } else {
+        (Color::NONE, PLATE.with_alpha(0.04))
+    };
     let slot = commands
         .spawn((
             TrayCard { object: row.id },
@@ -158,8 +165,8 @@ fn spawn_row(
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(Color::NONE),
-            Feel::tinting_to(Color::NONE, PLATE.with_alpha(0.04)),
+            BackgroundColor(ground),
+            Feel::tinting_to(ground, warm),
             ZIndex(0),
         ))
         .observe(drag::pressed)
