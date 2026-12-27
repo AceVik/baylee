@@ -59,6 +59,18 @@ impl Host {
         Self { agent, registered }
     }
 
+    /// Stops the gateway as an update does and starts it again at its address.
+    /// The agent stays and dials again.
+    pub(super) fn restart_gateway(&mut self) {
+        let gateway = &mut self.registered.gateway;
+        let port = gateway.port;
+        assert!(gateway.stop());
+        gateway.env.push(("PORT".into(), port.to_string()));
+        gateway.restart();
+        assert_eq!(gateway.port, port);
+        common::central_ready(port);
+    }
+
     pub(super) fn crash_gateway(&mut self) {
         assert!(self.agent.0.try_wait().unwrap().is_none());
         self.registered.gateway.crash();

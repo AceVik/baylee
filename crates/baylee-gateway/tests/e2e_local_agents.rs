@@ -75,7 +75,7 @@ use futures_util::SinkExt;
 use prost::Message as _;
 
 #[cfg(unix)]
-async fn over_unix(
+pub(crate) async fn over_unix(
     path: &std::path::Path,
     route: &str,
 ) -> tokio_tungstenite::WebSocketStream<tokio::net::UnixStream> {
@@ -86,7 +86,7 @@ async fn over_unix(
         .0
 }
 #[cfg(unix)]
-async fn say<S>(ws: &mut tokio_tungstenite::WebSocketStream<S>, msg: v1::envelope::Msg)
+pub(crate) async fn say<S>(ws: &mut tokio_tungstenite::WebSocketStream<S>, msg: v1::envelope::Msg)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -98,7 +98,7 @@ where
     .expect("send");
 }
 #[cfg(unix)]
-async fn hear<S>(ws: &mut tokio_tungstenite::WebSocketStream<S>) -> v1::envelope::Msg
+pub(crate) async fn hear<S>(ws: &mut tokio_tungstenite::WebSocketStream<S>) -> v1::envelope::Msg
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {

@@ -18,6 +18,35 @@ fn agent(engine: &Identity, occupied: bool) -> Agent {
     }
 }
 
+/// A ranked duel is played on one engine only: this gateway's own build, and
+/// where the gateway brings its agent along, only if the signed release has
+/// that very engine.
+#[test]
+fn a_ranked_engine_is_this_build_s_and_under_a_supervisor_the_signed_release_s_too() {
+    let own = own_ranked();
+    let mut other = own.clone();
+    other.cards = format!("registry@{}", "0".repeat(40));
+    let mut agents = Agents::default();
+    assert_eq!(
+        agents.ranked_identity(),
+        Ok(own.clone()),
+        "the operator's agent"
+    );
+    for (release, chosen) in [
+        (Vec::new(), Err(NoRanked::NoRelease)),
+        (
+            vec![native(Variant::Standard), own.clone()],
+            Ok(own.clone()),
+        ),
+        // Changed source, or a commit past the release's.
+        (vec![other], Err(NoRanked::OtherSource)),
+        (vec![native(Variant::Standard)], Err(NoRanked::OtherSource)),
+    ] {
+        agents.brought = Some(release);
+        assert_eq!(agents.ranked_identity(), chosen);
+    }
+}
+
 #[test]
 fn ranked_inventory_distinguishes_full_from_missing_and_counts_only_the_exact_build() {
     let current = native(Variant::StandardLoops);

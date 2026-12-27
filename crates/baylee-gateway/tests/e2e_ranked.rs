@@ -248,7 +248,7 @@ async fn a_ranked_game(
     String,
     [String; 2],
 ) {
-    let log = [("RUST_LOG", "baylee_gateway=debug".to_owned())];
+    let log = [("RUST_LOG", "baylee_gateway=info".to_owned())];
     let (gw, settings) = stub_central::gateway_with(stub, label, &log);
     for key in [1, 2] {
         stub_central::linked(&gw, stub, key);
@@ -302,6 +302,31 @@ async fn a_ranked_match_goes_on_across_a_restart() {
         401,
         "a session of the old process opens nothing"
     );
+    ends_scored(&gw, &stub, id, &game).await;
+    assert_eq!(gw.scalar("SELECT count(*) FROM running_game"), 0);
+}
+
+/// A database that was only restarted ends no ranked match: the gateway is the
+/// ranked host again as soon as it has its lock back, and the game never
+/// stopped.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_outlives_a_lost_database_connection() {
+    let stub = stub_central::Stub::serve(Duration::ZERO);
+    let (gw, _settings, _agent, id, game, _) = a_ranked_game(&stub, "ranked_lock").await;
+    let ended = gw.scalar(
+        "SELECT count(pg_terminate_backend(pid)) FROM pg_locks WHERE locktype = 'advisory' \
+         AND objid::bigint = hashtext(current_schema() || '/baylee/ranked/v1')::bigint \
+         & 4294967295",
+    );
+    assert_eq!(ended, 1, "one connection makes this the ranked host");
+    ends_scored(&gw, &stub, id, &game).await;
+}
+
+/// Both players are given their chairs of `game` back, one gives up, and the
+/// match is scored once.
+async fn ends_scored(gw: &common::Gateway, stub: &stub_central::Stub, id: uuid::Uuid, game: &str) {
+    let path = format!("/ranked/{id}/play");
+    let back = serde_json::json!({"game": game}).to_string();
     let mut seats = Vec::new();
     for key in [1, 2] {
         let bearer = stub.game_bearer(gw.port, key, id);
@@ -312,7 +337,7 @@ async fn a_ranked_match_goes_on_across_a_restart() {
                 if out == 200 {
                     return grant;
                 }
-                assert_eq!(out, 503, "{grant} {}", gw.logs());
+                assert_eq!(out, 503, "{grant}");
                 tokio::time::sleep(common::WAIT_STEP).await;
             }
         })
@@ -320,7 +345,7 @@ async fn a_ranked_match_goes_on_across_a_restart() {
         .unwrap_or_else(|_| panic!("no chair: {}", gw.logs()));
         assert_eq!(common::json_field(&grant, "game_id"), game);
         let token = common::json_field(&grant, "seat_token");
-        seats.push(common::dial_seat(gw.port, &game, token).await);
+        seats.push(common::dial_seat(gw.port, game, token).await);
     }
     let [first, second] = &mut seats[..] else {
         panic!("two seats");
@@ -340,7 +365,6 @@ async fn a_ranked_match_goes_on_across_a_restart() {
     .expect("the match is scored");
     assert_eq!(stub.ranked_result(), Some((Outcome::SecondWins, 2)));
     assert_eq!(stub.ranked_voided(), None);
-    assert_eq!(gw.scalar("SELECT count(*) FROM running_game"), 0);
 }
 
 /// A ranked match an older release's engine began goes on on exactly that

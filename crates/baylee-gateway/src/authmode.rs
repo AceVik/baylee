@@ -216,7 +216,7 @@ pub(crate) struct ConsoleAuthMode {
     mode: AuthMode,
     /// @description Where it comes from: the operator's `BAYLEE_AUTH_MODE`,
     /// which the console cannot change, an admin's choice here, or the
-    /// default, `central`.
+    /// default: `central` on a gateway linked to Central, else `guests`.
     /// @openapi enum: [environment, console, default]
     source: &'static str,
     /// @description When an admin chose it, `null` unless `source` is

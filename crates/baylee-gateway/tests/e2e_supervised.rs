@@ -1,0 +1,314 @@
+//! A gateway that brings its own parts along, seen from its supervisor: these
+//! tests are that supervisor (`baylee_companions::wire`), so nothing is
+//! fetched and no other program is needed. The real one is in
+//! `e2e_processes`.
+
+use crate::common::{self, Gateway, http, json_field};
+use crate::e2e_local_agents::{hear, over_unix, say};
+use crate::e2e_manage::{COLLEAGUE, House, PLAYER};
+use crate::stub_central::{Stub, linked};
+use baylee_client_core::manage::asks::Order;
+use baylee_client_core::manage::server::{Server, UpdateMode, UpdateStage};
+use baylee_companions::wire::{
+    Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, Mode, Release, SUPERVISED_STATE_VAR, SUPERVISED_VAR,
+    Says, Stage, Told, Update, socket,
+};
+use baylee_protocol::execution::{Identity, Variant};
+use baylee_protocol::v1::{self, envelope::Msg};
+use std::path::Path;
+use std::time::Duration;
+
+/// What a gateway is given to have a supervisor.
+fn supervised(run: &Path) -> Vec<(&'static str, String)> {
+    let run = run.display().to_string();
+    vec![
+        (SUPERVISED_VAR, run.clone()),
+        (SUPERVISED_STATE_VAR, run.clone()),
+        ("BAYLEE_UNIX_SOCKET", format!("{run}/gateway.sock")),
+        ("RUST_LOG", "warn,baylee_gateway=info".into()),
+    ]
+}
+
+/// `what` once `look` finds it, within half a minute.
+async fn soon<T>(what: &str, gw: &Gateway, mut look: impl FnMut() -> Option<T>) -> T {
+    // Once a second: the administration answers one administrator no faster.
+    for _ in 0..30 {
+        if let Some(found) = look() {
+            return found;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    panic!("never: {what}\n{}", gw.logs());
+}
+
+fn native(variant: Variant) -> Identity {
+    Identity::native(
+        variant,
+        baylee_build::short(),
+        baylee_build::COMMIT,
+        u32::from(baylee_core::preset::AIProfile::GENERATION),
+    )
+}
+
+fn hello(gw: &Gateway) -> Msg {
+    Msg::AgentHello(v1::AgentHello {
+        engines: vec![
+            native(Variant::Standard).to_metadata(),
+            native(Variant::StandardLoops).to_metadata(),
+        ],
+        token: gw.agent_token.clone(),
+        name: "its own".into(),
+        capacity: 2,
+        executor: baylee_build::short().into(),
+        protocol_version: baylee_protocol::PROTOCOL_VERSION,
+    })
+}
+
+/// The secret a gateway made for its own agent opens nothing from outside.
+#[tokio::test]
+async fn the_agent_of_a_supervised_gateway_comes_in_on_its_socket_only() {
+    let run = tempfile::tempdir().expect("a directory");
+    let gw = common::spawn_gateway_with("supervised_door", &supervised(run.path()));
+    let mut outside = common::dial(&format!("ws://127.0.0.1:{}/agent/ws", gw.port))
+        .await
+        .expect("the port answers");
+    common::send(
+        &mut outside,
+        &v1::Envelope {
+            msg: Some(hello(&gw)),
+        },
+    )
+    .await;
+    assert_eq!(common::next_msg(&mut outside).await, None, "sent away");
+
+    let mut own = over_unix(&socket(run.path()), "/agent/ws").await;
+    say(&mut own, hello(&gw)).await;
+    assert!(matches!(hear(&mut own).await, Msg::AgentWelcome(_)));
+    let says = soon("the supervisor hears of the agent", &gw, || {
+        Says::read(run.path()).filter(|says| says.agents == 1)
+    })
+    .await;
+    assert_eq!(says.build, baylee_build::short());
+    assert_eq!(says.port, gw.port);
+    assert!(says.ok);
+    assert_eq!(says.holds, None, "nothing runs here");
+}
+
+/// Ranked games are offered with the signed release's engine and no other;
+/// an administrator reads why not, and chooses what becomes of a newer one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_supervised_gateway_tells_its_administrator_how_it_stands() {
+    let run = tempfile::tempdir().expect("a directory");
+    let mut house = House::with("supervised_page", &supervised(run.path()));
+    common::ranked::seed(&house.gw).await;
+    let mut own = over_unix(&socket(run.path()), "/agent/ws").await;
+    say(&mut own, hello(&house.gw)).await;
+    assert!(matches!(hear(&mut own).await, Msg::AgentWelcome(_)));
+    let admin = house.admin();
+    let page = |house: &House| -> Server {
+        let (status, body) = house.get(Some(&admin), "/manage/server?hours=1");
+        assert_eq!(status, 200, "{body}");
+        serde_json::from_str(&body).expect("the page reads it")
+    };
+    let ranked = |house: &House| {
+        let parts = page(house).parts;
+        let part = parts.into_iter().find(|part| part.part == "ranked");
+        part.expect("every gateway says it of its ranked games")
+    };
+    let release = |engines| Release {
+        version: "9.9.9".into(),
+        commit: "0".repeat(40),
+        engines,
+    };
+    let mut told = Told {
+        update: Update {
+            package: true,
+            installed: "9.9.9".into(),
+            ..Update::default()
+        },
+        ..Told::default()
+    };
+    house.gw.tell(&told);
+    let now = ranked(&house);
+    assert_ne!(now.state, "running", "no package was checked");
+    assert!(now.say.is_some(), "and it says so");
+
+    told.release = Some(release(vec![native(Variant::Standard)]));
+    house.gw.tell(&told);
+    let other = soon("the release's engines are known", &house.gw, || {
+        Some(ranked(&house)).filter(|part| part.say != now.say)
+    })
+    .await;
+    assert_ne!(other.state, "running", "another source's engine");
+
+    told.release = Some(release(vec![
+        native(Variant::Standard),
+        native(Variant::StandardLoops),
+    ]));
+    house.gw.tell(&told);
+    soon("ranked games are offered", &house.gw, || {
+        (ranked(&house).state == "running").then_some(())
+    })
+    .await;
+
+    // A newer release waits: no ranked game is held up for nothing.
+    let updates = page(&house).updates.expect("the supervisor said");
+    assert_eq!(updates.mode, UpdateMode::Install);
+    let choose = |house: &House, bearer: &str, order: &Order| {
+        let body = order.body("").to_string();
+        http(house.port(), "POST", &order.path(), Some(bearer), &body)
+    };
+    let only_tell = Order::UpdateMode(UpdateMode::Tell);
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    assert_eq!(choose(&house, &player, &only_tell).0, 401);
+    assert_eq!(Choice::read(run.path()), Choice::default());
+    assert_eq!(choose(&house, &admin, &only_tell).0, 204);
+    assert_eq!(Choice::read(run.path()).mode, Some(Mode::Tell));
+    let yes = Order::UpdateYes {
+        version: "9.9.10".into(),
+    };
+    assert_eq!(choose(&house, &admin, &yes).0, 409, "nobody asked");
+
+    told.update.mode = Mode::Tell;
+    told.update.locked = true;
+    told.update.stage = Stage::Asks;
+    told.update.available = Some("9.9.10".into());
+    house.gw.tell(&told);
+    soon("the page asks for a yes", &house.gw, || {
+        page(&house)
+            .updates
+            .filter(|updates| updates.stage == UpdateStage::Asks && updates.locked)
+    })
+    .await;
+    assert_eq!(choose(&house, &admin, &only_tell).0, 409, "it is locked");
+    let wrong = Order::UpdateYes {
+        version: "9.9.11".into(),
+    };
+    assert_eq!(choose(&house, &admin, &wrong).0, 409);
+    let colleague = house.stub.sign_in_admin(house.port(), COLLEAGUE, 0);
+    assert_eq!(choose(&house, &colleague, &yes).0, 204);
+    let chosen = Choice::read(run.path());
+    assert_eq!(chosen.yes.as_deref(), Some("9.9.10"));
+    assert_eq!(chosen.mode, Some(Mode::Tell), "one does not undo the other");
+    assert!(house.gw.logs().contains("updates.choose"));
+}
+
+/// Whoever runs the programs themselves has no switch here.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_operator_s_own_programs_are_not_updated_from_the_page() {
+    let house = House::new("supervised_not");
+    let order = Order::UpdateMode(UpdateMode::Off);
+    let (path, body) = (order.path(), order.body("").to_string());
+    let (status, said) = http(house.port(), "POST", &path, Some(&house.admin()), &body);
+    assert_eq!(status, 404, "{said}");
+}
+
+/// Runs a second gateway on `gw`'s database until it ends by itself: its code
+/// and its last words.
+fn another_on(gw: &Gateway, env: &[(&str, String)]) -> (Option<i32>, String) {
+    let there = tempfile::tempdir().expect("a directory");
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
+        .current_dir(there.path())
+        .env("PORT", "0")
+        .env("BAYLEE_BIND", "127.0.0.1")
+        .env("BAYLEE_COMPANIONS", "off")
+        .env("DATABASE_URL", gw.database_url())
+        .env("BAYLEE_AGENT_TOKEN", "another")
+        .env("BAYLEE_ART_PATH", "off")
+        .env("BAYLEE_DECK_IMAGE_PATH", "off")
+        .env("BAYLEE_BANLIST_UPDATES", "off")
+        .env("BAYLEE_CATALOG_UPDATES", "off")
+        .envs(env.iter().map(|(key, value)| (*key, value.as_str())))
+        .stdin(std::process::Stdio::piped())
+        .output()
+        .expect("it starts");
+    let words = String::from_utf8_lossy(&done.stderr).into_owned();
+    (done.status.code(), words)
+}
+
+/// Two gateways that both bring their own agent would play every running game
+/// twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_database_has_one_supervised_gateway_and_one_that_loses_it_starts_again() {
+    let run = tempfile::tempdir().expect("a directory");
+    let mut gw = common::spawn_gateway_with("supervised_hold", &supervised(run.path()));
+    let second = tempfile::tempdir().expect("a directory");
+    let env = [(SUPERVISED_VAR, second.path().display().to_string())];
+    let (code, words) = tokio::task::block_in_place(|| another_on(&gw, &env));
+    assert_eq!(code, Some(1), "{words}");
+    assert!(
+        words.contains("another gateway runs on this database"),
+        "{words}"
+    );
+
+    let ended = gw.scalar(
+        "SELECT count(pg_terminate_backend(pid)) FROM pg_locks WHERE locktype = 'advisory' \
+         AND objid::bigint = hashtext(current_schema() || '/baylee/gateway/v1')::bigint \
+         & 4294967295",
+    );
+    assert_eq!(ended, 1, "one connection holds the database");
+    assert_eq!(gw.ends_with(), Some(EXIT_AGAIN), "{}", gw.logs());
+    gw.restart();
+    assert_eq!(http(gw.port, "GET", "/health", None, "").0, 200);
+}
+
+/// An update may be taken back: the release before starts on the database the
+/// newer one changed, but only if its supervisor says that this is so.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_release_starts_on_a_later_schema_only_when_told_to() {
+    let run = tempfile::tempdir().expect("a directory");
+    let mut gw = common::spawn_gateway_with("supervised_later", &supervised(run.path()));
+    assert!(gw.stop());
+    gw.sql(
+        "INSERT INTO seaql_migrations (version, applied_at) VALUES ('m29991231_000999_later', 0)",
+    );
+    let there = tempfile::tempdir().expect("a directory");
+    let env = [(SUPERVISED_VAR, there.path().display().to_string())];
+    let (code, words) = tokio::task::block_in_place(|| another_on(&gw, &env));
+    assert!(
+        code != Some(0) && words.contains("m29991231_000999_later"),
+        "{code:?} {words}"
+    );
+    gw.env.push((LATER_SCHEMA_VAR.into(), "1".into()));
+    gw.restart();
+    assert_eq!(http(gw.port, "GET", "/health", None, "").0, 200);
+}
+
+/// With nobody's choice, guests come in for as long as nobody else could, and
+/// the token's file links the gateway while it runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn guests_come_in_until_the_gateway_is_linked_and_no_restart_is_needed() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let run = tempfile::tempdir().expect("a directory");
+    let stub = Stub::serve(Duration::ZERO);
+    let mut env = supervised(run.path());
+    env.push(("BAYLEE_AUTH_MODE", String::new()));
+    env.push((
+        "BAYLEE_CENTRAL_ENDPOINT",
+        format!("http://127.0.0.1:{}", stub.port),
+    ));
+    let gw = common::spawn_gateway_with("supervised_link", &env);
+    let mode = || {
+        let (status, body) = http(gw.port, "GET", "/auth/config", None, "");
+        assert_eq!(status, 200, "{body}");
+        json_field(&body, "auth_mode").to_owned()
+    };
+    let guest = || {
+        let body = r#"{"display_name":"Visitor"}"#;
+        http(gw.port, "POST", "/auth/guest", None, body)
+    };
+    assert_eq!(mode(), "guests");
+    let (status, body) = guest();
+    assert_eq!(status, 200, "{body}");
+
+    let file = run.path().join("central-token");
+    let token =
+        baylee_account::owner::token_text(&baylee_account::Token::generate().expect("a token"));
+    std::fs::write(&file, token.as_bytes()).expect("written");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("its owner's");
+    soon("the gateway is linked", &gw, || {
+        (mode() == "central").then_some(())
+    })
+    .await;
+    assert_eq!(guest().0, 403);
+}

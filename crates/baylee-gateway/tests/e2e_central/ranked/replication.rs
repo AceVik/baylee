@@ -1,5 +1,6 @@
 //! Kill the actual primary after a jointly certified decision. The promoted engine
 //! must restore both private seats before a third independent engine certifies the result.
+//! Before that each host restarts once, as for an update, and the match goes on with both.
 use super::{
     AccountStore, Assignment, DatabaseConnection, Format, Id, Outcome, Player, QueueState,
     Registered, Request, Response, Runtime, Served, common, consent, fresh, player, receipts,
@@ -95,6 +96,45 @@ fn advance(f: &Fixture<'_>, players: &[Player; 2], host: &Registered, match_id: 
         views: current,
         live,
     }
+}
+
+/// Each host restarts while the other one is there: first the standby, whose
+/// voice the next move needs, then the primary, whose players come back to the
+/// same table.
+fn restarted(
+    f: &Fixture<'_>,
+    players: &[Player; 2],
+    hosts: &mut [Host; 2],
+    primary: usize,
+    mut saved: Saved,
+) -> Saved {
+    let match_id = saved.route.fence.match_id;
+    let played = |head| {
+        authority::wait(&players[1], match_id, |s| {
+            s.phase == Phase::Playing && s.head == head
+        })
+    };
+    hosts[1 - primary].restart_gateway();
+    let route = played(saved.route.head);
+    assert_eq!(route.host_id, hosts[primary].registered.id);
+    let keep = authority::intent(&route, &PlayerAction::MulliganKeep);
+    authority::submit(&players[1], &keep);
+    let route = authority::wait(&players[0], match_id, |s| s.head.position == 2);
+    let before = saved.live.views(f.rt, &route);
+
+    hosts[primary].restart_gateway();
+    saved.live.disconnected(f.rt);
+    let host = &hosts[primary].registered;
+    let tickets = seats::bind(players, match_id, false);
+    let route = played(route.head);
+    assert_eq!(route.host_id, host.id, "nobody took its place");
+    let mut live = Connected::new(f, host, &tickets, players, &route);
+    let views = live.views(f.rt, &route);
+    for (before, after) in before.iter().zip(&views) {
+        seats::same_view(before, after);
+    }
+    witnesses::receipts(f.rt, f.db, match_id, 0);
+    Saved { route, views, live }
 }
 
 /// Admit a fresh independent operator after the existing standby was promoted.
@@ -221,13 +261,14 @@ pub(in super::super) fn run(
         [&hosts[primary].registered, &hosts[standby].registered],
         match_id,
     );
-    let mut saved = advance(&fixture, &players, &hosts[primary].registered, match_id);
+    let saved = advance(&fixture, &players, &hosts[primary].registered, match_id);
     witnesses::quorum(
         rt,
         db,
         &saved.route,
         hosts.each_ref().map(|h| h.registered.id),
     );
+    let mut saved = restarted(&fixture, &players, &mut hosts, primary, saved);
     hosts[primary].crash_gateway();
     saved.live.disconnected(rt);
     let alone = authority::wait(&players[1], match_id, |s| {

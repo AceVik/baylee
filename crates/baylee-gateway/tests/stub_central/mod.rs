@@ -447,6 +447,23 @@ fn good_answer(line: &str, body: &[u8], shared: &Shared) -> Answer {
             None => ("409 Conflict", "application/json", Vec::new()),
         },
         Ok(Request::RegisterInvalidate { .. }) => json(&Response::Done),
+        // Any token is this gateway's.
+        Ok(Request::GatewayStatus) => json(&Response::GatewayStatus {
+            gateway: [7; 16],
+            origin: "https://gateway.example".into(),
+            metadata: baylee_account::gateway::GatewayMetadata {
+                name: "Stub".into(),
+                version: "0".into(),
+                website: "https://gateway.example/".into(),
+            },
+            state: baylee_account::gateway::GatewayState::Approved,
+            scopes: baylee_account::owner::GatewayScopes {
+                sso: true,
+                listing: false,
+                ranked: false,
+            },
+            expires_at: now() + 86_400,
+        }),
         Ok(Request::GatewayAdministrator { account }) => {
             let accounts = shared.accounts.lock().expect("the map");
             let administrators = shared.administrators.lock().expect("the set");
