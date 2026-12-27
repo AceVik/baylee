@@ -721,7 +721,7 @@ pub fn session_sql(id: uuid::Uuid, username: &str, name: &str) -> (String, Strin
     // in the same second would otherwise be newer than the guest, and the
     // console's newest-first order would put them the wrong way round.
     let insert = format!(
-            "INSERT INTO account (id, username, username_key, display_name, created_at, lang,
+        "INSERT INTO account (id, username, username_key, display_name, created_at, lang,
                  guest)
              VALUES ('{id}', '{username}', '{key}', '{name}',
                  date_trunc('second', clock_timestamp()), 'en', false);

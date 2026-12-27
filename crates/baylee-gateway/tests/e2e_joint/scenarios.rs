@@ -38,13 +38,19 @@ async fn installed(world: &World) {
 #[tokio::test]
 #[ignore = "run by `cargo dev joint`"]
 async fn a_first_start_brings_the_package_and_plays() {
-    expected("a gateway told only its database fetches its package, starts agent and engines, and a table of two house seats ends");
+    expected(
+        "a gateway told only its database fetches its package, starts agent and engines, and a table of two house seats ends",
+    );
     let world = first("first", "install").await;
     let processes = world.processes();
     saw(&format!("processes: {processes:?}"));
     assert!(
-        processes.iter().any(|(_, program)| program.ends_with("baylee-agent")
-            && program.to_string_lossy().contains("/state/packages/0.5.4-t1-")),
+        processes
+            .iter()
+            .any(|(_, program)| program.ends_with("baylee-agent")
+                && program
+                    .to_string_lossy()
+                    .contains("/state/packages/0.5.4-t1-")),
         "the agent is the package's"
     );
     world.a_table_of_two_house_seats().await;
@@ -54,7 +60,9 @@ async fn a_first_start_brings_the_package_and_plays() {
 #[tokio::test]
 #[ignore = "run by `cargo dev joint`"]
 async fn a_source_that_is_away_at_the_first_start_is_waited_for() {
-    expected("with no package to be had the gateway serves and says why; the package is fetched once it is there");
+    expected(
+        "with no package to be had the gateway serves and says why; the package is fetched once it is there",
+    );
     let mut world = World::new("away").await;
     world.start();
     let why = world
@@ -77,7 +85,9 @@ async fn a_source_that_is_away_at_the_first_start_is_waited_for() {
 #[tokio::test]
 #[ignore = "run by `cargo dev joint`"]
 async fn an_update_leaves_a_running_table_on_its_engine() {
-    expected("the casual table goes on on t1's engine with the question it had; a new one starts on t2");
+    expected(
+        "the casual table goes on on t1's engine with the question it had; a new one starts on t2",
+    );
     let world = first("update", "tell").await;
     let mut table = world.a_table().await;
     table.answer(4).await;
@@ -135,13 +145,20 @@ fn put(world: &World, release: &Release, name: &str, answer: Answer) {
 #[tokio::test]
 #[ignore = "run by `cargo dev joint`"]
 async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
-    expected("half a download, a damaged, wrongly signed, misnamed or older package and a source that is away: t1 goes on and says why");
+    expected(
+        "half a download, a damaged, wrongly signed, misnamed or older package and a source that is away: t1 goes on and says why",
+    );
     let world = first("refused", "install").await;
     let good = world.release(T2);
     let names = Names::of(T2);
 
     publish_second(&world);
-    put(&world, &good, &names.archive, Answer::Half(good.archive.clone()));
+    put(
+        &world,
+        &good,
+        &names.archive,
+        Answer::Half(good.archive.clone()),
+    );
     refused(&world, "half a download", "0.5.4-t2: GitHub:").await;
 
     let mut bent = good.archive.clone();
@@ -152,19 +169,52 @@ async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
 
     let other = another_seed();
     world.publish(&world.pack(T2, &built(T2), &other));
-    refused(&world, "wrongly signed", "0.5.4-t2: the package was refused").await;
+    refused(
+        &world,
+        "wrongly signed",
+        "0.5.4-t2: the package was refused",
+    )
+    .await;
 
     // The first version's genuine files, offered under the second's names.
     let old = world.release(T1);
     let was = Names::of(T1);
-    put(&world, &good, &names.manifest, Answer::Whole(old.manifest.clone()));
-    put(&world, &good, &names.signature, Answer::Whole(old.signature.clone()));
-    put(&world, &good, &names.archive, Answer::Whole(old.archive.clone()));
-    saw(&format!("offering {}'s files as {}'s", was.manifest, names.manifest));
-    refused(&world, "an older package renamed", "0.5.4-t2: the package was refused").await;
+    put(
+        &world,
+        &good,
+        &names.manifest,
+        Answer::Whole(old.manifest.clone()),
+    );
+    put(
+        &world,
+        &good,
+        &names.signature,
+        Answer::Whole(old.signature.clone()),
+    );
+    put(
+        &world,
+        &good,
+        &names.archive,
+        Answer::Whole(old.archive.clone()),
+    );
+    saw(&format!(
+        "offering {}'s files as {}'s",
+        was.manifest, names.manifest
+    ));
+    refused(
+        &world,
+        "an older package renamed",
+        "0.5.4-t2: the package was refused",
+    )
+    .await;
 
     world.list(&[T1, "0.5.4-t0"]);
-    refused(&world, "only an older release", "this is the newest release").await;
+    refused(
+        &world,
+        "only an older release",
+        "this is the newest release",
+    )
+    .await;
 
     world
         .server
@@ -252,15 +302,31 @@ async fn a_version_that_does_not_come_up_is_taken_back_and_not_tried_again() {
 #[tokio::test]
 #[ignore = "run by `cargo dev joint`"]
 async fn the_switch_off_asks_nobody_and_tell_installs_nothing() {
-    expected("off: the release page is never asked; tell: the version is named, nothing downloaded; BAYLEE_UPDATES=off wins over the page's install");
+    expected(
+        "off: the release page is never asked; tell: the version is named, nothing downloaded; BAYLEE_UPDATES=off wins over the page's install",
+    );
     let mut world = World::new("switch").await;
     publish_second(&world);
     world.publish(&world.release(T1));
     world.choose("off");
     world.start();
     world.up(T1, 300).await;
-    let looked = |world: &World| world.server.asked().iter().filter(|p| p.starts_with("/releases")).count();
-    let fetched = |world: &World| world.server.asked().iter().filter(|p| p.contains(T2)).count();
+    let looked = |world: &World| {
+        world
+            .server
+            .asked()
+            .iter()
+            .filter(|p| p.starts_with("/releases"))
+            .count()
+    };
+    let fetched = |world: &World| {
+        world
+            .server
+            .asked()
+            .iter()
+            .filter(|p| p.contains(T2))
+            .count()
+    };
     tokio::time::sleep(Duration::from_secs(20)).await;
     assert_eq!((looked(&world), fetched(&world)), (0, 0));
     saw("off: no request for the release page or for t2 in 20 s");
@@ -309,7 +375,8 @@ async fn killed_at(step: &str) {
             Some(marker) => world.log().contains(marker),
             // The new gateway runs and is not yet written down as current.
             None => world.processes().iter().any(|(_, program)| {
-                program.to_string_lossy().starts_with(&second) && program.ends_with("baylee-gateway")
+                program.to_string_lossy().starts_with(&second)
+                    && program.ends_with("baylee-gateway")
             }),
         };
         if there {
@@ -364,11 +431,19 @@ async fn killed_once_the_version_is_installed() {
 #[tokio::test]
 #[ignore = "run by `cargo dev joint`"]
 async fn as_root_in_a_container_it_installs_and_a_full_disk_is_said() {
-    expected("as root with no room for a package: said, and the gateway serves; with room: the package, then the update, as for anybody");
+    expected(
+        "as root with no room for a package: said, and the gateway serves; with room: the package, then the update, as for anybody",
+    );
     let mut world = World::new("root").await;
     world.publish(&world.release(T1));
     world.list(&[T1]);
-    world.start_in_container("small", &["--tmpfs", &format!("{}:size=64m,mode=0700", world.dir.join("small").display())]);
+    world.start_in_container(
+        "small",
+        &[
+            "--tmpfs",
+            &format!("{}:size=64m,mode=0700", world.dir.join("small").display()),
+        ],
+    );
     let line = world
         .wait("the full disk", 120, || world.line("MB are free"))
         .await;

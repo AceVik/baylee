@@ -1,11 +1,11 @@
 //! One scenario's world: its folder, database, release page and gateway.
 
 use crate::common::{self, Socket, http, json_field};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use baylee_companions::testkit::{Answer, Release, Server};
 use baylee_engine::choice::{Pending, timeout_answer};
 use baylee_protocol::v1::{self, Envelope};
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use sea_orm::ConnectionTrait as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -260,7 +260,11 @@ impl World {
         // `PATH` named that way would also change where `docker` is found.
         run.arg("--entrypoint").arg(&program).arg(IMAGE);
         let out = run.output().expect("docker");
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         self.contained = true;
         self.follow();
     }
@@ -287,7 +291,11 @@ impl World {
 
     fn docker(args: &[&str]) {
         let out = Command::new("docker").args(args).output().expect("docker");
-        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     pub fn restart_container(&self) {
@@ -308,7 +316,15 @@ impl World {
         let owner = format!("{}:{}", owner.uid(), owner.gid());
         let mount = format!("{}:/given", self.dir.display());
         Self::docker(&[
-            "run", "--rm", "--volume", &mount, "--entrypoint", "chown", IMAGE, "-R", &owner,
+            "run",
+            "--rm",
+            "--volume",
+            &mount,
+            "--entrypoint",
+            "chown",
+            IMAGE,
+            "-R",
+            &owner,
             "/given",
         ]);
     }
@@ -338,13 +354,25 @@ impl World {
             })
             .filter_map(|(_, program)| {
                 let under = program.strip_prefix(&store).ok()?;
-                Some(under.components().next()?.as_os_str().to_string_lossy().into_owned())
+                Some(
+                    under
+                        .components()
+                        .next()?
+                        .as_os_str()
+                        .to_string_lossy()
+                        .into_owned(),
+                )
             })
             .collect()
     }
 
     /// Waits for `check`, or fails with the end of the log.
-    pub async fn wait<T>(&self, what: &str, within: u64, mut check: impl FnMut() -> Option<T>) -> T {
+    pub async fn wait<T>(
+        &self,
+        what: &str,
+        within: u64,
+        mut check: impl FnMut() -> Option<T>,
+    ) -> T {
         let until = Instant::now() + Duration::from_secs(within);
         loop {
             if let Some(found) = check() {
@@ -487,9 +515,16 @@ impl World {
     /// Ends the scenario: nothing runs, no database and no folder stays.
     pub async fn leave(mut self) {
         self.stop().await;
-        sql(&self.admin, &format!("DROP DATABASE {} WITH (FORCE)", self.database)).await;
+        sql(
+            &self.admin,
+            &format!("DROP DATABASE {} WITH (FORCE)", self.database),
+        )
+        .await;
         std::fs::remove_dir_all(&self.dir).expect("removing the folder");
-        saw(&format!("{}: no process, database or folder left", self.name));
+        saw(&format!(
+            "{}: no process, database or folder left",
+            self.name
+        ));
     }
 }
 
@@ -509,7 +544,11 @@ impl Drop for World {
             for (id, _) in self.processes() {
                 signal("-KILL", id);
             }
-            println!("{}: its folder is kept at {}", self.name, self.dir.display());
+            println!(
+                "{}: its folder is kept at {}",
+                self.name,
+                self.dir.display()
+            );
         }
     }
 }
