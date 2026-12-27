@@ -72,7 +72,7 @@ pub struct Forecast {
     pub steps: Vec<Step>,
     /// Every player it changes something for, summed up.
     pub total: Vec<Moved>,
-    /// How many rows are open.
+    /// How many triggers are open, every copy counted, as the foot counts them.
     pub open: usize,
     /// How it ends.
     pub ending: Ending,
@@ -92,10 +92,12 @@ pub fn run(waiting: &[Waiting], open: &[bool], table: &Table, rows: &[Vec<usize>
         .collect();
     let mut forecast = Forecast::default();
     for row in rows {
+        let undecided = row
+            .iter()
+            .filter(|at| open.get(**at).copied().unwrap_or_default())
+            .count();
         let mut step = Step {
-            open: row
-                .iter()
-                .any(|at| open.get(*at).copied().unwrap_or_default()),
+            open: undecided > 0,
             never: forecast.ending != Ending::GoesOn,
             moved: Vec::new(),
         };
@@ -136,7 +138,9 @@ pub fn run(waiting: &[Waiting], open: &[bool], table: &Table, rows: &[Vec<usize>
             sums[seat].poison_after = totals.poison;
         }
         step.moved = mine_first(here, table.me);
-        forecast.open += usize::from(step.open && !step.never);
+        if !step.never {
+            forecast.open += undecided;
+        }
         forecast.steps.push(step);
     }
     forecast.total = mine_first(sums, table.me);
@@ -256,6 +260,15 @@ mod tests {
         assert_eq!(run.open, 1);
         assert_eq!(run.total.len(), 2);
         assert_eq!(run.ending, Ending::GoesOn);
+    }
+
+    #[test]
+    fn copies_in_one_row_are_open_one_by_one() {
+        let waiting = [trigger(&[]), trigger(&[]), trigger(&[])];
+        let rows = [vec![0, 1], vec![2]];
+        let run = run(&waiting, &[true, true, false], &table(20, 20), &rows);
+        assert!(run.steps[0].open && !run.steps[1].open);
+        assert_eq!(run.open, 2);
     }
 
     #[test]
