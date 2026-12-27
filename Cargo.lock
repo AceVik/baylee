@@ -2191,12 +2191,18 @@ dependencies = [
 name = "baylee-companions"
 version = "0.5.3-beta.o1"
 dependencies = [
+ "baylee-build",
+ "baylee-package",
  "baylee-protocol",
  "baylee-worker",
+ "ed25519-dalek",
+ "rustix 1.1.6",
  "semver",
  "serde",
  "serde_json",
  "tempfile",
+ "tracing",
+ "ureq",
 ]
 
 [[package]]

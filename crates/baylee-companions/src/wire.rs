@@ -113,6 +113,24 @@ impl Mode {
     }
 }
 
+/// How far a newer release is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Stage {
+    /// Nothing is done about it.
+    #[default]
+    Idle,
+    /// It is being fetched and checked.
+    Fetching,
+    /// It is here, checked, and waits only for [`Says::holds`] to say
+    /// nothing: from now on the gateway takes no new ranked match, which
+    /// would hold it up.
+    Ready,
+    /// It changes the database so that no way leads back: it is installed
+    /// only once [`Choice::yes`] names it.
+    Asks,
+}
+
 /// How updates stand.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -128,12 +146,8 @@ pub struct Update {
     pub installed: String,
     /// A newer one that is out.
     pub available: Option<String>,
-    /// It is here, checked, and waits only for the running games: from now
-    /// on the gateway takes no new ranked match, which would hold it up.
-    pub ready: bool,
-    /// It changes the database so that no way leads back: it is installed
-    /// only once [`Choice::yes`] names it.
-    pub asks: bool,
+    /// How far that one is.
+    pub stage: Stage,
     /// When somebody last looked, in Unix seconds.
     pub looked_at: Option<u64>,
     /// What came of the last look, download or install, as one sentence.
@@ -220,7 +234,7 @@ pub struct Choice {
     /// What happens to a newer release; `None` leaves the default.
     pub mode: Option<Mode>,
     /// The one version that may be installed although no way leads back from
-    /// it ([`Update::asks`]).
+    /// it ([`Stage::Asks`]).
     pub yes: Option<String>,
 }
 

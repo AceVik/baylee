@@ -10,9 +10,16 @@
 //!
 //! - [`parts`]: the parts, as data;
 //! - [`wire`]: what supervisor and gateway tell each other;
+//! - [`fetch`], [`state`] and [`store`]: the release's signed package, from
+//!   GitHub into a directory of this user's own;
 //!
 //! *What the operator set up is theirs; what they did not, the gateway starts.*
 #![deny(unsafe_code)]
 
+pub mod fetch;
 pub mod parts;
+pub mod state;
+pub mod store;
+#[cfg(any(test, feature = "test-source"))]
+pub mod testkit;
 pub mod wire;

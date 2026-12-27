@@ -17,9 +17,17 @@ workspace = true
 test-source = []
 
 [dependencies]
+baylee-build.workspace = true
+baylee-package.workspace = true
 baylee-protocol.workspace = true
 baylee-worker.workspace = true
+ed25519-dalek.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["process"] }

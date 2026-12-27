@@ -70,6 +70,15 @@ pub const EVERY_CHILD: &[&str] = &[
     "TMP",
 ];
 
+/// What a gateway needs of a release's package: itself and what its parts
+/// are. The rest of a package is checked and not kept.
+pub const PACKAGE_PROGRAMS: [&str; 4] = [
+    "baylee-gateway",
+    "baylee-agent",
+    "baylee-engine-server",
+    "baylee-engine-standard-loops",
+];
+
 /// Who runs a part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Whose {
