@@ -139,11 +139,16 @@ pub const PROTOCOL_VERSION: u32 = 70;
 ///   (`SpectatorsChanged.unseen`).
 /// - 3: sends those of them who ask what the public stream leaves out
 ///   (`SpectatorsChanged.unseen_everything`, `AdministratorFrame`).
-pub const ENGINE_LINK: u32 = 3;
+/// - 4: picks a ranked duel of one host up from its record too.
+pub const ENGINE_LINK: u32 = 4;
 
 /// The engine link revision from which an engine resumes a game from its
 /// stored record: one from before would start the game anew instead.
 pub const RESUMING_LINK: u32 = 1;
+
+/// The engine link revision from which that holds for a ranked duel this
+/// gateway plays alone: one from before ends it instead.
+pub const RESUMING_RANKED_LINK: u32 = 4;
 
 /// What `GameEnded` gives as the reason when `CloseGame` ended the game. Any
 /// other reason is an end of the game's own, which the order came too late for.

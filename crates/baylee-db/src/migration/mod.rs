@@ -56,6 +56,7 @@ mod m20261219_000042_browser_sessions;
 mod m20261223_000043_format_lists;
 mod m20261225_000044_administration;
 mod m20261226_000045_tallies;
+mod m20261227_000046_ranked_opening;
 
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
@@ -147,6 +148,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261223_000043_format_lists::Migration),
             Box::new(m20261225_000044_administration::Migration),
             Box::new(m20261226_000045_tallies::Migration),
+            Box::new(m20261227_000046_ranked_opening::Migration),
         ]
     }
 }

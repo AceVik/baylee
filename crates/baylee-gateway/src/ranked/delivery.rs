@@ -11,60 +11,105 @@ impl Drop for Worker {
     }
 }
 
+/// How long matches this gateway plays alone go on without the lock on the
+/// database: it was restarted, and nobody else can have taken them. Central
+/// gives a host up after five minutes of silence.
+const WITHOUT_THE_LOCK: Duration = Duration::from_mins(4);
+
+/// Why this gateway stopped being the ranked host.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lost {
+    /// The database dropped the lock.
+    Lock,
+    /// Central let the gateway go, or it was unlinked.
+    Central,
+}
+
 pub(crate) fn worker(state: Shared) -> Worker {
     Worker(tokio::spawn(async move {
         let mut retry = interval(Duration::from_secs(10));
         retry.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut unlocked: Option<tokio::time::Instant> = None;
         loop {
             retry.tick().await;
+            if unlocked.is_some_and(|since| since.elapsed() >= WITHOUT_THE_LOCK) {
+                unlocked = None;
+                end_ranked(&state, |_| true);
+            }
             if state.central.get().is_none() {
                 continue;
             }
-            let Ok(Ok(Some(mut owner))) = timeout(
+            let mut owner = match timeout(
                 Duration::from_secs(5),
                 baylee_db::challenges::Owner::acquire_ranked(&state.db),
             )
             .await
-            else {
-                continue;
+            {
+                Ok(Ok(Some(owner))) => owner,
+                Ok(Ok(None)) => {
+                    // Another gateway on this database is the ranked host now.
+                    if unlocked.take().is_some() {
+                        end_ranked(&state, |_| true);
+                    }
+                    continue;
+                }
+                _ => continue,
             };
+            unlocked = None;
             state.ranked.owner.store(true, Ordering::Release);
-            tokio::select! {
-                ()=monitor(&state,&mut owner)=>{},
-                ()=crate::offer::advertise(&state)=>{},
-                ()=reconcile(&state)=>{},
-                ()=super::replicate::poll(&state)=>{},
-            }
+            let lost = tokio::select! {
+                lost=monitor(&state,&mut owner)=>lost,
+                ()=crate::offer::advertise(&state)=>Lost::Central,
+                ()=reconcile(&state)=>Lost::Central,
+                ()=super::replicate::poll(&state)=>Lost::Central,
+                ()=super::turn::watch(&state)=>Lost::Central,
+            };
             state.ranked.owner.store(false, Ordering::Release);
             state.ranked.waiting.lock().clear();
             state.ranked.replicas.lock().clear();
-            let running: Vec<_> = state
-                .lobby
-                .lock()
-                .running()
-                .filter(|g| g.ranked.is_some())
-                .map(|g| g.id.clone())
-                .collect();
-            for game in running {
-                crate::engine::end_game(&state, &game);
+            state.ranked.reserved.store(0, Ordering::Relaxed);
+            state.lobby.lock().restart_waits = None;
+            // A mirrored match is taken up again from Central's journal. One
+            // played here alone lives in its engine: a database that was only
+            // restarted does not end it.
+            if lost == Lost::Lock {
+                unlocked = Some(tokio::time::Instant::now());
+                end_ranked(&state, |binding| binding.replica.is_some());
+            } else {
+                end_ranked(&state, |_| true);
             }
         }
     }))
 }
 
-async fn monitor(state: &Shared, owner: &mut baylee_db::challenges::Owner) {
+/// Ends the ranked games here that `which` names.
+fn end_ranked(state: &Shared, which: impl Fn(super::Binding) -> bool) {
+    let running: Vec<_> = state
+        .lobby
+        .lock()
+        .running()
+        .filter(|game| game.ranked.is_some_and(&which))
+        .map(|game| game.id.clone())
+        .collect();
+    for game in running {
+        crate::engine::end_game(state, &game);
+    }
+}
+
+async fn monitor(state: &Shared, owner: &mut baylee_db::challenges::Owner) -> Lost {
     let mut check = interval(Duration::from_secs(5));
     check.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         check.tick().await;
         state.ranked.reap();
-        if state.central.get().is_none()
-            || !matches!(
-                timeout(Duration::from_secs(3), owner.check()).await,
-                Ok(Ok(()))
-            )
-        {
-            return;
+        if state.central.get().is_none() {
+            return Lost::Central;
+        }
+        if !matches!(
+            timeout(Duration::from_secs(3), owner.check()).await,
+            Ok(Ok(()))
+        ) {
+            return Lost::Lock;
         }
     }
 }

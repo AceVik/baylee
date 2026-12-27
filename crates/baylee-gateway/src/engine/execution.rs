@@ -19,6 +19,12 @@ pub(super) fn native(variant: Variant) -> Identity {
     )
 }
 
+/// The engine this gateway's own build plays ranked duels on, whether or not
+/// anybody has it.
+pub(crate) fn own_ranked() -> Identity {
+    native(Variant::StandardLoops)
+}
+
 /// Why a gateway that starts its agent itself has no engine for ranked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NoRanked {
@@ -103,7 +109,7 @@ impl super::Agents {
     /// gateway starts its agent itself, the engine must be the signed
     /// release's besides, which is what every other host has.
     pub(crate) fn ranked_identity(&self) -> Result<Identity, NoRanked> {
-        let own = native(Variant::StandardLoops);
+        let own = own_ranked();
         match &self.brought {
             None => Ok(own),
             Some(release) if release.contains(&own) => Ok(own),

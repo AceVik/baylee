@@ -34,13 +34,27 @@ pub(crate) fn resumable(game: &crate::lobby::LobbyGame) -> bool {
     row::keepable(game) && (game.engine.is_some() || game.restored())
 }
 
+/// Whether the ranked match `game` goes on at its other host while this
+/// gateway restarts, and is taken up again from Central's journal afterwards;
+/// `None` for a game no other host plays.
+fn mirrored(game: &crate::lobby::LobbyGame) -> Option<bool> {
+    let partner = game.ranked?.partner_is_here()?;
+    Some(partner && game.engine.is_some())
+}
+
 /// What a restart of the gateway would do to the running games, as `GET
 /// /health` says it to a deploy that keeps them (`docs/deploy-hooks.md`).
 pub(crate) struct Restart {
     /// How many are running.
     pub(crate) running: usize,
-    /// How many it brings back ([`resumable`]).
+    /// How many it brings back ([`resumable`]), or go on at their other host
+    /// meanwhile ([`mirrored`]).
     pub(crate) kept: usize,
+    /// How many ranked matches this host plays while their other one is away:
+    /// a restart now would leave nobody at them. They wait, they are not lost.
+    pub(crate) alone: usize,
+    /// What else a restart waits for (`ranked/turn.rs`).
+    pub(crate) waits: Option<&'static str>,
     /// How many have a chair a seat bridge or a hosted model sits in: a
     /// bridge is replaced with a release and speaks its protocol, so at a
     /// table an older build goes on with it is refused.
@@ -60,7 +74,15 @@ impl Restart {
             .collect();
         Self {
             running: lobby.running().count(),
-            kept: lobby.running().filter(|game| resumable(game)).count(),
+            kept: lobby
+                .running()
+                .filter(|game| resumable(game) || mirrored(game) == Some(true))
+                .count(),
+            alone: lobby
+                .running()
+                .filter(|game| mirrored(game) == Some(false))
+                .count(),
+            waits: lobby.restart_waits,
             bridged: lobby
                 .running()
                 .filter(|game| {
@@ -78,7 +100,20 @@ impl Restart {
     /// rule a deploy that keeps games goes by. `on_agents` is how many games
     /// the agents run, one this gateway stands by for another among them.
     pub(crate) fn holds(&self, on_agents: usize) -> Option<String> {
-        let lost = on_agents.max(self.running) - self.kept;
+        self.ends(on_agents)
+            .or_else(|| {
+                (self.alone > 0)
+                    .then(|| format!("{} ranked matches wait for their other host", self.alone))
+            })
+            .or_else(|| self.waits.map(str::to_owned))
+    }
+
+    /// Why a restart would end somebody's game however long it waited for a
+    /// better moment.
+    fn ends(&self, on_agents: usize) -> Option<String> {
+        let lost = on_agents
+            .max(self.running)
+            .saturating_sub(self.kept + self.alone);
         if lost > 0 {
             return Some(format!("{lost} running games would end"));
         }
@@ -92,15 +127,16 @@ impl Restart {
 }
 
 /// Whether a newer release is here and waits for a game this gateway cannot
-/// bring back ([`Restart::holds`]): then it takes no new game that would hold
-/// it up longer. Where every game is kept, nothing waits and nobody is refused.
+/// bring back ([`Restart::ends`]): then it takes no new ranked match that
+/// could begin on the newer one a little later. Where every game is kept, nobody
+/// is refused, and a match both hosts of which update goes on being offered.
 pub(crate) fn blocks_an_update(state: &Shared) -> bool {
     let ready = state.supervised.as_ref().is_some_and(|supervised| {
         supervised.told().borrow().update.stage == baylee_companions::wire::Stage::Ready
     });
     ready && {
         let on_agents = state.agents.lock().games();
-        Restart::of(&state.lobby.lock()).holds(on_agents).is_some()
+        Restart::of(&state.lobby.lock()).ends(on_agents).is_some()
     }
 }
 

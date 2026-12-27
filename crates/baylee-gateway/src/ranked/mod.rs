@@ -7,7 +7,7 @@ use central_api::ranked::{Format, HostAssignment, HostRequest, HostResponse, Id,
 use std::collections::HashMap;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -18,6 +18,7 @@ mod delivery;
 pub(crate) mod played;
 mod replica_table;
 pub(crate) mod replicate;
+mod turn;
 pub(crate) use delivery::worker;
 
 type Failure = (StatusCode, Json<ErrorBody>);
@@ -39,6 +40,8 @@ pub(crate) struct Host {
     checks: check::Budget,
     /// The last match between two people that began here had no second host.
     alone: AtomicBool,
+    /// Mirrored matches Central reserved this host for that have no game yet.
+    reserved: AtomicUsize,
     /// Whose the ranked games here were, as Central says.
     pub(crate) played: played::Played,
 }
@@ -56,6 +59,7 @@ impl Default for Host {
             replicas: replicate::Registry::default(),
             checks: check::Budget::default(),
             alone: AtomicBool::new(false),
+            reserved: AtomicUsize::new(0),
             played: played::Played::default(),
         }
     }
@@ -66,6 +70,18 @@ impl Host {
     pub(crate) fn alone(&self) -> bool {
         self.alone.load(Ordering::Relaxed)
     }
+
+    /// Whether a match is being set up here: its players sit down in the next
+    /// minutes, and nothing of it is stored yet.
+    fn setting_up(&self) -> bool {
+        self.reserved.load(Ordering::Relaxed) > 0
+            || self
+                .waiting
+                .lock()
+                .values()
+                .any(|(created, _)| created.elapsed() < Duration::from_secs(150))
+    }
+
     fn reap(&self) {
         self.waiting.lock().retain(|_, (created, table)| {
             created.elapsed() < Duration::from_secs(150) || Arc::strong_count(table) > 1
@@ -123,8 +139,68 @@ pub(crate) struct Binding {
     pub(crate) ai_seats: u8,
 }
 
+/// A [`Binding`] as a kept game's row holds it (`keep/row.rs`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct KeptMatch {
+    /// The match at Central.
+    id: Uuid,
+    /// The key of its format.
+    format: String,
+    /// What both decks were registered as, in base64.
+    decks: [String; 2],
+    /// The seats AI accounts hold ([`Binding::ai_seats`]).
+    ai_seats: u8,
+}
+
+impl KeptMatch {
+    /// The binding again, or `None` when it does not read.
+    pub(crate) fn binding(&self) -> Option<Binding> {
+        use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+        let format = [Format::Standard, Format::Highlander, Format::Commander]
+            .into_iter()
+            .find(|format| format.as_str() == self.format)?;
+        let deck = |text: &String| BASE64.decode(text).ok()?.try_into().ok();
+        Some(Binding {
+            id: self.id,
+            format,
+            decks: [deck(&self.decks[0])?, deck(&self.decks[1])?],
+            replica: None,
+            ai_seats: self.ai_seats,
+        })
+    }
+}
+
+impl Binding {
+    /// What a restart keeps of it; `None` for a mirrored match, which Central
+    /// brings back.
+    pub(crate) fn kept(self) -> Option<KeptMatch> {
+        use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+        self.replica.is_none().then(|| KeptMatch {
+            id: self.id,
+            format: self.format.as_str().to_owned(),
+            decks: self.decks.map(|deck| BASE64.encode(deck)),
+            ai_seats: self.ai_seats,
+        })
+    }
+
+    /// Whether another host plays the same match and is there, so that this
+    /// one may go away for a moment: `None` for a match played here alone.
+    pub(crate) fn partner_is_here(self) -> Option<bool> {
+        self.replica.map(|role| role.partner)
+    }
+}
+
 #[cfg(test)]
 impl Binding {
+    /// A mirrored duel's binding, its other host there or not.
+    pub(crate) fn mirrored(id: Uuid, partner: bool) -> Self {
+        Self {
+            replica: Some(replica_table::Role::for_test(partner)),
+            ..Self::single_host(id)
+        }
+    }
+
     /// A single-host duel's binding, for a test that needs a ranked table.
     pub(crate) const fn single_host(id: Uuid) -> Self {
         Self {

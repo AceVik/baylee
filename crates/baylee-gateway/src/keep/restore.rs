@@ -116,6 +116,13 @@ async fn one(
         return Err("its row is of another version");
     }
     let row: Row = serde_json::from_str(&kept.body).map_err(|_| "its row does not read")?;
+    if row
+        .ranked
+        .as_ref()
+        .is_some_and(|kept| kept.binding().is_none())
+    {
+        return Err("its ranked match does not read");
+    }
     let piece = baylee_db::records::first_piece(&state.db, &kept.game_id)
         .await
         .map_err(|_| "its record could not be read")?

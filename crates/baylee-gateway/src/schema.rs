@@ -16,12 +16,12 @@ const BEFORE_ANYBODY_WAS_ASKED: &str = "m20261226_000045_tallies";
 
 /// Whether an older release works on a database holding this migration.
 #[derive(Clone, Copy)]
-#[expect(dead_code, reason = "no migration after 0.5.3 says either yet")]
 enum Old {
     /// The oldest one that does, `0.5.4` or later.
     From(&'static str),
     /// None does: it takes something away or gives it another meaning. Such a
     /// release is not installed by itself, only after an administrator's yes.
+    #[expect(dead_code, reason = "no migration is one yet")]
     None,
 }
 
@@ -32,7 +32,10 @@ enum Old {
 /// it writes must be accepted. A new table, a new column that may be `NULL`
 /// or has a default, and a new index are readable by the release before; a
 /// dropped or renamed column, a tighter check, or a moved meaning are not.
-const ASKED: &[(&str, Old)] = &[];
+const ASKED: &[(&str, Old)] = &[
+    // A column that may be `NULL`.
+    ("m20261227_000046_ranked_opening", Old::From("0.5.4")),
+];
 
 fn schema() -> Schema {
     Schema {

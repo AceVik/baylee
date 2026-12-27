@@ -550,6 +550,13 @@ pub fn gateway_with(
     (gw, settings)
 }
 
+impl Stub {
+    /// The gateway was started again and is at `port` now.
+    pub fn moved_to(&self, port: u16) {
+        *self.shared.gateway.lock().expect("the name") = origin_of(port);
+    }
+}
+
 /// The gateway's settings file, gone with the test.
 pub struct Settings(std::path::PathBuf);
 

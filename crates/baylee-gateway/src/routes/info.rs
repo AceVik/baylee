@@ -417,6 +417,8 @@ pub(crate) async fn health(State(state): State<Shared>) -> (StatusCode, Json<Hea
         bridged: games_bridged,
         engine_revisions,
         running: _,
+        alone: _,
+        waits: _,
     } = crate::keep::Restart::of(&state.lobby.lock());
 
     let code = if database {

@@ -82,13 +82,29 @@ pub(crate) fn by_job(state: &Shared, job: &str) -> Option<Arc<Run>> {
         .cloned()
 }
 
-pub(crate) fn identity(state: &Shared, compatibility: Digest) -> Option<Identity> {
+/// Whether `compatibility` is the engine this gateway offers new matches on.
+/// Only for that one does this build's code make the same table as the other
+/// host's.
+fn current(state: &Shared, compatibility: Digest) -> bool {
     state
         .agents
         .lock()
         .ranked_replica_capacity()
-        .map(|(identity, _)| identity)
-        .filter(|identity| identity.ranked_compatibility() == Some(compatibility))
+        .is_some_and(|(identity, _)| identity.ranked_compatibility() == Some(compatibility))
+}
+
+/// The engine of a match by what Central calls it, wherever an agent has it:
+/// the current one, or an older release's, kept for the matches that began on
+/// it.
+fn identity(state: &Shared, compatibility: Digest) -> Option<Identity> {
+    state
+        .agents
+        .lock()
+        .connected
+        .values()
+        .flat_map(|agent| &agent.engines)
+        .find(|identity| identity.ranked_compatibility() == Some(compatibility))
+        .cloned()
 }
 
 pub(crate) async fn rpc(
@@ -143,7 +159,7 @@ pub(super) async fn freeze(
         || work.format != assignment.format
         || work.accounts != assignment.accounts
         || work.decks != assignment.decks
-        || identity(state, work.compatibility).is_none()
+        || !current(state, work.compatibility)
     {
         return Err(invalid());
     }
@@ -219,11 +235,15 @@ async fn reconstruct(
     let decks = [&first, &second];
     // A replicated duel is two people; its engines hold it to the plain
     // ranked rules (`deck::safe_setup`).
-    if may_still_be_refused(work.phase) {
-        deck::preset(state, work.format, decks, work.seed, 0).await
+    let preset = if may_still_be_refused(work.phase) {
+        deck::preset(state, work.format, decks, work.seed, 0).await?
     } else {
-        deck::begun(state, work.format, decks, work.seed, 0).await
+        deck::begun(state, work.format, decks, work.seed, 0).await?
+    };
+    if !deck::safe_setup(work.format, &preset) {
+        return Err(invalid());
     }
+    Ok(preset)
 }
 
 #[cfg(test)]

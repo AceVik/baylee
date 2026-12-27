@@ -56,6 +56,11 @@ pub(crate) struct Row {
     pub(crate) parent: Option<String>,
     /// The chairs, in seat order.
     pub(crate) seats: Vec<Chair>,
+    /// The match at Baylee Central this game decides, for a ranked one this
+    /// gateway plays alone. Absent for every other game, so such a row is
+    /// what it was before ranked games were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) ranked: Option<crate::ranked::KeptMatch>,
 }
 
 /// A room's list as a row holds it.
@@ -139,14 +144,18 @@ pub(crate) struct Chair {
     pub(crate) hosted: Option<HostedChair>,
 }
 
-/// Whether `game` is kept at all: a running casual game whose engine was
-/// ordered. Ranked duels (replicated through Central), Tower runs and
-/// challenges recover by their own rules, and keep them
+/// Whether `game` is kept at all: a running casual game, or a ranked one this
+/// gateway plays alone, whose engine was ordered. A ranked duel mirrored on
+/// two hosts is rebuilt from Central's journal (`ranked/replicate`); Tower
+/// runs and challenges recover by their own rules, and keep them
 /// (`docs/proposals/games-survive-restarts.md`).
 pub(crate) fn keepable(game: &LobbyGame) -> bool {
     game.state == LobbyState::Playing
         && game.kept != Kept::Cut
-        && game.ranked.is_none()
+        && game.ranked.is_none_or(|binding| {
+            binding.replica.is_none()
+                && (game.restored() || game.engine_link >= baylee_protocol::RESUMING_RANKED_LINK)
+        })
         && game.world.is_none()
         && game.challenge.is_none()
         && game.challenge_task.is_none()
@@ -177,6 +186,7 @@ impl Row {
             next_seq: game.next_seq,
             parent: game.parent.clone(),
             seats: game.seats.iter().map(Chair::of).collect(),
+            ranked: game.ranked.and_then(crate::ranked::Binding::kept),
         })
     }
 
@@ -204,6 +214,7 @@ impl Row {
             .enumerate()
             .map(|(seat, chair)| chair.seat(seat))
             .collect();
+        game.ranked = self.ranked.and_then(|kept| kept.binding());
         game.house_rules = preset.house_rules.clone();
         game.preset = Some(preset);
         game.execution = Some(execution);
@@ -232,8 +243,12 @@ impl Row {
     }
 
     /// The accounts the row names: in a chair, behind a seat bridge, or as
-    /// the host.
+    /// the host. None of a ranked game: its chairs hold the names Central gave
+    /// both players for that match alone, which are no accounts here.
     pub(crate) fn accounts(&self) -> Vec<String> {
+        if self.ranked.is_some() {
+            return Vec::new();
+        }
         let mut accounts: Vec<String> = self
             .seats
             .iter()

@@ -154,15 +154,12 @@ pub(crate) async fn advertise(state: &Shared) {
             return;
         };
         let offer = ranked(state).await;
-        // The engine is named with an offer of nothing too: matches here go
-        // on, and Central judges them by it.
+        // The engine is named with an offer of nothing too, and before the
+        // agent is back after a restart: matches here go on, and another name,
+        // or none, is what a host says that lost them.
         let engine = match &offer {
             Ok(offer) => offer.engine,
-            Err(_) => state
-                .agents
-                .lock()
-                .ranked_replica_capacity()
-                .and_then(|(identity, _)| identity.ranked_compatibility()),
+            Err(_) => crate::engine::execution::own_ranked().ranked_compatibility(),
         };
         let capacity = offer.map_or(0, |offer| offer.capacity);
         let ready = if let Some(compatibility) = engine {
