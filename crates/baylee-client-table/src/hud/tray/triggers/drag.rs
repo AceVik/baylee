@@ -218,7 +218,11 @@ pub fn move_the_rows(
     if rows.is_empty() {
         moves.clear();
         *drag = TriggerDrag::default();
-        crate::triggersheet::carry(&mut duel, None);
+        // Looked at before it is written: this runs whenever no sheet stands.
+        let left = duel.trigger_sheet.as_ref();
+        if left.is_some_and(|sheet| !sheet.desk.carried.is_empty()) {
+            crate::triggersheet::carry(&mut duel, None);
+        }
         return;
     }
     let ui = ui.as_deref().map_or(1.0, |ui| ui.0);

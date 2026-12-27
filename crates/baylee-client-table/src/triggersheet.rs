@@ -846,6 +846,32 @@ mod tests {
         assert!(!duel.triggers.goes_unseen() && duel.trigger_sheet.is_some());
     }
 
+    /// However many places a carried row passes, one step takes it back; and
+    /// asking to let go when nothing is held changes nothing.
+    #[test]
+    fn a_carry_is_taken_back_in_one_step() {
+        let rows = vec![
+            row(0, "Copper Tablet", ME),
+            row(1, "Phyrexian Arena", ME),
+            row(2, "Soul Warden", ME),
+        ];
+        let mut world = world(asked(rows), Preferences::default());
+        world.run_system_once(keep_up).unwrap();
+        let before = pile(&world);
+        carry(&mut world.resource_mut::<Duel>(), Some(before[0]));
+        for to in [1, 2] {
+            assert!(place(&mut world.resource_mut::<Duel>(), before[0], to));
+            world.run_system_once(keep_up).unwrap();
+        }
+        carry(&mut world.resource_mut::<Duel>(), None);
+        world.run_system_once(keep_up).unwrap();
+        let moved = pile(&world);
+        assert_eq!(moved, [before[1], before[2], before[0]]);
+        assert!(undo(&mut world.resource_mut::<Duel>(), false));
+        let back = pile(&world);
+        assert_eq!(back, before);
+    }
+
     /// A question that ends unanswered by this client (the clock's) leaves
     /// no sheet behind it to teach from.
     #[test]
