@@ -130,6 +130,7 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
             "baylee-dev",
             "baylee-tools",
             "baylee-ops",
+            "baylee-package",
             "baylee-pgo",
             "baylee-deploy-hooks",
             "baylee-monitor",

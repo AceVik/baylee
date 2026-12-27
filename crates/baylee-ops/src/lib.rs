@@ -5,10 +5,11 @@
 //! scripts; they keep the scripts' behaviour command for command, because
 //! that behaviour (what waits for which game, what runs under sudo, what
 //! never reaches a command line) is what their tests pin.
+pub use baylee_package as package;
+
 pub mod deploy;
 pub mod gateway;
 pub mod invite;
-pub mod package;
 pub mod pipeline;
 pub mod reboot;
 pub mod settings;
