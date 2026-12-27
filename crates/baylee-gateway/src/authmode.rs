@@ -8,7 +8,8 @@
 //! An admin chooses in the console (`PUT /admin/auth-mode`, kept in the
 //! database, migration 000027); `BAYLEE_AUTH_MODE` takes precedence where
 //! it is set, and then the console cannot change it. With neither, the mode
-//! is [`AuthMode::Central`]. A value of `BAYLEE_AUTH_MODE` it does not know
+//! is [`AuthMode::Central`] on a gateway linked to Central and
+//! [`AuthMode::Guests`] on one that is not (owner, 27.12.2026). A value of `BAYLEE_AUTH_MODE` it does not know
 //! stops the gateway, as a guest cap that is not a count does: a typo read
 //! as some mode would open or shut a door nobody meant to.
 //!
@@ -32,7 +33,7 @@ use crate::err;
 /// Who this gateway lets in.
 ///
 /// @description Who this gateway lets in: `guests` (guests only),
-/// `central` (Baylee Central's accounts only, the default) or `mixed`
+/// `central` (Baylee Central's accounts only) or `mixed`
 /// (both).
 /// @openapi
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,7 +108,7 @@ pub(crate) enum Source {
     Environment,
     /// An admin chose it in the console.
     Console,
-    /// Nobody chose: [`AuthMode::Central`].
+    /// Nobody chose: the link to Central decides ([`Setting::current`]).
     Default,
 }
 
@@ -168,11 +169,19 @@ impl Setting {
         Ok(())
     }
 
-    /// The mode in force.
-    pub(crate) fn current(&self) -> AuthMode {
+    /// The mode in force on a gateway that is linked to Baylee Central, or is
+    /// not: where nobody chose, a linked one takes Central's accounts and one
+    /// without a link takes guests, since nobody else could come in at all
+    /// (owner, 27.12.2026). Asked at every sign-in, so a link made while the
+    /// gateway runs counts at once.
+    pub(crate) fn current(&self, linked: bool) -> AuthMode {
         self.env
             .or(*self.chosen.read().unwrap_or_else(PoisonError::into_inner))
-            .unwrap_or(AuthMode::Central)
+            .unwrap_or(if linked {
+                AuthMode::Central
+            } else {
+                AuthMode::Guests
+            })
     }
 
     /// Where [`Self::current`] comes from.
@@ -249,7 +258,7 @@ async fn describe(console: &Admin) -> Result<ConsoleAuthMode, Refusal> {
         )
     });
     Ok(ConsoleAuthMode {
-        mode: setting.current(),
+        mode: console.app.auth_mode(),
         source: source.as_str(),
         set_at,
         set_by,
@@ -395,22 +404,23 @@ mod tests {
     }
 
     #[test]
-    fn the_environment_wins_over_the_console_and_nobodys_choice_is_central() {
+    fn the_environment_wins_over_the_console_and_nobodys_choice_follows_the_link() {
         let unset = Setting::from_env(None).unwrap();
         assert_eq!(
-            (unset.current(), unset.source()),
+            (unset.current(true), unset.source()),
             (AuthMode::Central, Source::Default)
         );
+        assert_eq!(unset.current(false), AuthMode::Guests);
         *unset.chosen.write().unwrap() = Some(AuthMode::Guests);
         assert_eq!(
-            (unset.current(), unset.source()),
+            (unset.current(true), unset.source()),
             (AuthMode::Guests, Source::Console)
         );
 
         let set = Setting::from_env(Some("mixed")).unwrap();
         *set.chosen.write().unwrap() = Some(AuthMode::Guests);
         assert_eq!(
-            (set.current(), set.source()),
+            (set.current(true), set.source()),
             (AuthMode::Mixed, Source::Environment)
         );
     }

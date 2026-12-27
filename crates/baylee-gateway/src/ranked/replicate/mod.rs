@@ -183,6 +183,7 @@ pub(super) async fn freeze(
     } else if work.game != Some(match_id) {
         return Err(invalid());
     }
+    state.ranked.alone.store(false, super::Ordering::Relaxed);
     Ok(Uuid::from_bytes(match_id).to_string())
 }
 

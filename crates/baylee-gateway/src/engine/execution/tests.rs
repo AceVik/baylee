@@ -36,7 +36,6 @@ fn ranked_inventory_distinguishes_full_from_missing_and_counts_only_the_exact_bu
         .connected
         .insert("free".into(), agent(&current, false));
     assert_eq!(agents.installed_spare(&current), Some(1));
-    assert_eq!(agents.ranked_spare(), 1);
     if current.ranked_compatibility().is_some() {
         assert_eq!(agents.ranked_replica_capacity(), Some((current, 1)));
     } else {

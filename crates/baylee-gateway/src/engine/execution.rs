@@ -19,6 +19,39 @@ pub(super) fn native(variant: Variant) -> Identity {
     )
 }
 
+/// Why a gateway that starts its agent itself has no engine for ranked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoRanked {
+    /// The release's package is not here (yet).
+    NoRelease,
+    /// This gateway was built from other source than the release.
+    OtherSource,
+}
+
+/// Follows what the supervisor says of the checked release, for the choice of
+/// an engine. Nothing to follow where the operator runs the agent.
+pub(crate) fn follow_release(state: &crate::Shared) {
+    let Some(supervised) = &state.supervised else {
+        return;
+    };
+    let mut told = supervised.told();
+    state.agents.lock().brought = Some(Vec::new());
+    let state = state.clone();
+    tokio::spawn(async move {
+        loop {
+            let engines = told
+                .borrow_and_update()
+                .release
+                .as_ref()
+                .map_or_else(Vec::new, |release| release.engines.clone());
+            state.agents.lock().brought = Some(engines);
+            if told.changed().await.is_err() {
+                return;
+            }
+        }
+    });
+}
+
 pub(crate) const fn standard_variant(policy: LoopPolicy) -> Variant {
     match policy {
         LoopPolicy::Off => Variant::Standard,
@@ -41,21 +74,55 @@ impl super::Agents {
             .map(|(id, _)| (id.clone(), identity.clone()))
     }
 
-    /// Room for ranked duels on this release, using the competitive loop rules.
-    pub(crate) fn ranked_spare(&self) -> usize {
-        let required = native(Variant::StandardLoops);
-        self.installed_spare(&required).unwrap_or(0)
+    /// The engine a new game that is not ranked is played on: this gateway's
+    /// own build where an agent offers it, else, for a gateway that starts its
+    /// agent itself, the checked release's. An operator who changed the source
+    /// and built only the gateway plays on the release's engine.
+    pub(crate) fn casual_identity(&self, variant: Variant) -> Identity {
+        let own = native(variant);
+        if self.installed_spare(&own).is_some() {
+            return own;
+        }
+        self.brought
+            .iter()
+            .flatten()
+            .find(|engine| {
+                engine.variant == variant
+                    && engine.valid()
+                    && self.installed_spare(engine).is_some()
+            })
+            .cloned()
+            .unwrap_or(own)
+    }
+
+    /// The engine a new ranked duel is played on, or why there is none here.
+    ///
+    /// Always this gateway's own build: the opening is the *gateway's* code
+    /// (its cards, its presets), which an engine's identity does not cover, so
+    /// two hosts of different source could disagree in every match. Where the
+    /// gateway starts its agent itself, the engine must be the signed
+    /// release's besides, which is what every other host has.
+    pub(crate) fn ranked_identity(&self) -> Result<Identity, NoRanked> {
+        let own = native(Variant::StandardLoops);
+        match &self.brought {
+            None => Ok(own),
+            Some(release) if release.contains(&own) => Ok(own),
+            Some(release) if release.is_empty() => Err(NoRanked::NoRelease),
+            Some(_) => Err(NoRanked::OtherSource),
+        }
     }
 
     /// The current competitive artifact is still installed when its last slot
     /// is busy. Keeping it visible allows an occupied replica to renew its lease.
     pub(crate) fn ranked_replica_capacity(&self) -> Option<(Identity, usize)> {
-        let identity = native(Variant::StandardLoops);
+        let identity = self.ranked_identity().ok()?;
         identity.ranked_compatibility()?;
         self.installed_spare(&identity).map(|free| (identity, free))
     }
 
-    fn installed_spare(&self, required: &Identity) -> Option<usize> {
+    /// How many more games of exactly this engine could start; `None` where no
+    /// agent has it.
+    pub(crate) fn installed_spare(&self, required: &Identity) -> Option<usize> {
         self.connected
             .values()
             .filter(|a| a.engines.contains(required))
@@ -114,7 +181,7 @@ impl super::Agents {
         variant: Variant,
         executor: Option<&str>,
     ) -> Option<(String, Identity)> {
-        let expected = native(variant);
+        let expected = self.casual_identity(variant);
         self.connected
             .iter()
             .filter(|(_, agent)| agent.has_room())

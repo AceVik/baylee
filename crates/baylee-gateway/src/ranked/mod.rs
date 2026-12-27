@@ -37,6 +37,8 @@ pub(crate) struct Host {
     replicas: replicate::Registry,
     /// Decks checked before the queue ([`check`]).
     checks: check::Budget,
+    /// The last match between two people that began here had no second host.
+    alone: AtomicBool,
     /// Whose the ranked games here were, as Central says.
     pub(crate) played: played::Played,
 }
@@ -53,12 +55,17 @@ impl Default for Host {
             admissions: tokio::sync::Semaphore::new(16),
             replicas: replicate::Registry::default(),
             checks: check::Budget::default(),
+            alone: AtomicBool::new(false),
             played: played::Played::default(),
         }
     }
 }
 
 impl Host {
+    /// Whether the last match between two people here had no second host.
+    pub(crate) fn alone(&self) -> bool {
+        self.alone.load(Ordering::Relaxed)
+    }
     fn reap(&self) {
         self.waiting.lock().retain(|_, (created, table)| {
             created.elapsed() < Duration::from_secs(150) || Arc::strong_count(table) > 1
@@ -438,6 +445,17 @@ async fn ai_seats(bridge: &crate::central::Bridge, id: Uuid) -> u8 {
     }
 }
 
+/// Whether both may sit down now.
+fn players_available(lobby: &crate::lobby::Lobby, players: [&Arrival; 2]) -> Result<(), Failure> {
+    for player in players {
+        if !player.live.stands(crate::sessions::now()) {
+            return Err(err(StatusCode::FORBIDDEN, "ranked session expired"));
+        }
+        crate::routes::participation::account(lobby, player.live.account(), None)?;
+    }
+    Ok(())
+}
+
 async fn launch(
     state: &Shared,
     bridge: &crate::central::Bridge,
@@ -446,16 +464,7 @@ async fn launch(
     players: [&Arrival; 2],
 ) -> Result<String, Failure> {
     state.ranked.require_owner()?;
-    let players_available = |lobby: &crate::lobby::Lobby| -> Result<(), Failure> {
-        for player in players {
-            if !player.live.stands(crate::sessions::now()) {
-                return Err(err(StatusCode::FORBIDDEN, "ranked session expired"));
-            }
-            crate::routes::participation::account(lobby, player.live.account(), None)?;
-        }
-        Ok(())
-    };
-    players_available(&state.lobby.lock())?;
+    players_available(&state.lobby.lock(), players)?;
     let generations = players.map(|p| p.live.signed().and_then(|s| s.ranked_generation));
     if generations[0] != generations[1] {
         return Err(err(StatusCode::CONFLICT, "ranked generation changed"));
@@ -464,6 +473,13 @@ async fn launch(
         return replicate::freeze(state, bridge, assignment, players, generation).await;
     }
     let ai = ai_seats(bridge, id).await;
+    // Exactly the engine this gateway offered Central, never another one that
+    // happens to have room.
+    let engine = state
+        .agents
+        .lock()
+        .ranked_identity()
+        .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "ranked engine unavailable"))?;
     let preset = deck::preset(
         state,
         assignment.format,
@@ -529,10 +545,11 @@ async fn launch(
     });
     game.house_rules = rules;
     game.allow_spectators = false;
+    game.execution = Some(engine);
     {
         let mut lobby = state.lobby.lock();
         state.ranked.require_owner()?;
-        players_available(&lobby)?;
+        players_available(&lobby, players)?;
         lobby.games.insert(game_id.clone(), game);
     }
     if crate::engine::start_engine(state, &game_id).is_err() {
@@ -541,6 +558,10 @@ async fn launch(
             StatusCode::SERVICE_UNAVAILABLE,
             "ranked engine unavailable",
         ));
+    }
+    // A match with an AI never has one (Central's choice).
+    if ai == 0 {
+        state.ranked.alone.store(true, Ordering::Relaxed);
     }
     state.lobby_moved();
     Ok(game_id)

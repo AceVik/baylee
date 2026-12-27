@@ -91,6 +91,19 @@ impl Restart {
     }
 }
 
+/// Whether a newer release is here and waits for a game this gateway cannot
+/// bring back ([`Restart::holds`]): then it takes no new game that would hold
+/// it up longer. Where every game is kept, nothing waits and nobody is refused.
+pub(crate) fn blocks_an_update(state: &Shared) -> bool {
+    let ready = state.supervised.as_ref().is_some_and(|supervised| {
+        supervised.told().borrow().update.stage == baylee_companions::wire::Stage::Ready
+    });
+    ready && {
+        let on_agents = state.agents.lock().games();
+        Restart::of(&state.lobby.lock()).holds(on_agents).is_some()
+    }
+}
+
 use crate::Shared;
 use parking_lot::Mutex;
 use std::collections::HashMap;

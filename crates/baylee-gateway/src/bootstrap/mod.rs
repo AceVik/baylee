@@ -189,7 +189,7 @@ pub(super) async fn run() {
     let (world, encounters) = crate::world::Hub::from_env().unwrap_or_else(|why| panic!("{why}"));
     let store_path = std::env::var("STORE_PATH")
         .map_or_else(|_| PathBuf::from("gateway-store.json"), PathBuf::from);
-    let db = open_database(&store_path).await;
+    let (db, hold) = open_database(&store_path, supervised.is_some()).await;
     // A version an admin published wins over the file and the default.
     let terms = match baylee_db::terms::current(&db).await {
         Ok(Some(published)) => Some(
@@ -316,7 +316,9 @@ pub(super) async fn run() {
         replay_jobs: replays::Jobs::new(replay_jobs, replay_timeout),
         social,
         supervised,
+        hold,
     });
+    crate::engine::execution::follow_release(&state);
     // Before serving: a deck holding a blocked card must not slip into the
     // first game after a restart.
     state
@@ -353,6 +355,7 @@ pub(super) async fn run() {
     // A pasted token's link first: whether Central's sign-in reaches this
     // gateway depends on it.
     central::restore(&state).await;
+    central::spawn_token_file(state.clone());
     central::spawn_sync(state.clone());
     central::spawn_web_play_look(state.clone());
     state
@@ -360,7 +363,7 @@ pub(super) async fn run() {
         .restore(&state.db)
         .await
         .unwrap_or_else(|e| panic!("auth mode: {e}"));
-    let mode = state.auth_mode.current();
+    let mode = state.auth_mode();
     if mode.central() && !state.connected() {
         tracing::warn!(
             mode = mode.as_str(),
@@ -396,16 +399,28 @@ pub(super) async fn run() {
     let app = router::build(&state);
 
     #[cfg(unix)]
-    if let Some(path) = std::env::var_os("BAYLEE_UNIX_SOCKET").filter(|p| !p.is_empty()) {
-        crate::serve_unix(std::path::Path::new(&path), app.clone());
+    if let Some(path) = unix_socket() {
+        crate::serve_unix(&path, app.clone());
     }
     state.central.bound(port);
     announce(address);
     crate::supervised::start(&state, port);
+    crate::parts::start(state.clone());
     axum::serve(
         crate::connection::Accepting(listener),
         crate::connection::serving(app),
     )
     .await
     .expect("gateway serves");
+}
+
+/// Where the gateway listens on a unix socket: where the operator says, else,
+/// for a gateway that has a supervisor, in the directory both share.
+#[cfg(unix)]
+fn unix_socket() -> Option<PathBuf> {
+    let named = |name| std::env::var_os(name).filter(|value| !value.is_empty());
+    named("BAYLEE_UNIX_SOCKET").map(PathBuf::from).or_else(|| {
+        named(baylee_companions::wire::SUPERVISED_VAR)
+            .map(|run| baylee_companions::wire::socket(std::path::Path::new(&run)))
+    })
 }
