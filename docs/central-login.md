@@ -48,9 +48,11 @@ the reusable Central libraries, not a client-defined password hash scheme.
 
 Each gateway's operator chooses (owner's decision of 30.10.2026): its auth
 mode is `guests` (guests only), `central` (Baylee Central's accounts only)
-or `mixed` (both), and with nobody's choice it is `central`, the official
-gateway included. The mode holds whether or not the gateway is connected to
-Central: the connection (a token pasted into the console, §"Linking a
+or `mixed` (both). With nobody's choice it follows the link: `central` on a
+gateway linked to Central, the official one included, and `guests` on one
+that is not, where nobody else could come in. Linking or unlinking changes
+that at once, without a restart. A chosen mode holds whether or not the
+gateway is connected to Central: the connection (a token pasted into the console, §"Linking a
 gateway with a token", or the operator's `BAYLEE_CENTRAL_CONFIG_FILE`) is
 how a Central sign-in reaches the gateway today, and how it is listed, and
 says nothing about guests.
@@ -1202,6 +1204,12 @@ Central as its digest. An admin pastes it into the gateway's console
 - `BAYLEE_CENTRAL_CONFIG_FILE` takes precedence: the console shows a link
   from it and cannot change it (`409`). The official gateway keeps its
   bridge file.
+- `BAYLEE_CENTRAL_TOKEN_FILE` names a file with the token instead, for a
+  gateway that is set up without its console. Only its owner may read the
+  file (mode `0600`). It is looked at every ten seconds, so no restart is
+  needed, and what the console did later than the file was written stands. A
+  gateway that starts its programs itself also looks for `central-token` in
+  its state directory.
 - Removing the token unlinks at once: nobody signs in through Central
   there, those who did are signed out at their next check, and the entry
   goes offline. The token stays valid at Central until it is revoked on the
