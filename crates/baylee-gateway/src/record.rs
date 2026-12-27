@@ -530,7 +530,7 @@ pub(crate) fn flush_on_stop(state: crate::Shared) {
 }
 
 /// Resolves when the process is told to stop.
-async fn stopped() {
+pub(crate) async fn stopped() {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};

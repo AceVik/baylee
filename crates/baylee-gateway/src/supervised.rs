@@ -3,7 +3,8 @@
 //! supervisor is gone.
 //!
 //! Without `BAYLEE_SUPERVISED` there is none of this: a gateway whose agent
-//! is the operator's own serves as it always did.
+//! is the operator's own serves as it always did. Where nobody set one up, the
+//! program that was started is that supervisor ([`bring_along`]).
 
 use crate::Shared;
 use baylee_companions::wire::{SUPERVISED_VAR, Says, Told};
@@ -11,6 +12,32 @@ use std::io::{BufRead as _, Read as _};
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio::sync::watch;
+
+/// Where a part is to be brought along, this process becomes the supervisor
+/// and never returns; otherwise it serves, as the caller goes on to do.
+pub(crate) async fn bring_along() {
+    use baylee_companions::supervisor::{Setup, run};
+    if std::env::var_os(SUPERVISED_VAR).is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    let setup = match Setup::here() {
+        Ok(setup) if setup.supervises() => setup,
+        Ok(_) => return,
+        Err(e) => crate::launch::refuse(&format!("its own program is not found: {e}")),
+    };
+    // An operator who asked for no particular log reads what is fetched and
+    // installed on their machine all the same.
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| "baylee_companions=info,error".into());
+    tracing_subscriber::fmt().with_env_filter(filter).init();
+    let code = run(setup, crate::record::stopped())
+        .await
+        .unwrap_or_else(|why| {
+            eprintln!("baylee-gateway: {why}");
+            2
+        });
+    std::process::exit(code);
+}
 
 /// How often the gateway says how it stands.
 const SAYS_EVERY: Duration = Duration::from_secs(2);
@@ -46,9 +73,11 @@ impl Supervised {
                     match (&mut pipe).take(most).read_until(b'\n', &mut line) {
                         Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                         Ok(n) if n > 0 => {
-                            match std::str::from_utf8(&line).ok().and_then(Told::read) {
-                                Some(told) => drop(tell.send(told)),
-                                None => tracing::warn!("the supervisor said something unreadable"),
+                            let said = std::str::from_utf8(&line).ok().and_then(Told::read);
+                            if let Some(said) = said {
+                                tell.send_replace(said);
+                            } else {
+                                tracing::warn!("the supervisor said something unreadable");
                             }
                         }
                         // The end of the pipe, or of the wits: either way

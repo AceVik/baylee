@@ -5,11 +5,13 @@
 //! keeps it fast and independent of what happens to be built. This one costs
 //! the other half of that trade — it needs `baylee-agent` and
 //! `baylee-engine-server` to exist beside the gateway binary — so it is
-//! `#[ignore]`d and run on purpose:
+//! `#[ignore]`d and run on purpose (a game against the house has no loop rule,
+//! so it needs the engine without its default feature):
 //!
 //! ```bash
-//! cargo build --workspace --bins
-//! cargo test -p baylee-gateway --test e2e_processes -- --ignored
+//! cargo build -p baylee-gateway -p baylee-agent
+//! cargo build -p baylee-engine-server --no-default-features
+//! cargo test -p baylee-gateway --test e2e -- --ignored e2e_processes
 //! ```
 
 #![allow(clippy::missing_docs_in_private_items)]
@@ -41,19 +43,18 @@ fn sibling(name: &str) -> Option<std::path::PathBuf> {
 }
 
 #[tokio::test]
-#[ignore = "needs `cargo build --workspace --bins`; see the module header"]
+#[ignore = "needs programs built first; see the module header"]
 async fn a_real_agent_starts_a_real_engine_for_a_real_seat() {
     let (Some(agent_bin), Some(engine_bin)) =
         (sibling("baylee-agent"), sibling("baylee-engine-server"))
     else {
-        panic!("build the workspace binaries first: cargo build --workspace --bins");
+        panic!("build the programs first, as the module header says");
     };
 
     let gw = spawn_gateway("processes");
-    let port = gw.port;
     let _agent = Agent(
         std::process::Command::new(&agent_bin)
-            .env("BAYLEE_GATEWAY", format!("http://127.0.0.1:{port}"))
+            .env("BAYLEE_GATEWAY", format!("http://127.0.0.1:{}", gw.port))
             .env("BAYLEE_AGENT_TOKEN", &gw.agent_token)
             .env("BAYLEE_AGENT_NAME", "e2e")
             .env("BAYLEE_ENGINE_BIN", &engine_bin)
@@ -62,7 +63,35 @@ async fn a_real_agent_starts_a_real_engine_for_a_real_seat() {
             .spawn()
             .expect("spawn agent"),
     );
+    a_game_is_played(gw.port).await;
+}
 
+/// The same with nothing set up but the database: the gateway starts the
+/// agent beside it, and nobody is left when it is killed.
+#[tokio::test]
+#[ignore = "needs programs built first; see the module header"]
+async fn a_gateway_with_only_a_database_brings_its_own_agent() {
+    assert!(
+        sibling("baylee-agent").is_some() && sibling("baylee-engine-server").is_some(),
+        "build the programs first, as the module header says"
+    );
+    let state = tempfile::tempdir().expect("a state directory");
+    let mut gw = common::spawn_gateway_with(
+        "turnkey",
+        &[
+            ("BAYLEE_COMPANIONS", String::new()),
+            ("BAYLEE_AGENT_TOKEN", String::new()),
+            // Nothing is fetched in a test.
+            ("BAYLEE_PACKAGES", "off".into()),
+            ("BAYLEE_STATE_DIR", state.path().display().to_string()),
+        ],
+    );
+    a_game_is_played(gw.port).await;
+    gw.crash();
+}
+
+/// Somebody signs in, brings a deck and is asked something by an engine.
+async fn a_game_is_played(port: u16) {
     let token = login(port, "processes", "process_player");
     let (status, body) = http(
         port,
@@ -74,23 +103,20 @@ async fn a_real_agent_starts_a_real_engine_for_a_real_seat() {
     assert_eq!(status, 200, "create deck: {body}");
     let deck_id = json_field(&body, "deck_id").to_string();
 
-    // The agent needs a moment to register; until it has, there is nothing to
-    // run a game and the gateway rightly says so.
-    let create = format!("{{\"deck_id\":\"{deck_id}\",\"mode\":\"ai\"}}");
-    let mut answer = None;
+    // The agent needs a moment to register; asked for by `/health` rather than
+    // by starting games, which an account may do only so often. Two cold
+    // binaries are waited for here, not one in-process runner.
+    let mut health = String::new();
     for _ in 0..common::WAIT_TRIES {
-        let (status, body) = http(port, "POST", "/lobby/games", Some(&token), &create);
-        if status == 200 {
-            answer = Some(body);
+        health = http(port, "GET", "/health", None, "").1;
+        if health.contains("\"connected\":1") {
             break;
         }
         tokio::time::sleep(common::WAIT_STEP).await;
     }
-    // The longest wait in the suite has the best reason for it: this is the
-    // only test that starts the agent and the engine as real processes, so it
-    // is waiting on two cold binaries rather than on one in-process runner.
-    let answer =
-        answer.unwrap_or_else(|| panic!("no agent registered within {:?}", common::WAIT_BUDGET));
+    let create = format!("{{\"deck_id\":\"{deck_id}\",\"mode\":\"ai\"}}");
+    let (status, answer) = http(port, "POST", "/lobby/games", Some(&token), &create);
+    assert_eq!(status, 200, "{answer}\n{health}");
     let game_id = json_field(&answer, "game_id").to_string();
     let seat_token = json_field(&answer, "seat_token").to_string();
 

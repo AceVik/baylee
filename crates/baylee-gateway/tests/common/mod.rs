@@ -95,7 +95,15 @@ impl Gateway {
         assert!(self.child.try_wait().unwrap().is_none());
         self.child.kill().unwrap();
         assert!(!self.child.wait().unwrap().success());
-        assert!(std::net::TcpStream::connect(("127.0.0.1", self.port)).is_err());
+        // At once, or a moment later where the process was a supervisor and
+        // the one that serves notices its end.
+        for _ in 0..WAIT_TRIES {
+            if std::net::TcpStream::connect(("127.0.0.1", self.port)).is_err() {
+                return;
+            }
+            std::thread::sleep(WAIT_STEP);
+        }
+        panic!("the gateway outlived its process");
     }
 
     /// The test database, scoped to this gateway's own schema: where a test

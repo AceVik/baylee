@@ -32,6 +32,7 @@ pub const CONTROL_PATH: &str = "/agent/ws";
 /// reason.
 pub const USAGE: &str = "\
 usage: baylee-agent                 dial the gateway and start one engine per game it orders
+       baylee-agent --metadata      which build this is, as JSON
        baylee-agent --help | -h     this text
 
 It takes no argument and opens no port; its settings are environment
@@ -51,6 +52,19 @@ pub enum Asked {
     Run,
     /// `--help` or `-h`: print [`USAGE`], start nothing.
     Help,
+    /// `--metadata`: print [`metadata`], start nothing.
+    Metadata,
+}
+
+/// What a gateway's supervisor asks an agent before it starts it: the build,
+/// which has to be the gateway's own, and the protocol.
+#[must_use]
+pub fn metadata() -> String {
+    format!(
+        "{{\"build\":\"{}\",\"protocol\":{}}}",
+        baylee_build::short(),
+        baylee_protocol::PROTOCOL_VERSION
+    )
 }
 
 /// Reads a command line, without the program's name. The agent takes no
@@ -64,6 +78,7 @@ pub fn asked(args: &[String]) -> Result<Asked, String> {
     match args.first().map(String::as_str) {
         None => Ok(Asked::Run),
         Some("--help" | "-h") => Ok(Asked::Help),
+        Some(inventory::METADATA_ARG) => Ok(Asked::Metadata),
         Some(flag) if flag.starts_with('-') => {
             let name = flag.split_once('=').map_or(flag, |(name, _)| name);
             Err(format!(
