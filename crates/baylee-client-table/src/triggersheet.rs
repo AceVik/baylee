@@ -1,30 +1,110 @@
 //! The order of a player's own triggers (CR 603.3b), between the question and
-//! the account: the suggestion is laid out as the question arrives, and what
-//! the answer taught goes to the player's preferences. The sheet itself is
-//! the zone dialog's (`hud::tray::triggers`), and everything decided here is
-//! `baylee_client_core::triggerorder`'s.
+//! what is kept of its answers: the suggestion is laid out as the question
+//! arrives, a rule answers for the player where one is laid down, and what the
+//! answer taught goes to the player's preferences and to this device. The
+//! sheet itself is the zone dialog's (`hud::tray::triggers`), and everything
+//! decided here is `baylee_client_core::triggerorder`'s.
 
 use crate::Duel;
+use crate::prefs::Prefs;
+use crate::settings::store;
 use baylee_client_core::arrange::Row;
-use baylee_client_core::triggerorder::sheet::{self, Sheet};
-use baylee_core::ids::ObjectId;
+use baylee_client_core::interaction::Interaction;
+use baylee_client_core::triggerorder::book::Book;
+use baylee_client_core::triggerorder::rule::{NoRule, Reach, Rule};
+use baylee_client_core::triggerorder::sheet::{self, Ruled, Sheet};
+use baylee_client_core::triggerorder::ways::Way;
+use baylee_core::ids::{ObjectId, PlayerId};
 use bevy::prelude::*;
+
+/// The document this device keeps beside its settings. It is never sent.
+const FILE: &str = "trigger-orders.json";
+
+/// How long the note about a rule stands.
+const NOTE_SECS: f32 = 6.0;
+
+/// Who answered instead of the player.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Answered {
+    /// A rule for one game or for always.
+    Rule(Reach, Rule),
+    /// The switch for everything taught (`TriggerMemory::accept_known`).
+    Taught,
+}
+
+/// The note over the table: how many triggers were sorted without asking.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Note {
+    /// Triggers sorted, in every question of this turn.
+    pub triggers: usize,
+    /// Who answered them.
+    pub by: Vec<Answered>,
+    turn: u32,
+    left: f32,
+}
+
+/// What this device keeps about sorting triggers, and what the open sheet is
+/// in the middle of.
+#[derive(Default)]
+pub struct Triggers {
+    book: Option<Book>,
+    unsaved: bool,
+    /// Who sent the answer that is on its way, where it was not the player.
+    by: Option<Answered>,
+    /// Said for a moment after a rule has answered.
+    pub note: Option<Note>,
+    /// The row the pointer is on: what it comes from and what it is about are
+    /// lit on the table.
+    pub lit: Lit,
+}
+
+/// What one row of the sheet lights on the table.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Lit {
+    /// The permanents.
+    pub objects: Vec<ObjectId>,
+    /// The player it is about.
+    pub player: Option<PlayerId>,
+}
+
+impl Triggers {
+    /// The device's book, empty until it is read.
+    #[must_use]
+    pub const fn book(&self) -> Option<&Book> {
+        self.book.as_ref()
+    }
+
+    /// Changes the book, which is written on the next frame. Answers what
+    /// `edit` does.
+    pub fn change(&mut self, edit: impl FnOnce(&mut Book) -> bool) -> bool {
+        let changed = self.book.as_mut().is_some_and(edit);
+        self.unsaved |= changed;
+        changed
+    }
+}
 
 /// Lays the suggestion out for a new question, sends it when the player
 /// allowed that, and files what a sent answer taught.
 ///
 /// Reads first and writes only on a change: a mutable borrow of the `Duel`
 /// that changes nothing still reruns every `duel.is_changed()` guard.
-pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<crate::prefs::Prefs>) {
+pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
     if duel.trigger_answer.is_some() {
-        let chosen = duel.trigger_answer.take();
-        let sheet = duel.trigger_sheet.take();
-        if let (Some(chosen), Some(sheet)) = (chosen, sheet) {
-            let mut memory = prefs.all().trigger_order.clone();
-            if sheet.teach(&chosen, &mut memory) {
-                prefs.edit().trigger_order = memory;
-            }
+        file_the_answer(&mut duel, &mut prefs);
+    }
+    if duel.watching || duel.replay.is_some() {
+        return;
+    }
+    if duel.ending().is_some() {
+        if let Some(game) = game(&duel)
+            && duel
+                .triggers
+                .book()
+                .is_some_and(|book| book.rules(&game).is_some())
+        {
+            duel.triggers.change(|book| book.end(&game));
         }
+        return;
     }
     let asked = duel
         .interaction
@@ -33,6 +113,9 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<crate::prefs::Prefs>) {
     if !asked {
         if duel.trigger_sheet.is_some() {
             duel.trigger_sheet = None;
+        }
+        if duel.triggers.lit != Lit::default() {
+            duel.triggers.lit = Lit::default();
         }
         return;
     }
@@ -44,83 +127,319 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<crate::prefs::Prefs>) {
         .as_ref()
         .is_some_and(|sheet| sheet.answers(view))
     {
+        note_the_order(&mut duel);
         return;
     }
-    let Some(sheet) = Sheet::of(view, statics, &prefs.all().trigger_order) else {
+    let none = Book::default();
+    let book = duel.triggers.book().unwrap_or(&none);
+    let Some(sheet) = Sheet::of(view, statics, &prefs.all().trigger_order, book) else {
         return;
     };
-    let unasked = sheet.goes_unasked();
+    let (order, by) = match sheet.ruled() {
+        Ruled::Answers { reach, rule, order } => {
+            (order.clone(), Some(Answered::Rule(*reach, rule.clone())))
+        }
+        // A rule that would lose the game asks, and so does everything else
+        // the player allowed.
+        Ruled::Held { .. } => (sheet.suggested().to_vec(), None),
+        Ruled::Silent => (
+            sheet.suggested().to_vec(),
+            sheet.goes_unasked().then_some(Answered::Taught),
+        ),
+    };
     if let Some(interaction) = duel.interaction.as_mut() {
         interaction.start_arrangement(sheet.suggested());
+        interaction.rearrange(&order);
     }
     duel.trigger_sheet = Some(sheet);
-    if unasked
-        && let Some(action) = duel
-            .interaction
-            .as_ref()
-            .and_then(baylee_client_core::Interaction::confirm)
+    if by.is_some()
+        && let Some(action) = duel.interaction.as_ref().and_then(Interaction::confirm)
     {
+        duel.triggers.by = by;
         duel.submit(action);
     }
 }
 
-/// The sheet's rows as they stand.
-fn runs(duel: &Duel) -> Option<Vec<Vec<ObjectId>>> {
-    let pile = duel
-        .interaction
-        .as_ref()?
-        .arrangement()?
-        .cards(Row::Pile(0));
-    let rows = &duel.view.as_ref()?.trigger_order;
-    Some(duel.trigger_sheet.as_ref()?.runs(pile, rows))
-}
-
-/// Rearranges only the live draft. A click on a sheet that has been
-/// replaced cannot change a different set of triggers or submit a choice.
-pub(crate) fn arrange_all(duel: &mut Duel, seq: u64, reverse: bool) -> bool {
-    let (Some(view), Some(sheet), Some(interaction)) =
-        (&duel.view, &duel.trigger_sheet, &duel.interaction)
+/// What the player's answer leaves behind: pairs or a rule, as far as they
+/// said it should reach, and a count on this device.
+fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
+    let chosen = duel.trigger_answer.take();
+    let by = duel.triggers.by.take();
+    let (Some(chosen), Some(sheet), Some(game)) = (chosen, duel.trigger_sheet.take(), game(duel))
     else {
-        return false;
+        return;
     };
-    if duel.watching
-        || view.seq != seq
-        || !sheet.answers(view)
-        || !interaction.is_mine()
-        || !interaction.orders_triggers()
-    {
-        return false;
+    if by.is_none() {
+        let rule = sheet.rule_for(&chosen).ok();
+        let reach = reach_of(&sheet, rule.is_some());
+        let mut memory = prefs.all().trigger_order.clone();
+        let taught =
+            matches!(reach, Reach::Suggest | Reach::Always) && sheet.teach(&chosen, &mut memory);
+        match (reach, rule) {
+            (Reach::Game, Some(rule)) => {
+                duel.triggers.change(|book| book.lay(&game, rule));
+            }
+            (Reach::Always, Some(rule)) => {
+                memory.rules.lay(rule.clone());
+                // The rule of the game would speak before the one for always.
+                duel.triggers
+                    .change(|book| book.change(&game, |rules| rules.lift(&rule)));
+            }
+            _ => {}
+        }
+        if taught || memory.rules != prefs.all().trigger_order.rules {
+            prefs.edit().trigger_order = memory;
+        }
     }
-    let order = if reverse {
-        let Some(rows) = runs(duel) else { return false };
-        rows.into_iter().rev().flatten().collect()
-    } else {
-        sheet.suggested().to_vec()
-    };
-    duel.interaction
-        .as_mut()
-        .is_some_and(|i| i.rearrange(&order))
+    let abilities = sheet.abilities(&chosen);
+    let brought = sheet.brings(&chosen);
+    duel.triggers.change(|book| {
+        book.count(&game, &abilities, by.is_some(), brought);
+        true
+    });
+    if let Some(by) = by {
+        let turn = duel.view.as_ref().map_or(0, |view| view.turn);
+        let mut note = duel
+            .triggers
+            .note
+            .take()
+            .filter(|note| note.turn == turn)
+            .unwrap_or(Note {
+                triggers: 0,
+                by: Vec::new(),
+                turn,
+                left: 0.0,
+            });
+        note.triggers += chosen.len();
+        note.left = NOTE_SECS;
+        if !note.by.contains(&by) {
+            note.by.push(by);
+        }
+        duel.triggers.note = Some(note);
+    }
 }
 
-/// Moves `card`'s row one row earlier or later.
-pub fn step(duel: &mut Duel, card: ObjectId, later: bool) -> bool {
-    let order = runs(duel).and_then(|runs| sheet::stepped(&runs, card, later));
+/// How far the answer reaches: what the player chose, or as far as it can.
+#[must_use]
+pub fn reach_of(sheet: &Sheet, can_rule: bool) -> Reach {
+    match sheet.desk.reach {
+        reach if reach.rules() && !can_rule => Reach::Suggest,
+        reach => reach,
+    }
+}
+
+/// This game's name in the book.
+#[must_use]
+pub fn game(duel: &Duel) -> Option<String> {
+    duel.statics.as_ref().map(sheet::game_of)
+}
+
+/// Whatever moved a row, it can be undone.
+fn note_the_order(duel: &mut Duel) {
+    let changed = pile(duel)
+        .zip(duel.trigger_sheet.as_ref())
+        .is_some_and(|(pile, sheet)| !sheet.has_seen(pile));
+    if changed && let Some(now) = pile(duel).map(<[ObjectId]>::to_vec) {
+        let sheet = duel.trigger_sheet.as_mut().expect("looked at just now");
+        sheet.look(&now);
+    }
+}
+
+/// Reads the book once and writes it when it changed; and lets the note go.
+/// A file that is none of ours is put aside, and the book begins anew.
+pub fn keep_the_book(mut duel: ResMut<Duel>, time: Res<Time>) {
+    if duel.triggers.book.is_none() {
+        let book = store::read_named(FILE).map_or_else(Book::default, |text| {
+            Book::read(&text).unwrap_or_else(|| {
+                store::set_aside(FILE);
+                Book::default()
+            })
+        });
+        duel.triggers.book = Some(book);
+    }
+    if duel.triggers.unsaved {
+        duel.triggers.unsaved = false;
+        if let Some(book) = duel.triggers.book() {
+            store::write_named(FILE, &book.text());
+        }
+    }
+    // The clock runs past change detection: only its end is a change.
+    let over = duel
+        .bypass_change_detection()
+        .triggers
+        .note
+        .as_mut()
+        .is_some_and(|note| {
+            note.left -= time.delta_secs();
+            note.left <= 0.0
+        });
+    if over {
+        duel.triggers.note = None;
+    }
+}
+
+/// The player wants to be asked again: what the note names is lifted.
+pub fn ask_again(duel: &mut Duel, prefs: Option<&mut Prefs>) {
+    let Some(note) = duel.triggers.note.take() else {
+        return;
+    };
+    let mut memory = prefs
+        .as_ref()
+        .map(|prefs| prefs.all().trigger_order.clone());
+    for by in &note.by {
+        match by {
+            Answered::Rule(Reach::Game, rule) => {
+                if let Some(game) = game(duel) {
+                    duel.triggers
+                        .change(|book| book.change(&game, |rules| rules.lift(rule)));
+                }
+            }
+            Answered::Rule(_, rule) => {
+                if let Some(memory) = memory.as_mut() {
+                    memory.rules.lift(rule);
+                }
+            }
+            Answered::Taught => {
+                if let Some(memory) = memory.as_mut() {
+                    memory.accept_known = false;
+                }
+            }
+        }
+    }
+    if let (Some(memory), Some(prefs)) = (memory, prefs)
+        && memory != prefs.all().trigger_order
+    {
+        prefs.edit().trigger_order = memory;
+    }
+}
+
+/// The order as it stands.
+#[must_use]
+pub fn pile(duel: &Duel) -> Option<&[ObjectId]> {
+    Some(
+        duel.interaction
+            .as_ref()?
+            .arrangement()?
+            .cards(Row::Pile(0)),
+    )
+}
+
+/// The sheet's rows as they stand.
+#[must_use]
+pub fn runs(duel: &Duel) -> Option<Vec<Vec<ObjectId>>> {
+    let rows = &duel.view.as_ref()?.trigger_order;
+    Some(duel.trigger_sheet.as_ref()?.runs(pile(duel)?, rows))
+}
+
+/// Whether the sheet stands and takes a press: a control of a sheet that has
+/// been replaced cannot change a different set of triggers.
+#[must_use]
+pub fn stands(duel: &Duel) -> bool {
+    !duel.watching
+        && duel
+            .view
+            .as_ref()
+            .zip(duel.trigger_sheet.as_ref())
+            .is_some_and(|(view, sheet)| sheet.answers(view))
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(|i| i.is_mine() && i.orders_triggers())
+}
+
+fn rearrange(duel: &mut Duel, order: Option<Vec<ObjectId>>) -> bool {
     match (order, duel.interaction.as_mut()) {
         (Some(order), Some(interaction)) => interaction.rearrange(&order),
         _ => false,
     }
 }
 
-/// Stands `card`'s row where `onto`'s row stands.
-pub fn drop_on(duel: &mut Duel, card: ObjectId, onto: ObjectId) -> bool {
-    let order = runs(duel).and_then(|runs| sheet::dropped(&runs, card, onto));
-    match (order, duel.interaction.as_mut()) {
-        (Some(order), Some(interaction)) => {
-            interaction.focus_arrangement_on(card);
-            interaction.rearrange(&order)
-        }
-        _ => false,
+/// One of the quick orders.
+pub fn go(duel: &mut Duel, way: Way) -> bool {
+    if !stands(duel) {
+        return false;
     }
+    let order = duel
+        .trigger_sheet
+        .as_ref()
+        .zip(pile(duel))
+        .map(|(sheet, pile)| sheet.way(way, pile));
+    rearrange(duel, order)
+}
+
+/// Back one change, or forward again.
+pub fn undo(duel: &mut Duel, again: bool) -> bool {
+    if !stands(duel) {
+        return false;
+    }
+    let order = duel
+        .trigger_sheet
+        .as_mut()
+        .and_then(|sheet| if again { sheet.redo() } else { sheet.undo() });
+    rearrange(duel, order)
+}
+
+/// Folds the triggers of one ability into one row, or apart again.
+pub fn group(duel: &mut Duel) -> bool {
+    if !stands(duel) {
+        return false;
+    }
+    let order = pile(duel).map(<[ObjectId]>::to_vec);
+    let (Some(order), Some(sheet)) = (order, duel.trigger_sheet.as_mut()) else {
+        return false;
+    };
+    sheet.desk.grouped = !sheet.desk.grouped;
+    let order = sheet.desk.grouped.then(|| sheet.gathered(&order));
+    rearrange(duel, order);
+    true
+}
+
+/// How far the answer reaches, from here on.
+pub fn choose_reach(duel: &mut Duel, reach: Reach) -> bool {
+    if reach.rules() && rule_now(duel).is_none_or(|rule| rule.is_err()) {
+        return false;
+    }
+    let Some(sheet) = duel.trigger_sheet.as_mut() else {
+        return false;
+    };
+    sheet.desk.reach = reach;
+    true
+}
+
+/// The next reach that can be had: the key's way through the choice.
+pub fn next_reach(duel: &mut Duel) -> bool {
+    let can = rule_now(duel).is_some_and(|rule| rule.is_ok());
+    let Some(sheet) = duel.trigger_sheet.as_ref() else {
+        return false;
+    };
+    let now = reach_of(sheet, can);
+    let all: Vec<Reach> = Reach::ALL
+        .into_iter()
+        .filter(|reach| can || !reach.rules())
+        .collect();
+    let at = all.iter().position(|reach| *reach == now).unwrap_or(0);
+    choose_reach(duel, all[(at + 1) % all.len()])
+}
+
+/// The rule for the order as it stands, or why there is none.
+#[must_use]
+pub fn rule_now(duel: &Duel) -> Option<Result<Rule, NoRule>> {
+    Some(duel.trigger_sheet.as_ref()?.rule_for(pile(duel)?))
+}
+
+/// Moves `card`'s row one row earlier or later.
+pub fn step(duel: &mut Duel, card: ObjectId, later: bool) -> bool {
+    let order = runs(duel).and_then(|runs| sheet::stepped(&runs, card, later));
+    rearrange(duel, order)
+}
+
+/// Stands `card`'s row at this place among the rows.
+pub fn place(duel: &mut Duel, card: ObjectId, to: usize) -> bool {
+    let order = runs(duel).and_then(|runs| sheet::placed(&runs, card, to));
+    if let Some(interaction) = duel.interaction.as_mut() {
+        interaction.focus_arrangement_on(card);
+    }
+    rearrange(duel, order)
 }
 
 /// Walks the keyboard one row along the sheet.
@@ -133,6 +452,18 @@ pub fn walk(duel: &mut Duel, later: bool) -> bool {
     match (next, duel.interaction.as_mut()) {
         (Some(next), Some(interaction)) => {
             interaction.focus_arrangement_on(next);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Puts the keyboard on the row at this place.
+pub fn walk_to(duel: &mut Duel, to: usize) -> bool {
+    let row = runs(duel).and_then(|runs| runs.get(to.min(runs.len() - 1))?.first().copied());
+    match (row, duel.interaction.as_mut()) {
+        (Some(row), Some(interaction)) => {
+            interaction.focus_arrangement_on(row);
             true
         }
         _ => false,
@@ -280,23 +611,22 @@ mod tests {
     }
 
     #[test]
-    fn trigger_tools_reverse_and_restore_only_the_live_draft() {
+    fn the_quick_orders_change_the_draft_and_send_nothing() {
         let mut world = world(
             asked(vec![egg_about(0, ME), egg_about(1, THEM)]),
             Preferences::default(),
         );
         world.run_system_once(keep_up).unwrap();
-        let seq = world.resource::<Duel>().view.as_ref().unwrap().seq;
         let order = pile(&world);
-        assert!(!arrange_all(
-            &mut world.resource_mut::<Duel>(),
-            seq + 1,
-            true
-        ));
-        assert_eq!(pile(&world), order);
-        assert!(arrange_all(&mut world.resource_mut::<Duel>(), seq, true));
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
         assert_eq!(pile(&world), [order[1], order[0]]);
-        assert!(arrange_all(&mut world.resource_mut::<Duel>(), seq, false));
+        world.run_system_once(keep_up).unwrap();
+        assert!(undo(&mut world.resource_mut::<Duel>(), false));
+        assert_eq!(pile(&world), order);
+        world.run_system_once(keep_up).unwrap();
+        assert!(undo(&mut world.resource_mut::<Duel>(), true));
+        assert_eq!(pile(&world), [order[1], order[0]]);
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Suggested));
         assert_eq!(pile(&world), order);
         assert!(world.resource::<Duel>().outbox().is_empty());
     }

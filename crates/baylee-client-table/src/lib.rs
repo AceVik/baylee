@@ -772,6 +772,9 @@ pub struct Duel {
     pub trigger_sheet: Option<baylee_client_core::triggerorder::sheet::Sheet>,
     /// The order just sent, for [`triggersheet::keep_up`] to learn from.
     pub trigger_answer: Option<Vec<baylee_core::ids::ObjectId>>,
+    /// What this device keeps about sorting triggers, and what the sheet is
+    /// in the middle of ([`triggersheet`]).
+    pub triggers: triggersheet::Triggers,
     /// The aspect ratio of the part of the window the table is *seen*
     /// through, once anything has measured it.
     ///

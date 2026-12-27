@@ -1,0 +1,62 @@
+TriggerSortTitle = 排列触发
+TriggerSortCount = { $count }个触发
+TriggerSortSame = 任何顺序结果都相同。
+TriggerSortHeldLoss = 你的规则在此会输掉游戏，请自行决定。
+TriggerSortHeldWin = 你的规则在此会错过胜利，请自行决定。
+TriggerSortLoses = 此顺序会输，建议的顺序不会。
+TriggerSortMisses = 此顺序会错过胜利，建议的顺序会赢。
+TriggerSortLook = 查看牌桌
+TriggerSortBack = 返回顺序
+TriggerSortSuggestedWay = 建议
+TriggerSortLastWay = 与上次相同
+TriggerSortCameWay = 按原顺序
+TriggerSortBySourceWay = 按牌排列
+TriggerSortOptionalWay = 可选的在先
+TriggerSortTargetsWay = 有目标的在先
+TriggerSortLifeWay = 自己得生命的在先
+TriggerSortRedo = 重做
+TriggerSortGroup = 按异能归组
+TriggerSortKeys =
+    按键
+    Space 拿起一行，方向键或新编号放下，Home 和 End 到两端。Enter 确认，Esc 返回。
+TriggerSortReach = 确认之后
+TriggerReachOnce = 仅此一次
+TriggerReachOnceTip = 不记住任何内容。
+TriggerReachSuggest = 记住
+TriggerReachSuggestTip = 下次一同等待时作为建议。
+TriggerReachGame = 整局游戏
+TriggerReachGameTip = 本局不再询问，无论有多少个。
+TriggerReachAlways = 始终
+TriggerReachAlwaysTip = 对正好这些异能，任何对局都不再询问。
+TriggerNoRuleNameless = 规则无法再次识别{ $card }的这个触发。
+TriggerNoRuleApart = 规则会让{ $card }的触发按建议顺序放在一起。
+TriggerNoRuleTooMany = 不同的异能太多，无法设为一条规则。
+TriggerForecast =
+    结果预估
+    仅计确定的部分，未定的和后续触发的不计。
+TriggerForecastLife = { $who }：生命 { $from } → { $to }
+TriggerForecastPoison = { $who }：中毒 { $to }
+TriggerForecastCards = { $who }：抓牌 { $count }
+TriggerForecastFalls = { $who }：出局
+TriggerForecastEach = 每位对手
+TriggerForecastOpen = 待你选择后确定
+TriggerForecastNever = 在此之前游戏已结束
+TriggerForecastWon = 你获胜
+TriggerForecastLost = 你输掉游戏
+TriggerForecastDrawn = 平局
+TriggerStats =
+    统计
+    仅在此设备上计数，不会发送。
+TriggerStatsNone = 这些首次一同等待。
+TriggerStatsMet = 这些一同
+TriggerStatsRules = 由规则排列
+TriggerStatsBrought = 本局带来
+TriggerStatsSplit = 本局 { $game } · 总计 { $all }
+TriggerRuleSorted = 已按你的规则排列{ $count }个触发
+TriggerRuleAsk = 重新询问
+TriggerRuleAskTip = 规则结束，其顺序保留为建议。
+TriggerRuleHead = 不询问直接排列 · { $reach }
+TriggerSettingNote = 规则排列后提示
+TriggerSettingNoteTip = 在牌桌上方短暂提示，并可恢复询问。
+TriggerSettingReach = 确认顺序之后
+TriggerSettingRules = 不询问的规则：{ $count }

@@ -2016,6 +2016,9 @@ impl PlateLight {
         if i.is_seat_selected(player) {
             return Self::Chosen;
         }
+        if duel.triggers.lit.player == Some(player) {
+            return Self::Aimed;
+        }
         let offered = matches!(
             i.pending(),
             baylee_engine::choice::Pending::ChooseTargets { player_options, .. }

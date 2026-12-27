@@ -46,16 +46,16 @@ struct Kind {
 
 /// One player's totals as the order runs.
 #[derive(Clone, Copy)]
-struct Totals {
-    life: i64,
-    poison: i64,
+pub(super) struct Totals {
+    pub(super) life: i64,
+    pub(super) poison: i64,
     library: i64,
     lost: bool,
-    won: bool,
+    pub(super) won: bool,
 }
 
 impl Totals {
-    fn of(standing: &Standing) -> Self {
+    pub(super) fn of(standing: &Standing) -> Self {
         Self {
             life: i64::from(standing.life),
             poison: i64::from(standing.poison),
@@ -65,7 +65,7 @@ impl Totals {
         }
     }
 
-    fn apply(&mut self, what: Total, times: i64) {
+    pub(super) fn apply(&mut self, what: Total, times: i64) {
         match what {
             Total::Life(by) => self.life += i64::from(by) * times,
             Total::Poison(by) => self.poison += i64::from(by) * times,
@@ -76,7 +76,7 @@ impl Totals {
     }
 
     /// CR 704.5a, 704.5b (a library drawn past its end) and 704.5c.
-    const fn out(&self) -> bool {
+    pub(super) const fn out(&self) -> bool {
         self.lost || self.life <= 0 || self.library < 0 || self.poison >= LETHAL_POISON
     }
 }
@@ -110,8 +110,9 @@ struct Search<'a> {
     worst: Vec<Option<Score>>,
 }
 
-/// An order this table cannot be indifferent to, if there is one.
-pub(super) fn decide(waiting: &[Waiting], table: &Table) -> Option<Found> {
+/// The search over these triggers, unless there is nothing certain to search
+/// or more of it than [`MAX_STATES`].
+fn search<'a>(waiting: &[Waiting], table: &'a Table) -> Option<Search<'a>> {
     let kinds = kinds_of(waiting);
     if kinds.is_empty() {
         return None;
@@ -125,23 +126,60 @@ pub(super) fn decide(waiting: &[Waiting], table: &Table) -> Option<Found> {
             return None;
         }
     }
-    let mut search = Search {
+    Some(Search {
         kinds,
         table,
         place,
         best: vec![None; states],
         worst: vec![None; states],
-    };
+    })
+}
+
+/// What an order that ends this well is for.
+const fn reason(best: Score) -> Reason {
+    if best == WIN {
+        Reason::Wins
+    } else {
+        Reason::Survives
+    }
+}
+
+/// An order this table cannot be indifferent to, if there is one.
+pub(super) fn decide(waiting: &[Waiting], table: &Table) -> Option<Found> {
+    let mut search = search(waiting, table)?;
     let mut used = vec![0; search.kinds.len()];
     let best = search.value(&mut used, true);
     let worst = search.value(&mut used, false);
     (best != worst).then(|| Found {
         order: search.line(best),
-        reason: if best == WIN {
-            Reason::Wins
-        } else {
-            Reason::Survives
-        },
+        reason: reason(best),
+    })
+}
+
+/// What `order` gives away: the game it could have won, or the loss it could
+/// have kept off, where the search can prove a better one.
+pub(super) fn given_away(waiting: &[Waiting], table: &Table, order: &[usize]) -> Option<Reason> {
+    let mut search = search(waiting, table)?;
+    let best = search.value(&mut vec![0; search.kinds.len()], true);
+    (search.ending(order) < best).then(|| reason(best))
+}
+
+/// Whether nobody's game ends on the way, whatever the order.
+pub(super) fn ends_nobody(waiting: &[Waiting], table: &Table) -> bool {
+    // Every total only moves by what is listed, so the lowest it can reach
+    // is every loss before every gain.
+    table.players.iter().all(|standing| {
+        let mut lowest = Totals::of(standing);
+        for change in waiting
+            .iter()
+            .flat_map(|trigger| &trigger.facts.changes)
+            .filter(|change| change.who == standing.seat)
+        {
+            if !matches!(change.what, Total::Life(0..)) {
+                lowest.apply(change.what, 1);
+            }
+        }
+        !lowest.out() && !lowest.won
     })
 }
 
@@ -165,6 +203,20 @@ fn kinds_of(waiting: &[Waiting]) -> Vec<Kind> {
 }
 
 impl Search<'_> {
+    /// How the game stands once this order has resolved, or was over before.
+    fn ending(&self, order: &[usize]) -> Score {
+        let mut used = vec![0; self.kinds.len()];
+        for at in order {
+            if let Some(score) = self.ended(&used) {
+                return score;
+            }
+            if let Some(kind) = self.kinds.iter().position(|k| k.members.contains(at)) {
+                used[kind] += 1;
+            }
+        }
+        self.ended(&used).unwrap_or(STILL_PLAYING)
+    }
+
     fn state(&self, used: &[usize]) -> usize {
         used.iter().zip(&self.place).map(|(u, p)| u * p).sum()
     }

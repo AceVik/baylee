@@ -11,6 +11,7 @@ use baylee_cards::dsl::{
     AbilityDef, Filter, Trigger,
     effect::{Amount, Effect, PlayerRel, TargetSpec},
 };
+use baylee_cards_dsl::static_ability::ReplacementRule;
 use baylee_core::ids::PlayerId;
 
 use super::TriggerKey;
@@ -315,6 +316,102 @@ pub fn of_ability(ability: &AbilityDef, reading: &Reading<'_>) -> Facts {
         _ => {}
     }
     facts
+}
+
+/// Whether something is still decided as this ability resolves or goes on the
+/// stack: a yes, a target, a mode, a payment, or its own "if" asked again
+/// (CR 603.4). What [`of_ability`] lists for it then may not be all.
+#[must_use]
+pub fn leaves_open(ability: &AbilityDef, reading: &Reading<'_>) -> bool {
+    match ability {
+        AbilityDef::Triggered {
+            targets, condition, ..
+        } => {
+            targets.is_some()
+                || condition.is_some()
+                || of_ability(ability, reading).deeds.has(Deeds::ASKS)
+        }
+        AbilityDef::ModalTriggered { .. } => true,
+        _ => false,
+    }
+}
+
+/// Whether [`of_ability`] says all this ability does: it only moves totals,
+/// by numbers that are fixed, for players it names.
+#[must_use]
+pub fn says_it_all(ability: &AbilityDef, reading: &Reading<'_>) -> bool {
+    let AbilityDef::Triggered { effects, .. } = ability else {
+        return false;
+    };
+    !effects.is_empty() && !leaves_open(ability, reading) && only_totals(effects, reading)
+}
+
+fn only_totals(effects: &[Effect], reading: &Reading<'_>) -> bool {
+    let named = |amount: Amount, who: PlayerRel| {
+        reading.fixed(amount).is_some() && !reading.players(who).is_empty()
+    };
+    effects.iter().all(|effect| match *effect {
+        Effect::GainLife { amount } | Effect::DrawCards { amount } => {
+            reading.fixed(amount).is_some()
+        }
+        Effect::GainLifeFor { amount, who }
+        | Effect::DrawCardsFor { amount, who }
+        | Effect::Poison { amount, who } => named(amount, who),
+        Effect::LoseLife { amount, target } => named(amount, target),
+        Effect::DealDamage { amount, target } | Effect::GrantorDealsDamage { amount, target } => {
+            reading.fixed(amount).is_some()
+                && matches!(reading.struck(target), Struck::Players(struck) if !struck.is_empty())
+        }
+        Effect::Sequence(_) => {
+            let (then, otherwise) = effect.branches();
+            otherwise.is_empty() && only_totals(then, reading)
+        }
+        _ => false,
+    })
+}
+
+/// Whether this ability of a permanent in play could make the order of life
+/// and cards matter: it watches them, or it changes how they happen.
+#[must_use]
+pub fn minds_totals(ability: &AbilityDef) -> bool {
+    match ability {
+        AbilityDef::Triggered { trigger, .. } | AbilityDef::ModalTriggered { trigger, .. } => {
+            trigger.events().iter().any(|event| {
+                matches!(
+                    event,
+                    Trigger::Draws(_)
+                        | Trigger::DrawsExceptFirst(_)
+                        | Trigger::NthCardDrawnInTurn { .. }
+                        | Trigger::DrawRevealed(_)
+                        | Trigger::GainsLife(_)
+                        | Trigger::LosesLife(_)
+                        | Trigger::LifeFirstTimeEachTurn { .. }
+                        | Trigger::LosesExactLifeTo { .. }
+                        | Trigger::State(_)
+                        | Trigger::PlayerDealtDamage(_)
+                        | Trigger::PlayerDealtNoncombatDamage(_)
+                        | Trigger::DealsDamage(_)
+                        | Trigger::DealsDamageToPlayer { .. }
+                        | Trigger::DealsDamageToOpponent(_)
+                        | Trigger::DealsNoncombatDamageToPlayer { .. }
+                        | Trigger::DealsExactDamageToPlayer { .. }
+                        | Trigger::DealsDamageOfExactly { .. }
+                        | Trigger::DamageAtOnce { .. }
+                        | Trigger::AtOnce { .. }
+                )
+            })
+        }
+        AbilityDef::Replacement(rule) => !matches!(
+            rule,
+            ReplacementRule::EnterTapped(_)
+                | ReplacementRule::EnterUntapped(_)
+                | ReplacementRule::EnterTappedIf { .. }
+                | ReplacementRule::EnterUntappedIf { .. }
+                | ReplacementRule::DoubleTokenCreation { .. }
+                | ReplacementRule::DoubleCounterPlacement { .. }
+        ),
+        _ => false,
+    }
 }
 
 /// What a yes to this ability's "you may" does, for this player: the part
