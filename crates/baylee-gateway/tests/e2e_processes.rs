@@ -126,6 +126,18 @@ async fn all_gone(ids: &[u32]) {
     panic!("somebody of {ids:?} is still there");
 }
 
+/// Whoever set an agent up keeps the gateway they had: one process, which
+/// starts, fetches and supervises nothing.
+#[tokio::test]
+async fn a_gateway_with_its_operators_token_starts_nothing() {
+    let gw = common::spawn_gateway_with("own_agent", &[("BAYLEE_COMPANIONS", String::new())]);
+    assert_eq!(descendants(gw.pid()), Vec::<u32>::new());
+    // The process that was started is the one that serves.
+    let (status, health) = http(gw.port, "GET", "/health", None, "");
+    assert_eq!(status, 200, "{health}");
+    assert!(health.contains("\"connected\":0"), "{health}");
+}
+
 /// The same with nothing set up but the database: the gateway starts the
 /// agent beside it, and nobody is left when it is killed, however the agent
 /// ended before.
