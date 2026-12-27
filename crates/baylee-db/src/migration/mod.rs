@@ -60,6 +60,30 @@ mod m20261226_000045_tallies;
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
 
+/// [`Migrator`] on a database that a later release has migrated: it applies
+/// what is missing of its own and reads over what it does not know, where the
+/// plain one refuses the database.
+pub(crate) struct Tolerant;
+
+#[async_trait::async_trait]
+impl MigratorTrait for Tolerant {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        Migrator::migrations()
+    }
+
+    async fn get_migration_models<C>(
+        db: &C,
+    ) -> Result<Vec<sea_orm_migration::seaql_migrations::Model>, DbErr>
+    where
+        C: sea_orm::ConnectionTrait,
+    {
+        let known = names();
+        let mut applied = Migrator::get_migration_models(db).await?;
+        applied.retain(|migration| known.contains(&migration.version));
+        Ok(applied)
+    }
+}
+
 /// Every migration's name, in order (`baylee-gateway schema`).
 #[must_use]
 pub fn names() -> Vec<String> {
