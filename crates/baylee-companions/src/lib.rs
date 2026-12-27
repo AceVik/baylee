@@ -1,0 +1,18 @@
+//! What a gateway brings along (owner, 27.12.2026): started with nothing but
+//! a database address, `baylee-gateway` runs a whole Baylee.
+//!
+//! The program an operator starts first decides ([`parts::plan`]) whether a
+//! part is neither the operator's own nor switched off. If none is, it serves
+//! in its own process, as it always did. Otherwise it is the *supervisor*: it
+//! listens on nothing and holds no database, and it starts the serving gateway
+//! and then the parts as its children. The process that faces the internet so
+//! still starts no program.
+//!
+//! - [`parts`]: the parts, as data;
+//! - [`wire`]: what supervisor and gateway tell each other;
+//!
+//! *What the operator set up is theirs; what they did not, the gateway starts.*
+#![deny(unsafe_code)]
+
+pub mod parts;
+pub mod wire;

@@ -2188,6 +2188,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-companions"
+version = "0.5.3-beta.o1"
+dependencies = [
+ "baylee-protocol",
+ "baylee-worker",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "baylee-core"
 version = "0.5.3-beta.o1"
 dependencies = [
@@ -2529,6 +2541,7 @@ dependencies = [
  "baylee-catalog",
  "baylee-challenges",
  "baylee-client-core",
+ "baylee-companions",
  "baylee-core",
  "baylee-db",
  "baylee-draft",

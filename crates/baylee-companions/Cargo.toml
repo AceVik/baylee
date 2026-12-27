@@ -1,0 +1,25 @@
+[package]
+name = "baylee-companions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "What a gateway brings along: the list of its parts, the supervisor that starts them, and the signed release they come from"
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# A package source and a signing key of a test's own instead of the release's
+# (`BAYLEE_TEST_PACKAGES`). Never in a shipped build: `cargo dev gate
+# shipped-features` looks for it.
+test-source = []
+
+[dependencies]
+baylee-protocol.workspace = true
+baylee-worker.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

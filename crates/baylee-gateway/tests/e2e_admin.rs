@@ -860,6 +860,7 @@ fn a_console_that_could_be_misread_stops_the_start() {
     ] {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
             .env_clear()
+            .env("BAYLEE_COMPANIONS", "off")
             .env("PATH", std::env::var("PATH").unwrap_or_default())
             .env("DATABASE_URL", "postgres://nobody@127.0.0.1:1/nothing")
             .envs(env.iter().copied())

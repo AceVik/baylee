@@ -104,6 +104,8 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
             // feature.
             "baylee-mcp",
             "baylee-agent",
+            // The agent and engines a gateway brings along.
+            "baylee-companions",
             "baylee-engine-runner",
             "baylee-engine-server",
             "baylee-seat",

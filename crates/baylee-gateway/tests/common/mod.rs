@@ -431,6 +431,8 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         // Nor the card feed: only the card table's own test turns this on, and
         // names a source of its own.
         .env("BAYLEE_CATALOG_UPDATES", "off")
+        // And no agent or package of its own: a test attaches what it needs.
+        .env("BAYLEE_COMPANIONS", "off")
         // Nor terms of use: unset is the default terms every gateway ships,
         // and a Central-bound session that has not accepted them is refused.
         // The terms tests name their own.

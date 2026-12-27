@@ -1,0 +1,381 @@
+//! What the supervisor and the gateway it started tell each other.
+//!
+//! - **Down**: one line of JSON, [`Told`], on the gateway's standard input,
+//!   whole each time something changed: the newest line is what holds. The
+//!   end of that input is the order to stop ([`crate::parts`]).
+//! - **Up**: [`Says`], a file in the run directory only this user may enter,
+//!   renamed into place every few seconds. A file and no route, so nothing
+//!   new can be asked over the network.
+//! - **The administrator's choice**, [`Choice`]: a file in the state
+//!   directory, which the gateway writes and the supervisor reads.
+//! - **`baylee-gateway schema`** prints [`Schema`].
+//!
+//! The two sides may be of different releases: an installed update runs under
+//! the supervisor that was there before it. So a field is only ever added,
+//! with a default, and an unknown one is read over.
+
+use baylee_protocol::execution::Identity;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::io::{self, Read as _, Write as _};
+use std::path::{Path, PathBuf};
+
+/// Set for a supervised gateway: its run directory. (A part gets the same
+/// variable with no meaning but "supervised", `baylee_worker::SUPERVISED_ENV`.)
+pub const SUPERVISED_VAR: &str = baylee_worker::SUPERVISED_ENV;
+/// Set for a supervised gateway that has a state directory: that directory,
+/// where [`Choice`] is kept.
+pub const SUPERVISED_STATE_VAR: &str = "BAYLEE_SUPERVISED_STATE";
+/// Set when the supervisor went back to an older release: the database may
+/// hold later migrations, each of which said this release can read it.
+pub const LATER_SCHEMA_VAR: &str = "BAYLEE_LATER_SCHEMA";
+
+/// A supervised gateway ends with this to be started again (it lost its hold
+/// on the database, say). Any other end is the operator's to see: the
+/// supervisor stops the parts and ends with the same code.
+pub const EXIT_AGAIN: i32 = 75;
+
+/// The most a line or a file of these may weigh.
+pub const MOST_BYTES: u64 = 256 * 1024;
+
+/// What a part, or a service of the gateway, is doing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum State {
+    /// Not there yet: being fetched or started.
+    #[default]
+    Starting,
+    /// Up.
+    Running,
+    /// Not there, and why is in [`Row::say`].
+    Missing,
+    /// Switched off.
+    Off,
+    /// The operator's own.
+    Yours,
+}
+
+/// One row of the table an operator sees: in the log at the start, on the
+/// administration page and in the console.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Row {
+    /// Which part.
+    pub part: String,
+    /// What it is doing.
+    pub state: State,
+    /// Where it comes from: "beside the gateway", "release 0.5.4".
+    pub source: String,
+    /// One sentence with the remedy, where something is missing.
+    pub say: Option<String>,
+}
+
+/// The release whose signed package was checked here, and the engines of it
+/// the agent runs. A ranked match is played on one of these or, supervised,
+/// on none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Release {
+    /// Its version, without the `v`.
+    pub version: String,
+    /// The signed commit.
+    pub commit: String,
+    /// Its engines, as each names itself.
+    pub engines: Vec<Identity>,
+}
+
+/// What happens to a newer release.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Mode {
+    /// It is installed by itself.
+    #[default]
+    Install,
+    /// It is only named.
+    Tell,
+    /// Nobody looks for one.
+    Off,
+}
+
+impl Mode {
+    /// `BAYLEE_UPDATES`: `None` for unset or empty.
+    ///
+    /// # Errors
+    /// Any word but the three, which stops the start.
+    pub fn from_env(value: Option<&str>) -> Result<Option<Self>, String> {
+        match value.map(str::trim) {
+            None | Some("") => Ok(None),
+            Some("install") => Ok(Some(Self::Install)),
+            Some("tell") => Ok(Some(Self::Tell)),
+            Some("off") => Ok(Some(Self::Off)),
+            Some(other) => Err(format!(
+                "BAYLEE_UPDATES: {other:?} is none of install, tell and off"
+            )),
+        }
+    }
+}
+
+/// How updates stand.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Update {
+    /// What happens to a newer release.
+    pub mode: Mode,
+    /// `BAYLEE_UPDATES` decides, and the page's switch is locked.
+    pub locked: bool,
+    /// Whether this gateway is a package's, unchanged. Only such a one
+    /// installs; any other hears of a newer release and no more.
+    pub package: bool,
+    /// The version running.
+    pub installed: String,
+    /// A newer one that is out.
+    pub available: Option<String>,
+    /// It is here, checked, and waits only for the running games: from now
+    /// on the gateway takes no new ranked match, which would hold it up.
+    pub ready: bool,
+    /// It changes the database so that no way leads back: it is installed
+    /// only once [`Choice::yes`] names it.
+    pub asks: bool,
+    /// When somebody last looked, in Unix seconds.
+    pub looked_at: Option<u64>,
+    /// What came of the last look, download or install, as one sentence.
+    pub result: Option<String>,
+}
+
+/// Everything the supervisor tells the gateway, whole each time.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Told {
+    /// The parts it starts, or does not.
+    pub parts: Vec<Row>,
+    /// The checked release, once there is one.
+    pub release: Option<Release>,
+    /// How updates stand.
+    pub update: Update,
+}
+
+impl Told {
+    /// As one line, its end included.
+    #[must_use]
+    pub fn line(&self) -> String {
+        // Only strings, numbers and lists: nothing here can fail.
+        let mut line = serde_json::to_string(self).unwrap_or_default();
+        line.push('\n');
+        line
+    }
+
+    /// From one line; `None` for one that is none.
+    #[must_use]
+    pub fn read(line: &str) -> Option<Self> {
+        serde_json::from_str(line).ok()
+    }
+}
+
+/// What the gateway says of itself ([`Says::FILE`] in the run directory).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Says {
+    /// Its build (`baylee_build::short`): whether the one just started is
+    /// the one that answers.
+    pub build: String,
+    /// The public port, for a part that cannot come over a unix socket.
+    pub port: u16,
+    /// Its database answers.
+    pub ok: bool,
+    /// How many agents are connected.
+    pub agents: usize,
+    /// Why a restart now would cost somebody a running game; `None` when it
+    /// would cost nobody one. The supervisor switches to a newer release on
+    /// this answer alone and counts nothing itself.
+    pub holds: Option<String>,
+    /// The source revisions of the engines its games are played on. A
+    /// package whose commit is named here is kept, however old.
+    pub engine_revisions: Vec<String>,
+    /// Grows with each writing, so a gateway that stands still is seen to.
+    pub beat: u64,
+}
+
+impl Says {
+    /// The file's name in the run directory.
+    pub const FILE: &'static str = "gateway.json";
+
+    /// Writes it into the run directory.
+    ///
+    /// # Errors
+    /// The write's.
+    pub fn write(&self, run: &Path) -> io::Result<()> {
+        write_whole(&run.join(Self::FILE), self)
+    }
+
+    /// Reads it; `None` until the gateway has written one.
+    #[must_use]
+    pub fn read(run: &Path) -> Option<Self> {
+        read_whole(&run.join(Self::FILE))
+    }
+}
+
+/// What an administrator chose about updates ([`Choice::FILE`] in the state
+/// directory).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Choice {
+    /// What happens to a newer release; `None` leaves the default.
+    pub mode: Option<Mode>,
+    /// The one version that may be installed although no way leads back from
+    /// it ([`Update::asks`]).
+    pub yes: Option<String>,
+}
+
+impl Choice {
+    /// The file's name in the state directory.
+    pub const FILE: &'static str = "updates.json";
+
+    /// Writes it into the state directory.
+    ///
+    /// # Errors
+    /// The write's.
+    pub fn write(&self, state: &Path) -> io::Result<()> {
+        write_whole(&state.join(Self::FILE), self)
+    }
+
+    /// Reads it; an absent or unreadable one is no choice.
+    #[must_use]
+    pub fn read(state: &Path) -> Self {
+        read_whole(&state.join(Self::FILE)).unwrap_or_default()
+    }
+}
+
+/// One migration a build brings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Migration {
+    /// Its name in the database.
+    pub name: String,
+    /// The oldest release that still works on a database holding it; absent
+    /// when none before it does. Said by whoever writes the migration.
+    #[serde(default)]
+    pub readable_by: Option<String>,
+}
+
+/// What `baylee-gateway schema` prints: every migration of that build. It
+/// opens no database.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Schema {
+    /// In their order.
+    pub migrations: Vec<Migration>,
+}
+
+impl Schema {
+    /// The first migration `self` brings beyond `old` that a gateway of
+    /// `version` could not work on: `None` means a way leads back.
+    #[must_use]
+    pub fn bars_the_way_back(&self, old: &Self, version: &semver::Version) -> Option<&str> {
+        self.migrations
+            .iter()
+            .filter(|new| old.migrations.iter().all(|had| had.name != new.name))
+            .find(|new| {
+                new.readable_by
+                    .as_deref()
+                    .and_then(|v| semver::Version::parse(v).ok())
+                    .is_none_or(|oldest| oldest > *version)
+            })
+            .map(|new| new.name.as_str())
+    }
+}
+
+/// Writes `value` beside `path`, for its owner alone, and renames it over.
+///
+/// # Errors
+/// The write's or the rename's.
+pub fn write_whole(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
+    let dir = path.parent().unwrap_or(Path::new("."));
+    // A temporary name of its own, 0600.
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(&bytes)?;
+    file.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+/// Reads what [`write_whole`] wrote, up to [`MOST_BYTES`].
+#[must_use]
+pub fn read_whole<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MOST_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// The unix socket the parts dial, in the run directory.
+#[must_use]
+pub fn socket(run: &Path) -> PathBuf {
+    run.join("gateway.sock")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v(text: &str) -> semver::Version {
+        semver::Version::parse(text).unwrap()
+    }
+
+    #[test]
+    fn a_newer_side_may_say_more_and_an_older_one_less() {
+        let told = Told::read(r#"{"parts":[{"part":"agent","colour":"red"}],"moon":1}"#).unwrap();
+        assert_eq!(told.parts[0].part, "agent");
+        assert_eq!(told.update.mode, Mode::Install);
+        assert_eq!(Told::read(&told.line()), Some(told));
+        assert_eq!(Told::read("half a li"), None);
+    }
+
+    #[test]
+    fn a_file_is_whole_or_not_there() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(Says::read(dir.path()), None);
+        let says = Says {
+            build: "b".into(),
+            beat: 4,
+            ..Says::default()
+        };
+        says.write(dir.path()).unwrap();
+        assert_eq!(Says::read(dir.path()), Some(says));
+        assert_eq!(Choice::read(dir.path()), Choice::default());
+        std::fs::write(dir.path().join(Choice::FILE), "{\"mode\":\"sometimes\"}").unwrap();
+        assert_eq!(Choice::read(dir.path()), Choice::default());
+    }
+
+    #[test]
+    fn a_typo_in_the_switch_stops_the_start() {
+        assert_eq!(Mode::from_env(None), Ok(None));
+        assert_eq!(Mode::from_env(Some("tell")), Ok(Some(Mode::Tell)));
+        assert!(Mode::from_env(Some("no")).unwrap_err().contains("no"));
+    }
+
+    #[test]
+    fn only_a_migration_the_old_release_can_read_leaves_a_way_back() {
+        let of = |list: &[(&str, Option<&str>)]| Schema {
+            migrations: list
+                .iter()
+                .map(|(name, by)| Migration {
+                    name: (*name).into(),
+                    readable_by: by.map(Into::into),
+                })
+                .collect(),
+        };
+        let old = of(&[("a", None)]);
+        let at = v("0.5.4");
+        assert_eq!(old.bars_the_way_back(&old, &at), None);
+        let kind = of(&[("a", None), ("b", Some("0.5.4"))]);
+        assert_eq!(kind.bars_the_way_back(&old, &at), None);
+        // Readable by the release between them, not by this one.
+        let skipped = of(&[("a", None), ("b", Some("0.5.4")), ("c", Some("0.5.5"))]);
+        assert_eq!(skipped.bars_the_way_back(&old, &at), Some("c"));
+        for silent in [None, Some("soon")] {
+            assert_eq!(
+                of(&[("a", None), ("b", silent)]).bars_the_way_back(&old, &at),
+                Some("b")
+            );
+        }
+    }
+}

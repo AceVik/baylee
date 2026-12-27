@@ -38,6 +38,7 @@ fn start(args: &[&str], env: &[(&str, &str)]) -> (Option<i32>, String) {
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
         .args(args)
         .env_clear()
+        .env("BAYLEE_COMPANIONS", "off")
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("DATABASE_URL", "postgres://nobody@127.0.0.1:1/nothing")
         .envs(env.iter().copied())

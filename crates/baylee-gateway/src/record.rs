@@ -518,7 +518,10 @@ pub(crate) async fn flush_all(state: &crate::Shared, within: std::time::Duration
 /// takes none of them along.
 pub(crate) fn flush_on_stop(state: crate::Shared) {
     tokio::spawn(async move {
-        stopped().await;
+        tokio::select! {
+            () = stopped() => {}
+            () = crate::supervised::ended(&state) => {}
+        }
         let answered = flush_all(&state, FLUSH_ON_STOP).await;
         tracing::info!(answered, "stopping: the running games' records are stored");
         state.keeper.settle().await;

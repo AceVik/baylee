@@ -212,7 +212,7 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_AUTH_MODE` (whom the gateway lets in: `guests`, `central` or `mixed`; set, it wins over the console's choice and locks it, unset the console's choice or the default `central` holds; any other value stops it; replaces `BAYLEE_GUESTS`, which is read no more; `docs/central-login.md` §"Who a gateway lets in").
 - `BAYLEE_GUEST_CAP` (live guests, default 1000, `0` = no cap; guests sign in with a display name only, are purged when their last session lapses, 30-day sliding, and may not upload images).
 - `BAYLEE_TRUSTED_PROXIES` (comma-separated proxy addresses whose `X-Forwarded-For` the per-address limiters believe, read from the right and over several lines as one list, so a proxy that appends an entry or a line of its own is as good as one that replaces the header; a proxy not on the list makes every client its one address, so on the official gateway all direct reports then share one address's 10 an hour, and every client counts as this machine, which the bound on sockets that have said no hello leaves out).
-- `BAYLEE_AGENT_TOKEN` (none = no agent).
+- `BAYLEE_AGENT_TOKEN` (set = the operator runs the agent; unset = the gateway starts one of its own, next section; unset with `BAYLEE_COMPANIONS=off` = no agent).
 - `BAYLEE_REALM_TOKEN` and `BAYLEE_WORLD_TOKEN` opt a development gateway into
   Adventure. Leave both unset to disable it. The first is shared only with
   the trusted coordinator, the second only with approved simulation workers.
@@ -285,6 +285,37 @@ came while somebody looked on, and `{}` gives the real clock back.
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
 CORS is `Access-Control-Allow-Origin: *` without `Allow-Credentials`: keep bearer-header auth, never set cookies.
+
+## Gateway: what it brings along
+
+`baylee-gateway` started with nothing but `DATABASE_URL` starts its agent and
+engines itself (`crates/baylee-companions`). What the operator set up stays
+theirs: `BAYLEE_AGENT_TOKEN` or `BAYLEE_ENGINE_URL` set means the agent is, and
+the gateway then serves in its own process and starts, downloads and installs
+nothing.
+
+- `BAYLEE_COMPANIONS=off`: nothing is started beside the gateway. Every test
+  sets it, and so do `cargo dev stack`, `cargo dev mobile` and the collector.
+- `BAYLEE_COMPANION_AGENT=off`: no agent.
+- `BAYLEE_RANKED_HOST=off`: this gateway hosts no ranked match.
+- `BAYLEE_PACKAGES=off`: never downloads the release's signed package. Only
+  what lies beside the gateway is started, nothing is updated, and a gateway
+  that brings its own agent then hosts no ranked match.
+- `BAYLEE_UPDATES`: `install` (a newer release is installed by itself; what
+  unset means until an administrator chooses otherwise in the client), `tell`
+  (it is only named) or `off` (nobody looks). Set, it wins and locks the
+  client's switch; any other value refuses startup. Only an unchanged gateway
+  from a release's package installs; one an operator built is told.
+- `BAYLEE_STATE_DIR` (where the packages and the record of updates lie, about
+  1 GB a version; unset = systemd's `STATE_DIRECTORY`, else for root
+  `/var/lib/baylee`, else `XDG_STATE_HOME/baylee` or `~/.local/state/baylee`,
+  on macOS `~/Library/Application Support/Baylee Gateway`). It must belong to
+  the user the gateway runs as, be no link, and be writable by nobody else;
+  otherwise the gateway says so and runs with what lies beside it.
+- `BAYLEE_SUPERVISED`, `BAYLEE_SUPERVISED_STATE` and `BAYLEE_LATER_SCHEMA` are
+  set by the gateway for its own children and are nobody else's to set.
+- `BAYLEE_TEST_PACKAGES` is read only in a build with the feature
+  `test-packages`, which never ships.
 
 ## Adventure coordinator and workers
 
