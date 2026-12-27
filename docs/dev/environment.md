@@ -295,6 +295,19 @@ theirs: `BAYLEE_AGENT_TOKEN` or `BAYLEE_ENGINE_URL` set means the agent is, and
 the gateway then serves in its own process and starts, downloads and installs
 nothing.
 
+The process that was started is then the supervisor: it starts the serving
+gateway and the agent as its children, listens on nothing, and stops them by
+closing a pipe, so that neither outlives it. The agent and the engines are,
+in this order, those beside the gateway, where the agent is of the gateway's
+own build, and the signed package of the gateway's version
+(`docs/releasing.md` §"The server package"). An installation that is to work
+without the package needs both engines: `cargo build --release -p
+baylee-engine-server` is the one for tables with a loop rule and is put
+there as `baylee-engine-standard-loops`; the same with
+`--no-default-features` is the one for all others, `baylee-engine-server`.
+`RUST_LOG` unset, it says what it fetches, starts and installs, and the
+gateway and the agent say errors only.
+
 - `BAYLEE_COMPANIONS=off`: nothing is started beside the gateway. Every test
   sets it, and so do `cargo dev stack`, `cargo dev mobile` and the collector.
 - `BAYLEE_COMPANION_AGENT=off`: no agent.
@@ -304,7 +317,10 @@ nothing.
   that brings its own agent then hosts no ranked match.
 - `BAYLEE_UPDATES`: `install` (a newer release is installed by itself; what
   unset means until an administrator chooses otherwise in the client), `tell`
-  (it is only named) or `off` (nobody looks). Set, it wins and locks the
+  (it is only named) or `off` (nobody looks, and the program that was started
+  runs even where a newer one is installed). GitHub is asked every five
+  minutes, and a release is installed as soon as no running game would end by
+  it. Set, it wins and locks the
   client's switch; any other value refuses startup. Only an unchanged gateway
   from a release's package installs; one an operator built is told.
 - `BAYLEE_STATE_DIR` (where the packages and the record of updates lie, about

@@ -31,7 +31,7 @@ pub(super) async fn run() {
         })
         .collect();
     match launch::command(&args).unwrap_or_else(|why| launch::refuse(&why)) {
-        launch::Command::Serve => {}
+        launch::Command::Serve => crate::supervised::bring_along().await,
         launch::Command::Help => {
             println!("{}", launch::USAGE);
             return;

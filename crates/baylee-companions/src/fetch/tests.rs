@@ -39,6 +39,19 @@ impl Place {
         self.release.path(&Names::of(VERSION).archive)
     }
 
+    /// Removes every package nobody runs. A program another test starts at
+    /// this moment holds this process's locks until it is itself, so once may
+    /// not be enough.
+    fn sweep_all(&self) {
+        for _ in 0..100 {
+            self.store.sweep(|_, _| false);
+            if self.left().is_empty() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
     /// What lies in the store but its own lock.
     fn left(&self) -> Vec<String> {
         std::fs::read_dir(self.state.path().join("packages"))
@@ -194,13 +207,13 @@ fn an_installed_package_needs_no_download() {
         std::fs::copy(held.program(name), beside.path().join(name)).unwrap();
     }
     drop(held);
-    place.store.sweep(|_, _| false);
+    place.sweep_all();
     assert_eq!(place.left(), Vec::<String>::new());
 
     let signed = place.source.signed(&place.store, VERSION).unwrap();
     let writing = place.store.writing().unwrap();
     writing.copy(&signed, beside.path()).unwrap();
-    place.store.sweep(|_, _| false);
+    place.sweep_all();
     std::fs::write(beside.path().join("baylee-agent"), "mine").unwrap();
     assert_eq!(
         writing.copy(&signed, beside.path()).unwrap_err(),
@@ -221,7 +234,7 @@ fn a_package_somebody_runs_or_names_is_not_removed() {
         COMMIT.starts_with(commit)
     });
     assert_eq!(place.left().len(), 1, "it is named");
-    place.store.sweep(|_, _| false);
+    place.sweep_all();
     assert_eq!(place.left(), Vec::<String>::new());
 }
 

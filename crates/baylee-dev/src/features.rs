@@ -9,7 +9,7 @@
 //! | `baylee-client` | `dev-control`, `dev-reload`, `dev-dylink` |
 //! | `baylee-client-table` | `dev-control`, `dev-reload`, `test-support` |
 //! | `baylee-client-world` | `dev-control` |
-//! | `baylee-gateway` | `dev-table` |
+//! | `baylee-gateway` | `dev-table`, `test-packages` |
 //! | `baylee-client-core` | `test-support` |
 //! | `baylee-client-mcp` | `hosted-http` |
 //! | `baylee-engine` | `fuzz`, `fork`, `test-support` |
@@ -312,6 +312,23 @@ const MACOS_CHECKS: &[(&str, &[&str])] = &[
 /// `cfg(feature = "dev-table")` and its negation, so the default gate compiles
 /// the refusal and never the thing refused. Needs PostgreSQL.
 const DEV_TABLE: &[(&str, &[&str])] = &[
+    // A package source of the tests' own and its key (`baylee-companions`).
+    (
+        "test-packages-clippy",
+        &[
+            "clippy",
+            "-p",
+            "baylee-companions",
+            "-p",
+            "baylee-gateway",
+            "--features",
+            "baylee-gateway/test-packages",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    ),
     (
         "dev-table-clippy",
         &[
