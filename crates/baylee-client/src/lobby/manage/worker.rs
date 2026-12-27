@@ -212,6 +212,11 @@ impl Door for AtGateway {
 
     fn order(&self, order: &Order) -> Result<(), Trouble> {
         let session = self.session.as_ref().ok_or(Trouble::Unreachable)?;
+        if !order.signed() {
+            return session
+                .order(&order.path(), &order.body(""))
+                .map_err(ordering);
+        }
         // Central signs this very order, for this moment and once.
         let asked = order.token().ok_or(Trouble::NotNow)?;
         let gateway = self.gateway.clone();

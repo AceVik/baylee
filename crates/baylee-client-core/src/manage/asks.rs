@@ -18,6 +18,7 @@ use super::card_use::CardList;
 use super::cards::Coverage;
 use super::games::Played;
 use super::notices::Weight;
+use super::server::UpdateMode;
 
 /// The periods the statistics cover, in days.
 pub const PERIODS: [u16; 4] = [7, 30, 90, 365];
@@ -306,9 +307,24 @@ pub enum Order {
         /// Their account's id at the gateway.
         account: String,
     },
+    /// What happens to a newer version of the gateway from now on.
+    UpdateMode(UpdateMode),
+    /// This version may be installed although no way leads back from it.
+    UpdateYes {
+        /// The version the gateway asked about.
+        version: String,
+    },
 }
 
 impl Order {
+    /// Whether Central signs it. It has no word for what becomes of a newer
+    /// version, and the gateway asks for none: whatever is chosen, only what
+    /// Baylee signed is installed.
+    #[must_use]
+    pub const fn signed(&self) -> bool {
+        !matches!(self, Self::UpdateMode(_) | Self::UpdateYes { .. })
+    }
+
     /// The address it is posted to.
     #[must_use]
     pub fn path(&self) -> String {
@@ -323,11 +339,13 @@ impl Order {
             }
             Self::Say { game, .. } => format!("/manage/games/{}/say", part(game)),
             Self::Remove { game, .. } => format!("/manage/games/{}/remove", part(game)),
+            Self::UpdateMode(_) | Self::UpdateYes { .. } => "/manage/updates".to_owned(),
         }
     }
 
     /// What Central is asked to sign for it; none where an id is none, and
-    /// there is nothing to order then.
+    /// there is nothing to order then, and for an order that needs no word of
+    /// Central's ([`Order::signed`]).
     #[must_use]
     pub fn token(&self) -> Option<GatewayOrder> {
         let id = |text: &str| Uuid::parse_str(text).ok().map(Uuid::into_bytes);
@@ -349,6 +367,7 @@ impl Order {
                 game: id(game)?,
                 account: id(account)?,
             },
+            Self::UpdateMode(_) | Self::UpdateYes { .. } => return None,
         })
     }
 
@@ -376,6 +395,8 @@ impl Order {
             }),
             Self::Say { text, .. } => json!({"token": token, "text": text}),
             Self::Remove { account, .. } => json!({"token": token, "account": account}),
+            Self::UpdateMode(mode) => json!({"mode": mode.key()}),
+            Self::UpdateYes { version } => json!({"yes": version}),
             Self::LiftBan { .. } | Self::LiftBlock { .. } | Self::EndAnnouncement { .. } => {
                 json!({"token": token})
             }
