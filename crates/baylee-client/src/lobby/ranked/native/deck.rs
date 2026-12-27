@@ -177,22 +177,6 @@ pub(super) fn after_the_host(account: &Account, deck: &RankedDeck) -> Rejection 
     )
 }
 
-/// What the player's own gateway says about cards, and which gateway it is.
-#[derive(Default)]
-pub(super) struct Home {
-    pub(super) origin: String,
-    pub(super) facts: Option<Arc<PoolFacts>>,
-}
-
-impl Home {
-    /// Whether its table is the official gateway's own: asking again would
-    /// say the same.
-    fn answers_for(&self, official: Option<&str>) -> bool {
-        self.facts.as_ref().is_some_and(|facts| !facts.is_empty())
-            && official.is_some_and(|origin| origin == self.origin.trim_end_matches('/'))
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Source {
     id: Uuid,
@@ -234,7 +218,7 @@ impl Source {
         self,
         account: &mut Account,
         format: Format,
-        home: &Home,
+        home: Option<Arc<PoolFacts>>,
     ) -> Result<Frozen, FreezeError> {
         let version = account.deck_version(self.id, self.revision)?;
         let draft = &version.draft;
@@ -255,17 +239,9 @@ impl Source {
         );
         portrait.apply(&mut summary);
         let snapshot = self.project(version, format)?;
-        admitted(
-            format,
-            &snapshot.registration.deck,
-            home.facts.as_deref(),
-            || {
-                if home.answers_for(account.official_gateway().as_deref()) {
-                    return None;
-                }
-                official(account, &snapshot.deck)
-            },
-        )
+        admitted(format, &snapshot.registration.deck, home.as_deref(), || {
+            official(account, &snapshot.deck)
+        })
         .map_err(FreezeError::InvalidDeck)?;
         summary.name = snapshot.name;
         Ok(Frozen {
@@ -488,20 +464,6 @@ mod tests {
             check("legal", later),
             Err(Rejection::Said("Forest is too shiny".into()))
         );
-    }
-
-    #[test]
-    fn the_official_gateway_is_not_asked_about_its_own_table() {
-        let home = |origin: &str, facts: PoolFacts| Home {
-            origin: origin.into(),
-            facts: Some(Arc::new(facts)),
-        };
-        let official = Some("https://official.example");
-        let full = || catalog("standard", "legal");
-        assert!(home("https://official.example/", full()).answers_for(official));
-        assert!(!home("https://official.example", PoolFacts::default()).answers_for(official));
-        assert!(!home("https://friend.example", full()).answers_for(official));
-        assert!(!home("http://127.0.0.1:1", full()).answers_for(None));
     }
 
     #[test]

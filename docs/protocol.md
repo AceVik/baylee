@@ -8924,8 +8924,7 @@ client decides in this order (`baylee-client`,
 
 1. What is wrong with the deck by itself (size, copies, commander, colour
    identity, an unfinished card script) is refused at once.
-2. The official gateway of the account's Central is asked, unless it is the
-   home gateway and has already sent a filled table. Its answer decides.
+2. The official gateway of the account's Central is asked. Its answer decides.
 3. Without an answer the home table counts for what it knows to be broken.
 4. A deck nobody could check is queued. The host checks it before a game
    exists.

@@ -112,7 +112,7 @@ fn assignment_asks_for_the_opponent_once_without_waiting_for_the_next_poll() {
     );
     assert!(worker.next.is_some_and(|at| at <= Instant::now()));
     let (match_id, _) = worker.unnamed_match().expect("new match");
-    dispatch(&mut worker, true, false, deck::Home::default());
+    dispatch(&mut worker, true, false, None);
     assert!(jobs.try_recv().is_ok());
     assert!(worker.unnamed_match().is_none());
     worker.inbox = None;
@@ -139,7 +139,7 @@ fn a_busy_account_mailbox_does_not_consume_the_opponent_lookup() {
     let mut worker = Worker::default();
     worker.session(Some(handle));
     worker.observe(assigned(*Uuid::now_v7().as_bytes()));
-    dispatch(&mut worker, true, false, deck::Home::default());
+    dispatch(&mut worker, true, false, None);
     assert!(worker.inbox.is_none());
     assert!(worker.unnamed_match().is_some());
 }
@@ -1075,4 +1075,32 @@ fn a_deck_the_host_refuses_gives_the_match_back_and_says_why() {
     });
     assert_eq!(worker.deck_rejection, None);
     assert_eq!(worker.refused_match, None);
+}
+
+/// A game that exists is never given up for a word about a deck.
+#[test]
+fn a_running_game_is_not_given_back() {
+    for bound in [true, false] {
+        let mut worker = Worker::default();
+        let mut queue = assigned(*Uuid::now_v7().as_bytes());
+        let QueueState::Assigned { assignment, .. } = &mut queue else {
+            unreachable!()
+        };
+        // Known to Central, or only to this client's own socket.
+        if bound {
+            assignment.game = Some(*Uuid::now_v7().as_bytes());
+        } else {
+            worker.played = Some(assignment.match_id);
+        }
+        worker.observe(queue);
+        let refused = SeatReply {
+            host: None,
+            play: Err(Error::Rejected),
+            refused: Some(Rejection::AtHost(None)),
+        };
+        finish(&mut worker, 0, Reply::Seat(Box::new(refused)));
+        assert_eq!(worker.intent, None);
+        assert_eq!(worker.refused_match, None);
+        assert_eq!(worker.deck_rejection, None);
+    }
 }

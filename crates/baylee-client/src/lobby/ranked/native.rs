@@ -513,6 +513,13 @@ impl Worker {
         self.delay = (self.delay * 2).min(MAX_DELAY);
     }
 
+    /// Whether the match at hand has no game yet. A game that exists is
+    /// played: nothing a host says about a deck gives it up.
+    fn unopened(&self) -> bool {
+        matches!(&self.queue, QueueState::Assigned { assignment, .. }
+            if assignment.game.is_none() && self.played != Some(assignment.match_id))
+    }
+
     fn failed_deck(&mut self, reason: Rejection) {
         self.error = Some(Error::Rejected);
         self.deck_rejection = Some(reason);
@@ -1145,10 +1152,7 @@ pub(crate) fn poll(
     if worker.selecting.is_some() && builder.pool_facts_pending() {
         return;
     }
-    let home = deck::Home {
-        origin: state.gateway.clone(),
-        facts: builder.pool_facts().cloned(),
-    };
+    let home = builder.pool_facts().cloned();
     dispatch(worker, can_play, socket.is_some(), home);
 }
 
@@ -1163,7 +1167,12 @@ fn ticket(mut play: RankedPlay) -> SeatTicket {
 }
 
 #[allow(clippy::too_many_lines)]
-fn dispatch(worker: &mut Worker, can_play: bool, playing: bool, home: deck::Home) {
+fn dispatch(
+    worker: &mut Worker,
+    can_play: bool,
+    playing: bool,
+    home: Option<Arc<baylee_client_core::cardquery::PoolFacts>>,
+) {
     if let Some(presence) = worker.table.take_presence(Instant::now()) {
         let documents = worker.documents.clone();
         worker.submit(move |account| {
@@ -1226,7 +1235,7 @@ fn dispatch(worker: &mut Worker, can_play: bool, playing: bool, home: deck::Home
         return;
     }
     if let Some((epoch, format, source)) = worker.selecting {
-        if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format, &home)))
+        if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format, home)))
         {
             worker.selecting = None;
         }
@@ -1449,7 +1458,10 @@ fn finish_seat(worker: &mut Worker, now: Instant, seat: SeatReply) -> Option<Ran
             worker.consent = worker.host.as_ref().and_then(RankedHost::consent).cloned();
             None
         }
-        Err(_) if let Some(reason) = seat.refused => {
+        Err(_)
+            if let Some(reason) = seat.refused
+                && worker.unopened() =>
+        {
             // No game will come of this match. It is given back at once, so
             // the opponent searches on: before a seat is taken Central voids
             // it, and nothing is rated. Where both decks had been registered

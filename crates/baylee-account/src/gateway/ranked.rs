@@ -32,6 +32,10 @@ impl GatewayHttp {
         let response = self
             .agent
             .post(format!("{}/ranked/check", self.origin))
+            .config()
+            // A player waits for it, and the queue does without an answer.
+            .timeout_global(Some(std::time::Duration::from_secs(4)))
+            .build()
             .header("Content-Type", "application/json")
             .send(bytes.as_slice())
             .map_err(|_| Error::Unavailable)?;
