@@ -132,9 +132,10 @@ fn status(player: &Player, match_id: Id) -> replica::SeatStatus {
 fn withheld_deck(p: &Player, id: Id, expected: ConsentState) {
     let route = status(p, id);
     assert_eq!(route.consent, expected);
-    let attempted =
-        p.account
-            .play_ranked_replica(p.key, &route, Some((p.commitment, &p.deck)), &mut None);
+    let attempted = p
+        .account
+        .play_ranked_replica(p.key, &route, Some((p.commitment, &p.deck)), &mut None)
+        .map_err(baylee_account::Error::from);
     assert!(
         matches!(
             attempted,

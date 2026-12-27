@@ -27,6 +27,7 @@ pub(super) fn bind(players: &[Player; 2], match_id: Id, with_decks: bool) -> [Ra
             match p
                 .account
                 .play_ranked_replica(p.key, &route, deck, &mut auth[i])
+                .map_err(baylee_account::Error::from)
             {
                 Ok(play) => result[i] = play,
                 Err(

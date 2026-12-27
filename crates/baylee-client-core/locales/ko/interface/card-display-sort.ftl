@@ -36,6 +36,7 @@ CheckCount =
     }
 CheckWaitsForPool = 카드 풀을 기다리는 중입니다.
 CheckNoStatuses = 금지, 제한 및 포맷의 카드 목록을 확인하지 못했습니다. Gateway 카드 테이블이 필요합니다.
+CheckGatewayNoTable = 금지, 제한 및 포맷의 카드 목록을 확인하지 못했습니다. 이 Gateway에는 아직 카드 테이블이 없습니다. 채우는 일은 운영자의 몫입니다. 랭크전에는 참가할 수 있으며, 덱은 대전의 Gateway가 확인합니다.
 CheckNoShape = 이 포맷의 Deck 크기, 카드 수량 및 리더는 여기서 검사하지 않습니다.
 CheckCardsUnknown =
     { $count ->

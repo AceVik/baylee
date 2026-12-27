@@ -492,7 +492,20 @@ impl DeckBuilder {
             notices.push(Phrase::CheckWaitsForPool.text(lang).to_string());
         }
         if unchecked.statuses {
-            notices.push(Phrase::CheckNoStatuses.text(lang).to_string());
+            // An answer without a card in it is a gateway nobody filled.
+            let empty = self
+                .pool_facts
+                .as_deref()
+                .is_some_and(crate::cardquery::PoolFacts::is_empty);
+            notices.push(
+                if empty {
+                    Phrase::CheckGatewayNoTable
+                } else {
+                    Phrase::CheckNoStatuses
+                }
+                .text(lang)
+                .to_string(),
+            );
         }
         if unchecked.shape {
             notices.push(Phrase::CheckNoShape.text(lang).to_string());

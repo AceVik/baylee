@@ -20,6 +20,8 @@ pub(super) mod cosmetics;
 mod game;
 #[path = "ranked/receipts.rs"]
 mod receipts;
+#[path = "ranked/refusal.rs"]
+mod refusal;
 #[path = "ranked/relay.rs"]
 mod relay;
 #[path = "ranked/replication.rs"]
@@ -135,6 +137,18 @@ fn player(mut account: Account, served: &Served, gateway: &Registered, count: u3
     }
 }
 
+/// Whether Central has a place for a match at this host.
+fn offered(rt: &Runtime, operator: &DatabaseConnection, host: &Registered) -> bool {
+    let query = Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "SELECT EXISTS(SELECT 1 FROM central_identity.ranked_hosts
+          WHERE host_id=$1 AND capacity>0) AS ready",
+        [Uuid::from_bytes(host.id).into()],
+    );
+    let row = rt.block_on(operator.query_one_raw(query)).unwrap().unwrap();
+    row.try_get::<bool>("", "ready").unwrap()
+}
+
 /// Query the authority's own store until the real host heartbeat has observed a
 /// compatible connected agent and a catalog. Tests never manufacture a Ready.
 fn capacity(rt: &Runtime, operator: &DatabaseConnection, host: &Registered) {
@@ -184,12 +198,17 @@ pub(super) fn run(
     let home = registered(rt, served, store, operator, names[0], false);
     let host = registered(rt, served, store, operator, names[1], true);
     let agent = rt.block_on(common::ranked::provision(&host.gateway));
+    // Verified, with an engine and no card table: everything a host needs but
+    // the verdicts. Nobody may ever be sent there.
+    let bare = registered(rt, served, store, operator, names[0], true);
+    let idle = rt.block_on(common::attach_agent(&bare.gateway));
     capacity(rt, operator, &host);
-    let players = [
+    let mut players = [
         player(one, served, &home, 60),
         player(two, served, &host, 61),
     ];
     receipts::before(served, &players);
+    refusal::before(&home, &host, &players);
     let original = [&home, &host].map(|g| g.gateway.port);
     let me = std::array::from_fn::<_, 2, _>(|i| {
         common::http(original[i], "GET", "/me", Some(&players[i].home.token), "").1
@@ -237,5 +256,11 @@ pub(super) fn run(
             common::json_field(&body, "id")
         );
     }
+    refusal::round(&host, &mut players);
+    assert!(!offered(rt, operator, &bare), "a host without a card table");
+    // The table alone was missing, and it counts without a restart.
+    rt.block_on(common::ranked::seed(&bare.gateway));
+    capacity(rt, operator, &bare);
+    idle.abort();
     agent.abort();
 }

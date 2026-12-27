@@ -252,6 +252,14 @@ ManageFailedRequests = Failed requests
 # Arguments: recent, day
 ManageErrorsIn = 5 min: { $recent } · 24 h: { $day }
 ManageLastBackup = Last backup
+# Administration: how many cards the gateway has verdicts on.
+ManageCardTable = Card table
+# The card table is empty and the gateway fills it by itself.
+ManageCardTableFills = Empty: decks are not checked and no ranked games are hosted. The gateway is filling it.
+# The card table is empty and `BAYLEE_CATALOG_UPDATES` is off.
+ManageCardTableByHand = Empty: decks are not checked and no ranked games are hosted. Updates are off: fill it with baylee-catalog.
+# Arguments: span
+ManageCardTableTrouble = The last download failed. Next attempt in { $span }.
 ManageEnginesBusy = Engine places in use
 ManageNoEngineHost = No engine host is connected.
 # Arguments: count

@@ -2,6 +2,7 @@
 use super::{Account, Error, Format, LobbyState};
 use baylee_account::RankedDeck;
 use baylee_account::decks::DeckSnapshot;
+use baylee_cardtext::RankedCheck;
 use baylee_client_core::cardquery::PoolFacts;
 use baylee_client_core::lobby::DeckSummary;
 use std::sync::Arc;
@@ -32,17 +33,35 @@ impl From<Error> for FreezeError {
 /// Keep the reason typed until draw, so changing language also updates a refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::lobby::ranked) enum Rejection {
-    Catalog,
-    MissingVerdicts(usize),
+    /// What is wrong with the deck in its format.
     Format(Format, Vec<baylee_cardtext::Problem>),
+    /// Cards the official gateway has no verdict on.
+    MissingVerdicts(usize),
+    /// A card whose rules are not all there.
     Incomplete(u32),
+    /// The gateway's own words, for a reason this build has none for.
+    Said(String),
+    /// The match's host did not take the decks after all: the match is given
+    /// back. The reason, where one could be had.
+    AtHost(Option<Box<Self>>),
 }
 
 impl Rejection {
+    /// What it means for the player, above [`Self::message`].
+    pub(in crate::lobby::ranked) const fn headline(&self) -> baylee_client_core::Phrase {
+        match self {
+            Self::AtHost(_) => baylee_client_core::Phrase::RankedHostRefused,
+            _ => baylee_client_core::Phrase::RankedInvalidDeck,
+        }
+    }
+
     pub(in crate::lobby::ranked) fn message(&self, lang: baylee_client_core::i18n::Lang) -> String {
         use baylee_client_core::{deckcheck, i18n::Phrase};
         match self {
-            Self::Catalog => Phrase::CheckNoStatuses.text(lang).into(),
+            Self::Said(reason) => reason.clone(),
+            Self::AtHost(why) => why
+                .as_ref()
+                .map_or_else(String::new, |why| why.message(lang)),
             Self::MissingVerdicts(count) => Phrase::CheckCardsUnknown.fill_count(lang, *count, &[]),
             Self::Incomplete(card) => {
                 Phrase::RankedIncompleteCard.fill(lang, &[&deckcheck::english_name(*card)])
@@ -63,35 +82,115 @@ impl Rejection {
     }
 }
 
-/// Only the exact frozen deck with complete verdicts can request a ticket.
-/// Counts from Central's shelf are hints, never proof of eligibility.
-pub(super) fn validate_ranked_deck(
+/// Whether `deck` may be queued, by the best word there is on it.
+///
+/// The duel is played on the host Central picks, which checks both decks with
+/// its own card table. So a home gateway without a table, or with an old one,
+/// decides nothing here. What is wrong by itself is refused at once; `ask` is
+/// the official gateway's answer, given before anybody is matched; and only
+/// where it gives none does the home table count, for what it knows to be
+/// broken. A deck nobody could check is queued: a host that does not take it
+/// says so before a game exists, and nothing is rated ([`Rejection::AtHost`]).
+pub(super) fn admitted(
     format: Format,
     deck: &baylee_cards::decks::LoadedDeck,
-    facts: Option<&PoolFacts>,
+    home: Option<&PoolFacts>,
+    ask: impl FnOnce() -> Option<RankedCheck>,
 ) -> Result<(), Rejection> {
-    let facts = facts.filter(|f| !f.is_empty()).ok_or(Rejection::Catalog)?;
-    if baylee_cards::ranked::admit(format.as_str(), deck, facts).is_ok() {
-        return Ok(());
-    }
-    let report = baylee_cards::formats::validate_loaded(
-        deck,
-        baylee_cards::formats::Rules {
+    use baylee_cardtext::Problem;
+    let problems = |facts: Option<&PoolFacts>| {
+        let rules = baylee_cards::formats::Rules {
             format: format.as_str(),
-            facts: Some(facts),
+            facts,
             list: None,
-        },
-    );
-    if !report.problems.is_empty() {
-        return Err(Rejection::Format(format, report.problems));
-    }
-    if !report.unchecked.cards.is_empty() {
-        return Err(Rejection::MissingVerdicts(report.unchecked.cards.len()));
-    }
+        };
+        baylee_cards::formats::validate_loaded(deck, rules).problems
+    };
+    let refuse = |problems: Vec<Problem>| {
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(Rejection::Format(format, problems))
+        }
+    };
+    // Without a table the check still knows the bans this build was made
+    // with, and the host's list may be a newer one.
+    let mut shape = problems(None);
+    shape.retain(|problem| {
+        !matches!(
+            problem,
+            Problem::Banned { .. } | Problem::Restricted { .. } | Problem::NotLegal { .. }
+        )
+    });
+    refuse(shape)?;
     if let Some(card) = baylee_cards::ranked::incomplete(deck) {
         return Err(Rejection::Incomplete(card.get()));
     }
-    Err(Rejection::Catalog)
+    if let Some(said) = ask() {
+        return told(format, said).map_or(Ok(()), Err);
+    }
+    refuse(problems(home.filter(|facts| !facts.is_empty())))
+}
+
+/// A gateway's answer as a refusal; `None` where it takes the deck.
+fn told(format: Format, said: RankedCheck) -> Option<Rejection> {
+    if said.legal {
+        return None;
+    }
+    Some(if !said.problems.is_empty() {
+        Rejection::Format(format, said.problems)
+    } else if !said.unknown.is_empty() {
+        Rejection::MissingVerdicts(said.unknown.len())
+    } else if let Some(card) = said.incomplete {
+        Rejection::Incomplete(card)
+    } else {
+        Rejection::Said(said.reason.unwrap_or_default())
+    })
+}
+
+/// The official gateway's word on `deck`; `None` where it has none to give.
+fn official(account: &Account, deck: &RankedDeck) -> Option<RankedCheck> {
+    let origin = account.official_gateway()?;
+    let said = account
+        .check_ranked_deck::<serde_json::Value>(&origin, deck)
+        .inspect_err(|error| bevy::log::debug!(?error, "nobody checked the ranked deck"))
+        .ok()?;
+    read(said)
+}
+
+/// A later gateway may name a problem this build does not know: that one is
+/// left out, and its sentence stands for it.
+fn read(mut said: serde_json::Value) -> Option<RankedCheck> {
+    if let Some(problems) = said.get_mut("problems").and_then(|p| p.as_array_mut()) {
+        problems.retain(|problem| {
+            serde_json::from_value::<baylee_cardtext::Problem>(problem.clone()).is_ok()
+        });
+    }
+    serde_json::from_value(said).ok()
+}
+
+/// Why the host of a match may have refused `deck`: the official gateway is
+/// asked once more, because Central hands on that a host refused and not why.
+pub(super) fn after_the_host(account: &Account, deck: &RankedDeck) -> Rejection {
+    Rejection::AtHost(
+        official(account, deck).and_then(|said| told(deck.format, said).map(Box::new)),
+    )
+}
+
+/// What the player's own gateway says about cards, and which gateway it is.
+#[derive(Default)]
+pub(super) struct Home {
+    pub(super) origin: String,
+    pub(super) facts: Option<Arc<PoolFacts>>,
+}
+
+impl Home {
+    /// Whether its table is the official gateway's own: asking again would
+    /// say the same.
+    fn answers_for(&self, official: Option<&str>) -> bool {
+        self.facts.as_ref().is_some_and(|facts| !facts.is_empty())
+            && official.is_some_and(|origin| origin == self.origin.trim_end_matches('/'))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -135,7 +234,7 @@ impl Source {
         self,
         account: &mut Account,
         format: Format,
-        facts: Option<Arc<PoolFacts>>,
+        home: &Home,
     ) -> Result<Frozen, FreezeError> {
         let version = account.deck_version(self.id, self.revision)?;
         let draft = &version.draft;
@@ -156,8 +255,18 @@ impl Source {
         );
         portrait.apply(&mut summary);
         let snapshot = self.project(version, format)?;
-        validate_ranked_deck(format, &snapshot.registration.deck, facts.as_deref())
-            .map_err(FreezeError::InvalidDeck)?;
+        admitted(
+            format,
+            &snapshot.registration.deck,
+            home.facts.as_deref(),
+            || {
+                if home.answers_for(account.official_gateway().as_deref()) {
+                    return None;
+                }
+                official(account, &snapshot.deck)
+            },
+        )
+        .map_err(FreezeError::InvalidDeck)?;
         summary.name = snapshot.name;
         Ok(Frozen {
             summary: Box::new(summary),
@@ -282,58 +391,117 @@ mod tests {
         baylee_cardtext::PoolFactsBody::assemble(Vec::new(), lines).into()
     }
 
+    fn registered(format: Format, cards: &str, side: &[&str], leaders: &[&str]) -> RankedDeckOf {
+        let own = |rows: &[&str]| rows.iter().map(ToString::to_string).collect::<Vec<_>>();
+        baylee_cards::ranked::registration(
+            format.as_str(),
+            &[cards.into()],
+            &own(side),
+            &own(leaders),
+        )
+        .unwrap()
+        .deck
+    }
+    type RankedDeckOf = baylee_cards::decks::LoadedDeck;
+
+    const LEGAL: [(Format, &str, &str, &[&str]); 3] = [
+        (Format::Standard, "standard", "60 Forest", &[]),
+        (Format::Highlander, "vintage", "100 Forest", &[]),
+        (
+            Format::Commander,
+            "commander",
+            "99 Forest",
+            &["General Tazri"],
+        ),
+    ];
+
+    /// The fault of 27.12.2026: a gateway whose operator never filled the
+    /// card table, and nobody to ask on top of it.
     #[test]
-    fn a_ranked_ticket_requires_complete_and_legal_catalog_verdicts() {
-        for (format, key, cards, leader) in [
-            (Format::Standard, "standard", "60 Forest", None),
-            (Format::Highlander, "vintage", "100 Forest", None),
-            (
-                Format::Commander,
-                "commander",
-                "99 Forest",
-                Some("General Tazri"),
-            ),
-        ] {
-            let leaders: Vec<_> = leader.into_iter().map(str::to_string).collect();
-            let registration =
-                baylee_cards::ranked::registration(format.as_str(), &[cards.into()], &[], &leaders)
-                    .unwrap();
-            let check =
-                |facts: Option<&PoolFacts>| validate_ranked_deck(format, &registration.deck, facts);
-            assert_eq!(check(None), Err(Rejection::Catalog));
-            assert_eq!(check(Some(&PoolFacts::default())), Err(Rejection::Catalog));
-            assert_eq!(
-                check(Some(&catalog("legacy", "legal"))),
-                Err(Rejection::Catalog)
-            );
-            let rejected = check(Some(&catalog(key, "banned"))).unwrap_err();
-            assert!(matches!(rejected, Rejection::Format(_, _)));
-            let said = rejected.message(baylee_client_core::i18n::Lang::De);
-            assert!(said.contains(leader.unwrap_or("Forest")), "{said}");
+    fn a_home_gateway_without_a_card_table_keeps_no_legal_deck_from_the_queue() {
+        for (format, key, cards, leaders) in LEGAL {
+            let deck = registered(format, cards, &[], leaders);
+            let check = |home: Option<&PoolFacts>| admitted(format, &deck, home, || None);
+            assert_eq!(check(None), Ok(()));
+            assert_eq!(check(Some(&PoolFacts::default())), Ok(()));
+            // A table that says nothing about the format, and one that does.
+            assert_eq!(check(Some(&catalog("legacy", "legal"))), Ok(()));
             assert_eq!(check(Some(&catalog(key, "legal"))), Ok(()));
         }
     }
 
     #[test]
-    fn pre_queue_validation_rejects_short_standard_decks_and_unchecked_sideboards() {
-        let facts = catalog("standard", "legal");
-        let short = baylee_cards::ranked::registration("standard", &["59 Forest".into()], &[], &[])
-            .unwrap();
+    fn a_deck_known_to_be_broken_is_still_refused_before_the_queue() {
+        for (format, key, cards, leaders) in LEGAL {
+            let deck = registered(format, cards, &[], leaders);
+            let rejected =
+                admitted(format, &deck, Some(&catalog(key, "banned")), || None).unwrap_err();
+            assert!(matches!(rejected, Rejection::Format(_, _)));
+            let said = rejected.message(baylee_client_core::i18n::Lang::De);
+            let card = leaders.first().unwrap_or(&"Forest");
+            assert!(said.contains(card), "{said}");
+        }
+        // Too small: no table is needed to know it, and nobody is asked.
+        let short = registered(Format::Standard, "59 Forest", &[], &[]);
         assert!(matches!(
-            validate_ranked_deck(Format::Standard, &short.deck, Some(&facts)),
+            admitted(Format::Standard, &short, None, || panic!("asked")),
             Err(Rejection::Format(_, _))
         ));
-        let partial = baylee_cards::ranked::registration(
-            "standard",
-            &["60 Forest".into()],
-            &["1 Island".into()],
-            &[],
-        )
+    }
+
+    #[test]
+    fn the_official_gateways_word_counts_more_than_the_home_table() {
+        let deck = registered(Format::Standard, "60 Forest", &[], &[]);
+        let forest = baylee_cards::decks::by_name("Forest").unwrap().get();
+        let check = |home: &str, said: RankedCheck| {
+            let home = catalog("standard", home);
+            admitted(Format::Standard, &deck, Some(&home), || Some(said))
+        };
+        let taken = RankedCheck {
+            legal: true,
+            ..RankedCheck::default()
+        };
+        // A home table nobody refreshed since the card was allowed.
+        assert_eq!(check("banned", taken), Ok(()));
+        let banned = RankedCheck {
+            problems: vec![baylee_cardtext::Problem::Banned { card: forest }],
+            reason: Some("Forest is banned in Standard".into()),
+            ..RankedCheck::default()
+        };
+        let refused = check("legal", banned).unwrap_err();
+        let said = refused.message(baylee_client_core::i18n::Lang::De);
+        assert!(said.contains("Forest"), "{said}");
+        let unknown = RankedCheck {
+            unknown: vec![forest],
+            ..RankedCheck::default()
+        };
+        assert_eq!(check("legal", unknown), Err(Rejection::MissingVerdicts(1)));
+        // A gateway newer than this client, with a reason it has no words for.
+        let later = read(serde_json::json!({
+            "legal": false,
+            "problems": [{"kind": "too_shiny", "card": 1}],
+            "reason": "Forest is too shiny",
+            "since": "2027-01-01",
+        }))
         .unwrap();
         assert_eq!(
-            validate_ranked_deck(Format::Standard, &partial.deck, Some(&facts)),
-            Err(Rejection::MissingVerdicts(1))
+            check("legal", later),
+            Err(Rejection::Said("Forest is too shiny".into()))
         );
+    }
+
+    #[test]
+    fn the_official_gateway_is_not_asked_about_its_own_table() {
+        let home = |origin: &str, facts: PoolFacts| Home {
+            origin: origin.into(),
+            facts: Some(Arc::new(facts)),
+        };
+        let official = Some("https://official.example");
+        let full = || catalog("standard", "legal");
+        assert!(home("https://official.example/", full()).answers_for(official));
+        assert!(!home("https://official.example", PoolFacts::default()).answers_for(official));
+        assert!(!home("https://friend.example", full()).answers_for(official));
+        assert!(!home("http://127.0.0.1:1", full()).answers_for(None));
     }
 
     #[test]

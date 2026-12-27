@@ -40,6 +40,7 @@ CheckCount =
     }
 CheckWaitsForPool = Die Prüfung wartet auf den Kartenpool.
 CheckNoStatuses = Bann, Beschränkung und welche Karten das Format kennt, konnten nicht geprüft werden: Dafür braucht es die Kartentabelle des Gateways.
+CheckGatewayNoTable = Banns, Beschränkungen und welche Karten das Format kennt, konnten nicht geprüft werden: Dieses Gateway hat noch keine Kartentabelle. Sie zu füllen ist Aufgabe seines Betreibers. In die Rangliste kannst du trotzdem: Das Gateway der Partie prüft das Deck.
 CheckNoShape = Deckgröße, Kopien und Anführer dieses Formats werden hier nicht geprüft.
 CheckCardsUnknown =
     { $count ->

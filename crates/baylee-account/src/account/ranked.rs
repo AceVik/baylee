@@ -10,6 +10,7 @@ use crate::{
     ranked::{Assignment, Id, QueueState, Request, Response, ai},
 };
 pub use documents::{RankedHostDocument, RankedHostDocuments};
+pub use relay::SeatRefusal;
 pub use table::TableDecks as RankedTableDecks;
 pub(super) use table::TakesPart;
 
@@ -199,7 +200,7 @@ impl Account {
     ) -> Result<Option<RankedPlay>, Error> {
         let id = self.ranked_assignment(key)?.match_id;
         let status = self.replica_status(id)?;
-        self.play_ranked_replica(key, &status, snapshot, pending)
+        Ok(self.play_ranked_replica(key, &status, snapshot, pending)?)
     }
 
     /// Refresh a single-host ranked session through Central's authenticated relay.
@@ -273,7 +274,7 @@ impl Account {
         pending: &mut Option<RankedHost>,
     ) -> Result<Option<RankedPlay>, Error> {
         let status = self.replica_status(match_id)?;
-        self.play_claimed(Claim::Match(match_id), &status, snapshot, pending)
+        Ok(self.play_claimed(Claim::Match(match_id), &status, snapshot, pending)?)
     }
 
     /// Prepare a model-runner seat and exchange it for a delegated socket ticket.

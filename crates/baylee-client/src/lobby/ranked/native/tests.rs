@@ -112,7 +112,7 @@ fn assignment_asks_for_the_opponent_once_without_waiting_for_the_next_poll() {
     );
     assert!(worker.next.is_some_and(|at| at <= Instant::now()));
     let (match_id, _) = worker.unnamed_match().expect("new match");
-    dispatch(&mut worker, true, false, None);
+    dispatch(&mut worker, true, false, deck::Home::default());
     assert!(jobs.try_recv().is_ok());
     assert!(worker.unnamed_match().is_none());
     worker.inbox = None;
@@ -139,7 +139,7 @@ fn a_busy_account_mailbox_does_not_consume_the_opponent_lookup() {
     let mut worker = Worker::default();
     worker.session(Some(handle));
     worker.observe(assigned(*Uuid::now_v7().as_bytes()));
-    dispatch(&mut worker, true, false, None);
+    dispatch(&mut worker, true, false, deck::Home::default());
     assert!(worker.inbox.is_none());
     assert!(worker.unnamed_match().is_some());
 }
@@ -272,12 +272,17 @@ fn rejected_registration_cannot_mint_a_queue_ticket() {
     finish(
         worker,
         7,
-        Reply::Frozen(7, Err(deck::FreezeError::InvalidDeck(Rejection::Catalog))),
+        Reply::Frozen(
+            7,
+            Err(deck::FreezeError::InvalidDeck(Rejection::MissingVerdicts(
+                1,
+            ))),
+        ),
     );
     assert!(worker.intent.is_none());
     assert!(worker.registered_deck().is_none());
     assert!(!worker.busy);
-    assert_eq!(worker.deck_rejection, Some(Rejection::Catalog));
+    assert_eq!(worker.deck_rejection, Some(Rejection::MissingVerdicts(1)));
 }
 
 /// Real Bevy presses through the inline card and native queue worker. Hold the
@@ -1029,4 +1034,45 @@ fn resolve_jump_to_last_continues_from_known_cursors_to_final_page() {
     assert!(resolved.explicit_jump);
     assert!(!resolved.found_self);
     assert_eq!(resolved.pages, vec![(c2, 2), (c3, 4)]);
+}
+
+/// The host is the one that decides. Its "no" is said, the match is given
+/// back at once and never asked for again, and the reason outlives it.
+#[test]
+fn a_deck_the_host_refuses_gives_the_match_back_and_says_why() {
+    let mut worker = Worker::default();
+    let queue = assigned(*Uuid::now_v7().as_bytes());
+    let QueueState::Assigned { key, assignment } = &queue else {
+        unreachable!()
+    };
+    let (key, match_id) = (*key, assignment.match_id);
+    worker.observe(queue.clone());
+    let why = Rejection::AtHost(Some(Box::new(Rejection::MissingVerdicts(1))));
+    let refused = SeatReply {
+        host: None,
+        play: Err(Error::Rejected),
+        refused: Some(why.clone()),
+    };
+    finish(&mut worker, 0, Reply::Seat(Box::new(refused)));
+    assert_eq!(worker.intent, Some(Request::Cancel { key }));
+    assert_eq!(worker.refused_match, Some(match_id));
+
+    // Central gives the match back, or keeps it a while: the word stays.
+    for next in [queue, QueueState::Idle, QueueState::Idle] {
+        let request = Request::Cancel { key };
+        finish(&mut worker, 0, Reply::Queue(request, Ok(next)));
+        assert_eq!(worker.deck_rejection, Some(why.clone()));
+        assert!(worker.error.is_some());
+    }
+    assert!(worker.intent.is_none() && !worker.busy);
+
+    // Another search starts with a clean desk.
+    worker.observe(QueueState::Waiting {
+        key: [9; 16],
+        format: Format::Standard,
+        queued_at: 1,
+        ai_fill_in_at: None,
+    });
+    assert_eq!(worker.deck_rejection, None);
+    assert_eq!(worker.refused_match, None);
 }

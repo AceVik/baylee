@@ -4439,6 +4439,57 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /ranked/check:
+    post:
+      summary: Would this gateway take the deck in a ranked duel
+      description: |-
+        The check a host runs on a registered deck, before the queue:
+        the format's rules and list, the gateway's card blocks and the scripts of
+        its build. For anybody: no session, no cookie. The deck is not kept.
+      operationId: checkRankedDeck
+      tags:
+      - Ranked
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RankedDeck"
+        required: true
+        description: The deck as it would be registered
+      responses:
+        "200":
+          description: Whether it is taken, and every reason if not
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RankedCheck"
+        "400":
+          description: Not a ranked format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than thirty decks in a minute from this address (an IPv6 /64 counts as
+            one), or too many at this moment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: This gateway has no card table to check against, or its database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   "/ranked/{match_id}/play":
     post:
       summary: Claim or resume your ranked duel on its assigned host
@@ -12234,6 +12285,40 @@ components:
       - feed_read
       - feed_refused
       description: "`GET /admin/stats`'s ban lists."
+    ConsoleCardTable:
+      type: object
+      properties:
+        cards:
+          type: integer
+          format: int64
+          description: "Cards it has verdicts on. `0`: the table is empty, and decks are not checked and no ranked game is hosted here."
+        age_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Seconds since a feed was last read, `null` before the first.
+        kept:
+          type: boolean
+          description: Whether the gateway keeps the table by itself (`BAYLEE_CATALOG_UPDATES`).
+        trouble:
+          type:
+          - string
+          - "null"
+          description: What went wrong with the last attempt, `null` after one that went well.
+        retry_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Seconds until the next attempt, `null` where none failed.
+      required:
+      - cards
+      - age_secs
+      - kept
+      - trouble
+      - retry_secs
+      description: How the card table stands, for whoever runs the gateway.
     ConsoleDay:
       type: object
       properties:
@@ -12512,6 +12597,11 @@ components:
         ban_lists:
           $ref: "#/components/schemas/ConsoleBanLists"
           description: How current the formats' ban lists are.
+        card_table:
+          anyOf:
+          - $ref: "#/components/schemas/ConsoleCardTable"
+          - type: "null"
+          description: The card table decks are checked against, `null` where it cannot be read.
         social:
           description: "Friends and chat: `devices`, `friendships`, `groups`, `pending_slots` and `sockets`, all counts; `null` when the gateway has none or its counts could not be read."
           type:
@@ -12542,6 +12632,7 @@ components:
       - games
       - agents
       - ban_lists
+      - card_table
       - social
       - daily
       description: "`GET /admin/stats`."
@@ -17635,6 +17726,11 @@ components:
           description: >-
             The last backup, where the operator lets the gateway know
             (`BAYLEE_BACKUP_STAMP`).
+        card_table:
+          anyOf:
+          - $ref: "#/components/schemas/ConsoleCardTable"
+          - type: "null"
+          description: The card table decks are checked against, `null` where it cannot be read.
       required:
       - at
       - started_at
@@ -17646,6 +17742,7 @@ components:
       - engines
       - errors
       - backup
+      - card_table
       description: "`GET /manage/server`."
     ManageSet:
       type: object
@@ -19374,6 +19471,42 @@ components:
       - tag
       - handle
       description: What `GET /players/{handle}` answers.
+    RankedCheck:
+      type: object
+      properties:
+        legal:
+          type: boolean
+          description: Whether the deck is taken.
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/Problem"
+          description: What is wrong with it in its format.
+        unknown:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+          description: Cards this gateway has no verdict on, by registry index.
+        incomplete:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The first card whose rules this gateway cannot fully play, by registry index.
+        reason:
+          type:
+          - string
+          - "null"
+          description: Why it is not taken, as one English sentence.
+      description: >-
+        Whether this gateway would seat the deck in a ranked duel it hosts. A client
+        words the typed reasons; `reason` says it in English for one that cannot, and is
+        `null` for a deck that is taken.
     RankedDeck:
       type: object
       properties:

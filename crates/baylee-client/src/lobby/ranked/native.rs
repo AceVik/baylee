@@ -9,7 +9,7 @@ use crate::{
     net::{NetworkHost, SeatTicket, replica::Table},
 };
 use baylee_account::{
-    Account, Error, RankedConsent, RankedHost, RankedPlay,
+    Account, Error, RankedConsent, RankedHost, RankedPlay, SeatRefusal,
     ranked::{Format, Id, QueueState, Request, Response, ai::AiOpponents},
 };
 use baylee_client_core::lobby::Screen;
@@ -52,6 +52,8 @@ enum Reply {
 struct SeatReply {
     host: Option<RankedHost>,
     play: Result<Option<RankedPlay>, Error>,
+    /// The host did not take the decks: `play` is then an error.
+    refused: Option<Rejection>,
 }
 
 type Inbox = Arc<Mutex<Option<Reply>>>;
@@ -156,6 +158,9 @@ pub(crate) struct Worker {
     /// Specific client-side ranked deck rejection reason (e.g. shape, coverage
     /// or legality) discovered before queuing.
     pub(super) deck_rejection: Option<Rejection>,
+    /// The match whose host refused the decks. Its refusal stays on the desk
+    /// after the match is gone, until the player searches or picks a deck.
+    refused_match: Option<Id>,
     pub(crate) board: Option<Response>,
     pub(crate) board_busy: bool,
     pub(crate) board_error: Option<Error>,
@@ -245,6 +250,7 @@ impl Default for Worker {
             busy: false,
             error: None,
             deck_rejection: None,
+            refused_match: None,
             board: None,
             board_busy: false,
             board_error: None,
@@ -515,6 +521,7 @@ impl Worker {
     }
 
     pub(crate) fn clear_deck_rejection(&mut self) {
+        self.refused_match = None;
         if self.deck_rejection.take().is_some() {
             if self.error == Some(Error::Rejected) {
                 self.error = None;
@@ -645,8 +652,16 @@ impl Worker {
             if !self.play_paused && self.deck_rejection.is_none() {
                 self.error = None;
             }
-            if self.queue != queue {
+            // The match a host refused is on its way out: why stays.
+            let leaving = self.refused_match.is_some_and(|refused| match &queue {
+                QueueState::Idle => true,
+                QueueState::Waiting { .. } => false,
+                QueueState::Assigned { assignment, .. } => assignment.match_id == refused,
+                QueueState::Finished { match_id, .. } => *match_id == refused,
+            });
+            if self.queue != queue && !leaving {
                 self.deck_rejection = None;
+                self.refused_match = None;
             }
             self.queue = queue;
             self.changed();
@@ -692,6 +707,7 @@ impl Worker {
             self.busy = false;
             self.error = None;
             self.deck_rejection = None;
+            self.refused_match = None;
             self.played = None;
             self.renew_at = None;
             self.preview = None;
@@ -771,6 +787,7 @@ pub(crate) fn refresh(state: &mut LobbyState) {
     worker.session(handle);
     worker.play_paused = false;
     worker.deck_rejection = None;
+    worker.refused_match = None;
     worker.next = Some(Instant::now());
 }
 
@@ -809,6 +826,7 @@ pub(crate) fn join(state: &mut LobbyState, format: Format, id: &str, ai: AiOppon
     worker.busy = true;
     worker.error = None;
     worker.deck_rejection = None;
+    worker.refused_match = None;
     worker.changed();
     worker.selecting = Some((epoch, format, source));
     worker.next = Some(Instant::now());
@@ -1127,7 +1145,11 @@ pub(crate) fn poll(
     if worker.selecting.is_some() && builder.pool_facts_pending() {
         return;
     }
-    dispatch(worker, can_play, socket.is_some(), builder.pool_facts());
+    let home = deck::Home {
+        origin: state.gateway.clone(),
+        facts: builder.pool_facts().cloned(),
+    };
+    dispatch(worker, can_play, socket.is_some(), home);
 }
 
 fn ticket(mut play: RankedPlay) -> SeatTicket {
@@ -1141,12 +1163,7 @@ fn ticket(mut play: RankedPlay) -> SeatTicket {
 }
 
 #[allow(clippy::too_many_lines)]
-fn dispatch(
-    worker: &mut Worker,
-    can_play: bool,
-    playing: bool,
-    facts: Option<&Arc<baylee_client_core::cardquery::PoolFacts>>,
-) {
+fn dispatch(worker: &mut Worker, can_play: bool, playing: bool, home: deck::Home) {
     if let Some(presence) = worker.table.take_presence(Instant::now()) {
         let documents = worker.documents.clone();
         worker.submit(move |account| {
@@ -1209,8 +1226,7 @@ fn dispatch(
         return;
     }
     if let Some((epoch, format, source)) = worker.selecting {
-        let facts = facts.cloned();
-        if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format, facts)))
+        if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format, &home)))
         {
             worker.selecting = None;
         }
@@ -1225,6 +1241,7 @@ fn dispatch(
         && worker.documents.is_none()
         && !worker.recheck
         && let QueueState::Assigned { key, assignment } = &worker.queue
+        && worker.refused_match != Some(assignment.match_id)
         && (worker.played != Some(assignment.match_id) || reticket)
         && let Some(authority) = worker.table.expected(assignment)
     {
@@ -1234,7 +1251,17 @@ fn dispatch(
         worker.submit(move |account| {
             let snapshot = frozen.as_ref().map(|(_, f)| (f.digest, &f.deck));
             let play = account.play_ranked_replica(key, &authority, snapshot, &mut host);
-            Reply::Seat(Box::new(SeatReply { host, play }))
+            let refused = match (&play, &frozen) {
+                (Err(SeatRefusal::Deck), Some((_, frozen))) => {
+                    Some(deck::after_the_host(account, &frozen.deck))
+                }
+                _ => None,
+            };
+            Reply::Seat(Box::new(SeatReply {
+                host,
+                play: play.map_err(Error::from),
+                refused,
+            }))
         });
         return;
     }
@@ -1420,6 +1447,19 @@ fn finish_seat(worker: &mut Worker, now: Instant, seat: SeatReply) -> Option<Ran
         Ok(None) => {
             worker.delay = POLL;
             worker.consent = worker.host.as_ref().and_then(RankedHost::consent).cloned();
+            None
+        }
+        Err(_) if let Some(reason) = seat.refused => {
+            // No game will come of this match. It is given back at once, so
+            // the opponent searches on: before a seat is taken Central voids
+            // it, and nothing is rated. Where both decks had been registered
+            // it runs out there, just as unrated.
+            worker.failed_deck(reason);
+            if let QueueState::Assigned { key, assignment } = &worker.queue {
+                worker.refused_match = Some(assignment.match_id);
+                worker.intent = Some(Request::Cancel { key: *key });
+            }
+            worker.next = Some(now);
             None
         }
         Err(error) => {

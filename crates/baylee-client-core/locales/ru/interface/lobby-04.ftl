@@ -33,6 +33,7 @@ RoomDeckPrivate = { $reasons } · Названия карт скрыты
 RoomDeckStillPlays = За этим столом нет списка запретов: колодой всё равно можно играть.
 ProblemTeamOverlap = Оба игрока команды используют карту, которая может быть только в одной из их колод.
 RankedInvalidDeck = Эту колоду нельзя использовать в рейтинговых играх.
+RankedHostRefused = Шлюз матча не принял колоды. Матч завершён и не влияет на рейтинг.
 RankedIncompleteCard = Правила карты { $card } пока реализованы не полностью.
 RoomOtherFormat = Стол { $format }
 RoomForTesting = Для тестов и головоломок

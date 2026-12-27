@@ -69,6 +69,8 @@ RoomDeckPrivate = { $reasons } · Card names are private
 RoomDeckStillPlays = No ban list at this table: the deck may be played all the same.
 ProblemTeamOverlap = Both teammates use a card that only one of their decks may contain.
 RankedInvalidDeck = This deck cannot enter ranked play.
+# The gateway a ranked match was to be played on refused a deck, before a game existed.
+RankedHostRefused = The match's gateway did not accept the decks. The match is over and is not rated.
 # Arguments: card
 RankedIncompleteCard = The rules for { $card } are not fully implemented.
 

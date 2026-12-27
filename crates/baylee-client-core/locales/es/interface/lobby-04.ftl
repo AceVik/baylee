@@ -33,6 +33,7 @@ RoomDeckPrivate = { $reasons } · Los nombres de las cartas son privados
 RoomDeckStillPlays = Esta mesa no tiene lista de prohibidas: el deck se puede jugar igualmente.
 ProblemTeamOverlap = Los dos compañeros de equipo usan una carta que solo puede estar en uno de sus mazos.
 RankedInvalidDeck = Este mazo no puede participar en partidas clasificatorias.
+RankedHostRefused = El gateway de la partida no aceptó los mazos. La partida ha terminado y no puntúa.
 RankedIncompleteCard = Las reglas de { $card } aún no están completamente implementadas.
 RoomOtherFormat = Mesa de { $format }
 RoomForTesting = Para pruebas y acertijos

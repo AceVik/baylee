@@ -33,6 +33,7 @@ RoomDeckPrivate = { $reasons } · 牌名不公開
 RoomDeckStillPlays = 本桌無禁牌表：此 Deck 仍可入座
 ProblemTeamOverlap = 兩名隊友的套牌中都有一張只能放入其中一副套牌的牌。
 RankedInvalidDeck = 此套牌無法用於排名賽。
+RankedHostRefused = 對局的 Gateway 未接受套牌。對局已結束，不計入排名。
 RankedIncompleteCard = { $card } 的規則尚未完全實作。
 RoomOtherFormat = { $format } 牌桌
 RoomForTesting = 用於測試與謎題

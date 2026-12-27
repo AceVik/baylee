@@ -33,6 +33,7 @@ RoomDeckPrivate = { $reasons } · 카드 이름은 비공개입니다
 RoomDeckStillPlays = 이 테이블에는 금지 목록 없음: 이 Deck도 참가 가능
 ProblemTeamOverlap = 팀원 중 한 명만 덱에 넣을 수 있는 카드가 두 덱에 모두 들어 있습니다.
 RankedInvalidDeck = 이 덱은 랭크전에 사용할 수 없습니다.
+RankedHostRefused = 대전의 Gateway가 덱을 받아들이지 않았습니다. 이 대전은 종료되었고 점수에 반영되지 않습니다.
 RankedIncompleteCard = { $card } 카드의 규칙이 아직 완전히 구현되지 않았습니다.
 RoomOtherFormat = { $format } 테이블
 RoomForTesting = 테스트 및 퍼즐용

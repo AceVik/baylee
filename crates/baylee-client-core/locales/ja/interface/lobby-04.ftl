@@ -33,6 +33,7 @@ RoomDeckPrivate = { $reasons } · カード名は非公開です
 RoomDeckStillPlays = このテーブルに禁止リストなし：このデッキでも参加可能
 ProblemTeamOverlap = チーム内で片方のデッキにしか入れられないカードが、両方のデッキに入っています。
 RankedInvalidDeck = このデッキはランク戦で使用できません。
+RankedHostRefused = 対戦のGatewayがデッキを受け付けませんでした。この対戦は終了し、レートには影響しません。
 RankedIncompleteCard = { $card } のルールはまだ完全には実装されていません。
 RoomOtherFormat = { $format }の卓
 RoomForTesting = テストとパズル用
