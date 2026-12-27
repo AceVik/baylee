@@ -18,7 +18,15 @@ TriggerSortRedo = 다시 실행
 TriggerSortGroup = 능력별로 묶기
 TriggerSortKeys =
     키
-    Space로 줄을 집고 화살표나 새 번호로 놓습니다. Home과 End는 양 끝으로. Enter로 확인, Esc로 되돌립니다.
+    Space | 줄을 집거나 놓기
+    ↑ ↓ | 줄 선택, 집은 줄 옮기기
+    1–99 | 그 번호로
+    Home End | 양 끝으로
+    Enter | 확인
+    Shift+Enter | 패배하는 순서도 확인
+    Esc | 제안으로 되돌리기
+    M | 기억하기
+    X | 테이블 보기
 TriggerSortReach = 확인한 뒤
 TriggerReachOnce = 이번만
 TriggerReachOnceTip = 아무것도 기억하지 않습니다.
@@ -52,7 +60,7 @@ TriggerStatsMet = 이 조합
 TriggerStatsRules = 규칙으로 정렬
 TriggerStatsBrought = 이번 게임 성과
 TriggerStatsSplit = 이번 게임 { $game } · 전체 { $all }
-TriggerRuleSorted = 규칙대로 유발 { $count }개를 정렬했습니다
+TriggerRuleSorted = 유발 { $count }개를 정렬했습니다
 TriggerRuleAsk = 다시 묻기
 TriggerRuleAskTip = 규칙은 끝나고 순서는 제안으로 남습니다.
 TriggerRuleHead = 묻지 않고 정렬 · { $reach }
@@ -60,3 +68,16 @@ TriggerSettingNote = 규칙이 정렬하면 알리기
 TriggerSettingNoteTip = 테이블 위에 짧게 알리고 다시 묻게 할 수 있습니다.
 TriggerSettingReach = 순서를 확인한 뒤
 TriggerSettingRules = 묻지 않는 규칙: { $count }
+TriggerSortTake = 제안 사용
+TriggerSortAnyway = 그래도 확인
+TriggerSortAnywayTip = 이 순서로 확인하고 기억하지 않습니다.
+TriggerSortNotKept = 패배하는 순서는 기억하지 않습니다.
+TriggerForecastOpenCell = 미정
+TriggerForecastOpenCount = 미정 { $count }
+TriggerSortQuoted = { $of }번 중 { $times }번과 같습니다.
+TriggerSkipSame = 결과가 같으면 묻지 않기
+TriggerSkipSameTip = 선택할 것이 없고 아무도 패배하지 않을 때만.
+TriggerStatsGame = 게임
+TriggerStatsAll = 전체
+TriggerStatsOrders = 지금까지의 순서
+TriggerRuleList = 규칙

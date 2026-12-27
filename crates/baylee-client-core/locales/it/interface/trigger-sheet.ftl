@@ -22,7 +22,15 @@ TriggerSortRedo = Ripristina
 TriggerSortGroup = Raggruppa per abilità
 TriggerSortKeys =
     Tasti
-    Spazio prende una riga, le frecce o il nuovo numero la posano, Inizio e Fine vanno agli estremi. Invio conferma, Esc torna indietro.
+    Spazio | prendere o posare una riga
+    ↑ ↓ | scorrere le righe o spostare quella presa
+    1–99 | andare a un posto o posarvi la riga
+    Inizio Fine | agli estremi
+    Invio | confermare
+    Maiusc+Invio | confermare un ordine che perde
+    Esc | tornare al suggerimento
+    M | per quanto si ricorda
+    X | guardare il tavolo
 TriggerSortReach = Dopo la conferma
 TriggerReachOnce = Solo questa volta
 TriggerReachOnceTip = Non si ricorda nulla.
@@ -58,8 +66,8 @@ TriggerStatsBrought = Portato in questa partita
 TriggerStatsSplit = { $game } in questa partita · { $all } in tutto
 TriggerRuleSorted =
     { $count ->
-        [one] { $count } innescata ordinata secondo la tua regola
-       *[other] { $count } innescate ordinate secondo la tua regola
+        [one] { $count } innescata ordinata
+       *[other] { $count } innescate ordinate
     }
 TriggerRuleAsk = Chiedi di nuovo
 TriggerRuleAskTip = La regola finisce. Il suo ordine resta come suggerimento.
@@ -68,3 +76,16 @@ TriggerSettingNote = Avvisa quando una regola ha ordinato
 TriggerSettingNoteTip = Una breve nota sopra il tavolo, con il modo per essere richiesti.
 TriggerSettingReach = Dopo aver confermato un ordine
 TriggerSettingRules = Regole senza chiedere: { $count }
+TriggerSortTake = Usa il suggerimento
+TriggerSortAnyway = Conferma comunque
+TriggerSortAnywayTip = Questo ordine vale, ma non si ricorda.
+TriggerSortNotKept = Un ordine che regala la partita non si ricorda.
+TriggerForecastOpenCell = aperto
+TriggerForecastOpenCount = { $count } da decidere
+TriggerSortQuoted = Come { $times } volte su { $of }.
+TriggerSkipSame = Non chiedere quando è uguale
+TriggerSkipSameTip = Solo se non resta nulla da scegliere e nessuno può perdere.
+TriggerStatsGame = Partita
+TriggerStatsAll = Totale
+TriggerStatsOrders = Come le hai ordinate
+TriggerRuleList = Regole

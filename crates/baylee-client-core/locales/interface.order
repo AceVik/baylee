@@ -6618,3 +6618,16 @@ TriggerSettingNote
 TriggerSettingNoteTip
 TriggerSettingReach
 TriggerSettingRules
+TriggerSortTake
+TriggerSortAnyway
+TriggerSortAnywayTip
+TriggerSortNotKept
+TriggerForecastOpenCell
+TriggerForecastOpenCount
+TriggerSortQuoted
+TriggerSkipSame
+TriggerSkipSameTip
+TriggerStatsGame
+TriggerStatsAll
+TriggerStatsOrders
+TriggerRuleList

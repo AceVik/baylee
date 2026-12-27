@@ -80,6 +80,8 @@ struct Game {
     r: Rules,
     /// How often each combination came up in it.
     c: Vec<(String, u32)>,
+    /// The orders the player confirmed by hand in it, and how often each.
+    h: Vec<(String, u32)>,
     /// Questions sorted.
     q: u32,
     /// Of those, answered by a rule.
@@ -134,6 +136,9 @@ pub struct Counted {
     pub answered: (u32, u64),
     /// What sorted triggers brought in this game.
     pub brought: Brought,
+    /// How often the player confirmed one order of this combination by hand
+    /// in this game: the order they confirmed the most.
+    pub by_hand: u32,
 }
 
 fn name(keys: &[TriggerKey]) -> Option<String> {
@@ -195,6 +200,7 @@ impl Book {
         }
         for game in &mut self.games {
             game.c.drain(over(game.c.len(), MAX_COMBINATIONS));
+            game.h.drain(over(game.h.len(), MAX_COMBINATIONS));
         }
     }
 
@@ -261,6 +267,7 @@ impl Book {
         self.a = self.a.saturating_add(u64::from(by_rule));
         let order = abilities(order);
         let set = order.as_deref().and_then(name);
+        let written = order.as_deref().map(rule::write_keys);
         if let Some(game) = self.game_mut(id) {
             game.q = game.q.saturating_add(1);
             game.a = game.a.saturating_add(u32::from(by_rule));
@@ -269,6 +276,12 @@ impl Book {
                 match game.c.iter_mut().find(|(known, _)| known == set) {
                     Some((_, times)) => *times = times.saturating_add(1),
                     None => game.c.push((set.clone(), 1)),
+                }
+            }
+            if let Some(order) = written.filter(|_| !by_rule && set.is_some()) {
+                match game.h.iter_mut().find(|(known, _)| *known == order) {
+                    Some((_, times)) => *times = times.saturating_add(1),
+                    None => game.h.push((order, 1)),
                 }
             }
         }
@@ -309,6 +322,10 @@ impl Book {
             .collect();
         let last = orders.first().map(|(order, _)| order.clone());
         orders.sort_by_key(|(_, times)| std::cmp::Reverse(*times));
+        let orders_in_game = game
+            .filter(|_| set.is_some())
+            .into_iter()
+            .flat_map(|game| &game.h);
         Counted {
             in_game: game
                 .zip(set.as_ref())
@@ -319,6 +336,13 @@ impl Book {
             last,
             answered: (game.map_or(0, |game| game.a), self.a),
             brought: game.map_or_else(Brought::default, |game| game.b),
+            by_hand: orders_in_game
+                .filter(|(known, _)| {
+                    rule::read_keys(known).as_deref().and_then(name).as_ref() == set.as_ref()
+                })
+                .map(|(_, times)| *times)
+                .max()
+                .unwrap_or_default(),
         }
     }
 

@@ -41,6 +41,10 @@ pub struct TriggerMemory {
     /// show, so that an account from before it says the note is on.
     #[serde(deserialize_with = "read_switch")]
     pub unsaid: bool,
+    /// Goes on without asking where the order makes no difference
+    /// (`Sheet::makes_no_difference`). Off unless the player turns it on.
+    #[serde(deserialize_with = "read_switch")]
+    pub skip_same: bool,
 }
 
 /// A switch, off where what is written is none.

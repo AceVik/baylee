@@ -18,7 +18,15 @@ TriggerSortRedo = Wiederholen
 TriggerSortGroup = Nach Fähigkeit bündeln
 TriggerSortKeys =
     Tasten
-    Leertaste nimmt eine Zeile auf, Pfeile oder ihre neue Nummer setzen sie ab, Pos1 und Ende gehen an die Enden. Enter bestätigt, Esc geht zurück.
+    Leertaste | eine Zeile aufnehmen oder ablegen
+    ↑ ↓ | durch die Zeilen gehen oder die aufgenommene bewegen
+    1–99 | zu einem Platz gehen oder die Zeile dorthin legen
+    Pos1 Ende | an die Enden
+    Enter | bestätigen
+    Umschalt+Enter | eine Reihenfolge bestätigen, die verliert
+    Esc | zurück zum Vorschlag
+    M | wie lange sie gemerkt wird
+    X | Tisch ansehen
 TriggerSortReach = Nach dem Bestätigen
 TriggerReachOnce = Nur diesmal
 TriggerReachOnceTip = Nichts wird gemerkt.
@@ -52,7 +60,7 @@ TriggerStatsMet = Diese zusammen
 TriggerStatsRules = Von Regeln geordnet
 TriggerStatsBrought = Diese Partie gebracht
 TriggerStatsSplit = { $game } diese Partie · { $all } insgesamt
-TriggerRuleSorted = { $count } Trigger nach deiner Regel geordnet
+TriggerRuleSorted = { $count } Trigger geordnet
 TriggerRuleAsk = Wieder fragen
 TriggerRuleAskTip = Die Regel endet. Ihre Reihenfolge bleibt als Vorschlag.
 TriggerRuleHead = Ohne Fragen geordnet · { $reach }
@@ -60,3 +68,16 @@ TriggerSettingNote = Melden, wenn eine Regel geordnet hat
 TriggerSettingNoteTip = Ein kurzer Hinweis über dem Tisch, mit dem Weg zurück zum Fragen.
 TriggerSettingReach = Nach dem Bestätigen einer Reihenfolge
 TriggerSettingRules = Regeln ohne Fragen: { $count }
+TriggerSortTake = Vorschlag nehmen
+TriggerSortAnyway = Trotzdem bestätigen
+TriggerSortAnywayTip = Diese Reihenfolge gilt, gemerkt wird sie nicht.
+TriggerSortNotKept = Eine Reihenfolge, die die Partie verschenkt, wird nicht gemerkt.
+TriggerForecastOpenCell = offen
+TriggerForecastOpenCount = { $count } offen
+TriggerSortQuoted = Wie { $times } von { $of } Mal.
+TriggerSkipSame = Nie fragen, wenn es egal ist
+TriggerSkipSameTip = Nur wo nichts zu wählen ist und niemand verlieren kann.
+TriggerStatsGame = Partie
+TriggerStatsAll = Gesamt
+TriggerStatsOrders = So hast du sie geordnet
+TriggerRuleList = Regeln

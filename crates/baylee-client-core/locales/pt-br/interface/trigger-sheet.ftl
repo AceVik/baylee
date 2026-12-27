@@ -22,7 +22,15 @@ TriggerSortRedo = Refazer
 TriggerSortGroup = Agrupar por habilidade
 TriggerSortKeys =
     Teclas
-    Espaço pega uma linha, as setas ou o novo número a colocam, Home e End vão às pontas. Enter confirma, Esc volta.
+    Espaço | pegar ou soltar uma linha
+    ↑ ↓ | percorrer as linhas ou mover a que foi pega
+    1–99 | ir a um lugar ou pôr a linha ali
+    Home End | às pontas
+    Enter | confirmar
+    Shift+Enter | confirmar uma ordem que perde
+    Esc | voltar à sugestão
+    M | por quanto tempo é lembrada
+    X | ver a mesa
 TriggerSortReach = Depois de confirmar
 TriggerReachOnce = Só desta vez
 TriggerReachOnceTip = Nada é guardado.
@@ -58,8 +66,8 @@ TriggerStatsBrought = Trazido neste jogo
 TriggerStatsSplit = { $game } neste jogo · { $all } no total
 TriggerRuleSorted =
     { $count ->
-        [one] { $count } gatilho ordenado pela sua regra
-       *[other] { $count } gatilhos ordenados pela sua regra
+        [one] { $count } gatilho ordenado
+       *[other] { $count } gatilhos ordenados
     }
 TriggerRuleAsk = Perguntar de novo
 TriggerRuleAskTip = A regra acaba. Sua ordem fica como sugestão.
@@ -68,3 +76,16 @@ TriggerSettingNote = Avisar quando uma regra ordenou
 TriggerSettingNoteTip = Uma nota breve sobre a mesa, com a opção de perguntar de novo.
 TriggerSettingReach = Depois de confirmar uma ordem
 TriggerSettingRules = Regras sem perguntar: { $count }
+TriggerSortTake = Usar a sugestão
+TriggerSortAnyway = Confirmar mesmo assim
+TriggerSortAnywayTip = Esta ordem vale e não é lembrada.
+TriggerSortNotKept = Uma ordem que entrega o jogo não é lembrada.
+TriggerForecastOpenCell = aberto
+TriggerForecastOpenCount = { $count } em aberto
+TriggerSortQuoted = Como { $times } de { $of } vezes.
+TriggerSkipSame = Nunca perguntar quando dá no mesmo
+TriggerSkipSameTip = Só quando não há nada a escolher e ninguém pode perder.
+TriggerStatsGame = Jogo
+TriggerStatsAll = Total
+TriggerStatsOrders = Como você os ordenou
+TriggerRuleList = Regras

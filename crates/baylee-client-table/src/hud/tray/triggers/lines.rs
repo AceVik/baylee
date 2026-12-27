@@ -1,55 +1,105 @@
-//! The two captions between which the rows run: what resolves first and what
-//! resolves last. They stand still while the rows scroll.
+//! What stands round the rows and is none of them: the caption over the
+//! first, the fade at an edge that has more behind it, and the veil one page
+//! gives way to another under.
 
 #[allow(clippy::wildcard_imports)] // the sheet's own vocabulary
 use super::*;
+use bevy::ui::{BackgroundGradient, ColorStop, LinearGradient};
 
-/// The caption over the rows, or under them.
-pub(super) fn spawn_edge(
-    commands: &mut Commands,
-    drawn: &Drawn<'_>,
-    look: Look,
-    first: bool,
-) -> Entity {
-    let phrase = if first {
-        Phrase::TriggerOrderResolvesFirst
-    } else {
-        Phrase::TriggerOrderResolvesLast
-    };
-    let glyph = if first { '\u{f0d8}' } else { '\u{f0d7}' };
+/// The height of the fade.
+const FADE: f32 = 20.0;
+
+/// The fade at the rows' upper edge, or at their lower one. Shown by
+/// [`super::drag::move_the_rows`] where more rows stand behind that edge.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TriggerFade {
+    /// The upper edge.
+    pub top: bool,
+}
+
+/// Over the rows and the pages: it is thick for a moment when one gives way
+/// to the other.
+#[derive(Component)]
+pub struct TriggerVeil;
+
+/// The caption over the rows: what resolves first. The rail says the rest.
+pub(super) fn spawn_edge(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
     let row = commands
         .spawn((
             Node {
                 align_items: AlignItems::Center,
-                column_gap: look.px(GAP),
-                padding: UiRect::axes(look.px(SIDE), look.px(if look.short { 1.0 } else { 4.0 })),
+                padding: UiRect {
+                    left: look.px(SIDE + look.rail() + GAP),
+                    right: look.px(SIDE),
+                    top: look.px(6),
+                    bottom: look.px(2),
+                },
                 flex_shrink: 0.0,
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-    let rail = commands
-        .spawn((
-            Node {
-                width: look.px(look.rail()),
-                justify_content: JustifyContent::Center,
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let glyph = mark(commands, drawn.pen(look), glyph, 11.0, palette::CANDLE);
-    commands.entity(rail).add_child(glyph);
     let words = say(
         commands,
         drawn.pen(look),
-        phrase.text(drawn.lang),
+        Phrase::TriggerOrderResolvesFirst.text(drawn.lang),
         (11.5, SOFT),
         false,
         false,
     );
-    commands.entity(row).add_children(&[rail, words]);
+    commands.entity(row).add_child(words);
     row
+}
+
+/// The fades over the list's two edges.
+pub(super) fn spawn_fades(commands: &mut Commands, body: Entity, look: Look) {
+    let ground = palette::DOCK_GROUND.with_alpha(1.0);
+    for top in [true, false] {
+        let toward = if top { std::f32::consts::PI } else { 0.0 };
+        let fade = commands
+            .spawn((
+                TriggerFade { top },
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    top: if top { px(0) } else { Val::Auto },
+                    bottom: if top { Val::Auto } else { px(0) },
+                    height: look.px(FADE),
+                    ..default()
+                },
+                BackgroundGradient::from(LinearGradient::new(
+                    toward,
+                    vec![
+                        ColorStop::auto(ground),
+                        ColorStop::auto(ground.with_alpha(0.0)),
+                    ],
+                )),
+                Visibility::Hidden,
+                ZIndex(2),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(body).add_child(fade);
+    }
+}
+
+pub(super) fn spawn_veil(commands: &mut Commands) -> Entity {
+    commands
+        .spawn((
+            TriggerVeil,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                top: px(0),
+                bottom: px(0),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            ZIndex(4),
+            Pickable::IGNORE,
+        ))
+        .id()
 }

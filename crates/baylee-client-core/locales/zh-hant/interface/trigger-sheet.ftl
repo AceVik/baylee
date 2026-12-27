@@ -18,7 +18,15 @@ TriggerSortRedo = 重做
 TriggerSortGroup = 按異能歸組
 TriggerSortKeys =
     按鍵
-    Space 拿起一列，方向鍵或新編號放下，Home 和 End 到兩端。Enter 確認，Esc 返回。
+    Space | 拿起或放下一列
+    ↑ ↓ | 選擇列，或移動拿起的列
+    1–99 | 到該編號
+    Home End | 到兩端
+    Enter | 確認
+    Shift+Enter | 確認會輸的順序
+    Esc | 返回建議
+    M | 記住多久
+    X | 檢視牌桌
 TriggerSortReach = 確認之後
 TriggerReachOnce = 僅此一次
 TriggerReachOnceTip = 不記住任何內容。
@@ -52,7 +60,7 @@ TriggerStatsMet = 這些一同
 TriggerStatsRules = 由規則排列
 TriggerStatsBrought = 本局帶來
 TriggerStatsSplit = 本局 { $game } · 總計 { $all }
-TriggerRuleSorted = 已按你的規則排列{ $count }個觸發
+TriggerRuleSorted = 已排列{ $count }個觸發
 TriggerRuleAsk = 重新詢問
 TriggerRuleAskTip = 規則結束，其順序保留為建議。
 TriggerRuleHead = 不詢問直接排列 · { $reach }
@@ -60,3 +68,16 @@ TriggerSettingNote = 規則排列後提示
 TriggerSettingNoteTip = 在牌桌上方短暫提示，並可恢復詢問。
 TriggerSettingReach = 確認順序之後
 TriggerSettingRules = 不詢問的規則：{ $count }
+TriggerSortTake = 採用建議
+TriggerSortAnyway = 仍然確認
+TriggerSortAnywayTip = 採用此順序，不會記住。
+TriggerSortNotKept = 會輸的順序不會記住。
+TriggerForecastOpenCell = 未定
+TriggerForecastOpenCount = { $count }個未定
+TriggerSortQuoted = 與{ $of }次中的{ $times }次相同。
+TriggerSkipSame = 結果相同時不再詢問
+TriggerSkipSameTip = 僅當沒有選擇且無人會輸時。
+TriggerStatsGame = 本局
+TriggerStatsAll = 總計
+TriggerStatsOrders = 你的排列方式
+TriggerRuleList = 規則

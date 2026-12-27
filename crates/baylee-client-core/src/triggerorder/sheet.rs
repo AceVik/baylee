@@ -198,6 +198,38 @@ pub enum Ruled {
     },
 }
 
+/// What the key and the button that send an order do with the one on show.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pressing {
+    /// It is sent.
+    Sends,
+    /// It gives away what this names, for certain: the press takes the
+    /// suggestion instead, and only a deliberate one sends the order.
+    Takes(Reason),
+    /// It seems to give that away, but not everything here is certain: the
+    /// player is warned, and the press sends it.
+    Warns(Reason),
+}
+
+/// Hand-made answers after which the sheet points at the rule that would
+/// give them from then on.
+const OFFERED_AFTER: u32 = 3;
+
+/// Times a combination came up before its counts are worth quoting.
+const WORTH_QUOTING: u32 = 3;
+
+/// What stands between the sheet's head and its foot.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Page {
+    /// The triggers in their order.
+    #[default]
+    Rows,
+    /// The counts of this device.
+    Counts,
+    /// The keys.
+    Keys,
+}
+
 /// What the player has done to the sheet, and not to the order.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Desk {
@@ -206,8 +238,10 @@ pub struct Desk {
     /// Triggers of one ability beside each other are one row, whatever they
     /// are about.
     pub grouped: bool,
-    /// The counts are open.
-    pub counts: bool,
+    /// What stands between the head and the foot.
+    pub page: Page,
+    /// Never asked where the order is all the same, as the player has it now.
+    pub skips_same: bool,
     /// How far the answer reaches.
     pub reach: Reach,
     /// The triggers of the row in the player's hand. It stays a row of its
@@ -239,12 +273,17 @@ pub struct Sheet {
     aimed: Vec<bool>,
     /// Every order comes out the same.
     indifferent: bool,
+    /// The totals are all there is to these triggers and nothing in play
+    /// changes them: what the forecast says is what will happen.
+    certain: bool,
     /// What is known of this combination.
     counted: Counted,
     /// What a rule said.
     ruled: Ruled,
     /// What the player did to the sheet.
     pub desk: Desk,
+    /// How far an answer reaches unless the player says otherwise.
+    usual: Reach,
     /// The handles as the question offered them.
     offered: Vec<ObjectId>,
     /// The suggestion, the first to resolve first.
@@ -257,6 +296,8 @@ pub struct Sheet {
     keys: Vec<(ObjectId, Option<TriggerKey>)>,
     /// The player allowed this one to go on without asking.
     unasked: bool,
+    /// The player does not want to be asked where the order is all the same.
+    skips_same: bool,
     /// Twins the player wants to place one by one.
     split: Vec<u32>,
 }
@@ -313,6 +354,13 @@ impl Sheet {
                 .map(|ability| says(ability, &reading_of(trigger)))
         };
         let rows = &view.trigger_order;
+        let certain = rows.iter().all(|t| {
+            !t.asks_targets
+                && !t.modal
+                && !is_optional(t, view)
+                && read(t, facts::says_it_all).unwrap_or_default()
+        }) && !totals_are_minded(view);
+        let ends_nobody = outcome::ends_nobody(&waiting, &table);
         let ruled = ruling(&waiting, &table, &suggestion.order, |rules| match rules {
             Reach::Game => book.rules(&game),
             _ => Some(&memory.rules),
@@ -326,12 +374,9 @@ impl Sheet {
                 .collect(),
             optional: rows.iter().map(|t| is_optional(t, view)).collect(),
             aimed: rows.iter().map(|t| t.asks_targets).collect(),
-            indifferent: rows.iter().all(|t| t.twin == rows[0].twin)
-                || (rows
-                    .iter()
-                    .all(|t| read(t, facts::says_it_all).unwrap_or_default())
-                    && outcome::ends_nobody(&waiting, &table)
-                    && !totals_are_minded(view)),
+            indifferent: rows.iter().all(|t| t.twin == rows[0].twin) || (certain && ends_nobody),
+            certain,
+            skips_same: memory.skip_same && certain && ends_nobody,
             counted: book.counted(&game, &keys),
             ruled: match ruled {
                 Some((reach, rule, order, None)) => Ruled::Answers {
@@ -342,8 +387,10 @@ impl Sheet {
                 Some((reach, _, _, Some(reason))) => Ruled::Held { reach, reason },
                 None => Ruled::Silent,
             },
+            usual: memory.reach,
             desk: Desk {
                 reach: memory.reach,
+                skips_same: memory.skip_same,
                 seen: suggestion.order.iter().map(|i| handle(*i)).collect(),
                 ..Desk::default()
             },
@@ -413,6 +460,63 @@ impl Sheet {
         outcome::given_away(&self.waiting, &self.table, &self.places(order))
     }
 
+    /// What a press on "Confirm" does with this order.
+    ///
+    /// The suggestion is only offered instead where it gives nothing away
+    /// itself: a press that could never send anything would be a trap.
+    #[must_use]
+    pub fn pressing(&self, order: &[ObjectId]) -> Pressing {
+        match self.gives_away(order) {
+            Some(better) if self.gives_away(&self.suggested).is_some() => Pressing::Warns(better),
+            Some(better) if self.certain => Pressing::Takes(better),
+            Some(better) => Pressing::Warns(better),
+            None => Pressing::Sends,
+        }
+    }
+
+    /// Whether the order makes no difference and everything about these
+    /// triggers is known: nothing to choose, nothing to decline, nobody who
+    /// could fall on the way. Only then may a question go unasked for it.
+    #[must_use]
+    pub fn makes_no_difference(&self) -> bool {
+        self.certain && outcome::ends_nobody(&self.waiting, &self.table)
+    }
+
+    /// Whether this question goes on by itself because its order is all the
+    /// same and the player does not want to be asked then.
+    #[must_use]
+    pub const fn skips_same(&self) -> bool {
+        self.skips_same
+    }
+
+    /// How often the player sorted this combination as suggested now, of how
+    /// often it came up, where that is most of the time and nothing weightier
+    /// speaks for the suggestion.
+    #[must_use]
+    pub fn quoted(&self) -> Option<(u32, u32)> {
+        if !matches!(self.reason, Reason::Remembered | Reason::NoOpinion) {
+            return None;
+        }
+        let order = super::book::abilities(&self.keys_of(&self.suggested))?;
+        let times = self
+            .counted
+            .orders
+            .iter()
+            .find(|(known, _)| *known == order)
+            .map(|(_, times)| *times)?;
+        let of = self.counted.in_all;
+        (of >= WORTH_QUOTING && times * 2 > of).then_some((times, of))
+    }
+
+    /// The player has just sorted this combination the same way often enough
+    /// in this game that a rule would save them the question. Said once.
+    #[must_use]
+    pub fn offers_a_rule(&self) -> bool {
+        self.counted.by_hand == OFFERED_AFTER
+            && self.ruled == Ruled::Silent
+            && self.rule_for(&self.suggested).is_ok()
+    }
+
     /// The rule that would give this order again.
     ///
     /// # Errors
@@ -429,6 +533,12 @@ impl Sheet {
     #[must_use]
     pub const fn ruled(&self) -> &Ruled {
         &self.ruled
+    }
+
+    /// How far an answer reaches unless the player says otherwise.
+    #[must_use]
+    pub const fn usual_reach(&self) -> Reach {
+        self.usual
     }
 
     /// The table the question is asked at.
@@ -861,9 +971,12 @@ mod tests {
             optional: Vec::new(),
             aimed: Vec::new(),
             indifferent: false,
+            certain: false,
+            skips_same: false,
             counted: Counted::default(),
             ruled: Ruled::Silent,
             desk: Desk::default(),
+            usual: Reach::default(),
             offered: Vec::new(),
             suggested: Vec::new(),
             reason: Reason::NoOpinion,

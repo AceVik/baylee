@@ -58,6 +58,15 @@ pub(super) fn trigger_keys(
         press(duel, TriggerPress::Undo { again: false });
         return true;
     }
+    // The one key that sends an order the plain one would not.
+    if fired.has(Action::ConfirmTargetBatch) {
+        if duel.own_press()
+            && let Some(action) = super::committed_answer(duel)
+        {
+            duel.submit(action);
+        }
+        return true;
+    }
     let command = keys.any_pressed([
         KeyCode::ControlLeft,
         KeyCode::ControlRight,
@@ -88,7 +97,8 @@ pub(super) fn trigger_keys(
                 } else if let Some(digit) = said.to_digit(10) {
                     took |= digit_to_place(duel, digit as usize);
                 } else if said == 'm' {
-                    took |= sorting::next_reach(duel);
+                    sorting::next_reach(duel);
+                    took = true;
                 } else if let Some(control) = duel
                     .trigger_sheet
                     .as_ref()

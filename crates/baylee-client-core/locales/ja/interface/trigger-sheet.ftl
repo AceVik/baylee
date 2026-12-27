@@ -18,7 +18,15 @@ TriggerSortRedo = やり直す
 TriggerSortGroup = 能力ごとにまとめる
 TriggerSortKeys =
     キー
-    Spaceで行を取り、矢印か新しい番号で置きます。HomeとEndで端へ。Enterで確定、Escで戻ります。
+    Space | 行を取る、置く
+    ↑ ↓ | 行を選ぶ、取った行を動かす
+    1–99 | その番号へ
+    Home End | 端へ
+    Enter | 確定
+    Shift+Enter | 負ける順番でも確定
+    Esc | 提案へ戻る
+    M | 記憶する長さ
+    X | テーブルを見る
 TriggerSortReach = 確定した後
 TriggerReachOnce = 今回だけ
 TriggerReachOnceTip = 何も記憶しません。
@@ -52,7 +60,7 @@ TriggerStatsMet = この組み合わせ
 TriggerStatsRules = ルールで整理
 TriggerStatsBrought = この対戦での成果
 TriggerStatsSplit = この対戦 { $game } · 合計 { $all }
-TriggerRuleSorted = ルールで{ $count }個の誘発を並べました
+TriggerRuleSorted = { $count }個の誘発を並べました
 TriggerRuleAsk = 再び聞く
 TriggerRuleAskTip = ルールを終え、順番は提案として残ります。
 TriggerRuleHead = 聞かずに並べる · { $reach }
@@ -60,3 +68,16 @@ TriggerSettingNote = ルールで並べたら知らせる
 TriggerSettingNoteTip = テーブル上に短く表示し、再び聞くよう戻せます。
 TriggerSettingReach = 順番を確定した後
 TriggerSettingRules = 聞かずに並べるルール：{ $count }
+TriggerSortTake = 提案を使う
+TriggerSortAnyway = それでも確定
+TriggerSortAnywayTip = この順番で確定し、記憶しません。
+TriggerSortNotKept = 負ける順番は記憶しません。
+TriggerForecastOpenCell = 未定
+TriggerForecastOpenCount = 未定 { $count }
+TriggerSortQuoted = { $of }回中{ $times }回と同じです。
+TriggerSkipSame = 結果が同じなら聞かない
+TriggerSkipSameTip = 選ぶものがなく、誰も負けないときだけです。
+TriggerStatsGame = 対戦
+TriggerStatsAll = 合計
+TriggerStatsOrders = これまでの順番
+TriggerRuleList = ルール

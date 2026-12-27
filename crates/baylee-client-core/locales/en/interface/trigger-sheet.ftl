@@ -59,10 +59,19 @@ TriggerSortRedo = Redo
 # Folds triggers of one ability into one row.
 TriggerSortGroup = Group by ability
 
-# The keys of the dialog, on its help icon: a name, then a sentence.
+# The keys of the dialog: a name, then on each line a key and what it does,
+# parted by a bar.
 TriggerSortKeys =
     Keys
-    Space takes a row up, arrows or its new number place it, Home and End go to the ends. Enter confirms, Esc goes back.
+    Space | take a row up, or set it down
+    ↑ ↓ | walk along the rows, or move the one taken up
+    1–99 | go to a place, or put the row there
+    Home End | to the ends
+    Enter | confirm
+    Shift+Enter | confirm an order that loses
+    Esc | back to the suggestion
+    M | how long it is remembered
+    X | look at the table
 
 # What the control beside Confirm sets.
 TriggerSortReach = After confirming
@@ -80,7 +89,7 @@ TriggerReachSuggest = Remember
 TriggerReachSuggestTip = Suggested the next time they wait together.
 
 # How far an order reaches: its name, or what the name says about itself.
-TriggerReachGame = This whole game
+TriggerReachGame = Whole game
 
 # How far an order reaches: its name, or what the name says about itself.
 TriggerReachGameTip = Not asked again in this game, however many copies wait.
@@ -166,8 +175,8 @@ TriggerStatsSplit = { $game } this game · { $all } in all
 # Arguments: count
 TriggerRuleSorted =
     { $count ->
-        [one] { $count } trigger ordered by your rule
-       *[other] { $count } triggers ordered by your rule
+        [one] { $count } trigger ordered
+       *[other] { $count } triggers ordered
     }
 
 # Lifts the rule: the player is asked from now on.
@@ -192,3 +201,44 @@ TriggerSettingReach = After confirming an order
 # How many rules the account keeps.
 # Arguments: count
 TriggerSettingRules = Rules without asking: { $count }
+
+# The button that takes the suggestion instead of an order that loses.
+TriggerSortTake = Use the suggestion
+
+# The quiet button beside it: the order on show is sent all the same.
+TriggerSortAnyway = Confirm anyway
+
+# What that button does.
+TriggerSortAnywayTip = This order is sent, and not remembered.
+
+# Why nothing can be remembered for the order on show.
+TriggerSortNotKept = An order that gives the game away is not remembered.
+
+# Beside a row about which something is still to be decided: one short word.
+TriggerForecastOpenCell = open
+
+# How many triggers in the foot are still to be decided.
+# Arguments: count
+TriggerForecastOpenCount = { $count } open
+
+# Why the suggestion stands as it does: the player sorted these so before.
+# Arguments: times, of
+TriggerSortQuoted = As { $times } of { $of } times.
+
+# A switch in the dialog and in the settings.
+TriggerSkipSame = Never ask when it makes no difference
+
+# What the switch does.
+TriggerSkipSameTip = Only where nothing is left to choose and nobody can lose.
+
+# The head of a column of counts: this game.
+TriggerStatsGame = Game
+
+# The head of a column of counts: every game.
+TriggerStatsAll = All
+
+# Over the orders the player has chosen before.
+TriggerStatsOrders = How you sorted them
+
+# Opens the list of rules.
+TriggerRuleList = Rules

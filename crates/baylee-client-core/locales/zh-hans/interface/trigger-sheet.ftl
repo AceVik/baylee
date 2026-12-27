@@ -18,7 +18,15 @@ TriggerSortRedo = 重做
 TriggerSortGroup = 按异能归组
 TriggerSortKeys =
     按键
-    Space 拿起一行，方向键或新编号放下，Home 和 End 到两端。Enter 确认，Esc 返回。
+    Space | 拿起或放下一行
+    ↑ ↓ | 选择行，或移动拿起的行
+    1–99 | 到该编号
+    Home End | 到两端
+    Enter | 确认
+    Shift+Enter | 确认会输的顺序
+    Esc | 返回建议
+    M | 记住多久
+    X | 查看牌桌
 TriggerSortReach = 确认之后
 TriggerReachOnce = 仅此一次
 TriggerReachOnceTip = 不记住任何内容。
@@ -52,7 +60,7 @@ TriggerStatsMet = 这些一同
 TriggerStatsRules = 由规则排列
 TriggerStatsBrought = 本局带来
 TriggerStatsSplit = 本局 { $game } · 总计 { $all }
-TriggerRuleSorted = 已按你的规则排列{ $count }个触发
+TriggerRuleSorted = 已排列{ $count }个触发
 TriggerRuleAsk = 重新询问
 TriggerRuleAskTip = 规则结束，其顺序保留为建议。
 TriggerRuleHead = 不询问直接排列 · { $reach }
@@ -60,3 +68,16 @@ TriggerSettingNote = 规则排列后提示
 TriggerSettingNoteTip = 在牌桌上方短暂提示，并可恢复询问。
 TriggerSettingReach = 确认顺序之后
 TriggerSettingRules = 不询问的规则：{ $count }
+TriggerSortTake = 采用建议
+TriggerSortAnyway = 仍然确认
+TriggerSortAnywayTip = 采用此顺序，不会记住。
+TriggerSortNotKept = 会输的顺序不会记住。
+TriggerForecastOpenCell = 未定
+TriggerForecastOpenCount = { $count }个未定
+TriggerSortQuoted = 与{ $of }次中的{ $times }次相同。
+TriggerSkipSame = 结果相同时不再询问
+TriggerSkipSameTip = 仅当没有选择且无人会输时。
+TriggerStatsGame = 本局
+TriggerStatsAll = 总计
+TriggerStatsOrders = 你的排列方式
+TriggerRuleList = 规则

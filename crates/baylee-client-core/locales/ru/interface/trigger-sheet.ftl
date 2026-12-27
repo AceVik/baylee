@@ -23,7 +23,15 @@ TriggerSortRedo = Повторить
 TriggerSortGroup = Собрать по способностям
 TriggerSortKeys =
     Клавиши
-    Пробел берёт строку, стрелки или новый номер ставят её, Home и End ведут к краям. Enter подтверждает, Esc возвращает.
+    Пробел | взять строку или положить
+    ↑ ↓ | идти по строкам или двигать взятую
+    1–99 | к месту или поставить туда строку
+    Home End | к краям
+    Enter | подтвердить
+    Shift+Enter | подтвердить проигрышный порядок
+    Esc | вернуть предложенный
+    M | надолго ли запомнить
+    X | посмотреть на стол
 TriggerSortReach = После подтверждения
 TriggerReachOnce = Только сейчас
 TriggerReachOnceTip = Ничего не запоминается.
@@ -59,9 +67,9 @@ TriggerStatsBrought = Принесли за партию
 TriggerStatsSplit = { $game } за партию · { $all } всего
 TriggerRuleSorted =
     { $count ->
-        [one] { $count } триггер упорядочен по вашему правилу
-        [few] { $count } триггера упорядочены по вашему правилу
-       *[other] { $count } триггеров упорядочено по вашему правилу
+        [one] { $count } триггер упорядочен
+        [few] { $count } триггера упорядочены
+       *[other] { $count } триггеров упорядочено
     }
 TriggerRuleAsk = Снова спрашивать
 TriggerRuleAskTip = Правило снято. Его порядок остаётся предложением.
@@ -70,3 +78,16 @@ TriggerSettingNote = Сообщать, когда сработало прави�
 TriggerSettingNoteTip = Короткая заметка над столом с возможностью снова спрашивать.
 TriggerSettingReach = После подтверждения порядка
 TriggerSettingRules = Правил без вопросов: { $count }
+TriggerSortTake = Взять предложенный
+TriggerSortAnyway = Всё равно подтвердить
+TriggerSortAnywayTip = Этот порядок принимается, но не запоминается.
+TriggerSortNotKept = Порядок, который отдаёт партию, не запоминается.
+TriggerForecastOpenCell = открыто
+TriggerForecastOpenCount = открыто: { $count }
+TriggerSortQuoted = Как { $times } из { $of } раз.
+TriggerSkipSame = Не спрашивать, когда итог один
+TriggerSkipSameTip = Только если выбирать нечего и никто не может проиграть.
+TriggerStatsGame = Партия
+TriggerStatsAll = Всего
+TriggerStatsOrders = Как вы их упорядочили
+TriggerRuleList = Правила

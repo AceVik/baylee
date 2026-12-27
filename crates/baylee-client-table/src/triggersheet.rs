@@ -12,7 +12,7 @@ use baylee_client_core::arrange::Row;
 use baylee_client_core::interaction::Interaction;
 use baylee_client_core::triggerorder::book::Book;
 use baylee_client_core::triggerorder::rule::{NoRule, Reach, Rule};
-use baylee_client_core::triggerorder::sheet::{self, Ruled, Sheet};
+use baylee_client_core::triggerorder::sheet::{self, Pressing, Ruled, Sheet};
 use baylee_client_core::triggerorder::ways::Way;
 use baylee_core::ids::{ObjectId, PlayerId};
 use bevy::prelude::*;
@@ -30,6 +30,9 @@ pub enum Answered {
     Rule(Reach, Rule),
     /// The switch for everything taught (`TriggerMemory::accept_known`).
     Taught,
+    /// The switch for orders that make no difference
+    /// (`TriggerMemory::skip_same`).
+    Same,
 }
 
 /// The note over the table: how many triggers were sorted without asking.
@@ -58,6 +61,9 @@ pub struct Triggers {
     /// The row the pointer is on: what it comes from and what it is about are
     /// lit on the table.
     pub lit: Lit,
+    /// The player turned the switch for orders that make no difference: what
+    /// it stands on now, until it is written to the account.
+    pub skips_same: Option<bool>,
     /// The first digits of a place being typed.
     pub typed: Option<(usize, bevy::platform::time::Instant)>,
 }
@@ -124,6 +130,12 @@ impl Triggers {
 pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
     if duel.trigger_answer.is_some() {
         file_the_answer(&mut duel, &mut prefs);
+    }
+    if duel.triggers.skips_same.is_some()
+        && let Some(skip) = duel.triggers.skips_same.take()
+        && prefs.all().trigger_order.skip_same != skip
+    {
+        prefs.edit().trigger_order.skip_same = skip;
     }
     if duel.watching || duel.replay.is_some() {
         return;
@@ -192,7 +204,11 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
         Ruled::Held { .. } => (sheet.suggested().to_vec(), None),
         Ruled::Silent => (
             sheet.suggested().to_vec(),
-            sheet.goes_unasked().then_some(Answered::Taught),
+            if sheet.goes_unasked() {
+                Some(Answered::Taught)
+            } else {
+                sheet.skips_same().then_some(Answered::Same)
+            },
         ),
     };
     if let Some(interaction) = duel.interaction.as_mut() {
@@ -232,7 +248,7 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
     });
     if by.is_none() {
         let rule = sheet.rule_for(&chosen).ok();
-        let reach = reach_of(&sheet, rule.is_some());
+        let reach = reach_of(&sheet, &chosen);
         let mut memory = prefs.all().trigger_order.clone();
         let taught =
             matches!(reach, Reach::Suggest | Reach::Always) && sheet.teach(&chosen, &mut memory);
@@ -282,13 +298,33 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
     }
 }
 
-/// How far the answer reaches: what the player chose, or as far as it can.
+/// How far the answer reaches: what the player chose, or as far as it can. An
+/// order that gives something away is never kept, whatever is chosen.
 #[must_use]
-pub fn reach_of(sheet: &Sheet, can_rule: bool) -> Reach {
+pub fn reach_of(sheet: &Sheet, order: &[ObjectId]) -> Reach {
+    if sheet.gives_away(order).is_some() {
+        return Reach::Once;
+    }
     match sheet.desk.reach {
-        reach if reach.rules() && !can_rule => Reach::Suggest,
+        reach if reach.rules() && sheet.rule_for(order).is_err() => Reach::Suggest,
         reach => reach,
     }
+}
+
+/// What a press on "Confirm" does with the order as it stands.
+#[must_use]
+pub fn pressing(duel: &Duel) -> Pressing {
+    duel.trigger_sheet
+        .as_ref()
+        .zip(pile(duel))
+        .map_or(Pressing::Sends, |(sheet, pile)| sheet.pressing(pile))
+}
+
+/// The plain "Confirm" key on an order that gives the game away for certain:
+/// it takes the suggestion, and the next press sends that. Answers whether it
+/// did, so whoever asks sends nothing.
+pub fn takes_the_suggestion(duel: &mut Duel) -> bool {
+    stands(duel) && matches!(pressing(duel), Pressing::Takes(_)) && go(duel, Way::Suggested)
 }
 
 /// This game's name in the book.
@@ -369,6 +405,11 @@ pub fn ask_again(duel: &mut Duel, prefs: Option<&mut Prefs>) {
             Answered::Taught => {
                 if let Some(memory) = memory.as_mut() {
                     memory.accept_known = false;
+                }
+            }
+            Answered::Same => {
+                if let Some(memory) = memory.as_mut() {
+                    memory.skip_same = false;
                 }
             }
         }
@@ -463,7 +504,7 @@ pub fn group(duel: &mut Duel) -> bool {
 
 /// How far the answer reaches, from here on.
 pub fn choose_reach(duel: &mut Duel, reach: Reach) -> bool {
-    if reach.rules() && rule_now(duel).is_none_or(|rule| rule.is_err()) {
+    if gives_away(duel) || reach.rules() && rule_now(duel).is_none_or(|rule| rule.is_err()) {
         return false;
     }
     let Some(sheet) = duel.trigger_sheet.as_mut() else {
@@ -476,16 +517,24 @@ pub fn choose_reach(duel: &mut Duel, reach: Reach) -> bool {
 /// The next reach that can be had: the key's way through the choice.
 pub fn next_reach(duel: &mut Duel) -> bool {
     let can = rule_now(duel).is_some_and(|rule| rule.is_ok());
-    let Some(sheet) = duel.trigger_sheet.as_ref() else {
+    let Some((sheet, order)) = duel.trigger_sheet.as_ref().zip(pile(duel)) else {
         return false;
     };
-    let now = reach_of(sheet, can);
+    let now = reach_of(sheet, order);
     let all: Vec<Reach> = Reach::ALL
         .into_iter()
         .filter(|reach| can || !reach.rules())
         .collect();
     let at = all.iter().position(|reach| *reach == now).unwrap_or(0);
     choose_reach(duel, all[(at + 1) % all.len()])
+}
+
+/// Whether the order as it stands gives something away.
+fn gives_away(duel: &Duel) -> bool {
+    duel.trigger_sheet
+        .as_ref()
+        .zip(pile(duel))
+        .is_some_and(|(sheet, order)| sheet.gives_away(order).is_some())
 }
 
 /// The rule for the order as it stands, or why there is none.

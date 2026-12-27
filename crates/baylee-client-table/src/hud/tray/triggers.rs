@@ -18,7 +18,7 @@ use baylee_client_core::arrange::{Arrangement, Row};
 use baylee_client_core::browser::Placement;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::triggerorder::rule::Reach;
-use baylee_client_core::triggerorder::sheet::{MANY, Sheet};
+use baylee_client_core::triggerorder::sheet::{MANY, Page, Sheet};
 use baylee_client_core::triggerorder::ways::Way;
 use baylee_core::ids::ObjectId;
 use bevy::prelude::*;
@@ -29,7 +29,7 @@ mod head;
 mod lines;
 mod outlook;
 mod row;
-mod stats;
+mod pages;
 
 /// One control of the sheet.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -56,6 +56,10 @@ pub enum TriggerPress {
     Fold,
     /// The counts of this device.
     Counts,
+    /// The keys.
+    Keys,
+    /// Never asked where the order makes no difference, or asked again.
+    SkipSame,
     /// Forgets those counts.
     Forget,
     /// How far the answer reaches.
@@ -72,6 +76,10 @@ pub struct TriggerRow {
 /// The time left, in the sheet's head. Written in place by [`tell_the_time`].
 #[derive(Component)]
 pub struct TriggerClock;
+
+/// The part of the sheet between its head and its foot.
+#[derive(Component)]
+pub struct TriggerBody;
 
 /// What a press on `control` does. A control of a sheet that is gone does
 /// nothing.
@@ -101,12 +109,27 @@ pub fn press(duel: &mut crate::Duel, control: TriggerPress) {
         TriggerPress::Fold => {
             if let Some(sheet) = duel.trigger_sheet.as_mut() {
                 sheet.desk.folded = !sheet.desk.folded;
-                sheet.desk.counts = false;
+                sheet.desk.page = Page::Rows;
             }
         }
-        TriggerPress::Counts => {
+        TriggerPress::Counts | TriggerPress::Keys => {
+            let page = if control == TriggerPress::Keys {
+                Page::Keys
+            } else {
+                Page::Counts
+            };
             if let Some(sheet) = duel.trigger_sheet.as_mut() {
-                sheet.desk.counts = !sheet.desk.counts;
+                sheet.desk.page = if sheet.desk.page == page {
+                    Page::Rows
+                } else {
+                    page
+                };
+            }
+        }
+        TriggerPress::SkipSame => {
+            if let Some(sheet) = duel.trigger_sheet.as_mut() {
+                sheet.desk.skips_same = !sheet.desk.skips_same;
+                duel.triggers.skips_same = Some(sheet.desk.skips_same);
             }
         }
         TriggerPress::Forget => {
@@ -134,10 +157,16 @@ const PLATE: Color = Color::srgba(0.60, 0.72, 0.84, 0.07);
 const CARRIED: Color = Color::srgb(0.055, 0.07, 0.10);
 /// A card row in the player's hand: it covers what it passes over.
 const LIFTED: Color = Color::srgb(0.17, 0.21, 0.26);
+/// What loses the game, and nothing else.
+const RED: Color = Color::srgb(0.878, 0.396, 0.353);
+/// The line round a row.
+const EDGE: Color = Color::srgba(0.66, 0.71, 0.78, 0.24);
 /// A control at rest.
 const KEY: Color = Color::srgba(0.60, 0.72, 0.84, 0.10);
 /// The same under the pointer.
 const KEY_LIT: Color = Color::srgba(0.60, 0.72, 0.84, 0.24);
+/// A lit control under the pointer.
+const KEY_BRIGHT: Color = Color::srgba(0.60, 0.72, 0.84, 0.34);
 /// Room between the panel's edge and what stands in it.
 const SIDE: f32 = 16.0;
 /// Room between two things in a row.
@@ -152,9 +181,9 @@ const SHORT: f32 = 560.0;
 /// The height of a roomy row whose sentence runs to three lines, and of the
 /// head, the foot and the two ends of the rail together.
 const ROOMY: f32 = 112.0;
-const BARS: f32 = 262.0;
+const BARS: f32 = 236.0;
 /// The width of the bar the sheet folds to.
-const FOLDED: f32 = 440.0;
+const FOLDED: f32 = 560.0;
 /// Below this width the forecast leaves out what is said elsewhere.
 const NARROW: f32 = 620.0;
 
@@ -194,8 +223,10 @@ pub(super) struct Look {
     dense: bool,
     /// The window is too low for two-line bars.
     short: bool,
-    /// The panel is too narrow for whole sentences in the forecast.
+    /// The panel is too narrow for names in the forecast.
     narrow: bool,
+    /// The width of what a row leads to: its widest entry's.
+    outlook: f32,
 }
 
 impl Look {
@@ -219,6 +250,7 @@ impl Look {
             dense: rows >= MANY,
             short,
             narrow: width < NARROW,
+            outlook: 0.0,
         }
     }
 
@@ -242,11 +274,6 @@ impl Look {
     /// The width of the rail of places.
     const fn rail(self) -> f32 {
         if self.close { 28.0 } else { 34.0 }
-    }
-
-    /// The width of what a row leads to.
-    const fn outlook(self) -> f32 {
-        if self.narrow { 92.0 } else { 148.0 }
     }
 
     const fn name(self) -> f32 {
@@ -366,7 +393,7 @@ fn key(
 ) -> Entity {
     let ink = match tells {
         Tells::Ready => palette::DOCK_INK,
-        Tells::On => palette::CANDLE,
+        Tells::On => Color::WHITE,
         Tells::Dead => SOFT.with_alpha(0.38),
         Tells::Only => SOFT,
     };
@@ -385,15 +412,11 @@ fn key(
                 ..default()
             },
             BackgroundColor(if matches!(tells, Tells::On) {
-                palette::CANDLE_WASH
+                KEY_LIT
             } else {
                 Color::NONE
             }),
-            BorderColor::all(if matches!(tells, Tells::On) {
-                palette::CANDLE_EDGE
-            } else {
-                Color::NONE
-            }),
+            BorderColor::all(Color::NONE),
             Hint(hint),
         ))
         .add_child(glyph)
@@ -406,7 +429,7 @@ fn key(
             commands.entity(button).insert((
                 control,
                 UiButton,
-                Feel::tinting_to(palette::CANDLE_WASH, palette::CANDLE_WASH_LIT),
+                Feel::tinting_to(KEY_LIT, KEY_BRIGHT),
             ));
         }
         Tells::Ready => {
@@ -463,6 +486,8 @@ pub(super) struct Stand {
     pub ui: f32,
     pub touch: bool,
     pub scroll_y: f32,
+    /// The height of the whole rows that fit, as it was measured last.
+    pub snap: Option<f32>,
 }
 
 /// The sheet, or its bar, in a band of its own.
@@ -477,7 +502,7 @@ pub(super) fn spawn_sheet(
 ) -> Entity {
     let pile = drawn.arrangement.cards(Row::Pile(0));
     let runs = drawn.sheet.runs(pile, &drawn.grid.view.trigger_order);
-    let look = Look::of(
+    let mut look = Look::of(
         (stand.place.width, stand.place.height),
         stand.seen,
         (stand.zoom, stand.ui),
@@ -548,8 +573,9 @@ pub(super) fn spawn_sheet(
         .id();
     commands.entity(frame).add_child(panel);
     let outlook = outlook::Outlook::of(&drawn, &runs);
+    look.outlook = outlook.width(&drawn, look);
     if folded {
-        let bar = head::spawn_bar(commands, &drawn, look);
+        let bar = head::spawn_bar(commands, &drawn, look, pile, &outlook);
         commands.entity(panel).add_child(bar);
         return frame;
     }
@@ -561,10 +587,17 @@ pub(super) fn spawn_sheet(
                 flex_grow: 1.0,
                 min_width: look.px(0),
                 min_height: look.px(0),
+                max_height: stand.snap.map_or(Val::Auto, Val::Px),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
             crate::hud::Scrolls,
+            // Another page stands in the rows' place, and takes their room.
+            if drawn.sheet.desk.page == Page::Rows {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            },
             TrayScroll,
             ScrollPosition(Vec2::new(0.0, stand.scroll_y)),
         ))
@@ -575,6 +608,7 @@ pub(super) fn spawn_sheet(
     drag::spawn_gap(commands, list, look);
     let body = commands
         .spawn((
+            TriggerBody,
             Node {
                 min_height: look.px(0),
                 flex_shrink: 1.0,
@@ -589,7 +623,7 @@ pub(super) fn spawn_sheet(
         list,
         (
             palette::DOCK_EDGE.with_alpha(0.35),
-            palette::CANDLE.with_alpha(0.8),
+            SOFT.with_alpha(0.4),
         ),
         crate::hud::ledge::log::at_rest,
     );
@@ -609,16 +643,25 @@ pub(super) fn spawn_sheet(
         Visibility::Hidden,
     ));
     commands.entity(body).add_child(bar);
-    let first = lines::spawn_edge(commands, &drawn, look, true);
-    let last = lines::spawn_edge(commands, &drawn, look, false);
-    let foot = foot::spawn_foot(commands, &drawn, look, pile, &outlook);
-    commands
-        .entity(panel)
-        .add_children(&[head, first, body, last, foot]);
-    if drawn.sheet.desk.counts {
-        let counts = stats::spawn(commands, &drawn, look);
-        commands.entity(body).insert(ZIndex(3)).add_child(counts);
+    lines::spawn_fades(commands, body, look);
+    commands.entity(panel).add_child(head);
+    // On a low window the arrow on the rail says it alone.
+    if !look.short {
+        let first = lines::spawn_edge(commands, &drawn, look);
+        commands.entity(panel).add_child(first);
     }
+    let foot = foot::spawn_foot(commands, &drawn, look, pile, &outlook);
+    commands.entity(panel).add_children(&[body, foot]);
+    let page = match drawn.sheet.desk.page {
+        Page::Rows => None,
+        Page::Counts => Some(pages::spawn_counts(commands, &drawn, look)),
+        Page::Keys => Some(pages::spawn_keys(commands, &drawn, look)),
+    };
+    if let Some(page) = page {
+        commands.entity(body).add_child(page);
+    }
+    let veil = lines::spawn_veil(commands);
+    commands.entity(body).add_child(veil);
     frame
 }
 
