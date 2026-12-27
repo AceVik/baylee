@@ -612,16 +612,25 @@ fn a_download_yields_to_the_games_connection_and_carries_on_after_it() {
 
 /// Not a check: serves a release of a real one's size for ten minutes, for a
 /// client whose frames are measured while it downloads (`docs/client.md`
-/// §"Updating", `BAYLEE_UPDATE_INTO`). Says where, and the key to trust.
+/// §"Updating", `BAYLEE_UPDATE_INTO`). Says where, and the key to trust. The
+/// package joins the release after half a minute, so a client started at once
+/// finds it a minute later, at a table by then.
 #[test]
 #[ignore = "serves a client under measurement"]
 fn serves_a_release_of_real_size_to_a_client() {
     use base64::Engine as _;
     let origin = Origin::start();
-    publish_padded(&origin, 150 * 1024 * 1024);
+    let bare = serde_json::json!([
+        {"tag_name": format!("v{NEWER}"), "draft": false, "prerelease": true,
+         "html_url": format!("{}/page/v{NEWER}", origin.base), "body": "", "assets": []},
+    ]);
+    origin.file("/releases", bare.to_string().into_bytes());
     let public = base64::prelude::BASE64_STANDARD.encode(key().verifying_key());
     println!("BAYLEE_UPDATE_API={}/releases", origin.base);
     println!("BAYLEE_UPDATE_KEY={public}");
     println!("BAYLEE_UPDATE_VERSION={OLD}");
+    std::thread::sleep(Duration::from_secs(30));
+    origin.set_etag("\"with the package\"");
+    publish_padded(&origin, 150 * 1024 * 1024);
     std::thread::sleep(Duration::from_mins(10));
 }
