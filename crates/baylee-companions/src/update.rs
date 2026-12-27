@@ -31,6 +31,9 @@ pub(crate) struct Record {
     /// The newest version that was ever started: the database may hold its
     /// changes, whatever runs now. Written before it is started.
     pub(crate) newest: Option<String>,
+    /// The oldest version that can still read the database: a release after
+    /// which there was no way back, installed with the administrator's yes.
+    pub(crate) oldest: Option<String>,
 }
 
 impl Record {
@@ -44,12 +47,16 @@ impl Record {
         write_whole(&state.join(Self::FILE), self)
     }
 
-    /// Whether the database may know changes `version` does not.
-    pub(crate) fn later_than(&self, version: &Version) -> bool {
-        self.newest
-            .as_deref()
-            .and_then(|newest| Version::parse(newest).ok())
-            .is_some_and(|newest| newest > *version)
+    /// Whether the database may know changes `version` does not, and can
+    /// read it all the same. One that cannot is told nothing and refuses the
+    /// database itself.
+    pub(crate) fn reads_later(&self, version: &Version) -> bool {
+        let newer = |than: &Option<String>| {
+            than.as_deref()
+                .and_then(|than| Version::parse(than).ok())
+                .is_some_and(|than| than > *version)
+        };
+        newer(&self.newest) && !newer(&self.oldest)
     }
 }
 

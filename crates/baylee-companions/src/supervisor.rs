@@ -462,7 +462,7 @@ fn start_gateway(
     if let Some(state) = state {
         set_to(SUPERVISED_STATE_VAR, state.as_os_str());
     }
-    if record.later_than(&set.version) {
+    if record.reads_later(&set.version) {
         set_to(LATER_SCHEMA_VAR, OsStr::new("1"));
     }
     Start {
@@ -779,6 +779,7 @@ impl Supervisor {
             self.record.newest = Some(version.to_string());
             if next.bars.is_some() {
                 // No way back: from here on it is what runs, whatever comes.
+                self.record.oldest = Some(version.to_string());
                 self.record_installed(&version);
             } else if !self.write_record() {
                 // Without this note a crash now would leave a database the

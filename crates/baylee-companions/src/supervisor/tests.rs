@@ -501,6 +501,21 @@ async fn a_release_without_a_way_back_waits_for_a_yes() {
         .until("it runs", |w| w.told().update.installed == NEW)
         .await;
     going.stop().await;
+
+    // The operator's older file, asked for by hand, is not told to put up
+    // with a database it cannot read.
+    let going = go(world.setup(&own, &[("BAYLEE_UPDATES", "off")]));
+    world
+        .until("the old one again", |w| {
+            w.log()
+                .iter()
+                .filter(|l| l.starts_with(&format!("gateway {OLD} starts")))
+                .count()
+                == 2
+        })
+        .await;
+    assert!(world.log().iter().all(|l| !l.contains("later schema true")));
+    going.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
