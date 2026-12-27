@@ -1,507 +1,570 @@
-//! The zone dialog's body while a player sorts their own triggers: why the
-//! suggestion stands as it does, and a row for each trigger in the order they
-//! will resolve, the first at the top.
+//! The dialog in which a player sorts their own triggers.
 //!
-//! A row says what the trigger will do in the card's own words, and its
-//! picture and the hover preview show the card. It moves by dragging, by its
-//! arrows, or from the keyboard: the row is taken up as any arrangement's card
-//! is, and nothing here decides anything `triggerorder` did not.
+//! It is a surface of its own and not the zone dialog's list: a rail of
+//! places runs down the left, each trigger is a card row beside its place,
+//! and what the order leads to runs down the right. The head and the foot
+//! stand still while the rows between them scroll, and the whole folds to a
+//! slim bar so the table behind it can be looked at.
+//!
+//! Nothing here decides anything `triggerorder` did not: every control is a
+//! [`TriggerPress`], and [`press`] hands it to [`crate::triggersheet`].
 
-use super::rows::{row_slot, spawn_thumb};
-use super::{
-    BrowseRow, CardTextures, FaceCtx, GridCtx, TRAY_GAP, TRAY_ROW_H, TRAY_ROW_PAD, TRAY_SIDE,
-    TRAY_THUMB_W, TrayCard, UiCards, UiFonts, dialog_label, dialog_text,
-};
+use super::rows::spawn_thumb;
+use super::{BrowseRow, CardTextures, FaceCtx, GridCtx, TrayCard, TrayScroll, UiCards, UiFonts};
 use crate::ambience::Feel;
-use crate::hud::{CardLens, Hint, LogLink, btn_radius, icon_tf, palette};
+use crate::hud::{Hint, TrayBand, TrayPanel, btn_radius, icon_tf, palette, tf, tf_bold};
 use crate::ui_button::UiButton;
 use baylee_client_core::arrange::{Arrangement, Row};
+use baylee_client_core::browser::Placement;
 use baylee_client_core::i18n::{Lang, Phrase};
-use baylee_client_core::triggerorder::sheet::{self, Sheet};
+use baylee_client_core::triggerorder::rule::Reach;
+use baylee_client_core::triggerorder::sheet::{MANY, Sheet};
+use baylee_client_core::triggerorder::ways::Way;
 use baylee_core::ids::ObjectId;
-use baylee_view::{OrderedTrigger, PlayerView, StackItem};
-use bevy::picking::events::PointerDragDrop;
 use bevy::prelude::*;
 
-/// A row's arrows: one step earlier or later.
+pub mod drag;
+mod foot;
+mod head;
+mod lines;
+mod outlook;
+mod row;
+mod stats;
+
+/// One control of the sheet.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-pub struct TriggerMove {
-    /// The trigger.
-    pub object: ObjectId,
-    /// Towards the end of the list: resolving later.
-    pub later: bool,
+pub enum TriggerPress {
+    /// One step earlier, or later.
+    Step {
+        /// The trigger.
+        object: ObjectId,
+        /// Towards the end of the list.
+        later: bool,
+    },
+    /// Places these twins one by one, or together again.
+    Split(u32),
+    /// A quick order.
+    Way(Way),
+    /// Back one change, or forward again.
+    Undo {
+        /// Forward.
+        again: bool,
+    },
+    /// The triggers of one ability as one row, or apart again.
+    Group,
+    /// Down to the bar, or up again.
+    Fold,
+    /// The counts of this device.
+    Counts,
+    /// Forgets those counts.
+    Forget,
+    /// How far the answer reaches.
+    Reach(Reach),
 }
 
-/// Places these twins one by one, or together again.
+/// A row of the sheet, for whatever moves it.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-pub struct TriggerSplit(pub u32);
+pub struct TriggerRow {
+    /// The first of its triggers.
+    pub object: ObjectId,
+}
 
-/// One arrow's side, a finger's width at a table.
-const ARROW: f32 = 26.0;
+/// The time left, in the sheet's head. Written in place by [`tell_the_time`].
+#[derive(Component)]
+pub struct TriggerClock;
 
-/// The sheet's whole body.
-#[allow(clippy::too_many_arguments)] // the rows, the sheet, and the stores
-pub(super) fn spawn_sheet(
-    commands: &mut Commands,
-    list: Entity,
-    lang: Lang,
-    sheet: &Sheet,
-    arrangement: &Arrangement,
-    rows: &[BrowseRow],
-    grid: GridCtx<'_>,
-    faces: &FaceCtx<'_>,
-    textures: &mut CardTextures,
-    assets: &AssetServer,
-    cards: &mut Option<&mut UiCards<'_>>,
-) {
-    let head = spawn_head(commands, lang, grid.fonts, sheet);
-    commands.entity(list).add_child(head);
-    let pile = arrangement.cards(Row::Pile(0));
-    let runs = sheet.runs(pile, &grid.view.trigger_order);
-    if runs.len() > 1 {
-        add_tools(commands, head, lang, grid.fonts, grid.view.seq);
+/// What a press on `control` does. A control of a sheet that is gone does
+/// nothing.
+pub fn press(duel: &mut crate::Duel, control: TriggerPress) {
+    use crate::triggersheet as sorting;
+    if !sorting::stands(duel) {
+        return;
     }
-    // "About you" on every row says nothing the question did not.
-    let told = &grid.view.trigger_order;
-    let tells = told.iter().any(|t| t.about_name.is_some())
-        || told
-            .windows(2)
-            .any(|t| t[0].about_player != t[1].about_player);
-    for (place, run) in runs.iter().enumerate() {
-        let handle = run.first();
-        let row = rows.iter().find(|row| Some(&row.id) == handle);
-        let trigger = grid
-            .view
-            .trigger_order
-            .iter()
-            .find(|t| Some(&t.handle) == handle);
-        if let (Some(row), Some(trigger)) = (row, trigger) {
-            // The row is lit as any of its copies is.
-            let mut row = row.clone();
-            let members = || rows.iter().filter(|r| run.contains(&r.id));
-            row.standing.selected = members().any(|r| r.standing.selected);
-            row.standing.focused = members().any(|r| r.standing.focused);
-            let drawn = spawn_row(
-                commands,
-                lang,
-                sheet,
-                &row,
-                trigger,
-                (place, runs.len(), run.len()),
-                tells,
-                grid,
-                faces,
-                textures,
-                assets,
-                cards,
-            );
-            commands.entity(list).add_child(drawn);
+    match control {
+        TriggerPress::Step { object, later } => {
+            sorting::step(duel, object, later);
+        }
+        TriggerPress::Split(twin) => {
+            if let Some(sheet) = duel.trigger_sheet.as_mut() {
+                sheet.toggle_split(twin);
+            }
+        }
+        TriggerPress::Way(way) => {
+            sorting::go(duel, way);
+        }
+        TriggerPress::Undo { again } => {
+            sorting::undo(duel, again);
+        }
+        TriggerPress::Group => {
+            sorting::group(duel);
+        }
+        TriggerPress::Fold => {
+            if let Some(sheet) = duel.trigger_sheet.as_mut() {
+                sheet.desk.folded = !sheet.desk.folded;
+                sheet.desk.counts = false;
+            }
+        }
+        TriggerPress::Counts => {
+            if let Some(sheet) = duel.trigger_sheet.as_mut() {
+                sheet.desk.counts = !sheet.desk.counts;
+            }
+        }
+        TriggerPress::Forget => {
+            duel.triggers.change(|book| {
+                book.forget_counts();
+                true
+            });
+            if let Some(sheet) = duel.trigger_sheet.as_mut() {
+                sheet.forget_counts();
+            }
+        }
+        TriggerPress::Reach(reach) => {
+            sorting::choose_reach(duel, reach);
         }
     }
 }
 
-fn add_tools(commands: &mut Commands, head: Entity, lang: Lang, fonts: &UiFonts, seq: u64) {
-    let row = commands
+// ---- the look -------------------------------------------------------------
+
+/// The quieter ink: a name for a number, a trigger's condition.
+const SOFT: Color = Color::srgb(0.66, 0.71, 0.78);
+/// The ground of a card row, over the panel's glass.
+const PLATE: Color = Color::srgba(0.60, 0.72, 0.84, 0.07);
+/// A control at rest.
+const KEY: Color = Color::srgba(0.60, 0.72, 0.84, 0.10);
+/// The same under the pointer.
+const KEY_LIT: Color = Color::srgba(0.60, 0.72, 0.84, 0.24);
+/// Room between the panel's edge and what stands in it.
+const SIDE: f32 = 16.0;
+/// Room between two things in a row.
+const GAP: f32 = 10.0;
+/// The panel's widest.
+const WIDEST: f32 = 780.0;
+/// Room kept to the window's edges.
+const CLEAR: f32 = 12.0;
+/// Below this window height the sheet takes all of it, and its head and foot
+/// are one line each.
+const SHORT: f32 = 560.0;
+/// Below this width the forecast leaves out what is said elsewhere.
+const NARROW: f32 = 620.0;
+
+/// How the sheet is measured this time.
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[allow(clippy::struct_excessive_bools)] // independent measures of the room
+pub(super) struct Look {
+    /// The panel's width.
+    width: f32,
+    /// A finger presses here.
+    touch: bool,
+    /// Rows stand close together.
+    close: bool,
+    /// The window is too low for two-line bars.
+    short: bool,
+    /// The panel is too narrow for whole sentences in the forecast.
+    narrow: bool,
+}
+
+impl Look {
+    fn of(width: f32, window: Vec2, touch: bool, rows: usize) -> Self {
+        let short = window.y < SHORT;
+        Self {
+            width,
+            touch,
+            close: rows >= MANY || short,
+            short,
+            narrow: width < NARROW,
+        }
+    }
+
+    /// The side of a control.
+    const fn key(self) -> f32 {
+        if self.touch { 44.0 } else { 30.0 }
+    }
+
+    /// The width of a row's picture.
+    const fn picture(self) -> f32 {
+        if self.close { 34.0 } else { 58.0 }
+    }
+
+    /// The width of the rail of places.
+    const fn rail(self) -> f32 {
+        if self.close { 28.0 } else { 34.0 }
+    }
+
+    /// The width of what a row leads to.
+    const fn outlook(self) -> f32 {
+        if self.narrow { 92.0 } else { 148.0 }
+    }
+
+    const fn name(self) -> f32 {
+        if self.close { 13.0 } else { 15.0 }
+    }
+
+    const fn words(self) -> f32 {
+        if self.close { 11.5 } else { 12.5 }
+    }
+}
+
+/// Where the sheet stands in a band this large: in the middle, as wide as it
+/// may be. Its height is what its rows need, up to the band's.
+pub(super) fn placement(band: (f32, f32)) -> Placement {
+    let width = (band.0 - 2.0 * CLEAR).clamp(Placement::MIN_W.min(band.0), WIDEST);
+    Placement {
+        left: ((band.0 - width) / 2.0).max(0.0),
+        top: CLEAR,
+        width,
+        height: (band.1 - 2.0 * CLEAR).max(0.0),
+    }
+}
+
+/// A line of writing. It wraps where `wraps`.
+fn say(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    text: &str,
+    (size, ink): (f32, Color),
+    bold: bool,
+    wraps: bool,
+) -> Entity {
+    let face = if bold {
+        tf_bold(fonts, size)
+    } else {
+        tf(fonts, size)
+    };
+    let line = commands
         .spawn((
-            Node {
-                column_gap: px(6),
-                row_gap: px(4),
-                flex_wrap: FlexWrap::Wrap,
-                ..default()
-            },
+            Text::new(text.to_owned()),
+            face,
+            TextColor(ink),
             Pickable::IGNORE,
         ))
         .id();
-    for (reverse, phrase) in [(true, Phrase::GuideReverse), (false, Phrase::PayResetHint)] {
-        let text = dialog_text(
-            commands,
-            fonts,
-            phrase.text(lang),
-            11.5,
-            palette::DIALOG_INK,
-        );
-        let button = commands
-            .spawn((
-                UiButton,
-                Node {
-                    min_height: px(28),
-                    padding: UiRect::axes(px(8), px(4)),
-                    border_radius: btn_radius(),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    flex_grow: 1.0,
-                    ..default()
-                },
-                BackgroundColor(palette::DIALOG_LIT),
-                Feel::tinting_to(palette::DIALOG_LIT, palette::CANDLE_WASH_LIT),
-            ))
-            .add_child(text)
-            .observe(
-                move |mut click: On<PointerClick>, mut duel: ResMut<crate::Duel>| {
-                    click.propagate(false);
-                    crate::triggersheet::arrange_all(&mut duel, seq, reverse);
-                },
-            )
-            .id();
-        commands.entity(row).add_child(button);
+    if !wraps {
+        commands.entity(line).insert(TextLayout::no_wrap());
     }
-    commands.entity(head).add_child(row);
+    line
 }
 
-/// Why the order is what it is, and what the list means.
-fn spawn_head(commands: &mut Commands, lang: Lang, fonts: &UiFonts, sheet: &Sheet) -> Entity {
-    let head = commands
+/// A mark out of the icon font.
+fn mark(commands: &mut Commands, fonts: &UiFonts, glyph: char, size: f32, ink: Color) -> Entity {
+    commands
+        .spawn((
+            Text::new(glyph.to_string()),
+            icon_tf(fonts, size),
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+/// What a button says of itself.
+enum Tells {
+    /// It can be pressed.
+    Ready,
+    /// It is on, and can be pressed.
+    On,
+    /// It cannot be pressed now.
+    Dead,
+}
+
+/// A square button of one mark. Its tooltip names it, and its key.
+fn key(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    look: Look,
+    glyph: char,
+    control: TriggerPress,
+    hint: String,
+    tells: &Tells,
+) -> Entity {
+    let ink = match tells {
+        Tells::Ready => palette::DOCK_INK,
+        Tells::On => palette::CANDLE,
+        Tells::Dead => SOFT.with_alpha(0.38),
+    };
+    let glyph = mark(commands, fonts, glyph, 13.0, ink);
+    let side = look.key();
+    let button = commands
         .spawn((
             Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(3.0),
-                padding: UiRect::new(
-                    px(TRAY_SIDE),
-                    px(TRAY_SIDE),
-                    px(TRAY_ROW_PAD),
-                    px(TRAY_ROW_PAD),
-                ),
+                width: px(side),
+                height: px(side),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px(1)),
+                border_radius: btn_radius(),
                 flex_shrink: 0.0,
                 ..default()
             },
+            BackgroundColor(if matches!(tells, Tells::On) {
+                palette::CANDLE_WASH
+            } else {
+                Color::NONE
+            }),
+            BorderColor::all(if matches!(tells, Tells::On) {
+                palette::CANDLE_EDGE
+            } else {
+                Color::NONE
+            }),
+            Hint(hint),
+        ))
+        .add_child(glyph)
+        .id();
+    match tells {
+        Tells::Dead => {
+            commands.entity(button).insert(Pickable::default());
+        }
+        Tells::On => {
+            commands.entity(button).insert((
+                control,
+                UiButton,
+                Feel::tinting_to(palette::CANDLE_WASH, palette::CANDLE_WASH_LIT),
+            ));
+        }
+        Tells::Ready => {
+            commands.entity(button).insert((
+                control,
+                UiButton,
+                Feel::tinting_to(Color::NONE, KEY_LIT),
+            ));
+        }
+    }
+    button
+}
+
+/// A name with its key behind it.
+fn keyed(lang: Lang, name: &str, cap: &str) -> String {
+    Phrase::ShelfTipKeyed.fill(lang, &[name, cap])
+}
+
+/// A row that only holds others.
+fn line(commands: &mut Commands, gap: f32, justify: JustifyContent) -> Entity {
+    commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                justify_content: justify,
+                column_gap: px(gap),
+                min_width: px(0),
+                ..default()
+            },
             Pickable::IGNORE,
         ))
-        .id();
-    let reason = dialog_text(
-        commands,
-        fonts,
-        sheet.reason().phrase().text(lang),
-        13.0,
-        palette::CANDLE,
-    );
-    let how = dialog_text(
-        commands,
-        fonts,
-        Phrase::TriggerOrderHow.text(lang),
-        10.5,
-        palette::DIALOG_SOFT,
-    );
-    commands.entity(head).add_children(&[reason, how]);
-    head
+        .id()
 }
 
-/// The words of a row's trigger, in the player's language.
-fn sentence(trigger: &OrderedTrigger, faces: &FaceCtx<'_>) -> Option<String> {
-    let StackItem::Ability {
-        text,
-        rules,
-        ability,
-        token,
-        ..
-    } = trigger.item
-    else {
-        return None;
-    };
-    let blocks = crate::hud::stack::sentence::ability_sentence(text, rules, ability, token, faces)?;
-    let words: Vec<&str> = blocks
-        .iter()
-        .map(baylee_client_core::card_face::TextBlock::text)
-        .collect();
-    Some(words.join(" "))
+/// What the whole sheet is drawn from.
+#[derive(Clone, Copy)]
+pub(super) struct Drawn<'a> {
+    pub lang: Lang,
+    pub sheet: &'a Sheet,
+    pub arrangement: &'a Arrangement,
+    pub rows: &'a [BrowseRow],
+    pub grid: GridCtx<'a>,
+    pub faces: &'a FaceCtx<'a>,
+    pub decision: Option<baylee_client_core::interaction::DecisionId>,
 }
 
-/// What the row's event was about, as far as this seat may read it.
-fn about(
-    trigger: &OrderedTrigger,
-    copies: usize,
-    view: &PlayerView,
-    grid: GridCtx<'_>,
-    lang: Lang,
-) -> String {
-    let player = trigger.about_player.and_then(|seat| {
-        if seat == view.seat {
-            return Some(Phrase::You.text(lang).to_string());
-        }
-        grid.statics
-            .seats
-            .iter()
-            .find(|identity| identity.player == seat)
-            .map(|identity| identity.display_name.clone())
-    });
-    // Copies stand for several events: one object's name would be one of them.
-    let object = trigger.about_name.as_ref().filter(|_| copies == 1);
-    let named = match (object, player) {
-        (Some(name), Some(player)) => format!("{name} \u{b7} {player}"),
-        (Some(name), None) => name.clone(),
-        (None, Some(player)) => player,
-        (None, None) => return String::new(),
-    };
-    Phrase::TriggerOrderAbout.fill(lang, &[&named])
+/// Where it is drawn.
+#[derive(Clone, Copy)]
+pub(super) struct Stand {
+    pub place: Placement,
+    pub window: Vec2,
+    pub touch: bool,
+    pub scroll_y: f32,
 }
 
-/// The little words a row may carry, in one line.
-fn marks(trigger: &OrderedTrigger, view: &PlayerView, sheet: &Sheet, lang: Lang) -> String {
-    let mut said = Vec::new();
-    if sheet.is_remembered(trigger.handle) {
-        said.push(Phrase::TriggerOrderMark.text(lang));
-    }
-    if sheet::is_optional(trigger, view) {
-        said.push(Phrase::TriggerOrderOptional.text(lang));
-    }
-    if trigger.asks_targets {
-        said.push(Phrase::TriggerOrderChooseTarget.text(lang));
-    }
-    if trigger.modal {
-        said.push(Phrase::TriggerOrderChooseMode.text(lang));
-    }
-    said.join(" \u{b7} ")
-}
-
-/// One trigger.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one row, read left to right
-fn spawn_row(
+/// The sheet, or its bar, in a band of its own.
+#[allow(clippy::too_many_lines)] // one surface, from its head to its foot
+pub(super) fn spawn_sheet(
     commands: &mut Commands,
-    lang: Lang,
-    sheet: &Sheet,
-    row: &BrowseRow,
-    trigger: &OrderedTrigger,
-    (place, of, copies): (usize, usize, usize),
-    tells: bool,
-    grid: GridCtx<'_>,
-    faces: &FaceCtx<'_>,
+    drawn: Drawn<'_>,
+    stand: Stand,
     textures: &mut CardTextures,
     assets: &AssetServer,
     cards: &mut Option<&mut UiCards<'_>>,
 ) -> Entity {
-    let fonts = grid.fonts;
-    let slot = row_slot(commands, row, TRAY_ROW_H, TRAY_ROW_PAD);
-    // Grown by what the card says, and never cut: the words are why the
-    // player is sorting at all.
-    commands
-        .entity(slot)
-        .entry::<Node>()
-        .and_modify(|mut node| {
-            node.height = Val::Auto;
-            node.min_height = px(TRAY_ROW_H);
-            node.overflow = Overflow::visible();
-        });
-    commands.entity(slot).observe(dropped_on_a_row);
-
-    let number = dialog_label(
-        commands,
-        fonts,
-        &(place + 1).to_string(),
-        15.0,
-        palette::CANDLE,
-    );
-    commands.entity(number).insert(Node {
-        width: px(22.0),
-        flex_shrink: 0.0,
-        ..default()
-    });
-    let thumb = spawn_thumb(
-        commands,
-        lang,
-        row,
-        grid.statics,
-        textures,
-        assets,
-        fonts,
-        cards,
-        TRAY_THUMB_W,
-    );
-    // The picture is the link, and not the row: a preview opened from the
-    // row would stand over the words the player is reading.
-    if crate::itemart::identity::run_art(row.art).is_none()
-        && let Some(card) = sheet::card_of(trigger, grid.view)
-    {
-        commands.entity(thumb).insert((
-            Pickable::default(),
-            LogLink {
-                card: Some(card),
-                token: None,
+    let pile = drawn.arrangement.cards(Row::Pile(0));
+    let runs = drawn.sheet.runs(pile, &drawn.grid.view.trigger_order);
+    let look = Look::of(stand.place.width, stand.window, stand.touch, runs.len());
+    let folded = drawn.sheet.desk.folded;
+    let (top, bottom) = if look.short {
+        (6.0, 6.0)
+    } else {
+        (
+            crate::hud::TOP_CLEAR + CLEAR,
+            crate::hud::HAND_ZONE_H + CLEAR,
+        )
+    };
+    let frame = commands
+        .spawn((
+            TrayBand,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                top: px(top),
+                bottom: px(bottom),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                justify_content: if folded {
+                    JustifyContent::FlexStart
+                } else {
+                    JustifyContent::Center
+                },
+                ..default()
             },
-            CardLens,
-        ));
+            ZIndex(crate::hud::Z_SHEET),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let panel = commands
+        .spawn((
+            TrayPanel,
+            Node {
+                width: px(stand.place.width),
+                max_height: percent(100),
+                margin: UiRect::left(px(stand.place.left)),
+                flex_direction: FlexDirection::Column,
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(RADIUS)),
+                ..default()
+            },
+            BackgroundColor(palette::DOCK_GROUND),
+            crate::hud::ledge::log::log_glass_ground(),
+            BorderColor::all(palette::DOCK_EDGE),
+            palette::elevation_sheet(),
+        ))
+        .id();
+    commands.entity(frame).add_child(panel);
+    let outlook = outlook::Outlook::of(&drawn, &runs);
+    if folded {
+        let bar = head::spawn_bar(commands, &drawn, look);
+        commands.entity(panel).add_child(bar);
+        return frame;
     }
-    commands.entity(slot).add_children(&[number, thumb]);
-
-    let body = commands
+    let head = head::spawn_head(commands, &drawn, look, pile, runs.len());
+    let list = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
-                flex_basis: px(0),
                 min_width: px(0),
-                row_gap: px(2.0),
+                min_height: px(0),
+                overflow: Overflow::scroll_y(),
                 ..default()
             },
-            Pickable::IGNORE,
+            crate::hud::Scrolls,
+            TrayScroll,
+            ScrollPosition(Vec2::new(0.0, stand.scroll_y)),
         ))
         .id();
-    let head = commands
+    row::spawn_rows(
+        commands, list, &drawn, &runs, &outlook, look, textures, assets, cards,
+    );
+    drag::spawn_gap(commands, list);
+    let body = commands
         .spawn((
             Node {
-                column_gap: px(TRAY_GAP),
-                flex_wrap: FlexWrap::Wrap,
-                align_items: AlignItems::Baseline,
+                min_height: px(0),
+                flex_shrink: 1.0,
                 ..default()
             },
             Pickable::IGNORE,
         ))
+        .add_child(list)
         .id();
-    let name = if copies > 1 {
-        format!("{} \u{d7}{copies}", trigger.name)
-    } else {
-        trigger.name.clone()
-    };
-    let name = dialog_text(commands, fonts, &name, 13.0, palette::DIALOG_INK);
-    commands.entity(head).add_child(name);
-    let about = about(trigger, copies, grid.view, grid, lang);
-    if tells && !about.is_empty() {
-        let about = dialog_text(commands, fonts, &about, 11.0, palette::DIALOG_SOFT);
-        commands.entity(head).add_child(about);
-    }
-    commands.entity(body).add_child(head);
-    if let Some(words) = sentence(trigger, faces) {
-        let words = dialog_text(commands, fonts, &words, 11.5, palette::DIALOG_SOFT);
-        // This row grows with what the card says, so its words wrap, where a
-        // fixed band's line would be clipped.
-        commands.entity(words).insert(TextLayout::default());
-        commands.entity(body).add_child(words);
-    }
-    let edge = match place {
-        0 => Some(Phrase::TriggerOrderResolvesFirst),
-        at if at + 1 == of => Some(Phrase::TriggerOrderResolvesLast),
-        _ => None,
-    };
-    let marks = marks(trigger, grid.view, sheet, lang);
-    let said: Vec<&str> = edge
-        .iter()
-        .map(|phrase| phrase.text(lang))
-        .chain((!marks.is_empty()).then_some(marks.as_str()))
-        .collect();
-    if !said.is_empty() {
-        let line = said.join(" \u{b7} ");
-        let line = dialog_text(commands, fonts, &line, 10.5, palette::CANDLE);
-        commands.entity(body).add_child(line);
-    }
-    commands.entity(slot).add_child(body);
-
-    let twin = trigger.twin;
-    let split = (copies > 1 || sheet.is_split(twin)).then(|| {
-        let words = if copies > 1 {
-            Phrase::TriggerOrderSplit
-        } else {
-            Phrase::TriggerOrderJoin
-        };
-        let words = dialog_text(
-            commands,
-            fonts,
-            words.text(lang),
-            10.5,
-            palette::DIALOG_SOFT,
-        );
-        let button = commands
-            .spawn((
-                TriggerSplit(twin),
-                UiButton,
-                Node {
-                    padding: UiRect::axes(px(8.0), px(4.0)),
-                    border_radius: btn_radius(),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                BackgroundColor(Color::NONE),
-                Feel::tinting_to(Color::NONE, palette::DIALOG_LIT),
-            ))
-            .id();
-        commands.entity(button).add_child(words);
-        button
+    let bar = crate::hud::ledge::log::scrollbar(
+        commands,
+        list,
+        (
+            palette::DOCK_EDGE.with_alpha(0.35),
+            palette::CANDLE.with_alpha(0.8),
+        ),
+        crate::hud::ledge::log::at_rest,
+    );
+    // Over the list's edge and not beside it, so the rows stand as wide with
+    // it as without it.
+    commands.entity(bar).entry::<Node>().and_modify(|mut node| {
+        node.position_type = PositionType::Absolute;
+        node.right = px(3);
+        node.top = px(4);
+        node.bottom = px(4);
     });
-    if let Some(split) = split {
-        commands.entity(slot).add_child(split);
+    commands.entity(bar).insert((
+        crate::hud::ledge::log::OnDemandScrollbar(list),
+        Visibility::Hidden,
+    ));
+    commands.entity(body).add_child(bar);
+    let first = lines::spawn_edge(commands, &drawn, look, true);
+    let last = lines::spawn_edge(commands, &drawn, look, false);
+    let foot = foot::spawn_foot(commands, &drawn, look, pile, &outlook);
+    commands
+        .entity(panel)
+        .add_children(&[head, first, body, last, foot]);
+    if drawn.sheet.desk.counts {
+        let counts = stats::spawn(commands, &drawn, look);
+        commands.entity(panel).add_child(counts);
     }
-
-    let arrows = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(2.0),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let up = spawn_arrow(commands, lang, fonts, row.id, false, place > 0);
-    let down = spawn_arrow(commands, lang, fonts, row.id, true, place + 1 < of);
-    commands.entity(arrows).add_children(&[up, down]);
-    commands.entity(slot).add_child(arrows);
-    slot
+    frame
 }
 
-/// One arrow. At the end of the list it keeps its place and answers nothing,
-/// so the rows' arrows stand in one column.
-fn spawn_arrow(
-    commands: &mut Commands,
-    lang: Lang,
-    fonts: &UiFonts,
-    object: ObjectId,
-    later: bool,
-    live: bool,
-) -> Entity {
-    let arrow = commands
-        .spawn((
-            Node {
-                width: px(ARROW),
-                height: px(ARROW),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: btn_radius(),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-        ))
-        .id();
-    if live {
-        let hint = if later {
-            Phrase::TriggerOrderMoveDown
-        } else {
-            Phrase::TriggerOrderMoveUp
-        };
-        commands.entity(arrow).insert((
-            TriggerMove { object, later },
-            UiButton,
-            Feel::tinting_to(Color::NONE, palette::DIALOG_LIT),
-            Hint(hint.text(lang).to_string()),
-        ));
-        let glyph = if later { '\u{f078}' } else { '\u{f077}' };
-        let glyph = commands
-            .spawn((
-                Text::new(glyph.to_string()),
-                icon_tf(fonts, 11.0),
-                TextColor(palette::DIALOG_INK),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(arrow).add_child(glyph);
-    } else {
-        commands.entity(arrow).insert(Pickable::IGNORE);
-    }
-    arrow
-}
+/// The panel's corners.
+const RADIUS: f32 = 8.0;
 
-/// One row dragged onto another takes its place.
-fn dropped_on_a_row(
-    drop: On<PointerDragDrop>,
-    rows: Query<&TrayCard>,
-    parents: Query<&ChildOf>,
-    mut duel: ResMut<crate::Duel>,
+/// Writes the time left into the sheet's head, in place: a head drawn anew
+/// every second would take each button's warmth with it.
+pub fn tell_the_time(
+    duel: Res<crate::Duel>,
+    mut cells: Query<(&mut Text, &mut TextColor), With<TriggerClock>>,
 ) {
-    let row_of = |mut entity: Entity| loop {
-        if let Ok(row) = rows.get(entity) {
-            return Some(row.object);
+    use baylee_client_core::decisionclock::{ClockText, Urgency};
+    for (mut text, mut ink) in &mut cells {
+        // Said once it matters: a calm clock is the shelf's.
+        let left = duel
+            .clock
+            .urgency()
+            .filter(|urgency| *urgency != Urgency::Calm)
+            .zip(duel.clock.shown());
+        let says = left.map(|(_, left)| ClockText::of(left));
+        let says = says.as_ref().map_or("", ClockText::as_str);
+        if text.0 != says {
+            says.clone_into(&mut text.0);
         }
-        entity = parents.get(entity).ok()?.parent();
-    };
-    let (Some(onto), Some(dragged)) = (row_of(drop.entity), row_of(drop.dropped)) else {
+        let want = match left {
+            Some((Urgency::Last, _)) => palette::DANGER,
+            _ => palette::CANDLE,
+        };
+        if ink.0 != want {
+            ink.0 = want;
+        }
+    }
+}
+
+/// Lights on the table what the row under the pointer comes from and is
+/// about, or the row the keyboard is on.
+pub fn light_the_table(
+    mut duel: ResMut<crate::Duel>,
+    rows: Query<(&TriggerRow, &bevy::picking::hover::PickingInteraction)>,
+) {
+    use bevy::picking::hover::PickingInteraction;
+    if duel.trigger_sheet.is_none() {
         return;
-    };
-    crate::triggersheet::drop_on(&mut duel, dragged, onto);
+    }
+    let pointed = rows
+        .iter()
+        .find(|(_, hover)| **hover != PickingInteraction::None)
+        .map(|(row, _)| row.object);
+    let object = pointed.or_else(|| duel.interaction.as_ref()?.arrangement()?.focused());
+    let lit = object
+        .and_then(|object| {
+            let view = duel.view.as_ref()?;
+            let trigger = view.trigger_order.iter().find(|t| t.handle == object)?;
+            Some(crate::triggersheet::lit_by(trigger))
+        })
+        .unwrap_or_default();
+    if duel.triggers.lit != lit {
+        duel.triggers.lit = lit;
+    }
 }

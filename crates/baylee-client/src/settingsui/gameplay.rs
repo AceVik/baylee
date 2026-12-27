@@ -17,6 +17,8 @@ use bevy::prelude::*;
 use crate::lobby::{Press, SettingsPress};
 use crate::shellkit::controls::{self, Weight};
 
+use baylee_client_core::triggerorder::rule::Reach;
+
 use super::View;
 use super::rows::{Out, item};
 use super::sections::{index, labels};
@@ -138,6 +140,32 @@ fn sorted_triggers(out: &mut Out, view: &View) {
         Some(Phrase::TriggerOrderAcceptDetail.text(lang)),
         &[accept],
     )];
+    let note = out.toggle(
+        "trigger-order-note",
+        !memory.unsaid,
+        Press::Settings(SettingsPress::ToggleTriggerNote),
+    );
+    lines.push(out.line(
+        Phrase::TriggerSettingNote.text(lang),
+        Some(Phrase::TriggerSettingNoteTip.text(lang)),
+        &[note],
+    ));
+    let names = labels(
+        lang,
+        &[
+            Phrase::TriggerReachOnce,
+            Phrase::TriggerReachSuggest,
+            Phrase::TriggerReachGame,
+            Phrase::TriggerReachAlways,
+        ],
+    );
+    let reach = out.seg(
+        "trigger-order-reach",
+        &names,
+        index(&Reach::ALL, &memory.reach),
+        |i| Press::Settings(SettingsPress::TriggerReach(Reach::ALL[i])),
+    );
+    lines.push(out.line(Phrase::TriggerSettingReach.text(lang), None, &[reach]));
     if memory.is_empty() {
         lines.push(out.words(Phrase::TriggerOrderNothingKept.text(lang), true));
     } else {
@@ -148,7 +176,9 @@ fn sorted_triggers(out: &mut Out, view: &View) {
             Press::Settings(SettingsPress::ForgetTriggerOrders),
         );
         let kept = Phrase::TriggerOrderKept.fill(lang, &[&memory.len().to_string()]);
-        lines.push(out.line(&kept, None, &[forget]));
+        let rules = (!memory.rules.is_empty())
+            .then(|| Phrase::TriggerSettingRules.fill(lang, &[&memory.rules.len().to_string()]));
+        lines.push(out.line(&kept, rules.as_deref(), &[forget]));
     }
     out.block(Row::TriggerOrder, &lines);
 }

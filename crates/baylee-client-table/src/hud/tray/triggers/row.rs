@@ -1,0 +1,601 @@
+//! One trigger, or several that stand together: its place on the rail, the
+//! card, and what it leads to.
+
+#[allow(clippy::wildcard_imports)] // the sheet's own vocabulary
+use super::*;
+use crate::hud::{CardLens, LogLink};
+use baylee_client_core::triggerorder::sheet;
+use baylee_view::{OrderedTrigger, StackItem};
+
+/// Room over and under a card row.
+const AIR: f32 = 3.0;
+
+/// The trigger's card by the name the player reads.
+pub(super) fn name_of(drawn: &Drawn<'_>, trigger: &OrderedTrigger) -> String {
+    drawn
+        .rows
+        .iter()
+        .find(|row| row.id == trigger.handle)
+        .map(|row| row.name.clone())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| trigger.name.clone())
+}
+
+/// The words of a row's trigger, in the player's language.
+fn sentence(trigger: &OrderedTrigger, faces: &FaceCtx<'_>) -> Option<String> {
+    let StackItem::Ability {
+        text,
+        rules,
+        ability,
+        token,
+        ..
+    } = trigger.item
+    else {
+        return None;
+    };
+    let blocks = crate::hud::stack::sentence::ability_sentence(text, rules, ability, token, faces)?;
+    let words: Vec<&str> = blocks
+        .iter()
+        .map(baylee_client_core::card_face::TextBlock::text)
+        .collect();
+    Some(words.join(" "))
+}
+
+/// What the row's event was about, as far as this seat may read it.
+fn about(drawn: &Drawn<'_>, trigger: &OrderedTrigger, copies: usize) -> String {
+    let view = drawn.grid.view;
+    let player = trigger.about_player.and_then(|seat| {
+        if seat == view.seat {
+            return Some(Phrase::You.text(drawn.lang).to_owned());
+        }
+        drawn
+            .grid
+            .statics
+            .seats
+            .iter()
+            .find(|identity| identity.player == seat)
+            .map(|identity| identity.display_name.clone())
+    });
+    // Copies stand for several events: one object's name would be one of them.
+    let object = trigger.about_name.as_ref().filter(|_| copies == 1);
+    match (object, player) {
+        (Some(name), Some(player)) => format!("{name} \u{b7} {player}"),
+        (Some(name), None) => name.clone(),
+        (None, Some(player)) => player,
+        (None, None) => String::new(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // the rows and the stores
+pub(super) fn spawn_rows(
+    commands: &mut Commands,
+    list: Entity,
+    drawn: &Drawn<'_>,
+    runs: &[Vec<ObjectId>],
+    outlook: &outlook::Outlook,
+    look: Look,
+    textures: &mut CardTextures,
+    assets: &AssetServer,
+    cards: &mut Option<&mut UiCards<'_>>,
+) {
+    let waiting = &drawn.grid.view.trigger_order;
+    // "About you" on every row says nothing the question did not.
+    let tells = waiting.iter().any(|t| t.about_name.is_some())
+        || waiting
+            .windows(2)
+            .any(|t| t[0].about_player != t[1].about_player);
+    for (place, run) in runs.iter().enumerate() {
+        let handle = run.first();
+        let row = drawn.rows.iter().find(|row| Some(&row.id) == handle);
+        let trigger = waiting.iter().find(|t| Some(&t.handle) == handle);
+        if let (Some(row), Some(trigger)) = (row, trigger) {
+            let members = || drawn.rows.iter().filter(|r| run.contains(&r.id));
+            let state = Standing {
+                place,
+                of: runs.len(),
+                copies: run.len(),
+                held: members().any(|r| r.standing.selected),
+                focused: members().any(|r| r.standing.focused),
+                tells,
+            };
+            let slot = spawn_row(commands, drawn, look, row, trigger, state);
+            let picture =
+                spawn_picture(commands, drawn, look, row, trigger, textures, assets, cards);
+            let plate = spawn_plate(commands, drawn, look, trigger, state, picture);
+            commands.entity(slot).add_child(plate);
+            if outlook.speaks {
+                let step = outlook::spawn_step(commands, drawn, look, outlook, place);
+                commands.entity(slot).add_child(step);
+            }
+            commands.entity(list).add_child(slot);
+        }
+    }
+}
+
+/// How a row stands among the others.
+#[derive(Clone, Copy)]
+struct Standing {
+    place: usize,
+    of: usize,
+    copies: usize,
+    held: bool,
+    focused: bool,
+    tells: bool,
+}
+
+/// The row itself, with its place on the rail.
+#[allow(clippy::too_many_lines)] // one row, read left to right
+fn spawn_row(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    row: &BrowseRow,
+    trigger: &OrderedTrigger,
+    state: Standing,
+) -> Entity {
+    let slot = commands
+        .spawn((
+            TrayCard { object: row.id },
+            TriggerRow {
+                object: trigger.handle,
+            },
+            UiButton,
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(GAP),
+                width: percent(100),
+                min_height: px(if look.touch { 44.0 } else { 0.0 }),
+                padding: UiRect::axes(px(SIDE), px(AIR)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            Feel::tinting_to(Color::NONE, PLATE),
+            ZIndex(0),
+        ))
+        .observe(drag::pressed)
+        .id();
+    let rail = commands
+        .spawn((
+            Node {
+                width: px(look.rail()),
+                align_self: AlignSelf::Stretch,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    // The line between the places runs on from row to row.
+    let middle = look.rail() / 2.0 - 1.0;
+    let track = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(middle),
+                width: px(2),
+                top: if state.place == 0 {
+                    percent(50)
+                } else {
+                    px(-AIR)
+                },
+                bottom: if state.place + 1 == state.of {
+                    percent(50)
+                } else {
+                    px(-AIR)
+                },
+                ..default()
+            },
+            BackgroundColor(palette::LOG_GLASS_EDGE),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let lit = state.focused || state.held;
+    let side = if look.close { 24.0 } else { 28.0 };
+    let number = say(
+        commands,
+        drawn.grid.fonts,
+        &(state.place + 1).to_string(),
+        (
+            if look.close { 12.5 } else { 14.0 },
+            if lit {
+                palette::DOCK_GROUND
+            } else {
+                palette::DOCK_INK
+            },
+        ),
+        true,
+        false,
+    );
+    let stop = commands
+        .spawn((
+            Node {
+                width: px(side),
+                height: px(side),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(if lit {
+                palette::CANDLE
+            } else {
+                palette::DOCK_GROUND
+            }),
+            BorderColor::all(if lit {
+                palette::CANDLE
+            } else {
+                palette::LOG_GLASS_EDGE
+            }),
+            Pickable::IGNORE,
+        ))
+        .add_child(number)
+        .id();
+    commands.entity(rail).add_children(&[track, stop]);
+    commands.entity(slot).add_child(rail);
+    slot
+}
+
+/// The card's picture, which is also the way to its preview.
+#[allow(clippy::too_many_arguments)] // a picture and the stores
+fn spawn_picture(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    row: &BrowseRow,
+    trigger: &OrderedTrigger,
+    textures: &mut CardTextures,
+    assets: &AssetServer,
+    cards: &mut Option<&mut UiCards<'_>>,
+) -> Entity {
+    let thumb = spawn_thumb(
+        commands,
+        drawn.lang,
+        row,
+        drawn.grid.statics,
+        textures,
+        assets,
+        drawn.grid.fonts,
+        cards,
+        look.picture(),
+    );
+    // The picture is the link, and not the row: a preview opened from the
+    // row would stand over the words the player is reading.
+    if crate::itemart::identity::run_art(row.art).is_none()
+        && let Some(card) = sheet::card_of(trigger, drawn.grid.view)
+    {
+        commands.entity(thumb).insert((
+            Pickable::default(),
+            LogLink {
+                card: Some(card),
+                token: None,
+            },
+            CardLens,
+        ));
+    }
+    thumb
+}
+
+/// The card row: picture, words, marks, and the ways to move it.
+fn spawn_plate(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    trigger: &OrderedTrigger,
+    state: Standing,
+    picture: Entity,
+) -> Entity {
+    let fonts = drawn.grid.fonts;
+    let edge = if state.held {
+        palette::CANDLE
+    } else if state.focused {
+        palette::CANDLE_EDGE
+    } else {
+        palette::LOG_GLASS_RULE
+    };
+    let plate = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_width: px(0),
+                align_items: AlignItems::Center,
+                column_gap: px(GAP),
+                padding: UiRect::axes(px(GAP), px(if look.close { 4.0 } else { 8.0 })),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(6)),
+                ..default()
+            },
+            BackgroundColor(if state.held {
+                palette::CANDLE_WASH
+            } else {
+                PLATE
+            }),
+            BorderColor::all(edge),
+            Pickable::IGNORE,
+        ))
+        .add_child(picture)
+        .id();
+    let body = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_width: px(0),
+                row_gap: px(if look.close { 1.0 } else { 4.0 }),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let head = line(commands, 8.0, JustifyContent::FlexStart);
+    let name = say(
+        commands,
+        fonts,
+        &name_of(drawn, trigger),
+        (look.name(), palette::DOCK_INK),
+        true,
+        false,
+    );
+    commands.entity(head).add_child(name);
+    if state.copies > 1 {
+        let copies = say(
+            commands,
+            fonts,
+            &format!("\u{d7}{}", state.copies),
+            (look.name(), palette::CANDLE),
+            true,
+            false,
+        );
+        commands.entity(head).add_child(copies);
+    }
+    let about = about(drawn, trigger, state.copies);
+    if state.tells && !about.is_empty() {
+        let glyph = mark(commands, fonts, '\u{f061}', 9.0, SOFT);
+        let about = say(commands, fonts, &about, (look.words(), SOFT), false, false);
+        commands.entity(head).add_children(&[glyph, about]);
+    }
+    commands.entity(body).add_child(head);
+    if let Some(words) = sentence(trigger, drawn.faces) {
+        let words = spawn_words(commands, fonts, &words, look.words());
+        commands.entity(body).add_child(words);
+    }
+    commands.entity(plate).add_child(body);
+    let marks = spawn_marks(commands, drawn, trigger);
+    commands.entity(plate).add_child(marks);
+    let hands = spawn_hands(commands, drawn, look, trigger, state);
+    commands.entity(plate).add_child(hands);
+    plate
+}
+
+/// The sentence, with what the trigger does standing out from when it does
+/// it. A line with mana in it is drawn whole: its marks are nodes of their
+/// own.
+fn spawn_words(commands: &mut Commands, fonts: &UiFonts, words: &str, size: f32) -> Entity {
+    if words.contains('{') {
+        return crate::manaui::spawn_rich(commands, fonts, words, size, palette::DOCK_INK);
+    }
+    let (when, does) = split(words);
+    let line = say(commands, fonts, when, (size, SOFT), false, true);
+    let does = commands
+        .spawn((
+            TextSpan::new(does.to_owned()),
+            tf(fonts, size),
+            TextColor(palette::DOCK_INK),
+        ))
+        .id();
+    commands.entity(line).add_child(does);
+    line
+}
+
+/// Cuts a trigger's sentence behind its condition: at the first comma that
+/// opens no relative clause.
+fn split(words: &str) -> (&str, &str) {
+    const RELATIVE: [&str; 9] = [
+        "die ", "der ", "das ", "den ", "dem ", "deren ", "dessen ", "que ", "qui ",
+    ];
+    let mut from = 0;
+    while let Some(at) = words[from..].find([',', '\u{ff0c}', '\u{3001}']) {
+        let comma = from + at;
+        let after = comma + words[comma..].chars().next().map_or(1, char::len_utf8);
+        let rest = words[after..].trim_start();
+        // A sentence whose first comma stands in what it does has no
+        // condition to set apart.
+        if words[..comma].contains('.') {
+            return ("", words);
+        }
+        if !RELATIVE.iter().any(|word| rest.starts_with(word)) && !rest.is_empty() {
+            return words.split_at(after);
+        }
+        from = after;
+    }
+    ("", words)
+}
+
+/// The marks a row may carry, each with its tooltip.
+fn spawn_marks(commands: &mut Commands, drawn: &Drawn<'_>, trigger: &OrderedTrigger) -> Entity {
+    let marks = line(commands, 4.0, JustifyContent::FlexEnd);
+    commands
+        .entity(marks)
+        .entry::<Node>()
+        .and_modify(|mut node| node.flex_shrink = 0.0);
+    for (is, glyph, phrase) in [
+        (
+            drawn.sheet.is_remembered(trigger.handle),
+            '\u{f02e}',
+            Phrase::TriggerOrderMark,
+        ),
+        (
+            sheet::is_optional(trigger, drawn.grid.view),
+            '\u{f059}',
+            Phrase::TriggerOrderOptional,
+        ),
+        (
+            trigger.asks_targets,
+            '\u{f140}',
+            Phrase::TriggerOrderChooseTarget,
+        ),
+        (trigger.modal, '\u{f126}', Phrase::TriggerOrderChooseMode),
+    ] {
+        if !is {
+            continue;
+        }
+        let glyph = mark(commands, drawn.grid.fonts, glyph, 11.0, palette::CANDLE);
+        let chip = commands
+            .spawn((
+                Node {
+                    width: px(22),
+                    height: px(22),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(palette::CANDLE_WASH),
+                Hint(phrase.text(drawn.lang).to_owned()),
+                Pickable {
+                    should_block_lower: false,
+                    is_hoverable: true,
+                },
+            ))
+            .add_child(glyph)
+            .id();
+        commands.entity(marks).add_child(chip);
+    }
+    marks
+}
+
+/// What moves the row: twins apart or together, and its arrows, or a grip
+/// for a finger.
+fn spawn_hands(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    trigger: &OrderedTrigger,
+    state: Standing,
+) -> Entity {
+    let fonts = drawn.grid.fonts;
+    let lang = drawn.lang;
+    let hands = line(commands, 2.0, JustifyContent::FlexEnd);
+    commands
+        .entity(hands)
+        .entry::<Node>()
+        .and_modify(|mut node| node.flex_shrink = 0.0);
+    let twins = drawn
+        .grid
+        .view
+        .trigger_order
+        .iter()
+        .filter(|t| t.twin == trigger.twin)
+        .count();
+    if twins > 1 {
+        let apart = drawn.sheet.is_split(trigger.twin);
+        let (glyph, phrase) = if apart {
+            ('\u{f247}', Phrase::TriggerOrderJoin)
+        } else {
+            ('\u{f248}', Phrase::TriggerOrderSplit)
+        };
+        let split = key(
+            commands,
+            fonts,
+            look,
+            glyph,
+            TriggerPress::Split(trigger.twin),
+            phrase.text(lang).to_owned(),
+            &Tells::Ready,
+        );
+        commands.entity(hands).add_child(split);
+    }
+    if state.of < 2 {
+        return hands;
+    }
+    if look.touch {
+        let glyph = mark(commands, fonts, '\u{f58e}', 15.0, SOFT);
+        let grip = commands
+            .spawn((
+                drag::TriggerGrip,
+                Node {
+                    width: px(look.key()),
+                    height: px(look.key()),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                Pickable::default(),
+            ))
+            .add_child(glyph)
+            .id();
+        commands.entity(hands).add_child(grip);
+        return hands;
+    }
+    let arrows = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(1),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for (later, live) in [(false, state.place > 0), (true, state.place + 1 < state.of)] {
+        let phrase = if later {
+            Phrase::TriggerOrderMoveDown
+        } else {
+            Phrase::TriggerOrderMoveUp
+        };
+        let arrow = key(
+            commands,
+            fonts,
+            look,
+            if later { '\u{f078}' } else { '\u{f077}' },
+            TriggerPress::Step {
+                object: trigger.handle,
+                later,
+            },
+            phrase.text(lang).to_owned(),
+            if live { &Tells::Ready } else { &Tells::Dead },
+        );
+        commands
+            .entity(arrow)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.width = px(28);
+                node.height = px(22);
+            });
+        commands.entity(arrows).add_child(arrow);
+    }
+    commands.entity(hands).add_child(arrows);
+    hands
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split;
+
+    #[test]
+    fn a_sentence_is_cut_behind_its_condition() {
+        for (words, does) in [
+            (
+                "Whenever another creature enters, you gain 1 life.",
+                " you gain 1 life.",
+            ),
+            (
+                "Immer wenn eine Kreatur, die du kontrollierst, stirbt, ziehe eine Karte.",
+                " stirbt, ziehe eine Karte.",
+            ),
+            ("Draw a card, then discard a card.", " then discard a card."),
+            (
+                "Draw a card. Then, discard a card.",
+                "Draw a card. Then, discard a card.",
+            ),
+            ("Scry 1.", "Scry 1."),
+        ] {
+            assert_eq!(split(words).1, does);
+        }
+    }
+}

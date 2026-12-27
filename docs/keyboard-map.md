@@ -93,6 +93,7 @@ away a sheet that lies over it.
 | Fast-forward to the next turn | `⇧Tab` | implemented |
 | Number choices (X) | arrows, digits, `⌫` (or the `−`/`+` buttons) | implemented |
 | The order of triggers: walk the rows, take one up and put it down, move it, send | `W`/`S` or the arrows, `Space`, `W`/`S` or the arrows while it is up, `Enter` | implemented |
+| The order of triggers, only while its sheet asks (`input::trigger_keys`; read as characters, so no rebinding): the row taken up to that place, or the cursor to it; to either end; back a change, forward again; reverse, as last time, as they came, by card, optional first, with targets first, my life gain first; group by ability; how far the answer reaches; the counts; fold to the bar and back | digits (two within 0.9 s make one number); `Home` / `End`; `Ctrl+Z`, `Ctrl+Y`; `R`, `L`, `C`, `K`, `O`, `T`, `H`; `G`; `M`; `I`; `X` | implemented |
 | Scroll the sentence of the stack entry the cursor (or the pointer) is on, while it runs over its box: a line / a box less a line (the owner, 08.10.2026; the arrows are the number's first while one is being chosen) | `↑` `↓` / `PgUp` `PgDn` (`TextPageUp`/`TextPageDown`) | implemented |
 | Pick a row of the ability sheet (the digit drawn on it) | `1`–`9` | implemented |
 | Walk the ability sheet: its column / its mana pips | `W` `S` / `A` `D` | implemented |

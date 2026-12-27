@@ -56,6 +56,8 @@ pub struct Triggers {
     /// The row the pointer is on: what it comes from and what it is about are
     /// lit on the table.
     pub lit: Lit,
+    /// The first digits of a place being typed.
+    pub typed: Option<(usize, bevy::platform::time::Instant)>,
 }
 
 /// What one row of the sheet lights on the table.
@@ -65,6 +67,19 @@ pub struct Lit {
     pub objects: Vec<ObjectId>,
     /// The player it is about.
     pub player: Option<PlayerId>,
+}
+
+/// What `trigger` comes from and is about, to be lit on the table.
+#[must_use]
+pub fn lit_by(trigger: &baylee_view::OrderedTrigger) -> Lit {
+    let source = match trigger.item {
+        baylee_view::StackItem::Ability { source, .. } => Some(source),
+        baylee_view::StackItem::Spell => None,
+    };
+    Lit {
+        objects: source.into_iter().chain(trigger.about_object).collect(),
+        player: trigger.about_player,
+    }
 }
 
 impl Triggers {
@@ -197,7 +212,9 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
         book.count(&game, &abilities, by.is_some(), brought);
         true
     });
-    if let Some(by) = by {
+    if let Some(by) = by
+        && !prefs.all().trigger_order.unsaid
+    {
         let turn = duel.view.as_ref().map_or(0, |view| view.turn);
         let mut note = duel
             .triggers
@@ -293,10 +310,14 @@ pub fn ask_again(duel: &mut Duel, prefs: Option<&mut Prefs>) {
                     duel.triggers
                         .change(|book| book.change(&game, |rules| rules.lift(rule)));
                 }
+                if let Some(memory) = memory.as_mut() {
+                    memory.teach_order(rule.keys());
+                }
             }
             Answered::Rule(_, rule) => {
                 if let Some(memory) = memory.as_mut() {
                     memory.rules.lift(rule);
+                    memory.teach_order(rule.keys());
                 }
             }
             Answered::Taught => {

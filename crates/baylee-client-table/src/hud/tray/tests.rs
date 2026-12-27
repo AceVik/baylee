@@ -802,6 +802,7 @@ fn asking_for_stack_targets_keeps_short_and_long_lists_centred() {
             let stack_clear = super::super::stack::STACK_PANEL_W + 24.0;
             for clearance in [0.0, stack_clear] {
                 let (place, _) = tray_placement(
+                    false,
                     &browser,
                     Some(&question),
                     &view,
@@ -821,6 +822,7 @@ fn asking_for_stack_targets_keeps_short_and_long_lists_centred() {
 /// one it would lie over it steps aside from by the least that clears it,
 /// and only where neither side has the room does it stay centred over it.
 #[test]
+#[allow(clippy::too_many_lines)] // one sheet and a panel in every place
 fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
     use baylee_client_core::Interaction;
     use baylee_engine::choice::{Pending, TargetPrompt};
@@ -847,8 +849,18 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
     let band = band_in(Vec2::new(width, 960.0));
     let panel_w = super::super::stack::STACK_PANEL_W;
     let at = |left: f32| Some(Rect::new(left, 0.0, left + panel_w, 400.0));
-    let place =
-        |panel| tray_placement(&browser, Some(&question), &view, band, (0.0, panel), None).0;
+    let place = |panel| {
+        tray_placement(
+            false,
+            &browser,
+            Some(&question),
+            &view,
+            band,
+            (0.0, panel),
+            None,
+        )
+        .0
+    };
     let centred = place(None);
     let centre = |p: Placement| p.left + p.width / 2.0;
     assert!((centre(centred) - width / 2.0).abs() < 0.01);
@@ -863,6 +875,7 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
     let wide_band = band_in(Vec2::new(wide, 960.0));
     let on_wide = |panel| {
         tray_placement(
+            false,
             &browser,
             Some(&question),
             &view,
@@ -906,6 +919,7 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
     // In the window's middle, with no room on either side, it stays centred.
     let narrow_band = band_in(Vec2::new(1280.0, 960.0));
     let narrow = tray_placement(
+        false,
         &browser,
         Some(&question),
         &view,
@@ -932,7 +946,15 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
         width: 600.0,
         height: 500.0,
     };
-    let (kept, _) = tray_placement(&by_hand, None, &view, band, (0.0, right_half), Some(stored));
+    let (kept, _) = tray_placement(
+        false,
+        &by_hand,
+        None,
+        &view,
+        band,
+        (0.0, right_half),
+        Some(stored),
+    );
     assert_eq!(kept.left, stored.left);
 }
 
@@ -1527,6 +1549,7 @@ fn trigger_order_dialog_stays_centred_and_closes_after_the_answer() {
     let band = band_in(Vec2::new(1280.0, 960.0));
     let stack_clear = super::super::stack::STACK_PANEL_W + 24.0;
     let (place, _) = tray_placement(
+        false,
         &duel.browser,
         duel.interaction.as_ref(),
         &view_ordering,

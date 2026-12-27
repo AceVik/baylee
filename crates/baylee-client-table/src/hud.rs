@@ -1853,7 +1853,7 @@ pub use ledge::log::{
 };
 pub use ledge::menu::{
     MenuPanel, MenuRevision, MusicSlot, UpdateSlot, grow_the_menu, menu_sizes,
-    show_priority_switch, sync_menu,
+    remembered::hang_pictures, show_priority_switch, sync_menu,
 };
 pub use ledge::players::PlayersStrip;
 pub use ledge::players::STRIPS_H;

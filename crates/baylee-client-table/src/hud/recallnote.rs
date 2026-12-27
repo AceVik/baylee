@@ -36,6 +36,8 @@ pub struct Shown {
     /// What the button beside it does: stop the memory or let it speak
     /// again. A note about something learned has none.
     button: Option<Phrase>,
+    /// It speaks of triggers a rule has sorted: its button ends the rule.
+    sorted: bool,
     below: bool,
     touch: bool,
 }
@@ -56,6 +58,7 @@ pub(super) fn read(
     let shown = |text, button| Shown {
         text,
         button,
+        sorted: false,
         below,
         touch,
     };
@@ -65,7 +68,19 @@ pub(super) fn read(
             Some(Phrase::RecallResume),
         ));
     }
-    let note = duel.recall.note.as_ref()?;
+    // Never two notes in one place: a rule that has sorted triggers is told
+    // where nothing else is.
+    let Some(note) = duel.recall.note.as_ref() else {
+        let note = duel.triggers.note.as_ref()?;
+        let count = note.triggers.to_string();
+        return Some(Shown {
+            sorted: true,
+            ..shown(
+                Phrase::TriggerRuleSorted.fill(lang, &[&count]),
+                Some(Phrase::TriggerRuleAsk),
+            )
+        });
+    };
     let names = TableNames { duel, lang, texts };
     let answer = words::given(note.given, note.targets, lang, &names);
     Some(match note.said {
@@ -85,7 +100,7 @@ pub(super) fn read(
 }
 
 /// Stands the note, and draws it again only when it says something else.
-#[allow(clippy::too_many_arguments)] // one small panel and what it reads
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one small panel and what it reads
 pub fn show_recall_note(
     mut commands: Commands,
     duel: Res<Duel>,
@@ -118,7 +133,26 @@ pub fn show_recall_note(
         super::CORNER_BUTTON
     };
     let mut buttons = Vec::with_capacity(2);
-    if let Some(phrase) = shown.button {
+    if shown.sorted {
+        let ask = small(
+            &mut commands,
+            &fonts,
+            Phrase::TriggerRuleAsk.text(lang),
+            height,
+        );
+        commands
+            .entity(ask)
+            .insert(super::Hint(Phrase::TriggerRuleAskTip.text(lang).to_owned()))
+            .observe(
+                |mut click: On<PointerClick>,
+                 mut duel: ResMut<Duel>,
+                 mut prefs: Option<ResMut<crate::prefs::Prefs>>| {
+                    click.propagate(false);
+                    crate::triggersheet::ask_again(&mut duel, prefs.as_deref_mut());
+                },
+            );
+        buttons.push(ask);
+    } else if let Some(phrase) = shown.button {
         let button = small(&mut commands, &fonts, phrase.text(lang), height);
         commands.entity(button).insert((
             PromptButton {

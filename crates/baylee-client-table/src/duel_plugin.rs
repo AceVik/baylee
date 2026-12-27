@@ -73,6 +73,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::StepLights>()
         .init_resource::<hud::revealed::RevealRevision>()
         .init_resource::<hud::TrayCarry>()
+        .init_resource::<hud::tray::triggers::drag::TriggerDrag>()
         .init_resource::<hud::StackDrag>()
         .init_resource::<input::TrayGlide>();
     app.add_systems(
@@ -301,7 +302,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::sync_menu
                         .after(hud::sync_ledge)
                         .after(crate::outside::TellTheTable),
-                    hud::grow_the_menu.after(hud::sync_menu),
+                    (hud::grow_the_menu, hud::hang_pictures).after(hud::sync_menu),
                     // The game log's panel, in the same nest for the same
                     // reason, and after the shelf because it stands on the
                     // strip that hangs off it. `follow_the_log` reads where
@@ -399,6 +400,15 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::carry_the_rows
                         .after(hud::sync_tray)
                         .before(crate::ambience::feel),
+                    // The trigger sheet's rows glide from where they were
+                    // seen, so after the rebuild that puts them elsewhere.
+                    (
+                        hud::tray::triggers::drag::move_the_rows,
+                        hud::tray::triggers::tell_the_time,
+                        hud::tray::triggers::light_the_table,
+                    )
+                        .chain()
+                        .after(hud::sync_tray),
                 ),
                 // After the dialog too: a veil it has just spawned is painted
                 // on the frame it appears rather than standing clear for one.

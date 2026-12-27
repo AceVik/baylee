@@ -15,7 +15,9 @@ use crate::cardtext::{self, CardTexts};
 use crate::choices::Page as Cut;
 use crate::hud::Hint;
 use crate::recall::{ListAt, TableNames};
+use baylee_client_core::images::{ArtSize, ImageKey};
 use baylee_client_core::recall::{self, Answer, Entry, Kept, Seen, Session, Span, words};
+use baylee_client_core::triggerorder::rule::{Reach, Rule, Rules};
 use baylee_client_core::triggerorder::{TriggerKey, memory::TriggerMemory};
 use baylee_core::ids::CardIndex;
 use bevy::prelude::*;
@@ -35,6 +37,8 @@ enum Line {
     },
     /// Of two triggers waiting together, which goes first.
     Pair(TriggerKey, TriggerKey),
+    /// Triggers sorted without asking, and for how long.
+    Sorted(Reach, Rule),
     /// What a card found for this deck.
     Found {
         by: CardIndex,
@@ -69,7 +73,22 @@ pub(super) fn count(duel: &Duel, prefs: Option<&crate::prefs::Prefs>) -> usize {
     let turn = duel.view.as_ref().map_or(0, |view| view.turn);
     duel.recall.session.listed(kept, turn).len()
         + prefs.map_or(0, |p| p.all().trigger_order.len())
+        + sorted(duel, prefs.map(|p| &p.all().trigger_order)).len()
         + duel.searches.searchers().len()
+}
+
+/// The rules for sorting triggers: this game's before the account's, as they
+/// answer.
+fn sorted(duel: &Duel, memory: Option<&TriggerMemory>) -> Vec<Line> {
+    let game = crate::triggersheet::game(duel)
+        .and_then(|game| duel.triggers.book()?.rules(&game).cloned())
+        .unwrap_or_default();
+    let line = |reach: Reach| move |rule: &Rule| Line::Sorted(reach, rule.clone());
+    let mut lines: Vec<Line> = game.newest_first().map(line(Reach::Game)).collect();
+    if let Some(memory) = memory {
+        lines.extend(memory.rules.newest_first().map(line(Reach::Always)));
+    }
+    lines
 }
 
 /// The searches of this deck, a line for each card that searched.
@@ -118,7 +137,12 @@ impl Page {
         } else {
             (Vec::new(), searches)
         };
-        let total = answers.len() + pairs.map_or(0, TriggerMemory::len) + first.len() + last.len();
+        let sorted = sorted(duel, pairs);
+        let total = answers.len()
+            + sorted.len()
+            + pairs.map_or(0, TriggerMemory::len)
+            + first.len()
+            + last.len();
         let cut = Cut::of(total, at.page, PER_PAGE);
         let names = TableNames { duel, lang, texts };
         let answers = answers.into_iter().map(|entry| Line::Answer {
@@ -129,6 +153,7 @@ impl Page {
         let lines = first
             .into_iter()
             .chain(answers)
+            .chain(sorted)
             .chain(
                 pairs
                     .into_iter()
@@ -198,6 +223,7 @@ pub(super) fn entry(
     });
 }
 
+#[allow(clippy::too_many_lines)] // one page, from its head to its foot
 pub(super) fn show(
     commands: &mut Commands,
     panel: Entity,
@@ -267,6 +293,9 @@ pub(super) fn show(
             Line::Pair(first, then) => {
                 pair_line(commands, body, fonts, lang, (*first, *then), texts);
             }
+            Line::Sorted(reach, rule) => {
+                rule_line(commands, body, fonts, lang, (*reach, rule), texts);
+            }
             Line::Found { by, name, finds } => {
                 found_line(commands, body, fonts, lang, *by, (name, finds));
             }
@@ -311,6 +340,9 @@ pub(super) fn show(
 fn forget_all(mut on: Pressed<'_>) {
     on.duel.recall.list = Some(ListAt::default());
     on.duel.forget_searches();
+    if let Some(game) = crate::triggersheet::game(on.duel) {
+        on.duel.triggers.change(|book| book.end(&game));
+    }
     if let Some(prefs) = on.prefs.as_deref_mut()
         && !prefs.all().trigger_order.is_empty()
     {
@@ -422,6 +454,153 @@ fn pair_line(
                 settings.trigger_order.forget_pair(first, then);
             }
         });
+    }
+}
+
+/// The width of a card's picture beside its ability.
+const PICTURE: f32 = 36.0;
+
+/// The place of a card's picture in a rule's line, until [`hang_pictures`]
+/// has filled it.
+#[derive(Component)]
+pub struct RulePicture(CardIndex);
+
+/// Fills the pictures of the rules. The page is drawn by commands alone, and
+/// has no store of images at hand.
+pub fn hang_pictures(
+    mut commands: Commands,
+    duel: Res<Duel>,
+    assets: Res<AssetServer>,
+    mut textures: ResMut<crate::textures::CardTextures>,
+    places: Query<(Entity, &RulePicture), Added<RulePicture>>,
+) {
+    if places.is_empty() {
+        return;
+    }
+    let Some(statics) = duel.told_statics() else {
+        return;
+    };
+    for (entity, picture) in &places {
+        let key = ImageKey::card(picture.0, 0, ArtSize::Small);
+        let image = textures.get(key, statics, &assets);
+        commands.entity(entity).insert(ImageNode::new(image));
+    }
+}
+
+/// A rule: how far it reaches, its abilities in their order, and the ways to
+/// turn it round, to be asked again, and to forget it.
+fn rule_line(
+    commands: &mut Commands,
+    body: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    (reach, rule): (Reach, &Rule),
+    texts: Option<&CardTexts>,
+) {
+    let reaches = if reach == Reach::Game {
+        Phrase::TriggerReachGame
+    } else {
+        Phrase::TriggerReachAlways
+    };
+    let head = Phrase::TriggerRuleHead.fill(lang, &[reaches.text(lang)]);
+    caption(commands, body, fonts, &head);
+    for (place, key) in rule.keys().iter().enumerate() {
+        let (name, text) = describe(*key, lang, texts);
+        let line = commands
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+                ChildOf(body),
+            ))
+            .id();
+        let picture = commands
+            .spawn((
+                Node {
+                    width: px(PICTURE),
+                    height: px(PICTURE * 88.0 / 63.0),
+                    flex_shrink: 0.0,
+                    border_radius: BorderRadius::all(px(2)),
+                    ..default()
+                },
+                BackgroundColor(palette::DIALOG_LIT),
+                Pickable::IGNORE,
+                ChildOf(line),
+            ))
+            .id();
+        if let TriggerKey::Card(ability) = key {
+            commands.entity(picture).insert(RulePicture(ability.card));
+        }
+        let said = commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_width: px(0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+                ChildOf(line),
+            ))
+            .id();
+        let label = format!("{}. {name}", place + 1);
+        words_in(commands, said, fonts, &label, 13.0, palette::CANDLE);
+        words_in(commands, said, fonts, &text, 11.5, palette::DIALOG_SOFT);
+    }
+    let marks = row(commands, body);
+    for (label, act) in [
+        (Phrase::GuideReverse, RuleAct::Turn),
+        (Phrase::TriggerRuleAsk, RuleAct::End),
+        (Phrase::SeatKeyForget, RuleAct::Forget),
+    ] {
+        let rule = rule.clone();
+        let button = chip(commands, marks, fonts, label.text(lang), false, move |on| {
+            change_rule(on, reach, &rule, act);
+        });
+        if act == RuleAct::End {
+            commands
+                .entity(button)
+                .insert(Hint(Phrase::TriggerRuleAskTip.text(lang).to_owned()));
+        }
+    }
+}
+
+/// What is done to a rule.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RuleAct {
+    /// Its order the other way round.
+    Turn,
+    /// Gone, with its order left as a suggestion.
+    End,
+    /// Gone.
+    Forget,
+}
+
+fn change_rule(on: Pressed<'_>, reach: Reach, rule: &Rule, act: RuleAct) {
+    let edit = |rules: &mut Rules| match act {
+        RuleAct::Turn => rules.reverse(rule),
+        RuleAct::End | RuleAct::Forget => rules.lift(rule),
+    };
+    if reach == Reach::Game
+        && let Some(game) = crate::triggersheet::game(on.duel)
+    {
+        on.duel.triggers.change(|book| book.change(&game, edit));
+    }
+    if let Some(prefs) = on.prefs
+        && (reach == Reach::Always || act == RuleAct::End)
+    {
+        let mut settings = prefs.edit();
+        if reach == Reach::Always {
+            edit(&mut settings.trigger_order.rules);
+        }
+        if act == RuleAct::End {
+            settings.trigger_order.teach_order(rule.keys());
+        }
     }
 }
 
@@ -612,7 +791,7 @@ mod tests {
             .iter()
             .filter_map(|line| match line {
                 Line::Answer { entry, .. } => Some(entry.subject),
-                Line::Pair(..) | Line::Found { .. } => None,
+                Line::Pair(..) | Line::Sorted(..) | Line::Found { .. } => None,
             })
             .collect();
         assert_eq!(subjects, [key(names[2]), key(names[1]), key(names[0])]);

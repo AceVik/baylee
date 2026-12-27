@@ -61,10 +61,10 @@ impl TriggerMemory {
         self.pairs.len()
     }
 
-    /// Whether nothing is taught.
+    /// Whether nothing is taught, neither a pair nor a rule.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.pairs.is_empty()
+        self.pairs.is_empty() && self.rules.is_empty()
     }
 
     /// Whether `a` goes before `b`, if the player ever said.
@@ -110,6 +110,19 @@ impl TriggerMemory {
             }
         }
         learned
+    }
+
+    /// Teaches a whole order as pairs: what is left of a rule that ends. A
+    /// long one is kept as its neighbours, or it would push out everything
+    /// else that was taught.
+    pub fn teach_order(&mut self, order: &[TriggerKey]) {
+        const WHOLE: usize = 8;
+        for (i, first) in order.iter().enumerate() {
+            let reach = if order.len() <= WHOLE { order.len() } else { 1 };
+            for then in order.iter().skip(i + 1).take(reach) {
+                self.teach(*first, *then);
+            }
+        }
     }
 
     fn teach(&mut self, first: TriggerKey, then: TriggerKey) {
