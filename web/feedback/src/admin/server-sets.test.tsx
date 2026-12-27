@@ -293,6 +293,7 @@ describe("the overview's services and reports", () => {
               feed_read: null,
               feed_refused: null,
             },
+            card_table: { cards: 0, age_secs: null, kept: false, trouble: null, retry_secs: null },
           },
         };
       }
@@ -309,6 +310,8 @@ describe("the overview's services and reports", () => {
     expect(services.getByText("0.1.0-beta.7 (gw)")).toBeTruthy();
     expect(services.getByText("read on 2026-12-24")).toBeTruthy();
     expect(services.getByText("not read yet")).toBeTruthy();
+    expect(services.getByText("empty")).toBeTruthy();
+    expect(services.getByText(/no ranked games are hosted here.*baylee-catalog ingest/)).toBeTruthy();
     expect(services.getByText(/left the old list in force: .*the page has no ban list <b>/)).toBeTruthy();
     const chart = await screen.findByRole("figure", { name: "Reports per day" });
     expect(chart.textContent).toContain("3 in 30 days");

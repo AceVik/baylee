@@ -319,6 +319,7 @@ pub(super) async fn run() {
     blocks::spawn_refresh(state.clone());
     // Before serving: every check of a Highlander deck reads this list.
     crate::bans::update::start(&state).await;
+    crate::cardtable::start(&state);
     // Before serving, so it is done by the time anybody can upload (#301).
     account::sweep_pictures(&state).await;
     // The running games kept before a restart, back in the lobby and waiting

@@ -71,6 +71,9 @@ pub(crate) struct ManageServer {
     /// @description The last backup, where the operator lets the gateway know
     /// (`BAYLEE_BACKUP_STAMP`).
     backup: Option<BackupNow>,
+    /// @description The card table decks are checked against, `null` where it
+    /// cannot be read.
+    card_table: Option<crate::cardtable::ConsoleCardTable>,
 }
 
 /// A disk.
@@ -180,5 +183,6 @@ async fn server(
         engines: engines(&state),
         errors: day.errors,
         backup: backup().await,
+        card_table: crate::cardtable::console(&state).await,
     }))
 }

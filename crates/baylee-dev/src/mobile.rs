@@ -381,6 +381,11 @@ pub fn serve_lan(print_only: bool) -> Result<i32> {
         .env("BAYLEE_AGENT_TOKEN", &token)
         // No Central here: the phone comes in as a guest.
         .env("BAYLEE_AUTH_MODE", "guests")
+        // No card feed for a try on a phone, unless it is asked for.
+        .env(
+            "BAYLEE_CATALOG_UPDATES",
+            std::env::var("BAYLEE_CATALOG_UPDATES").unwrap_or_else(|_| "off".into()),
+        )
         .env("RUST_LOG", &rust_log)
         .stdout(log("gateway")?)
         .stderr(log("gateway")?)

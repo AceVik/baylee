@@ -1336,7 +1336,9 @@ Without a filled catalog, or while the catalog cannot be read, the answer is
 `200` with an empty table (`version` empty, every list empty), for the reason
 `/pool` serves the registry alone. A client takes that as having no table and
 says these filters are not available. An older gateway answers `404`, which a
-client takes the same way.
+client takes the same way. An empty table is no reason to keep a deck out of
+the ranked queue (§"Checking a deck before the queue"). A table that is filled
+while the gateway runs is served with the next question, without a restart.
 
 The table is built once per catalog stamp and kept as its bytes, read again as
 §"How long an answer is held" describes; it does not depend on the language.
@@ -5374,7 +5376,7 @@ above, the same bounds, the same headers.
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
 | `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
-| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it |
+| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last |
 
 | order | body beside `token` | what it does |
 | --- | --- | --- |
@@ -8903,6 +8905,50 @@ uses the selected host's seat ticket and game socket. To resume, it uses a fresh
 ranked admission and sends `{"game":"<bound game UUID>"}` to the same ranked
 play endpoint. The host rechecks the exact assignment, commitment and account
 with Central before reissuing the game seat.
+
+A host answers a deck it does not take with `400`, and with nothing else: the
+relay hands on only the status, and `400` is the one the client tells apart
+from every other failure (`baylee_account::SeatRefusal::Deck`). No game exists
+then. The client gives the match back at once, which Central voids without a
+rating while that player's seat is unclaimed, and does not ask for a seat in it
+again. After the joint check both seats are claimed: such a match runs out at
+Central, just as unrated.
+
+### Checking a deck before the queue
+
+A player's home gateway may have no card table, or an old one, and it has no
+part in the match. So its table never keeps a deck out of the queue. The client
+decides in this order (`baylee-client`, `lobby/ranked/native/deck.rs`):
+
+1. What is wrong with the deck by itself (size, copies, commander, colour
+   identity, an unfinished card script) is refused at once.
+2. The official gateway of the account's Central is asked, unless it is the
+   home gateway and has already sent a filled table. Its answer decides.
+3. Without an answer the home table counts for what it knows to be broken.
+4. A deck nobody could check is queued. The host checks it before a game
+   exists.
+
+`POST /ranked/check` takes the body of `/ranked/{match_id}/play` (`format`,
+`cards`, `sideboard`, `commanders`), needs no session and keeps nothing of it.
+Every gateway answers it from its own table with the host's own check:
+
+```json
+{"legal": false, "problems": [{"kind": "banned", "card": 42}],
+ "unknown": [], "incomplete": null, "reason": "Sol Ring is banned in ..."}
+```
+
+`problems` are those of `docs/banlists-and-formats.md` §"Built: the check" in registry
+indices, `unknown` the
+cards without a verdict, `incomplete` the first card whose rules are not all
+there, and `reason` an English sentence for a reader that knows none of them.
+`400` is a body that is no ranked deck. `503` is a gateway without a card
+table: it cannot tell, which is not a refusal. An address may ask thirty times
+a minute, eight checks run at once, and past either the answer is `429`. A
+gateway before 0.5.4 answers `404`, which a client takes as no answer.
+
+A gateway offers itself to Central as a match host only while its table has
+verdicts for all three ranked formats. While the table is empty its offered
+capacity is `0`.
 
 No waiting room is exposed. The host freezes two human seats, both decks and
 the preset, binds one PostgreSQL game UUID at Central, and orders at most one

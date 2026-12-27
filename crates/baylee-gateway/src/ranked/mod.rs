@@ -12,6 +12,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
+pub(crate) mod check;
 pub(crate) mod deck;
 mod delivery;
 pub(crate) mod played;
@@ -34,6 +35,8 @@ pub(crate) struct Host {
     pub(crate) seat_logins: auth::RateLimiter,
     admissions: tokio::sync::Semaphore,
     replicas: replicate::Registry,
+    /// Decks checked before the queue ([`check`]).
+    checks: check::Budget,
     /// Whose the ranked games here were, as Central says.
     pub(crate) played: played::Played,
 }
@@ -49,6 +52,7 @@ impl Default for Host {
             seat_logins: auth::RateLimiter::new(Duration::from_secs(60), 12),
             admissions: tokio::sync::Semaphore::new(16),
             replicas: replicate::Registry::default(),
+            checks: check::Budget::default(),
             played: played::Played::default(),
         }
     }

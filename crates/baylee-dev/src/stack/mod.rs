@@ -575,6 +575,12 @@ fn spawn_backend_services(
         .env("BAYLEE_ADMIN_TOKEN", &admin_token)
         .env("DATABASE_URL", pg.url("baylee"))
         .env("BAYLEE_GATEWAY_NAME", cfg.gateway_name())
+        // A stand made new on every start would download the card feed every
+        // time. `BAYLEE_CATALOG_UPDATES=on` fills this one's table.
+        .env(
+            "BAYLEE_CATALOG_UPDATES",
+            std::env::var("BAYLEE_CATALOG_UPDATES").unwrap_or_else(|_| "off".into()),
+        )
         .env("BAYLEE_AGENT_TOKEN", &agent_token)
         .env(
             "BAYLEE_FEEDBACK_URL",

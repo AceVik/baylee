@@ -94,12 +94,21 @@ Schlüssel der geschlossenen Beta und der Befehl `baylee-gateway invite` sind
 weg: Ein Gateway, das noch auf `BAYLEE_REGISTRATION=invite` steht, startet
 nicht, bis du `open` oder `off` wählst.
 
-## 5. Kartentext (optional)
+## 5. Die Kartentabelle
 
-Ohne Katalog laufen Spiele trotzdem: Die Karten zeigen ihren englischen
-Oracle-Text, der in die Programme eingebaut ist. Für durchsuchbaren
-Kartentext in 19 Sprachen lädst du Scryfalls Massendaten in dieselbe
-Datenbank:
+Das Gateway muss wissen, welche Karten jedes Format erlaubt und welche es
+bannt. Das holt es sich selbst: Beim ersten Start lädt es Scryfalls englische
+Massendatei (etwa 80 MB) im Hintergrund in seine Datenbank und frischt sie
+einmal am Tag auf. Einzurichten ist nichts, und Spiele laufen derweil. Bis die
+Tabelle da ist, werden Decks nicht gegen Bannlisten geprüft, und auf deinem
+Gateway finden keine Ranglistenspiele statt. Deine Spieler kommen trotzdem in
+die Rangliste: Die Partie läuft dann auf einem anderen Gateway. Wie die Tabelle
+steht, sagen das Startprotokoll und die Admin-Konsole (Schritt 7).
+`BAYLEE_CATALOG_UPDATES=off` schaltet das ab; dann füllst du sie mit den
+Befehlen unten selbst. Ein Neustart ist danach nicht nötig.
+
+Für durchsuchbaren Kartentext in 19 Sprachen lädst du einmal alle Sprachen
+(freiwillig):
 
 ```bash
 RUST_LOG=baylee_catalog=info cargo run --release -p baylee-catalog -- ingest                 # alle Sprachen, ~390 MB Download

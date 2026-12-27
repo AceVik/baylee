@@ -87,6 +87,15 @@ fn capacity(state: &Shared) -> u8 {
     u8::try_from((active + free).min(64)).unwrap_or(64)
 }
 
+/// Whether the card table has a verdict on every ranked format. A gateway
+/// whose table is empty, or still filling, is no host: it could check no deck.
+/// Highlander is judged by Vintage's column and the council's list.
+fn judges_every_ranked_deck(facts: &baylee_cardtext::PoolFacts) -> bool {
+    ["standard", "vintage", "commander"]
+        .iter()
+        .all(|key| facts.formats().iter().any(|available| available == key))
+}
+
 async fn advertise(state: &Shared) {
     let mut beat = interval(Duration::from_secs(20));
     beat.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -99,11 +108,7 @@ async fn advertise(state: &Shared) {
             .await
             .ok()
             .flatten()
-            .is_some_and(|facts| {
-                ["standard", "vintage", "commander"]
-                    .iter()
-                    .all(|key| facts.formats().iter().any(|available| available == key))
-            });
+            .is_some_and(|facts| judges_every_ranked_deck(&facts));
         let capacity = if complete_catalog { capacity(state) } else { 0 };
         // A lost connection can recover; explicit revocation stops rated games.
         let compatible = state
@@ -185,5 +190,35 @@ async fn reconcile(state: &Shared) {
                 tracing::warn!(%error,"ranked delivery could not advance");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_cardtext::{CardLine, PoolFacts, PoolFactsBody};
+
+    #[test]
+    fn a_gateway_without_a_whole_card_table_offers_no_ranked_game() {
+        let table = |keys: &[&str]| {
+            let card = CardLine {
+                index: 1,
+                legalities: keys
+                    .iter()
+                    .map(|key| ((*key).to_owned(), "legal".to_owned()))
+                    .collect(),
+                printed: Vec::new(),
+            };
+            PoolFacts::from(PoolFactsBody::assemble(Vec::new(), vec![card]))
+        };
+        assert!(!judges_every_ranked_deck(&PoolFacts::default()));
+        // The council's list alone, and an import that is not finished.
+        assert!(!judges_every_ranked_deck(&table(&["highlander"])));
+        assert!(!judges_every_ranked_deck(&table(&[])));
+        assert!(judges_every_ranked_deck(&table(&[
+            "commander",
+            "standard",
+            "vintage"
+        ])));
     }
 }
