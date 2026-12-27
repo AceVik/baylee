@@ -97,11 +97,9 @@ pub(super) fn spawn_gap(commands: &mut Commands, list: Entity, look: super::Look
                 left: look.px(SIDE - 6.0),
                 right: look.px(SIDE - 6.0),
                 height: px(0),
-                border: UiRect::top(px(3)),
-                border_radius: BorderRadius::all(px(2)),
+                border: UiRect::vertical(px(2)),
                 ..default()
             },
-            BackgroundColor(palette::CANDLE_WASH),
             BorderColor::all(palette::CANDLE),
             Visibility::Hidden,
             Pickable::IGNORE,
@@ -220,6 +218,7 @@ pub fn move_the_rows(
     if rows.is_empty() {
         moves.clear();
         *drag = TriggerDrag::default();
+        crate::triggersheet::carry(&mut duel, None);
         return;
     }
     let ui = ui.as_deref().map_or(1.0, |ui| ui.0);
@@ -298,8 +297,9 @@ pub fn move_the_rows(
                     drag.carried = Some(Carried {
                         object: row.object,
                         grab: pressed.from.y / ui - list_top + scroll.y - row.top,
-                        to: 0,
+                        to: usize::MAX,
                     });
+                    crate::triggersheet::carry(&mut duel, Some(row.object));
                 }
             } else if touch && !pressed.grip && far > crate::ui_button::TOUCH_SLOP {
                 pressed.scrolls = true;
@@ -353,11 +353,17 @@ pub fn move_the_rows(
             let at = (pointer + scroll.y - carried.grab)
                 .clamp(-row.height / 2.0, top - row.height / 2.0);
             let middle = at + row.height / 2.0;
-            carried.to = laid
+            let to = laid
                 .iter()
                 .enumerate()
                 .filter(|(i, (_, other))| *i != from && other.top + other.height / 2.0 < middle)
                 .count();
+            // The order goes with the row, so the numbers and what they lead
+            // to are said as it moves.
+            if to != carried.to {
+                carried.to = to;
+                crate::triggersheet::place(&mut duel, carried.object, to);
+            }
             // The rows between its old place and its new one make room.
             let mut slot = 0.0;
             for (i, (_, other)) in laid.iter().enumerate() {
@@ -422,6 +428,7 @@ pub fn move_the_rows(
         let scrolls = drag.pressed.take().is_some_and(|pressed| pressed.scrolls);
         if let Some(carried) = drag.carried.take() {
             crate::triggersheet::place(&mut duel, carried.object, carried.to);
+            crate::triggersheet::carry(&mut duel, None);
             drag.spent = 2;
         } else if scrolls {
             drag.spent = 2;

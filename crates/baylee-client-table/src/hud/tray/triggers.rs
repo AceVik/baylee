@@ -130,6 +130,8 @@ pub fn press(duel: &mut crate::Duel, control: TriggerPress) {
 const SOFT: Color = Color::srgb(0.66, 0.71, 0.78);
 /// The ground of a card row, over the panel's glass.
 const PLATE: Color = Color::srgba(0.60, 0.72, 0.84, 0.07);
+/// The same in the player's hand: it covers what it passes over.
+const LIFTED: Color = Color::srgb(0.17, 0.21, 0.26);
 /// A control at rest.
 const KEY: Color = Color::srgba(0.60, 0.72, 0.84, 0.10);
 /// The same under the pointer.
@@ -203,7 +205,7 @@ impl Look {
         rows: usize,
     ) -> Self {
         let short = window.y < SHORT;
-        let width = width / zoom;
+        let (width, height) = (width / zoom, height / zoom);
         Self {
             width,
             zoom,
@@ -256,9 +258,9 @@ impl Look {
 
 /// Where the sheet stands in a band this large: in the middle, as wide as it
 /// may be. Its height is what its rows need, up to the band's.
-pub(super) fn placement(band: (f32, f32), zoom: f32) -> Placement {
+pub(super) fn placement(band: (f32, f32), size: Size) -> Placement {
     // A phone's whole width: its foot is one line.
-    let widest = if zoom > 1.0 { band.0 } else { WIDEST };
+    let widest = if size.low { band.0 } else { WIDEST * size.zoom };
     let width = (band.0 - 2.0 * CLEAR).clamp(Placement::MIN_W.min(band.0), widest);
     Placement {
         left: ((band.0 - width) / 2.0).max(0.0),
@@ -268,13 +270,28 @@ pub(super) fn placement(band: (f32, f32), zoom: f32) -> Placement {
     }
 }
 
-/// How much larger than at a desk the sheet is drawn in a window seen this
-/// high, on a canvas laid out at `ui` of its size.
-pub(super) fn zoom(seen: Vec2, ui: f32) -> f32 {
-    if seen.y < SHORT && ui > 0.0 {
-        (READABLE / ui).clamp(1.0, 2.2)
-    } else {
-        1.0
+/// How large the sheet is drawn.
+#[derive(Clone, Copy)]
+pub(super) struct Size {
+    /// Against a desk at the middle text step.
+    pub zoom: f32,
+    /// In a low window, a phone's.
+    pub low: bool,
+}
+
+impl Size {
+    /// In a window seen this high, on a canvas laid out at `ui` of its size,
+    /// at the player's text step.
+    pub fn of(seen: Vec2, ui: f32, step: f32) -> Self {
+        let low = seen.y < SHORT && ui > 0.0;
+        let zoom = if low {
+            // Its bars are one line, which larger writing would break.
+            (READABLE * step.min(1.1) / ui).clamp(1.0, 2.2)
+        } else {
+            // Below this the small words are no longer read.
+            step.max(0.9)
+        };
+        Self { zoom, low }
     }
 }
 
@@ -467,7 +484,8 @@ pub(super) fn spawn_sheet(
     );
     let folded = drawn.sheet.desk.folded;
     let (top, bottom) = if look.short {
-        (6.0, 6.0)
+        // The corner's own controls stay over everything.
+        (crate::hud::TOP_CLEAR, 6.0)
     } else {
         (
             crate::hud::TOP_CLEAR + CLEAR,

@@ -217,7 +217,14 @@ fn two_of_them_and_a_rule() {
         client.screenshot("note-full-hd")?;
         client.click(press("Remembered"))?;
         client.settled()?;
-        at_every_size(client, "remembered")
+        at_every_size(client, "remembered")?;
+        client.click(text("Zurück"))?;
+        client.click(text("Einstellungen"))?;
+        client.click(press("Settings(Section(Gameplay))"))?;
+        client.hover(press("Settings(ToggleTriggerNote)"))?;
+        client.settled()?;
+        client.screenshot("settings-full-hd")?;
+        Ok(())
     });
 }
 
@@ -379,6 +386,63 @@ fn look_french() {
     one_look("french", launch(&FIVE, FREE).lang("fr"));
 }
 
+/// A row on the screen: the trigger it stands for, and its middle.
+struct Placed {
+    label: String,
+    x: f32,
+    y: f32,
+}
+
+/// The rows as they are drawn, from the top.
+#[allow(clippy::cast_possible_truncation)] // places on a screen
+fn rows(screen: &Screen) -> Vec<Placed> {
+    let number =
+        |button: &serde_json::Value, key: &str| button[key].as_f64().map_or(0.0, |n| n as f32);
+    let mut rows: Vec<Placed> = screen
+        .at("/buttons")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|button| button["kind"] == "browser-card")
+        .map(|button| Placed {
+            label: button["label"].to_string(),
+            x: number(button, "at_x"),
+            y: number(button, "at_y"),
+        })
+        .collect();
+    rows.sort_by(|a, b| a.y.total_cmp(&b.y));
+    rows
+}
+
+/// A row on its way: under the pointer, with the others making room and the
+/// line where it would land; and the order it leaves behind.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn a_row_is_carried() {
+    let launch = launch(&FIVE, FREE).preference("reduce_motion", false.into());
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        let screen = client.settled()?;
+        let places = rows(&screen);
+        ensure!(places.len() == 4, "{} rows", places.len());
+        let (x, first, third) = (places[0].x, places[0].y, places[2].y);
+        client.hold(x, first)?;
+        for step in 1..=6_u8 {
+            let y = first + (third + 12.0 - first) * f32::from(step) / 6.0;
+            client.hover(at(x, y))?;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        client.screenshot("carried-full-hd")?;
+        client.let_go()?;
+        std::thread::sleep(Duration::from_millis(80));
+        client.screenshot("landing-full-hd")?;
+        let after = rows(&client.settled()?);
+        ensure!(after[2].label == places[0].label, "it did not land third");
+        picture(client, "landed")
+    });
+}
+
 /// A finger on a phone: larger targets, and a row carried by its grip.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
@@ -393,6 +457,21 @@ fn under_a_finger() {
         client.screenshot("finger-phone")?;
         let row = client.locate(&press("Way(Reverse)")).context("the tools")?;
         ensure!(keys.h > 0.0 && row.h > 0.0, "nothing to touch");
+        let places = rows(&client.screen()?);
+        ensure!(places.len() == 2, "{} rows", places.len());
+        let (x, first, second) = (places[0].x, places[0].y, places[1].y);
+        client.touch_start(1, x, first)?;
+        std::thread::sleep(Duration::from_millis(700));
+        for step in 1..=4_u8 {
+            let y = first + (second + 8.0 - first) * f32::from(step) / 4.0;
+            client.touch_move(1, x, y)?;
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        client.screenshot("finger-carries-phone")?;
+        client.touch_end(1, x, second + 8.0)?;
+        let after = rows(&client.settled()?);
+        ensure!(after[1].label == places[0].label, "it did not land second");
+        client.screenshot("finger-dropped-phone")?;
         Ok(())
     });
 }

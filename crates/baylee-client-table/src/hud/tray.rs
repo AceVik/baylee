@@ -902,9 +902,9 @@ pub fn sync_tray(
     let window =
         super::scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));
     let ui = ui.as_deref().map_or(1.0, |ui| ui.0);
-    let zoom = triggers::zoom(window * ui, ui);
+    let size = triggers::Size::of(window * ui, ui, mode.step.factor());
     let (place, maximised) = tray_placement(
-        duel.trigger_sheet.is_some().then_some(zoom),
+        duel.trigger_sheet.is_some().then_some(size),
         &duel.browser,
         duel.interaction.as_ref(),
         view,
@@ -954,7 +954,7 @@ pub fn sync_tray(
             let stand = triggers::Stand {
                 place,
                 seen: window * ui,
-                zoom,
+                zoom: size.zoom,
                 ui,
                 touch,
                 scroll_y,
@@ -1546,7 +1546,7 @@ fn head_button(commands: &mut Commands, fonts: &UiFonts, mark: char) -> Entity {
 /// (September 2026)"). A sheet opened by hand can use the entire band left
 /// of the stack and recover a position chosen by the player.
 fn tray_placement(
-    sorts: Option<f32>,
+    sorts: Option<triggers::Size>,
     browser: &Browser,
     interaction: Option<&baylee_client_core::Interaction>,
     view: &PlayerView,
@@ -1565,8 +1565,8 @@ fn tray_placement(
     } else {
         (full_band, 0.0)
     };
-    let mut place = if let Some(zoom) = sorts {
-        triggers::placement(band, zoom)
+    let mut place = if let Some(size) = sorts {
+        triggers::placement(band, size)
     } else if browser.compact_targets(view, interaction) {
         compact_target_placement(
             band,

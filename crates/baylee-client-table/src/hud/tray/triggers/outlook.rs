@@ -245,7 +245,7 @@ pub(super) fn spawn_step(
     if step.open {
         hint.push(Phrase::TriggerForecastOpen.text(drawn.lang).to_owned());
         let row = line(commands, look, 5.0, JustifyContent::FlexEnd);
-        let glyph = mark(commands, pen, '\u{f059}', size, SOFT);
+        let glyph = mark(commands, pen, '\u{f141}', size, SOFT);
         commands.entity(row).add_child(glyph);
         commands.entity(cell).add_child(row);
     }
@@ -313,7 +313,7 @@ pub(super) fn spawn_total(
     }
     if forecast.open > 0 {
         let one = line(commands, look, 4.0, JustifyContent::FlexEnd);
-        let glyph = mark(commands, pen, '\u{f059}', 12.0, SOFT);
+        let glyph = mark(commands, pen, '\u{f141}', 12.0, SOFT);
         let count = say(
             commands,
             pen,

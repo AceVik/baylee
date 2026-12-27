@@ -210,6 +210,9 @@ pub struct Desk {
     pub counts: bool,
     /// How far the answer reaches.
     pub reach: Reach,
+    /// The triggers of the row in the player's hand. It stays a row of its
+    /// own beside its twins until it is let go.
+    pub carried: Vec<ObjectId>,
     /// The order as it was last looked at.
     seen: Vec<ObjectId>,
     undo: Vec<Vec<ObjectId>>,
@@ -667,6 +670,7 @@ impl Sheet {
                 .find(|row| row.handle == handle)
                 .map(|row| row.twin)
         };
+        let carried = |handle: ObjectId| self.desk.carried.contains(&handle);
         let kin_of = |handle: ObjectId| self.place(handle).map(|at| self.kin(at));
         let mut runs: Vec<Vec<ObjectId>> = Vec::new();
         for &handle in pile {
@@ -676,8 +680,9 @@ impl Sheet {
                     .last()
                     .and_then(|run| run.first())
                     .is_some_and(|first| {
-                        twin_of(*first) == twin
-                            || (self.desk.grouped && kin_of(*first) == kin_of(handle))
+                        carried(*first) == carried(handle)
+                            && (twin_of(*first) == twin
+                                || (self.desk.grouped && kin_of(*first) == kin_of(handle)))
                     });
             match runs.last_mut().filter(|_| together) {
                 Some(run) => run.push(handle),

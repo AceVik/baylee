@@ -100,6 +100,7 @@ pub(super) fn spawn_rows(
                 of: runs.len(),
                 copies: run.len(),
                 held: members().any(|r| r.standing.selected),
+                carried: handle.is_some_and(|h| drawn.sheet.desk.carried.contains(h)),
                 focused: members().any(|r| r.standing.focused),
                 players,
             };
@@ -118,12 +119,15 @@ pub(super) fn spawn_rows(
 }
 
 /// How a row stands among the others.
+#[allow(clippy::struct_excessive_bools)] // each is a look of its own
 #[derive(Clone, Copy)]
 struct Standing {
     place: usize,
     of: usize,
     copies: usize,
     held: bool,
+    /// In the player's hand, over the others.
+    carried: bool,
     focused: bool,
     players: bool,
 }
@@ -155,7 +159,7 @@ fn spawn_row(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            Feel::tinting_to(Color::NONE, PLATE),
+            Feel::tinting_to(Color::NONE, PLATE.with_alpha(0.04)),
             ZIndex(0),
         ))
         .observe(drag::pressed)
@@ -294,7 +298,7 @@ fn spawn_plate(
     picture: Entity,
 ) -> Entity {
     let pen = drawn.pen(look);
-    let edge = if state.held {
+    let edge = if state.held || state.carried {
         palette::CANDLE
     } else if state.focused {
         palette::CANDLE_EDGE
@@ -324,6 +328,12 @@ fn spawn_plate(
         ))
         .add_child(picture)
         .id();
+    if state.carried {
+        // It hides what it passes over.
+        commands
+            .entity(plate)
+            .insert((BackgroundColor(LIFTED), palette::elevation_sheet()));
+    }
     let body = commands
         .spawn((
             Node {

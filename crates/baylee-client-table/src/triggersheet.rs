@@ -301,7 +301,7 @@ pub fn game(duel: &Duel) -> Option<String> {
 fn note_the_order(duel: &mut Duel) {
     let changed = pile(duel)
         .zip(duel.trigger_sheet.as_ref())
-        .is_some_and(|(pile, sheet)| !sheet.has_seen(pile));
+        .is_some_and(|(pile, sheet)| sheet.desk.carried.is_empty() && !sheet.has_seen(pile));
     if changed && let Some(now) = pile(duel).map(<[ObjectId]>::to_vec) {
         let sheet = duel.trigger_sheet.as_mut().expect("looked at just now");
         sheet.look(&now);
@@ -507,6 +507,24 @@ pub fn place(duel: &mut Duel, card: ObjectId, to: usize) -> bool {
         interaction.focus_arrangement_on(card);
     }
     rearrange(duel, order)
+}
+
+/// Takes `card`'s row into the hand, or lets go of the one in it. While one
+/// is carried its order is a draft: what it leads to is said as it moves,
+/// and the way back is one step.
+pub fn carry(duel: &mut Duel, card: Option<ObjectId>) {
+    let row = card.map_or_else(Vec::new, |card| {
+        runs(duel)
+            .and_then(|runs| runs.into_iter().find(|run| run.contains(&card)))
+            .unwrap_or_default()
+    });
+    let changes = duel
+        .trigger_sheet
+        .as_ref()
+        .is_some_and(|sheet| sheet.desk.carried != row);
+    if changes && let Some(sheet) = duel.trigger_sheet.as_mut() {
+        sheet.desk.carried = row;
+    }
 }
 
 /// Walks the keyboard one row along the sheet.
