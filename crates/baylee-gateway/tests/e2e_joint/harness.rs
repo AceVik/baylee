@@ -77,9 +77,11 @@ impl World {
         }
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(dir.join("state"), PermissionsExt::from_mode(0o700))
-                .expect("a private state folder");
+            std::fs::set_permissions(
+                dir.join("state"),
+                std::os::unix::fs::PermissionsExt::from_mode(0o700),
+            )
+            .expect("a private state folder");
         }
         let database = format!("joint_{tag}");
         sql(&admin, &format!("CREATE DATABASE {database}")).await;
