@@ -161,7 +161,7 @@ fn package(root: &Path, work: &Path, target: &Path, commit: &str, version: &str)
         "git commit",
     )?;
     let built = target.join(PROFILE);
-    let engine = |features: &str, name: &str| -> Result<()> {
+    let engine = |features: &[&str], name: &str| -> Result<()> {
         done(
             build()
                 .args(["build", "--profile", PROFILE])
@@ -171,18 +171,16 @@ fn package(root: &Path, work: &Path, target: &Path, commit: &str, version: &str)
                     "--bin",
                     "baylee-engine-server",
                 ])
-                .args(["--no-default-features", "--features", features]),
+                .args(features),
             "building an engine",
         )?;
         fs::copy(built.join("baylee-engine-server"), out.join(name))?;
         Ok(())
     };
-    // The two selections of `baylee_pgo::EngineArtifact::cargo_args`.
-    engine(
-        "baylee-engine-server/loop-detection",
-        "baylee-engine-standard-loops",
-    )?;
-    engine("baylee-perf/without-loop-detection", "baylee-engine-server")?;
+    // The two builds a gateway names when one is missing: with the loop rule,
+    // the crate's default, and without it.
+    engine(&[], "baylee-engine-standard-loops")?;
+    engine(&["--no-default-features"], "baylee-engine-server")?;
     done(
         build()
             .args(["build", "--profile", PROFILE, "--workspace"])
