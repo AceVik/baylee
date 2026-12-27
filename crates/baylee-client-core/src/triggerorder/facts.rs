@@ -245,8 +245,10 @@ impl Reading<'_> {
     fn players(&self, relation: PlayerRel) -> Vec<PlayerId> {
         match relation {
             PlayerRel::You => vec![self.me],
-            PlayerRel::Opponent => self.only_opponent(),
-            PlayerRel::EachOpponent | PlayerRel::EachOtherPlayer => self.opponents.to_vec(),
+            // The engine reads an unspecific opponent as all of them.
+            PlayerRel::Opponent | PlayerRel::EachOpponent | PlayerRel::EachOtherPlayer => {
+                self.opponents.to_vec()
+            }
             PlayerRel::EachPlayer => {
                 let mut everyone = vec![self.me];
                 everyone.extend_from_slice(self.opponents);

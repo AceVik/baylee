@@ -80,6 +80,12 @@ fn to_my_main_phase(client: &Client) -> Result<()> {
             return Ok(());
         }
         let seq = screen.at("/view/seq").as_u64();
+        // At a full table the next stop may already be on its way, and a
+        // press meant for this one would pass that one by.
+        std::thread::sleep(Duration::from_millis(400));
+        if client.screen()?.at("/view/seq").as_u64() != seq {
+            continue;
+        }
         client.press("Space")?;
         client.wait_for("the game moving on", LONG, |s| {
             s.at("/view/seq").as_u64() != seq
@@ -150,8 +156,14 @@ fn ask(client: &Client, card: &str) -> Result<()> {
     Ok(())
 }
 
-/// Passes until the stack is empty again.
-fn resolve(client: &Client) -> Result<()> {
+/// Sends the order and passes until the stack is empty again.
+fn send_and_resolve(client: &Client) -> Result<()> {
+    client.press("Enter")?;
+    client.wait_for("the triggers on the stack", LONG, |s| {
+        s.at_rest()
+            && s.control(OPEN).is_none()
+            && s.at("/view/stack").as_array().is_some_and(|x| x.len() > 1)
+    })?;
     for _ in 0..80 {
         let screen = client.wait_for("a stop", LONG, |s| {
             s.at_rest() && s.at("/view/awaiting") == s.at("/view/seat")
@@ -186,8 +198,7 @@ fn two_of_them_and_a_rule() {
         at_every_size(client, "folded")?;
         client.press("X")?;
         client.wait_until("the sheet again", |s| s.control(OPEN).is_some())?;
-        client.press("Enter")?;
-        resolve(client)?;
+        send_and_resolve(client)?;
 
         ask(client, "Ornithopter")?;
         client.press("I")?;
@@ -196,8 +207,7 @@ fn two_of_them_and_a_rule() {
         client.click(press("Reach(Game)"))?;
         client.settled()?;
         at_every_size(client, "rule")?;
-        client.press("Enter")?;
-        resolve(client)?;
+        send_and_resolve(client)?;
 
         play(client, "Ornithopter")?;
         client.wait_for("the rule's answer on the stack", LONG, |s| {
@@ -224,7 +234,16 @@ fn three_with_a_choice() {
     e2e::run_with(launch(&cards, FREE), |client| {
         a_duel(client)?;
         ask(client, "Ornithopter")?;
-        at_every_size(client, "three")
+        at_every_size(client, "three")?;
+        client.hover(press("Way(TargetsFirst)"))?;
+        client.wait_until("its tooltip", |s| !s.at("/tooltip").is_null())?;
+        client.screenshot("tooltip-full-hd")?;
+        client.hover(press("Reach(Always)"))?;
+        client.wait_until("its tooltip", |s| !s.at("/tooltip").is_null())?;
+        client.screenshot("reach-tooltip-full-hd")?;
+        client.press("3")?;
+        client.settled()?;
+        picture(client, "moved")
     });
 }
 
@@ -271,7 +290,11 @@ fn twenty_mixed() {
 #[test]
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
 fn sixty_of_them() {
-    let cards = MIXED.map(|(card, times)| (card, times * 3));
+    let cards = MIXED.map(|(card, times)| {
+        // One of a legend is all the table keeps.
+        let legend = card.contains(", ");
+        (card, if legend { 1 } else { times * 3 })
+    });
     e2e::run_with(launch(&cards, FREE), |client| {
         a_duel(client)?;
         ask(client, "Ornithopter")?;
@@ -316,33 +339,44 @@ fn a_table_of_eight() {
     });
 }
 
-/// The smallest and the largest writing, English, and a language whose words
-/// run long.
+const FIVE: [(&str, usize); 4] = [
+    ("Impact Tremors", 1),
+    ("Soul's Attendant", 1),
+    ("Warstorm Surge", 1),
+    ("Soul Warden", 2),
+];
+
+fn one_look(name: &str, launch: Launch) {
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        picture(client, name)
+    });
+}
+
 #[test]
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
-fn other_sizes_and_languages() {
-    let cards = [
-        ("Impact Tremors", 1),
-        ("Soul's Attendant", 1),
-        ("Warstorm Surge", 1),
-        ("Soul Warden", 2),
-    ];
-    let plain = || launch(&cards, FREE);
-    let looks = [
-        ("smallest", plain().text_step(TextStep::Xs)),
-        ("largest", plain().text_step(TextStep::Xl)),
-        ("english", plain().lang("en")),
-        ("french", plain().lang("fr")),
-    ];
-    e2e::run_with(plain(), |client| {
-        for (name, launch) in looks {
-            client.restart(&launch)?;
-            a_duel(client)?;
-            ask(client, "Ornithopter")?;
-            picture(client, name)?;
-        }
-        Ok(())
-    });
+fn look_smallest_writing() {
+    one_look("smallest", launch(&FIVE, FREE).text_step(TextStep::Xs));
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn look_largest_writing() {
+    one_look("largest", launch(&FIVE, FREE).text_step(TextStep::Xl));
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn look_english() {
+    one_look("english", launch(&FIVE, FREE).lang("en"));
+}
+
+/// A language whose words run long.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn look_french() {
+    one_look("french", launch(&FIVE, FREE).lang("fr"));
 }
 
 /// A finger on a phone: larger targets, and a row carried by its grip.

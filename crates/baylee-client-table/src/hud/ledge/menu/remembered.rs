@@ -553,20 +553,37 @@ fn rule_line(
         words_in(commands, said, fonts, &text, 11.5, palette::DIALOG_SOFT);
     }
     let marks = row(commands, body);
-    for (label, act) in [
-        (Phrase::GuideReverse, RuleAct::Turn),
-        (Phrase::TriggerRuleAsk, RuleAct::End),
-        (Phrase::SeatKeyForget, RuleAct::Forget),
+    let ask = format!(
+        "{}\n{}",
+        Phrase::TriggerRuleAsk.text(lang),
+        Phrase::TriggerRuleAskTip.text(lang)
+    );
+    for (glyph, hint, act) in [
+        (
+            '\u{f338}',
+            Phrase::GuideReverse.text(lang).to_owned(),
+            RuleAct::Turn,
+        ),
+        ('\u{f059}', ask, RuleAct::End),
+        (
+            '\u{f1f8}',
+            Phrase::SeatKeyForget.text(lang).to_owned(),
+            RuleAct::Forget,
+        ),
     ] {
         let rule = rule.clone();
-        let button = chip(commands, marks, fonts, label.text(lang), false, move |on| {
+        let mark = commands
+            .spawn((
+                Text::new(glyph.to_string()),
+                crate::hud::icon_tf(fonts, 12.0),
+                TextColor(palette::DIALOG_INK),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let button = chip(commands, marks, fonts, "", false, move |on| {
             change_rule(on, reach, &rule, act);
         });
-        if act == RuleAct::End {
-            commands
-                .entity(button)
-                .insert(Hint(Phrase::TriggerRuleAskTip.text(lang).to_owned()));
-        }
+        commands.entity(button).add_child(mark).insert(Hint(hint));
     }
 }
 

@@ -128,8 +128,10 @@ fn spawn_reach(
         .spawn((
             Node {
                 height: look.px(look.key().max(36.0)),
-                flex_grow: 1.0,
-                flex_basis: look.px(0),
+                // Half the line, or on a low window what its words need.
+                flex_grow: if look.short { 0.0 } else { 1.0 },
+                flex_shrink: if look.short { 0.0 } else { 1.0 },
+                flex_basis: if look.short { Val::Auto } else { look.px(0) },
                 min_width: look.px(0),
                 border: UiRect::all(look.px(1)),
                 border_radius: btn_radius(),

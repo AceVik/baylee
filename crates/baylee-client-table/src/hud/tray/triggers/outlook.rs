@@ -143,8 +143,10 @@ fn figures(
             let glyph = mark(commands, pen, glyph, size * 0.78, SOFT);
             commands.entity(into).add_child(glyph);
         }
-        let text = say(commands, pen, &text, (size, ink), bold, false);
-        commands.entity(into).add_child(text);
+        if !text.is_empty() {
+            let text = say(commands, pen, &text, (size, ink), bold, false);
+            commands.entity(into).add_child(text);
+        }
     };
     if m.life != 0 {
         if from && told.same {
@@ -220,13 +222,13 @@ pub(super) fn spawn_step(
     for told in lines.iter().take(LINES) {
         let row = line(commands, look, 5.0, JustifyContent::FlexEnd);
         if !look.narrow {
+            // The name stands beside its figure, and gives way to it.
             let who = say(commands, pen, &told.who, (size - 1.5, SOFT), false, false);
             let holder = commands
                 .spawn((
                     Node {
-                        flex_grow: 1.0,
-                        flex_basis: look.px(0),
                         min_width: look.px(0),
+                        flex_shrink: 1.0,
                         overflow: Overflow::clip(),
                         ..default()
                     },

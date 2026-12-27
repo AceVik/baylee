@@ -145,6 +145,12 @@ const CLEAR: f32 = 12.0;
 /// Below this window height the sheet takes all of it, and its head and foot
 /// are one line each.
 const SHORT: f32 = 560.0;
+/// The height of a roomy row whose sentence runs to three lines, and of the
+/// head, the foot and the two ends of the rail together.
+const ROOMY: f32 = 112.0;
+const BARS: f32 = 262.0;
+/// The width of the bar the sheet folds to.
+const FOLDED: f32 = 440.0;
 /// Below this width the forecast leaves out what is said elsewhere.
 const NARROW: f32 = 620.0;
 
@@ -180,6 +186,8 @@ pub(super) struct Look {
     finger: f32,
     /// Rows stand close together.
     close: bool,
+    /// There are many of them, so each says only what it does.
+    dense: bool,
     /// The window is too low for two-line bars.
     short: bool,
     /// The panel is too narrow for whole sentences in the forecast.
@@ -187,7 +195,13 @@ pub(super) struct Look {
 }
 
 impl Look {
-    fn of(width: f32, window: Vec2, (zoom, ui): (f32, f32), touch: bool, rows: usize) -> Self {
+    fn of(
+        (width, height): (f32, f32),
+        window: Vec2,
+        (zoom, ui): (f32, f32),
+        touch: bool,
+        rows: usize,
+    ) -> Self {
         let short = window.y < SHORT;
         let width = width / zoom;
         Self {
@@ -195,7 +209,10 @@ impl Look {
             zoom,
             finger: 44.0 / (zoom * ui.max(0.1)),
             touch,
-            close: rows >= MANY || short,
+            // Rows that would only just not fit stand close, and all are seen.
+            #[allow(clippy::cast_precision_loss)] // a handful of rows
+            close: rows >= MANY || short || rows as f32 * ROOMY + BARS > height,
+            dense: rows >= MANY,
             short,
             narrow: width < NARROW,
         }
@@ -240,7 +257,9 @@ impl Look {
 /// Where the sheet stands in a band this large: in the middle, as wide as it
 /// may be. Its height is what its rows need, up to the band's.
 pub(super) fn placement(band: (f32, f32), zoom: f32) -> Placement {
-    let width = (band.0 - 2.0 * CLEAR).clamp(Placement::MIN_W.min(band.0), WIDEST * zoom);
+    // A phone's whole width: its foot is one line.
+    let widest = if zoom > 1.0 { band.0 } else { WIDEST };
+    let width = (band.0 - 2.0 * CLEAR).clamp(Placement::MIN_W.min(band.0), widest);
     Placement {
         left: ((band.0 - width) / 2.0).max(0.0),
         top: CLEAR,
@@ -312,6 +331,8 @@ enum Tells {
     On,
     /// It cannot be pressed now.
     Dead,
+    /// It only tells: what it has to say is its tooltip.
+    Only,
 }
 
 /// A square button of one mark. Its tooltip names it, and its key.
@@ -328,6 +349,7 @@ fn key(
         Tells::Ready => palette::DOCK_INK,
         Tells::On => palette::CANDLE,
         Tells::Dead => SOFT.with_alpha(0.38),
+        Tells::Only => SOFT,
     };
     let glyph = mark(commands, pen, glyph, 13.0, ink);
     let side = look.key();
@@ -358,7 +380,7 @@ fn key(
         .add_child(glyph)
         .id();
     match tells {
-        Tells::Dead => {
+        Tells::Dead | Tells::Only => {
             commands.entity(button).insert(Pickable::default());
         }
         Tells::On => {
@@ -437,7 +459,7 @@ pub(super) fn spawn_sheet(
     let pile = drawn.arrangement.cards(Row::Pile(0));
     let runs = drawn.sheet.runs(pile, &drawn.grid.view.trigger_order);
     let look = Look::of(
-        stand.place.width,
+        (stand.place.width, stand.place.height),
         stand.seen,
         (stand.zoom, stand.ui),
         stand.touch,
@@ -470,17 +492,29 @@ pub(super) fn spawn_sheet(
                 },
                 ..default()
             },
-            ZIndex(crate::hud::Z_SHEET),
+            // The whole of a low window is the sheet's, and what a finger has
+            // raised over the shelf stands under it.
+            ZIndex(if look.short && !folded {
+                crate::hud::Z_PREVIEW - 1
+            } else {
+                crate::hud::Z_SHEET
+            }),
             Pickable::IGNORE,
         ))
         .id();
+    let width = if folded {
+        (FOLDED * look.zoom).min(stand.place.width)
+    } else {
+        stand.place.width
+    };
+    let left = stand.place.left + (stand.place.width - width) / 2.0;
     let panel = commands
         .spawn((
             TrayPanel,
             Node {
-                width: px(stand.place.width),
+                width: px(width),
                 max_height: percent(100),
-                margin: UiRect::left(px(stand.place.left)),
+                margin: UiRect::left(px(left)),
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(look.px(1)),
                 border_radius: BorderRadius::all(look.px(RADIUS)),
@@ -563,7 +597,7 @@ pub(super) fn spawn_sheet(
         .add_children(&[head, first, body, last, foot]);
     if drawn.sheet.desk.counts {
         let counts = stats::spawn(commands, &drawn, look);
-        commands.entity(panel).add_child(counts);
+        commands.entity(body).insert(ZIndex(3)).add_child(counts);
     }
     frame
 }

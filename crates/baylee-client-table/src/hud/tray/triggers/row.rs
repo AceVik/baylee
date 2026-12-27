@@ -38,9 +38,9 @@ fn sentence(trigger: &OrderedTrigger, faces: &FaceCtx<'_>) -> Option<String> {
 }
 
 /// What the row's event was about, as far as this seat may read it.
-fn about(drawn: &Drawn<'_>, trigger: &OrderedTrigger, copies: usize) -> String {
+fn about(drawn: &Drawn<'_>, trigger: &OrderedTrigger, copies: usize, players: bool) -> String {
     let view = drawn.grid.view;
-    let player = trigger.about_player.and_then(|seat| {
+    let player = trigger.about_player.filter(|_| players).and_then(|seat| {
         if seat == view.seat {
             return Some(Phrase::You.text(drawn.lang).to_owned());
         }
@@ -86,10 +86,9 @@ pub(super) fn spawn_rows(
 ) {
     let waiting = &drawn.grid.view.trigger_order;
     // "About you" on every row says nothing the question did not.
-    let tells = waiting.iter().any(|t| t.about_name.is_some())
-        || waiting
-            .windows(2)
-            .any(|t| t[0].about_player != t[1].about_player);
+    let players = waiting
+        .windows(2)
+        .any(|t| t[0].about_player != t[1].about_player);
     for (place, run) in runs.iter().enumerate() {
         let handle = run.first();
         let row = drawn.rows.iter().find(|row| Some(&row.id) == handle);
@@ -102,7 +101,7 @@ pub(super) fn spawn_rows(
                 copies: run.len(),
                 held: members().any(|r| r.standing.selected),
                 focused: members().any(|r| r.standing.focused),
-                tells,
+                players,
             };
             let slot = spawn_row(commands, drawn, look, row, trigger, state);
             let picture =
@@ -126,7 +125,7 @@ struct Standing {
     copies: usize,
     held: bool,
     focused: bool,
-    tells: bool,
+    players: bool,
 }
 
 /// The row itself, with its place on the rail.
@@ -359,15 +358,15 @@ fn spawn_plate(
         );
         commands.entity(head).add_child(copies);
     }
-    let about = about(drawn, trigger, state.copies);
-    if state.tells && !about.is_empty() {
+    let about = about(drawn, trigger, state.copies, state.players);
+    if !about.is_empty() {
         let glyph = mark(commands, pen, '\u{f061}', 9.0, SOFT);
         let about = say(commands, pen, &about, (look.words(), SOFT), false, false);
         commands.entity(head).add_children(&[glyph, about]);
     }
     commands.entity(body).add_child(head);
     if let Some(words) = sentence(trigger, drawn.faces) {
-        let words = spawn_words(commands, pen, &words, look.words());
+        let words = spawn_words(commands, pen, &words, look.words(), look.dense);
         commands.entity(body).add_child(words);
     }
     commands.entity(plate).add_child(body);
@@ -381,7 +380,13 @@ fn spawn_plate(
 /// The sentence, with what the trigger does standing out from when it does
 /// it. A line with mana in it is drawn whole: its marks are nodes of their
 /// own.
-fn spawn_words(commands: &mut Commands, pen: Pen<'_>, words: &str, size: f32) -> Entity {
+fn spawn_words(
+    commands: &mut Commands,
+    pen: Pen<'_>,
+    words: &str,
+    size: f32,
+    dense: bool,
+) -> Entity {
     if words.contains('{') {
         return crate::manaui::spawn_rich(
             commands,
@@ -392,6 +397,12 @@ fn spawn_words(commands: &mut Commands, pen: Pen<'_>, words: &str, size: f32) ->
         );
     }
     let (when, does) = split(words);
+    // Among many, what each does is what tells them apart; when it does it
+    // is the one thing they have in common.
+    if dense && !when.is_empty() {
+        let does = format!("\u{2026} {}", does.trim_start());
+        return say(commands, pen, &does, (size, palette::DOCK_INK), false, true);
+    }
     let line = say(commands, pen, when, (size, SOFT), false, true);
     let does = commands
         .spawn((

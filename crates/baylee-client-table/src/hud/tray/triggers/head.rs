@@ -92,18 +92,6 @@ pub(super) fn spawn_head(
     let left = end(commands, look, JustifyContent::FlexStart);
     let fold = fold_key(commands, drawn, look);
     commands.entity(left).add_child(fold);
-    if !look.touch {
-        let help = key(
-            commands,
-            pen,
-            look,
-            '\u{f11c}',
-            TriggerPress::Counts,
-            Phrase::TriggerSortKeys.text(lang).to_owned(),
-            &Tells::Dead,
-        );
-        commands.entity(left).add_child(help);
-    }
     let right = end(commands, look, JustifyContent::FlexEnd);
     let clock = clock(commands, pen);
     let counts = key(
@@ -191,7 +179,7 @@ const fn told(way: Way) -> (char, Phrase, &'static str) {
 }
 
 /// The quick orders in one row, between undo and redo on one side and the
-/// grouping on the other.
+/// grouping and the keys on the other.
 fn spawn_tools(
     commands: &mut Commands,
     drawn: &Drawn<'_>,
@@ -240,8 +228,11 @@ fn spawn_tools(
         );
         commands.entity(tools).add_child(one);
     }
-    if sheet.can_group() {
+    if sheet.can_group() || !look.touch {
         let rule = divider(commands, look);
+        commands.entity(tools).add_child(rule);
+    }
+    if sheet.can_group() {
         let group = key(
             commands,
             pen,
@@ -255,7 +246,19 @@ fn spawn_tools(
                 &Tells::Ready
             },
         );
-        commands.entity(tools).add_children(&[rule, group]);
+        commands.entity(tools).add_child(group);
+    }
+    if !look.touch {
+        let help = key(
+            commands,
+            pen,
+            look,
+            '\u{f11c}',
+            TriggerPress::Counts,
+            Phrase::TriggerSortKeys.text(lang).to_owned(),
+            &Tells::Only,
+        );
+        commands.entity(tools).add_child(help);
     }
     tools
 }

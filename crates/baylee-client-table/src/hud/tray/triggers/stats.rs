@@ -9,11 +9,42 @@ use baylee_client_core::triggerorder::sheet::key_of;
 /// Orders listed.
 const ORDERS: usize = 3;
 
-fn fact(commands: &mut Commands, look: Look, pen: Pen<'_>, card: Entity, name: &str, value: &str) {
-    let row = line(commands, look, GAP, JustifyContent::SpaceBetween);
-    let name = say(commands, pen, name, (12.0, SOFT), false, true);
-    let value = say(commands, pen, value, (12.5, palette::DOCK_INK), true, false);
-    commands.entity(row).add_children(&[name, value]);
+/// The width of a column of figures.
+const COLUMN: f32 = 44.0;
+
+/// One line: a name, and a figure for this game and one for every game.
+fn fact(
+    commands: &mut Commands,
+    look: Look,
+    card: Entity,
+    name: Entity,
+    figures: [Option<Entity>; 2],
+) {
+    let row = line(commands, look, 0.0, JustifyContent::FlexStart);
+    let holder = line(commands, look, 0.0, JustifyContent::FlexStart);
+    commands
+        .entity(holder)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.flex_grow = 1.0;
+            node.flex_basis = look.px(0);
+        });
+    commands.entity(holder).add_child(name);
+    commands.entity(row).add_child(holder);
+    for figure in figures {
+        let cell = line(commands, look, 4.0, JustifyContent::FlexEnd);
+        commands
+            .entity(cell)
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                node.width = look.px(COLUMN);
+                node.flex_shrink = 0.0;
+            });
+        if let Some(figure) = figure {
+            commands.entity(cell).add_child(figure);
+        }
+        commands.entity(row).add_child(cell);
+    }
     commands.entity(card).add_child(row);
 }
 
@@ -27,8 +58,8 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
             Node {
                 position_type: PositionType::Absolute,
                 right: look.px(SIDE),
-                top: look.px(if look.short { 52.0 } else { look.key() + 16.0 }),
-                width: look.px(340.0_f32.min(look.width - 2.0 * SIDE)),
+                top: look.px(0),
+                width: look.px(320.0_f32.min(look.width - 2.0 * SIDE)),
                 flex_direction: FlexDirection::Column,
                 row_gap: look.px(7),
                 padding: UiRect::all(look.px(14)),
@@ -58,9 +89,23 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
     commands.entity(head).add_children(&[title, forget]);
     commands.entity(card).add_child(head);
 
-    let split = |game: &dyn ToString, all: &dyn ToString| {
-        Phrase::TriggerStatsSplit.fill(lang, &[&game.to_string(), &all.to_string()])
+    let quiet =
+        |commands: &mut Commands, words: &str| say(commands, pen, words, (12.0, SOFT), false, true);
+    let figure = |commands: &mut Commands, n: u64| {
+        let n = n.to_string();
+        Some(say(
+            commands,
+            pen,
+            &n,
+            (12.5, palette::DOCK_INK),
+            true,
+            false,
+        ))
     };
+    // This game, and every game: under the marks the foot uses for them.
+    let heads = [foot::told(Reach::Game).0, foot::told(Reach::Always).0]
+        .map(|glyph| Some(mark(commands, pen, glyph, 11.0, SOFT)));
+    let met = quiet(commands, Phrase::TriggerStatsMet.text(lang));
     if counted.in_all == 0 {
         let none = say(
             commands,
@@ -70,18 +115,14 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
             false,
             true,
         );
-        commands.entity(card).add_child(none);
+        fact(commands, look, card, none, heads);
+        commands.entity(met).despawn();
     } else {
-        fact(
-            commands,
-            look,
-            pen,
-            card,
-            Phrase::TriggerStatsMet.text(lang),
-            &split(&counted.in_game, &counted.in_all),
-        );
+        let blank = quiet(commands, "");
+        fact(commands, look, card, blank, heads);
+        let figures = [counted.in_game, counted.in_all].map(|n| figure(commands, n.into()));
+        fact(commands, look, card, met, figures);
         for (order, times) in counted.orders.iter().take(ORDERS) {
-            let row = line(commands, look, GAP, JustifyContent::SpaceBetween);
             let order = say(
                 commands,
                 pen,
@@ -90,38 +131,13 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
                 false,
                 true,
             );
-            let holder = commands
-                .spawn((
-                    Node {
-                        flex_shrink: 1.0,
-                        min_width: look.px(0),
-                        padding: UiRect::left(look.px(10)),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .add_child(order)
-                .id();
-            let times = say(
-                commands,
-                pen,
-                &format!("\u{d7}{times}"),
-                (12.5, palette::CANDLE),
-                true,
-                false,
-            );
-            commands.entity(row).add_children(&[holder, times]);
-            commands.entity(card).add_child(row);
+            let times = figure(commands, u64::from(*times));
+            fact(commands, look, card, order, [None, times]);
         }
     }
-    fact(
-        commands,
-        look,
-        pen,
-        card,
-        Phrase::TriggerStatsRules.text(lang),
-        &split(&counted.answered.0, &counted.answered.1),
-    );
+    let rules = quiet(commands, Phrase::TriggerStatsRules.text(lang));
+    let figures = [counted.answered.0.into(), counted.answered.1].map(|n| figure(commands, n));
+    fact(commands, look, card, rules, figures);
     if !counted.brought.is_nothing() {
         let row = line(commands, look, GAP, JustifyContent::SpaceBetween);
         let name = say(
@@ -157,6 +173,12 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
     }
     let says = say(commands, pen, says.trim(), (11.0, SOFT), false, true);
     commands.entity(card).add_child(says);
+    commands
+        .entity(card)
+        .insert(Hint(Phrase::TriggerStatsSplit.fill(
+            lang,
+            &[&counted.in_game.to_string(), &counted.in_all.to_string()],
+        )));
     card
 }
 

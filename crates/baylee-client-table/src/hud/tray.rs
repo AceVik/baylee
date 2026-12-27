@@ -725,7 +725,13 @@ pub fn sync_tray(
         return;
     };
     let browser = super::BrowserGate {
-        sheet: super::SheetOwner::of(&duel.browser),
+        // What was answered without the player is not shown to them for the
+        // moment its answer is on its way.
+        sheet: if duel.triggers.goes_unseen() {
+            super::SheetOwner::Shut
+        } else {
+            super::SheetOwner::of(&duel.browser)
+        },
         ticked: duel.browser.ticked().clone(),
         filter: duel.browser.filter_field().clone(),
         typing: duel.browser.is_typing(),
@@ -1267,10 +1273,11 @@ pub fn dim_the_table(
     // two surfaces that dim this table dim it by the same arithmetic at the
     // same rate rather than by two fades that could disagree.
     // A sheet folded to its bar is out of the way so the table can be read.
-    let folded = duel
-        .trigger_sheet
-        .as_ref()
-        .is_some_and(|sheet| sheet.desk.folded);
+    let folded = duel.triggers.goes_unseen()
+        || duel
+            .trigger_sheet
+            .as_ref()
+            .is_some_and(|sheet| sheet.desk.folded);
     let target = if (duel.browser.dims_the_table() && !folded) || duel.ending().is_some() {
         1.0
     } else {

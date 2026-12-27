@@ -51,6 +51,8 @@ pub struct Triggers {
     unsaved: bool,
     /// Who sent the answer that is on its way, where it was not the player.
     by: Option<Answered>,
+    /// The question whose answer is on its way.
+    sent: Option<Sent>,
     /// Said for a moment after a rule has answered.
     pub note: Option<Note>,
     /// The row the pointer is on: what it comes from and what it is about are
@@ -58,6 +60,15 @@ pub struct Triggers {
     pub lit: Lit,
     /// The first digits of a place being typed.
     pub typed: Option<(usize, bevy::platform::time::Instant)>,
+}
+
+/// An answer the table has not shown yet.
+#[derive(Clone, Copy)]
+struct Sent {
+    /// The view that asked.
+    seq: u64,
+    /// The player was not asked.
+    unasked: bool,
 }
 
 /// What one row of the sheet lights on the table.
@@ -87,6 +98,13 @@ impl Triggers {
     #[must_use]
     pub const fn book(&self) -> Option<&Book> {
         self.book.as_ref()
+    }
+
+    /// Whether the question on the table has been answered without the player,
+    /// so there is nothing to show them.
+    #[must_use]
+    pub const fn goes_unseen(&self) -> bool {
+        matches!(self.sent, Some(Sent { unasked: true, .. }))
     }
 
     /// Changes the book, which is written on the next frame. Answers what
@@ -129,10 +147,25 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
         if duel.trigger_sheet.is_some() {
             duel.trigger_sheet = None;
         }
+        if duel.triggers.sent.is_some() {
+            duel.triggers.sent = None;
+        }
         if duel.triggers.lit != Lit::default() {
             duel.triggers.lit = Lit::default();
         }
         return;
+    }
+    if let Some(sent) = duel.triggers.sent {
+        // The question stands until the table moves on. Its answer is given
+        // once, and where it was refused the player decides on the sheet.
+        let stands = duel.view.as_ref().is_some_and(|view| view.seq == sent.seq);
+        if stands && duel.last_error.is_none() {
+            return;
+        }
+        duel.triggers.sent = None;
+        if !stands {
+            duel.trigger_sheet = None;
+        }
     }
     let (Some(view), Some(statics)) = (duel.view.as_ref(), duel.statics.as_ref()) else {
         return;
@@ -180,10 +213,23 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
 fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
     let chosen = duel.trigger_answer.take();
     let by = duel.triggers.by.take();
-    let (Some(chosen), Some(sheet), Some(game)) = (chosen, duel.trigger_sheet.take(), game(duel))
-    else {
+    // The sheet stands until the table moves on.
+    let (Some(chosen), Some(sheet), Some(game), Some(seq)) = (
+        chosen,
+        duel.trigger_sheet.clone(),
+        game(duel),
+        duel.view.as_ref().map(|view| view.seq),
+    ) else {
         return;
     };
+    // A second press on the way is the same answer.
+    if duel.triggers.sent.is_some_and(|sent| sent.seq == seq) {
+        return;
+    }
+    duel.triggers.sent = Some(Sent {
+        seq,
+        unasked: by.is_some(),
+    });
     if by.is_none() {
         let rule = sheet.rule_for(&chosen).ok();
         let reach = reach_of(&sheet, rule.is_some());
@@ -745,6 +791,41 @@ mod tests {
             world_on.resource::<Duel>().trigger_answer.is_some(),
             "sent by itself"
         );
+    }
+
+    /// The question stands until the host's next view: a rule answers it once
+    /// all the same, nothing is shown meanwhile, and a refusal is the
+    /// player's to look at.
+    #[test]
+    fn a_rule_answers_a_question_once() {
+        let rows = || vec![row(0, "Copper Tablet", ME), row(1, "Phyrexian Arena", ME)];
+        let mut world = world(asked(rows()), Preferences::default());
+        world.run_system_once(keep_up).unwrap();
+        let rule = {
+            let duel = world.resource::<Duel>();
+            let sheet = duel.trigger_sheet.as_ref().expect("the sheet");
+            sheet.rule_for(sheet.suggested()).expect("a rule")
+        };
+        let mut preferences = Preferences::default();
+        preferences.trigger_order.rules.lay(rule);
+        let mut world = self::world(asked(rows()), preferences);
+        for _ in 0..4 {
+            world.run_system_once(keep_up).unwrap();
+        }
+        let duel = world.resource::<Duel>();
+        assert_eq!(duel.outbox().len(), 1);
+        assert_eq!(duel.triggers.note.as_ref().expect("a note").triggers, 2);
+        assert!(duel.triggers.goes_unseen());
+
+        world.resource_mut::<Duel>().last_error = Some(baylee_client_core::i18n::Refusal::Said(
+            baylee_client_core::i18n::Phrase::PlanQuestionChanged,
+        ));
+        for _ in 0..3 {
+            world.run_system_once(keep_up).unwrap();
+        }
+        let duel = world.resource::<Duel>();
+        assert_eq!(duel.outbox().len(), 1, "nothing is sent a second time");
+        assert!(!duel.triggers.goes_unseen() && duel.trigger_sheet.is_some());
     }
 
     /// A question that ends unanswered by this client (the clock's) leaves
