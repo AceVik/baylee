@@ -1601,6 +1601,22 @@ server itself takes packages only once set to `BAYLEE_DEPLOY_FROM=release`
 itself, 2 h 43 min to the drain in 0.4.1.
 `baylee-deploy stage <tag> --from-source` stays the way to go without it.
 
+### The joint test
+
+`cargo dev joint` (Linux with Docker) tries the self-updating gateway with the
+real programs. It builds the server's programs twice from `HEAD`, as
+`0.5.4-t1` and `0.5.4-t2`, signs the packages with a key made for the run,
+serves them on loopback and runs the gateway's ignored `e2e_joint::` tests,
+each with a database and a folder of its own: first start, an update under a
+running casual table, refused packages, a version that does not come up, the
+update switch, the supervisor killed during a switch, and root in a container.
+`--work <dir>` keeps the builds (keep the path short, a socket lies under it);
+a word as argument runs only the scenarios whose name holds it. A failed
+scenario leaves its folder under `<dir>/r` with the gateway's log. It starts a
+gateway with its test-only variables (`BAYLEE_TEST_PACKAGES`), which only a
+build with `test-packages` reads. The compose file and the image, and the
+ranked points with Central, are not covered.
+
 ### Who else takes it: every gateway that runs itself
 
 Since 0.5.4 a gateway started with nothing but a database (crate
