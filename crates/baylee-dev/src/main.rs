@@ -12,6 +12,7 @@ mod e2e;
 mod features;
 mod fixture;
 mod gate;
+mod joint;
 mod keyring;
 mod lan_network;
 mod land;
@@ -150,6 +151,9 @@ enum Task {
     /// The client's end-to-end tests: real dev-control clients, one per test
     /// (`docs/dev/e2e.md`).
     E2e(e2e::E2e),
+    /// The self-updating gateway tried with the real programs, from two
+    /// packages built here and signed with a key of the run's own (Linux).
+    Joint(joint::Joint),
     /// Offline Tower design fixtures and adapter conformance; starts no game or service.
     Tower(tower::Options),
     /// Local interactive stack, Adventure failover checks and native PostgreSQL gate wrapper.
@@ -391,6 +395,7 @@ fn main() -> ExitCode {
             ),
             Task::Deploy { force } => ("deploy", deploy::run(force)),
             Task::E2e(options) => ("e2e", e2e::run(&options)),
+            Task::Joint(options) => ("joint", Ok(joint::run(&options))),
             Task::Tower(options) => ("tower", tower::run(options)),
             Task::Stack(options) => ("stack", stack::run(options)),
             Task::Android {

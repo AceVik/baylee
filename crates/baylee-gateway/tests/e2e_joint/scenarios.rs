@@ -1,0 +1,396 @@
+//! The points of the joint test that need no Central.
+
+use super::harness::{T1, T2, World, built, expected, saw};
+use baylee_companions::testkit::{Answer, Release};
+use baylee_package::Names;
+use std::time::Duration;
+
+/// A first version published, its gateway started and serving, and an account.
+async fn first(label: &str, mode: &str) -> World {
+    let mut world = World::new(label).await;
+    world.publish(&world.release(T1));
+    world.list(&[T1]);
+    world.choose(mode);
+    world.start();
+    world.up(T1, 300).await;
+    world.sign_in().await;
+    world
+}
+
+fn of(engines: &[String], version: &str) -> bool {
+    engines.iter().any(|package| package.starts_with(version))
+}
+
+fn publish_second(world: &World) {
+    world.publish(&world.release(T2));
+    world.list(&[T1, T2]);
+}
+
+async fn installed(world: &World) {
+    world
+        .wait("installed second version", 420, || {
+            world.line("release 0.5.4-t2 is installed")
+        })
+        .await;
+    world.up(T2, 60).await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn a_first_start_brings_the_package_and_plays() {
+    expected("a gateway told only its database fetches its package, starts agent and engines, and a table of two house seats ends");
+    let world = first("first", "install").await;
+    let processes = world.processes();
+    saw(&format!("processes: {processes:?}"));
+    assert!(
+        processes.iter().any(|(_, program)| program.ends_with("baylee-agent")
+            && program.to_string_lossy().contains("/state/packages/0.5.4-t1-")),
+        "the agent is the package's"
+    );
+    world.a_table_of_two_house_seats().await;
+    world.leave().await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn a_source_that_is_away_at_the_first_start_is_waited_for() {
+    expected("with no package to be had the gateway serves and says why; the package is fetched once it is there");
+    let mut world = World::new("away").await;
+    world.start();
+    let why = world
+        .wait("reason", 60, || world.line("release 0.5.4-t1:"))
+        .await;
+    saw(&why);
+    world
+        .wait("a serving gateway", 60, || {
+            std::net::TcpStream::connect(("127.0.0.1", world.port)).ok()
+        })
+        .await;
+    assert!(world.serving().is_none(), "no agent can be there");
+    world.publish(&world.release(T1));
+    world.list(&[T1]);
+    world.up(T1, 300).await;
+    saw("the agent came once the package was there");
+    world.leave().await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn an_update_leaves_a_running_table_on_its_engine() {
+    expected("the casual table goes on on t1's engine with the question it had; a new one starts on t2");
+    let world = first("update", "tell").await;
+    let mut table = world.a_table().await;
+    table.answer(4).await;
+    assert!(of(&world.engines(), T1), "{:?}", world.engines());
+    publish_second(&world);
+    world.choose("install");
+    installed(&world).await;
+    table.again(world.port).await;
+    let engines = world.engines();
+    saw(&format!("after the switch the engines are {engines:?}"));
+    assert!(of(&engines, T1), "the kept table is played on t1's engine");
+    table.answer(4).await;
+    let mut new = world.a_table().await;
+    let engines = world.engines();
+    saw(&format!("with a new table they are {engines:?}"));
+    assert!(of(&engines, T2) && of(&engines, T1), "one of each");
+    new.answer(2).await;
+    table.answer(2).await;
+    saw("ten answers on the old table, two on the new one");
+    world.leave().await;
+}
+
+/// Turns the switch off and on again, which makes the gateway look at once.
+async fn look_again(world: &World) -> usize {
+    world.choose("off");
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let from = world.log().len();
+    world.choose("install");
+    from
+}
+
+async fn refused(world: &World, case: &str, says: &str) {
+    let from = look_again(world).await;
+    let line = world
+        .wait(&format!("{case}: a line with {says:?}"), 120, || {
+            world.log()[from..]
+                .lines()
+                .find(|line| line.contains("updates: ") && line.contains(says))
+                .map(str::to_owned)
+        })
+        .await;
+    saw(&format!("{case}: {line}"));
+    world.up(T1, 20).await;
+    let packages = std::fs::read_dir(world.dir.join("state/packages")).expect("the store");
+    for entry in packages.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        assert!(!name.starts_with(T2), "{case}: {name} was kept");
+    }
+}
+
+fn put(world: &World, release: &Release, name: &str, answer: Answer) {
+    world.server.put(&release.path(name), answer);
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
+    expected("half a download, a damaged, wrongly signed, misnamed or older package and a source that is away: t1 goes on and says why");
+    let world = first("refused", "install").await;
+    let good = world.release(T2);
+    let names = Names::of(T2);
+
+    publish_second(&world);
+    put(&world, &good, &names.archive, Answer::Half(good.archive.clone()));
+    refused(&world, "half a download", "0.5.4-t2: GitHub:").await;
+
+    let mut bent = good.archive.clone();
+    let middle = bent.len() / 2;
+    bent[middle] ^= 1;
+    put(&world, &good, &names.archive, Answer::Whole(bent));
+    refused(&world, "damaged", "0.5.4-t2: the package was refused").await;
+
+    let other = another_seed();
+    world.publish(&world.pack(T2, &built(T2), &other));
+    refused(&world, "wrongly signed", "0.5.4-t2: the package was refused").await;
+
+    // The first version's genuine files, offered under the second's names.
+    let old = world.release(T1);
+    let was = Names::of(T1);
+    put(&world, &good, &names.manifest, Answer::Whole(old.manifest.clone()));
+    put(&world, &good, &names.signature, Answer::Whole(old.signature.clone()));
+    put(&world, &good, &names.archive, Answer::Whole(old.archive.clone()));
+    saw(&format!("offering {}'s files as {}'s", was.manifest, names.manifest));
+    refused(&world, "an older package renamed", "0.5.4-t2: the package was refused").await;
+
+    world.list(&[T1, "0.5.4-t0"]);
+    refused(&world, "only an older release", "this is the newest release").await;
+
+    world
+        .server
+        .put("/releases", Answer::Redirect("http://127.0.0.1:9/".into()));
+    refused(&world, "source away", "could not be asked").await;
+    world.leave().await;
+}
+
+fn another_seed() -> String {
+    use base64::Engine as _;
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).expect("OS randomness");
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// The second version's package with a gateway that answers `schema` as the
+/// first does and ends the moment it is to serve.
+fn broken(world: &World) -> Release {
+    let programs = world.dir.join("broken");
+    std::fs::create_dir_all(&programs).expect("a folder");
+    for name in [
+        "baylee-agent",
+        "baylee-engine-server",
+        "baylee-engine-standard-loops",
+    ] {
+        std::fs::copy(built(T2).join(name), programs.join(name)).expect("a program");
+    }
+    let stand_in = world.dir.join("bin/fake-part");
+    std::fs::copy(built(T2).join("fake-part"), &stand_in).expect("the stand-in");
+    let schema = std::process::Command::new(built(T1).join("baylee-gateway"))
+        .arg("schema")
+        .output()
+        .expect("the gateway says its schema");
+    let schema: serde_json::Value = serde_json::from_slice(&schema.stdout).expect("json");
+    let own = serde_json::json!({"program": "baylee-gateway", "version": T2,
+        "commit": std::fs::read_to_string(built(T2).join("commit")).expect("a commit"),
+        "schema": schema, "fault": "exits"});
+    std::fs::write(
+        programs.join("baylee-gateway"),
+        format!("#!{}\n{own}\n", stand_in.display()),
+    )
+    .expect("the script");
+    std::fs::set_permissions(
+        programs.join("baylee-gateway"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .expect("executable");
+    world.pack(T2, &programs, world.seed())
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn a_version_that_does_not_come_up_is_taken_back_and_not_tried_again() {
+    expected("t2's gateway ends at once: back to t1, the table goes on, and t2 is not tried again");
+    let world = first("broken", "tell").await;
+    let mut table = world.a_table().await;
+    table.answer(3).await;
+    world.publish(&broken(&world));
+    world.list(&[T1, T2]);
+    world.choose("install");
+    let line = world
+        .wait("the way back", 420, || world.line("does not come up"))
+        .await;
+    saw(&line);
+    world.up(T1, 120).await;
+    table.again(world.port).await;
+    table.answer(2).await;
+    let record = std::fs::read_to_string(world.dir.join("state/install.json")).expect("a record");
+    saw(&format!("install.json: {record}"));
+    assert!(record.contains(T2), "t2 is marked bad");
+    let from = look_again(&world).await;
+    let line = world
+        .wait("the second look", 120, || {
+            world.log()[from..]
+                .lines()
+                .find(|line| line.contains("not tried again"))
+                .map(str::to_owned)
+        })
+        .await;
+    saw(&line);
+    assert_eq!(world.log().matches("takes the place of").count(), 1);
+    world.leave().await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn the_switch_off_asks_nobody_and_tell_installs_nothing() {
+    expected("off: the release page is never asked; tell: the version is named, nothing downloaded; BAYLEE_UPDATES=off wins over the page's install");
+    let mut world = World::new("switch").await;
+    publish_second(&world);
+    world.publish(&world.release(T1));
+    world.choose("off");
+    world.start();
+    world.up(T1, 300).await;
+    let looked = |world: &World| world.server.asked().iter().filter(|p| p.starts_with("/releases")).count();
+    let fetched = |world: &World| world.server.asked().iter().filter(|p| p.contains(T2)).count();
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    assert_eq!((looked(&world), fetched(&world)), (0, 0));
+    saw("off: no request for the release page or for t2 in 20 s");
+    world.choose("tell");
+    let line = world
+        .wait("the notice", 60, || world.line("only tells"))
+        .await;
+    saw(&line);
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(fetched(&world), 0);
+    world.up(T1, 5).await;
+    world.stop().await;
+
+    world.start_with(&[("BAYLEE_UPDATES", "off")]);
+    world.choose("install");
+    world.up(T1, 120).await;
+    let before = looked(&world);
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    assert_eq!((looked(&world), fetched(&world)), (before, 0));
+    saw("BAYLEE_UPDATES=off with the page at install: nothing asked in 20 s");
+    world.leave().await;
+}
+
+/// SIGKILL of the supervisor at `step` of the switch, then a new start.
+async fn killed_at(step: &str) {
+    expected(&format!(
+        "killed at \"{step}\": every process ends, the next start arrives at t2 and the table is where it was"
+    ));
+    let mut world = first(&format!("kill-{step}"), "tell").await;
+    let mut table = world.a_table().await;
+    table.answer(3).await;
+    publish_second(&world);
+    world.choose("install");
+    let marker = match step {
+        "fetching" => Some("release 0.5.4-t2 is being fetched"),
+        "checked" => Some("release 0.5.4-t2 is here and checked"),
+        "switching" => Some("takes the place of"),
+        "installed" => Some("release 0.5.4-t2 is installed"),
+        _ => None,
+    };
+    let second = world.dir.join("state/packages/0.5.4-t2-");
+    let second = second.to_string_lossy().into_owned();
+    let until = std::time::Instant::now() + Duration::from_secs(420);
+    loop {
+        let there = match marker {
+            Some(marker) => world.log().contains(marker),
+            // The new gateway runs and is not yet written down as current.
+            None => world.processes().iter().any(|(_, program)| {
+                program.to_string_lossy().starts_with(&second) && program.ends_with("baylee-gateway")
+            }),
+        };
+        if there {
+            break;
+        }
+        assert!(std::time::Instant::now() < until, "{step} never came");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    world.kill();
+    let record = std::fs::read_to_string(world.dir.join("state/install.json")).unwrap_or_default();
+    saw(&format!("killed; install.json then: {}", record.trim()));
+    world.all_gone().await;
+    saw("every process of the gateway ended by itself");
+    world.start();
+    world.up(T2, 420).await;
+    table.again(world.port).await;
+    table.answer(2).await;
+    saw("t2 serves and the table goes on");
+    world.leave().await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn killed_while_the_package_is_fetched() {
+    killed_at("fetching").await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn killed_once_the_package_is_checked() {
+    killed_at("checked").await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn killed_while_the_parts_stop() {
+    killed_at("switching").await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn killed_while_the_new_gateway_comes_up() {
+    killed_at("starting").await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn killed_once_the_version_is_installed() {
+    killed_at("installed").await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn as_root_in_a_container_it_installs_and_a_full_disk_is_said() {
+    expected("as root with no room for a package: said, and the gateway serves; with room: the package, then the update, as for anybody");
+    let mut world = World::new("root").await;
+    world.publish(&world.release(T1));
+    world.list(&[T1]);
+    world.start_in_container("small", &["--tmpfs", &format!("{}:size=64m,mode=0700", world.dir.join("small").display())]);
+    let line = world
+        .wait("the full disk", 120, || world.line("MB are free"))
+        .await;
+    saw(&line);
+    world
+        .wait("a serving gateway", 60, || {
+            std::net::TcpStream::connect(("127.0.0.1", world.port)).ok()
+        })
+        .await;
+    world.stop_container();
+
+    world.start_in_container("rootstate", &[]);
+    world.up(T1, 300).await;
+    saw("as root the package is fetched and the agent runs");
+    assert!(world.line("runs as root").is_some(), "it warns");
+    // A new start looks at once; the folder is root's, so the page's choice
+    // is not written from here.
+    publish_second(&world);
+    world.restart_container();
+    installed(&world).await;
+    saw("as root the update is installed");
+    world.stop_container();
+    world.hand_back();
+    world.leave().await;
+}

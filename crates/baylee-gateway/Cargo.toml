@@ -117,6 +117,7 @@ image = { workspace = true, features = ["webp"] }
 baylee-tower-content.workspace = true
 baylee-tower-service.workspace = true
 baylee-tower-store.workspace = true
+baylee-package.workspace = true
 baylee-train = { path = "../baylee-train" }
 baylee-account = { workspace = true, features = ["client"] }
 central-api.workspace = true
