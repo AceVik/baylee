@@ -8929,13 +8929,14 @@ Central, just as unrated.
 ### Checking a deck before the queue
 
 A player's home gateway may have no card table, or an old one, and it has no
-part in the match. So its table never keeps a deck out of the queue. The client
-decides in this order (`baylee-client`, `lobby/ranked/native/deck.rs`):
+part in the match. So a missing table keeps no deck out of the queue. (A deck
+the home table calls illegal is still not offered on the ranked desk.) The
+client decides in this order (`baylee-client`,
+`lobby/ranked/native/deck.rs`):
 
 1. What is wrong with the deck by itself (size, copies, commander, colour
    identity, an unfinished card script) is refused at once.
-2. The official gateway of the account's Central is asked, unless it is the
-   home gateway and has already sent a filled table. Its answer decides.
+2. The official gateway of the account's Central is asked. Its answer decides.
 3. Without an answer the home table counts for what it knows to be broken.
 4. A deck nobody could check is queued. The host checks it before a game
    exists.

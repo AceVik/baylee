@@ -1,6 +1,6 @@
 //! A host that does not take a deck: asked beforehand it says why, and asked
 //! with the match in hand it refuses it before a game exists. Nobody is rated.
-use super::{Player, Registered, common, replication};
+use super::{Player, Registered, common, consent, replication};
 use baylee_account::{
     SeatRefusal,
     ranked::{QueueState, Request, Response},
@@ -63,6 +63,7 @@ pub(super) fn round(host: &Registered, players: &mut [Player; 2]) {
 
     let seats = replication::join(players);
     assert_eq!(seats[0].match_id, seats[1].match_id);
+    consent::approve(players, seats[0].match_id, &[host], |_| {});
     let play = |player: &Player| {
         let route = replication::status(player, seats[0].match_id);
         player.account.play_ranked_replica(
