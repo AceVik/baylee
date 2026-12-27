@@ -148,14 +148,36 @@ const SHORT: f32 = 560.0;
 /// Below this width the forecast leaves out what is said elsewhere.
 const NARROW: f32 = 620.0;
 
+/// The fonts, and how much larger than at a desk everything is drawn.
+#[derive(Clone, Copy)]
+struct Pen<'a> {
+    fonts: &'a UiFonts,
+    zoom: f32,
+}
+
+impl Drawn<'_> {
+    const fn pen(&self, look: Look) -> Pen<'_> {
+        Pen {
+            fonts: self.grid.fonts,
+            zoom: look.zoom,
+        }
+    }
+}
+
 /// How the sheet is measured this time.
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[allow(clippy::struct_excessive_bools)] // independent measures of the room
 pub(super) struct Look {
-    /// The panel's width.
+    /// The panel's width, in the sheet's own measure.
     width: f32,
+    /// How much larger than at a desk everything is drawn. A canvas laid out
+    /// for a desk is shrunk onto a phone, and the sheet is a phone's whole
+    /// screen: it takes the room back.
+    zoom: f32,
     /// A finger presses here.
     touch: bool,
+    /// The side of a target 44 points wide, in the sheet's own measure.
+    finger: f32,
     /// Rows stand close together.
     close: bool,
     /// The window is too low for two-line bars.
@@ -165,10 +187,13 @@ pub(super) struct Look {
 }
 
 impl Look {
-    fn of(width: f32, window: Vec2, touch: bool, rows: usize) -> Self {
+    fn of(width: f32, window: Vec2, (zoom, ui): (f32, f32), touch: bool, rows: usize) -> Self {
         let short = window.y < SHORT;
+        let width = width / zoom;
         Self {
             width,
+            zoom,
+            finger: 44.0 / (zoom * ui.max(0.1)),
             touch,
             close: rows >= MANY || short,
             short,
@@ -176,9 +201,16 @@ impl Look {
         }
     }
 
+    /// A length on the sheet.
+    fn px(self, length: impl Into<f64>) -> Val {
+        #[allow(clippy::cast_possible_truncation)] // a handful of pixels
+        let length = length.into() as f32;
+        Val::Px(length * self.zoom)
+    }
+
     /// The side of a control.
     const fn key(self) -> f32 {
-        if self.touch { 44.0 } else { 30.0 }
+        if self.touch { self.finger } else { 30.0 }
     }
 
     /// The width of a row's picture.
@@ -207,8 +239,8 @@ impl Look {
 
 /// Where the sheet stands in a band this large: in the middle, as wide as it
 /// may be. Its height is what its rows need, up to the band's.
-pub(super) fn placement(band: (f32, f32)) -> Placement {
-    let width = (band.0 - 2.0 * CLEAR).clamp(Placement::MIN_W.min(band.0), WIDEST);
+pub(super) fn placement(band: (f32, f32), zoom: f32) -> Placement {
+    let width = (band.0 - 2.0 * CLEAR).clamp(Placement::MIN_W.min(band.0), WIDEST * zoom);
     Placement {
         left: ((band.0 - width) / 2.0).max(0.0),
         top: CLEAR,
@@ -217,19 +249,33 @@ pub(super) fn placement(band: (f32, f32)) -> Placement {
     }
 }
 
+/// How much larger than at a desk the sheet is drawn in a window seen this
+/// high, on a canvas laid out at `ui` of its size.
+pub(super) fn zoom(seen: Vec2, ui: f32) -> f32 {
+    if seen.y < SHORT && ui > 0.0 {
+        (READABLE / ui).clamp(1.0, 2.2)
+    } else {
+        1.0
+    }
+}
+
+/// The least a phone draws the sheet at, against a desk.
+const READABLE: f32 = 0.82;
+
 /// A line of writing. It wraps where `wraps`.
 fn say(
     commands: &mut Commands,
-    fonts: &UiFonts,
+    pen: Pen<'_>,
     text: &str,
     (size, ink): (f32, Color),
     bold: bool,
     wraps: bool,
 ) -> Entity {
+    let size = size * pen.zoom;
     let face = if bold {
-        tf_bold(fonts, size)
+        tf_bold(pen.fonts, size)
     } else {
-        tf(fonts, size)
+        tf(pen.fonts, size)
     };
     let line = commands
         .spawn((
@@ -246,11 +292,11 @@ fn say(
 }
 
 /// A mark out of the icon font.
-fn mark(commands: &mut Commands, fonts: &UiFonts, glyph: char, size: f32, ink: Color) -> Entity {
+fn mark(commands: &mut Commands, pen: Pen<'_>, glyph: char, size: f32, ink: Color) -> Entity {
     commands
         .spawn((
             Text::new(glyph.to_string()),
-            icon_tf(fonts, size),
+            icon_tf(pen.fonts, size * pen.zoom),
             TextColor(ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
@@ -271,7 +317,7 @@ enum Tells {
 /// A square button of one mark. Its tooltip names it, and its key.
 fn key(
     commands: &mut Commands,
-    fonts: &UiFonts,
+    pen: Pen<'_>,
     look: Look,
     glyph: char,
     control: TriggerPress,
@@ -283,16 +329,16 @@ fn key(
         Tells::On => palette::CANDLE,
         Tells::Dead => SOFT.with_alpha(0.38),
     };
-    let glyph = mark(commands, fonts, glyph, 13.0, ink);
+    let glyph = mark(commands, pen, glyph, 13.0, ink);
     let side = look.key();
     let button = commands
         .spawn((
             Node {
-                width: px(side),
-                height: px(side),
+                width: look.px(side),
+                height: look.px(side),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border: UiRect::all(px(1)),
+                border: UiRect::all(look.px(1)),
                 border_radius: btn_radius(),
                 flex_shrink: 0.0,
                 ..default()
@@ -339,14 +385,14 @@ fn keyed(lang: Lang, name: &str, cap: &str) -> String {
 }
 
 /// A row that only holds others.
-fn line(commands: &mut Commands, gap: f32, justify: JustifyContent) -> Entity {
+fn line(commands: &mut Commands, look: Look, gap: f32, justify: JustifyContent) -> Entity {
     commands
         .spawn((
             Node {
                 align_items: AlignItems::Center,
                 justify_content: justify,
-                column_gap: px(gap),
-                min_width: px(0),
+                column_gap: look.px(gap),
+                min_width: look.px(0),
                 ..default()
             },
             Pickable::IGNORE,
@@ -370,7 +416,10 @@ pub(super) struct Drawn<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct Stand {
     pub place: Placement,
-    pub window: Vec2,
+    /// The window as it is seen, whatever canvas is laid out in it.
+    pub seen: Vec2,
+    pub zoom: f32,
+    pub ui: f32,
     pub touch: bool,
     pub scroll_y: f32,
 }
@@ -387,7 +436,13 @@ pub(super) fn spawn_sheet(
 ) -> Entity {
     let pile = drawn.arrangement.cards(Row::Pile(0));
     let runs = drawn.sheet.runs(pile, &drawn.grid.view.trigger_order);
-    let look = Look::of(stand.place.width, stand.window, stand.touch, runs.len());
+    let look = Look::of(
+        stand.place.width,
+        stand.seen,
+        (stand.zoom, stand.ui),
+        stand.touch,
+        runs.len(),
+    );
     let folded = drawn.sheet.desk.folded;
     let (top, bottom) = if look.short {
         (6.0, 6.0)
@@ -402,8 +457,8 @@ pub(super) fn spawn_sheet(
             TrayBand,
             Node {
                 position_type: PositionType::Absolute,
-                left: px(0),
-                right: px(0),
+                left: look.px(0),
+                right: look.px(0),
                 top: px(top),
                 bottom: px(bottom),
                 flex_direction: FlexDirection::Column,
@@ -427,8 +482,8 @@ pub(super) fn spawn_sheet(
                 max_height: percent(100),
                 margin: UiRect::left(px(stand.place.left)),
                 flex_direction: FlexDirection::Column,
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(RADIUS)),
+                border: UiRect::all(look.px(1)),
+                border_radius: BorderRadius::all(look.px(RADIUS)),
                 ..default()
             },
             BackgroundColor(palette::DOCK_GROUND),
@@ -450,8 +505,8 @@ pub(super) fn spawn_sheet(
             Node {
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
-                min_width: px(0),
-                min_height: px(0),
+                min_width: look.px(0),
+                min_height: look.px(0),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -463,11 +518,11 @@ pub(super) fn spawn_sheet(
     row::spawn_rows(
         commands, list, &drawn, &runs, &outlook, look, textures, assets, cards,
     );
-    drag::spawn_gap(commands, list);
+    drag::spawn_gap(commands, list, look);
     let body = commands
         .spawn((
             Node {
-                min_height: px(0),
+                min_height: look.px(0),
                 flex_shrink: 1.0,
                 ..default()
             },
@@ -486,12 +541,15 @@ pub(super) fn spawn_sheet(
     );
     // Over the list's edge and not beside it, so the rows stand as wide with
     // it as without it.
-    commands.entity(bar).entry::<Node>().and_modify(|mut node| {
-        node.position_type = PositionType::Absolute;
-        node.right = px(3);
-        node.top = px(4);
-        node.bottom = px(4);
-    });
+    commands
+        .entity(bar)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.position_type = PositionType::Absolute;
+            node.right = look.px(3);
+            node.top = look.px(4);
+            node.bottom = look.px(4);
+        });
     commands.entity(bar).insert((
         crate::hud::ledge::log::OnDemandScrollbar(list),
         Visibility::Hidden,

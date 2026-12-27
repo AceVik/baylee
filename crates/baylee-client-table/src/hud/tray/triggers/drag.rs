@@ -88,14 +88,14 @@ impl TriggerDrag {
 }
 
 /// Spawns the gap, hidden until a row is carried.
-pub(super) fn spawn_gap(commands: &mut Commands, list: Entity) {
+pub(super) fn spawn_gap(commands: &mut Commands, list: Entity, look: super::Look) {
     let gap = commands
         .spawn((
             TriggerGap,
             Node {
                 position_type: PositionType::Absolute,
-                left: px(SIDE - 6.0),
-                right: px(SIDE - 6.0),
+                left: look.px(SIDE - 6.0),
+                right: look.px(SIDE - 6.0),
                 height: px(0),
                 border: UiRect::top(px(3)),
                 border_radius: BorderRadius::all(px(2)),

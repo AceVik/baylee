@@ -802,7 +802,7 @@ fn asking_for_stack_targets_keeps_short_and_long_lists_centred() {
             let stack_clear = super::super::stack::STACK_PANEL_W + 24.0;
             for clearance in [0.0, stack_clear] {
                 let (place, _) = tray_placement(
-                    false,
+                    None,
                     &browser,
                     Some(&question),
                     &view,
@@ -851,7 +851,7 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
     let at = |left: f32| Some(Rect::new(left, 0.0, left + panel_w, 400.0));
     let place = |panel| {
         tray_placement(
-            false,
+            None,
             &browser,
             Some(&question),
             &view,
@@ -875,7 +875,7 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
     let wide_band = band_in(Vec2::new(wide, 960.0));
     let on_wide = |panel| {
         tray_placement(
-            false,
+            None,
             &browser,
             Some(&question),
             &view,
@@ -919,7 +919,7 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
     // In the window's middle, with no room on either side, it stays centred.
     let narrow_band = band_in(Vec2::new(1280.0, 960.0));
     let narrow = tray_placement(
-        false,
+        None,
         &browser,
         Some(&question),
         &view,
@@ -947,7 +947,7 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
         height: 500.0,
     };
     let (kept, _) = tray_placement(
-        false,
+        None,
         &by_hand,
         None,
         &view,
@@ -1549,7 +1549,7 @@ fn trigger_order_dialog_stays_centred_and_closes_after_the_answer() {
     let band = band_in(Vec2::new(1280.0, 960.0));
     let stack_clear = super::super::stack::STACK_PANEL_W + 24.0;
     let (place, _) = tray_placement(
-        false,
+        None,
         &duel.browser,
         duel.interaction.as_ref(),
         &view_ordering,

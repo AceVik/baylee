@@ -131,7 +131,7 @@ fn signed(n: i64) -> String {
 /// out. `from` also says where the life came from.
 fn figures(
     commands: &mut Commands,
-    fonts: &UiFonts,
+    pen: Pen<'_>,
     into: Entity,
     told: &Told,
     size: f32,
@@ -140,10 +140,10 @@ fn figures(
     let m = &told.moved;
     let mut put = |glyph: Option<char>, text: String, ink: Color, bold: bool| {
         if let Some(glyph) = glyph {
-            let glyph = mark(commands, fonts, glyph, size * 0.78, SOFT);
+            let glyph = mark(commands, pen, glyph, size * 0.78, SOFT);
             commands.entity(into).add_child(glyph);
         }
-        let text = say(commands, fonts, &text, (size, ink), bold, false);
+        let text = say(commands, pen, &text, (size, ink), bold, false);
         commands.entity(into).add_child(text);
     };
     if m.life != 0 {
@@ -192,11 +192,11 @@ pub(super) fn spawn_step(
     let cell = commands
         .spawn((
             Node {
-                width: px(look.outlook()),
+                width: look.px(look.outlook()),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
                 justify_content: JustifyContent::Center,
-                row_gap: px(if look.close { 1.0 } else { 4.0 }),
+                row_gap: look.px(if look.close { 1.0 } else { 4.0 }),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -206,27 +206,27 @@ pub(super) fn spawn_step(
     let Some(step) = outlook.forecast.steps.get(place) else {
         return cell;
     };
-    let fonts = drawn.grid.fonts;
+    let pen = drawn.pen(look);
     let size = if look.close { 12.0 } else { 13.5 };
     let mut hint = Vec::new();
     if step.never {
         hint.push(Phrase::TriggerForecastNever.text(drawn.lang).to_owned());
-        let row = line(commands, 5.0, JustifyContent::FlexEnd);
-        let glyph = mark(commands, fonts, '\u{f05e}', size * 0.9, SOFT);
+        let row = line(commands, look, 5.0, JustifyContent::FlexEnd);
+        let glyph = mark(commands, pen, '\u{f05e}', size * 0.9, SOFT);
         commands.entity(row).add_child(glyph);
         commands.entity(cell).add_child(row);
     }
     let lines = told(drawn, &step.moved);
     for told in lines.iter().take(LINES) {
-        let row = line(commands, 5.0, JustifyContent::FlexEnd);
+        let row = line(commands, look, 5.0, JustifyContent::FlexEnd);
         if !look.narrow {
-            let who = say(commands, fonts, &told.who, (size - 1.5, SOFT), false, false);
+            let who = say(commands, pen, &told.who, (size - 1.5, SOFT), false, false);
             let holder = commands
                 .spawn((
                     Node {
                         flex_grow: 1.0,
-                        flex_basis: px(0),
-                        min_width: px(0),
+                        flex_basis: look.px(0),
+                        min_width: look.px(0),
                         overflow: Overflow::clip(),
                         ..default()
                     },
@@ -236,14 +236,14 @@ pub(super) fn spawn_step(
                 .id();
             commands.entity(row).add_child(holder);
         }
-        figures(commands, fonts, row, told, size, false);
+        figures(commands, pen, row, told, size, false);
         commands.entity(cell).add_child(row);
     }
     hint.extend(in_words(drawn, &step.moved));
     if step.open {
         hint.push(Phrase::TriggerForecastOpen.text(drawn.lang).to_owned());
-        let row = line(commands, 5.0, JustifyContent::FlexEnd);
-        let glyph = mark(commands, fonts, '\u{f059}', size, SOFT);
+        let row = line(commands, look, 5.0, JustifyContent::FlexEnd);
+        let glyph = mark(commands, pen, '\u{f059}', size, SOFT);
         commands.entity(row).add_child(glyph);
         commands.entity(cell).add_child(row);
     }
@@ -267,8 +267,8 @@ pub(super) fn spawn_total(
     look: Look,
     outlook: &Outlook,
 ) -> Entity {
-    let fonts = drawn.grid.fonts;
-    let total = line(commands, 16.0, JustifyContent::FlexEnd);
+    let pen = drawn.pen(look);
+    let total = line(commands, look, 16.0, JustifyContent::FlexEnd);
     let forecast = &outlook.forecast;
     let lang = drawn.lang;
     let mut hint = vec![Phrase::TriggerForecast.text(lang).to_owned()];
@@ -285,16 +285,16 @@ pub(super) fn spawn_total(
         3
     };
     for told in lines.iter().take(room) {
-        let one = line(commands, 5.0, JustifyContent::FlexEnd);
-        let who = say(commands, fonts, &told.who, (12.0, SOFT), false, false);
+        let one = line(commands, look, 5.0, JustifyContent::FlexEnd);
+        let who = say(commands, pen, &told.who, (12.0, SOFT), false, false);
         commands.entity(one).add_child(who);
-        figures(commands, fonts, one, told, 13.5, true);
+        figures(commands, pen, one, told, 13.5, true);
         commands.entity(total).add_child(one);
     }
     if lines.len() > room {
         let more = say(
             commands,
-            fonts,
+            pen,
             &format!("+{}", lines.len() - room),
             (12.0, SOFT),
             true,
@@ -303,18 +303,18 @@ pub(super) fn spawn_total(
         commands.entity(total).add_child(more);
     }
     if let Some((glyph, phrase, ink)) = ending {
-        let one = line(commands, 6.0, JustifyContent::FlexEnd);
-        let glyph = mark(commands, fonts, glyph, 13.0, ink);
-        let words = say(commands, fonts, phrase.text(lang), (13.5, ink), true, false);
+        let one = line(commands, look, 6.0, JustifyContent::FlexEnd);
+        let glyph = mark(commands, pen, glyph, 13.0, ink);
+        let words = say(commands, pen, phrase.text(lang), (13.5, ink), true, false);
         commands.entity(one).add_children(&[glyph, words]);
         commands.entity(total).add_child(one);
     }
     if forecast.open > 0 {
-        let one = line(commands, 4.0, JustifyContent::FlexEnd);
-        let glyph = mark(commands, fonts, '\u{f059}', 12.0, SOFT);
+        let one = line(commands, look, 4.0, JustifyContent::FlexEnd);
+        let glyph = mark(commands, pen, '\u{f059}', 12.0, SOFT);
         let count = say(
             commands,
-            fonts,
+            pen,
             &format!("\u{d7}{}", forecast.open),
             (12.0, SOFT),
             false,

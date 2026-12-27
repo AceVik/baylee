@@ -21,8 +21,8 @@ pub(super) fn spawn_edge(
         .spawn((
             Node {
                 align_items: AlignItems::Center,
-                column_gap: px(GAP),
-                padding: UiRect::axes(px(SIDE), px(if look.short { 1.0 } else { 4.0 })),
+                column_gap: look.px(GAP),
+                padding: UiRect::axes(look.px(SIDE), look.px(if look.short { 1.0 } else { 4.0 })),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -32,7 +32,7 @@ pub(super) fn spawn_edge(
     let rail = commands
         .spawn((
             Node {
-                width: px(look.rail()),
+                width: look.px(look.rail()),
                 justify_content: JustifyContent::Center,
                 flex_shrink: 0.0,
                 ..default()
@@ -40,11 +40,11 @@ pub(super) fn spawn_edge(
             Pickable::IGNORE,
         ))
         .id();
-    let glyph = mark(commands, drawn.grid.fonts, glyph, 11.0, palette::CANDLE);
+    let glyph = mark(commands, drawn.pen(look), glyph, 11.0, palette::CANDLE);
     commands.entity(rail).add_child(glyph);
     let words = say(
         commands,
-        drawn.grid.fonts,
+        drawn.pen(look),
         phrase.text(drawn.lang),
         (11.5, SOFT),
         false,

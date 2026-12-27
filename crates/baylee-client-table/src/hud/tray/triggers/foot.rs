@@ -8,11 +8,11 @@ use baylee_client_core::triggerorder::rule::NoRule;
 use crate::hud::{PromptAction, PromptButton};
 
 /// How many triggers wait.
-pub(super) fn spawn_count(commands: &mut Commands, drawn: &Drawn<'_>) -> Entity {
+pub(super) fn spawn_count(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
     let count = drawn.grid.view.trigger_order.len().to_string();
     say(
         commands,
-        drawn.grid.fonts,
+        drawn.pen(look),
         &Phrase::TriggerSortCount.fill(drawn.lang, &[&count]),
         (13.0, palette::DOCK_INK),
         true,
@@ -40,11 +40,11 @@ pub(super) fn spawn_foot(
                 } else {
                     AlignItems::Stretch
                 },
-                row_gap: px(GAP),
-                column_gap: px(GAP),
-                padding: UiRect::axes(px(SIDE), px(if look.short { 5.0 } else { 11.0 })),
-                border: UiRect::top(px(1)),
-                border_radius: BorderRadius::bottom(px(RADIUS - 1.0)),
+                row_gap: look.px(GAP),
+                column_gap: look.px(GAP),
+                padding: UiRect::axes(look.px(SIDE), look.px(if look.short { 5.0 } else { 11.0 })),
+                border: UiRect::top(look.px(1)),
+                border_radius: BorderRadius::bottom(look.px(RADIUS - 1.0)),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -53,15 +53,15 @@ pub(super) fn spawn_foot(
             Pickable::IGNORE,
         ))
         .id();
-    let sums = line(commands, GAP, JustifyContent::SpaceBetween);
-    let count = spawn_count(commands, drawn);
+    let sums = line(commands, look, GAP, JustifyContent::SpaceBetween);
+    let count = spawn_count(commands, drawn, look);
     let total = outlook::spawn_total(commands, drawn, look, outlook);
     commands.entity(sums).add_children(&[count, total]);
-    let acts = line(commands, GAP, JustifyContent::Center);
+    let acts = line(commands, look, GAP, JustifyContent::Center);
     commands
         .entity(acts)
         .entry::<Node>()
-        .and_modify(|mut node| node.flex_grow = 1.0);
+        .and_modify(move |mut node| node.flex_grow = 1.0);
     let reach = spawn_reach(commands, drawn, look, pile);
     let confirm = spawn_confirm(commands, drawn, look);
     commands.entity(acts).add_children(&[reach, confirm]);
@@ -120,23 +120,23 @@ fn spawn_reach(
     look: Look,
     pile: &[ObjectId],
 ) -> Entity {
-    let fonts = drawn.grid.fonts;
+    let pen = drawn.pen(look);
     let lang = drawn.lang;
     let rule = drawn.sheet.rule_for(pile);
     let now = crate::triggersheet::reach_of(drawn.sheet, rule.is_ok());
     let control = commands
         .spawn((
             Node {
-                height: px(look.key().max(36.0)),
+                height: look.px(look.key().max(36.0)),
                 flex_grow: 1.0,
-                flex_basis: px(0),
-                min_width: px(0),
-                border: UiRect::all(px(1)),
+                flex_basis: look.px(0),
+                min_width: look.px(0),
+                border: UiRect::all(look.px(1)),
                 border_radius: btn_radius(),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(KEY),
+            BackgroundColor(palette::DOCK_GROUND),
             BorderColor::all(palette::LOG_GLASS_RULE),
             Pickable::IGNORE,
         ))
@@ -152,7 +152,7 @@ fn spawn_reach(
         } else {
             SOFT
         };
-        let glyph = mark(commands, fonts, glyph, 13.0, ink);
+        let glyph = mark(commands, pen, glyph, 13.0, ink);
         let hint = match &rule {
             Err(why) if dead => format!("{}\n{}", name.text(lang), why_not(drawn, why)),
             _ => format!("{}\n{}", keyed(lang, name.text(lang), "M"), says.text(lang)),
@@ -164,12 +164,12 @@ fn spawn_reach(
                     width: if chosen {
                         Val::Auto
                     } else {
-                        px(look.key().max(38.0))
+                        look.px(look.key().max(38.0))
                     },
                     flex_grow: if chosen { 1.0 } else { 0.0 },
-                    min_width: px(0),
-                    column_gap: px(8),
-                    padding: UiRect::horizontal(px(8)),
+                    min_width: look.px(0),
+                    column_gap: look.px(8),
+                    padding: UiRect::horizontal(look.px(8)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border_radius: btn_radius(),
@@ -187,7 +187,7 @@ fn spawn_reach(
         if chosen {
             let words = say(
                 commands,
-                fonts,
+                pen,
                 name.text(lang),
                 (13.0, palette::CANDLE),
                 true,
@@ -216,7 +216,7 @@ fn spawn_reach(
 fn spawn_confirm(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
     let words = say(
         commands,
-        drawn.grid.fonts,
+        drawn.pen(look),
         Phrase::BrowseConfirm.text(drawn.lang),
         (14.0, palette::DOCK_GROUND),
         true,
@@ -230,9 +230,9 @@ fn spawn_confirm(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Enti
                 action: PromptAction::Confirm,
             },
             Node {
-                height: px(look.key().max(36.0)),
+                height: look.px(look.key().max(36.0)),
                 flex_grow: 1.0,
-                flex_basis: px(0),
+                flex_basis: look.px(0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: btn_radius(),

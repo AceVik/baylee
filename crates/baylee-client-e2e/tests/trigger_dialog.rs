@@ -113,7 +113,7 @@ fn a_table_of(client: &Client, players: usize) -> Result<()> {
 
 /// Plays `card`, which sets everything on the board off.
 fn play(client: &Client, card: &str) -> Result<()> {
-    client.wait_for("a quiet main phase", LONG, |s| {
+    let screen = client.wait_for("a quiet main phase", LONG, |s| {
         s.at_rest()
             && s.at("/view/awaiting") == s.at("/view/seat")
             && s.at("/interaction/pending")
@@ -121,7 +121,13 @@ fn play(client: &Client, card: &str) -> Result<()> {
                 .contains("Priority")
             && s.at("/view/stack").as_array().is_some_and(Vec::is_empty)
     })?;
-    client.click(in_hand(card))?;
+    let (x, y) = screen
+        .cards_in("hand")
+        .find(|c| c.name == card)
+        .with_context(|| format!("{card} in the hand"))?
+        .rect
+        .centre();
+    client.click(at(x, y))?;
     if card == "Ornithopter" {
         client.wait_until("it is armed", |s| !s.at("/armed").is_null())?;
         client.press("Space")?;

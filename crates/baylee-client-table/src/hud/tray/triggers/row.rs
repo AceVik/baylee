@@ -12,13 +12,9 @@ const AIR: f32 = 3.0;
 
 /// The trigger's card by the name the player reads.
 pub(super) fn name_of(drawn: &Drawn<'_>, trigger: &OrderedTrigger) -> String {
-    drawn
-        .rows
-        .iter()
-        .find(|row| row.id == trigger.handle)
-        .map(|row| row.name.clone())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| trigger.name.clone())
+    let text = sheet::card_of(trigger, drawn.grid.view)
+        .and_then(|card| drawn.faces.texts.face(card.index, card.face));
+    baylee_client_core::card_face::shown_name(&trigger.name, text.as_ref()).to_string()
 }
 
 /// The words of a row's trigger, in the player's language.
@@ -58,9 +54,19 @@ fn about(drawn: &Drawn<'_>, trigger: &OrderedTrigger, copies: usize) -> String {
     });
     // Copies stand for several events: one object's name would be one of them.
     let object = trigger.about_name.as_ref().filter(|_| copies == 1);
+    // In the player's language where the object can still be looked up.
+    let object = object.map(|name| {
+        trigger
+            .about_object
+            .and_then(|id| view.object(id))
+            .map_or_else(
+                || name.clone(),
+                |object| crate::face::name_in(object, view, drawn.faces.texts, drawn.lang),
+            )
+    });
     match (object, player) {
         (Some(name), Some(player)) => format!("{name} \u{b7} {player}"),
-        (Some(name), None) => name.clone(),
+        (Some(name), None) => name,
         (None, Some(player)) => player,
         (None, None) => String::new(),
     }
@@ -142,10 +148,10 @@ fn spawn_row(
             UiButton,
             Node {
                 align_items: AlignItems::Center,
-                column_gap: px(GAP),
+                column_gap: look.px(GAP),
                 width: percent(100),
-                min_height: px(if look.touch { 44.0 } else { 0.0 }),
-                padding: UiRect::axes(px(SIDE), px(AIR)),
+                min_height: look.px(if look.touch { look.key() } else { 0.0 }),
+                padding: UiRect::axes(look.px(SIDE), look.px(AIR)),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -158,7 +164,7 @@ fn spawn_row(
     let rail = commands
         .spawn((
             Node {
-                width: px(look.rail()),
+                width: look.px(look.rail()),
                 align_self: AlignSelf::Stretch,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -174,17 +180,17 @@ fn spawn_row(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: px(middle),
-                width: px(2),
+                left: look.px(middle),
+                width: look.px(2),
                 top: if state.place == 0 {
                     percent(50)
                 } else {
-                    px(-AIR)
+                    look.px(-AIR)
                 },
                 bottom: if state.place + 1 == state.of {
                     percent(50)
                 } else {
-                    px(-AIR)
+                    look.px(-AIR)
                 },
                 ..default()
             },
@@ -196,7 +202,7 @@ fn spawn_row(
     let side = if look.close { 24.0 } else { 28.0 };
     let number = say(
         commands,
-        drawn.grid.fonts,
+        drawn.pen(look),
         &(state.place + 1).to_string(),
         (
             if look.close { 12.5 } else { 14.0 },
@@ -212,11 +218,11 @@ fn spawn_row(
     let stop = commands
         .spawn((
             Node {
-                width: px(side),
-                height: px(side),
+                width: look.px(side),
+                height: look.px(side),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border: UiRect::all(px(1)),
+                border: UiRect::all(look.px(1)),
                 border_radius: BorderRadius::MAX,
                 ..default()
             },
@@ -260,7 +266,7 @@ fn spawn_picture(
         assets,
         drawn.grid.fonts,
         cards,
-        look.picture(),
+        look.picture() * look.zoom,
     );
     // The picture is the link, and not the row: a preview opened from the
     // row would stand over the words the player is reading.
@@ -288,7 +294,7 @@ fn spawn_plate(
     state: Standing,
     picture: Entity,
 ) -> Entity {
-    let fonts = drawn.grid.fonts;
+    let pen = drawn.pen(look);
     let edge = if state.held {
         palette::CANDLE
     } else if state.focused {
@@ -300,13 +306,13 @@ fn spawn_plate(
         .spawn((
             Node {
                 flex_grow: 1.0,
-                flex_basis: px(0),
-                min_width: px(0),
+                flex_basis: look.px(0),
+                min_width: look.px(0),
                 align_items: AlignItems::Center,
-                column_gap: px(GAP),
-                padding: UiRect::axes(px(GAP), px(if look.close { 4.0 } else { 8.0 })),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(6)),
+                column_gap: look.px(GAP),
+                padding: UiRect::axes(look.px(GAP), look.px(if look.close { 4.0 } else { 8.0 })),
+                border: UiRect::all(look.px(1)),
+                border_radius: BorderRadius::all(look.px(6)),
                 ..default()
             },
             BackgroundColor(if state.held {
@@ -324,18 +330,18 @@ fn spawn_plate(
             Node {
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
-                flex_basis: px(0),
-                min_width: px(0),
-                row_gap: px(if look.close { 1.0 } else { 4.0 }),
+                flex_basis: look.px(0),
+                min_width: look.px(0),
+                row_gap: look.px(if look.close { 1.0 } else { 4.0 }),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-    let head = line(commands, 8.0, JustifyContent::FlexStart);
+    let head = line(commands, look, 8.0, JustifyContent::FlexStart);
     let name = say(
         commands,
-        fonts,
+        pen,
         &name_of(drawn, trigger),
         (look.name(), palette::DOCK_INK),
         true,
@@ -345,7 +351,7 @@ fn spawn_plate(
     if state.copies > 1 {
         let copies = say(
             commands,
-            fonts,
+            pen,
             &format!("\u{d7}{}", state.copies),
             (look.name(), palette::CANDLE),
             true,
@@ -355,17 +361,17 @@ fn spawn_plate(
     }
     let about = about(drawn, trigger, state.copies);
     if state.tells && !about.is_empty() {
-        let glyph = mark(commands, fonts, '\u{f061}', 9.0, SOFT);
-        let about = say(commands, fonts, &about, (look.words(), SOFT), false, false);
+        let glyph = mark(commands, pen, '\u{f061}', 9.0, SOFT);
+        let about = say(commands, pen, &about, (look.words(), SOFT), false, false);
         commands.entity(head).add_children(&[glyph, about]);
     }
     commands.entity(body).add_child(head);
     if let Some(words) = sentence(trigger, drawn.faces) {
-        let words = spawn_words(commands, fonts, &words, look.words());
+        let words = spawn_words(commands, pen, &words, look.words());
         commands.entity(body).add_child(words);
     }
     commands.entity(plate).add_child(body);
-    let marks = spawn_marks(commands, drawn, trigger);
+    let marks = spawn_marks(commands, drawn, look, trigger);
     commands.entity(plate).add_child(marks);
     let hands = spawn_hands(commands, drawn, look, trigger, state);
     commands.entity(plate).add_child(hands);
@@ -375,16 +381,22 @@ fn spawn_plate(
 /// The sentence, with what the trigger does standing out from when it does
 /// it. A line with mana in it is drawn whole: its marks are nodes of their
 /// own.
-fn spawn_words(commands: &mut Commands, fonts: &UiFonts, words: &str, size: f32) -> Entity {
+fn spawn_words(commands: &mut Commands, pen: Pen<'_>, words: &str, size: f32) -> Entity {
     if words.contains('{') {
-        return crate::manaui::spawn_rich(commands, fonts, words, size, palette::DOCK_INK);
+        return crate::manaui::spawn_rich(
+            commands,
+            pen.fonts,
+            words,
+            size * pen.zoom,
+            palette::DOCK_INK,
+        );
     }
     let (when, does) = split(words);
-    let line = say(commands, fonts, when, (size, SOFT), false, true);
+    let line = say(commands, pen, when, (size, SOFT), false, true);
     let does = commands
         .spawn((
             TextSpan::new(does.to_owned()),
-            tf(fonts, size),
+            tf(pen.fonts, size * pen.zoom),
             TextColor(palette::DOCK_INK),
         ))
         .id();
@@ -417,12 +429,17 @@ fn split(words: &str) -> (&str, &str) {
 }
 
 /// The marks a row may carry, each with its tooltip.
-fn spawn_marks(commands: &mut Commands, drawn: &Drawn<'_>, trigger: &OrderedTrigger) -> Entity {
-    let marks = line(commands, 4.0, JustifyContent::FlexEnd);
+fn spawn_marks(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    trigger: &OrderedTrigger,
+) -> Entity {
+    let marks = line(commands, look, 4.0, JustifyContent::FlexEnd);
     commands
         .entity(marks)
         .entry::<Node>()
-        .and_modify(|mut node| node.flex_shrink = 0.0);
+        .and_modify(move |mut node| node.flex_shrink = 0.0);
     for (is, glyph, phrase) in [
         (
             drawn.sheet.is_remembered(trigger.handle),
@@ -444,12 +461,12 @@ fn spawn_marks(commands: &mut Commands, drawn: &Drawn<'_>, trigger: &OrderedTrig
         if !is {
             continue;
         }
-        let glyph = mark(commands, drawn.grid.fonts, glyph, 11.0, palette::CANDLE);
+        let glyph = mark(commands, drawn.pen(look), glyph, 11.0, palette::CANDLE);
         let chip = commands
             .spawn((
                 Node {
-                    width: px(22),
-                    height: px(22),
+                    width: look.px(22),
+                    height: look.px(22),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border_radius: BorderRadius::MAX,
@@ -478,13 +495,13 @@ fn spawn_hands(
     trigger: &OrderedTrigger,
     state: Standing,
 ) -> Entity {
-    let fonts = drawn.grid.fonts;
+    let pen = drawn.pen(look);
     let lang = drawn.lang;
-    let hands = line(commands, 2.0, JustifyContent::FlexEnd);
+    let hands = line(commands, look, 2.0, JustifyContent::FlexEnd);
     commands
         .entity(hands)
         .entry::<Node>()
-        .and_modify(|mut node| node.flex_shrink = 0.0);
+        .and_modify(move |mut node| node.flex_shrink = 0.0);
     let twins = drawn
         .grid
         .view
@@ -501,7 +518,7 @@ fn spawn_hands(
         };
         let split = key(
             commands,
-            fonts,
+            pen,
             look,
             glyph,
             TriggerPress::Split(trigger.twin),
@@ -514,13 +531,13 @@ fn spawn_hands(
         return hands;
     }
     if look.touch {
-        let glyph = mark(commands, fonts, '\u{f58e}', 15.0, SOFT);
+        let glyph = mark(commands, pen, '\u{f58e}', 15.0, SOFT);
         let grip = commands
             .spawn((
                 drag::TriggerGrip,
                 Node {
-                    width: px(look.key()),
-                    height: px(look.key()),
+                    width: look.px(look.key()),
+                    height: look.px(look.key()),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     ..default()
@@ -536,7 +553,7 @@ fn spawn_hands(
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: px(1),
+                row_gap: look.px(1),
                 ..default()
             },
             Pickable::IGNORE,
@@ -550,7 +567,7 @@ fn spawn_hands(
         };
         let arrow = key(
             commands,
-            fonts,
+            pen,
             look,
             if later { '\u{f078}' } else { '\u{f077}' },
             TriggerPress::Step {
@@ -563,9 +580,9 @@ fn spawn_hands(
         commands
             .entity(arrow)
             .entry::<Node>()
-            .and_modify(|mut node| {
-                node.width = px(28);
-                node.height = px(22);
+            .and_modify(move |mut node| {
+                node.width = look.px(28);
+                node.height = look.px(22);
             });
         commands.entity(arrows).add_child(arrow);
     }

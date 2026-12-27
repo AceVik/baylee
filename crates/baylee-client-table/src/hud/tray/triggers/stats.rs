@@ -9,38 +9,31 @@ use baylee_client_core::triggerorder::sheet::key_of;
 /// Orders listed.
 const ORDERS: usize = 3;
 
-fn fact(commands: &mut Commands, fonts: &UiFonts, card: Entity, name: &str, value: &str) {
-    let row = line(commands, GAP, JustifyContent::SpaceBetween);
-    let name = say(commands, fonts, name, (12.0, SOFT), false, true);
-    let value = say(
-        commands,
-        fonts,
-        value,
-        (12.5, palette::DOCK_INK),
-        true,
-        false,
-    );
+fn fact(commands: &mut Commands, look: Look, pen: Pen<'_>, card: Entity, name: &str, value: &str) {
+    let row = line(commands, look, GAP, JustifyContent::SpaceBetween);
+    let name = say(commands, pen, name, (12.0, SOFT), false, true);
+    let value = say(commands, pen, value, (12.5, palette::DOCK_INK), true, false);
     commands.entity(row).add_children(&[name, value]);
     commands.entity(card).add_child(row);
 }
 
 #[allow(clippy::too_many_lines)] // one card, read from the top
 pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
-    let fonts = drawn.grid.fonts;
+    let pen = drawn.pen(look);
     let lang = drawn.lang;
     let counted = drawn.sheet.counted();
     let card = commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                right: px(SIDE),
-                top: px(if look.short { 52.0 } else { look.key() + 16.0 }),
-                width: px(340.0_f32.min(look.width - 2.0 * SIDE)),
+                right: look.px(SIDE),
+                top: look.px(if look.short { 52.0 } else { look.key() + 16.0 }),
+                width: look.px(340.0_f32.min(look.width - 2.0 * SIDE)),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(7),
-                padding: UiRect::all(px(14)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(RADIUS)),
+                row_gap: look.px(7),
+                padding: UiRect::all(look.px(14)),
+                border: UiRect::all(look.px(1)),
+                border_radius: BorderRadius::all(look.px(RADIUS)),
                 ..default()
             },
             BackgroundColor(palette::DOCK_GROUND),
@@ -51,18 +44,11 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
         .id();
     let words = Phrase::TriggerStats.text(lang);
     let (title, says) = words.split_once('\n').unwrap_or((words, ""));
-    let head = line(commands, GAP, JustifyContent::SpaceBetween);
-    let title = say(
-        commands,
-        fonts,
-        title,
-        (14.0, palette::DOCK_INK),
-        true,
-        false,
-    );
+    let head = line(commands, look, GAP, JustifyContent::SpaceBetween);
+    let title = say(commands, pen, title, (14.0, palette::DOCK_INK), true, false);
     let forget = key(
         commands,
-        fonts,
+        pen,
         look,
         '\u{f1f8}',
         TriggerPress::Forget,
@@ -78,7 +64,7 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
     if counted.in_all == 0 {
         let none = say(
             commands,
-            fonts,
+            pen,
             Phrase::TriggerStatsNone.text(lang),
             (12.5, palette::DOCK_INK),
             false,
@@ -88,16 +74,17 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
     } else {
         fact(
             commands,
-            fonts,
+            look,
+            pen,
             card,
             Phrase::TriggerStatsMet.text(lang),
             &split(&counted.in_game, &counted.in_all),
         );
         for (order, times) in counted.orders.iter().take(ORDERS) {
-            let row = line(commands, GAP, JustifyContent::SpaceBetween);
+            let row = line(commands, look, GAP, JustifyContent::SpaceBetween);
             let order = say(
                 commands,
-                fonts,
+                pen,
                 &named(drawn, order),
                 (12.0, palette::DOCK_INK),
                 false,
@@ -107,8 +94,8 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
                 .spawn((
                     Node {
                         flex_shrink: 1.0,
-                        min_width: px(0),
-                        padding: UiRect::left(px(10)),
+                        min_width: look.px(0),
+                        padding: UiRect::left(look.px(10)),
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -117,7 +104,7 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
                 .id();
             let times = say(
                 commands,
-                fonts,
+                pen,
                 &format!("\u{d7}{times}"),
                 (12.5, palette::CANDLE),
                 true,
@@ -129,22 +116,23 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
     }
     fact(
         commands,
-        fonts,
+        look,
+        pen,
         card,
         Phrase::TriggerStatsRules.text(lang),
         &split(&counted.answered.0, &counted.answered.1),
     );
     if !counted.brought.is_nothing() {
-        let row = line(commands, GAP, JustifyContent::SpaceBetween);
+        let row = line(commands, look, GAP, JustifyContent::SpaceBetween);
         let name = say(
             commands,
-            fonts,
+            pen,
             Phrase::TriggerStatsBrought.text(lang),
             (12.0, SOFT),
             false,
             true,
         );
-        let sums = line(commands, 6.0, JustifyContent::FlexEnd);
+        let sums = line(commands, look, 6.0, JustifyContent::FlexEnd);
         let brought = counted.brought;
         for (glyph, n) in [
             ('\u{f004}', brought.life),
@@ -152,10 +140,10 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
             ('\u{f24d}', brought.cards),
         ] {
             if n != 0 {
-                let glyph = mark(commands, fonts, glyph, 10.5, SOFT);
+                let glyph = mark(commands, pen, glyph, 10.5, SOFT);
                 let n = say(
                     commands,
-                    fonts,
+                    pen,
                     &n.to_string(),
                     (12.5, palette::DOCK_INK),
                     true,
@@ -167,7 +155,7 @@ pub(super) fn spawn(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> E
         commands.entity(row).add_children(&[name, sums]);
         commands.entity(card).add_child(row);
     }
-    let says = say(commands, fonts, says.trim(), (11.0, SOFT), false, true);
+    let says = say(commands, pen, says.trim(), (11.0, SOFT), false, true);
     commands.entity(card).add_child(says);
     card
 }

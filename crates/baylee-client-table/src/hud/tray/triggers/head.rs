@@ -31,17 +31,20 @@ fn reason(drawn: &Drawn<'_>, pile: &[ObjectId]) -> (Phrase, bool) {
 
 /// One end of the head: the ends share its width, so the middle is the
 /// middle.
-fn end(commands: &mut Commands, justify: JustifyContent) -> Entity {
-    let end = line(commands, 4.0, justify);
-    commands.entity(end).entry::<Node>().and_modify(|mut node| {
-        node.flex_grow = 1.0;
-        node.flex_basis = px(0);
-    });
+fn end(commands: &mut Commands, look: Look, justify: JustifyContent) -> Entity {
+    let end = line(commands, look, 4.0, justify);
+    commands
+        .entity(end)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.flex_grow = 1.0;
+            node.flex_basis = look.px(0);
+        });
     end
 }
 
-fn clock(commands: &mut Commands, fonts: &UiFonts) -> Entity {
-    let cell = say(commands, fonts, "", (15.0, palette::CANDLE), true, false);
+fn clock(commands: &mut Commands, pen: Pen<'_>) -> Entity {
+    let cell = say(commands, pen, "", (15.0, palette::CANDLE), true, false);
     commands.entity(cell).insert(TriggerClock);
     cell
 }
@@ -49,7 +52,7 @@ fn clock(commands: &mut Commands, fonts: &UiFonts) -> Entity {
 fn fold_key(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
     key(
         commands,
-        drawn.grid.fonts,
+        drawn.pen(look),
         look,
         '\u{f06e}',
         TriggerPress::Fold,
@@ -67,16 +70,16 @@ pub(super) fn spawn_head(
     pile: &[ObjectId],
     rows: usize,
 ) -> Entity {
-    let fonts = drawn.grid.fonts;
+    let pen = drawn.pen(look);
     let lang = drawn.lang;
     let head = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: px(6),
-                padding: UiRect::axes(px(SIDE), px(if look.short { 4.0 } else { 10.0 })),
-                border: UiRect::bottom(px(1)),
-                border_radius: BorderRadius::top(px(RADIUS - 1.0)),
+                row_gap: look.px(6),
+                padding: UiRect::axes(look.px(SIDE), look.px(if look.short { 4.0 } else { 10.0 })),
+                border: UiRect::bottom(look.px(1)),
+                border_radius: BorderRadius::top(look.px(RADIUS - 1.0)),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -85,14 +88,14 @@ pub(super) fn spawn_head(
             Pickable::IGNORE,
         ))
         .id();
-    let top = line(commands, GAP, JustifyContent::Center);
-    let left = end(commands, JustifyContent::FlexStart);
+    let top = line(commands, look, GAP, JustifyContent::Center);
+    let left = end(commands, look, JustifyContent::FlexStart);
     let fold = fold_key(commands, drawn, look);
     commands.entity(left).add_child(fold);
     if !look.touch {
         let help = key(
             commands,
-            fonts,
+            pen,
             look,
             '\u{f11c}',
             TriggerPress::Counts,
@@ -101,11 +104,11 @@ pub(super) fn spawn_head(
         );
         commands.entity(left).add_child(help);
     }
-    let right = end(commands, JustifyContent::FlexEnd);
-    let clock = clock(commands, fonts);
+    let right = end(commands, look, JustifyContent::FlexEnd);
+    let clock = clock(commands, pen);
     let counts = key(
         commands,
-        fonts,
+        pen,
         look,
         '\u{f080}',
         TriggerPress::Counts,
@@ -130,10 +133,10 @@ pub(super) fn spawn_head(
     };
     let tools = (rows > 1).then(|| spawn_tools(commands, drawn, look, pile));
     if look.short {
-        let middle = tools.unwrap_or_else(|| line(commands, 4.0, JustifyContent::Center));
+        let middle = tools.unwrap_or_else(|| line(commands, look, 4.0, JustifyContent::Center));
         commands.entity(top).add_children(&[left, middle, right]);
         commands.entity(head).add_child(top);
-        let why = say(commands, fonts, why.text(lang), (12.5, ink), false, true);
+        let why = say(commands, pen, why.text(lang), (12.5, ink), false, true);
         commands
             .entity(why)
             .insert(TextLayout::justify(Justify::Center));
@@ -145,7 +148,7 @@ pub(super) fn spawn_head(
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: px(2),
+                row_gap: look.px(2),
                 max_width: percent(72),
                 ..default()
             },
@@ -154,13 +157,13 @@ pub(super) fn spawn_head(
         .id();
     let title = say(
         commands,
-        fonts,
+        pen,
         Phrase::TriggerSortTitle.text(lang),
         (17.0, palette::DOCK_INK),
         true,
         false,
     );
-    let why = say(commands, fonts, why.text(lang), (13.0, ink), false, true);
+    let why = say(commands, pen, why.text(lang), (13.0, ink), false, true);
     commands
         .entity(why)
         .insert(TextLayout::justify(Justify::Center));
@@ -176,7 +179,7 @@ pub(super) fn spawn_head(
 /// The mark, the words and the key of a quick order.
 const fn told(way: Way) -> (char, Phrase, &'static str) {
     match way {
-        Way::Suggested => ('\u{f0d0}', Phrase::TriggerSortSuggestedWay, "Esc"),
+        Way::Suggested => ('\u{e2ca}', Phrase::TriggerSortSuggestedWay, "Esc"),
         Way::Last => ('\u{f1da}', Phrase::TriggerSortLastWay, "L"),
         Way::Came => ('\u{f01c}', Phrase::TriggerSortCameWay, "C"),
         Way::Reverse => ('\u{f338}', Phrase::GuideReverse, "R"),
@@ -195,15 +198,15 @@ fn spawn_tools(
     look: Look,
     pile: &[ObjectId],
 ) -> Entity {
-    let fonts = drawn.grid.fonts;
+    let pen = drawn.pen(look);
     let lang = drawn.lang;
     let sheet = drawn.sheet;
-    let tools = line(commands, 2.0, JustifyContent::Center);
+    let tools = line(commands, look, 2.0, JustifyContent::Center);
     let (undo, redo) = sheet.can_undo_redo();
     let ready = |is: bool| if is { Tells::Ready } else { Tells::Dead };
     let undo = key(
         commands,
-        fonts,
+        pen,
         look,
         '\u{f2ea}',
         TriggerPress::Undo { again: false },
@@ -212,7 +215,7 @@ fn spawn_tools(
     );
     let redo = key(
         commands,
-        fonts,
+        pen,
         look,
         '\u{f2f9}',
         TriggerPress::Undo { again: true },
@@ -220,7 +223,7 @@ fn spawn_tools(
         &ready(redo),
     );
     commands.entity(tools).add_children(&[undo, redo]);
-    let rule = divider(commands);
+    let rule = divider(commands, look);
     commands.entity(tools).add_child(rule);
     for way in sheet.ways() {
         let (glyph, phrase, cap) = told(way);
@@ -228,7 +231,7 @@ fn spawn_tools(
         let on = way != Way::Reverse && sheet.same_order(&sheet.way(way, pile), pile);
         let one = key(
             commands,
-            fonts,
+            pen,
             look,
             glyph,
             TriggerPress::Way(way),
@@ -238,10 +241,10 @@ fn spawn_tools(
         commands.entity(tools).add_child(one);
     }
     if sheet.can_group() {
-        let rule = divider(commands);
+        let rule = divider(commands, look);
         let group = key(
             commands,
-            fonts,
+            pen,
             look,
             '\u{f247}',
             TriggerPress::Group,
@@ -257,13 +260,13 @@ fn spawn_tools(
     tools
 }
 
-fn divider(commands: &mut Commands) -> Entity {
+fn divider(commands: &mut Commands, look: Look) -> Entity {
     commands
         .spawn((
             Node {
-                width: px(1),
-                height: px(18),
-                margin: UiRect::horizontal(px(6)),
+                width: look.px(1),
+                height: look.px(18),
+                margin: UiRect::horizontal(look.px(6)),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -275,21 +278,24 @@ fn divider(commands: &mut Commands) -> Entity {
 
 /// The bar the sheet folds to: how many wait, the clock, and the way back.
 pub(super) fn spawn_bar(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
-    let fonts = drawn.grid.fonts;
+    let pen = drawn.pen(look);
     let lang = drawn.lang;
-    let bar = line(commands, GAP, JustifyContent::SpaceBetween);
-    commands.entity(bar).entry::<Node>().and_modify(|mut node| {
-        node.padding = UiRect::axes(px(SIDE), px(6));
-    });
-    let left = end(commands, JustifyContent::FlexStart);
-    let count = foot::spawn_count(commands, drawn);
+    let bar = line(commands, look, GAP, JustifyContent::SpaceBetween);
+    commands
+        .entity(bar)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.padding = UiRect::axes(look.px(SIDE), look.px(6));
+        });
+    let left = end(commands, look, JustifyContent::FlexStart);
+    let count = foot::spawn_count(commands, drawn, look);
     commands.entity(left).add_child(count);
-    let clock = clock(commands, fonts);
-    let right = end(commands, JustifyContent::FlexEnd);
-    let glyph = mark(commands, fonts, '\u{f0c9}', 12.0, palette::DOCK_INK);
+    let clock = clock(commands, pen);
+    let right = end(commands, look, JustifyContent::FlexEnd);
+    let glyph = mark(commands, pen, '\u{f0c9}', 12.0, palette::DOCK_INK);
     let words = say(
         commands,
-        fonts,
+        pen,
         Phrase::TriggerSortBack.text(lang),
         (13.0, palette::DOCK_INK),
         true,
@@ -300,11 +306,11 @@ pub(super) fn spawn_bar(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) 
             TriggerPress::Fold,
             UiButton,
             Node {
-                height: px(look.key().max(34.0)),
-                padding: UiRect::horizontal(px(14)),
-                column_gap: px(8),
+                height: look.px(look.key().max(34.0)),
+                padding: UiRect::horizontal(look.px(14)),
+                column_gap: look.px(8),
                 align_items: AlignItems::Center,
-                border: UiRect::all(px(1)),
+                border: UiRect::all(look.px(1)),
                 border_radius: btn_radius(),
                 flex_shrink: 0.0,
                 ..default()
