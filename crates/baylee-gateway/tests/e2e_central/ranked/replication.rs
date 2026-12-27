@@ -106,7 +106,7 @@ fn restarted(
     players: &[Player; 2],
     hosts: &mut [Host; 2],
     primary: usize,
-    mut saved: Saved,
+    saved: Saved,
 ) -> Saved {
     let match_id = saved.route.fence.match_id;
     let played = |head| {
@@ -120,10 +120,14 @@ fn restarted(
     let keep = authority::intent(&route, &PlayerAction::MulliganKeep);
     authority::submit(&players[1], &keep);
     let route = authority::wait(&players[0], match_id, |s| s.head.position == 2);
-    let before = saved.live.views(f.rt, &route);
+    // Sockets of their own, for a view told whole and not as a change.
+    drop(saved.live);
+    let tickets = seats::bind(players, match_id, false);
+    let mut live = Connected::new(f, &hosts[primary].registered, &tickets, players, &route);
+    let before = live.views(f.rt, &route);
 
     hosts[primary].restart_gateway();
-    saved.live.disconnected(f.rt);
+    live.disconnected(f.rt);
     let host = &hosts[primary].registered;
     let tickets = seats::bind(players, match_id, false);
     let route = played(route.head);
