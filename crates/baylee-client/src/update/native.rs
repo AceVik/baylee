@@ -29,9 +29,11 @@ use super::{
     Asked, Fault, Fetch, MoveTo, Offered, Progress, Retrying, Shown, Speeds, UpdateNotice,
     UpdatePlace, UpdatePlugin, UpdatePrefs, UpdateRequest, Why,
 };
+use crate::host::LinkState;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_update::apply::{self, Install, Recovery, Unplaceable};
 use baylee_update::check::{Context, GITHUB_RELEASES, Interrupt, Manual, Outcome};
+use baylee_update::download::Manners;
 use baylee_update::launch::{self, Blocked};
 use baylee_update::pace::Pace;
 use baylee_update::plan::Os;
@@ -45,7 +47,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Whether this build may replace itself: built by the release workflow,
 /// with optimisations, from a clean commit.
@@ -119,6 +121,30 @@ impl Build {
             notes.warn("updates: also trusting a test key (BAYLEE_UPDATE_KEY)".into());
             self.keys.push(key);
         }
+    }
+
+    /// `BAYLEE_UPDATE_INTO` names an empty folder a harness build downloads
+    /// and unpacks an update into, as a release build would beside its own
+    /// installation: a development build otherwise stops at the offer.
+    #[cfg(feature = "dev-control")]
+    fn stage_into(&mut self, notes: &mut Notes) {
+        let Some(base) = std::env::var_os("BAYLEE_UPDATE_INTO").map(PathBuf::from) else {
+            return;
+        };
+        let Some(os) = Os::of_target(baylee_build::TARGET) else {
+            return;
+        };
+        notes.warn(format!(
+            "updates: staging into {} (BAYLEE_UPDATE_INTO)",
+            base.display()
+        ));
+        self.dev = false;
+        self.install = Ok(Install {
+            state: None,
+            os,
+            base,
+            program: "baylee-client".into(),
+        });
     }
 
     #[cfg(not(feature = "dev-control"))]
@@ -322,6 +348,8 @@ fn begun() -> Begun {
             std::process::exit(1);
         }
     };
+    #[cfg(feature = "dev-control")]
+    build.stage_into(&mut notes);
     let exe = std::env::current_exe().ok();
     let running = exe.as_deref().and_then(relocate::bundle_of);
     let seen = lease.as_ref().map(Seen::of);
@@ -395,7 +423,7 @@ impl Plugin for NativeUpdatePlugin {
             .insert_resource(running.notice)
             .insert_resource(running.updater)
             .add_systems(Update, relocate_on_request)
-            .add_systems(Update, (forward, receive).chain());
+            .add_systems(Update, (forward, mind_the_game, receive).chain());
         #[cfg(feature = "dev-control")]
         app.add_systems(Update, dev::apply_direct);
     }
@@ -521,6 +549,10 @@ fn forward(mut requests: MessageReader<UpdateRequest>, updater: Res<Updater>) {
             UpdateRequest::Prefs(prefs) => Command::Settings(settings(*prefs)),
             UpdateRequest::Pause => Command::Pause,
             UpdateRequest::Resume => Command::Resume,
+            UpdateRequest::Hint(version) => match Version::parse(version) {
+                Ok(version) => Command::Hint(version),
+                Err(_) => continue,
+            },
             UpdateRequest::Cancel => Command::Cancel,
             // `relocate` or the exit answers these; the thread has no part in them.
             UpdateRequest::Move(_)
@@ -529,6 +561,62 @@ fn forward(mut requests: MessageReader<UpdateRequest>, updater: Res<Updater>) {
             | UpdateRequest::RestartNow
             | UpdateRequest::Defer => continue,
         });
+    }
+}
+
+/// How much later than its quickest a table's answer may come before a
+/// download is taken to be in its way, in milliseconds.
+const LATE_MS: u64 = 250;
+/// How long the table's connection has to be well before a download reads
+/// again.
+const WELL: Duration = Duration::from_secs(5);
+
+/// How a download behaves `now`, given whether a game is on and whether its
+/// connection suffers. `suffered` keeps when it last did.
+fn manners(
+    playing: bool,
+    suffers: bool,
+    now: Duration,
+    suffered: &mut Option<Duration>,
+) -> Manners {
+    if !playing {
+        *suffered = None;
+        return Manners::Free;
+    }
+    if suffers {
+        *suffered = Some(now);
+    }
+    if suffered.is_some_and(|at| now.saturating_sub(at) < WELL) {
+        Manners::Yield
+    } else {
+        Manners::Quiet
+    }
+}
+
+/// Keeps a download out of the way of a game: gentle while one is on, still
+/// while the game's own connection suffers, at full speed again once it is
+/// over. In the world too, which is played over the same line.
+fn mind_the_game(
+    updater: Res<Updater>,
+    phase: Option<Res<State<crate::DuelPhase>>>,
+    destination: Option<Res<State<crate::lobby::destination::Destination>>>,
+    host: Option<Res<crate::InstalledHost>>,
+    time: Res<Time<Real>>,
+    mut suffered: Local<Option<Duration>>,
+) {
+    use crate::DuelPhase::{Opening, Playing};
+    let at_table = phase.is_some_and(|phase| matches!(phase.get(), Opening | Playing));
+    let suffers = at_table
+        && host.is_some_and(|host| {
+            matches!(host.0.link(), LinkState::Connecting | LinkState::Down)
+                || host.0.late_ms() > LATE_MS
+        });
+    let playing = at_table || crate::lobby::destination::away(destination);
+    let manners = manners(playing, suffers, time.elapsed(), &mut suffered);
+    if let Ok(service) = updater.service.lock()
+        && let Some(service) = service.as_ref()
+    {
+        service.behave(manners);
     }
 }
 
@@ -1054,6 +1142,7 @@ fn relocate_on_request(
             | UpdateRequest::Pause
             | UpdateRequest::Resume
             | UpdateRequest::Cancel
+            | UpdateRequest::Hint(_)
             | UpdateRequest::Defer => {}
         }
     }

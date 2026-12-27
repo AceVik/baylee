@@ -68,6 +68,10 @@ fn forward(mut requests: MessageReader<UpdateRequest>, checks: Res<Checks>) {
         let command = match request {
             UpdateRequest::CheckNow => Command::CheckNow,
             UpdateRequest::Prefs(prefs) => Command::Settings(settings(*prefs)),
+            UpdateRequest::Hint(version) => match Version::parse(version) {
+                Ok(version) => Command::Hint(version),
+                Err(_) => continue,
+            },
             _ => continue,
         };
         if let Ok(service) = checks.0.lock() {

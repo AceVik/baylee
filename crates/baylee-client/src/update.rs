@@ -693,7 +693,7 @@ impl UpdateNotice {
 }
 
 /// What the face asks of the updater's thread. `native` forwards it.
-#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Message, Clone, Debug, PartialEq, Eq)]
 pub enum UpdateRequest {
     /// "Check for updates" was pressed.
     CheckNow,
@@ -709,6 +709,8 @@ pub enum UpdateRequest {
     /// and the client starts again where the player is
     /// (`docs/client.md` §"Restarting into an update").
     RestartNow,
+    /// The gateway named this version ([`crate::lobby`]): a reason to look.
+    Hint(String),
     /// "Pause": stop the download, keeping what has arrived.
     Pause,
     /// "Resume" (or "Download" after a cancel): fetch it now.

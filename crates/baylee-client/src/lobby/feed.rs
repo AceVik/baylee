@@ -56,6 +56,8 @@ pub(super) struct Feed {
     /// its players is taken from it: the lobby's own events wait until the
     /// player is back, and nothing is said of a socket that went.
     aside: bool,
+    /// The versions the gateway named last ([`super::versions`]).
+    pub(super) named: super::versions::Named,
 }
 
 /// One live listing socket.
@@ -269,6 +271,7 @@ fn read(
                         serde_json::from_str::<baylee_client_core::lobby::GameListing>(&text)
                     {
                         link.delivered = true;
+                        feed.named = super::versions::Named::of(&listing);
                         if feed.aside {
                             told = Some((listing.announcements, listing.lines));
                         } else {

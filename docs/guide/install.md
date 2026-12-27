@@ -142,17 +142,17 @@ and compare the result with the number in the `.sha256` file.
 
 ## Updating
 
-Baylee updates itself. It asks GitHub for a newer release as it starts and
-every six hours, downloads it, checks its signature, and installs it when
-you quit. A card in the lobby's lower left corner shows the download as it
-happens (the share, the megabytes, the speed and the time left), then the
-check and the unpacking; once the update is ready it offers **Restart to
-update**, which restarts into the new version and carries on where you
-were, in a game too, or **Later**, which installs it when you quit. At a
-table the card stands only once the update is ready, never in the middle
-of a question, and the table's menu says how far the download has got. The
-next start says "Updated to X" once. An update whose signature does not
-verify is never installed. The settings screen has two switches, "Update
+Baylee updates itself. It asks GitHub for a newer release as it starts,
+every hour, and as soon as your gateway runs a newer version. It
+downloads it, quietly during a game too, checks its signature, and
+installs it when you quit. A card in the lobby's lower left corner shows
+the download as it happens (the share, the megabytes, the speed and the
+time left), then the check and the unpacking; once the update is ready
+it offers **Restart to update**, which restarts into the new version and
+carries on where you were, or **Later**, which installs it when you
+quit. The card waits for the end of a game. The next start
+says "Updated to X" once. An update whose signature does not verify is
+never installed. The settings screen has two switches, "Update
 automatically" and "Check for updates automatically" (off: Baylee asks
 GitHub nothing until you press "Check for updates");
 [docs/privacy.md](../privacy.md) says what GitHub sees.

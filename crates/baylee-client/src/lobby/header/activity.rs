@@ -185,7 +185,7 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         let sentence = text(
             commands,
             tf(kit.fonts, kit.m.small),
-            behind.strip().text(lang),
+            behind.strip(state.updating).text(lang),
             tokens::DANGER,
         );
         commands.entity(content).add_child(sentence);

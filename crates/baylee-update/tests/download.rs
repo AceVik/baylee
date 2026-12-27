@@ -42,7 +42,12 @@ fn quick(streams: usize) -> Tuning {
 /// A release on `origin`: an archive for `OS` with a large, incompressible
 /// file in it, its signature and checksum, and the releases list.
 fn publish(origin: &Origin) -> (String, Vec<u8>) {
-    let (name, bytes) = support::padded_archive(OS, NEWER, 600 * 1024);
+    publish_padded(origin, 600 * 1024)
+}
+
+/// [`publish`], the large file `pad` bytes long.
+fn publish_padded(origin: &Origin, pad: usize) -> (String, Vec<u8>) {
+    let (name, bytes) = support::padded_archive(OS, NEWER, pad);
     let signature = sign::sign(&key(), &bytes);
     let digest = sign::hex_of(&Sha256::digest(&bytes));
     let assets = serde_json::json!([
@@ -603,4 +608,20 @@ fn a_download_yields_to_the_games_connection_and_carries_on_after_it() {
         matches!(reports.last(), Some(Report::Done(Outcome::Staged { .. }))),
         "{reports:?}"
     );
+}
+
+/// Not a check: serves a release of a real one's size for ten minutes, for a
+/// client whose frames are measured while it downloads (`docs/client.md`
+/// §"Updating", `BAYLEE_UPDATE_INTO`). Says where, and the key to trust.
+#[test]
+#[ignore = "serves a client under measurement"]
+fn serves_a_release_of_real_size_to_a_client() {
+    use base64::Engine as _;
+    let origin = Origin::start();
+    publish_padded(&origin, 150 * 1024 * 1024);
+    let public = base64::prelude::BASE64_STANDARD.encode(key().verifying_key());
+    println!("BAYLEE_UPDATE_API={}/releases", origin.base);
+    println!("BAYLEE_UPDATE_KEY={public}");
+    println!("BAYLEE_UPDATE_VERSION={OLD}");
+    std::thread::sleep(Duration::from_mins(10));
 }
