@@ -2,19 +2,17 @@
 //!
 //! Schema and search projection versions cannot prove that a download read
 //! newly required fields. This separate stamp is written only after ingest
-//! finishes and every stored printing has its rules metadata. Gateway startup
-//! never downloads a feed; deployment calls `baylee-catalog upgrade` explicitly.
+//! finishes and every stored printing has its rules metadata. A deployment calls
+//! `baylee-catalog upgrade` explicitly; a gateway nobody deploys that way reads
+//! the feed again behind its running games ([`crate::keep`]).
 
-use crate::{Catalog, ingest};
+use crate::{Catalog, ingest, lock};
 use anyhow::{Context, Result, ensure};
-use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DbBackend, SqlxPostgresConnector, Statement,
-    TransactionTrait,
-};
+use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::{future::Future, io::BufRead};
 
 #[derive(PartialEq, Eq)]
-enum State {
+pub(crate) enum State {
     Empty,
     Current,
     Stale,
@@ -23,7 +21,7 @@ enum State {
 /// Bump when another authoritative field needs to be read from the provider.
 /// 2: a card's verdicts are merged over its printings (`rows::VERDICT_ORDER`),
 /// and a catalog filled before holds whichever printing came last.
-const INGEST_VERSION: &str = "2";
+pub(crate) const INGEST_VERSION: &str = "2";
 const INGEST_KEY: &str = "authoritative_ingest";
 
 /// What a deploy-time upgrade did.
@@ -73,54 +71,12 @@ async fn run<F: Future<Output = Result<usize>>>(
     catalog: &Catalog,
     refresh: impl FnOnce() -> F,
 ) -> Result<Outcome> {
-    // The lock must not borrow the only connection from a one-slot caller
-    // pool. Clone its connection options and callbacks (including search_path)
-    // into a temporary pool dedicated to this one advisory-lock transaction.
-    let pool = catalog.db.get_postgres_connection_pool();
-    let lock_pool = pool
-        .options()
-        .clone()
-        .max_connections(1)
-        .min_connections(0)
-        .connect_with((*pool.connect_options()).clone())
-        .await
-        .context("opening the dedicated upgrade connection")?;
-    let lock_db = SqlxPostgresConnector::from_sqlx_postgres_pool(lock_pool);
-    let result = run_locked(catalog, refresh, &lock_db).await;
-    lock_db
-        .close()
-        .await
-        .context("closing the upgrade connection")?;
-    result
-}
-
-async fn run_locked<F: Future<Output = Result<usize>>>(
-    catalog: &Catalog,
-    refresh: impl FnOnce() -> F,
-    lock_db: &DatabaseConnection,
-) -> Result<Outcome> {
-    // Transaction-scoped so errors/cancellation release it. Namespace by
-    // schema: installations and integration-test sandboxes are independent.
-    let lock = lock_db.begin().await.context("opening the upgrade lock")?;
-    let row = lock
-        .query_one_raw(Statement::from_string(
-            DbBackend::Postgres,
-            "SELECT pg_try_advisory_xact_lock(\
-             hashtextextended(current_schema() || ':baylee-catalog-upgrade', 0)) AS acquired",
-        ))
+    let held = lock::take(catalog, false)
         .await?
-        .context("upgrade lock returned no row")?;
-    ensure!(
-        row.try_get::<bool>("", "acquired")?,
-        "catalog upgrade already running; retry later"
-    );
-
+        .context("catalog upgrade already running; retry later")?;
     let result = refresh_if_stale(catalog, refresh).await;
-    // Await rollback even on a download error so an immediate retry can
-    // acquire the lock; do not rely on an asynchronous transaction drop.
-    lock.rollback()
-        .await
-        .context("releasing the upgrade lock")?;
+    // Awaited even on a download error, so an immediate retry can take it.
+    held.release().await?;
     result
 }
 
@@ -149,7 +105,7 @@ async fn refresh_if_stale<F: Future<Output = Result<usize>>>(
     Ok(outcome)
 }
 
-async fn state(catalog: &Catalog) -> Result<State> {
+pub(crate) async fn state(catalog: &Catalog) -> Result<State> {
     let row = catalog
         .db
         .query_one_raw(Statement::from_sql_and_values(

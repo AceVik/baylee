@@ -16,7 +16,7 @@
 //! the URL on a command line.
 
 use anyhow::{Context, Result};
-use baylee_catalog::{Catalog, ingest, upgrade};
+use baylee_catalog::{Catalog, ingest, lock, upgrade};
 use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 
@@ -144,7 +144,10 @@ async fn main() -> Result<()> {
                 catalog.count().await? > 0,
                 "the catalog is empty: fill it with `baylee-catalog ingest` first"
             );
-            match ingest::refresh(&catalog, accept).await? {
+            let held = turn(&catalog).await?;
+            let done = ingest::refresh(&catalog, accept).await;
+            held.release().await?;
+            match done? {
                 ingest::Refreshed::Unchanged => println!("the feed is the one read last"),
                 ingest::Refreshed::Read { seen, new } => {
                     println!("read {seen} printings, {new} of them new");
@@ -162,7 +165,10 @@ async fn main() -> Result<()> {
             } else {
                 ingest::Feed::AllLanguages
             };
-            let stored = ingest::bulk(&catalog, feed, accept).await?;
+            let held = turn(&catalog).await?;
+            let stored = ingest::bulk(&catalog, feed, accept).await;
+            held.release().await?;
+            let stored = stored?;
             println!(
                 "stored {stored} printings ({} total)",
                 catalog.count().await?
@@ -189,6 +195,18 @@ async fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Waits until no other process imports into this catalog: a gateway that
+/// keeps its own table may be at it (`baylee_catalog::keep`).
+async fn turn(catalog: &Catalog) -> Result<lock::Held> {
+    if let Some(held) = lock::take(catalog, false).await? {
+        return Ok(held);
+    }
+    println!("another process is reading the feed into this catalog; waiting for it");
+    lock::take(catalog, true)
+        .await?
+        .context("the import lock was not given")
 }
 
 /// Reads the corpus keep-list: the first column of every non-comment line.
