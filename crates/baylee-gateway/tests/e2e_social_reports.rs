@@ -1092,6 +1092,7 @@ impl Second {
         std::fs::create_dir_all(&cwd).expect("a working directory");
         let child = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
             .current_dir(&cwd)
+            .env("BAYLEE_COMPANIONS", "off")
             .env("PORT", "0")
             .env("BAYLEE_PORT_FILE", &port_file)
             .env(

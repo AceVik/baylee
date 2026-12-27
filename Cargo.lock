@@ -890,6 +890,7 @@ dependencies = [
  "baylee-protocol",
  "baylee-worker",
  "futures-util",
+ "libc",
  "prost",
  "sysinfo",
  "tempfile",
@@ -2188,6 +2189,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-companions"
+version = "0.5.3-beta.o1"
+dependencies = [
+ "baylee-build",
+ "baylee-package",
+ "baylee-protocol",
+ "baylee-update",
+ "baylee-worker",
+ "ed25519-dalek",
+ "getrandom 0.4.4",
+ "rustix 1.1.6",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ureq",
+]
+
+[[package]]
 name = "baylee-core"
 version = "0.5.3-beta.o1"
 dependencies = [
@@ -2529,6 +2551,7 @@ dependencies = [
  "baylee-catalog",
  "baylee-challenges",
  "baylee-client-core",
+ "baylee-companions",
  "baylee-core",
  "baylee-db",
  "baylee-draft",
@@ -2718,8 +2741,20 @@ dependencies = [
 name = "baylee-ops"
 version = "0.5.3-beta.o1"
 dependencies = [
- "base64 0.23.1",
+ "baylee-package",
  "baylee-pgo",
+ "ed25519-dalek",
+ "flate2",
+ "getrandom 0.4.4",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "baylee-package"
+version = "0.5.3-beta.o1"
+dependencies = [
+ "base64 0.23.1",
  "ed25519-dalek",
  "flate2",
  "getrandom 0.4.4",

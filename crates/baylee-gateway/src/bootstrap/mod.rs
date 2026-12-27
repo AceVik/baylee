@@ -31,7 +31,7 @@ pub(super) async fn run() {
         })
         .collect();
     match launch::command(&args).unwrap_or_else(|why| launch::refuse(&why)) {
-        launch::Command::Serve => {}
+        launch::Command::Serve => crate::supervised::bring_along().await,
         launch::Command::Help => {
             println!("{}", launch::USAGE);
             return;
@@ -50,6 +50,10 @@ pub(super) async fn run() {
         // The legality facts an AI runner checks its decks against, written
         // on the host for a host that lets no guest read them.
         launch::Command::PoolFacts(rest) => std::process::exit(factsexport::cli(rest).await),
+        launch::Command::Schema => {
+            crate::schema::print();
+            return;
+        }
     }
     // Transport diagnostics can reproduce malformed MCP requests and entire
     // WebSocket frames, including private table credentials. Use the
@@ -65,6 +69,9 @@ pub(super) async fn run() {
             })),
         )
         .init();
+    // From here on, so that a supervisor that goes while this one starts is
+    // noticed.
+    let supervised = crate::supervised::Supervised::from_env();
     let port: u16 = std::env::var("PORT")
         .ok()
         .and_then(|p| p.parse().ok())
@@ -308,6 +315,7 @@ pub(super) async fn run() {
         blocks: blocks::Blocks::default(),
         replay_jobs: replays::Jobs::new(replay_jobs, replay_timeout),
         social,
+        supervised,
     });
     // Before serving: a deck holding a blocked card must not slip into the
     // first game after a restart.
@@ -393,6 +401,7 @@ pub(super) async fn run() {
     }
     state.central.bound(port);
     announce(address);
+    crate::supervised::start(&state, port);
     axum::serve(
         crate::connection::Accepting(listener),
         crate::connection::serving(app),
