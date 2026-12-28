@@ -1605,7 +1605,7 @@ itself, 2 h 43 min to the drain in 0.4.1.
 
 `cargo dev joint` (Linux with Docker) tries the self-updating gateway with the
 real programs. It builds the server's programs twice from `HEAD`, as
-`0.5.4-t1` and `0.5.4-t2`, signs the packages with a key made for the run,
+`0.5.5-t1` and `0.5.5-t2`, signs the packages with a key made for the run,
 serves them on loopback and runs the gateway's ignored `e2e_joint::` tests,
 each with a database and a folder of its own: first start, an update under a
 running casual table, refused packages, a version that does not come up, the

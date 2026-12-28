@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-pub const T1: &str = "0.5.4-t1";
-pub const T2: &str = "0.5.4-t2";
+pub const T1: &str = "0.5.5-t1";
+pub const T2: &str = "0.5.5-t2";
 /// `cargo dev`'s fixture image (`fixture.rs`), present wherever it ran.
 const IMAGE: &str = "ghcr.io/acevik/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873";
 
@@ -176,7 +176,6 @@ impl World {
             ("BAYLEE_BIND", "127.0.0.1".into()),
             ("PORT", self.port.to_string()),
             // Who may play here, and nothing fetched from anybody else.
-            ("BAYLEE_AUTH_MODE", "mixed".into()),
             ("BAYLEE_LAB_ACCOUNTS", self.lab.to_string()),
             ("BAYLEE_CATALOG_UPDATES", "off".into()),
             ("BAYLEE_BANLIST_UPDATES", "off".into()),

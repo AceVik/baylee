@@ -16,7 +16,7 @@ use std::process::Command;
 
 /// The two versions packed. Both are pre-releases later than the release
 /// they are built from, so a gateway of the first is offered the second.
-const VERSIONS: [&str; 2] = ["0.5.4-t1", "0.5.4-t2"];
+const VERSIONS: [&str; 2] = ["0.5.5-t1", "0.5.5-t2"];
 const PROFILE: &str = "ci-release";
 
 #[derive(clap::Args, Debug)]
