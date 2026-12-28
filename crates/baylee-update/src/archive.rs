@@ -52,8 +52,17 @@ fn refused(what: impl std::fmt::Display) -> io::Error {
 ///
 /// An I/O error, or `InvalidData` for an entry that would leave `dest`.
 pub fn unpack(archive: &Path, format: Format, dest: &Path) -> io::Result<()> {
+    unpack_over(archive, format, dest, UNZIP_THREADS)
+}
+
+/// [`unpack`], a zip over at most `threads`.
+///
+/// # Errors
+///
+/// As [`unpack`].
+pub fn unpack_over(archive: &Path, format: Format, dest: &Path, threads: usize) -> io::Result<()> {
     match format {
-        Format::Zip => unpack_zip(archive, dest),
+        Format::Zip => unpack_zip(archive, dest, threads),
         Format::TarGz => unpack_tar_gz(archive, dest),
     }
 }
@@ -178,9 +187,9 @@ fn open_zip(archive: &Path) -> io::Result<zip::ZipArchive<BufReader<File>>> {
 
 /// Unpacks a zip in two passes. The first, in the archive's order, checks
 /// every name, makes the directories and the links; the second writes the
-/// files, the largest first, over a few threads that each read the archive
+/// files, the largest first, over at most `threads` that each read the archive
 /// through a handle of their own, so inflating is not one core's work.
-fn unpack_zip(archive: &Path, dest: &Path) -> io::Result<()> {
+fn unpack_zip(archive: &Path, dest: &Path, threads: usize) -> io::Result<()> {
     let mut zip = open_zip(archive)?;
     let mut files = Vec::new();
     for index in 0..zip.len() {
@@ -226,7 +235,7 @@ fn unpack_zip(archive: &Path, dest: &Path) -> io::Result<()> {
     files.sort_by_key(|file| std::cmp::Reverse(file.size));
     let threads = std::thread::available_parallelism()
         .map_or(1, std::num::NonZero::get)
-        .min(UNZIP_THREADS)
+        .min(threads)
         .min(files.len());
     if threads <= 1 {
         return files
@@ -240,6 +249,7 @@ fn unpack_zip(archive: &Path, dest: &Path) -> io::Result<()> {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
                 scope.spawn(|| -> io::Result<()> {
+                    crate::aside::step_aside();
                     let mut zip = open_zip(archive)?;
                     loop {
                         let at = next.fetch_add(1, Ordering::Relaxed);

@@ -16998,6 +16998,11 @@ components:
           format: int64
           minimum: 0
           description: How many matching tables were skipped before this page.
+        release:
+          type: string
+          description: >-
+            The newest release this gateway knows of, when that is newer than its own;
+            absent otherwise. A client looks for its update.
         stats:
           $ref: "#/components/schemas/LobbyStats"
           description: >-
@@ -17009,11 +17014,17 @@ components:
           format: int64
           minimum: 0
           description: How many tables the search matched, over every page.
+        version:
+          type: string
+          description: >-
+            The release this gateway runs, e.g. `0.5.4`. A client older than that looks for
+            its update.
       required:
       - limit
       - offset
       - stats
       - total
+      - version
       allOf:
       - $ref: "#/components/schemas/LobbyListing"
       description: "One page of the lobby, as the caller sees it: rooms still waiting first, then the newest, the id breaking a tie, so paging never hands a table out twice. `GET /lobby/ws` pushes the same object on every change."

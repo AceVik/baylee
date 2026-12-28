@@ -7890,6 +7890,13 @@ before it replaces the gateway (`baylee-deploy`, crate baylee-ops). A listing
 without the field comes from an older gateway and means `true`. It is an
 added field, not a new message, so `PROTOCOL_VERSION` does not move.
 
+A page also carries `version`, the release this gateway runs, and `release`,
+a newer one it knows of (absent when it knows none; no gateway looks for one
+yet). Both are optional and only a hint: a client older than what it reads
+there looks for its own update (`docs/client.md` §"Updating"), and takes
+nothing about that update from the gateway. The answers of the routes that
+change a room carry neither.
+
 Every listing, pushed or asked for, also carries `stats`, the three numbers
 of `GET /lobby/stats` below, so the lobby header needs no second request. A
 pushed page that would be byte-for-byte the one this socket was sent last is

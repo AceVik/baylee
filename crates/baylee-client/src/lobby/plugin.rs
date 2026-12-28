@@ -200,7 +200,7 @@ impl Plugin for LobbyPlugin {
             .add_systems(
                 Update,
                 (
-                    feed::feed,
+                    (feed::feed, versions::pass_the_word).chain(),
                     chat_joins.run_if(in_state(LobbyShown)),
                     (poll, entrance::advance)
                         .chain()

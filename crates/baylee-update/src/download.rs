@@ -42,6 +42,11 @@
 //! still missing and a margin; a full disk is said as such rather than as
 //! an I/O error half way through.
 //!
+//! **Manners.** While a game is on, [`Manners::Quiet`] keeps a download to
+//! one connection and a gentle rate, and [`Manners::Yield`] stops it reading
+//! while the game's own connection suffers; each such time halves the rate
+//! for the rest of the game. Both reach a download under way.
+//!
 //! Nothing here logs or returns an address or a header: a reason is a few
 //! words (`HTTP 503`, `timed out`), so it can be shown and logged as it is.
 
@@ -57,10 +62,45 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize,
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-/// What the player wants of a download under way, shared between the
-/// service's door and the thread that downloads.
+/// What the player wants of a download under way, and how much of the line
+/// it may take, shared between the service's door and the threads that
+/// download.
 #[derive(Debug, Default)]
-pub struct Control(AtomicU8);
+pub struct Control {
+    wanted: AtomicU8,
+    /// [`Manners`], by number.
+    manners: AtomicU8,
+    /// How often the table's own connection suffered: each time halves the
+    /// rate ([`quiet_rate`]).
+    suffered: AtomicU32,
+    /// When the next bytes may be read while [`Manners::Quiet`] holds, over
+    /// all connections together.
+    next: Mutex<Option<Instant>>,
+}
+
+/// How a download behaves towards everything else on the line.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Manners {
+    /// As fast as it comes: nobody is playing.
+    #[default]
+    Free,
+    /// A game is on: one connection, at a gentle rate.
+    Quiet,
+    /// The game's own connection suffers: nothing is read until it is well.
+    Yield,
+}
+
+/// Bytes a second at most while a game is on.
+const QUIET_RATE: u64 = 1024 * 1024;
+/// The least it is slowed to after the game's connection suffered.
+const LEAST_RATE: u64 = 128 * 1024;
+/// Bytes read at once while a game is on, so the pauses stay short.
+const QUIET_READ: usize = 32 * 1024;
+
+/// The rate at a table whose connection suffered so many times.
+fn quiet_rate(suffered: u32) -> u64 {
+    (QUIET_RATE >> suffered.min(8)).max(LEAST_RATE)
+}
 
 /// What [`Control`] says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,26 +116,67 @@ pub enum Wanted {
 impl Control {
     /// Carry on (the default).
     pub fn run(&self) {
-        self.0.store(0, Ordering::SeqCst);
+        self.wanted.store(0, Ordering::SeqCst);
     }
 
     /// Stop, keeping what has arrived.
     pub fn pause(&self) {
-        self.0.store(1, Ordering::SeqCst);
+        self.wanted.store(1, Ordering::SeqCst);
     }
 
     /// Stop, and throw away what has arrived.
     pub fn cancel(&self) {
-        self.0.store(2, Ordering::SeqCst);
+        self.wanted.store(2, Ordering::SeqCst);
     }
 
     /// What is wanted now.
     #[must_use]
     pub fn wanted(&self) -> Wanted {
-        match self.0.load(Ordering::SeqCst) {
+        match self.wanted.load(Ordering::SeqCst) {
             1 => Wanted::Pause,
             2 => Wanted::Cancel,
             _ => Wanted::Run,
+        }
+    }
+
+    /// How a download behaves from now on, one under way included.
+    pub fn behave(&self, manners: Manners) {
+        let before = self.manners.swap(manners as u8, Ordering::SeqCst);
+        match manners {
+            Manners::Free => self.suffered.store(0, Ordering::SeqCst),
+            Manners::Yield if before != Manners::Yield as u8 => {
+                self.suffered.fetch_add(1, Ordering::SeqCst);
+            }
+            _ => {}
+        }
+    }
+
+    /// How a download behaves now.
+    #[must_use]
+    pub fn manners(&self) -> Manners {
+        match self.manners.load(Ordering::SeqCst) {
+            1 => Manners::Quiet,
+            2 => Manners::Yield,
+            _ => Manners::Free,
+        }
+    }
+
+    /// Takes a turn at the line for up to `want` bytes: how many to read
+    /// now, or how long to wait before asking again.
+    fn turn(&self, want: usize, now: Instant) -> Result<usize, Duration> {
+        match self.manners() {
+            Manners::Free => Ok(want),
+            Manners::Yield => Err(TICK),
+            Manners::Quiet => {
+                let mut next = lock(&self.next);
+                if let Some(at) = next.filter(|at| *at > now) {
+                    return Err((at - now).min(TICK));
+                }
+                let bytes = want.min(QUIET_READ);
+                let rate = quiet_rate(self.suffered.load(Ordering::SeqCst));
+                *next = Some(now + Duration::from_nanos(bytes as u64 * 1_000_000_000 / rate));
+                Ok(bytes)
+            }
         }
     }
 }
@@ -477,9 +558,12 @@ impl Shared<'_> {
         }
     }
 
-    /// A request for `[from, end)`.
+    /// A request for `[from, end)`, once the game's connection is well.
     fn request(&self, from: u64, end: u64) -> Result<Response, (String, bool)> {
         let job = self.job;
+        while job.control.manners() == Manners::Yield && !self.stopping() {
+            std::thread::sleep(TICK);
+        }
         let mut request = job
             .agent
             .get(job.url)
@@ -594,6 +678,13 @@ impl Shared<'_> {
             let want = usize::try_from(end - pos)
                 .unwrap_or(usize::MAX)
                 .min(buf.len());
+            let want = match self.job.control.turn(want, Instant::now()) {
+                Ok(want) => want,
+                Err(wait) => {
+                    std::thread::sleep(wait);
+                    continue;
+                }
+            };
             let n = match reader.read(&mut buf[..want]) {
                 Ok(0) => break Err(Pumped::Dropped("the connection closed early".into())),
                 Ok(n) => n,
@@ -695,12 +786,21 @@ impl Shared<'_> {
         }
     }
 
-    /// One connection: segments from the queue until none is left.
-    fn connection(&self, mut first: Option<(usize, Response)>) {
+    /// The connection numbered `nth`: segments from the queue until none is
+    /// left. While a game is on, only the first takes another.
+    fn connection(&self, nth: usize, mut first: Option<(usize, Response)>) {
+        crate::aside::step_aside();
         let mut buf = vec![0u8; READ];
         loop {
             if self.stopping() {
                 break;
+            }
+            if nth > 0
+                && self.job.control.manners() != Manners::Free
+                && !lock(&self.queue).is_empty()
+            {
+                std::thread::sleep(TICK);
+                continue;
             }
             let (at, response) = match first.take() {
                 Some((at, response)) => (at, Some(response)),
@@ -909,9 +1009,9 @@ fn attempt(job: &mut Job<'_>, streams: usize, report: Sink<'_>) -> Result<Fetche
         let shared = &shared;
         std::thread::scope(|scope| {
             let mut first = first.map(|response| (0, response));
-            for _ in 0..connections {
+            for nth in 0..connections {
                 let mine = first.take();
-                scope.spawn(move || shared.connection(mine));
+                scope.spawn(move || shared.connection(nth, mine));
             }
             loop {
                 std::thread::sleep(TICK);
@@ -1017,13 +1117,7 @@ fn pause(base: Duration, attempt: u32, after: Option<Duration>) -> Duration {
     let doubled = base
         .saturating_mul(1 << attempt.saturating_sub(2).min(16))
         .min(MOST_BACKOFF);
-    let mut noise = [0u8; 2];
-    let share = if getrandom::fill(&mut noise).is_ok() {
-        f64::from(u16::from_le_bytes(noise)) / f64::from(u16::MAX)
-    } else {
-        0.5
-    };
-    doubled.mul_f64(0.5 + 0.5 * share)
+    doubled.mul_f64(0.5 + 0.5 * crate::pace::chance())
 }
 
 /// A failed connection in a few words, and whether trying again may help.
@@ -1127,5 +1221,41 @@ mod tests {
         assert_eq!(control.wanted(), Wanted::Cancel);
         control.run();
         assert_eq!(control.wanted(), Wanted::Run);
+    }
+
+    /// Turns are handed out by the clock they are given: a megabyte a second
+    /// over all connections, half of it after the game's connection suffered,
+    /// and never less than the floor.
+    #[test]
+    fn a_gentle_download_takes_turns_at_the_line() {
+        let control = Control::default();
+        let begun = Instant::now();
+        assert_eq!(control.turn(READ, begun), Ok(READ), "nobody is playing");
+        let in_ten_seconds = |control: &Control, from: Instant| {
+            let (mut now, mut bytes) = (from, 0u64);
+            while now < from + Duration::from_secs(10) {
+                match control.turn(READ, now) {
+                    Ok(read) => bytes += read as u64,
+                    Err(wait) => now += wait,
+                }
+            }
+            bytes / 10
+        };
+        let near = |rate: u64, want: u64| rate.abs_diff(want) <= want / 50;
+        control.behave(Manners::Quiet);
+        let rate = in_ten_seconds(&control, begun);
+        assert!(near(rate, QUIET_RATE), "{rate}");
+        control.behave(Manners::Yield);
+        let later = begun + Duration::from_mins(1);
+        assert_eq!(control.turn(READ, later), Err(TICK));
+        control.behave(Manners::Yield);
+        control.behave(Manners::Quiet);
+        let rate = in_ten_seconds(&control, later);
+        assert!(near(rate, QUIET_RATE / 2), "suffered once: {rate}");
+        assert_eq!(quiet_rate(30), LEAST_RATE);
+        control.behave(Manners::Free);
+        control.behave(Manners::Quiet);
+        let rate = in_ten_seconds(&control, later + Duration::from_mins(1));
+        assert!(near(rate, QUIET_RATE), "another game begins anew: {rate}");
     }
 }
