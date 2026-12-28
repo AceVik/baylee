@@ -543,6 +543,7 @@ pub(crate) async fn stats_now(app: &Shared) -> Result<ConsoleStats, Refusal> {
     };
     let social = crate::social::console_counts(app).await;
     let ban_lists = crate::bans::console(app).await;
+    let card_table = crate::cardtable::console(app).await;
     Ok(ConsoleStats {
         at: iso(now),
         gateway,
@@ -580,6 +581,7 @@ pub(crate) async fn stats_now(app: &Shared) -> Result<ConsoleStats, Refusal> {
         },
         agents: agents(app),
         ban_lists,
+        card_table,
         social,
         daily,
     })
@@ -606,6 +608,9 @@ pub(crate) struct ConsoleStats {
     agents: ConsoleAgentCounts,
     /// @description How current the formats' ban lists are.
     ban_lists: crate::bans::ConsoleBanLists,
+    /// @description The card table decks are checked against, `null` where it
+    /// cannot be read.
+    card_table: Option<crate::cardtable::ConsoleCardTable>,
     /// @description Friends and chat: `devices`, `friendships`, `groups`,
     /// `pending_slots` and `sockets`, all counts; `null` when the gateway
     /// has none or its counts could not be read.

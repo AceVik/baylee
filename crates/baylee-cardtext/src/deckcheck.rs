@@ -389,6 +389,29 @@ pub struct DeckRefusal {
     pub problems: Vec<Problem>,
 }
 
+/// What a gateway says about a deck before it is queued for ranked play
+/// (`POST /ranked/check`).
+///
+/// @description Whether this gateway would seat the deck in a ranked duel it
+/// hosts. A client words the typed reasons; `reason` says it in English for
+/// one that cannot, and is `null` for a deck that is taken.
+/// @openapi
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RankedCheck {
+    /// @description Whether the deck is taken.
+    pub legal: bool,
+    /// @description What is wrong with it in its format.
+    pub problems: Vec<Problem>,
+    /// @description Cards this gateway has no verdict on, by registry index.
+    pub unknown: Vec<u32>,
+    /// @description The first card whose rules this gateway cannot fully play,
+    /// by registry index.
+    pub incomplete: Option<u32>,
+    /// @description Why it is not taken, as one English sentence.
+    pub reason: Option<String>,
+}
+
 /// A list, as `GET /banlists` lists it.
 ///
 /// @description A ban list: an official one (`builtin`), which follows the

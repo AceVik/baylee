@@ -455,7 +455,9 @@ not a broader legal approval.
    (`crates/baylee-cardtext/src/bans.rs`).
 
    **What the lists are read from.** Scryfall's bulk files, once a day at most
-   (`baylee-catalog refresh`), as their documentation asks. And the European
+   (`baylee-catalog refresh`, or the gateway by itself, `docs/dev/database.md`
+   §"Gateway and catalog"), as their documentation asks: the bulk files alone,
+   with our user agent, and longer pauses after each failure. And the European
    Highlander council's rules page, once a day per gateway
    (`crates/baylee-banlists`): its `robots.txt` allows it, the request is one
    person's worth, and only names, groups and days are kept of it.

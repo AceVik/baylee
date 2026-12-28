@@ -715,18 +715,24 @@ fn spawn_figure_cell(
     commands.entity(strip).add_child(cell);
 }
 
+const fn error_phrase(err: baylee_account::Error) -> Phrase {
+    match err {
+        baylee_account::Error::Unavailable => Phrase::RankedServiceError,
+        baylee_account::Error::Busy => Phrase::RankedBusy,
+        baylee_account::Error::Conflict => Phrase::RankedDeckChanged,
+        baylee_account::Error::Rejected => Phrase::RankedRejected,
+        baylee_account::Error::UpdateRequired => Phrase::RankedUpdate,
+        baylee_account::Error::TermsRequired => Phrase::RankedTerms,
+    }
+}
+
 fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
     let lang = kit.lang();
     if let Some(err) = look.error {
-        let why = match err {
-            _ if look.deck_rejection.is_some() => Phrase::RankedInvalidDeck,
-            baylee_account::Error::Unavailable => Phrase::RankedServiceError,
-            baylee_account::Error::Busy => Phrase::RankedBusy,
-            baylee_account::Error::Conflict => Phrase::RankedDeckChanged,
-            baylee_account::Error::Rejected => Phrase::RankedRejected,
-            baylee_account::Error::UpdateRequired => Phrase::RankedUpdate,
-            baylee_account::Error::TermsRequired => Phrase::RankedTerms,
-        };
+        let why = look
+            .deck_rejection
+            .as_ref()
+            .map_or_else(|| error_phrase(err), super::native::Rejection::headline);
         let box_node = commands
             .spawn((
                 Node {
@@ -753,15 +759,13 @@ fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
             tokens::DANGER,
         );
         commands.entity(box_node).add_child(headline);
-        if let Some(detail) = &look.deck_rejection {
-            label(
-                commands,
-                box_node,
-                kit,
-                &detail.message(lang),
-                kit.m.small,
-                tokens::INK,
-            );
+        let detail = look
+            .deck_rejection
+            .as_ref()
+            .map(|rejection| rejection.message(lang))
+            .filter(|detail| !detail.is_empty());
+        if let Some(detail) = detail {
+            label(commands, box_node, kit, &detail, kit.m.small, tokens::INK);
         }
         btn(
             commands,

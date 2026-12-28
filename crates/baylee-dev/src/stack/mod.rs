@@ -528,6 +528,12 @@ impl UpConfig {
     }
 }
 
+/// Off unless the caller sets it: a stand whose database is made new would
+/// download the card feed on every start.
+pub(crate) fn catalog_updates() -> String {
+    std::env::var("BAYLEE_CATALOG_UPDATES").unwrap_or_else(|_| "off".into())
+}
+
 fn spawn_backend_services(
     cfg: &UpConfig,
     bin_dir: &Path,
@@ -575,6 +581,7 @@ fn spawn_backend_services(
         .env("BAYLEE_ADMIN_TOKEN", &admin_token)
         .env("DATABASE_URL", pg.url("baylee"))
         .env("BAYLEE_GATEWAY_NAME", cfg.gateway_name())
+        .env("BAYLEE_CATALOG_UPDATES", catalog_updates())
         .env("BAYLEE_AGENT_TOKEN", &agent_token)
         .env(
             "BAYLEE_FEEDBACK_URL",

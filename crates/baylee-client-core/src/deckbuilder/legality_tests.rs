@@ -187,6 +187,16 @@ fn without_the_table_a_deck_is_not_called_legal() {
         overview.notices
     );
 
+    // A gateway whose operator never filled the table: whose task it is, and
+    // that ranked play is open all the same.
+    b.set_pool_facts(std::sync::Arc::default());
+    assert_eq!(b.standing(), Standing::Unknown);
+    let said = b.overview(Lang::En).notices.join(" ");
+    assert!(
+        said.contains("operator") && said.contains("queue for ranked"),
+        "{said}"
+    );
+
     b.set_pool_facts(table("modern", &[("Island", "legal")]));
     assert_eq!(b.standing(), Standing::Legal, "the table settles it");
 }

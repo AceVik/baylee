@@ -25,6 +25,7 @@ mod authmode;
 mod banlists;
 mod bans;
 mod blocks;
+mod cardtable;
 mod central;
 mod chair;
 mod challenges;

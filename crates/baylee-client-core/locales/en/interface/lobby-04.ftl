@@ -62,13 +62,15 @@ RoomDeckWarned = Warning
 # One line for the whole table in the rules, where the card catalog is missing; its tooltip is `RoomDeckNoCatalog`.
 RoomRulesPartly = Ban list and legality only partly checked
 RoomDeckUnchecked = The format and ban list check is incomplete.
-RoomDeckNoCatalog = No catalog is available for this format. Bans and eligibility could not be fully checked.
+RoomDeckNoCatalog = This gateway has no card table for this format. Filling it is its operator's task. Until then bans and eligibility are only partly checked.
 # Arguments: reasons
 RoomDeckPrivate = { $reasons } · Card names are private
 # Tooltip at a deck with warnings, last line, where the table holds decks to no ban list.
 RoomDeckStillPlays = No ban list at this table: the deck may be played all the same.
 ProblemTeamOverlap = Both teammates use a card that only one of their decks may contain.
 RankedInvalidDeck = This deck cannot enter ranked play.
+# The gateway a ranked match was to be played on refused a deck, before a game existed.
+RankedHostRefused = The match's gateway did not accept the decks. The match will not be played and is not rated.
 # Arguments: card
 RankedIncompleteCard = The rules for { $card } are not fully implemented.
 

@@ -14,6 +14,7 @@ use crate::{Catalog, scryfall};
 use anyhow::{Context, Result};
 use flate2::read::GzDecoder;
 use std::io::{BufRead, BufReader};
+use std::time::Duration;
 
 /// User agent sent to Scryfall. Their terms ask for an identifying agent.
 const USER_AGENT: &str = concat!("baylee/", env!("CARGO_PKG_VERSION"));
@@ -28,6 +29,38 @@ const BATCH: usize = 400;
 /// printings it stored still have to reach the search.
 const FEED_KEY: &str = "refresh_feed";
 const PROJECTION_KEY: &str = "refresh_projection";
+
+/// How long a download may take to connect, to begin to answer, and in all. A
+/// feed that has stalled fails and is asked for again, rather than holding the
+/// import lock for ever.
+const CONNECT: Duration = Duration::from_secs(30);
+const ANSWER: Duration = Duration::from_secs(60);
+const WHOLE: Duration = Duration::from_hours(3);
+
+/// Where the bulk files are listed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Source {
+    api: String,
+}
+
+impl Default for Source {
+    fn default() -> Self {
+        Self {
+            api: scryfall::API.to_owned(),
+        }
+    }
+}
+
+impl Source {
+    /// A server that lists bulk files as Scryfall does (`/bulk-data`): a
+    /// mirror, or a test's own.
+    #[must_use]
+    pub fn at(api: &str) -> Self {
+        Self {
+            api: api.trim_end_matches('/').to_owned(),
+        }
+    }
+}
 
 /// Which bulk feed to ingest.
 ///
@@ -71,7 +104,20 @@ impl Feed {
 /// When Scryfall is unreachable, the feed is malformed, or the database
 /// rejects a batch.
 pub async fn bulk(catalog: &Catalog, feed: Feed, accept: bool) -> Result<usize> {
-    let url = bulk_entry(feed)?.jsonl_download_uri;
+    bulk_at(catalog, &Source::default(), feed, accept).await
+}
+
+/// [`bulk`] from another list of bulk files.
+///
+/// # Errors
+/// As [`bulk`].
+pub async fn bulk_at(
+    catalog: &Catalog,
+    source: &Source,
+    feed: Feed,
+    accept: bool,
+) -> Result<usize> {
+    let url = listed(source, feed).await?.jsonl_download_uri;
     tracing::info!(%url, "downloading bulk feed");
     import(catalog, move || download(&url), accept).await
 }
@@ -163,9 +209,15 @@ pub enum Refreshed {
 /// # Errors
 /// As [`bulk`].
 pub async fn refresh(catalog: &Catalog, accept: bool) -> Result<Refreshed> {
-    let entry = tokio::task::spawn_blocking(|| bulk_entry(Feed::English))
-        .await
-        .context("asking for the feed")??;
+    refresh_at(catalog, &Source::default(), accept).await
+}
+
+/// [`refresh`] from another list of bulk files.
+///
+/// # Errors
+/// As [`bulk`].
+pub async fn refresh_at(catalog: &Catalog, source: &Source, accept: bool) -> Result<Refreshed> {
+    let entry = listed(source, Feed::English).await?;
     let made = Some(entry.updated_at).filter(|made| !made.is_empty());
     if made.is_some() && catalog.meta(FEED_KEY).await? == made {
         catalog.verdicts_unchanged().await?;
@@ -286,7 +338,8 @@ fn read_ahead<R: BufRead>(
 
 /// The feed at `url`, unpacked as it comes.
 fn download(url: &str) -> Result<BufReader<GzDecoder<ureq::BodyReader<'static>>>> {
-    let response = ureq::get(url)
+    let response = agent()
+        .get(url)
         .header("User-Agent", USER_AGENT)
         .call()
         .context("downloading the bulk feed")?;
@@ -295,9 +348,27 @@ fn download(url: &str) -> Result<BufReader<GzDecoder<ureq::BodyReader<'static>>>
     )))
 }
 
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(CONNECT))
+        .timeout_recv_response(Some(ANSWER))
+        .timeout_recv_body(Some(WHOLE))
+        .build()
+        .into()
+}
+
+/// [`bulk_entry`], off the async threads: it waits for an answer.
+async fn listed(source: &Source, feed: Feed) -> Result<BulkEntry> {
+    let source = source.clone();
+    tokio::task::spawn_blocking(move || bulk_entry(&source, feed))
+        .await
+        .context("asking for the feed")?
+}
+
 /// Resolves a feed to its current download.
-fn bulk_entry(feed: Feed) -> Result<BulkEntry> {
-    let list: BulkList = ureq::get(&format!("{}/bulk-data", scryfall::API))
+fn bulk_entry(source: &Source, feed: Feed) -> Result<BulkEntry> {
+    let list: BulkList = agent()
+        .get(&format!("{}/bulk-data", source.api))
         .header("User-Agent", USER_AGENT)
         .call()
         .context("listing bulk data")?

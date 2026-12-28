@@ -2999,6 +2999,7 @@ CheckCountExactly
 CheckCount
 CheckWaitsForPool
 CheckNoStatuses
+CheckGatewayNoTable
 CheckNoShape
 CheckCardsUnknown
 CheckUnscripted
@@ -5037,6 +5038,7 @@ TeamLife
 RoomDeckWarnings
 ProblemTeamOverlap
 RankedInvalidDeck
+RankedHostRefused
 RankedIncompleteCard
 RoomDeckUnchecked
 RoomDeckNoCatalog
@@ -6250,6 +6252,10 @@ ManageGuestsNow
 ManageFailedRequests
 ManageErrorsIn
 ManageLastBackup
+ManageCardTable
+ManageCardTableFills
+ManageCardTableByHand
+ManageCardTableTrouble
 ManageEnginesBusy
 ManageNoEngineHost
 ManageEngineHosts

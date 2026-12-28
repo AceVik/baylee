@@ -11,7 +11,7 @@ use super::{
 use crate::manage::answers::{Agent, Metrics};
 use crate::manage::history::Column as Measured;
 use crate::manage::say;
-use crate::manage::server::{Server, ServerHistory};
+use crate::manage::server::{CardTable, Server, ServerHistory};
 
 /// How many places the last hour is drawn in where the gateway keeps only
 /// that.
@@ -133,6 +133,7 @@ fn tiles(cx: &Cx<'_>, metrics: &Metrics, server: Option<&Server>) -> Vec<Tile> {
             ))
             .meant(worst),
         );
+        tiles.extend(server.card_table.map(|table| card_table(cx, table)));
         let backup = server.backup.as_ref().and_then(|b| seconds(&b.at));
         tiles.push(backup.map_or_else(
             || {
@@ -156,6 +157,33 @@ fn tiles(cx: &Cx<'_>, metrics: &Metrics, server: Option<&Server>) -> Vec<Tile> {
         }
     }
     tiles
+}
+
+/// The table decks are checked against. Without one the gateway checks no
+/// deck and hosts no ranked game, which nothing else here would show.
+fn card_table(cx: &Cx<'_>, table: CardTable) -> Tile {
+    let lang = cx.lang;
+    let trouble = table
+        .retry_secs
+        .map(|left| Phrase::ManageCardTableTrouble.fill(lang, &[&say::duration(lang, left)]));
+    let tile = Tile::new(cx.text(Phrase::ManageCardTable), cx.count(table.cards));
+    if table.cards == 0 {
+        let why = trouble.unwrap_or_else(|| {
+            cx.text(if table.kept {
+                Phrase::ManageCardTableFills
+            } else {
+                Phrase::ManageCardTableByHand
+            })
+        });
+        return tile.noted(why).meant(Tone::Bad);
+    }
+    if let Some(trouble) = trouble {
+        return tile.noted(trouble).meant(Tone::Warn);
+    }
+    match table.age_secs {
+        Some(age) => tile.noted(Phrase::ManageAgo.fill(lang, &[&say::duration(lang, age)])),
+        None => tile,
+    }
 }
 
 /// A chart of columns the gateway measured.

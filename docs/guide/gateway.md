@@ -93,11 +93,19 @@ lets in no Baylee account that is new to your gateway, while guests are
 `BAYLEE_REGISTRATION=invite` refuses to start until you choose `open` or
 `off`.
 
-## 5. Card text (optional)
+## 5. The card table
 
-Without a catalog, games still run: cards show their English Oracle text,
-which is built into the programs. For searchable card text in 19 languages,
-load Scryfall's bulk data into the same database:
+The gateway needs to know which cards each format allows and bans. It fetches
+that by itself: on its first start it loads Scryfall's English bulk file
+(about 80 MB) into its database in the background, and refreshes it once a
+day. There is nothing to set up. Games run meanwhile. Until the table is there,
+decks are not checked against ban lists and no ranked games are hosted on your
+gateway; your players can still queue for ranked play, which then runs on
+another gateway. The start log says how the table stands, and so does the admin
+console (step 7). `BAYLEE_CATALOG_UPDATES=off` turns this off; then fill it
+yourself with the commands below. No restart is needed after that.
+
+For searchable card text in 19 languages, load every language once (optional):
 
 ```bash
 RUST_LOG=baylee_catalog=info cargo run --release -p baylee-catalog -- ingest                 # all languages, ~390 MB download

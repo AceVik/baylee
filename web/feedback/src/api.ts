@@ -292,6 +292,20 @@ export interface Stats {
   daily?: Day[];
   /** How current the ban lists are; absent from a gateway before 0.5.0. */
   ban_lists?: BanListsState;
+  /** The table decks are checked against; absent from a gateway before
+   * 0.5.4, `null` where it cannot be read. */
+  card_table?: CardTableState | null;
+}
+
+/** How a gateway's card table stands. Empty, it checks no deck and hosts no
+ * ranked game. */
+export interface CardTableState {
+  cards: number;
+  age_secs: number | null;
+  /** Whether the gateway fills and refreshes it by itself. */
+  kept: boolean;
+  trouble: string | null;
+  retry_secs: number | null;
 }
 
 /** The UTC day a list was last read, and why its last reading was not taken. */

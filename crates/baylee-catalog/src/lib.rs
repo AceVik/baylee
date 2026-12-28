@@ -44,6 +44,8 @@
 #![warn(missing_docs)]
 
 pub mod ingest;
+pub mod keep;
+pub mod lock;
 mod rows;
 mod schema;
 pub mod scryfall;

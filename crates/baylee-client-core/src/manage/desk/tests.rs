@@ -521,6 +521,46 @@ fn a_sum_nobody_counted_yet_is_left_out() {
     assert!(tiles.iter().all(|tile| tile.change.is_none()));
 }
 
+/// An empty card table stops ranked games and deck checks without another
+/// sign, so the tile says what it means and who fills it.
+#[test]
+fn an_empty_card_table_is_said_with_whose_task_it_is() {
+    use crate::manage::server::CardTable;
+    let wanted = Wanted::Gateway(Question::Server { hours: 24 });
+    let tile = |table: Option<CardTable>| {
+        let mut desk = turned(Section::Server, MadeUp::default());
+        let Ok(Answered::Server(mut server)) = MadeUp::default().answer(&wanted) else {
+            panic!("no server");
+        };
+        server.card_table = table;
+        desk.take(&wanted, Ok(Answered::Server(server)), 0.0);
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        sheet.blocks.iter().find_map(|block| match block {
+            Block::Tiles(tiles) => tiles.iter().find(|t| t.label == "Card table").cloned(),
+            _ => None,
+        })
+    };
+    assert!(tile(None).is_none(), "an older gateway does not say");
+    let empty = CardTable {
+        kept: true,
+        ..CardTable::default()
+    };
+    let filling = tile(Some(empty)).unwrap();
+    assert_eq!(filling.tone, Tone::Bad);
+    assert!(filling.note.unwrap().contains("filling"));
+    let by_hand = tile(Some(CardTable::default())).unwrap();
+    assert!(by_hand.note.unwrap().contains("baylee-catalog"));
+    let failed = CardTable {
+        cards: 31_000,
+        age_secs: Some(90_000),
+        retry_secs: Some(900),
+        ..empty
+    };
+    let failed = tile(Some(failed)).unwrap();
+    assert_eq!(failed.tone, Tone::Warn);
+    assert!(failed.note.unwrap().contains("15 min"));
+}
+
 #[test]
 fn a_wait_nobody_kept_is_not_a_wait_of_nothing() {
     use crate::manage::central::Answer;

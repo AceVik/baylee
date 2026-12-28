@@ -41,6 +41,7 @@ CheckCount =
     }
 CheckWaitsForPool = A verificação aguarda o catálogo de cards.
 CheckNoStatuses = Banimentos, restrições e cards do formato não puderam ser verificados: é necessária a tabela de cards do gateway.
+CheckGatewayNoTable = Banimentos, restrições e cards do formato não puderam ser verificados: este gateway ainda não tem tabela de cards. Preenchê-la é tarefa do seu operador. Você ainda pode jogar partidas ranqueadas: o gateway da partida verifica o deck.
 CheckNoShape = Tamanho do deck, cópias e comandantes deste formato não são verificados aqui.
 CheckCardsUnknown =
     { $count ->

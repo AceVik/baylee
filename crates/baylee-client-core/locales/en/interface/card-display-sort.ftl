@@ -104,6 +104,8 @@ CheckWaitsForPool = The check waits for the card pool.
 
 # Offline, or a gateway with no catalog: what could not be asked.
 CheckNoStatuses = Bans, restrictions and which cards the format has could not be checked: that needs the gateway's card table.
+# The gateway answered, and its card table has no card in it.
+CheckGatewayNoTable = Bans, restrictions and which cards the format has could not be checked: this gateway has no card table yet. Filling it is its operator's task. You can still queue for ranked play: the match's gateway checks the deck.
 
 # A format whose deck shape this build does not know.
 CheckNoShape = This format's deck size, copies and leaders are not checked here.

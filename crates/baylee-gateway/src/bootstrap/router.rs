@@ -114,6 +114,11 @@ fn public(state: &Shared) -> Router {
             "/ranked/{match_id}/play",
             post(crate::ranked::play).layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
         )
+        .route(
+            "/ranked/check",
+            post(crate::ranked::check::check)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+        )
         .route("/tower", get(tower::routes::available))
         .route("/tower/{run}/play", post(tower::routes::play))
         .merge(crate::world::routes(state))

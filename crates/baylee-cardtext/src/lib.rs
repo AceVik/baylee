@@ -72,8 +72,8 @@ pub use bans::{BanChange, BanEntry, BanSource, BansBody, DeckSize, FormatBans, M
 pub use cost::{Split, licensed, split_cost};
 pub use deckcheck::{
     DeckRefusal, DeckWarning, HiddenViolation, ListBody, ListEntry, ListRow, ListRules, ListStatus,
-    MAX_LIST_ENTRIES, MAX_LIST_NAME_CHARS, MAX_LISTS_PER_ACCOUNT, Problem, Report, Standing,
-    Unchecked,
+    MAX_LIST_ENTRIES, MAX_LIST_NAME_CHARS, MAX_LISTS_PER_ACCOUNT, Problem, RankedCheck, Report,
+    Standing, Unchecked,
 };
 pub use entry::{TextFace, TextPrinting, card_entry};
 pub use pick::{Layer, Printing, pick};

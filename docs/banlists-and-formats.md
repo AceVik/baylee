@@ -114,8 +114,11 @@ copy, including the sideboard and command zone, against its compiled registry,
 local card blocks and current catalog. It checks both decks again at start.
 An absent verdict or an incomplete card script prevents ranked play. Cards
 marked `Generated` and `Implemented` both have rules-complete coverage.
-The client and the [AI runner](llm-seat.md#the-ranked-runner) also need
-catalog verdicts before offering a new deck. `ranked::admit` uses the
+The [AI runner](llm-seat.md#the-ranked-runner) also needs catalog verdicts
+before offering a new deck. The client needs none from its own gateway: it asks
+the official one, and queues a deck nobody could check, for the match's gateway
+to decide (`docs/protocol.md` §"Checking a deck before the queue").
+`ranked::admit` uses the
 same `formats::validate_loaded` report as the table. The report names
 each banned or ineligible card, including a commander, and checks the
 colours circled on Cryptic Spires against the commanders’ identity.

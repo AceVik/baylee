@@ -36,6 +36,7 @@ CheckCount =
     }
 CheckWaitsForPool = 检查正在等待牌池。
 CheckNoStatuses = 无法检查禁限牌及赛制牌池：需要 Gateway 的卡牌表。
+CheckGatewayNoTable = 无法检查禁限牌及赛制牌池：此 Gateway 还没有卡牌表，填充它是其运营者的工作。你仍可参加排名赛：对局的 Gateway 会检查套牌。
 CheckNoShape = 此处不检查此赛制的 Deck 张数、同名牌数量及指挥官。
 CheckCardsUnknown =
     { $count ->

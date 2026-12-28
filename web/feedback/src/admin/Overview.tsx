@@ -11,6 +11,7 @@ import {
   api,
   SignedOut,
   type BanListsState,
+  type CardTableState,
   type ConsoleChange,
   type Facets,
   type Health,
@@ -85,6 +86,45 @@ export function reportDays(
     else row.other += r.count;
   }
   return days;
+}
+
+/** The table decks are checked against: an empty one is said out loud, for
+ * nothing else on this page would show it. */
+function CardTable({ lang, table }: { lang: Lang; table: CardTableState }) {
+  const empty = table.cards === 0;
+  const note =
+    table.trouble !== null
+      ? t(lang, "srv.cardTableTrouble", {
+          why: table.trouble,
+          minutes: String(Math.ceil((table.retry_secs ?? 0) / 60)),
+        })
+      : empty
+        ? t(lang, table.kept ? "srv.cardTableFills" : "srv.cardTableByHand")
+        : null;
+  return (
+    <>
+      <Facts
+        rows={[
+          [
+            t(lang, "srv.cardTable"),
+            <Badge
+              key="table"
+              tone={empty || table.trouble !== null ? "warn" : "ok"}
+              dot
+            >
+              {empty
+                ? t(lang, "srv.cardTableEmpty")
+                : t(lang, "srv.cardTableCards", {
+                    count: String(table.cards),
+                    hours: String(Math.floor((table.age_secs ?? 0) / 3600)),
+                  })}
+            </Badge>,
+          ],
+        ]}
+      />
+      {note !== null && <p className="small">{note}</p>}
+    </>
+  );
 }
 
 /** When each ban list was last read, and why one stays as it was. */
@@ -175,6 +215,9 @@ function Services({
           ],
         ]}
       />
+      {stats.card_table != null && (
+        <CardTable lang={lang} table={stats.card_table} />
+      )}
       {stats.ban_lists !== undefined && (
         <BanLists lang={lang} lists={stats.ban_lists} />
       )}

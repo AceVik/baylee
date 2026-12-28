@@ -43,7 +43,7 @@ pub(in super::super) fn join(players: &[Player; 2]) -> [Assignment; 2] {
     })
 }
 
-pub(super) fn status(p: &Player, match_id: Id) -> SeatStatus {
+pub(in super::super) fn status(p: &Player, match_id: Id) -> SeatStatus {
     let SeatResponse::Status { status } =
         p.account.replica(SeatRequest::Status { match_id }).unwrap()
     else {

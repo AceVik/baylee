@@ -26,6 +26,22 @@ pub struct Server {
     pub errors: Errors,
     /// The last backup.
     pub backup: Option<Backup>,
+    /// The card table; none from a gateway older than this figure.
+    pub card_table: Option<CardTable>,
+}
+
+/// The table a gateway checks decks against.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct CardTable {
+    /// Cards it has verdicts on; none is an empty table.
+    pub cards: u64,
+    /// Seconds since it was last read from the source.
+    pub age_secs: Option<u64>,
+    /// Whether the gateway keeps it by itself.
+    pub kept: bool,
+    /// Seconds until the next attempt after one that failed.
+    pub retry_secs: Option<u64>,
 }
 
 /// Measurements, a column for each: every column has one value a point, none

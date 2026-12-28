@@ -37,7 +37,7 @@ pub use own::{
 pub use pairing::{PairedSession, PairingClaim};
 pub use ranked::{
     RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedModelPlay,
-    RankedPlay, RankedTableDecks, player_awards, player_games, ranked_read,
+    RankedPlay, RankedTableDecks, SeatRefusal, player_awards, player_games, ranked_read,
 };
 pub use tower::TowerPlay;
 
@@ -436,16 +436,22 @@ impl Account {
         crate::admission::listed(&self.http)
     }
 
+    /// The gateway at `origin`, by the rules of this account's Central: a
+    /// development origin is reachable from a development Central alone.
+    fn gateway_at(&self, origin: &str) -> Result<GatewayHttp, Error> {
+        if self.http.endpoint().legacy_origin().is_some() {
+            GatewayHttp::live(origin)
+        } else {
+            GatewayHttp::development(origin)
+        }
+    }
+
     fn gateway_token_for(
         &self,
         gateway: &str,
         purpose: GatewayPurpose,
     ) -> Result<(GatewayHttp, crate::SignedToken), Error> {
-        let source = if self.http.endpoint().legacy_origin().is_some() {
-            GatewayHttp::live(gateway)?
-        } else {
-            GatewayHttp::development(gateway)?
-        };
+        let source = self.gateway_at(gateway)?;
         let (token, _) = self
             .session
             .gateway_token(&self.http, gateway.into(), purpose)?;

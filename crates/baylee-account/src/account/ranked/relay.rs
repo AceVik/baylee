@@ -48,6 +48,32 @@ struct Admission {
     renew_in: u64,
 }
 
+/// Why no ranked seat was taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeatRefusal {
+    /// The match's own host does not take the decks: no match will come of
+    /// it. The relay hands on that it refused and not why
+    /// ([`Account::check_ranked_deck`] asks for the reason).
+    Deck,
+    /// Everything else.
+    Error(Error),
+}
+
+impl From<Error> for SeatRefusal {
+    fn from(error: Error) -> Self {
+        Self::Error(error)
+    }
+}
+
+impl From<SeatRefusal> for Error {
+    fn from(refusal: SeatRefusal) -> Self {
+        match refusal {
+            SeatRefusal::Deck => Self::Rejected,
+            SeatRefusal::Error(error) => error,
+        }
+    }
+}
+
 struct RelayedSeat {
     seat: RankedSeat,
     assignment: Assignment,
@@ -65,7 +91,11 @@ impl Account {
     }
 
     fn relay_http(&self, fence: Fence, call: Call) -> Result<Option<HttpBytes>, Error> {
-        match self.call_relay(fence, call)? {
+        Self::relayed(self.call_relay(fence, call)?)
+    }
+
+    fn relayed(reply: Reply) -> Result<Option<HttpBytes>, Error> {
+        match reply {
             Reply::Http {
                 status: 200,
                 body: Some(body),
@@ -103,7 +133,7 @@ impl Account {
         expected: &SeatStatus,
         snapshot: Option<([u8; 32], &RankedDeck)>,
         pending: &mut Option<RankedHost>,
-    ) -> Result<Option<RankedPlay>, Error> {
+    ) -> Result<Option<RankedPlay>, SeatRefusal> {
         self.play_claimed(Claim::Ticket(key), expected, snapshot, pending)
     }
 
@@ -114,7 +144,7 @@ impl Account {
         expected: &SeatStatus,
         snapshot: Option<([u8; 32], &RankedDeck)>,
         pending: &mut Option<RankedHost>,
-    ) -> Result<Option<RankedPlay>, Error> {
+    ) -> Result<Option<RankedPlay>, SeatRefusal> {
         let Some(RelayedSeat {
             mut seat,
             assignment,
@@ -133,7 +163,7 @@ impl Account {
             },
         )?
         else {
-            return Err(Error::Rejected);
+            return Err(Error::Rejected.into());
         };
         seat.seat_token = zeroize::Zeroizing::new(ticket.expose().into());
         Ok(Some(RankedPlay {
@@ -187,11 +217,11 @@ impl Account {
         expected: &SeatStatus,
         snapshot: Option<([u8; 32], &RankedDeck)>,
         pending: &mut Option<RankedHost>,
-    ) -> Result<Option<RelayedSeat>, Error> {
+    ) -> Result<Option<RelayedSeat>, SeatRefusal> {
         let status = self.replica_status(expected.fence.match_id)?;
         if !same_route(expected, &status) {
             *pending = None;
-            return Err(Error::Conflict);
+            return Err(Error::Conflict.into());
         }
         if !allowed(&status)? {
             return Ok(None);
@@ -232,7 +262,12 @@ impl Account {
                 deck: SetupBytes::new(central_api::encode(deck)?)?,
             }
         };
-        let bytes = match self.relay_http(status.fence, call) {
+        let submits = matches!(call, Call::Play { .. });
+        let reply = self.call_relay(status.fence, call);
+        // A host answers a deck it does not take with this status and no
+        // other (`docs/protocol.md` §"Gateway-hosted ranked duels").
+        let deck_refused = submits && matches!(reply, Ok(Reply::Http { status: 400, .. }));
+        let bytes = match reply.and_then(Self::relayed) {
             Ok(Some(bytes)) => bytes,
             Ok(None) => return Ok(None),
             Err(e) => {
@@ -245,11 +280,14 @@ impl Account {
                                     || !matches!(latest.consent, ConsentState::Ready)
                                     || matches!(latest.phase, Phase::Finished | Phase::Void)
                             });
+                    if !route_changed && deck_refused {
+                        return Err(SeatRefusal::Deck);
+                    }
                     if reused || route_changed {
-                        return Err(Error::Conflict);
+                        return Err(Error::Conflict.into());
                     }
                 }
-                return Err(e);
+                return Err(e.into());
             }
         };
         let seat: RankedSeat = central_api::decode(bytes.as_slice())?;
@@ -262,7 +300,7 @@ impl Account {
             || !allowed(&final_status)?
         {
             *pending = None;
-            return Err(Error::Conflict);
+            return Err(Error::Conflict.into());
         }
         let renew_at = host.renew_at;
         *pending = None;
@@ -272,6 +310,28 @@ impl Account {
             seat,
             renew_at,
         }))
+    }
+
+    /// The official gateway of this account's Central; none in development.
+    #[must_use]
+    pub fn official_gateway(&self) -> Option<String> {
+        self.http.endpoint().official_origins().into_iter().next()
+    }
+
+    /// Asks the gateway at `origin` whether it would take `deck` in a ranked
+    /// duel (`POST /ranked/check`), without a session there. The answer is a
+    /// `baylee_cardtext::RankedCheck`, read by the caller. The deck goes to
+    /// that gateway's operator: ask nobody whom the player has not chosen but
+    /// the official one.
+    ///
+    /// # Errors
+    /// A gateway that cannot tell, is older than the question or is away.
+    pub fn check_ranked_deck<T: serde::de::DeserializeOwned>(
+        &self,
+        origin: &str,
+        deck: &RankedDeck,
+    ) -> Result<T, Error> {
+        self.gateway_at(origin)?.check_ranked_deck(deck)
     }
 
     /// Extend a game session through the relay while it remains the same authority.

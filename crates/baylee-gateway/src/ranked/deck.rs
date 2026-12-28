@@ -2,7 +2,8 @@
 
 use baylee_cards::decks::LoadedDeck;
 use baylee_cards::ranked::Registration;
-use baylee_cardtext::PoolFacts;
+use baylee_cardtext::{PoolFacts, RankedCheck};
+use baylee_core::ids::CardIndex;
 use baylee_core::preset::{FormatId, GamePreset, HouseRules, SeatController};
 use central_api::ranked::{Format, PoolEntry};
 
@@ -32,7 +33,12 @@ fn legal(
     deck: &LoadedDeck,
     facts: &PoolFacts,
 ) -> Result<(), Failure> {
-    blocks.check_loaded(deck, time::OffsetDateTime::now_utc())?;
+    // A blocked card is a `409` elsewhere. Here every fault of the deck is one
+    // status: Central's relay hands a player's client the number and no word,
+    // and a `409` reads there as "ask again".
+    blocks
+        .check_loaded(deck, time::OffsetDateTime::now_utc())
+        .map_err(|(_, body)| (StatusCode::BAD_REQUEST, body))?;
     baylee_cards::ranked::admit(format.as_str(), deck, facts)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))
 }
@@ -74,6 +80,52 @@ pub(crate) async fn validate(
     let facts = catalog_facts(state).await?;
     legal(&state.blocks, format, &reg.deck, &facts)?;
     registered(state, reg).await
+}
+
+/// What [`validate`] would answer this deck, before anybody is matched: the
+/// same rules, table, blocks and scripts, with every reason typed.
+///
+/// # Errors
+/// Where this gateway cannot tell: no card table, or no database.
+pub(super) async fn check(
+    state: &Shared,
+    format: Format,
+    zones: [&[String]; 3],
+) -> Result<RankedCheck, Failure> {
+    let refused = |reason: String| RankedCheck {
+        reason: Some(reason),
+        ..RankedCheck::default()
+    };
+    let facts = catalog_facts(state).await?;
+    let reg = match register(format, zones) {
+        Ok(reg) => reg,
+        Err((_, Json(body))) => return Ok(refused(body.error.into_owned())),
+    };
+    if let Err((_, Json(body))) = legal(&state.blocks, format, &reg.deck, &facts) {
+        let report = baylee_cards::formats::validate_loaded(
+            &reg.deck,
+            baylee_cards::formats::Rules {
+                format: format.as_str(),
+                facts: Some(&facts),
+                list: None,
+            },
+        );
+        return Ok(RankedCheck {
+            legal: false,
+            problems: report.problems,
+            unknown: report.unchecked.cards,
+            incomplete: baylee_cards::ranked::incomplete(&reg.deck).map(CardIndex::get),
+            reason: Some(body.error.into_owned()),
+        });
+    }
+    match registered(state, reg).await {
+        Ok(_) => Ok(RankedCheck {
+            legal: true,
+            ..RankedCheck::default()
+        }),
+        Err((StatusCode::BAD_REQUEST, Json(body))) => Ok(refused(body.error.into_owned())),
+        Err(cannot_tell) => Err(cannot_tell),
+    }
 }
 
 /// Reads a deck that was registered before, without asking whether its format

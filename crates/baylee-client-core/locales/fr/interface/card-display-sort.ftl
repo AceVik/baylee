@@ -41,6 +41,7 @@ CheckCount =
     }
 CheckWaitsForPool = La vérification attend le pool de cartes.
 CheckNoStatuses = Les interdictions, restrictions et cartes du format n’ont pas pu être vérifiées : cela nécessite le catalogue de cartes du gateway.
+CheckGatewayNoTable = Les interdictions, restrictions et cartes du format n’ont pas pu être vérifiées : ce gateway n’a pas encore de catalogue de cartes. C’est à son opérateur de le remplir. Tu peux quand même jouer en classé : le gateway de la partie vérifie le deck.
 CheckNoShape = La taille du deck, les exemplaires et les commandants de ce format ne sont pas vérifiés ici.
 CheckCardsUnknown =
     { $count ->

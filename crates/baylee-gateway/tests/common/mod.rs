@@ -428,6 +428,9 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         .env("BAYLEE_DECK_IMAGE_PATH", "off")
         // Nor the council's page: its reading is `bans::update`'s own test.
         .env("BAYLEE_BANLIST_UPDATES", "off")
+        // Nor the card feed: only the card table's own test turns this on, and
+        // names a source of its own.
+        .env("BAYLEE_CATALOG_UPDATES", "off")
         // Nor terms of use: unset is the default terms every gateway ships,
         // and a Central-bound session that has not accepted them is refused.
         // The terms tests name their own.

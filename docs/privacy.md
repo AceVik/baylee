@@ -59,6 +59,15 @@ availability uses existing account requests.
 
 Competitive Ranked games publish the participating account's public handle, league, division and seasonal results. Deck leaderboard rows use an opaque ID. Central stores the match and seat identities, confirmed result, rating changes, timestamps and card-identity digests with copy counts for version restoration and edit calculation. Those digests can be compared with the known card catalogue. The assigned host receives the selected playable deck. The private deck library uses Central's client-encrypted account objects. Personal chat keys and account vault keys stay on the client. A ranked account's private queue and rating rows are removed by account-deletion foreign-key cascades.
 
+**A deck is checked before it is queued.** The client sends the deck chosen for
+ranked play (format and card rows, no name, no account) to the official
+gateway of the account's Central, which answers whether it is legal
+(`POST /ranked/check`, `docs/protocol.md` §"Checking a deck before the
+queue"). It is asked without a session, the deck is neither stored nor logged,
+and the address counts for the minute's limit only. A player whose home gateway
+is another one so reaches the official one with their address, as they do for
+Central.
+
 **Deck titles at a ranked table.** Whether the two players of a ranked match
 see the titles of each other's decks is decided at Central, which has this
 switched on or off (`SeatRequest::TableDecks`). The client and the AI seat

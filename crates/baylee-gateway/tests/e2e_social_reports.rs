@@ -1101,6 +1101,7 @@ impl Second {
             .env("DATABASE_URL", gw.database_url())
             .env("BAYLEE_DB_POOL", "2")
             .env("BAYLEE_ART_PATH", "off")
+            .env("BAYLEE_CATALOG_UPDATES", "off")
             .env("BAYLEE_DECK_IMAGE_PATH", "off")
             .env("RUST_LOG", "info")
             .stdout(std::fs::File::create(&log).expect("a log"))

@@ -432,6 +432,9 @@ const STAMP_SQL: &str = "\
     WITH day AS (SELECT (now() AT TIME ZONE 'UTC')::date::text AS today), \
     read AS (INSERT INTO catalog_meta (key, value) SELECT 'verdicts_read', today FROM day \
              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value), \
+    at AS (INSERT INTO catalog_meta (key, value) \
+           VALUES ('verdicts_read_at', extract(epoch FROM now())::bigint::text) \
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value), \
     first AS (INSERT INTO catalog_meta (key, value) SELECT 'history_from', today FROM day \
               ON CONFLICT (key) DO NOTHING) \
     DELETE FROM catalog_meta WHERE key = 'verdicts_refused'";

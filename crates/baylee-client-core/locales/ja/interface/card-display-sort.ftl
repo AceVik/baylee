@@ -36,6 +36,7 @@ CheckCount =
     }
 CheckWaitsForPool = カードプールを待機中です。
 CheckNoStatuses = 禁止、制限、フォーマット内のカードを確認できませんでした。Gatewayのカードテーブルが必要です。
+CheckGatewayNoTable = 禁止、制限、フォーマット内のカードを確認できませんでした。このGatewayにはまだカードテーブルがありません。用意するのは運営者の役目です。ランク戦には参加できます。デッキは対戦のGatewayが確認します。
 CheckNoShape = このフォーマットのデッキ枚数、同名カードの枚数、統率者はここでは確認されません。
 CheckCardsUnknown =
     { $count ->

@@ -32,6 +32,7 @@ mod e2e_bans;
 mod e2e_bounds;
 mod e2e_browser_sign_in;
 mod e2e_card_blocks;
+mod e2e_card_table;
 mod e2e_central;
 mod e2e_central_barrier;
 mod e2e_central_load;

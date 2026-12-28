@@ -1,5 +1,5 @@
 //! Portable private deck submission to a single assigned game host.
-use super::Error;
+use super::{Error, GatewayHttp};
 use crate::ranked::Format;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -17,6 +17,30 @@ pub struct RankedDeck {
     pub sideboard: Vec<String>,
     /// Command-zone names, in their printed order.
     pub commanders: Vec<String>,
+}
+
+impl GatewayHttp {
+    /// `POST /ranked/check`, without a session.
+    ///
+    /// # Errors
+    /// A gateway that cannot tell, does not know the route or is away.
+    pub fn check_ranked_deck<T: serde::de::DeserializeOwned>(
+        &self,
+        deck: &RankedDeck,
+    ) -> Result<T, Error> {
+        let bytes = zeroize::Zeroizing::new(central_api::encode(deck)?);
+        let response = self
+            .agent
+            .post(format!("{}/ranked/check", self.origin))
+            .config()
+            // A player waits for it, and the queue does without an answer.
+            .timeout_global(Some(std::time::Duration::from_secs(4)))
+            .build()
+            .header("Content-Type", "application/json")
+            .send(bytes.as_slice())
+            .map_err(|_| Error::Unavailable)?;
+        crate::http::decode_response(response)
+    }
 }
 
 /// A gateway-local ranked seat capability. Intentionally has no Debug implementation.

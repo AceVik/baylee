@@ -18,7 +18,7 @@ mod host;
 mod seats;
 #[path = "replication/witnesses.rs"]
 mod witnesses;
-pub(super) use authority::join;
+pub(super) use authority::{join, status};
 use host::Host;
 use seats::Connected;
 
