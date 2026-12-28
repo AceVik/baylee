@@ -12,7 +12,11 @@ use prost::Message as _;
 use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
 
-pub(super) fn bind(players: &[Player; 2], match_id: Id, with_decks: bool) -> [RankedPlay; 2] {
+pub(in super::super) fn bind(
+    players: &[Player; 2],
+    match_id: Id,
+    with_decks: bool,
+) -> [RankedPlay; 2] {
     let mut result = [None, None];
     let mut auth = [None, None];
     let until = Instant::now() + Duration::from_secs(80);
@@ -210,7 +214,7 @@ async fn terminal(socket: &mut common::Socket, status: &SeatStatus, winner: Vict
     }
 }
 
-pub(super) fn same_view(before: &PlayerView, after: &PlayerView) {
+pub(in super::super) fn same_view(before: &PlayerView, after: &PlayerView) {
     assert_eq!(
         (
             before.seat,

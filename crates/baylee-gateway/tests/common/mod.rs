@@ -52,6 +52,9 @@ pub struct Gateway {
     stderr_path: std::path::PathBuf,
     /// What the test gave it, for the next start too.
     pub env: Vec<(String, String)>,
+    /// The program a [`Gateway::restart`] starts: this build's, unless a test
+    /// updates the gateway to another.
+    pub program: std::path::PathBuf,
 }
 
 impl Gateway {
@@ -357,7 +360,9 @@ pub fn spawn_gateway_with(label: &str, env: &[(&str, String)]) -> Gateway {
         .iter()
         .map(|(key, value)| ((*key).to_owned(), value.clone()))
         .collect();
+    let program = std::path::PathBuf::from(env!("CARGO_BIN_EXE_baylee-gateway"));
     let child = gateway_command(&Place {
+        program: &program,
         cwd: &cwd,
         port_file: &port_file,
         store_path: &store_path,
@@ -383,6 +388,7 @@ pub fn spawn_gateway_with(label: &str, env: &[(&str, String)]) -> Gateway {
         cwd,
         stderr_path,
         env,
+        program,
     };
     gateway.wait_up();
     gateway
@@ -391,6 +397,7 @@ pub fn spawn_gateway_with(label: &str, env: &[(&str, String)]) -> Gateway {
 /// Where a gateway process runs and what it is told: everything a second
 /// start of the same gateway needs ([`Gateway::restart`]).
 struct Place<'a> {
+    program: &'a std::path::Path,
     cwd: &'a std::path::Path,
     port_file: &'a std::path::Path,
     store_path: &'a std::path::Path,
@@ -404,6 +411,7 @@ struct Place<'a> {
 /// The gateway's command line and environment, at `place`.
 fn gateway_command(place: &Place<'_>) -> std::process::Command {
     let Place {
+        program,
         cwd,
         port_file,
         store_path,
@@ -414,7 +422,7 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         env,
     } = place;
     let loud = std::env::var("GATEWAY_DEBUG").is_ok();
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"));
+    let mut command = std::process::Command::new(program);
     command
         // Started from an empty directory of its own: a gateway reads nothing
         // from where it was started (the house deck once came from a
@@ -518,6 +526,7 @@ impl Gateway {
         }
         let _ = std::fs::remove_file(&self.port_file);
         self.child = gateway_command(&Place {
+            program: &self.program,
             cwd: &self.cwd,
             port_file: &self.port_file,
             store_path: &self.store_path,

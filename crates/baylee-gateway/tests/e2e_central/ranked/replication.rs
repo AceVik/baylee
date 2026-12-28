@@ -1,6 +1,7 @@
 //! Kill the actual primary after a jointly certified decision. The promoted engine
 //! must restore both private seats before a third independent engine certifies the result.
-//! Before that each host restarts once, as for an update, and the match goes on with both.
+//! Before that each host restarts once, or is updated to another build
+//! (`cargo dev central integration --next`), and the match goes on with both.
 use super::{
     AccountStore, Assignment, DatabaseConnection, Format, Id, Outcome, Player, QueueState,
     Registered, Request, Response, Runtime, Served, common, consent, fresh, player, receipts,
@@ -20,8 +21,9 @@ mod seats;
 #[path = "replication/witnesses.rs"]
 mod witnesses;
 pub(super) use authority::{join, status};
-use host::Host;
+pub(super) use host::Host;
 use seats::Connected;
+pub(super) use seats::{bind, same_view};
 
 #[test]
 #[ignore = "requires isolated PostgreSQL 18, clean gateway/agent/engine binaries, and Central"]
@@ -98,7 +100,7 @@ fn advance(f: &Fixture<'_>, players: &[Player; 2], host: &Registered, match_id: 
     }
 }
 
-/// Each host restarts while the other one is there: first the standby, whose
+/// Each host restarts or is updated while the other one is there: first the standby, whose
 /// voice the next move needs, then the primary, whose players come back to the
 /// same table.
 fn restarted(
@@ -114,7 +116,7 @@ fn restarted(
             s.phase == Phase::Playing && s.head == head
         })
     };
-    hosts[1 - primary].restart_gateway();
+    hosts[1 - primary].comes_back(f.rt, f.db);
     let route = played(saved.route.head);
     assert_eq!(route.host_id, hosts[primary].registered.id);
     let keep = authority::intent(&route, &PlayerAction::MulliganKeep);
@@ -126,7 +128,7 @@ fn restarted(
     let mut live = Connected::new(f, &hosts[primary].registered, &tickets, players, &route);
     let before = live.views(f.rt, &route);
 
-    hosts[primary].restart_gateway();
+    hosts[primary].comes_back(f.rt, f.db);
     live.disconnected(f.rt);
     let host = &hosts[primary].registered;
     let tickets = seats::bind(players, match_id, false);
@@ -138,6 +140,11 @@ fn restarted(
         seats::same_view(before, after);
     }
     witnesses::receipts(f.rt, f.db, match_id, 0);
+    for host in hosts {
+        // An updated host offers its new build while this match goes on on
+        // the old one.
+        assert_eq!(host.offers_build_of(f.rt, f.db, match_id), !Host::updates());
+    }
     Saved { route, views, live }
 }
 
