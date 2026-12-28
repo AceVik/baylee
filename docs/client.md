@@ -13712,6 +13712,14 @@ threads always run below the client's in priority (`aside`), and beside a game
 a zip is unpacked on one thread. No card stands and nothing sounds; the
 table's menu has its one line.
 
+Measured on 28.12.2026 at a house duel (Radeon 780M, 2560×1440, 60 Hz, a
+150 MB package from a local source that was held and let go every ten
+seconds): 13 windows with the download running against 12 without, medians 60
+and 60 frames a second, 99 % of the frames within 22.2 and 23.0 ms, and 7.2
+ms of update work in both. Unpacking kept the 60 as well. The source is the
+ignored test `serves_a_release_of_real_size_to_a_client`
+(`baylee-update/tests/download.rs`).
+
 **Staging.** For a newer release it fetches the archive's `.sig` and
 `.sha256` (two short lines) and then the archive for its own target
 (`baylee_build::TARGET`, which names a fallback build's variant too, `docs/releasing.md`
