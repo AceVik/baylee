@@ -60,16 +60,7 @@ pub(super) fn pass_the_word(
     }
     let updating = match notice.as_deref() {
         Some(notice) => stand(notice),
-        // No updater: a page is updated by loading it again.
-        None if state.one_gateway()
-            && named
-                .version
-                .as_deref()
-                .is_some_and(|v| v != baylee_build::VERSION) =>
-        {
-            Updating::Page
-        }
-        None => Updating::ByHand,
+        None => without_an_updater(state.one_gateway(), named.version.as_deref()),
     };
     if *said != named {
         if let Some(mut requests) = requests {
@@ -86,6 +77,16 @@ pub(super) fn pass_the_word(
         && table.0 != updating
     {
         table.0 = updating;
+    }
+}
+
+/// Where nothing installs an update, a page is updated by loading it again:
+/// its one gateway serves the page of its own version.
+fn without_an_updater(page: bool, gateway: Option<&str>) -> Updating {
+    if page && gateway.is_some_and(|version| version != baylee_build::VERSION) {
+        Updating::Page
+    } else {
+        Updating::ByHand
     }
 }
 
@@ -152,6 +153,92 @@ mod tests {
         assert_eq!(hints(&mut app), ["0.5.4", "0.5.5"]);
         names(&mut app, &"9".repeat(500), None);
         assert!(hints(&mut app).is_empty(), "no version at all");
+    }
+
+    /// A gateway for two connections: it sells tickets, says `first` with its
+    /// lobby and goes, and is there again as `then`.
+    fn restarting_gateway(first: &'static str, then: &'static str) -> String {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut versions = [first, then].into_iter();
+            let mut open = Vec::new();
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut start = [0; 4];
+                stream.peek(&mut start).unwrap();
+                if &start == b"POST" {
+                    let _ = stream.read(&mut [0; 4096]);
+                    let body = r#"{"ticket":"fixture","expires_in":120}"#;
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    continue;
+                }
+                let Some(version) = versions.next() else {
+                    break;
+                };
+                let mut socket = tungstenite::accept(stream).unwrap();
+                let page = format!(r#"{{"games":[],"total":0,"version":"{version}"}}"#);
+                socket.send(tungstenite::Message::text(page)).unwrap();
+                if version == then {
+                    open.push(socket);
+                }
+            }
+        });
+        address
+    }
+
+    /// A player at a table hears of the version their gateway came back with,
+    /// from the socket the table keeps, and the updater is told there and then.
+    #[test]
+    fn a_gateway_that_restarts_during_a_game_is_heard_at_the_table() {
+        let mut app = App::new();
+        let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+        state.gateway = restarting_gateway("0.5.4", "0.5.5");
+        state
+            .lobby
+            .apply(baylee_client_core::lobby::LobbyEvent::LoggedIn {
+                token: "fixture-session".into(),
+                username: None,
+            });
+        app.add_plugins((bevy::time::TimePlugin, bevy::state::app::StatesPlugin))
+            .insert_state(crate::DuelPhase::Playing)
+            .insert_resource(state)
+            .init_resource::<super::super::Mailbox>()
+            .init_resource::<Feed>()
+            .init_resource::<UpdateNotice>()
+            .init_resource::<OwnUpdate>()
+            .add_message::<UpdateRequest>()
+            .add_systems(Update, (super::super::feed::feed, pass_the_word).chain());
+        let mut heard = Vec::new();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while heard.len() < 2 && std::time::Instant::now() < end {
+            app.update();
+            heard.extend(hints(&mut app));
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(heard, ["0.5.4", "0.5.5"]);
+    }
+
+    /// A browser's page is offered a new one only by a gateway of another
+    /// version than its own, and a program without an updater never.
+    #[test]
+    fn only_a_page_of_another_version_than_its_gateway_is_loaded_again() {
+        let ours = release_of(baylee_build::VERSION);
+        assert_eq!(ours, baylee_build::VERSION, "compared as it is written");
+        for (page, gateway, stands) in [
+            (true, None, Updating::ByHand),
+            (true, Some(ours), Updating::ByHand),
+            (true, Some("99.0.0"), Updating::Page),
+            (false, Some("99.0.0"), Updating::ByHand),
+        ] {
+            assert_eq!(without_an_updater(page, gateway), stands, "{gateway:?}");
+        }
     }
 
     #[test]

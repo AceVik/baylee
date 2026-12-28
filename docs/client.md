@@ -13712,11 +13712,15 @@ threads always run below the client's in priority (`aside`), and beside a game
 a zip is unpacked on one thread. No card stands and nothing sounds; the
 table's menu has its one line.
 
-Measured on 28.12.2026 at a house duel (Radeon 780M, 2560×1440, 60 Hz, a
-150 MB package from a local source that was held and let go every ten
-seconds): 13 windows with the download running against 12 without, medians 60
-and 60 frames a second, 99 % of the frames within 22.2 and 23.0 ms, and 7.2
-ms of update work in both. Unpacking kept the 60 as well. The source is the
+Measured on 28.12.2026 at a house duel, so without a game's connection to
+yield to (Radeon 780M, 2560×1440, 60 Hz). One client fetched a 150 MB package
+from a source on the same machine, which was frozen and let go again every ten
+seconds: 13 windows of ten seconds with the download running, 12 with it
+standing still. The medians of the windows are 60.0 and 59.9 frames a second,
+22.2 and 23.0 ms for the 99th percentile of the frame time, and 7.2 ms of
+update work in both. For about 80 seconds both kinds of window fell to 34 to
+48 frames a second, for a reason not established: the machine was shared.
+Another run fetched and unpacked the whole package at 60. The source is the
 ignored test `serves_a_release_of_real_size_to_a_client`
 (`baylee-update/tests/download.rs`).
 
