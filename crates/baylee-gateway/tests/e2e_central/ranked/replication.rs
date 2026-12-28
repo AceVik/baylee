@@ -160,12 +160,13 @@ fn restarted(
         standby.is_given_opening(match_id, &opening);
     }
     let route = played(saved.route.head);
-    // The build that began the match makes the same table from the same decks.
-    assert_eq!(hosts[1 - primary].opening(match_id), opening);
     assert_eq!(route.host_id, hosts[primary].registered.id);
     let keep = authority::intent(&route, &PlayerAction::MulliganKeep);
     authority::submit(&players[1], &keep);
     let route = authority::wait(&players[0], match_id, |s| s.head.position == 2);
+    // The standby has voted on that, so it has its table again. The build that
+    // began the match makes the same one from the same decks.
+    assert_eq!(hosts[1 - primary].opening(match_id), opening);
     // Sockets of their own, for a view told whole and not as a change.
     drop(saved.live);
     let tickets = seats::bind(players, match_id, false);
