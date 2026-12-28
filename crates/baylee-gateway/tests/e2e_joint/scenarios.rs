@@ -168,7 +168,7 @@ async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
     refused(&world, "damaged", "0.5.5-t2: the package was refused").await;
 
     let other = another_seed();
-    world.publish(&world.pack(T2, &built(T2), &other));
+    world.publish(&World::pack(T2, &built(T2), &other));
     refused(
         &world,
         "wrongly signed",
@@ -262,7 +262,7 @@ fn broken(world: &World) -> Release {
         std::os::unix::fs::PermissionsExt::from_mode(0o755),
     )
     .expect("executable");
-    world.pack(T2, &programs, world.seed())
+    World::pack(T2, &programs, world.seed())
 }
 
 #[tokio::test]

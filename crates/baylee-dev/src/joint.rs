@@ -96,7 +96,7 @@ fn attempt(joint: &Joint) -> Result<()> {
 }
 
 fn scenarios(joint: &Joint, work: &Path, postgres: &Postgres) -> Result<()> {
-    let filter = format!("e2e_joint::{}", joint.only);
+    let filter = format!("e2e_joint::scenarios::{}", joint.only);
     let threads = format!("--test-threads={}", joint.threads);
     done(
         cargo()

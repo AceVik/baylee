@@ -68,7 +68,8 @@ pub struct World {
 impl World {
     pub async fn new(label: &str) -> Self {
         let admin = common::database_url();
-        let tag: String = random()[..4].iter().map(|b| format!("{b:02x}")).collect();
+        let r = random();
+        let tag = format!("{:08x}", u32::from_le_bytes([r[0], r[1], r[2], r[3]]));
         let name = format!("{label}-{tag}");
         // Short: the parts' socket lies under it.
         let dir = work().join("r").join(&tag);
@@ -109,14 +110,14 @@ impl World {
         format!("{base}/{}", self.database)
     }
 
-    pub fn pack(&self, version: &str, programs: &Path, seed: &str) -> Release {
+    pub fn pack(version: &str, programs: &Path, seed: &str) -> Release {
         let key = baylee_package::signing_key(seed).expect("a seed");
         Release::pack(version, &commit(version_built(version)), programs, &key)
     }
 
     /// `version`'s package as the pipeline makes it, signed with this run's key.
     pub fn release(&self, version: &str) -> Release {
-        self.pack(version, &built(version), &self.seed)
+        Self::pack(version, &built(version), &self.seed)
     }
 
     pub fn seed(&self) -> &str {
