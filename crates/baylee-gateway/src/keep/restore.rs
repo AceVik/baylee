@@ -228,9 +228,11 @@ async fn agent_is_here_or_never_comes(state: &Shared) {
 }
 
 /// How long a ranked match waits for an agent with its engine while the agents
-/// that are here have none: one that was away dials again within 30 seconds. A
-/// gateway that starts its agent itself waits for no other.
-const OTHER_AGENTS: std::time::Duration = std::time::Duration::from_secs(35);
+/// that are here have none. Another machine's may be the first to dial again,
+/// and a deploy starts this machine's up to two minutes after the gateway
+/// ([`RESTORE_WAIT_SECS`]). A gateway that starts its agent itself waits for no
+/// other.
+const OTHER_AGENTS: std::time::Duration = std::time::Duration::from_secs(160);
 
 /// Resolves when `game_id` is a ranked match whose engine no agent here has,
 /// and none is to come. Its players would wait for nothing, and are free for

@@ -9024,10 +9024,10 @@ the engine that began it.
   and gets a new second one (`ranked/replicate/inbox.rs`, `table`).
 - **A match that cannot go on.** One this gateway played alone is given back
   to Central without a score within seconds when its record or its opening is
-  not there, and 35 seconds after the first agent came in when none has its
-  engine (at once where the gateway starts its agent itself). A host cannot
-  give a mirrored match back; without either host Central ends it after five
-  minutes.
+  not there, or when the gateway's own agent comes in without its engine. A
+  gateway whose agents its operator starts waits 160 seconds for another one
+  that has it. Central lets no host give a mirrored match back; without either
+  host it ends the match after five minutes.
 - **What it takes.** The engine that began the match is 0.5.5 or later: an
   older one resumes no ranked duel, and an older gateway wrote down neither the
   opening nor the match, so the first update to 0.5.5 waits for the last ranked

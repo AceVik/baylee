@@ -1357,7 +1357,8 @@ five.
 `--next <folder>` updates those hosts instead of only restarting them: they come
 back as the `baylee-gateway`, `baylee-agent` and `baylee-engine-server` in the
 folder, a clean build of another commit, whose agent still has this build's
-engine. The hosts then offer the new build to Central while their matches go on
+engine (the runner names the folder to the test process in
+`BAYLEE_E2E_NEXT`). The hosts then offer the new build to Central while their matches go on
 on the old one. It needs a Central that keeps a running match when its host's
 build changes. To make the folder, build the three programs in a clone of this
 repository with one more commit; two builds in one target folder overwrite each

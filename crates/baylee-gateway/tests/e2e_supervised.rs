@@ -312,3 +312,29 @@ async fn guests_come_in_until_the_gateway_is_linked_and_no_restart_is_needed() {
     .await;
     assert_eq!(guest().0, 403);
 }
+
+/// An update that kept no engine for a running ranked match frees its players
+/// at once: no agent but this gateway's own is to come, and that one says what
+/// it has.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_whose_engine_is_gone_is_given_back_when_its_agent_comes() {
+    use crate::{e2e_ranked, e2e_restart};
+    let stub = Stub::serve(Duration::ZERO);
+    let (gw, _settings, agent, _, game, _) =
+        e2e_ranked::a_ranked_game(&stub, "supervised_no_engine").await;
+    let mut gw = e2e_restart::stopped(gw).await;
+    agent.abort();
+    let mut older = e2e_restart::older_build();
+    older.variant = Variant::StandardLoops;
+    e2e_restart::as_if_older_played(&gw, &game, &older);
+    let run = tempfile::tempdir().expect("a directory");
+    for (name, value) in supervised(run.path()) {
+        gw.env.push((name.to_owned(), value));
+    }
+    gw.restart();
+    stub.moved_to(gw.port);
+    let mut own = over_unix(&socket(run.path()), "/agent/ws").await;
+    say(&mut own, hello(&gw)).await;
+    assert!(matches!(hear(&mut own).await, Msg::AgentWelcome(_)));
+    e2e_ranked::given_back(&stub, &gw).await;
+}
