@@ -70,7 +70,7 @@ mod server;
 mod statistics;
 mod tables;
 
-pub(crate) use games::running;
+pub(crate) use games::unsettled;
 
 use period::Counts;
 
