@@ -28,6 +28,10 @@ pub struct Joint {
     /// Scenarios run at once.
     #[arg(long, default_value_t = 3)]
     threads: u32,
+    /// Keep the packages already built, though `HEAD` has moved: for work on
+    /// the scenarios alone.
+    #[arg(long)]
+    reuse: bool,
     /// Only the scenarios whose name holds this.
     #[arg(default_value = "")]
     only: String,
@@ -78,7 +82,12 @@ fn attempt(joint: &Joint) -> Result<()> {
         "commit first: the packages are built from HEAD, the scenarios from the tree"
     );
     for version in VERSIONS {
-        package(&root, &work, &target, &commit, version)?;
+        let kept = work.join("p").join(version).join("from");
+        if joint.reuse && kept.is_file() {
+            println!("joint: {version} is kept as it was built (--reuse)");
+        } else {
+            package(&root, &work, &target, &commit, version)?;
+        }
     }
 
     let postgres = Postgres::start("baylee-joint", "1g", 1 << 30)?;
