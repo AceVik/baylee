@@ -112,12 +112,14 @@ impl Rule {
         }
         let rule = Self(keys);
         let again = rule.order(waiting, suggested);
+        // Where the two part, the rule still has a copy of the ability whose
+        // others came before: that one is torn apart, not what lies between.
         match again
             .iter()
             .zip(order)
             .find(|(a, b)| !waiting[**a].same_as(&waiting[**b]))
         {
-            Some((_, at)) => Err(NoRule::Apart(*at)),
+            Some((at, _)) => Err(NoRule::Apart(*at)),
             None => Ok(rule),
         }
     }
@@ -313,14 +315,14 @@ mod tests {
         let split = waiting(&[(1, 0), (2, 1), (1, 0)]);
         assert_eq!(
             Rule::of(&split, &[0, 1, 2], &[0, 1, 2]),
-            Err(NoRule::Apart(1)),
-            "one ability on both sides of another"
+            Err(NoRule::Apart(2)),
+            "one ability on both sides of another, and it is that one"
         );
         let events = waiting(&[(1, 0), (1, 1)]);
         assert!(Rule::of(&events, &[1, 0], &[1, 0]).is_ok());
         assert_eq!(
             Rule::of(&events, &[0, 1], &[1, 0]),
-            Err(NoRule::Apart(0)),
+            Err(NoRule::Apart(1)),
             "one ability about two events, against the suggestion"
         );
         let many: Vec<(u32, u32)> = (1..=33).map(|n| (n, n)).collect();

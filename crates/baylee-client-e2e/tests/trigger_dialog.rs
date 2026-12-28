@@ -95,7 +95,11 @@ fn to_my_main_phase_after(client: &Client, turn: Option<u64>) -> Result<()> {
         if client.screen()?.at("/view/seq").as_u64() != seq {
             continue;
         }
-        client.press("Space")?;
+        // Nobody attacks and nobody blocks here.
+        let fights = ["ChooseAttackers", "ChooseBlockers"]
+            .iter()
+            .any(|asks| !screen.at(&format!("/interaction/pending/{asks}")).is_null());
+        client.press(if fights { "Digit0" } else { "Space" })?;
         client.wait_for("the game moving on", LONG, |s| {
             s.at("/view/seq").as_u64() != seq
         })?;
@@ -144,7 +148,13 @@ fn play(client: &Client, card: &str) -> Result<()> {
         .centre();
     client.click(at(x, y))?;
     if card != "Plains" {
-        client.wait_until("it is armed", |s| !s.at("/armed").is_null())?;
+        let armed = |s: &Screen| !s.at("/armed").is_null();
+        if client.wait_until("it is armed", armed).is_err() {
+            // On a machine busy with several clients a hand still moving can
+            // take the card from under the pointer.
+            client.click(at(x, y))?;
+            client.wait_until("it is armed", armed)?;
+        }
         client.press("Space")?;
         client.wait_for("it is on the stack", LONG, |s| {
             s.at("/view/stack")
@@ -278,10 +288,17 @@ fn an_order_no_rule_can_keep() {
     e2e::run_with(launch(&cards, FREE), |client| {
         a_duel(client)?;
         ask(client, "Ornithopter")?;
-        let (x, y) = client.locate(&press("Reach(Always)"))?.centre();
+        let (x, _) = client.locate(&press("Reach(Always)"))?.centre();
         // The copies apart, and the other card between them.
         client.click(press_prefix("Split("))?;
         put(client, "Impact Tremors", 2)?;
+        // It is no control any more, and stands beside the ones that are.
+        let screen = client.settled()?;
+        ensure!(
+            screen.control("Reach(Always)").is_none(),
+            "it can be chosen"
+        );
+        let (_, y) = screen.locate(&press("Reach(Suggest)"))?.centre();
         client.hover(at(x, y))?;
         client.wait_until("why not", |s| !s.at("/tooltip").is_null())?;
         client.screenshot("no-rule-full-hd")?;

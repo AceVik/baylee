@@ -2686,11 +2686,13 @@ or the keyboard's, lights on the table what it comes from and is about
 
 *Look at the table* folds the sheet to a bar and lifts the veil: how many wait, the
 sum, the clock once it is short, the way back, and the button that sends. While
-folded each source carries the places of its triggers, over the card and never on it,
+folded each source carries the places of its triggers, beside the card and on no card's picture where
+there is any room,
 and while the sheet asks each seat's plate says what its total would come to
 (`triggers::ghosts`). The clock's answer is the offer, so `ledge::clock_answer` names
 Confirm only while the rows stand as offered. The player's text step scales the whole
-sheet (`triggers::Size`), not below 0.9; a low window gets a size of its own that is
+sheet (`triggers::Size`), not below 0.9, and no window draws it smaller than a
+phone does; a low window gets a size of its own that is
 read at arm's length, over the whole width and below the corner's controls, with its
 head in one line.
 

@@ -47,8 +47,11 @@ const fn letter(c: char, size: f32) -> f32 {
     if c >= '\u{1100}' { size } else { size * 0.57 }
 }
 
+/// A short name of broad letters is wider than their mean.
+const SLACK: f32 = 4.0;
+
 fn wide(text: &str, size: f32) -> f32 {
-    text.chars().map(|c| letter(c, size)).sum()
+    SLACK + text.chars().map(|c| letter(c, size)).sum::<f32>()
 }
 
 /// As much of a name as there is room for, and that it goes on.
@@ -56,7 +59,7 @@ fn cut(name: &str, size: f32, room: f32) -> String {
     if wide(name, size) <= room {
         return name.to_owned();
     }
-    let mut left = room - letter('\u{2026}', size);
+    let mut left = room - SLACK - letter('\u{2026}', size);
     let mut short: String = name
         .chars()
         .take_while(|c| {

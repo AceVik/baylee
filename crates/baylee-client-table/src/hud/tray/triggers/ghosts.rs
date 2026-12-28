@@ -332,15 +332,36 @@ type Pills<'w, 's> = Query<
 fn seen(node: &ComputedNode, at: &UiGlobalTransform) -> Option<Rect> {
     let scale = node.inverse_scale_factor;
     let size = node.size() * scale;
-    // A plate at the side of a ring is turned, and seen as wide as it is high.
-    let across = at.matrix2.x_axis.abs() * size.x + at.matrix2.y_axis.abs() * size.y;
-    (size.x > 0.0 && size.y > 0.0).then(|| Rect::from_center_size(at.translation * scale, across))
+    (size.x > 0.0 && size.y > 0.0).then(|| Rect::from_center_size(at.translation * scale, size))
 }
 
-/// Where a pill of this size stands: at the middle of what it speaks of, over
-/// it, or under it where the window ends there. A card's stands beside it
-/// where it would lie on another card, for nothing lies on a card's picture;
-/// where all is full it stands over it after all.
+/// Where a pill of this size stands at a plate, whose figure's middle this is
+/// and which leans so: beside the plate as it lies, on its upper side where it
+/// can, so that it covers nothing the plate says. `None` where neither side
+/// has room in the window and beside the sheet.
+fn at_plate(
+    middle: Vec2,
+    (half, across): (f32, Vec2),
+    size: Vec2,
+    space: Vec2,
+    panel: Option<Rect>,
+) -> Option<Rect> {
+    let up = across.normalize_or(Vec2::Y);
+    let up = if up.y > 0.0 { -up } else { up };
+    let reach = half + OFF + (up.abs() * size / 2.0).element_sum();
+    [up, -up]
+        .into_iter()
+        .map(|side| Rect::from_center_size(middle + side * reach, size))
+        .find(|at| {
+            at.min.cmpge(Vec2::ZERO).all()
+                && at.max.cmple(space).all()
+                && panel.is_none_or(|panel| panel.intersect(*at).is_empty())
+        })
+}
+
+/// Where a pill of this size stands at a card: over it, or beside or under it
+/// where the window ends there or it would lie on another card, for nothing
+/// lies on a card's picture. Where all is full it stands over it after all.
 fn beside(over: Rect, size: Vec2, space: Vec2, cards: &[Rect]) -> Rect {
     let half = size / 2.0;
     let (least, most) = (half + OFF, (space - half - OFF).max(half + OFF));
@@ -361,7 +382,6 @@ fn beside(over: Rect, size: Vec2, space: Vec2, cards: &[Rect]) -> Rect {
     let ends = [sides[0], sides[3]];
     *sides
         .iter()
-        .filter(|_| !cards.is_empty())
         .find(free)
         .or_else(|| ends.iter().find(whole))
         .unwrap_or(&ends[0])
@@ -403,28 +423,25 @@ pub fn place_the_ghosts(
     };
     for (ghost, place, node, mut style, mut shown) in &mut pills {
         let size = node.size() * node.inverse_scale_factor;
-        let (over, near): (_, &[Rect]) = match (ghost, place) {
-            (Some(TriggerGhost(player)), _) => (
-                cells
-                    .iter()
-                    .find(|(cell, ..)| cell.player == *player)
-                    .and_then(|(_, node, at)| seen(node, at)),
-                &[],
-            ),
-            (_, Some(TriggerPlace(object))) => (
-                cards
-                    .iter()
-                    .find(|(_, card)| card.object == *object)
-                    .and_then(|(card, _)| on_screen(card)),
-                &every,
-            ),
-            _ => (None, &[]),
+        let stands = match (ghost, place) {
+            _ if size.x <= 0.0 => None,
+            (Some(TriggerGhost(player)), _) => cells
+                .iter()
+                .find(|(cell, ..)| cell.player == *player)
+                .and_then(|(_, node, at)| {
+                    let cell = seen(node, at)?;
+                    let leans = (cell.half_size().y, at.matrix2.y_axis);
+                    at_plate(cell.center(), leans, size, space, panel)
+                }),
+            (_, Some(TriggerPlace(object))) => cards
+                .iter()
+                .find(|(_, card)| card.object == *object)
+                .and_then(|(card, _)| on_screen(card))
+                .map(|over| beside(over, size, space, &every))
+                .filter(|at| panel.is_none_or(|panel| panel.intersect(*at).is_empty())),
+            _ => None,
         };
-        let stands = over
-            .filter(|_| size.x > 0.0)
-            .map(|over| beside(over, size, space, near));
-        let clear = |at: &Rect| panel.is_none_or(|panel| panel.intersect(*at).is_empty());
-        let want = match stands.filter(clear) {
+        let want = match stands {
             Some(at) => {
                 // Whole pixels: a card that breathes would make it tremble.
                 let (left, top) = (px(at.min.x.round()), px(at.min.y.round()));
@@ -475,10 +492,47 @@ mod tests {
     fn a_pill_stays_in_the_window() {
         for (x, y) in [(5.0, 20.0), (795.0, 20.0), (5.0, 580.0), (795.0, 580.0)] {
             let over = card(x, y);
-            for cards in [vec![], vec![over]] {
-                let at = beside(over, PILL, WINDOW, &cards);
-                assert!(at.min.cmpge(Vec2::ZERO).all() && at.max.cmple(WINDOW).all());
-            }
+            let at = beside(over, PILL, WINDOW, &[over]);
+            assert!(at.min.cmpge(Vec2::ZERO).all() && at.max.cmple(WINDOW).all());
         }
+    }
+
+    /// Round a ring the plates lean every way: what a pill says never lies on
+    /// the plate, whose strip runs on to both sides of the figure.
+    #[test]
+    fn a_total_lies_beside_its_plate_whichever_way_that_leans() {
+        let size = Vec2::new(80.0, 24.0);
+        let middle = WINDOW / 2.0;
+        for step in 0_u8..16 {
+            let turn = Vec2::from_angle(std::f32::consts::TAU * f32::from(step) / 16.0);
+            let at = at_plate(middle, (15.0, turn), size, WINDOW, None).expect("room");
+            for corner in [
+                at.min,
+                at.max,
+                Vec2::new(at.min.x, at.max.y),
+                Vec2::new(at.max.x, at.min.y),
+            ] {
+                let off = (corner - middle).dot(turn).abs();
+                assert!(off >= 15.0 + OFF - 0.01, "{step}: {off}");
+            }
+            assert!(
+                at.center().y <= middle.y + 0.01,
+                "{step}: on its upper side"
+            );
+        }
+    }
+
+    /// Where the sheet stands over one side the other is taken, and where it
+    /// stands over both there is no pill.
+    #[test]
+    fn a_total_keeps_clear_of_the_sheet() {
+        let size = Vec2::new(80.0, 24.0);
+        let middle = WINDOW / 2.0;
+        let plate = (15.0, Vec2::Y);
+        let above = Rect::new(0.0, 0.0, WINDOW.x, middle.y - 10.0);
+        let at = at_plate(middle, plate, size, WINDOW, Some(above)).expect("under it");
+        assert!(at.min.y > middle.y);
+        let all = Rect::from_corners(Vec2::ZERO, WINDOW);
+        assert_eq!(at_plate(middle, plate, size, WINDOW, Some(all)), None);
     }
 }
