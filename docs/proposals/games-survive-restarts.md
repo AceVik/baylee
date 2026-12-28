@@ -80,7 +80,7 @@ Ranked duels (replicated through Central), Tower runs (their own durable
 recovery) and challenges (a fixed house policy) keep their own rules at
 first: a deploy still waits for those games.
 
-Since 0.5.4 a ranked duel survives too, whether one gateway plays it or two
+Since 0.5.5 a ranked duel survives too, whether one gateway plays it or two
 (`docs/protocol.md` §"An update and the ranked matches that run").
 
 ## What resuming must reproduce
@@ -170,7 +170,7 @@ twice. The row is versioned and a golden test holds its shape.
 
 - Tower runs, challenges and replica jobs get no row, nor does a ranked duel
   mirrored on two gateways (Central keeps its journal). One a gateway plays
-  alone gets a row since 0.5.4.
+  alone gets a row since 0.5.5.
 - The row is written once the record's first piece is stored, since there
   is nothing to resume before it.
 - A seat token reissued in a running game (`POST /lobby/games/{id}/seat`,

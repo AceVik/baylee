@@ -7,17 +7,23 @@
 
 use baylee_companions::wire::{Migration, Schema};
 
-/// The last migration of 0.5.3. That release refuses a database holding any
+/// The last migration of 0.5.4. That release refuses a database holding any
 /// migration it does not know, whatever the migration does, so nothing after
-/// it is readable by anything older than 0.5.4, and nobody was asked about
-/// the ones up to it.
+/// it is readable by anything older than [`FIRST_ASKED`], and nobody was asked
+/// about the ones up to it.
 #[cfg(test)]
 const BEFORE_ANYBODY_WAS_ASKED: &str = "m20261226_000045_tallies";
+
+/// The first release that starts on a later schema when its supervisor says it
+/// may.
+#[cfg(test)]
+const FIRST_ASKED: &str = "0.5.5-beta.o1";
 
 /// Whether an older release works on a database holding this migration.
 #[derive(Clone, Copy)]
 enum Old {
-    /// The oldest one that does, `0.5.4` or later.
+    /// The oldest one that does, `0.5.5-beta.o1` or later. As the release is
+    /// called in full: `0.5.5` alone would be newer than its beta, and bar it.
     From(&'static str),
     /// None does: it takes something away or gives it another meaning. Such a
     /// release is not installed by itself, only after an administrator's yes.
@@ -34,7 +40,10 @@ enum Old {
 /// dropped or renamed column, a tighter check, or a moved meaning are not.
 const ASKED: &[(&str, Old)] = &[
     // A column that may be `NULL`.
-    ("m20261227_000046_ranked_opening", Old::From("0.5.4")),
+    (
+        "m20261227_000046_ranked_opening",
+        Old::From("0.5.5-beta.o1"),
+    ),
 ];
 
 fn schema() -> Schema {
@@ -76,15 +85,23 @@ mod tests {
         let last = names
             .iter()
             .position(|name| name == BEFORE_ANYBODY_WAS_ASKED)
-            .expect("the last migration of 0.5.3");
+            .expect("the last migration of 0.5.4");
         let new: Vec<&str> = names[last + 1..].iter().map(String::as_str).collect();
         let asked: Vec<&str> = ASKED.iter().map(|(name, _)| *name).collect();
         assert_eq!(new, asked, "say it in ASKED, in the same order");
-        let first = semver::Version::new(0, 5, 4);
+        let first = semver::Version::parse(FIRST_ASKED).expect("a version");
+        let beta = !semver::Version::parse(env!("CARGO_PKG_VERSION"))
+            .expect("this version")
+            .pre
+            .is_empty();
         for (name, old) in ASKED {
             if let Old::From(version) = old {
                 let version = semver::Version::parse(version).expect("a version");
-                assert!(version >= first, "{name}: 0.5.3 reads no later migration");
+                assert!(version >= first, "{name}: 0.5.4 reads no later migration");
+                assert!(
+                    !beta || !version.pre.is_empty(),
+                    "{name}: {version} is newer than its own beta, which it would bar"
+                );
             }
         }
     }
