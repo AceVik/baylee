@@ -26,7 +26,14 @@ pub(in super::super) fn bind(
                 continue;
             }
             let route = authority::status(p, match_id);
-            assert!(matches!(route.phase, Phase::Preparing | Phase::Playing));
+            assert!(
+                matches!(
+                    route.phase,
+                    Phase::Single | Phase::Preparing | Phase::Playing
+                ),
+                "no seat in a match that is {:?}",
+                route.phase
+            );
             let deck = with_decks.then_some((p.commitment, &p.deck));
             match p
                 .account
