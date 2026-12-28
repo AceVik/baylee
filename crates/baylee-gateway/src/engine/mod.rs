@@ -89,6 +89,10 @@ impl Agent {
 pub struct Agents {
     /// Agents by the id the gateway gave them.
     pub connected: HashMap<String, Agent>,
+    /// The engines of the release whose signed package was checked here, where
+    /// this gateway starts its agent itself; `None` where the operator does
+    /// ([`execution::follow_release`]).
+    pub(crate) brought: Option<Vec<baylee_protocol::execution::Identity>>,
 }
 
 impl Agents {
@@ -101,6 +105,12 @@ impl Agents {
     #[must_use]
     pub fn any_connected(&self) -> bool {
         !self.connected.is_empty()
+    }
+
+    /// How many games the agents run, one this gateway stands by for another
+    /// host among them.
+    pub(crate) fn games(&self) -> usize {
+        self.connected.values().map(|agent| agent.games.len()).sum()
     }
 
     /// The agent that should run the next game: the least busy one with room.
@@ -242,6 +252,13 @@ async fn run_agent_socket(state: Shared, mut socket: WebSocket, stranger: Strang
     // The name is a stranger's until the secret is right, so it is not logged.
     if !auth::ct_eq(&auth::token_hash(&hello.token), &auth::token_hash(expected)) {
         tracing::warn!("agent presented the wrong token");
+        return;
+    }
+    // A secret the gateway made for its own agent is good where only its own
+    // user comes in: the public route is on the same port as everybody, and a
+    // TLS proxy dials from this machine too.
+    if cfg!(unix) && state.supervised.is_some() && !local {
+        tracing::warn!("an agent came over the network with the secret of this gateway's own");
         return;
     }
     // After the secret, so a stranger learns nothing here it could not read

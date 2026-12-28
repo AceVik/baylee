@@ -99,12 +99,14 @@ impl Identity {
     /// Compatibility key for two independently running ranked engines. Unstamped
     /// and dirty builds can share a version label despite having different rules.
     /// Only a clean, source-identified competitive engine can offer this key.
+    /// An older release's engine keeps its own ([`Self::hostable`]): a match
+    /// that began on it goes on there after an update.
     #[must_use]
     pub fn ranked_compatibility(&self) -> Option<[u8; 32]> {
         let revision = self.cards.strip_prefix("registry@")?;
         let (_, stamp) = self.build.rsplit_once(" (")?;
         let short = stamp.strip_suffix(')')?;
-        if !self.valid()
+        if !self.hostable()
             || self.variant != Variant::StandardLoops
             || !matches!(revision.len(), 40 | 64)
             || !revision

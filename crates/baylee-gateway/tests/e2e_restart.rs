@@ -150,7 +150,7 @@ async fn at(probe: &EngineProbe, hash: u64) {
 }
 
 /// The record as stored, unpacked.
-fn stored_record(gw: &Gateway, game: &str) -> Vec<u8> {
+pub(super) fn stored_record(gw: &Gateway, game: &str) -> Vec<u8> {
     let packed = gw.text(&format!(
         "SELECT coalesce(encode(string_agg(data, ''::bytea ORDER BY seq), 'hex'), '') \
          FROM game_record_chunk WHERE game_id = '{game}'"
@@ -177,7 +177,7 @@ fn replayed(record: &[u8]) -> (u64, bool) {
 
 /// Waits until the stored record holds the game at `hash`: the engine sent
 /// it on its own bound, as a killed gateway leaves it.
-async fn stored_at(gw: &Gateway, game: &str, hash: u64) {
+pub(super) async fn stored_at(gw: &Gateway, game: &str, hash: u64) {
     for _ in 0..common::WAIT_TRIES {
         if !stored_record(gw, game).is_empty() && replayed(&stored_record(gw, game)).0 == hash {
             return;
@@ -204,7 +204,7 @@ pub(super) async fn kept_soon(gw: &Gateway, game: &str) {
 }
 
 /// The gateway, stopped as systemd stops it, from a blocking thread.
-async fn stopped(gw: Gateway) -> Gateway {
+pub(super) async fn stopped(gw: Gateway) -> Gateway {
     tokio::task::spawn_blocking(move || {
         let mut gw = gw;
         assert!(gw.stop(), "a stopped gateway exits cleanly");
@@ -465,7 +465,7 @@ async fn a_chair_whose_account_went_meanwhile_is_emptied() {
 /// An engine build older than this gateway, as an agent keeps one installed
 /// for the games it still plays: this build's identity with the protocol
 /// before this one and a build of its own.
-fn older_build() -> baylee_protocol::execution::Identity {
+pub(super) fn older_build() -> baylee_protocol::execution::Identity {
     let mut older = common::standard_execution();
     older.protocol -= 1;
     older.build = "older-build".into();
@@ -485,7 +485,7 @@ fn piece(gw: &Gateway, game: &str, seq: i64) -> Vec<u8> {
 
 /// Rewrites the record's header as `older` would have written it, and
 /// returns the preset as it stands there.
-fn as_if_older_played(
+pub(super) fn as_if_older_played(
     gw: &Gateway,
     game: &str,
     older: &baylee_protocol::execution::Identity,
@@ -550,7 +550,7 @@ async fn a_game_an_older_build_played(
 
 /// An agent that keeps `older` installed beside this build's engine, and the
 /// orders it is sent.
-async fn an_agent_keeping(
+pub(super) async fn an_agent_keeping(
     gw: &Gateway,
     older: &baylee_protocol::execution::Identity,
 ) -> (
@@ -595,7 +595,7 @@ async fn an_agent_keeping(
     (agent, rx)
 }
 
-async fn ordered(
+pub(super) async fn ordered(
     orders: &mut tokio::sync::mpsc::UnboundedReceiver<v1::StartEngine>,
 ) -> v1::StartEngine {
     tokio::time::timeout(common::WAIT_BUDGET, orders.recv())
@@ -605,7 +605,7 @@ async fn ordered(
 }
 
 /// The engine `start` orders, of the older build, said hello with `link`.
-async fn older_engine_attached(
+pub(super) async fn older_engine_attached(
     start: &v1::StartEngine,
     older: &baylee_protocol::execution::Identity,
     link: u32,

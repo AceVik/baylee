@@ -234,6 +234,170 @@ async fn a_person_facing_an_ai_is_shown_no_clock() {
     assert_eq!(opponent["shared"], true, "an AI's hand is nobody's secret");
 }
 
+/// A running ranked game of this gateway alone, both players seated and the
+/// first question asked: the gateway, its settings file, the match, the game,
+/// and both players' dedicated bearers.
+async fn a_ranked_game(
+    stub: &stub_central::Stub,
+    label: &str,
+) -> (
+    common::Gateway,
+    stub_central::Settings,
+    tokio::task::JoinHandle<()>,
+    uuid::Uuid,
+    String,
+    [String; 2],
+) {
+    let log = [("RUST_LOG", "baylee_gateway=info".to_owned())];
+    let (gw, settings) = stub_central::gateway_with(stub, label, &log);
+    for key in [1, 2] {
+        stub_central::linked(&gw, stub, key);
+    }
+    common::ranked::seed(&gw).await;
+    let (agent, _) = common::attach_agent_recording(&gw).await;
+    tokio::time::timeout(Duration::from_secs(40), async {
+        while stub.ranked_capacity() == 0 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("compatible engine capacity advertised to Central");
+    let reg =
+        baylee_cards::ranked::registration("standard", &["60 Forest".into()], &[], &[]).unwrap();
+    let id = stub.reserve_ranked([1, 2], [reg.digest; 2]);
+    let bearers = [1, 2].map(|key| stub.game_bearer(gw.port, key, id));
+    let body = serde_json::json!({"format":"standard","cards":["60 Forest"],"sideboard":[],"commanders":[]}).to_string();
+    let path = format!("/ranked/{id}/play");
+    let claim = |seat: usize| common::http(gw.port, "POST", &path, Some(&bearers[seat]), &body);
+    assert_eq!(claim(0).0, 202);
+    let (out, b) = claim(1);
+    assert_eq!(out, 200, "{b}");
+    let (out, a) = claim(0);
+    assert_eq!(out, 200, "{a}");
+    let game = common::json_field(&a, "game_id").to_owned();
+    let mut first = common::dial_seat(gw.port, &game, common::json_field(&a, "seat_token")).await;
+    let mut second = common::dial_seat(gw.port, &game, common::json_field(&b, "seat_token")).await;
+    ready_and_asked(&mut first, &mut second).await;
+    crate::e2e_restart::kept_soon(&gw, &game).await;
+    (gw, settings, agent, id, game, bearers)
+}
+
+/// A ranked match goes on across a stop of its gateway: the players' old
+/// sessions are gone with the process, and with a fresh one from Central each
+/// is given back the same chair of the same game, which is then scored once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_goes_on_across_a_restart() {
+    let stub = stub_central::Stub::serve(Duration::ZERO);
+    let (gw, _settings, agent, id, game, old) = a_ranked_game(&stub, "ranked_restart").await;
+    let mut gw = crate::e2e_restart::stopped(gw).await;
+    agent.abort();
+    gw.restart();
+    stub.moved_to(gw.port);
+    common::central_ready(gw.port);
+    let (_agent, _) = common::attach_agent_recording(&gw).await;
+    let path = format!("/ranked/{id}/play");
+    let back = serde_json::json!({"game": game}).to_string();
+    assert_eq!(
+        common::http(gw.port, "POST", &path, Some(&old[0]), &back).0,
+        401,
+        "a session of the old process opens nothing"
+    );
+    ends_scored(&gw, &stub, id, &game).await;
+    assert_eq!(gw.scalar("SELECT count(*) FROM running_game"), 0);
+}
+
+/// A database that was only restarted ends no ranked match: the gateway is the
+/// ranked host again as soon as it has its lock back, and the game never
+/// stopped.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_outlives_a_lost_database_connection() {
+    let stub = stub_central::Stub::serve(Duration::ZERO);
+    let (gw, _settings, _agent, id, game, _) = a_ranked_game(&stub, "ranked_lock").await;
+    let ended = gw.scalar(
+        "SELECT count(pg_terminate_backend(pid)) FROM pg_locks WHERE locktype = 'advisory' \
+         AND objid::bigint = hashtext(current_schema() || '/baylee/ranked/v1')::bigint \
+         & 4294967295",
+    );
+    assert_eq!(ended, 1, "one connection makes this the ranked host");
+    ends_scored(&gw, &stub, id, &game).await;
+}
+
+/// Both players are given their chairs of `game` back, one gives up, and the
+/// match is scored once.
+async fn ends_scored(gw: &common::Gateway, stub: &stub_central::Stub, id: uuid::Uuid, game: &str) {
+    let path = format!("/ranked/{id}/play");
+    let back = serde_json::json!({"game": game}).to_string();
+    let mut seats = Vec::new();
+    for key in [1, 2] {
+        let bearer = stub.game_bearer(gw.port, key, id);
+        let grant = tokio::time::timeout(common::WAIT_BUDGET, async {
+            loop {
+                // Refused until this gateway is the ranked host again.
+                let (out, grant) = common::http(gw.port, "POST", &path, Some(&bearer), &back);
+                if out == 200 {
+                    return grant;
+                }
+                assert_eq!(out, 503, "{grant}");
+                tokio::time::sleep(common::WAIT_STEP).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("no chair: {}", gw.logs()));
+        assert_eq!(common::json_field(&grant, "game_id"), game);
+        let token = common::json_field(&grant, "seat_token");
+        seats.push(common::dial_seat(gw.port, game, token).await);
+    }
+    let [first, second] = &mut seats[..] else {
+        panic!("two seats");
+    };
+    ready_and_asked(first, second).await;
+    assert_eq!(
+        gw.scalar("SELECT count(*) FROM ranked_run WHERE launched"),
+        1
+    );
+    concede(first).await;
+    tokio::time::timeout(Duration::from_secs(40), async {
+        while stub.ranked_result().is_none() || gw.scalar("SELECT count(*) FROM ranked_run") != 0 {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+    })
+    .await
+    .expect("the match is scored");
+    assert_eq!(stub.ranked_result(), Some((Outcome::SecondWins, 2)));
+    assert_eq!(stub.ranked_voided(), None);
+}
+
+/// A ranked match an older release's engine began goes on on exactly that
+/// engine after an update, from its record.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_goes_on_on_the_engine_it_began_on() {
+    use crate::e2e_restart as restart;
+    let stub = stub_central::Stub::serve(Duration::ZERO);
+    let (gw, _settings, agent, _, game, _) = a_ranked_game(&stub, "ranked_older").await;
+    let mut gw = restart::stopped(gw).await;
+    agent.abort();
+    let mut older = restart::older_build();
+    older.variant = baylee_protocol::execution::Variant::StandardLoops;
+    let preset = restart::as_if_older_played(&gw, &game, &older);
+    gw.restart();
+    stub.moved_to(gw.port);
+    let (agent, mut orders) = restart::an_agent_keeping(&gw, &older).await;
+    let start = restart::ordered(&mut orders).await;
+    assert_eq!(start.game_id, game);
+    assert_eq!(start.execution, older.to_metadata());
+    let mut engine =
+        restart::older_engine_attached(&start, &older, baylee_protocol::RESUMING_RANKED_LINK).await;
+    let Some(Msg::GameSetup(setup)) = common::next_msg(&mut engine).await else {
+        panic!("the older engine is set up");
+    };
+    assert!(
+        !setup.resume_record.is_empty(),
+        "it goes on from its record"
+    );
+    assert_eq!(String::from_utf8(setup.preset_json).unwrap(), preset);
+    agent.abort();
+}
+
 /// How long a seat is told it has to answer, from its opening payload.
 async fn told_limit(socket: &mut common::Socket) -> Option<u32> {
     tokio::time::timeout(common::WAIT_BUDGET, async {
@@ -281,6 +445,17 @@ pub(crate) async fn depart_lobby_and_concede(
     first: &mut common::Socket,
     second: &mut common::Socket,
 ) {
+    ready_and_asked(first, second).await;
+    assert_eq!(
+        common::http(port, "POST", "/lobby/depart", Some(home), "").0,
+        204,
+        "leaving the home lobby must preserve the second ranked seat"
+    );
+    concede(first).await;
+}
+
+/// Both tables are open, and the first player is asked something.
+async fn ready_and_asked(first: &mut common::Socket, second: &mut common::Socket) {
     for socket in [&mut *first, second] {
         common::send(
             socket,
@@ -300,13 +475,11 @@ pub(crate) async fn depart_lobby_and_concede(
     })
     .await
     .unwrap();
-    assert_eq!(
-        common::http(port, "POST", "/lobby/depart", Some(home), "").0,
-        204,
-        "leaving the home lobby must preserve the second ranked seat"
-    );
+}
+
+async fn concede(seat: &mut common::Socket) {
     common::send(
-        first,
+        seat,
         &Envelope {
             msg: Some(Msg::PlayerAction(v1::PlayerActionMsg {
                 game_id: String::new(),

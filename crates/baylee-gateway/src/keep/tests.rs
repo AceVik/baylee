@@ -139,11 +139,65 @@ fn a_restored_mcp_chair_retires_its_old_capability_and_keeps_its_label() {
     assert!(crate::chair::retired_mcp(chair).is_some());
 }
 
-/// Only a running casual game is kept: not a waiting room, not a game that
-/// is over, not a ranked duel, a Tower run or a challenge, and not a game
-/// whose record stopped being stored.
+/// A ranked game this gateway plays alone comes back bound to its match, and
+/// its chairs are no accounts a start could find deleted.
 #[test]
-fn only_a_running_casual_game_is_kept() {
+fn a_ranked_games_row_names_its_match_and_no_account() {
+    let id = uuid::Uuid::now_v7();
+    let mut game = running();
+    game.ranked = Some(crate::ranked::Binding::single_host(id));
+    game.engine_link = baylee_protocol::RESUMING_RANKED_LINK - 1;
+    assert_eq!(Row::of(&game), None, "its engine could not go on with it");
+    game.engine_link = baylee_protocol::RESUMING_RANKED_LINK;
+    let row = Row::of(&game).expect("a ranked game of one host is kept");
+    assert!(row.accounts().is_empty());
+    let text = serde_json::to_string(&row).unwrap();
+    let read: Row = serde_json::from_str(&text).unwrap();
+    let again = read.game(game.id.clone(), preset(), identity(Variant::StandardLoops));
+    assert_eq!(again.ranked.map(|binding| binding.id), Some(id));
+    assert_eq!(Row::of(&again), Some(row));
+    game.ranked = Some(crate::ranked::Binding::mirrored(id, true));
+    assert_eq!(Row::of(&game), None, "Central brings a mirrored match back");
+}
+
+/// What a restart waits for: never for a game that comes back, for a mirrored
+/// match only while its other host is away, and for the host's own turn. Only a
+/// game that would end keeps new ranked matches away.
+#[test]
+fn a_restart_waits_for_a_mirrored_match_only_while_it_has_one_host() {
+    use super::Restart;
+    use crate::ranked::Binding;
+    let id = uuid::Uuid::now_v7();
+    let told = |binding: Option<Binding>, waits| {
+        let mut lobby = crate::lobby::Lobby::default();
+        let mut game = running();
+        game.seats[1].delegate = None;
+        game.ranked = binding;
+        game.engine = Some(tokio::sync::mpsc::unbounded_channel().0);
+        game.engine_link = baylee_protocol::ENGINE_LINK;
+        lobby.games.insert(game.id.clone(), game);
+        lobby.restart_waits = waits;
+        let restart = Restart::of(&lobby);
+        (restart.holds(1), restart.ends(1), restart.kept)
+    };
+    assert_eq!(told(None, None), (None, None, 1));
+    assert_eq!(told(Some(Binding::single_host(id)), None), (None, None, 1));
+    assert_eq!(
+        told(Some(Binding::mirrored(id, true)), None),
+        (None, None, 1)
+    );
+    let (holds, ends, kept) = told(Some(Binding::mirrored(id, false)), None);
+    assert!(holds.unwrap().contains("their other host"));
+    assert_eq!((ends, kept), (None, 0));
+    let (holds, ends, _) = told(Some(Binding::mirrored(id, true)), Some("a turn"));
+    assert_eq!((holds.as_deref(), ends), (Some("a turn"), None));
+}
+
+/// Only a running game is kept, casual or ranked: not a waiting room, not a
+/// game that is over, not a Tower run or a challenge, and not a game whose
+/// record stopped being stored.
+#[test]
+fn only_a_running_game_is_kept() {
     assert!(keepable(&running()));
     let mut waiting = running();
     waiting.state = LobbyState::Waiting;
@@ -153,8 +207,6 @@ fn only_a_running_casual_game_is_kept() {
     tower.execution = Some(identity(Variant::Tower));
     let mut challenge = running();
     challenge.challenge = Some([1; 16]);
-    let mut ranked = running();
-    ranked.ranked = Some(crate::ranked::Binding::single_host(uuid::Uuid::now_v7()));
     let mut cut = running();
     cut.kept = Kept::Cut;
     let mut unordered = running();
@@ -164,7 +216,6 @@ fn only_a_running_casual_game_is_kept() {
         ("a game that is over", over),
         ("a Tower run", tower),
         ("a challenge", challenge),
-        ("a ranked duel", ranked),
         ("a cut record", cut),
         ("a game with no engine ordered", unordered),
     ] {

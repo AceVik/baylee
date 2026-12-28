@@ -76,10 +76,12 @@ pub(crate) async fn restore(state: &Shared) {
         Ok(Some(stored)) => stored,
         Ok(None) => return,
         Err(e) => {
+            state.central.mean(true);
             tracing::error!("central link: the stored token could not be read: {e}");
             return;
         }
     };
+    state.central.mean(true);
     let token = Token::from_secret_bytes(Zeroizing::new(stored.token));
     // Central is asked for the entry once; while it is away the gateway
     // beats with its own name and the origin's root.
@@ -338,9 +340,20 @@ async fn paste(
         )
     })?;
     drop(body);
+    link_with(state, &token, &actor).await?;
+    Ok(Json(describe(state).await?).into_response())
+}
+
+/// Links the gateway with `token` once Baylee Central knows it, for `actor`:
+/// an administrator who pasted it, or the operator's file (`tokenfile`).
+///
+/// # Errors
+/// `422` for a token Central does not know, `503` where Central or the
+/// database could not be asked; nothing changed then.
+pub(super) async fn link_with(state: &Shared, token: &Token, actor: &str) -> Result<(), Refusal> {
     let probe = Bridge::from_token(
         state.central.endpoint.clone(),
-        &token,
+        token,
         placeholder("https://unknown.invalid"),
         "https://unknown.invalid",
     );
@@ -370,19 +383,13 @@ async fn paste(
             "Baylee Central's entry for this gateway does not fit its origin",
         )
     })?;
-    baylee_db::central::set_link(
-        &state.db,
-        &token.to_secret_bytes(),
-        gateway,
-        &origin,
-        &actor,
-    )
-    .await
-    .map_err(|e| db_failed(&e))?;
+    baylee_db::central::set_link(&state.db, &token.to_secret_bytes(), gateway, &origin, actor)
+        .await
+        .map_err(|e| db_failed(&e))?;
     let replacing = state.central.is_some();
     state.central.set(Some(Bridge::from_token(
         state.central.endpoint.clone(),
-        &token,
+        token,
         entry,
         &origin,
     )));
@@ -396,10 +403,10 @@ async fn paste(
     }
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = actor,
         action = "central.link",
         gateway = %uuid::Uuid::from_bytes(gateway),
-        "admin console: linked to Baylee Central by a token"
+        "linked to Baylee Central by a token"
     );
     // a pasted token links the gateway: its entry goes online and its terms
     // go to Central now, not at the next tick
@@ -412,7 +419,7 @@ async fn paste(
         }
         super::publish_terms(&app).await;
     });
-    Ok(Json(describe(state).await?).into_response())
+    Ok(())
 }
 
 /// `DELETE /admin/central/token`: unlinks the gateway. `204`; its players

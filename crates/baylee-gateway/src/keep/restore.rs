@@ -116,6 +116,13 @@ async fn one(
         return Err("its row is of another version");
     }
     let row: Row = serde_json::from_str(&kept.body).map_err(|_| "its row does not read")?;
+    if row
+        .ranked
+        .as_ref()
+        .is_some_and(|kept| kept.binding().is_none())
+    {
+        return Err("its ranked match does not read");
+    }
     let piece = baylee_db::records::first_piece(&state.db, &kept.game_id)
         .await
         .map_err(|_| "its record could not be read")?
@@ -192,10 +199,39 @@ pub(crate) fn order_restored(state: &Shared) {
     }
 }
 
+/// The most a restored game waits for a supervised gateway's agent before
+/// [`RESTORE_WAIT_SECS`] begins.
+const AGENT_WAIT: std::time::Duration = std::time::Duration::from_mins(30);
+
+/// For a gateway that starts its agent itself: resolves once that agent has
+/// registered, or will not come. The first start of a release may have to
+/// download the engines, 621 MB, before there is anybody to wait for.
+async fn agent_is_here_or_never_comes(state: &Shared) {
+    use baylee_companions::wire::State;
+    let Some(supervised) = &state.supervised else {
+        return;
+    };
+    let mut told = supervised.told();
+    let _ = tokio::time::timeout(AGENT_WAIT, async {
+        loop {
+            let hopeless =
+                told.borrow_and_update().parts.iter().any(|row| {
+                    row.part == "agent" && matches!(row.state, State::Missing | State::Off)
+                });
+            if hopeless || state.agents.lock().any_connected() {
+                return;
+            }
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), told.changed()).await;
+        }
+    })
+    .await;
+}
+
 /// Ends `game_id` if its engine has not attached [`RESTORE_WAIT_SECS`] from
 /// now.
 fn wait_for_engine(state: Shared, game_id: String) {
     tokio::spawn(async move {
+        agent_is_here_or_never_comes(&state).await;
         tokio::time::sleep(std::time::Duration::from_secs(RESTORE_WAIT_SECS)).await;
         let ended = {
             let mut lobby = state.lobby.lock();

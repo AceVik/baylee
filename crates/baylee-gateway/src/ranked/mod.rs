@@ -7,7 +7,7 @@ use central_api::ranked::{Format, HostAssignment, HostRequest, HostResponse, Id,
 use std::collections::HashMap;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -18,6 +18,7 @@ mod delivery;
 pub(crate) mod played;
 mod replica_table;
 pub(crate) mod replicate;
+mod turn;
 pub(crate) use delivery::worker;
 
 type Failure = (StatusCode, Json<ErrorBody>);
@@ -37,6 +38,10 @@ pub(crate) struct Host {
     replicas: replicate::Registry,
     /// Decks checked before the queue ([`check`]).
     checks: check::Budget,
+    /// The last match between two people that began here had no second host.
+    alone: AtomicBool,
+    /// Mirrored matches Central reserved this host for that have no game yet.
+    reserved: AtomicUsize,
     /// Whose the ranked games here were, as Central says.
     pub(crate) played: played::Played,
 }
@@ -53,12 +58,30 @@ impl Default for Host {
             admissions: tokio::sync::Semaphore::new(16),
             replicas: replicate::Registry::default(),
             checks: check::Budget::default(),
+            alone: AtomicBool::new(false),
+            reserved: AtomicUsize::new(0),
             played: played::Played::default(),
         }
     }
 }
 
 impl Host {
+    /// Whether the last match between two people here had no second host.
+    pub(crate) fn alone(&self) -> bool {
+        self.alone.load(Ordering::Relaxed)
+    }
+
+    /// Whether a match is being set up here: its players sit down in the next
+    /// minutes, and nothing of it is stored yet.
+    fn setting_up(&self) -> bool {
+        self.reserved.load(Ordering::Relaxed) > 0
+            || self
+                .waiting
+                .lock()
+                .values()
+                .any(|(created, _)| created.elapsed() < Duration::from_secs(150))
+    }
+
     fn reap(&self) {
         self.waiting.lock().retain(|_, (created, table)| {
             created.elapsed() < Duration::from_secs(150) || Arc::strong_count(table) > 1
@@ -116,8 +139,68 @@ pub(crate) struct Binding {
     pub(crate) ai_seats: u8,
 }
 
+/// A [`Binding`] as a kept game's row holds it (`keep/row.rs`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct KeptMatch {
+    /// The match at Central.
+    id: Uuid,
+    /// The key of its format.
+    format: String,
+    /// What both decks were registered as, in base64.
+    decks: [String; 2],
+    /// The seats AI accounts hold ([`Binding::ai_seats`]).
+    ai_seats: u8,
+}
+
+impl KeptMatch {
+    /// The binding again, or `None` when it does not read.
+    pub(crate) fn binding(&self) -> Option<Binding> {
+        use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+        let format = [Format::Standard, Format::Highlander, Format::Commander]
+            .into_iter()
+            .find(|format| format.as_str() == self.format)?;
+        let deck = |text: &String| BASE64.decode(text).ok()?.try_into().ok();
+        Some(Binding {
+            id: self.id,
+            format,
+            decks: [deck(&self.decks[0])?, deck(&self.decks[1])?],
+            replica: None,
+            ai_seats: self.ai_seats,
+        })
+    }
+}
+
+impl Binding {
+    /// What a restart keeps of it; `None` for a mirrored match, which Central
+    /// brings back.
+    pub(crate) fn kept(self) -> Option<KeptMatch> {
+        use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+        self.replica.is_none().then(|| KeptMatch {
+            id: self.id,
+            format: self.format.as_str().to_owned(),
+            decks: self.decks.map(|deck| BASE64.encode(deck)),
+            ai_seats: self.ai_seats,
+        })
+    }
+
+    /// Whether another host plays the same match and is there, so that this
+    /// one may go away for a moment: `None` for a match played here alone.
+    pub(crate) fn partner_is_here(self) -> Option<bool> {
+        self.replica.map(|role| role.partner)
+    }
+}
+
 #[cfg(test)]
 impl Binding {
+    /// A mirrored duel's binding, its other host there or not.
+    pub(crate) fn mirrored(id: Uuid, partner: bool) -> Self {
+        Self {
+            replica: Some(replica_table::Role::for_test(partner)),
+            ..Self::single_host(id)
+        }
+    }
+
     /// A single-host duel's binding, for a test that needs a ranked table.
     pub(crate) const fn single_host(id: Uuid) -> Self {
         Self {
@@ -438,6 +521,17 @@ async fn ai_seats(bridge: &crate::central::Bridge, id: Uuid) -> u8 {
     }
 }
 
+/// Whether both may sit down now.
+fn players_available(lobby: &crate::lobby::Lobby, players: [&Arrival; 2]) -> Result<(), Failure> {
+    for player in players {
+        if !player.live.stands(crate::sessions::now()) {
+            return Err(err(StatusCode::FORBIDDEN, "ranked session expired"));
+        }
+        crate::routes::participation::account(lobby, player.live.account(), None)?;
+    }
+    Ok(())
+}
+
 async fn launch(
     state: &Shared,
     bridge: &crate::central::Bridge,
@@ -446,16 +540,7 @@ async fn launch(
     players: [&Arrival; 2],
 ) -> Result<String, Failure> {
     state.ranked.require_owner()?;
-    let players_available = |lobby: &crate::lobby::Lobby| -> Result<(), Failure> {
-        for player in players {
-            if !player.live.stands(crate::sessions::now()) {
-                return Err(err(StatusCode::FORBIDDEN, "ranked session expired"));
-            }
-            crate::routes::participation::account(lobby, player.live.account(), None)?;
-        }
-        Ok(())
-    };
-    players_available(&state.lobby.lock())?;
+    players_available(&state.lobby.lock(), players)?;
     let generations = players.map(|p| p.live.signed().and_then(|s| s.ranked_generation));
     if generations[0] != generations[1] {
         return Err(err(StatusCode::CONFLICT, "ranked generation changed"));
@@ -464,6 +549,13 @@ async fn launch(
         return replicate::freeze(state, bridge, assignment, players, generation).await;
     }
     let ai = ai_seats(bridge, id).await;
+    // Exactly the engine this gateway offered Central, never another one that
+    // happens to have room.
+    let engine = state
+        .agents
+        .lock()
+        .ranked_identity()
+        .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "ranked engine unavailable"))?;
     let preset = deck::preset(
         state,
         assignment.format,
@@ -529,10 +621,11 @@ async fn launch(
     });
     game.house_rules = rules;
     game.allow_spectators = false;
+    game.execution = Some(engine);
     {
         let mut lobby = state.lobby.lock();
         state.ranked.require_owner()?;
-        players_available(&lobby)?;
+        players_available(&lobby, players)?;
         lobby.games.insert(game_id.clone(), game);
     }
     if crate::engine::start_engine(state, &game_id).is_err() {
@@ -541,6 +634,10 @@ async fn launch(
             StatusCode::SERVICE_UNAVAILABLE,
             "ranked engine unavailable",
         ));
+    }
+    // A match with an AI never has one (Central's choice).
+    if ai == 0 {
+        state.ranked.alone.store(true, Ordering::Relaxed);
     }
     state.lobby_moved();
     Ok(game_id)
