@@ -56,7 +56,7 @@ pub struct RankedHost {
     fence: Fence,
     bearer: replica::relay::Secret,
     consent: Option<RankedConsent>,
-    renew_at: std::time::Instant,
+    renew_at: web_time::Instant,
 }
 
 /// Whose seat a relay call is for, and so where Central's assignment for it
@@ -139,7 +139,7 @@ pub struct RankedPlay {
     /// Private game seat at that gateway.
     pub seat: RankedSeat,
     /// Monotonic instant to refresh the host's live session during a long duel.
-    pub renew_at: std::time::Instant,
+    pub renew_at: web_time::Instant,
 }
 
 /// A model worker's socket handoff, with the runner's renewal context.
@@ -151,7 +151,7 @@ pub struct RankedModelPlay {
     /// Central's one-use capability for this seat only.
     pub handoff: replica::relay::ModelHandoff,
     /// Next time to renew the host admission from the runner's session.
-    pub renew_at: std::time::Instant,
+    pub renew_at: web_time::Instant,
 }
 
 impl Account {
@@ -211,7 +211,7 @@ impl Account {
         &self,
         key: Id,
         game: &Assignment,
-    ) -> Result<std::time::Instant, Error> {
+    ) -> Result<web_time::Instant, Error> {
         self.renew_ranked_replica(
             key,
             game,
@@ -300,7 +300,7 @@ impl Account {
         &self,
         game: &Assignment,
         fence: Fence,
-    ) -> Result<std::time::Instant, Error> {
+    ) -> Result<web_time::Instant, Error> {
         self.renew_claimed(Claim::Match(game.match_id), game, fence)
     }
 

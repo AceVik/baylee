@@ -1,0 +1,95 @@
+//! The account's requests from a browser's worker: one blocking
+//! `XMLHttpRequest` for each, which only a worker may make, in the place where
+//! `ureq` would open a socket. Everything above it (`http`, `gateway`, `tower`)
+//! stays as it is on a desktop.
+use js_sys::{Int32Array, Object, Reflect, SharedArrayBuffer, Uint8Array, WebAssembly};
+use std::{io::Read as _, time::Duration};
+use ureq::{
+    Body, SendBody,
+    http::{Request, Response},
+    middleware::{Middleware, MiddlewareNext},
+};
+use wasm_bindgen::{JsCast as _, JsValue};
+use web_sys::{XmlHttpRequest, XmlHttpRequestResponseType};
+
+/// What an agent on a desktop holds in its configuration.
+pub(crate) struct Page {
+    pub(crate) https_only: bool,
+    pub(crate) total: Duration,
+}
+
+impl Middleware for Page {
+    fn handle(
+        &self,
+        request: Request<SendBody>,
+        _: MiddlewareNext,
+    ) -> Result<Response<Body>, ureq::Error> {
+        if self.https_only && request.uri().scheme_str() != Some("https") {
+            return Err(ureq::Error::RequireHttpsOnly(request.uri().to_string()));
+        }
+        self.exchange(request)
+            .map_err(|_| ureq::Error::ConnectionFailed)
+    }
+}
+
+impl Page {
+    fn exchange(&self, request: Request<SendBody>) -> Result<Response<Body>, JsValue> {
+        let (parts, body) = request.into_parts();
+        let mut sent = zeroize::Zeroizing::new(Vec::new());
+        body.into_reader()
+            .read_to_end(&mut sent)
+            .map_err(|_| JsValue::NULL)?;
+        let asked = XmlHttpRequest::new()?;
+        let url = parts.uri.to_string();
+        let url = crate::page_route(&url);
+        asked.open_with_async(parts.method.as_str(), &url, false)?;
+        asked.set_response_type(XmlHttpRequestResponseType::Arraybuffer);
+        asked.set_timeout(u32::try_from(self.total.as_millis()).unwrap_or(u32::MAX));
+        for (name, value) in &parts.headers {
+            asked.set_request_header(name.as_str(), value.to_str().map_err(|_| JsValue::NULL)?)?;
+        }
+        if sent.is_empty() {
+            asked.send()?;
+        } else {
+            asked.send_with_opt_u8_array(Some(&sent))?;
+        }
+        // A blocking request follows a redirect and cannot be told not to.
+        // Where it went is known only afterwards.
+        if asked.response_url() != url {
+            return Err(JsValue::from_str("redirected"));
+        }
+        let mut answer = Response::builder().status(asked.status()?);
+        for name in ["Content-Type", "Date"] {
+            if let Some(value) = asked.get_response_header(name)? {
+                answer = answer.header(name, value);
+            }
+        }
+        let bytes = Uint8Array::new(&asked.response()?).to_vec();
+        answer
+            .body(Body::builder().data(bytes))
+            .map_err(|_| JsValue::NULL)
+    }
+}
+
+/// Stops this worker for `time`: the retry waits of [`crate::http`]. Without
+/// memory that threads share a page has no `SharedArrayBuffer` by name, but
+/// the engine still makes one for a WebAssembly memory of no pages.
+pub(crate) fn sleep(time: Duration) {
+    let _ = try_sleep(time);
+}
+
+fn try_sleep(time: Duration) -> Result<(), JsValue> {
+    let wanted = Object::new();
+    for (name, value) in [
+        ("initial", 1.into()),
+        ("maximum", 1.into()),
+        ("shared", JsValue::TRUE),
+    ] {
+        Reflect::set(&wanted, &name.into(), &value)?;
+    }
+    let shared: SharedArrayBuffer = WebAssembly::Memory::new(&wanted)?.buffer().unchecked_into();
+    let word = Int32Array::new(&shared);
+    #[allow(clippy::cast_precision_loss)]
+    js_sys::Atomics::wait_with_timeout(&word, 0, 0, time.as_millis() as f64)?;
+    Ok(())
+}

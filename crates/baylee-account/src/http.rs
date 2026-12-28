@@ -59,7 +59,7 @@ impl CentralHttp {
 
     fn hear_clock(&self, response: &ureq::http::Response<ureq::Body>) {
         let date = response.headers().get("Date").and_then(|v| v.to_str().ok());
-        if let Some(offset) = date.and_then(|date| offset_of(date, SystemTime::now())) {
+        if let Some(offset) = date.and_then(|date| offset_of(date, now())) {
             *self
                 .clock_offset
                 .lock()
@@ -151,7 +151,7 @@ impl CentralHttp {
                 self.hear_clock(&response);
                 decode_response(response)
             },
-            std::thread::sleep,
+            pause,
         )
     }
 
@@ -184,7 +184,7 @@ impl CentralHttp {
                     .map_err(|_| Error::Unavailable)?;
                 filed(response)
             },
-            std::thread::sleep,
+            pause,
         )
     }
 
@@ -228,7 +228,7 @@ impl CentralHttp {
                     status => Err(refusal(status)),
                 }
             },
-            std::thread::sleep,
+            pause,
         )
     }
 }
@@ -240,6 +240,22 @@ const UPLOAD_TIME: Duration = Duration::from_secs(60);
 /// may hold a slot at Central ([`UPLOAD_TIME`]), so a part that found both
 /// taken by other gateways' uploads still gets one.
 const PART_WAITS: [u64; 4] = [2_000, 8_000, 20_000, 40_000];
+
+/// The time of day; a page's from the browser, which `std` has no clock for.
+fn now() -> SystemTime {
+    #[cfg(target_arch = "wasm32")]
+    return web_time::web::SystemTimeExt::to_std(web_time::SystemTime::now());
+    #[cfg(not(target_arch = "wasm32"))]
+    SystemTime::now()
+}
+
+/// Waits; `std` cannot in a page.
+fn pause(time: Duration) {
+    #[cfg(target_arch = "wasm32")]
+    crate::page::sleep(time);
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::sleep(time);
+}
 
 /// What a status other than success says.
 const fn refusal(status: u16) -> Error {
@@ -320,13 +336,17 @@ pub(crate) fn agent(https_only: bool) -> ureq::Agent {
 
 /// [`agent`]'s strict settings, taking at most `total` for one exchange.
 fn agent_for(https_only: bool, total: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .tls_config(
-            ureq::tls::TlsConfig::builder()
-                .root_certs(ureq::tls::RootCerts::WebPki)
-                .disable_verification(false)
-                .build(),
-        )
+    let plain = ureq::Agent::config_builder();
+    #[cfg(target_arch = "wasm32")]
+    let plain = plain.middleware(crate::page::Page { https_only, total });
+    #[cfg(not(target_arch = "wasm32"))]
+    let plain = plain.tls_config(
+        ureq::tls::TlsConfig::builder()
+            .root_certs(ureq::tls::RootCerts::WebPki)
+            .disable_verification(false)
+            .build(),
+    );
+    plain
         .https_only(https_only)
         .proxy(None)
         .max_redirects(0)

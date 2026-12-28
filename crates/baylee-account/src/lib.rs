@@ -41,6 +41,20 @@ pub use account::{
 #[path = "gateway.rs"]
 mod admission;
 mod http;
+#[cfg(target_arch = "wasm32")]
+mod page;
+#[cfg(target_arch = "wasm32")]
+mod route {
+    use std::sync::OnceLock;
+    /// Spike only: Central's own origin, and where a page reaches it.
+    pub static ROUTE: OnceLock<(String, String)> = OnceLock::new();
+    pub(crate) fn page_route(url: &str) -> String {
+        match ROUTE.get() {
+            Some((from, to)) => url.replacen(from.as_str(), to, 1),
+            None => url.to_owned(),
+        }
+    }
+}
 #[cfg(feature = "client")]
 pub use admission::TowerSeat;
 #[cfg(feature = "client")]
@@ -56,6 +70,10 @@ pub use central_api::{
 #[cfg(feature = "client")]
 pub use central_client as sdk;
 pub use http::CentralHttp;
+#[cfg(target_arch = "wasm32")]
+pub use route::ROUTE;
+#[cfg(target_arch = "wasm32")]
+use route::page_route;
 
 #[cfg(test)]
 mod chat_tests;

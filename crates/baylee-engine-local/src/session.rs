@@ -78,8 +78,6 @@ pub fn house_search() -> baylee_gamehost::HostForesight {
 impl<D: LoopDetection> LocalGame<D> {
     /// This table with the house searching as [`house_search`] allows. A table
     /// built for a test plays without it unless it asks.
-    // PLATFORM(browser): `Instant` has no clock there, and a page's house does not search.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn enable_search(&mut self) {
         self.session.set_foresight(true);
         self.session.set_foresight_host(house_search());

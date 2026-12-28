@@ -1,0 +1,21 @@
+[package]
+name = "spike-driver"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+baylee-account = { path = "../../../crates/baylee-account", features = ["client"] }
+base64 = "0.23"
+central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "b25eb082cfbcd3bdb7ce518da926c3d39ef0041b" }
+central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "b25eb082cfbcd3bdb7ce518da926c3d39ef0041b", features = ["jwt", "server"] }
+central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "b25eb082cfbcd3bdb7ce518da926c3d39ef0041b" }
+central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "b25eb082cfbcd3bdb7ce518da926c3d39ef0041b" }
+central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "b25eb082cfbcd3bdb7ce518da926c3d39ef0041b" }
+sea-orm = { version = "2.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+tungstenite = "0.30"

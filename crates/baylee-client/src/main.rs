@@ -37,6 +37,10 @@ fn main() {
     if started::for_something_else() {
         return;
     }
+    #[cfg(target_arch = "wasm32")]
+    if web_sys::window().is_none() {
+        return; // spike: an instance inside a worker draws nothing
+    }
     baylee_client::console::open_if_asked();
     baylee_client::standalone::run();
 }
