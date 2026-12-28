@@ -616,6 +616,20 @@ decides how long the seat is available, and only Central can confirm a
 pause of both ranked clocks. This flow assumes the OS kept the process
 alive. See [the retry policy](client.md#when-the-socket-goes-away).
 
+## When memory is short
+
+Android ends an app that holds too much, and a game with it, and it is
+likeliest to choose one that is off the screen. The client lets go of what it
+can fetch again at three moments: when Android warns (`onTrimMemory`, off the
+screen or before Android 14), when Android says memory is short in answer to a
+question asked every ten seconds (since Android 14 nobody warns the app that
+is being used), and right before the client leaves the screen, because
+afterwards no frame runs that could. All three send one message,
+`memory::LetGo` (`crates/baylee-client-table/src/memory.rs`), and every cache
+of pictures hears it: a picture on the screen stays, the rest goes and comes
+back from the disk the next time it is drawn. A new cache of pictures that a
+phone can fill has to hear it too. A material counts: it holds its picture.
+
 ## Login and lobby motion
 
 Android and iOS embed two 1280 × 720, 30 fps AVIF tracks in place of

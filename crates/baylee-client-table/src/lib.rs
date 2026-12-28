@@ -122,6 +122,7 @@ pub mod markatlas;
 pub mod marksmat;
 pub mod matmat;
 pub mod media;
+pub mod memory;
 pub mod modesheet;
 pub mod net;
 pub mod outside;

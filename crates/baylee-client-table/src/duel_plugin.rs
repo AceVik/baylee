@@ -575,6 +575,7 @@ impl Plugin for DuelPlugin {
                 .after(bevy::ui::UiSystems::PostLayout)
                 .run_if(not(in_state(DuelPhase::Closed))),
         );
+        crate::memory::install(app);
         app.add_plugins(cardmat::CardMaterialPlugin)
             .add_plugins(markatlas::MarkAtlasPlugin)
             .add_plugins(marksmat::MarksMaterialPlugin)

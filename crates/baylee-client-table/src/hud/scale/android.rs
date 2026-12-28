@@ -66,9 +66,7 @@ fn refresh(
 }
 
 /// Keep all window and editor access on the activity's main thread.
-pub(crate) fn on_ui(
-    action: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<()> + Send + 'static,
-) {
+pub fn on_ui(action: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<()> + Send + 'static) {
     let Some(app) = ANDROID_APP.get() else { return };
     let activity = app.clone();
     app.run_on_java_main_thread(Box::new(move || {

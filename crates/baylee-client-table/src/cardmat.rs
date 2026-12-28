@@ -715,6 +715,12 @@ impl UiCardMaterials {
         self.made.clear();
     }
 
+    /// Drops every material no card on screen wears.
+    fn let_go(&mut self) {
+        self.made.retain(|_, held| crate::memory::shown(held));
+        self.previewed.retain(|_, held| crate::memory::shown(held));
+    }
+
     /// Drops the previews' materials, and with them the hold on their
     /// pictures; a preview on screen keeps its own (`/images
     /// {"start_over":true}`).
@@ -887,6 +893,16 @@ impl UiCardMaterials {
         }
         self.previewed.insert(key, handle.clone());
         handle
+    }
+}
+
+/// The system is short of memory (`crate::memory`).
+pub(crate) fn let_go(
+    mut asked: MessageReader<crate::memory::LetGo>,
+    mut materials: ResMut<UiCardMaterials>,
+) {
+    if asked.read().count() > 0 {
+        materials.let_go();
     }
 }
 
