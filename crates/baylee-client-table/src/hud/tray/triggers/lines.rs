@@ -37,6 +37,13 @@ pub(super) fn spawn_edge(commands: &mut Commands, drawn: &Drawn<'_>, look: Look)
                 flex_shrink: 0.0,
                 ..default()
             },
+            // It speaks of the rows. Where a page stands in their place its
+            // room is kept, so that nothing moves.
+            if drawn.sheet.desk.page == Page::Rows {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            },
             Pickable::IGNORE,
         ))
         .id();

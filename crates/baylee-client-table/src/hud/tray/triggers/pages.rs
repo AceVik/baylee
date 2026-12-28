@@ -12,7 +12,7 @@ const ORDERS: usize = 3;
 /// The width of a column of figures.
 const COLUMN: f32 = 58.0;
 /// The width of a card's picture in an order.
-const PICTURE: f32 = 20.0;
+const PICTURE: f32 = 28.0;
 /// The width of a key's cap.
 const CAP: f32 = 108.0;
 

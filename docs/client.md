@@ -2654,34 +2654,58 @@ Twins (`OrderedTrigger::twin`) side by side are one row with a count, moved whol
 the row's button splits them, and the answer lists every handle either way. *Group
 by ability* does the same for all triggers of one ability, whatever each is about.
 
-**The sheet.** Head and foot stand still and the rows between them scroll. The head
-says why the order stands as it does, or that every order comes out the same
-(`Sheet::is_indifferent`), or that the order shown gives away what the suggestion
-keeps; under it stand undo, redo and the quick orders (`triggerorder::ways`), of
-which only those are drawn that would change something. A row is its place on the
-rail, the card, its sentence with what it does in the brighter ink, a mark each for
-optional, a target or a mode still to be chosen, and remembered, and what the order
-has led to once it has resolved. The rows stand close
-together where they would only just not fit, and from seven rows (`sheet::MANY`)
-each says only what it does. The foot says how many wait and the sum of it. A row
-moves by dragging (the others make room, `triggers::drag`), by its arrows, or from
-the keyboard; a finger carries it by its grip or after a hold, and otherwise
-scrolls. The order goes with a carried row (`triggersheet::carry`), so numbers,
-forecast and warnings are said as it moves; it stays a row of its own beside its
-twins until it is let go, and one undo takes the whole carry back. Its picture is the link to the
-hover preview, because a preview opened from the row would stand over the words
-being read; the row under the pointer, or the keyboard's, lights on the table what
-it comes from and is about (`triggersheet::Lit`). *Look at the table* folds the
-sheet to a bar and lifts the veil. The clock's answer is the offer, so
-`ledge::clock_answer` names Confirm only while the rows stand as offered; the
-sheet's head shows the time once it is short. The player's text step scales the
-whole sheet (`triggers::Size`), not below 0.9; a low window gets a size of its own
-that is read at arm's length, over the whole width and below the corner's controls.
+**The sheet.** Head and foot stand still and the rows between them scroll, by
+whole rows: the list is held to the rows that fit and comes to rest on one, and a
+fade and the scrollbar say that more follow. The head says why the order stands as
+it does, with a mark before it: that every order comes out the same
+(`Sheet::is_indifferent`), that none is clearly better, that the player ordered it so
+so many times (`Sheet::quoted`), or in red that the order shown gives away what the
+suggestion keeps. Under it stand undo, redo and the quick orders
+(`triggerorder::ways`), of which only those are drawn that would change something,
+and the keys. A tool's name and key are written into the head's line while it is
+pointed at (`head::name_the_tool`), and never over the red one. One accent: amber is
+the button that sends and the row the keys act on, and a control that is on is a
+lighter plate.
+
+A row is its place on the rail, the card, its sentence with what it does in the
+brighter ink, and a mark each for optional, a target or a mode still to be chosen,
+and remembered. What it is about is named only where the rows differ in it. The
+rail ends in an arrowhead; where the player falls its place is a skull, and what the
+game never comes to is dimmed. The arrows and the grip show on the row pointed at or
+the keyboard's. The rows stand close together where they would only just not fit,
+and from seven rows (`sheet::MANY`) each says only what it does. A row moves by
+dragging (`triggers::drag`), by its arrows, or from the keyboard; a finger carries it
+by its grip or after a hold, and otherwise scrolls. The others make room once the
+carried row covers half of them. The order goes with a carried row
+(`triggersheet::carry`), so numbers, forecast and warnings are said as it moves; it
+stays a row of its own beside its twins until it is let go, and one undo takes the
+whole carry back. Its picture is the link to the hover preview, because a preview
+opened from the row would stand over the words being read; the row under the pointer,
+or the keyboard's, lights on the table what it comes from and is about
+(`triggersheet::Lit`).
+
+*Look at the table* folds the sheet to a bar and lifts the veil: how many wait, the
+sum, the clock once it is short, the way back, and the button that sends. While
+folded each source carries the places of its triggers, over the card and never on it,
+and while the sheet asks each seat's plate says what its total would come to
+(`triggers::ghosts`). The clock's answer is the offer, so `ledge::clock_answer` names
+Confirm only while the rows stand as offered. The player's text step scales the whole
+sheet (`triggers::Size`), not below 0.9; a low window gets a size of its own that is
+read at arm's length, over the whole width and below the corner's controls, with its
+head in one line.
+
+**The button says what it does** (`Sheet::pressing`). It sends, and is one word where
+the answer reaches as far as it always does; otherwise the reach stands behind it.
+Where the order shown gives the game away for certain, Enter and the button take the
+suggestion instead, and *Confirm anyway* (a click, or Shift+Enter) sends it; such an
+order is never kept. Where that is not certain the head warns and Enter sends. Where
+every order loses there is nothing to suggest, and nothing changes.
 
 **The forecast** (`triggerorder::forecast`) runs the order over life, poison and
-draws by the same arithmetic as `outcome`, and says only what is certain. A row
-about which something is still to be decided is marked open (an ellipsis) and moves nothing, and
-nothing is said of what a trigger sets off that is not one of these.
+draws by the same arithmetic as `outcome`, and says only what is certain, beside each
+row and as the sum in the foot. A row about which something is still to be decided is
+marked open and moves nothing, and nothing is said of what a trigger sets off that is
+not one of these.
 
 **How far an answer reaches** (`triggerorder::rule::Reach`) is chosen beside
 Confirm: only this time (nothing is kept), remember (the pairs above, as before and
@@ -2694,14 +2718,24 @@ one for always is an entry of `TriggerMemory::rules` and rides with the account.
 There is no rule over a trigger without a key, for an order that parts copies of
 one ability, or for more than `MAX_KEYS` abilities; the control then says why. **A
 rule never gives the game away**: where `outcome` proves that its order loses, or
-misses a win that another has, the sheet opens and says so. What a rule answered is
-told in a note over the table (`hud::recallnote`), one for all of a turn, whose
-button ends the rule and leaves its order as a suggestion. The settings switch the
-note off and choose the reach a sheet begins with.
+misses a win that another has, the sheet opens and says so. After the third time a
+player confirmed one combination by hand in a game, the head says once which reach
+would spare the question, and that reach glows (`Sheet::offers_a_rule`).
+
+**Never ask when it makes no difference** (`TriggerMemory::skip_same`) is a switch,
+off until the player sets it in the foot of such a question or in Settings ›
+Gameplay. It answers only where `Sheet::makes_no_difference`: every order proved to
+come to the same, nothing open, no choice, no target, no "you may", and nobody out.
+
+What was answered without the player is told in a note over the table
+(`hud::recallnote`), one for all of a turn, with the marks of what answered; it asks
+again (the rule ends and its order stays a suggestion) or opens the list. The
+settings switch the note off and choose the reach a sheet begins with.
 
 **The counts** behind the head's chart icon (how often this combination came up,
 which orders were chosen, how many questions rules answered, what the triggers
-brought) and the rules of a game are the document `trigger-orders.json` of this
+brought) stand in the rows' place, as the keys do, so the button and the sum stay.
+They and the rules of a game are the document `trigger-orders.json` of this
 device (`triggerorder::book`), bounded, never sent, and forgotten by the button
 beside them.
 

@@ -554,7 +554,9 @@ pub fn move_the_rows(
         {
             let row = laid[from].1;
             let at = if stands {
-                (pointer + scroll.y - carried.grab).clamp(-row.height / 2.0, top - row.height / 2.0)
+                // Never past the first place or the last, where the list
+                // would cut it.
+                (pointer + scroll.y - carried.grab).clamp(0.0, (top - row.height).max(0.0))
             } else {
                 row.top + row.off
             };

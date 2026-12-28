@@ -27,7 +27,6 @@ TriggerSortKeys =
     Esc | zurück zum Vorschlag
     M | wie lange sie gemerkt wird
     X | Tisch ansehen
-TriggerSortReach = Nach dem Bestätigen
 TriggerReachOnce = Nur diesmal
 TriggerReachOnceTip = Nichts wird gemerkt.
 TriggerReachSuggest = Merken
@@ -59,11 +58,9 @@ TriggerStatsNone = Diese warten zum ersten Mal zusammen.
 TriggerStatsMet = Diese zusammen
 TriggerStatsRules = Von Regeln geordnet
 TriggerStatsBrought = Diese Partie gebracht
-TriggerStatsSplit = { $game } diese Partie · { $all } insgesamt
 TriggerRuleSorted = { $count } Trigger geordnet
 TriggerRuleAsk = Wieder fragen
 TriggerRuleAskTip = Die Regel endet. Ihre Reihenfolge bleibt als Vorschlag.
-TriggerRuleHead = Ohne Fragen geordnet · { $reach }
 TriggerSettingNote = Melden, wenn eine Regel geordnet hat
 TriggerSettingNoteTip = Ein kurzer Hinweis über dem Tisch, mit dem Weg zurück zum Fragen.
 TriggerSettingReach = Nach dem Bestätigen einer Reihenfolge
@@ -75,6 +72,7 @@ TriggerSortNotKept = Eine Reihenfolge, die die Partie verschenkt, wird nicht gem
 TriggerForecastOpenCell = offen
 TriggerForecastOpenCount = { $count } offen
 TriggerSortQuoted = Wie { $times } von { $of } Mal.
+TriggerSortOffer = Schon { $times } Mal so bestätigt. „{ $reach }“ erspart dir die Frage.
 TriggerSkipSame = Nie fragen, wenn es egal ist
 TriggerSkipSameTip = Nur wo nichts zu wählen ist und niemand verlieren kann.
 TriggerStatsGame = Partie

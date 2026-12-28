@@ -32,7 +32,6 @@ TriggerSortKeys =
     Esc | вернуть предложенный
     M | надолго ли запомнить
     X | посмотреть на стол
-TriggerSortReach = После подтверждения
 TriggerReachOnce = Только сейчас
 TriggerReachOnceTip = Ничего не запоминается.
 TriggerReachSuggest = Запомнить
@@ -64,7 +63,6 @@ TriggerStatsNone = Вместе они впервые.
 TriggerStatsMet = Эти вместе
 TriggerStatsRules = По правилам
 TriggerStatsBrought = Принесли за партию
-TriggerStatsSplit = { $game } за партию · { $all } всего
 TriggerRuleSorted =
     { $count ->
         [one] { $count } триггер упорядочен
@@ -73,7 +71,6 @@ TriggerRuleSorted =
     }
 TriggerRuleAsk = Снова спрашивать
 TriggerRuleAskTip = Правило снято. Его порядок остаётся предложением.
-TriggerRuleHead = Без вопросов · { $reach }
 TriggerSettingNote = Сообщать, когда сработало правило
 TriggerSettingNoteTip = Короткая заметка над столом с возможностью снова спрашивать.
 TriggerSettingReach = После подтверждения порядка
@@ -85,6 +82,7 @@ TriggerSortNotKept = Порядок, который отдаёт партию, �
 TriggerForecastOpenCell = открыто
 TriggerForecastOpenCount = открыто: { $count }
 TriggerSortQuoted = Как { $times } из { $of } раз.
+TriggerSortOffer = Уже { $times } раза подтверждено так. «{ $reach }» избавит от вопроса.
 TriggerSkipSame = Не спрашивать, когда итог один
 TriggerSkipSameTip = Только если выбирать нечего и никто не может проиграть.
 TriggerStatsGame = Партия

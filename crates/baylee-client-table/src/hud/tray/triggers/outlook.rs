@@ -36,19 +36,37 @@ const RESULT: f32 = 26.0;
 const PART: f32 = 5.0;
 /// The column's narrowest, and its widest.
 const NARROWEST: f32 = 76.0;
-const COLUMN: f32 = 168.0;
+const COLUMN: f32 = 186.0;
 /// What a name is written smaller by than its figure.
 const SMALLER: f32 = 1.5;
 
-/// How wide this is written, near enough to lay a column out by: a letter is
-/// half as wide as it is high, and an East Asian one as wide.
-#[allow(clippy::cast_precision_loss)] // the letters of a name
+/// How wide this letter is written at most, near enough to lay a column out
+/// by: a little over half as wide as it is high, and an East Asian one as
+/// wide.
+const fn letter(c: char, size: f32) -> f32 {
+    if c >= '\u{1100}' { size } else { size * 0.57 }
+}
+
 fn wide(text: &str, size: f32) -> f32 {
-    let halves: usize = text
+    text.chars().map(|c| letter(c, size)).sum()
+}
+
+/// As much of a name as there is room for, and that it goes on.
+fn cut(name: &str, size: f32, room: f32) -> String {
+    if wide(name, size) <= room {
+        return name.to_owned();
+    }
+    let mut left = room - letter('\u{2026}', size);
+    let mut short: String = name
         .chars()
-        .map(|c| if c >= '\u{1100}' { 2 } else { 1 })
-        .sum();
-    halves as f32 * size * 0.5
+        .take_while(|c| {
+            left -= letter(*c, size);
+            left >= 0.0
+        })
+        .collect();
+    short.truncate(short.trim_end().len());
+    short.push('\u{2026}');
+    short
 }
 
 /// The size of a figure beside a row.
@@ -372,10 +390,11 @@ fn spawn_figure(
     let row = line(commands, look, PART, JustifyContent::FlexEnd);
     if !look.narrow {
         // The name gives way to its figure.
+        let room = COLUMN - CHANGE - RESULT - 2.0 * PART;
         let who = say(
             commands,
             pen,
-            &figure.who,
+            &cut(&figure.who, size - SMALLER, room),
             (size - SMALLER, SOFT),
             false,
             false,
@@ -420,15 +439,26 @@ fn spawn_figure(
 }
 
 /// One player's end of it, from what to what.
-fn spawn_sum(commands: &mut Commands, drawn: &Drawn<'_>, look: Look, told: &Told) -> Entity {
+fn spawn_sum(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    told: &Told,
+    ends: bool,
+) -> Entity {
     let pen = drawn.pen(look);
     let m = &told.moved;
     let one = line(commands, look, PART, JustifyContent::FlexEnd);
     let who = say(commands, pen, &told.who, (12.0, SOFT), false, false);
     commands.entity(one).add_child(who);
-    let mut put = |glyph: char, before: String, after: String| {
+    let mut put = |glyph: char, before: Option<i64>, after: String| {
         let glyph = mark(commands, pen, glyph, 10.5, SOFT);
-        let before = say(commands, pen, &before, (13.5, SOFT), false, false);
+        commands.entity(one).add_child(glyph);
+        if let Some(before) = before {
+            let before = format!("{before} \u{2192}");
+            let before = say(commands, pen, &before, (13.5, SOFT), false, false);
+            commands.entity(one).add_child(before);
+        }
         let after = say(
             commands,
             pen,
@@ -437,34 +467,23 @@ fn spawn_sum(commands: &mut Commands, drawn: &Drawn<'_>, look: Look, told: &Told
             true,
             false,
         );
-        commands.entity(one).add_children(&[glyph, before, after]);
+        commands.entity(one).add_child(after);
     };
-    if m.life != 0 {
-        if told.same {
-            put(
-                '\u{f004}',
-                format!("{} \u{2192}", m.life_after - m.life),
-                m.life_after.to_string(),
-            );
-        } else {
-            put('\u{f004}', String::new(), signed(m.life));
-        }
-    }
-    if m.poison != 0 {
-        if told.same {
-            put(
-                '\u{f780}',
-                format!("{} \u{2192}", m.poison_after - m.poison),
-                m.poison_after.to_string(),
-            );
-        } else {
-            put('\u{f780}', String::new(), signed(m.poison));
+    for (glyph, by, after) in [
+        ('\u{f004}', m.life, m.life_after),
+        ('\u{f780}', m.poison, m.poison_after),
+    ] {
+        match (by, told.same) {
+            (0, _) => {}
+            (_, true) => put(glyph, Some(after - by), after.to_string()),
+            (_, false) => put(glyph, None, signed(by)),
         }
     }
     if m.cards != 0 {
-        put('\u{f24d}', String::new(), signed(m.cards));
+        put('\u{f24d}', None, signed(m.cards));
     }
-    if m.falls {
+    // Where the game ends, how it ends says who is out.
+    if m.falls && !ends {
         let skull = mark(commands, pen, '\u{f54c}', 12.0, fallen(drawn, m));
         commands.entity(one).add_child(skull);
     }
@@ -496,7 +515,7 @@ pub(super) fn spawn_total(
         3
     };
     for told in lines.iter().take(room) {
-        let one = spawn_sum(commands, drawn, look, told);
+        let one = spawn_sum(commands, drawn, look, told, ending.is_some());
         commands.entity(total).add_child(one);
     }
     if lines.len() > room {
@@ -535,4 +554,25 @@ pub(super) fn spawn_total(
             .insert((Hint(hint.join("\n")), Pickable::default()));
     }
     total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A name is written whole where it fits, and else says that it goes on;
+    /// what is left of it always fits.
+    #[test]
+    fn a_name_is_cut_to_its_room_and_says_so() {
+        assert_eq!(cut("Jeder Gegner", 12.0, 100.0), "Jeder Gegner");
+        for name in [
+            "A very long name of a seat",
+            "\u{5bfe}\u{6226}\u{76f8}\u{624b}\u{5168}\u{54e1}\u{306e}\u{540d}\u{524d}",
+        ] {
+            let short = cut(name, 12.0, 80.0);
+            assert!(short.ends_with('\u{2026}') && wide(&short, 12.0) <= 80.0);
+            assert!(!short.contains(" \u{2026}"), "{short}");
+        }
+        assert_eq!(cut("ab", 12.0, 0.0), "\u{2026}");
+    }
 }

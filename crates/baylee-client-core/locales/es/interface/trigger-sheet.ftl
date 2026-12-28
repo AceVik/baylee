@@ -31,7 +31,6 @@ TriggerSortKeys =
     Esc | volver a la sugerencia
     M | cuánto tiempo se recuerda
     X | ver la mesa
-TriggerSortReach = Al confirmar
 TriggerReachOnce = Solo esta vez
 TriggerReachOnceTip = No se guarda nada.
 TriggerReachSuggest = Recordar
@@ -63,7 +62,6 @@ TriggerStatsNone = Esperan juntos por primera vez.
 TriggerStatsMet = Estos juntos
 TriggerStatsRules = Ordenados por reglas
 TriggerStatsBrought = Aportado en esta partida
-TriggerStatsSplit = { $game } esta partida · { $all } en total
 TriggerRuleSorted =
     { $count ->
         [one] { $count } disparo ordenado
@@ -71,7 +69,6 @@ TriggerRuleSorted =
     }
 TriggerRuleAsk = Volver a preguntar
 TriggerRuleAskTip = La regla termina. Su orden queda como sugerencia.
-TriggerRuleHead = Ordenado sin preguntar · { $reach }
 TriggerSettingNote = Avisar cuando una regla ha ordenado
 TriggerSettingNoteTip = Una nota breve sobre la mesa, con la opción de volver a preguntar.
 TriggerSettingReach = Al confirmar un orden
@@ -83,6 +80,7 @@ TriggerSortNotKept = Un orden que regala la partida no se recuerda.
 TriggerForecastOpenCell = abierto
 TriggerForecastOpenCount = { $count } sin decidir
 TriggerSortQuoted = Como { $times } de { $of } veces.
+TriggerSortOffer = Ya lo has confirmado así { $times } veces. «{ $reach }» te ahorra la pregunta.
 TriggerSkipSame = No preguntar cuando da igual
 TriggerSkipSameTip = Solo si no queda nada por elegir y nadie puede perder.
 TriggerStatsGame = Partida

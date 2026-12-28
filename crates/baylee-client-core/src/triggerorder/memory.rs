@@ -357,7 +357,7 @@ mod tests {
         let text = serde_json::to_string(&memory).unwrap();
         assert_eq!(
             text,
-            r#"{"pairs":["c7.0>t3.1","c9.0>c7.0"],"accept_known":false,"rules":[],"reach":"suggest","unsaid":false}"#
+            r#"{"pairs":["c7.0>t3.1","c9.0>c7.0"],"accept_known":false,"rules":[],"reach":"suggest","unsaid":false,"skip_same":false}"#
         );
         assert_eq!(
             serde_json::from_str::<TriggerMemory>(&text).unwrap(),

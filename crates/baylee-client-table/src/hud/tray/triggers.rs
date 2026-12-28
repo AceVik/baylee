@@ -25,6 +25,7 @@ use bevy::prelude::*;
 
 pub mod drag;
 pub mod foot;
+pub mod ghosts;
 pub mod head;
 mod lines;
 mod outlook;
@@ -225,6 +226,9 @@ pub(super) struct Look {
     short: bool,
     /// The panel is too narrow for names in the forecast.
     narrow: bool,
+    /// Some row stands for several copies, so each keeps room for the mark
+    /// that splits them.
+    twins: bool,
     /// The width of what a row leads to: its widest entry's.
     outlook: f32,
 }
@@ -250,6 +254,7 @@ impl Look {
             dense: rows >= MANY,
             short,
             narrow: width < NARROW,
+            twins: false,
             outlook: 0.0,
         }
     }
@@ -317,14 +322,15 @@ impl Size {
             // Its bars are one line, which larger writing would break.
             (READABLE * step.min(1.1) / ui).clamp(1.0, 2.2)
         } else {
-            // Below this the small words are no longer read.
-            step.max(0.9)
+            // Below this the small words are no longer read, whatever the
+            // canvas is laid out at.
+            step.max(0.9).max(READABLE / ui.max(0.5))
         };
         Self { zoom, low }
     }
 }
 
-/// The least a phone draws the sheet at, against a desk.
+/// The least any window draws the sheet at, against a desk.
 const READABLE: f32 = 0.82;
 
 /// A line of writing. It wraps where `wraps`.
@@ -571,6 +577,12 @@ pub(super) fn spawn_sheet(
     commands.entity(frame).add_child(panel);
     let outlook = outlook::Outlook::of(&drawn, &runs);
     look.outlook = outlook.width(&drawn, look);
+    let waiting = &drawn.grid.view.trigger_order;
+    look.twins = waiting
+        .iter()
+        .enumerate()
+        .any(|(at, one)| waiting[..at].iter().any(|other| other.twin == one.twin));
+    commands.insert_resource(ghosts::Telling::of(&drawn, &runs, &outlook, look));
     if folded {
         let bar = head::spawn_bar(commands, &drawn, look, pile, &outlook);
         commands.entity(panel).add_child(bar);
@@ -609,6 +621,9 @@ pub(super) fn spawn_sheet(
             Node {
                 min_height: look.px(0),
                 flex_shrink: 1.0,
+                // Air between the last row and the foot, which the list's own
+                // height does not count.
+                margin: UiRect::bottom(look.px(if look.short { 2.0 } else { 5.0 })),
                 ..default()
             },
             Pickable::IGNORE,
@@ -717,5 +732,34 @@ pub fn light_the_table(
         .unwrap_or_default();
     if duel.triggers.lit != lit {
         duel.triggers.lit = lit;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// In every window, on whatever canvas, the sheet is written at least as
+    /// large as on a phone, and the player's larger step always makes it
+    /// larger or leaves it.
+    #[test]
+    fn the_sheet_is_never_written_too_small_to_read() {
+        for (seen, ui) in [
+            ((844.0, 390.0), 0.5),
+            ((720.0, 900.0), 0.56),
+            ((960.0, 700.0), 0.75),
+            ((1280.0, 720.0), 1.0),
+            ((1920.0, 1080.0), 1.0),
+            ((3840.0, 2160.0), 2.0),
+        ] {
+            let mut before = 0.0;
+            for step in [0.8, 0.9, 1.0, 1.15, 1.3] {
+                let size = Size::of(seen.into(), ui, step);
+                let least = READABLE * step.min(1.0) - 0.001;
+                assert!(size.zoom * ui >= least, "{seen:?} at {step}");
+                assert!(size.zoom >= before, "{seen:?} at {step}");
+                before = size.zoom;
+            }
+        }
     }
 }

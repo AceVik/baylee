@@ -86,15 +86,23 @@ pub struct Lit {
     pub player: Option<PlayerId>,
 }
 
+/// The object `trigger` comes from.
+#[must_use]
+pub const fn source_of(trigger: &baylee_view::OrderedTrigger) -> Option<ObjectId> {
+    match trigger.item {
+        baylee_view::StackItem::Ability { source, .. } => Some(source),
+        baylee_view::StackItem::Spell => None,
+    }
+}
+
 /// What `trigger` comes from and is about, to be lit on the table.
 #[must_use]
 pub fn lit_by(trigger: &baylee_view::OrderedTrigger) -> Lit {
-    let source = match trigger.item {
-        baylee_view::StackItem::Ability { source, .. } => Some(source),
-        baylee_view::StackItem::Spell => None,
-    };
     Lit {
-        objects: source.into_iter().chain(trigger.about_object).collect(),
+        objects: source_of(trigger)
+            .into_iter()
+            .chain(trigger.about_object)
+            .collect(),
         player: trigger.about_player,
     }
 }
@@ -954,5 +962,246 @@ mod tests {
         world.resource_mut::<Duel>().interaction = None;
         world.run_system_once(keep_up).unwrap();
         assert!(world.resource::<Duel>().trigger_sheet.is_none());
+    }
+
+    /// A question of these cards' triggers, about the player, at these totals.
+    fn at_life(names: &[&str], mine: i32, theirs: i32) -> Duel {
+        let rows = names.iter().zip(0..).map(|(name, at)| row(at, name, ME));
+        let mut duel = asked(rows.collect());
+        for seat in &mut duel.view.as_mut().expect("a view").seats {
+            seat.life = if seat.player == ME { mine } else { theirs };
+        }
+        duel
+    }
+
+    fn sheet(world: &World) -> &Sheet {
+        let duel = world.resource::<Duel>();
+        duel.trigger_sheet.as_ref().expect("the sheet")
+    }
+
+    /// The rule that gives this order of the two cards again.
+    fn rule_of(first: &str, then: &str) -> Rule {
+        let mut world = world(at_life(&[first, then], 40, 40), Preferences::default());
+        world.run_system_once(keep_up).unwrap();
+        let order = [ObjectId::queued_trigger(0), ObjectId::queued_trigger(1)];
+        sheet(&world).rule_for(&order).expect("a rule")
+    }
+
+    /// Hits its controller for two, and the opponent for one.
+    const ANKH: &str = "Ankh of Mishra";
+    const GEOPEDE: &str = "Tunneling Geopede";
+
+    /// Whatever the totals, what a rule sends never loses a game another
+    /// order keeps, nor misses a win; where it would, the sheet stands and
+    /// says that it was held back.
+    #[test]
+    fn a_rule_never_answers_with_an_order_that_gives_the_game_away() {
+        let (mut sent, mut held) = (0, 0);
+        for always in [true, false] {
+            for (first, then) in [(ANKH, GEOPEDE), (GEOPEDE, ANKH)] {
+                let rule = rule_of(first, then);
+                for (mine, theirs) in (1..=4).flat_map(|m| (1..=3).map(move |t| (m, t))) {
+                    let mut preferences = Preferences::default();
+                    let mut duel = at_life(&[ANKH, GEOPEDE], mine, theirs);
+                    if always {
+                        preferences.trigger_order.rules.lay(rule.clone());
+                    } else {
+                        let mut book = Book::default();
+                        book.lay(&game(&duel).expect("a game"), rule.clone());
+                        duel.triggers.book = Some(book);
+                    }
+                    let mut world = world(duel, preferences);
+                    world.run_system_once(keep_up).unwrap();
+                    let order = pile(&world);
+                    let sheet = sheet(&world);
+                    assert_eq!(sheet.gives_away(&order), None, "{first} at {mine}:{theirs}");
+                    if world.resource::<Duel>().trigger_answer.is_some() {
+                        sent += 1;
+                        assert!(matches!(sheet.ruled(), Ruled::Answers { .. }));
+                    } else {
+                        held += 1;
+                        assert!(matches!(sheet.ruled(), Ruled::Held { .. }));
+                        assert_eq!(order, sheet.suggested());
+                    }
+                }
+            }
+        }
+        assert!(sent > 0 && held > 0, "{sent} sent, {held} held");
+    }
+
+    /// The switch answers only what is known to the end: nothing to choose,
+    /// to aim or to decline, nobody who could fall, and only once it is on.
+    #[test]
+    fn the_switch_for_no_difference_never_answers_with_anything_open() {
+        const WARDENS: [&str; 2] = ["Soul Warden", "Essence Warden"];
+        let answered = |duel: Duel, on: bool| {
+            let mut preferences = Preferences::default();
+            preferences.trigger_order.skip_same = on;
+            let mut world = world(duel, preferences);
+            world.run_system_once(keep_up).unwrap();
+            let sent = world.resource::<Duel>().trigger_answer.is_some();
+            assert!(!sent || sheet(&world).makes_no_difference());
+            sent
+        };
+        assert!(answered(at_life(&WARDENS, 20, 20), true));
+        assert!(
+            !answered(at_life(&WARDENS, 20, 20), false),
+            "off by default"
+        );
+        for names in [
+            // "You may", a target, a choice of cards, and a line that sets
+            // another permanent off.
+            ["Soul Warden", "Soul's Attendant"],
+            ["Soul Warden", "Warstorm Surge"],
+            ["Impact Tremors", "Terror of the Peaks"],
+            ["Soul Warden", "Genesis Chamber"],
+        ] {
+            assert!(!answered(at_life(&names, 20, 20), true), "{names:?}");
+        }
+        let spoilt = |change: fn(&mut OrderedTrigger)| {
+            let mut duel = at_life(&WARDENS, 20, 20);
+            change(&mut duel.view.as_mut().expect("a view").trigger_order[1]);
+            duel
+        };
+        assert!(!answered(spoilt(|t| t.asks_targets = true), true));
+        assert!(!answered(spoilt(|t| t.modal = true), true));
+        let nameless = spoilt(|t| {
+            t.item = StackItem::Ability {
+                source: ObjectId::new(9, 0),
+                ability: None,
+                text: None,
+                rules: None,
+                token: None,
+            };
+        });
+        assert!(!answered(nameless, true), "what cannot be read is open");
+        // Somebody could fall on the way.
+        for (mine, theirs) in [(1, 20), (2, 20), (20, 1)] {
+            assert!(!answered(at_life(&[ANKH, GEOPEDE], mine, theirs), true));
+        }
+        assert!(answered(at_life(&[ANKH, GEOPEDE], 20, 20), true));
+    }
+
+    /// An order that loses is not sent by the plain key, which lays out the
+    /// suggestion instead; sent all the same, it is kept nowhere.
+    #[test]
+    fn an_order_that_loses_is_sent_only_on_purpose_and_never_kept() {
+        let mut world = world(at_life(&[ANKH, GEOPEDE], 2, 1), Preferences::default());
+        world.run_system_once(keep_up).unwrap();
+        let right = pile(&world);
+        assert_eq!(pressing(world.resource::<Duel>()), Pressing::Sends);
+        assert!(choose_reach(
+            &mut world.resource_mut::<Duel>(),
+            Reach::Always
+        ));
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
+        assert!(matches!(
+            pressing(world.resource::<Duel>()),
+            Pressing::Takes(_)
+        ));
+        assert!(takes_the_suggestion(&mut world.resource_mut::<Duel>()));
+        assert_eq!(pile(&world), right);
+        assert!(
+            !takes_the_suggestion(&mut world.resource_mut::<Duel>()),
+            "the next press sends"
+        );
+        assert!(world.resource::<Duel>().outbox().is_empty());
+
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
+        answer(&mut world);
+        world.run_system_once(keep_up).unwrap();
+        assert!(memory(&world).is_empty());
+        assert_eq!(rules_here(world.resource::<Duel>()), 0);
+    }
+
+    /// Where every order loses there is no better one to take, and the plain
+    /// key goes on sending.
+    #[test]
+    fn where_every_order_loses_the_plain_key_sends() {
+        let mut world = world(at_life(&[ANKH, GEOPEDE], 2, 20), Preferences::default());
+        world.run_system_once(keep_up).unwrap();
+        for way in [Way::Reverse, Way::Reverse] {
+            assert_eq!(pressing(world.resource::<Duel>()), Pressing::Sends);
+            assert!(go(&mut world.resource_mut::<Duel>(), way));
+        }
+    }
+
+    /// A rule for the game is in the device's book, so a client started anew
+    /// answers with it, in that game and in no other.
+    #[test]
+    fn a_rule_of_the_game_answers_after_a_restart() {
+        let mut first = world(at_life(&[ANKH, GEOPEDE], 40, 40), Preferences::default());
+        first.resource_mut::<Duel>().triggers.book = Some(Book::default());
+        first.run_system_once(keep_up).unwrap();
+        assert!(choose_reach(&mut first.resource_mut::<Duel>(), Reach::Game));
+        answer(&mut first);
+        first.run_system_once(keep_up).unwrap();
+        let sent = pile(&first);
+        assert_eq!(rules_here(first.resource::<Duel>()), 1);
+        assert!(memory(&first).is_empty(), "the account keeps nothing of it");
+        let kept = first
+            .resource::<Duel>()
+            .triggers
+            .book()
+            .expect("a book")
+            .text();
+
+        for (id, answers) in [("g", true), ("h", false)] {
+            let mut duel = at_life(&[ANKH, GEOPEDE], 40, 40);
+            duel.statics.as_mut().expect("a table").game_id = id.into();
+            duel.triggers.book = Book::read(&kept);
+            let mut again = world(duel, Preferences::default());
+            again.run_system_once(keep_up).unwrap();
+            let duel = again.resource::<Duel>();
+            assert_eq!(duel.trigger_answer.is_some(), answers, "{id}");
+            assert_eq!(pile(&again), sent);
+        }
+    }
+
+    /// Who only looks on is asked nothing: no sheet, no answer, and nothing
+    /// is counted for them.
+    #[test]
+    fn a_watcher_gets_no_sheet_and_sends_nothing() {
+        let mut preferences = Preferences::default();
+        preferences.trigger_order.rules.lay(rule_of(ANKH, GEOPEDE));
+        preferences.trigger_order.skip_same = true;
+        preferences.trigger_order.accept_known = true;
+        let mut duel = at_life(&[ANKH, GEOPEDE], 40, 40);
+        duel.watching = true;
+        let mut world = world(duel, preferences);
+        for _ in 0..3 {
+            world.run_system_once(keep_up).unwrap();
+        }
+        let duel = world.resource::<Duel>();
+        assert!(duel.trigger_sheet.is_none() && duel.trigger_answer.is_none());
+        assert!(duel.outbox().is_empty() && duel.triggers.note.is_none());
+    }
+
+    /// The switch in the sheet's foot is the account's: it is kept at once,
+    /// and what the note asks again for turns it off.
+    #[test]
+    fn asking_again_turns_the_switch_off() {
+        let mut preferences = Preferences::default();
+        preferences.trigger_order.skip_same = true;
+        let mut world = world(
+            at_life(&["Soul Warden", "Essence Warden"], 20, 20),
+            preferences,
+        );
+        world.run_system_once(keep_up).unwrap();
+        world.run_system_once(keep_up).unwrap();
+        assert_eq!(
+            world
+                .resource::<Duel>()
+                .triggers
+                .note
+                .as_ref()
+                .expect("a note")
+                .by,
+            [Answered::Same]
+        );
+        world.resource_scope(|world, mut prefs: Mut<Prefs>| {
+            ask_again(&mut world.resource_mut::<Duel>(), Some(&mut prefs));
+        });
+        assert!(!memory(&world).skip_same);
     }
 }

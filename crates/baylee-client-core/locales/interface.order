@@ -6587,7 +6587,6 @@ TriggerSortLifeWay
 TriggerSortRedo
 TriggerSortGroup
 TriggerSortKeys
-TriggerSortReach
 TriggerReachOnce
 TriggerReachOnceTip
 TriggerReachSuggest
@@ -6615,11 +6614,9 @@ TriggerStatsNone
 TriggerStatsMet
 TriggerStatsRules
 TriggerStatsBrought
-TriggerStatsSplit
 TriggerRuleSorted
 TriggerRuleAsk
 TriggerRuleAskTip
-TriggerRuleHead
 TriggerSettingNote
 TriggerSettingNoteTip
 TriggerSettingReach
@@ -6631,6 +6628,7 @@ TriggerSortNotKept
 TriggerForecastOpenCell
 TriggerForecastOpenCount
 TriggerSortQuoted
+TriggerSortOffer
 TriggerSkipSame
 TriggerSkipSameTip
 TriggerStatsGame

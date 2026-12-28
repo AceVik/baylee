@@ -413,6 +413,8 @@ pub(super) fn add_present_systems(app: &mut App) {
                         hud::tray::triggers::row::show_the_hands,
                         hud::tray::triggers::tell_the_time,
                         hud::tray::triggers::light_the_table,
+                        hud::tray::triggers::ghosts::tell_the_table,
+                        hud::tray::triggers::ghosts::place_the_ghosts,
                     )
                         .chain()
                         .after(hud::sync_tray),

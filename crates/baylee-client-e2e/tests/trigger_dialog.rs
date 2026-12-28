@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use anyhow::Context;
+use baylee_client_e2e::Clip;
 use baylee_client_e2e::prelude::*;
 
 /// From a phone's window to 4K.
@@ -71,11 +72,19 @@ fn at_every_size(client: &mut Client, name: &str) -> Result<()> {
 /// Into the player's own first main phase, from the opening hand.
 fn to_my_main_phase(client: &Client) -> Result<()> {
     client.press("K")?;
+    to_my_main_phase_after(client, None)
+}
+
+/// Into the first main phase of the player's own after this turn, passing
+/// at every stop on the way.
+fn to_my_main_phase_after(client: &Client, turn: Option<u64>) -> Result<()> {
     for _ in 0..80 {
         let screen = client.wait_for("a stop of this seat's", LONG, |s| {
             s.at_rest() && s.at("/view/awaiting") == s.at("/view/seat")
         })?;
-        if screen.at("/view/active") == screen.at("/view/seat") && screen.at("/view/step") == "Main"
+        if screen.at("/view/active") == screen.at("/view/seat")
+            && screen.at("/view/step") == "Main"
+            && screen.at("/view/turn").as_u64() > turn
         {
             return Ok(());
         }
@@ -134,7 +143,7 @@ fn play(client: &Client, card: &str) -> Result<()> {
         .rect
         .centre();
     client.click(at(x, y))?;
-    if card == "Ornithopter" {
+    if card != "Plains" {
         client.wait_until("it is armed", |s| !s.at("/armed").is_null())?;
         client.press("Space")?;
         client.wait_for("it is on the stack", LONG, |s| {
@@ -184,6 +193,21 @@ fn send_and_resolve(client: &Client) -> Result<()> {
 
 const TWO: [(&str, usize); 2] = [("Soul Warden", 1), ("Impact Tremors", 1)];
 
+/// Takes the row of `card` up and puts it at `place`, by the keys alone.
+fn put(client: &Client, card: &str, place: usize) -> Result<()> {
+    let at = rows(&client.settled()?)
+        .iter()
+        .position(|row| row.card == card)
+        .with_context(|| format!("a row of {card}"))?;
+    client.press((at + 1).to_string().as_str())?;
+    client.press("Space")?;
+    client.press(place.to_string().as_str())?;
+    client.press("Space")?;
+    let after = rows(&client.settled()?);
+    ensure!(after[place - 1].card == card, "{card} is not at {place}");
+    Ok(())
+}
+
 /// Two different triggers, folded to the bar, its counts, a rule laid down
 /// and the note of its answer, and the list that holds it.
 #[test]
@@ -204,6 +228,9 @@ fn two_of_them_and_a_rule() {
         client.press("I")?;
         at_every_size(client, "counts")?;
         client.press("I")?;
+        client.click(press("Keys"))?;
+        at_every_size(client, "keys")?;
+        client.click(press("Keys"))?;
         client.click(press("Reach(Game)"))?;
         client.settled()?;
         at_every_size(client, "rule")?;
@@ -225,6 +252,192 @@ fn two_of_them_and_a_rule() {
         client.settled()?;
         client.screenshot("settings-full-hd")?;
         Ok(())
+    });
+}
+
+/// The last minute, on the sheet and on its bar.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn the_clock_runs_out() {
+    e2e::run_with(launch(&TWO, FREE).env("BAYLEE_DEV_CLOCK", "42"), |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        at_every_size(client, "clock")?;
+        client.click(press(FOLD))?;
+        client.wait_until("the bar", |s| s.control(OPEN).is_none())?;
+        at_every_size(client, "clock-folded")
+    });
+}
+
+/// The same two copies with something between them: no rule repeats that,
+/// and the reach says so.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn an_order_no_rule_can_keep() {
+    let cards = [("Soul Warden", 2), ("Impact Tremors", 1)];
+    e2e::run_with(launch(&cards, FREE), |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        let (x, y) = client.locate(&press("Reach(Always)"))?.centre();
+        // The copies apart, and the other card between them.
+        client.click(press_prefix("Split("))?;
+        put(client, "Impact Tremors", 2)?;
+        client.hover(at(x, y))?;
+        client.wait_until("why not", |s| !s.at("/tooltip").is_null())?;
+        client.screenshot("no-rule-full-hd")?;
+        Ok(())
+    });
+}
+
+/// A rule that was right with four life and would lose with two: it answers
+/// nothing, and the sheet says why it asks.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn a_rule_that_would_lose() {
+    let cards = [
+        ("Ankh of Mishra", 1),
+        ("Tunneling Geopede", 1),
+        ("Exploration", 1),
+    ];
+    let launch =
+        launch(&cards, "0:Plains;0:Plains;0:Plains").env("BAYLEE_DEV_SEAT_LIFE", "0:4;1:2");
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Plains")?;
+        put(client, "Ankh of Mishra", 1)?;
+        client.click(press("Reach(Game)"))?;
+        send_and_resolve(client)?;
+        ask(client, "Plains")?;
+        at_every_size(client, "held")
+    });
+}
+
+/// Two rules answer in one turn, one for the game and one for always.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn two_rules_and_one_note() {
+    let cards = [
+        ("Soul Warden", 1),
+        ("Impact Tremors", 1),
+        ("Ankh of Mishra", 1),
+        ("Tunneling Geopede", 1),
+        ("Exploration", 1),
+    ];
+    let hand = "0:Ornithopter;0:Ornithopter;0:Plains;0:Plains";
+    e2e::run_with(launch(&cards, hand), |client| {
+        a_duel(client)?;
+        for (card, reach) in [("Ornithopter", "Reach(Game)"), ("Plains", "Reach(Always)")] {
+            ask(client, card)?;
+            client.click(press(reach))?;
+            client.settled()?;
+            send_and_resolve(client)?;
+        }
+        for card in ["Ornithopter", "Plains"] {
+            play(client, card)?;
+            client.wait_for("the rule's answer on the stack", LONG, |s| {
+                s.at_rest() && s.at("/view/stack").as_array().is_some_and(|x| x.len() == 2)
+            })?;
+            if card == "Ornithopter" {
+                for _ in 0..2 {
+                    client.press("Space")?;
+                    client.settled()?;
+                }
+            }
+        }
+        client.screenshot("two-rules-full-hd")?;
+        client.click(press("Remembered"))?;
+        client.settled()?;
+        at_every_size(client, "two-rules-listed")
+    });
+}
+
+/// Every order gives the same: said so, with the switch that ends such
+/// questions; and the next one, answered by it.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn an_order_that_makes_no_difference() {
+    let cards = [("Soul Warden", 1), ("Essence Warden", 1)];
+    e2e::run_with(launch(&cards, FREE), |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        at_every_size(client, "same")?;
+        client.click(press("SkipSame"))?;
+        client.settled()?;
+        picture(client, "same-spared")?;
+        send_and_resolve(client)?;
+        play(client, "Ornithopter")?;
+        client.wait_for("the switch's answer on the stack", LONG, |s| {
+            s.at_rest() && s.at("/view/stack").as_array().is_some_and(|x| x.len() == 2)
+        })?;
+        ensure!(client.screen()?.control(OPEN).is_none(), "it asked");
+        client.screenshot("same-note-full-hd")?;
+        Ok(())
+    });
+}
+
+/// The fourth time the same order is confirmed by hand, the sheet points at
+/// the rule that would have spared it.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn a_rule_is_offered() {
+    let hand = "0:Ornithopter;0:Ornithopter;0:Ornithopter;0:Ornithopter;0:Ornithopter";
+    e2e::run_with(launch(&TWO, hand), |client| {
+        a_duel(client)?;
+        for _ in 0..3 {
+            ask(client, "Ornithopter")?;
+            send_and_resolve(client)?;
+        }
+        ask(client, "Ornithopter")?;
+        picture(client, "offered")
+    });
+}
+
+/// Poison and a card beside life, in the rows and in the sum.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn poison_and_cards() {
+    let cards = [
+        ("Swamp", 3),
+        ("Soul Warden", 1),
+        ("Impact Tremors", 1),
+        ("Welcoming Vampire", 1),
+    ];
+    e2e::run_with(launch(&cards, "0:Ichor Rats;0:Plains"), |client| {
+        a_duel(client)?;
+        ask(client, "Ichor Rats")?;
+        at_every_size(client, "poison")
+    });
+}
+
+/// One life each: one order wins and the other ends the game for both.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn an_order_that_draws() {
+    let cards = [("Swamp", 1), ("Impact Tremors", 1)];
+    let launch = launch(&cards, "0:Maggot Carrier;0:Plains").env("BAYLEE_DEV_SEAT_LIFE", "0:1;1:1");
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Maggot Carrier")?;
+        client.press("R")?;
+        client.settled()?;
+        at_every_size(client, "draws")
+    });
+}
+
+/// An order that loses unless a "you may" is taken: a warning, and Enter
+/// left as it is.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn an_order_that_may_lose() {
+    let cards = [("Swamp", 1), ("Soul Warden", 1), ("Soul's Attendant", 1)];
+    let launch =
+        launch(&cards, "0:Maggot Carrier;0:Plains").env("BAYLEE_DEV_SEAT_LIFE", "0:1;1:20");
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Maggot Carrier")?;
+        put(client, "Soul's Attendant", 1)?;
+        put(client, "Maggot Carrier", 2)?;
+        at_every_size(client, "may-lose")
     });
 }
 
@@ -339,11 +552,15 @@ fn a_table_of_four() {
 #[test]
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
 fn a_table_of_eight() {
-    e2e::run_with(launch(&TWO, FREE), |client| {
-        a_table_of(client, 8)?;
-        ask(client, "Ornithopter")?;
-        at_every_size(client, "eight")
-    });
+    let lives = "0:40;1:7;2:13;3:22;4:31;5:3;6:38;7:19";
+    e2e::run_with(
+        launch(&TWO, FREE).env("BAYLEE_DEV_SEAT_LIFE", lives),
+        |client| {
+            a_table_of(client, 8)?;
+            ask(client, "Ornithopter")?;
+            at_every_size(client, "eight")
+        },
+    );
 }
 
 const FIVE: [(&str, usize); 4] = [
@@ -386,11 +603,54 @@ fn look_french() {
     one_look("french", launch(&FIVE, FREE).lang("fr"));
 }
 
-/// A row on the screen: the trigger it stands for, and its middle.
+/// The longest names of a reach on the button, in letters of another width.
+fn reach_named(lang: &str) {
+    e2e::run_with(launch(&FIVE, FREE).lang(lang), |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        client.click(press("Reach(Game)"))?;
+        client.settled()?;
+        at_every_size(client, lang)
+    });
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn look_russian() {
+    reach_named("ru");
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn look_japanese() {
+    reach_named("ja");
+}
+
+/// A row on the screen: the trigger it stands for, that one's card, and the
+/// row's middle and height.
 struct Placed {
     label: String,
+    card: String,
     x: f32,
     y: f32,
+    h: f32,
+}
+
+/// The card whose trigger the row of this label stands for. A label is the
+/// low half of the handle the view gives.
+fn card_of(screen: &Screen, label: &str) -> String {
+    screen
+        .at("/view/trigger_order")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|one| {
+            let handle = one["handle"].as_u64().unwrap_or_default();
+            (handle & 0xff_ffff).to_string() == label
+        })
+        .and_then(|one| one["name"].as_str())
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// The rows as they are drawn, from the top.
@@ -404,10 +664,15 @@ fn rows(screen: &Screen) -> Vec<Placed> {
         .into_iter()
         .flatten()
         .filter(|button| button["kind"] == "browser-card")
-        .map(|button| Placed {
-            label: button["label"].to_string(),
-            x: number(button, "at_x"),
-            y: number(button, "at_y"),
+        .map(|button| {
+            let label = button["label"].as_str().unwrap_or_default().to_owned();
+            Placed {
+                card: card_of(screen, &label),
+                label,
+                x: number(button, "at_x"),
+                y: number(button, "at_y"),
+                h: number(button, "h"),
+            }
         })
         .collect();
     rows.sort_by(|a, b| a.y.total_cmp(&b.y));
@@ -441,6 +706,204 @@ fn a_row_is_carried() {
         ensure!(after[2].label == places[0].label, "it did not land third");
         picture(client, "landed")
     });
+}
+
+/// Three turns as they are played: the order as suggested, one turned
+/// around with a rule for the game, and one the rule answers. The common
+/// case, from the question to the answer, is one key and no wait: what it
+/// takes is the machine's, and stays well under two seconds.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn three_turns_with_it() {
+    e2e::run_with(launch(&TWO, FREE), |client| {
+        a_duel(client)?;
+        let turn = |client: &Client| client.screen().map(|s| s.at("/view/turn").as_u64());
+        for size in [Viewport::PHONE, Viewport::FULL_HD] {
+            client.resize(size)?;
+        }
+        ask(client, "Ornithopter")?;
+        let asked = std::time::Instant::now();
+        client.press("Enter")?;
+        client.wait_for("the triggers on the stack", LONG, |s| {
+            s.control(OPEN).is_none()
+                && s.at("/view/stack").as_array().is_some_and(|x| x.len() == 2)
+        })?;
+        let took = asked.elapsed();
+        println!("one key: {took:?}");
+        ensure!(took < Duration::from_secs(2), "it took {took:?}");
+        to_my_main_phase_after(client, turn(client)?)?;
+
+        ask(client, "Ornithopter")?;
+        client.press("R")?;
+        client.press("M")?;
+        let screen = client.settled()?;
+        let order: Vec<String> = rows(&screen).into_iter().map(|row| row.card).collect();
+        send_and_resolve(client)?;
+        to_my_main_phase_after(client, turn(client)?)?;
+
+        play(client, "Ornithopter")?;
+        let screen = client.wait_for("the rule's answer on the stack", LONG, |s| {
+            s.at_rest() && s.at("/view/stack").as_array().is_some_and(|x| x.len() == 2)
+        })?;
+        ensure!(screen.control(OPEN).is_none(), "it asked");
+        client.screenshot("third-turn")?;
+        println!("sorted as {order:?}");
+        Ok(())
+    });
+}
+
+/// Every window the client can be given, the narrow ones too.
+const EVERY: [Viewport; 9] = [
+    Viewport::PHONE,
+    Viewport::COMPACT,
+    Viewport::NARROW,
+    Viewport::DESKTOP_FLOOR,
+    Viewport::new("desk", 1280, 800),
+    Viewport::LAPTOP,
+    Viewport::FULL_HD,
+    Viewport::QHD,
+    Viewport::UHD,
+];
+
+/// What the sheet always has to press.
+const TOOLS: [&str; 7] = [
+    "Keys",
+    "Counts",
+    "Fold",
+    "Reach(Once)",
+    "Reach(Suggest)",
+    "Reach(Game)",
+    "Reach(Always)",
+];
+
+/// The box the rows scroll in, as the innermost one round a row that
+/// scrolls.
+fn list_of(screen: &Screen, row: &Placed) -> Option<Rect> {
+    screen
+        .nodes()
+        .iter()
+        .filter(|node| node.clip_y == Some(Clip::Scroll) && node.rect.holds(row.x, row.y))
+        .map(|node| node.rect)
+        .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
+}
+
+/// In every window the sheet stands inside it, its tools over nothing and
+/// under nothing, no row is cut, and the pointer carries a row by a place
+/// and takes it back.
+fn whole_and_in_reach(cards: &[(&str, usize)]) {
+    let launch = launch(cards, FREE);
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        for size in EVERY {
+            client.resize(size)?;
+            point_at_nothing(client)?;
+            let screen = client.settled()?;
+            let name = size.name;
+            let tools: Vec<(&str, Rect)> = TOOLS
+                .iter()
+                .map(|tool| {
+                    let at = screen.locate(&press(*tool));
+                    at.map(|at| (*tool, at)).context(name)
+                })
+                .collect::<Result<_>>()?;
+            for (at, (tool, rect)) in tools.iter().enumerate() {
+                ensure!(
+                    screen.window().contains(rect, 1.0) && rect.w >= 20.0 && rect.h >= 20.0,
+                    "{name}: {tool} is at {rect}"
+                );
+                for (other, over) in &tools[at + 1..] {
+                    let both = rect.overlap(over);
+                    ensure!(both.w <= 1.0 || both.h <= 1.0, "{name}: {tool} on {other}");
+                }
+            }
+            let places = rows(&screen);
+            let list = list_of(&screen, &places[0]).with_context(|| format!("{name}: the list"))?;
+            let whole = |row: &&Placed| {
+                row.y - row.h / 2.0 >= list.y - 1.0 && row.y + row.h / 2.0 <= list.bottom() + 1.0
+            };
+            let shown: Vec<&Placed> = places.iter().filter(whole).collect();
+            ensure!(shown.len() >= 2, "{name}: {} whole rows", shown.len());
+            for row in &places {
+                let outside = row.y + row.h / 2.0 <= list.y + 1.0
+                    || row.y - row.h / 2.0 >= list.bottom() - 1.0;
+                ensure!(
+                    whole(&row) || outside,
+                    "{name}: the row at {} is cut by {list}",
+                    row.y
+                );
+            }
+            if size == Viewport::COMPACT || size == Viewport::NARROW {
+                client.screenshot(name)?;
+            }
+            let (x, from, to) = (shown[0].x, shown[0].y, shown[1].y);
+            client.hold(x, from)?;
+            for step in 1..=4_u8 {
+                client.hover(at(x, from + (to + 4.0 - from) * f32::from(step) / 4.0))?;
+            }
+            client.let_go()?;
+            let moved = rows(&client.settled()?);
+            ensure!(
+                moved[1].label == places[0].label && moved[0].label == places[1].label,
+                "{name}: the row did not move by one"
+            );
+            client.click(press("Undo { again: false }"))?;
+            let back = rows(&client.settled()?);
+            ensure!(back[0].label == places[0].label, "{name}: not taken back");
+        }
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn few_rows_are_whole_and_in_reach_at_every_size() {
+    whole_and_in_reach(&TWO);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn many_rows_are_whole_and_in_reach_at_every_size() {
+    whole_and_in_reach(&MIXED);
+}
+
+/// A carry on film, from the hold to the landing.
+fn filmed(still: bool) {
+    let launch = launch(&FIVE, FREE)
+        .viewport(Viewport::new("desk", 1280, 800))
+        .preference("reduce_motion", still.into());
+    e2e::run_with(launch, |client| {
+        a_duel(client)?;
+        ask(client, "Ornithopter")?;
+        let places = rows(&client.settled()?);
+        let (x, first, third) = (places[0].x, places[0].y, places[2].y);
+        let film = client.start_clip(4000)?;
+        client.hold(x, first)?;
+        for step in 1..=24_u8 {
+            let y = first + (third + 12.0 - first) * f32::from(step) / 24.0;
+            client.hover(at(x, y))?;
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        if still {
+            client.screenshot("carried-still-desk")?;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+        client.let_go()?;
+        client.finish_clip(&film, "carried", || Ok(()))
+    });
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn a_carry_on_film() {
+    filmed(false);
+}
+
+/// The same with nothing gliding.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
+fn a_carry_held_still() {
+    filmed(true);
 }
 
 /// A finger on a phone: larger targets, and a row carried by its grip.

@@ -436,4 +436,58 @@ mod tests {
         let stopped = note(&mut table).expect("a note");
         assert_eq!(stopped.button, Some(Phrase::RecallResume));
     }
+
+    /// The note comes and goes over a moment, all of it together, and with
+    /// reduced motion at once; gone, nothing of it is left.
+    #[test]
+    fn the_note_fades_and_with_reduced_motion_does_not() {
+        for still in [false, true] {
+            let mut app = App::new();
+            let mut prefs = crate::prefs::Prefs::default();
+            prefs.edit().reduce_motion = still;
+            app.insert_resource(prefs)
+                .init_resource::<Time>()
+                .add_systems(Update, fade_the_note);
+            let words = app
+                .world_mut()
+                .spawn((TextColor(faint(SOFT, 0.0)), NoteShade::Ink(SOFT)))
+                .id();
+            let root = app
+                .world_mut()
+                .spawn(NoteFade::default())
+                .add_child(words)
+                .id();
+            let step = |app: &mut App, seconds: f32| {
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_by(std::time::Duration::from_secs_f32(seconds));
+                app.update();
+            };
+            let ink = |app: &App| {
+                app.world()
+                    .get::<TextColor>(words)
+                    .expect("words")
+                    .0
+                    .alpha()
+            };
+            step(&mut app, FADES / 2.0);
+            let half = ink(&app);
+            assert!(if still {
+                half >= 1.0
+            } else {
+                (0.4..0.6).contains(&half)
+            });
+            step(&mut app, FADES);
+            assert!((ink(&app) - 1.0).abs() < 1e-3);
+            app.world_mut()
+                .get_mut::<NoteFade>(root)
+                .expect("the note")
+                .leaving = true;
+            step(&mut app, FADES / 2.0);
+            assert_eq!(ink(&app) <= 0.0, still);
+            step(&mut app, FADES);
+            step(&mut app, FADES);
+            assert!(app.world().get_entity(root).is_err(), "it is gone");
+        }
+    }
 }

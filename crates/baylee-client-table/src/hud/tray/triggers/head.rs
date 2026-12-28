@@ -52,6 +52,16 @@ fn reason(drawn: &Drawn<'_>, pile: &[ObjectId]) -> Why {
         };
         return calm(Mark::Icon('\u{f06a}'), phrase.text(drawn.lang));
     }
+    if sheet.offers_a_rule() {
+        let (glyph, name, _) = foot::told(Reach::Game);
+        return calm(
+            Mark::Icon(glyph),
+            &Phrase::TriggerSortOffer.fill(
+                drawn.lang,
+                &[&sheet.sorted_by_hand().to_string(), name.text(drawn.lang)],
+            ),
+        );
+    }
     if sheet.is_indifferent() {
         return calm(Mark::Sign("="), Phrase::TriggerSortSame.text(drawn.lang));
     }
@@ -98,6 +108,11 @@ pub struct TriggerToolTip;
 
 fn spawn_why(commands: &mut Commands, pen: Pen<'_>, look: Look, why: Why) -> Entity {
     let line = line(commands, look, 7.0, JustifyContent::Center);
+    // As high with a tool's name in it as with a sentence and its mark.
+    commands
+        .entity(line)
+        .entry::<Node>()
+        .and_modify(move |mut node| node.min_height = look.px(20));
     let size = if look.short { 12.5 } else { 13.0 };
     let mark = match why.mark {
         Mark::Icon(glyph) => mark(commands, pen, glyph, size * 0.86, why.ink),

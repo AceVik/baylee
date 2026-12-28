@@ -31,7 +31,6 @@ TriggerSortKeys =
     Échap | revenir à la suggestion
     M | combien de temps il est retenu
     X | voir la table
-TriggerSortReach = Après confirmation
 TriggerReachOnce = Cette fois seulement
 TriggerReachOnceTip = Rien n’est retenu.
 TriggerReachSuggest = Retenir
@@ -63,7 +62,6 @@ TriggerStatsNone = Ils attendent ensemble pour la première fois.
 TriggerStatsMet = Ceux-ci ensemble
 TriggerStatsRules = Ordonnés par des règles
 TriggerStatsBrought = Apporté cette partie
-TriggerStatsSplit = { $game } cette partie · { $all } en tout
 TriggerRuleSorted =
     { $count ->
         [one] { $count } déclenchement ordonné
@@ -71,7 +69,6 @@ TriggerRuleSorted =
     }
 TriggerRuleAsk = Redemander
 TriggerRuleAskTip = La règle prend fin. Son ordre reste suggéré.
-TriggerRuleHead = Ordonné sans demander · { $reach }
 TriggerSettingNote = Signaler quand une règle a ordonné
 TriggerSettingNoteTip = Une courte note au-dessus de la table, avec le moyen d’être redemandé.
 TriggerSettingReach = Après avoir confirmé un ordre
@@ -83,6 +80,7 @@ TriggerSortNotKept = Un ordre qui offre la partie n’est pas retenu.
 TriggerForecastOpenCell = ouvert
 TriggerForecastOpenCount = { $count } en attente
 TriggerSortQuoted = Comme { $times } fois sur { $of }.
+TriggerSortOffer = Déjà confirmé ainsi { $times } fois. « { $reach } » vous évite la question.
 TriggerSkipSame = Ne jamais demander quand c’est égal
 TriggerSkipSameTip = Seulement s’il n’y a rien à choisir et que personne ne peut perdre.
 TriggerStatsGame = Partie

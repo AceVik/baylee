@@ -27,7 +27,6 @@ TriggerSortKeys =
     Esc | 提案へ戻る
     M | 記憶する長さ
     X | テーブルを見る
-TriggerSortReach = 確定した後
 TriggerReachOnce = 今回だけ
 TriggerReachOnceTip = 何も記憶しません。
 TriggerReachSuggest = 記憶する
@@ -59,11 +58,9 @@ TriggerStatsNone = この組み合わせは初めてです。
 TriggerStatsMet = この組み合わせ
 TriggerStatsRules = ルールで整理
 TriggerStatsBrought = この対戦での成果
-TriggerStatsSplit = この対戦 { $game } · 合計 { $all }
 TriggerRuleSorted = { $count }個の誘発を並べました
 TriggerRuleAsk = 再び聞く
 TriggerRuleAskTip = ルールを終え、順番は提案として残ります。
-TriggerRuleHead = 聞かずに並べる · { $reach }
 TriggerSettingNote = ルールで並べたら知らせる
 TriggerSettingNoteTip = テーブル上に短く表示し、再び聞くよう戻せます。
 TriggerSettingReach = 順番を確定した後
@@ -75,6 +72,7 @@ TriggerSortNotKept = 負ける順番は記憶しません。
 TriggerForecastOpenCell = 未定
 TriggerForecastOpenCount = 未定 { $count }
 TriggerSortQuoted = { $of }回中{ $times }回と同じです。
+TriggerSortOffer = すでに{ $times }回この順で確定しました。「{ $reach }」にすると尋ねません。
 TriggerSkipSame = 結果が同じなら聞かない
 TriggerSkipSameTip = 選ぶものがなく、誰も負けないときだけです。
 TriggerStatsGame = 対戦

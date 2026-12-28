@@ -73,9 +73,6 @@ TriggerSortKeys =
     M | how long it is remembered
     X | look at the table
 
-# What the control beside Confirm sets.
-TriggerSortReach = After confirming
-
 # How far an order reaches: its name, or what the name says about itself.
 TriggerReachOnce = Only this time
 
@@ -167,10 +164,6 @@ TriggerStatsRules = Sorted by rules
 # What sorted triggers brought in this game.
 TriggerStatsBrought = Brought this game
 
-# A count in this game and one in all.
-# Arguments: game, all
-TriggerStatsSplit = { $game } this game · { $all } in all
-
 # The note after a rule has answered.
 # Arguments: count
 TriggerRuleSorted =
@@ -184,10 +177,6 @@ TriggerRuleAsk = Ask again
 
 # What "Ask again" does.
 TriggerRuleAskTip = The rule ends. Its order stays as the suggestion.
-
-# A rule in the list of what is remembered.
-# Arguments: reach
-TriggerRuleHead = Sorted without asking · { $reach }
 
 # A switch in the settings.
 TriggerSettingNote = Say when a rule has ordered
@@ -224,6 +213,10 @@ TriggerForecastOpenCount = { $count } open
 # Why the suggestion stands as it does: the player sorted these so before.
 # Arguments: times, of
 TriggerSortQuoted = As { $times } of { $of } times.
+
+# After the third time the same order was confirmed by hand in one game.
+# Arguments: times, reach
+TriggerSortOffer = Confirmed like this { $times } times. “{ $reach }” would spare you the question.
 
 # A switch in the dialog and in the settings.
 TriggerSkipSame = Never ask when it makes no difference

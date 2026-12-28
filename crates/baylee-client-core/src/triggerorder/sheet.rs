@@ -519,6 +519,12 @@ impl Sheet {
             && self.rule_for(&self.suggested).is_ok()
     }
 
+    /// How often the player sorted this combination by hand in this game.
+    #[must_use]
+    pub const fn sorted_by_hand(&self) -> u32 {
+        self.counted.by_hand
+    }
+
     /// The rule that would give this order again.
     ///
     /// # Errors

@@ -456,11 +456,17 @@ pub fn sync_menu(
     };
     commands
         .entity(panel)
-        .insert(BackgroundColor(if next.remembered.is_some() {
-            palette::DIALOG.with_alpha(1.0)
+        .insert(if next.remembered.is_some() {
+            (
+                BackgroundColor(palette::DOCK_GROUND.with_alpha(1.0)),
+                BorderColor::all(palette::DOCK_EDGE),
+            )
         } else {
-            palette::DIALOG
-        }))
+            (
+                BackgroundColor(palette::DIALOG),
+                BorderColor::all(palette::DIALOG_LINE),
+            )
+        })
         .entry::<Node>()
         .and_modify(move |mut node| {
             if node.right != px(right) {

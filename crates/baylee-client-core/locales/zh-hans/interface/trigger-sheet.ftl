@@ -27,7 +27,6 @@ TriggerSortKeys =
     Esc | 返回建议
     M | 记住多久
     X | 查看牌桌
-TriggerSortReach = 确认之后
 TriggerReachOnce = 仅此一次
 TriggerReachOnceTip = 不记住任何内容。
 TriggerReachSuggest = 记住
@@ -59,11 +58,9 @@ TriggerStatsNone = 这些首次一同等待。
 TriggerStatsMet = 这些一同
 TriggerStatsRules = 由规则排列
 TriggerStatsBrought = 本局带来
-TriggerStatsSplit = 本局 { $game } · 总计 { $all }
 TriggerRuleSorted = 已排列{ $count }个触发
 TriggerRuleAsk = 重新询问
 TriggerRuleAskTip = 规则结束，其顺序保留为建议。
-TriggerRuleHead = 不询问直接排列 · { $reach }
 TriggerSettingNote = 规则排列后提示
 TriggerSettingNoteTip = 在牌桌上方短暂提示，并可恢复询问。
 TriggerSettingReach = 确认顺序之后
@@ -75,6 +72,7 @@ TriggerSortNotKept = 会输的顺序不会记住。
 TriggerForecastOpenCell = 未定
 TriggerForecastOpenCount = { $count }个未定
 TriggerSortQuoted = 与{ $of }次中的{ $times }次相同。
+TriggerSortOffer = 已这样确认{ $times }次。选“{ $reach }”就不再询问。
 TriggerSkipSame = 结果相同时不再询问
 TriggerSkipSameTip = 仅当没有选择且无人会输时。
 TriggerStatsGame = 本局

@@ -678,6 +678,17 @@ fn spawn_hands(
             &Tells::Ready,
         );
         commands.entity(hands).add_child(split);
+    } else if look.twins {
+        let room = commands
+            .spawn((
+                Node {
+                    width: look.px(look.key()),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(hands).add_child(room);
     }
     if state.of < 2 {
         return hands;
@@ -701,6 +712,22 @@ fn spawn_hands(
         commands.entity(hands).add_child(grip);
         return hands;
     }
+    let arrows = spawn_arrows(commands, drawn, look, trigger, state, slot);
+    commands.entity(hands).add_child(arrows);
+    hands
+}
+
+/// One place up and one place down.
+fn spawn_arrows(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    trigger: &OrderedTrigger,
+    state: Standing,
+    slot: Entity,
+) -> Entity {
+    let pen = drawn.pen(look);
+    let lang = drawn.lang;
     let arrows = commands
         .spawn((
             TriggerHand {
@@ -743,8 +770,7 @@ fn spawn_hands(
             });
         commands.entity(arrows).add_child(arrow);
     }
-    commands.entity(hands).add_child(arrows);
-    hands
+    arrows
 }
 
 #[cfg(test)]

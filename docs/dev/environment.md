@@ -270,8 +270,10 @@ rules) may hold only cards of its seat's deck, in that deck's printings.
 An unknown key stops the client. Published pictures are dealt this way
 (`docs/dev/media.md` §"Pictures for publication").
 
-For a picture it reads two more: `BAYLEE_DEV_SEAT_LIFE` (`0:14;1:27`, each
-seat's life as the game begins; a bad one stops the client) and
+For a picture it reads three more: `BAYLEE_DEV_SEAT_LIFE` (`0:14;1:27`, each
+seat's life as the game begins; a bad one stops the client), `BAYLEE_DEV_CLOCK`
+(`42`: the seconds each of this seat's questions is given, drawn only, since a
+local table is untimed and nothing ends when they do) and
 `BAYLEE_DEV_LOOKS` (an absolute directory with a `looks.json`, such as
 `data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
 `example_table` show).
