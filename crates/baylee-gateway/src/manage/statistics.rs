@@ -4,9 +4,11 @@
 
 use std::collections::BTreeMap;
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::{Query, State};
-use axum::response::Json;
+use axum::response::{Json, Response};
 use axum::routing::get;
 use baylee_db::manage::statistics::{self as store, Counted, LISTED_FROM};
 use serde::Serialize;
@@ -15,7 +17,7 @@ use time::OffsetDateTime;
 use super::games::{KINDS, unsettled};
 use super::period::{Kept, PeriodAsked, period};
 use crate::Shared;
-use crate::admin::{Refusal, db_failed};
+use crate::admin::db_failed;
 use crate::blocks::iso;
 
 /// The formats that have a column of their own; the rest are one.
@@ -438,21 +440,26 @@ fn shown(at: OffsetDateTime, days: u16, counts: &store::Statistics) -> ManageSta
 /// @query-params `$PeriodAsked`
 /// @return 200: `$ManageStatistics` "The period"
 /// @return 400: `$ErrorBody` "Another number of days"
+/// @return 500: `$ErrorBody` "It could not be counted"
+/// @return 503: `$ErrorBody` "It is still being counted: ask again after `Retry-After` seconds"
 /// @insert `ManageRefusals`
 async fn statistics(
     State(state): State<Shared>,
     Query(asked): Query<PeriodAsked>,
-) -> Result<Json<Kept<ManageStatistics>>, Refusal> {
+) -> Result<Json<Kept<ManageStatistics>>, Response> {
     let days = period(asked.days)?;
-    let make = async {
+    let counting = Arc::clone(&state);
+    let make = async move {
         let now = OffsetDateTime::now_utc();
-        let counts = store::of(&state.db, now, days, &unsettled(&state))
+        let counts = store::of(&counting.db, now, days, &unsettled(&counting))
             .await
             .map_err(|e| db_failed(&e))?;
         Ok(shown(now, days, &counts))
     };
     let counts = &state.manage.sums.statistics;
-    Ok(Json(Kept(counts.or(&state, days, days, make).await?)))
+    Ok(Json(Kept(
+        counts.or(&state.manage.turns, days, days, make).await?,
+    )))
 }
 
 #[cfg(test)]

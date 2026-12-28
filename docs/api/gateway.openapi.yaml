@@ -2011,8 +2011,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -2097,8 +2105,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -2206,8 +2222,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -2707,8 +2731,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -2892,8 +2924,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -3263,8 +3303,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -3741,8 +3789,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:

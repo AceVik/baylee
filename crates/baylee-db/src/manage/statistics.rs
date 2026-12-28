@@ -4,12 +4,12 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, FromQueryResult, Statement};
 use time::OffsetDateTime;
 
+use super::iso;
 pub use super::period::MAX_DAYS;
-use super::period::{Period, Reading, begun, over};
-use super::{END, SAT, iso};
+use super::period::{Reading, chairs, games};
 
 /// The commanders listed.
-const COMMANDERS: i64 = 20;
+const COMMANDERS: usize = 20;
 /// How many decks a commander or a colour identity must have been played with
 /// to be listed: fewer would tell of a person, not of a period.
 pub const LISTED_FROM: i64 = 5;
@@ -122,159 +122,133 @@ pub async fn of(
     running: &[String],
 ) -> Result<Statistics, DbErr> {
     let reading = Reading::begin(db, now, days, running).await?;
-    let period = reading.now();
-    let before = reading.before();
-    let counts = Statistics {
-        first: Some(period.from().date()),
-        kinds_since: kinds_since(&reading).await?,
-        kinds: daily(period, "p.kind").await?,
-        formats: daily(period, "p.format").await?,
-        players: players(period).await?,
-        accounts: accounts(period).await?,
-        lengths: lengths(period).await?,
-        ends: ends(period).await?,
-        against: against(period).await?,
-        commanders: commanders(period).await?,
-        colours: colours(period).await?,
-        before: Before {
-            kinds: kinds(before).await?,
-            accounts: accounts(before).await?,
-            lengths: lengths(before).await?,
-            ends: ends(before).await?,
-            against: against(before).await?,
-        },
-    };
-    reading.finish().await?;
-    Ok(counts)
-}
-
-/// The decks people played in them, `s`.
-fn decks() -> String {
-    format!(
-        "FROM {} AND s.seated = 'person'",
-        begun("JOIN game_record_seat s ON s.game_id = p.game_id")
-    )
-}
-
-/// The games begun in a period and who sat in them, `s`.
-fn seated() -> String {
-    begun(&format!("JOIN {SAT} s ON s.game_id = p.game_id"))
-}
-
-/// The day `p` began on, from the first.
-const DAY: &str =
-    "((p.started_at AT TIME ZONE 'UTC')::date - ($1::timestamptz AT TIME ZONE 'UTC')::date)";
-
-async fn daily(period: Period<'_>, what: &str) -> Result<Vec<Counted>, DbErr> {
-    period
-        .all(&format!(
-            "SELECT {DAY} AS day, {what} AS what, count(*) AS n FROM {} GROUP BY 1, 2 ORDER BY 1",
-            begun("")
-        ))
-        .await
-}
-
-async fn players(period: Period<'_>) -> Result<Vec<Counted>, DbErr> {
-    period
-        .all(&format!(
-            "SELECT {DAY} AS day, NULL::text AS what, count(DISTINCT s.account_id) AS n \
-         FROM {} AND s.account_id IS NOT NULL GROUP BY 1 ORDER BY 1",
-            seated()
-        ))
-        .await
-}
-
-async fn kinds(period: Period<'_>) -> Result<Vec<Sum>, DbErr> {
-    period
-        .all(&format!(
-            "SELECT p.kind AS what, count(*) AS n FROM {} GROUP BY 1 ORDER BY 1",
-            begun("")
-        ))
-        .await
-}
-
-/// How many accounts sat in a game of `period`.
-pub(super) async fn accounts(period: Period<'_>) -> Result<i64, DbErr> {
-    #[derive(Default, FromQueryResult)]
-    struct Found {
-        n: i64,
-    }
-    let found: Found = period
-        .one(&format!(
-            "SELECT count(DISTINCT s.account_id) AS n \
-             FROM {} AND s.account_id IS NOT NULL",
-            seated()
+    let first = Some(reading.from().date());
+    let kinds_since = kinds_since(&reading).await?;
+    let (games, chairs) = (games(), chairs("", ""));
+    let [now_games, before_games] = reading
+        .halves::<Told>(&format!(
+            "WITH {games} \
+             SELECT now, 'kind' AS of, CASE WHEN now THEN day END AS day, kind AS what, \
+                    count(*) AS n FROM g GROUP BY 1, 3, 4 \
+             UNION ALL SELECT now, 'format', day, format, count(*) FROM g WHERE now \
+                 GROUP BY 1, 3, 4 \
+             UNION ALL SELECT now, 'end', NULL, ended, count(*) FROM g WHERE over GROUP BY 1, 4 \
+             ORDER BY 3, 4"
         ))
         .await?;
-    Ok(found.n)
+    let [lengths, lengths_before] = reading
+        .halves(&format!(
+            "WITH {games} SELECT now, kind, count(*) AS games, \
+                percentile_disc(0.5) WITHIN GROUP (ORDER BY secs) AS median_secs, \
+                percentile_disc(0.9) WITHIN GROUP (ORDER BY secs) AS p90_secs, \
+                percentile_disc(0.5) WITHIN GROUP (ORDER BY turn) AS median_turns, \
+                percentile_disc(0.9) WITHIN GROUP (ORDER BY turn) AS p90_turns \
+             FROM g WHERE done GROUP BY GROUPING SETS ((now), (now, kind)) \
+             ORDER BY kind NULLS FIRST"
+        ))
+        .await?;
+    let [now_chairs, before_chairs] = reading
+        .halves::<Told>(&format!(
+            "WITH {chairs}, \
+             game AS (SELECT now, CASE \
+                     WHEN people >= 2 THEN 'people' \
+                     WHEN people = 1 AND bool_or(seated = 'model') THEN 'models' \
+                     WHEN people = 1 AND bool_or(seated = 'house') THEN 'house' \
+                     WHEN bool_or(seated IS NULL) THEN 'unknown' \
+                     ELSE 'nobody' END AS what \
+                 FROM c WHERE over GROUP BY game_id, now, people) \
+             SELECT now, 'against' AS of, NULL::integer AS day, what, count(*) AS n \
+                 FROM game GROUP BY 1, 4 \
+             UNION ALL SELECT now, 'player', day, NULL, count(DISTINCT account_id) FROM c \
+                 WHERE now AND account_id IS NOT NULL GROUP BY 1, 3 \
+             UNION ALL SELECT now, 'account', NULL, NULL, count(DISTINCT account_id) FROM c \
+                 GROUP BY 1 \
+             UNION ALL SELECT now, 'commander', NULL, commander::text, count(*) FROM c \
+                 WHERE now AND seated = 'person' AND commander IS NOT NULL \
+                 GROUP BY 1, 4 HAVING count(*) >= {LISTED_FROM} \
+             UNION ALL SELECT now, 'colours', NULL, colours, count(*) FROM c \
+                 WHERE now AND seated = 'person' AND colours IS NOT NULL \
+                 GROUP BY 1, 4 HAVING count(*) >= {LISTED_FROM} \
+             ORDER BY 3, 4"
+        ))
+        .await?;
+    reading.finish().await?;
+    let mut commanders: Vec<CardSum> = sums(&now_chairs, "commander")
+        .into_iter()
+        .filter_map(|sum| {
+            Some(CardSum {
+                card: sum.what.parse().ok()?,
+                n: sum.n,
+            })
+        })
+        .collect();
+    commanders.sort_unstable_by_key(|sum| (std::cmp::Reverse(sum.n), sum.card));
+    commanders.truncate(COMMANDERS);
+    let mut colours = sums(&now_chairs, "colours");
+    colours.sort_by_key(|sum| std::cmp::Reverse(sum.n));
+    Ok(Statistics {
+        first,
+        kinds_since,
+        kinds: daily(&now_games, "kind"),
+        formats: daily(&now_games, "format"),
+        players: daily(&now_chairs, "player"),
+        accounts: number(&now_chairs, "account"),
+        lengths,
+        ends: sums(&now_games, "end"),
+        against: sums(&now_chairs, "against"),
+        commanders,
+        colours,
+        before: Before {
+            kinds: sums(&before_games, "kind"),
+            accounts: number(&before_chairs, "account"),
+            lengths: lengths_before,
+            ends: sums(&before_games, "end"),
+            against: sums(&before_chairs, "against"),
+        },
+    })
 }
 
-async fn lengths(period: Period<'_>) -> Result<Vec<Lengths>, DbErr> {
-    period
-        .all(&format!(
-            "WITH g AS (SELECT p.kind, p.turn, \
-            greatest(0, extract(epoch FROM p.ended_at - p.started_at))::bigint AS secs \
-            FROM {} AND p.ended_at IS NOT NULL) \
-         SELECT kind, count(*) AS games, \
-            percentile_disc(0.5) WITHIN GROUP (ORDER BY secs) AS median_secs, \
-            percentile_disc(0.9) WITHIN GROUP (ORDER BY secs) AS p90_secs, \
-            percentile_disc(0.5) WITHIN GROUP (ORDER BY turn) AS median_turns, \
-            percentile_disc(0.9) WITHIN GROUP (ORDER BY turn) AS p90_turns \
-         FROM g GROUP BY GROUPING SETS ((), (kind)) ORDER BY kind NULLS FIRST",
-            begun("")
-        ))
-        .await
+/// A line of an answer: how many of `what` on a `day`, by the topic `of`.
+#[derive(FromQueryResult)]
+struct Told {
+    of: String,
+    day: Option<i32>,
+    what: Option<String>,
+    n: i64,
 }
 
-async fn ends(period: Period<'_>) -> Result<Vec<Sum>, DbErr> {
-    period
-        .all(&format!(
-            "SELECT {END} AS what, count(*) AS n FROM {} GROUP BY 1 ORDER BY 1",
-            over("")
-        ))
-        .await
+/// The lines about `of`, by the day.
+fn daily(told: &[Told], of: &str) -> Vec<Counted> {
+    told.iter()
+        .filter(|line| line.of == of)
+        .filter_map(|line| {
+            Some(Counted {
+                day: line.day?,
+                what: line.what.clone(),
+                n: line.n,
+            })
+        })
+        .collect()
 }
 
-async fn against(period: Period<'_>) -> Result<Vec<Sum>, DbErr> {
-    period
-        .all(&format!(
-            "SELECT CASE \
-             WHEN people >= 2 THEN 'people' \
-             WHEN people = 1 AND models >= 1 THEN 'models' \
-             WHEN people = 1 AND houses >= 1 THEN 'house' \
-             WHEN unsaid > 0 OR chairs = 0 THEN 'unknown' \
-             ELSE 'nobody' END AS what, count(*) AS n \
-         FROM (SELECT count(s.seat) AS chairs, \
-                count(*) FILTER (WHERE s.seated = 'person') AS people, \
-                count(*) FILTER (WHERE s.seated = 'model') AS models, \
-                count(*) FILTER (WHERE s.seated = 'house') AS houses, \
-                count(*) FILTER (WHERE s.seat IS NOT NULL AND s.seated IS NULL) AS unsaid \
-              FROM (SELECT p.game_id FROM {}) g \
-              LEFT JOIN {SAT} s ON s.game_id = g.game_id GROUP BY g.game_id) t \
-         GROUP BY 1 ORDER BY 1",
-            over("")
-        ))
-        .await
+/// The lines about `of`, by what they are of.
+fn sums(told: &[Told], of: &str) -> Vec<Sum> {
+    told.iter()
+        .filter(|line| line.of == of)
+        .filter_map(|line| {
+            Some(Sum {
+                what: line.what.clone()?,
+                n: line.n,
+            })
+        })
+        .collect()
 }
 
-async fn commanders(period: Period<'_>) -> Result<Vec<CardSum>, DbErr> {
-    period
-        .all(&format!(
-            "SELECT s.commander AS card, count(*) AS n {} AND s.commander IS NOT NULL \
-         GROUP BY 1 HAVING count(*) >= {LISTED_FROM} ORDER BY 2 DESC, 1 LIMIT {COMMANDERS}",
-            decks()
-        ))
-        .await
-}
-
-async fn colours(period: Period<'_>) -> Result<Vec<Sum>, DbErr> {
-    period
-        .all(&format!(
-            "SELECT s.colours AS what, count(*) AS n {} AND s.colours IS NOT NULL \
-         GROUP BY 1 HAVING count(*) >= {LISTED_FROM} ORDER BY 2 DESC, 1",
-            decks()
-        ))
-        .await
+/// The one number about `of`.
+fn number(told: &[Told], of: &str) -> i64 {
+    told.iter()
+        .find(|line| line.of == of)
+        .map_or(0, |line| line.n)
 }
 
 async fn kinds_since(reading: &Reading) -> Result<Option<String>, DbErr> {

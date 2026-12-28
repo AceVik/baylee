@@ -1,20 +1,33 @@
 //! The two periods a sum is asked of: the last so many days, and as many before
 //! them. Everything is read as of one moment, so the sums agree, and no query
 //! may take longer than [`AT_MOST`].
+//!
+//! A sum reads the games of both periods **once**, with who sat there where it
+//! asks for it ([`games`], [`chairs`]), and adds up what it
+//! read: nothing is joined to a part of the games that was picked by how they
+//! ended. PostgreSQL cannot tell how many games such a condition leaves (it takes
+//! a `CASE` for one in two hundred), and picked plans by that guess that took
+//! milliseconds for a month and minutes for a year.
 
 use sea_orm::{
     AccessMode, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, FromQueryResult,
-    IsolationLevel, Statement, TransactionTrait,
+    IsolationLevel, QueryResult, Statement, TransactionTrait,
 };
 use time::{Duration, OffsetDateTime};
 
-use super::{PLAYED, settled};
+use super::{END, PLAYED, SAT, settled};
 
 /// The longest period, in days.
 pub const MAX_DAYS: u16 = 365;
 
-/// How long one query of a sum may take.
-const AT_MOST: &str = "SET LOCAL statement_timeout = '20s'";
+/// What a sum's transaction is read with. No query takes longer than the first
+/// line says. It leaves the other cores to the games, and needs no shared memory,
+/// of which a database in a container has little; it sorts in memory what a year
+/// of games is; and compiling a query takes longer than running these.
+const AT_MOST: &str = "SET LOCAL statement_timeout = '60s'; \
+    SET LOCAL max_parallel_workers_per_gather = 0; \
+    SET LOCAL work_mem = '64MB'; \
+    SET LOCAL jit = off";
 
 /// A reading of both periods.
 pub(super) struct Reading {
@@ -49,23 +62,32 @@ impl Reading {
         })
     }
 
-    /// The period.
-    pub(super) fn now(&self) -> Period<'_> {
-        self.of(1)
+    /// The first moment of the period.
+    pub(super) const fn from(&self) -> OffsetDateTime {
+        self.bounds[1]
     }
 
-    /// The one before it.
-    pub(super) fn before(&self) -> Period<'_> {
-        self.of(0)
-    }
-
-    fn of(&self, at: usize) -> Period<'_> {
-        Period {
-            read: &self.read,
-            from: self.bounds[at],
-            to: self.bounds[at + 1],
-            running: &self.running,
-        }
+    /// The rows of `sql` for the period and for the one before, each in its order:
+    /// its column `now` says which one a row is of. It may name `$1`, `$2` and
+    /// `$3`, the [`Self::bounds`], and `$4`, the games being played.
+    pub(super) async fn halves<T: FromQueryResult>(&self, sql: &str) -> Result<[Vec<T>; 2], DbErr> {
+        let [before, from, to] = self.bounds;
+        let (now, before): (Vec<_>, Vec<_>) =
+            Half::<T>::find_by_statement(Statement::from_sql_and_values(
+                self.read.get_database_backend(),
+                sql,
+                [
+                    before.into(),
+                    from.into(),
+                    to.into(),
+                    self.running.clone().into(),
+                ],
+            ))
+            .all(&self.read)
+            .await?
+            .into_iter()
+            .partition(|half| half.now);
+        Ok([now, before].map(|half| half.into_iter().map(|half| half.row).collect()))
     }
 
     /// The transaction, for what is of no period.
@@ -79,56 +101,60 @@ impl Reading {
     }
 }
 
-/// One period: from `$1` up to `$2`, which is not in it. `$3` are the games
-/// being played.
-#[derive(Clone, Copy)]
-pub(super) struct Period<'a> {
-    read: &'a DatabaseTransaction,
-    from: OffsetDateTime,
-    to: OffsetDateTime,
-    running: &'a [String],
+/// A row and which of the two periods it is of: the column `now`.
+struct Half<T> {
+    now: bool,
+    row: T,
 }
 
-impl Period<'_> {
-    /// Its first moment.
-    pub(super) const fn from(&self) -> OffsetDateTime {
-        self.from
-    }
-
-    /// The rows of `sql`, which may name `$1`, `$2` and `$3`.
-    pub(super) async fn all<T: FromQueryResult>(&self, sql: &str) -> Result<Vec<T>, DbErr> {
-        T::find_by_statement(self.statement(sql))
-            .all(self.read)
-            .await
-    }
-
-    /// The one row of `sql`; what there is none of is the default.
-    pub(super) async fn one<T: FromQueryResult + Default>(&self, sql: &str) -> Result<T, DbErr> {
-        Ok(T::find_by_statement(self.statement(sql))
-            .one(self.read)
-            .await?
-            .unwrap_or_default())
-    }
-
-    fn statement(&self, sql: &str) -> Statement {
-        Statement::from_sql_and_values(
-            self.read.get_database_backend(),
-            sql,
-            [
-                self.from.into(),
-                self.to.into(),
-                self.running.to_vec().into(),
-            ],
-        )
+impl<T: FromQueryResult> FromQueryResult for Half<T> {
+    fn from_query_result(row: &QueryResult, prefix: &str) -> Result<Self, DbErr> {
+        Ok(Self {
+            now: row.try_get(prefix, "now")?,
+            row: T::from_query_result(row, prefix)?,
+        })
     }
 }
 
-/// The games `p` begun in a period, joined with `join`, as the end of a `FROM`.
-pub(super) fn begun(join: &str) -> String {
-    format!("{PLAYED} p {join} WHERE p.started_at >= $1 AND p.started_at < $2")
+/// What every game of a reading says, over a game `p` of [`PLAYED`]: whether it
+/// is of the period (`now`) or the one before, the day it began on counted from
+/// the period's first, how it `ended`, whether it has an end (`done`), whether it
+/// is `over`, with an end that is all on record, and how long it took.
+fn game() -> String {
+    format!(
+        "p.game_id, p.kind, p.format, p.turn, p.winners, p.started_at, \
+         p.started_at >= $2 AS now, \
+         (p.started_at AT TIME ZONE 'UTC')::date - ($2::timestamptz AT TIME ZONE 'UTC')::date \
+             AS day, \
+         {END} AS ended, p.ended_at IS NOT NULL AS done, {} AS over, \
+         greatest(0, extract(epoch FROM p.ended_at - p.started_at))::bigint AS secs",
+        settled("$4")
+    )
 }
 
-/// Those of [`begun`] that are over, with an end that is all on record.
-pub(super) fn over(join: &str) -> String {
-    format!("{} AND {}", begun(join), settled("$3"))
+/// `g`: the games begun in both periods, each once.
+pub(super) fn games() -> String {
+    format!(
+        "g AS MATERIALIZED (SELECT {} FROM {PLAYED} p \
+             WHERE p.started_at >= $1 AND p.started_at < $3)",
+        game()
+    )
+}
+
+/// `c`: a row for each chair of [`games`], with the game's own columns and `more`,
+/// whether the chair `won`, how many `chairs` the game had and how many `people`
+/// sat in them. A game nobody is known to have sat at has one row without a
+/// `seat`. `join` is what `more` needs beside the game `p` and the chair `s`.
+pub(super) fn chairs(more: &str, join: &str) -> String {
+    format!(
+        "c AS MATERIALIZED (SELECT {}, \
+                s.seat, s.account_id, s.seated, s.colours, s.commander, \
+                coalesce(s.seat = ANY(p.winners), false) AS won, \
+                count(s.seat) OVER game AS chairs, \
+                count(*) FILTER (WHERE s.seated = 'person') OVER game AS people{more} \
+             FROM {PLAYED} p LEFT JOIN {SAT} s ON s.game_id = p.game_id {join} \
+             WHERE p.started_at >= $1 AND p.started_at < $3 \
+             WINDOW game AS (PARTITION BY p.game_id))",
+        game()
+    )
 }

@@ -156,6 +156,7 @@ pub(super) async fn run() {
     let manage = crate::manage::Limits::from_env(
         var("BAYLEE_ADMIN_WATCH").as_deref(),
         var("BAYLEE_ADMIN_WATCH_EVERYTHING").as_deref(),
+        crate::store_pool(),
     )
     .unwrap_or_else(|why| panic!("{why}"));
     let seathost_token = seathost::token_from_env(

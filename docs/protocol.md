@@ -5428,9 +5428,17 @@ server cannot do it yet, and everything else works.
   (`listed_from`): it would tell of a person. Nor is a card in any list of
   `/manage/statistics/cards` but `never`; the sums of a coverage hold it.
 - Every sum of `/manage/statistics` is counted at most once a minute for a period
-  of up to 30 days and once in ten for a longer one, one at a time in the whole
-  gateway, in one read-only transaction whose queries end after 20 seconds.
-  Each has the period before beside it.
+  of up to 30 days and once in ten for a longer one, in one read-only transaction
+  whose queries end after a minute. Each has the period before beside it.
+- **A sum outlives whoever asked for it** (`src/manage/period.rs`): it is counted
+  by a task of its own, once however many ask for it, and is there for the next
+  request when the page was closed or the client gave up (after ten seconds).
+  Short periods and those longer than 30 days have turns of their own, two sums
+  each at a pool of eight connections, so that a year in the making keeps no week
+  waiting. After seven seconds the sum before it is answered, whose `at` says of
+  when it is; where there is none, `503` with `Retry-After`: it is still being
+  counted. `500`: it could not be counted, and the log says why. A client from
+  before 0.5.5 takes both for a gateway without an answer and asks again.
 - **What the records say is added up in the background** (`src/tallies.rs`,
   `baylee_db::manage::tallies`): one finished game after the other, the newest
   first and the older ones as well, with a rest after each that is longer than

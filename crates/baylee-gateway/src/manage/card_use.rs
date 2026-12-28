@@ -6,10 +6,12 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use axum::response::Json;
+use axum::response::{IntoResponse as _, Json, Response};
 use axum::routing::get;
 use baylee_db::manage::balance::SHARE_FROM;
 use baylee_db::manage::card_use::{self as store, Uses};
@@ -20,7 +22,7 @@ use time::OffsetDateTime;
 
 use super::games::unsettled;
 use super::period::period;
-use crate::admin::{Refusal, db_failed};
+use crate::admin::db_failed;
 use crate::blocks::iso;
 use crate::{Shared, err, sets};
 
@@ -343,30 +345,33 @@ impl Table {
 /// @security bearer
 /// @query-params `$CardUseAsked`
 /// @return 400: `$ErrorBody` "Another number of days, or no such coverage"
+/// @return 500: `$ErrorBody` "It could not be counted"
+/// @return 503: `$ErrorBody` "It is still being counted: ask again after `Retry-After` seconds"
 /// @insert `ManageRefusals`
 async fn cards(
     State(state): State<Shared>,
     Query(asked): Query<CardUseAsked>,
-) -> Result<Json<ManageCardUse>, Refusal> {
+) -> Result<Json<ManageCardUse>, Response> {
     let days = period(asked.days)?;
     if let Some(coverage) = &asked.coverage
         && !COVERAGES.contains(&coverage.as_str())
     {
-        return Err(err(StatusCode::BAD_REQUEST, "not a coverage"));
+        return Err(err(StatusCode::BAD_REQUEST, "not a coverage").into_response());
     }
-    let make = async {
+    let counting = Arc::clone(&state);
+    let make = async move {
         let now = OffsetDateTime::now_utc();
         let failed = |e: sea_orm::DbErr| db_failed(&e);
-        let cards = store::of(&state.db, now, days).await.map_err(failed)?;
+        let cards = store::of(&counting.db, now, days).await.map_err(failed)?;
         let pool = baylee_cards_index::ROWS.iter().map(|row| {
             let card = row.index.get();
             (card, row.name, sets::coverage(card))
         });
         let (coverage, rows, never) = tabled(pool, &cards);
-        let waiting = tallies::waiting(&state.db, now, &unsettled(&state))
+        let waiting = tallies::waiting(&counting.db, now, &unsettled(&counting))
             .await
             .map_err(failed)?;
-        let since = async |what| tallies::since(&state.db, what).await.map_err(failed);
+        let since = async |what| tallies::since(&counting.db, what).await.map_err(failed);
         Ok(Table {
             at: iso(now),
             waiting,
@@ -377,7 +382,12 @@ async fn cards(
             never,
         })
     };
-    let table = state.manage.sums.cards.or(&state, days, days, make).await?;
+    let table = state
+        .manage
+        .sums
+        .cards
+        .or(&state.manage.turns, days, days, make)
+        .await?;
     let listed = table.listed(asked.list, asked.coverage.as_deref());
     let offset = usize::try_from(asked.offset).unwrap_or(usize::MAX);
     Ok(Json(ManageCardUse {

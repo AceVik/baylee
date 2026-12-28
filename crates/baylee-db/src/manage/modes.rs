@@ -3,8 +3,7 @@
 use sea_orm::{DatabaseConnection, DbErr, FromQueryResult};
 use time::OffsetDateTime;
 
-use super::period::{Period, Reading, begun};
-use super::{END, SAT, settled};
+use super::period::{Reading, chairs};
 
 /// The games of one kind a person sat in.
 #[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
@@ -42,32 +41,24 @@ pub async fn of(
     running: &[String],
 ) -> Result<[Vec<Mode>; 2], DbErr> {
     let reading = Reading::begin(db, now, days, running).await?;
-    let both = [modes(reading.now()).await?, modes(reading.before()).await?];
-    reading.finish().await?;
-    Ok(both)
-}
-
-async fn modes(period: Period<'_>) -> Result<Vec<Mode>, DbErr> {
-    period
-        .all(&format!(
-            "SELECT kind, count(*) AS begun, \
+    let chairs = chairs("", "");
+    let modes = reading
+        .halves(&format!(
+            "WITH {chairs}, \
+             game AS (SELECT now, kind, ended, over, secs, \
+                     bool_or(won AND seated = 'person') AS person_won \
+                 FROM c WHERE people > 0 GROUP BY game_id, now, kind, ended, over, secs) \
+             SELECT now, kind, count(*) AS begun, \
                 count(*) FILTER (WHERE ended IN ('won', 'given_up') AND person_won) AS won, \
                 count(*) FILTER (WHERE ended IN ('won', 'given_up') AND NOT person_won) AS lost, \
                 count(*) FILTER (WHERE ended = 'drawn') AS drawn, \
                 count(*) FILTER (WHERE ended = 'given_up') AS given_up, \
                 count(*) FILTER (WHERE ended = 'abandoned') AS abandoned, \
-                count(*) FILTER (WHERE ended IN ('closed', 'other', 'cut_off') AND settled) AS void, \
+                count(*) FILTER (WHERE ended IN ('closed', 'other', 'cut_off') AND over) AS void, \
                 percentile_disc(0.5) WITHIN GROUP (ORDER BY secs) AS median_secs \
-             FROM (SELECT p.kind, {END} AS ended, {settled} AS settled, \
-                    greatest(0, extract(epoch FROM p.ended_at - p.started_at))::bigint AS secs, \
-                    coalesce(bool_or(s.seat = ANY(p.winners)), false) AS person_won \
-                FROM {} \
-                GROUP BY p.game_id, p.kind, p.started_at, p.ended_at, p.end_reason, p.winners) g \
-             GROUP BY kind ORDER BY kind",
-            begun(&format!(
-                "JOIN {SAT} s ON s.game_id = p.game_id AND s.seated = 'person'"
-            )),
-            settled = settled("$3"),
+             FROM game GROUP BY now, kind ORDER BY kind"
         ))
-        .await
+        .await?;
+    reading.finish().await?;
+    Ok(modes)
 }

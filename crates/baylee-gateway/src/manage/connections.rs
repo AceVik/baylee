@@ -1,9 +1,11 @@
 //! How connections held and how fast the games answered: `GET
 //! /manage/statistics/connections`.
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::{Query, State};
-use axum::response::Json;
+use axum::response::{Json, Response};
 use axum::routing::get;
 use baylee_db::manage::connections::{self as store, Losses, Step};
 use baylee_db::manage::tallies;
@@ -13,7 +15,7 @@ use time::OffsetDateTime;
 use super::games::unsettled;
 use super::period::{Kept, PeriodAsked, period};
 use crate::Shared;
-use crate::admin::{Refusal, db_failed};
+use crate::admin::db_failed;
 use crate::blocks::iso;
 use crate::metrics::Counted;
 
@@ -143,22 +145,25 @@ fn sums(of: &Losses, answers: AnswerCounts) -> ConnectionCounts {
 /// @query-params `$PeriodAsked`
 /// @return 200: `$ManageConnections` "The period and the one before"
 /// @return 400: `$ErrorBody` "Another number of days"
+/// @return 500: `$ErrorBody` "It could not be counted"
+/// @return 503: `$ErrorBody` "It is still being counted: ask again after `Retry-After` seconds"
 /// @insert `ManageRefusals`
 async fn connections(
     State(state): State<Shared>,
     Query(asked): Query<PeriodAsked>,
-) -> Result<Json<Kept<ManageConnections>>, Refusal> {
+) -> Result<Json<Kept<ManageConnections>>, Response> {
     let days = period(asked.days)?;
-    let make = async {
+    let counting = Arc::clone(&state);
+    let make = async move {
         let at = OffsetDateTime::now_utc();
         let failed = |e: sea_orm::DbErr| db_failed(&e);
-        let told = store::of(&state.db, at, days).await.map_err(failed)?;
+        let told = store::of(&counting.db, at, days).await.map_err(failed)?;
         let (hours, all) = answers(&told.answers);
         let (_, all_before) = answers(&told.answers_before);
         Ok(ManageConnections {
             at: iso(at),
             days,
-            waiting: tallies::waiting(&state.db, at, &unsettled(&state))
+            waiting: tallies::waiting(&counting.db, at, &unsettled(&counting))
                 .await
                 .map_err(failed)?,
             answers_since: told.answers_since,
@@ -168,7 +173,9 @@ async fn connections(
         })
     };
     let counts = &state.manage.sums.connections;
-    Ok(Json(Kept(counts.or(&state, days, days, make).await?)))
+    Ok(Json(Kept(
+        counts.or(&state.manage.turns, days, days, make).await?,
+    )))
 }
 
 #[cfg(test)]

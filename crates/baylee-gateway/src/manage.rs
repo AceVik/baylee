@@ -72,7 +72,7 @@ mod tables;
 
 pub(crate) use games::unsettled;
 
-use period::Counts;
+use period::{Counts, Turns};
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -139,8 +139,8 @@ pub(crate) struct Limits {
     spent: parking_lot::Mutex<ReplayCache>,
     /// The sums of the periods that were asked for last.
     sums: Sums,
-    /// Held by whoever counts one: never two at once.
-    counting: tokio::sync::Mutex<()>,
+    /// Who may count one.
+    turns: Turns,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
     metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
 }
@@ -203,12 +203,16 @@ fn shared<T: Serialize, S: serde::Serializer>(held: &Arc<T>, to: S) -> Result<S:
 impl Limits {
     /// From `BAYLEE_ADMIN_WATCH`, a game may be followed unseen unless it says
     /// `off`, and `BAYLEE_ADMIN_WATCH_EVERYTHING`, with the hidden cards only
-    /// where it says `on`.
+    /// where it says `on`. `connections` is how many lead to the store.
     ///
     /// # Errors
     /// A sentence for the operator when either says anything else; the gateway
     /// does not start.
-    pub(crate) fn from_env(watch: Option<&str>, everything: Option<&str>) -> Result<Self, String> {
+    pub(crate) fn from_env(
+        watch: Option<&str>,
+        everything: Option<&str>,
+        connections: u32,
+    ) -> Result<Self, String> {
         let switch = |name: &str, said: Option<&str>, unset: bool| match said.map(str::trim) {
             None | Some("") => Ok(unset),
             Some("on") => Ok(true),
@@ -228,7 +232,7 @@ impl Limits {
             acts: auth::RateLimiter::new(minute, MAX_ACTS),
             spent: parking_lot::Mutex::new(ReplayCache::new(MAX_SPENT)),
             sums: Sums::default(),
-            counting: tokio::sync::Mutex::default(),
+            turns: Turns::new(connections),
             live: Held::new(),
             metrics: Held::new(),
         })
@@ -824,7 +828,7 @@ mod tests {
 
     #[test]
     fn a_game_is_followed_unseen_unless_the_operator_says_no() {
-        let watching = |value| Limits::from_env(value, None).map(|limits| limits.watching);
+        let watching = |value| Limits::from_env(value, None, 8).map(|limits| limits.watching);
         for on in [None, Some(""), Some("on"), Some(" on ")] {
             assert_eq!(watching(on), Ok(true), "{on:?}");
         }
@@ -838,7 +842,8 @@ mod tests {
     /// everything the gateway cannot read.
     #[test]
     fn the_hidden_cards_are_shown_only_where_the_operator_says_yes() {
-        let shown = |value| Limits::from_env(None, value).map(|limits| limits.shows_everything());
+        let shown =
+            |value| Limits::from_env(None, value, 8).map(|limits| limits.shows_everything());
         for off in [None, Some(""), Some("off")] {
             assert_eq!(shown(off), Ok(false), "{off:?}");
         }

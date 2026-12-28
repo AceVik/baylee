@@ -141,6 +141,39 @@ RUST_LOG=baylee_catalog=info cargo run -p baylee-catalog -- refresh  # daily: ev
 - Migrations: `unaccent` `WITH SCHEMA public`; no unqualified `CREATE EXTENSION`/`DROP INDEX`; `information_schema` lookups filter `table_schema = current_schema()`. Two tests keep a schema behind the sandbox to catch escapes.
 - `released_at` is `date`; render it with `to_char(released_at, 'YYYY-MM-DD')`, not `::text` (sqlx pins `DateStyle` to ISO today; the SQL should not depend on the driver); `finishes`, `frame_effects`, `rarity`, `layout`, `border_color` stay `text` deliberately.
 
+### The administration's questions on a full store
+
+The sums of `/manage/statistics` (`baylee_db::manage`) pass over every game of two
+periods, a year and the year before it at the longest. What they have to keep:
+
+- **One pass for both periods**, over `game_record` and `game_record_seat` joined
+  once by `game_id` (`manage/period.rs`: `games`, `chairs`). How many chairs a game
+  has and how many people sat in them is counted over the game's own rows (`OVER
+  (PARTITION BY game_id)`), not asked again for each game: the planner took such a
+  question for one that leaves a few dozen games, and could then choose a join
+  whose cost grows with the square of them.
+- **No sums by the day.** Accounts that played, medians and the period's most
+  played decks do not add up from days, and a past day still changes while old
+  records are read (`manage/tallies.rs`). `card_day`, `answer_hour` and
+  `people_day` are such sums where they do.
+- **Measure before and after a change**, on a store of its own, never on one in
+  use. `fill` makes up games, accounts and their sums; `measure` times every
+  question for each period; `tell` prints what they answer as of a time, so that
+  the old and the new statement can be compared line by line:
+
+```sh
+createdb crowd && export DATABASE_URL=postgres://…/crowd
+cargo run -p baylee-db --example crowd -- fill 17200 92   # games, days
+cargo run -p baylee-db --example crowd -- measure
+cargo run -p baylee-db --example crowd -- tell 2026-12-28T12:00:00Z > told.txt
+```
+
+On 28.12.2026, on a build machine under load, the slowest sum of the page took
+0.6 s for a year on 17,200 games of 92 days and 6 s on ten times as many; before,
+up to 4 s and up to 15 s. Time them also as the planner may go wrong
+(`ALTER DATABASE crowd SET enable_hashjoin = off` and `enable_mergejoin = off`, or
+`plan_cache_mode = force_generic_plan`), and on a copy without statistics.
+
 ## Ranked host bindings
 
 `ranked_run` maps a Central match UUID to one immutable game UUID. In a
