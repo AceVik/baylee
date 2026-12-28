@@ -6072,7 +6072,7 @@ answers another question than the one that was pressed.
 The first press of a finger after a mouse is the other half: it changes
 `InputClass`, by which controls are measured, and so redrew the very tray it
 was on. The class changes only once nothing is down any more
-(`kit::size::follow_the_input`), so no reader has to hold it back itself.
+(`kit::hands::follow_the_input`), so no reader has to hold it back itself.
 
 **Keys.** Each face is built from its `TabOrder` (`lobby/front/keys.rs`)
 and walked by the kit's walker. The fields stay the lobby's own editor (a
@@ -10086,7 +10086,7 @@ stands, in every window and with a finger.
 - **With a finger** (a phone, or a table squeezed into a phone's window)
   every room and control is 44 px on the glass and a tag that tall. The first
   tap after a mouse changes the sheet once the finger has lifted
-  (`kit::size::follow_the_input`): redrawn under it, the sheet would lose
+  (`kit::hands::follow_the_input`): redrawn under it, the sheet would lose
   the tap.
 
 `/state.journeys.map` reports the map standing: every room's state and box,
