@@ -9014,6 +9014,12 @@ the engine that began it.
   that cannot resume it, and any other game that is not kept hold the restart
   back. While an update is ready and such a game runs, the gateway offers no
   ranked capacity, so it empties.
+- **What it takes.** The engine that began the match is 0.5.5 or later: an
+  older one resumes no ranked duel, and an older gateway wrote down neither the
+  opening nor the match, so the first update to 0.5.5 waits for the last ranked
+  match. And Central keeps a running match when its host offers another build
+  (its `docs/ranked.md` §"A host that comes back updated"): that Central is
+  deployed before the first gateway of 0.5.5.
 
 ### Engine control for a protected ranked assignment
 
