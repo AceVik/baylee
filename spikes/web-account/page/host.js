@@ -16,7 +16,7 @@ const does = {
     glue = await import(script);
     wasm = await glue.default({ module_or_path: self.compiled });
   },
-  deal(seed, search) { probe?.free(); probe = new glue.HostProbe(seed, search); return !!probe; },
+  deal(seed, search) { probe?.free(); probe = glue.HostProbe.deal(seed, search); return !!probe; },
   // Plays until the game is over, or for `limit` ms; the slowest steps last.
   play(limit) {
     const steps = [], until = performance.now() + limit;

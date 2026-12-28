@@ -21,8 +21,7 @@ pub struct HostProbe(LocalGame);
 
 #[wasm_bindgen]
 impl HostProbe {
-    #[wasm_bindgen(constructor)]
-    pub fn new(seed: u32, search: bool) -> Option<HostProbe> {
+    pub fn deal(seed: u32, search: bool) -> Option<HostProbe> {
         // `host::demo_duel`, which the shipped client leaves out.
         let near = baylee_cards::decks::load_acceptance(DECKS, "Allytifact").ok()?;
         let far = baylee_cards::decks::load_acceptance(DECKS, "Victory").ok()?;
