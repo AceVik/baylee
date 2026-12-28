@@ -57,6 +57,7 @@ pub(super) fn summary(
         "accept_known_triggers": prefs.trigger_order.accept_known,
         "trigger_rule_count": prefs.trigger_order.rules.len(),
         "trigger_rules_unsaid": prefs.trigger_order.unsaid,
+        "skip_indifferent_triggers": prefs.trigger_order.skip_same,
         "trigger_reach": prefs.trigger_order.reach,
         "reduce_motion": prefs.reduce_motion,
         "motion_speed": prefs.motion_speed,

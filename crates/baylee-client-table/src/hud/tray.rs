@@ -716,7 +716,7 @@ pub fn sync_tray(
     mode: Res<crate::face::FaceMode>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (rows, mut carry, (syntax, prefs, input)): (TrayRows, ResMut<TrayCarry>, TrayAside),
+    (rows, mut carry, (syntax, prefs, input, drag)): (TrayRows, ResMut<TrayCarry>, TrayAside),
 ) {
     let Ok(root) = tree.root.single() else {
         // No overlay yet. Nothing of ours can be standing either — a despawn
@@ -958,6 +958,7 @@ pub fn sync_tray(
                 ui,
                 touch,
                 scroll_y,
+                snap: drag.as_deref().and_then(triggers::drag::TriggerDrag::snap),
             };
             (sheet, stand)
         }),
@@ -1057,6 +1058,7 @@ pub type TrayAside<'w> = (
     Option<Res<'w, TraySyntax>>,
     Option<Res<'w, crate::prefs::Prefs>>,
     Option<Res<'w, crate::shellkit::InputClass>>,
+    Option<Res<'w, triggers::drag::TriggerDrag>>,
 );
 
 /// What the pointer had made of each row when [`sync_tray`] last tore the

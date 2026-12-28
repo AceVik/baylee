@@ -8,7 +8,37 @@ use baylee_client_core::triggerorder::sheet;
 use baylee_view::{OrderedTrigger, StackItem};
 
 /// Room over and under a card row.
-const AIR: f32 = 3.0;
+pub(super) const AIR: f32 = 3.0;
+
+/// How much of a row the game never comes to is still seen.
+const SPENT: f32 = 0.45;
+
+/// Shown only while its row is pointed at, or where the keyboard is on it:
+/// what every row could say, said once.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TriggerHand {
+    row: Entity,
+    /// The keyboard is on the row.
+    stays: bool,
+}
+
+/// Shows a row's hands while it is pointed at.
+pub fn show_the_hands(
+    rows: Query<&bevy::picking::hover::Hovered, With<TriggerRow>>,
+    mut hands: Query<(&TriggerHand, &mut Visibility)>,
+) {
+    for (hand, mut shown) in &mut hands {
+        let over = rows.get(hand.row).is_ok_and(|over| over.0);
+        let want = if hand.stays || over {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *shown != want {
+            *shown = want;
+        }
+    }
+}
 
 /// The trigger's card by the name the player reads.
 pub(super) fn name_of(drawn: &Drawn<'_>, trigger: &OrderedTrigger) -> String {
@@ -38,22 +68,28 @@ fn sentence(trigger: &OrderedTrigger, faces: &FaceCtx<'_>) -> Option<String> {
 }
 
 /// What the row's event was about, as far as this seat may read it.
-fn about(drawn: &Drawn<'_>, trigger: &OrderedTrigger, copies: usize, players: bool) -> String {
+fn about(drawn: &Drawn<'_>, trigger: &OrderedTrigger, state: Standing) -> String {
     let view = drawn.grid.view;
-    let player = trigger.about_player.filter(|_| players).and_then(|seat| {
-        if seat == view.seat {
-            return Some(Phrase::You.text(drawn.lang).to_owned());
-        }
-        drawn
-            .grid
-            .statics
-            .seats
-            .iter()
-            .find(|identity| identity.player == seat)
-            .map(|identity| identity.display_name.clone())
-    });
+    let player = trigger
+        .about_player
+        .filter(|_| state.players)
+        .and_then(|seat| {
+            if seat == view.seat {
+                return Some(Phrase::You.text(drawn.lang).to_owned());
+            }
+            drawn
+                .grid
+                .statics
+                .seats
+                .iter()
+                .find(|identity| identity.player == seat)
+                .map(|identity| identity.display_name.clone())
+        });
     // Copies stand for several events: one object's name would be one of them.
-    let object = trigger.about_name.as_ref().filter(|_| copies == 1);
+    let object = trigger
+        .about_name
+        .as_ref()
+        .filter(|_| state.objects && state.copies == 1);
     // In the player's language where the object can still be looked up.
     let object = object.map(|name| {
         trigger
@@ -85,10 +121,13 @@ pub(super) fn spawn_rows(
     cards: &mut Option<&mut UiCards<'_>>,
 ) {
     let waiting = &drawn.grid.view.trigger_order;
-    // "About you" on every row says nothing the question did not.
-    let players = waiting
-        .windows(2)
-        .any(|t| t[0].about_player != t[1].about_player);
+    // "About you" on every row says nothing the question did not, and nor
+    // does the one creature all of them are about.
+    let differ = |same: fn(&OrderedTrigger, &OrderedTrigger) -> bool| {
+        waiting.windows(2).any(|t| !same(&t[0], &t[1]))
+    };
+    let players = differ(|a, b| a.about_player == b.about_player);
+    let objects = differ(|a, b| (a.about_object, &a.about_name) == (b.about_object, &b.about_name));
     for (place, run) in runs.iter().enumerate() {
         let handle = run.first();
         let row = drawn.rows.iter().find(|row| Some(&row.id) == handle);
@@ -103,19 +142,44 @@ pub(super) fn spawn_rows(
                 carried: handle.is_some_and(|h| drawn.sheet.desk.carried.contains(h)),
                 focused: members().any(|r| r.standing.focused),
                 players,
+                objects,
+                fatal: outlook.ends_me(drawn, place),
+                never: outlook.never(place),
             };
             let slot = spawn_row(commands, drawn, look, row, trigger, state);
             let picture =
                 spawn_picture(commands, drawn, look, row, trigger, textures, assets, cards);
-            let plate = spawn_plate(commands, drawn, look, trigger, state, picture);
+            let plate = spawn_plate(commands, drawn, look, trigger, state, (slot, picture));
             commands.entity(slot).add_child(plate);
             if outlook.speaks {
                 let step = outlook::spawn_step(commands, drawn, look, outlook, place);
                 commands.entity(slot).add_child(step);
             }
+            if state.never {
+                spawn_spent(commands, slot, look);
+            }
             commands.entity(list).add_child(slot);
         }
     }
+}
+
+/// Dims the row and its place, and leaves what is said beside it alone.
+fn spawn_spent(commands: &mut Commands, slot: Entity, look: Look) {
+    let spent = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: look.px(SIDE + look.outlook + GAP),
+                top: px(0),
+                bottom: px(0),
+                ..default()
+            },
+            BackgroundColor(palette::DOCK_GROUND.with_alpha(1.0 - SPENT)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(slot).add_child(spent);
 }
 
 /// How a row stands among the others.
@@ -129,7 +193,13 @@ struct Standing {
     /// In the player's hand, over the others.
     carried: bool,
     focused: bool,
+    /// The rows are about different players, and about different objects.
     players: bool,
+    objects: bool,
+    /// The asking player is out once it has resolved.
+    fatal: bool,
+    /// The game is over before it resolves.
+    never: bool,
 }
 
 /// The row itself, with its place on the rail.
@@ -171,6 +241,13 @@ fn spawn_row(
         ))
         .observe(drag::pressed)
         .id();
+    if state.of > 1 && !look.touch {
+        commands
+            .entity(slot)
+            .insert(crate::shellkit::pointer::Grabbable {
+                held: state.carried,
+            });
+    }
     let rail = commands
         .spawn((
             Node {
@@ -186,6 +263,7 @@ fn spawn_row(
         .id();
     // The line between the places runs on from row to row.
     let middle = look.rail() / 2.0 - 1.0;
+    let last = state.place + 1 == state.of;
     let track = commands
         .spawn((
             Node {
@@ -197,34 +275,28 @@ fn spawn_row(
                 } else {
                     look.px(-AIR)
                 },
-                bottom: if state.place + 1 == state.of {
-                    percent(50)
-                } else {
-                    look.px(-AIR)
-                },
+                bottom: look.px(if last { 4.0 } else { -AIR }),
                 ..default()
             },
             BackgroundColor(palette::LOG_GLASS_EDGE),
             Pickable::IGNORE,
         ))
         .id();
-    let lit = state.focused || state.held;
     let side = if look.close { 24.0 } else { 28.0 };
-    let number = say(
-        commands,
-        drawn.pen(look),
-        &(state.place + 1).to_string(),
-        (
-            if look.close { 12.5 } else { 14.0 },
-            if lit {
-                palette::DOCK_GROUND
-            } else {
-                palette::DOCK_INK
-            },
-        ),
-        true,
-        false,
-    );
+    let size = if look.close { 12.5 } else { 14.0 };
+    // Where the player falls the place is a skull: nothing below it counts.
+    let number = if state.fatal {
+        mark(commands, drawn.pen(look), '\u{f54c}', size, RED)
+    } else {
+        say(
+            commands,
+            drawn.pen(look),
+            &(state.place + 1).to_string(),
+            (size, Color::WHITE),
+            true,
+            false,
+        )
+    };
     let stop = commands
         .spawn((
             Node {
@@ -232,25 +304,36 @@ fn spawn_row(
                 height: look.px(side),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border: UiRect::all(look.px(1)),
+                border: UiRect::all(look.px(if state.fatal { 1.5 } else { 1.0 })),
                 border_radius: BorderRadius::MAX,
                 ..default()
             },
-            BackgroundColor(if lit {
-                palette::CANDLE
-            } else {
-                palette::DOCK_GROUND
-            }),
-            BorderColor::all(if lit {
-                palette::CANDLE
-            } else {
-                palette::LOG_GLASS_EDGE
-            }),
+            BackgroundColor(palette::DOCK_GROUND.with_alpha(1.0)),
+            BorderColor::all(if state.fatal { RED } else { SOFT }),
             Pickable::IGNORE,
         ))
         .add_child(number)
         .id();
     commands.entity(rail).add_children(&[track, stop]);
+    if last {
+        // The rail runs on to what resolves last, and ends in its arrow.
+        let tip = mark(commands, drawn.pen(look), '\u{f0d7}', 13.0, SOFT);
+        let tip = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    bottom: look.px(-3),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_child(tip)
+            .id();
+        commands.entity(rail).add_child(tip);
+    }
     commands.entity(slot).add_child(rail);
     slot
 }
@@ -302,15 +385,14 @@ fn spawn_plate(
     look: Look,
     trigger: &OrderedTrigger,
     state: Standing,
-    picture: Entity,
+    (slot, picture): (Entity, Entity),
 ) -> Entity {
     let pen = drawn.pen(look);
-    let edge = if state.held || state.carried {
+    // The accent rings the one row the keys act on, and nothing else here.
+    let edge = if state.held || state.carried || state.focused {
         palette::CANDLE
-    } else if state.focused {
-        palette::CANDLE_EDGE
     } else {
-        palette::LOG_GLASS_RULE
+        EDGE
     };
     let plate = commands
         .spawn((
@@ -321,15 +403,11 @@ fn spawn_plate(
                 align_items: AlignItems::Center,
                 column_gap: look.px(GAP),
                 padding: UiRect::axes(look.px(GAP), look.px(if look.close { 4.0 } else { 8.0 })),
-                border: UiRect::all(look.px(1)),
-                border_radius: BorderRadius::all(look.px(6)),
+                border: UiRect::all(look.px(1.5)),
+                border_radius: BorderRadius::all(look.px(PLATE_RADIUS)),
                 ..default()
             },
-            BackgroundColor(if state.held {
-                palette::CANDLE_WASH
-            } else {
-                PLATE
-            }),
+            BackgroundColor(if state.held { KEY_LIT } else { PLATE }),
             BorderColor::all(edge),
             Pickable::IGNORE,
         ))
@@ -339,7 +417,11 @@ fn spawn_plate(
         // It hides what it passes over.
         commands
             .entity(plate)
-            .insert((BackgroundColor(LIFTED), palette::elevation_sheet()));
+            .insert((BackgroundColor(LIFTED), lifted_shadow(look)));
+    }
+    if !look.touch && state.of > 1 {
+        let grip = spawn_hold(commands, pen, look, slot, state.held || state.carried);
+        commands.entity(plate).add_child(grip);
     }
     let body = commands
         .spawn((
@@ -369,13 +451,13 @@ fn spawn_plate(
             commands,
             pen,
             &format!("\u{d7}{}", state.copies),
-            (look.name(), palette::CANDLE),
+            (look.name(), Color::WHITE),
             true,
             false,
         );
         commands.entity(head).add_child(copies);
     }
-    let about = about(drawn, trigger, state.copies, state.players);
+    let about = about(drawn, trigger, state);
     if !about.is_empty() {
         let glyph = mark(commands, pen, '\u{f061}', 9.0, SOFT);
         let about = say(commands, pen, &about, (look.words(), SOFT), false, false);
@@ -389,9 +471,49 @@ fn spawn_plate(
     commands.entity(plate).add_child(body);
     let marks = spawn_marks(commands, drawn, look, trigger);
     commands.entity(plate).add_child(marks);
-    let hands = spawn_hands(commands, drawn, look, trigger, state);
+    let hands = spawn_hands(commands, drawn, look, trigger, state, slot);
     commands.entity(plate).add_child(hands);
     plate
+}
+
+/// The dots at the row's edge that say it can be carried.
+fn spawn_hold(
+    commands: &mut Commands,
+    pen: Pen<'_>,
+    look: Look,
+    row: Entity,
+    stays: bool,
+) -> Entity {
+    let dots = mark(commands, pen, '\u{f58e}', 9.0, SOFT.with_alpha(0.7));
+    commands
+        .spawn((
+            TriggerHand { row, stays },
+            Node {
+                position_type: PositionType::Absolute,
+                left: look.px(0),
+                width: look.px(GAP),
+                top: px(0),
+                bottom: px(0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Visibility::Hidden,
+            Pickable::IGNORE,
+        ))
+        .add_child(dots)
+        .id()
+}
+
+/// The shadow of a row in the player's hand.
+fn lifted_shadow(look: Look) -> BoxShadow {
+    BoxShadow::new(
+        Color::srgba(0.0, 0.0, 0.0, 0.45),
+        px(0),
+        look.px(6),
+        px(0),
+        look.px(18),
+    )
 }
 
 /// The sentence, with what the trigger does standing out from when it does
@@ -489,7 +611,7 @@ fn spawn_marks(
         if !is {
             continue;
         }
-        let glyph = mark(commands, drawn.pen(look), glyph, 11.0, palette::CANDLE);
+        let glyph = mark(commands, drawn.pen(look), glyph, 11.0, SOFT);
         let chip = commands
             .spawn((
                 Node {
@@ -497,10 +619,11 @@ fn spawn_marks(
                     height: look.px(22),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
+                    border: UiRect::all(look.px(1)),
                     border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                BackgroundColor(palette::CANDLE_WASH),
+                BorderColor::all(SOFT.with_alpha(0.55)),
                 Hint(phrase.text(drawn.lang).to_owned()),
                 Pickable {
                     should_block_lower: false,
@@ -522,6 +645,7 @@ fn spawn_hands(
     look: Look,
     trigger: &OrderedTrigger,
     state: Standing,
+    slot: Entity,
 ) -> Entity {
     let pen = drawn.pen(look);
     let lang = drawn.lang;
@@ -579,6 +703,11 @@ fn spawn_hands(
     }
     let arrows = commands
         .spawn((
+            TriggerHand {
+                row: slot,
+                stays: state.focused || state.held,
+            },
+            Visibility::Hidden,
             Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: look.px(1),

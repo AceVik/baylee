@@ -243,8 +243,8 @@ fn three_with_a_choice() {
         ask(client, "Ornithopter")?;
         at_every_size(client, "three")?;
         client.hover(press("Way(TargetsFirst)"))?;
-        client.wait_until("its tooltip", |s| !s.at("/tooltip").is_null())?;
-        client.screenshot("tooltip-full-hd")?;
+        client.wait_until("its name in the head", |s| s.shows("Mit Ziel zuerst"))?;
+        client.screenshot("tool-named-full-hd")?;
         client.hover(press("Reach(Always)"))?;
         client.wait_until("its tooltip", |s| !s.at("/tooltip").is_null())?;
         client.screenshot("reach-tooltip-full-hd")?;

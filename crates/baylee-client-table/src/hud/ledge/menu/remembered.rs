@@ -9,7 +9,7 @@
 //! It opens from the game menu, from the note that says the memory has just
 //! answered (`hud::recallnote`) and from the stack panel. A page is short:
 //! the account may hold 64 answers and 128 pairs.
-use super::parts::{Pressed, caption, chip, row, scroll};
+use super::parts::{Pressed, caption, chip, icon_chip, row, scroll};
 use super::{Duel, Lang, Phrase, UiFonts, palette, tf};
 use crate::cardtext::{self, CardTexts};
 use crate::choices::Page as Cut;
@@ -250,6 +250,32 @@ pub(super) fn show(
             .entity(stop)
             .insert(Hint(Phrase::RecallStopHint.text(lang).to_owned()));
     }
+    if !page.lines.is_empty() {
+        let sure = page.sure;
+        let says = if sure {
+            Phrase::RecallForgetSure
+        } else {
+            Phrase::RecallForgetAll
+        };
+        let says = says.text(lang);
+        icon_chip(
+            commands,
+            top,
+            fonts,
+            ('\u{f1f8}', says.to_owned()),
+            sure,
+            move |on| {
+                if sure {
+                    forget_all(on);
+                } else if let Some(list) = on.duel.recall.list.as_mut() {
+                    list.sure = true;
+                }
+            },
+        );
+        if sure {
+            words_in(commands, panel, fonts, says, 12.0, palette::DANGER);
+        }
+    }
     let title = Phrase::RecallTitle.text(lang);
     let heading = if page.cut.count > 1 {
         format!("{title} · {} / {}", page.cut.index + 1, page.cut.count)
@@ -317,21 +343,6 @@ pub(super) fn show(
         commands
             .entity(sorts)
             .insert(Hint(Phrase::TriggerOrderAcceptDetail.text(lang).to_owned()));
-    }
-    if !page.lines.is_empty() {
-        let sure = page.sure;
-        let label = if sure {
-            Phrase::RecallForgetSure
-        } else {
-            Phrase::RecallForgetAll
-        };
-        chip(commands, panel, fonts, label.text(lang), sure, move |on| {
-            if sure {
-                forget_all(on);
-            } else if let Some(list) = on.duel.recall.list.as_mut() {
-                list.sure = true;
-            }
-        });
     }
 }
 
@@ -457,8 +468,11 @@ fn pair_line(
     }
 }
 
-/// The width of a card's picture beside its ability.
-const PICTURE: f32 = 36.0;
+/// The width of a card's picture in a rule, and where it holds many.
+const PICTURE: f32 = 34.0;
+const SMALL: f32 = 25.0;
+/// Pictures of the larger width a line has room for.
+const LARGE: usize = 3;
 
 /// The place of a card's picture in a rule's line, until [`hang_pictures`]
 /// has filled it.
@@ -487,8 +501,65 @@ pub fn hang_pictures(
     }
 }
 
-/// A rule: how far it reaches, its abilities in their order, and the ways to
-/// turn it round, to be asked again, and to forget it.
+/// An order in one line: the pictures of its cards with an arrow between
+/// them, the first to resolve first. What has no card of its own is a plain
+/// tile.
+pub(in crate::hud) fn order_strip(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    keys: &[TriggerKey],
+    width: f32,
+    ink: Color,
+) -> Entity {
+    let strip = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(5),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for (place, key) in keys.iter().enumerate() {
+        if place > 0 {
+            let arrow = commands
+                .spawn((
+                    Text::new("\u{f054}"),
+                    crate::hud::icon_tf(fonts, 9.0),
+                    TextColor(ink),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(strip).add_child(arrow);
+        }
+        let picture = commands
+            .spawn((
+                Node {
+                    width: px(width),
+                    height: px(width * 88.0 / 63.0),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(px(2)),
+                    ..default()
+                },
+                BackgroundColor(palette::DIALOG_LIT),
+                Pickable::IGNORE,
+            ))
+            .id();
+        if let TriggerKey::Card(ability) = key {
+            commands.entity(picture).insert(RulePicture(ability.card));
+        }
+        commands.entity(strip).add_child(picture);
+    }
+    strip
+}
+
+/// A rule in one line: how far it reaches, its cards in their order, and the
+/// ways to turn it round, to be asked again, and to forget it. What each card
+/// does is said where its picture is pointed at.
 fn rule_line(
     commands: &mut Commands,
     body: Entity,
@@ -497,62 +568,54 @@ fn rule_line(
     (reach, rule): (Reach, &Rule),
     texts: Option<&CardTexts>,
 ) {
-    let reaches = if reach == Reach::Game {
-        Phrase::TriggerReachGame
+    let (glyph, reaches, tip) = crate::hud::tray::triggers::foot::told(reach);
+    let line = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                padding: UiRect::vertical(px(3)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(body),
+        ))
+        .id();
+    commands.spawn((
+        Text::new(glyph.to_string()),
+        crate::hud::icon_tf(fonts, 13.0),
+        TextColor(palette::DIALOG_SOFT),
+        Node {
+            width: px(18),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        Hint(format!("{}\n{}", reaches.text(lang), tip.text(lang))),
+        Pickable::default(),
+        ChildOf(line),
+    ));
+    let width = if rule.keys().len() > LARGE {
+        SMALL
     } else {
-        Phrase::TriggerReachAlways
+        PICTURE
     };
-    let head = Phrase::TriggerRuleHead.fill(lang, &[reaches.text(lang)]);
-    caption(commands, body, fonts, &head);
-    for (place, key) in rule.keys().iter().enumerate() {
-        let (name, text) = describe(*key, lang, texts);
-        let line = commands
-            .spawn((
-                Node {
-                    align_items: AlignItems::Center,
-                    column_gap: px(8),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-                ChildOf(body),
-            ))
-            .id();
-        let picture = commands
-            .spawn((
-                Node {
-                    width: px(PICTURE),
-                    height: px(PICTURE * 88.0 / 63.0),
-                    flex_shrink: 0.0,
-                    border_radius: BorderRadius::all(px(2)),
-                    ..default()
-                },
-                BackgroundColor(palette::DIALOG_LIT),
-                Pickable::IGNORE,
-                ChildOf(line),
-            ))
-            .id();
-        if let TriggerKey::Card(ability) = key {
-            commands.entity(picture).insert(RulePicture(ability.card));
-        }
-        let said = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    flex_grow: 1.0,
-                    flex_basis: px(0),
-                    min_width: px(0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-                ChildOf(line),
-            ))
-            .id();
-        let label = format!("{}. {name}", place + 1);
-        words_in(commands, said, fonts, &label, 13.0, palette::CANDLE);
-        words_in(commands, said, fonts, &text, 11.5, palette::DIALOG_SOFT);
-    }
-    let marks = row(commands, body);
+    let strip = order_strip(commands, fonts, rule.keys(), width, palette::DIALOG_SOFT);
+    commands
+        .entity(strip)
+        .insert((
+            Hint(sentences(rule.keys(), lang, texts)),
+            Pickable::default(),
+        ))
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.flex_wrap = FlexWrap::Wrap;
+            node.row_gap = px(4);
+            node.flex_grow = 1.0;
+            node.flex_shrink = 1.0;
+            node.flex_basis = px(0);
+        });
+    commands.entity(line).add_child(strip);
     let ask = format!(
         "{}\n{}",
         Phrase::TriggerRuleAsk.text(lang),
@@ -564,7 +627,7 @@ fn rule_line(
             Phrase::GuideReverse.text(lang).to_owned(),
             RuleAct::Turn,
         ),
-        ('\u{f059}', ask, RuleAct::End),
+        ('\u{f2ea}', ask, RuleAct::End),
         (
             '\u{f1f8}',
             Phrase::SeatKeyForget.text(lang).to_owned(),
@@ -572,19 +635,23 @@ fn rule_line(
         ),
     ] {
         let rule = rule.clone();
-        let mark = commands
-            .spawn((
-                Text::new(glyph.to_string()),
-                crate::hud::icon_tf(fonts, 12.0),
-                TextColor(palette::DIALOG_INK),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let button = chip(commands, marks, fonts, "", false, move |on| {
+        icon_chip(commands, line, fonts, (glyph, hint), false, move |on| {
             change_rule(on, reach, &rule, act);
         });
-        commands.entity(button).add_child(mark).insert(Hint(hint));
     }
+}
+
+/// What an order does, a paragraph for each of its cards.
+fn sentences(keys: &[TriggerKey], lang: Lang, texts: Option<&CardTexts>) -> String {
+    let said: Vec<String> = keys
+        .iter()
+        .enumerate()
+        .map(|(place, key)| {
+            let (name, text) = describe(*key, lang, texts);
+            format!("{}. {name}\n{text}", place + 1)
+        })
+        .collect();
+    said.join("\n")
 }
 
 /// What is done to a rule.

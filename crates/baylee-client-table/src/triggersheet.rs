@@ -11,7 +11,7 @@ use crate::settings::store;
 use baylee_client_core::arrange::Row;
 use baylee_client_core::interaction::Interaction;
 use baylee_client_core::triggerorder::book::Book;
-use baylee_client_core::triggerorder::rule::{NoRule, Reach, Rule};
+use baylee_client_core::triggerorder::rule::{NoRule, Reach, Rule, Rules};
 use baylee_client_core::triggerorder::sheet::{self, Pressing, Ruled, Sheet};
 use baylee_client_core::triggerorder::ways::Way;
 use baylee_core::ids::{ObjectId, PlayerId};
@@ -374,6 +374,27 @@ pub fn keep_the_book(mut duel: ResMut<Duel>, time: Res<Time>) {
         });
     if over {
         duel.triggers.note = None;
+    }
+}
+
+/// The rules this game keeps for sorting triggers.
+#[must_use]
+pub fn rules_here(duel: &Duel) -> usize {
+    game(duel)
+        .and_then(|game| Some(duel.triggers.book()?.rules(&game)?.len()))
+        .unwrap_or_default()
+}
+
+/// Lets this game's rules go.
+pub fn forget_here(duel: &mut Duel) {
+    if let Some(game) = game(duel) {
+        duel.triggers.change(|book| {
+            book.change(&game, |rules| {
+                let some = !rules.is_empty();
+                *rules = Rules::default();
+                some
+            })
+        });
     }
 }
 

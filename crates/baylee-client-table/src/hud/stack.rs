@@ -789,6 +789,17 @@ pub fn fold_the_stack(
     {
         for (computed, place, seen) in &menu {
             if *seen != Visibility::Hidden && computed.size().y > 0.0 {
+                // One that stands beside the column takes nothing from it.
+                let menu_right =
+                    (place.translation.x + computed.size().x * 0.5) * computed.inverse_scale_factor;
+                let column = windows
+                    .single()
+                    .map_or(0.0, |w| crate::hud::scale::space(w, ui.as_deref()).x)
+                    - room.right
+                    - room.width;
+                if menu_right <= column {
+                    continue;
+                }
                 let menu_top =
                     (place.translation.y - computed.size().y * 0.5) * computed.inverse_scale_factor;
                 room.max_height = room.max_height.min((menu_top - room.top - 8.0).max(80.0));

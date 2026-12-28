@@ -435,9 +435,35 @@ pub(crate) struct SettingsView {
     /// (`table_settings`): only the sections `Section::at_table` admits are
     /// offered. Set while the table plays, and put down with it.
     pub(crate) over_table: bool,
+    /// The rules for sorting triggers the game under the screen keeps.
+    pub(crate) game_rules: GameRules,
     /// The card cache's block.
     pub(crate) fill: card_fill::FillView,
 }
+/// The rules for sorting triggers a game keeps, as the settings over its
+/// table show them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum GameRules {
+    /// No game stands under the screen.
+    #[default]
+    NoGame,
+    /// So many.
+    Kept(usize),
+    /// They are to be forgotten, which only the table can do.
+    Forgets,
+}
+
+impl GameRules {
+    /// How many there are to show.
+    #[must_use]
+    pub(crate) const fn count(self) -> usize {
+        match self {
+            Self::Kept(count) => count,
+            Self::NoGame | Self::Forgets => 0,
+        }
+    }
+}
+
 /// The settings overlay's state.
 ///
 /// Not a `Screen`: the lobby's state machine is about what the *gateway* has

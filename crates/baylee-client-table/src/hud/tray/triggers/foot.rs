@@ -1,11 +1,20 @@
 //! The sheet's foot: how many wait and what the order leads to, and under it
 //! how far the answer reaches beside the button that sends it.
+//!
+//! What the button does is said on the button: it sends, it sends and keeps,
+//! or, where the order on show gives the game away for certain, it takes the
+//! suggestion instead.
 
 #[allow(clippy::wildcard_imports)] // the sheet's own vocabulary
 use super::*;
 use baylee_client_core::triggerorder::rule::NoRule;
+use baylee_client_core::triggerorder::sheet::Pressing;
 
 use crate::hud::{PromptAction, PromptButton};
+
+/// The segment of the whole game, while the sheet points at it once.
+#[derive(Component)]
+pub struct TriggerGlow;
 
 /// How many triggers wait.
 pub(super) fn spawn_count(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
@@ -18,6 +27,43 @@ pub(super) fn spawn_count(commands: &mut Commands, drawn: &Drawn<'_>, look: Look
         true,
         false,
     )
+}
+
+/// The switch that spares the player this question where its order is all the
+/// same, offered while such a question stands.
+fn spawn_skip(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Option<Entity> {
+    drawn.sheet.makes_no_difference().then(|| {
+        let lang = drawn.lang;
+        let skip = key(
+            commands,
+            drawn.pen(look),
+            look,
+            '\u{f1f6}',
+            TriggerPress::SkipSame,
+            format!(
+                "{}\n{}",
+                Phrase::TriggerSkipSame.text(lang),
+                Phrase::TriggerSkipSameTip.text(lang)
+            ),
+            if drawn.sheet.desk.skips_same {
+                &Tells::On
+            } else {
+                &Tells::Ready
+            },
+        );
+        if !look.touch {
+            // As high as the line it stands in.
+            commands
+                .entity(skip)
+                .entry::<Node>()
+                .and_modify(move |mut node| {
+                    node.width = look.px(24);
+                    node.height = look.px(24);
+                    node.margin = UiRect::vertical(look.px(-3));
+                });
+        }
+        skip
+    })
 }
 
 pub(super) fn spawn_foot(
@@ -54,23 +100,33 @@ pub(super) fn spawn_foot(
         ))
         .id();
     let sums = line(commands, look, GAP, JustifyContent::SpaceBetween);
+    let counted = line(commands, look, 6.0, JustifyContent::FlexStart);
     let count = spawn_count(commands, drawn, look);
+    commands.entity(counted).add_child(count);
+    if let Some(skip) = spawn_skip(commands, drawn, look) {
+        commands.entity(counted).add_child(skip);
+    }
     let total = outlook::spawn_total(commands, drawn, look, outlook);
-    commands.entity(sums).add_children(&[count, total]);
+    commands.entity(sums).add_children(&[counted, total]);
     let acts = line(commands, look, GAP, JustifyContent::Center);
     commands
         .entity(acts)
         .entry::<Node>()
         .and_modify(move |mut node| node.flex_grow = 1.0);
-    let reach = spawn_reach(commands, drawn, look, pile);
-    let confirm = spawn_confirm(commands, drawn, look);
-    commands.entity(acts).add_children(&[reach, confirm]);
+    let pressing = drawn.sheet.pressing(pile);
+    let left = if matches!(pressing, Pressing::Takes(_)) {
+        spawn_anyway(commands, drawn, look, false)
+    } else {
+        spawn_reach(commands, drawn, look, pile)
+    };
+    let confirm = spawn_confirm(commands, drawn, look, pile, false);
+    commands.entity(acts).add_children(&[left, confirm]);
     commands.entity(foot).add_children(&[sums, acts]);
     foot
 }
 
 /// The mark, the name and the sentence of a reach.
-pub(super) const fn told(reach: Reach) -> (char, Phrase, Phrase) {
+pub(in crate::hud) const fn told(reach: Reach) -> (char, Phrase, Phrase) {
     match reach {
         Reach::Once => (
             '\u{f256}',
@@ -112,8 +168,18 @@ fn why_not(drawn: &Drawn<'_>, why: &NoRule) -> String {
     }
 }
 
-/// How far the answer reaches: one control of four parts, of which the chosen
-/// one says its name.
+/// The height of what stands in the foot's line of buttons.
+const fn high(look: Look) -> f32 {
+    if look.touch { look.finger } else { 36.0 }
+}
+
+/// The side of one part of the reach.
+const fn segment(look: Look) -> f32 {
+    if look.touch { look.finger } else { 44.0 }
+}
+
+/// How far the answer reaches: four parts of one size, which never move. What
+/// the chosen one is called stands on the button that acts on it.
 fn spawn_reach(
     commands: &mut Commands,
     drawn: &Drawn<'_>,
@@ -123,16 +189,14 @@ fn spawn_reach(
     let pen = drawn.pen(look);
     let lang = drawn.lang;
     let rule = drawn.sheet.rule_for(pile);
-    let now = crate::triggersheet::reach_of(drawn.sheet, rule.is_ok());
+    let kept = drawn.sheet.gives_away(pile).is_none();
+    let now = crate::triggersheet::reach_of(drawn.sheet, pile);
+    let offers = drawn.sheet.offers_a_rule();
     let control = commands
         .spawn((
             Node {
-                height: look.px(look.key().max(36.0)),
-                // Half the line, or on a low window what its words need.
-                flex_grow: if look.short { 0.0 } else { 1.0 },
-                flex_shrink: if look.short { 0.0 } else { 1.0 },
-                flex_basis: if look.short { Val::Auto } else { look.px(0) },
-                min_width: look.px(0),
+                height: look.px(high(look)),
+                flex_shrink: 0.0,
                 border: UiRect::all(look.px(1)),
                 border_radius: btn_radius(),
                 overflow: Overflow::clip(),
@@ -146,16 +210,21 @@ fn spawn_reach(
     for reach in Reach::ALL {
         let (glyph, name, says) = told(reach);
         let chosen = reach == now;
-        let dead = reach.rules() && rule.is_err();
+        let dead = (reach.rules() && rule.is_err()) || (reach != Reach::Once && !kept);
         let ink = if chosen {
-            palette::CANDLE
+            Color::WHITE
         } else if dead {
             SOFT.with_alpha(0.38)
         } else {
             SOFT
         };
-        let glyph = mark(commands, pen, glyph, 13.0, ink);
+        let glyph = mark(commands, pen, glyph, 14.0, ink);
         let hint = match &rule {
+            _ if dead && !kept => format!(
+                "{}\n{}",
+                name.text(lang),
+                Phrase::TriggerSortNotKept.text(lang)
+            ),
             Err(why) if dead => format!("{}\n{}", name.text(lang), why_not(drawn, why)),
             _ => format!("{}\n{}", keyed(lang, name.text(lang), "M"), says.text(lang)),
         };
@@ -163,39 +232,21 @@ fn spawn_reach(
             .spawn((
                 Node {
                     height: percent(100),
-                    width: if chosen {
-                        Val::Auto
-                    } else {
-                        look.px(look.key().max(38.0))
-                    },
-                    flex_grow: if chosen { 1.0 } else { 0.0 },
-                    min_width: look.px(0),
-                    column_gap: look.px(8),
-                    padding: UiRect::horizontal(look.px(8)),
+                    width: look.px(segment(look)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
+                    border: UiRect::all(look.px(1.5)),
                     border_radius: btn_radius(),
                     ..default()
                 },
-                BackgroundColor(if chosen {
-                    palette::CANDLE_WASH
-                } else {
-                    Color::NONE
-                }),
+                BackgroundColor(if chosen { KEY_LIT } else { Color::NONE }),
+                BorderColor::all(Color::NONE),
                 Hint(hint),
             ))
             .add_child(glyph)
             .id();
-        if chosen {
-            let words = say(
-                commands,
-                pen,
-                name.text(lang),
-                (13.0, palette::CANDLE),
-                true,
-                false,
-            );
-            commands.entity(part).add_child(words);
+        if offers && reach == Reach::Game && !chosen {
+            commands.entity(part).insert(TriggerGlow);
         }
         if dead {
             commands.entity(part).insert(Pickable::default());
@@ -204,7 +255,7 @@ fn spawn_reach(
                 TriggerPress::Reach(reach),
                 UiButton,
                 if chosen {
-                    Feel::tinting_to(palette::CANDLE_WASH, palette::CANDLE_WASH_LIT)
+                    Feel::tinting_to(KEY_LIT, KEY_BRIGHT)
                 } else {
                     Feel::tinting_to(Color::NONE, KEY_LIT)
                 },
@@ -215,15 +266,23 @@ fn spawn_reach(
     control
 }
 
-fn spawn_confirm(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Entity {
-    let words = say(
-        commands,
-        drawn.pen(look),
-        Phrase::BrowseConfirm.text(drawn.lang),
-        (14.0, palette::DOCK_GROUND),
-        true,
-        false,
-    );
+/// The quiet way past the warning: it sends the order on show. On the bar it
+/// is its mark alone.
+pub(super) fn spawn_anyway(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    slim: bool,
+) -> Entity {
+    let lang = drawn.lang;
+    let pen = drawn.pen(look);
+    let label = Phrase::TriggerSortAnyway.text(lang);
+    let says = if slim {
+        mark(commands, pen, '\u{f00c}', 13.0, RED)
+    } else {
+        say(commands, pen, label, (13.0, RED), true, false)
+    };
+    let four = 4.0 * segment(look) + 2.0;
     commands
         .spawn((
             UiButton,
@@ -232,9 +291,72 @@ fn spawn_confirm(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Enti
                 action: PromptAction::Confirm,
             },
             Node {
-                height: look.px(look.key().max(36.0)),
-                flex_grow: 1.0,
-                flex_basis: look.px(0),
+                height: look.px(high(look)),
+                min_width: look.px(if slim { high(look) } else { four }),
+                padding: UiRect::horizontal(look.px(if slim { 0.0 } else { 12.0 })),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(look.px(1)),
+                border_radius: btn_radius(),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            BorderColor::all(RED.with_alpha(0.75)),
+            Feel::tinting_to(Color::NONE, RED.with_alpha(0.14)),
+            Hint(format!(
+                "{}\n{}",
+                keyed(lang, label, "Shift+Enter"),
+                Phrase::TriggerSortAnywayTip.text(lang)
+            )),
+        ))
+        .add_child(says)
+        .id()
+}
+
+/// The one button in the accent's colour. On the bar it is as wide as its
+/// words.
+pub(super) fn spawn_confirm(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    pile: &[ObjectId],
+    slim: bool,
+) -> Entity {
+    let pen = drawn.pen(look);
+    let lang = drawn.lang;
+    let takes = matches!(drawn.sheet.pressing(pile), Pressing::Takes(_));
+    let reach = crate::triggersheet::reach_of(drawn.sheet, pile);
+    // The common case is one word: what the player always does is not said.
+    let says = if takes {
+        Phrase::TriggerSortTake.text(lang).to_owned()
+    } else if reach == Reach::Once || reach == drawn.sheet.usual_reach() {
+        Phrase::BrowseConfirm.text(lang).to_owned()
+    } else {
+        format!(
+            "{} \u{b7} {}",
+            Phrase::BrowseConfirm.text(lang),
+            told(reach).1.text(lang)
+        )
+    };
+    let words = say(
+        commands,
+        pen,
+        &says,
+        (14.0, palette::DOCK_GROUND),
+        true,
+        false,
+    );
+    let button = commands
+        .spawn((
+            UiButton,
+            Node {
+                height: look.px(high(look)),
+                flex_grow: if slim { 0.0 } else { 1.0 },
+                flex_basis: if slim { Val::Auto } else { look.px(0) },
+                flex_shrink: if slim { 0.0 } else { 1.0 },
+                padding: UiRect::horizontal(look.px(14)),
+                column_gap: look.px(8),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: btn_radius(),
@@ -243,6 +365,19 @@ fn spawn_confirm(commands: &mut Commands, drawn: &Drawn<'_>, look: Look) -> Enti
             BackgroundColor(palette::CANDLE),
             Feel::new(palette::CANDLE),
         ))
-        .add_child(words)
-        .id()
+        .id();
+    if takes {
+        let wand = mark(commands, pen, '\u{e2ca}', 13.0, palette::DOCK_GROUND);
+        commands
+            .entity(button)
+            .insert(TriggerPress::Way(Way::Suggested))
+            .add_child(wand);
+    } else {
+        commands.entity(button).insert(PromptButton {
+            decision_id: drawn.decision,
+            action: PromptAction::Confirm,
+        });
+    }
+    commands.entity(button).add_child(words);
+    button
 }

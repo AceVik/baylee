@@ -218,7 +218,12 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // written when the line changes.
                     hud::spawn_control_banner,
                     // What the memory answered, or that it is stopped.
-                    (hud::show_control_banner, hud::recallnote::show_recall_note).chain(),
+                    (
+                        hud::show_control_banner,
+                        hud::recallnote::show_recall_note,
+                        hud::recallnote::fade_the_note,
+                    )
+                        .chain(),
                     hud::chosen_type::sync.after(table::glide),
                     hud::describe_phase,
                     hud::highlight_player,
@@ -404,6 +409,8 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // seen, so after the rebuild that puts them elsewhere.
                     (
                         hud::tray::triggers::drag::move_the_rows,
+                        hud::tray::triggers::head::name_the_tool,
+                        hud::tray::triggers::row::show_the_hands,
                         hud::tray::triggers::tell_the_time,
                         hud::tray::triggers::light_the_table,
                     )

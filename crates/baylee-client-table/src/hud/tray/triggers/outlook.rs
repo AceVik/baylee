@@ -21,6 +21,41 @@ struct Told {
     same: bool,
 }
 
+/// One figure beside a row: whose, what changes, and what it comes to.
+struct Figure {
+    who: String,
+    glyph: Option<char>,
+    change: String,
+    result: String,
+}
+
+/// The width of a change with its mark, and of what it comes to.
+const CHANGE: f32 = 40.0;
+const RESULT: f32 = 26.0;
+/// Room between two of a figure's parts.
+const PART: f32 = 5.0;
+/// The column's narrowest, and its widest.
+const NARROWEST: f32 = 76.0;
+const COLUMN: f32 = 168.0;
+/// What a name is written smaller by than its figure.
+const SMALLER: f32 = 1.5;
+
+/// How wide this is written, near enough to lay a column out by: a letter is
+/// half as wide as it is high, and an East Asian one as wide.
+#[allow(clippy::cast_precision_loss)] // the letters of a name
+fn wide(text: &str, size: f32) -> f32 {
+    let halves: usize = text
+        .chars()
+        .map(|c| if c >= '\u{1100}' { 2 } else { 1 })
+        .sum();
+    halves as f32 * size * 0.5
+}
+
+/// The size of a figure beside a row.
+const fn size(look: Look) -> f32 {
+    if look.close { 12.0 } else { 13.5 }
+}
+
 impl Outlook {
     pub fn of(drawn: &Drawn<'_>, runs: &[Vec<ObjectId>]) -> Self {
         let forecast = drawn.sheet.forecast(runs);
@@ -29,6 +64,40 @@ impl Outlook {
             .iter()
             .any(|step| step.open || step.never || !step.moved.is_empty());
         Self { forecast, speaks }
+    }
+
+    /// The width of the column: its widest entry's, or nothing where there is
+    /// nothing to say.
+    pub fn width(&self, drawn: &Drawn<'_>, look: Look) -> f32 {
+        if !self.speaks {
+            return 0.0;
+        }
+        let name = self
+            .forecast
+            .steps
+            .iter()
+            .filter(|_| !look.narrow)
+            .flat_map(|step| told(drawn, &step.moved))
+            .map(|told| wide(&told.who, size(look) - SMALLER) + PART)
+            .fold(0.0, f32::max);
+        (name + CHANGE + PART + RESULT).clamp(NARROWEST, COLUMN)
+    }
+
+    /// Whether the asking player is out once this row has resolved.
+    pub fn ends_me(&self, drawn: &Drawn<'_>, place: usize) -> bool {
+        self.forecast.steps.get(place).is_some_and(|step| {
+            step.moved
+                .iter()
+                .any(|m| m.falls && m.who == drawn.grid.view.seat)
+        })
+    }
+
+    /// Whether the game is over before this row resolves.
+    pub fn never(&self, place: usize) -> bool {
+        self.forecast
+            .steps
+            .get(place)
+            .is_some_and(|step| step.never)
     }
 }
 
@@ -119,7 +188,8 @@ fn in_words(drawn: &Drawn<'_>, moved: &[Moved]) -> Vec<String> {
     said
 }
 
-fn signed(n: i64) -> String {
+/// A change with its sign.
+pub(super) fn signed(n: i64) -> String {
     if n < 0 {
         format!("\u{2212}{}", n.unsigned_abs())
     } else {
@@ -127,61 +197,77 @@ fn signed(n: i64) -> String {
     }
 }
 
-/// The figures of one line: life, poison, cards, and whether the player is
-/// out. `from` also says where the life came from.
-fn figures(
-    commands: &mut Commands,
-    pen: Pen<'_>,
-    into: Entity,
-    told: &Told,
-    size: f32,
-    from: bool,
-) {
+/// What one player's totals do at one row, a figure for each.
+fn figures(told: &Told) -> Vec<Figure> {
     let m = &told.moved;
-    let mut put = |glyph: Option<char>, text: String, ink: Color, bold: bool| {
-        if let Some(glyph) = glyph {
-            let glyph = mark(commands, pen, glyph, size * 0.78, SOFT);
-            commands.entity(into).add_child(glyph);
-        }
-        if !text.is_empty() {
-            let text = say(commands, pen, &text, (size, ink), bold, false);
-            commands.entity(into).add_child(text);
+    let after = |total: i64| {
+        if told.same {
+            total.to_string()
+        } else {
+            String::new()
         }
     };
+    let mut figures = Vec::new();
+    let mut put = |glyph: Option<char>, change: String, result: String| {
+        figures.push(Figure {
+            who: told.who.clone(),
+            glyph,
+            change,
+            result,
+        });
+    };
     if m.life != 0 {
-        if from && told.same {
-            put(
-                Some('\u{f004}'),
-                format!("{} \u{2192}", m.life_after - m.life),
-                SOFT,
-                false,
-            );
-            put(None, m.life_after.to_string(), palette::DOCK_INK, true);
-        } else {
-            put(Some('\u{f004}'), signed(m.life), SOFT, false);
-            if told.same {
-                put(None, m.life_after.to_string(), palette::DOCK_INK, true);
-            }
-        }
+        put(Some('\u{f004}'), signed(m.life), after(m.life_after));
     }
     if m.poison != 0 {
-        put(
-            Some('\u{f780}'),
-            m.poison_after.to_string(),
-            palette::DOCK_INK,
-            true,
-        );
+        put(Some('\u{f780}'), signed(m.poison), after(m.poison_after));
     }
     if m.cards != 0 {
-        put(Some('\u{f24d}'), signed(m.cards), palette::DOCK_INK, true);
+        put(Some('\u{f24d}'), signed(m.cards), String::new());
     }
-    if m.falls {
-        put(Some('\u{f54c}'), String::new(), palette::DANGER, true);
+    if m.falls && figures.is_empty() {
+        put_out(&mut figures, told);
+    }
+    figures
+}
+
+/// A player who is out without any total having moved.
+fn put_out(figures: &mut Vec<Figure>, told: &Told) {
+    figures.push(Figure {
+        who: told.who.clone(),
+        glyph: None,
+        change: String::new(),
+        result: String::new(),
+    });
+}
+
+/// The ink of a skull: red where it is the asking player's.
+fn fallen(drawn: &Drawn<'_>, moved: &Moved) -> Color {
+    if moved.who == drawn.grid.view.seat {
+        RED
+    } else {
+        palette::DOCK_INK
     }
 }
 
+/// A part of a figure, of a width of its own, so that hearts stand under
+/// hearts and numbers under numbers.
+fn cell(commands: &mut Commands, look: Look, width: f32, justify: JustifyContent) -> Entity {
+    let cell = line(commands, look, 4.0, justify);
+    commands
+        .entity(cell)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.width = look.px(width);
+            node.flex_shrink = 0.0;
+        });
+    cell
+}
+
 /// Lines a row has room for.
-const LINES: usize = 2;
+const fn lines(look: Look) -> usize {
+    if look.close { 2 } else { 3 }
+}
 
 /// What stands beside one row.
 pub(super) fn spawn_step(
@@ -191,10 +277,10 @@ pub(super) fn spawn_step(
     outlook: &Outlook,
     place: usize,
 ) -> Entity {
-    let cell = commands
+    let column = commands
         .spawn((
             Node {
-                width: look.px(look.outlook()),
+                width: look.px(look.outlook),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
                 justify_content: JustifyContent::Center,
@@ -206,51 +292,62 @@ pub(super) fn spawn_step(
         ))
         .id();
     let Some(step) = outlook.forecast.steps.get(place) else {
-        return cell;
+        return column;
     };
     let pen = drawn.pen(look);
-    let size = if look.close { 12.0 } else { 13.5 };
+    let size = size(look);
     let mut hint = Vec::new();
     if step.never {
         hint.push(Phrase::TriggerForecastNever.text(drawn.lang).to_owned());
-        let row = line(commands, look, 5.0, JustifyContent::FlexEnd);
-        let glyph = mark(commands, pen, '\u{f05e}', size * 0.9, SOFT);
+        let row = line(commands, look, PART, JustifyContent::FlexEnd);
+        let glyph = mark(commands, pen, '\u{f05e}', size, SOFT);
         commands.entity(row).add_child(glyph);
-        commands.entity(cell).add_child(row);
+        commands.entity(column).add_child(row);
     }
-    let lines = told(drawn, &step.moved);
-    for told in lines.iter().take(LINES) {
-        let row = line(commands, look, 5.0, JustifyContent::FlexEnd);
-        if !look.narrow {
-            // The name stands beside its figure, and gives way to it.
-            let who = say(commands, pen, &told.who, (size - 1.5, SOFT), false, false);
-            let holder = commands
-                .spawn((
-                    Node {
-                        min_width: look.px(0),
-                        flex_shrink: 1.0,
-                        overflow: Overflow::clip(),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .add_child(who)
-                .id();
-            commands.entity(row).add_child(holder);
-        }
-        figures(commands, pen, row, told, size, false);
-        commands.entity(cell).add_child(row);
+    let figures: Vec<(Figure, Option<Color>)> = told(drawn, &step.moved)
+        .iter()
+        .flat_map(|told| {
+            let mut figures = self::figures(told);
+            let last = figures.len();
+            figures
+                .drain(..)
+                .enumerate()
+                .map(|(at, figure)| {
+                    let out = told.moved.falls && at + 1 == last;
+                    (figure, out.then(|| fallen(drawn, &told.moved)))
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for (figure, out) in figures.iter().take(lines(look)) {
+        let row = spawn_figure(commands, drawn, look, figure, *out);
+        commands.entity(column).add_child(row);
     }
     hint.extend(in_words(drawn, &step.moved));
     if step.open {
         hint.push(Phrase::TriggerForecastOpen.text(drawn.lang).to_owned());
-        let row = line(commands, look, 5.0, JustifyContent::FlexEnd);
-        let glyph = mark(commands, pen, '\u{f141}', size, SOFT);
-        commands.entity(row).add_child(glyph);
-        commands.entity(cell).add_child(row);
+        let row = line(commands, look, PART, JustifyContent::FlexEnd);
+        // It begins where a change would, so it stands in the grid.
+        let cell = cell(
+            commands,
+            look,
+            CHANGE + PART + RESULT,
+            JustifyContent::FlexStart,
+        );
+        let open = say(
+            commands,
+            pen,
+            Phrase::TriggerForecastOpenCell.text(drawn.lang),
+            (size - SMALLER, SOFT.with_alpha(0.8)),
+            false,
+            false,
+        );
+        commands.entity(cell).add_child(open);
+        commands.entity(row).add_child(cell);
+        commands.entity(column).add_child(row);
     }
     if !hint.is_empty() {
-        commands.entity(cell).insert((
+        commands.entity(column).insert((
             Hint(hint.join("\n")),
             // The row under it still answers the pointer.
             Pickable {
@@ -259,7 +356,119 @@ pub(super) fn spawn_step(
             },
         ));
     }
-    cell
+    column
+}
+
+/// One figure: the name, the change under its mark, and what it comes to.
+fn spawn_figure(
+    commands: &mut Commands,
+    drawn: &Drawn<'_>,
+    look: Look,
+    figure: &Figure,
+    out: Option<Color>,
+) -> Entity {
+    let pen = drawn.pen(look);
+    let size = size(look);
+    let row = line(commands, look, PART, JustifyContent::FlexEnd);
+    if !look.narrow {
+        // The name gives way to its figure.
+        let who = say(
+            commands,
+            pen,
+            &figure.who,
+            (size - SMALLER, SOFT),
+            false,
+            false,
+        );
+        let holder = commands
+            .spawn((
+                Node {
+                    min_width: look.px(0),
+                    flex_shrink: 1.0,
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_child(who)
+            .id();
+        commands.entity(row).add_child(holder);
+    }
+    let change = cell(commands, look, CHANGE, JustifyContent::FlexStart);
+    if let Some(glyph) = figure.glyph {
+        let glyph = mark(commands, pen, glyph, size * 0.78, SOFT);
+        commands.entity(change).add_child(glyph);
+    }
+    let words = say(commands, pen, &figure.change, (size, SOFT), false, false);
+    commands.entity(change).add_child(words);
+    let result = cell(commands, look, RESULT, JustifyContent::FlexEnd);
+    let says = match out {
+        // Nobody needs the total of a player who is out.
+        Some(ink) => mark(commands, pen, '\u{f54c}', size, ink),
+        None => say(
+            commands,
+            pen,
+            &figure.result,
+            (size, palette::DOCK_INK),
+            true,
+            false,
+        ),
+    };
+    commands.entity(result).add_child(says);
+    commands.entity(row).add_children(&[change, result]);
+    row
+}
+
+/// One player's end of it, from what to what.
+fn spawn_sum(commands: &mut Commands, drawn: &Drawn<'_>, look: Look, told: &Told) -> Entity {
+    let pen = drawn.pen(look);
+    let m = &told.moved;
+    let one = line(commands, look, PART, JustifyContent::FlexEnd);
+    let who = say(commands, pen, &told.who, (12.0, SOFT), false, false);
+    commands.entity(one).add_child(who);
+    let mut put = |glyph: char, before: String, after: String| {
+        let glyph = mark(commands, pen, glyph, 10.5, SOFT);
+        let before = say(commands, pen, &before, (13.5, SOFT), false, false);
+        let after = say(
+            commands,
+            pen,
+            &after,
+            (13.5, palette::DOCK_INK),
+            true,
+            false,
+        );
+        commands.entity(one).add_children(&[glyph, before, after]);
+    };
+    if m.life != 0 {
+        if told.same {
+            put(
+                '\u{f004}',
+                format!("{} \u{2192}", m.life_after - m.life),
+                m.life_after.to_string(),
+            );
+        } else {
+            put('\u{f004}', String::new(), signed(m.life));
+        }
+    }
+    if m.poison != 0 {
+        if told.same {
+            put(
+                '\u{f780}',
+                format!("{} \u{2192}", m.poison_after - m.poison),
+                m.poison_after.to_string(),
+            );
+        } else {
+            put('\u{f780}', String::new(), signed(m.poison));
+        }
+    }
+    if m.cards != 0 {
+        put('\u{f24d}', String::new(), signed(m.cards));
+    }
+    if m.falls {
+        let skull = mark(commands, pen, '\u{f54c}', 12.0, fallen(drawn, m));
+        commands.entity(one).add_child(skull);
+    }
+    one
 }
 
 /// The end of it, in the foot.
@@ -277,7 +486,7 @@ pub(super) fn spawn_total(
     let ending = match forecast.ending {
         Ending::GoesOn => None,
         Ending::Won => Some(('\u{f091}', Phrase::TriggerForecastWon, palette::CANDLE)),
-        Ending::Lost => Some(('\u{f54c}', Phrase::TriggerForecastLost, palette::DANGER)),
+        Ending::Lost => Some(('\u{f54c}', Phrase::TriggerForecastLost, RED)),
         Ending::Drawn => Some(('\u{f24e}', Phrase::TriggerForecastDrawn, palette::DOCK_INK)),
     };
     let lines = told(drawn, &forecast.total);
@@ -287,10 +496,7 @@ pub(super) fn spawn_total(
         3
     };
     for told in lines.iter().take(room) {
-        let one = line(commands, look, 5.0, JustifyContent::FlexEnd);
-        let who = say(commands, pen, &told.who, (12.0, SOFT), false, false);
-        commands.entity(one).add_child(who);
-        figures(commands, pen, one, told, 13.5, true);
+        let one = spawn_sum(commands, drawn, look, told);
         commands.entity(total).add_child(one);
     }
     if lines.len() > room {
@@ -312,18 +518,15 @@ pub(super) fn spawn_total(
         commands.entity(total).add_child(one);
     }
     if forecast.open > 0 {
-        let one = line(commands, look, 4.0, JustifyContent::FlexEnd);
-        let glyph = mark(commands, pen, '\u{f141}', 12.0, SOFT);
         let count = say(
             commands,
             pen,
-            &format!("\u{d7}{}", forecast.open),
-            (12.0, SOFT),
+            &Phrase::TriggerForecastOpenCount.fill(lang, &[&forecast.open.to_string()]),
+            (12.5, SOFT),
             false,
             false,
         );
-        commands.entity(one).add_children(&[glyph, count]);
-        commands.entity(total).add_child(one);
+        commands.entity(total).add_child(count);
     }
     hint.extend(in_words(drawn, &forecast.total));
     if outlook.speaks {

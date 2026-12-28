@@ -24,12 +24,12 @@ use baylee_core::ids::ObjectId;
 use bevy::prelude::*;
 
 pub mod drag;
-mod foot;
-mod head;
+pub mod foot;
+pub mod head;
 mod lines;
 mod outlook;
-mod row;
 mod pages;
+pub mod row;
 
 /// One control of the sheet.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -377,8 +377,6 @@ enum Tells {
     On,
     /// It cannot be pressed now.
     Dead,
-    /// It only tells: what it has to say is its tooltip.
-    Only,
 }
 
 /// A square button of one mark. Its tooltip names it, and its key.
@@ -395,7 +393,6 @@ fn key(
         Tells::Ready => palette::DOCK_INK,
         Tells::On => Color::WHITE,
         Tells::Dead => SOFT.with_alpha(0.38),
-        Tells::Only => SOFT,
     };
     let glyph = mark(commands, pen, glyph, 13.0, ink);
     let side = look.key();
@@ -422,7 +419,7 @@ fn key(
         .add_child(glyph)
         .id();
     match tells {
-        Tells::Dead | Tells::Only => {
+        Tells::Dead => {
             commands.entity(button).insert(Pickable::default());
         }
         Tells::On => {
@@ -621,10 +618,7 @@ pub(super) fn spawn_sheet(
     let bar = crate::hud::ledge::log::scrollbar(
         commands,
         list,
-        (
-            palette::DOCK_EDGE.with_alpha(0.35),
-            SOFT.with_alpha(0.4),
-        ),
+        (palette::DOCK_EDGE.with_alpha(0.35), SOFT.with_alpha(0.4)),
         crate::hud::ledge::log::at_rest,
     );
     // Over the list's edge and not beside it, so the rows stand as wide with
@@ -665,6 +659,8 @@ pub(super) fn spawn_sheet(
     frame
 }
 
+/// The corners of a row's card.
+const PLATE_RADIUS: f32 = 6.0;
 /// The panel's corners.
 const RADIUS: f32 = 8.0;
 

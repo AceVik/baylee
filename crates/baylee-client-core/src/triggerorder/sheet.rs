@@ -261,6 +261,7 @@ pub const MANY: usize = 7;
 
 /// What is shown for one question, and what its answer is measured against.
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[allow(clippy::struct_excessive_bools)] // independent answers about one question
 pub struct Sheet {
     /// The question's triggers as they are read, and the table they meet.
     waiting: Vec<Waiting>,
@@ -305,6 +306,7 @@ pub struct Sheet {
 impl Sheet {
     /// The sheet for the question in this view, if it asks one.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // one reading of the question, field by field
     pub fn of(
         view: &PlayerView,
         statics: &GameStatic,
