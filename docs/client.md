@@ -13278,7 +13278,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   disc its face when it is spawned and again only when `Portraits` changes.
   The header's account pill is the disc, the name, and the tag quieter
   after it.
-- **Profile pictures** (owner, 19.11.2026; desktop only, `src/portraits.rs`,
+- **Profile pictures** (owner, 19.11.2026; not in the browser, and on a phone
+  one that moves shows its still, because its film is decoded in a second
+  process only (`portraits/still_only.rs`); `src/portraits.rs`,
   decisions in `client-core::portrait`). A picture uploaded on Baylee
   Central's website is drawn in every disc of its account, moving where it
   moves; a disc without one keeps its monogram, and so does every failure,
