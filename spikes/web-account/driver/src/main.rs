@@ -349,7 +349,13 @@ fn account(page_dir: PathBuf) -> Result<()> {
         )?,
     );
     for said in page.browser.complaints(&page.tab) {
-        println!("complaint: {}", said.chars().take(230).collect::<String>());
+        println!(
+            "complaint: {}",
+            said.chars()
+                .skip(said.find("\"text\"").unwrap_or(0))
+                .take(330)
+                .collect::<String>()
+        );
     }
     page.ask("one", "logout", json!([])).ok();
     second.logout().ok();
