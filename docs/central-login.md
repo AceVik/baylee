@@ -152,7 +152,15 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 26.12.2026 Baylee pins Central `b25eb082cfbcd3bdb7ce518da926c3d39ef0041b`
+On 28.12.2026 Baylee pins Central `33b0961a3de7c9e80fffde1b915fc138eca82b36`
+(its main branch, with #207, #208 and #209) for hosts that come back on another
+build and keep their running ranked matches (`docs/protocol.md` §"An update and
+the ranked matches that run"). The crates the client and the gateway use are
+unchanged from the pin below, the central-crypto tree and the migrations among
+them; only the server the tests start is another. Central's own lock file moved
+with #209, its Ristretto packages did not.
+
+On 26.12.2026 Baylee pinned Central `b25eb082cfbcd3bdb7ce518da926c3d39ef0041b`
 (Central's branch `claude/admin-suite` on top of #205) for the order tokens of a
 gateway's administrators (`GatewayOrderToken`), for whether an account is one of
 them (`GatewayAdministrator`) and for what Central's own administrators ask from
