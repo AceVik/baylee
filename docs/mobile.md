@@ -219,9 +219,9 @@ how much memory the game takes and waits for *Start anyway*
 
 Android lets nobody but the player replace an app, so the client downloads
 nothing. It asks GitHub like a desktop, sooner when its gateway is newer
-(`docs/client.md` §"Updating"), and
-offers the newest release **that has an Android package**, with a button to
-`https://baylee.app/download`. A server that refuses the client as too old
+(`docs/client.md` §"Updating"), waits like one for a release whose Android
+package comes later, and offers the newest release **that has an Android
+package**, with a button to `https://baylee.app/download`. A server that refuses the client as too old
 gets the same answer: the text names that page instead of claiming that the
 client updates itself.
 
