@@ -114,6 +114,16 @@ async fn monitor(state: &Shared, owner: &mut baylee_db::challenges::Owner) -> Lo
     }
 }
 
+/// Whether a match with neither a running game nor a result is given back to
+/// Central without a score, so that its players are free again.
+///
+/// Once started here it has nothing left to wait for but a record just being
+/// stored: it ended without a result, or a restart could not take it up again.
+/// Until then its players are still sitting down.
+const fn given_back(run: &baylee_db::ranked::Run) -> bool {
+    run.absent_seconds >= if run.launched { 10 } else { 90 }
+}
+
 async fn reconcile(state: &Shared) {
     let mut timer = interval(Duration::from_secs(3));
     timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -137,7 +147,7 @@ async fn reconcile(state: &Shared) {
                     game: *run.game.as_bytes(),
                     outcome,
                 })
-            } else if !living && run.absent_seconds >= 90 {
+            } else if !living && given_back(&run) {
                 Some(HostRequest::Void {
                     match_id: *run.match_id.as_bytes(),
                 })
@@ -167,5 +177,25 @@ async fn reconcile(state: &Shared) {
                 tracing::warn!(%error,"ranked delivery could not advance");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_started_match_that_is_gone_is_given_back_at_once() {
+        let run = |launched, absent_seconds| baylee_db::ranked::Run {
+            match_id: uuid::Uuid::nil(),
+            game: uuid::Uuid::nil(),
+            launched,
+            absent_seconds,
+            outcome: None,
+        };
+        assert!(given_back(&run(true, 10)));
+        assert!(!given_back(&run(true, 9)), "its record may just be stored");
+        assert!(!given_back(&run(false, 89)), "its players still sit down");
+        assert!(given_back(&run(false, 90)));
     }
 }

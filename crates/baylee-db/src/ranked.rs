@@ -54,6 +54,8 @@ pub struct Run {
     pub match_id: Uuid,
     /// Bound local game.
     pub game: Uuid,
+    /// Whether the game was started here once.
+    pub launched: bool,
     /// Age of the last observation of a living or starting game.
     pub absent_seconds: i64,
     /// A complete rules-engine result. Control-plane aborts carry no turn.
@@ -66,7 +68,7 @@ pub struct Run {
 pub async fn pending(db: &impl ConnectionTrait) -> Result<Vec<Run>, DbErr> {
     let rows = db.query_all_raw(statement(
         db,
-        "SELECT b.match_id,b.game,extract(epoch FROM clock_timestamp()-b.seen_at)::bigint AS absent,
+        "SELECT b.match_id,b.game,b.launched,extract(epoch FROM clock_timestamp()-b.seen_at)::bigint AS absent,
             CASE WHEN b.launched AND r.complete AND r.turn>0 THEN r.winners END AS winners
          FROM ranked_run b LEFT JOIN game_record r ON r.game_id=b.game::text
          WHERE b.generation IS NULL ORDER BY b.serviced_at,b.match_id LIMIT 32",
@@ -78,6 +80,7 @@ pub async fn pending(db: &impl ConnectionTrait) -> Result<Vec<Run>, DbErr> {
             Ok(Run {
                 match_id: row.try_get("", "match_id")?,
                 game: row.try_get("", "game")?,
+                launched: row.try_get("", "launched")?,
                 absent_seconds: row.try_get("", "absent")?,
                 outcome: outcome(winners.as_deref()),
             })

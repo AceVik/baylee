@@ -9014,6 +9014,20 @@ the engine that began it.
   that cannot resume it, and any other game that is not kept hold the restart
   back. While an update is ready and such a game runs, the gateway offers no
   ranked capacity, so it empties.
+- **The same opening, byte for byte.** Both hosts of a match vote on what their
+  engines did, and a difference ends it as disputed. So an engine that takes a
+  match up again is given the very bytes the first one was: for one gateway
+  those in the record's header, for two those in `ranked_run.opening`. Only the
+  build that began the match may make them again from the decks. Any other
+  gateway without them votes on nothing, not even against the match; its place
+  is empty when its lease ends, 45 seconds at most, and the other host leads
+  and gets a new second one (`ranked/replicate/inbox.rs`, `table`).
+- **A match that cannot go on.** One this gateway played alone is given back
+  to Central without a score within seconds when its record or its opening is
+  not there, and 35 seconds after the first agent came in when none has its
+  engine (at once where the gateway starts its agent itself). A host cannot
+  give a mirrored match back; without either host Central ends it after five
+  minutes.
 - **What it takes.** The engine that began the match is 0.5.5 or later: an
   older one resumes no ranked duel, and an older gateway wrote down neither the
   opening nor the match, so the first update to 0.5.5 waits for the last ranked

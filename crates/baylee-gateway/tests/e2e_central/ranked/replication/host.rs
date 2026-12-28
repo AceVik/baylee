@@ -116,8 +116,36 @@ impl Host {
         }
     }
 
-    /// Whether the host offers the build the match is played on.
-    pub(in super::super) fn offers_build_of(
+    /// Takes away what this host's engine was given when `match_id` began, as
+    /// if an older gateway had not stored it.
+    pub(super) fn forgets_opening(&self, match_id: Id) -> String {
+        let gateway = &self.registered.gateway;
+        let id = Uuid::from_bytes(match_id);
+        let opening = self.opening(match_id);
+        assert!(!opening.is_empty(), "the host stored the opening");
+        gateway.sql(&format!(
+            "UPDATE ranked_run SET opening=NULL WHERE match_id='{id}'"
+        ));
+        opening
+    }
+
+    pub(super) fn opening(&self, match_id: Id) -> String {
+        let id = Uuid::from_bytes(match_id);
+        self.registered.gateway.text(&format!(
+            "SELECT coalesce((SELECT encode(opening,'hex') FROM ranked_run WHERE match_id='{id}'),'')"
+        ))
+    }
+
+    pub(super) fn is_given_opening(&self, match_id: Id, opening: &str) {
+        let id = Uuid::from_bytes(match_id);
+        self.registered.gateway.sql(&format!(
+            "UPDATE ranked_run SET opening=decode('{opening}','hex') WHERE match_id='{id}'"
+        ));
+    }
+
+    /// Whether the host offers the build the mirrored match is played on.
+    /// Central writes none down for a match on one host.
+    pub(super) fn offers_build_of(
         &self,
         rt: &Runtime,
         db: &DatabaseConnection,
@@ -130,12 +158,12 @@ impl Host {
         );
         let row = rt.block_on(db.query_one_raw(query)).unwrap().unwrap();
         let played: Option<Vec<u8>> = row.try_get("", "compatibility").unwrap();
-        assert!(played.is_some(), "every match is given for one build");
+        assert!(played.is_some(), "a pair is given one build");
         offered(rt, db, &self.registered) == played
     }
 
     /// Whether [`Self::comes_back`] brings another build.
-    pub(in super::super) fn updates() -> bool {
+    pub(super) fn updates() -> bool {
         std::env::var_os(NEXT).is_some()
     }
 

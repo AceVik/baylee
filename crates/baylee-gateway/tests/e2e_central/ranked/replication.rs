@@ -7,8 +7,9 @@ use super::{
     Registered, Request, Response, Runtime, Served, common, consent, fresh, player, receipts,
     registered,
 };
-use baylee_account::ranked::replica::{Phase, SeatStatus};
+use baylee_account::ranked::replica::{Head, Phase, SeatRequest, SeatStatus};
 use baylee_engine::choice::PlayerAction;
+use std::time::{Duration, Instant};
 
 #[path = "replication/authority.rs"]
 mod authority;
@@ -100,6 +101,41 @@ fn advance(f: &Fixture<'_>, players: &[Player; 2], host: &Registered, match_id: 
     }
 }
 
+/// Another build could make another table of the same decks. Without the bytes
+/// the match began with the updated host votes on nothing, not even against
+/// it: its place runs out, and nobody disputes the match.
+fn stays_silent(f: &Fixture<'_>, players: &[Player; 2], host: &Host, head: Head, match_id: Id) {
+    let votes = witnesses::votes(f.rt, f.db, match_id, host.registered.id);
+    assert!(votes > 0, "it voted before the update");
+    let until = Instant::now() + Duration::from_secs(100);
+    let mut paused: Option<Instant> = None;
+    while paused.is_none_or(|since| since.elapsed() < Duration::from_secs(15)) {
+        for player in players {
+            let route = authority::status(player, match_id);
+            assert_eq!(route.head, head, "nobody plays on alone");
+            assert!(
+                matches!(route.phase, Phase::Playing | Phase::Paused),
+                "{:?}",
+                route.phase
+            );
+            if route.phase == Phase::Paused {
+                paused.get_or_insert_with(Instant::now);
+            }
+            // The players stay at the table.
+            let _ = player.account.replica(SeatRequest::Presence {
+                fence: route.fence,
+                connected: true,
+            });
+        }
+        assert!(Instant::now() < until, "the silent host kept its place");
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    assert_eq!(
+        witnesses::votes(f.rt, f.db, match_id, host.registered.id),
+        votes
+    );
+}
+
 /// Each host restarts or is updated while the other one is there: first the standby, whose
 /// voice the next move needs, then the primary, whose players come back to the
 /// same table.
@@ -116,8 +152,16 @@ fn restarted(
             s.phase == Phase::Playing && s.head == head
         })
     };
-    hosts[1 - primary].comes_back(f.rt, f.db);
+    let standby = &mut hosts[1 - primary];
+    let opening = standby.forgets_opening(match_id);
+    standby.comes_back(f.rt, f.db);
+    if Host::updates() {
+        stays_silent(f, players, standby, saved.route.head, match_id);
+        standby.is_given_opening(match_id, &opening);
+    }
     let route = played(saved.route.head);
+    // The build that began the match makes the same table from the same decks.
+    assert_eq!(hosts[1 - primary].opening(match_id), opening);
     assert_eq!(route.host_id, hosts[primary].registered.id);
     let keep = authority::intent(&route, &PlayerAction::MulliganKeep);
     authority::submit(&players[1], &keep);

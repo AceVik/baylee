@@ -4,7 +4,7 @@ use crate::{ErrorBody, HeaderMap, Json, Path, Shared, State, StatusCode, auth, e
 use axum::response::{IntoResponse, Response};
 use baylee_cards::decks::LoadedDeck;
 use central_api::ranked::{Format, HostAssignment, HostRequest, HostResponse, Id, PoolEntry};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -40,6 +40,8 @@ pub(crate) struct Host {
     checks: check::Budget,
     /// The last match between two people that began here had no second host.
     alone: AtomicBool,
+    /// Mirrored matches this host leaves to the other one, each said once.
+    left: parking_lot::Mutex<HashSet<Uuid>>,
     /// Mirrored matches Central reserved this host for that have no game yet.
     reserved: AtomicUsize,
     /// Whose the ranked games here were, as Central says.
@@ -59,6 +61,7 @@ impl Default for Host {
             replicas: replicate::Registry::default(),
             checks: check::Budget::default(),
             alone: AtomicBool::new(false),
+            left: parking_lot::Mutex::default(),
             reserved: AtomicUsize::new(0),
             played: played::Played::default(),
         }

@@ -42,6 +42,7 @@ pub(in crate::ranked) async fn poll(state: &Shared) {
                 .chain(pending.iter().map(|w| w.fence.match_id))
                 .map(Uuid::from_bytes)
                 .collect();
+            state.ranked.left.lock().retain(|id| assigned.contains(id));
             replica_table::reconcile_absent(state, &assigned).await;
             last_reap = Some(Instant::now());
         }
@@ -152,7 +153,11 @@ async fn sync(state: &Shared, bridge: &crate::central::Bridge, work: Work) -> Re
 /// The table a match is played at and the bytes its engine is given: those of
 /// the first time where this host began the match, else made of what both
 /// players registered. A newer release may make another table of the same
-/// decks, and then its engine would tell another game than the other host's.
+/// decks, and then its engine would tell another game than the other host's,
+/// which Central calls a dispute and ends the match for. So only the very
+/// build a match began on makes its table, and any other host without the
+/// first bytes says nothing at all: its place is empty when its lease ends,
+/// and the other host goes on.
 async fn table(
     state: &Shared,
     bridge: &crate::central::Bridge,
@@ -171,6 +176,13 @@ async fn table(
         return Ok((preset, kept));
     }
     if !current(state, work.compatibility) {
+        if state.ranked.left.lock().insert(match_id) {
+            tracing::warn!(
+                %match_id,
+                "another build began this match and its opening is not stored here; it is left \
+                 to the other host"
+            );
+        }
         return Err(invalid());
     }
     match reconstruct(state, work, body, pools).await {

@@ -399,6 +399,69 @@ async fn a_ranked_match_goes_on_on_the_engine_it_began_on() {
 }
 
 /// How long a seat is told it has to answer, from its opening payload.
+/// Starts `gw` again after `broken` was done to it, with an agent of this
+/// build alone, and waits until Central is given the match back without a
+/// result: the seconds from the start, and nothing is left of the match here.
+async fn given_back_after(
+    stub: &stub_central::Stub,
+    mut gw: common::Gateway,
+    broken: impl FnOnce(&common::Gateway),
+) -> u64 {
+    broken(&gw);
+    gw.restart();
+    stub.moved_to(gw.port);
+    let since = std::time::Instant::now();
+    let (_agent, _) = common::attach_agent_recording(&gw).await;
+    tokio::time::timeout(Duration::from_secs(70), async {
+        while stub.ranked_voided().is_none() || gw.scalar("SELECT count(*) FROM ranked_run") != 0 {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the match is never given back: {}", gw.logs()));
+    assert_eq!(stub.ranked_voided(), Some(0), "no result was made up");
+    assert_eq!(stub.ranked_result(), None);
+    since.elapsed().as_secs()
+}
+
+/// A match whose record is gone is not begun anew after a restart. Its players
+/// are free again within seconds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_without_its_record_is_given_back_at_once() {
+    let stub = stub_central::Stub::serve(Duration::ZERO);
+    let (gw, _settings, agent, _, game, _) = a_ranked_game(&stub, "ranked_no_record").await;
+    let gw = crate::e2e_restart::stopped(gw).await;
+    agent.abort();
+    let took = given_back_after(&stub, gw, |gw| {
+        gw.sql(&format!(
+            "DELETE FROM game_record_chunk WHERE game_id = '{game}'"
+        ));
+    })
+    .await;
+    assert!(took < 30, "after {took} seconds");
+}
+
+/// A match whose engine the update did not keep is given back as soon as it is
+/// clear that no agent has it, not after the five minutes any game waits.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_without_its_engine_is_given_back_soon() {
+    use crate::e2e_restart as restart;
+    let stub = stub_central::Stub::serve(Duration::ZERO);
+    let (gw, _settings, agent, _, game, _) = a_ranked_game(&stub, "ranked_no_engine").await;
+    let gw = restart::stopped(gw).await;
+    agent.abort();
+    let mut older = restart::older_build();
+    older.variant = baylee_protocol::execution::Variant::StandardLoops;
+    let took = given_back_after(&stub, gw, |gw| {
+        restart::as_if_older_played(gw, &game, &older);
+    })
+    .await;
+    assert!(
+        took >= 35,
+        "another agent may have it: after {took} seconds"
+    );
+}
+
 async fn told_limit(socket: &mut common::Socket) -> Option<u32> {
     tokio::time::timeout(common::WAIT_BUDGET, async {
         loop {

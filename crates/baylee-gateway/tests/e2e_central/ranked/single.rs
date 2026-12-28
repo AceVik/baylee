@@ -2,8 +2,8 @@
 //! to another build (`cargo dev central integration --next`): at the same
 //! decision, with both hands, to one result.
 use super::{
-    AccountStore, DatabaseConnection, Outcome, Player, Runtime, Served, common, consent, fresh,
-    player, receipts, registered, relay, replication,
+    AccountStore, DatabaseConnection, Outcome, Runtime, Served, common, consent, fresh, player,
+    receipts, registered, relay, replication,
 };
 use baylee_account::RankedPlay;
 use baylee_core::ids::PlayerId;
@@ -81,16 +81,20 @@ impl Table {
     }
 
     /// Reads `player`'s socket up to the question `wanted` is about.
+    #[track_caller]
     fn asked(&mut self, rt: &Runtime, player: usize, wanted: impl Fn(&Pending) -> bool) {
         let socket = &mut self.sockets[player];
-        rt.block_on(async {
+        let mut others = Vec::new();
+        let asked = rt.block_on(async {
             tokio::time::timeout(common::WAIT_BUDGET, async {
                 loop {
                     match common::next_msg(socket).await {
                         Some(Msg::ChoiceRequest(q)) => {
-                            if wanted(&baylee_core::wire::decode(&q.pending).unwrap()) {
+                            let pending = baylee_core::wire::decode(&q.pending).unwrap();
+                            if wanted(&pending) {
                                 return;
                             }
+                            others.push(pending);
                         }
                         Some(Msg::Error(e)) => panic!("refused: {}", e.message),
                         None => panic!("the seat closed before its question"),
@@ -99,7 +103,35 @@ impl Table {
                 }
             })
             .await
-            .expect("the engine asks");
+        });
+        assert!(
+            asked.is_ok(),
+            "player {player} was not asked, only {others:?}"
+        );
+    }
+
+    /// Reads both sockets until either player is asked something.
+    fn anybody_asked(&mut self, rt: &Runtime) {
+        async fn question(socket: &mut common::Socket) {
+            loop {
+                match common::next_msg(socket).await {
+                    Some(Msg::ChoiceRequest(_)) => return,
+                    Some(Msg::Error(e)) => panic!("refused: {}", e.message),
+                    None => panic!("the seat closed before its question"),
+                    Some(_) => {}
+                }
+            }
+        }
+        let [a, b] = &mut self.sockets;
+        rt.block_on(async {
+            tokio::time::timeout(common::WAIT_BUDGET, async {
+                tokio::select! {
+                    () = question(a) => {}
+                    () = question(b) => {}
+                }
+            })
+            .await
+            .expect("the first turn asks its player");
         });
     }
 
@@ -166,7 +198,6 @@ pub(in super::super) fn run(
     assert!(before[1 - lead].deciding.contains(before[1 - lead].seat));
     host.comes_back(rt, db);
     table.closed(rt);
-    assert_eq!(host.offers_build_of(rt, db, match_id), !Host::updates());
 
     let tickets = replication::bind(&players, match_id, false);
     for ticket in &tickets {
@@ -176,9 +207,10 @@ pub(in super::super) fn run(
     for (before, after) in before.iter().zip(&table.views(rt)) {
         replication::same_view(before, after);
     }
-    // It is played on, not only shown.
+    // It is played on, not only shown: with both hands kept the first turn
+    // begins, whosever it is.
     table.act(rt, 1 - lead, &PlayerAction::MulliganKeep);
-    table.asked(rt, lead, |_| true);
+    table.anybody_asked(rt);
     table.act(rt, 0, &PlayerAction::Concede);
     let winner = Some(Victor::Player(PlayerId::new(seats[1].seat)));
     for player in 0..2 {
@@ -194,15 +226,11 @@ pub(in super::super) fn run(
         Outcome::FirstWins
     };
     receipts::settled(served, &players, &seats, outcome);
-    paired_anew(rt, db, &host, &mut players);
-}
-
-/// The next match is on the build the host offers now.
-fn paired_anew(rt: &Runtime, db: &DatabaseConnection, host: &Host, players: &mut [Player; 2]) {
-    for player in players.iter_mut() {
+    // The host takes the next match, on the build it offers now.
+    for player in &mut players {
         player.key = *Uuid::now_v7().as_bytes();
     }
-    let seats = replication::join(players);
-    assert_eq!(seats[0].host_id, host.registered.id);
-    assert!(host.offers_build_of(rt, db, seats[0].match_id));
+    for seat in &replication::join(&players) {
+        assert_eq!(seat.host_id, host.registered.id);
+    }
 }
