@@ -1,0 +1,275 @@
+//! What a finger has to hit and an eye has to read, measured in points on the
+//! glass: every place of the lobby and of the table on a phone, a tablet and
+//! a desktop, each with a picture. The canvas a phone draws in is larger than
+//! its glass, so a length in the interface's own units proves nothing here.
+//!
+//! `BAYLEE_E2E_SIZES=report` writes what is too small beside the pictures and
+//! lets the test pass, for a look before a change.
+use anyhow::Context as _;
+use baylee_client_e2e::prelude::*;
+use serde_json::{Value, json};
+use std::{fmt::Write as _, time::Duration};
+
+/// A phone as the design tools size it, a longer one, and the floor and a
+/// common size of what is not a phone.
+const PHONES: [Viewport; 2] = [Viewport::PHONE, Viewport::new("phone-long", 915, 412)];
+const OTHERS: [Viewport; 2] = [Viewport::new("tablet", 1180, 820), Viewport::LAPTOP];
+
+/// The least side of what a finger presses, in points.
+const TARGET: f32 = 44.0;
+/// The least size of letters, in points.
+const LETTERS: f32 = 11.0;
+
+/// What is too small on the screens seen so far.
+#[derive(Default)]
+struct Found(String);
+
+impl Found {
+    /// A picture of the place at every size, and what is too small on it.
+    /// Only a phone is held to the sizes; the others are for the eye.
+    fn look(&mut self, client: &mut Client, place: &str) -> Result<()> {
+        for view in PHONES.into_iter().chain(OTHERS) {
+            client.resize(view)?;
+            client.screenshot(&format!("{place}-{}", view.name))?;
+            if PHONES.contains(&view) {
+                self.measure(&client.screen()?, place, view);
+            }
+        }
+        client.resize(PHONES[0])?;
+        Ok(())
+    }
+
+    fn measure(&mut self, screen: &Screen, place: &str, view: Viewport) {
+        let mut seen = Vec::new();
+        for (index, node) in screen.nodes().iter().enumerate() {
+            let inside = screen.window().contains(&node.rect, 1.0);
+            if node.hidden || node.rect.is_empty() || !inside {
+                continue;
+            }
+            if screen.clipped_by(index).is_some() {
+                continue;
+            }
+            let (Some(font), Some(text)) = (node.font, &node.text) else {
+                continue;
+            };
+            if font < LETTERS - 0.05 && text.chars().any(char::is_alphanumeric) {
+                let text: String = text.chars().take(40).collect();
+                seen.push(format!("letters {font:.1}: {text:?}"));
+            }
+        }
+        for control in screen.controls() {
+            let rect = control.rect;
+            if rect.is_empty() || !screen.window().contains(&rect, 1.0) {
+                continue;
+            }
+            // A scroll box that shows half of it can show the whole.
+            let away = screen.nodes().iter().enumerate().any(|(index, node)| {
+                node.rect == rect && (node.hidden || screen.clipped_by(index).is_some())
+            });
+            if !away && rect.w.min(rect.h) < TARGET - 0.5 {
+                seen.push(format!("target {rect}: {}", control.press));
+            }
+        }
+        seen.sort();
+        seen.dedup();
+        for line in seen {
+            let _ = writeln!(self.0, "{place} at {}: {line}", view.name);
+        }
+    }
+
+    /// Everything found, in a file beside the pictures; a failure unless only
+    /// a report was asked for.
+    fn told(self, client: &Client) -> Result<()> {
+        let file = client.dir().join("too-small.txt");
+        std::fs::write(&file, &self.0)?;
+        let count = self.0.lines().count();
+        eprintln!("{count} too small: {}", file.display());
+        let report = std::env::var("BAYLEE_E2E_SIZES").is_ok_and(|asked| asked == "report");
+        ensure!(report || count == 0, "too small for a finger or an eye:\n{}", self.0);
+        Ok(())
+    }
+}
+
+fn stage(client: &Client, what: &Value) -> Result<()> {
+    client.devctl().post("shell", what)?;
+    client.settled()?;
+    Ok(())
+}
+
+fn launch() -> Launch {
+    Launch::new()
+        .viewport(Viewport::PHONE)
+        .lang("de")
+        .preference("reduce_motion", true.into())
+}
+
+/// Presses the first control drawn of this name, by mouse: these walks are
+/// about what stands there, `mobile_touch` is about the finger.
+fn go(client: &Client, action: &str) -> Result<()> {
+    client.click_first(action)?;
+    client.settled()?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "photographs and measures the lobby's places without an account"]
+fn offline_places() {
+    e2e::run_with(launch(), |client| {
+        let mut found = Found::default();
+        stage(client, &json!({"input": "touch"}))?;
+        found.look(client, "door")?;
+        go(client, "Front(PlayOffline)")?;
+        client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
+        client.settled()?;
+        found.look(client, "play")?;
+        client.open_the_tables()?;
+        go(client, "Play(CreateTable)")?;
+        found.look(client, "create")?;
+        go(client, "Play(Players(4))")?;
+        go(client, "Play(Open)")?;
+        client.wait_until("four chairs", |s| s.control("Room(Inspect(3))").is_some())?;
+        client.settled()?;
+        found.look(client, "room")?;
+        go(client, "Room(Inspect(1))")?;
+        found.look(client, "seat")?;
+        Ok(found.told(client)?)
+    });
+}
+
+#[test]
+#[ignore = "photographs and measures the deck editor"]
+fn deck_places() {
+    e2e::run_with(launch(), |client| {
+        let mut found = Found::default();
+        stage(client, &json!({"input": "touch"}))?;
+        go(client, "Front(PlayOffline)")?;
+        client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
+        go(client, "Header(Nav(1))")?;
+        client.wait_until("the decks", |s| s.control("Decks(NewDeck)").is_some())?;
+        client.settled()?;
+        found.look(client, "decks")?;
+        go(client, "Decks(NewDeck)")?;
+        let pool = client.wait_until("pictures of the pool", |s| {
+            s.controls().iter().any(|c| c.press.starts_with("Build(Inspect("))
+        })?;
+        client.settled()?;
+        found.look(client, "builder")?;
+        let card = pool
+            .controls()
+            .iter()
+            .find(|c| c.press.starts_with("Build(Inspect("))
+            .map(|c| c.press.clone())
+            .context("no card in the pool")?;
+        go(client, &card)?;
+        found.look(client, "card")?;
+        Ok(found.told(client)?)
+    });
+}
+
+#[test]
+#[ignore = "photographs and measures every page of the settings"]
+fn settings_places() {
+    e2e::run_with(launch(), |client| {
+        let mut found = Found::default();
+        stage(client, &json!({"input": "touch"}))?;
+        go(client, "Front(PlayOffline)")?;
+        client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
+        go(client, "Settings(OpenSettings)")?;
+        found.look(client, "settings")?;
+        let sections: Vec<String> = client
+            .screen()?
+            .controls()
+            .iter()
+            .filter(|c| c.press.starts_with("Settings(Section("))
+            .map(|c| c.press.clone())
+            .collect();
+        for section in sections {
+            go(client, &section)?;
+            let name = section
+                .trim_start_matches("Settings(Section(")
+                .trim_end_matches(')')
+                .to_lowercase();
+            found.look(client, &format!("settings-{name}"))?;
+        }
+        Ok(found.told(client)?)
+    });
+}
+
+#[test]
+#[ignore = "photographs and measures the places of an account, all of them made up"]
+fn account_places() {
+    let fixture = launch().env("BAYLEE_E2E_RANKED_FIXTURE", "1");
+    e2e::run_with(fixture, |client| {
+        let mut found = Found::default();
+        stage(client, &json!({"input": "touch"}))?;
+        stage(client, &json!({"ranked_lobby": true}))?;
+        found.look(client, "home")?;
+        client.devctl().post("seed", &json!({"profile": "own"}))?;
+        client.settled()?;
+        found.look(client, "book")?;
+        client.devctl().post("seed", &json!({"profile": "clear"}))?;
+        stage(client, &json!({"hosted_room": "eight"}))?;
+        found.look(client, "room-eight")?;
+        stage(client, &json!({"hosted_room": "two"}))?;
+        found.look(client, "room-two")?;
+        stage(client, &json!({"ban_lists": true}))?;
+        found.look(client, "bans")?;
+        Ok(found.told(client)?)
+    });
+}
+
+#[test]
+#[ignore = "photographs and measures the chat of a made-up session"]
+fn chat_places() {
+    e2e::run_with(launch(), |client| {
+        let mut found = Found::default();
+        stage(client, &json!({"input": "touch"}))?;
+        go(client, "Front(PlayOffline)")?;
+        client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
+        client.devctl().post("seed", &json!({"chat_preview": true}))?;
+        go(client, "Header(Chat)")?;
+        client.wait_until("the first notice", |s| s.control("GotIt").is_some())?;
+        found.look(client, "chat-notice")?;
+        go(client, "GotIt")?;
+        go(client, "Tab(Fixed(Global))")?;
+        found.look(client, "chat")?;
+        Ok(found.told(client)?)
+    });
+}
+
+#[test]
+#[ignore = "photographs and measures a turn at the table"]
+fn table_places() {
+    let board = "0:Swamp;0:Swamp;0:Mountain;0:Mountain;0:Forest;0:Forest;0:Island;\
+                 0:Wirewood Symbiote;0:Llanowar Elves;1:Llanowar Elves;1:Forest";
+    let hand = "0:Dismember;0:Sprouting Thrinax;0:Lightning Bolt;0:Unsummon;0:Brainstorm;\
+                0:Island;0:Forest";
+    let launch = launch()
+        .env("BAYLEE_DEV_SEED", "4242")
+        .env("BAYLEE_DEV_SEAT_BOARD", board)
+        .env("BAYLEE_DEV_SEAT_HAND", hand);
+    e2e::run_with(launch, |client| {
+        let mut found = Found::default();
+        stage(client, &json!({"input": "touch"}))?;
+        go(client, "Front(PlayOffline)")?;
+        client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
+        client.sit_down_with_the_house()?;
+        found.look(client, "mulligan")?;
+        client.press("K")?;
+        client.wait_for("the first question", Duration::from_secs(60), |s| {
+            s.at_rest() && !s.at("/interaction/pending/Priority").is_null()
+        })?;
+        client.settled()?;
+        found.look(client, "priority")?;
+        go(client, "ToggleGameMenu")?;
+        found.look(client, "menu")?;
+        client.press("Escape")?;
+        client.settled()?;
+        client.press("Escape")?;
+        client.settled()?;
+        client.tap(in_hand("Lightning Bolt"))?;
+        client.settled()?;
+        found.look(client, "bolt")?;
+        Ok(found.told(client)?)
+    });
+}
