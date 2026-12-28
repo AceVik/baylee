@@ -37,6 +37,8 @@ pub(crate) fn resumable(game: &crate::lobby::LobbyGame) -> bool {
 /// What a restart of the gateway would do to the running games, as `GET
 /// /health` says it to a deploy that keeps them (`docs/deploy-hooks.md`).
 pub(crate) struct Restart {
+    /// How many are running.
+    pub(crate) running: usize,
     /// How many it brings back ([`resumable`]).
     pub(crate) kept: usize,
     /// How many have a chair a seat bridge or a hosted model sits in: a
@@ -57,6 +59,7 @@ impl Restart {
             .map(str::to_owned)
             .collect();
         Self {
+            running: lobby.running().count(),
             kept: lobby.running().filter(|game| resumable(game)).count(),
             bridged: lobby
                 .running()
@@ -68,6 +71,23 @@ impl Restart {
                 .count(),
             engine_revisions: revisions.into_iter().collect(),
         }
+    }
+
+    /// Why a restart now would end somebody's game, or `None`: the one answer
+    /// a supervisor with a newer release waits for (`supervised.rs`), by the
+    /// rule a deploy that keeps games goes by. `on_agents` is how many games
+    /// the agents run, one this gateway stands by for another among them.
+    pub(crate) fn holds(&self, on_agents: usize) -> Option<String> {
+        let lost = on_agents.max(self.running) - self.kept;
+        if lost > 0 {
+            return Some(format!("{lost} running games would end"));
+        }
+        (self.bridged > 0).then(|| {
+            format!(
+                "{} running games have a language model at the table",
+                self.bridged
+            )
+        })
     }
 }
 

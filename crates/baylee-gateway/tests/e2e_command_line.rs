@@ -43,6 +43,7 @@ fn launch(args: &[&str], dir: &Path) -> Output {
         .args(args)
         .current_dir(dir)
         .env_clear()
+        .env("BAYLEE_COMPANIONS", "off")
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("DATABASE_URL", "postgres://nobody@127.0.0.1:1/nothing")
         .env("PORT", "0")

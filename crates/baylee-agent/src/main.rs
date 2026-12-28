@@ -13,6 +13,7 @@
 //! processes and the reconnect loop.
 #![deny(unsafe_code)]
 
+mod owner;
 mod supervision;
 use supervision::supervise;
 
@@ -219,6 +220,10 @@ async fn main() {
             println!("{USAGE}");
             return;
         }
+        Asked::Metadata => {
+            println!("{}", baylee_agent::metadata());
+            return;
+        }
         Asked::Run => {}
     }
     tracing_subscriber::fmt()
@@ -233,7 +238,14 @@ async fn main() {
     };
     // Install Unix handlers before any metadata child exists, so shutdown
     // during discovery follows the same owned-child cleanup as a running game.
-    let shutdown = shutdown_signal().unwrap_or_else(|error| {
+    // A gateway's supervisor stops its agent by the end of a pipe alone.
+    let supervised = std::env::var_os(baylee_worker::SUPERVISED_ENV).is_some();
+    let shutdown = if supervised {
+        owner::gone().map(futures_util::future::Either::Left)
+    } else {
+        shutdown_signal().map(futures_util::future::Either::Right)
+    };
+    let shutdown = shutdown.unwrap_or_else(|error| {
         tracing::error!(%error, "cannot install agent shutdown handlers");
         std::process::exit(2);
     });

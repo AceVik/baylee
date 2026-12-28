@@ -105,6 +105,8 @@ baylee-catalog = { path = "crates/baylee-catalog" }
 baylee-build = { path = "crates/baylee-build" }
 baylee-banlists = { path = "crates/baylee-banlists" }
 baylee-pgo = { path = "crates/baylee-pgo" }
+baylee-companions = { path = "crates/baylee-companions" }
+baylee-package = { path = "crates/baylee-package" }
 baylee-db = { path = "crates/baylee-db" }
 baylee-feedback = { path = "crates/baylee-feedback" }
 baylee-avif = { path = "crates/baylee-avif" }

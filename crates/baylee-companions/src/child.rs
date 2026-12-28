@@ -1,0 +1,143 @@
+//! One child of the supervisor. Its standard input is a pipe only the
+//! supervisor holds, and the end of that pipe is the order to stop: the
+//! kernel closes it however the supervisor ends, so no child outlives it and
+//! nothing about a process has to be written down.
+
+use std::ffi::OsString;
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::process::{ExitStatus, Stdio};
+use std::time::{Duration, Instant};
+use tokio::io::{
+    AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWriteExt as _, BufReader,
+};
+use tokio::process::{Child, ChildStdin, Command};
+
+/// The longest line of a part's log that is passed on in one piece.
+const LINE: u64 = 8 * 1024;
+/// How long a line to the gateway may take to be taken.
+const TELL: Duration = Duration::from_secs(5);
+
+/// How a child is started.
+#[derive(Debug)]
+pub(crate) struct Start {
+    /// What it is called in the log, and with `baylee-` in the process list.
+    pub(crate) name: &'static str,
+    /// Its program.
+    pub(crate) program: PathBuf,
+    /// Its whole environment.
+    pub(crate) env: Vec<(OsString, OsString)>,
+    /// A part's output goes through the supervisor, with its name in front;
+    /// the gateway writes where the supervisor would.
+    pub(crate) part: bool,
+}
+
+/// A running child.
+#[derive(Debug)]
+pub(crate) struct Running {
+    child: Child,
+    pipe: Option<ChildStdin>,
+    name: &'static str,
+    /// Since when.
+    pub(crate) since: Instant,
+}
+
+impl Start {
+    pub(crate) fn spawn(self) -> std::io::Result<Running> {
+        let mut command = Command::new(&self.program);
+        command
+            .env_clear()
+            .envs(self.env)
+            .stdin(Stdio::piped())
+            .kill_on_drop(true);
+        #[cfg(unix)]
+        command.arg0(format!("baylee-{}", self.name));
+        if self.part {
+            command.stdout(Stdio::piped()).stderr(Stdio::piped());
+            // Out of the terminal's group: Ctrl-C is the gateway's, which
+            // stores its games while the engines still run.
+            #[cfg(unix)]
+            command.process_group(0);
+        }
+        let mut child = command.spawn()?;
+        if let Some(out) = child.stdout.take() {
+            tokio::spawn(pass_on(out, self.name));
+        }
+        if let Some(err) = child.stderr.take() {
+            tokio::spawn(pass_on(err, self.name));
+        }
+        Ok(Running {
+            pipe: child.stdin.take(),
+            child,
+            name: self.name,
+            since: Instant::now(),
+        })
+    }
+}
+
+impl Running {
+    /// Resolves when it ended by itself.
+    pub(crate) async fn ended(&mut self) -> String {
+        match self.child.wait().await {
+            Ok(status) => status.to_string(),
+            Err(e) => e.to_string(),
+        }
+    }
+
+    /// Its exit code, once it ended: a signal's is 128 and the number, as a
+    /// shell says it.
+    pub(crate) fn code(&mut self) -> i32 {
+        self.child.try_wait().ok().flatten().map_or(1, code)
+    }
+
+    /// Its process, while it runs.
+    pub(crate) fn id(&self) -> Option<u32> {
+        self.child.id()
+    }
+
+    /// Writes a line to it. One that does not take it hears the next.
+    pub(crate) async fn tell(&mut self, line: &str) {
+        if let Some(pipe) = &mut self.pipe {
+            let told = tokio::time::timeout(TELL, pipe.write_all(line.as_bytes())).await;
+            if !matches!(told, Ok(Ok(()))) {
+                tracing::debug!("the {} did not take a line", self.name);
+            }
+        }
+    }
+
+    /// Closes its pipe and waits until it is gone; killed after `within`.
+    pub(crate) async fn stop(&mut self, within: Duration) {
+        drop(self.pipe.take());
+        if tokio::time::timeout(within, self.child.wait())
+            .await
+            .is_err()
+        {
+            tracing::warn!("the {} did not stop in time and is killed", self.name);
+            let _ = self.child.kill().await;
+        }
+    }
+}
+
+fn code(status: ExitStatus) -> i32 {
+    #[cfg(unix)]
+    if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
+        return 128 + signal;
+    }
+    status.code().unwrap_or(1)
+}
+
+/// Passes a part's output on, line by line, each with its name in front.
+async fn pass_on(from: impl AsyncRead + Unpin, name: &'static str) {
+    let mut from = BufReader::new(from);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        match (&mut from).take(LINE).read_until(b'\n', &mut line).await {
+            Ok(n) if n > 0 => {}
+            _ => return,
+        }
+        let text = String::from_utf8_lossy(&line);
+        // A log nobody reads any more is no reason to stop.
+        let _ = writeln!(std::io::stdout().lock(), "{name} | {}", text.trim_end());
+    }
+}

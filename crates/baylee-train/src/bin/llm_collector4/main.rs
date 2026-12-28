@@ -740,6 +740,7 @@ async fn run_serve(
         .env("BAYLEE_CHAIR_TICKET_SECS", "600")
         .env("BAYLEE_ART_PATH", "off")
         .env("BAYLEE_CATALOG_UPDATES", "off")
+        .env("BAYLEE_COMPANIONS", "off")
         .env("BAYLEE_DECK_IMAGE_PATH", "off")
         // Nobody signs in here: the collector writes its teachers into this
         // gateway's database (`teacher.rs`), and guests stay out unless asked.
