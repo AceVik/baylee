@@ -1715,8 +1715,10 @@ that asks of every release from now on:
   count as one such end. What is not its fault counts against nobody: a
   database that is not to be had (exit code 69), an order to stop, a closed
   terminal, a machine that was restarted or switched off meanwhile (the
-  record names the boot), a second start beside it, and a full disk. After a
-  release with no way back there is nothing to go back to, so it has no trial.
+  record names the boot), a second start beside it, and a full disk. Three
+  starts that went down with the machine and not in order count as one end,
+  since a release may be what takes the machine down. After a release with no
+  way back there is nothing to go back to, so it has no trial.
 - **One gateway a state directory.** The operator's program holds `.alone`
   there, and a second start says so in one sentence and ends. `.at-work` is
   held by the supervisor and the gateway it started until the last game is

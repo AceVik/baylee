@@ -67,7 +67,8 @@ one game played, or a day. If it does not start, or if it or one of its
 helpers stops by itself again and again, the version before it is started, and
 this gateway never tries the bad one again. The log and the page in the client
 say why. What is not its fault does not count: a full disk, a database that
-is away, a computer that was switched off.
+is away, a computer that was restarted or switched off. Only where the computer
+goes down with it over and over does that speak against it too.
 
 There is one exception. Now and then a version changes the database so that
 the old one could not read it any more. There would be no way back, so such a

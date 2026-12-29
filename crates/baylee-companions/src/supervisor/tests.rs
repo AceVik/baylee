@@ -762,8 +762,9 @@ async fn a_second_start_here_ends_and_counts_nothing() {
     going.stop().await;
 }
 
-/// The machine's own end takes a release with it, however often, while it comes
-/// up and later.
+/// The machine's own end takes a release with it, while it comes up and later,
+/// and that is no fault of the release. Only the third of them counts, as one
+/// end (`record::tests` for one that takes the machine with it).
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_machine_that_is_switched_off_speaks_against_no_release() {
@@ -808,7 +809,8 @@ async fn a_machine_that_is_switched_off_speaks_against_no_release() {
     world.until("it runs again", up).await;
     let record = world.record();
     assert!(record.bad.is_empty(), "{record:?}");
-    assert_eq!(record.trial.unwrap().died.len(), 0);
+    let trial = record.trial.unwrap();
+    assert_eq!((trial.died.len(), trial.cut), (1, 0));
     going.stop().await;
 }
 
