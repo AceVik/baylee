@@ -99,7 +99,7 @@ pub(in crate::lobby) fn ask(state: &mut LobbyState, action: Action) {
     if super::visual_fixture::answer(state, &work, &inbox) {
         return;
     }
-    if !handle.submit(move |account| {
+    if !handle.submit(async move |account| {
         let mut finished = Finished {
             work,
             responses: Vec::new(),
@@ -109,7 +109,7 @@ pub(in crate::lobby) fn ask(state: &mut LobbyState, action: Action) {
             seat: None,
         };
         for request in &finished.work.requests {
-            match account.challenges(request.clone()) {
+            match account.challenges(request.clone()).await {
                 Ok(response) => finished.responses.push(response),
                 Err(baylee_account::Error::Rejected) if finished.work.restoring => {
                     finished.ordinary = true;
@@ -138,15 +138,14 @@ pub(in crate::lobby) fn ask(state: &mut LobbyState, action: Action) {
                         _ => None,
                     })
             });
-            match attempt
-                .filter(|attempt| attempt.state.active())
-                .map(|attempt| account.play_challenge(attempt.id))
-            {
-                Some(Ok(seat)) => finished.seat = Some(seat),
-                Some(Err(error)) => {
-                    finished.failed = true;
-                    finished.refusal = Some(error);
-                }
+            match attempt.filter(|attempt| attempt.state.active()) {
+                Some(attempt) => match account.play_challenge(attempt.id).await {
+                    Ok(seat) => finished.seat = Some(seat),
+                    Err(error) => {
+                        finished.failed = true;
+                        finished.refusal = Some(error);
+                    }
+                },
                 None => finished.failed = true,
             }
         }

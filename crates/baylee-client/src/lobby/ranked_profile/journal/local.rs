@@ -2,7 +2,7 @@
 //! Never persist a bearer, replay URL, opponent identity, deck list or proof.
 use super::{Award, Format, Id, Rank};
 use baylee_account::{
-    Account,
+    clerk::Clerk,
     ranked::{Outcome, QueueState, Season},
 };
 use baylee_seal::{RestKind, at_rest_open, at_rest_seal};
@@ -142,9 +142,9 @@ pub(super) struct Cache {
 }
 
 impl Cache {
-    pub fn for_account(account: &Account) -> Option<Self> {
+    pub async fn for_account(account: &mut Clerk) -> Option<Self> {
         let scope = Sha256::digest(b"baylee/ranked-journal/v1").into();
-        Some(Self::new(account.local_vault_key(&scope).ok()?))
+        Some(Self::new(account.local_vault_key(scope).await.ok()?))
     }
 
     fn new(key: Zeroizing<[u8; 32]>) -> Self {

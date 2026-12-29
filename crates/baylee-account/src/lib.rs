@@ -15,6 +15,8 @@ pub use tower::{TowerHttp, TowerSocket};
 #[cfg(feature = "tower-host")]
 pub use tower_host::{Refused as TowerRefused, TowerHost};
 pub mod chat;
+#[cfg(feature = "client")]
+pub mod clerk;
 pub mod client_record;
 pub mod data;
 pub mod decks;

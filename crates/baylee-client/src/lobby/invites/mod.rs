@@ -473,11 +473,11 @@ fn start(
         return;
     };
     let (send, receive) = mpsc::sync_channel(1);
-    let sent = handle.submit(move |account| {
+    let sent = handle.submit(async move |account| {
         let answer = match job {
-            Job::List => Answer::Listed(account.friend_invites()),
-            Job::Create(ask) => Answer::Created(account.create_friend_invite(&ask), email),
-            Job::Withdraw(id) => Answer::Withdrawn(account.revoke_friend_invite(id)),
+            Job::List => Answer::Listed(account.friend_invites().await),
+            Job::Create(ask) => Answer::Created(account.create_friend_invite(ask).await, email),
+            Job::Withdraw(id) => Answer::Withdrawn(account.revoke_friend_invite(id).await),
         };
         let _ = send.send(answer);
     });

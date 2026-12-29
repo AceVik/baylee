@@ -5,7 +5,7 @@ use crate::lobby::profilebook::Moving;
 use crate::lobby::{
     LobbyRequest, LobbyState, Mailbox, Phrase, Press, Reply, central, dispatch, offline,
 };
-use baylee_account::{Account, Error, GatewayDeckImport};
+use baylee_account::{Error, GatewayDeckImport, clerk::Clerk};
 use bevy::prelude::*;
 use std::sync::{
     Arc, Mutex,
@@ -40,24 +40,35 @@ enum Source {
 }
 
 impl Source {
-    fn step(
+    async fn step(
         &mut self,
-        account: &mut Account,
+        account: &mut Clerk,
         host: Option<(String, zeroize::Zeroizing<String>)>,
         epoch: u64,
     ) -> (Result<bool, Error>, Counts) {
         match self {
             Self::Device(d) => (
-                d.step(account),
+                d.step(account).await,
                 Counts {
                     scanned: d.scanned,
                     imported: d.imported,
                 },
             ),
             Self::Gateway(progress) => {
-                let result = host.ok_or(Error::Rejected).and_then(|(origin, bearer)| {
-                    account.gateway_deck_import_step(&origin, &bearer, epoch, progress)
-                });
+                let result = match host {
+                    Some((origin, bearer)) => {
+                        let step = account.gateway_deck_import_step(
+                            origin,
+                            bearer,
+                            epoch,
+                            std::mem::take(progress),
+                        );
+                        let result;
+                        (*progress, result) = step.await;
+                        result
+                    }
+                    None => Err(Error::Rejected),
+                };
                 (
                     result,
                     Counts {
@@ -116,6 +127,8 @@ pub(in crate::lobby) struct Update {
     counts: Counts,
 }
 
+// Only the import's own jobs lock its source, and they run one at a time.
+#[allow(clippy::await_holding_lock)]
 fn submit(job: &Job, state: &LobbyState, mailbox: &Mailbox) -> bool {
     let host = if let Some(origin) = &job.origin {
         if state.gateway.trim_end_matches('/') != origin || state.gateway_epoch != job.epoch {
@@ -132,15 +145,14 @@ fn submit(job: &Job, state: &LobbyState, mailbox: &Mailbox) -> bool {
     let active = Arc::clone(&job.active);
     let work = Arc::clone(&job.source);
     let inbox = mailbox.clone();
-    job.session.submit(move |account| {
+    job.session.submit(async move |account| {
         if !active.load(Ordering::Acquire) {
             return;
         }
-        let (result, counts) = work
-            .lock()
-            .map_or((Err(Error::Unavailable), Counts::default()), |mut s| {
-                s.step(account, host, epoch)
-            });
+        let (result, counts) = match work.lock() {
+            Ok(mut source) => source.step(account, host, epoch).await,
+            Err(_) => (Err(Error::Unavailable), Counts::default()),
+        };
         if active.load(Ordering::Acquire)
             && let Ok(mut box_) = inbox.0.lock()
         {
