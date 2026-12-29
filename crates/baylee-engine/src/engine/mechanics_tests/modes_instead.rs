@@ -70,9 +70,12 @@ fn board(mine: &[u32], theirs: &[u32]) -> Bench {
             card(
                 WILL,
                 FaceDef {
-                    modes_instead: Some(ModesInstead {
-                        condition: Condition::ControlCount(&Filter::ARTIFACT, 1),
-                        choose: ModeCount { min: 1, max: 2 },
+                    rare: rare(FaceRare {
+                        modes_instead: Some(ModesInstead {
+                            condition: Condition::ControlCount(&Filter::ARTIFACT, 1),
+                            choose: ModeCount { min: 1, max: 2 },
+                        }),
+                        ..FaceRare::NONE
                     }),
                     ..face("Will", "{0}", TypeSet::INSTANT)
                 },
@@ -83,12 +86,15 @@ fn board(mine: &[u32], theirs: &[u32]) -> Bench {
                 RUNES,
                 FaceDef {
                     additional_costs: &[Cost::FREE],
-                    modes_instead: Some(ModesInstead {
-                        condition: Condition::KickedWith(0),
-                        choose: ModeCount {
-                            min: 0,
-                            max: u8::MAX,
-                        },
+                    rare: rare(FaceRare {
+                        modes_instead: Some(ModesInstead {
+                            condition: Condition::KickedWith(0),
+                            choose: ModeCount {
+                                min: 0,
+                                max: u8::MAX,
+                            },
+                        }),
+                        ..FaceRare::NONE
                     }),
                     ..face("Runes", "{0}", TypeSet::INSTANT)
                 },

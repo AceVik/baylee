@@ -54,7 +54,10 @@ fn table(spell: u32, board: &[u32]) -> Bench {
             index,
             baylee_cards_dsl::FaceDef {
                 additional_costs,
-                optional_cost,
+                rare: rare(baylee_cards_dsl::FaceRare {
+                    optional_cost,
+                    ..baylee_cards_dsl::FaceRare::NONE
+                }),
                 ..face(name, "{0}", TypeSet::INSTANT)
             },
             KeywordSet::EMPTY,

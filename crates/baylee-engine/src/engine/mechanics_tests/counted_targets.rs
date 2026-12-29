@@ -1143,7 +1143,10 @@ fn the_scans_for_what_a_card_reads_see_every_counted_requirement() {
     let kicked = card(
         SOURCE,
         baylee_cards_dsl::FaceDef {
-            kicked_targets: Some(ATTACKED),
+            rare: rare(baylee_cards_dsl::FaceRare {
+                kicked_targets: Some(ATTACKED),
+                ..baylee_cards_dsl::FaceRare::NONE
+            }),
             ..face("Counted Source", "{0}", TypeSet::SORCERY)
         },
         KeywordSet::EMPTY,

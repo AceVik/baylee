@@ -62,7 +62,10 @@ fn cards() -> Vec<&'static CardDef> {
     let plain = |index, face, abilities| card(index, face, KeywordSet::EMPTY, abilities);
     let octopus = |name, cost, emerge| FaceDef {
         subtypes: &[OCTOPUS],
-        emerge,
+        rare: rare(FaceRare {
+            emerge,
+            ..FaceRare::NONE
+        }),
         ..creature_face(name, cost, 5, 5)
     };
     vec![

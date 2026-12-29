@@ -169,9 +169,12 @@ fn warp_cards() -> Vec<&'static CardDef> {
         card(
             WARP_SCOUT,
             FaceDef {
-                warp: Some(Cost {
-                    mana: ManaCost::parse("{1}{U}"),
-                    parts: &[],
+                rare: rare(FaceRare {
+                    warp: Some(Cost {
+                        mana: ManaCost::parse("{1}{U}"),
+                        parts: &[],
+                    }),
+                    ..FaceRare::NONE
                 }),
                 ..creature_face("Warp Scout", "{3}{U}", 3, 2)
             },
@@ -1017,7 +1020,10 @@ fn spree_partial_target_illegality_keeps_remaining_modes_and_plot_waives_only_ba
     let plot_defs = vec![card(
         PLOTTED_SPREE,
         FaceDef {
-            plot: Some(ManaCost::parse("{1}{R}")),
+            rare: rare(FaceRare {
+                plot: Some(ManaCost::parse("{1}{R}")),
+                ..FaceRare::NONE
+            }),
             ..face("Plotted Spree", "{2}{R}", TypeSet::SORCERY)
         },
         KeywordSet::SPREE,

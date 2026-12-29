@@ -290,11 +290,11 @@ mod zones;
 mod zones_and_filters;
 mod zones_linked_and_remembered;
 
-use super::synthetic::{SyntheticLookup, forest, land_face, walk_past};
+use super::synthetic::{SyntheticLookup, forest, land_face, rare, walk_past};
 use super::*;
 use baylee_cards_dsl::{
     AbilityDef, ActivationLimit, ActivationTiming, ActivationZone, CardDef, CommanderRule, Cost,
-    Coverage, Effect, FaceDef, KeywordSet, PartnerKind, TargetReq,
+    Coverage, Effect, FaceDef, FaceRare, KeywordSet, PartnerKind, TargetReq,
 };
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::mana::ManaCost;

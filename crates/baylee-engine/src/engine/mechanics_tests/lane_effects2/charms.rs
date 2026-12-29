@@ -161,7 +161,10 @@ fn table(modes: &'static [SpellMode], teamwork: bool) -> Bench {
         modes,
     }]));
     let charm = FaceDef {
-        entwine: teamwork.then_some(baylee_cards_dsl::cost!(Teamwork(4))),
+        rare: rare(FaceRare {
+            entwine: teamwork.then_some(baylee_cards_dsl::cost!(Teamwork(4))),
+            ..FaceRare::NONE
+        }),
         ..face("Charm", "{0}", TypeSet::INSTANT)
     };
     let mut engine = bench_now(

@@ -257,7 +257,10 @@ fn a_kicked_spell_divides_and_another_does_not() {
             instant(
                 baylee_cards_dsl::FaceDef {
                     additional_costs: &[baylee_cards_dsl::cost!("{0}")],
-                    kicked_targets: Some(TargetReq::up_to(TargetSpec::AnyTarget, 10)),
+                    rare: rare(baylee_cards_dsl::FaceRare {
+                        kicked_targets: Some(TargetReq::up_to(TargetSpec::AnyTarget, 10)),
+                        ..baylee_cards_dsl::FaceRare::NONE
+                    }),
                     ..face("Divided Blaze", "{0}", TypeSet::SORCERY)
                 },
                 ABILITIES,
