@@ -54,8 +54,16 @@ pub(super) fn trigger_keys(
     if !sorting::stands(duel) || duel.browser.is_typing() || duel.game_menu {
         return false;
     }
+    // Folded, the order is out of sight, and only the way back changes
+    // anything.
+    let folded = duel
+        .trigger_sheet
+        .as_ref()
+        .is_some_and(|sheet| sheet.desk.folded);
     if fired.has(Action::UndoDraft) {
-        press(duel, TriggerPress::Undo { again: false });
+        if !folded {
+            press(duel, TriggerPress::Undo { again: false });
+        }
         return true;
     }
     // The one key that sends an order the plain one would not.
@@ -83,6 +91,13 @@ pub(super) fn trigger_keys(
         .collect();
     for key in pressed {
         match key {
+            Key::Character(said) if folded => {
+                if !command && !alt && said.eq_ignore_ascii_case("x") {
+                    press(duel, TriggerPress::Fold);
+                    took = true;
+                }
+            }
+            _ if folded => {}
             Key::Home => took |= to_place(duel, 0),
             Key::End => took |= to_place(duel, usize::MAX),
             Key::Character(said) => {

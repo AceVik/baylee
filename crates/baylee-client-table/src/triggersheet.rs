@@ -10,9 +10,10 @@ use crate::prefs::Prefs;
 use crate::settings::store;
 use baylee_client_core::arrange::Row;
 use baylee_client_core::interaction::Interaction;
+use baylee_client_core::triggerorder::TriggerKey;
 use baylee_client_core::triggerorder::book::Book;
 use baylee_client_core::triggerorder::rule::{NoRule, Reach, Rule, Rules};
-use baylee_client_core::triggerorder::sheet::{self, Pressing, Ruled, Sheet};
+use baylee_client_core::triggerorder::sheet::{self, Pressing, Question, Ruled, Sheet};
 use baylee_client_core::triggerorder::ways::Way;
 use baylee_core::ids::{ObjectId, PlayerId};
 use bevy::prelude::*;
@@ -22,6 +23,14 @@ const FILE: &str = "trigger-orders.json";
 
 /// How long the note about a rule stands.
 const NOTE_SECS: f32 = 6.0;
+
+/// How long an answer may be on its way. A question that still stands then
+/// is the player's to answer.
+const ANSWER_SECS: f32 = 3.0;
+
+/// How long before the clock runs out the order on show is sent. The table
+/// would take the triggers as they came.
+const BEFORE_ZERO: f32 = 1.5;
 
 /// Who answered instead of the player.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -35,11 +44,35 @@ pub enum Answered {
     Same,
 }
 
+/// Who sends the order of a question.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+enum Sender {
+    #[default]
+    Player,
+    /// Their time was up: the order on show goes out, and is kept nowhere.
+    Clock,
+    /// Nobody was asked.
+    Unasked(Answered),
+}
+
+/// What becomes of the question when the clock runs out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AtZero {
+    /// The order on show is sent.
+    Shown,
+    /// The table takes the triggers as they came: the order on show gives
+    /// something away, and only the player may do that.
+    Offered,
+}
+
 /// The note over the table: how many triggers were sorted without asking.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Note {
     /// Triggers sorted, in every question of this turn.
     pub triggers: usize,
+    /// The order of the last question, by ability and by the name the table
+    /// gave it.
+    pub order: Vec<(Option<TriggerKey>, String)>,
     /// Who answered them.
     pub by: Vec<Answered>,
     turn: u32,
@@ -52,10 +85,13 @@ pub struct Note {
 pub struct Triggers {
     book: Option<Book>,
     unsaved: bool,
-    /// Who sent the answer that is on its way, where it was not the player.
-    by: Option<Answered>,
+    /// Who sent the answer that is on its way.
+    sender: Sender,
     /// The question whose answer is on its way.
     sent: Option<Sent>,
+    /// Nobody need be asked, but the answer could not go out: it goes with
+    /// the connection.
+    owed: bool,
     /// Said for a moment after a rule has answered.
     pub note: Option<Note>,
     /// The row the pointer is on: what it comes from and what it is about are
@@ -69,12 +105,22 @@ pub struct Triggers {
 }
 
 /// An answer the table has not shown yet.
-#[derive(Clone, Copy)]
 struct Sent {
-    /// The view that asked.
-    seq: u64,
+    /// What was asked. The same question comes with every new view.
+    question: Question,
     /// The player was not asked.
     unasked: bool,
+    /// Seconds since.
+    waited: f32,
+    /// It was refused, or nothing came of it: the player decides on the
+    /// sheet, and nothing is sent for them again.
+    returned: bool,
+}
+
+impl Sent {
+    fn is_for(&self, view: Option<&baylee_view::PlayerView>) -> bool {
+        view.is_some_and(|view| self.question.stands_in(view))
+    }
 }
 
 /// What one row of the sheet lights on the table.
@@ -118,7 +164,14 @@ impl Triggers {
     /// so there is nothing to show them.
     #[must_use]
     pub const fn goes_unseen(&self) -> bool {
-        matches!(self.sent, Some(Sent { unasked: true, .. }))
+        matches!(
+            self.sent,
+            Some(Sent {
+                unasked: true,
+                returned: false,
+                ..
+            })
+        )
     }
 
     /// Changes the book, which is written on the next frame. Answers what
@@ -170,21 +223,27 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
         if duel.triggers.sent.is_some() {
             duel.triggers.sent = None;
         }
+        if duel.triggers.owed {
+            duel.triggers.owed = false;
+        }
         if duel.triggers.lit != Lit::default() {
             duel.triggers.lit = Lit::default();
         }
         return;
     }
-    if let Some(sent) = duel.triggers.sent {
+    if let Some(sent) = duel.triggers.sent.as_ref() {
         // The question stands until the table moves on. Its answer is given
-        // once, and where it was refused the player decides on the sheet.
-        let stands = duel.view.as_ref().is_some_and(|view| view.seq == sent.seq);
-        if stands && duel.last_error.is_none() {
-            return;
-        }
-        duel.triggers.sent = None;
-        if !stands {
+        // once, and where nothing came of it the player decides on the sheet.
+        if !sent.is_for(duel.view.as_ref()) {
+            duel.triggers.sent = None;
             duel.trigger_sheet = None;
+        } else if !sent.returned {
+            if sent.waited < ANSWER_SECS && duel.last_error.is_none() {
+                return;
+            }
+            if let Some(sent) = duel.triggers.sent.as_mut() {
+                sent.returned = true;
+            }
         }
     }
     let (Some(view), Some(statics)) = (duel.view.as_ref(), duel.statics.as_ref()) else {
@@ -196,6 +255,8 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
         .is_some_and(|sheet| sheet.answers(view))
     {
         note_the_order(&mut duel);
+        send_what_is_owed(&mut duel);
+        beat_the_clock(&mut duel);
         return;
     }
     let none = Book::default();
@@ -203,32 +264,82 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
     let Some(sheet) = Sheet::of(view, statics, &prefs.all().trigger_order, book) else {
         return;
     };
-    let (order, by) = match sheet.ruled() {
-        Ruled::Answers { reach, rule, order } => {
-            (order.clone(), Some(Answered::Rule(*reach, rule.clone())))
-        }
-        // A rule that would lose the game asks, and so does everything else
-        // the player allowed.
-        Ruled::Held { .. } => (sheet.suggested().to_vec(), None),
-        Ruled::Silent => (
-            sheet.suggested().to_vec(),
-            if sheet.goes_unasked() {
-                Some(Answered::Taught)
-            } else {
-                sheet.skips_same().then_some(Answered::Same)
-            },
-        ),
-    };
+    // Nothing is sent a second time for one question.
+    let unasked = unasked(&sheet).filter(|_| duel.triggers.sent.is_none());
+    let order = unasked
+        .as_ref()
+        .map_or_else(|| sheet.suggested().to_vec(), |(order, _)| order.clone());
     if let Some(interaction) = duel.interaction.as_mut() {
         interaction.start_arrangement(sheet.suggested());
         interaction.rearrange(&order);
     }
     duel.trigger_sheet = Some(sheet);
-    if by.is_some()
-        && let Some(action) = duel.interaction.as_ref().and_then(Interaction::confirm)
+    duel.triggers.owed = unasked.is_some();
+    send_what_is_owed(&mut duel);
+}
+
+/// The answer that goes out without the player, and what gives it.
+fn unasked(sheet: &Sheet) -> Option<(Vec<ObjectId>, Answered)> {
+    let suggested = |by| (sheet.suggested().to_vec(), by);
+    match sheet.ruled() {
+        Ruled::Answers { reach, rule, order } => {
+            Some((order.clone(), Answered::Rule(*reach, rule.clone())))
+        }
+        // A rule that could lose the game asks, and so does everything else
+        // the player allowed.
+        Ruled::Held { .. } => None,
+        Ruled::Silent if sheet.goes_unasked() => Some(suggested(Answered::Taught)),
+        Ruled::Silent => sheet.skips_same().then(|| suggested(Answered::Same)),
+    }
+}
+
+/// Sends the answer nobody need be asked for, or keeps it until the
+/// connection is back. A player who has moved a row meanwhile has taken it
+/// over.
+fn send_what_is_owed(duel: &mut Duel) {
+    if !duel.triggers.owed || duel.link_note.is_some() {
+        return;
+    }
+    duel.triggers.owed = false;
+    let answer = duel.trigger_sheet.as_ref().and_then(unasked);
+    if let Some((order, by)) = answer
+        && pile(duel) == Some(order.as_slice())
     {
-        duel.triggers.by = by;
-        duel.submit(action);
+        send(duel, Sender::Unasked(by));
+    }
+}
+
+/// Sends the order as it stands. Whose it is counts only once it has gone.
+fn send(duel: &mut Duel, sender: Sender) {
+    let Some(action) = duel.interaction.as_ref().and_then(Interaction::confirm) else {
+        return;
+    };
+    duel.submit(action);
+    if duel.trigger_answer.is_some() {
+        duel.triggers.sender = sender;
+    }
+}
+
+/// What happens to the question on show when its clock runs out, while one
+/// runs.
+#[must_use]
+pub fn at_zero(duel: &Duel) -> Option<AtZero> {
+    duel.clock.left()?;
+    Some(if gives_away(duel) {
+        AtZero::Offered
+    } else {
+        AtZero::Shown
+    })
+}
+
+/// Sends the order on show just before the clock runs out, for what the
+/// player sees is what they get.
+fn beat_the_clock(duel: &mut Duel) {
+    if duel.triggers.sent.is_none()
+        && duel.clock.left().is_some_and(|left| left <= BEFORE_ZERO)
+        && at_zero(duel) == Some(AtZero::Shown)
+    {
+        send(duel, Sender::Clock);
     }
 }
 
@@ -236,25 +347,25 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
 /// said it should reach, and a count on this device.
 fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
     let chosen = duel.trigger_answer.take();
-    let by = duel.triggers.by.take();
+    let sender = std::mem::take(&mut duel.triggers.sender);
     // The sheet stands until the table moves on.
-    let (Some(chosen), Some(sheet), Some(game), Some(seq)) = (
-        chosen,
-        duel.trigger_sheet.clone(),
-        game(duel),
-        duel.view.as_ref().map(|view| view.seq),
-    ) else {
+    let (Some(chosen), Some(sheet), Some(game)) = (chosen, duel.trigger_sheet.clone(), game(duel))
+    else {
         return;
     };
+    let before = duel.triggers.sent.as_ref();
+    let returned = before.is_some_and(|sent| sent.returned && sent.question == *sheet.question());
     // A second press on the way is the same answer.
-    if duel.triggers.sent.is_some_and(|sent| sent.seq == seq) {
+    if !returned && before.is_some_and(|sent| sent.question == *sheet.question()) {
         return;
     }
     duel.triggers.sent = Some(Sent {
-        seq,
-        unasked: by.is_some(),
+        question: sheet.question().clone(),
+        unasked: matches!(sender, Sender::Unasked(_)),
+        waited: 0.0,
+        returned: false,
     });
-    if by.is_none() {
+    if sender == Sender::Player {
         let rule = sheet.rule_for(&chosen).ok();
         let reach = reach_of(&sheet, &chosen);
         let mut memory = prefs.all().trigger_order.clone();
@@ -277,12 +388,17 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
         }
     }
     let abilities = sheet.abilities(&chosen);
-    let brought = sheet.brings(&chosen);
-    duel.triggers.change(|book| {
-        book.count(&game, &abilities, by.is_some(), brought);
-        true
-    });
-    if let Some(by) = by
+    // What was sent before and came to nothing is counted already, and what
+    // the clock sent is nobody's order.
+    if !returned && sender != Sender::Clock && sheet.for_another().is_none() {
+        let brought = sheet.brings(&chosen);
+        let by_rule = matches!(sender, Sender::Unasked(_));
+        duel.triggers.change(|book| {
+            book.count(&game, &abilities, by_rule, brought);
+            true
+        });
+    }
+    if let Sender::Unasked(by) = sender
         && !prefs.all().trigger_order.unsaid
     {
         let turn = duel.view.as_ref().map_or(0, |view| view.turn);
@@ -293,11 +409,22 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
             .filter(|note| note.turn == turn)
             .unwrap_or(Note {
                 triggers: 0,
+                order: Vec::new(),
                 by: Vec::new(),
                 turn,
                 left: 0.0,
             });
         note.triggers += chosen.len();
+        let rows = duel.view.as_ref().map(|view| &view.trigger_order);
+        let name = |handle: &ObjectId| {
+            rows.and_then(|rows| rows.iter().find(|row| row.handle == *handle))
+                .map_or_else(String::new, |row| row.name.to_string())
+        };
+        note.order = abilities
+            .iter()
+            .copied()
+            .zip(chosen.iter().map(name))
+            .collect();
         note.left = NOTE_SECS;
         if !note.by.contains(&by) {
             note.by.push(by);
@@ -370,7 +497,11 @@ pub fn keep_the_book(mut duel: ResMut<Duel>, time: Res<Time>) {
             store::write_named(FILE, &book.text());
         }
     }
-    // The clock runs past change detection: only its end is a change.
+    // The clocks run past change detection: only their end is a change, and
+    // the end of the one for an answer is `keep_up`'s to see.
+    if let Some(sent) = duel.bypass_change_detection().triggers.sent.as_mut() {
+        sent.waited += time.delta_secs();
+    }
     let over = duel
         .bypass_change_detection()
         .triggers
@@ -533,12 +664,19 @@ pub fn group(duel: &mut Duel) -> bool {
 
 /// How far the answer reaches, from here on.
 pub fn choose_reach(duel: &mut Duel, reach: Reach) -> bool {
-    if gives_away(duel) || reach.rules() && rule_now(duel).is_none_or(|rule| rule.is_err()) {
+    if !stands(duel)
+        || gives_away(duel)
+        || reach.rules() && rule_now(duel).is_none_or(|rule| rule.is_err())
+    {
         return false;
     }
     let Some(sheet) = duel.trigger_sheet.as_mut() else {
         return false;
     };
+    // What another player's triggers do is nothing to keep.
+    if sheet.for_another().is_some() && reach != Reach::Once {
+        return false;
+    }
     sheet.desk.reach = reach;
     true
 }
@@ -580,7 +718,7 @@ pub fn step(duel: &mut Duel, card: ObjectId, later: bool) -> bool {
 
 /// Puts a moved row's order in force, and lets the list go where it stands.
 fn moved(duel: &mut Duel, order: Option<Vec<ObjectId>>) -> bool {
-    let changed = rearrange(duel, order);
+    let changed = stands(duel) && rearrange(duel, order);
     if changed && let Some(sheet) = duel.trigger_sheet.as_mut() {
         sheet.desk.steps = sheet.desk.steps.wrapping_add(1);
     }
@@ -589,6 +727,9 @@ fn moved(duel: &mut Duel, order: Option<Vec<ObjectId>>) -> bool {
 
 /// Stands `card`'s row at this place among the rows.
 pub fn place(duel: &mut Duel, card: ObjectId, to: usize) -> bool {
+    if !stands(duel) {
+        return false;
+    }
     let order = runs(duel).and_then(|runs| sheet::placed(&runs, card, to));
     if let Some(interaction) = duel.interaction.as_mut() {
         interaction.focus_arrangement_on(card);
@@ -600,6 +741,9 @@ pub fn place(duel: &mut Duel, card: ObjectId, to: usize) -> bool {
 /// is carried its order is a draft: what it leads to is said as it moves,
 /// and the way back is one step.
 pub fn carry(duel: &mut Duel, card: Option<ObjectId>) {
+    // A row is let go of whatever became of the sheet, and only taken up from
+    // one that stands.
+    let card = card.filter(|_| stands(duel));
     let row = card.map_or_else(Vec::new, |card| {
         runs(duel)
             .and_then(|runs| runs.into_iter().find(|run| run.contains(&card)))
@@ -616,6 +760,9 @@ pub fn carry(duel: &mut Duel, card: Option<ObjectId>) {
 
 /// Walks the keyboard one row along the sheet.
 pub fn walk(duel: &mut Duel, later: bool) -> bool {
+    if !stands(duel) {
+        return false;
+    }
     let at = duel
         .interaction
         .as_ref()
@@ -632,6 +779,9 @@ pub fn walk(duel: &mut Duel, later: bool) -> bool {
 
 /// Puts the keyboard on the row at this place.
 pub fn walk_to(duel: &mut Duel, to: usize) -> bool {
+    if !stands(duel) {
+        return false;
+    }
     let row = runs(duel).and_then(|runs| runs.get(to.min(runs.len() - 1))?.first().copied());
     match (row, duel.interaction.as_mut()) {
         (Some(row), Some(interaction)) => {
@@ -1000,15 +1150,35 @@ mod tests {
     const ANKH: &str = "Ankh of Mishra";
     const GEOPEDE: &str = "Tunneling Geopede";
 
+    /// Plays the order out by the cards' own words: the Ankh hits its
+    /// controller for two, the Geopede the opponent for one, and the first at
+    /// nothing has lost. Answers whether the player wins, loses, or neither.
+    fn played(order: &[&str], mut mine: i32, mut theirs: i32) -> i32 {
+        for name in order {
+            if *name == ANKH {
+                mine -= 2;
+            } else {
+                theirs -= 1;
+            }
+            if mine <= 0 {
+                return -1;
+            }
+            if theirs <= 0 {
+                return 1;
+            }
+        }
+        0
+    }
+
     /// Whatever the totals, what a rule sends never loses a game another
     /// order keeps, nor misses a win; where it would, the sheet stands and
-    /// says that it was held back.
+    /// says that it was held back. Held against the cards played out by hand.
     #[test]
     fn a_rule_never_answers_with_an_order_that_gives_the_game_away() {
         let (mut sent, mut held) = (0, 0);
         for always in [true, false] {
-            for (first, then) in [(ANKH, GEOPEDE), (GEOPEDE, ANKH)] {
-                let rule = rule_of(first, then);
+            for order in [[ANKH, GEOPEDE], [GEOPEDE, ANKH]] {
+                let rule = rule_of(order[0], order[1]);
                 for (mine, theirs) in (1..=4).flat_map(|m| (1..=3).map(move |t| (m, t))) {
                     let mut preferences = Preferences::default();
                     let mut duel = at_life(&[ANKH, GEOPEDE], mine, theirs);
@@ -1021,21 +1191,40 @@ mod tests {
                     }
                     let mut world = world(duel, preferences);
                     world.run_system_once(keep_up).unwrap();
-                    let order = pile(&world);
-                    let sheet = sheet(&world);
-                    assert_eq!(sheet.gives_away(&order), None, "{first} at {mine}:{theirs}");
-                    if world.resource::<Duel>().trigger_answer.is_some() {
+                    let own = played(&order, mine, theirs);
+                    let other = played(&[order[1], order[0]], mine, theirs);
+                    let gives_away = own < other;
+                    let went = world.resource::<Duel>().trigger_answer.is_some();
+                    assert_eq!(went, !gives_away, "{order:?} at {mine}:{theirs}");
+                    if went {
                         sent += 1;
-                        assert!(matches!(sheet.ruled(), Ruled::Answers { .. }));
+                        let first = ObjectId::queued_trigger(u32::from(order[0] == GEOPEDE));
+                        assert_eq!(pile(&world)[0], first);
                     } else {
                         held += 1;
-                        assert!(matches!(sheet.ruled(), Ruled::Held { .. }));
-                        assert_eq!(order, sheet.suggested());
+                        assert!(matches!(sheet(&world).ruled(), Ruled::Held { .. }));
                     }
                 }
             }
         }
         assert!(sent > 0 && held > 0, "{sent} sent, {held} held");
+    }
+
+    /// The same where not everything is certain. At one life the Carrier
+    /// costs the game unless the Attendant is asked first and accepted, which
+    /// no number says: the rule never answers there, whichever way it goes.
+    #[test]
+    fn a_rule_never_answers_where_a_choice_could_save_the_game() {
+        const CARRIER: &str = "Maggot Carrier";
+        const ATTENDANT: &str = "Soul's Attendant";
+        for (first, then) in [(CARRIER, ATTENDANT), (ATTENDANT, CARRIER)] {
+            for (mine, goes) in [(1, false), (2, true), (20, true)] {
+                let duel = at_life(&[CARRIER, ATTENDANT], mine, 20);
+                let mut world = ruled(first, then, duel);
+                runs_of(&mut world, 2);
+                assert_eq!(sent(&world), usize::from(goes), "{first} at {mine}");
+            }
+        }
     }
 
     /// The switch answers only what is known to the end: nothing to choose,
@@ -1212,5 +1401,301 @@ mod tests {
             ask_again(&mut world.resource_mut::<Duel>(), Some(&mut prefs));
         });
         assert!(!memory(&world).skip_same);
+    }
+
+    /// A world whose account keeps this order of the two cards for ever, with
+    /// an empty book, and the question asked.
+    fn ruled(first: &str, then: &str, duel: Duel) -> World {
+        let mut preferences = Preferences::default();
+        preferences.trigger_order.rules.lay(rule_of(first, then));
+        let mut world = world(duel, preferences);
+        world.resource_mut::<Duel>().triggers.book = Some(Book::default());
+        world
+    }
+
+    fn runs_of(world: &mut World, frames: usize) {
+        for _ in 0..frames {
+            world.run_system_once(keep_up).unwrap();
+        }
+    }
+
+    fn sent(world: &World) -> usize {
+        world.resource::<Duel>().outbox().len()
+    }
+
+    /// How many questions the book says a rule has answered.
+    fn answered(world: &World) -> u64 {
+        let duel = world.resource::<Duel>();
+        let game = game(duel).expect("a game");
+        let book = duel.triggers.book().expect("a book");
+        book.counted(&game, &[]).answered.1
+    }
+
+    /// The host sends the same question again with every later view: the rule
+    /// has answered it, and neither answers nor counts a second time.
+    #[test]
+    fn the_same_question_in_a_later_view_is_answered_already() {
+        let mut world = ruled(ANKH, GEOPEDE, at_life(&[ANKH, GEOPEDE], 20, 20));
+        runs_of(&mut world, 2);
+        assert_eq!((sent(&world), answered(&world)), (1, 1));
+        for _ in 0..3 {
+            let mut duel = world.resource_mut::<Duel>();
+            duel.view.as_mut().expect("a view").seq += 1;
+            runs_of(&mut world, 2);
+            assert_eq!((sent(&world), answered(&world)), (1, 1));
+            assert!(world.resource::<Duel>().triggers.goes_unseen());
+        }
+        // Another one with the same handles is another question.
+        let mut duel = world.resource_mut::<Duel>();
+        let view = duel.view.as_mut().expect("a view");
+        view.seq += 1;
+        view.trigger_order[0].about_object = Some(ObjectId::new(77, 0));
+        runs_of(&mut world, 2);
+        assert_eq!((sent(&world), answered(&world)), (2, 2));
+    }
+
+    /// An answer that comes to nothing leaves the question to the player: it
+    /// is shown, and the rule stays out of it.
+    #[test]
+    fn a_question_that_stands_too_long_is_shown() {
+        let mut world = ruled(ANKH, GEOPEDE, at_life(&[ANKH, GEOPEDE], 20, 20));
+        world.init_resource::<Time>();
+        runs_of(&mut world, 2);
+        assert!(world.resource::<Duel>().triggers.goes_unseen());
+        for (seconds, unseen) in [(ANSWER_SECS - 0.5, true), (1.0, false), (9.0, false)] {
+            world
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs_f32(seconds));
+            world.run_system_once(keep_the_book).unwrap();
+            runs_of(&mut world, 2);
+            let duel = world.resource::<Duel>();
+            assert_eq!(duel.triggers.goes_unseen(), unseen, "{seconds}");
+            assert!(duel.trigger_sheet.is_some());
+            assert_eq!((sent(&world), answered(&world)), (1, 1));
+        }
+        // The player's own answer goes out, and the question is counted once.
+        answer(&mut world);
+        runs_of(&mut world, 1);
+        assert_eq!((sent(&world), answered(&world)), (2, 1));
+    }
+
+    /// With the connection gone nothing is sent, and nothing is said to have
+    /// been: the rule answers once it is back.
+    #[test]
+    fn a_rule_waits_for_the_connection() {
+        let mut world = ruled(ANKH, GEOPEDE, at_life(&[ANKH, GEOPEDE], 20, 20));
+        world.resource_mut::<Duel>().link_note = Some(baylee_client_core::reconnect::link_note());
+        runs_of(&mut world, 3);
+        assert_eq!((sent(&world), answered(&world)), (0, 0));
+        let duel = world.resource::<Duel>();
+        assert!(duel.triggers.note.is_none() && !duel.triggers.goes_unseen());
+        world.resource_mut::<Duel>().link_note = None;
+        runs_of(&mut world, 3);
+        assert_eq!((sent(&world), answered(&world)), (1, 1));
+        assert!(world.resource::<Duel>().triggers.note.is_some());
+
+        // What the player has moved meanwhile is theirs, and so is the answer.
+        let mut world = ruled(ANKH, GEOPEDE, at_life(&[ANKH, GEOPEDE], 20, 20));
+        world.resource_mut::<Duel>().link_note = Some(baylee_client_core::reconnect::link_note());
+        runs_of(&mut world, 1);
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
+        world.resource_mut::<Duel>().link_note = None;
+        runs_of(&mut world, 2);
+        assert_eq!(sent(&world), 0);
+        answer(&mut world);
+        runs_of(&mut world, 1);
+        assert_eq!((sent(&world), answered(&world)), (1, 0));
+        assert!(world.resource::<Duel>().triggers.note.is_none());
+    }
+
+    fn with_seconds_left(world: &mut World, seconds: f32) {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let left = (seconds * 1000.0) as u32;
+        world.resource_mut::<Duel>().clock.sync(Some(left), true);
+    }
+
+    /// Just before the clock runs out the order on show goes, and not the one
+    /// the triggers came in. It teaches nothing and lays no rule, whatever
+    /// the reach stands on, and is nobody's order in the counts.
+    #[test]
+    fn the_order_on_show_is_sent_before_the_clock_runs_out() {
+        let mut world = world(at_life(&[ANKH, GEOPEDE], 20, 20), Preferences::default());
+        world.resource_mut::<Duel>().triggers.book = Some(Book::default());
+        with_seconds_left(&mut world, 30.0);
+        runs_of(&mut world, 1);
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Came));
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
+        assert!(choose_reach(
+            &mut world.resource_mut::<Duel>(),
+            Reach::Always
+        ));
+        let shown = pile(&world);
+        runs_of(&mut world, 2);
+        assert_eq!(sent(&world), 0, "there is time");
+        assert_eq!(at_zero(world.resource::<Duel>()), Some(AtZero::Shown));
+        with_seconds_left(&mut world, BEFORE_ZERO - 0.1);
+        runs_of(&mut world, 4);
+        assert_eq!(
+            world.resource::<Duel>().outbox(),
+            [PlayerAction::Arrange { piles: vec![shown] }]
+        );
+        assert!(memory(&world).is_empty());
+        assert_eq!(rules_here(world.resource::<Duel>()), 0);
+        assert_eq!(answered(&world), 0);
+        assert!(world.resource::<Duel>().triggers.note.is_none());
+    }
+
+    /// What the clock could not send is not the clock's: with the connection
+    /// back the player's own answer is theirs, and is kept as they say.
+    #[test]
+    fn what_could_not_be_sent_leaves_the_answer_to_the_player() {
+        let mut world = world(at_life(&[ANKH, GEOPEDE], 20, 20), Preferences::default());
+        runs_of(&mut world, 1);
+        world.resource_mut::<Duel>().link_note = Some(baylee_client_core::reconnect::link_note());
+        with_seconds_left(&mut world, 0.4);
+        runs_of(&mut world, 3);
+        assert_eq!(sent(&world), 0);
+        with_seconds_left(&mut world, 30.0);
+        world.resource_mut::<Duel>().link_note = None;
+        assert!(choose_reach(
+            &mut world.resource_mut::<Duel>(),
+            Reach::Always
+        ));
+        answer(&mut world);
+        runs_of(&mut world, 2);
+        assert_eq!(sent(&world), 1);
+        assert!(!memory(&world).is_empty(), "the player's rule was not laid");
+    }
+
+    /// Where the order on show gives the game away the clock is let run out,
+    /// and the sheet says so; without a clock there is nothing to say.
+    #[test]
+    fn the_clock_never_sends_an_order_that_gives_the_game_away() {
+        let mut world = world(at_life(&[ANKH, GEOPEDE], 2, 1), Preferences::default());
+        runs_of(&mut world, 1);
+        assert_eq!(at_zero(world.resource::<Duel>()), None);
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
+        with_seconds_left(&mut world, 0.4);
+        runs_of(&mut world, 3);
+        assert_eq!(at_zero(world.resource::<Duel>()), Some(AtZero::Offered));
+        assert_eq!(sent(&world), 0);
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Suggested));
+        runs_of(&mut world, 1);
+        assert_eq!(sent(&world), 1);
+    }
+
+    /// Triggers of a player this one decides for are asked about every time,
+    /// and nothing is kept or counted of them, whatever the account allows.
+    #[test]
+    fn anothers_triggers_are_always_asked_about_and_never_kept() {
+        let mut duel = at_life(&[ANKH, GEOPEDE], 20, 20);
+        let view = duel.view.as_mut().expect("a view");
+        view.awaiting = Some(ME);
+        view.decision_player = Some(THEM);
+        let mut world = ruled(ANKH, GEOPEDE, duel);
+        {
+            let mut prefs = world.resource_mut::<crate::prefs::Prefs>();
+            let mut all = prefs.edit();
+            all.trigger_order.skip_same = true;
+            all.trigger_order.accept_known = true;
+        }
+        let before = memory(&world);
+        runs_of(&mut world, 3);
+        assert_eq!(sent(&world), 0);
+        for reach in [Reach::Suggest, Reach::Game, Reach::Always] {
+            assert!(!choose_reach(&mut world.resource_mut::<Duel>(), reach));
+        }
+        assert!(go(&mut world.resource_mut::<Duel>(), Way::Reverse));
+        answer(&mut world);
+        runs_of(&mut world, 1);
+        assert_eq!(memory(&world), before);
+        let duel = world.resource::<Duel>();
+        assert_eq!(rules_here(duel), 0);
+        let game = game(duel).expect("a game");
+        let keys = [ANKH, GEOPEDE].map(|name| Some(TriggerKey::Card(card(name))));
+        let book = duel.triggers.book().expect("a book");
+        assert_eq!(book.counted(&game, &keys).in_all, 0);
+    }
+
+    /// A sheet whose question is over moves nothing, and lets go of the row
+    /// in the player's hand all the same.
+    #[test]
+    fn nothing_moves_on_a_sheet_that_is_over() {
+        let mut world = world(at_life(&[ANKH, GEOPEDE], 20, 20), Preferences::default());
+        runs_of(&mut world, 1);
+        let before = pile(&world);
+        let mut duel = world.resource_mut::<Duel>();
+        carry(&mut duel, Some(before[0]));
+        duel.view.as_mut().expect("a view").trigger_order[0].twin = 9;
+        assert!(!place(&mut duel, before[0], 1));
+        assert!(!step(&mut duel, before[0], true));
+        assert!(!walk(&mut duel, true) && !walk_to(&mut duel, 1));
+        carry(&mut duel, None);
+        let sheet = duel.trigger_sheet.as_ref().expect("the sheet");
+        assert!(sheet.desk.carried.is_empty());
+        carry(&mut duel, Some(before[0]));
+        let sheet = duel.trigger_sheet.as_ref().expect("the sheet");
+        assert!(sheet.desk.carried.is_empty(), "nothing is taken up either");
+        assert_eq!(pile(&world), before);
+    }
+
+    /// Presses a key through the client's own reader of the keyboard.
+    fn types(world: &mut World, code: KeyCode, key: bevy::input::keyboard::Key) {
+        use bevy::input::ButtonState;
+        use bevy::input::keyboard::KeyboardInput;
+        let mut pressed = ButtonInput::<KeyCode>::default();
+        pressed.press(code);
+        world.insert_resource(pressed);
+        world.insert_resource(Messages::<KeyboardInput>::default());
+        world.write_message(KeyboardInput {
+            key_code: code,
+            logical_key: key,
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        world.run_system_once(crate::input::keyboard).unwrap();
+    }
+
+    /// Folded the order is out of sight, so no key changes it but the one
+    /// that brings the sheet back.
+    #[test]
+    fn a_folded_sheet_takes_no_key_but_the_way_back() {
+        use bevy::input::keyboard::Key;
+        let letter = |c: &str| Key::Character(c.into());
+        let mut world = world(
+            asked(vec![egg_about(0, ME), egg_about(1, THEM)]),
+            Preferences::default(),
+        );
+        world.init_resource::<crate::table::CameraRig>();
+        world.init_resource::<crate::settings::ClientSettings>();
+        world.run_system_once(keep_up).unwrap();
+        types(&mut world, KeyCode::KeyR, letter("r"));
+        let turned = pile(&world);
+        types(&mut world, KeyCode::KeyR, letter("r"));
+        let shown = pile(&world);
+        assert_ne!(shown, turned, "open, R reverses");
+
+        types(&mut world, KeyCode::KeyX, letter("x"));
+        assert!(sheet(&world).desk.folded);
+        let duel = &mut *world.resource_mut::<Duel>();
+        let interaction = duel.interaction.as_mut().unwrap();
+        interaction.focus_arrangement_on(shown[0]);
+        interaction.toggle(shown[0]);
+        for (code, key) in [
+            (KeyCode::KeyR, letter("r")),
+            (KeyCode::Digit2, letter("2")),
+            (KeyCode::End, Key::End),
+            (KeyCode::KeyM, letter("m")),
+            (KeyCode::ArrowDown, Key::ArrowDown),
+        ] {
+            let reach = reach_of(sheet(&world), &shown);
+            types(&mut world, code, key);
+            assert_eq!(pile(&world), shown, "{code:?} moved a row out of sight");
+            assert_eq!(reach_of(sheet(&world), &shown), reach, "{code:?}");
+        }
+        types(&mut world, KeyCode::KeyX, letter("x"));
+        assert!(!sheet(&world).desk.folded);
     }
 }

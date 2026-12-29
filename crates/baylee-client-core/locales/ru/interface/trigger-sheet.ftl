@@ -63,12 +63,6 @@ TriggerStatsNone = Вместе они впервые.
 TriggerStatsMet = Эти вместе
 TriggerStatsRules = По правилам
 TriggerStatsBrought = Принесли за партию
-TriggerRuleSorted =
-    { $count ->
-        [one] { $count } триггер упорядочен
-        [few] { $count } триггера упорядочены
-       *[other] { $count } триггеров упорядочено
-    }
 TriggerRuleAsk = Снова спрашивать
 TriggerRuleAskTip = Правило снято. Его порядок остаётся предложением.
 TriggerSettingNote = Сообщать, когда сработало правило
@@ -89,3 +83,19 @@ TriggerStatsGame = Партия
 TriggerStatsAll = Всего
 TriggerStatsOrders = Как вы их упорядочили
 TriggerRuleList = Правила
+TriggerSortHeldDoubt = Ваше правило здесь может стоить вам игры, решайте сами.
+TriggerSortMayLose = Этот порядок может проиграть, предложенный надёжнее.
+TriggerSortMayMiss = Этот порядок может упустить победу, а предложенный может выиграть.
+TriggerOrderMayWin = Этот порядок может принести победу: оппонент проиграет первым.
+TriggerOrderMaySurvive = Этот порядок может спасти вас от поражения.
+TriggerForecastMayWin = Возможна победа
+TriggerForecastMayLose = Возможно поражение
+TriggerForecastMayDraw = Возможна ничья
+TriggerForecastMayFall = { $who }: может выбыть
+TriggerForecastChoice = за вами
+TriggerForecastUnknown = Станет ясно только при разрешении
+TriggerZeroShown = затем этот порядок
+TriggerZeroOffered = затем как пришли
+TriggerMoreAbove = Выше: { $count }
+TriggerForAnother = Вы решаете за игрока { $who }.
+TriggerRuleOrdered = Порядок: { $order }
