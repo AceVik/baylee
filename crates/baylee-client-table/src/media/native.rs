@@ -142,7 +142,7 @@ fn persist(dir: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(prior) = read(&current)
         && let Ok(old) = baylee_media::verify_release(&prior)
     {
-        if old.revision >= catalog().revision {
+        if super::stands(&old, catalog()) {
             return Ok(());
         }
         publish(&dir.join(PRIOR), &prior)?;

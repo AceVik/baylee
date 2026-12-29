@@ -83,8 +83,6 @@ pub(super) fn take(commands: &mut Commands, opening: u64) -> Capture {
 
 /// The frame as a PNG light enough to send, or `None`.
 async fn encode(image: Image) -> Option<baylee_client_core::bugreport::Screenshot> {
-    /// The most the encoded picture may weigh, before base64.
-    const BUDGET: usize = 900_000;
     /// The widths tried, widest first.
     const WIDTHS: [u32; 3] = [1280, 960, 640];
     let frame = Frame::of(image)?;
@@ -96,7 +94,7 @@ async fn encode(image: Image) -> Option<baylee_client_core::bugreport::Screensho
             (wide, high)
         };
         let bytes = frame.png(width, height).await?;
-        if bytes.len() <= BUDGET {
+        if bytes.len() <= baylee_client_core::bugreport::MAX_PICTURE_BYTES {
             return Some(baylee_client_core::bugreport::Screenshot {
                 width,
                 height,

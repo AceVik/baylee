@@ -4,6 +4,11 @@
 //! A file's writer works on a copy that takes its place when it is closed, so
 //! a page that is thrown away in the middle of a write leaves the file as it
 //! was. `boot.js` lets one tab play, so nobody else writes here.
+//!
+//! That copy makes an addition cost what the whole file does. Behind the 1,500
+//! steps of a very long game (172 kB) it takes 3 ms in Chrome and 4 ms in
+//! Firefox, the browser's and not the frame's, and the store holds the file
+//! twice for that long; behind 2 MB, 8 ms and 4 ms.
 
 use std::path::{Component, Path, PathBuf};
 
