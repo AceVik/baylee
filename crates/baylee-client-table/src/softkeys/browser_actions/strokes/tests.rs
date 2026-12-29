@@ -243,12 +243,12 @@ fn a_field_is_followed_when_the_form_moves() {
     let other = Rect::new(25.0, 20.0, 300.0, 60.0);
     // The form drew itself anew, and the field stands far above and is taller.
     let now = Rect::new(25.0, 155.0, 820.0, 255.0);
-    assert_eq!(same_field(was, &[other, now]), now);
+    assert_eq!(same_field(was, &[other, now]), Some(now));
     // Of two as wide it is the nearer.
     let twin = Rect::new(25.0, 20.0, 820.0, 60.0);
-    assert_eq!(same_field(was, &[twin, now]), now);
+    assert_eq!(same_field(was, &[twin, now]), Some(now));
     // A field that became wider holds the middle of what it was.
     let wider = Rect::new(5.0, 220.0, 840.0, 316.0);
-    assert_eq!(same_field(was, &[other, wider]), wider);
-    assert_eq!(same_field(was, &[other]), was, "not drawn just now");
+    assert_eq!(same_field(was, &[other, wider]), Some(wider));
+    assert_eq!(same_field(was, &[other]), None, "not to be seen");
 }

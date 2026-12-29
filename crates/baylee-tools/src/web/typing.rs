@@ -25,8 +25,9 @@ use super::visit::{PATIENCE, Visits, lies_on};
 const SIZE: (u32, u32) = (844, 390);
 const RATIO: f64 = 2.0;
 
-/// What the keyboard leaves of the page's height.
-const LEFT: f64 = 180.0;
+/// What the keyboard leaves of the page's height: less than most do, so that a
+/// field in the upper half has to move, too.
+const LEFT: f64 = 150.0;
 
 /// Notes which event was being handled when a field of the page's was given the
 /// focus, and says that a keyboard is up as long as one has it.
@@ -126,7 +127,7 @@ impl Visits {
         // A page that loads nothing, to say where reports go.
         let sink = self.drive.server().url("/sink");
         let settings = json!({ "report_url": sink, "lang": "en" }).to_string();
-        self.obey(&["go type"])?;
+        self.obey(&["go keep"])?;
         self.drive.evaluate(&format!(
             "localStorage.setItem('baylee:client-settings', {})",
             json!(settings)
@@ -143,20 +144,21 @@ impl Visits {
         ])?;
         let stage = self.drive.drawn(PATIENCE)?;
         ensure!(stage.starts_with("drawn"), "the page says {stage}");
-        self.touch("421 273")?;
-        self.touch("520 214")?;
+        self.touch("421 248")?;
+        self.touch("540 172")?;
 
         self.a_report_takes_it_all()?;
         self.a_search_takes_whole_texts()?;
+        self.a_deck_is_searched_and_named()?;
         self.is_well()
     }
 
     /// The report form reads keys, and has lines.
     fn a_report_takes_it_all(&mut self) -> Result<()> {
-        self.until("reach the lobby", |drive| lies_on(drive, "250 22"))?;
+        self.until("reach the lobby", |drive| lies_on(drive, "221 22"))?;
         self.obey(&["key F8", "sleep 1"])?;
         ensure!(self.field()?.id.is_none(), "a keyboard nobody asked for");
-        self.tap_field("400 170", "area")?;
+        self.tap_field("400 160", "area")?;
         self.tell("a tap raises the keyboard, and the field stands above it");
 
         // Kana, then the word an input method makes of them; an accent and an
@@ -182,13 +184,13 @@ impl Visits {
 
         // Beside the field the keyboard goes; the words are the game's, and it
         // writes them into the page's field again.
-        self.obey(&["tap 700 40", "sleep 0.5"])?;
+        self.obey(&["tap 700 5", "sleep 0.5"])?;
         ensure!(self.field()?.id.is_none(), "the keyboard stays up");
         self.drive
             .evaluate("document.getElementById('baylee-text-area').value = ''")?;
         self.obey(&["key x"])?;
         let all = &all.replace("foUr", "foUxr");
-        self.tap_field("400 170", "area")?;
+        self.tap_field("400 160", "area")?;
         self.holds(all, None)?;
         self.tell("a tap beside puts the keyboard away, and the words stay");
 
@@ -210,7 +212,7 @@ impl Visits {
 
     /// The search among the decks reads whole texts from the page's field.
     fn a_search_takes_whole_texts(&mut self) -> Result<()> {
-        self.touch("250 22")?;
+        self.touch("221 22")?;
         self.obey(&["sleep 2"])?;
         self.tap_field("260 165", "input")?;
         self.obey(&["compose ゔ", "sleep 0.2", "type Vic", "type t"])?;
@@ -225,14 +227,36 @@ impl Visits {
         self.drive
             .evaluate("navigator.clipboard.writeText('ory').then(() => true)")?;
         self.obey(&["tap 200 165 0.8"])?;
-        self.holds("Victory", None)?;
+        self.holds("Victory", Some((7, 7)))?;
         // Another screen has a search of its own with the caret in it.
-        self.obey(&["tap 654 143", "sleep 4"])?;
+        self.obey(&["tap 654 138", "sleep 4"])?;
         ensure!(
             self.field()?.id.is_none(),
             "the keyboard goes along to another screen"
         );
         self.tell("a search takes them too, and leaving closes the keyboard");
+        Ok(())
+    }
+
+    /// The builder has a search under a sheet, and a name that is written where
+    /// it stands.
+    fn a_deck_is_searched_and_named(&mut self) -> Result<()> {
+        self.tap_field("150 84", "input")?;
+        self.obey(&["type tarm"])?;
+        self.holds("tarm", None)?;
+        self.obey(&["tap 534 84", "sleep 1.5"])?;
+        ensure!(
+            self.field()?.id.is_none(),
+            "the keyboard covers the sheet over its field"
+        );
+        self.obey(&["tap 421 358", "sleep 1", "tap 134 22", "sleep 1"])?;
+        ensure!(self.field()?.id.is_none(), "the pen raises a keyboard");
+        self.tap_field("180 22", "input")?;
+        self.obey(&["type é2"])?;
+        self.holds("Victoryé2", None)?;
+        self.obey(&["key Enter", "sleep 1"])?;
+        ensure!(self.field()?.id.is_none(), "Enter keeps the keyboard");
+        self.tell("a sheet over a field closes it, and a deck takes a name");
         Ok(())
     }
 

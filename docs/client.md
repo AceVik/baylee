@@ -15078,12 +15078,13 @@ cursor and is not beneath a sheet), and the page's `touchend` gives the focus at
 once when the finger lifts off one; if the game does not take the field within
 half a second, the focus goes again. A tap beside every field puts the keyboard
 away, one on a control does not: "Send" and the suggestions keep it. Enter and
-Tab lead on to the next field with the keyboard up. A caret that comes to a field
-by itself, as a new screen gives one, raises no keyboard and puts one that is up
-away. A finger that rests on a field for half a second pastes. While the keyboard covers the
-page, the canvas is moved up by what the tapped field lacks, read from the
-`visualViewport`; winit's coordinates are the canvas's own and do not notice.
-Every one of the fields does it, the lobby's too.
+Tab lead on to the next field with the keyboard up. A caret that comes to a
+field by itself, as a new screen gives one, raises no keyboard and puts one that
+is up away; a sheet that covers the field does the same. A finger that rests on
+a field for half a second pastes. While the keyboard covers the page, the canvas
+is moved up by what the tapped field lacks, read from the `visualViewport`;
+winit's coordinates are the canvas's own and do not notice. Every one of the
+fields does it, the lobby's too.
 
 `cargo tools web type` holds this against Chromium with a finger, composed text
 and a keyboard that covers half of 844 × 390 (`docs/dev-tools.md`).

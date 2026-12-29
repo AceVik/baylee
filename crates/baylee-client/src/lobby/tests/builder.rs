@@ -44,6 +44,35 @@ fn the_builder_keeps_its_build_in_the_gateway_popover() {
     }
 }
 
+/// The box of the deck's name has the press of the pen beside it, and is a field
+/// all the same: a finger on it raises the keyboard.
+#[test]
+fn the_deck_s_name_is_written_in_a_field() {
+    let mut app = headless();
+    stocked(&mut app);
+    sized(&mut app, 1400.0);
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .build_deck();
+    let fields = |app: &mut App| {
+        app.update();
+        let world = app.world_mut();
+        world
+            .query_filtered::<&Press, With<crate::shellkit::pointer::Writable>>()
+            .iter(world)
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    let rename = Press::Build(BuildPress::Rename);
+    assert!(!fields(&mut app).contains(&rename), "the pen is a button");
+
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.lobby.builder_mut().focus_on(BuildField::Name);
+    state.build.nav = crate::buildui::Nav::Field;
+    assert!(fields(&mut app).contains(&rename));
+}
+
 #[test]
 fn the_builder_screen_builds_with_its_controls() {
     let mut app = headless();

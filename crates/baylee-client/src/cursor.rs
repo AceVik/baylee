@@ -256,7 +256,13 @@ fn fields_under_a_finger(
         .map(|field| field.0);
     soft.fields_are(fields.into_iter().map(|field| field.0).collect(), caret);
     if let Some(point) = soft.tapped_beside() {
-        let under = |placed: PlacedItem| placed.seen().is_some_and(|rect| rect.contains(point));
+        // What lies behind a sheet is not what the finger was on.
+        let sheet = (covers.iter().filter(|(cover, _)| cover.contains(point)))
+            .map(|(_, place)| *place)
+            .max();
+        let under = |placed: PlacedItem| {
+            Some(placed.stack.0) > sheet && placed.seen().is_some_and(|rect| rect.contains(point))
+        };
         let control = marks
             .iter()
             .any(|(marks, placed)| marks.shape() == Some(Shape::Hand) && under(placed));

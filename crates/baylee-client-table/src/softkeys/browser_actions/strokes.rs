@@ -357,8 +357,8 @@ impl Queue {
 }
 
 /// Where the field that was at `was` is now: it may have moved, or grown with its
-/// text. A field that is not drawn just now is where it was.
-pub(in crate::softkeys) fn same_field(was: Rect, fields: &[Rect]) -> Rect {
+/// text. `None` if it is not to be seen.
+pub(in crate::softkeys) fn same_field(was: Rect, fields: &[Rect]) -> Option<Rect> {
     let as_wide =
         |it: &&Rect| (it.min.x - was.min.x).abs() < 8.0 && (it.max.x - was.max.x).abs() < 8.0;
     let away = |it: &Rect| (it.center().y - was.center().y).abs();
@@ -366,7 +366,6 @@ pub(in crate::softkeys) fn same_field(was: Rect, fields: &[Rect]) -> Rect {
         .min_by(|a, b| away(a).total_cmp(&away(b)))
         .or_else(|| fields.iter().find(|it| it.contains(was.center())))
         .copied()
-        .unwrap_or(was)
 }
 
 /// How far up the page has to move, in its own pixels, for the field between

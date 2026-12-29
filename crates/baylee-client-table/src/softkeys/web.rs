@@ -30,6 +30,9 @@ const HOLD: f64 = 500.0;
 const ANSWER: u8 = 30;
 /// Frames a field may forget to say that it has the caret.
 const GRACE: u8 = 3;
+/// Frames the field under the keyboard may be out of sight, as while its form is
+/// drawn anew. After them a sheet covers it, and the keyboard goes.
+const COVERED: u8 = 15;
 /// Frames of silence after which what the game holds is written back.
 const QUIET: u8 = 2;
 /// The same while an input method composes, whose words are its own: only for
@@ -107,6 +110,8 @@ struct Heard {
     caret: Option<Rect>,
     /// The field that was tapped.
     at: Option<Rect>,
+    /// Frames that it has been out of sight.
+    covered: u8,
     /// How far the page is moved up.
     lifted: f64,
     /// Where a finger tapped beside every field.
@@ -517,13 +522,26 @@ impl Page {
         }
     }
 
-    /// Moves the page so that the tapped field stands above the keyboard.
+    /// Moves the page so that the tapped field stands above the keyboard, and
+    /// puts the keyboard away once the field is out of sight.
     fn lift(&self) {
         let mut heard = self.heard.borrow_mut();
-        heard.at = match (&heard.session, heard.caret) {
+        let now = match (&heard.session, heard.caret) {
             (Session::Owner, Some(caret)) => Some(caret),
-            _ => heard.at.map(|at| same_field(at, &heard.fields)),
+            _ => heard.at.and_then(|at| same_field(at, &heard.fields)),
         };
+        if now.is_none() && heard.at.is_some() && heard.raised {
+            heard.covered += 1;
+            if heard.covered > COVERED {
+                (heard.at, heard.covered) = (None, 0);
+                drop(heard);
+                self.give_back();
+                heard = self.heard.borrow_mut();
+            }
+        } else {
+            heard.covered = 0;
+        }
+        heard.at = now.or(heard.at);
         let up = match (heard.at, window().and_then(|it| it.visual_viewport())) {
             (Some(at), Some(view)) if heard.raised => lift(
                 f64::from(at.min.y),
@@ -732,8 +750,10 @@ impl Page {
                 Session::Nobody => waited,
                 Session::Owner => {
                     if let Some(text) = heard.paste.take() {
+                        // The caret goes behind it, counted as the page counts.
+                        let from = self.input.selection_start().ok().flatten().unwrap_or(0);
                         let _ = self.input.set_range_text(&text);
-                        let end = self.input.selection_end().ok().flatten().unwrap_or(0);
+                        let end = from + u32::try_from(text.encode_utf16().count()).unwrap_or(0);
                         Field::select(&self.input, end, end, false);
                     }
                     false
