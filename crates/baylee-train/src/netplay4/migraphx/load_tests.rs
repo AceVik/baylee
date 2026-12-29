@@ -1,8 +1,8 @@
 //! Opt-in load curve for independent callers of the same two G3 sessions.
-use super::RECURRENT_SLOTS;
 use crate::encoder_contract::{Encoder, P0, Seat, Table};
 use crate::features4::{EncodedCandidates4, HeadKind4, PendingKind4};
 use crate::features11::{encode_candidates11, encode_state11};
+use crate::netplay4::RECURRENT_SLOTS;
 use crate::netplay4::{BatchedNet4, CatalogPolicy4, StepOutputs, StepRow};
 use anyhow::{Context as _, ensure};
 use baylee_driver::{AcceleratorKind, GraphPrecision, HardwareConfig};

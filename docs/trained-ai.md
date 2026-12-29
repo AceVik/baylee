@@ -4206,12 +4206,48 @@ predict every board size or establish playing strength.
 Automatic accelerator probes check ONNX Runtime's operator assignments on both
 graphs. The selected provider must own the matrix products. The host can still
 handle work such as shape operations. A provider may also schedule some work
-internally on another device. For example, the two Core ML settings allow the
-CPU alongside either the GPU or the Neural Engine. A selected provider reports
+internally on another device. A selected provider reports
 the requested device class. It does not prove exclusive physical device use.
 The pinned MIGraphX deployment retains its stricter ban on CPU nodes.
 An optional new output file after the depth gives a JSON receipt separate from
 diagnostics printed by the vendor libraries.
+
+### G3 on Apple silicon
+
+The native `onnx-coreml` build uses the ONNX Runtime Core ML provider with
+ML Program. Auto measures three Core ML configurations. The `npu` setting
+allows the CPU and Neural Engine, `gpu` allows the CPU and GPU, and
+`accelerator` lets Core ML distribute work across all available devices.
+The last setting also applies to an explicit `BAYLEE_EP=coreml` without a
+device constraint. The export stays FP32. Core ML controls internal precision.
+
+The dynamic export failed to compile on the M1. Before opening K0 and
+the requested K3, K5, K7 or K11, bind all seven symbolic axes and check the
+19 resulting input shapes. Each depth has one shared FIFO worker. A small
+row uses B1 E64 M48 C32 P32 R8 Q8 and masks the padding. Auto sends a larger
+row intact to a separate dynamic session in that worker, first trying WebGPU
+then CPU if allowed. The worker keeps that session for later large rows.
+An explicitly pinned, strict Core ML worker rejects oversize rows before
+queueing. Core ML does not enable the MIGraphX stack or menu transformations.
+
+First compilation can take several minutes. Set `BAYLEE_COREML_CACHE_DIR`
+to a private local directory as described in `docs/dev/environment.md` to
+reuse compiled models. Different weights, shapes, depths, compute units,
+OS releases and runtime builds get separate cache entries. Allow several
+GB of disk space. Interrupted generations are ignored. Stop every user of
+the cache before clearing its contents. The source export is still required.
+
+For an offline comparison with the same model on the CPU, set the export
+and compute unit variables in `docs/dev/environment.md` and run
+
+```text
+cargo test -p baylee-train --lib --features live-seat,onnx-coreml,onnx-webgpu -- g3_coreml_overflow_parity --ignored --nocapture
+```
+
+The test carries each provider's K0 memory into K11, exercises menus of 8,
+65 and 8 candidates and compares the selected legal action and value heads.
+
+### Integrating the selected model
 
 Run selection off the render thread, once per shared model and decision depth.
 The host for offline and LAN games will own the model and pass only each seat's

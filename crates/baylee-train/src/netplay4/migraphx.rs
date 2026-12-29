@@ -1,10 +1,8 @@
 //! A single static G3 row for the `MIGraphX` provider. Its compiler cannot
 //! safely run this export at varying shapes, even when the batch stays one.
 
-use super::{RECURRENT_SLOTS, abi, inference::Extents};
-use crate::carddsl::CARD_DSL_WIDTH;
-use crate::features4::{MAX_SEATS, SEAT_FEAT_WIDTH};
-use anyhow::{Context as _, ensure};
+use super::inference::Extents;
+use anyhow::ensure;
 use baylee_driver::HardwareConfig;
 use ort::session::Session;
 use std::path::Path;
@@ -49,20 +47,6 @@ pub(super) fn large_enabled() -> anyhow::Result<bool> {
     }
 }
 
-/// Names in the G3 exporter's `dynamic_axes`. Both rule-reference
-/// widths vary independently of the entity and candidate counts.
-fn overrides(shape: Extents) -> anyhow::Result<[(&'static str, i64); 7]> {
-    Ok([
-        ("B", 1),
-        ("E", shape.entities.try_into()?),
-        ("M", shape.edges.try_into()?),
-        ("C", shape.candidates.try_into()?),
-        ("P", shape.pairs.try_into()?),
-        ("R", shape.entity_rules.try_into()?),
-        ("Q", shape.candidate_rules.try_into()?),
-    ])
-}
-
 pub(super) fn open(
     path: &Path,
     hw: &HardwareConfig,
@@ -74,78 +58,18 @@ pub(super) fn open(
         matches!(depth, 0 | 11),
         "MIGraphX has no G3 lane at K{depth}"
     );
-    let dimensions = overrides(shape)?;
-    #[allow(
-        clippy::result_large_err,
-        reason = "ort returns the session builder with its error"
-    )]
-    let session = baylee_driver::ort_env::build_session_with(path, hw, 1, |mut builder| {
-        for (name, value) in dimensions {
-            builder = builder.with_dimension_override(name, value)?;
-        }
-        Ok(builder)
-    })?;
-    // Unknown override names can be ignored by a runtime. Verify the
-    // actual committed inputs before this session can receive any row.
-    let inputs = expected_inputs(d_model, shape);
-    ensure!(
-        session.inputs().len() == inputs.len(),
-        "unexpected G3 input count"
-    );
-    for (name, expected) in inputs {
-        let actual = session
-            .inputs()
-            .iter()
-            .find(|input| input.name() == name)
-            .and_then(|input| input.dtype().tensor_shape())
-            .with_context(|| format!("K{depth} lacks tensor input {name}"))?;
-        ensure!(
-            actual
-                .iter()
-                .map(|&axis| usize::try_from(axis).ok())
-                .eq(expected.iter().copied().map(Some)),
-            "K{depth} {name} requires fixed dimensions {expected:?}, got {actual:?}"
-        );
-    }
-    Ok(session)
-}
-
-fn expected_inputs(d_model: usize, shape: Extents) -> [(&'static str, Vec<usize>); 19] {
-    let (entity_width, global_width) = abi::widths(11);
-    let entity = shape.entities;
-    let edge = shape.edges;
-    let candidate = shape.candidates;
-    let pair = shape.pairs;
-    [
-        ("entity_feat", vec![1, entity, entity_width]),
-        ("entity_dsl", vec![1, entity, CARD_DSL_WIDTH]),
-        ("entity_mask", vec![1, entity]),
-        ("seat_feat", vec![1, MAX_SEATS, SEAT_FEAT_WIDTH]),
-        ("global_feat", vec![1, global_width]),
-        ("edge_index", vec![1, edge, 2]),
-        ("edge_type", vec![1, edge]),
-        ("edge_mask", vec![1, edge]),
-        ("cand_feat", vec![1, candidate, abi::cand_width(11)]),
-        ("cand_entity_idx", vec![1, candidate]),
-        ("cand_seat_idx", vec![1, candidate]),
-        ("cand_mask", vec![1, candidate]),
-        ("pair_index", vec![1, pair, 2]),
-        ("pair_mask", vec![1, pair]),
-        ("cand_dsl", vec![1, candidate, CARD_DSL_WIDTH]),
-        ("h_in", vec![1, RECURRENT_SLOTS, d_model]),
-        ("thinking_steps", vec![1]),
-        ("entity_rules", vec![1, entity, shape.entity_rules, 2]),
-        ("cand_rules", vec![1, candidate, shape.candidate_rules, 2]),
-    ]
+    super::fixed_g3::open(path, hw, depth, d_model, shape)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::RECURRENT_SLOTS;
     use super::*;
     use crate::encoder_contract::{Encoder, P0, Seat, Table};
     use crate::features4::{EncodedCandidates4, EncodedState4, HeadKind4, PendingKind4};
     use crate::features11::{encode_candidates11, encode_state11};
     use crate::netplay4::{BatchedNet4, CatalogPolicy4, StepRow};
+    use anyhow::Context as _;
     use baylee_driver::{AcceleratorKind, GraphPrecision};
     use std::time::Instant;
 

@@ -17,7 +17,7 @@ fn padded<T: Copy + Debug + PrimitiveTensorElementType + 'static, const N: usize
     let stride: usize = shape[2..].iter().product();
     anyhow::ensure!(
         used <= shape[1] && values.len() == used * stride,
-        "invalid MIGraphX column for shape {shape:?}"
+        "invalid fixed G3 column for shape {shape:?}"
     );
     if used == shape[1] {
         return Ok(TensorRef::from_array_view((shape, values))
@@ -47,7 +47,7 @@ fn rules(
     // every active row as well as after the final row.
     anyhow::ensure!(
         used <= shape[1] && width < shape[2] && values.len() == used * width * 2,
-        "invalid MIGraphX rule column for shape {shape:?}"
+        "invalid fixed G3 rule column for shape {shape:?}"
     );
     let mut buffer = Vec::with_capacity(shape[1] * shape[2] * 2);
     extend_padded(

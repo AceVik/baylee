@@ -53,6 +53,7 @@ use super::{
     migraphx,
 };
 
+mod coreml;
 mod fixed;
 mod g3;
 
@@ -208,7 +209,14 @@ impl LaneStats4 {
 enum Provider {
     Threads,
     Driver(HardwareConfig, usize),
-    MiGraphX { hw: HardwareConfig, large: bool },
+    CoreMl {
+        hw: HardwareConfig,
+        overflow: coreml::Fallback,
+    },
+    MiGraphX {
+        hw: HardwareConfig,
+        large: bool,
+    },
 }
 
 /// The depth graphs of one model directory, shared by every player built on it.
@@ -332,9 +340,21 @@ impl BatchedNet4 {
         worker_slots: usize,
         depth: Option<u8>,
     ) -> anyhow::Result<Arc<Self>> {
-        if hardware.accelerator == AcceleratorKind::Auto
-            && let Some(default_depth) = identity::declared_g3_depth(path)?
+        if matches!(
+            hardware.accelerator,
+            AcceleratorKind::Auto | AcceleratorKind::CoreMl
+        ) && let Some(default_depth) = identity::declared_g3_depth(path)?
         {
+            if hardware.accelerator == AcceleratorKind::CoreMl {
+                return Self::load_g3_with_hardware(
+                    path,
+                    limits,
+                    catalog,
+                    hardware,
+                    worker_slots,
+                    depth.unwrap_or(default_depth),
+                );
+            }
             return Ok(Self::load_g3_auto(
                 path,
                 limits,
@@ -355,7 +375,9 @@ impl BatchedNet4 {
 
     pub(crate) fn driver_config(&self) -> Option<&HardwareConfig> {
         match &self.provider {
-            Provider::Driver(hw, _) | Provider::MiGraphX { hw, .. } => Some(hw),
+            Provider::Driver(hw, _)
+            | Provider::MiGraphX { hw, .. }
+            | Provider::CoreMl { hw, .. } => Some(hw),
             Provider::Threads => None,
         }
     }
@@ -500,6 +522,7 @@ impl BatchedNet4 {
         let session = match &self.provider {
             Provider::Driver(hw, slots) => load_session_with_hardware(&path, hw, *slots)?,
             Provider::Threads => load_session_threads(&path, self.intra)?,
+            Provider::CoreMl { hw, .. } => coreml::open(&self.model, &path, hw, depth)?,
             Provider::MiGraphX { hw, .. } => {
                 migraphx::open(&path, hw, depth, self.model.d_model, migraphx::SHAPE)?
             }
@@ -518,7 +541,10 @@ impl BatchedNet4 {
         session: Session,
     ) -> anyhow::Result<()> {
         let mut sessions = vec![session];
-        let fixed = matches!(self.provider, Provider::MiGraphX { .. });
+        let fixed = matches!(
+            self.provider,
+            Provider::MiGraphX { .. } | Provider::CoreMl { .. }
+        );
         let replicas = if fixed && depth == 0 { 1 } else { self.servers };
         for _ in 1..replicas {
             sessions.push(self.open_depth(depth)?);
@@ -540,13 +566,18 @@ impl BatchedNet4 {
             let served = queue.clone();
             let limits = self.limits;
             let d_model = self.model.d_model;
-            let wide = large.take();
+            let profile = match &self.provider {
+                Provider::CoreMl { hw, overflow } => fixed::Profile::CoreMl(Box::new(
+                    coreml::Overflow::new(&self.model, depth, hw, *overflow),
+                )),
+                _ => fixed::Profile::MiGraphX(large.take()),
+            };
             let counted = counters.clone();
             let thread = std::thread::Builder::new()
                 .name(format!("netplay4-k{depth}-{server}"))
                 .spawn(move || {
                     if fixed {
-                        fixed::serve(session, wide, &served, d_model, &counted, calls_at_once);
+                        fixed::serve(session, profile, &served, d_model, &counted, calls_at_once);
                         return;
                     }
                     serve(session, &served, limits, d_model, &counted, calls_at_once);

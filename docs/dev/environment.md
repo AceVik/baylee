@@ -538,6 +538,16 @@ Keys only from the variable a profile names (`key_env`) or the OS credential sto
   `BAYLEE_MIGRAPHX_WORKERS` is 1 (default) or 2 K11 sessions, plus one K0.
   `BAYLEE_MIGRAPHX_LARGE=1` is experimental and requires one worker and
   separate verified large graphs. Leave it off on the Radeon laptop.
+- `BAYLEE_COREML_CACHE_DIR` opts fixed G3 Core ML sessions into a persistent
+  cache on Apple devices. Use an existing canonical absolute directory on
+  local storage owned by the runner with mode 0700. Keep it separate from
+  the model directory. Only the owner may supply the compiled artifacts.
+  Leave unset to avoid persisting models. See `docs/trained-ai.md` for
+  compute units, disk use and cache invalidation.
+- For the ignored G3 Core ML integration tests, set `BAYLEE_G3_EXPORT` to
+  the verified FP32 export directory and `BAYLEE_G3_COREML_UNIT` to
+  `gpu`, `npu` or `all`.
+- For the ranked runner,
   `BAYLEE_LIVE_SWAP_DIR` opts a ranked MIGraphX process into lossless paging
   of per-seat recurrent state. Use an absolute private path on local disk
   under the service's state directory. Unset disables this pool.

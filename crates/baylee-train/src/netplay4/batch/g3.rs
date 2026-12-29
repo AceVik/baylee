@@ -49,6 +49,10 @@ impl BatchedNet4 {
                     ensure!(net.model.identity == files.identity, "G3 export changed");
                     return Ok(net);
                 }
+                if hw.accelerator == AcceleratorKind::CoreMl {
+                    return Self::coreml_g3(files.clone(), hw, hardware, thinking_steps)
+                        .map(Arc::new);
+                }
                 // Share the verified catalog across probes. open_depth checks
                 // the individual file digest again before loading each graph.
                 let mut net = Self::driver(files.clone(), limits, hw, worker_slots);
@@ -87,10 +91,20 @@ impl BatchedNet4 {
             "select an explicit G3 execution provider"
         );
         Self::check_dynamic_driver(limits, hardware)?;
-        let resolved = hardware.resolve_model_dir(path);
+        let resolved = if hardware.accelerator == AcceleratorKind::CoreMl {
+            // Compare the same FP32 model as Auto, even beside a legacy FP16 export.
+            path.to_owned()
+        } else {
+            hardware.resolve_model_dir(path)
+        };
         let (model, _) = ModelFiles::read(&resolved, catalog.into())?;
-        let mut net = Self::driver(model, limits, hardware, worker_slots);
-        net.open_g3_lanes(thinking_steps)?;
+        let net = if hardware.accelerator == AcceleratorKind::CoreMl {
+            Self::coreml_g3(model, hardware, hardware, thinking_steps)?
+        } else {
+            let mut net = Self::driver(model, limits, hardware, worker_slots);
+            net.open_g3_lanes(thinking_steps)?;
+            net
+        };
         ensure!(
             identity::read_model(&resolved)?.2 == net.model.identity,
             "model files changed while opening G3 sessions"
@@ -98,7 +112,7 @@ impl BatchedNet4 {
         Ok(Arc::new(net))
     }
 
-    fn open_g3_lanes(&mut self, thinking_steps: u8) -> anyhow::Result<()> {
+    pub(super) fn open_g3_lanes(&mut self, thinking_steps: u8) -> anyhow::Result<()> {
         ensure!(self.model.identity.uses_g3_depths(), "expected a G3 export");
         self.model
             .identity

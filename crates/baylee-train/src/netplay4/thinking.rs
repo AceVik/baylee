@@ -11,7 +11,7 @@ use anyhow::{Context as _, ensure};
 /// The metadata contract of a graph that states a confidence.
 pub const THINKING_CONTRACT: &str = "deliberation_v1";
 const G3_CONTRACT: &str = "deliberation_v2";
-const G3_GRAPHS: [u8; 5] = [0, 3, 5, 7, 11];
+pub(super) const G3_GRAPHS: [u8; 5] = [0, 3, 5, 7, 11];
 
 /// Only G3 has a fixed graph per decision depth. Older exports use the
 /// next power of two and supply the actual step count as a graph input.

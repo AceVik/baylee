@@ -159,6 +159,9 @@ fn row(k_val: u8, h_in: Vec<f32>) -> StepRow {
 }
 
 #[cfg(test)]
+mod parity;
+
+#[cfg(test)]
 mod tests {
     use super::{CANDIDATES, PAIRS, RECURRENT_SLOTS, StepOutputs, probe_pair, validate};
     use crate::netplay4::migraphx::SHAPE;

@@ -1,6 +1,6 @@
-//! A `MIGraphX` worker owns one session per compiled shape. FIFO matters here:
+//! A fixed worker owns one session per compiled shape. FIFO matters here:
 //! there is no packing advantage to sorting B=1 rows by their sizes.
-use super::{BatchedNet4, Job, LaneCounters, Provider, Queue, migraphx};
+use super::{BatchedNet4, Job, LaneCounters, Provider, Queue, coreml, migraphx};
 use crate::netplay4::inference::{Extents, StepRow, run_rows_with_shape};
 use ort::session::Session;
 use std::sync::{Condvar, Mutex, PoisonError, atomic::Ordering};
@@ -16,7 +16,14 @@ impl BatchedNet4 {
     }
 
     pub(super) fn admit(&self, row: &StepRow) -> anyhow::Result<()> {
+        if let Provider::CoreMl { overflow, .. } = self.provider {
+            row.validate_g3()?;
+            if overflow == coreml::Fallback::Pinned {
+                Extents::for_call(&[row], Some(coreml::SHAPE))?;
+            }
+        }
         if let Provider::MiGraphX { large, .. } = &self.provider {
+            anyhow::ensure!(matches!(row.k_val, 0 | 11), "MIGraphX requires K0 or K11");
             let maximum = if *large {
                 migraphx::LARGE
             } else {
@@ -61,9 +68,14 @@ fn receive(waiting: &Waiting, jobs: &mut Vec<Job>, shared: bool) -> bool {
     !jobs.is_empty()
 }
 
+pub(super) enum Profile {
+    MiGraphX(Option<Session>),
+    CoreMl(Box<coreml::Overflow>),
+}
+
 pub(super) fn serve(
     mut session: Session,
-    mut wide: Option<Session>,
+    mut profile: Profile,
     waiting: &Waiting,
     d_model: usize,
     counters: &LaneCounters,
@@ -73,18 +85,25 @@ pub(super) fn serve(
     let mut jobs = Vec::new();
     while receive(waiting, &mut jobs, shared) {
         for job in jobs.drain(..) {
-            let (active, shape) = match &mut wide {
-                Some(other) if !job.row.fits(migraphx::SHAPE) => (other, migraphx::LARGE),
-                _ => (&mut session, migraphx::SHAPE),
-            };
             let started = Instant::now();
-            let result = run_rows_with_shape(active, &[&job.row], d_model, Some(shape)).and_then(
-                |mut outputs| {
-                    outputs
-                        .pop()
-                        .ok_or_else(|| anyhow::anyhow!("empty MIGraphX response"))
-                },
-            );
+            let row = &job.row;
+            let result = match &mut profile {
+                Profile::CoreMl(overflow) if !row.fits(coreml::SHAPE) => overflow.run(row),
+                Profile::CoreMl(_) => {
+                    run_rows_with_shape(&mut session, &[row], d_model, Some(coreml::SHAPE))
+                }
+                Profile::MiGraphX(Some(wide)) if !row.fits(migraphx::SHAPE) => {
+                    run_rows_with_shape(wide, &[row], d_model, Some(migraphx::LARGE))
+                }
+                Profile::MiGraphX(_) => {
+                    run_rows_with_shape(&mut session, &[row], d_model, Some(migraphx::SHAPE))
+                }
+            }
+            .and_then(|mut outputs| {
+                outputs
+                    .pop()
+                    .ok_or_else(|| anyhow::anyhow!("empty G3 response"))
+            });
             let spent = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
             counters.nanos.fetch_add(spent, Ordering::Relaxed);
             counters.calls.fetch_add(1, Ordering::Relaxed);

@@ -213,6 +213,17 @@ impl StepRow {
         self.entities + self.candidates
     }
 
+    pub(super) fn validate_g3(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            super::thinking::G3_GRAPHS.contains(&self.k_val)
+                && (self.entity_width, self.global_width) == abi::widths(11)
+                && self.cand_width == abi::cand_width(11)
+                && self.rule_widths.is_some(),
+            "expected a G3 Encoder 11 observation or decision"
+        );
+        Ok(())
+    }
+
     /// Only the dimensions used to select a fixed lane. The call still
     /// checks depth, feature widths and recurrent state before packing.
     pub(super) fn fits(&self, shape: Extents) -> bool {
@@ -331,18 +342,12 @@ impl Extents {
         };
         let Some(limit) = fixed else { return Ok(used) };
         let [row] = rows else {
-            anyhow::bail!("fixed MIGraphX requires exactly one row")
+            anyhow::bail!("a fixed G3 call requires exactly one row")
         };
-        anyhow::ensure!(
-            matches!(row.k_val, 0 | 11)
-                && (row.entity_width, row.global_width) == abi::widths(11)
-                && row.cand_width == abi::cand_width(11)
-                && row.rule_widths.is_some(),
-            "fixed MIGraphX requires a G3 Encoder 11 observation or K11 decision"
-        );
+        row.validate_g3()?;
         anyhow::ensure!(
             row.fits(limit),
-            "MIGraphX row {used:?} exceeds fixed dimensions {limit:?}"
+            "G3 row {used:?} exceeds fixed dimensions {limit:?}"
         );
         Ok(limit)
     }
@@ -660,9 +665,11 @@ mod tests {
         assert!(row.fits(SHAPE));
         assert_eq!(check(&row).unwrap(), SHAPE);
         assert!(Extents::for_call(&[&row, &row], Some(SHAPE)).is_err());
-        row.k_val = 0;
-        assert_eq!(check(&row).unwrap(), SHAPE);
-        row.k_val = 3;
+        for depth in [0, 3, 5, 7, 11] {
+            row.k_val = depth;
+            assert_eq!(check(&row).unwrap(), SHAPE);
+        }
+        row.k_val = 4;
         assert!(row.fits(SHAPE));
         assert!(check(&row).is_err());
         let cases = [

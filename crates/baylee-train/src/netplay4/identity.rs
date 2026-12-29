@@ -173,7 +173,7 @@ pub(super) fn file_digest(path: &Path) -> anyhow::Result<String> {
     Ok(hex_digest(&hasher.finalize()))
 }
 
-fn hex_digest(bytes: &[u8]) -> String {
+pub(super) fn hex_digest(bytes: &[u8]) -> String {
     let mut output = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
         write!(output, "{byte:02x}").expect("write to String");

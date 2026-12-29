@@ -50,6 +50,7 @@ mod grouped;
 pub use grouped::{GROUPED_DECODE_CONTRACT, GroupedUse4, Grouping4};
 #[cfg(test)]
 mod fallback_tests;
+mod fixed_g3;
 mod identity;
 mod inference;
 use inference::StepRow;
