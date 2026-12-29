@@ -207,7 +207,13 @@ pub(crate) fn fixed(message: &str) -> String {
         if bare.is_empty() {
             continue;
         }
-        let value = bare.contains(|c: char| c.is_ascii_digit() || "\"'`…".contains(c));
+        // An apostrophe between two letters quotes nothing: `the host's`.
+        let quotes = |(at, _): (usize, &str)| {
+            let letter = |c: Option<char>| c.is_some_and(char::is_alphabetic);
+            !(letter(bare[..at].chars().next_back()) && letter(bare[at + 1..].chars().next()))
+        };
+        let value = bare.contains(|c: char| c.is_ascii_digit() || "\"`…".contains(c))
+            || bare.match_indices('\'').any(quotes);
         fixed.push(if value { "…" } else { bare });
         if ends {
             break;
@@ -303,6 +309,8 @@ mod tests {
             ("the store: relation \"x\" is gone", "the store"),
             ("late by 12 34 ms", "late by … ms"),
             ("a … b", "a … b"),
+            ("past the host's guard", "past the host's guard"),
+            ("no deck 'elves' of ada'", "no deck … of …"),
             (": odd", "odd"),
             ("", ""),
         ] {
