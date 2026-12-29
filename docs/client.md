@@ -3378,13 +3378,14 @@ either accelerator the client uses the primary file and software AV1.
 The inventory and match keep their canonical item metadata, while transfers,
 cache entries and texture reuse use the chosen file's digest. Every page
 requires authorization. A failed transfer or a later decoder failure never
-triggers a second codec download. Mobile and browser builds use the poster.
+triggers a second codec download. Mobile builds use the poster.
 
 On desktop, [the player](../crates/baylee-client/src/lobby/advent/assets/motion.rs)
 keeps the poster in the original Bevy image. It selects visible designs within a
 sixteen-stream budget and uploads at most 5.2 million pixels per render.
 The [render system](../crates/baylee-client/src/lobby/advent/assets/motion/upload.rs)
-takes ownership of the batch and writes directly into matching GPU textures
+takes ownership of the batch and [writes](../crates/baylee-client/src/lobby/advent/assets/motion/upload/way.rs)
+directly into matching GPU textures
 after asset preparation. Playback avoids per-frame asset clones and UI
 invalidation. Stopping, reduced motion and suspension restore the poster
 with one asset event. Each stream holds at most one ready frame and one
@@ -3402,6 +3403,18 @@ is unavailable. The container is
 limited to 16 MiB, each side to 2048 pixels, the area to two million pixels
 and each pass to 300 frames and ten seconds. A malformed or unavailable
 animation leaves the still usable.
+
+A page has the same artwork. It asks for the primary file alone, since one page serves
+every browser. The account's worker reads what Central holds, and the worker for
+[errands](central-login.md#the-accounts-worker-in-a-page) what an ordinary table wears,
+with the seat's own token. [A page's way](../crates/baylee-client/src/lobby/advent_table/page.rs)
+puts the pages together by the desktop's rules and checks
+the catalogue and the whole file first. It keeps up to 24 MiB of files in memory, for
+this sign-in, and asks for leave again before it shows one. The browser's `VideoDecoder`
+plays the AVIF, and [each picture is drawn](../crates/baylee-client/src/lobby/advent/assets/motion/upload/page.rs)
+into the texture that holds the poster. Up to eight play at once and more take turns.
+A film with transparency, a browser without an AV1 decoder and a graphics device that
+refuses the pictures leave the poster.
 
 For private acceptance runs, point `BAYLEE_E2E_COSMETICS` at an absolute
 directory with `Sleeve.webp` and `Spielmatte.webp` outside the checkout.

@@ -6677,8 +6677,9 @@ Everything but `/info`, the three auth calls and `/auth/config` takes
 status, and the string is written to be shown to a player as-is — the lobby
 does.
 
-**Playmat composition.** A native client can send `baylee-mat-framing: 1`
-when reading the table's appearances or an equipped image. After checking
+**Playmat composition.** A client can send `baylee-mat-framing: 1`
+when reading the table's appearances or an equipped image. A page may too: the
+gateway names the header among those it allows. After checking
 the seat, a supporting gateway includes the playmat's optional composition
 alongside its dimensions and digest. The original wire shape remains
 available to clients that omit the header. The same negotiation applies to

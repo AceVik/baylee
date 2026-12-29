@@ -1315,6 +1315,10 @@ development page need it. It stays so in 0.5.5, and this is what follows:
   visitor's own network included, exactly as any program on that machine could. It
   gets what a stranger gets: the gateway's public answers and, where guests are let
   in, a guest's seat. Limits count by address, so such a page uses up its visitor's.
+- A page may send a bearer, a JSON body and the word that it knows a playmat's border
+  (`authorization`, `content-type`, `baylee-mat-framing`), and no other header. The
+  last one gives no right. A gateway from before 0.5.5 does not allow it, so the
+  browser refuses the question, and the worker asks that gateway again without it.
 - It gets nothing of the visitor. These routes know a bearer and nothing else: they
   never send `Access-Control-Allow-Credentials` and never read a cookie, so a browser
   adds nothing by itself. The three routes that do know a cookie (a sign-in on an
