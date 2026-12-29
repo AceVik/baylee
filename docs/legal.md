@@ -2034,6 +2034,15 @@ aforementioned permissions if only public resources are requested".
 The player requests one file. No repository is crawled and the deck-site
 restrictions above remain in force. See `docs/deck-format.md` §"A pasted link".
 
+### A patched copy of wgpu-hal · 29 December 2026
+
+`vendor/wgpu-hal` is the published crate `wgpu-hal` 30.0.2 with one correction
+the wgpu project made later (gfx-rs/wgpu#10264), and it is in every client we
+publish. The crate is under MIT or Apache-2.0, at our choice, and both allow a
+modified copy. Both licence texts stay in the folder; `NOTICE` and
+`vendor/README.md` name the modified file, which is what Apache-2.0 §4(b) asks
+for. No trademark, asset or card data is involved.
+
 ### Hardware playback of the vista loops · 17 December 2026
 
 The HEVC companions are local transcodes of the December animations

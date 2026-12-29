@@ -284,6 +284,12 @@ ManageUpdatesLocked = Set on the server with BAYLEE_UPDATES.
 ManageUpdatesOwnBuild = You built this gateway yourself: a newer version is named here, and you install it.
 # Arguments: version
 ManageUpdateOut = Version { $version } is out
+# As `ManageUpdateOut`: a key of Baylee's signed it that the program the operator started does not know. A line of its own, not the tile's.
+# Arguments: version
+ManageUpdateNeedsProgram = Version { $version } needs a newer gateway program from you. Get it only from github.com/AceVik/baylee; the guide there says how to check it.
+# As `ManageUpdateOut`: no known key signed what is published, or it is damaged or half uploaded.
+# Arguments: version
+ManageUpdateUnsigned = What is offered as version { $version } is not signed by Baylee, is damaged or is not all there yet. Nothing is installed, and there is nothing for you to do. Baylee’s programs come only from github.com/AceVik/baylee, and the gateway checks the signature of each.
 # Arguments: version
 ManageUpdateReady = Version { $version } waits for running games
 # The same with the latest moment: it is installed then, whatever is played.

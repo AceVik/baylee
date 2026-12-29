@@ -205,7 +205,7 @@ jobs:
           persist-credentials: false
           # The commit before, for the documentation check's list below.
           fetch-depth: 2
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
           components: rustfmt
@@ -239,7 +239,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
           components: clippy
@@ -328,7 +328,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
       - id: toolchain
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
       - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
@@ -354,12 +354,13 @@ jobs:
           path: |
             target/gate/build/baylee-*
             target/gate/build/xtask
+            target/gate/build/wgpu-hal
             target/ci-ws/tests-debug-${{ matrix.group }}
           key: ws-tests-debug-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
           restore-keys: ws-tests-debug-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
       - if: vars.CI_WORKSPACE_CACHE != 'off'
         run: cargo dev ci-cache prepare tests-debug-${{ matrix.group }}
-      - uses: taiki-e/install-action@d042af60014eb018fcd01f57f4f62118b69e3ea6 # nextest branch: installs nextest
+      - uses: taiki-e/install-action@edd1279e3248d9222de8fec207326dd445618e0b # nextest branch: installs nextest
       # Before the suite, not after: run 40556109917 lost a green 40-minute
       # partition when this install hung behind it. The bounded install
       # includes dpkg triggers: that run spent 295 s downloading and was
@@ -402,6 +403,7 @@ jobs:
           path: |
             target/gate/build/baylee-*
             target/gate/build/xtask
+            target/gate/build/wgpu-hal
             target/ci-ws/tests-debug-${{ matrix.group }}
           key: ws-tests-debug-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
       - run: >-
@@ -479,7 +481,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
       - id: toolchain
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
       - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
@@ -495,12 +497,13 @@ jobs:
           path: |
             target/ci-release/build/baylee-*
             target/ci-release/build/xtask
+            target/ci-release/build/wgpu-hal
             target/ci-ws/tests-optimized-${{ matrix.group }}
           key: ws-tests-optimized-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
           restore-keys: ws-tests-optimized-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
       - if: vars.CI_WORKSPACE_CACHE != 'off'
         run: cargo dev ci-cache prepare tests-optimized-${{ matrix.group }}
-      - uses: taiki-e/install-action@d042af60014eb018fcd01f57f4f62118b69e3ea6 # nextest branch: installs nextest
+      - uses: taiki-e/install-action@edd1279e3248d9222de8fec207326dd445618e0b # nextest branch: installs nextest
       - name: Build the suite
         run: >-
           cargo dev ci-cache build tests-optimized-${{ matrix.group }} --profile ci-release
@@ -513,6 +516,7 @@ jobs:
           path: |
             target/ci-release/build/baylee-*
             target/ci-release/build/xtask
+            target/ci-release/build/wgpu-hal
             target/ci-ws/tests-optimized-${{ matrix.group }}
           key: ws-tests-optimized-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
       - run: >-
@@ -559,7 +563,7 @@ jobs:
         with:
           persist-credentials: false
       - if: matrix.trainer
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
           components: llvm-tools
@@ -597,7 +601,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
       - run: cargo build --locked -q -p baylee-tools --profile tools
@@ -739,7 +743,7 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
           components: llvm-tools
@@ -757,8 +761,8 @@ jobs:
         name: Install trunk
         shell: bash
         run: |
-          if [ "$(trunk --version 2>/dev/null)" != "trunk 0.21.14" ]; then
-            cargo install --locked trunk --version 0.21.14
+          if [ "$(trunk --version 2>/dev/null)" != "trunk 0.22.3" ]; then
+            cargo install --locked trunk --version 0.22.3
           fi
       # No RUSTFLAGS and no target: the server builds for the host, as
       # `baylee-deploy stage` does. The packer runs from outside target/, so
@@ -805,7 +809,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -888,7 +892,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
       # Only the Linux x86_64 row has a cache to read: the debug suite's (`servers`).
@@ -928,7 +932,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/scryfall-cache
         id: scryfall
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -980,7 +984,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -1002,7 +1006,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
       # `--bench basics` names the target on purpose: without it libtest's own
@@ -1026,7 +1030,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
           targets: aarch64-linux-android
@@ -1071,18 +1075,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch: the toolchain defaults to stable
         with:
           toolchain: 1.101.0
-      # cargo-deny 0.22.2, the version `EmbarkStudios/cargo-deny-action` v2.1.5
-      # ran, as its release binary, checked against the SHA-256 in
-      # install-action's manifest (also the release's own `.sha256`). The
-      # action built a container from Docker Hub, which refused GitHub's
-      # runners on 16.12.2026 (runs 49895543620, 49905954513). Its command and
+      # cargo-deny as its release binary, checked against the SHA-256 in
+      # install-action's manifest (also the release's own `.sha256`).
+      # `EmbarkStudios/cargo-deny-action` built a container from Docker Hub,
+      # which refused GitHub's runners on 16.12.2026 (runs 49895543620,
+      # 49905954513). Its command and
       # `deny.toml` are unchanged; no fallback to a build from source.
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
-          tool: cargo-deny@0.22.2
+          tool: cargo-deny@0.22.3
           fallback: none
       - run: cargo deny --log-level warn --manifest-path ./Cargo.toml --all-features check
 
@@ -1118,7 +1122,7 @@ jobs:
       # yanked serde 1.0.229 and pin-project-lite 0.2.17, and printed four
       # yanked warnings and a toolchain-override warning on every run (run
       # 49941165251) about a lock that is not ours. No fallback to a build.
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-audit@0.23.0
           fallback: none
@@ -1134,7 +1138,6 @@ jobs:
           # (the client's AVIF decoder) pulls, no release without it.
           # RUSTSEC-2026-0543: the SeaORM migrator enables chrono. deny.toml
           # limits it to the four existing database adapters.
-          # RUSTSEC-2026-0620: curve25519-dalek 5.x is on 5.1.0; remaining 4.1.3
-          # (via central-crypto -> opaque-ke/voprf) is nightly-only and Baylee
-          # builds on stable Rust.
+          # RUSTSEC-2026-0620: curve25519-dalek is on the repaired 5.1.1 and
+          # 4.1.4; the advisory does not name 4.1.4 yet (advisory-db#3838).
           ignore: RUSTSEC-2026-0192,RUSTSEC-2026-0387,RUSTSEC-2024-0436,RUSTSEC-2026-0543,RUSTSEC-2026-0620

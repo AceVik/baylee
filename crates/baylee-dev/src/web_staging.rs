@@ -1,4 +1,4 @@
-//! Trunk 0.21 puts the wasm integrity hash only on a speculative preload.
+//! Trunk puts the wasm integrity hash only on a speculative preload.
 //! Safari can fetch it again when wasm-bindgen starts. Carry the digest
 //! on the bootstrap script instead, keeping the JS module preload intact, and
 //! say beside it how much a first visit downloads.

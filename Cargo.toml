@@ -13,6 +13,8 @@ members = [
     "xtask",
     "tools/world-editor",
 ]
+# Patched copies of other people's crates: `[patch.crates-io]` below.
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.5.4-beta.o1"
@@ -52,7 +54,7 @@ baylee-challenges = { path = "crates/baylee-challenges" }
 baylee-client-e2e = { path = "crates/baylee-client-e2e" }
 baylee-client-mcp = { path = "crates/baylee-client-mcp" }
 baylee-mcp = { path = "crates/baylee-mcp" }
-rmcp = { version = "=3.16.0", default-features = false }
+rmcp = { version = "=3.17.1", default-features = false }
 schemars = "1"
 central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
 central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
@@ -133,6 +135,9 @@ uuid = { version = "1", features = ["serde", "v7", "js"] }
 url = "=2.5.9"
 thiserror = "2"
 anyhow = "1"
+# Held at 1.x (29.12.2026): 2.0.0 is four days old, its own repository still calls v2 a
+# pre-release, and everything else in the tree is on 1.x. Taken up once Bevy is, or once
+# the project recommends it; the engine's hashes and benches have to hold.
 smallvec = "1"
 prost = "0.14"
 prost-build = "0.14"
@@ -151,6 +156,14 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 rand_chacha = "0.10"
 rand_core = "0.10"
 clap = { version = "4", features = ["derive"] }
+# Held at 3.5.2, by Central's exact pin too (29.12.2026): from 3.6 on the default
+# features bring aws-lc-rs instead of ring. Taking it needs, in both repositories in
+# one step: `rustls-no-provider` with `rustls-webpki-roots` and `gzip` in every manifest
+# that names ureq, ring installed as the process's provider at the start of every
+# program, and a test of an https request on each path that makes one, because a missing
+# provider shows only when a request is made. Bevy's `https` is no obstacle: only the
+# browser build has it, and Bevy asks for no ureq there. `ort-sys` (the trainer's
+# `onnx`) does ask for ureq's `rustls`, and both keep aws-lc-rs named in Cargo.lock.
 ureq = { version = "3", features = ["json"] }
 # Runs a blocking download off the asset executor (the client's art reader),
 # as bevy's own web reader did; already in the tree through `async-fs`.
@@ -177,7 +190,7 @@ log = "0.4"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tokio = { version = "1", features = ["full"] }
-parking_lot = "0.12"
+parking_lot = "0.13"
 # Already in the tree under tokio and tempfile; the gateway's server metrics
 # ask it two things `std` has no safe word for: a filesystem's free space
 # (`statvfs`) and the clock ticks a `/proc/<pid>/stat` counts in.
@@ -381,6 +394,13 @@ module_name_repetitions = "allow"
 assert_is_empty = "allow"
 must_use_candidate = "allow"
 similar_names = "allow"
+
+# Held at a patched 30.0.2 (29.12.2026): without gfx-rs/wgpu#10264 the client
+# dies at every table on a Mali phone, and Bevy 0.20 takes no newer wgpu.
+# Goes with the first Bevy on wgpu 31, or with a 30.x that has the change
+# (`vendor/README.md`).
+[patch.crates-io]
+wgpu-hal = { path = "vendor/wgpu-hal" }
 
 [profile.release]
 lto = "thin"

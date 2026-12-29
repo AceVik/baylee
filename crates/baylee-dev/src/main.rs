@@ -27,6 +27,8 @@ mod shipping;
 mod stack;
 mod toolchain;
 mod tower;
+#[cfg(test)]
+mod vendored;
 mod web_staging;
 
 use clap::{Parser, Subcommand};

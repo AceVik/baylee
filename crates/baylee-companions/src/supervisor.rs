@@ -246,6 +246,9 @@ impl Next {
     }
 }
 
+/// The first pause after a package that was in use when it was to be removed.
+const SWEEPS_AGAIN: Duration = Duration::from_secs(1);
+
 /// How long the release that waits still does.
 #[derive(Clone, Copy, Debug)]
 struct Patience {
@@ -280,7 +283,10 @@ struct Supervisor {
     next: Option<Next>,
     patience: Option<Patience>,
     now: watch::Sender<Now>,
-    swept: Option<Instant>,
+    /// When packages nothing needs are removed next, and the pause after that
+    /// where one was in use.
+    sweeps: Instant,
+    sweeps_again: Duration,
     /// Until when this release, on trial, has to come up; `None` once it has.
     rises: Option<Instant>,
     /// When it was last written down how long it has been up; `None` until its
@@ -391,7 +397,8 @@ pub(crate) async fn supervise(
         next: None,
         patience: None,
         now,
-        swept: None,
+        sweeps: Instant::now(),
+        sweeps_again: SWEEPS_AGAIN,
         rises,
         noted: None,
         held: Vec::new(),
@@ -780,7 +787,7 @@ impl Supervisor {
                 if first {
                     let said = format!("release {} was installed", self.setup.version);
                     tracing::info!("{said}");
-                    self.told.update.result = Some(said);
+                    self.told.update.came(said, None);
                 }
             }
             return None;
@@ -837,14 +844,18 @@ impl Supervisor {
                 available,
                 fetching,
                 result,
+                trouble,
             } => {
                 let update = &mut self.told.update;
                 if update.result.as_ref() != Some(&result) {
                     tracing::info!("updates: {result}");
                 }
                 update.looked_at = Some(unix_now());
-                update.available = available;
-                update.result = Some(result);
+                // The one that waits here stays the one that is spoken of: the
+                // stage and the yes are about it.
+                let waiting = self.next.as_ref().and_then(Next::release);
+                update.available = waiting.map(ToString::to_string).or(available);
+                update.came(result, trouble.filter(|_| waiting.is_none()));
                 let none = update.available.is_none() && self.next.is_none();
                 if fetching {
                     update.stage = Stage::Fetching;
@@ -859,7 +870,8 @@ impl Supervisor {
             News::Ready { held, bars } => {
                 let version = &held.version;
                 self.told.update.available = Some(version.to_string());
-                self.told.update.result = Some(format!("release {version} is here and checked"));
+                let said = format!("release {version} is here and checked");
+                self.told.update.came(said, None);
                 tracing::info!("release {version} is here and checked");
                 self.next = Some(Next::Release { held, bars });
                 self.judge();
@@ -1085,7 +1097,8 @@ impl Supervisor {
             self.record = before;
             self.waits(false);
             self.told.update.stage = Stage::Idle;
-            self.told.update.result = Some("the state directory takes no file".into());
+            let said = "the state directory takes no file".into();
+            self.told.update.came(said, None);
             return None;
         }
         self.stop_gateway().await;
@@ -1122,7 +1135,7 @@ impl Supervisor {
         } else {
             let set = std::mem::replace(&mut self.set, old);
             self.take(set).await;
-            self.swept = None;
+            self.sweeps = Instant::now();
         }
         self.row(None);
         self.tell().await;
@@ -1178,14 +1191,19 @@ impl Supervisor {
     /// Removes the packages nothing needs: not the running version's, not the
     /// one before it, not one a game was begun on, and not a newer one, which
     /// is here to be installed and would be fetched a second time.
+    ///
+    /// One that is in use is looked at again soon. It may be another gateway's,
+    /// or in use for a moment only: a program that is just being started has
+    /// this one's locks until the system has closed them for it, which can be
+    /// after its start is reported, and the agent is started right before this.
     async fn sweep(&mut self, says: &Says) {
         const EVERY: Duration = Duration::from_mins(10);
         // The gateway has said more than once how it stands: its kept games
         // are back.
-        if says.beat < 3 || self.swept.is_some_and(|at| at.elapsed() < EVERY) {
+        if says.beat < 3 || Instant::now() < self.sweeps {
             return;
         }
-        self.swept = Some(Instant::now());
+        self.sweeps = Instant::now() + EVERY;
         let Some(store) = self.store.clone() else {
             return;
         };
@@ -1204,7 +1222,12 @@ impl Supervisor {
         self.set
             .others
             .retain(|held| keep(&held.version.to_string(), &held.manifest.commit[..12]));
-        blocking(move || store.sweep(keep)).await;
+        if blocking(move || store.sweep(keep)).await {
+            self.sweeps_again = SWEEPS_AGAIN;
+        } else {
+            self.sweeps = Instant::now() + self.sweeps_again;
+            self.sweeps_again = (self.sweeps_again * 2).min(EVERY);
+        }
         // The next agent is not handed a program that is gone.
         self.set.engines.retain(|engine| engine.is_file());
     }

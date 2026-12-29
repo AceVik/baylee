@@ -72,12 +72,13 @@ erst wieder her, wenn du sie neu schreibst.
   Pause. Eine Partie, die enden würde, hält eine neue Version höchstens einen
   Tag auf. Läuft eine Version auf deinem Rechner nicht gut, nimmt das Gateway
   sie von selbst zurück und schreibt auf die Seite, warum. Steht dort, dass eine
-  Version ein neueres Programm von dir braucht, lade das Gateway noch einmal
-  herunter und starte das. Ist eine beschädigt oder noch nicht vollständig da,
-  sieht es von selbst wieder nach. Ändert eine Version die Datenbank endgültig,
-  fragt es dich vorher. Unter *Administration*, *Server* wählst du zwischen *Von
-  selbst installieren*, *Nur Bescheid sagen* und *Nicht nachsehen*;
-  `BAYLEE_UPDATES` legt es fest.
+  Version ein neueres Programm von dir braucht,
+  [hol das Gateway neu](#ein-neueres-programm-von-dir) und starte das. Was
+  beschädigt, noch nicht vollständig da oder nicht von Baylee signiert ist, wird
+  nicht installiert und verlangt nichts von dir. Ändert eine Version die
+  Datenbank endgültig, fragt es dich vorher. Unter *Administration*, *Server*
+  wählst du zwischen *Von selbst installieren*, *Nur Bescheid sagen* und *Nicht
+  nachsehen*; `BAYLEE_UPDATES` legt es fest.
 - **Es richtet Ranglistenspiele aus**, sobald es verbunden, öffentlich
   erreichbar und seine Kartentabelle voll ist. `BAYLEE_RANKED_HOST=off` schaltet
   das ab; deine Spieler kommen trotzdem in die Rangliste, auf anderen Gateways.
@@ -159,6 +160,44 @@ Agenten. Siehe
 
 Stelle `baylee-engine-server` nie allein ins Netz: Ohne die Argumente des
 Gateways ist es ein Entwicklungswerkzeug ohne Anmeldung.
+
+## Ein neueres Programm von dir
+
+Das Programm, das du gestartet hast, wird nie von einem Update ersetzt. Deshalb
+kann eines Tages auf der Seite stehen, dass eine Version ein neueres von dir
+braucht. Hol es von `github.com/AceVik/baylee` und nirgends sonst, egal wer dir
+etwas anderes sagt.
+
+Mit Docker genügen `docker compose pull` und `docker compose up -d` neben deiner
+Compose-Datei. Das Abbild heißt `ghcr.io/acevik/baylee-gateway`; das Release
+füllt es aus dem signierten Paket, um das es unten geht.
+
+Ohne Docker nimmst du das Paket dieser Version und prüfst es, bevor du es
+entpackst. Drei Zeilen müssen erscheinen: `der Schlüssel ist von Baylee`,
+`Signature Verified Successfully` und `das Archiv ist das signierte`. Fehlt eine,
+starte nichts davon.
+
+```bash
+V=0.5.6-beta.o1                     # die Version, die auf der Seite steht
+B=baylee-server-$V-x86_64-unknown-linux-gnu
+for end in tar.gz manifest.json manifest.json.sig; do
+  curl -fLO "https://github.com/AceVik/baylee/releases/download/server/v$V/$B.$end"
+done
+read -r SIGNATURE KEY < "$B.manifest.json.sig"
+KEY=${KEY:-jsX4+DJ38w5pu6PoG4W2oj4FxM56KNj/vANGei/rb1g=}   # der erste Schlüssel signiert ohne seinen Namen
+curl -fsSL https://raw.githubusercontent.com/AceVik/baylee/main/scripts/server/server-release-keys \
+  | grep -qxF -- "$KEY" && echo "der Schlüssel ist von Baylee"
+printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$KEY" > baylee.pem
+echo "$SIGNATURE" | base64 -d > signature
+openssl pkeyutl -verify -pubin -inkey baylee.pem -rawin -in "$B.manifest.json" -sigfile signature
+SUM=$(sha256sum "$B.tar.gz" | cut -d' ' -f1)
+[ "${#SUM}" = 64 ] && grep -qF -- "$SUM" "$B.manifest.json" \
+  && grep -qF -- "\"version\": \"$V\"" "$B.manifest.json" && echo "das Archiv ist das signierte"
+```
+
+Dann entpackst du es (`tar -xzf "$B.tar.gz"`), legst sein `baylee-gateway` an
+die Stelle von deinem und startest das. Zustandsordner und Datenbank bleiben, wie
+sie sind.
 
 ## Wichtige Einstellungen
 

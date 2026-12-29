@@ -22,6 +22,8 @@ const UNFINISHED: &str = ".new-";
 const PART: &str = ".part-";
 /// An archive that was not what was signed, the same way.
 const REFUSED: &str = ".refused-";
+/// One that may not have been, once: the next time it stands as refused.
+const DOUBTED: &str = ".doubted-";
 /// How long half an archive is worth going on with, and a refusal stands:
 /// after that somebody's bad line may have become a good one.
 const LASTS: Duration = Duration::from_hours(24);
@@ -77,8 +79,18 @@ impl Held {
             })
     }
 
-    /// Puts the signature of `signed`, the same package, in the place of its
-    /// own. For whoever holds the store for writing.
+    /// Whether `signed` is this package's own manifest, byte for byte: a
+    /// signature is over the bytes, and two of them may say the same.
+    pub(crate) fn is_of(&self, signed: &Signed) -> bool {
+        read_file(
+            &self.dir.join(MANIFEST),
+            baylee_package::MOST_MANIFEST_BYTES,
+        )
+        .is_ok_and(|had| had == signed.bytes)
+    }
+
+    /// Puts the signature of `signed`, which [`Self::is_of`] this package, in the
+    /// place of its own. For whoever holds the store for writing.
     ///
     /// # Errors
     /// The file's.
@@ -164,7 +176,9 @@ impl Store {
         for entry in fs::read_dir(&self.dir)?.flatten() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            let aged = name.starts_with(PART) || name.starts_with(REFUSED);
+            let aged = [PART, REFUSED, DOUBTED]
+                .iter()
+                .any(|kind| name.starts_with(kind));
             if name.starts_with(UNFINISHED) || (aged && !recent(&entry.path())) {
                 let path = entry.path();
                 let _ = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
@@ -187,7 +201,27 @@ impl Store {
     /// # Errors
     /// The note's.
     pub fn refuse(&self, signed: &Signed) -> io::Result<()> {
-        File::create(self.about(REFUSED, signed)).map(drop)
+        File::create(self.about(REFUSED, signed))?;
+        self.trust(signed);
+        Ok(())
+    }
+
+    /// Notes that what came of the archive of `signed` was wrong in a way that
+    /// says nothing yet about what is published. Whether that was so before,
+    /// lately: then it is the source's doing.
+    ///
+    /// # Errors
+    /// The note's.
+    pub(crate) fn doubt(&self, signed: &Signed) -> io::Result<bool> {
+        let note = self.about(DOUBTED, signed);
+        let before = recent(&note);
+        File::create(note)?;
+        Ok(before)
+    }
+
+    /// It is whole after all, or refused for good.
+    pub(crate) fn trust(&self, signed: &Signed) {
+        let _ = fs::remove_file(self.about(DOUBTED, signed));
     }
 
     /// Whether it was refused lately.
@@ -285,8 +319,10 @@ impl Store {
         }))
     }
 
-    /// Removes every package `keep` does not want and nobody runs.
-    pub fn sweep(&self, keep: impl Fn(&str, &str) -> bool) {
+    /// Removes every package `keep` does not want and nobody runs. `false`
+    /// where one was in use, which may be over a moment later.
+    pub fn sweep(&self, keep: impl Fn(&str, &str) -> bool) -> bool {
+        let mut free = true;
         for dir in self.dirs() {
             let name = dir.file_name().unwrap_or_default().to_string_lossy();
             let (version, commit) = name.rsplit_once('-').unwrap_or((&name, ""));
@@ -297,6 +333,7 @@ impl Store {
                 continue;
             };
             if users.try_lock().is_err() {
+                free = false;
                 continue;
             }
             match fs::remove_dir_all(&dir) {
@@ -304,6 +341,7 @@ impl Store {
                 Err(e) => tracing::warn!("{} could not be removed: {e}", dir.display()),
             }
         }
+        free
     }
 }
 

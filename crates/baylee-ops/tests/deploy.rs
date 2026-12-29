@@ -166,11 +166,11 @@ fn browser_stubs(stubs: &Path, trunk: Trunk, wasm_target: bool) {
         stubs,
         "trunk",
         &format!(
-            r#"[ "$1" = --version ] && {{ echo "trunk 0.21.14"; exit 0; }}
+            r#"[ "$1" = --version ] && {{ echo page: $(ls -A "${{0%/*}}/../opt/state/staged/play" 2>/dev/null | LC_ALL=C sort) >> "$DEPLOY_CALLS"; echo "trunk 0.22.3"; exit 0; }}
 echo "trunk ran in $PWD" >> "$DEPLOY_CALLS"
 while [ $# -gt 0 ]; do [ "$1" = --dist ] && dist=$2; shift; done
 [ "$CARGO_BUILD_WARNINGS" = deny ] || exit 9
-mkdir -p "$dist" && touch "$dist/boot.js" "$dist/a_bg.wasm" "$dist/c_bg.wasm"
+mkdir -p "$dist" && touch "$dist/boot.js" "$dist/a_bg.wasm" "$dist/c_bg.wasm" "$dist/.trunk-lock"
 echo 'new URL("./c.js"); integrity: "sha384-x"; new URL("./c_bg.wasm"); integrity: "sha384-x"' > "$dist/account-1.js"
 echo '<link href="/play/wgsl.js" integrity="sha384-x"><script src="/play/boot.js" integrity="sha384-x" data-integrity="sha384-x" data-account="/play/account-1.js" data-account-integrity="sha384-x" data-wasm="/play/a_bg.wasm">' > "$dist/index.html"
 exit {}"#,
@@ -433,6 +433,12 @@ fn stage_builds_the_browser_client_into_the_stage() {
         staged.display()
     );
     assert!(ran.lines().any(|l| l == build), "no `{build}` in:\n{ran}");
+    // Without the lock file trunk leaves in the page's folder.
+    assert!(
+        ran.lines()
+            .any(|l| l.starts_with("page: ") && l.contains(" boot.js ") && !l.contains("lock")),
+        "{ran}"
+    );
     let client = root.join("src/crates/baylee-client");
     assert!(
         ran.lines()
