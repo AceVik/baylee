@@ -44,6 +44,15 @@ discards remote diagnostics. Passwords and central sessions are never forwarded
 to arbitrary saved gateways. OPAQUE and authenticated client encryption are in
 the reusable Central libraries, not a client-defined password hash scheme.
 
+What the game asks of the account is data. A job of the client's
+(`central::Handle::submit`) holds a `baylee_account::clerk::Clerk` and never the
+`Account`: each of its `async` methods hands over one `Ask` and gives back one
+`Said`, and neither holds a closure, a lock or a channel, so the account may
+live in another program than the game. On the desktop the `central-account`
+thread owns the clerk and runs one job at a time to its end, every question in
+it answered at once. A new question is one entry in the list in
+`crates/baylee-account/src/clerk.rs`.
+
 ## Who a gateway lets in
 
 Each gateway's operator chooses (owner's decision of 30.10.2026): its auth
