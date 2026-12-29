@@ -2,7 +2,8 @@
 //! (`docs/releasing.md` §"Signing"). Such a job compiles nothing: another
 //! job builds the program and hands it on as an artifact, and names its
 //! SHA-256 as an output, which the running job checks before the step that
-//! reads the key. And what is shipped or signs is built without a cache.
+//! reads the key. And what is shipped or signs is built without a cache. What
+//! a job takes, an earlier job has uploaded under that name.
 //!
 //! Each rule is tried on the workflows as they are and on ones it was taken
 //! out of, which must fail.
@@ -424,4 +425,175 @@ fn the_archives_are_signed_for_one_version_and_commit() {
         ),
         "{android}"
     );
+}
+
+/// What one step hands on or takes: the artifact's name or pattern, an
+/// expression in it (`${{ matrix.target }}`) written `any`, and whether it
+/// comes from another run.
+struct Artifact {
+    name: String,
+    elsewhere: bool,
+}
+
+fn artifacts(job: &str, action: &str) -> Vec<Artifact> {
+    job.split("\n      - ")
+        .filter(|step| step.contains(action))
+        .map(|step| {
+            let name = step
+                .lines()
+                .find_map(|line| {
+                    // The step's own name stands less deep than `with`'s.
+                    let field = line.strip_prefix("          ")?;
+                    field
+                        .strip_prefix("pattern: ")
+                        .or_else(|| field.strip_prefix("name: "))
+                })
+                .unwrap_or_else(|| panic!("which artifact: {step}"));
+            let mut plain = String::new();
+            let mut rest = name;
+            while let Some((before, after)) = rest.split_once("${{") {
+                plain += before;
+                plain += "any";
+                rest = after.split_once("}}").expect("an expression ends").1;
+            }
+            Artifact {
+                name: plain + rest,
+                elsewhere: step.contains("\n          run-id: "),
+            }
+        })
+        .collect()
+}
+
+fn takes(pattern: &str, name: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == name,
+        Some((before, after)) => name
+            .strip_prefix(before)
+            .is_some_and(|rest| rest.ends_with(after)),
+    }
+}
+
+/// The jobs `name` waits for, directly or through another.
+fn waits_for(workflow: &str, name: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut open = vec![name.to_owned()];
+    while let Some(next) = open.pop() {
+        let text = job(workflow, &next);
+        let needs = text
+            .lines()
+            .find_map(|line| line.strip_prefix("    needs: "))
+            .unwrap_or_default();
+        for need in needs.trim_matches(['[', ']']).split(", ") {
+            if !need.is_empty() && !found.iter().any(|known| known == need) {
+                found.push(need.to_owned());
+                open.push(need.to_owned());
+            }
+        }
+    }
+    found
+}
+
+/// Every artifact of a run with the job that uploads it. A called workflow's
+/// belong to the job that calls it.
+fn uploads(workflow: &str, packages: &str) -> Vec<(String, String)> {
+    let own = |text: &str| artifacts(text, "actions/upload-artifact@");
+    jobs(workflow)
+        .into_iter()
+        .flat_map(|(name, text)| {
+            let mut here = own(&text);
+            if text.contains("uses: ./.github/workflows/client-packages.yml") {
+                here.extend(jobs(packages).iter().flat_map(|(_, text)| own(text)));
+            }
+            here.into_iter()
+                .map(move |artifact| (name.to_owned(), artifact.name))
+        })
+        .collect()
+}
+
+/// Holds each download of `workflow` to an upload: one of the version
+/// commit's run (`ci`) where it names another run, else of jobs it waits
+/// for. A pattern takes whatever the run has by then, so it may match nothing
+/// of a job that is not waited for.
+fn handed_over(workflow: &str, packages: &str, ci: &[(String, String)]) -> Result<usize, String> {
+    let there = uploads(workflow, packages);
+    let mut seen = 0;
+    for (name, text) in jobs(workflow) {
+        let before = waits_for(workflow, name);
+        for wanted in artifacts(&text, "actions/download-artifact@") {
+            let from = if wanted.elsewhere { ci } else { &there };
+            let matching: Vec<_> = from
+                .iter()
+                .filter(|(_, upload)| takes(&wanted.name, upload))
+                .collect();
+            need(
+                !matching.is_empty(),
+                &format!("{name} takes {}, which nobody uploads", wanted.name),
+            )?;
+            for (uploader, upload) in matching {
+                need(
+                    wanted.elsewhere || before.contains(uploader),
+                    &format!("{name} takes {upload} and does not wait for {uploader}"),
+                )?;
+            }
+            seen += 1;
+        }
+    }
+    Ok(seen)
+}
+
+#[test]
+fn every_artifact_a_job_takes_is_one_it_waits_for() {
+    let packages = workflow("client-packages.yml");
+    let ci = uploads(&workflow("ci.yml"), &packages);
+    for (name, least) in [
+        ("release.yml", 17),
+        ("android.yml", 7),
+        ("media.yml", 3),
+        ("ci.yml", 4),
+    ] {
+        match handed_over(&workflow(name), &packages, &ci) {
+            Ok(seen) => assert!(seen >= least, "{name}: only {seen} downloads seen"),
+            Err(what) => panic!("{name}: {what}"),
+        }
+    }
+    // The packages are built in a run of `ci.yml`, whose profiles they take.
+    let mut whole = packages.clone();
+    whole += "  client-profile:\n    steps:\n      - uses: actions/upload-artifact@x\n        with:\n          name: client-profile\n";
+    let whole = whole.replacen(
+        "  build-linux-x64:\n",
+        "  build-linux-x64:\n    needs: client-profile\n",
+        1,
+    );
+    assert_eq!(handed_over(&whole, "\njobs:\n", &ci), Ok(4));
+
+    let release = workflow("release.yml");
+    for (from, to) in [
+        (
+            "needs: [version, build, client-profile, signer]",
+            "needs: [version, client-profile, signer]",
+        ),
+        (
+            "needs: [version, server-package, server-signer]",
+            "needs: [version, server-signer]",
+        ),
+        (
+            "          pattern: client-*\n",
+            "          pattern: clients-*\n",
+        ),
+        (
+            "          name: server-packer\n",
+            "          name: packer\n",
+        ),
+        (
+            "          name: signatures\n          overwrite",
+            "          name: sigs\n          overwrite",
+        ),
+    ] {
+        assert!(release.contains(from), "{from:?}");
+        let broken = release.replacen(from, to, 1);
+        assert!(
+            handed_over(&broken, &packages, &ci).is_err(),
+            "{to:?} was not seen"
+        );
+    }
 }
