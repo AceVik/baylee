@@ -297,6 +297,79 @@ mod tests {
         assert!(!table.has(settled).0);
     }
 
+    /// Bevy's whole renderer on a device that draws nothing and needs no graphics card.
+    fn renderer() -> App {
+        use bevy::render::renderer::{
+            RenderAdapter, RenderAdapterInfo, RenderDevice, RenderInstance, RenderQueue,
+        };
+        use bevy::render::{RenderPlugin, settings::RenderCreation};
+        let mut nothing = wgpu::InstanceDescriptor::new_without_display_handle();
+        nothing.backends = wgpu::Backends::NOOP;
+        nothing.backend_options.noop = wgpu::NoopBackendOptions::enabled();
+        let instance = wgpu::Instance::new(nothing);
+        let (adapter, device, queue) = bevy::tasks::block_on(async {
+            let adapter = instance.request_adapter(&default()).await.expect("no-op");
+            let device = adapter.request_device(&default()).await.expect("no-op");
+            (adapter, device.0, device.1)
+        });
+        let render_creation = RenderCreation::manual(
+            RenderDevice::new(device),
+            RenderQueue::new(queue),
+            RenderAdapterInfo::new(adapter.get_info()),
+            RenderAdapter::new(adapter),
+            RenderInstance::new(instance),
+        );
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            WindowPlugin::default(),
+            ImagePlugin::default(),
+            bevy::mesh::MeshPlugin,
+            bevy::camera::CameraPlugin,
+            RenderPlugin {
+                render_creation,
+                ..default()
+            },
+        ))
+        .init_resource::<FontAtlasSet>();
+        app.finish();
+        app.cleanup();
+        app
+    }
+
+    /// What giving the pixels away rests on, and no interface of bevy's promises: an image that
+    /// comes to the renderer again without pixels keeps the picture it had there. Were it given a
+    /// new one, every settled letter would be blank from its next change on. An upgrade that
+    /// changes this fails here (`GpuImage::prepare_asset`).
+    #[test]
+    fn a_picture_without_its_pixels_stays_the_one_on_the_graphics_card() {
+        use bevy::render::{RenderApp, render_asset::RenderAssets, texture::GpuImage};
+        let mut table = Table::of(renderer());
+        let settled = table.picture(14.0, 2);
+        table.app.world_mut().spawn(line(settled));
+        let drawn = |table: &Table| {
+            let world = table.app.sub_app(RenderApp).world();
+            let images = world.resource::<RenderAssets<GpuImage>>();
+            images.get(settled).expect("on the card").texture.id()
+        };
+        table.look(1);
+        let first = drawn(&table);
+        table.look(5);
+        assert_eq!(table.has(settled), (true, false));
+        // Whatever asks for the image as something to change sends it there again.
+        let touch = |table: &mut Table, change: fn(&mut Image)| {
+            let mut images = table.app.world_mut().resource_mut::<Assets<Image>>();
+            change(&mut images.get_mut(settled).expect("the picture"));
+            table.look(1);
+        };
+        touch(&mut table, |image| assert!(image.data.is_none()));
+        assert_eq!(drawn(&table), first, "a new and empty picture");
+        // And that it did arrive there: one of another size cannot stay.
+        touch(&mut table, |image| image.texture_descriptor.size.width *= 2);
+        assert_ne!(drawn(&table), first, "nothing reached the renderer");
+    }
+
     /// A line as long as a chat, a life total or a search field: one new letter at a time, each
     /// long after the pictures have settled, through bevy's own text layout. Whatever comes, a
     /// font and size has the picture that settled and the one that is open.
