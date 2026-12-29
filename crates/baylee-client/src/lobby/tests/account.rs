@@ -282,13 +282,15 @@ fn a_phones_section_asks_for_the_sign_in_once() {
         let mut texts = app.world_mut().query::<&Text>();
         texts.iter(app.world()).filter(|t| t.0 == words).count()
     };
-    assert!(count(&mut app, asked) > 1);
-    assert_eq!(count(&mut app, "\u{f023}"), 0);
+    let rows = count(&mut app, asked);
+    assert!(rows > 1);
+    // A section of the list beside it wears one of its own.
+    let locks = count(&mut app, "\u{f023}");
     let mut windows = app.world_mut().query::<&mut Window>();
     let mut window = windows.iter_mut(app.world_mut()).next().unwrap();
     window.resolution.set(844.0, 390.0);
     assert_eq!(count(&mut app, asked), 1);
-    assert!(count(&mut app, "\u{f023}") > 1);
+    assert_eq!(count(&mut app, "\u{f023}"), locks + rows - 1);
 }
 
 /// The first browser signed in at a gateway.
