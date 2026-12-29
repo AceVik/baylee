@@ -138,6 +138,9 @@ a group, at a table, and against the release before (`docs/dev/e2e.md` §"Chat
 between real clients", which says where the older program comes from). Neither
 the gate nor CI runs it, and no release goes out while it fails.
 
+0. Run `cargo dev gate processes` on the commit to be released: the gateway,
+   its agent and its engines as the programs an operator starts, over a kill,
+   a stop and a restart. No other gate does.
 1. On `main`, bump `version` in `[workspace.package]`, rewrite the API
    documents (`cargo dev api`: they name the version, and the gate's `api`
    step refuses stale ones) and measure the card status
@@ -1661,6 +1664,16 @@ that asks of every release from now on:
   After two hours no new table of the first two kinds is opened, after 24 hours
   it is installed all the same, and the tables it touches read so a quarter of
   an hour before.
+
+**What the notes of 0.5.5 have to tell whoever runs a gateway.** Take it from
+here into the release's notes:
+
+- A gateway that is not linked to Baylee Central lets guests in by default from
+  this version on, until it is linked or somebody chooses otherwise.
+  `BAYLEE_AUTH_MODE=central` keeps the door as it was.
+- Started with nothing but a database, it brings its agent, its engines and its
+  card table itself and installs newer releases by itself. A gateway with
+  `BAYLEE_AGENT_TOKEN` or `BAYLEE_ENGINE_URL` set stays as it was.
 
 One key, held in GitHub's environment `server-release`, stands between a
 download and every such machine: it protects against a forged, swapped, cut or

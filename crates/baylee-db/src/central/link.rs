@@ -72,16 +72,33 @@ pub async fn set_link(
     Ok(())
 }
 
-/// Remove the link; `true` when there was one.
+/// Remove the link, and note when: a token's file from before then does not
+/// bring it back ([`unlinked_at`]). `true` when there was one.
 ///
 /// # Errors
 /// Storage failure.
 pub async fn clear_link(db: &impl ConnectionTrait) -> Result<bool, DbErr> {
-    let done = db
+    let noted = db
         .execute_raw(Statement::from_string(
             DbBackend::Postgres,
-            "DELETE FROM central_link WHERE id = 1",
+            "WITH gone AS (DELETE FROM central_link WHERE id = 1 RETURNING id)
+             INSERT INTO central_unlinked (id) SELECT id FROM gone
+             ON CONFLICT (id) DO UPDATE SET at = clock_timestamp()",
         ))
         .await?;
-    Ok(done.rows_affected() == 1)
+    Ok(noted.rows_affected() == 1)
+}
+
+/// When the link was last removed, Unix seconds; `None` for never.
+///
+/// # Errors
+/// Storage failure.
+pub async fn unlinked_at(db: &impl ConnectionTrait) -> Result<Option<i64>, DbErr> {
+    let row = db
+        .query_one_raw(Statement::from_string(
+            DbBackend::Postgres,
+            "SELECT floor(extract(epoch FROM at))::bigint AS at FROM central_unlinked WHERE id = 1",
+        ))
+        .await?;
+    row.map(|row| row.try_get("", "at")).transpose()
 }

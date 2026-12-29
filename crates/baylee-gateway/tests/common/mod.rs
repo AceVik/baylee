@@ -1035,6 +1035,16 @@ async fn attach_agent_inner(
 mod engine_runner;
 use engine_runner::run_engine;
 
+/// The engine `start` orders, for a test that is the agent itself, with a
+/// probe into it.
+#[allow(dead_code)] // only the supervised tests are such an agent
+pub fn engine_ordered(start: v1::StartEngine) -> EngineProbe {
+    let (probe, end) = EngineProbe::new();
+    let presets = tokio::sync::mpsc::unbounded_channel().0;
+    tokio::spawn(run_engine(start, presets, end, None));
+    probe
+}
+
 /// Dials a websocket, retrying while the listener comes up.
 ///
 /// With Nagle's algorithm off, as the agent and the engine dial: the engine

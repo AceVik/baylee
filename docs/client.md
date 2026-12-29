@@ -5224,6 +5224,15 @@ outage, so both arms take their sentence from one `link_note` helper: the
 `Connecting` arm named `LinkLost` outright, which on a capped schedule would
 have flipped the bar between two accounts of one outage every fifteen seconds.
 
+**The dials outlast a restart of the table's server.** A dial into a server that
+restarts fails like one into a server that is gone, and once it is back a ranked
+duel gives both its players five minutes (`docs/protocol.md` §"An update and the
+ranked matches that run"). So a table whose window this client was told is
+dialled for those five minutes, or its window where that is longer, and five
+more for the restart. A server that answers that it has no such table, or
+refuses the seat four times, is there and has no chair for this client: then the
+window alone counts.
+
 ### The clock a player is on
 
 A seat was given no clock at all: on the default preset a player saw nothing

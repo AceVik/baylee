@@ -100,6 +100,19 @@ impl Server {
         self.paths.lock().unwrap().insert(path.to_owned(), answer);
     }
 
+    /// Answers `path` with the same bytes in another way from now on.
+    ///
+    /// # Panics
+    /// As [`Self::put`], and where it has nothing whole or half to give.
+    pub fn change(&self, path: &str, how: impl FnOnce(Vec<u8>) -> Answer) {
+        let mut paths = self.paths.lock().unwrap();
+        let bytes = match paths.remove(path) {
+            Some(Answer::Whole(bytes) | Answer::Half(bytes)) => bytes,
+            other => panic!("{path}: {other:?}"),
+        };
+        paths.insert(path.to_owned(), how(bytes));
+    }
+
     /// Every path asked for so far.
     ///
     /// # Panics

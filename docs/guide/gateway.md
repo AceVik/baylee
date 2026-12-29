@@ -54,7 +54,9 @@ has the details.
 
 You can also put the token into a file: `central-token` in the gateway's state
 directory, readable by its user alone (`chmod 600`), or wherever
-`BAYLEE_CENTRAL_TOKEN_FILE` says. The gateway reads it within seconds.
+`BAYLEE_CENTRAL_TOKEN_FILE` says. The gateway reads it within seconds. If you
+remove the link in the console later, the file does not bring it back until you
+write it anew.
 
 ## 4. What it does by itself
 
@@ -101,6 +103,11 @@ process:
 
 Under systemd, note that a gateway which brings its own agent runs the games
 inside its own unit: a `MemoryMax=` there counts them too.
+
+Programs you put beside the gateway are started only if nobody else on the
+machine could have put them there: they and their folder belong to the gateway's
+user or to root, are no links, and are writable by nobody else. The start log
+says which file is in the way.
 
 This page is a guide. The normative references are
 [docs/protocol.md](../protocol.md) and the *Environment* section of

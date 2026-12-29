@@ -32,12 +32,16 @@ fn main() {
             supervise(&path, &version, &text("commit"), build, &text("fault"));
         }
         ("baylee-gateway", None) => gateway(&version, &build, &text("fault")),
-        ("baylee-agent", Some("--metadata")) => println!(
-            "{}",
-            json!({"build": build, "protocol": baylee_protocol::PROTOCOL_VERSION})
-        ),
+        ("baylee-agent", Some("--metadata")) => {
+            asked(&path, &text("fault"));
+            println!(
+                "{}",
+                json!({"build": build, "protocol": baylee_protocol::PROTOCOL_VERSION})
+            );
+        }
         ("baylee-agent", None) => agent(&version),
         (engine, Some("--metadata")) => {
+            asked(&path, &text("fault"));
             let variant = if engine == "baylee-engine-server" {
                 Variant::Standard
             } else {
@@ -47,6 +51,20 @@ fn main() {
             println!("{}", String::from_utf8(identity.to_metadata()).unwrap());
         }
         other => panic!("{other:?}"),
+    }
+}
+
+/// Where a test wants to know that a program ran at all, which has no `$HOME`
+/// when it is only asked: beside it, one line a run.
+fn asked(program: &Path, fault: &str) {
+    if fault == "speaks" {
+        let log = program.with_file_name("asked");
+        let mut log = std::fs::File::options()
+            .append(true)
+            .create(true)
+            .open(log)
+            .unwrap();
+        log.write_all(b"asked\n").unwrap();
     }
 }
 

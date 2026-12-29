@@ -2,7 +2,7 @@
 //! record of updates.
 
 use crate::parts::STATE_DIR_VAR;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Where the state directory is by the environment: the operator's own
 /// (`BAYLEE_STATE_DIR`), systemd's, else the user's; root's is the system's
@@ -74,18 +74,69 @@ pub fn open(place: Option<PathBuf>) -> Result<PathBuf, String> {
             dir.display()
         ));
     }
-    // Whoever may write its parent could put another in its place, unless
-    // the parent keeps everybody to their own (`/tmp`).
+    parent_of(&dir)?;
+    tempfile::tempfile_in(&dir).map_err(|e| format!("{} takes no file: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+/// Whoever may write the parent of `dir` could put another in its place,
+/// unless the parent keeps everybody to their own (`/tmp`).
+#[cfg(unix)]
+fn parent_of(dir: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt as _;
     if let Some(parent) = dir.parent()
         && let Ok(about) = std::fs::metadata(parent)
         && about.mode() & 0o022 != 0
         && about.mode() & 0o1000 == 0
-        && about.uid() != own
+        && about.uid() != rustix::process::geteuid().as_raw()
     {
         return Err(format!("{} may be written by others", parent.display()));
     }
-    tempfile::tempfile_in(&dir).map_err(|e| format!("{} takes no file: {e}", dir.display()))?;
-    Ok(dir)
+    Ok(())
+}
+
+/// Whether `program` is this user's or root's to change and nobody else's, by
+/// itself and by the folder it lies in, so that it may be started.
+///
+/// The user's own group may write where the system gives each user one (its
+/// number is the user's): a build under `umask 002` leaves that.
+///
+/// # Errors
+/// One sentence: which of the two is a link, somebody else's or writable by
+/// others.
+#[cfg(unix)]
+pub(crate) fn may_start(program: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt as _;
+    let (own, group) = (
+        rustix::process::geteuid().as_raw(),
+        rustix::process::getegid().as_raw(),
+    );
+    let dir = program.parent().unwrap_or(Path::new("/"));
+    for (path, folder) in [(dir, true), (program, false)] {
+        let shown = path.display();
+        let about = std::fs::symlink_metadata(path).map_err(|e| format!("{shown}: {e}"))?;
+        if about.is_symlink() || about.is_dir() != folder {
+            return Err(format!("{shown} is a link"));
+        }
+        if about.uid() != own && about.uid() != 0 {
+            return Err(format!("{shown} belongs to another user"));
+        }
+        let private = about.gid() == own && group == own;
+        let others = if private { 0o002 } else { 0o022 };
+        if about.mode() & others != 0 {
+            return Err(format!("{shown} may be written by others (chmod go-w)"));
+        }
+    }
+    parent_of(dir)
+}
+
+/// Whose a file is, is not looked at here.
+///
+/// # Errors
+/// Never.
+#[cfg(not(unix))]
+pub(crate) fn may_start(_: &Path) -> Result<(), String> {
+    Ok(())
 }
 
 /// No package runs here, so nothing is kept.

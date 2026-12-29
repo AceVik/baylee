@@ -254,7 +254,7 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_MCP_OPERATOR_EXPIRES_UNIX` optionally sets the positive Unix timestamp at which the operator bearer stops authorizing requests. Update or remove the configured digest and restart the Gateway to rotate or disable it.
 - `BAYLEE_MCP_SEAT_HOST` enables Gateway-managed hosted seats. Give the absolute path to the installed `baylee-mcp-seat-host` build. Set `BAYLEE_PUBLIC_URL` to the canonical HTTPS origin routed by a same-host proxy over loopback. A numeric loopback HTTP origin is accepted for development. The optional report permission uses the existing Gateway feedback configuration. See [hosted seats](../proposals/hosted-mcp.md#route-hosted-seats-through-gateway).
 - `BAYLEE_CENTRAL_CONFIG_FILE` (the operator's file linking the gateway to Baylee Central: the official gateway's `bridge`, or a registered gateway's `origin`, `credential`, `heartbeat` and `metadata`; read once at start, never logged; it takes precedence over a pasted token; `docs/central-login.md`).
-- `BAYLEE_CENTRAL_TOKEN_FILE` (a file, readable by its owner alone, holding the token that links this gateway to Baylee Central; looked at every ten seconds while the gateway runs and used like one pasted into the console, unless the console was used later; unset, `central-token` in the state directory of a gateway that starts its programs itself; `docs/central-login.md`).
+- `BAYLEE_CENTRAL_TOKEN_FILE` (a file, readable by its owner alone, holding the token that links this gateway to Baylee Central; looked at every ten seconds while the gateway runs and used like one pasted into the console, unless the console was used later, to link or to unlink, which holds over a restart until the file is written anew; unset, `central-token` in the state directory of a gateway that starts its programs itself; `docs/central-login.md`).
 - `BAYLEE_CENTRAL_ENDPOINT` (where a gateway token pasted into the console talks to: `live` by default, or an explicit numeric-loopback development origin such as `http://127.0.0.1:28790`; anything else refuses startup; `docs/central-login.md` §"Linking a gateway with a token").
 
 
@@ -305,7 +305,11 @@ process number systemd or Docker knows never changes (`docs/releasing.md`
 §"Who else takes it"). The agent and the engines are,
 in this order, those beside the gateway, where the agent is of the gateway's
 own build, and the signed package of the gateway's version
-(`docs/releasing.md` §"The server package"). An installation that is to work
+(`docs/releasing.md` §"The server package"). What lies beside the gateway is
+started only where nobody else could have put it there: it and its folder
+belong to the gateway's user or to root, are no links, and are writable by
+nobody else (the group of the user's own name excepted). Otherwise the parts
+table names the file and the reason, and the package is used. An installation that is to work
 without the package needs both engines: `cargo build --release -p
 baylee-engine-server` is the one for tables with a loop rule and is put
 there as `baylee-engine-standard-loops`; the same with
@@ -327,7 +331,10 @@ gateway and the agent say errors only.
   minutes, and a release is installed as soon as no running game would end by
   it, or once it has waited for 24 hours. Set, it wins and locks the
   client's switch; any other value refuses startup. Only an unchanged gateway
-  from a release's package installs; one an operator built is told.
+  from a release's package installs; one an operator built is told. Where the
+  administrator's choice (`updates.json` in the state directory) cannot be
+  read or holds a word this version does not know, a release is only named,
+  and the page says so, until somebody chooses again.
 - `BAYLEE_STATE_DIR` (where the packages and the record of updates lie, about
   1 GB a version; unset = systemd's `STATE_DIRECTORY`, else for root
   `/var/lib/baylee`, else `XDG_STATE_HOME/baylee` or `~/.local/state/baylee`,

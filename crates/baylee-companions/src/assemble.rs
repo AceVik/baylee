@@ -135,6 +135,11 @@ pub(crate) fn assemble(setup: &Setup, store: Option<&Store>) -> Set {
     if note.is_none() && !engines.is_empty() {
         note = missing_variant(engines.iter().map(|(identity, _)| identity.variant));
     }
+    // It explains whatever else is missing.
+    if let Some(why) = refused(setup) {
+        tracing::warn!("{why}");
+        note = Some(why);
+    }
     Set {
         agent,
         engines: engines.into_iter().map(|(_, path)| path).collect(),
@@ -163,12 +168,27 @@ fn missing_variant(here: impl Iterator<Item = Variant>) -> Option<String> {
     ))
 }
 
-/// A program of ours beside the gateway, where there is one.
+/// A program of ours beside the gateway, where there is one that nobody else
+/// can have put there.
 pub(crate) fn beside(setup: &Setup, name: &str) -> Option<PathBuf> {
+    there(setup, name).filter(|path| crate::state::may_start(path).is_ok())
+}
+
+fn there(setup: &Setup, name: &str) -> Option<PathBuf> {
     let path = setup
         .beside
         .join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     path.is_file().then_some(path)
+}
+
+/// Why a program of ours that lies beside the gateway is not started.
+fn refused(setup: &Setup) -> Option<String> {
+    let part = &PARTS[0];
+    std::iter::once(&part.program)
+        .chain(part.engines)
+        .filter_map(|name| there(setup, name))
+        .find_map(|path| crate::state::may_start(&path).err())
+        .map(|why| format!("the programs beside the gateway are not started: {why}"))
 }
 
 fn agent_says(path: &Path) -> Option<AgentSays> {

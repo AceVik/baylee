@@ -228,6 +228,9 @@ async fn main() {
     }
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        // The log's reader may be gone before this program is, and the engines
+        // must outlive that: a line nobody takes is no reason to panic.
+        .log_internal_errors(false)
         .init();
     let mut config = match AgentConfig::from_env() {
         Ok(config) => config,
@@ -239,11 +242,12 @@ async fn main() {
     // Install Unix handlers before any metadata child exists, so shutdown
     // during discovery follows the same owned-child cleanup as a running game.
     // A gateway's supervisor stops its agent by the end of a pipe alone.
-    let supervised = std::env::var_os(baylee_worker::SUPERVISED_ENV).is_some();
-    let shutdown = if supervised {
+    let shutdown = if baylee_worker::supervised() {
         owner::gone().map(futures_util::future::Either::Left)
     } else {
-        shutdown_signal().map(futures_util::future::Either::Right)
+        shutdown_signal().map(|signal| {
+            futures_util::future::Either::Right(async { signal.await.map(|()| owner::Stop::Told) })
+        })
     };
     let shutdown = shutdown.unwrap_or_else(|error| {
         tracing::error!(%error, "cannot install agent shutdown handlers");
@@ -281,15 +285,14 @@ async fn main() {
     let running: Running = Arc::new(Mutex::new(HashMap::new()));
     let mut wait = RETRY_START;
     loop {
+        let mut dialled = std::pin::pin!(session(&config, &running));
         let ended = tokio::select! {
             signal = &mut shutdown => {
-                if let Err(err) = signal {
-                    tracing::error!(%err, "shutdown signal failed");
-                }
+                lets_go(signal, dialled).await;
                 stop_all(&running).await;
                 break;
             }
-            result = session(&config, &running) => match result {
+            result = &mut dialled => match result {
                 Ok(ended) => ended,
                 Err(err) => {
                     tracing::warn!(%err, "control socket failed");
@@ -307,6 +310,20 @@ async fn main() {
             () = tokio::time::sleep(now) => {}
         }
         wait = next;
+    }
+}
+
+/// Leaves the gateway its engines where nobody but it can still store their
+/// games: until its side of the socket closes, and no longer than
+/// [`owner::PATIENCE`].
+async fn lets_go(signal: std::io::Result<owner::Stop>, session: impl Future) {
+    match signal {
+        Ok(owner::Stop::Told) => {}
+        Ok(owner::Stop::Alone) => {
+            tracing::warn!("the supervisor is gone; the gateway stores its games");
+            let _ = tokio::time::timeout(owner::PATIENCE, session).await;
+        }
+        Err(err) => tracing::error!(%err, "shutdown signal failed"),
     }
 }
 

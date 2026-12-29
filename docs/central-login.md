@@ -1254,8 +1254,9 @@ Central as its digest. An admin pastes it into the gateway's console
 - `BAYLEE_CENTRAL_TOKEN_FILE` names a file with the token instead, for a
   gateway that is set up without its console. Only its owner may read the
   file (mode `0600`). It is looked at every ten seconds, so no restart is
-  needed, and what the console did later than the file was written stands. A
-  gateway that starts its programs itself also looks for `central-token` in
+  needed, and what the console did later than the file was written stands: a
+  link removed there stays removed over a restart (`central_unlinked`,
+  migration 000047) until the file is written anew. A gateway that starts its programs itself also looks for `central-token` in
   its state directory.
 - Removing the token unlinks at once: nobody signs in through Central
   there, those who did are signed out at their next check, and the entry

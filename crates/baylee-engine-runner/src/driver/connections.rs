@@ -51,6 +51,10 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             session.connection_back(player);
         }
         self.lost.retain(|s| *s != seat);
+        self.returned(player);
+        let Some(session) = self.session.as_mut() else {
+            return Vec::new();
+        };
         // A new socket says anew what answers the seat (`v1::SeatMind`);
         // until it does, the record does not credit it with what the last
         // one said. A resync is the same socket.

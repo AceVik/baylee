@@ -363,7 +363,8 @@ fn from_the_administration(notices: &mut Notices, state: &LobbyState) {
                 .iter()
                 // What the gateway itself says there is in the player's words.
                 .map(|line| {
-                    let said = client_core::i18n::server_message(state.lobby.lang(), &line.text);
+                    let said =
+                        baylee_client_core::i18n::server_message(state.lobby.lang(), &line.text);
                     (&line.id, true, What::ToTheTable(said))
                 }),
         );

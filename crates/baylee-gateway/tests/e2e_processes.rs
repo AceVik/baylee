@@ -9,10 +9,11 @@
 //! so it needs the engine without its default feature):
 //!
 //! ```bash
-//! cargo build -p baylee-gateway -p baylee-agent
-//! cargo build -p baylee-engine-server --no-default-features
-//! cargo test -p baylee-gateway --test e2e -- --ignored e2e_processes
+//! DATABASE_URL=… cargo dev gate processes
 //! ```
+//!
+//! builds the three and runs these; every release is preceded by it
+//! (`docs/releasing.md` §"Cutting one").
 
 #![allow(clippy::missing_docs_in_private_items)]
 
@@ -79,6 +80,7 @@ fn turnkey(label: &str, state: &std::path::Path) -> common::Gateway {
             ("BAYLEE_AGENT_TOKEN", String::new()),
             ("BAYLEE_PACKAGES", "off".into()),
             ("BAYLEE_STATE_DIR", state.display().to_string()),
+            ("RUST_LOG", "debug".into()),
         ],
     )
 }
@@ -104,6 +106,19 @@ fn descendants(of: u32) -> Vec<u32> {
         at += 1;
     }
     found.split_off(1)
+}
+
+/// What the process `id` was given in the variable `name`, by `ps`.
+fn given(id: u32, name: &str) -> String {
+    let said = std::process::Command::new("ps")
+        .args(["eww", "-o", "command=", "-p", &id.to_string()])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&said.stdout).into_owned();
+    said.split_whitespace()
+        .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+        .unwrap_or_else(|| panic!("{id} was given no {name}"))
+        .to_owned()
 }
 
 fn signal(name: &str, ids: &[u32]) -> bool {
@@ -146,7 +161,7 @@ async fn a_gateway_with_its_operators_token_starts_nothing() {
 async fn a_gateway_with_only_a_database_brings_its_own_agent() {
     let state = tempfile::tempdir().expect("a state directory");
     let mut gw = turnkey("turnkey", state.path());
-    a_game_is_played(gw.port).await;
+    let (_, seat) = a_game_is_played(gw.port).await;
     let mut everybody = descendants(gw.pid());
     // The gateway, the agent and one engine.
     assert_eq!(everybody.len(), 3, "{everybody:?}");
@@ -155,6 +170,20 @@ async fn a_gateway_with_only_a_database_brings_its_own_agent() {
         .copied()
         .find(|id| descendants(gw.pid()).contains(id) && descendants(*id).len() == 1)
         .expect("the agent with its engine");
+    // What each of the three was given to prove itself with, and the seat's.
+    let mut secrets = vec![seat];
+    for (id, name) in [
+        (agent, "BAYLEE_AGENT_TOKEN"),
+        (descendants(agent)[0], "BAYLEE_ENGINE_TOKEN"),
+    ] {
+        secrets.push(given(id, name));
+    }
+    let logs = gw.logs();
+    assert!(logs.contains("agent | "), "its parts' log is here: {logs}");
+    for secret in secrets {
+        assert!(secret.len() >= 32, "{} is no secret", secret.len());
+        assert!(!logs.contains(&secret), "a secret is in the log");
+    }
     assert!(signal("-KILL", &[agent]));
     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
     everybody.extend(descendants(gw.pid()));
@@ -199,6 +228,33 @@ async fn a_running_game_survives_a_signal_to_everybody() {
     assert!(signal("-TERM", &everybody));
     assert!(gw.stop(), "it stops cleanly");
     all_gone(&everybody).await;
+
+    gw.restart();
+    let mut ws = common::dial_seat(gw.port, &game, &seat).await;
+    is_asked(&mut ws).await;
+}
+
+/// Nobody stores a game for a supervisor that is killed: the gateway does, and
+/// the engines stay for as long as it needs them.
+#[tokio::test]
+#[ignore = "needs programs built first; see the module header"]
+async fn a_running_game_survives_the_end_of_its_supervisor() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let mut gw = turnkey("turnkey_killed", state.path());
+    let (game, seat) = a_game_is_played(gw.port).await;
+    let everybody = descendants(gw.pid());
+    assert_eq!(everybody.len(), 3, "{everybody:?}");
+    gw.crash();
+    all_gone(&everybody).await;
+    let logs = gw.logs();
+    // Without the colours between the word and its number.
+    let stored = logs
+        .lines()
+        .find(|line| line.contains("records are stored"));
+    assert!(
+        stored.is_some_and(|line| line.contains("answered") && line.ends_with('1')),
+        "its engine was there to answer: {logs}"
+    );
 
     gw.restart();
     let mut ws = common::dial_seat(gw.port, &game, &seat).await;

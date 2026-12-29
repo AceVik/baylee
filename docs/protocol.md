@@ -6896,9 +6896,9 @@ the network, a lid closed). No departure request is sent, so the gateway waits:
     player's question (`wait_secs: null`, "the game is paused until they
     reconnect"). The only clock is the table's hold (`Deadline::Hold`,
     `HOLD_SECS` = **24 h**): a day with nobody at the table and the house
-    concedes for every absent player, ending the game. A game never outlives
-    its engine process either, and a gateway restart ends every game (the
-    engine link is lost), so that is the longest a paused game can stand.
+    concedes for every absent player, ending the game. A restart of the
+    gateway begins that day anew: the game goes on from its record in a new
+    engine process.
 
 `docs/client.md` §"Restarting into an update" still holds: the restarted
 client asks for its chair again (`POST …/seat`) inside the window, and a
@@ -9016,7 +9016,15 @@ A gateway that replaces itself (`docs/guide/gateway.md`) keeps its ranked
 matches. It offers its new engine at once and finishes each running match on
 the engine that began it.
 
-- **One gateway.** The match is resumed from its record, as above.
+- **One gateway.** The restart waits for the end of the match, for a day at
+  most (`docs/releasing.md` §"Who else takes it"). Where it is restarted all
+  the same, or for any other reason, the match is resumed from its record, as
+  above. Both players then have five minutes to come back
+  (`RETURN_SECS`), counted from when their engine is ready again and not from
+  when the first of them returned, who reads how long the other is waited for.
+  Whoever was back and goes again is on the table's own window. A client dials
+  for ten minutes at the least (`Retry::RESTART` on top), unless the server
+  answers that it has no such table, or refuses the seat four times.
 - **Two gateways.** One host of a match may be away for as long as the other
   one is there. So the two must not restart together, and a gateway restarts
   for an update only while the other host of each of its mirrored matches is
@@ -9024,11 +9032,11 @@ the engine that began it.
   windows of five minutes, and a hash of the match and the window says which
   of the two hosts has that window (`ranked/turn.rs`). A restart begins only
   in a window's first three minutes. After thirty minutes the gateway stops
-  waiting for its turn, never for its partner.
-- **What a restart would end.** A match still being set up, one on an engine
-  that cannot resume it, and any other game that is not kept hold the restart
-  back. While an update is ready and such a game runs, the gateway offers no
-  ranked capacity, so it empties.
+  waiting for its turn, and for its partner after a day.
+- **What a restart would end or tear.** A match still being set up, one on an
+  engine that cannot resume it, one this gateway plays alone, and any other
+  game that is not kept hold the restart back. While an update is ready and
+  such a game runs, the gateway offers no ranked capacity, so it empties.
 - **The same opening, byte for byte.** Both hosts of a match vote on what their
   engines did, and a difference ends it as disputed. So an engine that takes a
   match up again is given the very bytes the first one was: for one gateway
