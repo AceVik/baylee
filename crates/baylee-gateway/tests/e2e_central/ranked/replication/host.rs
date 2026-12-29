@@ -182,7 +182,16 @@ impl Host {
     #[cfg(feature = "test-packages")]
     pub(super) fn of_release(registered: Registered, folder: &Path) -> Self {
         let folder = folder.to_owned();
-        let agent = Agent::start(&registered, move |name: &str| folder.join(name), None);
+        // A package's ranked engine is the one with the loop rules.
+        let program = move |name: &str| {
+            let ranked = name == "baylee-engine-server";
+            folder.join(if ranked {
+                "baylee-engine-standard-loops"
+            } else {
+                name
+            })
+        };
+        let agent = Agent::start(&registered, program, None);
         Self {
             agent: Some(agent),
             registered,
