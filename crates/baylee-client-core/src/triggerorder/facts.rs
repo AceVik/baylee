@@ -155,7 +155,7 @@ impl Facts {
         for _ in followers {
             let before = (self.deeds, self.makes);
             for follower in followers {
-                if self.makes.meets(follower.wakes, Stuff::ANYWHERE) {
+                if follower.is_woken_by(&self) {
                     self.deeds.add(follower.facts.deeds);
                     self.makes.add(follower.facts.makes);
                 }
@@ -177,6 +177,14 @@ pub struct Follower {
     wakes: Stuff,
     /// What it then does.
     facts: Facts,
+}
+
+impl Follower {
+    /// Whether what a trigger does would set this one off.
+    #[must_use]
+    pub const fn is_woken_by(&self, facts: &Facts) -> bool {
+        facts.makes.meets(self.wakes, Stuff::ANYWHERE)
+    }
 }
 
 /// The follower this ability is, when something a trigger makes wakes it.
@@ -221,6 +229,9 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
 pub struct Reading<'a> {
     /// The trigger's controller, the player being asked.
     pub me: PlayerId,
+    /// That player's side, still in the game: a team, and the player on it.
+    /// Empty where there is none.
+    pub allies: &'a [PlayerId],
     /// That player's opponents still in the game.
     pub opponents: &'a [PlayerId],
     /// The player its event names ("that land's controller").
@@ -242,18 +253,15 @@ enum Struck {
 
 impl Reading<'_> {
     /// The players a relation names, when this trigger can say which.
-    fn players(&self, relation: PlayerRel) -> Vec<PlayerId> {
+    pub(super) fn players(&self, relation: PlayerRel) -> Vec<PlayerId> {
+        let friends = self.allies.iter().filter(|ally| **ally != self.me);
+        let others = friends.chain(self.opponents).copied();
         match relation {
             PlayerRel::You => vec![self.me],
             // The engine reads an unspecific opponent as all of them.
-            PlayerRel::Opponent | PlayerRel::EachOpponent | PlayerRel::EachOtherPlayer => {
-                self.opponents.to_vec()
-            }
-            PlayerRel::EachPlayer => {
-                let mut everyone = vec![self.me];
-                everyone.extend_from_slice(self.opponents);
-                everyone
-            }
+            PlayerRel::Opponent | PlayerRel::EachOpponent => self.opponents.to_vec(),
+            PlayerRel::EachOtherPlayer => others.collect(),
+            PlayerRel::EachPlayer => std::iter::once(self.me).chain(others).collect(),
             PlayerRel::ControllerOfEvent => self.event_player.into_iter().collect(),
             _ => Vec::new(),
         }
@@ -281,7 +289,7 @@ impl Reading<'_> {
     }
 
     /// A number the trigger is sure of: printed, or the event's "that much".
-    const fn fixed(&self, amount: Amount) -> Option<u32> {
+    pub(super) const fn fixed(&self, amount: Amount) -> Option<u32> {
         match amount {
             Amount::Fixed(value) => Some(value),
             Amount::EventAmount => self.event_amount,
@@ -372,36 +380,42 @@ fn only_totals(effects: &[Effect], reading: &Reading<'_>) -> bool {
     })
 }
 
+/// Whether this event is about life, cards drawn or damage.
+#[must_use]
+pub fn watches_totals(trigger: &Trigger) -> bool {
+    trigger.events().iter().any(|event| {
+        matches!(
+            event,
+            Trigger::Draws(_)
+                | Trigger::DrawsExceptFirst(_)
+                | Trigger::NthCardDrawnInTurn { .. }
+                | Trigger::DrawRevealed(_)
+                | Trigger::GainsLife(_)
+                | Trigger::LosesLife(_)
+                | Trigger::LifeFirstTimeEachTurn { .. }
+                | Trigger::LosesExactLifeTo { .. }
+                | Trigger::State(_)
+                | Trigger::PlayerDealtDamage(_)
+                | Trigger::PlayerDealtNoncombatDamage(_)
+                | Trigger::DealsDamage(_)
+                | Trigger::DealsDamageToPlayer { .. }
+                | Trigger::DealsDamageToOpponent(_)
+                | Trigger::DealsNoncombatDamageToPlayer { .. }
+                | Trigger::DealsExactDamageToPlayer { .. }
+                | Trigger::DealsDamageOfExactly { .. }
+                | Trigger::DamageAtOnce { .. }
+                | Trigger::AtOnce { .. }
+        )
+    })
+}
+
 /// Whether this ability of a permanent in play could make the order of life
 /// and cards matter: it watches them, or it changes how they happen.
 #[must_use]
 pub fn minds_totals(ability: &AbilityDef) -> bool {
     match ability {
         AbilityDef::Triggered { trigger, .. } | AbilityDef::ModalTriggered { trigger, .. } => {
-            trigger.events().iter().any(|event| {
-                matches!(
-                    event,
-                    Trigger::Draws(_)
-                        | Trigger::DrawsExceptFirst(_)
-                        | Trigger::NthCardDrawnInTurn { .. }
-                        | Trigger::DrawRevealed(_)
-                        | Trigger::GainsLife(_)
-                        | Trigger::LosesLife(_)
-                        | Trigger::LifeFirstTimeEachTurn { .. }
-                        | Trigger::LosesExactLifeTo { .. }
-                        | Trigger::State(_)
-                        | Trigger::PlayerDealtDamage(_)
-                        | Trigger::PlayerDealtNoncombatDamage(_)
-                        | Trigger::DealsDamage(_)
-                        | Trigger::DealsDamageToPlayer { .. }
-                        | Trigger::DealsDamageToOpponent(_)
-                        | Trigger::DealsNoncombatDamageToPlayer { .. }
-                        | Trigger::DealsExactDamageToPlayer { .. }
-                        | Trigger::DealsDamageOfExactly { .. }
-                        | Trigger::DamageAtOnce { .. }
-                        | Trigger::AtOnce { .. }
-                )
-            })
+            watches_totals(trigger)
         }
         AbilityDef::Replacement(rule) => !matches!(
             rule,

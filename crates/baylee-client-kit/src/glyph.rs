@@ -1,3 +1,6 @@
+/// A controller's buttons.
+pub mod pad;
+
 /// Hourglass from the shipped Font Awesome Free cmap (until end of turn).
 pub const HOURGLASS: char = '\u{f254}';
 /// Clock from the same cmap: a seat's decision clock beside its plate.

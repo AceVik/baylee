@@ -1,5 +1,5 @@
-<!-- version: 2026-12-23 -->
-<!-- updated: 2026-12-23 -->
+<!-- version: 2026-12-29 -->
+<!-- updated: 2026-12-29 -->
 
 # Terms of use of this gateway
 
@@ -116,7 +116,10 @@ run and moderate the gateway, the operator and its administrators see who is
 playing, at which table and with whom, and an account's recent games.
 Administrators can follow a running game even if the host allows no
 spectators, and the table learns nothing of it. They too see only what a
-spectator sees: the open table, no hand, nothing face down and no chat.
+spectator sees: the open table, no hand, nothing face down and no chat. Of
+finished games they also see each seat's colours and commander. Deck lists,
+hands and what lies face down they see only if the operator switches that on
+and names it in the privacy notice, the chat never.
 
 ## 10. Changes
 

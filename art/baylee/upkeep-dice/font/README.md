@@ -1,7 +1,8 @@
 # Upkeep Dice
 
 Edit the eight named groups in [marks.svg](../marks.svg), keeping each in its
-512 × 512 tile. Use opaque fills, strokes and transparent cutouts. The generator
+512 × 512 tile. Use opaque fills, strokes and transparent cutouts, or a mask
+that is a white sheet with the cutouts on it in black. The generator
 expands the strokes, merges overlaps and converts curves to TrueType outlines.
 The client supplies the colour when it draws the mask.
 
@@ -13,7 +14,9 @@ cargo run --locked --manifest-path art/baylee/upkeep-dice/font/Cargo.toml --targ
 ```
 
 The same run bakes [`BayleeSigns.ttf`](../../../../crates/baylee-client/assets/fonts/BayleeSigns.ttf)
-from [the AI players' sign](../../ai-mark/README.md), by the same rules.
+from [the AI players' sign](../../ai-mark/README.md) and [a controller's
+buttons](../../pad-glyphs/README.md), by the same rules. A font may have
+several drawings, each with its own first code.
 
 The generator is a separate Rust workspace. Its dependencies stay out of the
 game build. It uses fixed font timestamps and only writes the font when the

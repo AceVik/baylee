@@ -43,7 +43,10 @@ legal notice]**.
   names and chat at the table included. They serve only to find bugs and to
   answer you. *Art. 6(1)(f) GDPR* (a game without bugs)
 - **Operation and moderation:** administrators see who is playing, at which
-  table and with whom, and an account's recent games. *Art. 6(1)(f) GDPR*
+  table and with whom, and an account's recent games with each seat's colours
+  and commander. [Only if `BAYLEE_ADMIN_WATCH_EVERYTHING` is on: they also see
+  the decks of accounts and games and, when they follow a game, every hand and
+  what lies face down, never the chat.] *Art. 6(1)(f) GDPR*
   (secure and fair operation)
 - **Security:** IP addresses and entered sign-in names briefly in memory to
   slow down abuse, and server logs. *Art. 6(1)(f) GDPR* (secure operation)

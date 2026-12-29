@@ -94,7 +94,11 @@ pub fn dress_signs(
 ) {
     let Some(fonts) = fonts else { return };
     for (text, mut font) in &mut texts {
-        let own = text.0.chars().eq([crate::glyph::AI_MODEL]);
+        let own = !text.0.is_empty()
+            && text
+                .0
+                .chars()
+                .all(|sign| sign == crate::glyph::AI_MODEL || crate::glyph::pad::is_one(sign));
         let (from, to) = if own {
             (&fonts.icons, &fonts.signs)
         } else {
