@@ -1872,11 +1872,11 @@ without one.
 
 The gateway may be live before the client's packages are published. Its
 clients learn the new version as they connect again and look for theirs until
-it is there, within ten minutes for the first two hours and half an hour
-after that (`docs/client.md` §"Updating"). So nothing has to be announced or
+it is there, within a quarter of an hour for the first two hours and half an
+hour after that (`docs/client.md` §"Updating"). So nothing has to be announced or
 pressed, and the order stays free. A platform whose package joins the release
-later (Android's) is waited for in the same way. A release that takes longer
-than a day is found by the hourly look.
+later (Android's) is waited for in the same way, for a day after the release.
+A release that takes longer than a day is found by the hourly look.
 
 ### Where the gateway listens
 

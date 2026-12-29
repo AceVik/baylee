@@ -13650,8 +13650,7 @@ desktop alone.
 `https://api.github.com/repos/AceVik/baylee/releases?per_page=10` at start,
 every hour, and at once when a gateway names a newer version ("Expecting",
 below): no account, `User-Agent: Baylee/<version>`, the last
-`ETag` sent back (a `304` does not count against GitHub's limit), and after a
-`403`/`429` nothing until the limit's reset. Drafts are skipped; a stable
+`ETag` sent back, and after a `403`/`429` nothing until the limit's reset. Drafts are skipped; a stable
 build is offered stable releases only, a pre-release build both, ordered by
 semver precedence (`0.1.0-beta.10` after `beta.9`).
 
@@ -13666,6 +13665,14 @@ check asked 5 ms after", where the plugin's build (the old start) came at
 and logged once the plugin is built. With automatic checks off it still
 makes no request at all.
 
+**GitHub's limit** is sixty requests an hour for one address without a
+sign-in, and players behind one address share it. A `304` counts as well: it
+is free only for a request "made while correctly authorized with an
+`Authorization` header" (GitHub, "Best practices for using the REST API",
+§"Use conditional requests"; read on 29.12.2026). So a client looks at most
+eight times an hour by itself, whatever is awaited or broken (`Pace::most`):
+six clients stay at 48. A press on "Check for updates" is always heard.
+
 **Expecting** (`baylee_update::pace`, owner, 27.12.2026). A gateway
 restarts into a new version minutes to an hour before the client's packages
 are published (`docs/releasing.md`), so a client that hears of it is early.
@@ -13676,19 +13683,33 @@ restart. An older gateway's version is read from `/info`.
 `lobby::versions` hands each new word to the updater as a **hint**.
 
 A hint newer than this build, that no release found so far answers, starts an
-expectation: a look at once, then after 1, 2 and 5 minutes, every 5 to 10
+expectation: a look at once, then after 1, 2 and 5 minutes, every 10 to 15
 minutes at random, and after two hours every half hour. It ends with a
 release at least that new which has **this platform's package**, and the
 download starts in the same look. A release without that package counts as
 not yet there and is awaited as well, without any gateway's word
-(`Outcome::Preparing`). A download that failed is tried again after 1, 2 and
-5 minutes, a refused one after six hours. Every look sends the `ETag`, and
-none leaves before a `403`/`429` allows it.
+(`Outcome::Preparing`), for the first day after its publication. After that
+nobody expects the package any more, and it is a link as any other update this
+client cannot install.
+
+What went wrong outranks what is awaited, also when a gateway names a version
+nobody ever publishes:
+
+- A download that failed is tried again after 1, 2 and 5 minutes and then
+  every hour, and continues where it stopped.
+- An archive that arrived whole and could not be unpacked, for want of room or
+  because the disk failed, stays. It is not fetched again: the next look
+  verifies it once more and unpacks it when there is room.
+- An archive that was refused (its checksum, its signature, or another version
+  or target inside) is deleted and written down in `refused.json`. The same
+  file of the same release is not fetched again for six hours, not even by a
+  client started again. Looks go on, since a later release is another
+  archive, and "Check for updates" tries it at once.
 
 A hint is only a reason to look: what is offered and installed is GitHub's
 and signed. A lying gateway costs looks, and those are bounded: an
-expectation lasts a day, another version named meanwhile does not speed it up
-again, and after one that was not met no hint is heard for a day. With
+expectation lasts a day, another version named meanwhile takes the first one's
+place once a minute at most and does not speed anything up, and after one that was not met no hint is heard for a day. With
 automatic checks off a hint makes no request.
 
 The settings' status line names what is awaited ("Version X is being prepared
@@ -13696,7 +13717,10 @@ and comes by itself"), and so do the places that say a gateway is too new for
 this client: the strip under the header, the front page's beam and the bar of
 a table that refused the protocol say "being prepared", "downloading" or
 "restart Baylee" (`client-core::updating::Updating`), and "update required"
-only where the player has to do it.
+only where the player has to do it. "By itself" is said only where it is true
+(`UpdateNotice::installs`): with "Update automatically" on, in an installation
+that can be replaced. Elsewhere, and on Android, the version is only "being
+prepared".
 
 **A browser's page** has no updater: it was served by the gateway it plays
 at, so a gateway of another version has another page, and the strip in the
@@ -13704,10 +13728,16 @@ lobby offers **Reload** (`Updating::Page`). Never at a table.
 
 **During a game** the download runs as well, out of the way
 (`download::Manners`, set by `update::native::mind_the_game`): one connection,
-1 MiB/s at most, read 32 KiB at a time. While the table's own connection is
-down, or its answers take 250 ms longer than its quickest one, nothing is read
-until it has been well for five seconds, and the rate is halved for the rest
-of the game (128 KiB/s at least). The world counts as a game. The updater's
+1 MiB/s at most, read 32 KiB at a time. The table's own connection is measured
+meanwhile, at a ranked table too: every second the client sends the clock probe
+that the engine answers without touching the game (`DuelHost::measure`,
+`net/heartbeat.rs`), and only while something is downloaded. When two answers
+in a row take 250 ms longer than the quickest one, or one is two seconds
+overdue, nothing is read until the line has been well for five seconds, and
+the rate is halved (128 KiB/s at least). Every minute without trouble gives an
+eighth of the full rate back. A connection that is down is not a crowded one:
+the download goes on, since the gateway may just be restarting into the
+version that is being fetched. The world counts as a game, unmeasured. The updater's
 threads always run below the client's in priority (`aside`), and beside a game
 a zip is unpacked on one thread. No card stands and nothing sounds; the
 table's menu has its one line.
@@ -13736,7 +13766,9 @@ unpacked (no path out of the folder, no link out of it) into `new/`, and
 the signed internal folder must name the exact offered version and target;
 only then is `staged.json` written. An unsigned archive is never
 downloaded, and a refused one is deleted with its part; the notice then only
-links to the release page.
+links to the release page. An older package that is staged already stays until
+the newer one is unpacked and checked, and is what an exit in between installs;
+the change is a rename, with `staged.json` gone while it happens.
 
 The signature and the checksum are computed as the bytes arrive when one
 connection fetches the archive from its first byte, and in one pass of
@@ -13803,7 +13835,10 @@ once (the door sets the shared `download::Control`, read between reads) and
 keeps the part; `Cancel` stops it and deletes the part. Either holds the
 thread: no automatic check starts until `Resume` or "Check for updates".
 A client that quits in the middle is a pause: the next start continues the
-download. A download that fails is said as such ("tried again at the next
+download. The switches are read during a download too: "Update automatically"
+or "Check for updates automatically" switched off stops it at once and keeps
+the part, and "Parallel downloads" switched off lets the other connections end
+with the segment they are at. A download that fails is said as such ("tried again at the next
 check"); the next check, or "Try again", continues it.
 
 The update card keeps its four steps and controls in place across progress

@@ -70,7 +70,7 @@ impl Claim {
 }
 
 const JOURNAL: &str = "journal.json";
-const STAGED: &str = "staged.json";
+pub(crate) const STAGED: &str = "staged.json";
 const APPLIED: &str = "applied.json";
 const FAILED: &str = "failed.json";
 

@@ -36,7 +36,8 @@
 //! **Pause, cancel, quit.** The [`Control`] the service shares with its
 //! client is read between reads: a pause stops every connection and keeps
 //! the part and its record, a cancel removes both. A client that stops
-//! listening (it quit) is a pause.
+//! listening (it quit) is a pause, and so is a player who switches updates off
+//! ([`Wanted::Off`]), except that no resume is waited for.
 //!
 //! **Space.** Before the first byte, the volume must have room for what is
 //! still missing and a margin; a full disk is said as such rather than as
@@ -44,8 +45,10 @@
 //!
 //! **Manners.** While a game is on, [`Manners::Quiet`] keeps a download to
 //! one connection and a gentle rate, and [`Manners::Yield`] stops it reading
-//! while the game's own connection suffers; each such time halves the rate
-//! for the rest of the game. Both reach a download under way.
+//! while the game's own connection suffers. Each such time halves the rate,
+//! and every minute without one gives an eighth of the full rate back: a line
+//! that was in trouble once is not a slow line for the rest of the game. Both
+//! reach a download under way.
 //!
 //! Nothing here logs or returns an address or a header: a reason is a few
 //! words (`HTTP 503`, `timed out`), so it can be shown and logged as it is.
@@ -70,12 +73,45 @@ pub struct Control {
     wanted: AtomicU8,
     /// [`Manners`], by number.
     manners: AtomicU8,
-    /// How often the table's own connection suffered: each time halves the
-    /// rate ([`quiet_rate`]).
-    suffered: AtomicU32,
-    /// When the next bytes may be read while [`Manners::Quiet`] holds, over
-    /// all connections together.
-    next: Mutex<Option<Instant>>,
+    /// Whether one connection has to do, as the player last set it.
+    single: AtomicBool,
+    /// Whose turn it is while [`Manners::Quiet`] holds, over all connections
+    /// together.
+    turns: Mutex<Turns>,
+}
+
+/// The gentle rate and when the next bytes may be read.
+#[derive(Debug, Default)]
+struct Turns {
+    next: Option<Instant>,
+    /// Bytes a second below [`QUIET_RATE`], for a line that suffered.
+    less: u64,
+    /// Since when nothing suffered, or since the rate last went up.
+    well: Option<Instant>,
+}
+
+impl Turns {
+    fn rate(&self) -> u64 {
+        QUIET_RATE - self.less
+    }
+
+    /// The game's connection suffered.
+    fn suffered(&mut self) {
+        self.less = QUIET_RATE - (self.rate() / 2).max(LEAST_RATE);
+        self.well = None;
+    }
+
+    /// Gives a step of the rate back for every [`WELL_FOR`] without trouble.
+    fn recover(&mut self, now: Instant) {
+        if self.less == 0 {
+            return;
+        }
+        let well = *self.well.get_or_insert(now);
+        if now.saturating_duration_since(well) >= WELL_FOR {
+            self.less = self.less.saturating_sub(STEP_RATE);
+            self.well = Some(now);
+        }
+    }
 }
 
 /// How a download behaves towards everything else on the line.
@@ -97,10 +133,10 @@ const LEAST_RATE: u64 = 128 * 1024;
 /// Bytes read at once while a game is on, so the pauses stay short.
 const QUIET_READ: usize = 32 * 1024;
 
-/// The rate at a table whose connection suffered so many times.
-fn quiet_rate(suffered: u32) -> u64 {
-    (QUIET_RATE >> suffered.min(8)).max(LEAST_RATE)
-}
+/// What a line that suffered gets back at once, and how long it has to be
+/// well for that.
+const STEP_RATE: u64 = QUIET_RATE / 8;
+const WELL_FOR: Duration = Duration::from_mins(1);
 
 /// What [`Control`] says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +147,8 @@ pub enum Wanted {
     Pause,
     /// Stop, and throw away what has arrived.
     Cancel,
+    /// Stop, keeping what has arrived: updates were switched off.
+    Off,
 }
 
 impl Control {
@@ -135,18 +173,37 @@ impl Control {
         match self.wanted.load(Ordering::SeqCst) {
             1 => Wanted::Pause,
             2 => Wanted::Cancel,
+            3 => Wanted::Off,
             _ => Wanted::Run,
         }
+    }
+
+    /// Updates were switched off (`off`) or on. A pause or a cancel is the
+    /// player's word about one download, and stands.
+    pub fn switch(&self, off: bool) {
+        let (from, to) = if off { (0, 3) } else { (3, 0) };
+        let _ = self
+            .wanted
+            .compare_exchange(from, to, Ordering::SeqCst, Ordering::SeqCst);
+    }
+
+    /// Whether a download may use several connections, one under way
+    /// included.
+    pub fn share(&self, parallel: bool) {
+        self.single.store(!parallel, Ordering::SeqCst);
+    }
+
+    /// Whether only one connection may take what is left.
+    fn alone(&self) -> bool {
+        self.single.load(Ordering::SeqCst) || self.manners() != Manners::Free
     }
 
     /// How a download behaves from now on, one under way included.
     pub fn behave(&self, manners: Manners) {
         let before = self.manners.swap(manners as u8, Ordering::SeqCst);
         match manners {
-            Manners::Free => self.suffered.store(0, Ordering::SeqCst),
-            Manners::Yield if before != Manners::Yield as u8 => {
-                self.suffered.fetch_add(1, Ordering::SeqCst);
-            }
+            Manners::Free => *lock(&self.turns) = Turns::default(),
+            Manners::Yield if before != Manners::Yield as u8 => lock(&self.turns).suffered(),
             _ => {}
         }
     }
@@ -168,13 +225,14 @@ impl Control {
             Manners::Free => Ok(want),
             Manners::Yield => Err(TICK),
             Manners::Quiet => {
-                let mut next = lock(&self.next);
-                if let Some(at) = next.filter(|at| *at > now) {
+                let mut turns = lock(&self.turns);
+                turns.recover(now);
+                if let Some(at) = turns.next.filter(|at| *at > now) {
                     return Err((at - now).min(TICK));
                 }
                 let bytes = want.min(QUIET_READ);
-                let rate = quiet_rate(self.suffered.load(Ordering::SeqCst));
-                *next = Some(now + Duration::from_nanos(bytes as u64 * 1_000_000_000 / rate));
+                let pause = bytes as u64 * 1_000_000_000 / turns.rate();
+                turns.next = Some(now + Duration::from_nanos(pause));
                 Ok(bytes)
             }
         }
@@ -266,6 +324,8 @@ pub(crate) enum Failed {
     },
     /// The player cancelled it; what arrived is gone.
     Cancelled,
+    /// The player switched updates off; what arrived is kept.
+    Off,
     /// Nobody listens any more (the client quit); what arrived is kept.
     NobodyListens,
     /// The volume has no room for it.
@@ -385,9 +445,14 @@ pub(crate) fn free_space(dir: &Path) -> Option<u64> {
 
 /// Refuses when the volume holding `dir` has less than `need` and the
 /// margin free. A system that will not say is not refused.
-pub(crate) fn room_for(dir: &Path, need: u64) -> Result<(), Failed> {
+fn room_for(dir: &Path, need: u64) -> Result<(), Failed> {
+    room_among(free_space(dir), need)
+}
+
+/// [`room_for`] on a volume with `free` bytes, when it says.
+pub(crate) fn room_among(free: Option<u64>, need: u64) -> Result<(), Failed> {
     let need = need.saturating_add(SPACE_MARGIN);
-    match free_space(dir) {
+    match free {
         Some(free) if free < need => Err(Failed::NoSpace { need, free }),
         _ => Ok(()),
     }
@@ -420,7 +485,11 @@ fn write_all_at(file: &File, buf: &[u8], at: u64) -> io::Result<()> {
 /// has got.
 pub(crate) fn fetch(mut job: Job<'_>, report: Sink<'_>) -> Result<Fetched, Failed> {
     let mut restarts = 0;
-    let mut streams = job.tuning.streams.clamp(1, Tuning::MAX_STREAMS);
+    let mut streams = if job.control.single.load(Ordering::SeqCst) {
+        1
+    } else {
+        job.tuning.streams.clamp(1, Tuning::MAX_STREAMS)
+    };
     loop {
         match attempt(&mut job, streams, report) {
             Err(Attempted::Restart) if restarts < RESTARTS => {
@@ -787,7 +856,8 @@ impl Shared<'_> {
     }
 
     /// The connection numbered `nth`: segments from the queue until none is
-    /// left. While a game is on, only the first takes another.
+    /// left. While a game is on, or once the player wants only one, only the
+    /// first takes another.
     fn connection(&self, nth: usize, mut first: Option<(usize, Response)>) {
         crate::aside::step_aside();
         let mut buf = vec![0u8; READ];
@@ -795,10 +865,7 @@ impl Shared<'_> {
             if self.stopping() {
                 break;
             }
-            if nth > 0
-                && self.job.control.manners() != Manners::Free
-                && !lock(&self.queue).is_empty()
-            {
+            if nth > 0 && self.job.control.alone() && !lock(&self.queue).is_empty() {
                 std::thread::sleep(TICK);
                 continue;
             }
@@ -1060,6 +1127,10 @@ fn attempt(job: &mut Job<'_>, streams: usize, report: Sink<'_>) -> Result<Fetche
             keep(&shared);
             return Err(Failed::Paused { received }.into());
         }
+        Wanted::Off => {
+            keep(&shared);
+            return Err(Failed::Off.into());
+        }
         Wanted::Run => {}
     }
     if !listening {
@@ -1219,13 +1290,21 @@ mod tests {
         assert_eq!(control.wanted(), Wanted::Pause);
         control.cancel();
         assert_eq!(control.wanted(), Wanted::Cancel);
+        control.switch(true);
+        control.switch(false);
+        assert_eq!(control.wanted(), Wanted::Cancel, "a cancel stands");
         control.run();
+        assert_eq!(control.wanted(), Wanted::Run);
+        control.switch(true);
+        assert_eq!(control.wanted(), Wanted::Off);
+        control.switch(false);
         assert_eq!(control.wanted(), Wanted::Run);
     }
 
     /// Turns are handed out by the clock they are given: a megabyte a second
     /// over all connections, half of it after the game's connection suffered,
-    /// and never less than the floor.
+    /// never less than the floor, and all of it again once it has been well for
+    /// some minutes.
     #[test]
     fn a_gentle_download_takes_turns_at_the_line() {
         let control = Control::default();
@@ -1252,7 +1331,19 @@ mod tests {
         control.behave(Manners::Quiet);
         let rate = in_ten_seconds(&control, later);
         assert!(near(rate, QUIET_RATE / 2), "suffered once: {rate}");
-        assert_eq!(quiet_rate(30), LEAST_RATE);
+        for minutes in 2..=6 {
+            let now = begun + Duration::from_mins(minutes);
+            in_ten_seconds(&control, now);
+        }
+        let rate = in_ten_seconds(&control, begun + Duration::from_mins(7));
+        assert!(near(rate, QUIET_RATE), "well for five minutes: {rate}");
+        for _ in 0..30 {
+            control.behave(Manners::Yield);
+            control.behave(Manners::Quiet);
+        }
+        let later = begun + Duration::from_mins(8);
+        let rate = in_ten_seconds(&control, later);
+        assert!(near(rate, LEAST_RATE), "suffered again and again: {rate}");
         control.behave(Manners::Free);
         control.behave(Manners::Quiet);
         let rate = in_ten_seconds(&control, later + Duration::from_mins(1));

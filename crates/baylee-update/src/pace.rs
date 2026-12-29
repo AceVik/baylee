@@ -4,22 +4,34 @@
 //! version minutes to an hour before the client's packages are published
 //! (`docs/releasing.md`), and tells its clients which version it knows; that
 //! word is a *hint*. A hint newer than this build starts an **expectation**:
-//! a look at once, then after one, two and five minutes, then every five to
-//! ten, and after two hours every half an hour, until a release at least that
-//! new is found with this platform's own package.
+//! a look at once, then after one, two and five minutes, then every ten to
+//! fifteen, and after two hours every half an hour, until a release at least
+//! that new is found with this platform's own package.
 //!
 //! A hint is only a reason to look. What is offered, downloaded and installed
 //! comes from the signed release alone, so the worst a lying gateway gets is
 //! looks, and those are bounded here: an expectation lasts a day at most,
-//! another version named meanwhile changes what is awaited and nothing about
-//! the pace, and one that ended unmet is followed by a day in which no hint
-//! is heard. Only an expectation that was met lets the next begin at once.
+//! another version named meanwhile changes what is awaited, once a minute at
+//! most, and nothing about the pace, and one that ended unmet is followed by a
+//! day in which no hint is heard. Only an expectation that was met lets the
+//! next begin at once. A download that keeps failing is tried again at its own
+//! pace, whatever else is awaited.
+//!
+//! **GitHub's limit.** Without a sign-in GitHub answers sixty requests an hour
+//! for an address, and a `304` counts as one: only a request with an
+//! `Authorization` header gets it for nothing (GitHub, "Best practices for
+//! using the REST API", §"Use conditional requests"; "Rate limits for the REST
+//! API"). Players behind one address share the sixty, so whatever was named,
+//! found or broken, [`Pace::most`] is all a client asks by itself in an hour:
+//! six of them stay below the limit in the worst one, with some left for a
+//! start and a press on "Check for updates".
 //!
 //! Everything takes the time it is told, so a test runs a whole day through
 //! it without waiting.
 
 use crate::version;
 use semver::Version;
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 /// How often to look. [`Pace::default`] is what a client uses; a test
@@ -40,7 +52,15 @@ pub struct Pace {
     /// How long an expectation lasts, and how long none begins after one
     /// that was not met.
     pub lasts: Duration,
+    /// How long an awaited version stands before another one named takes its
+    /// place.
+    pub stands: Duration,
+    /// The most looks in [`HOUR`].
+    pub most: usize,
 }
+
+/// What GitHub counts its requests over.
+pub const HOUR: Duration = Duration::from_hours(1);
 
 impl Default for Pace {
     fn default() -> Self {
@@ -48,10 +68,12 @@ impl Default for Pace {
         Self {
             every: Duration::from_hours(1),
             first: [minutes(1), minutes(2), minutes(5)],
-            steady: (minutes(5), minutes(10)),
+            steady: (minutes(10), minutes(15)),
             slow: minutes(30),
             slow_after: Duration::from_hours(2),
             lasts: Duration::from_hours(24),
+            stands: minutes(1),
+            most: 8,
         }
     }
 }
@@ -77,19 +99,17 @@ pub enum Look<'a> {
     /// One whose download failed: what arrived is kept, and it is tried
     /// again soon.
     Broken(&'a str),
-    /// One whose signature or checksum did not hold: looked at again, but
-    /// not fetched every hour.
-    Refused(&'a str),
 }
-
-/// How often a refused archive is fetched again, in [`Pace::every`]s.
-const REFUSED: u32 = 6;
 
 #[derive(Clone, Debug)]
 struct Expected {
     version: Version,
     since: Instant,
     looks: usize,
+    /// When `version` was taken up.
+    named: Instant,
+    /// The last word since, not taken up yet.
+    next: Option<Version>,
 }
 
 /// When the next look is due, and what is awaited.
@@ -103,7 +123,8 @@ pub struct Schedule {
     /// The newest release found.
     found: Option<Version>,
     broken: usize,
-    refused: bool,
+    /// The last looks, [`Pace::most`] of them at most.
+    recent: VecDeque<Instant>,
 }
 
 impl Schedule {
@@ -117,20 +138,21 @@ impl Schedule {
             deaf_until: None,
             found: None,
             broken: 0,
-            refused: false,
+            recent: VecDeque::new(),
         }
     }
 
     /// A gateway names `version`. Answers whether to look at once.
     pub fn hint(&mut self, version: &Version, now: Instant) -> bool {
-        self.expire(now);
+        self.settle(now);
         if !version::is_offered(version, &self.current)
             || self.found.as_ref().is_some_and(|found| found >= version)
         {
             return false;
         }
         if let Some(expected) = &mut self.expected {
-            expected.version.clone_from(version);
+            expected.next = (expected.version != *version).then(|| version.clone());
+            self.settle(now);
             return false;
         }
         if self.deaf_until.is_some_and(|until| now < until) {
@@ -140,13 +162,15 @@ impl Schedule {
             version: version.clone(),
             since: now,
             looks: 0,
+            named: now,
+            next: None,
         });
         true
     }
 
     /// The version awaited, if one is.
     pub fn expected(&mut self, now: Instant) -> Option<String> {
-        self.expire(now);
+        self.settle(now);
         self.expected.as_ref().map(|e| e.version.to_string())
     }
 
@@ -157,7 +181,11 @@ impl Schedule {
 
     /// Takes note of a look that ended now.
     pub fn looked(&mut self, look: Look<'_>, now: Instant) {
-        self.expire(now);
+        self.settle(now);
+        self.recent.push_back(now);
+        while self.recent.len() > self.pace.most {
+            self.recent.pop_front();
+        }
         if let Some(expected) = &mut self.expected {
             expected.looks += 1;
         }
@@ -165,8 +193,7 @@ impl Schedule {
             Look::Broken(_) => self.broken + 1,
             _ => 0,
         };
-        self.refused = matches!(look, Look::Refused(_));
-        let (Look::Found(found) | Look::Broken(found) | Look::Refused(found)) = look else {
+        let (Look::Found(found) | Look::Broken(found)) = look else {
             return;
         };
         let Ok(found) = Version::parse(found) else {
@@ -182,38 +209,54 @@ impl Schedule {
     /// spreads clients that were told the same thing at the same moment;
     /// `held` is how long the server asked for no request at all.
     pub fn wait(&mut self, now: Instant, chance: f64, held: Option<Duration>) -> Duration {
-        self.expire(now);
+        self.settle(now);
         let pace = &self.pace;
         let spread = |(low, high): (Duration, Duration)| {
             low + high.saturating_sub(low).mul_f64(chance.clamp(0.0, 1.0))
         };
         let ladder = |step: usize| pace.first.get(step).copied();
-        let usual = if self.refused {
-            pace.every * REFUSED
-        } else {
-            spread((pace.every.mul_f64(0.9), pace.every))
-        };
-        let wait = if let Some(expected) = &self.expected {
+        let usual = spread((pace.every.mul_f64(0.9), pace.every));
+        let wait = if self.broken > 0 {
+            ladder(self.broken - 1).unwrap_or(usual)
+        } else if let Some(expected) = &self.expected {
             if now.saturating_duration_since(expected.since) >= pace.slow_after {
                 spread((pace.slow.mul_f64(0.8), pace.slow))
             } else {
                 ladder(expected.looks.saturating_sub(1)).unwrap_or_else(|| spread(pace.steady))
             }
-        } else if self.broken > 0 {
-            ladder(self.broken - 1).unwrap_or(usual)
         } else {
             usual
         };
-        wait.max(held.unwrap_or_default())
+        wait.max(held.unwrap_or_default()).max(self.spared(now))
     }
 
-    fn expire(&mut self, now: Instant) {
+    /// How long from `now` until another look is within [`Pace::most`].
+    #[must_use]
+    pub fn spared(&self, now: Instant) -> Duration {
+        match self.recent.front() {
+            Some(first) if self.recent.len() >= self.pace.most => {
+                (*first + HOUR).saturating_duration_since(now)
+            }
+            _ => Duration::ZERO,
+        }
+    }
+
+    /// Ends an expectation that has lasted long enough, and takes up the last
+    /// version named once the one before it has stood.
+    fn settle(&mut self, now: Instant) {
         let lasts = self.pace.lasts;
         if let Some(expected) = &self.expected
             && now.saturating_duration_since(expected.since) >= lasts
         {
             self.deaf_until = Some(expected.since + lasts * 2);
             self.expected = None;
+        }
+        if let Some(expected) = &mut self.expected
+            && now.saturating_duration_since(expected.named) >= self.pace.stands
+            && let Some(next) = expected.next.take()
+        {
+            expected.version = next;
+            expected.named = now;
         }
     }
 }
@@ -279,10 +322,10 @@ mod tests {
         assert!(s.hint(&v("0.5.4"), t));
         assert_eq!(s.expected(t).as_deref(), Some("0.5.4"));
         let looks = in_vain(&mut s, t, 3 * 60 * MINUTE, |_| Some(v("0.5.4")));
-        assert_eq!(looks[..7], [0, 1, 3, 8, 18, 28, 38]);
+        assert_eq!(looks[..8], [0, 1, 3, 8, 23, 38, 53, 68]);
         assert_eq!(
             looks[looks.len() - 3..],
-            [118, 128, 158],
+            [113, 128, 158],
             "slower after two hours"
         );
         // It is there: the expectation is met, and the next one may begin.
@@ -317,11 +360,83 @@ mod tests {
         };
         let looks = in_vain(&mut s, t, 2 * day, lie);
         let first = looks.iter().filter(|m| **m < 24 * 60).count();
-        assert!(first <= 65, "{first} looks on the first day");
+        assert!(first <= 57, "{first} looks on the first day");
         let second = looks.len() - first;
         assert!(second <= 25, "{second} looks on the second");
         // And after that it may be believed again.
         assert!(s.hint(&v("9.9.9"), t + 2 * day + MINUTE));
+    }
+
+    /// Six clients behind one address, started in the same minute, told of a
+    /// version nobody publishes, with a download that keeps breaking: what they
+    /// ask in any hour stays below GitHub's sixty.
+    #[test]
+    fn six_clients_behind_one_address_stay_below_the_limit() {
+        let worst_hour = |looks: &[u64]| {
+            let after = |from: u64| {
+                looks
+                    .iter()
+                    .filter(|m| **m >= from && **m < from + 60)
+                    .count()
+            };
+            (0..24 * 60).map(after).max().unwrap()
+        };
+        for broken in [false, true] {
+            for chance in [0.0, 0.5, 1.0] {
+                let (mut s, t) = schedule();
+                let (mut at, mut looks) = (t, Vec::new());
+                let mut patch = 0;
+                while at < t + 24 * 60 * MINUTE {
+                    looks.push((at - t).as_secs() / 60);
+                    // The download breaks every other time it is tried.
+                    s.looked(
+                        if broken && looks.len() % 2 == 0 {
+                            Look::Broken("0.5.4")
+                        } else {
+                            Look::Nothing
+                        },
+                        at,
+                    );
+                    patch += 1;
+                    if s.hint(&Version::new(9, 0, patch), at) {
+                        at += s.spared(at);
+                    } else {
+                        at += s.wait(at, chance, None);
+                    }
+                }
+                let most = worst_hour(&looks);
+                assert!(6 * most < 60, "{most} in an hour ({broken}, {chance})");
+            }
+        }
+    }
+
+    /// A gateway that says something else on every page: the last word counts,
+    /// and is taken up once the one before has stood a minute.
+    #[test]
+    fn what_is_awaited_changes_once_a_minute_at_most() {
+        let (mut s, t) = schedule();
+        assert!(s.hint(&v("0.5.4"), t));
+        let mut said = vec![s.expected(t)];
+        for second in 1..=180u32 {
+            let now = t + Duration::from_secs(second.into());
+            let version = if second % 2 == 0 { "0.5.4" } else { "0.5.5" };
+            assert!(!s.hint(&v(version), now));
+            let awaited = s.expected(now);
+            if said.last() != Some(&awaited) {
+                said.push(awaited);
+            }
+        }
+        assert!(said.len() <= 4, "{said:?}");
+        // One change of mind is taken up without another word.
+        let (mut s, t) = schedule();
+        assert!(s.hint(&v("0.5.4"), t));
+        s.hint(&v("0.5.5"), t + Duration::from_secs(1));
+        assert_eq!(s.expected(t + MINUTE / 2).as_deref(), Some("0.5.4"));
+        assert_eq!(s.expected(t + MINUTE).as_deref(), Some("0.5.5"));
+        // And taking it back leaves what stood.
+        s.hint(&v("0.5.6"), t + MINUTE);
+        s.hint(&v("0.5.5"), t + MINUTE);
+        assert_eq!(s.expected(t + 3 * MINUTE).as_deref(), Some("0.5.5"));
     }
 
     #[test]
@@ -334,15 +449,21 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_download_is_tried_again_soon_and_a_refused_one_seldom() {
-        let (mut s, t) = schedule();
-        for minutes in [1, 2, 5, 60] {
-            s.looked(Look::Broken("0.5.4"), t);
-            assert_eq!(s.wait(t, 1.0, None), minutes * MINUTE);
+    fn a_broken_download_is_tried_again_soon_and_then_every_hour() {
+        // Whatever else is awaited: a gateway naming a version nobody ever
+        // publishes does not have it fetched more often.
+        for named in [None, Some(v("9.0.0"))] {
+            let (mut s, t) = schedule();
+            if let Some(version) = &named {
+                assert!(s.hint(version, t));
+            }
+            for minutes in [1, 2, 5, 60, 60] {
+                s.looked(Look::Broken("0.5.4"), t);
+                assert_eq!(s.wait(t, 1.0, None), minutes * MINUTE, "{named:?}");
+            }
+            s.looked(Look::Found("0.5.4"), t);
+            let wait = s.wait(t, 1.0, None);
+            assert_eq!(wait, if named.is_some() { 15 } else { 60 } * MINUTE);
         }
-        s.looked(Look::Refused("0.5.4"), t);
-        assert_eq!(s.wait(t, 1.0, None), 6 * 60 * MINUTE);
-        s.looked(Look::Found("0.5.4"), t);
-        assert_eq!(s.wait(t, 1.0, None), 60 * MINUTE);
     }
 }
