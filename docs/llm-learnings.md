@@ -9895,3 +9895,28 @@ their Oracle text, and what they needed from the engine.
   order of the sacrifices in Covetous Elegy, which the author had seen and left. The test
   it asked for, a creature that watches deaths and leaves early, passes in both forms;
   the borrowed creature is the one that fails.
+
+## 2026-12-29 — "Target creature" that was only one's own
+
+- **A target that is too narrow is a fault nobody reports.** Eleven cards let their
+  controller choose only among their own permanents where the card prints "target
+  creature" or "target noncreature artifact". The offer looks complete and nothing
+  is refused: what is missing is missing from the list. The scripts they were read
+  from said so.
+- **The pool is checked by the line, not by the card.** `whose_targets` (`crates/cards`)
+  holds every target that must be the player's or an opponent's against the printed
+  line of its ability, and there against what stands behind "target". Asked of the
+  whole card it would miss four of the eleven, which say "you control" or "your
+  graveyard" of something else.
+- **A keyword can mean "you control" without printing it.** Earthbend, equip,
+  reconfigure and soulshift do. They stand in `MEANT` with their rule; a card name
+  never does.
+- **The reader corrects such a script** (`scriptgen::as_printed`): it takes the word out
+  where the card's own line has none for it. A script's description of the line can
+  carry the same mistake (Dueling Coach), so it only leads to the line.
+- **A card test plays revision 0 unless it says otherwise.** `Duel` and `lk::game`
+  build a game without a revision, and there a fixed card is still the old one. A
+  test of a fix names `RULES_REVISION`.
+- **An attacking creature is not always one's own.** "Target attacking creature" on a
+  card that triggers when its player attacks differs from "you control" only where a
+  teammate attacks too. The narrow filter was still wrong.
