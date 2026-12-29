@@ -29,7 +29,10 @@ pub(super) fn unit(etc: &Path) -> Option<String> {
     };
     let own = about.uid() == rustix::process::geteuid().as_raw();
     if !about.is_file() || !own || about.mode() & 0o022 != 0 {
-        sh::log(TAG, "orders.env is not a file of root's alone and is not read");
+        sh::log(
+            TAG,
+            "orders.env is not a file of root's alone and is not read",
+        );
         return None;
     }
     let named = settings::read(&path).into_iter().rev();
@@ -193,7 +196,10 @@ mod tests {
             unit(dir.path())
         };
         let named = "BAYLEE_ORDERS_BACKUP_UNIT=baylee-backup-voll.service\n";
-        assert_eq!(say(named, 0o644).as_deref(), Some("baylee-backup-voll.service"));
+        assert_eq!(
+            say(named, 0o644).as_deref(),
+            Some("baylee-backup-voll.service")
+        );
         assert_eq!(say(named, 0o664), None);
         assert_eq!(say(named, 0o646), None);
         assert_eq!(say("# nothing yet\n", 0o600).as_deref(), Some(UNIT));
@@ -223,7 +229,11 @@ mod tests {
         // It has not run since the machine started.
         let never = said("inactive", "success", "", "");
         assert_eq!((never.since, never.last), (None, None));
-        for none in ["LoadState=not-found\nActiveState=inactive\n", "", "LoadState=masked"] {
+        for none in [
+            "LoadState=not-found\nActiveState=inactive\n",
+            "",
+            "LoadState=masked",
+        ] {
             assert_eq!(read(none), None, "{none:?}");
         }
     }

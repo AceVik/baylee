@@ -254,6 +254,7 @@ async fn server(
         since.map_err(|e| db_failed(&e))
     };
     let kept_since = *state.manage.machine.since.or((), since).await?;
+    let mut backups = backup::known().await;
     Ok(Json(ManageServer {
         at: iso(OffsetDateTime::now_utc()),
         started_at: moment(state.started_at).unwrap_or_default(),
@@ -266,7 +267,7 @@ async fn server(
         db_size: day.db_size,
         engines: engines(&state),
         errors: day.errors,
-        backup: backup::last().await,
+        backup: backups.last.take(),
         card_table: crate::cardtable::console(&state).await,
         parts: crate::parts::rows(&state)
             .await
@@ -275,6 +276,6 @@ async fn server(
             .map(Into::into)
             .collect(),
         updates: crate::parts::update(&state).map(Into::into),
-        hands: orders::hands(&state),
+        hands: orders::hands(&state, backups),
     }))
 }

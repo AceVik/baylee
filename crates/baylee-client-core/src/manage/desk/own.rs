@@ -1,5 +1,6 @@
 //! The orders about the gateway itself ([`GatewayOrder`]) and the question before
-//! each: maintenance, limits, switches, language models, upkeep, the log.
+//! each: maintenance, limits, switches, language models, upkeep, the log, its
+//! versions, a restart and a backup.
 
 use central_api::wire::{GatewayOrder, OrderName};
 
@@ -67,6 +68,100 @@ pub enum Own {
         /// Which: the gateway's own word.
         part: String,
     },
+    /// Somebody looks for a newer version now.
+    Look,
+    /// A newer version is installed, whatever is set for updates.
+    Install {
+        /// Which.
+        version: String,
+        /// How many games it waits for.
+        games: usize,
+    },
+    /// A newer version is not installed.
+    Hold {
+        /// Which.
+        version: String,
+    },
+    /// The way back that waits is called off.
+    Stay {
+        /// The version that runs.
+        version: String,
+        /// The one that was to be gone back to.
+        back: String,
+    },
+    /// The gateway goes back a version.
+    Back {
+        /// To which.
+        version: String,
+        /// From which.
+        from: String,
+        /// How many games it waits for.
+        games: usize,
+    },
+    /// A part is started anew.
+    Restart {
+        /// Which.
+        part: Restarts,
+        /// How many games it waits for.
+        games: usize,
+    },
+    /// A backup is made now.
+    Backup {
+        /// How long the last one took, in seconds.
+        took: Option<u64>,
+    },
+}
+
+/// What can be started anew.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restarts {
+    /// The agent with its engines, and the gateway around it.
+    Agent,
+    /// The gateway alone.
+    Gateway,
+}
+
+impl Restarts {
+    /// The part the gateway calls `key`.
+    #[must_use]
+    pub fn of(key: &str) -> Option<Self> {
+        match key {
+            "agent" => Some(Self::Agent),
+            "gateway" => Some(Self::Gateway),
+            _ => None,
+        }
+    }
+
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Agent => "agent",
+            Self::Gateway => "gateway",
+        }
+    }
+
+    fn name(self, lang: Lang) -> &'static str {
+        match self {
+            Self::Agent => Phrase::ManagePartAgent,
+            Self::Gateway => Phrase::ManageThisGateway,
+        }
+        .text(lang)
+    }
+
+    fn question(self, lang: Lang, games: usize) -> Words {
+        let body = match self {
+            Self::Agent => Phrase::ManageRestartAgentBody,
+            Self::Gateway => Phrase::ManageRestartGatewayBody,
+        };
+        (
+            Phrase::ManageRestartTitle.fill(lang, &[self.name(lang)]),
+            vec![
+                body.text(lang).to_owned(),
+                waits_for(lang, games, Phrase::ManageWaitsAnHour),
+            ],
+            Phrase::ManageRestart,
+            Weight::First,
+        )
+    }
 }
 
 /// What a limit is called; the gateway's own word for one this client does not
@@ -130,6 +225,46 @@ pub fn log(lang: Lang, key: &str) -> String {
         "chat" => Phrase::ManageSwitchChat,
         "central" => Phrase::ManageLogCentral,
         "models" => Phrase::ManageLogModels,
+        other => return other.to_owned(),
+    };
+    phrase.text(lang).to_owned()
+}
+
+/// What an order is called that whoever starts the programs carries out; the
+/// gateway's own word for one this client does not know.
+#[must_use]
+pub fn order_named(lang: Lang, order: &str) -> String {
+    let phrase = match order {
+        "look_for_update" => Phrase::ManageUpdateLook,
+        "install_update" => Phrase::ManageUpdateAsksGo,
+        "hold_update" => Phrase::ManageHold,
+        "go_back" => Phrase::ManageGoBack,
+        "restart_part" => Phrase::ManageRestart,
+        "start_backup" => Phrase::ManageBackupStart,
+        other => return other.to_owned(),
+    };
+    phrase.text(lang).to_owned()
+}
+
+/// Why they did not carry it out, as one sentence; the gateway's own word for a
+/// reason this client does not know.
+#[must_use]
+pub fn refusal(lang: Lang, why: &str) -> String {
+    let phrase = match why {
+        "unknown" => Phrase::ManageRefusedUnknown,
+        "busy" => Phrase::ManageRefusedBusy,
+        "operator" => Phrase::ManageRefusedOperator,
+        "off" => Phrase::ManageUpdatesAreOff,
+        "built" => Phrase::ManageRefusedBuilt,
+        "barred" => Phrase::ManageRefusedBarred,
+        "failed" => Phrase::ManageRefusedFailed,
+        "withdrawn" => Phrase::ManageRefusedWithdrawn,
+        "gone" => Phrase::ManageRefusedGone,
+        "unreachable" => Phrase::ManageRefusedUnreachable,
+        "games" => Phrase::ManageRefusedGames,
+        "often" => Phrase::ManageRefusedOften,
+        "disk" => Phrase::ManageRefusedDisk,
+        "silent" => Phrase::ManageRefusedSilent,
         other => return other.to_owned(),
     };
     phrase.text(lang).to_owned()
@@ -214,24 +349,7 @@ impl Own {
     pub(super) fn words(&self, lang: Lang, chosen: [usize; 3]) -> Words {
         let say = |phrase: Phrase| phrase.text(lang).to_owned();
         match self {
-            Self::Maintenance { ends, stays } => {
-                let count = |phrase: Phrase, count: u64| phrase.fill(lang, &[&lang.grouped(count)]);
-                let mut body = vec![say(Phrase::ManageMaintenanceBody)];
-                let weight = if chosen[2] == 0 {
-                    body.push(count(Phrase::ManageMaintenanceKeeps, ends + stays));
-                    Weight::First
-                } else {
-                    body.push(count(Phrase::ManageMaintenanceEnds, *ends));
-                    body.push(count(Phrase::ManageMaintenanceStays, *stays));
-                    Weight::Danger
-                };
-                (
-                    say(Phrase::ManageMaintenanceTitle),
-                    body,
-                    Phrase::ManageMaintenancePlan,
-                    weight,
-                )
-            }
+            Self::Maintenance { ends, stays } => maintenance(lang, *ends, *stays, chosen[2] != 0),
             Self::EndMaintenance => (
                 say(Phrase::ManageMaintenanceEndTitle),
                 vec![say(Phrase::ManageMaintenanceEndBody)],
@@ -297,6 +415,76 @@ impl Own {
                 Phrase::ManageLogRaise,
                 Weight::First,
             ),
+            Self::Look
+            | Self::Install { .. }
+            | Self::Hold { .. }
+            | Self::Stay { .. }
+            | Self::Back { .. } => self.of_versions(lang),
+            Self::Restart { part, games } => part.question(lang, *games),
+            Self::Backup { took } => {
+                let last = |secs| Phrase::ManageTookLast.fill(lang, &[&say::duration(lang, secs)]);
+                (
+                    say(Phrase::ManageBackupTitle),
+                    [say(Phrase::ManageBackupBody)]
+                        .into_iter()
+                        .chain(took.map(last))
+                        .collect(),
+                    Phrase::ManageStart,
+                    Weight::First,
+                )
+            }
+        }
+    }
+
+    /// The questions about the gateway's versions. Before anybody goes back they
+    /// read where to, that the database stays, what the updates pass over from
+    /// then on, and how many games it waits for.
+    fn of_versions(&self, lang: Lang) -> Words {
+        let say = |phrase: Phrase| phrase.text(lang).to_owned();
+        let of = |phrase: Phrase, version: &str| phrase.fill(lang, &[version]);
+        match self {
+            Self::Install { version, games } => (
+                of(Phrase::ManageUpdateAsksTitle, version),
+                vec![
+                    say(Phrase::ManageInstallBody),
+                    waits_for(lang, *games, Phrase::ManageWaitsADay),
+                ],
+                Phrase::ManageUpdateAsksGo,
+                Weight::First,
+            ),
+            Self::Hold { version } => (
+                of(Phrase::ManageHoldTitle, version),
+                vec![say(Phrase::ManageHoldBody)],
+                Phrase::ManageHold,
+                Weight::First,
+            ),
+            Self::Stay { version, back } => (
+                of(Phrase::ManageStayTitle, version),
+                vec![of(Phrase::ManageStayBody, back)],
+                Phrase::ManageStay,
+                Weight::First,
+            ),
+            Self::Back {
+                version,
+                from,
+                games,
+            } => (
+                of(Phrase::ManageGoBackTitle, version),
+                vec![
+                    Phrase::ManageGoBackBody.fill(lang, &[from, version]),
+                    say(Phrase::ManageGoBackKeeps),
+                    of(Phrase::ManageGoBackPasses, from),
+                    waits_for(lang, *games, Phrase::ManageWaitsADay),
+                ],
+                Phrase::ManageGoBack,
+                Weight::Danger,
+            ),
+            _ => (
+                say(Phrase::ManageUpdateLookTitle),
+                vec![say(Phrase::ManageUpdateLookBody)],
+                Phrase::ManageUpdateLook,
+                Weight::First,
+            ),
         }
     }
 
@@ -342,6 +530,20 @@ impl Own {
                 part: OrderName::new(part)?,
                 minutes: option(&LOGS, chosen[0]),
             },
+            Self::Look => GatewayOrder::LookForUpdate {},
+            Self::Install { version, .. } => GatewayOrder::InstallUpdate {
+                version: OrderName::new(version)?,
+            },
+            Self::Hold { version } | Self::Stay { back: version, .. } => GatewayOrder::HoldUpdate {
+                version: OrderName::new(version)?,
+            },
+            Self::Back { version, .. } => GatewayOrder::GoBack {
+                version: OrderName::new(version)?,
+            },
+            Self::Restart { part, .. } => GatewayOrder::RestartPart {
+                part: OrderName::new(part.key())?,
+            },
+            Self::Backup { .. } => GatewayOrder::StartBackup {},
         })
     }
 
@@ -365,8 +567,47 @@ impl Own {
             Self::Model { name, enabled, .. } => turned(name, *enabled),
             Self::Upkeep { task: key, .. } => of(Phrase::ManageUpkeepStarted, &task(lang, key)),
             Self::Log { part } => of(Phrase::ManageLogRaised, &log(lang, part)),
+            Self::Look => Phrase::ManageUpdateLooking.text(lang).to_owned(),
+            Self::Install { version, .. } => of(Phrase::ManageUpdateAgreed, version),
+            Self::Hold { version } => of(Phrase::ManageHeldBack, version),
+            Self::Stay { version, .. } => of(Phrase::ManageStays, version),
+            Self::Back { version, .. } => of(Phrase::ManageGoesBack, version),
+            Self::Restart { part, .. } => of(Phrase::ManageRestarting, part.name(lang)),
+            Self::Backup { .. } => Phrase::ManageBackupBegun.text(lang).to_owned(),
         }
     }
+}
+
+/// The question before a maintenance: of the running games it ends `ends` where
+/// it is to end any, and `stays` go on whatever is chosen.
+fn maintenance(lang: Lang, ends: u64, stays: u64, end_them: bool) -> Words {
+    let count = |phrase: Phrase, count: u64| phrase.fill(lang, &[&lang.grouped(count)]);
+    let mut body = vec![Phrase::ManageMaintenanceBody.text(lang).to_owned()];
+    let weight = if end_them {
+        body.push(count(Phrase::ManageMaintenanceEnds, ends));
+        body.push(count(Phrase::ManageMaintenanceStays, stays));
+        Weight::Danger
+    } else {
+        body.push(count(Phrase::ManageMaintenanceKeeps, ends + stays));
+        Weight::First
+    };
+    (
+        Phrase::ManageMaintenanceTitle.text(lang).to_owned(),
+        body,
+        Phrase::ManageMaintenancePlan,
+        weight,
+    )
+}
+
+/// How many running games something waits for, and for how long, in `phrase`.
+fn waits_for(lang: Lang, games: usize, phrase: Phrase) -> String {
+    if games == 0 {
+        return Phrase::ManageWaitsForNone.text(lang).to_owned();
+    }
+    phrase.fill(
+        lang,
+        &[&lang.grouped(u64::try_from(games).unwrap_or(u64::MAX))],
+    )
 }
 
 /// The question before `name` is switched on or off.
@@ -454,6 +695,27 @@ mod tests {
         ] {
             all.push(Own::Log { part: part.into() });
         }
+        let version = || "0.5.6".to_owned();
+        all.extend([
+            Own::Look,
+            Own::Hold { version: version() },
+            Own::Stay {
+                version: version(),
+                back: "0.5.5".into(),
+            },
+            Own::Backup { took: None },
+            Own::Backup { took: Some(200) },
+        ]);
+        for games in [0, 3] {
+            all.push(Own::Install {
+                version: version(),
+                games,
+            });
+            all.push(going_back(games));
+            for part in [Restarts::Agent, Restarts::Gateway] {
+                all.push(Own::Restart { part, games });
+            }
+        }
         all
     }
 
@@ -495,6 +757,92 @@ mod tests {
                 end_games: true
             })
         );
+    }
+
+    fn going_back(games: usize) -> Own {
+        Own::Back {
+            version: "0.5.4".into(),
+            from: "0.5.5".into(),
+            games,
+        }
+    }
+
+    /// Before anybody goes back they read where to and from where, that the
+    /// database stays, what updates pass over from then on and until when, and
+    /// how many games it waits for.
+    #[test]
+    fn going_back_says_what_it_means_before_it_is_ordered() {
+        for lang in Lang::ALL {
+            let (title, body, _, weight) = going_back(3).words(lang, [0; 3]);
+            assert!(title.contains("0.5.4"), "{title}");
+            assert_eq!(body.len(), 4, "{lang:?}");
+            assert!(body[0].contains("0.5.4") && body[0].contains("0.5.5"));
+            assert_eq!(body[1], Phrase::ManageGoBackKeeps.text(lang));
+            assert!(body[2].contains("0.5.5") && !body[2].contains("0.5.4"));
+            assert!(body[3].contains('3') && body[3].contains("24"));
+            assert_eq!(weight, Weight::Danger);
+            let (_, body, ..) = going_back(0).words(lang, [0; 3]);
+            assert_eq!(body[3], Phrase::ManageWaitsForNone.text(lang));
+        }
+        let name = |name: &str| OrderName::new(name).unwrap();
+        let ordered = |own: Own| own.order([0; 3], "");
+        assert_eq!(
+            ordered(going_back(3)),
+            Some(GatewayOrder::GoBack {
+                version: name("0.5.4")
+            })
+        );
+        // Whoever stays calls the older version off, not the one that runs.
+        assert_eq!(
+            ordered(Own::Stay {
+                version: "0.5.5".into(),
+                back: "0.5.4".into()
+            }),
+            Some(GatewayOrder::HoldUpdate {
+                version: name("0.5.4")
+            })
+        );
+    }
+
+    /// A word of a newer gateway is shown as it came, and every one there is has
+    /// a sentence of its own.
+    #[test]
+    fn every_refusal_of_whoever_starts_the_programs_is_said() {
+        for lang in Lang::ALL {
+            let mut said: Vec<String> = [
+                "unknown",
+                "busy",
+                "operator",
+                "off",
+                "built",
+                "barred",
+                "failed",
+                "withdrawn",
+                "gone",
+                "unreachable",
+                "games",
+                "often",
+                "disk",
+                "silent",
+                "of_tomorrow",
+            ]
+            .map(|why| refusal(lang, why))
+            .into();
+            said.sort_unstable();
+            said.dedup();
+            assert_eq!(said.len(), 15, "{lang:?}");
+            for order in [
+                "look_for_update",
+                "install_update",
+                "hold_update",
+                "go_back",
+                "restart_part",
+                "start_backup",
+            ] {
+                assert_ne!(order_named(lang, order), order, "{lang:?}");
+            }
+        }
+        assert_eq!(refusal(Lang::En, "of_tomorrow"), "of_tomorrow");
     }
 
     #[test]

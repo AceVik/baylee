@@ -59,6 +59,11 @@ pub struct Hands {
     pub updates: bool,
     /// Whether a backup can be started.
     pub backup: bool,
+    /// Whether the server has a service that makes backups; none where nobody
+    /// says.
+    pub backup_unit: Option<bool>,
+    /// Since when a backup is being made.
+    pub backup_since: Option<String>,
     /// The games running now.
     pub running: usize,
     /// Of them, those a restart waits for.
@@ -173,6 +178,36 @@ pub struct Updates {
     /// While it is [`UpdateStage::Ready`]: when it is installed whatever is
     /// played then, RFC 3339.
     pub installs_at: Option<String>,
+    /// The version before, where one can go back to it.
+    pub back: Option<String>,
+    /// The version an administrator holds back.
+    pub held: Option<Held>,
+    /// What was ordered and waits for running games.
+    pub waiting: Option<Waiting>,
+}
+
+/// A version that is not installed because an administrator said so, until they
+/// install it or a newer one is out.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Held {
+    /// Which.
+    pub version: String,
+    /// Since when, RFC 3339.
+    pub since: Option<String>,
+}
+
+/// An order that starts programs anew and waits for running games.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Waiting {
+    /// The order's word: `go_back` or `restart_part`.
+    pub order: String,
+    /// The version gone back to, or the part.
+    pub what: String,
+    /// When it is done whatever is played then, RFC 3339; none for a restart,
+    /// which ends no game.
+    pub until: Option<String>,
 }
 
 /// The table a gateway checks decks against.

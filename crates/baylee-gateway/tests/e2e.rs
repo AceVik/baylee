@@ -32,6 +32,8 @@ mod e2e_administration_log;
 mod e2e_administration_maintenance;
 mod e2e_administration_orders;
 mod e2e_administration_settings;
+#[cfg(unix)]
+mod e2e_administration_versions;
 mod e2e_admission;
 mod e2e_art;
 mod e2e_banlists;

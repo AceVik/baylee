@@ -1,21 +1,21 @@
 //! What the gateway has done by others for an administrator: a restart and a
 //! backup by the helper of a server (`baylee-orders`, played here by a thread),
 //! and that where there is none the page says so and nothing is tried
-//! (`docs/protocol.md` §"More of the administration from the client").
+//! (`docs/protocol.md` §"More of the administration from the client"). What its
+//! supervisor does is in `e2e_administration_versions`.
 
 use crate::e2e_administration_settings::{Desk, name};
 use baylee_companions::order::{Answer, Order, Refused, Restarts, Taken, What};
 use central_api::wire::GatewayOrder;
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// Takes the orders in a directory of its own and answers each with what a test
-/// set.
-struct Helper {
-    dir: tempfile::TempDir,
+/// Takes the orders in a directory and answers each with what a test set.
+pub(crate) struct Helper {
+    pub(crate) dir: tempfile::TempDir,
     says: Arc<Mutex<Option<Refused>>>,
     took: Arc<Mutex<Vec<What>>>,
     over: Arc<AtomicBool>,
@@ -27,13 +27,24 @@ impl Helper {
         for name in ["in", "out"] {
             std::fs::create_dir(dir.path().join(name)).expect("one");
         }
+        let (orders, answers) = (dir.path().join("in"), dir.path().join("out"));
+        Self::between(dir, orders, answers)
+    }
+
+    /// A supervisor, which takes and answers them in its run directory.
+    pub(crate) fn supervisor() -> Self {
+        let dir = tempfile::tempdir().expect("a directory");
+        let run = dir.path().to_owned();
+        Self::between(dir, run.clone(), run)
+    }
+
+    fn between(dir: tempfile::TempDir, orders: PathBuf, answers: PathBuf) -> Self {
         let it = Self {
             dir,
             says: Arc::default(),
             took: Arc::default(),
             over: Arc::default(),
         };
-        let (orders, answers) = (it.dir.path().join("in"), it.dir.path().join("out"));
         let (says, took, over) = (it.says.clone(), it.took.clone(), it.over.clone());
         std::thread::spawn(move || {
             while !over.load(Ordering::Relaxed) {
@@ -48,11 +59,11 @@ impl Helper {
         it
     }
 
-    fn says(&self, refused: Option<Refused>) {
+    pub(crate) fn says(&self, refused: Option<Refused>) {
         *self.says.lock().expect("the answer") = refused;
     }
 
-    fn took(&self) -> Vec<What> {
+    pub(crate) fn took(&self) -> Vec<What> {
         std::mem::take(&mut *self.took.lock().expect("the list"))
     }
 }
@@ -67,12 +78,12 @@ fn desk(label: &str, dir: &Path) -> Desk {
     Desk::new(label, &[("BAYLEE_HOST_ORDERS", dir.display().to_string())])
 }
 
-fn hands(desk: &Desk) -> Value {
+pub(crate) fn hands(desk: &Desk) -> Value {
     let admin = desk.house.admin();
     desk.house.read(&admin, "/manage/server?hours=1")["hands"].clone()
 }
 
-fn restart(part: &str) -> GatewayOrder {
+pub(crate) fn restart(part: &str) -> GatewayOrder {
     GatewayOrder::RestartPart { part: name(part) }
 }
 
@@ -87,6 +98,8 @@ fn a_server_s_helper_restarts_and_backs_up_and_its_refusal_is_shown() {
             "waits": false,
             "updates": false,
             "backup": true,
+            "backup_unit": null,
+            "backup_since": null,
             "running": 0,
             "waited_for": 0,
             "refused": null,
@@ -152,6 +165,49 @@ fn a_server_s_helper_restarts_and_backs_up_and_its_refusal_is_shown() {
         assert_eq!(status, 404, "{said}");
     }
     assert_eq!(helper.took(), []);
+}
+
+/// How the server's own backup stands is its helper's to say: the gateway asks
+/// systemd nothing.
+#[test]
+fn how_the_backup_stands_is_read_from_what_the_helper_wrote() {
+    let helper = Helper::new();
+    let desk = desk("administration_helper_backup", helper.dir.path());
+    let admin = desk.house.admin();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("a clock")
+        .as_secs();
+    let shows = |told: Value| {
+        let path = helper.dir.path().join("out/backup.json");
+        std::fs::write(path, told.to_string()).expect("it is told");
+        let server = desk.house.read(&admin, "/manage/server?hours=1");
+        let today = desk.house.read(&admin, "/manage/today");
+        assert_eq!(server["backup"], today["backup"]);
+        (server, today["backups"].clone())
+    };
+    let (server, told_of) = shows(json!({
+        "at": now, "unit": true, "since": now - 5, "ended": now - 3600, "ok": false,
+        "secs": 40, "good": now - 7200,
+    }));
+    assert_eq!(told_of, true);
+    assert_eq!(server["hands"]["backup"], true);
+    assert_eq!(server["hands"]["backup_unit"], true);
+    assert!(server["hands"]["backup_since"].is_string());
+    let last = &server["backup"];
+    assert_eq!((&last["ok"], &last["secs"]), (&json!(false), &json!(40)));
+    assert!(last["good_at"].as_str() < last["at"].as_str());
+
+    // A server without one offers none.
+    let (server, told_of) = shows(json!({"at": now, "unit": false}));
+    assert_eq!(told_of, false);
+    assert_eq!(server["backup"], Value::Null);
+    assert_eq!(server["hands"]["backup"], false);
+    assert_eq!(server["hands"]["backup_unit"], false);
+    assert_eq!(server["hands"]["restarts"], json!(["agent", "gateway"]));
+    let (status, said) = desk.give(&GatewayOrder::StartBackup {});
+    assert_eq!(status, 404, "{said}");
+    assert_eq!(helper.took(), [], "nobody was asked");
 }
 
 /// Two orders at once: one is carried out, and the other hears that.

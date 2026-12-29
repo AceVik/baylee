@@ -863,6 +863,7 @@ fn deed(lang: Lang, action: &str) -> String {
         "gateway.ranked_verified" => Phrase::ManageDidRankedVerified,
         "gateway.ranked_revoked" => Phrase::ManageDidRankedRevoked,
         "gateway.token_revoked" => Phrase::ManageDidTokenRevoked,
+        "gateway.order_signed" => Phrase::ManageDidOrderSigned,
         "registration.opened" => Phrase::ManageDidRegistrationOpened,
         "registration.closed" => Phrase::ManageDidRegistrationClosed,
         "report.status" => Phrase::ManageDidReportStatus,

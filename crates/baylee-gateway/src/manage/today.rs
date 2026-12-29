@@ -276,6 +276,7 @@ async fn today(
     };
     let one_disk = machine.disks.first().filter(|_| machine.disks.len() == 1);
     let count = |count: usize| u32::try_from(count).ok().map(f64::from);
+    let known = backup::known().await;
     Ok(Json(ManageToday {
         at: iso(now),
         notices: state
@@ -302,8 +303,8 @@ async fn today(
             one_disk.map(|disk| disk.total),
             compared(fullest.reduce(f64::max), "disk_used"),
         ),
-        backup: backup::last().await,
-        backups: backup::told_of(),
+        backup: known.last,
+        backups: known.told_of,
         since: iso(since.at),
         starts: starts_now(&since.starts, since.at),
         orders: last_at.map(|at| OrdersNow {

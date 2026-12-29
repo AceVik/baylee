@@ -19,7 +19,7 @@ use super::{
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
 use crate::manage::games::Played;
-use crate::manage::server::UpdateTrouble;
+use crate::manage::server::{Server, UpdateTrouble, Waiting};
 use crate::manage::today::{Notice, Rule};
 
 /// The moment the made-up answers belong to, in Unix seconds: the evening of
@@ -55,6 +55,54 @@ pub struct MadeUp {
     pub older: bool,
     /// A release is out that needs a newer program from its operator.
     pub behind: bool,
+    /// Who starts the gateway's programs.
+    pub starts: Starts,
+}
+
+/// Who starts the made-up gateway's programs, and what they are at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Starts {
+    /// Its own supervisor, which holds a release back.
+    #[default]
+    Itself,
+    /// The same, and it goes back a release once some games are over.
+    GoesBack,
+    /// A server's own units with the helper beside them, and a backup is being
+    /// made.
+    Server,
+    /// Nobody who takes an order for it.
+    Nobody,
+}
+
+impl Starts {
+    fn tell(self, server: &mut Server) {
+        if self == Self::Itself {
+            return;
+        }
+        if let (Self::GoesBack, Some(updates)) = (self, &mut server.updates) {
+            updates.waiting = Some(Waiting {
+                order: "go_back".into(),
+                what: "0.5.1".into(),
+                until: Some("2026-12-25T18:24:10Z".into()),
+            });
+        }
+        let hands = server.hands.get_or_insert_default();
+        hands.refused = None;
+        if self == Self::GoesBack {
+            return;
+        }
+        server.updates = None;
+        server.parts.retain(|part| part.part != "updates");
+        let helps = self == Self::Server;
+        if !helps {
+            hands.restarts.clear();
+        }
+        hands.waits = false;
+        hands.updates = false;
+        hands.backup = helps;
+        hands.backup_unit = helps.then_some(true);
+        hands.backup_since = helps.then(|| "2026-12-24T18:29:20Z".into());
+    }
 }
 
 impl Default for MadeUp {
@@ -65,6 +113,7 @@ impl Default for MadeUp {
             central: true,
             older: false,
             behind: false,
+            starts: Starts::default(),
         }
     }
 }
@@ -220,6 +269,9 @@ impl MadeUp {
             Wanted::Gateway(question) => {
                 let answered = question.answered(of_gateway(question).as_bytes());
                 let mut answered = answered.ok_or(Trouble::Unfit)?;
+                if let Answered::Server(server) = &mut answered {
+                    self.starts.tell(server);
+                }
                 if let (Question::Log { level, text, .. }, Answered::Log(log)) =
                     (question, &mut answered)
                 {

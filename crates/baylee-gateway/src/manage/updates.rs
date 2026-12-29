@@ -4,13 +4,15 @@
 //!
 //! The choice is a file the supervisor reads (`baylee_companions::wire::
 //! Choice`); the gateway itself downloads and installs nothing. Only a release
-//! whose signature holds is ever installed, and never an older one.
+//! whose signature holds is ever installed, and an older one only where an
+//! administrator goes back to the one before (`super::machine::orders`).
 
 use std::path::PathBuf;
 
 use axum::http::StatusCode;
+use baylee_companions::order::Restarts;
 use baylee_companions::wire::{
-    Choice, Mode, Row, SUPERVISED_STATE_VAR, Stage, State as Doing, Trouble, Update,
+    Choice, Mode, Row, SUPERVISED_STATE_VAR, Stage, State as Doing, Trouble, Turn, Update,
 };
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -102,6 +104,62 @@ pub(crate) struct ManageUpdates {
     /// @description It has waited two hours: no new table is opened that a
     /// restart would end, or that a language model sits at.
     closed: bool,
+    /// @description The release that ran before and can be gone back to from
+    /// here (`go_back`), `null` where there is none.
+    back: Option<String>,
+    /// @description The release an administrator holds back, until they install
+    /// it or a newer one is out; `null` where none is.
+    held: Option<ManageHeld>,
+    /// @description What was ordered and waits for a moment no game would
+    /// mind. `stage` is `idle` meanwhile: no newer release goes in.
+    waiting: Option<ManageWaiting>,
+}
+
+/// A release that is not installed because an administrator said so.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct ManageHeld {
+    /// @description Its version.
+    version: String,
+    /// @description Since when.
+    /// @openapi format: date-time
+    since: Option<String>,
+}
+
+/// An order that starts programs anew and waits for running games.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct ManageWaiting {
+    /// @description The order's word: `go_back` or `restart_part`.
+    order: &'static str,
+    /// @description The version gone back to, or the part (`agent`,
+    /// `gateway`).
+    what: String,
+    /// @description When it is done whatever is played then; `null` for a
+    /// restart, which ends no game and is given up after an hour.
+    /// @openapi format: date-time
+    until: Option<String>,
+}
+
+impl ManageWaiting {
+    fn of(turn: Turn, ends_at: Option<u64>) -> Self {
+        match turn {
+            Turn::Back { version } => Self {
+                order: "go_back",
+                what: version,
+                until: moment(ends_at),
+            },
+            Turn::Restart { part } => Self {
+                order: "restart_part",
+                what: match part {
+                    Restarts::Agent => "agent",
+                    Restarts::Gateway => "gateway",
+                }
+                .to_owned(),
+                until: None,
+            },
+        }
+    }
 }
 
 const fn mode_word(mode: Mode) -> &'static str {
@@ -121,9 +179,10 @@ impl From<Update> for ManageUpdates {
             installed: update.installed,
             available: update.available,
             stage: match update.stage {
-                Stage::Idle => "idle",
                 Stage::Fetching => "fetching",
-                Stage::Ready => "ready",
+                // To the gateway's games it is the same, to a reader it is not.
+                Stage::Ready if update.turn.is_none() => "ready",
+                Stage::Idle | Stage::Ready => "idle",
                 Stage::Asks => "asks",
             },
             looked_at: moment(update.looked_at),
@@ -132,8 +191,16 @@ impl From<Update> for ManageUpdates {
                 Trouble::Program => "program",
                 Trouble::Unsigned => "unsigned",
             }),
-            installs_at: moment(update.ends_at),
+            installs_at: moment(update.ends_at.filter(|_| update.turn.is_none())),
             closed: update.closed,
+            back: update.back,
+            held: update.held.map(|held| ManageHeld {
+                version: held.version,
+                since: moment(Some(held.since)),
+            }),
+            waiting: update
+                .turn
+                .map(|turn| ManageWaiting::of(turn, update.ends_at)),
         }
     }
 }

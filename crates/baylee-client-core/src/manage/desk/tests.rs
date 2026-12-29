@@ -18,6 +18,7 @@ use crate::manage::{Kind, Stage};
 
 mod machine;
 mod seasons;
+mod services;
 mod today;
 
 const CLOCK: Clock = Clock {
@@ -838,7 +839,7 @@ fn only_a_release_of_baylee_s_asks_for_another_program() {
     use crate::manage::server::Updates;
     let wanted = Wanted::Gateway(Question::Server { hours: 24 });
     let said = |lang, trouble: serde_json::Value| {
-        let mut desk = turned(Section::Server, MadeUp::default());
+        let mut desk = turned(Section::Services, MadeUp::default());
         let Ok(Answered::Server(mut server)) = MadeUp::default().answer(&wanted) else {
             panic!("no server");
         };
@@ -888,7 +889,7 @@ fn an_empty_card_table_is_said_with_whose_task_it_is() {
     use crate::manage::server::CardTable;
     let wanted = Wanted::Gateway(Question::Server { hours: 24 });
     let tile = |table: Option<CardTable>| {
-        let mut desk = turned(Section::Server, MadeUp::default());
+        let mut desk = turned(Section::Services, MadeUp::default());
         let Ok(Answered::Server(mut server)) = MadeUp::default().answer(&wanted) else {
             panic!("no server");
         };

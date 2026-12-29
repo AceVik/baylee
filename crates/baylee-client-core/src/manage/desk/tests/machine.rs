@@ -232,9 +232,9 @@ fn a_backup_that_is_late_failed_or_unheard_of_is_said_so() {
     assert!(tone(&failed, "Last complete one").is_some());
     let untold = with(None);
     assert!(
-        untold
-            .iter()
-            .any(|block| matches!(block, Block::Note(text, Tone::Warn) if text.contains("STAMP")))
+        untold.iter().any(
+            |block| matches!(block, Block::Note(text, Tone::Warn) if text.contains("backups"))
+        )
     );
 }
 

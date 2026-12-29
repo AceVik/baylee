@@ -60,7 +60,7 @@ fn tile<'a>(blocks: &'a [Block], label: &str) -> &'a Tile {
 #[test]
 fn a_remedy_that_is_cut_in_its_line_is_whole_on_its_page() {
     let mut desk = desk();
-    press(&mut desk, Act::Section(Section::Server));
+    press(&mut desk, Act::Section(Section::Services));
     let row = |desk: &Desk| {
         let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
         let parts = sheet.blocks.iter().find_map(|block| match block {
@@ -159,7 +159,15 @@ fn a_notice_says_what_it_is_and_leads_there() {
             None,
             false,
             "Version 0.5.6 needs a newer gateway program from you",
-            Section::Server,
+            Section::Services,
+        ),
+        (
+            Rule::UpdateHeld,
+            Some("0.5.6"),
+            None,
+            false,
+            "Version 0.5.6 is held back by an administrator",
+            Section::Services,
         ),
         (
             Rule::Errors,

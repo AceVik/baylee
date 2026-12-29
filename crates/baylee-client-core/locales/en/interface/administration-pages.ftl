@@ -586,7 +586,7 @@ ManageStatementsNow = Queries running
 ManageLeftOpen = Left open and idle: { $count }
 # Arguments: span
 ManageOldest = The longest so far: { $span }
-ManageBackupUntold = This gateway is told of no backup. Whoever makes them can name a file with BAYLEE_BACKUP_STAMP.
+ManageBackupUntold = As far as this gateway knows, nobody makes backups here. Let pg_dump run every day, have it write a file when it is done, and name that file in BAYLEE_BACKUP_STAMP.
 ManageBackupEnd = Result
 ManageBackupGood = Complete
 ManageBackupFailed = Failed
@@ -905,6 +905,7 @@ ManageDidDisabled = gateway disabled
 ManageDidRankedVerified = gateway cleared for ranked
 ManageDidRankedRevoked = gateway no longer ranked
 ManageDidTokenRevoked = gateway’s key withdrawn
+ManageDidOrderSigned = gave the gateway an order
 ManageDidSignedOut = signed out everywhere
 ManageDidBarred = excluded from ranked
 ManageDidBarLifted = allowed ranked again
@@ -1081,6 +1082,99 @@ ManageOrderedUnlink = link to Baylee Central removed
 ManageAsTable = As a table
 ManageAsChart = As a chart
 ManageLoadMore = Load more
+# The page of the gateway's parts, its versions and its updates, and the
+# questions before one is changed.
+ManageUpdateLook = Look for updates
+ManageUpdateLookTitle = Look for updates now?
+ManageUpdateLookBody = The gateway asks GitHub right away. What happens to a newer version stays as it is set.
+ManageUpdateLooking = The gateway is looking for a newer version.
+# Arguments: version
+ManageInstallVersion = Install { $version }
+ManageInstallBody = It is downloaded, checked against Baylee’s signature and installed, whatever is set for updates.
+# Arguments: version
+ManageHoldVersion = Hold { $version } back
+# Arguments: version
+ManageHoldTitle = Hold version { $version } back?
+ManageHoldBody = It is not installed until an administrator installs it or a newer version is out. The overview shows that it is held back.
+ManageHold = Hold back
+# Arguments: version
+ManageHeldBack = Version { $version } is held back.
+# Arguments: version
+ManageStayWith = Stay with { $version }
+# Arguments: version
+ManageStayTitle = Stay with version { $version }?
+# Arguments: version
+ManageStayBody = The gateway no longer goes back to version { $version }.
+ManageStay = Stay
+# Arguments: version
+ManageStays = The gateway stays with version { $version }.
+# Arguments: version
+ManageGoBackTo = Go back to { $version }
+# Arguments: version
+ManageGoBackTitle = Go back to version { $version }?
+# Arguments: from, to
+ManageGoBackBody = The gateway, its agent and its engines go from version { $from } back to { $to }, checked against Baylee’s signature again.
+ManageGoBackKeeps = The database stays as it is: nothing that was played or changed is lost.
+# Arguments: version
+ManageGoBackPasses = Automatic updates then pass over version { $version } until an administrator installs it or a newer one is out. The overview says so as long as it lasts.
+ManageGoBack = Go back
+# Arguments: version
+ManageGoesBack = The gateway goes back to version { $version } once no game holds it up.
+ManageRestart = Restart
+# Arguments: name
+ManageRestartTitle = Restart “{ $name }”?
+ManageRestartAgentBody = The agent, its engines and the gateway around them are stopped and started again.
+ManageRestartGatewayBody = The gateway is stopped and started again. Everybody loses the connection for a moment and comes back by themselves.
+# Arguments: name
+ManageRestarting = “{ $name }” restarts once no game holds it up.
+# Arguments: count
+ManageWaitsADay = It waits for running games: { $count }. After 24 hours it waits no longer, and those still played end.
+# Arguments: count
+ManageWaitsAnHour = It waits for running games: { $count }. If they are still played after an hour, nothing is restarted.
+ManageWaitsForNone = No running game holds it up right now.
+ManageBackupStart = Start a backup
+ManageBackupTitle = Start a backup now?
+ManageBackupBody = The server makes its backup now and not only at its usual time. Playing goes on; the database may answer more slowly meanwhile.
+ManageBackupBegun = The backup has started.
+# Arguments: version
+ManageWantUpdateHeld = Version { $version } is held back by an administrator
+# Arguments: version, time
+ManageBackWaits = The gateway goes back to version { $version } once no game holds it up, at the latest { $time }
+# Arguments: name
+ManageRestartWaits = “{ $name }” restarts once no game holds it up. If that takes more than an hour, nothing is restarted.
+ManageNothingNewer = Nothing newer is out
+ManageLastLook = Last looked
+ManageNeverLooked = not yet
+ManageVersionBefore = Version before
+ManageCanGoBack = You can go back to it
+ManageNoWayBack = Nothing to go back to
+# Arguments: count
+ManageRestartHeldUp = A restart waits for { $count }
+# Arguments: count
+ManageRestartEnds = A restart now would end running games: { $count }.
+ManageNoUpdatesHere = Whoever runs this gateway installs its versions; that cannot be done from here.
+ManageNoRestartsHere = Whoever runs this gateway starts its programs; nothing can be restarted from here.
+ManageBackupRuns = A backup is being made
+ManageBackupNever = This server has a service that makes backups, and no run of it is known yet.
+# A systemd unit; the names stay as they are.
+ManageBackupNoUnit = This server has no service that makes backups. Set one up as baylee-backup.service, or name yours with BAYLEE_ORDERS_BACKUP_UNIT in /etc/baylee/orders.env.
+ManageNoBackupsHere = This server has nobody who takes the order for a backup.
+ManageUpdatesAreOff = Updates are switched off.
+# Arguments: order, time
+ManageHandsRefused = Not carried out ({ $time }): “{ $order }”.
+ManageRefusedUnknown = Nobody here can do that.
+ManageRefusedBusy = Something else is under way that rules this out.
+ManageRefusedOperator = Whoever runs the server decides that.
+ManageRefusedBuilt = This gateway is not a release’s own program.
+ManageRefusedBarred = That version cannot read the database any more.
+ManageRefusedFailed = That version did not run here.
+ManageRefusedWithdrawn = That version is no longer published.
+ManageRefusedGone = That version’s package is no longer on the server.
+ManageRefusedUnreachable = GitHub could not be asked about that version. Try again later.
+ManageRefusedGames = It would have ended running games.
+ManageRefusedOften = That was ordered too often within an hour.
+ManageRefusedDisk = It could not be written to the disk.
+ManageRefusedSilent = Nobody answered on the server.
 # Arguments: time
 ManageUpdated = As of { $time }
 ManageThisGateway = This gateway

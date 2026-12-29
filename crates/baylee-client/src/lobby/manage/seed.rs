@@ -9,7 +9,7 @@ use baylee_client_core::manage::desk::moments::Clock;
 use baylee_client_core::manage::desk::section::{Rights, Section};
 use baylee_client_core::manage::desk::sheet::Block;
 use baylee_client_core::manage::desk::wanted::{Answered, Trouble, Wanted};
-use baylee_client_core::manage::made_up::stand::{MadeUp, NOW};
+use baylee_client_core::manage::made_up::stand::{MadeUp, NOW, Starts};
 
 /// The time at the made-up servers: an evening in a German winter.
 pub(super) const CLOCK: Clock = Clock {
@@ -113,6 +113,8 @@ pub(super) fn stand(page: &mut Page, desk: Desk) {
 /// - `unwatched`: a gateway where no game is followed unseen
 /// - `older`: a gateway from before these pages
 /// - `behind`: a release that needs a newer program from its operator
+/// - `goesback`, `systemd`, `nobody`: who starts its programs ([`Starts`]) where
+///   it is not its own supervisor that has nothing to do
 /// - `part1`, `part2`: another part of the section
 /// - `open`: the first thing it lists, looked at closely
 /// - `loading`, `refused`, `ended`, `old`: no answer yet, none at all, a right
@@ -128,6 +130,12 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         central: !has("gateway"),
         older: has("older"),
         behind: has("behind"),
+        starts: match () {
+            () if has("goesback") => Starts::GoesBack,
+            () if has("systemd") => Starts::Server,
+            () if has("nobody") => Starts::Nobody,
+            () => Starts::Itself,
+        },
     };
     let mood = if has("loading") {
         Mood::Silent

@@ -18,6 +18,7 @@ use baylee_companions::order::{self, Answer, Order, Refused, Restarts, What};
 use serde::Serialize;
 use time::OffsetDateTime;
 
+use super::backup::Known;
 use crate::admin::Refusal;
 use crate::blocks::iso;
 use crate::{Shared, err};
@@ -95,6 +96,12 @@ pub(crate) struct ManageHands {
     updates: bool,
     /// @description Whether a backup can be started.
     backup: bool,
+    /// @description Whether this server has a service that makes backups, as
+    /// its helper says; `null` where nobody says.
+    backup_unit: Option<bool>,
+    /// @description Since when a backup is being made.
+    /// @openapi format: date-time
+    backup_since: Option<String>,
     /// @description The games running now.
     running: usize,
     /// @description Of them, those a restart waits for: it would end them, or
@@ -119,7 +126,7 @@ pub(crate) struct OrderRefused {
 }
 
 /// What can be ordered now.
-pub(super) fn hands(state: &Shared) -> ManageHands {
+pub(super) fn hands(state: &Shared, backups: Known) -> ManageHands {
     let supervised = state.supervised.is_some();
     let helper = state.manage.hands.helper().is_some();
     let on_agents = state.agents.lock().games();
@@ -132,7 +139,9 @@ pub(super) fn hands(state: &Shared) -> ManageHands {
         },
         waits: supervised,
         updates: supervised,
-        backup: helper,
+        backup: helper && backups.unit != Some(false),
+        backup_unit: backups.unit,
+        backup_since: backups.since,
         running: restart.running,
         waited_for: restart.waited_for(on_agents),
         refused: state.manage.hands.refused.lock().clone(),
@@ -184,7 +193,9 @@ pub(in crate::manage) async fn give(state: &Shared, what: What) -> Result<(), Re
         What::Restart { .. } => supervisor.or_else(|| hands.helper()),
         _ => supervisor,
     };
-    let Some(way) = way else {
+    // Where the helper says that there is nothing to start, it is not asked.
+    let nothing = what == What::Backup && super::backup::known().await.unit == Some(false);
+    let Some(way) = way.filter(|_| !nothing) else {
         return Err(err(StatusCode::NOT_FOUND, "nobody here can carry that out"));
     };
     // Held by the thread that waits, which goes on where the caller is gone.

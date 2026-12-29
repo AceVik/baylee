@@ -123,6 +123,8 @@ pub enum Rule {
     UpdateProgram,
     /// An update waits for a yes.
     UpdateAsks,
+    /// An administrator holds a version back.
+    UpdateHeld,
     /// More requests failed than usual: how many in the last hour.
     Errors,
     /// Games answer slowly: the mean, in milliseconds.

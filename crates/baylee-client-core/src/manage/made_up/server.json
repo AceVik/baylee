@@ -471,18 +471,22 @@
     {"part": "central", "state": "running", "source": "a gateway token", "say": null},
     {"part": "address", "state": "yours", "source": "https://play.example.org", "say": null},
     {"part": "who-comes-in", "state": "running", "source": "BAYLEE_AUTH_MODE", "say": "guests"},
-    {"part": "updates", "state": "running", "source": "version 0.5.2", "say": "0.5.2 is the newest version"}
+    {"part": "updates", "state": "running", "source": "version 0.5.2", "say": "0.5.3 is out; it is held back by an administrator"}
   ],
   "updates": {
-    "mode": "install", "locked": false, "package": true, "installed": "0.5.2", "available": null,
-    "stage": "idle", "looked_at": "2026-12-24T18:27:41Z", "result": "0.5.2 is the newest version",
-    "trouble": null
+    "mode": "install", "locked": false, "package": true, "installed": "0.5.2", "available": "0.5.3",
+    "stage": "idle", "looked_at": "2026-12-24T18:27:41Z", "result": "0.5.3 is out; it is held back by an administrator",
+    "trouble": null, "installs_at": null, "closed": false, "back": "0.5.1",
+    "held": {"version": "0.5.3", "since": "2026-12-23T19:40:12Z"},
+    "waiting": null
   },
   "hands": {
     "restarts": ["agent", "gateway"],
     "waits": true,
     "updates": true,
     "backup": true,
+    "backup_unit": true,
+    "backup_since": null,
     "running": 22,
     "waited_for": 3,
     "refused": {

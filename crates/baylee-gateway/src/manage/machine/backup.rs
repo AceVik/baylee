@@ -1,7 +1,8 @@
 //! The last backup, as whoever makes them says. The gateway makes none and reads
 //! one file (`BAYLEE_BACKUP_STAMP`), which is written when one is finished: that
-//! it was written says when, and what stands in it says the rest. Without the
-//! file, or where nobody named one, nothing is known of backups, which is no
+//! it was written says when, and what stands in it says the rest; and beside it
+//! what the server's helper says of the unit that makes them ([`unit`]). Without
+//! either, or where nobody named one, nothing is known of backups, which is no
 //! good sign.
 
 use std::path::{Path, PathBuf};
@@ -15,6 +16,10 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::blocks::iso;
+
+mod unit;
+
+pub(crate) use unit::{Known, known, last};
 
 static STAMP: LazyLock<Option<Stamp>> = LazyLock::new(|| {
     std::env::var_os("BAYLEE_BACKUP_STAMP")
@@ -52,16 +57,6 @@ pub(crate) struct BackupNow {
     /// @description When one was last restored and found whole.
     /// @openapi format: date-time
     pub(crate) tested_at: Option<String>,
-}
-
-/// Whether whoever runs this gateway named the file.
-pub(crate) fn told_of() -> bool {
-    STAMP.is_some()
-}
-
-/// What is known of the last backup.
-pub(crate) async fn last() -> Option<BackupNow> {
-    STAMP.as_ref()?.now().await
 }
 
 /// The file, and what it said when it was last whole.

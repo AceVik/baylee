@@ -73,6 +73,9 @@ pub(crate) enum Rule {
     UpdateProgram,
     /// An update changes the database for good and waits for a yes.
     UpdateAsks,
+    /// An administrator holds a release back: `object` is its version, `since`
+    /// when they did. It goes by itself once a newer one is out.
+    UpdateHeld,
     /// More requests failed in the last hour than usual: `value` is how many.
     Errors,
     /// Games answered slowly over the last minutes: `value` is the mean, in
@@ -216,6 +219,13 @@ fn found(facts: &Facts, now: u64) -> Vec<Found> {
         if update.stage == Stage::Asks {
             found.push(Found::of(Rule::UpdateAsks));
         }
+        if let Some(held) = &update.held {
+            found.push(Found {
+                object: Some(held.version.clone()),
+                since: Some(held.since),
+                ..Found::of(Rule::UpdateHeld)
+            });
+        }
     }
     if facts.errors > ERRORS && facts.errors as f64 > facts.usual * USUAL_TIMES {
         found.push(Found {
@@ -344,6 +354,7 @@ async fn facts(state: &crate::Shared, usual: f64) -> Facts {
         }
     };
     let cards = crate::cardtable::console(state).await;
+    let known = backup::known().await;
     Facts {
         disks: machine
             .disks
@@ -371,8 +382,8 @@ async fn facts(state: &crate::Shared, usual: f64) -> Facts {
             .filter(|row| row.state == State::Missing && needs(&row.part))
             .map(|row| row.part)
             .collect(),
-        backups: backup::told_of(),
-        backup: backup::last().await,
+        backups: known.told_of,
+        backup: known.last,
         certificate: machine.certificate,
         update: crate::parts::update(state),
         cards: cards
@@ -389,6 +400,7 @@ async fn facts(state: &crate::Shared, usual: f64) -> Facts {
 mod tests {
     use super::*;
     use crate::blocks::iso;
+    use baylee_companions::wire::HeldBack;
 
     const NOW: u64 = 1_800_000_000;
 
@@ -456,6 +468,10 @@ mod tests {
             update: Some(Update {
                 failed: true,
                 stage: Stage::Asks,
+                held: Some(HeldBack {
+                    version: "0.5.6".into(),
+                    since: NOW - 60,
+                }),
                 ..Update::default()
             }),
             cards: Some(CARDS + 1),
@@ -475,6 +491,7 @@ mod tests {
                 (Rule::Central, false),
                 (Rule::Update, false),
                 (Rule::UpdateAsks, false),
+                (Rule::UpdateHeld, false),
                 (Rule::Errors, false),
                 (Rule::Answers, false),
                 (Rule::Engine, false),

@@ -26,6 +26,7 @@ mod now;
 mod people;
 mod reports;
 mod seasons;
+mod services;
 mod settings;
 mod statistics;
 mod today;
@@ -112,6 +113,7 @@ fn page(
         (None, Section::Ai) => wins::ai(cx),
         (None, Section::Notices) => people::notices(cx, controls),
         (None, Section::Server) => machine::server(cx, controls),
+        (None, Section::Services) => services::services(cx, controls),
         (None, Section::Database) => machine::database(cx, controls),
         (None, Section::Log) => log::log(cx, controls),
         (None, Section::Central) => central::central(cx),
@@ -127,8 +129,6 @@ fn page(
         (None, Section::Settings) => settings::settings(cx, controls),
         (None, Section::Orders) => audit::orders(cx, controls),
         (None, Section::Seasons) => seasons::seasons(cx),
-        // `Section::TO_COME`: no list names them and nothing leads here.
-        (None, Section::Services) => Err(State::Empty(cx.text(Phrase::ManageMissing))),
     }
 }
 
