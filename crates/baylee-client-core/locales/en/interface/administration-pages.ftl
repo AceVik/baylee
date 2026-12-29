@@ -289,7 +289,7 @@ ManageUpdateOut = Version { $version } is out
 ManageUpdateNeedsProgram = Version { $version } needs a newer gateway program from you. Get it only from github.com/AceVik/baylee; the guide there says how to check it.
 # As `ManageUpdateOut`: no known key signed what is published, or it is damaged or half uploaded.
 # Arguments: version
-ManageUpdateUnsigned = What is offered as version { $version } is not signed by Baylee, is damaged or is not all there yet. Nothing is installed, and there is nothing for you to do.
+ManageUpdateUnsigned = What is offered as version { $version } is not signed by Baylee, is damaged or is not all there yet. Nothing is installed, and there is nothing for you to do. Baylee’s programs come only from github.com/AceVik/baylee, and the gateway checks the signature of each.
 # Arguments: version
 ManageUpdateReady = Version { $version } waits for running games
 # The same with the latest moment: it is installed then, whatever is played.

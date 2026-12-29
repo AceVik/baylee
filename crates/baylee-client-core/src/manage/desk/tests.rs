@@ -787,7 +787,11 @@ fn only_a_release_of_baylee_s_asks_for_another_program() {
         assert_eq!(tone, Tone::Warn);
         let (is_out, note) = said(lang, "unsigned".into());
         let (note, tone) = note.expect("it says so");
-        assert!(!is_out && !note.contains(source) && note.contains("0.5.6"));
+        assert!(!is_out && note.contains(source) && note.contains("0.5.6"));
+        assert_ne!(
+            note,
+            Phrase::ManageUpdateNeedsProgram.fill(lang, &["0.5.6"])
+        );
         assert_eq!(tone, Tone::Quiet);
         for other in [serde_json::Value::Null, "of a later release".into()] {
             assert_eq!(said(lang, other), (true, None));

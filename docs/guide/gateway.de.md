@@ -173,8 +173,9 @@ Compose-Datei. Das Abbild heißt `ghcr.io/acevik/baylee-gateway`; das Release
 füllt es aus dem signierten Paket, um das es unten geht.
 
 Ohne Docker nimmst du das Paket dieser Version und prüfst es, bevor du es
-entpackst. OpenSSL muss `Signature Verified Successfully` antworten, und die
-letzte Zeile muss erscheinen:
+entpackst. Drei Zeilen müssen erscheinen: `der Schlüssel ist von Baylee`,
+`Signature Verified Successfully` und `das Archiv ist das signierte`. Fehlt eine,
+starte nichts davon.
 
 ```bash
 V=0.5.6-beta.o1                     # die Version, die auf der Seite steht
@@ -182,9 +183,12 @@ B=baylee-server-$V-x86_64-unknown-linux-gnu
 for end in tar.gz manifest.json manifest.json.sig; do
   curl -fLO "https://github.com/AceVik/baylee/releases/download/server/v$V/$B.$end"
 done
-KEY=$(curl -fsSL https://raw.githubusercontent.com/AceVik/baylee/main/scripts/server/server-release-keys | grep -v '^#' | head -n1)
+read -r SIGNATURE KEY < "$B.manifest.json.sig"
+KEY=${KEY:-jsX4+DJ38w5pu6PoG4W2oj4FxM56KNj/vANGei/rb1g=}   # der erste Schlüssel signiert ohne seinen Namen
+curl -fsSL https://raw.githubusercontent.com/AceVik/baylee/main/scripts/server/server-release-keys \
+  | grep -qxF "$KEY" && echo "der Schlüssel ist von Baylee"
 printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$KEY" > baylee.pem
-head -n1 "$B.manifest.json.sig" | cut -d' ' -f1 | base64 -d > signature
+echo "$SIGNATURE" | base64 -d > signature
 openssl pkeyutl -verify -pubin -inkey baylee.pem -rawin -in "$B.manifest.json" -sigfile signature
 grep -q "$(sha256sum "$B.tar.gz" | cut -d' ' -f1)" "$B.manifest.json" && echo "das Archiv ist das signierte"
 ```
