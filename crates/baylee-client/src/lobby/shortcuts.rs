@@ -37,8 +37,7 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
         Screen::Table if state.reads(Chapter::Decks) => Context::Decks,
         Screen::Table if state.reads(Chapter::Games) => Context::Replays,
         Screen::Table => match state.hub {
-            Hub::Ranked => Context::Play,
-            Hub::Play | Hub::Tables | Hub::Challenges => Context::Play,
+            Hub::Play | Hub::Tables | Hub::Ranked | Hub::Challenges => Context::Play,
             Hub::Gateways => Context::Front,
         },
     };

@@ -27,7 +27,7 @@ pub(super) struct Place {
 }
 
 impl Place {
-    #[allow(clippy::unused_async)] // a page waits
+    #[allow(clippy::unused_async_trait_impl, clippy::unused_async)] // a page waits
     pub(super) async fn open(scope: Scope, cancelled: &AtomicBool) -> Result<Self, Error> {
         let root = crate::social::config_dir().ok_or(Error::Io)?;
         let context = wait_for_context(&root, scope, cancelled, Duration::from_secs(15))?;

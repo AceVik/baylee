@@ -170,9 +170,7 @@ impl Ui {
     /// What Central said about its Tower, for a test that needs the tile.
     #[cfg(test)]
     pub(crate) fn tower_answered(&mut self, live: bool) {
-        {
-            self.reach.known = Some(live);
-        }
+        self.reach.known = Some(live);
     }
 
     /// Whether this account's Central was found to delegate a Tower (owner,
@@ -196,21 +194,19 @@ pub(super) fn install(app: &mut App) {
     crate::towerui::install(app);
     gestures::install(app);
     feedback::install(app);
-    {
-        app.add_systems(
-            Update,
-            (native::tick, collection::poll)
-                .chain()
-                .after(poll)
-                .after(super::scrollbars::remember)
-                .before(ui)
-                .run_if(in_state(super::destination::LobbyShown)),
-        );
-        app.add_systems(
-            OnEnter(DuelPhase::Closed),
-            native::returned.after(super::systems::came_back),
-        );
-    }
+    app.add_systems(
+        Update,
+        (native::tick, collection::poll)
+            .chain()
+            .after(poll)
+            .after(super::scrollbars::remember)
+            .before(ui)
+            .run_if(in_state(super::destination::LobbyShown)),
+    );
+    app.add_systems(
+        OnEnter(DuelPhase::Closed),
+        native::returned.after(super::systems::came_back),
+    );
 }
 
 pub(crate) fn current(state: &LobbyState) -> bool {
@@ -219,50 +215,47 @@ pub(crate) fn current(state: &LobbyState) -> bool {
 }
 
 pub(super) fn press(action: Action, cx: super::press::Cx<'_, '_, '_, '_, '_>) {
-    {
-        if action == Action::Open {
-            cx.state.hub = Hub::Challenges;
-            cx.state.ensure_central_lobby(cx.mailbox);
-        }
-        if matches!(action, Action::Play(_) | Action::Resume) && cx.state.lobby.awaiting().is_some()
-        {
-            cx.state
-                .lobby
-                .tell_refusal(Phrase::ChallengeLeaveTable, &[]);
-            return;
-        }
-        let confirming = cx.state.echoes.confirmation.is_some();
-        native::ask(cx.state, action);
-        if (!confirming && cx.state.echoes.confirmation.is_some())
-            || matches!(
-                action,
-                Action::Open
-                    | Action::Back
-                    | Action::Page(_)
-                    | Action::GoShop
-                    | Action::Read(Read::Run(_) | Read::Ranking(..))
-            )
-        {
-            cx.scrolled.set(List::Table, 0.0);
-            cx.scrolled.set(List::EchoesInspector, 0.0);
-        }
-        if matches!(
+    if action == Action::Open {
+        cx.state.hub = Hub::Challenges;
+        cx.state.ensure_central_lobby(cx.mailbox);
+    }
+    if matches!(action, Action::Play(_) | Action::Resume) && cx.state.lobby.awaiting().is_some() {
+        cx.state
+            .lobby
+            .tell_refusal(Phrase::ChallengeLeaveTable, &[]);
+        return;
+    }
+    let confirming = cx.state.echoes.confirmation.is_some();
+    native::ask(cx.state, action);
+    if (!confirming && cx.state.echoes.confirmation.is_some())
+        || matches!(
             action,
-            Action::Offer(_) | Action::InspectCard(_) | Action::InspectStarter(..)
-        ) {
-            cx.scrolled.set(List::EchoesInspector, 0.0);
-        }
-        if matches!(action, Action::Select(_))
-            && cx
-                .state
-                .echoes
-                .model
-                .run()
-                .is_some_and(|run| !domain::v2::generation::is_run(run.shop.generator))
-        {
-            cx.scrolled.set(List::Table, 0.0);
-            cx.scrolled.set(List::EchoesInspector, 0.0);
-        }
+            Action::Open
+                | Action::Back
+                | Action::Page(_)
+                | Action::GoShop
+                | Action::Read(Read::Run(_) | Read::Ranking(..))
+        )
+    {
+        cx.scrolled.set(List::Table, 0.0);
+        cx.scrolled.set(List::EchoesInspector, 0.0);
+    }
+    if matches!(
+        action,
+        Action::Offer(_) | Action::InspectCard(_) | Action::InspectStarter(..)
+    ) {
+        cx.scrolled.set(List::EchoesInspector, 0.0);
+    }
+    if matches!(action, Action::Select(_))
+        && cx
+            .state
+            .echoes
+            .model
+            .run()
+            .is_some_and(|run| !domain::v2::generation::is_run(run.shop.generator))
+    {
+        cx.scrolled.set(List::Table, 0.0);
+        cx.scrolled.set(List::EchoesInspector, 0.0);
     }
 }
 
@@ -282,9 +275,8 @@ impl Ui {
         }
     }
     /// Retry an unacknowledged refit even when later local edits are incomplete.
-    // `self.editor` is desktop-only; method form keeps callers uniform across targets.
     pub(crate) fn refit_uncertain(&self) -> bool {
-        return self.editor.is_some() && self.model.uncertain();
+        self.editor.is_some() && self.model.uncertain()
     }
 
     /// A run is open on the Tower's screens (any page: switching tabs

@@ -91,7 +91,7 @@ pub(super) fn begin(
 // The network already accepted the new password before this runs. If the
 // old wrapper still opens, rewrap it; a reset password is not recovery.
 #[allow(clippy::too_many_arguments)] // one bounded job, no credentials in persistent state
-fn prepare(
+pub(super) fn prepare(
     root: &std::path::Path,
     session: &Session,
     choice: Choice,

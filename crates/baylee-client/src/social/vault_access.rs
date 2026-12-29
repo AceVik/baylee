@@ -58,7 +58,7 @@ impl Login {
 }
 
 /// Whether this session's chat lives and ends with the client.
-pub(crate) fn memory_only(session: &super::Session) -> bool {
+pub(super) fn memory_only(session: &super::Session) -> bool {
     session.guest || !crate::lobby::central::here()
 }
 

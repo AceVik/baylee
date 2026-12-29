@@ -6,7 +6,7 @@ use baylee_account::chat::{DeviceKey, HistorySnapshot};
 use baylee_client_core::social::ChatPrefs;
 use baylee_seal::{DeviceSecrets, RestKind, at_rest_seal};
 use bevy::tasks::block_on;
-use std::super::super::sync::{atomic::Ordering, mpsc};
+use std::sync::{atomic::Ordering, mpsc};
 
 struct Temp(PathBuf);
 impl Temp {

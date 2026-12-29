@@ -1,7 +1,7 @@
 //! An unsaved Central builder visit is recoverable after signing in to the
 //! same account. The original offline draft file belongs to the device.
 use super::{Draft, Drafts};
-use baylee_account::{Error, clerk::Clerk};
+use baylee_account::Error;
 use baylee_seal::{RestKind, at_rest_open, at_rest_seal};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
@@ -31,9 +31,9 @@ pub(crate) struct ReservedCreate {
 }
 
 impl Private {
-    pub(crate) async fn for_account(account: &mut Clerk) -> Result<Self, Error> {
-        let scope = Sha256::digest(b"baylee/local-builder-drafts/v1").into();
-        Ok(Self::new(account.local_vault_key(scope).await?))
+    /// What the account's key for these files is asked for with.
+    pub(crate) fn scope() -> [u8; 32] {
+        Sha256::digest(b"baylee/local-builder-drafts/v1").into()
     }
 
     pub(crate) fn new(key: Zeroizing<[u8; 32]>) -> Self {

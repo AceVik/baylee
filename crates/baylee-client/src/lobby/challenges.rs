@@ -73,36 +73,34 @@ pub(super) fn current(state: &LobbyState) -> bool {
 }
 
 pub(super) fn press(action: Action, cx: super::press::Cx<'_, '_, '_, '_, '_>) {
+    cx.state.echoes.opened = false;
+    if matches!(
+        action,
+        Action::Select(_) | Action::Tower(baylee_client_core::tower::Action::Open)
+    ) {
+        cx.state.hub = Hub::Challenges;
+        cx.state.ensure_central_lobby(cx.mailbox);
+    }
+    if matches!(
+        action,
+        Action::Play | Action::Tower(baylee_client_core::tower::Action::Play)
+    ) && cx.state.lobby.awaiting().is_some()
     {
-        cx.state.echoes.opened = false;
-        if matches!(
-            action,
-            Action::Select(_) | Action::Tower(baylee_client_core::tower::Action::Open)
-        ) {
-            cx.state.hub = Hub::Challenges;
-            cx.state.ensure_central_lobby(cx.mailbox);
-        }
-        if matches!(
-            action,
-            Action::Play | Action::Tower(baylee_client_core::tower::Action::Play)
-        ) && cx.state.lobby.awaiting().is_some()
-        {
-            cx.state
-                .lobby
-                .tell_refusal(Phrase::ChallengeLeaveTable, &[]);
-            return;
-        }
-        ask(cx.state, action);
-        if matches!(action, Action::Select(_) | Action::Back) {
-            cx.scrolled.set(List::Table, 0.0);
-        }
-        // Another board or page starts at its top; the page it stands on
-        // stays where the player reads it.
-        if matches!(
-            action,
-            Action::Select(_) | Action::Board(_) | Action::Page(_)
-        ) {
-            cx.scrolled.set(List::Standings, 0.0);
-        }
+        cx.state
+            .lobby
+            .tell_refusal(Phrase::ChallengeLeaveTable, &[]);
+        return;
+    }
+    ask(cx.state, action);
+    if matches!(action, Action::Select(_) | Action::Back) {
+        cx.scrolled.set(List::Table, 0.0);
+    }
+    // Another board or page starts at its top; the page it stands on
+    // stays where the player reads it.
+    if matches!(
+        action,
+        Action::Select(_) | Action::Board(_) | Action::Page(_)
+    ) {
+        cx.scrolled.set(List::Standings, 0.0);
     }
 }

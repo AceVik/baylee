@@ -181,32 +181,30 @@ pub(super) fn drive(
             &mut news,
         );
     }
-    {
-        central::tick(host, now);
-        if let Some(profile) = central::refreshed_profile(host, || {
-            lobby
-                .central_handle()
-                .map(|account| account.library_epoch())
-        }) {
-            // The chat vault is scoped to the tag. Close it and let the next
-            // frame restore the new scope through the normal account path.
-            let previous = lobby
-                .central
-                .as_mut()
-                .and_then(|central| central.profile_handle.replace(profile.clone()));
-            if lobby
-                .lobby
-                .me()
-                .is_some_and(|me| !me.guest && previous.as_ref() == Some(&me.handle))
-            {
-                lobby.lobby.set_me(baylee_client_core::lobby::strips::Me {
-                    handle: profile,
-                    guest: false,
-                });
-            }
-            host.end();
-            return;
+    central::tick(host, now);
+    if let Some(profile) = central::refreshed_profile(host, || {
+        lobby
+            .central_handle()
+            .map(|account| account.library_epoch())
+    }) {
+        // The chat vault is scoped to the tag. Close it and let the next
+        // frame restore the new scope through the normal account path.
+        let previous = lobby
+            .central
+            .as_mut()
+            .and_then(|central| central.profile_handle.replace(profile.clone()));
+        if lobby
+            .lobby
+            .me()
+            .is_some_and(|me| !me.guest && previous.as_ref() == Some(&me.handle))
+        {
+            lobby.lobby.set_me(baylee_client_core::lobby::strips::Me {
+                handle: profile,
+                guest: false,
+            });
         }
+        host.end();
+        return;
     }
     for item in news {
         if central::gateway_news(host, &item) {

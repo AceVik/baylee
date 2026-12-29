@@ -328,47 +328,45 @@ pub(in crate::lobby) fn tick_copied(time: Res<Time>, mut state: ResMut<LobbyStat
 ///
 /// A headless test asks nothing: it has no Central to reach.
 pub(in crate::lobby) fn read(time: Res<Time>, state: ResMut<LobbyState>) {
+    let mut state = state;
+    let arrived = state
+        .giving
+        .reading
+        .as_ref()
+        .and_then(|inbox| inbox.try_lock().ok().and_then(|mut slot| slot.take()));
+    if let Some(funding) = arrived {
+        state.giving.reading = None;
+        if state.giving.funding.as_ref() != Some(&funding) {
+            state.giving.funding = Some(funding);
+        }
+    }
+    if cfg!(test) || state.giving.reading.is_some() || !available(&state) {
+        return;
+    }
+    let now = time.elapsed_secs_f64();
+    if state
+        .giving
+        .asked_at
+        .is_some_and(|at| now - at < READ_EVERY_SECS)
     {
-        let mut state = state;
-        let arrived = state
-            .giving
-            .reading
-            .as_ref()
-            .and_then(|inbox| inbox.try_lock().ok().and_then(|mut slot| slot.take()));
-        if let Some(funding) = arrived {
-            state.giving.reading = None;
-            if state.giving.funding.as_ref() != Some(&funding) {
-                state.giving.funding = Some(funding);
-            }
-        }
-        if cfg!(test) || state.giving.reading.is_some() || !available(&state) {
+        return;
+    }
+    let giving = &mut state.bypass_change_detection().giving;
+    giving.asked_at = Some(now);
+    let inbox: std::sync::Arc<std::sync::Mutex<Option<Funding>>> = std::sync::Arc::default();
+    let writer = std::sync::Arc::clone(&inbox);
+    let reads = crate::beside::run("donation-figures", async move || {
+        let Ok(errands) = crate::lobby::central::errands() else {
             return;
-        }
-        let now = time.elapsed_secs_f64();
-        if state
-            .giving
-            .asked_at
-            .is_some_and(|at| now - at < READ_EVERY_SECS)
+        };
+        if let Ok(funding) = errands.funding_read().await
+            && let Ok(mut slot) = writer.lock()
         {
-            return;
+            *slot = Some(funding);
         }
-        let giving = &mut state.bypass_change_detection().giving;
-        giving.asked_at = Some(now);
-        let inbox: std::sync::Arc<std::sync::Mutex<Option<Funding>>> = std::sync::Arc::default();
-        let writer = std::sync::Arc::clone(&inbox);
-        let reads = crate::beside::run("donation-figures", async move || {
-            let Ok(errands) = crate::lobby::central::errands() else {
-                return;
-            };
-            if let Ok(funding) = errands.funding_read().await
-                && let Ok(mut slot) = writer.lock()
-            {
-                *slot = Some(funding);
-            }
-        });
-        if reads {
-            giving.reading = Some(inbox);
-        }
+    });
+    if reads {
+        giving.reading = Some(inbox);
     }
 }
 
@@ -379,7 +377,7 @@ pub(super) fn showing(state: &LobbyState) -> bool {
 }
 
 pub(in crate::lobby) fn available(state: &LobbyState) -> bool {
-    !state.lobby.offline() && !cfg!(target_arch = "wasm32")
+    !state.lobby.offline() && crate::lobby::central::here()
 }
 
 /// Makes the three QR codes once the sheet is up, before it is drawn.
@@ -1048,17 +1046,15 @@ fn sheet_header(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    {
-        let refresh = icon_action_button(
-            commands,
-            kit,
-            '\u{f021}',
-            kit.look().muted,
-            Press::Front(FrontPress::RefreshGiving),
-        );
-        controls::attach_tooltip(commands, refresh, kit, Phrase::DonateRefresh.text(lang));
-        commands.entity(actions).add_child(refresh);
-    }
+    let refresh = icon_action_button(
+        commands,
+        kit,
+        '\u{f021}',
+        kit.look().muted,
+        Press::Front(FrontPress::RefreshGiving),
+    );
+    controls::attach_tooltip(commands, refresh, kit, Phrase::DonateRefresh.text(lang));
+    commands.entity(actions).add_child(refresh);
     let close = icon_action_button(
         commands,
         kit,

@@ -1,6 +1,5 @@
 use super::password::*;
 use super::*;
-use social::vault::password::PasswordStore;
 
 fn fixture() -> (std::path::PathBuf, Session) {
     let root = std::env::temp_dir()

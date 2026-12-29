@@ -981,7 +981,7 @@ pub(super) fn sign_in(
         commands.entity(card).add_child(said);
     }
     let registers =
-        lobby.registration_enabled() && !lobby.guests_only() && cfg!(not(target_arch = "wasm32"));
+        lobby.registration_enabled() && !lobby.guests_only() && super::super::central::here();
     let create = registers.then(|| {
         controls::wide_button(
             commands,

@@ -208,12 +208,10 @@ pub(super) fn active(state: &LobbyState) -> Option<usize> {
         Screen::Table if state.reads(Chapter::Decks) => NavTab::Decks,
         Screen::Table if state.reads(Chapter::Games) => NavTab::Replays,
         Screen::Table => match state.hub {
-            Hub::Ranked => NavTab::Play,
-            Hub::Play | Hub::Tables | Hub::Gateways | Hub::Challenges => NavTab::Play,
+            Hub::Play | Hub::Tables | Hub::Ranked | Hub::Gateways | Hub::Challenges => NavTab::Play,
         },
         Screen::SignIn { .. } if state.central_ready() => match state.hub {
-            Hub::Ranked => NavTab::Play,
-            Hub::Play | Hub::Tables | Hub::Gateways | Hub::Challenges => NavTab::Play,
+            Hub::Play | Hub::Tables | Hub::Ranked | Hub::Gateways | Hub::Challenges => NavTab::Play,
         },
         _ => return None,
     };

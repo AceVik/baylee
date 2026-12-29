@@ -145,12 +145,12 @@ async fn answered(knock: Knock) -> Reply {
             let mut handle = Handle::over(&arrival, send);
             let mut drafts = None;
             let asked = far.work(async {
-                drafts = Some(Private::for_account(&mut far.clerk()).await);
+                drafts = far.clerk().local_vault_key(Private::scope()).await.ok();
             });
             if !asked.await {
                 return Reply::Central(Err(Error::Unavailable));
             }
-            handle.draft_store = drafts.and_then(Result::ok);
+            handle.draft_store = drafts.map(Private::new);
             let line = Arc::clone(&handle.line);
             wasm_bindgen_futures::spawn_local(run(worker, jobs, line));
             return Reply::Central(Ok(Box::new(Restored::of(handle, *arrival))));

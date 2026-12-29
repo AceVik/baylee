@@ -59,9 +59,7 @@ pub(crate) fn send(state: &mut LobbyState) {
 
 /// "Cancel": the job is called off; the paste stays.
 pub(crate) fn cancel(state: &mut LobbyState) {
-    {
-        state.assist.deck.file = super::public_file::Download::default();
-    }
+    state.assist.deck.file = super::public_file::Download::default();
     state.assist.call_off(Task::Deck);
     state.assist.deck.asked = None;
 }

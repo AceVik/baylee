@@ -17,8 +17,8 @@
 //! (`invites::link`); signed out, Central's sign-in comes first, as for a
 //! challenge's link.
 
-#[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::central::ACCOUNT_GATEWAYS;
+#[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::*;
 use crate::links::Arrived;
 use baylee_client_core::deeplink::Link;

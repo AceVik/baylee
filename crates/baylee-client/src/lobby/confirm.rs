@@ -125,8 +125,8 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
         }
         Destructive::SignOutGuest { .. }
         | Destructive::AddGateway(_)
-        | Destructive::ResetSettingsSection(_) => None,
-        Destructive::FriendInvite(_) => None,
+        | Destructive::ResetSettingsSection(_)
+        | Destructive::FriendInvite(_) => None,
         Destructive::Draft(ask) => {
             super::drafting::answer(state, ask);
             None

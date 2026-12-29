@@ -199,15 +199,13 @@ impl Offer {
 /// What this client offers: a desktop, its store opened (never in a test),
 /// and a bridge beside it.
 pub(crate) fn offer() -> Offer {
-    {
-        use std::sync::OnceLock;
-        static FOUND: OnceLock<bool> = OnceLock::new();
-        let desk = crate::seatpanel::DESKTOP && crate::settings::store_is_open();
-        Offer::of(
-            desk,
-            desk && *FOUND.get_or_init(|| crate::seatbin::program().is_some()),
-        )
-    }
+    use std::sync::OnceLock;
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    let desk = crate::seatpanel::DESKTOP && crate::settings::store_is_open();
+    Offer::of(
+        desk,
+        desk && *FOUND.get_or_init(|| crate::seatbin::program().is_some()),
+    )
 }
 
 /// Whether this client can seat a language model at all.
@@ -303,19 +301,17 @@ impl TableSeats {
     /// Reads the settings file again.
     // Bridge settings files are desktop-only; method form keeps callers uniform on wasm.
     pub(crate) fn read_file(&mut self) {
-        {
-            use baylee_client_core::llmseat::store::{configured_path, load};
-            use baylee_client_core::userdirs::{Os, real_env};
-            // No test reads this machine's file: it holds what the test
-            // said it does (`file_in_test`), whoever runs it.
-            if cfg!(test) {
-                return;
-            }
-            self.file = configured_path(Os::current(), &real_env).map(|path| File {
-                settings: load(&path),
-                path: path.display().to_string(),
-            });
+        use baylee_client_core::llmseat::store::{configured_path, load};
+        use baylee_client_core::userdirs::{Os, real_env};
+        // No test reads this machine's file: it holds what the test
+        // said it does (`file_in_test`), whoever runs it.
+        if cfg!(test) {
+            return;
         }
+        self.file = configured_path(Os::current(), &real_env).map(|path| File {
+            settings: load(&path),
+            path: path.display().to_string(),
+        });
     }
 
     /// The file's profiles, by name, in the file's order.
@@ -586,62 +582,58 @@ impl TableSeats {
     /// says why.
     // Bridge settings files are desktop-only; method form keeps callers uniform on wasm.
     fn add_adapter(&mut self, preset: Preset) {
-        {
-            self.read_file();
-            let Some(file) = self.file.as_ref() else {
-                self.draft_said = Some("this system names no configuration directory".into());
+        self.read_file();
+        let Some(file) = self.file.as_ref() else {
+            self.draft_said = Some("this system names no configuration directory".into());
+            return;
+        };
+        let mut settings = match &file.settings {
+            Ok(Some(settings)) => settings.clone(),
+            Ok(None) => SeatSettings::default(),
+            Err(why) => {
+                self.draft_said = Some(why.clone());
                 return;
-            };
-            let mut settings = match &file.settings {
-                Ok(Some(settings)) => settings.clone(),
-                Ok(None) => SeatSettings::default(),
-                Err(why) => {
-                    self.draft_said = Some(why.clone());
-                    return;
-                }
-            };
-            let name = preset.add_to(&mut settings);
-            let path = std::path::PathBuf::from(&file.path);
-            match baylee_client_core::llmseat::store::save(&path, &settings) {
-                Ok(()) => {
-                    self.read_file();
-                    let profile = self.profile(&name).cloned();
-                    if let (Some(profile), Some(draft)) = (profile, self.draft.as_mut()) {
-                        draft.pick(&name, &profile);
-                    }
-                }
-                Err(why) => self.draft_said = Some(why),
             }
+        };
+        let name = preset.add_to(&mut settings);
+        let path = std::path::PathBuf::from(&file.path);
+        match baylee_client_core::llmseat::store::save(&path, &settings) {
+            Ok(()) => {
+                self.read_file();
+                let profile = self.profile(&name).cloned();
+                if let (Some(profile), Some(draft)) = (profile, self.draft.as_mut()) {
+                    draft.pick(&name, &profile);
+                }
+            }
+            Err(why) => self.draft_said = Some(why),
         }
     }
 
     /// Keeps the draft's model and effort as its profile's, in the file.
     // Bridge settings files are desktop-only; method form keeps callers uniform on wasm.
     fn keep_draft(&mut self) {
-        {
-            let Some(model) = self.draft.as_ref().and_then(|draft| draft.model.clone()) else {
-                return;
-            };
-            self.read_file();
-            let Some(File {
-                path,
-                settings: Ok(Some(settings)),
-            }) = self.file.as_mut()
-            else {
-                self.draft_said = Some("the settings file could not be read".into());
-                return;
-            };
-            let Some(profile) = settings.profiles.get_mut(&model.profile) else {
-                self.draft_said = Some(format!("the file has no profile «{}»", model.profile));
-                return;
-            };
-            model.save_into(profile);
-            let path = std::path::PathBuf::from(&*path);
-            if let Err(why) = baylee_client_core::llmseat::store::save(&path, settings) {
-                self.draft_said = Some(why);
-            }
-            self.read_file();
+        let Some(model) = self.draft.as_ref().and_then(|draft| draft.model.clone()) else {
+            return;
+        };
+        self.read_file();
+        let Some(File {
+            path,
+            settings: Ok(Some(settings)),
+        }) = self.file.as_mut()
+        else {
+            self.draft_said = Some("the settings file could not be read".into());
+            return;
+        };
+        let Some(profile) = settings.profiles.get_mut(&model.profile) else {
+            self.draft_said = Some(format!("the file has no profile «{}»", model.profile));
+            return;
+        };
+        model.save_into(profile);
+        let path = std::path::PathBuf::from(&*path);
+        if let Err(why) = baylee_client_core::llmseat::store::save(&path, settings) {
+            self.draft_said = Some(why);
         }
+        self.read_file();
     }
 
     /// The settings file a test says this machine has: no test reads one.
@@ -793,58 +785,54 @@ impl TableSeats {
         if self.seating.room().is_some() {
             self.ask_listings();
         }
-        {
-            let heard: BTreeMap<u32, (usize, bool)> = self
-                .bridges
-                .iter_mut()
-                .map(|(chair, (_, bridge))| (*chair, (bridge.heard(), bridge.exited())))
-                .collect();
-            if heard != self.heard {
-                self.heard = heard;
-                self.revision += 1;
-            }
+        let heard: BTreeMap<u32, (usize, bool)> = self
+            .bridges
+            .iter_mut()
+            .map(|(chair, (_, bridge))| (*chair, (bridge.heard(), bridge.exited())))
+            .collect();
+        if heard != self.heard {
+            self.heard = heard;
+            self.revision += 1;
         }
     }
 
     /// Starts and stops what [`Seating::steps`] says.
     // Bridge processes are desktop-only; method form keeps callers uniform on wasm.
     fn run(&mut self, phase: Phase, open: &[u32], room: Option<&Room<'_>>) {
-        {
-            let mut running: Vec<Running> = self
-                .bridges
-                .iter_mut()
-                .map(|(chair, (version, bridge))| Running {
-                    chair: *chair,
-                    version: *version,
-                    exited: bridge.exited(),
-                })
-                .collect();
-            self.listen();
-            // A bridge that did not start counts as one that ended: not
-            // started again for that plan, and forgotten with it.
-            self.failed.retain(|chair, version| {
-                self.seating
-                    .chair(*chair)
-                    .is_some_and(|planned| planned.version == *version)
-            });
-            running.extend(self.failed.iter().map(|(chair, version)| Running {
+        let mut running: Vec<Running> = self
+            .bridges
+            .iter_mut()
+            .map(|(chair, (version, bridge))| Running {
                 chair: *chair,
                 version: *version,
-                exited: true,
-            }));
-            // A chair waiting for its ticket is as good as started.
-            running.extend(self.doors.running());
-            for step in self.seating.steps(phase, open, &running) {
-                self.revision += 1;
-                match step {
-                    Step::Stop(chair) => {
-                        self.bridges.remove(&chair);
-                        self.doors.forget(chair);
-                    }
-                    Step::Launch(chair) => {
-                        if let Some(room) = room {
-                            self.admit(chair, room);
-                        }
+                exited: bridge.exited(),
+            })
+            .collect();
+        self.listen();
+        // A bridge that did not start counts as one that ended: not
+        // started again for that plan, and forgotten with it.
+        self.failed.retain(|chair, version| {
+            self.seating
+                .chair(*chair)
+                .is_some_and(|planned| planned.version == *version)
+        });
+        running.extend(self.failed.iter().map(|(chair, version)| Running {
+            chair: *chair,
+            version: *version,
+            exited: true,
+        }));
+        // A chair waiting for its ticket is as good as started.
+        running.extend(self.doors.running());
+        for step in self.seating.steps(phase, open, &running) {
+            self.revision += 1;
+            match step {
+                Step::Stop(chair) => {
+                    self.bridges.remove(&chair);
+                    self.doors.forget(chair);
+                }
+                Step::Launch(chair) => {
+                    if let Some(room) = room {
+                        self.admit(chair, room);
                     }
                 }
             }
@@ -905,28 +893,26 @@ impl TableSeats {
     /// ticket and takes guests; otherwise the chair says why it is empty.
     // Bridge processes are desktop-only; method form keeps callers uniform on wasm.
     fn land_tickets(&mut self, room: &Room<'_>) {
-        {
-            let landed =
-                std::mem::take(&mut *self.tickets.lock().unwrap_or_else(PoisonError::into_inner));
-            for (chair, version, answer) in landed {
-                let answer = answer
-                    .as_ref()
-                    .map(|(status, body)| (*status, body.as_str()));
-                match self.doors.answered(chair, version, answer, room.guests) {
-                    None => {}
-                    Some(Ok(admission)) => {
-                        let current = self.seating.chair(chair).map(|p| p.version);
-                        if current == Some(version) && room.phase == Phase::Waiting {
-                            self.launch(chair, room.id, room.gateway, &admission);
-                        }
-                    }
-                    Some(Err(why)) => {
-                        self.said.insert(chair, why);
-                        self.failed.insert(chair, version);
+        let landed =
+            std::mem::take(&mut *self.tickets.lock().unwrap_or_else(PoisonError::into_inner));
+        for (chair, version, answer) in landed {
+            let answer = answer
+                .as_ref()
+                .map(|(status, body)| (*status, body.as_str()));
+            match self.doors.answered(chair, version, answer, room.guests) {
+                None => {}
+                Some(Ok(admission)) => {
+                    let current = self.seating.chair(chair).map(|p| p.version);
+                    if current == Some(version) && room.phase == Phase::Waiting {
+                        self.launch(chair, room.id, room.gateway, &admission);
                     }
                 }
-                self.revision += 1;
+                Some(Err(why)) => {
+                    self.said.insert(chair, why);
+                    self.failed.insert(chair, version);
+                }
             }
+            self.revision += 1;
         }
     }
 

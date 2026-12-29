@@ -100,7 +100,7 @@ pub(super) async fn refreshed() {
 }
 
 /// Check for new signed approvals once per launch. Call on a worker only.
-pub fn refresh() {
+fn refresh() {
     static CHECKED: OnceLock<()> = OnceLock::new();
     installed();
     if !network_allowed() || !baylee_media::configured() {

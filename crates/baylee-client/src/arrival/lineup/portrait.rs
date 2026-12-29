@@ -42,36 +42,34 @@ pub(super) fn spawn_borderless_glow_emblem(
         .id();
 
     // Animated silhouette-aware Shadow-Glow shader quad radiating softly past the emblem edges.
-    {
-        let pad = (size * GLOW_PAD_RATIO).round();
-        let glow_target = glow_art(art);
-        let mut glow_ent = commands.spawn((
-            SeatSlot {
-                seat: seat_idx,
-                field: glow_field,
-            },
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(-pad),
-                right: Val::Px(-pad),
-                top: Val::Px(-pad),
-                bottom: Val::Px(-pad),
-                ..default()
-            },
-            if glow_target.is_some() {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            },
-            ZIndex(0),
-            Pickable::IGNORE,
-        ));
-        if let Some(target) = glow_target {
-            glow_ent.insert(RankGlow(target));
-        }
-        let glow_id = glow_ent.id();
-        commands.entity(holder).add_child(glow_id);
+    let pad = (size * GLOW_PAD_RATIO).round();
+    let glow_target = glow_art(art);
+    let mut glow_ent = commands.spawn((
+        SeatSlot {
+            seat: seat_idx,
+            field: glow_field,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(-pad),
+            right: Val::Px(-pad),
+            top: Val::Px(-pad),
+            bottom: Val::Px(-pad),
+            ..default()
+        },
+        if glow_target.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        },
+        ZIndex(0),
+        Pickable::IGNORE,
+    ));
+    if let Some(target) = glow_target {
+        glow_ent.insert(RankGlow(target));
     }
+    let glow_id = glow_ent.id();
+    commands.entity(holder).add_child(glow_id);
 
     // Borderless fallback crest (only shown when no seasonal RankArt exists).
     let fallback = commands
@@ -171,40 +169,38 @@ pub(super) fn spawn_portrait(
         size,
     });
 
-    {
-        let mut frame_node = commands.spawn((
-            SeatSlot {
-                seat: seat_idx,
-                field: SlotField::PortraitFrameArt,
-            },
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            },
-            if seat.player_frame.is_some() {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            },
-            ZIndex(1),
-            Pickable::IGNORE,
-        ));
-        if let Some(frame) = seat.player_frame {
-            frame_node.insert(frame);
-        }
-        let frame_entity = frame_node.id();
-        commands.entity(disc).add_child(frame_entity);
-        if let Some(frame) = seat.player_frame {
-            commands.queue(move |world: &mut World| {
-                if let Some(avatar) = world.get::<avatar::Avatar>(disc) {
-                    world
-                        .entity_mut(avatar.plate)
-                        .insert(UiTransform::from_scale(Vec2::splat(frame.portrait_scale())));
-                }
-            });
-        }
+    let mut frame_node = commands.spawn((
+        SeatSlot {
+            seat: seat_idx,
+            field: SlotField::PortraitFrameArt,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            ..default()
+        },
+        if seat.player_frame.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        },
+        ZIndex(1),
+        Pickable::IGNORE,
+    ));
+    if let Some(frame) = seat.player_frame {
+        frame_node.insert(frame);
+    }
+    let frame_entity = frame_node.id();
+    commands.entity(disc).add_child(frame_entity);
+    if let Some(frame) = seat.player_frame {
+        commands.queue(move |world: &mut World| {
+            if let Some(avatar) = world.get::<avatar::Avatar>(disc) {
+                world
+                    .entity_mut(avatar.plate)
+                    .insert(UiTransform::from_scale(Vec2::splat(frame.portrait_scale())));
+            }
+        });
     }
     disc
 }

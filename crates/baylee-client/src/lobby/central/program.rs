@@ -110,19 +110,19 @@ pub(super) fn restored(mut account: Account, handle: String) -> Result<Restored,
     let (send, jobs) = mpsc::sync_channel(64);
     let mut handle = Handle::over(&arrival, send);
     handle.cosmetics = super::Cosmetics::for_account(&account);
-    let mut clerk = Clerk::new(account);
-    handle.draft_store = Some(bevy::tasks::block_on(Private::for_account(&mut clerk))?);
+    handle.draft_store = Some(Private::new(account.local_vault_key(&Private::scope())?));
     let line = Arc::clone(&handle.line);
     std::thread::Builder::new()
         .name("central-account".into())
-        .spawn(move || run(clerk, &jobs, &line))
+        .spawn(move || run(account, &jobs, &line))
         .map_err(|_| Error::Unavailable)?;
     Ok(Restored::of(handle, arrival))
 }
 
 /// Works off the jobs, one at a time and to its end, and keeps the session
 /// alive between them, until it is revoked or the last handle is gone.
-fn run(mut clerk: Clerk, jobs: &mpsc::Receiver<Job>, line: &Line) {
+fn run(account: Account, jobs: &mpsc::Receiver<Job>, line: &Line) {
+    let mut clerk = Clerk::new(account);
     let mut push = Push::default();
     let mut checked = Instant::now();
     let mut renew_at = Instant::now() + RENEW_EVERY;

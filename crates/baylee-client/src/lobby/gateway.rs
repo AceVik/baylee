@@ -143,13 +143,11 @@ impl LobbyState {
         self.lobby.set_registration(registration);
         self.lobby.set_guests_enabled(guests);
         self.art_cache = art_cache;
-        {
-            if central {
-                super::central::bound(self);
-            }
-            if let Some(account) = &mut self.central {
-                account.no_central_here = !central;
-            }
+        if central {
+            super::central::bound(self);
+        }
+        if let Some(account) = &mut self.central {
+            account.no_central_here = !central;
         }
     }
 

@@ -1187,9 +1187,9 @@ pub(super) fn auth_config(body: &str) -> Option<Reply> {
         // No gateway has a password of its own: past the cutover an account
         // comes through Central or not at all. This must not rest on anything
         // else a gateway says, or a hostile one could ask for the password.
-        // A browser has no form for an account either: its player signs in on
-        // baylee.app (`websign::door`).
-        guests_only: !body.central || cfg!(target_arch = "wasm32"),
+        // The page of a gateway has no form for an account either: its player
+        // signs in on baylee.app (`websign::door`).
+        guests_only: !body.central || !super::central::here(),
         #[cfg(target_arch = "wasm32")]
         web_sign_in: body.web_sign_in,
     })

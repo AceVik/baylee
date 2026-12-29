@@ -303,6 +303,6 @@ pub(super) fn gather(state: &LobbyState, told: &Told, prefs: Option<&Prefs>) -> 
         moving: state
             .has_central_account()
             .then(|| crate::lobby::decks::migration::words(state)),
-        web: cfg!(target_arch = "wasm32") && lobby.central_bound(),
+        web: !crate::lobby::central::here() && lobby.central_bound(),
     }
 }

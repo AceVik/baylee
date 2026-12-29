@@ -1363,10 +1363,8 @@ mod tests {
         let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
         // Without a Central account Hub::Challenges renders the table
         // browser. Exercise a real hidden feed, as the Tower requires.
-        {
-            crate::lobby::central::restored_for_test(&mut state, Vec::new());
-            state.gateway_selected = true;
-        }
+        crate::lobby::central::restored_for_test(&mut state, Vec::new());
+        state.gateway_selected = true;
         state.gateway = "http://127.0.0.1:1".into();
         state
             .probes

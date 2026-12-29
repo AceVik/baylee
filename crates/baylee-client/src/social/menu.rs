@@ -452,7 +452,6 @@ fn presses(
                     press == RowPress::CopyShare,
                 );
             }
-            RowPress::Options(_) => {}
             RowPress::Quote => {
                 host.act(Intent::Quote(key.clone()));
                 ui.history_find = None;
@@ -508,7 +507,7 @@ fn presses(
             }
             RowPress::Retry => host.act(Intent::Retry { line: key.clone() }),
             RowPress::Remove => host.act(Intent::Forget { line: key.clone() }),
-            RowPress::Said => {}
+            RowPress::Options(_) | RowPress::Said => {}
         }
         ui.row_menu = None;
     }
@@ -785,14 +784,13 @@ fn spawn_row_menu_item(
         RowPress::Options(_) | RowPress::React(_) => (glyph::MORE, false),
         RowPress::Copy | RowPress::CopyShare => (glyph::LOG, false),
         RowPress::Watch => (glyph::PLAY, false),
-        RowPress::Profile(_) => (glyph::INFO, false),
         RowPress::Whisper(_) => (glyph::CHAT, false),
         RowPress::AddFriend(_) => (glyph::PLUS, false),
         RowPress::Ignore(_) => (glyph::EYE_SLASH, false),
         RowPress::Block(_) => (glyph::EXILE, true),
         RowPress::Retry => (glyph::SEND, false),
         RowPress::Remove => (glyph::MINUS, true),
-        RowPress::Said => (glyph::INFO, false),
+        RowPress::Profile(_) | RowPress::Said => (glyph::INFO, false),
     };
     let badge_col = if danger { palette::DANGER } else { inks.accent };
     let text_col = if danger { palette::DANGER } else { inks.ink };

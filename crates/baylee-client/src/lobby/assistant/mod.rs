@@ -72,7 +72,7 @@ impl Assist {
         if self.core.offered(task) {
             return None;
         }
-        Some(if cfg!(target_arch = "wasm32") {
+        Some(if !crate::lobby::central::here() {
             Phrase::WebDesktopOnly
         } else if self.signed_in() {
             Phrase::AssistNotOffered

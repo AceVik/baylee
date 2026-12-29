@@ -41,7 +41,6 @@ fn prefer_hevc() -> bool {
 
 /// Run beside the frames. Each page occupies a single account-worker job so
 /// presence, gameplay and chat can run between pages even on a slow connection.
-#[allow(clippy::unused_async)] // a page waits
 pub(super) async fn load_asset(
     account: &central::Handle,
     scope: AssetScope,
@@ -50,7 +49,7 @@ pub(super) async fn load_asset(
 ) -> Result<(AssetMeta, Vec<u8>), Error> {
     // Loading the independent media approval list may block. Do this on
     // the image thread before scheduling anything on the account worker.
-    crate::media::refresh();
+    crate::media::refreshed().await;
     account.cosmetics.selected(
         scope,
         meta,
@@ -146,7 +145,7 @@ fn home_art(
         return Err(Error::Conflict);
     }
     // This worker also serves guests with no account or local media cache.
-    crate::media::refresh();
+    bevy::tasks::block_on(crate::media::refreshed());
     if !current() {
         return Err(Error::Conflict);
     }

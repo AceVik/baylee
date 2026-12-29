@@ -337,7 +337,14 @@ fn go(state: &LobbyState) -> Option<()> {
 /// is. Never a password field: a password belongs on baylee.app.
 pub(super) fn door(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Vec<Entity> {
     let lang = state.lobby.lang();
-    let Some(offers) = state.web.offers else {
+    // Baylee's own page signs in at Central itself; its gateways are asked
+    // for nothing but a seat.
+    let offers = if super::central::here() {
+        state.central_pending().then_some(true)
+    } else {
+        state.web.offers
+    };
+    let Some(offers) = offers else {
         return Vec::new();
     };
     let (glyph, label, why, press) = if offers {

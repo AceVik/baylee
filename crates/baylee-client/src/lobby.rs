@@ -933,7 +933,7 @@ impl LobbyState {
     /// stand alone, and a press brings the sign-in back
     /// (`central::back_to_sign_in`).
     pub(crate) fn central_off(&self) -> bool {
-        self.central.is_none()
+        self.central.is_none() && central::here()
     }
 
     /// Which question stands over the lobby, by kind and never by what it
@@ -1043,20 +1043,20 @@ impl LobbyState {
     }
 
     /// Whether the play hub draws the modes' rows (and a season's plaque):
-    /// an account at a gateway, never a guest, and never in a browser, where
-    /// not one of them can be played (`play::discovery` says so).
+    /// an account at a gateway, never a guest, and never in the page of a
+    /// gateway, where not one of them can be played (`play::discovery` says so).
     #[must_use]
     pub(crate) fn draws_activities(&self) -> bool {
         #[cfg(feature = "dev-control")]
         if self.seeded_activities {
             return true;
         }
-        !cfg!(target_arch = "wasm32") && self.can_play_online() && !self.lobby.guest()
+        central::here() && self.can_play_online() && !self.lobby.guest()
     }
 
     /// Whether Contacts, Friends, and Social chat are available in this session.
-    /// Never in a browser: an account's friends and private messages are
-    /// Central's, sealed under keys no page is given, and the table's chat
+    /// Never in the page of a gateway: an account's friends and private messages
+    /// are Central's, sealed under keys that page is not given, and the table's chat
     /// wants a device that stays. A page keeps its keys in memory, so every
     /// visit would be another device: one more of the five an account may
     /// have, and one more everybody at the table has to verify.
@@ -1066,7 +1066,7 @@ impl LobbyState {
         if self.seeded_social {
             return true;
         }
-        !cfg!(target_arch = "wasm32") && self.lobby.can_use_contacts(self.central_ready())
+        central::here() && self.lobby.can_use_contacts(self.central_ready())
     }
 
     /// Whether Central-account features (Daily/Weekly Challenges, Tower Echoes,

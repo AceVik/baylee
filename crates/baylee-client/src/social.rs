@@ -238,9 +238,7 @@ impl SocialHost {
         self.flush_save();
         self.socket.hang();
         self.socket = Socket::default();
-        {
-            self.central = None;
-        }
+        self.central = None;
         self.machine = None;
         self.store = None;
         self.disk = None;
@@ -647,8 +645,7 @@ pub(crate) fn header_ask(host: &mut SocialHost, ui: &mut ChatUi, ask: crate::lob
         }
         ShellAsk::Friends => ui.drawer = !ui.drawer,
         ShellAsk::ChatPrivacy => ui.sheet = Some(sheet::Sheet::Privacy),
-        ShellAsk::PlayerProfile => {}
-        ShellAsk::Shortcuts | ShellAsk::Report | ShellAsk::Quit => {}
+        ShellAsk::PlayerProfile | ShellAsk::Shortcuts | ShellAsk::Report | ShellAsk::Quit => {}
     }
 }
 

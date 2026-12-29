@@ -442,9 +442,7 @@ pub(super) fn sync(
 
     let changed = painted.seats != seats;
     if changed && let Some(assets) = assets.as_deref() {
-        {
-            painted.rank_art = ranked::warm_seat_art(&seats, assets);
-        }
+        painted.rank_art = ranked::warm_seat_art(&seats, assets);
         painted
             .deck_art
             .retain(|path, _| seats.iter().any(|s| s.deck_art_path.as_ref() == Some(path)));
@@ -655,7 +653,7 @@ fn collect_seats(
             .iter()
             .filter(|chair| chair.taken || chair.kind == SeatKind::Ai)
             .map(|chair| {
-                let s = seat(
+                let mut s = seat(
                     chair
                         .player
                         .as_deref()
@@ -669,21 +667,17 @@ fn collect_seats(
                     Some(chair),
                     lang,
                 );
-                let s = {
-                    let mut s = s;
-                    if duel.replay.is_none()
-                        && !chair.guest
-                        && let Ok(index) = u8::try_from(chair.seat)
-                    {
-                        enrich.seat(index, &mut s, Some(chair), None, lang);
-                    }
-                    s
-                };
+                if duel.replay.is_none()
+                    && !chair.guest
+                    && let Ok(index) = u8::try_from(chair.seat)
+                {
+                    enrich.seat(index, &mut s, Some(chair), None, lang);
+                }
                 s
             })
             .collect()
     } else {
-        return enrich.waiting_seats(lang);
+        enrich.waiting_seats(lang)
     }
 }
 

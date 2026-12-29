@@ -1488,6 +1488,10 @@ impl FrontPress {
                 super::central::back_to_sign_in(state);
             }
             #[cfg(target_arch = "wasm32")]
+            FrontPress::WebSignIn if super::central::here() => {
+                super::central::leave_for_the_website(state, mailbox);
+            }
+            #[cfg(target_arch = "wasm32")]
             FrontPress::WebSignIn => super::websign::leave(state),
             #[cfg(target_arch = "wasm32")]
             FrontPress::GetDesktop => super::source::open(self, state),
@@ -1562,10 +1566,8 @@ impl FrontPress {
             FrontPress::GuestFace => {
                 // From Central's form, a gateway that takes guests too; or,
                 // signed in at Central, the door a guests' gateway left open.
-                {
-                    super::central::guest_instead(state);
-                    super::central::guest_here(state);
-                }
+                super::central::guest_instead(state);
+                super::central::guest_here(state);
                 let request = state.lobby.open_guest_face();
                 if state.lobby.guest() {
                     let gateway = state.gateway.clone();

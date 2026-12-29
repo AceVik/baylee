@@ -368,7 +368,7 @@ fn home(
     activities::adventure(commands, lane, state, kit);
     activities::small(commands, lane, state, kit);
     #[cfg(target_arch = "wasm32")]
-    if !state.lobby.offline() {
+    if !state.lobby.offline() && !super::central::here() {
         discovery::not_here(commands, lane, kit);
     }
     if !activities {

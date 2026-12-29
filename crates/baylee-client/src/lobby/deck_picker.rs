@@ -141,10 +141,8 @@ impl DeckPickerPress {
             }
         }
         state.deck_picker.bump();
-        {
-            state.ranked.deck_page = 0;
-            state.ranked.revision = state.ranked.revision.wrapping_add(1);
-        }
+        state.ranked.deck_page = 0;
+        state.ranked.revision = state.ranked.revision.wrapping_add(1);
     }
 }
 
