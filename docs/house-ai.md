@@ -1905,6 +1905,16 @@ asks `profile.plays(...)`. The generations so far:
     36's. `COMMANDER_COMES_BACK`: a commander in exile that returns to the
     battlefield by itself (Flickerwisp, Venser) stays there; before it the
     house always put it into the command zone.
+40. `UNCOUNTED_PUMPS`: a pump by a number that is not on the card ("double
+    target creature's power", "+X/+X, where X is the number of …") goes on
+    the side its sign says. The shared reader counted such a number as zero
+    and named no side, so the question fell to the opponents' permanents:
+    every level put Might of Alara and Unleash Fury on the opponent's
+    creature, and cast them where that was the only one. `MODE_SIDES` shares
+    the number: a mode whose every target is on the wrong side is no reason
+    to cast a modal spell and is not chosen beside a useful one, as a spell
+    without modes was judged since generation 11. The mana net is still
+    generation 36's.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

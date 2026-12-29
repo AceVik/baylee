@@ -2692,6 +2692,9 @@ impl HeuristicAgent {
                 return false;
             }
         }
+        if id.is_some_and(|id| self.mode_aims_only_wrong(view, id, mode)) {
+            return false;
+        }
         if mode.targets.is_some_and(|req| req.min >= 1)
             && mode.second_targets.is_none()
             && (mode.effects.iter().any(removal)

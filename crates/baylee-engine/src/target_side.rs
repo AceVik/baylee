@@ -49,6 +49,58 @@ pub fn amount(n: Amount, x: u32) -> i32 {
     }
 }
 
+/// Whether [`amount`] reads `n` as a number, or answers zero for want of one.
+const fn is_counted(n: Amount) -> bool {
+    match n {
+        Amount::Negated(inner) => is_counted(*inner),
+        Amount::Fixed(_)
+        | Amount::NegXFixed(_)
+        | Amount::X
+        | Amount::NegX
+        | Amount::XPlusCommanderCasts
+        | Amount::TimesKicked
+        | Amount::DoubleX => true,
+        _ => false,
+    }
+}
+
+/// The sign of a change by `power` and `toughness` where [`amount`] cannot
+/// count one of them: a creature that gets as much as its own power, or +1/+1
+/// for each Forest, is helped by however much that is, and one that gets −X/−X
+/// is hurt. `0` where both are counted.
+#[must_use]
+pub fn uncounted_sign(power: Amount, toughness: Amount, x: u32) -> i32 {
+    if is_counted(power) && is_counted(toughness) {
+        return 0;
+    }
+    let sign = |n: Amount| match (is_counted(n), n.is_negative()) {
+        (true, _) => amount(n, x).signum(),
+        (false, true) => -1,
+        (false, false) => 1,
+    };
+    (sign(power) + sign(toughness)).signum()
+}
+
+/// The pumps in `effects` that [`effect_benefit`] calls neither help nor harm
+/// for want of a number, by their [`uncounted_sign`].
+#[must_use]
+pub fn uncounted_pumps(effects: &[Effect], x: u32) -> i32 {
+    effects
+        .iter()
+        .filter(|effect| !acts_elsewhere(effect))
+        .map(|effect| {
+            let own = match effect {
+                Effect::PumpTarget {
+                    power, toughness, ..
+                } if effect_benefit(effect, x) == Some(0) => uncounted_sign(*power, *toughness, x),
+                _ => 0,
+            };
+            let (then, otherwise) = effect.branches();
+            own + uncounted_pumps(then, x) + uncounted_pumps(otherwise, x)
+        })
+        .sum()
+}
+
 /// Whether `effect` binds its own subjects or grants something for later:
 /// its children do not act once on the current target, so they say nothing
 /// about it.
@@ -389,6 +441,17 @@ fn turns_a_spell(effects: &[Effect]) -> bool {
 /// The side the selected `effects` of a target question want, X read as `x`.
 #[must_use]
 pub fn effects_side(effects: &[Effect], x: u32) -> Option<TargetSide> {
+    side(effects, x, uncounted_pumps(effects, x))
+}
+
+/// [`effects_side`] without the pumps [`amount`] cannot count: what the house
+/// read before it had them (`AIProfile::UNCOUNTED_PUMPS`).
+#[must_use]
+pub fn counted_side(effects: &[Effect], x: u32) -> Option<TargetSide> {
+    side(effects, x, 0)
+}
+
+fn side(effects: &[Effect], x: u32, uncounted: i32) -> Option<TargetSide> {
     if turns_a_spell(effects)
         || effects.iter().any(|effect| {
             matches!(
@@ -401,7 +464,8 @@ pub fn effects_side(effects: &[Effect], x: u32) -> Option<TargetSide> {
     {
         return None;
     }
-    let reading = read(effects, x);
+    let mut reading = read(effects, x);
+    reading.benefit += uncounted;
     if reading.clock {
         None
     } else if reading.hurts || reading.benefit < 0 {

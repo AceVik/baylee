@@ -811,7 +811,10 @@ starts that column from zero and trains nothing else. A candidate with the slot 
 zero then gets no gradient and scores as the initial network does.
 
 Effects outside the table (regenerate, life loss, mill, "can't block",
-control and mana Auras, equip) read as `0`. A teammate on a separate turn
+control and mana Auras, equip) read as `0`. So did, until 29.12.2026, a pump by a
+number that is not on the card ("double target creature's power", "+X/+X, where X is
+the number of …"); it has the sign it is written with now, for every encoder from 10
+on, and a record converted again reads it too. No shipped net was trained on that. A teammate on a separate turn
 reads as across the table.
 
 In Two-Headed Giant the other head and its permanents read as friendly.

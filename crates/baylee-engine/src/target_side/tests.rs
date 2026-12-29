@@ -62,6 +62,50 @@ fn damage_and_tapping_hurt_and_untapping_helps() {
     );
 }
 
+/// The size is a number of the game, the direction is on the card.
+#[test]
+fn a_pump_nobody_can_count_reads_by_its_sign() {
+    const COUNT: Amount = Amount::CountOf {
+        filter: &Filter::YOUR_CREATURE,
+        zone: ZoneSel::Battlefield,
+    };
+    const LESS: Amount = Amount::Negated(&COUNT);
+    let by = |power, toughness| Effect::PumpTarget {
+        power,
+        toughness,
+        keywords: KeywordSet::EMPTY,
+        duration: Duration::UntilEndOfTurn,
+    };
+    let zero = Amount::Fixed(0);
+    for (power, toughness, side) in [
+        (
+            Amount::TargetPower,
+            Amount::TargetToughness,
+            Some(TargetSide::Helpful),
+        ),
+        (Amount::TargetPower, zero, Some(TargetSide::Helpful)),
+        (zero, Amount::TargetCmc, Some(TargetSide::Helpful)),
+        (COUNT, COUNT, Some(TargetSide::Helpful)),
+        (LESS, LESS, Some(TargetSide::Harmful)),
+        (LESS, zero, Some(TargetSide::Harmful)),
+        // +X/−X takes as much as it gives.
+        (COUNT, LESS, None),
+        (zero, zero, None),
+        (Amount::X, Amount::NegX, None),
+    ] {
+        let pump = [by(power, toughness)];
+        assert_eq!(effects_side(&pump, 0), side, "{power:?}/{toughness:?}");
+        assert_eq!(counted_side(&pump, 0), None, "{power:?}/{toughness:?}");
+        let may = [Effect::MayDo {
+            effects: Box::leak(Box::new(pump)),
+        }];
+        assert_eq!(effects_side(&may, 0), side, "behind a may");
+    }
+    // Where the card says one of the two, that is what it was read by.
+    let shrunk = by(COUNT, Amount::NegXFixed(2));
+    assert_eq!(effects_side(&[shrunk], 0), Some(TargetSide::Harmful));
+}
+
 #[test]
 fn a_branch_keeps_its_word_behind_a_may() {
     const DESTROY: [Effect; 1] = [Effect::Exile { target: CREATURE }];
