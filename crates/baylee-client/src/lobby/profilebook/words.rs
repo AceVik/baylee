@@ -112,9 +112,9 @@ fn pip(pen: &Pen) -> f32 {
     pen.least(20.0, if pen.touch { 26.0 } else { 14.0 })
 }
 
-/// How high a line of words is, in the page's units: a finger gets its room.
+/// How high a line of words is, in the page's units.
 pub(super) fn high(pen: &Pen) -> f32 {
-    pen.least(29.0, if pen.touch { 44.0 } else { 21.0 }) / pen.s
+    pen.least(29.0, if pen.touch { 36.0 } else { 21.0 }) / pen.s
 }
 
 /// The word that lays open what cuts a list down, where that is folded away.

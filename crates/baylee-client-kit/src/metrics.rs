@@ -171,6 +171,9 @@ impl ShellMetrics {
         // So many window points in the units of a phone's canvas, which are
         // worth less than one each (`scale::PHONE_UNIT`).
         let points = |n: f32| n / PHONE_UNIT * scale;
+        // What a phone's finger presses grows with the step and never
+        // shrinks with it.
+        let pressed = |n: f32| (n * f).max(n * scale);
         let glass = on_a_phone && touch;
         // Floors (§2.3, §8): on a phone's glass body 12 points and small 11;
         // elsewhere body 13 under a finger, small 9 on a desktop, and 12 in a
@@ -192,7 +195,7 @@ impl ShellMetrics {
         // `tap = max(touch ? 44 : 36, 44 × factor)` (§8), and on a phone's
         // glass what a phone draws a control at.
         let control = match (glass, touch) {
-            (true, _) => (phone::CONTROL * f).max(phone::CONTROL * scale),
+            (true, _) => pressed(phone::CONTROL),
             (false, true) => tokens::HIT.max(tokens::HIT * f),
             (false, false) => 36.0_f32.max(tokens::HIT * f),
         };
@@ -215,15 +218,12 @@ impl ShellMetrics {
             Frame::Compact | Frame::Narrow | Frame::Wide | Frame::Vast => 12.0,
         };
         let (row, tile) = match (glass, on_a_phone) {
-            (true, _) => (phone::ROW, 190.0),
-            (false, true) => (60.0, 190.0),
-            (false, false) => (72.0, 206.0),
+            (true, _) => (pressed(phone::ROW), 190.0),
+            (false, true) => (60.0 * f, 190.0),
+            (false, false) => (72.0 * f, 206.0),
         };
         let (field, field_pad) = if glass {
-            (
-                (phone::FIELD * f).max(phone::FIELD * scale),
-                phone::FIELD_PAD,
-            )
+            (pressed(phone::FIELD), phone::FIELD_PAD)
         } else {
             (control, 12.0)
         };
@@ -245,10 +245,10 @@ impl ShellMetrics {
             pad: pad * f,
             gap: gap * f,
             body: body * f,
-            row: row * f,
+            row,
             tile: tile * f,
             header: match (glass, on_a_phone) {
-                (true, _) => (phone::HEADER * f).max(phone::HEADER * scale),
+                (true, _) => pressed(phone::HEADER),
                 (false, true) => 44.0,
                 (false, false) => 56.0_f32.max(44.0 * f),
             },
@@ -419,12 +419,13 @@ mod tests {
         }
     }
 
-    /// A finger's target never shrinks below 44 (§2.4, S4-2); a pointer's
-    /// control may go to 36 at the small steps.
+    /// A finger's target never shrinks below 44 (§2.4, S4-2) on anything
+    /// larger than a phone, which draws its own small and lets the finger
+    /// reach beyond them; a pointer's control may go to 36 at the small steps.
     #[test]
     fn a_touch_target_is_never_under_forty_four() {
         for step in TextSize::ALL {
-            for (w, h) in [(844.0, 390.0), (1180.0, 820.0), (1920.0, 1080.0)] {
+            for (w, h) in [(1180.0, 820.0), (1920.0, 1080.0)] {
                 let touch = at(w, h, step, InputClass::Touch);
                 assert!(touch.hit >= 44.0 && touch.control >= 44.0, "{step:?} {w}");
             }

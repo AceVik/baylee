@@ -550,11 +550,19 @@ fn draw(
                 position_type: PositionType::Absolute,
                 bottom: zpx(12.0),
                 left: left.unwrap_or(zpx(12.0)),
-                min_height: fpx(44.0),
+                min_height: if marked {
+                    px(crate::shellkit::phone::CONTROL)
+                } else {
+                    fpx(44.0)
+                },
                 min_width: least(),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                padding: UiRect::all(zpx(10.0)),
+                padding: if marked {
+                    UiRect::horizontal(zpx(10.0))
+                } else {
+                    UiRect::all(zpx(10.0))
+                },
                 ..default()
             }
         };

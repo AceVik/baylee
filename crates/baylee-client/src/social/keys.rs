@@ -27,6 +27,7 @@ pub(crate) struct Paste(Option<bevy::clipboard::ClipboardRead>);
 
 /// Installs the keys.
 pub(crate) fn install(app: &mut App) {
+    app.init_resource::<crate::softkeys::SoftKeyboard>();
     app.add_message::<KeyboardInput>()
         .init_resource::<Paste>()
         .add_systems(PreUpdate, unswallow.after(bevy::input::InputSystems))

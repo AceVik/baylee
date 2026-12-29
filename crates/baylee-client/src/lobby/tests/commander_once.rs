@@ -372,7 +372,7 @@ fn the_commanders_fit_the_phones_rail() {
     use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 
     // The lowest phone's canvas, and the usual one with one and with two.
-    let phones = [(450.0, 1, true), (480.0, 1, true), (480.0, 2, false)];
+    let phones = [(450.0, 1, true), (480.0, 1, true), (480.0, 2, true)];
     let german = phones.map(|phone| (Lang::De, phone));
     let english = phones.map(|phone| (Lang::En, phone));
     for (lang, (height, led, room)) in english.into_iter().chain(german) {

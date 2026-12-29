@@ -5,6 +5,17 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::Fit;
 use bevy::prelude::*;
 
+/// To the left comes the next leaf, as a page is turned; a list pushed up or
+/// down and a finger that only trembled turn none.
+#[test]
+fn a_finger_drawn_sideways_turns_a_leaf() {
+    let turned = |x, y| super::swipe(Vec2::new(x, y));
+    assert_eq!(turned(-80.0, 12.0), Some(1));
+    assert_eq!(turned(80.0, -12.0), Some(-1));
+    assert_eq!(turned(-80.0, 70.0), None, "a list pushed down");
+    assert_eq!(turned(-30.0, 0.0), None, "a finger that trembled");
+}
+
 fn spread(w: f32, h: f32) -> Mount {
     let fit = Fit::of((w, h), (w, h)).expect("the home covers this window");
     Mount::spread(Kind::Home, &fit, 1.0)

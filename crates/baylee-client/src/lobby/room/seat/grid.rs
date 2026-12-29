@@ -274,8 +274,9 @@ mod tests {
                     bounds(Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(at)))),
                 ];
                 for (i, one) in row.iter().enumerate() {
+                    // Its edges stand on whole pixels, and `hit` need not.
                     let least = one.width().min(one.height());
-                    assert!(least >= hit - 0.5, "{count} seats, {at}: {one:?}");
+                    assert!(least >= hit - 1., "{count} seats, {at}: {one:?}");
                     for two in &row[i + 1..] {
                         let shared = one.intersect(*two).size().min_element();
                         assert!(shared <= 1., "{count} seats, {at}: {one:?} {two:?}");

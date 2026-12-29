@@ -72,6 +72,9 @@ const COVERED: &str = "profile-book-covered";
 /// lies over the foot reaches above it.
 const TABS_HIGH: f32 = 48.0;
 const BAR_HIGH: f32 = 44.0;
+/// How high a phone's rows of decks and games are at the least, in points: a
+/// finger beside one reaches it (`ui_button::reach`).
+const PHONE_ROW: f32 = 38.0;
 const NOTE_ABOVE: f32 = 10.0;
 
 /// The localized anonymous portrait wears the frame belonging to its public ID.
