@@ -4458,3 +4458,14 @@ An effect that grants a triggered ability has to stay until the move is collecte
 The effects are part of the state hash, so this belongs to a rules revision.
 Clavileño stays `Generated` until then (`data/card-test-holds.tsv`); its test plays
 the rest of the card.
+
+## Found while holding every target against its own words, 2026-12-29
+
+### 98. Zoraline's attack trigger shows the sentence of her Bats — KNOWN
+
+`generated_lines` gives the third ability of *Zoraline, Cosmos Caller* ("Whenever
+Zoraline enters or attacks, you may pay …", played as one trigger for each) the line
+"Whenever a Bat you control attacks, you gain 1 life.": both are attack triggers, and
+the first line that names one is taken. The stack shows a wrong sentence, the game
+plays the right one. `whose_targets` found it and names it in `KNOWN`. Whether more
+cards print two attack triggers in that order has not been counted.

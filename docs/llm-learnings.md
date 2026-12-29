@@ -9907,10 +9907,25 @@ their Oracle text, and what they needed from the engine.
   holds every target that must be the player's or an opponent's against the printed
   line of its ability, and there against what stands behind "target". Asked of the
   whole card it would miss four of the eleven, which say "you control" or "your
-  graveyard" of something else.
+  graveyard" of something else. Each target needs a word of its own: "earthbend" or
+  "your graveyard" in a line speaks for one target and not for the next one.
+- **What a definition may name grew, so ask who aims.** Epic Fight could now double an
+  opponent's creature, and the house did: its reader took a number that is not on the
+  card for zero and saw no side (house generation 40). A wider target is played by the
+  house, with its creature and without, before the card is done.
 - **A keyword can mean "you control" without printing it.** Earthbend, equip,
   reconfigure and soulshift do. They stand in `MEANT` with their rule; a card name
   never does.
+- **Eleven cards and ten scripts.** Ten scripts still say "you control", and the reader
+  corrects them. The eleventh, A Good Day to Die, had been put right in the reference
+  the same morning, so reading it again was enough. The reader had missed it: the
+  script describes the line in two halves, and half a line shares too few words with
+  the whole. A description that stands in one printed line word for word names it now.
+- **An empty diff is the wrong proof while the pool is behind.** The reference moves
+  daily, and a full `codegen` changed 46 other cards before this fix as after it. What
+  a change to the reader does is the difference between two generated trees, before
+  and after, from one reference: here the eleven cards and nothing else. The second
+  run of `codegen` still moves the compiled tables, the third is the one that rests.
 - **The reader corrects such a script** (`scriptgen::as_printed`): it takes the word out
   where the card's own line has none for it. A script's description of the line can
   carry the same mistake (Dueling Coach), so it only leads to the line.

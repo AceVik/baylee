@@ -61,8 +61,10 @@ and `docs/card-identity.md` (indices and who may write what).
 - The other way round, a target the definition narrows and the card does not, is a
   test of every gate: `whose_targets` (`crates/cards/src/tests/`) wants "you
   control" or "an opponent controls" behind the "target" of the ability's own
-  printed line. A keyword that means it without printing it (earthbend, equip)
-  is named in its `MEANT` with the rule, never a card. The reader takes such a
+  printed line, once for each such target, of partial cards too. A keyword that
+  means it without printing it (earthbend, equip) is named in its `MEANT` with the
+  rule, never a card; a find that is known and not mended stands in `KNOWN` with
+  its reason. The reader takes such a
   word out of a script itself (`scriptgen::as_printed`).
 - Refusal causes come from `scriptgen::refusal_reason` (xtask `refusal_cause`). Name a refused value by its `SVar` definition, not letter. Only a rule reading a key claims it; never pad `PROSE_KEYS` or keep a per-rule key table.
 - DSL facts: `Effect::AddMana` takes `Amount`/`combination` (`mana_dynamic`, `mana_choice_dynamic`, `mana_combination`). `.restricted(filter, rider)` is "Spend this mana only…"; a rider without "only" is `.when_spent(filter, rider)`: ordinary mana (CR 106.6) whose rider fires once per unit spent on a matching spell (106.6a). `DB$ Sacrifice` is `SacrificeSelf`; with `UnlessCost$`, `Effect::PlayerMayPayCostOr` (one `CostPart`; naming none declines). `cost_expr` (scriptgen) turns cost spellings (`Sac`, `tapXType`, …) into `CostPart`s; check it before blaming `cost_wizard`. `ChangeTypeDesc$` is claimed via `Params::claim_label` beside `ChangeType$`. Library search: `Optional$` = up to, `Mandatory$ True` = must, neither = refused.

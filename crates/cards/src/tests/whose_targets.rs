@@ -11,7 +11,9 @@
 //! The line, and not the card: a card that says "you control" of something else
 //! would hide the fault. And of the line what stands behind "target" in the same
 //! sentence, since "whenever a creature you control attacks" says nothing about
-//! the target after it.
+//! the target after it. Each target needs a word of its own: one that says whose it
+//! is does not speak for another in the same line. Cards that are read in part are
+//! held to it as well.
 //!
 //! The other direction, a text that says "you control" and a definition that does
 //! not, is `cargo xtask validate`'s (`check_scope_matches_the_text`).
@@ -33,26 +35,59 @@ enum Whose {
 
 /// Words whose rules, and not the card, say "target … you control" or "… from
 /// your graveyard". A card prints the word, and at most a reminder of the rest.
-const MEANT: &[(&str, &str)] = &[
-    ("earthbend", "CR 701.66a: target land you control"),
-    ("equip", "CR 702.6a: to target creature you control"),
+const MEANT: &[(&str, Whose, Place, &str)] = &[
+    (
+        "earthbend",
+        Whose::Yours,
+        Place::Play,
+        "CR 701.66a: target land you control",
+    ),
+    (
+        "equip",
+        Whose::Yours,
+        Place::Play,
+        "CR 702.6a: to target creature you control",
+    ),
     (
         "map token",
+        Whose::Yours,
+        Place::Play,
         "CR 111.10s: target creature you control explores",
     ),
     (
         "map tokens",
+        Whose::Yours,
+        Place::Play,
         "CR 111.10s: target creature you control explores",
     ),
-    // Its own abilities are printed on the backs of the two cards.
-    ("meld them into", "CR 701.42a: the melded permanent"),
     (
         "reconfigure",
+        Whose::Yours,
+        Place::Play,
         "CR 702.151a: to another target creature you control",
     ),
     (
         "soulshift",
+        Whose::Yours,
+        Place::Graveyard,
         "CR 702.46a: target Spirit card from your graveyard",
+    ),
+];
+
+/// The melded permanent's abilities are printed on the backs of the two cards that
+/// meld (CR 701.42a), and the ability that melds them holds them all.
+const PRINTED_ELSEWHERE: &str = "meld them into";
+
+/// Finds that are known, and what of.
+const KNOWN: &[(&str, &str)] = &[
+    (
+        "Lodestone Bauble",
+        "partial, and its reason says that only the controller's own graveyard is offered",
+    ),
+    (
+        "Zoraline, Cosmos Caller",
+        "the table of lines gives its attack trigger the sentence of its Bats \
+         (docs/observed-faults.md, entry 98)",
     ),
 ];
 
@@ -61,9 +96,18 @@ const MEANT: &[(&str, &str)] = &[
 /// the creature it haunts (CR 702.55b).
 const SPEAKS_OF_THE_LINES_BELOW: &[&str] = &["backup ", "haunt"];
 
+/// Where a target is chosen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Place {
+    /// A permanent or a spell: "you control".
+    Play,
+    /// A card in a graveyard: "from your graveyard".
+    Graveyard,
+}
+
 impl Whose {
-    /// Whether what may be targeted has to be this player's.
-    fn asked_by(self, target: &TargetSpec) -> bool {
+    /// Where `target` asks for something of this player's.
+    fn asked_by(self, target: &TargetSpec) -> Option<Place> {
         let graveyard = match (self, target) {
             (Self::Yours, TargetSpec::CardInGraveyard(_, whose)) => {
                 matches!(whose, PlayerRel::You)
@@ -73,78 +117,134 @@ impl Whose {
             }
             _ => false,
         };
-        graveyard
-            || target.any_part(&mut |part| match self {
+        if graveyard {
+            return Some(Place::Graveyard);
+        }
+        target
+            .any_part(&mut |part| match self {
                 Self::Yours => matches!(part, Part::Filter(Filter::ControlledByYou)),
                 Self::Theirs => matches!(part, Part::Filter(Filter::ControlledByOpponent)),
             })
+            .then_some(Place::Play)
     }
 
-    /// Whether an ability has such a target.
-    fn asked_in(self, definition: &impl Parts) -> bool {
-        definition
-            .any_part(&mut |part| matches!(part, Part::Target(target) if self.asked_by(target)))
+    /// The targets of an ability that have to be this player's, each once: an
+    /// effect names again what the ability has chosen.
+    fn asked_in(self, definition: &impl Parts, place: Place) -> usize {
+        let mut asked: Vec<TargetSpec> = Vec::new();
+        definition.any_part(&mut |part| {
+            if let Part::Target(target) = part
+                && self.asked_by(target) == Some(place)
+                && !asked.iter().any(|known| match place {
+                    // "Target creature you control fights another target creature."
+                    Place::Play => known == target,
+                    // "Exile target creature card with mana value X from your
+                    // graveyard. Create a token that's a copy of it."
+                    Place::Graveyard => is_the_same(known, target),
+                })
+            {
+                asked.push(*target);
+            }
+            false
+        });
+        asked.len()
     }
 
-    /// Whether `printed`, as [`said`] leaves it, says that the target is.
-    fn said_in(self, printed: &str) -> bool {
-        let words: &[&str] = match self {
-            Self::Yours => &[
+    /// How many targets `printed`, as [`said`] leaves it, says are this
+    /// player's.
+    fn said_in(self, printed: &str, place: Place) -> usize {
+        let words: &[&str] = match (self, place) {
+            (Self::Yours, Place::Play) => &[
                 "you control",
                 "you don't control",
                 "you own or control",
                 "you both own and control",
                 "you neither own nor control",
             ],
-            Self::Theirs => &[
+            (Self::Yours, Place::Graveyard) => &["your graveyard"],
+            (Self::Theirs, _) => &[
                 "opponent",
                 "you don't control",
                 "defending player",
                 "that player",
             ],
         };
-        about_the_target(printed)
+        let meant = MEANT
             .iter()
-            .any(|part| words.iter().any(|said| part.contains(said)))
-            || self == Self::Yours
-                // "Return from your graveyard to your hand any number of target …".
-                && (printed.contains("your graveyard")
-                    || MEANT.iter().any(|(word, _)| says(printed, word)))
+            .filter(|(_, whose, at, _)| (*whose, *at) == (self, place))
+            .map(|(word, ..)| says(printed, word))
+            .sum::<usize>();
+        let says_so = |part: &str| words.iter().any(|said| part.contains(said));
+        let parts = about_the_targets(printed, place);
+        if parts.is_empty() && says_so(printed) {
+            // The definition calls a target what the card does not.
+            return usize::MAX;
+        }
+        parts.into_iter().filter(|part| says_so(part)).count() + meant
     }
 }
 
-/// Whether `word` stands in `printed`, and not only as the start of another:
-/// "equipped creature" says nothing of what "equip" means.
-fn says(printed: &str, word: &str) -> bool {
-    printed.match_indices(word).any(|(at, _)| {
-        let next = printed[at + word.len()..].chars().next();
-        !next.is_some_and(char::is_alphabetic)
-    })
-}
-
-/// The parts of a printed text that say what may be targeted: of each sentence
-/// what stands behind its first "target", and what an Aura enchants (CR 115.1a,
-/// 702.5a). All of it where there is no such part: the definition then calls a
-/// target what the card does not. "Any target" is no word about whose.
-fn about_the_target(printed: &str) -> Vec<&str> {
-    let parts: Vec<&str> = printed
-        .split(['.', ':', ';', '\n'])
-        .filter_map(|sentence| {
-            let sentence = sentence.trim_start();
-            if sentence.starts_with("enchant ") {
-                return Some(sentence);
+/// Whether one of the two only leaves out words of the other, as an effect may
+/// that acts on "those cards".
+fn is_the_same(one: &TargetSpec, other: &TargetSpec) -> bool {
+    fn words(spec: &TargetSpec) -> Option<Vec<&Filter>> {
+        match spec {
+            TargetSpec::Object(filter) | TargetSpec::CardInGraveyard(filter, _) => {
+                Some(match filter {
+                    Filter::Any => Vec::new(),
+                    Filter::And(parts) => parts.iter().collect(),
+                    one => vec![*one],
+                })
             }
-            sentence
-                .match_indices("target ")
-                .find(|(at, _)| !sentence[..*at].ends_with("any "))
-                .map(|(at, _)| &sentence[at..])
-        })
-        .collect();
-    if parts.is_empty() {
-        vec![printed]
-    } else {
-        parts
+            _ => None,
+        }
     }
+    let leaves_out = |some: &[&Filter], all: &[&Filter]| some.iter().all(|word| all.contains(word));
+    one == other
+        || words(one)
+            .zip(words(other))
+            .is_some_and(|(one, other)| leaves_out(&one, &other) || leaves_out(&other, &one))
+}
+
+/// How often `word` stands in `printed`, and not only as the start of another:
+/// "equipped creature" says nothing of what "equip" means.
+fn says(printed: &str, word: &str) -> usize {
+    printed
+        .match_indices(word)
+        .filter(|(at, _)| {
+            let next = printed[at + word.len()..].chars().next();
+            !next.is_some_and(char::is_alphabetic)
+        })
+        .count()
+}
+
+/// The parts of a printed text that say what may be targeted: from each "target"
+/// to the next one or the end of its sentence, and what an Aura enchants (CR
+/// 115.1a, 702.5a). For a card in a graveyard the whole sentence: "return up to one
+/// target instant card and up to one target sorcery card from your graveyard" says
+/// of both where they are. "Any target" is no word about whose.
+fn about_the_targets(printed: &str, place: Place) -> Vec<&str> {
+    let mut parts = Vec::new();
+    for sentence in printed.split(['.', ':', ';', '\n']) {
+        let sentence = sentence.trim_start();
+        if sentence.starts_with("enchant ") {
+            parts.push(sentence);
+            continue;
+        }
+        let starts: Vec<usize> = sentence
+            .match_indices("target ")
+            .filter(|(at, _)| !sentence[..*at].ends_with("any "))
+            .map(|(at, _)| at)
+            .collect();
+        for (n, &start) in starts.iter().enumerate() {
+            let next = starts.get(n + 1).copied().unwrap_or(sentence.len());
+            parts.push(match place {
+                Place::Play => &sentence[start..next],
+                Place::Graveyard => sentence,
+            });
+        }
+    }
+    parts
 }
 
 /// What a card prints, in lower case and without its reminder texts: they explain
@@ -163,13 +263,28 @@ fn said(printed: &str) -> String {
     out
 }
 
-/// Whose targets `definition` asks for although `printed` does not say so.
+/// Whose targets `definition` asks for more often than `printed` says so.
 fn unsaid(definition: &impl Parts, printed: &str) -> Vec<Whose> {
     let printed = said(printed);
+    if printed.contains(PRINTED_ELSEWHERE) {
+        return Vec::new();
+    }
     [Whose::Yours, Whose::Theirs]
         .into_iter()
-        .filter(|whose| whose.asked_in(definition) && !whose.said_in(&printed))
+        .filter(|whose| {
+            [Place::Play, Place::Graveyard]
+                .into_iter()
+                .any(|place| whose.asked_in(definition, place) > whose.said_in(&printed, place))
+        })
         .collect()
+}
+
+fn asks_whose(definition: &impl Parts) -> bool {
+    [Whose::Yours, Whose::Theirs].into_iter().any(|whose| {
+        [Place::Play, Place::Graveyard]
+            .into_iter()
+            .any(|place| whose.asked_in(definition, place) > 0)
+    })
 }
 
 /// The modes of a modal ability; none for any other.
@@ -245,8 +360,67 @@ impl Printed {
         let head = self.lines[..line]
             .iter()
             .rfind(|line| line.chars().next() != own.chars().next());
-        Some(format!("{}\n{own}", head.unwrap_or(&"")))
+        let head = head.copied().unwrap_or_default();
+        // "Return those cards from your graveyard to your hand." and the modes name
+        // the cards: one sentence. A head with a target of its own is another.
+        Some(if said(head).contains("target ") {
+            format!("{head}\n{own}")
+        } else {
+            format!("{} {own}", head.replace('.', ","))
+        })
     }
+}
+
+/// A word that means "target … you control" says it of its own target only.
+#[test]
+fn a_word_says_whose_of_one_target() {
+    let earthbend = AbilityDef::Spell {
+        effects: &[],
+        targets: Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_LAND))),
+        second_targets: Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_CREATURE))),
+        third_targets: None,
+        condition: None,
+    };
+    for (printed, wrong) in [
+        ("Earthbend 2. Untap target creature.", true),
+        ("Earthbend 2. Untap target creature you control.", false),
+        ("Untap target land you control and target creature.", true),
+        (
+            "Untap target land you control and target creature you control.",
+            false,
+        ),
+    ] {
+        assert_eq!(!unsaid(&earthbend, printed).is_empty(), wrong, "{printed}");
+    }
+    let two_creatures = AbilityDef::Spell {
+        effects: &[],
+        targets: Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_CREATURE))),
+        second_targets: Some(TargetReq::one(TargetSpec::Object(&Filter::And(&[
+            Filter::CREATURE,
+            Filter::ControlledByYou,
+            Filter::Another,
+        ])))),
+        third_targets: None,
+        condition: None,
+    };
+    let fight = "Target creature you control fights another target creature.";
+    assert_eq!(unsaid(&two_creatures, fight), [Whose::Yours]);
+    let from = |whose| AbilityDef::Spell {
+        effects: &[],
+        targets: Some(TargetReq::one(TargetSpec::CardInGraveyard(
+            &Filter::Any,
+            whose,
+        ))),
+        second_targets: None,
+        third_targets: None,
+        condition: None,
+    };
+    let mine = from(PlayerRel::You);
+    let said = "Return from your graveyard to your hand any number of target cards.";
+    assert_eq!(unsaid(&mine, said), []);
+    let unsaid_of_it =
+        "Exile target card from a graveyard. Shuffle your graveyard into your library.";
+    assert_eq!(unsaid(&mine, unsaid_of_it), [Whose::Yours]);
 }
 
 /// "Target creature", and the target its controller's or an opponent's.
@@ -268,6 +442,8 @@ fn a_target_the_card_calls_nobodys_is_found() {
         "Destroy target creature. (It leaves a creature you control alone.)",
         "Target creature gains flying. Creatures you control get +1/+1.",
         "Whenever equipped creature attacks, untap target creature.",
+        "Return a card from your graveyard to your hand. Untap target creature.",
+        "Untap target creature. Return target card from your graveyard to your hand.",
     ] {
         assert_eq!(unsaid(&yours, printed), [Whose::Yours], "{printed}");
         assert_eq!(unsaid(&theirs, printed), [Whose::Theirs], "{printed}");
@@ -297,32 +473,41 @@ fn a_target_the_card_calls_nobodys_is_found() {
 #[test]
 fn no_target_is_somebodys_where_the_card_does_not_say_whose() {
     let (mut somebodys, mut wrong) = (0_usize, Vec::new());
-    for def in all().filter(|def| def.is_fully_read()) {
+    let mut known: Vec<&str> = Vec::new();
+    for def in all() {
         for face in 0..def.faces.len() {
             let printed = Printed::of(def.index, face);
             let abilities = def.abilities_for_face(face);
             for (at, ability) in abilities.iter().enumerate() {
                 let whole = printed.ability(at, abilities.len());
-                let mut judge = |asked: [bool; 2], found: Vec<Whose>, line: &str| {
-                    somebodys += usize::from(asked.contains(&true));
-                    for whose in found {
-                        wrong.push(format!("{}: {whose:?}, printed {line:?}", def.name()));
+                let mut judge = |asked: bool, found: Vec<Whose>, line: &str| {
+                    somebodys += usize::from(asked);
+                    let name = def.name();
+                    if !found.is_empty() && KNOWN.iter().any(|(card, _)| *card == name) {
+                        known.push(name);
+                        return;
                     }
-                };
-                let asked = |mode: &SpellMode| {
-                    [Whose::Yours, Whose::Theirs].map(|whose| whose.asked_in(mode))
+                    for whose in found {
+                        let read = def.coverage;
+                        wrong.push(format!("{name} ({read:?}): {whose:?}, printed {line:?}"));
+                    }
                 };
                 let modes = modes(ability);
                 for (at, mode) in modes.iter().enumerate() {
                     let line = printed.mode(at).unwrap_or_else(|| whole.clone());
-                    judge(asked(mode), unsaid(mode, &line), &line);
+                    judge(asks_whose(mode), unsaid(mode, &line), &line);
                 }
                 if modes.is_empty() {
-                    let asked = [Whose::Yours, Whose::Theirs].map(|whose| whose.asked_in(ability));
-                    judge(asked, unsaid(ability, &whole), &whole);
+                    judge(asks_whose(ability), unsaid(ability, &whole), &whole);
                 }
             }
         }
+    }
+    for (card, what) in KNOWN {
+        assert!(
+            known.contains(card),
+            "{card} is right now; not any more: {what}"
+        );
     }
     wrong.sort();
     assert!(
