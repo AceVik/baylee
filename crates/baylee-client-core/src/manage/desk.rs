@@ -891,12 +891,19 @@ impl<'a> Cx<'a> {
                     trouble,
                     // It comes by itself, or not at all.
                     Trouble::Counting
+                        | Trouble::StillPlayed
                         | Trouble::Missing
                         | Trouble::RightEnded
                         | Trouble::WhileRanked
                 ),
             ),
         })
+    }
+
+    /// Whether what `question` asks for is told once a game is over.
+    fn still_played(&self, question: Question) -> bool {
+        let slot = self.desk.answers.of(&Wanted::Gateway(question));
+        slot.and_then(Slot::trouble) == Some(Trouble::StillPlayed)
     }
 
     fn at_gateway(&self, question: Question) -> Result<&'a Answered, State> {

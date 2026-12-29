@@ -79,6 +79,7 @@ fn block_words(block: &Block, lang: Lang, words: &mut Vec<String>) {
             words.extend(table.title.clone());
             words.extend(table.note.clone());
             words.extend(table.columns.iter().map(|column| column.name.clone()));
+            words.extend(table.empty.clone().filter(|_| table.rows.is_empty()));
             for row in &table.rows {
                 words.extend(row.cells.iter().map(|cell| cell.text.clone()));
                 for press in &row.presses {
@@ -502,18 +503,28 @@ fn a_game_and_a_player_without_decks_still_have_a_page() {
     }
 }
 
-/// Where the operator lets nobody see cards, the page of a game and of a player
-/// say so and list none.
+/// Where the operator lets nobody see cards, where the asker sits with whoever
+/// plays them, and while a game is still played, the page of a game and of a
+/// player say so and list none.
 #[test]
-fn decks_the_operator_keeps_back_are_said_to_be_kept_back() {
+fn decks_that_are_kept_back_are_said_to_be_kept_back() {
     let game = match MadeUp::default().answer(&Wanted::Gateway(Question::Games(Sought::default())))
     {
         Ok(Answered::Games(page)) => page.games[0].clone(),
         other => panic!("{other:?}"),
     };
     let player = game.chairs[0].account_id.clone().expect("a person");
-    let off = br#"{"switched_off":true,"decks":[]}"#;
-    for detail in [Detail::Game(Box::new(game)), Detail::Player(player)] {
+    let off: Result<&[u8], Trouble> = Ok(br#"{"switched_off":true,"decks":[]}"#);
+    let seated: Result<&[u8], Trouble> = Ok(br#"{"seated":true,"decks":[]}"#);
+    let (game, player) = (Detail::Game(Box::new(game)), Detail::Player(player));
+    for (detail, told, says) in [
+        (&game, off, Phrase::AdminSwitchedOff),
+        (&player, off, Phrase::AdminSwitchedOff),
+        (&game, seated, Phrase::ManageDecksSeated),
+        (&player, seated, Phrase::ManageDecksSeated),
+        (&game, Err(Trouble::StillPlayed), Phrase::ManageStillPlayed),
+        (&game, Err(Trouble::Missing), Phrase::ManageNoDecksKept),
+    ] {
         let mut desk = desk();
         press(&mut desk, Act::Open(detail.clone()));
         for _ in 0..8 {
@@ -522,17 +533,22 @@ fn decks_the_operator_keeps_back_are_said_to_be_kept_back() {
                 let answer = match &wanted {
                     Wanted::Gateway(
                         question @ (Question::GameDecks { .. } | Question::PlayerDecks { .. }),
-                    ) => question.answered(off).ok_or(Trouble::Unfit),
+                    ) => told.and_then(|told| question.answered(told).ok_or(Trouble::Unfit)),
                     _ => MadeUp::default().answer(&wanted),
                 };
                 desk.take(&wanted, answer, 0.0);
             }
         }
-        let shown = format!("{:?}", desk.sheet(Lang::En, CLOCK, 0.0).blocks);
-        assert!(
-            shown.contains(crate::Phrase::AdminSwitchedOff.text(Lang::En)),
-            "{detail:?}: {shown}"
-        );
+        let shown = words(&desk, Lang::En).join("|");
+        for why in [
+            Phrase::AdminSwitchedOff,
+            Phrase::ManageDecksSeated,
+            Phrase::ManageStillPlayed,
+            Phrase::ManageNoDecksKept,
+        ] {
+            let said = shown.contains(why.text(Lang::En));
+            assert_eq!(said, why == says, "{why:?} at {detail:?}: {shown}");
+        }
         assert!(!shown.contains("Forest"), "{detail:?}");
     }
 }
