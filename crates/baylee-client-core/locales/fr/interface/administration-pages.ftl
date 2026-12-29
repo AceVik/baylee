@@ -477,6 +477,66 @@ ManageCleared = Nettoyée
 ManageAnalysed = Analysée
 ManageStatements = Ce que le Gateway demande à la base
 ManageStatementsHow = Selon l’action et les tables. Mesuré depuis : { $moment }.
+ManageAllWell = Tout va bien.
+ManageWantYou =
+    { $count ->
+        [one] { $count } chose demande votre attention.
+       *[other] { $count } choses demandent votre attention.
+    }
+ManageSinceMoment = depuis { $moment }
+ManageSinceHere = Depuis votre dernière visite ({ $moment })
+ManageSinceDay = Depuis { $moment }
+ManageNothingNew = Il ne s’est rien passé.
+ManageStarted = Redémarré, version { $version }
+ManageUpdatedTo = Mis à jour vers la version { $version }
+ManageOthersOrdered =
+    { $count ->
+        [one] { $count } ordre d’un autre administrateur
+       *[other] { $count } ordres d’autres administrateurs
+    }
+ManageNewError = Nouvelle erreur : { $what }
+ManageMostPeople = Maximum de joueurs en même temps : { $count }
+ManageRoomLeft = Place restante
+ManageToldOfNone = Le gateway n’en est pas informé
+ManageFaultRequest = Requête échouée
+ManageSameHour = Comparé à la même heure hier.
+ManageAtHand = À portée de main
+ManageCpuAndMemory = Processeur et mémoire
+ManageWantPart = Manquant : { $part }
+ManageWantDisk = Un disque est plein à { $share } ({ $place })
+ManageWantMemory = La mémoire est pleine à { $share }
+ManageWantBackup = La dernière bonne sauvegarde date de { $span }
+ManageWantNoBackup = Aucune bonne sauvegarde
+ManageWantCertificate = Le certificat expire dans { $span }
+ManageWantCertificateBad = Les clients refusent le certificat : personne ne peut se connecter
+ManageWantAddress = Personne ne répond à l’adresse publique
+ManageWantCentral = Baylee Central est injoignable
+ManageWantUpdate = La dernière mise à jour a échoué
+ManageWantUpdateAsks = Une mise à jour attend votre accord
+ManageWantErrors = Requêtes échouées dans la dernière heure, plus que d’habitude : { $count }
+ManageWantAnswers = Les parties répondent lentement : { $time }
+ManageWantEngine = Le moteur d’une partie occupe { $size } de mémoire
+ManageWantCards = La table des cartes date de { $span }
+ManageWantOther = Quelque chose que cette version ne connaît pas demande votre attention
+ManageWhatFailed = Ce qui a échoué
+ManageWhatFailedHow = Additionné par type et conservé 90 jours. « … » remplace une valeur.
+ManageNothingFailed = Rien n’a échoué.
+ManageFirstTime = Première
+ManageLastTime = Dernière
+ManageOverTime = Au fil du temps
+ManageErrorsWord = Erreurs
+ManageErrorWord = Erreur
+ManageWarningsWord = Avertissements
+ManageNoteWord = Note
+ManageLogAll = Toutes les lignes
+ManageLogWarnings = Avertissements et erreurs
+ManageLogErrors = Erreurs seulement
+ManageLogTitle = Journal
+ManageLogWhole = Toutes les lignes depuis { $moment }. Des plus anciennes, avertissements et erreurs sont conservés 7 jours.
+ManageLogNobody = Le journal ne nomme ni compte ni adresse : « […] » les remplace.
+ManageNoLine = Aucune ligne de ce genre.
+ManageFindLog = Chercher dans le journal…
+ManageShowLines = Voir ses lignes
 ManageDoes = Action
 ManageDoesRead = Lit
 ManageDoesAdd = Ajoute

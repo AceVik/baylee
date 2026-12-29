@@ -493,6 +493,70 @@ ManageCleared = Очищена
 ManageAnalysed = Проанализирована
 ManageStatements = Что шлюз запрашивает у базы
 ManageStatementsHow = По действию и таблицам. Измеряется с: { $moment }.
+ManageAllWell = Всё в порядке.
+ManageWantYou =
+    { $count ->
+        [one] { $count } дело ждёт вас.
+        [few] { $count } дела ждут вас.
+        [many] { $count } дел ждут вас.
+       *[other] { $count } дела ждут вас.
+    }
+ManageSinceMoment = с { $moment }
+ManageSinceHere = С вашего последнего визита ({ $moment })
+ManageSinceDay = С { $moment }
+ManageNothingNew = Ничего не произошло.
+ManageStarted = Перезапуск, версия { $version }
+ManageUpdatedTo = Обновлено до версии { $version }
+ManageOthersOrdered =
+    { $count ->
+        [one] { $count } распоряжение другого администратора
+        [few] { $count } распоряжения других администраторов
+        [many] { $count } распоряжений других администраторов
+       *[other] { $count } распоряжения других администраторов
+    }
+ManageNewError = Новая ошибка: { $what }
+ManageMostPeople = Больше всего игроков сразу: { $count }
+ManageRoomLeft = Запас
+ManageToldOfNone = Шлюзу о них не сообщают
+ManageFaultRequest = Неудачный запрос
+ManageSameHour = По сравнению с тем же часом вчера.
+ManageAtHand = Под рукой
+ManageCpuAndMemory = Процессор и память
+ManageWantPart = Не хватает: { $part }
+ManageWantDisk = Диск заполнен на { $share } ({ $place })
+ManageWantMemory = Память заполнена на { $share }
+ManageWantBackup = Последней удачной копии { $span }
+ManageWantNoBackup = Нет ни одной удачной копии
+ManageWantCertificate = Сертификат истекает через { $span }
+ManageWantCertificateBad = Клиенты отвергают сертификат: никто не может подключиться
+ManageWantAddress = По публичному адресу никто не отвечает
+ManageWantCentral = Baylee Central недоступен
+ManageWantUpdate = Последнее обновление не удалось
+ManageWantUpdateAsks = Обновление ждёт вашего согласия
+ManageWantErrors = Ошибок запросов за час, больше обычного: { $count }
+ManageWantAnswers = Партии отвечают медленно: { $time }
+ManageWantEngine = Движок одной партии занимает { $size } памяти
+ManageWantCards = Таблице карт { $span }
+ManageWantOther = Вас ждёт что-то, чего эта версия не знает
+ManageWhatFailed = Что пошло не так
+ManageWhatFailedHow = Сложено по видам, хранится 90 дней. «…» стоит вместо значения.
+ManageNothingFailed = Ничего не сломалось.
+ManageFirstTime = Впервые
+ManageLastTime = В последний раз
+ManageOverTime = По времени
+ManageErrorsWord = Ошибки
+ManageErrorWord = Ошибка
+ManageWarningsWord = Предупреждения
+ManageNoteWord = Заметка
+ManageLogAll = Все строки
+ManageLogWarnings = Предупреждения и ошибки
+ManageLogErrors = Только ошибки
+ManageLogTitle = Журнал
+ManageLogWhole = Все строки с { $moment }. Из более старых предупреждения и ошибки хранятся 7 дней.
+ManageLogNobody = В журнале нет ни аккаунтов, ни адресов: на их месте «[…]».
+ManageNoLine = Таких строк нет.
+ManageFindLog = Поиск в журнале…
+ManageShowLines = Показать строки
 ManageDoes = Действие
 ManageDoesRead = Читает
 ManageDoesAdd = Добавляет

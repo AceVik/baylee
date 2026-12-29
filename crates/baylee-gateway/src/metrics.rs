@@ -182,6 +182,17 @@ pub(crate) struct PoolShown {
     pub(crate) busy: Option<u32>,
 }
 
+/// The last five to ten minutes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Lately {
+    /// The share of all cores that was busy.
+    pub(crate) cpu: Option<f64>,
+    /// How long games took to answer, in milliseconds; `None` where nobody acted.
+    pub(crate) answer_ms: Option<f64>,
+    /// How many requests failed in the last hour.
+    pub(crate) errors: u64,
+}
+
 /// The sampler's state: the ring, the day's minutes and the request counters.
 pub struct Metrics {
     /// Every request the public router served; bumped by [`count`].
@@ -263,6 +274,23 @@ impl Metrics {
             answer_ms: of.ms,
             open: of.open,
             busy: of.busy,
+        }
+    }
+
+    /// The last minutes as of `now`: what an administrator is shown as now.
+    pub(crate) fn lately(&self, now: u64) -> Lately {
+        let inner = self.inner.lock();
+        let history = inner.day.history(now, 1, 300);
+        // The step that has just begun says little alone.
+        let mean = |column: &[Option<f64>]| {
+            let last: Vec<f64> = column.iter().rev().take(2).flatten().copied().collect();
+            let count = u32::try_from(last.len()).ok().filter(|count| *count > 0)?;
+            Some(last.iter().sum::<f64>() / f64::from(count))
+        };
+        Lately {
+            cpu: mean(&history.cpu),
+            answer_ms: mean(&history.answer_ms),
+            errors: inner.day.errors(now).last_hour,
         }
     }
 
@@ -557,7 +585,13 @@ pub async fn count(
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     state.metrics.served();
-    let answer = next.run(request).await;
+    let method = request.method().clone();
+    let route = request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .cloned();
+    let route = move || route.map(|route| route.as_str().to_owned());
+    let answer = crate::faults::watched(method, route, next.run(request)).await;
     if answer.status().is_server_error() {
         state.metrics.failed();
     }

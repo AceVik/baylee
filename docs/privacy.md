@@ -197,7 +197,9 @@ from sync and normal history pruning and remain until removed locally.
 | That somebody reported a fault in a game, and when; not who | Postgres `game_reported` | as long as the game's record | with the record |
 | What administrators ordered here from the game client or at the console: when, which administrator (their account at Central, or the name given at the console), what, on which account, card, table or setting, with which value, and whether it was done; never a reason or a text | Postgres `audit` | one year; the account it was about until that account's deletion | a line older than a year goes with the next order; the deletion of the account it was about takes the id out and leaves the line, without saying whom it concerned. The administrator who ordered stays named for the year |
 | Which administrator set a limit, a switch or a threshold last, and when | Postgres `setting` (`changed_by`) | until it is set again | the deletion of the administrator's own data here takes the id out |
-| What the gateway's machine measured, by the quarter of an hour: processor, memory, disk, network, requests, errors, answer times, and how many people were here and games ran; numbers alone, nobody named | Postgres `machine_quarter` | 90 days | a quarter older than that goes with the next one |
+| What the gateway's machine measured, by the quarter of an hour: processor, memory, disk, network, requests, errors, answer times, how many people were here and games ran, and when the gateway started in which version; nobody named | Postgres `machine_quarter` | 90 days | a quarter older than that goes with the next one |
+| Warnings and errors of the gateway's own log: when, which part of the program, what it said; no account, no name and no address | Postgres `log_line` | 7 days | an older line goes with the next one |
+| What went wrong, added up by its kind, day and build: a failed request's route and status, or a warning's fixed words; nothing of who asked or what was sent | Postgres `fault_day` | 90 days | an older day goes with the next one |
 | Announcements to everybody on this gateway, and which administrator made each | Postgres `announcement` | indefinitely | nothing |
 | Deck and its history | Postgres `deck`, `deck_version` | indefinitely | `DELETE /decks/{id}`, or the account's deletion |
 | A player's own ban list: its name, format and cards, and whose it is | Postgres `banlists` (`owner`), `banlist_entries` | indefinitely | `DELETE /banlists/{id}`, or the account's deletion |
@@ -246,6 +248,7 @@ from sync and normal history pruning and remain until removed locally.
 | A message sent with the landing page's contact form (its text, the name and e-mail address only if given, the page's language, when) | the feedback service's Postgres, `feedback_contact` | 90 days after an admin marked it done, a year after it came at most | `contact::sweep` (before a message is taken and before the list is read); an admin's deletion. See [Contact messages](#contact-messages) |
 | Device id for direct reports (random) | the player's device, `client-settings.json` (`report_device`) | until the player removes it | the player |
 | Which terms version this device accepted at each gateway (a copy) | the player's device, `client-settings.json` (`terms`, by gateway address) | until the next acceptance there replaces it | the player |
+| When this device's administrator looked at a gateway's page last, and before that | the player's device, `client-settings.json` (`manage_visits`, by gateway address); the moment goes to that gateway with the question what happened since, which keeps it nowhere | until the next visit replaces it | the player |
 | Game record | Postgres, written by the gateway (#315) | without a time limit | nothing |
 | Crash file | the player's device, `crash-report.json` | until the next start sends or discards it | the client |
 | Public login and tavern loops, signed media inventory | native client, local `vista/` cache and GitHub's raw content host; in a browser, the page's private file system for what is newer than the page | local copies until removed, in a browser until a newer catalog no longer names them; GitHub's own terms for requests | player can remove the directory while the client is closed, or clear the site's data |
@@ -776,6 +779,14 @@ administration from the client"):
   does not learn it. No action, no chat.
 - **Sums** over a period: commanders, colours and cards from five decks on, and
   since 0.5.5 those of a single deck where that same setting is on.
+- **The gateway's log and errors** (0.5.5): its last 20,000 lines in memory, and
+  its warnings and errors for 7 days in the store. They are the lines of our own
+  programs without the audit's; a field that would name a person, an address or a
+  key is left out, and what looks like one inside the words is blotted out. An
+  error is counted by the words the program has for it, never by what was sent.
+- **What happened** since the asking administrator was last here: their own client
+  says since when, and the gateway keeps that nowhere. Other administrators'
+  orders are a number there; who gave them stands in the audit.
 - **What it writes:** a ban as below, a card block, an announcement, and in the
   log the act, the id it was about and the administrator's account at Central,
   never what was typed. A line said to a table is in memory for two minutes.
@@ -1124,7 +1135,10 @@ only waits while one runs (`/run/baylee-backup/run.lock`).
 - **Where:** every binary logs through `tracing_subscriber::fmt` to stdout,
   at the level `RUST_LOG` sets. There is no log file, no access log (no
   `tower-http` trace layer) and no JSON output. How long stdout is kept is up
-  to whatever runs the process.
+  to whatever runs the process. The gateway keeps a part of its own beside that
+  for its administrators, whatever `RUST_LOG` says: its last 20,000 lines in
+  memory, and warnings and errors in `log_line` for 7 days
+  (`docs/protocol.md` §"More of the administration from the client").
 - **What is personal in them:** game ids, seat numbers, an agent's operator
   label, counts (for example "idle guests deleted"), and the id of a picture
   whose file could not be removed. No routine log line names a username,

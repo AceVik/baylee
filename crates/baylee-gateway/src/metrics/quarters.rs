@@ -16,6 +16,9 @@ const QUARTER: u64 = machine::QUARTER.unsigned_abs();
 /// store did not take is tried again a minute later.
 pub fn spawn(state: crate::Shared) {
     tokio::spawn(async move {
+        if let Err(why) = machine::started(&state.db, baylee_build::short()).await {
+            tracing::warn!("that the gateway started could not be written: {why}");
+        }
         let mut interval = tokio::time::interval(LOOK_EVERY);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut kept = 0;

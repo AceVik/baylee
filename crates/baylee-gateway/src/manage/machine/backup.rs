@@ -61,6 +61,11 @@ pub(crate) struct BackupNow {
     pub(crate) tested_at: Option<String>,
 }
 
+/// Whether whoever runs this gateway named the file.
+pub(crate) fn told_of() -> bool {
+    STAMP.is_some()
+}
+
 /// What is known of the last backup.
 pub(crate) async fn last() -> Option<BackupNow> {
     at(STAMP.as_ref()?).await

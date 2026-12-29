@@ -19,6 +19,7 @@ use baylee_protocol::seatrate;
 mod account;
 mod admin;
 mod admission;
+mod alerts;
 mod art;
 mod audit;
 mod auth;
@@ -38,6 +39,7 @@ mod departure;
 mod door;
 mod engine;
 mod factsexport;
+mod faults;
 mod fill;
 mod handle;
 mod hold;
@@ -47,6 +49,7 @@ mod lab;
 mod launch;
 mod llmaccess;
 mod lobby;
+mod logring;
 mod manage;
 mod mcp;
 mod metrics;
@@ -489,6 +492,7 @@ struct ErrorBody {
 }
 
 fn err(status: StatusCode, message: &'static str) -> (StatusCode, Json<ErrorBody>) {
+    faults::refused(status, message);
     (
         status,
         Json(ErrorBody {

@@ -55751,6 +55751,144 @@ components:
       - tag
       - handle
       description: An account as another one sees it.
+    Place:
+      type: object
+      oneOf:
+      - $ref: "#/components/schemas/PlaceLobby"
+      - $ref: "#/components/schemas/PlaceRoom"
+      - $ref: "#/components/schemas/PlacePlaying"
+      - $ref: "#/components/schemas/PlaceWatching"
+      - $ref: "#/components/schemas/PlaceBuilding"
+      - $ref: "#/components/schemas/PlaceHouse"
+      discriminator: kind
+      description: >-
+        Where a friend is, tagged by `kind`. `game` is there only when they share their
+        table and it has no password.
+    PlaceBuilding:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - building
+          description: "Discriminator: building"
+      required:
+      - kind
+      description: In the deck builder (the client says so).
+    PlaceHouse:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - house
+          description: "Discriminator: house"
+      required:
+      - kind
+      description: Playing the house AI in a local game (the client says so).
+    PlaceLobby:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - lobby
+          description: "Discriminator: lobby"
+      required:
+      - kind
+      description: In the lobby.
+    PlacePlaying:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - playing
+          description: "Discriminator: playing"
+        game:
+          type:
+          - string
+          - "null"
+          description: The lobby game, when shared.
+        name:
+          type: string
+          description: The table's name.
+        seats:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Its chairs.
+        running_secs:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: How long it has been running, in seconds.
+      required:
+      - kind
+      - name
+      - seats
+      - running_secs
+      description: Seated at a running table.
+    PlaceRoom:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - room
+          description: "Discriminator: room"
+        game:
+          type:
+          - string
+          - "null"
+          description: The lobby game, when shared.
+        name:
+          type: string
+          description: The room's name.
+        seats:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Its chairs.
+        taken:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: How many of its chairs are taken.
+        locked:
+          type: boolean
+          description: Whether it has a password.
+      required:
+      - kind
+      - name
+      - seats
+      - taken
+      - locked
+      description: In a waiting room.
+    PlaceWatching:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - watching
+          description: "Discriminator: watching"
+        game:
+          type:
+          - string
+          - "null"
+          description: The lobby game, when shared.
+        name:
+          type: string
+          description: The table's name.
+      required:
+      - kind
+      - name
+      description: Watching a table.
     Presence:
       type: object
       properties:
@@ -55759,7 +55897,7 @@ components:
           description: Their status; `invisible` is shown as `offline`.
         place:
           anyOf:
-          - $ref: "#/components/schemas/baylee_protocol.social.Place"
+          - $ref: "#/components/schemas/Place"
           - type: "null"
           description: Where they are, when they are not offline.
       required:
@@ -56981,141 +57119,3 @@ components:
       - d
       - k
       description: The message key wrapped for one device.
-    baylee_protocol.social.Place:
-      type: object
-      oneOf:
-      - $ref: "#/components/schemas/baylee_protocol.social.PlaceLobby"
-      - $ref: "#/components/schemas/baylee_protocol.social.PlaceRoom"
-      - $ref: "#/components/schemas/baylee_protocol.social.PlacePlaying"
-      - $ref: "#/components/schemas/baylee_protocol.social.PlaceWatching"
-      - $ref: "#/components/schemas/baylee_protocol.social.PlaceBuilding"
-      - $ref: "#/components/schemas/baylee_protocol.social.PlaceHouse"
-      discriminator: kind
-      description: >-
-        Where a friend is, tagged by `kind`. `game` is there only when they share their
-        table and it has no password.
-    baylee_protocol.social.PlaceBuilding:
-      type: object
-      properties:
-        kind:
-          type: string
-          enum:
-          - building
-          description: "Discriminator: building"
-      required:
-      - kind
-      description: In the deck builder (the client says so).
-    baylee_protocol.social.PlaceHouse:
-      type: object
-      properties:
-        kind:
-          type: string
-          enum:
-          - house
-          description: "Discriminator: house"
-      required:
-      - kind
-      description: Playing the house AI in a local game (the client says so).
-    baylee_protocol.social.PlaceLobby:
-      type: object
-      properties:
-        kind:
-          type: string
-          enum:
-          - lobby
-          description: "Discriminator: lobby"
-      required:
-      - kind
-      description: In the lobby.
-    baylee_protocol.social.PlacePlaying:
-      type: object
-      properties:
-        kind:
-          type: string
-          enum:
-          - playing
-          description: "Discriminator: playing"
-        game:
-          type:
-          - string
-          - "null"
-          description: The lobby game, when shared.
-        name:
-          type: string
-          description: The table's name.
-        seats:
-          type: integer
-          format: int32
-          minimum: 0
-          maximum: 255
-          description: Its chairs.
-        running_secs:
-          type: integer
-          format: int64
-          minimum: 0
-          maximum: 4294967295
-          description: How long it has been running, in seconds.
-      required:
-      - kind
-      - name
-      - seats
-      - running_secs
-      description: Seated at a running table.
-    baylee_protocol.social.PlaceRoom:
-      type: object
-      properties:
-        kind:
-          type: string
-          enum:
-          - room
-          description: "Discriminator: room"
-        game:
-          type:
-          - string
-          - "null"
-          description: The lobby game, when shared.
-        name:
-          type: string
-          description: The room's name.
-        seats:
-          type: integer
-          format: int32
-          minimum: 0
-          maximum: 255
-          description: Its chairs.
-        taken:
-          type: integer
-          format: int32
-          minimum: 0
-          maximum: 255
-          description: How many of its chairs are taken.
-        locked:
-          type: boolean
-          description: Whether it has a password.
-      required:
-      - kind
-      - name
-      - seats
-      - taken
-      - locked
-      description: In a waiting room.
-    baylee_protocol.social.PlaceWatching:
-      type: object
-      properties:
-        kind:
-          type: string
-          enum:
-          - watching
-          description: "Discriminator: watching"
-        game:
-          type:
-          - string
-          - "null"
-          description: The lobby game, when shared.
-        name:
-          type: string
-          description: The table's name.
-      required:
-      - kind
-      - name
-      description: Watching a table.

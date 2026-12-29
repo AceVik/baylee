@@ -128,7 +128,7 @@ fn gauges(cx: &Cx<'_>, machine: &Machine) -> Vec<Gauge> {
     gauges
 }
 
-const fn named(place: PlaceName) -> Phrase {
+pub(super) const fn named(place: PlaceName) -> Phrase {
     match place {
         PlaceName::System => Phrase::ManagePlaceSystem,
         PlaceName::State => Phrase::ManagePlaceState,

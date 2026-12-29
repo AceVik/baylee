@@ -15,6 +15,7 @@ use baylee_client_core::manage::card_use::{CardList, CardUse};
 use baylee_client_core::manage::connections::Connections;
 use baylee_client_core::manage::database::Database;
 use baylee_client_core::manage::games::{End, GameDecks, GamePage, Played, Sitter};
+use baylee_client_core::manage::log::Level;
 use baylee_client_core::manage::machine::Machine;
 use baylee_client_core::manage::modes::Modes;
 use baylee_client_core::manage::notices::{Announcements, Weight};
@@ -66,6 +67,13 @@ fn questions() -> Vec<Question> {
         Question::Server { hours: 24 },
         Question::Machine,
         Question::Database,
+        Question::Today { since: Some(1) },
+        Question::Errors { days: 7 },
+        Question::Log {
+            level: Level::Info,
+            text: String::new(),
+            before: None,
+        },
     ]
     .into_iter()
     .chain(sums(30))
@@ -163,7 +171,7 @@ pub(crate) fn give(house: &House, bearer: &str, order: &Order) -> (u16, String) 
 }
 
 /// What the page reads of the answer to `question`.
-fn answer<T: DeserializeOwned>(house: &House, bearer: &str, question: &Question) -> T {
+pub(crate) fn answer<T: DeserializeOwned>(house: &House, bearer: &str, question: &Question) -> T {
     let (status, body) = house.get(Some(bearer), &question.path());
     assert_eq!(status, 200, "{question:?}: {body}");
     serde_json::from_str(&body).expect("the page reads it")
@@ -200,7 +208,7 @@ fn same_shape(at: &str, real: &Value, made: &Value) {
 
 /// What `look` finds, as soon as it finds it. It asks no oftener than a session
 /// may (240 a minute).
-async fn soon<T>(what: &str, look: impl Fn() -> Option<T>) -> T {
+pub(crate) async fn soon<T>(what: &str, look: impl Fn() -> Option<T>) -> T {
     let began = std::time::Instant::now();
     while began.elapsed() < common::WAIT_BUDGET {
         if let Some(found) = look() {
@@ -287,6 +295,14 @@ fn nobody_but_an_administrators_program_comes_in() {
         "/manage/statistics/connections?days=7&player=ada",
         "/manage/statistics/ai",
         "/manage/statistics/modes?days=31",
+        "/manage/today?since=yesterday",
+        "/manage/today?days=1",
+        "/manage/errors",
+        "/manage/errors?days=2",
+        "/manage/log?level=debug",
+        "/manage/log?before=now",
+        "/manage/log?account=ada",
+        &format!("/manage/log?find={}", "x".repeat(101)),
     ] {
         assert_eq!(house.get(Some(&admin), wrong).0, 400, "{wrong}");
     }
@@ -436,6 +452,9 @@ async fn the_answers_are_those_the_page_was_built_from() {
             Question::Server { .. } => made_up::SERVER,
             Question::Machine => made_up::MACHINE,
             Question::Database => made_up::DATABASE,
+            Question::Today { .. } => made_up::TODAY,
+            Question::Errors { .. } => made_up::ERRORS,
+            Question::Log { .. } => made_up::LOG,
             Question::CardUse { .. } => made_up::CARD_USE,
             Question::Balance { .. } => made_up::BALANCE,
             Question::People { .. } => made_up::PEOPLE,

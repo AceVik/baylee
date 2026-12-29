@@ -477,6 +477,66 @@ ManageCleared = Limpa
 ManageAnalysed = Analisada
 ManageStatements = O que o Gateway pede ao banco
 ManageStatementsHow = Pelo que é feito e em quais tabelas. Medido desde: { $moment }.
+ManageAllWell = Está tudo bem.
+ManageWantYou =
+    { $count ->
+        [one] { $count } coisa precisa de você.
+       *[other] { $count } coisas precisam de você.
+    }
+ManageSinceMoment = desde { $moment }
+ManageSinceHere = Desde a sua última visita ({ $moment })
+ManageSinceDay = Desde { $moment }
+ManageNothingNew = Nada aconteceu.
+ManageStarted = Reiniciado, versão { $version }
+ManageUpdatedTo = Atualizado para a versão { $version }
+ManageOthersOrdered =
+    { $count ->
+        [one] { $count } ordem de outro administrador
+       *[other] { $count } ordens de outros administradores
+    }
+ManageNewError = Erro novo: { $what }
+ManageMostPeople = Máximo de jogadores ao mesmo tempo: { $count }
+ManageRoomLeft = Espaço livre
+ManageToldOfNone = O gateway não é avisado de nenhum
+ManageFaultRequest = Pedido com falha
+ManageSameHour = Comparado com a mesma hora de ontem.
+ManageAtHand = À mão
+ManageCpuAndMemory = Processador e memória
+ManageWantPart = Faltando: { $part }
+ManageWantDisk = Um disco está { $share } cheio ({ $place })
+ManageWantMemory = A memória está { $share } cheia
+ManageWantBackup = O último backup bom tem { $span }
+ManageWantNoBackup = Não há backup bom
+ManageWantCertificate = O certificado expira em { $span }
+ManageWantCertificateBad = Os clientes recusam o certificado: ninguém consegue se conectar
+ManageWantAddress = Ninguém responde no endereço público
+ManageWantCentral = Não é possível contatar a Baylee Central
+ManageWantUpdate = A última atualização não deu certo
+ManageWantUpdateAsks = Uma atualização espera o seu sim
+ManageWantErrors = Pedidos com falha na última hora, mais que o normal: { $count }
+ManageWantAnswers = As partidas respondem devagar: { $time }
+ManageWantEngine = O motor de uma partida usa { $size } de memória
+ManageWantCards = A tabela de cartas tem { $span }
+ManageWantOther = Algo que esta versão não conhece precisa de você
+ManageWhatFailed = O que deu errado
+ManageWhatFailedHow = Somado por tipo e guardado por 90 dias. “…” substitui um valor.
+ManageNothingFailed = Nada deu errado.
+ManageFirstTime = Primeira
+ManageLastTime = Última
+ManageOverTime = Ao longo do tempo
+ManageErrorsWord = Erros
+ManageErrorWord = Erro
+ManageWarningsWord = Avisos
+ManageNoteWord = Nota
+ManageLogAll = Todas as linhas
+ManageLogWarnings = Avisos e erros
+ManageLogErrors = Só erros
+ManageLogTitle = Registro
+ManageLogWhole = Todas as linhas desde { $moment }. Das anteriores, avisos e erros ficam 7 dias.
+ManageLogNobody = O registro não cita contas nem endereços: “[…]” fica no lugar.
+ManageNoLine = Nenhuma linha assim.
+ManageFindLog = Buscar no registro…
+ManageShowLines = Ver as linhas
 ManageDoes = Ação
 ManageDoesRead = Lê
 ManageDoesAdd = Insere

@@ -125,16 +125,10 @@ pub enum Section {
 impl Section {
     /// The sections whose pages are not there yet: whoever builds one moves it
     /// to the end of [`Section::ALL`].
-    pub const TO_COME: [Self; 5] = [
-        Self::Services,
-        Self::Log,
-        Self::Settings,
-        Self::Orders,
-        Self::Seasons,
-    ];
+    pub const TO_COME: [Self; 4] = [Self::Services, Self::Settings, Self::Orders, Self::Seasons];
 
     /// Every section with a page, in the order of the list.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Overview,
         Self::Tables,
         Self::Games,
@@ -159,6 +153,7 @@ impl Section {
         Self::Gateways,
         Self::Audit,
         Self::Database,
+        Self::Log,
     ];
 
     /// Whose it is.
@@ -355,7 +350,11 @@ mod tests {
     fn a_section_has_a_key_and_a_name_of_its_own() {
         let keys: BTreeSet<&str> = every().map(Section::key).collect();
         assert_eq!(keys.len(), every().count());
-        assert_eq!(Section::of_key("log"), None, "its page is not there yet");
+        assert_eq!(
+            Section::of_key("seasons"),
+            None,
+            "its page is not there yet"
+        );
         for lang in Lang::ALL {
             for side in [Side::Gateway, Side::Central] {
                 let of_side = || every().filter(|section| section.side() == side);

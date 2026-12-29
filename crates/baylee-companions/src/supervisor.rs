@@ -606,6 +606,7 @@ impl Supervisor {
                 available,
                 fetching,
                 result,
+                trouble,
             } => {
                 let update = &mut self.told.update;
                 if update.result.as_ref() != Some(&result) {
@@ -614,6 +615,7 @@ impl Supervisor {
                 update.looked_at = Some(unix_now());
                 update.available = available;
                 update.result = Some(result);
+                update.trouble = trouble;
                 if fetching {
                     update.stage = Stage::Fetching;
                 } else if self.next.as_ref().is_none_or(|next| !next.update) {
@@ -625,6 +627,7 @@ impl Supervisor {
                 let set = self.assembled(Some(held)).await;
                 self.told.update.available = Some(version.to_string());
                 self.told.update.result = Some(format!("release {version} is here and checked"));
+                self.told.update.trouble = false;
                 tracing::info!("release {version} is here and checked");
                 self.next = Some(Next {
                     set,
@@ -786,6 +789,7 @@ impl Supervisor {
                 // old gateway refuses.
                 self.told.update.stage = Stage::Idle;
                 self.told.update.result = Some("the state directory takes no file".into());
+                self.told.update.trouble = true;
                 return None;
             }
         }
@@ -805,6 +809,7 @@ impl Supervisor {
                 }
                 tracing::info!("release {version} is installed");
                 self.told.update.result = Some(format!("release {version} was installed"));
+                self.told.update.trouble = false;
                 self.told.update.available = None;
             }
             self.told.update.stage = Stage::Idle;
@@ -837,6 +842,7 @@ impl Supervisor {
                 "release {version} did not come up here ({why}); {} runs again",
                 self.set.version
             ));
+            self.told.update.trouble = true;
         }
         self.told.update.stage = Stage::Idle;
         self.due = Instant::now();

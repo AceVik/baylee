@@ -12,9 +12,9 @@ use super::super::desk::sheet::Block;
 use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
 use super::super::desk::{Act, Desk, Detail};
 use super::{
-    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, DATABASE, GAME_DECKS,
-    GAMES, MACHINE, MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET, SETS, STATISTICS,
-    TABLES, central,
+    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, DATABASE, ERRORS,
+    GAME_DECKS, GAMES, LOG, MACHINE, MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET,
+    SETS, STATISTICS, TABLES, TODAY, central,
 };
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
@@ -71,6 +71,7 @@ pub fn pages(clock: Clock) -> Vec<(String, Desk)> {
             gateway: true,
             central: Some(true),
         });
+        desk.last_here(Some(NOW - 85_200));
         desk
     };
     let press = |desk: &mut Desk, act: Act| {
@@ -79,7 +80,7 @@ pub fn pages(clock: Clock) -> Vec<(String, Desk)> {
     let mut pages = Vec::new();
     for section in Section::ALL {
         let parts = match section {
-            Section::Players | Section::AiPlayers => 2,
+            Section::Players | Section::AiPlayers | Section::Log => 2,
             Section::Cards => 3,
             _ => 1,
         };
@@ -487,6 +488,13 @@ const fn of_gateway(question: &Question) -> &'static str {
         Question::Server { .. } => SERVER,
         Question::Machine => MACHINE,
         Question::Database => DATABASE,
+        Question::Today { .. } => TODAY,
+        // It is one page long.
+        Question::Log {
+            before: Some(_), ..
+        } => "{}",
+        Question::Log { before: None, .. } => LOG,
+        Question::Errors { .. } => ERRORS,
     }
 }
 

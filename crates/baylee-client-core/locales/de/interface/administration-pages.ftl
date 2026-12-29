@@ -477,6 +477,66 @@ ManageCleared = Aufgeräumt
 ManageAnalysed = Analysiert
 ManageStatements = Was das Gateway die Datenbank fragt
 ManageStatementsHow = Danach, was getan wird und in welchen Tabellen. Gemessen seit { $moment }.
+ManageAllWell = Alles in Ordnung.
+ManageWantYou =
+    { $count ->
+        [one] { $count } Sache braucht dich.
+       *[other] { $count } Sachen brauchen dich.
+    }
+ManageSinceMoment = seit { $moment }
+ManageSinceHere = Seit du zuletzt hier warst ({ $moment })
+ManageSinceDay = Seit { $moment }
+ManageNothingNew = Es ist nichts passiert.
+ManageStarted = Neu gestartet, Version { $version }
+ManageUpdatedTo = Auf Version { $version } aktualisiert
+ManageOthersOrdered =
+    { $count ->
+        [one] { $count } Anordnung eines anderen Administrators
+       *[other] { $count } Anordnungen anderer Administratoren
+    }
+ManageNewError = Neuer Fehler: { $what }
+ManageMostPeople = Meiste Spieler zugleich: { $count }
+ManageRoomLeft = Noch Platz
+ManageToldOfNone = Dem Gateway wird keine gemeldet
+ManageFaultRequest = Fehlgeschlagene Anfrage
+ManageSameHour = Verglichen mit derselben Stunde gestern.
+ManageAtHand = Zur Hand
+ManageCpuAndMemory = Prozessor und Speicher
+ManageWantPart = Fehlt: { $part }
+ManageWantDisk = Eine Festplatte ist zu { $share } voll ({ $place })
+ManageWantMemory = Der Speicher ist zu { $share } voll
+ManageWantBackup = Die letzte gute Sicherung ist { $span } alt
+ManageWantNoBackup = Es gibt keine gute Sicherung
+ManageWantCertificate = Das Zertifikat endet in { $span }
+ManageWantCertificateBad = Clients lehnen das Zertifikat ab: Niemand kann sich verbinden
+ManageWantAddress = Unter der öffentlichen Adresse antwortet niemand
+ManageWantCentral = Baylee Central ist nicht erreichbar
+ManageWantUpdate = Das letzte Update hat nicht geklappt
+ManageWantUpdateAsks = Ein Update wartet auf dein Ja
+ManageWantErrors = Fehlgeschlagene Anfragen in der letzten Stunde, mehr als üblich: { $count }
+ManageWantAnswers = Partien antworten langsam: { $time }
+ManageWantEngine = Die Engine einer Partie belegt { $size } Speicher
+ManageWantCards = Die Kartentabelle ist { $span } alt
+ManageWantOther = Etwas braucht dich, das diese Version nicht kennt
+ManageWhatFailed = Was schiefging
+ManageWhatFailedHow = Nach Art zusammengezählt und 90 Tage aufbewahrt. „…“ steht für einen Wert.
+ManageNothingFailed = Es ist nichts schiefgegangen.
+ManageFirstTime = Zuerst
+ManageLastTime = Zuletzt
+ManageOverTime = Im Verlauf
+ManageErrorsWord = Fehler
+ManageErrorWord = Fehler
+ManageWarningsWord = Warnungen
+ManageNoteWord = Hinweis
+ManageLogAll = Alle Zeilen
+ManageLogWarnings = Warnungen und Fehler
+ManageLogErrors = Nur Fehler
+ManageLogTitle = Protokoll
+ManageLogWhole = Alle Zeilen seit { $moment }. Von Älterem bleiben Warnungen und Fehler 7 Tage erhalten.
+ManageLogNobody = Das Protokoll nennt kein Konto und keine Adresse: „[…]“ steht, wo etwas davon war.
+ManageNoLine = Keine solche Zeile.
+ManageFindLog = Protokoll durchsuchen…
+ManageShowLines = Zeilen zeigen
 ManageDoes = Aktion
 ManageDoesRead = Liest
 ManageDoesAdd = Fügt ein

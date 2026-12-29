@@ -19,6 +19,9 @@ use crate::Shared;
 use crate::admin::{Refusal, db_failed};
 use crate::moderation::By;
 
+/// Where this module's own trouble is logged. Its path is that of the lines which
+/// name whom an order was about, and those are for the operator's eyes alone.
+const LOG: &str = "baylee_gateway::orders";
 /// The longest name or value a line takes.
 const LONGEST: usize = 140;
 
@@ -95,6 +98,7 @@ pub(crate) async fn written<T>(
         Ok(line) => Some(line),
         Err(why) if by.door == By::CONSOLE => {
             tracing::warn!(
+                target: LOG,
                 action = said.action,
                 "an order from the console could not be written into the audit: {why}"
             );
@@ -112,7 +116,7 @@ pub(crate) async fn written<T>(
     if let Some(line) = line
         && let Err(why) = audit::end(&state.db, line, done).await
     {
-        tracing::warn!("how an administrator's order ended could not be written: {why}");
+        tracing::warn!(target: LOG, "how an administrator's order ended could not be written: {why}");
     }
     answer
 }

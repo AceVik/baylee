@@ -13,7 +13,10 @@ use super::card_use::{CardList, CardUse};
 use super::cards::{BlockPage, CardPage, Coverage, SetCards, Sets};
 use super::central::{self, Answer, Approval, GameResult, ReportState, SetupRead};
 use super::connections::Connections;
+use super::database::Database;
 use super::games::{End, GameDecks, GamePage, Played, Sitter};
+use super::log::{Errors, Level, Log};
+use super::machine::Machine;
 use super::modes::Modes;
 use super::notices::{Announcements, Weight};
 use super::play_times::People;
@@ -22,6 +25,7 @@ use super::server::{Server, UpdateMode};
 use super::statistics::Statistics;
 use super::sums::change;
 use super::tables::Tables;
+use super::today::Today;
 use super::{Live, made_up};
 use crate::lobby::GameListing;
 
@@ -95,6 +99,11 @@ fn an_answer_of_another_age_is_read() {
     lenient::<Tables>(made_up::TABLES);
     lenient::<Server>(made_up::SERVER);
     lenient::<CardUse>(made_up::CARD_USE);
+    lenient::<Machine>(made_up::MACHINE);
+    lenient::<Database>(made_up::DATABASE);
+    lenient::<Today>(made_up::TODAY);
+    lenient::<Log>(made_up::LOG);
+    lenient::<Errors>(made_up::ERRORS);
     lenient::<Balance>(made_up::BALANCE);
     lenient::<People>(made_up::PEOPLE);
     lenient::<Connections>(made_up::CONNECTIONS);
@@ -640,6 +649,29 @@ fn the_decks_have_an_address_of_their_own() {
 }
 
 #[test]
+fn what_is_asked_of_the_machine_names_its_address() {
+    let path = |question: Question| question.path();
+    assert_eq!(
+        path(Question::Server { hours: 24 }),
+        "/manage/server?hours=24"
+    );
+    let log = |text: &str, before| {
+        path(Question::Log {
+            level: Level::Warn,
+            text: text.into(),
+            before,
+        })
+    };
+    assert_eq!(log(" ", None), "/manage/log?level=warn");
+    assert_eq!(
+        log("a&b=ü", Some(7)),
+        "/manage/log?level=warn&find=a%26b%3D%C3%BC&before=7"
+    );
+    assert_eq!(path(Question::Errors { days: 7 }), "/manage/errors?days=7");
+    assert_eq!(path(Question::Today { since: None }), "/manage/today");
+}
+
+#[test]
 fn a_question_names_its_address() {
     let path = |question: Question| question.path();
     assert_eq!(
@@ -723,10 +755,6 @@ fn a_question_names_its_address() {
     assert_eq!(
         path(Question::Set { code: "arn".into() }),
         "/manage/sets/arn"
-    );
-    assert_eq!(
-        path(Question::Server { hours: 24 }),
-        "/manage/server?hours=24"
     );
     // What is no id leads nowhere else.
     for text in ["", "..", "a/b", "a?b", "a#b", "%2e%2e", &"a".repeat(65)] {

@@ -152,6 +152,9 @@ pub struct Update {
     pub looked_at: Option<u64>,
     /// What came of the last look, download or install, as one sentence.
     pub result: Option<String>,
+    /// Whether that was a release that was refused, or that did not come up here
+    /// and gave its place back.
+    pub trouble: bool,
 }
 
 /// Everything the supervisor tells the gateway, whole each time.

@@ -1168,7 +1168,8 @@ client"; the page hides and shows, the gateway decides.
   part stays away. Nothing is ever a zero that was not counted.
 - **The gateway's**: overview, tables, finished games, players, cards (blocks
   and how complete the sets are), cards in play, statistics, balance, play
-  times, connections, AI, notices, server, database and backups. **Central's**: overview, ladder,
+  times, connections, AI, notices, server, database and backups, log and errors.
+  **Central's**: overview, ladder,
   matches, accounts, AI players, bug reports, Daily, Weekly and Tower, chat,
   gateways, history.
 - **Six groups lie over the sections**, the same six places for a gateway and for
@@ -1179,6 +1180,17 @@ client"; the page hides and shows, the gateway decides.
 - **One period for the page**: 7, 30 or 90 days, or a year; for what the machine
   measures the last hour, six or twenty-four, and 7 or 90 days at a gateway that
   says it keeps them. It stays when the section changes.
+- **The front page** answers three questions before it shows a number: whether the
+  gateway is well (one light, one sentence), what wants somebody (each with since
+  when and the one press that leads there), and what happened since the reader was
+  last here. Then the day in six figures, each against the same hour yesterday,
+  and two charts. When they were here last is this device's own note
+  (`ClientSettings::manage_visits`); whoever looks again within the hour is on the
+  same visit. A gateway from before `GET /manage/today` has the page of 0.5.4.
+- **The log's page** has two parts: what went wrong, added up by its kind, and the
+  log itself, which the gateway searches. A kind of error leads to its lines. New
+  lines come by themselves every ten seconds, except while somebody reads further
+  back or looks at one line.
 - **The server's page** begins with the machine right now (cores, and what is full
   against its limit), then what the gateway carries, then the charts, each with
   the day and the week before as thin lines, then the engines with their games. A

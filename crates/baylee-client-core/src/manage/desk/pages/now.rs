@@ -15,6 +15,7 @@ use crate::manage::games::Played;
 use crate::manage::tables::TableNow;
 use crate::manage::{GameSort, Kind, Live, game_rows, say};
 
+/// The front page of a gateway from before `GET /manage/today`.
 pub(super) fn overview(cx: &Cx<'_>) -> Page {
     let Answered::Overview(overview) = cx.get(&Wanted::Overview)? else {
         return Err(State::Loading);

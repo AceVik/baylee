@@ -12,7 +12,7 @@ const MOST: usize = 400_000;
 const LONGEST: Duration = Duration::from_secs(30);
 
 /// A place this gateway keeps files in.
-/// @openapi
+/// @openapi rename `DiskPlace`
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
@@ -26,6 +26,19 @@ pub enum Place {
     Pictures,
     /// The mirror of card images.
     Art,
+}
+
+impl Place {
+    /// Its word, as an answer writes it.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::State => "state",
+            Self::Packages => "packages",
+            Self::Pictures => "pictures",
+            Self::Art => "art",
+        }
+    }
 }
 
 /// Where the places are by the environment. One that is switched off, or whose

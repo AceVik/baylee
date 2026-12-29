@@ -99,6 +99,28 @@ pub async fn end(db: &impl ConnectionTrait, line: Uuid, done: bool) -> Result<()
     .map(drop)
 }
 
+/// How many orders somebody else than `admin` gave since `since`, and when the
+/// last of them was given.
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn others(
+    db: &impl ConnectionTrait,
+    admin: &str,
+    since: OffsetDateTime,
+) -> Result<(i64, Option<OffsetDateTime>), DbErr> {
+    db.query_one_raw(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        "SELECT count(*) AS orders, max(at) AS at FROM audit WHERE at > $1 AND admin <> $2",
+        [since.into(), admin.into()],
+    ))
+    .await?
+    .map_or(Ok((0, None)), |row| {
+        Ok((row.try_get("", "orders")?, row.try_get("", "at")?))
+    })
+}
+
 /// A page of [`A_PAGE`] lines, the newest first, older than `before`.
 ///
 /// # Errors

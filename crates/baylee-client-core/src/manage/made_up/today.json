@@ -1,0 +1,30 @@
+{
+  "at": "2026-12-24T18:30:00Z",
+  "notices": [
+    {"rule": "part", "object": "ranked", "value": null, "grave": true, "since": "2026-12-24T17:48:00Z"},
+    {"rule": "disk", "object": "art", "value": 0.873, "grave": false, "since": "2026-12-22T15:30:00Z"},
+    {"rule": "engine", "object": "game-9", "value": 1181116006.0, "grave": false, "since": "2026-12-24T18:12:00Z"}
+  ],
+  "people": {"now": 40.0, "before": 33.5},
+  "games": {"now": 13.0, "before": 11.25},
+  "answer_ms": {"now": 41.3, "before": 36.8},
+  "errors": {"now": 3.0, "before": 5.0},
+  "cpu": {"now": 0.38, "before": 0.34},
+  "memory": {"now": 0.61, "before": 0.58},
+  "disk": {"now": 0.873, "before": 0.868},
+  "backup": {
+    "at": "2026-12-24T03:15:20Z", "ok": true, "good_at": "2026-12-24T03:15:20Z", "bytes": 734003200,
+    "secs": 96, "tested_at": "2026-12-20T04:10:00Z"
+  },
+  "backups": true,
+  "since": "2026-12-23T18:50:00Z",
+  "starts": [
+    {"at": "2026-12-23T23:05:12Z", "version": "0.5.2", "update": true}
+  ],
+  "orders": {"orders": 2, "last_at": "2026-12-24T09:25:00Z"},
+  "new_errors": [
+    {"kind": "error", "place": "baylee_gateway::panic", "status": null, "text": "a task ended in a panic at crates/baylee-gateway/src/lobby/room.rs:…", "times": 1, "at": "2026-12-24T07:08:00Z"},
+    {"kind": "request", "place": "POST /lobby/games", "status": 503, "text": "no engine is free", "times": 11, "at": "2026-12-23T21:27:00Z"}
+  ],
+  "peak": {"at": "2026-12-23T20:15:00Z", "people": 47.4}
+}

@@ -28,6 +28,7 @@ pub mod database;
 pub mod desk;
 pub mod games;
 pub mod history;
+pub mod log;
 pub mod machine;
 pub mod made_up;
 pub mod modes;
@@ -40,6 +41,7 @@ pub mod server;
 pub mod statistics;
 pub mod sums;
 pub mod tables;
+pub mod today;
 
 pub use answers::{Acts, Barred, Kind, Live, Metrics, Overview, Role, Stage, Table};
 pub use history::{Column, History};

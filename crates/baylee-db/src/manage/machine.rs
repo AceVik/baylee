@@ -88,10 +88,107 @@ pub async fn kept(
 pub async fn kept_since(db: &impl ConnectionTrait) -> Result<Option<OffsetDateTime>, DbErr> {
     db.query_one_raw(Statement::from_string(
         db.get_database_backend(),
-        "SELECT min(at) AS at FROM machine_quarter",
+        format!("SELECT min(at) AS at FROM machine_quarter WHERE what NOT LIKE '{STARTED}%'"),
     ))
     .await?
     .map_or(Ok(None), |row| row.try_get("", "at"))
+}
+
+/// What a start is called in the figures, before the version that started.
+const STARTED: &str = "start ";
+
+/// Writes that the gateway started now, in `version`. It is a figure among the
+/// others and goes with those of its day.
+///
+/// # Errors
+///
+/// When the write fails.
+pub async fn started(db: &impl ConnectionTrait, version: &str) -> Result<(), DbErr> {
+    let what: String = STARTED.chars().chain(version.chars()).take(80).collect();
+    db.execute_raw(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        "INSERT INTO machine_quarter (what, at, value) VALUES ($1, now(), 1) \
+         ON CONFLICT (what, at) DO NOTHING",
+        [what.into()],
+    ))
+    .await
+    .map(drop)
+}
+
+/// A start of the gateway.
+#[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
+pub struct Start {
+    /// When.
+    pub at: OffsetDateTime,
+    /// The version that started.
+    pub version: String,
+}
+
+/// The starts since `since`, the newest first, `most` of them, and behind them
+/// the last one before.
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn starts(
+    db: &impl ConnectionTrait,
+    since: OffsetDateTime,
+    most: u32,
+) -> Result<Vec<Start>, DbErr> {
+    Start::find_by_statement(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        "WITH of AS (SELECT at, substr(what, length($3) + 1) AS version \
+             FROM machine_quarter WHERE starts_with(what, $3)) \
+         (SELECT at, version FROM of WHERE at > $1 ORDER BY at DESC LIMIT $2) \
+         UNION ALL \
+         (SELECT at, version FROM of WHERE at <= $1 ORDER BY at DESC LIMIT 1)",
+        [since.into(), i64::from(most).into(), STARTED.into()],
+    ))
+    .all(db)
+    .await
+}
+
+/// The mean of `what` from `from` until `until`, Unix seconds; `None` where
+/// nothing of it is kept.
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn mean(
+    db: &impl ConnectionTrait,
+    what: &str,
+    (from, until): (i64, i64),
+) -> Result<Option<f64>, DbErr> {
+    db.query_one_raw(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        "SELECT avg(value) AS mean FROM machine_quarter \
+         WHERE what = $1 AND at >= to_timestamp($2) AND at < to_timestamp($3)",
+        [what.into(), from.into(), until.into()],
+    ))
+    .await?
+    .map_or(Ok(None), |row| row.try_get("", "mean"))
+}
+
+/// The quarter since `since` in which `what` was highest: when it began, in
+/// Unix seconds, and how high.
+///
+/// # Errors
+///
+/// When the query fails.
+pub async fn highest(
+    db: &impl ConnectionTrait,
+    what: &str,
+    since: OffsetDateTime,
+) -> Result<Option<(i64, f64)>, DbErr> {
+    db.query_one_raw(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        "SELECT extract(epoch FROM at)::bigint AS at, value FROM machine_quarter \
+         WHERE what = $1 AND at >= $2 ORDER BY value DESC, at LIMIT 1",
+        [what.into(), since.into()],
+    ))
+    .await?
+    .map(|row| Ok((row.try_get("", "at")?, row.try_get("", "value")?)))
+    .transpose()
 }
 
 /// The database about itself.

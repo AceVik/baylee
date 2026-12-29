@@ -26,6 +26,7 @@ mod e2e_account;
 mod e2e_admin;
 mod e2e_administration;
 mod e2e_administration_full;
+mod e2e_administration_log;
 mod e2e_administration_orders;
 mod e2e_admission;
 mod e2e_art;

@@ -5410,6 +5410,9 @@ above, the same bounds, the same headers.
 | `GET /manage/server?hours=1\|6\|24\|168\|2160` | the machine, its database, sockets, people and games in steps of 1, 5 or 15 minutes, or for 7 and 90 days of 1 and 6 hours (`history`); the same hours of the day and the week before (`before`); since when that is kept (`kept_since`, 90 days at most: a client asks for more than a day only where it stands); the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it |
 | `GET /manage/machine` | the machine right now: each core, load, memory with cache and swap, what a container may use, sensors, whether the machine waits for a restart, the disks with the places on them (`system`, `state`, `packages`, `pictures`, `art`; never a path) and what lies in each, counted once an hour, the certificate, and the engine of every game with its build, processor time and memory. What cannot be read there is `null` or empty |
 | `GET /manage/database` | the database's size, version and connections, the gateway's own and how long a free one was waited for, the ten largest tables with their dead rows and last cleaning, how long the gateway's statements took, and the last backup. A statement is named by one of four words (`read`, `add`, `change`, `delete`) and the gateway's tables it touches, never by its text or a value |
+| `GET /manage/today?since=` | whether this gateway is well and what happened: `notices` (below), a few figures now and in the same hour of the day before, the last backup, and since `since` (Unix seconds; a day where it is left out, 90 days at most) its starts, how many orders other administrators gave, the kinds of error nobody saw before and when most people were here |
+| `GET /manage/log?level=info\|warn\|error&find=&before=` | the gateway's own log, the newest line first, 100 a page; `find` (100 characters) is looked for in what a line says and in the part that said it, `next` is the next page's `before`. `whole_since` is since when every line is there: of what is older, warnings and errors alone |
+| `GET /manage/errors?days=1\|7\|30` | what went wrong, by its kind, the most frequent first: how often, when first and last, in which builds, and how often in each hour, six hours or day |
 
 | order | body beside `token` | what it does |
 | --- | --- | --- |
@@ -5505,6 +5508,44 @@ saying whom they concerned (`object`, or `value` for somebody taken out of a tab
 is `NULL`); an administrator stays named as the one who ordered until the year is
 over. The same goes to the log on `baylee_gateway::audit` once an order was carried
 out.
+
+**What wants an administrator** is a closed list of rules with fixed numbers
+(`src/alerts.rs`), looked at every 30 seconds whether somebody asks or not. A
+notice says its `rule`, what it is about (`object`), how much (`value`), whether
+something fails already (`grave`) and since when. It ends by itself once what it
+says is over, and nobody dismisses one. A client that does not know a rule shows
+that there is something.
+
+| `rule` | when | `object`, `value` |
+| --- | --- | --- |
+| `part` | a part of the gateway is `missing`; grave for the agent and for who comes in | the part |
+| `disk` | more than 85 % used, grave from 95 % | a place on it, the share |
+| `memory` | more than 90 % used for ten minutes, grave from 95 % | the share |
+| `backup` | no good one for 26 hours, where the gateway is told of them; grave | its age in seconds |
+| `certificate` | it ends within 14 days, or nobody answers at the public address; grave where clients refuse it | how long it still holds |
+| `central` | a linked gateway has not reached Central for ten minutes | |
+| `update` | the last one was refused or gave its place back | |
+| `update_asks` | one waits for a yes | |
+| `errors` | more than ten requests failed in an hour, and three times as many as usual | how many |
+| `answers` | games took more than 500 ms to answer over the last minutes | the mean |
+| `engine` | one uses more than 1 GiB | its game, its bytes |
+| `cards` | the card table is a week old | its age in seconds |
+
+**What the log keeps** (`src/logring.rs`): the last 20,000 lines from `info` on,
+8 MiB at most, in memory, and warnings and errors for 7 days in the store, 20,000
+a day at most, so that a restart leaves its reason behind. They are the lines of
+this repository's own programs in the gateway's process, whatever `RUST_LOG` lets
+through to its output; never those of `baylee_gateway::audit`, which name
+accounts. A field that would name a person, an address or a key is left out, and
+what looks like an address, an e-mail or a key inside the words is `[…]`. The
+agent's and the engines' own output is not among them.
+
+**A kind of error** (`src/faults.rs`) is made of words that stand in the program,
+never of what was sent: for a request that was answered with a `5xx` its method,
+the route as the router names it, the status and the refusal's fixed text; for a
+warning or an error of the log the part and its words, with `…` for each value.
+There are 200 kinds a day, and what comes beyond is counted as one. The sums are
+kept for 90 days.
 
 **What the numbers mean.**
 

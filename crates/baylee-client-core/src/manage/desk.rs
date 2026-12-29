@@ -27,6 +27,7 @@ use crate::manage::card_use::CardList;
 use crate::manage::cards::Coverage;
 use crate::manage::central::{AiSettings, Id, ReportState};
 use crate::manage::games::{Game, Played};
+use crate::manage::log::Level;
 use crate::manage::{History, say};
 
 use moments::Clock;
@@ -152,6 +153,12 @@ pub enum Act {
     Ladder(Option<String>),
     /// Reports in a state.
     Reports(Option<ReportState>),
+    /// What went wrong over so many days.
+    ErrorDays(u16),
+    /// The log's lines from this level on.
+    Level(Level),
+    /// The log's lines with these words.
+    Lines(String),
     /// The settings of the AI players as they shall be; not sent yet.
     Settings(AiSettings),
     /// The settings as they are.
@@ -190,6 +197,8 @@ pub enum Effect {
     Link(&'static str),
     /// The search is empty again.
     Cleared,
+    /// This stands in the search now.
+    Typed(String),
 }
 
 /// A line about the last thing done.
@@ -202,7 +211,7 @@ pub struct Line {
 }
 
 /// What the lists show.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 struct Filters {
     kind: Option<Played>,
     format: Option<String>,
@@ -213,6 +222,26 @@ struct Filters {
     seats: Seats,
     ladder: Option<String>,
     reports: Option<ReportState>,
+    error_days: u16,
+    level: Level,
+}
+
+impl Default for Filters {
+    fn default() -> Self {
+        Self {
+            kind: None,
+            format: None,
+            day: None,
+            list: CardList::default(),
+            coverage: None,
+            people_only: false,
+            seats: Seats::default(),
+            ladder: None,
+            reports: None,
+            error_days: 7,
+            level: Level::default(),
+        }
+    }
 }
 
 /// A page said.
@@ -265,6 +294,8 @@ pub struct Desk {
     said_until: f64,
     /// When the section in front was opened.
     opened: f64,
+    /// When they were here last, in Unix seconds; none on the first visit.
+    since: Option<i64>,
     revision: u64,
 }
 
@@ -294,6 +325,7 @@ impl Default for Desk {
             said: None,
             said_until: 0.0,
             opened: 0.0,
+            since: None,
             revision: 0,
         }
     }
@@ -385,6 +417,14 @@ impl Desk {
         self.changed();
     }
 
+    /// When the reader was here last, before this visit ([`Visit::since`]).
+    pub fn last_here(&mut self, since: Option<i64>) {
+        if self.since != since {
+            self.since = since;
+            self.changed();
+        }
+    }
+
     /// The page put away: where one was stays, and nothing of what was read.
     #[must_use]
     pub fn put_away(&self) -> Self {
@@ -395,6 +435,7 @@ impl Desk {
             hours: self.hours,
             parts: self.parts.clone(),
             as_tables: self.as_tables.clone(),
+            since: self.since,
             revision: self.revision.wrapping_add(1),
             ..Self::default()
         }
@@ -464,11 +505,33 @@ impl Desk {
 
     /// Which of `wants` is asked for now. Each of them counts as asked.
     pub fn due(&mut self, wants: &[Wanted], now: f64) -> Vec<Wanted> {
-        wants
-            .iter()
-            .filter(|wanted| self.answers.due(wanted, now, self.opened))
-            .cloned()
-            .collect()
+        let reads_on = self.reads_the_log();
+        let mut due = Vec::new();
+        for wanted in wants {
+            let stays = reads_on && self.has_lines(wanted);
+            if !stays && self.answers.due(wanted, now, self.opened) {
+                due.push(wanted.clone());
+            }
+        }
+        due
+    }
+
+    /// Whether somebody reads back in the log or looks at one of its lines: new
+    /// lines would push what they read away under them.
+    fn reads_the_log(&self) -> bool {
+        self.view_of("log").further > 0
+            || matches!(
+                self.detail,
+                Some(Detail::Line {
+                    section: Section::Log,
+                    ..
+                })
+            )
+    }
+
+    fn has_lines(&self, wanted: &Wanted) -> bool {
+        matches!(wanted, Wanted::Gateway(Question::Log { .. }))
+            && self.answers.of(wanted).and_then(Slot::answer).is_some()
     }
 
     /// `wanted` was asked for.
@@ -521,6 +584,8 @@ impl Desk {
                 Question::Games(_) => Section::Games,
                 Question::Cards { .. } | Question::Sets => Section::Cards,
                 Question::Announcements => Section::Notices,
+                Question::Database => Section::Database,
+                Question::Log { .. } | Question::Errors { .. } => Section::Log,
                 _ => return,
             },
             Wanted::Central(question) => match question {
@@ -550,6 +615,7 @@ impl Desk {
         self.detail = None;
         self.trail.clear();
         self.opened = now;
+        self.first_page("log");
     }
 
     fn cleared(&mut self) -> Option<Effect> {
@@ -664,6 +730,22 @@ impl Desk {
             Act::Reports(state) => {
                 self.filters.reports = state;
                 self.first_page("reports");
+            }
+            Act::ErrorDays(days) => {
+                self.filters.error_days = days;
+                self.first_page("errors");
+            }
+            Act::Level(level) => {
+                self.filters.level = level;
+                self.first_page("log");
+            }
+            Act::Lines(text) => {
+                self.turn_to(Section::Log, now);
+                self.parts.insert(Section::Log, 1);
+                self.filters.level = Level::default();
+                self.find.clone_from(&text);
+                self.sought.clone_from(&text);
+                return vec![Effect::Typed(text)];
             }
             Act::Settings(settings) => self.draft = Some(settings),
             Act::Unsettled => self.draft = None,

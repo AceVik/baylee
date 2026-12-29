@@ -19,11 +19,13 @@ mod central;
 mod decks;
 mod games;
 mod ladder;
+mod log;
 mod machine;
 mod now;
 mod people;
 mod reports;
 mod statistics;
+mod today;
 mod wins;
 
 /// The controls over the section in front and its parts.
@@ -94,7 +96,7 @@ fn page(
         (Some(Detail::Account(id)), _) => accounts::account(cx, *id),
         (Some(Detail::Ai(id)), _) => accounts::ai_player(cx, *id),
         (Some(Detail::Report(id)), _) => reports::report(cx, *id),
-        (None, Section::Overview) => now::overview(cx),
+        (None, Section::Overview) => today::overview(cx),
         (None, Section::Tables) => now::tables(cx, controls),
         (None, Section::Games) => games::finished(cx, controls),
         (None, Section::Players) => people::players(cx, controls),
@@ -108,6 +110,7 @@ fn page(
         (None, Section::Notices) => people::notices(cx, controls),
         (None, Section::Server) => machine::server(cx, controls),
         (None, Section::Database) => machine::database(cx, controls),
+        (None, Section::Log) => log::log(cx, controls),
         (None, Section::Central) => central::central(cx),
         (None, Section::Ladder) => ladder::ladder(cx, controls),
         (None, Section::Matches) => ladder::matches(cx, controls),
@@ -119,14 +122,9 @@ fn page(
         (None, Section::Gateways) => central::gateways(cx),
         (None, Section::Audit) => central::audit(cx),
         // `Section::TO_COME`: no list names them and nothing leads here.
-        (
-            None,
-            Section::Services
-            | Section::Log
-            | Section::Settings
-            | Section::Orders
-            | Section::Seasons,
-        ) => Err(State::Empty(cx.text(Phrase::ManageMissing))),
+        (None, Section::Services | Section::Settings | Section::Orders | Section::Seasons) => {
+            Err(State::Empty(cx.text(Phrase::ManageMissing)))
+        }
     }
 }
 

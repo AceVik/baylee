@@ -594,6 +594,85 @@ ManageAnalysed = Analysed
 ManageStatements = What the gateway asks the database
 # Arguments: moment
 ManageStatementsHow = By what is done and in which tables. Timed since { $moment }.
+ManageAllWell = All is well.
+# Arguments: count
+ManageWantYou =
+    { $count ->
+        [one] { $count } thing wants you.
+       *[other] { $count } things want you.
+    }
+# Arguments: moment
+ManageSinceMoment = since { $moment }
+# Arguments: moment
+ManageSinceHere = Since you were last here ({ $moment })
+# Arguments: moment
+ManageSinceDay = Since { $moment }
+ManageNothingNew = Nothing has happened.
+# Arguments: version
+ManageStarted = Started again, version { $version }
+# Arguments: version
+ManageUpdatedTo = Updated to version { $version }
+# Arguments: count
+ManageOthersOrdered =
+    { $count ->
+        [one] { $count } order by another administrator
+       *[other] { $count } orders by other administrators
+    }
+# Arguments: what
+ManageNewError = New error: { $what }
+# Arguments: count
+ManageMostPeople = Most people here at once: { $count }
+ManageRoomLeft = Room left
+ManageToldOfNone = The gateway is told of none
+ManageFaultRequest = Failed request
+ManageSameHour = Compared with the same hour yesterday.
+ManageAtHand = At hand
+ManageCpuAndMemory = Processor and memory
+# Arguments: part
+ManageWantPart = Missing: { $part }
+# Arguments: share, place
+ManageWantDisk = A disk is { $share } full ({ $place })
+# Arguments: share
+ManageWantMemory = Memory is { $share } full
+# Arguments: span
+ManageWantBackup = The last good backup is { $span } old
+ManageWantNoBackup = There is no good backup
+# Arguments: span
+ManageWantCertificate = The certificate ends in { $span }
+ManageWantCertificateBad = Clients refuse the certificate: nobody can connect
+ManageWantAddress = Nobody answers at the public address
+ManageWantCentral = Baylee Central cannot be reached
+ManageWantUpdate = The last update did not come off
+ManageWantUpdateAsks = An update waits for your yes
+# Arguments: count
+ManageWantErrors = Failed requests in the last hour, more than usual: { $count }
+# Arguments: time
+ManageWantAnswers = Games answer slowly: { $time }
+# Arguments: size
+ManageWantEngine = One game’s engine uses { $size } of memory
+# Arguments: span
+ManageWantCards = The card table is { $span } old
+ManageWantOther = Something wants you that this version does not know
+ManageWhatFailed = What went wrong
+ManageWhatFailedHow = Added up by its kind and kept for 90 days. “…” stands for a value.
+ManageNothingFailed = Nothing went wrong.
+ManageFirstTime = First
+ManageLastTime = Last
+ManageOverTime = Over time
+ManageErrorsWord = Errors
+ManageErrorWord = Error
+ManageWarningsWord = Warnings
+ManageNoteWord = Note
+ManageLogAll = Every line
+ManageLogWarnings = Warnings and errors
+ManageLogErrors = Only errors
+ManageLogTitle = Log
+# Arguments: moment
+ManageLogWhole = Every line since { $moment }. Of what is older, warnings and errors are kept for 7 days.
+ManageLogNobody = The log names no account and no address: “[…]” stands where one was.
+ManageNoLine = No such line.
+ManageFindLog = Search the log…
+ManageShowLines = Show its lines
 ManageDoes = Action
 ManageDoesRead = Reads
 ManageDoesAdd = Adds

@@ -4,7 +4,8 @@ use super::administration::run;
 use super::{Sandbox, an_account, before};
 use baylee_db::accounts;
 use baylee_db::manage::audit::{self, A_PAGE, Begun, KEPT_DAYS};
-use baylee_db::manage::machine;
+use baylee_db::manage::faults::{self, Counted};
+use baylee_db::manage::{log, machine};
 use baylee_db::migration::Migrator;
 use sea_orm::{ActiveModelTrait as _, ConnectionTrait as _, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait as _;
@@ -300,4 +301,129 @@ async fn the_database_tells_its_figures_and_its_largest_tables() {
     assert_eq!(i64::try_from(names.len()).ok(), Some(figures.tables));
     assert!(tables.iter().all(|table| names.contains(&table.name)));
     assert!(names.iter().any(|name| name == "account"));
+}
+
+/// A day adds up over builds and hours, whatever came in which order, and a kind
+/// is new only once.
+#[tokio::test]
+async fn what_went_wrong_is_added_up_by_day_and_build() {
+    let sandbox = Sandbox::open("faults").await;
+    let db = &sandbox.db;
+    let now = time::OffsetDateTime::now_utc();
+    let hour = now.replace_time(time::Time::from_hms(now.hour(), 0, 0).expect("an hour"));
+    let came = |what: &str, ago: i64, times: i32| {
+        let at = hour - time::Duration::hours(ago);
+        Counted {
+            what: what.into(),
+            day: at.date(),
+            hour: at.hour(),
+            times,
+            first_at: at + time::Duration::minutes(1),
+            last_at: at + time::Duration::minutes(2),
+        }
+    };
+    let resume = "error baylee_gateway::keep a game was not resumed";
+    let refused = "POST /lobby/games 503";
+    for (build, list) in [
+        ("0.5.4", vec![came(resume, 30, 1), came(refused, 3, 2)]),
+        ("0.5.5", vec![came(refused, 3, 4), came(refused, 0, 5)]),
+    ] {
+        faults::add(db, build, &list).await.expect("added");
+    }
+    let told = |kinds: &[faults::Kind]| -> Vec<(String, i64, usize)> {
+        let of = |kind: &faults::Kind| (kind.what.clone(), kind.times, kind.builds.len());
+        kinds.iter().map(of).collect()
+    };
+    let day = faults::since(db, hour - time::Duration::hours(23), 10).await;
+    assert_eq!(told(&day.expect("a day")), [(refused.into(), 11, 2)]);
+    let long = faults::since(db, hour - time::Duration::hours(40), 10).await;
+    let long = long.expect("two days");
+    assert_eq!(
+        told(&long),
+        [(refused.into(), 11, 2), (resume.into(), 1, 1)]
+    );
+    assert_eq!(long[1].first_at, came(resume, 30, 1).first_at);
+
+    let since = hour - time::Duration::hours(23);
+    let steps = faults::steps(db, vec![refused.into()], since, 3_600).await;
+    let steps: Vec<(i64, i64)> = steps
+        .expect("steps")
+        .iter()
+        .map(|step| ((step.at - hour.unix_timestamp()) / 3_600, step.times))
+        .collect();
+    assert_eq!(steps, [(-3, 6), (0, 5)]);
+
+    let new = faults::new_since(db, hour - time::Duration::hours(10), 10).await;
+    assert_eq!(told(&new.expect("new ones")), [(refused.into(), 11, 2)]);
+}
+
+/// The log's words are looked for as they stand, and a week is all there is.
+#[tokio::test]
+async fn a_line_of_the_log_is_found_by_its_words_for_a_week() {
+    let sandbox = Sandbox::open("log").await;
+    let db = &sandbox.db;
+    let now = time::OffsetDateTime::now_utc();
+    let line = |ago: time::Duration, level: i16, said: &str| log::Line {
+        at: now - ago,
+        level,
+        part: "baylee_gateway::keep".into(),
+        said: said.into(),
+    };
+    let minute = time::Duration::minutes(1);
+    let kept = [
+        line(time::Duration::days(8), 1, "long ago"),
+        line(minute * 3, 1, "100 % of the Disk"),
+        line(minute * 2, 2, "100 games, 5_0"),
+    ];
+    log::keep(db, &kept).await.expect("kept");
+    let found = async |level: i16, find: Option<&str>| -> Vec<String> {
+        let page = log::page(db, now, (level, find), 10).await.expect("a page");
+        page.into_iter().map(|line| line.said).collect()
+    };
+    assert_eq!(
+        found(2, None).await,
+        ["100 games, 5_0", "100 % of the Disk"]
+    );
+    assert_eq!(found(1, None).await, ["100 % of the Disk"]);
+    assert_eq!(found(2, Some("0 % O")).await, ["100 % of the Disk"]);
+    assert_eq!(found(2, Some("KEEP 100 g")).await, ["100 games, 5_0"]);
+    assert_eq!(found(2, Some("5%0")).await, [""; 0]);
+    log::keep(db, &[]).await.expect("nothing");
+    let old = log::page(db, now - time::Duration::days(7), (2, None), 10).await;
+    assert!(old.expect("a page").is_empty());
+}
+
+/// A start is a figure of its own and no beginning of what is measured.
+#[tokio::test]
+async fn a_start_is_kept_with_its_version() {
+    let sandbox = Sandbox::open("starts").await;
+    let db = &sandbox.db;
+    run(
+        db,
+        "INSERT INTO machine_quarter (what, at, value) VALUES \
+             ('start 0.5.4', now() - interval '3 days', 1), \
+             ('start 0.5.5', now() - interval '1 day', 1)",
+    )
+    .await;
+    machine::started(db, "0.5.5").await.expect("started");
+    assert_eq!(machine::kept_since(db).await.expect("asked"), None);
+    let since = time::OffsetDateTime::now_utc() - time::Duration::hours(1);
+    let starts = machine::starts(db, since, 5).await.expect("the starts");
+    let versions: Vec<&str> = starts.iter().map(|of| of.version.as_str()).collect();
+    assert_eq!(
+        versions,
+        ["0.5.5", "0.5.5"],
+        "one since, and the one before"
+    );
+
+    run(
+        db,
+        "INSERT INTO machine_quarter (what, at, value) VALUES \
+             ('people', to_timestamp(1800000000), 4), \
+             ('people', to_timestamp(1800000900), 9)",
+    )
+    .await;
+    let early = time::OffsetDateTime::from_unix_timestamp(1_800_000_000).expect("a moment");
+    let most = machine::highest(db, "people", early).await.expect("asked");
+    assert_eq!(most, Some((1_800_000_900, 9.0)));
 }

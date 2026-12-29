@@ -469,6 +469,64 @@ ManageCleared = 정리됨
 ManageAnalysed = 분석됨
 ManageStatements = Gateway가 데이터베이스에 묻는 것
 ManageStatementsHow = 작업과 테이블별. 측정 시작: { $moment }
+ManageAllWell = 모두 정상입니다.
+ManageWantYou =
+    { $count ->
+       *[other] 확인할 일이 { $count }건 있습니다.
+    }
+ManageSinceMoment = { $moment }부터
+ManageSinceHere = 마지막 방문 이후({ $moment })
+ManageSinceDay = { $moment } 이후
+ManageNothingNew = 아무 일도 없었습니다.
+ManageStarted = 다시 시작됨, 버전 { $version }
+ManageUpdatedTo = 버전 { $version }(으)로 업데이트됨
+ManageOthersOrdered =
+    { $count ->
+       *[other] 다른 관리자의 지시 { $count }건
+    }
+ManageNewError = 새 오류: { $what }
+ManageMostPeople = 동시 접속 최고 인원: { $count }
+ManageRoomLeft = 여유
+ManageToldOfNone = 게이트웨이가 알림을 받지 않음
+ManageFaultRequest = 실패한 요청
+ManageSameHour = 어제 같은 시간과 비교.
+ManageAtHand = 바로 하기
+ManageCpuAndMemory = 프로세서와 메모리
+ManageWantPart = 없음: { $part }
+ManageWantDisk = 디스크 사용률 { $share }({ $place })
+ManageWantMemory = 메모리 사용률 { $share }
+ManageWantBackup = 마지막 정상 백업 후 { $span } 지남
+ManageWantNoBackup = 정상 백업이 없습니다
+ManageWantCertificate = 인증서가 { $span } 후 만료됩니다
+ManageWantCertificateBad = 클라이언트가 인증서를 거부해 아무도 접속할 수 없습니다
+ManageWantAddress = 공개 주소에서 응답이 없습니다
+ManageWantCentral = Baylee Central에 연결할 수 없습니다
+ManageWantUpdate = 마지막 업데이트에 실패했습니다
+ManageWantUpdateAsks = 업데이트가 승인을 기다립니다
+ManageWantErrors = 지난 1시간 실패한 요청(평소보다 많음): { $count }
+ManageWantAnswers = 게임 응답이 느림: { $time }
+ManageWantEngine = 한 게임의 엔진이 메모리 { $size } 사용 중
+ManageWantCards = 카드 표가 { $span } 지났습니다
+ManageWantOther = 이 버전이 모르는 항목에 확인이 필요합니다
+ManageWhatFailed = 발생한 문제
+ManageWhatFailedHow = 종류별로 합산해 90일 동안 보관합니다. “…”는 값을 대신합니다.
+ManageNothingFailed = 문제가 없었습니다.
+ManageFirstTime = 처음
+ManageLastTime = 마지막
+ManageOverTime = 시간별
+ManageErrorsWord = 오류
+ManageErrorWord = 오류
+ManageWarningsWord = 경고
+ManageNoteWord = 안내
+ManageLogAll = 모든 줄
+ManageLogWarnings = 경고와 오류
+ManageLogErrors = 오류만
+ManageLogTitle = 로그
+ManageLogWhole = { $moment } 이후의 모든 줄입니다. 그 이전은 경고와 오류만 7일 동안 보관합니다.
+ManageLogNobody = 로그에는 계정과 주소가 남지 않으며 “[…]”로 바뀝니다.
+ManageNoLine = 그런 줄이 없습니다.
+ManageFindLog = 로그 검색…
+ManageShowLines = 해당 줄 보기
 ManageDoes = 작업
 ManageDoesRead = 읽기
 ManageDoesAdd = 추가

@@ -469,6 +469,64 @@ ManageCleared = 上次清理
 ManageAnalysed = 上次分析
 ManageStatements = Gateway 向資料庫的查詢
 ManageStatementsHow = 依操作與資料表歸類。自 { $moment } 起計時。
+ManageAllWell = 一切正常。
+ManageWantYou =
+    { $count ->
+       *[other] 有 { $count } 件事需要你處理。
+    }
+ManageSinceMoment = 自 { $moment } 起
+ManageSinceHere = 自你上次來訪以來（{ $moment }）
+ManageSinceDay = 自 { $moment } 以來
+ManageNothingNew = 什麼也沒發生。
+ManageStarted = 已重新啟動，版本 { $version }
+ManageUpdatedTo = 已更新到版本 { $version }
+ManageOthersOrdered =
+    { $count ->
+       *[other] 其他管理員的 { $count } 項操作
+    }
+ManageNewError = 新錯誤：{ $what }
+ManageMostPeople = 同時在線最多：{ $count }
+ManageRoomLeft = 剩餘空間
+ManageToldOfNone = 閘道未收到備份資訊
+ManageFaultRequest = 失敗的請求
+ManageSameHour = 與昨天同一小時相比。
+ManageAtHand = 快捷操作
+ManageCpuAndMemory = 處理器與記憶體
+ManageWantPart = 缺少：{ $part }
+ManageWantDisk = 磁碟已用 { $share }（{ $place }）
+ManageWantMemory = 記憶體已用 { $share }
+ManageWantBackup = 上次成功備份已過 { $span }
+ManageWantNoBackup = 沒有成功的備份
+ManageWantCertificate = 憑證將在 { $span } 後到期
+ManageWantCertificateBad = 用戶端拒絕憑證：無人能連線
+ManageWantAddress = 公開位址無人應答
+ManageWantCentral = 無法連線 Baylee Central
+ManageWantUpdate = 上次更新未成功
+ManageWantUpdateAsks = 有更新等待你確認
+ManageWantErrors = 過去一小時失敗請求多於平常：{ $count }
+ManageWantAnswers = 對局回應緩慢：{ $time }
+ManageWantEngine = 一場對局的引擎佔用 { $size } 記憶體
+ManageWantCards = 牌表已有 { $span } 未更新
+ManageWantOther = 有此版本不認識的事項需要你處理
+ManageWhatFailed = 出錯情況
+ManageWhatFailedHow = 按類型彙總，保存 90 天。「…」代表某個值。
+ManageNothingFailed = 沒有出錯。
+ManageFirstTime = 首次
+ManageLastTime = 最近
+ManageOverTime = 隨時間
+ManageErrorsWord = 錯誤
+ManageErrorWord = 錯誤
+ManageWarningsWord = 警告
+ManageNoteWord = 提示
+ManageLogAll = 全部行
+ManageLogWarnings = 警告和錯誤
+ManageLogErrors = 僅錯誤
+ManageLogTitle = 日誌
+ManageLogWhole = 自 { $moment } 起的全部行。更早的只保留警告和錯誤 7 天。
+ManageLogNobody = 日誌不記錄帳號和位址，以「[…]」代替。
+ManageNoLine = 沒有這樣的行。
+ManageFindLog = 搜尋日誌…
+ManageShowLines = 顯示相關行
 ManageDoes = 操作
 ManageDoesRead = 讀取
 ManageDoesAdd = 新增

@@ -50,6 +50,12 @@ pub const SERVER: &str = include_str!("made_up/server.json");
 pub const MACHINE: &str = include_str!("made_up/machine.json");
 /// `GET /manage/database`.
 pub const DATABASE: &str = include_str!("made_up/database.json");
+/// `GET /manage/today`.
+pub const TODAY: &str = include_str!("made_up/today.json");
+/// `GET /manage/log?level=info`.
+pub const LOG: &str = include_str!("made_up/log.json");
+/// `GET /manage/errors?days=7`.
+pub const ERRORS: &str = include_str!("made_up/errors.json");
 
 /// What Baylee Central answers ([`super::central`]).
 pub mod central {

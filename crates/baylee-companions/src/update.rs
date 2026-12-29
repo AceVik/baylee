@@ -75,6 +75,8 @@ pub(crate) enum News {
         fetching: bool,
         /// What came of it.
         result: String,
+        /// It is a release that is refused, or did not come up here.
+        trouble: bool,
     },
     /// A newer release is here, checked, and runs on this machine.
     Ready {
@@ -244,7 +246,7 @@ impl Errands {
                 } else {
                     "this gateway is not the release's own program: build or fetch the new one"
                 };
-                self.say(Some(&newer), false, format!("{newer} is out; {why}"))
+                self.tell(Some(&newer), false, format!("{newer} is out; {why}"), bad)
                     .await;
             } else if brought.as_ref() != Some(&newer) {
                 self.say(Some(&newer), true, format!("{newer} is being fetched"))
@@ -263,7 +265,7 @@ impl Errands {
                         let _ = self.news.send(news).await;
                     }
                     Err(why) => {
-                        self.say(Some(&newer), false, format!("{newer}: {why}"))
+                        self.tell(Some(&newer), false, format!("{newer}: {why}"), true)
                             .await;
                         self.pause(retry, &choice, &mut now).await;
                         retry = (retry * 2).min(pace.look);
@@ -277,12 +279,23 @@ impl Errands {
     }
 
     async fn say(&self, available: Option<&Version>, fetching: bool, result: String) {
+        self.tell(available, fetching, result, false).await;
+    }
+
+    async fn tell(
+        &self,
+        available: Option<&Version>,
+        fetching: bool,
+        result: String,
+        trouble: bool,
+    ) {
         let _ = self
             .news
             .send(News::Looked {
                 available: available.map(ToString::to_string),
                 fetching,
                 result,
+                trouble,
             })
             .await;
     }

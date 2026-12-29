@@ -178,15 +178,7 @@ pub(super) fn over_time(cx: &Cx<'_>, server: &Server, mem: Option<u64>) -> Vec<B
             &[(Phrase::ManageMemory, Hue::One, |of| &of.mem_used)],
         )
         .limited(limit(mem, super::MEMORY_LIMIT))),
-        one(Drawn::new(
-            "people",
-            Phrase::ManagePeopleAndGames,
-            Scale::Count,
-            &[
-                (Phrase::ManageHereNow, Hue::One, |of| &of.people),
-                (Phrase::ManageRunningGames, Hue::Two, |of| &of.games),
-            ],
-        )),
+        one(people_and_games()),
         one(Drawn::new(
             "answers",
             Phrase::ManageAnswer,
@@ -229,6 +221,53 @@ pub(super) fn over_time(cx: &Cx<'_>, server: &Server, mem: Option<u64>) -> Vec<B
         pairs.push(halves(a, b));
     }
     pairs
+}
+
+/// Who was here, and how busy the machine was: the day on the front page.
+/// `mem` is the machine's memory, in bytes.
+#[expect(clippy::cast_precision_loss, reason = "a share of bytes")]
+pub(super) fn front(cx: &Cx<'_>, server: &Server, mem: Option<u64>) -> Block {
+    let mut busy = frame(
+        cx,
+        "busy",
+        Phrase::ManageCpuAndMemory,
+        Scale::Share,
+        &server.history.at,
+        server.hours,
+    );
+    let mem = mem.filter(|mem| *mem > 0).map(|mem| mem as f64);
+    let used = |history: &ServerHistory| {
+        let used = history.mem_used.iter();
+        used.map(|used| used.zip(mem).map(|(used, mem)| used / mem))
+            .collect()
+    };
+    busy.series = [
+        (Phrase::ManageCpu, Hue::One, server.history.cpu.clone()),
+        (Phrase::ManageMemory, Hue::Two, used(&server.history)),
+    ]
+    .into_iter()
+    .map(|(name, hue, mut values): (_, _, Vec<Option<f64>>)| {
+        values.resize(server.history.at.len(), None);
+        Series {
+            name: cx.text(name),
+            hue,
+            values,
+        }
+    })
+    .collect();
+    halves(people_and_games().of(cx, server), Block::Plot(busy))
+}
+
+const fn people_and_games() -> Drawn<'static> {
+    Drawn::new(
+        "people",
+        Phrase::ManagePeopleAndGames,
+        Scale::Count,
+        &[
+            (Phrase::ManageHereNow, Hue::One, |of| &of.people),
+            (Phrase::ManageRunningGames, Hue::Two, |of| &of.games),
+        ],
+    )
 }
 
 /// What a gateway from before it had more draws: its connections and its

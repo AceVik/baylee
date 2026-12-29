@@ -142,6 +142,8 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         gateway: true,
         central: (!answered).then_some(who.central),
     });
+    // They were here the evening before.
+    desk.last_here(Some(CLOCK.now - 85_200));
     let press = |desk: &mut Desk, act: Act| {
         desk.press(act, "", Lang::En, CLOCK, 0.0);
     };

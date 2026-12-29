@@ -2,6 +2,10 @@
 //! hours and days ([`charts`]), its engines, and its [`database`] with the
 //! backup.
 
+use serde::Deserialize as _;
+use serde::de::IntoDeserializer as _;
+use serde::de::value::Error as ValueError;
+
 use super::super::moments::{day_number, seconds};
 use super::super::orders::{Intent, update_mode};
 use super::super::wanted::Wanted;
@@ -12,6 +16,7 @@ use super::{
     halves,
 };
 use crate::manage::answers::{Agent, Metrics};
+use crate::manage::machine::PlaceName;
 use crate::manage::say;
 use crate::manage::server::{CardTable, Part, Server, UpdateMode, UpdateStage, Updates};
 
@@ -28,6 +33,37 @@ fn metrics<'a>(cx: &Cx<'a>) -> Option<&'a Metrics> {
         Answered::Metrics(metrics) => Some(metrics),
         _ => None,
     }
+}
+
+/// What a part of the gateway is called; none for one this client does not
+/// know.
+pub(super) fn part_name(cx: &Cx<'_>, part: &str) -> Option<String> {
+    Some(cx.text(match part {
+        "agent" => Phrase::ManagePartAgent,
+        "card-table" => Phrase::ManageCardTable,
+        "ranked" => Phrase::ManagePartRanked,
+        "central" => Phrase::ManagePartCentral,
+        "address" => Phrase::ManagePartAddress,
+        "who-comes-in" => Phrase::ManagePartDoor,
+        _ => return None,
+    }))
+}
+
+/// What a place the gateway keeps files in is called.
+pub(super) fn place_name(cx: &Cx<'_>, place: &str) -> String {
+    let place: Result<_, ValueError> = PlaceName::deserialize(place.into_deserializer());
+    cx.text(health::named(place.unwrap_or_default()))
+}
+
+/// The last day in two charts, for the front page.
+pub(super) fn a_day(cx: &Cx<'_>) -> Block {
+    let server = match cx.at_gateway(Question::Server { hours: 24 }) {
+        Ok(Answered::Server(server)) => server,
+        Ok(_) => return Block::State(State::Loading),
+        Err(state) => return Block::State(state),
+    };
+    let memory = metrics(cx).and_then(|metrics| metrics.host.mem_total);
+    charts::front(cx, server, memory)
 }
 
 /// The database and its backup.
@@ -304,15 +340,7 @@ fn parts(cx: &Cx<'_>, parts: &[Part]) -> Table {
     let rows = parts
         .iter()
         .map(|part| {
-            let name = match part.part.as_str() {
-                "agent" => cx.text(Phrase::ManagePartAgent),
-                "card-table" => cx.text(Phrase::ManageCardTable),
-                "ranked" => cx.text(Phrase::ManagePartRanked),
-                "central" => cx.text(Phrase::ManagePartCentral),
-                "address" => cx.text(Phrase::ManagePartAddress),
-                "who-comes-in" => cx.text(Phrase::ManagePartDoor),
-                other => other.to_owned(),
-            };
+            let name = part_name(cx, &part.part).unwrap_or_else(|| part.part.clone());
             let (state, tone) = match part.state.as_str() {
                 "starting" => (cx.text(Phrase::ManagePartStarting), Tone::Warn),
                 "running" => (cx.text(Phrase::ManagePartRunning), Tone::Good),

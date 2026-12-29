@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::card_use::CardList;
 use super::cards::Coverage;
 use super::games::Played;
+use super::log::{Level, MAX_FIND};
 use super::notices::Weight;
 use super::server::UpdateMode;
 
@@ -173,6 +174,27 @@ pub enum Question {
     /// The database and its backup. Answered with
     /// [`super::database::Database`].
     Database,
+    /// What wants somebody, and what happened since they were last here.
+    /// Answered with [`super::today::Today`].
+    Today {
+        /// Unix seconds; none for the last day.
+        since: Option<i64>,
+    },
+    /// The gateway's own log, a page at a time. Answered with
+    /// [`super::log::Log`].
+    Log {
+        /// The least grave there is to be.
+        level: Level,
+        /// Words to be found, at most [`super::log::MAX_FIND`] characters.
+        text: String,
+        /// The `next` of the page before.
+        before: Option<i64>,
+    },
+    /// What went wrong, by its kind. Answered with [`super::log::Errors`].
+    Errors {
+        /// One of [`super::log::ERROR_DAYS`].
+        days: u16,
+    },
 }
 
 impl Question {
@@ -237,6 +259,27 @@ impl Question {
             Self::Server { hours } => format!("/manage/server?hours={hours}"),
             Self::Machine => "/manage/machine".to_owned(),
             Self::Database => "/manage/database".to_owned(),
+            Self::Today { since } => {
+                let since = since.map(|since| since.to_string());
+                address("/manage/today", &[("since", since.as_deref())])
+            }
+            Self::Log {
+                level,
+                text,
+                before,
+            } => {
+                let text: String = text.trim().chars().take(MAX_FIND).collect();
+                let before = before.map(|before| before.to_string());
+                address(
+                    "/manage/log",
+                    &[
+                        ("level", Some(level.key())),
+                        ("find", Some(&text)),
+                        ("before", before.as_deref()),
+                    ],
+                )
+            }
+            Self::Errors { days } => format!("/manage/errors?days={days}"),
         }
     }
 }

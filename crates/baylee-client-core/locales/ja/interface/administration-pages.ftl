@@ -469,6 +469,64 @@ ManageCleared = 整理
 ManageAnalysed = 分析
 ManageStatements = データベースへのクエリ
 ManageStatementsHow = 操作とテーブルごと。計測開始: { $moment }
+ManageAllWell = すべて正常です。
+ManageWantYou =
+    { $count ->
+       *[other] { $count }件の確認が必要です。
+    }
+ManageSinceMoment = { $moment }から
+ManageSinceHere = 前回の訪問以降（{ $moment }）
+ManageSinceDay = { $moment }以降
+ManageNothingNew = 何も起きていません。
+ManageStarted = 再起動、バージョン { $version }
+ManageUpdatedTo = バージョン { $version } に更新
+ManageOthersOrdered =
+    { $count ->
+       *[other] 他の管理者の操作 { $count }件
+    }
+ManageNewError = 新しいエラー: { $what }
+ManageMostPeople = 同時接続の最大人数: { $count }
+ManageRoomLeft = 空き
+ManageToldOfNone = ゲートウェイに通知がありません
+ManageFaultRequest = 失敗したリクエスト
+ManageSameHour = 昨日の同じ時間との比較。
+ManageAtHand = すぐできること
+ManageCpuAndMemory = プロセッサとメモリ
+ManageWantPart = 不足: { $part }
+ManageWantDisk = ディスクの使用率 { $share }（{ $place }）
+ManageWantMemory = メモリの使用率 { $share }
+ManageWantBackup = 最後の正常なバックアップから { $span }
+ManageWantNoBackup = 正常なバックアップがありません
+ManageWantCertificate = 証明書はあと { $span } で切れます
+ManageWantCertificateBad = 証明書が拒否され、誰も接続できません
+ManageWantAddress = 公開アドレスが応答しません
+ManageWantCentral = Baylee Centralに接続できません
+ManageWantUpdate = 前回の更新は失敗しました
+ManageWantUpdateAsks = 更新が承認を待っています
+ManageWantErrors = 直近1時間の失敗リクエスト（通常より多い）: { $count }
+ManageWantAnswers = ゲームの応答が遅い: { $time }
+ManageWantEngine = ゲーム1件のエンジンが { $size } のメモリを使用
+ManageWantCards = カード表は { $span } 前のものです
+ManageWantOther = このバージョンが知らない項目に確認が必要です
+ManageWhatFailed = 発生したエラー
+ManageWhatFailedHow = 種類ごとに集計し、90日間保存します。「…」は値の代わりです。
+ManageNothingFailed = エラーはありません。
+ManageFirstTime = 最初
+ManageLastTime = 最後
+ManageOverTime = 推移
+ManageErrorsWord = エラー
+ManageErrorWord = エラー
+ManageWarningsWord = 警告
+ManageNoteWord = 情報
+ManageLogAll = すべての行
+ManageLogWarnings = 警告とエラー
+ManageLogErrors = エラーのみ
+ManageLogTitle = ログ
+ManageLogWhole = { $moment } 以降の全行です。それ以前は警告とエラーのみ7日間保存されます。
+ManageLogNobody = ログにはアカウントもアドレスも記録されず、「[…]」で置き換えられます。
+ManageNoLine = 該当する行はありません。
+ManageFindLog = ログを検索…
+ManageShowLines = 該当行を表示
 ManageDoes = 操作
 ManageDoesRead = 読み取り
 ManageDoesAdd = 追加

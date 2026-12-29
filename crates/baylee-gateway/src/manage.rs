@@ -13,8 +13,9 @@
 //! `modes`), the finished games (`games`), accounts
 //! and bans (`players`), cards, their blocks and the sets (`cards`),
 //! announcements and lines to a table (`notices`), how the tables stand and
-//! taking a person out of a waiting room (`tables`), and a day of the machine
-//! (`machine`).
+//! taking a person out of a waiting room (`tables`), the machine and its database
+//! over months (`machine`), the gateway's own log and what went wrong (`log`), and
+//! what wants an administrator and happened since they were last here (`today`).
 //! Who may come in, the link to Central, sign-ins, tokens, model keys and terms
 //! are not here, nothing here deletes anything, and nothing here reads a hand,
 //! a chat line, a deck or an address.
@@ -63,8 +64,9 @@ mod cards;
 mod connections;
 mod decks;
 mod games;
+mod log;
 mod looks;
-mod machine;
+pub(crate) mod machine;
 mod modes;
 mod notices;
 mod orders;
@@ -74,6 +76,7 @@ mod period;
 mod players;
 mod statistics;
 mod tables;
+mod today;
 pub(crate) mod updates;
 
 pub(crate) use games::unsettled;
@@ -97,6 +100,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::admin::{ConsoleLive, ConsoleStats, MetricsAsked, Most, Refusal, TableKind, Unlisted};
+use crate::alerts::Alerts;
 use crate::audit::Said;
 use crate::central::{Administrator, Word};
 use crate::metrics::MetricsSnapshot;
@@ -161,6 +165,8 @@ pub(crate) struct Limits {
     searches: Searches,
     /// Held by whoever writes the choice about updates.
     choosing: tokio::sync::Mutex<()>,
+    /// What wants an administrator now.
+    pub(crate) alerts: Alerts,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
     metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
 }
@@ -263,6 +269,7 @@ impl Limits {
             choosing: tokio::sync::Mutex::default(),
             live: Held::new(),
             metrics: Held::new(),
+            alerts: Alerts::default(),
         })
     }
 
@@ -310,6 +317,8 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(notices::routes())
         .merge(tables::routes())
         .merge(machine::routes())
+        .merge(log::routes())
+        .merge(today::routes())
         .merge(own::routes())
         .route_layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), guard))

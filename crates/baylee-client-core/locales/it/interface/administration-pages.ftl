@@ -477,6 +477,66 @@ ManageCleared = Ripulita
 ManageAnalysed = Analizzata
 ManageStatements = Cosa chiede il Gateway al database
 ManageStatementsHow = Per azione e tabelle. Misurato da: { $moment }.
+ManageAllWell = Tutto a posto.
+ManageWantYou =
+    { $count ->
+        [one] { $count } cosa richiede attenzione.
+       *[other] { $count } cose richiedono attenzione.
+    }
+ManageSinceMoment = da { $moment }
+ManageSinceHere = Dalla tua ultima visita ({ $moment })
+ManageSinceDay = Da { $moment }
+ManageNothingNew = Non è successo nulla.
+ManageStarted = Riavviato, versione { $version }
+ManageUpdatedTo = Aggiornato alla versione { $version }
+ManageOthersOrdered =
+    { $count ->
+        [one] { $count } ordine di un altro amministratore
+       *[other] { $count } ordini di altri amministratori
+    }
+ManageNewError = Nuovo errore: { $what }
+ManageMostPeople = Massimo di giocatori insieme: { $count }
+ManageRoomLeft = Spazio libero
+ManageToldOfNone = Il gateway non ne riceve notizia
+ManageFaultRequest = Richiesta fallita
+ManageSameHour = Rispetto alla stessa ora di ieri.
+ManageAtHand = A portata di mano
+ManageCpuAndMemory = Processore e memoria
+ManageWantPart = Manca: { $part }
+ManageWantDisk = Un disco è pieno al { $share } ({ $place })
+ManageWantMemory = La memoria è piena al { $share }
+ManageWantBackup = L’ultimo backup riuscito risale a { $span } fa
+ManageWantNoBackup = Nessun backup riuscito
+ManageWantCertificate = Il certificato scade tra { $span }
+ManageWantCertificateBad = I client rifiutano il certificato: nessuno può collegarsi
+ManageWantAddress = Nessuno risponde all’indirizzo pubblico
+ManageWantCentral = Baylee Central non è raggiungibile
+ManageWantUpdate = L’ultimo aggiornamento non è riuscito
+ManageWantUpdateAsks = Un aggiornamento attende il tuo sì
+ManageWantErrors = Richieste fallite nell’ultima ora, più del solito: { $count }
+ManageWantAnswers = Le partite rispondono lentamente: { $time }
+ManageWantEngine = Il motore di una partita usa { $size } di memoria
+ManageWantCards = La tabella delle carte ha { $span }
+ManageWantOther = Qualcosa che questa versione non conosce richiede attenzione
+ManageWhatFailed = Cosa è andato storto
+ManageWhatFailedHow = Sommato per tipo e conservato 90 giorni. «…» sta per un valore.
+ManageNothingFailed = Nulla è andato storto.
+ManageFirstTime = Prima volta
+ManageLastTime = Ultima volta
+ManageOverTime = Nel tempo
+ManageErrorsWord = Errori
+ManageErrorWord = Errore
+ManageWarningsWord = Avvisi
+ManageNoteWord = Nota
+ManageLogAll = Tutte le righe
+ManageLogWarnings = Avvisi ed errori
+ManageLogErrors = Solo errori
+ManageLogTitle = Registro
+ManageLogWhole = Tutte le righe da { $moment }. Di quelle precedenti, avvisi ed errori restano 7 giorni.
+ManageLogNobody = Il registro non nomina account né indirizzi: «[…]» sta al loro posto.
+ManageNoLine = Nessuna riga del genere.
+ManageFindLog = Cerca nel registro…
+ManageShowLines = Mostra le righe
 ManageDoes = Azione
 ManageDoesRead = Legge
 ManageDoesAdd = Aggiunge

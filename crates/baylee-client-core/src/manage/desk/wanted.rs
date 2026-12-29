@@ -17,7 +17,7 @@ use crate::manage::asks::Question;
 use crate::manage::central::{Answer, Id, ReportState, Seated};
 use crate::manage::{
     Live, Metrics, Overview, ai_results, balance, card_use, cards, connections, database, games,
-    machine, modes, notices, play_times, players, server, statistics, tables,
+    log, machine, modes, notices, play_times, players, server, statistics, tables, today,
 };
 
 const DAY: i64 = 86_400;
@@ -249,11 +249,16 @@ impl Wanted {
     fn every(&self) -> f64 {
         match self {
             _ if self.is_of_this_moment() => 5.0,
-            Self::Gateway(Question::Machine) => 10.0,
+            Self::Gateway(Question::Machine | Question::Today { .. } | Question::Log { .. }) => {
+                10.0
+            }
             Self::Overview => 30.0,
             Self::Directory
             | Self::Gateway(
-                Question::Announcements | Question::Server { .. } | Question::Database,
+                Question::Announcements
+                | Question::Server { .. }
+                | Question::Database
+                | Question::Errors { .. },
             )
             | Self::Central(AtCentral::Overview | AtCentral::AiPlayers) => 60.0,
             // Counted at most once a minute, and a long answer besides.
@@ -330,6 +335,12 @@ pub enum Answered {
     Machine(Box<machine::Machine>),
     /// [`Question::Database`].
     Database(Box<database::Database>),
+    /// [`Question::Today`].
+    Today(Box<today::Today>),
+    /// [`Question::Log`].
+    Log(log::Log),
+    /// [`Question::Errors`].
+    Errors(log::Errors),
     /// Central's.
     Central(Box<Answer>),
 }
@@ -364,6 +375,9 @@ impl Question {
             Self::Server { .. } => Answered::Server(read(answer)?),
             Self::Machine => Answered::Machine(read(answer)?),
             Self::Database => Answered::Database(read(answer)?),
+            Self::Today { .. } => Answered::Today(read(answer)?),
+            Self::Log { .. } => Answered::Log(read(answer)?),
+            Self::Errors { .. } => Answered::Errors(read(answer)?),
         })
     }
 }
