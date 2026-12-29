@@ -243,12 +243,15 @@ fn released(root: &Path, work: &Path, target: &Path, out: &Path) -> Result<()> {
     let _ = fs::remove_dir_all(out);
     fs::create_dir_all(out)?;
     let source = checked_out(root, work, OLD)?;
+    // A target of its own: the release has the version of the tree it is
+    // tried against, and cargo would take one's build for the other's.
+    let target = target.join("joint-old");
     let built = target.join(PROFILE);
     let build = |args: &[&str]| {
         done(
             cargo()
                 .current_dir(&source)
-                .env("CARGO_TARGET_DIR", target)
+                .env("CARGO_TARGET_DIR", &target)
                 .env_remove("BAYLEE_BUILD_STAMP")
                 .args(["build", "--locked", "--profile", PROFILE])
                 .args(args),
