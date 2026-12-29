@@ -202,11 +202,15 @@ mod tests {
             let (mine, theirs) = (&table.slots[0], &table.slots[1]);
             assert!(mine.half_extent.y > theirs.half_extent.y);
             // An attacker of each steps out of its row, and still no card of
-            // the two meets.
-            let reach = f32::midpoint(mine.lane_height(), theirs.lane_height());
+            // the two meets. A folded row has none.
+            let high = |slot: &SeatSlot| {
+                let at = LaneKind::ALL.iter().position(|l| *l == LaneKind::Creatures);
+                slot.lane_height() * slot.rows[at.unwrap()]
+            };
+            let reach = f32::midpoint(high(mine), high(theirs));
             let apart =
                 theirs.lane_center(LaneKind::Creatures).y - mine.lane_center(LaneKind::Creatures).y;
-            assert!(apart - reach >= GAP, "{rows:?}: {apart} for {reach}");
+            assert!(apart - reach > GAP - 1e-3, "{rows:?}: {apart} for {reach}");
         }
     }
 

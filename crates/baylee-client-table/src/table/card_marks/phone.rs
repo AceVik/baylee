@@ -1,7 +1,7 @@
 //! A phone's plates and strips, grown until they are read
 //! (`client-core::phonemarks`). Off a phone they lie as they were laid.
 
-use super::{Upright, card_px, on_card, strip_transform};
+use super::{Upright, card_px, on_card, reads_upside_down, strip_transform};
 use crate::Duel;
 use crate::table::{Lens, ShownRig};
 use baylee_client_core::tableview::TableFrame;
@@ -39,13 +39,17 @@ pub struct StripSize {
 }
 
 impl StripSize {
-    /// As [`PlateSize::laid`]. Grown it lies on its own card's art.
-    fn laid(self, card_px: Option<f32>) -> Transform {
-        let Some(card_px) = card_px else {
+    /// As [`PlateSize::laid`]. Grown it lies on its own card's art, and is
+    /// turned about its own middle where it would read upside down.
+    fn laid(self, seen: Option<(f32, bool)>) -> Transform {
+        let Some((card_px, turned)) = seen else {
             return strip_transform(self.rung, self.offset);
         };
-        let (quad, grow) = phonemarks::strip(self.rect, card_px);
-        on_card(self.rung, quad).with_scale(Vec3::new(grow, grow, 1.0))
+        let (quad, grow) = phonemarks::strip(self.rect, card_px, turned);
+        let turn = if turned { std::f32::consts::PI } else { 0.0 };
+        on_card(self.rung, quad)
+            .with_scale(Vec3::new(grow, grow, 1.0))
+            .with_rotation(Quat::from_rotation_z(turn))
     }
 }
 
@@ -67,6 +71,7 @@ pub fn read_on_a_phone(
     ) else {
         return;
     };
+    let eye = rig.eye();
     let lens = (duel.canvas_frame == Some(TableFrame::Phone)).then(|| Lens::new(rig, window));
     let drawn = |card: &Transform| card_px(lens.as_ref()?, card);
     for (parent, size, mut upright, mut local) in &mut plates {
@@ -83,7 +88,7 @@ pub fn read_on_a_phone(
         let Ok(card) = cards.get(parent.parent()) else {
             continue;
         };
-        let want = size.laid(drawn(card));
+        let want = size.laid(drawn(card).map(|px| (px, reads_upside_down(card.rotation, &eye))));
         if differs(&local, &want) {
             *local = want;
         }
@@ -91,5 +96,7 @@ pub fn read_on_a_phone(
 }
 
 fn differs(at: &Transform, want: &Transform) -> bool {
-    !at.translation.abs_diff_eq(want.translation, 1e-4) || !at.scale.abs_diff_eq(want.scale, 1e-3)
+    !at.translation.abs_diff_eq(want.translation, 1e-4)
+        || !at.scale.abs_diff_eq(want.scale, 1e-3)
+        || !at.rotation.abs_diff_eq(want.rotation, 1e-3)
 }
