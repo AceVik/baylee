@@ -549,6 +549,21 @@ impl Account {
         Ok(())
     }
 
+    /// What it brings to the game. `handle` is its name where the sign-in said
+    /// it already; Central is asked otherwise.
+    pub fn arrival(&mut self, handle: Option<String>) -> crate::Arrival {
+        // Not worth a refused sign-in: an older name that could not be removed
+        // now goes with the next save.
+        let _ = self.retire_old_names();
+        crate::Arrival {
+            public_id: self.public_id(),
+            handle: handle.or_else(|| self.profile_handle()),
+            preferences: self.data.preferences.clone(),
+            gateways: self.data.gateways.clone(),
+            terms_open: self.central_terms_open(),
+        }
+    }
+
     /// The key of this device's local chat vault whose 32-byte scope is
     /// `scope` (`docs/password-vault.md` §"The account key"), derived from the
     /// master key, which never leaves the SDK. Opens that vault without the

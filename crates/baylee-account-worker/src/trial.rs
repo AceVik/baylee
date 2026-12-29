@@ -1,7 +1,7 @@
 //! What only the browser test starts (`examples/trial.rs` of
 //! `baylee-account-page`).
 use crate::{serve_from, store};
-use baylee_account::Endpoint;
+use baylee_account::{Account, Endpoint, Error, clerk::far::Door};
 use js_sys::{Array, JSON, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::{JsCast as _, prelude::*};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -15,7 +15,7 @@ fn scope() -> Result<DedicatedWorkerGlobalScope, JsValue> {
 /// [`crate::serve`] with the stand-in Central its own address names. Asked on
 /// the channel `memory`, it hands the test's server this worker's memory.
 #[wasm_bindgen]
-pub fn serve_trial() -> Result<(), JsValue> {
+pub fn serve_trial(early: &Array) -> Result<(), JsValue> {
     let shown = BroadcastChannel::new("memory")?;
     let show = Closure::<dyn FnMut()>::new({
         let shown = shown.clone();
@@ -32,7 +32,47 @@ pub fn serve_trial() -> Result<(), JsValue> {
 
     let address = scope()?.location().search();
     let central = address.trim_start_matches("?central=");
-    serve_from(Endpoint::development(central).map_err(|error| error.to_string())?)
+    let central = Endpoint::development(central).map_err(|error| error.to_string())?;
+    serve_from(central, Link, early)
+}
+
+const CODE: &str = "#code=made-up";
+const BEGUN: &[u8] = b"begun";
+const KEPT: &[u8] = b"made-up-session";
+
+/// The page's sign-in with a stand-in Central, whose one pairing link does the
+/// website's part: the page is sent to itself.
+struct Link;
+
+fn claim(central: &Endpoint) -> Result<Account, Error> {
+    Account::claim_pairing(central.clone(), &[7; 32], &[9; 32])?
+        .redeem()?
+        .accept()
+}
+
+impl Door for Link {
+    fn begin(&self, _: &Endpoint) -> Result<(String, Zeroizing<Vec<u8>>), Error> {
+        let page = scope().map_err(|_| Error::Unavailable)?.location();
+        let address = format!("{}/{}{CODE}", page.origin(), page.search());
+        Ok((address, Zeroizing::new(BEGUN.into())))
+    }
+    fn redeem(&self, central: &Endpoint, begun: &[u8], fragment: &str) -> Result<Account, Error> {
+        if (begun, fragment) == (BEGUN, CODE) {
+            claim(central)
+        } else {
+            Err(Error::Rejected)
+        }
+    }
+    fn put_away(&self, _: &Account) -> Result<Zeroizing<Vec<u8>>, Error> {
+        Ok(Zeroizing::new(KEPT.into()))
+    }
+    fn take_up(&self, central: &Endpoint, kept: &[u8]) -> Result<Account, Error> {
+        if kept == KEPT {
+            claim(central)
+        } else {
+            Err(Error::Rejected)
+        }
+    }
 }
 
 async fn show_memory() -> Result<(), JsValue> {
@@ -61,14 +101,17 @@ pub async fn store_trial() -> Result<(), JsValue> {
     scope.post_message(&word)
 }
 
+/// A record of its own, beside the account's.
+const RECORD: &str = "trial";
+
 fn made_up() -> Zeroizing<Vec<u8>> {
     Zeroizing::new((1..=96).collect())
 }
 
 async fn keep() -> Result<Object, JsValue> {
-    store::keep(&made_up(), b"one").await?;
+    store::keep(RECORD, &made_up(), b"one").await?;
     let table = store::table(IdbTransactionMode::Readonly).await?;
-    let record = store::done(&table.get(&store::RECORD.into())?).await?;
+    let record = store::done(&table.get(&RECORD.into())?).await?;
     let sealed = Uint8Array::new(&Reflect::get(&record, &"sealed".into())?).to_vec();
     let key = Reflect::get(&record, &"key".into())?.dyn_into()?;
     let export = scope()?.crypto()?.subtle().export_key("raw", &key)?;
@@ -83,15 +126,17 @@ async fn keep() -> Result<Object, JsValue> {
 
 async fn take() -> Result<Object, JsValue> {
     let taken = async |bound: &[u8]| -> JsValue {
-        store::take(bound).await.map_or(JsValue::NULL, |plain| {
-            Array::from(&Uint8Array::from(plain.as_slice())).into()
-        })
+        store::take(RECORD, bound)
+            .await
+            .map_or(JsValue::NULL, |plain| {
+                Array::from(&Uint8Array::from(plain.as_slice())).into()
+            })
     };
     let own = taken(b"one").await;
     let others = taken(b"two").await;
     let own_after_that = taken(b"one").await;
-    store::keep(&made_up(), b"one").await?;
-    store::forget().await?;
+    store::keep(RECORD, &made_up(), b"one").await?;
+    store::forget(RECORD).await?;
     store::object(&[
         ("own", own),
         ("others", others),

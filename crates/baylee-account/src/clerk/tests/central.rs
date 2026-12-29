@@ -46,6 +46,7 @@ struct Kept {
     revision: u64,
     presence: Choice,
     revoked: bool,
+    down: bool,
     asked: Vec<serde_json::Value>,
     /// The next request finds Central busy; when one did, and how long it was
     /// until the one after.
@@ -75,6 +76,7 @@ impl Central {
             revision: 1,
             presence: Choice::Online,
             revoked: false,
+            down: false,
             asked: Vec::new(),
             busy: false,
             turned_away: None,
@@ -122,6 +124,11 @@ impl Central {
         self.kept.lock().unwrap().revoked = true;
     }
 
+    /// Answers no request until it is up again.
+    pub(super) fn be_down(&self, down: bool) {
+        self.kept.lock().unwrap().down = down;
+    }
+
     /// Turns the next request away as a busy Central does.
     pub(super) fn be_busy_once(&self) {
         let mut kept = self.kept.lock().unwrap();
@@ -133,15 +140,9 @@ impl Central {
         self.kept.lock().unwrap().waited
     }
 
-    /// Forgets the sign-in's own requests, which a page makes itself.
-    pub(super) fn forget_the_sign_in(&self) {
-        let mut kept = self.kept.lock().unwrap();
-        let from = kept
-            .asked
-            .iter()
-            .position(|asked| asked["operation"] == "terms_status")
-            .map_or(0, |at| at + 1);
-        kept.asked.drain(..from);
+    /// Forgets what was asked until now, the sign-in's requests.
+    pub(super) fn forget_what_was_asked(&self) {
+        self.kept.lock().unwrap().asked.clear();
     }
 
     /// Every sign-in finds the account as it was made.
@@ -299,6 +300,9 @@ fn serve(mut stream: TcpStream, kept: &Mutex<Kept>) {
     let mut body = vec![0; length];
     stream.read_exact(&mut body).unwrap();
     let mut kept = kept.lock().unwrap();
+    if kept.down {
+        return reply(stream, "503 Service Unavailable", &origin, &[]);
+    }
     if let Some(at) = kept.turned_away.take() {
         kept.waited = Some(at.elapsed());
     }

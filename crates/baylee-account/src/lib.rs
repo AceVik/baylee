@@ -43,11 +43,11 @@ pub use central_api::{
 pub use central_client as sdk;
 #[cfg(feature = "asks")]
 pub use said::{
-    AccountSummary, CreatedInvite, FriendInvites, GatewayDeckImport, MAX_INVITE_EMAIL, NewInvite,
-    Own, OwnPicture, Part, PictureNotice, PictureReason, PictureRefusal, Polled, RankedConsent,
-    RankedDeck, RankedHost, RankedHostDocument, RankedHostDocuments, RankedPlay, RankedSeat,
-    RankedTableDecks, SeatRefusal, Sent, SignedIn, Started, TowerHttp, TowerPlay, TowerSeat,
-    TowerSocket, UploadBlock, check_advent_image, plausible_email, saved_over,
+    AccountSummary, Arrival, CreatedInvite, FriendInvites, GatewayDeckImport, MAX_INVITE_EMAIL,
+    NewInvite, Own, OwnPicture, Part, PictureNotice, PictureReason, PictureRefusal, Polled,
+    RankedConsent, RankedDeck, RankedHost, RankedHostDocument, RankedHostDocuments, RankedPlay,
+    RankedSeat, RankedTableDecks, SeatRefusal, Sent, SignedIn, Started, TowerHttp, TowerPlay,
+    TowerSeat, TowerSocket, UploadBlock, check_advent_image, plausible_email, saved_over,
 };
 #[cfg(any(feature = "asks", feature = "http"))]
 pub use said::{Admission, ChallengeSeat, Turned};

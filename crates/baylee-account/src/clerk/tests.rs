@@ -2,16 +2,19 @@
 //! this program and once in another, which here is another thread.
 mod browser;
 mod central;
+mod door;
+mod errands;
 mod job;
 
 use super::{
     Ask, Asked, Clerk,
-    far::{CHECK_EVERY, Far, Knock, Message, Opened, RENEW_EVERY, Served},
+    far::{CHECK_EVERY, Far, Kept, Knock, Message, Opened, RENEW_EVERY},
     wire::{self, Crosses},
 };
 use crate::{Admission, Endpoint, Error, GatewayDeckImport, TowerHttp};
 use central::Central;
 use central_api::{Token, presence::Choice, tower_access::Grant};
+use door::{CODE, Memory, Program, at_once, program, serving};
 use job::job;
 use std::{
     pin::pin,
@@ -37,15 +40,15 @@ impl Wake for Bell {
 }
 
 /// The account's program: another thread, with nothing but bytes between.
-fn elsewhere(served: impl FnOnce() -> Served + Send + 'static) -> (Far, Receiver<Message>) {
+fn elsewhere(served: impl FnOnce() -> Program + Send + 'static) -> (Far, Receiver<Message>) {
     let (to_account, asked) = mpsc::channel::<Message>();
     let (say, said) = mpsc::channel();
     std::thread::spawn(move || {
         let mut served = served();
         while served.lives() {
             let answer = match asked.recv_timeout(Duration::from_millis(5)) {
-                Ok(message) => served.hear(&message),
-                Err(RecvTimeoutError::Timeout) => served.tick(Instant::now()),
+                Ok(message) => at_once(served.hear(&message)),
+                Err(RecvTimeoutError::Timeout) => at_once(served.tick(Instant::now())),
                 Err(RecvTimeoutError::Disconnected) => return,
             };
             if answer.is_some_and(|answer| say.send(answer).is_err()) {
@@ -60,8 +63,8 @@ fn elsewhere(served: impl FnOnce() -> Served + Send + 'static) -> (Far, Receiver
 }
 
 fn signed_in(central: &Central) -> (Far, Receiver<Message>) {
-    let account = central.account();
-    elsewhere(move || Served::new(account))
+    let served = serving(central);
+    elsewhere(move || served)
 }
 
 /// What a page does with a job: it hears what comes and looks when woken.
@@ -138,11 +141,11 @@ fn a_question_that_stays_in_the_accounts_program_is_refused_elsewhere() {
 #[test]
 fn an_account_that_is_gone_drops_the_job_and_every_later_one() {
     let central = Central::new();
-    let mut served = Served::new(central.account());
+    let mut served = serving(&central);
     central.revoke();
-    let gone = served.tick(Instant::now() + CHECK_EVERY).unwrap();
+    let gone = at_once(served.tick(Instant::now() + CHECK_EVERY)).unwrap();
     assert!(!served.lives());
-    assert!(served.tick(Instant::now() + RENEW_EVERY).is_none());
+    assert!(at_once(served.tick(Instant::now() + RENEW_EVERY)).is_none());
 
     let far = Far::new(|_| ());
     let (say, said) = mpsc::channel();
@@ -160,113 +163,141 @@ fn an_account_that_is_gone_drops_the_job_and_every_later_one() {
 }
 
 #[test]
-fn a_page_signs_in_by_a_pairing_and_only_step_by_step() {
+fn a_page_signs_in_on_the_website_and_is_there_after_a_reload() {
     let central = Central::new();
-    let endpoint = central.endpoint();
-    let (far, said) = elsewhere(move || Served::at_the_door(endpoint));
-    let link = || {
-        let (handle, secret) = central::LINK;
-        Knock::Claim((Zeroizing::new(handle), Zeroizing::new(secret)))
+    let (endpoint, memory) = (central.endpoint(), Memory::default());
+    let visit = |fragment: &str| {
+        let mut served = program(&endpoint, &memory);
+        at_once(served.arrive(fragment));
+        elsewhere(move || served)
     };
-    let mut clerk = far.clerk();
+    let (far, said) = visit("");
     assert!(run(&far, &said, async {
-        for early in [
-            Knock::Approved,
-            Knock::Redeem,
-            Knock::Accept,
-            Knock::Decline,
-        ] {
-            let refused = far.knock(early).await;
-            assert!(matches!(refused, Opened::Refused(Error::Rejected)));
-        }
-        let Opened::Claimed(code) = far.knock(link()).await else {
-            panic!("the claim");
+        assert!(matches!(far.knock(Knock::Who).await, Opened::Nobody));
+        let Opened::Website(address) = far.knock(Knock::Begin).await else {
+            panic!("where to go");
         };
-        assert_eq!(code.len(), 7, "{code}");
-        assert!(matches!(far.knock(Knock::Accept).await, Opened::Refused(_)));
-        assert!(matches!(
-            far.knock(Knock::Approved).await,
-            Opened::Approved(true)
-        ));
-        let Opened::Redeemed(who) = far.knock(Knock::Redeem).await else {
-            panic!("the session");
-        };
-        assert_eq!(who, "Ada#1234 (ada)");
-        let Opened::Signed(handle) = far.knock(Knock::Accept).await else {
-            panic!("the account");
-        };
-        assert_eq!(handle, "Ada#1234");
-        assert!(matches!(far.knock(link()).await, Opened::Refused(_)));
-        assert_eq!(clerk.public_id().await, central::OWN);
+        assert!(address.starts_with("https://website.example/#"));
     }));
+    assert!(memory.has(Kept::SignIn) && !memory.has(Kept::Session));
+
+    // The browser leaves for the website and comes back; then the player loads
+    // the page again.
+    for fragment in [CODE, ""] {
+        let (far, said) = visit(fragment);
+        let mut clerk = far.clerk();
+        assert!(run(&far, &said, async {
+            for _ in 0..2 {
+                let Opened::Signed(who) = far.knock(Knock::Who).await else {
+                    panic!("the account");
+                };
+                assert_eq!(who.public_id, central::OWN);
+                assert!(!who.terms_open);
+            }
+            // One account at a time.
+            assert!(matches!(
+                far.knock(Knock::Begin).await,
+                Opened::Refused(Error::Rejected)
+            ));
+            assert_eq!(clerk.public_id().await, central::OWN);
+        }));
+        assert!(!memory.has(Kept::SignIn) && memory.has(Kept::Session));
+    }
+
+    let (far, said) = visit("");
+    far.sign_out();
+    far.hear(&said.recv_timeout(Duration::from_secs(10)).unwrap());
+    assert!(!far.lives() && !memory.has(Kept::Session));
+    assert_eq!(central.asked().last().unwrap()["operation"], "logout");
 }
 
-#[test]
-fn a_player_who_says_no_leaves_no_session() {
-    let central = Central::new();
-    let mut served = Served::at_the_door(central.endpoint());
+/// The answer to a knock, from the program itself.
+fn knock(served: &mut Program, knock: Knock) -> Opened {
     let (send, sent) = mpsc::channel::<Message>();
     let far = Far::new(move |message| send.send(message).unwrap());
     let mut context = Context::from_waker(std::task::Waker::noop());
-    let (handle, secret) = central::LINK;
-    let link = (Zeroizing::new(handle), Zeroizing::new(secret));
-    for knock in [Knock::Claim(link), Knock::Redeem, Knock::Decline] {
-        let mut step = pin!(far.knock(knock));
-        assert!(step.as_mut().poll(&mut context).is_pending());
-        far.hear(&served.hear(&sent.recv().unwrap()).unwrap());
-        assert!(!matches!(
-            step.poll(&mut context),
-            Poll::Pending | Poll::Ready(Opened::Refused(_))
-        ));
+    let mut step = pin!(far.knock(knock));
+    assert!(step.as_mut().poll(&mut context).is_pending());
+    far.hear(&at_once(served.hear(&sent.recv().unwrap())).unwrap());
+    match step.poll(&mut context) {
+        Poll::Ready(opened) => opened,
+        Poll::Pending => panic!("no answer"),
     }
-    assert_eq!(central.asked().last().unwrap()["operation"], "logout");
-    // And the next link may be claimed.
-    let (handle, secret) = central::LINK;
-    let link = (Zeroizing::new(handle), Zeroizing::new(secret));
-    let mut again = pin!(far.knock(Knock::Claim(link)));
-    assert!(again.as_mut().poll(&mut context).is_pending());
-    far.hear(&served.hear(&sent.recv().unwrap()).unwrap());
-    assert!(matches!(
-        again.poll(&mut context),
-        Poll::Ready(Opened::Claimed(_))
-    ));
 }
 
 #[test]
-fn a_session_that_ends_before_the_yes_is_refused_and_leads_back() {
+fn an_answer_nobody_asked_for_signs_nobody_in() {
     let central = Central::new();
-    let endpoint = central.endpoint();
-    let (far, said) = elsewhere(move || Served::at_the_door(endpoint));
-    let link = || {
-        let (handle, secret) = central::LINK;
-        Knock::Claim((Zeroizing::new(handle), Zeroizing::new(secret)))
-    };
-    assert!(run(&far, &said, async {
-        far.knock(link()).await;
+    let memory = Memory::default();
+    // Somebody's link with a code of theirs, and a page that had asked for
+    // something else.
+    for asked in [false, true] {
+        let mut served = program(&central.endpoint(), &memory);
+        if asked {
+            assert!(matches!(
+                knock(&mut served, Knock::Begin),
+                Opened::Website(_)
+            ));
+            served = program(&central.endpoint(), &memory);
+        }
+        at_once(served.arrive("#code=somebody-elses"));
         assert!(matches!(
-            far.knock(Knock::Redeem).await,
-            Opened::Redeemed(_)
-        ));
-        central.revoke();
-        assert!(matches!(
-            far.knock(Knock::Accept).await,
+            knock(&mut served, Knock::Who),
             Opened::Refused(Error::Rejected)
         ));
-        assert!(matches!(far.knock(link()).await, Opened::Claimed(_)));
-    }));
+        // Said once; and the question is spent, so that the right answer is
+        // too late now.
+        assert!(matches!(knock(&mut served, Knock::Who), Opened::Nobody));
+        assert!(!memory.has(Kept::SignIn));
+        let mut late = program(&central.endpoint(), &memory);
+        at_once(late.arrive(CODE));
+        assert!(matches!(
+            knock(&mut late, Knock::Who),
+            Opened::Refused(Error::Rejected)
+        ));
+    }
+    assert!(central.asked().is_empty(), "nothing of it reached Central");
+}
+
+#[test]
+fn a_session_that_ended_meanwhile_is_forgotten_and_an_unreachable_central_is_asked_again() {
+    let central = Central::new();
+    let memory = Memory::default();
+    let mut served = program(&central.endpoint(), &memory);
+    knock(&mut served, Knock::Begin);
+    let mut served = program(&central.endpoint(), &memory);
+    at_once(served.arrive(CODE));
+    assert!(memory.has(Kept::Session));
+
+    let mut again = program(&central.endpoint(), &memory);
+    central.be_down(true);
+    at_once(again.arrive(""));
+    assert!(matches!(
+        knock(&mut again, Knock::Who),
+        Opened::Refused(Error::Unavailable)
+    ));
+    assert!(memory.has(Kept::Session), "it may still stand");
+    central.be_down(false);
+    assert!(matches!(knock(&mut again, Knock::Who), Opened::Signed(_)));
+
+    let mut last = program(&central.endpoint(), &memory);
+    central.revoke();
+    at_once(last.arrive(""));
+    assert!(matches!(knock(&mut last, Knock::Who), Opened::Nobody));
+    assert!(!memory.has(Kept::Session));
 }
 
 #[test]
 fn a_question_to_nobody_ends_the_program() {
     let central = Central::new();
-    let mut served = Served::at_the_door(central.endpoint());
+    let mut served = program(&central.endpoint(), &Memory::default());
     let (send, sent) = mpsc::channel::<Message>();
     let far = Far::new(move |message| send.send(message).unwrap());
     let mut clerk = far.clerk();
     let mut context = Context::from_waker(std::task::Waker::noop());
     let mut question = pin!(clerk.public_id());
     assert!(question.as_mut().poll(&mut context).is_pending());
-    far.hear(&served.hear(&sent.recv().unwrap()).unwrap());
+    far.hear(&at_once(served.hear(&sent.recv().unwrap())).unwrap());
     assert!(question.poll(&mut context).is_pending());
     assert!(!far.lives() && !served.lives());
     assert!(central.asked().is_empty());
@@ -275,7 +306,7 @@ fn a_question_to_nobody_ends_the_program() {
 #[test]
 fn the_session_is_renewed_when_it_is_due() {
     let central = Central::new();
-    let mut served = Served::new(central.account());
+    let mut served = serving(&central);
     let operations = || -> Vec<_> {
         let asked = central.asked();
         asked
@@ -283,9 +314,9 @@ fn the_session_is_renewed_when_it_is_due() {
             .map(|asked| asked["operation"].clone())
             .collect()
     };
-    assert!(served.tick(Instant::now()).is_none());
+    assert!(at_once(served.tick(Instant::now())).is_none());
     assert!(operations().is_empty());
-    assert!(served.tick(Instant::now() + RENEW_EVERY).is_none());
+    assert!(at_once(served.tick(Instant::now() + RENEW_EVERY)).is_none());
     assert_eq!(operations(), ["session_status", "renew_session"]);
 }
 
@@ -305,20 +336,20 @@ fn a_message_that_does_not_read_is_no_answer_and_no_panic() {
     far.hear(b"{}");
     assert!(!far.lives());
     let central = Central::new();
-    let mut served = Served::new(central.account());
-    assert!(served.hear(b"[1").is_some());
+    let mut served = serving(&central);
+    assert!(at_once(served.hear(b"[1")).is_some());
     assert!(!served.lives());
     assert_eq!(central.asked().last().unwrap()["operation"], "logout");
     // Whoever still asks is told so again, and does not wait for ever.
     let far = Far::new(|_| ());
-    far.hear(&served.hear(b"[1").unwrap());
+    far.hear(&at_once(served.hear(b"[1")).unwrap());
     assert!(!far.lives());
 }
 
 #[test]
 fn the_answer_to_a_dropped_job_is_not_the_next_jobs() {
     let central = Central::new();
-    let mut served = Served::new(central.account());
+    let mut served = serving(&central);
     let (send, sent) = mpsc::channel::<Message>();
     let far = Far::new(move |message| send.send(message).unwrap());
     let waker = std::task::Waker::noop();
@@ -331,7 +362,9 @@ fn the_answer_to_a_dropped_job_is_not_the_next_jobs() {
     );
     let mut next = pin!(clerk.presence_choice());
     assert!(next.as_mut().poll(&mut context).is_pending());
-    let mut answers = sent.try_iter().map(|asked| served.hear(&asked).unwrap());
+    let mut answers = sent
+        .try_iter()
+        .map(|asked| at_once(served.hear(&asked)).unwrap());
     far.hear(&answers.next().unwrap());
     assert!(next.as_mut().poll(&mut context).is_pending());
     far.hear(&answers.next().unwrap());

@@ -10,7 +10,7 @@ use baylee_account::{
     terms,
 };
 use baylee_account_page::AccountWorker;
-use js_sys::{Function, Promise, Uint8Array, WebAssembly};
+use js_sys::{Array, Function, Promise, Uint8Array, WebAssembly};
 use serde_json::{Value, json};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast as _, prelude::*};
@@ -18,18 +18,18 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{
     BroadcastChannel, MessageEvent, RequestInit, Window, Worker, WorkerOptions, WorkerType,
 };
-use zeroize::Zeroizing;
 
 #[path = "../../baylee-account/src/clerk/tests/job.rs"]
 mod job;
 
-/// Where the first visit leaves what it saw for the one after the reload.
+/// Where a visit leaves what the test saw so far for the one after it.
 const SAID: &str = "said";
 
-/// One visit of the page. The first reloads it.
+/// One visit of the page. It takes four: nobody is signed in, back from the
+/// website, loaded again, and after the sign-out.
 #[wasm_bindgen]
 pub async fn run() {
-    let mut said = json!({});
+    let mut said = json!({"who": [null, null, null, null]});
     match visit(&mut said).await {
         Ok(true) => return,
         Ok(false) => {}
@@ -44,61 +44,82 @@ async fn visit(said: &mut Value) -> Result<bool, JsValue> {
     let kept = window.session_storage()?.ok_or("no storage")?;
     if let Some(before) = kept.get_item(SAID)? {
         *said = read(&before);
-        said["after"] = read(&first_word("start-store.js").await?);
-        return Ok(false);
     }
-    // The script that ships must start the program; no live Central is asked.
-    said["listens"] = (first_word("start.js").await? == "ready").into();
-
-    let start = format!("start-trial.js{}", window.location().search()?);
-    let account = AccountWorker::start(&start)?;
-    said["who"] = sign_in(&account).await?.into();
-    post("/signed-in", &JsValue::UNDEFINED).await?;
-    let (answers, order) = answers(&account).await?;
-    said["answers"] = answers.into();
-    said["order"] = order;
-
-    let memory: WebAssembly::Memory = wasm_bindgen::memory().dyn_into()?;
-    post("/memory", &Uint8Array::new(&memory.buffer()).into()).await?;
-    let worker = BroadcastChannel::new("memory")?;
-    let shown = Promise::new(&mut |shown, _| worker.set_onmessage(Some(&shown)));
-    worker.post_message(&"show".into())?;
-    JsFuture::from(shown).await?;
-
-    account.far().sign_out();
-    for _ in 0..100 {
-        if !account.far().lives() {
-            break;
+    let visits = said["visits"].as_u64().unwrap_or(0) + 1;
+    said["visits"] = visits.into();
+    let account = open(&window)?;
+    let who = account.far().knock(Knock::Who).await;
+    said["who"][usize::try_from(visits).unwrap_or(0) - 1] = match &who {
+        Opened::Nobody => "nobody".into(),
+        Opened::Signed(who) => format!("{:?}", who.public_id).into(),
+        Opened::Website(_) => "the website".into(),
+        Opened::Refused(why) => why.to_string().into(),
+    };
+    match visits {
+        1 => {
+            // The script that ships must start the program; no live Central is
+            // asked.
+            let shipped = AccountWorker::start("start.js")?;
+            let nobody = shipped.far().knock(Knock::Who).await;
+            said["listens"] = matches!(nobody, Opened::Nobody).into();
+            let Opened::Website(address) = account.far().knock(Knock::Begin).await else {
+                return Err("no sign-in begins".into());
+            };
+            window.location().set_href(&address)?;
         }
-        let soon = Promise::new(&mut |soon, _| {
-            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&soon, 50);
-        });
-        JsFuture::from(soon).await?;
+        2 => {
+            // The code is out of the address before anything else runs.
+            said["address"] = window.location().hash()?.into();
+            post("/signed-in", &JsValue::UNDEFINED).await?;
+            let (answers, order) = answers(&account).await?;
+            said["answers"] = answers.into();
+            said["order"] = order;
+            let memory: WebAssembly::Memory = wasm_bindgen::memory().dyn_into()?;
+            post("/memory", &Uint8Array::new(&memory.buffer()).into()).await?;
+            let worker = BroadcastChannel::new("memory")?;
+            let shown = Promise::new(&mut |shown, _| worker.set_onmessage(Some(&shown)));
+            worker.post_message(&"show".into())?;
+            JsFuture::from(shown).await?;
+        }
+        3 => {
+            account.far().sign_out();
+            for _ in 0..100 {
+                if !account.far().lives() {
+                    break;
+                }
+                let soon = Promise::new(&mut |soon, _| {
+                    let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&soon, 50);
+                });
+                JsFuture::from(soon).await?;
+            }
+            said["lives"] = account.far().lives().into();
+            said["kept"] = read(&first_word("start-store.js?keep").await?);
+        }
+        _ => {
+            said["after"] = read(&first_word("start-store.js").await?);
+            return Ok(false);
+        }
     }
-    said["lives"] = account.far().lives().into();
-    said["kept"] = read(&first_word("start-store.js?keep").await?);
     kept.set_item(SAID, &said.to_string())?;
     window.location().reload()?;
     Ok(true)
 }
 
-/// Signs in by the stand-in's pairing link and says as whom.
-async fn sign_in(account: &AccountWorker) -> Result<String, JsValue> {
-    let link = (Zeroizing::new([7; 32]), Zeroizing::new([9; 32]));
-    let mut who = String::new();
-    for knock in [
-        Knock::Claim(link),
-        Knock::Approved,
-        Knock::Redeem,
-        Knock::Accept,
-    ] {
-        match account.far().knock(knock).await {
-            Opened::Redeemed(name) => who = name,
-            Opened::Refused(why) => return Err(why.to_string().into()),
-            _ => {}
-        }
-    }
-    Ok(who)
+/// Starts the account's worker as `web/boot.js` of the client does: the
+/// address's fragment goes to it, and is gone from the address.
+fn open(window: &Window) -> Result<AccountWorker, JsValue> {
+    let place = window.location();
+    let fragment = place.hash()?;
+    let bare = format!("{}{}", place.pathname()?, place.search()?);
+    window
+        .history()?
+        .replace_state_with_url(&JsValue::NULL, "", Some(&bare))?;
+    let options = WorkerOptions::new();
+    options.set_type(WorkerType::Module);
+    let script = format!("start-trial.js{}", place.search()?);
+    let worker = Worker::new_with_options(&script, &options)?;
+    worker.post_message(&fragment.into())?;
+    Ok(AccountWorker::adopt(worker, &Array::new()))
 }
 
 /// The job's answers, and what the job behind it saw of them: it was submitted

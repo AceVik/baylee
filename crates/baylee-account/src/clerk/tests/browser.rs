@@ -79,6 +79,7 @@ fn a_page_gets_the_desktops_answers_and_never_the_session() {
         profile.clone(),
     );
     let (mut memory, mut worker) = (Vec::new(), Vec::new());
+    let (mut asked, mut waited) = (Vec::new(), None);
     let until = Instant::now() + Duration::from_secs(90);
     let said: serde_json::Value = loop {
         assert!(Instant::now() < until, "the page said nothing");
@@ -87,10 +88,13 @@ fn a_page_gets_the_desktops_answers_and_never_the_session() {
             continue;
         };
         match serve(stream, &page, central.endpoint().origin()) {
-            Some((what, body)) if what == "/memory" => memory = body,
+            Some((what, body)) if what == "/memory" => {
+                memory = body;
+                (asked, waited) = (central.asked(), central.waited());
+            }
             Some((what, body)) if what == "/worker-memory" => worker = body,
             Some((what, _)) if what == "/signed-in" => {
-                central.forget_the_sign_in();
+                central.forget_what_was_asked();
                 central.be_busy_once();
             }
             Some((_, body)) => break serde_json::from_slice(&body).unwrap(),
@@ -98,18 +102,23 @@ fn a_page_gets_the_desktops_answers_and_never_the_session() {
         }
     };
     assert_eq!(said["error"], serde_json::Value::Null, "{said}");
-    assert_eq!(said["who"], "Ada#1234 (ada)");
+    // Nobody, then the account: back from the website and after a reload.
+    let own = format!("{:?}", central::OWN);
+    assert_eq!(
+        said["who"],
+        serde_json::json!(["nobody", own, own, "nobody"])
+    );
+    assert_eq!(said["address"], "", "the code left the address");
     assert_eq!(said["listens"], true, "the shipped start script");
 
     // The same answers, in the same order, by the same requests.
     let there: Vec<String> = serde_json::from_value(said["answers"].clone()).unwrap();
     assert_eq!(here, there);
-    let mut asked = central.asked();
-    assert_eq!(asked.pop().unwrap()["operation"], "logout");
     assert_eq!(asked_here, asked);
+    assert_eq!(central.asked().last().unwrap()["operation"], "logout");
     assert_eq!(said["order"], serde_json::json!([here.len(), true]));
     // And a busy Central is left in peace as long as it is from a desktop.
-    assert!(central.waited().unwrap() >= Duration::from_millis(100));
+    assert!(waited.unwrap() >= Duration::from_millis(100));
     assert_eq!(said["lives"], false, "signed out");
 
     // What crossed is in the game's memory. The session is in the worker's alone.

@@ -35,6 +35,7 @@ use zeroize::Zeroizing;
 /// The files of a chat history, by name.
 pub type ChatFiles = BTreeMap<String, Vec<u8>>;
 
+pub mod errand;
 pub mod far;
 pub(crate) mod wire;
 

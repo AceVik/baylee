@@ -37,40 +37,38 @@ pub struct AccountWorker {
 
 impl AccountWorker {
     /// Starts the worker at `script`, an address of the page's own origin.
+    /// Nobody signs in there: it is for the game's errands.
     ///
     /// # Errors
     /// The browser starts no worker there.
     pub fn start(script: &str) -> Result<Self, JsValue> {
         let options = WorkerOptions::new();
         options.set_type(WorkerType::Module);
-        let worker = Worker::new_with_options(script, &options)?;
-        // Until it listens, what is said to it waits here.
-        let early = Rc::new(RefCell::new(Some(Vec::<Message>::new())));
+        Worker::new_with_options(script, &options).map(Self::over)
+    }
+
+    /// Takes over the worker that `web/boot.js` has started and told the
+    /// page's address. `heard` is what it said until now, with a `null` for a
+    /// failure.
+    #[must_use]
+    pub fn adopt(worker: Worker, heard: &Array) -> Self {
+        let own = Self::over(worker);
+        for said in heard.iter() {
+            hear(&own.worker, &own.far, &said);
+        }
+        own
+    }
+
+    fn over(worker: Worker) -> Self {
         let far = Far::new({
-            let (worker, early) = (worker.clone(), Rc::clone(&early));
-            move |message| match &mut *early.borrow_mut() {
-                Some(waiting) => waiting.push(message),
-                None => post(&worker, &message),
-            }
+            let worker = worker.clone();
+            move |message| post(&worker, &message)
         });
-        let hear = Closure::<dyn FnMut(MessageEvent)>::new({
+        let heard = Closure::<dyn FnMut(MessageEvent)>::new({
             let (worker, far) = (worker.clone(), far.clone());
-            move |event: MessageEvent| {
-                if let Ok(bytes) = event.data().dyn_into::<Uint8Array>() {
-                    far.hear(&Message::new(bytes.to_vec()));
-                    if !far.lives() {
-                        worker.terminate();
-                    }
-                } else {
-                    // Its first word, that it listens.
-                    let waiting = early.borrow_mut().take();
-                    for message in waiting.into_iter().flatten() {
-                        post(&worker, &message);
-                    }
-                }
-            }
+            move |event: MessageEvent| hear(&worker, &far, &event.data())
         });
-        worker.set_onmessage(Some(hear.as_ref().unchecked_ref()));
+        worker.set_onmessage(Some(heard.as_ref().unchecked_ref()));
         let fail = Closure::<dyn FnMut(Event)>::new({
             let (worker, far) = (worker.clone(), far.clone());
             move |_| {
@@ -80,13 +78,13 @@ impl AccountWorker {
         });
         worker.set_onerror(Some(fail.as_ref().unchecked_ref()));
         worker.set_onmessageerror(Some(fail.as_ref().unchecked_ref()));
-        Ok(Self {
+        Self {
             worker,
             far,
             jobs: Rc::default(),
-            _hear: hear,
+            _hear: heard,
             _fail: fail,
-        })
+        }
     }
 
     /// For the sign-in, the sign-out and whether it still lives.
@@ -135,6 +133,17 @@ async fn run(far: Far, jobs: Rc<RefCell<Jobs>>) {
         }
     }
     jobs.borrow_mut().running = false;
+}
+
+/// A word of the worker's; anything but bytes is its failure.
+fn hear(worker: &Worker, far: &Far, said: &JsValue) {
+    match said.dyn_ref::<Uint8Array>() {
+        Some(bytes) => far.hear(&Message::new(bytes.to_vec())),
+        None => far.lose(),
+    }
+    if !far.lives() {
+        worker.terminate();
+    }
 }
 
 fn post(worker: &Worker, message: &Message) {

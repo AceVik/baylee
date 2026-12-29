@@ -95,20 +95,28 @@ of their own:
   brings neither `central-client` nor `central-crypto` nor the transport; the worker
   has `client`. `baylee-tools`' `page_tests` holds both to it.
 - **Start.** `web/start.js` is the one script written by hand. It loads the module
-  and calls `serve`, which waits at the live Central's door. No address comes from
-  the page.
-- **Sign-in.** Only by a pairing the website approves (`clerk::far::Knock`), step by
-  step and in order. A page never takes a password.
+  and calls `serve`, which asks the live Central. No address comes from the page.
+- **Sign-in** (`Knock::{Who, Begin}`; baylee-central `docs/page-sign-in.md`). The
+  player signs in on the website. The page only says that it wants to, and gets an
+  address to go to. What the browser brings back stands in the address's fragment;
+  the page's start script takes it out before anything else runs and hands it to the
+  worker, which alone compares it with what it had asked. An answer to another
+  question signs nobody in, and a question counts once, whatever comes of it.
+- **Across a reload.** The session and the master key, and a sign-in while the browser
+  is on the website, are one record each in IndexedDB (`store.rs`), sealed under a
+  Web Crypto key nobody can export and bound to the Central they are for. A record
+  that does not open is deleted. The sealed bytes alone are worth nothing. Code
+  running in this origin, or whoever reads the browser's profile, where the key lies
+  beside them, still gets everything. The record goes at a sign-out and once Central
+  says that the session has ended; a Central that cannot be asked costs nobody the
+  session.
 - **End.** The worker ends, and its memory with it, when the account is gone or
   either side fails. A sign-out and a message it cannot read also end the session at
-  Central. A closed or reloaded page and a worker that breaks off cannot: that
-  session stays until it expires there or the player ends it on the website.
-- **What a reload loses.** Everything, for now: Central's SDK cannot put a session
-  away and take it up again. The place for it is ready (`store.rs`): one record in
-  IndexedDB under a Web Crypto key nobody can export, bound to what it was kept for,
-  deleted when it does not open. The sealed bytes alone are worth nothing. Code
-  running in this origin, or whoever reads the browser's profile, where the key lies
-  beside them, still gets everything.
+  Central.
+- **Errands** (`clerk::errand`). What the game reads without its account, public pages
+  of Central and what a gateway shows, a second worker of the same module reads. It
+  is told no address, so it signs nobody in and holds no key: what strangers wrote is
+  not read beside it, and the account's answers do not wait for it.
 - **What Central has to allow** the page's origin: `POST`, and the headers
   `authorization`, `content-type`, `baylee-central-protocol` and
   `baylee-mat-framing`. It has to expose `Date` to it.

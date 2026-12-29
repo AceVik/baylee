@@ -1,4 +1,5 @@
-//! What the browser keeps across a reload: one record, sealed.
+//! What the browser keeps while the page is gone: a sign-in that is on the
+//! website, and the session with the master key. Each is one record, sealed.
 //!
 //! It is sealed with AES-256-GCM under a Web Crypto key made for that one record
 //! and never extractable, bound to what the caller names, and both lie in
@@ -6,11 +7,11 @@
 //! (baylee-central `docs/central-chat.md`), and it buys the same: the sealed
 //! bytes alone are worth nothing, but whoever runs code in this origin, or reads
 //! the browser's profile, where the key lies beside them, has everything.
-//!
-//! Nothing calls it yet outside the browser test. What it is for is the session,
-//! and Central's SDK cannot put one away.
-#![cfg_attr(not(feature = "trial"), allow(dead_code))]
 
+use baylee_account::{
+    Endpoint, Error,
+    clerk::far::{Keeper, Kept},
+};
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
 use wasm_bindgen::{JsCast as _, prelude::*};
 use wasm_bindgen_futures::JsFuture;
@@ -22,17 +23,58 @@ use zeroize::Zeroizing;
 
 const DATABASE: &str = "baylee-account";
 const TABLE: &str = "kept";
-/// The one record's name.
-pub(crate) const RECORD: &str = "session";
-const DOMAIN: &[u8] = b"baylee/kept-session/v1\0";
+const DOMAIN: &[u8] = b"baylee/kept-account/v1\0";
 const NONCE: usize = 12;
 
-/// Keeps `plain`, in place of whatever was kept. It is given back only for the
-/// same `bound`.
+/// The account's two records, for one Central: another one's do not open.
+pub(crate) struct Sealed {
+    central: Vec<u8>,
+}
+
+impl Sealed {
+    pub(crate) fn for_central(central: &Endpoint) -> Self {
+        Self {
+            central: central.issuer().to_vec(),
+        }
+    }
+
+    fn bound(&self, record: &str) -> Vec<u8> {
+        [&self.central, record.as_bytes()].concat()
+    }
+}
+
+const fn name(what: Kept) -> &'static str {
+    match what {
+        Kept::SignIn => "sign-in",
+        Kept::Session => "session",
+    }
+}
+
+impl Keeper for Sealed {
+    async fn keep(&self, what: Kept, plain: &Zeroizing<Vec<u8>>) -> Result<(), Error> {
+        let name = name(what);
+        keep(name, plain, &self.bound(name))
+            .await
+            .map_err(|_| Error::Unavailable)
+    }
+    async fn take(&self, what: Kept) -> Option<Zeroizing<Vec<u8>>> {
+        take(name(what), &self.bound(name(what))).await
+    }
+    async fn forget(&self, what: Kept) {
+        let _ = forget(name(what)).await;
+    }
+}
+
+/// Keeps `plain` as `record`, in place of whatever was kept so. It is given
+/// back only for the same `bound`.
 ///
 /// # Errors
 /// The browser keeps nothing for this page.
-pub(crate) async fn keep(plain: &Zeroizing<Vec<u8>>, bound: &[u8]) -> Result<(), JsValue> {
+pub(crate) async fn keep(
+    record: &str,
+    plain: &Zeroizing<Vec<u8>>,
+    bound: &[u8],
+) -> Result<(), JsValue> {
     let crypto = crypto()?;
     let subtle = crypto.subtle();
     let kind = object(&[("name", "AES-GCM".into()), ("length", 256.into())])?;
@@ -46,34 +88,34 @@ pub(crate) async fn keep(plain: &Zeroizing<Vec<u8>>, bound: &[u8]) -> Result<(),
         plain,
     )?;
     let sealed = JsFuture::from(sealing).await?;
-    let record = object(&[("key", key), ("nonce", nonce.into()), ("sealed", sealed)])?;
+    let sealed = object(&[("key", key), ("nonce", nonce.into()), ("sealed", sealed)])?;
     let table = table(IdbTransactionMode::Readwrite).await?;
-    done(&table.put_with_key(&record, &RECORD.into())?).await?;
+    done(&table.put_with_key(&sealed, &record.into())?).await?;
     Ok(())
 }
 
-/// What was kept for `bound`. A record for anything else, or one that does not
+/// What was kept as `record` for `bound`. A record for anything else, or one that does not
 /// open, is deleted.
-pub(crate) async fn take(bound: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+pub(crate) async fn take(record: &str, bound: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     let table = table(IdbTransactionMode::Readonly).await.ok()?;
-    let record = done(&table.get(&RECORD.into()).ok()?).await.ok()?;
-    if record.is_undefined() {
+    let sealed = done(&table.get(&record.into()).ok()?).await.ok()?;
+    if sealed.is_undefined() {
         return None;
     }
-    if let Ok(plain) = open(&crypto().ok()?.subtle(), &record, bound).await {
+    if let Ok(plain) = open(&crypto().ok()?.subtle(), &sealed, bound).await {
         return Some(plain);
     }
-    let _ = forget().await;
+    let _ = forget(record).await;
     None
 }
 
-/// Forgets it, at a sign-out and when the session has ended.
+/// Forgets it.
 ///
 /// # Errors
 /// The browser keeps nothing for this page.
-pub(crate) async fn forget() -> Result<(), JsValue> {
+pub(crate) async fn forget(record: &str) -> Result<(), JsValue> {
     let table = table(IdbTransactionMode::Readwrite).await?;
-    done(&table.delete(&RECORD.into())?).await?;
+    done(&table.delete(&record.into())?).await?;
     Ok(())
 }
 

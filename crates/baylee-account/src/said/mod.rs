@@ -5,6 +5,8 @@
 #[cfg(feature = "asks")]
 mod advent;
 #[cfg(feature = "asks")]
+mod arrival;
+#[cfg(feature = "asks")]
 mod assistant;
 mod gateway;
 #[cfg(feature = "asks")]
@@ -26,6 +28,7 @@ pub use gateway::{Admission, ChallengeSeat, Turned};
 #[cfg(feature = "asks")]
 pub use {
     advent::check_advent_image,
+    arrival::Arrival,
     assistant::{Polled, Started},
     gateway_import::GatewayDeckImport,
     invites::{CreatedInvite, FriendInvites, MAX_INVITE_EMAIL, NewInvite, plausible_email},

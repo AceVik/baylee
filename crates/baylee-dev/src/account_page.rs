@@ -24,9 +24,8 @@ pub struct AccountPage {
 }
 
 /// The test's own programs: a script's name, its module and what it calls there.
-const STARTS: [(&str, &str, &str); 3] = [
+const STARTS: [(&str, &str, &str); 2] = [
     ("start-page.js", "trial", "run"),
-    ("start-trial.js", "baylee_account_worker", "serve_trial"),
     ("start-store.js", "baylee_account_worker", "store_trial"),
 ];
 
@@ -74,6 +73,12 @@ pub fn run(task: &AccountPage) -> Result<i32> {
     for (name, module, call) in STARTS {
         std::fs::write(page.join(name), start(module, call))?;
     }
+    // The script that ships, with the stand-in Central in the live one's place.
+    let shipped = std::fs::read_to_string(page.join("start.js"))?;
+    std::fs::write(
+        page.join("start-trial.js"),
+        shipped.replace("serve", "serve_trial"),
+    )?;
     if task.build_only {
         println!("the page is in {}", page.display());
         return Ok(0);
