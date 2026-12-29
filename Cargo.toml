@@ -13,6 +13,8 @@ members = [
     "xtask",
     "tools/world-editor",
 ]
+# Patched copies of other people's crates: `[patch.crates-io]` below.
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.5.4-beta.o1"
@@ -381,6 +383,13 @@ module_name_repetitions = "allow"
 assert_is_empty = "allow"
 must_use_candidate = "allow"
 similar_names = "allow"
+
+# Held at a patched 30.0.2 (29.12.2026): without gfx-rs/wgpu#10264 the client
+# dies at every table on a Mali phone, and Bevy 0.20 takes no newer wgpu.
+# Goes with the first Bevy on wgpu 31, or with a 30.x that has the change
+# (`vendor/README.md`).
+[patch.crates-io]
+wgpu-hal = { path = "vendor/wgpu-hal" }
 
 [profile.release]
 lto = "thin"
