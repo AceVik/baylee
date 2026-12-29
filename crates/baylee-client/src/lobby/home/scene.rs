@@ -237,6 +237,7 @@ pub(super) fn install(app: &mut App) {
 /// Reads the pictures once the front door has its own, the home's first and
 /// then the two behind it at once, and stands each painting's node up under
 /// the film.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn ask(
     mut commands: Commands,
     server: Res<AssetServer>,

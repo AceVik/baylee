@@ -170,7 +170,10 @@ mod tests {
             // 13 × 6, 6 × 3, 3 × 1, 1 × 1.
             assert_eq!(sizes, 4);
             assert_eq!(data.len(), (78 + 18 + 3 + 1) * 4);
-            assert!(data.chunks_exact(4).all(|there| there == texel), "{level}");
+            assert!(
+                data.as_chunks::<4>().0.iter().all(|there| *there == texel),
+                "{level}"
+            );
         }
     }
 }

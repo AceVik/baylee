@@ -143,6 +143,7 @@ pub(super) fn install(app: &mut App) {
 
 /// Reads the shapes once the painting they are cut from is drawn, and lays
 /// the node over it.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn lay(
     mut commands: Commands,
     server: Res<AssetServer>,
