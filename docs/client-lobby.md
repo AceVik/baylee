@@ -1209,7 +1209,10 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
 - **Charts** are one component (`lobby/manage/plot.rs`) for lines and bars. A
   chart has one measure and one axis; its series keep their colour when others
   go; a pointer or the arrow keys show the time and every value there; labels
-  that would touch are left out by whole steps. Every chart is also a table.
+  that would touch are left out by whole steps, and a day of several places is
+  named once. The time before stands behind as thinner and fainter lines of the
+  same colours, and what a notice comes from as a broken line, where that lies
+  within what is measured. Every chart is also a table.
 - **Tables** sort by a press on the head, search, turn pages and are copied as
   text, tab separated (`manage::sums::tab_separated`). A narrow page drops the
   columns that say least and shows them in the row's own page. A list longer

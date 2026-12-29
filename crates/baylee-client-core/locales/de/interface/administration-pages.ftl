@@ -20,7 +20,7 @@ ManageGroupMachine = Maschine
 ManageGroupNetwork = Netz
 ManageGroupHistory = Verlauf
 ManageSectionServices = Dienste und Updates
-ManageSectionDatabase = Datenbank und Sicherungen
+ManageSectionDatabase = Datenbank & Backups
 ManageSectionLog = Log und Fehler
 ManageSectionSettings = Grenzen und Schalter
 ManageSectionSeasons = Saisons
@@ -419,6 +419,7 @@ ManageCurrentBuild = aktuell
 ManageOlderBuild = älter, läuft aus
 ManageThisMachine = Dieser Server
 ManageWeekAgo = Vor einer Woche
+ManageNoticeFrom = Hinweis ab { $value }
 ManagePeopleAndGames = Spieler und Partien
 ManageNetOut = Gesendet
 ManageNetIn = Empfangen
@@ -481,8 +482,8 @@ ManageStatementsHow = Danach, was getan wird und in welchen Tabellen. Gemessen s
 ManageAllWell = Alles in Ordnung.
 ManageWantYou =
     { $count ->
-        [one] { $count } Sache braucht dich.
-       *[other] { $count } Sachen brauchen dich.
+        [one] { $count } Sache braucht deine Aufmerksamkeit.
+       *[other] { $count } Sachen brauchen deine Aufmerksamkeit.
     }
 ManageSinceMoment = seit { $moment }
 ManageSinceHere = Seit du zuletzt hier warst ({ $moment })
@@ -518,7 +519,7 @@ ManageWantErrors = Fehlgeschlagene Anfragen in der letzten Stunde, mehr als übl
 ManageWantAnswers = Partien antworten langsam: { $time }
 ManageWantEngine = Die Engine einer Partie belegt { $size } Speicher
 ManageWantCards = Die Kartentabelle ist { $span } alt
-ManageWantOther = Etwas braucht dich, das diese Version nicht kennt
+ManageWantOther = Etwas, das diese Version nicht kennt, braucht deine Aufmerksamkeit
 ManageWhatFailed = Was schiefging
 ManageWhatFailedHow = Nach Art zusammengezählt und 90 Tage aufbewahrt. „…“ steht für einen Wert.
 ManageNothingFailed = Es ist nichts schiefgegangen.

@@ -441,16 +441,19 @@ impl Desk {
         }
     }
 
-    /// The sections of the list, as far as is known.
+    /// The sections of the list, as far as is known: the gateway's, then
+    /// Central's.
     #[must_use]
     pub fn sections(&self) -> Vec<Section> {
-        Section::ALL
+        let mut sections: Vec<Section> = Section::ALL
             .into_iter()
             .filter(|section| {
                 *section == self.section && self.may(*section)
                     || self.may(*section) && !self.gone.contains(section)
             })
-            .collect()
+            .collect();
+        sections.sort_by_key(|section| section.side() == Side::Central);
+        sections
     }
 
     fn may(&self, section: Section) -> bool {

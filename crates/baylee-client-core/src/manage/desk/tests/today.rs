@@ -58,9 +58,33 @@ fn tile<'a>(blocks: &'a [Block], label: &str) -> &'a Tile {
 }
 
 #[test]
+fn a_remedy_that_is_cut_in_its_line_is_whole_on_its_page() {
+    let mut desk = desk();
+    press(&mut desk, Act::Section(Section::Server));
+    let row = |desk: &Desk| {
+        let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
+        let parts = sheet.blocks.iter().find_map(|block| match block {
+            Block::Table(table) if table.id == "parts" => Some(table.clone()),
+            _ => None,
+        });
+        let rows = parts.expect("the parts").rows;
+        rows.into_iter().find(|row| row.key == "ranked")
+    };
+    MadeUp::default().stand(&mut desk, CLOCK, 0.0);
+    let opens = row(&desk).and_then(|row| row.opens).expect("it opens");
+    press(&mut desk, opens);
+    let blocks = desk.sheet(Lang::En, CLOCK, 0.0).blocks;
+    let whole = blocks.iter().any(|block| match block {
+        Block::Words { text, .. } => text.ends_with("leave BAYLEE_REGISTRATION open"),
+        _ => false,
+    });
+    assert!(whole, "{blocks:?}");
+}
+
+#[test]
 fn one_light_says_how_the_gateway_is() {
     let blocks = front(today());
-    assert_eq!(status(&blocks).text, "3 things want you.");
+    assert_eq!(status(&blocks).text, "3 things need your attention.");
     assert_eq!(status(&blocks).tone, Tone::Bad);
     let mild = Today {
         notices: today().notices.into_iter().filter(|n| !n.grave).collect(),
@@ -142,7 +166,7 @@ fn a_notice_says_what_it_is_and_leads_there() {
             Some("x"),
             Some(1.0),
             false,
-            "Something wants you that this version does not know",
+            "Something that this version does not know needs your attention",
             Section::Log,
         ),
     ] {

@@ -36,6 +36,8 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 mod blocks;
 mod draw;
+mod gauges;
+mod lines;
 mod paint;
 mod plot;
 mod question;

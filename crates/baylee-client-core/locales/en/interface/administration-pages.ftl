@@ -525,6 +525,8 @@ ManageCurrentBuild = current
 ManageOlderBuild = older, runs out
 ManageThisMachine = This server
 ManageWeekAgo = A week ago
+# Arguments: value
+ManageNoticeFrom = Notice from { $value }
 ManagePeopleAndGames = People and games
 ManageNetOut = Sent
 ManageNetIn = Received
@@ -601,8 +603,8 @@ ManageAllWell = All is well.
 # Arguments: count
 ManageWantYou =
     { $count ->
-        [one] { $count } thing wants you.
-       *[other] { $count } things want you.
+        [one] { $count } thing needs your attention.
+       *[other] { $count } things need your attention.
     }
 # Arguments: moment
 ManageSinceMoment = since { $moment }
@@ -655,7 +657,7 @@ ManageWantAnswers = Games answer slowly: { $time }
 ManageWantEngine = One game’s engine uses { $size } of memory
 # Arguments: span
 ManageWantCards = The card table is { $span } old
-ManageWantOther = Something wants you that this version does not know
+ManageWantOther = Something that this version does not know needs your attention
 ManageWhatFailed = What went wrong
 ManageWhatFailedHow = Added up by its kind and kept for 90 days. “…” stands for a value.
 ManageNothingFailed = Nothing went wrong.

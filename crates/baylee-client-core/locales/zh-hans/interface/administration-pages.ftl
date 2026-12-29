@@ -411,6 +411,7 @@ ManageCurrentBuild = 当前
 ManageOlderBuild = 旧版，即将退出
 ManageThisMachine = 此服务器
 ManageWeekAgo = 一周前
+ManageNoticeFrom = 达到 { $value } 时提醒
 ManagePeopleAndGames = 玩家与对局
 ManageNetOut = 发送
 ManageNetIn = 接收

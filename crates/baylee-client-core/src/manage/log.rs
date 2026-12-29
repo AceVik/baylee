@@ -143,10 +143,25 @@ impl Fault {
 /// How long a search of the log may be, in characters.
 pub const MAX_FIND: usize = 100;
 
-/// A kind of error in one line. The value a route takes is as much `…` as any
-/// other.
+/// What every part of the gateway's own name begins with.
+const OURS: &str = "baylee_";
+
+/// A part of the gateway without the name all of them share.
+pub(crate) fn short(part: &str) -> &str {
+    let own = part.strip_prefix(OURS);
+    own.map_or(part, |own| own.split_once("::").map_or(own, |(_, of)| of))
+}
+
+/// A kind of error in one line: a request with what it was answered, anything
+/// else behind the part that said it. The value a route takes is as much `…` as
+/// any other.
 pub(crate) fn said(place: &str, status: Option<u16>, text: &str) -> String {
-    let status = status.map(|status| status.to_string());
+    let Some(status) = status.map(|status| status.to_string()) else {
+        return match short(place) {
+            "" => text.to_owned(),
+            place => format!("{place}: {text}"),
+        };
+    };
     let parts = place.split('/').map(|part| {
         if part.starts_with('{') && part.ends_with('}') {
             "…"
@@ -155,7 +170,7 @@ pub(crate) fn said(place: &str, status: Option<u16>, text: &str) -> String {
         }
     });
     let place = parts.collect::<Vec<_>>().join("/");
-    [place.as_str(), status.as_deref().unwrap_or_default(), text]
+    [place.as_str(), &status, text]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
@@ -195,6 +210,8 @@ mod tests {
             "GET /a/…/b 500",
             "a route's value is one too"
         );
+        let line = of(FaultKind::Warn, "game … took … ms");
+        assert_eq!(line.said(), "keep: game … took … ms");
     }
 
     #[test]

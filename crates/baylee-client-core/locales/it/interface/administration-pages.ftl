@@ -419,6 +419,7 @@ ManageCurrentBuild = attuale
 ManageOlderBuild = precedente, si chiude
 ManageThisMachine = Questo server
 ManageWeekAgo = Una settimana fa
+ManageNoticeFrom = Avviso da { $value }
 ManagePeopleAndGames = Giocatori e partite
 ManageNetOut = Inviato
 ManageNetIn = Ricevuto

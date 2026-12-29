@@ -435,6 +435,7 @@ ManageCurrentBuild = текущая
 ManageOlderBuild = старая, завершается
 ManageThisMachine = Этот сервер
 ManageWeekAgo = Неделю назад
+ManageNoticeFrom = Сигнал от { $value }
 ManagePeopleAndGames = Игроки и партии
 ManageNetOut = Отправлено
 ManageNetIn = Получено

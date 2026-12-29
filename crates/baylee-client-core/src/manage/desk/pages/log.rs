@@ -7,10 +7,7 @@ use super::{
     State, Table, Tone,
 };
 use crate::i18n::Lang;
-use crate::manage::log::{ERROR_DAYS, Errors, Fault, FaultKind, Level};
-
-/// What every part of the gateway's own name begins with.
-const OURS: &str = "baylee_";
+use crate::manage::log::{self, ERROR_DAYS, Errors, Fault, FaultKind, Level};
 
 /// The page.
 pub(super) fn log(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
@@ -72,11 +69,18 @@ fn over_time(cx: &Cx<'_>, errors: &Errors) -> Plot {
     let from = seconds(&errors.from).unwrap_or(0);
     let step = i64::from(errors.step_secs);
     let at = |place: usize| from + step * i64::try_from(place).unwrap_or(0);
-    let of_hours = errors.step_secs < 86_400;
+    let short = |at: i64| {
+        if errors.days == 1 {
+            cx.clock.hour(at)
+        } else {
+            let day = (at + i64::from(cx.clock.offset)).div_euclid(86_400);
+            cx.clock.day(cx.lang, day)
+        }
+    };
     let series = [
-        (FaultKind::Request, Phrase::ManageFailedRequests, Hue::One),
-        (FaultKind::Error, Phrase::ManageErrorsWord, Hue::Two),
-        (FaultKind::Warn, Phrase::ManageWarningsWord, Hue::Three),
+        (FaultKind::Warn, Phrase::ManageWarningsWord, Hue::One),
+        (FaultKind::Request, Phrase::ManageFailedRequests, Hue::Two),
+        (FaultKind::Error, Phrase::ManageErrorsWord, Hue::Three),
     ];
     Plot {
         id: "errors-over-time",
@@ -84,12 +88,12 @@ fn over_time(cx: &Cx<'_>, errors: &Errors) -> Plot {
         places: (0..errors.steps)
             .map(at)
             .map(|at| {
-                if of_hours {
-                    (cx.clock.moment(cx.lang, at), cx.clock.hour(at))
+                let full = if errors.step_secs < 86_400 {
+                    cx.clock.moment(cx.lang, at)
                 } else {
-                    let day = cx.clock.day(cx.lang, at.div_euclid(86_400));
-                    (day.clone(), day)
-                }
+                    short(at)
+                };
+                (full, short(at))
             })
             .collect(),
         clock: if errors.days == 1 {
@@ -136,7 +140,7 @@ fn kinds(cx: &Cx<'_>, errors: &Errors) -> Table {
                 format!("{:?} {}", fault.kind, fault.said()),
                 vec![
                     Cell::text(cx.text(kind)).meant(tone),
-                    Cell::text(short(&fault.said())),
+                    Cell::text(fault.said()),
                     Cell::count(lang, fault.times),
                     moment(&fault.first_at),
                     moment(&fault.last_at),
@@ -175,12 +179,6 @@ fn kinds(cx: &Cx<'_>, errors: &Errors) -> Table {
 fn lines_of(cx: &Cx<'_>, fault: &Fault) -> Option<Control> {
     let act = Act::Lines(fault.sought()?);
     Some(Control::press(cx.text(Phrase::ManageShowLines), act))
-}
-
-/// A part of the gateway without the name all of them share.
-fn short(part: &str) -> &str {
-    let own = part.strip_prefix(OURS);
-    own.map_or(part, |own| own.split_once("::").map_or(own, |(_, of)| of))
 }
 
 fn said_level(lang: Lang, level: Level) -> Cell {
@@ -233,7 +231,7 @@ fn lines(cx: &Cx<'_>) -> Page {
                 said_level(lang, line.level),
                 Cell {
                     hint: Some(line.part.clone()),
-                    ..Cell::text(short(&line.part))
+                    ..Cell::text(log::short(&line.part))
                 },
                 Cell::text(line.said.clone()),
             ],

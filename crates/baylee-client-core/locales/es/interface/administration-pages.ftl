@@ -419,6 +419,7 @@ ManageCurrentBuild = actual
 ManageOlderBuild = anterior, se retira
 ManageThisMachine = Este servidor
 ManageWeekAgo = Hace una semana
+ManageNoticeFrom = Aviso desde { $value }
 ManagePeopleAndGames = Jugadores y partidas
 ManageNetOut = Enviado
 ManageNetIn = Recibido
@@ -481,8 +482,8 @@ ManageStatementsHow = Según lo que se hace y en qué tablas. Se mide desde: { $
 ManageAllWell = Todo está bien.
 ManageWantYou =
     { $count ->
-        [one] { $count } cosa te necesita.
-       *[other] { $count } cosas te necesitan.
+        [one] { $count } cosa necesita tu atención.
+       *[other] { $count } cosas necesitan tu atención.
     }
 ManageSinceMoment = desde { $moment }
 ManageSinceHere = Desde tu última visita ({ $moment })
@@ -518,7 +519,7 @@ ManageWantErrors = Solicitudes fallidas en la última hora, más de lo normal: {
 ManageWantAnswers = Las partidas responden despacio: { $time }
 ManageWantEngine = El motor de una partida usa { $size } de memoria
 ManageWantCards = La tabla de cartas tiene { $span }
-ManageWantOther = Algo te necesita que esta versión no conoce
+ManageWantOther = Algo que esta versión no conoce necesita tu atención
 ManageWhatFailed = Qué falló
 ManageWhatFailedHow = Sumado por tipo y guardado 90 días. «…» sustituye un valor.
 ManageNothingFailed = No falló nada.

@@ -171,7 +171,14 @@ const MANY: usize = 5;
 /// From how many letters on words stand by themselves and not among facts.
 const LONG: usize = 60;
 
-/// The rows of a wide table that lead nowhere else open themselves.
+/// Whether a row of `table` may not say everything in its line: a column is
+/// left out of it, or a sentence shortened.
+fn leaves_out(table: &Table) -> bool {
+    let mut cells = table.rows.iter().flat_map(|row| &row.cells);
+    table.columns.len() >= MANY || cells.any(|cell| cell.text.chars().count() >= LONG)
+}
+
+/// The rows that may not say everything and lead nowhere else open themselves.
 fn open_lines(block: &mut Block, section: Section, under: Option<&Detail>) {
     match block {
         Block::Halves(a, b) => {
@@ -179,7 +186,7 @@ fn open_lines(block: &mut Block, section: Section, under: Option<&Detail>) {
             open_lines(b, section, under);
         }
         Block::Table(table)
-            if table.columns.len() >= MANY
+            if leaves_out(table)
                 && !table.of_chart
                 && table.rows.iter().all(|row| row.opens.is_none())
                 && !matches!(under, Some(Detail::Line { .. })) =>

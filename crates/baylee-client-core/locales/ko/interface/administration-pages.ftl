@@ -411,6 +411,7 @@ ManageCurrentBuild = 현재
 ManageOlderBuild = 이전 버전, 종료 예정
 ManageThisMachine = 이 서버
 ManageWeekAgo = 일주일 전
+ManageNoticeFrom = { $value }부터 알림
 ManagePeopleAndGames = 플레이어와 게임
 ManageNetOut = 송신
 ManageNetIn = 수신
