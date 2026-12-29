@@ -371,9 +371,9 @@ pub(super) async fn run() {
         tracing::warn!(
             mode = mode.as_str(),
             "this gateway takes Baylee Central's accounts and is not connected to Central \
-             (a token pasted into the console, or in BAYLEE_CENTRAL_TOKEN_FILE): no Central \
-             sign-in reaches it yet, so it lets in {}; allow guests in the console or with \
-             BAYLEE_AUTH_MODE, or connect it",
+             (a token pasted into the console or in BAYLEE_CENTRAL_TOKEN_FILE, or \
+             BAYLEE_CENTRAL_CONFIG_FILE): no Central sign-in reaches it yet, so it lets in {}; \
+             allow guests in the console or with BAYLEE_AUTH_MODE, or connect it",
             if mode.guests() {
                 "guests only"
             } else {

@@ -413,7 +413,7 @@ async fn started(stub: &stub_central::Stub) -> String {
 async fn a_player_who_comes_back_while_the_game_starts_gets_the_chair() {
     let stub = stub_central::Stub::serve(Duration::ZERO);
     let (gw, _settings, _agent, id, bearers) = a_ranked_match(&stub, "ranked_starting").await;
-    stub.ranked_start_takes(Duration::from_secs(2));
+    stub.ranked_start_takes(Duration::from_secs(5));
     let path = format!("/ranked/{id}/play");
     let first = common::http(gw.port, "POST", &path, Some(&bearers[0]), FORESTS);
     assert_eq!(first.0, 202, "{}", first.1);
