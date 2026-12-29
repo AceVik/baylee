@@ -158,6 +158,7 @@ async fn ranked(state: &Shared) -> Row {
         Err(Not::SwitchedOff) => row(PART, State::Off, "BAYLEE_RANKED_HOST=off", None),
         Err(
             why @ (Not::Held
+            | Not::Maintenance
             | Not::CardTable
             | Not::NoAgent
             | Not::Update

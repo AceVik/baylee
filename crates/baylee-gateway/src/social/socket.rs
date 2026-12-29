@@ -91,7 +91,8 @@ const TRANSPORT_LIMIT: usize = 64 * 1024;
 /// Baylee Central being away never is; with 1013 when the database cannot be
 /// read; with 4001
 /// when another socket says `hello` for the same device; with 4002 when a
-/// guest's device is replaced; with 4003 when the device is removed; and
+/// guest's device is replaced; with 4003 when the device is removed; with 4004
+/// when chat is switched off; and
 /// with 1000 when the account is deleted. The gateway pings every 20
 /// seconds and drops a socket that has said nothing for 50. An open social
 /// socket counts its account as online and keeps its waiting-room chairs,

@@ -348,7 +348,11 @@ pub(crate) async fn change_draft(
             let host = player(&state, &account).await?;
             let mut pods = state.drafts.pods.lock();
             check_space(&pods, &account, guest)?;
-            super::participation::account(&state.lobby.lock(), &account, None)?;
+            {
+                let lobby = state.lobby.lock();
+                super::participation::account(&lobby, &account, None)?;
+                super::rooms::place_here(&state.settings, &lobby)?;
+            }
             let mut pod = Pod::new(
                 host,
                 super::rooms::listed_name(&name),

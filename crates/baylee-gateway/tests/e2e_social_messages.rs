@@ -32,9 +32,9 @@ use tokio_tungstenite::tungstenite::Message;
 
 /// An account on the gateway under test.
 #[derive(Clone)]
-struct Acct {
+pub(crate) struct Acct {
     port: u16,
-    session: String,
+    pub(crate) session: String,
     tag: String,
     handle: String,
     /// The account id (a UUID), which no route says but `/me`.
@@ -42,7 +42,7 @@ struct Acct {
 }
 
 /// A registered account (`POST /auth/register`) and what `/me` says of it.
-fn account(port: u16, username: &str, name: &str) -> Acct {
+pub(crate) fn account(port: u16, username: &str, name: &str) -> Acct {
     let session = login(port, username, name);
     let (status, body) = http(port, "GET", "/me", Some(&session), "");
     assert_eq!(status, 200, "/me: {body}");
@@ -56,8 +56,8 @@ fn account(port: u16, username: &str, name: &str) -> Acct {
 }
 
 /// One chat device of an account: its secrets, as the client keeps them.
-struct Dev {
-    acct: Acct,
+pub(crate) struct Dev {
+    pub(crate) acct: Acct,
     secrets: DeviceSecrets,
     device: String,
 }
@@ -76,7 +76,7 @@ fn message_seed() -> u64 {
 }
 
 /// `POST /social/devices` for a new device of `acct`.
-fn register(acct: &Acct) -> Dev {
+pub(crate) fn register(acct: &Acct) -> Dev {
     let (secrets, public) = testkit::registered(&acct.tag, device_seed());
     let body = serde_json::json!({
         "ik": b64::encode(&public.ik),
@@ -118,7 +118,7 @@ fn befriend(a: &Acct, b: &Acct) {
 }
 
 /// A socket of one device, speaking the social frames.
-struct Chat {
+pub(crate) struct Chat {
     ws: Socket,
 }
 
@@ -166,7 +166,7 @@ fn hello(device: &str, status: Status) -> Up {
 impl Chat {
     /// Opens the socket of `dev` as online: its hello, the gateway's
     /// welcome and its snapshot.
-    async fn open(dev: &Dev) -> (Self, Snapshot) {
+    pub(crate) async fn open(dev: &Dev) -> (Self, Snapshot) {
         Self::open_as(dev, Status::Online).await
     }
 
@@ -253,7 +253,7 @@ impl Chat {
     }
 
     /// Reads until the socket closes; the code it said.
-    async fn closed(&mut self) -> Option<u16> {
+    pub(crate) async fn closed(&mut self) -> Option<u16> {
         loop {
             if let Event::Closed(code) = self.event().await {
                 return code;

@@ -80,11 +80,11 @@ async fn an_order_is_written_before_it_is_carried_out_and_kept_for_a_year() {
         ),
     )
     .await;
-    assert_eq!(audit::page(db, None).await.expect("a page").len(), 1);
+    assert_eq!(audit::page(db, None).await.expect("a page").0.len(), 1);
 
     let set = order("limit.set", Some("tables"), Some("40"));
     let line = audit::begin(db, &set).await.expect("written");
-    let page = audit::page(db, None).await.expect("a page");
+    let (page, _) = audit::page(db, None).await.expect("a page");
     let [one] = &page[..] else {
         panic!("the old line went with the new one: {page:?}");
     };
@@ -98,18 +98,41 @@ async fn an_order_is_written_before_it_is_carried_out_and_kept_for_a_year() {
         .await
         .expect("written");
     audit::end(db, again, Some(true)).await.expect("written");
-    let page = audit::page(db, None).await.expect("a page");
+    let (page, _) = audit::page(db, None).await.expect("a page");
     let ends: Vec<Option<bool>> = page.iter().map(|line| line.done).collect();
     assert_eq!(ends, [Some(true), Some(false)], "the newest first");
-    let older = audit::page(db, Some(again)).await.expect("a page");
-    assert_eq!(older.len(), 1);
+    let (older, more) = audit::page(db, Some(again)).await.expect("a page");
+    assert_eq!((older.len(), more), (1, false));
     assert_eq!(older[0].id, line);
 
     for _ in 0..A_PAGE {
         audit::begin(db, &set).await.expect("written");
     }
-    let page = audit::page(db, None).await.expect("a page");
+    let (page, more) = audit::page(db, None).await.expect("a page");
     assert_eq!(page.len(), usize::try_from(A_PAGE).expect("a page"));
+    assert!(more, "two are older");
+    let (rest, more) = audit::page(db, Some(page[page.len() - 1].id))
+        .await
+        .expect("a page");
+    assert_eq!((rest.len(), more), (2, false));
+    // An id is said by its name where it is an account or a card's block.
+    run(
+        db,
+        "INSERT INTO account (id, display_name, guest, created_at, tag) VALUES \
+             ('019b0000-0000-7000-8000-000000000002', 'Mica', true, now(), 41); \
+         INSERT INTO card_block (id, card_index, card_name, reason, created_by) VALUES \
+             ('019b0000-0000-7000-8000-000000000003', 7, 'Shock', 'why', 'ops')",
+    )
+    .await;
+    let ids = (1..=3).map(|n| Uuid::from_u128(0x019b_0000_0000_7000_8000_0000_0000_0000 + n));
+    let named = audit::named(db, ids.clone().collect())
+        .await
+        .expect("names");
+    let of = |n: usize| ids.clone().nth(n).map(|id| id.to_string());
+    let accounts: Vec<_> = named.accounts.into_iter().collect();
+    assert_eq!(accounts, [(of(1).expect("an id"), ("Mica".into(), 41))]);
+    let blocks: Vec<_> = named.blocks.into_iter().collect();
+    assert_eq!(blocks, [(of(2).expect("an id"), (7, "Shock".into()))]);
     let long = "x".repeat(141);
     assert!(
         audit::begin(db, &order("limit.set", Some(&long), None))
@@ -222,7 +245,7 @@ async fn a_deleted_account_leaves_the_audit_and_its_lines_stay() {
         audit::end(db, line, Some(false)).await.expect("written");
     }
 
-    let page = audit::page(db, None).await.expect("a page");
+    let (page, _) = audit::page(db, None).await.expect("a page");
     let lines: Vec<_> = page
         .iter()
         .rev()

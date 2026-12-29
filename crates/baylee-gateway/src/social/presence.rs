@@ -397,9 +397,6 @@ async fn push_members(state: &Shared, convs: BTreeMap<String, (String, BTreeSet<
 /// The loop that publishes presence and memberships: on a lobby change, as
 /// [`publish_soon`] lets it, and once a second.
 pub(crate) fn spawn(state: Shared) {
-    if !state.social.on() {
-        return;
-    }
     tokio::spawn(async move {
         let mut changed = state.lobby_changed.subscribe();
         let mut tick = tokio::time::interval(Duration::from_secs(1));
@@ -409,11 +406,18 @@ pub(crate) fn spawn(state: Shared) {
                     if matches!(news, Err(tokio::sync::broadcast::error::RecvError::Closed)) {
                         return;
                     }
+                    if !state.social.on() {
+                        continue;
+                    }
                     // Any session can move the lobby, if only by opening
                     // and closing sockets: what this skips, the tick says.
                     publish_soon(&state).await;
                 }
-                _ = tick.tick() => publish(&state).await,
+                _ = tick.tick() => {
+                    if state.social.on() {
+                        publish(&state).await;
+                    }
+                }
             }
         }
     });

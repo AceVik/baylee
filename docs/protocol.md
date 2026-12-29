@@ -975,6 +975,7 @@ secret back in under another spelling.
   "catalog": { "state": "ready", "cards": true, "projection": true },
   "agents": { "connected": 1, "games": 2 },
   "admission": "open",
+  "maintenance": null,
   "games": { "players_online": 3, "running": 2, "local_running": 2, "kept": 2, "bridged": 0, "engine_revisions": ["257eed7a28df650934f50d4ff2557933d25ad713"], "waiting": 0, "seats_awaiting_engine": 0 },
   "version": "0.1.0+build.1057 (257eed7a28)",
   "commit": "257eed7a28df650934f50d4ff2557933d25ad713",
@@ -1025,6 +1026,9 @@ worse than one that says "down": a monitor blocked on a socket reports
 nothing, and nothing is indistinguishable from not-yet-scraped. The catalog
 half is two `EXISTS` rather than `count(*)` — 0.61 ms against 7.47 ms on an
 118 609-printing catalog, and only the count grows with the table.
+
+`maintenance` is the one an administrator planned, `{"begins", "ends"}`, or `null`
+(§"More of the administration from the client"); no deploy reads it.
 
 `admission` says whether a new game may start (§"Holding admission during a
 deploy"): `open`, `held`, or `unmanaged` when the gateway has no
@@ -5417,6 +5421,8 @@ above, the same bounds, the same headers.
 | `GET /manage/today?since=` | whether this gateway is well and what happened: `notices` (below), a few figures now and in the same hour of the day before, the last backup, and since `since` (Unix seconds; a day where it is left out, 90 days at most) its starts, how many orders other administrators gave, the kinds of error nobody saw before and when most people were here. What of it is out of the store is read once a minute for whoever asks the same |
 | `GET /manage/log?level=info\|warn\|error&find=&before=` | the gateway's own log, the newest line first, 100 a page; `find` (100 characters) is looked for in what a line says and in the part that said it, `next` is the next page's `before`. `whole_since` is since when every line is there: of what is older, warnings and errors alone |
 | `GET /manage/errors?days=1\|7\|30` | what went wrong, by its kind, the most frequent first: how often, when first and last, in which builds, and how often in each hour, six hours or day |
+| `GET /manage/settings` | what is set here: `maintenance` (the one that is planned or under way, how many games one would end now and how many it leaves), `limits` (each with its value, the usual one, what it may be, whether the operator has it `locked`, who set it and when, and for `tables` and `guests` how many there are now), `switches`, `upkeep` (each task, when it last ended, how long it took and how), `log` (which of its parts can say more, and which does until when), `models` (the profiles of the seat agents), and `operators`: which of seven variables only the operator sets are set, and never what to |
+| `GET /manage/orders?before=` | what was ordered here in the last year, from the client and at the console, the newest first, 50 a page; `next` is the next page's `before`. Who gave each (`by`, where this gateway can name them), its `action`, what it is about, the value, and how it ended (`done`, `null` where nobody knows) |
 
 | order | body beside `token` | what it does |
 | --- | --- | --- |
@@ -5463,14 +5469,14 @@ on its way, is `204`.
 
 | `order` | names | what it does |
 | --- | --- | --- |
-| `begin_maintenance` | `starts_in`, `minutes`, `end_games` | not yet: `404` |
-| `end_maintenance` | | not yet: `404` |
-| `set_limit` | `limit`, `to` | not yet: `404` |
-| `set_switch` | `switch`, `to` | `updates`: what becomes of a newer release, `install` (by itself), `tell` (only named) or `off`. Heeded within seconds. `404` where the operator looks after the programs, `409` where `BAYLEE_UPDATES` decides |
+| `begin_maintenance` | `starts_in` (minutes, a day at most), `minutes` (1 to 240), `end_games` | plans a maintenance (below). `409` while there is one, and where ten announcements hold already |
+| `end_maintenance` | | ends it, or calls the planned one off. `409` where there is none |
+| `set_limit` | `limit`, `to` | sets one of the limits below. `400` outside what it may be, `409` where the operator's variable decides |
+| `set_switch` | `switch`, `to` | `chat`, `card_table` or `ban_lists`, `on` or `off` (below; `409` where the operator's variable decides). `updates`: what becomes of a newer release, `install` (by itself), `tell` (only named) or `off`. Heeded within seconds. `404` where the operator looks after the programs, `409` where `BAYLEE_UPDATES` decides |
 | `set_threshold` | `threshold`, `to` | not yet: `404` |
-| `raise_log` | `part`, `minutes` | not yet: `404` |
-| `upkeep` | `task` | not yet: `404` |
-| `set_profile` | `host`, `profile`, `enabled` | not yet: `404` |
+| `raise_log` | `part`, `minutes` (1 to 60) | has one part of the log say its `debug` lines too: `gateway` (all of it), `play`, `chat`, `central` or `models`. It falls back when the time is up and with a restart, and one raised part takes the place of another. Only modules of this gateway whose lines name nobody can be raised, never a transport or the database's layer (`src/logdetail.rs`) |
+| `upkeep` | `task` | starts `analyse` (`ANALYZE`), `vacuum` (`VACUUM (ANALYZE)`, never `FULL`) or `tallies` (every finished game is counted anew from its record), of this gateway's own tables only, and answers at once. `409` while another runs, and for `tallies` where a record it was counted from is gone |
+| `set_profile` | `host`, `profile`, `enabled` | tells the seat agent `host` that its profile may be seated, or not, as the console does. A game it plays is played to the end. `404` where no connected agent has it, `504` where it does not answer |
 | `look_for_update` | | not yet: `404` |
 | `install_update` ★ | `version` | not yet: `404` |
 | `agree_to_update` ★ | `version` | the yes to the one version that changes the database for good and waits for it (`updates.stage` `asks`), `409` for any other |
@@ -5482,6 +5488,44 @@ on its way, is `204`.
 Central signs it only for a session whose password was entered within the last
 half hour, and answers `ProveAgain {}` otherwise. The page then asks for the
 password.
+
+**A maintenance** is a stretch of time in which no new game starts
+(`src/maintenance.rs`). It is told to everybody as an announcement with a
+countdown when it is planned, begins and ends by itself, and is kept in the store,
+so a restart neither forgets nor prolongs it. While it is under way every start of
+a game answers `503` with `{"refusal": {"code": "maintenance"}}`: a room's, a
+game against the house, a draft's, a challenge, a duel of the Adventure, and
+nobody is offered a ranked game from two minutes before on. Rooms may be opened
+and wait. With `end_games` the games in rooms and against the AI are ended when it
+begins, without a winner, and so are the lab's. A game that counts for somebody
+is never ended and never void by it, whatever is ordered: ranked games,
+challenges, the Tower, a draft's games and the Adventure go on.
+`GET /manage/settings` says beforehand how many of each there are. It is a hold of
+its own: `admission` in `GET /health` goes on saying what a deploy did, and
+`maintenance` beside it is `null` or `{"begins", "ends"}`.
+
+**The limits**, each kept in the store over a restart and each in force from the
+next guest, table or report on, so that nobody who is here is sent away:
+
+| `limit` | what it bounds | may be | usual | the operator's variable |
+| --- | --- | --- | --- | --- |
+| `tables` | rooms and games somebody opens, all together; `503` over it. A game that was promised (ranked, a draft's, the Tower's) is never refused for it | 1 to 10000 | 10000 | |
+| `tables_a_player` | rooms one player has waiting; `429` over it | 1 to 50 | 8 | |
+| `ai_seats_a_player` | AI players at the tables one player hosts; `429` over it | 1 to 400 | 64 | |
+| `guests` | guest accounts at once; `503` over it | 1 to 100000 | 1000 | `BAYLEE_GUEST_CAP` |
+| `reports_an_hour` | reports one player may send in an hour | 1 to 2000 | 64 | `BAYLEE_REPORTS_PER_HOUR` |
+| `reconnect_secs` | how long a lost player is waited for in a room opened from then on | 10 to 3600 | 180 | `BAYLEE_RECONNECT_SECS` |
+| `room_grace_secs` | how long a room keeps the chair of a player it lost | 10 to 600 | 60 | `BAYLEE_ROOM_GRACE_SECS` |
+
+**The switches**: `chat` (friends and chat; off, their sockets are closed with
+`4004` and their routes answer as with `BAYLEE_SOCIAL=off`; what is stored is
+kept and still goes when its time is up), `card_table` (the gateway fills and
+renews its card table by itself, `BAYLEE_CATALOG_UPDATES`) and `ban_lists` (it
+reads the Highlander council's list by itself, `BAYLEE_BANLIST_UPDATES`). A
+variable the operator set decides; the page shows it as locked, and an order for
+it is `409`. Nothing about who comes in, what an administrator may see
+(`BAYLEE_ADMIN_WATCH…`) or order, or how long anything about people is kept is a
+limit or a switch.
 
 **What an operator lets be ordered** is `BAYLEE_ADMIN_ORDERS`: `all`; `play`,
 every order that has an address of its own, ending a game among them, and
@@ -5667,7 +5711,10 @@ lost. The sums are kept for 90 days.
 `object` (an id), `admin` (the account's id at Central) and `door=client`:
 `account.ban`, `account.unban`, `card.block`, `card.unblock`,
 `announcement.make`, `announcement.end`, `table.say`, `table.remove`. What was
-typed is in none of them.
+typed is in none of them. An order about the gateway itself is one too, with its
+`value`: `maintenance.begin` (`starts_in=10 minutes=60 end_games=false`),
+`maintenance.end`, `limit.set`, `switch.set`, `log.level` (`minutes=15`), `db.upkeep`, `ai.enable`,
+`ai.disable`, `update.agree`.
 
 ### What the administration tells players
 
@@ -5676,11 +5723,16 @@ The lobby's listing carries it (`GET /lobby/games`, and pushed at once by `GET
 are absent when there is nothing to say; an older client passes over them, an
 older gateway never sends them, and `PROTOCOL_VERSION` does not move.
 
-- `announcements`: `[{"id", "weight", "text", "starts_at", "until"}]`, for
-  everybody, until it ends. `weight` is `note`, `warning` or `maintenance`, and
+- `announcements`: `[{"id", "weight", "text", "words", "starts_at", "until"}]`,
+  for everybody, until it ends. `weight` is `note`, `warning` or `maintenance`, and
   only the last has `starts_at`, the moment to count down to. It announces and
-  does nothing: a maintenance is still begun by whoever runs the gateway. Kept
-  in the store (`announcement`), so a restart forgets none.
+  does nothing: a maintenance is planned with an order of its own
+  (`begin_maintenance`), which makes its announcement itself. `words` names a text
+  that is the gateway's own, so that a client says it in its reader's language:
+  `maintenance_keeps` (no new game starts, those that run go on) and
+  `maintenance_ends` (games in rooms and against the AI are ended); `null` for what
+  an administrator typed. A client shows `text` for a word it does not know.
+  Kept in the store (`announcement`), so a restart forgets none.
 - `lines`: `[{"id", "game_id", "text", "at"}]`, for two minutes, for those who
   sat at that table when the line was said. In memory only.
 
@@ -6109,7 +6161,8 @@ deliveries.
 
 - **One socket per device.** A second `hello` for a device closes the older
   socket with code 4001; a device removed (or a guest's replaced) closes with
-  4003 (4002).
+  4003 (4002). An administrator who switches friends and chat off closes them all
+  with 4004.
 - **Bounds.** A client frame over `MAX_SOCIAL_FRAME` (48 KiB) closes the
   socket with 1008 (over 64 KiB the transport drops it); 40 frames at once,
   then 10 a second, and past that 1008; a binary frame 1003. Pings as on

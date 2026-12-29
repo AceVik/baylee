@@ -47,6 +47,8 @@ pub(crate) enum Not {
     NoAddress(String),
     /// A deploy holds admission.
     Held,
+    /// A maintenance is under way or about to begin.
+    Maintenance,
     /// It lets no Baylee account in, or not everybody.
     Door,
     /// The card table has no verdict on every ranked format.
@@ -70,6 +72,9 @@ impl Not {
                  register a public HTTPS address"
             ),
             Self::Held => "no new game starts while a deploy is under way".into(),
+            Self::Maintenance => {
+                "no new game starts during the maintenance an administrator ordered".into()
+            }
             Self::Door => "Baylee accounts must be let in: set BAYLEE_AUTH_MODE to central or \
                            mixed and leave BAYLEE_REGISTRATION open"
                 .into(),
@@ -103,6 +108,9 @@ pub(crate) async fn ranked(state: &Shared) -> Result<Ranked, Not> {
     }
     if state.admission.held() {
         return Err(Not::Held);
+    }
+    if state.maintenance.no_match() {
+        return Err(Not::Maintenance);
     }
     if !state.auth_mode().central() || state.registration != crate::registration::Registration::Open
     {

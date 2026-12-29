@@ -135,8 +135,7 @@ fn said(order: &OrderClaim) -> Said {
             minutes,
             end_games,
         } => Said::of("maintenance.begin").with(&format_args!(
-            "in {starts_in} min, for {minutes} min, games {}",
-            if *end_games { "end" } else { "are kept" }
+            "starts_in={starts_in} minutes={minutes} end_games={end_games}"
         )),
         OrderClaim::EndMaintenance {} => Said::of("maintenance.end"),
         OrderClaim::SetLimit { limit, to } => Said::to("limit.set", limit.as_str()).with(to),
@@ -147,7 +146,7 @@ fn said(order: &OrderClaim) -> Said {
             Said::to("threshold.set", threshold.as_str()).with(to)
         }
         OrderClaim::RaiseLog { part, minutes } => {
-            Said::to("log.level", part.as_str()).with(&format_args!("debug for {minutes} min"))
+            Said::to("log.level", part.as_str()).with(&format_args!("minutes={minutes}"))
         }
         OrderClaim::Upkeep { task } => Said::to("db.upkeep", task.as_str()),
         OrderClaim::SetProfile {
@@ -320,7 +319,7 @@ mod tests {
         });
         assert_eq!(
             maintenance.value.as_deref(),
-            Some("in 10 min, for 45 min, games are kept")
+            Some("starts_in=10 minutes=45 end_games=false")
         );
         // The longest there are fit the table (`char_length … 140`).
         let long = "x".repeat(64);

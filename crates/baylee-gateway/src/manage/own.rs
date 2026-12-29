@@ -15,10 +15,11 @@ use central_crypto::jwt::OrderClaim;
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
-use super::orders::{about_play, carried, read};
-use super::{secret, updates};
+use super::orders::{about_play, by, carried, read};
+use super::{maintenance, secret, settings, updates, upkeep};
 use crate::admin::Refusal;
 use crate::central::Administrator;
+use crate::moderation::By;
 use crate::{Shared, err};
 
 pub(super) fn routes() -> Router<Shared> {
@@ -58,7 +59,7 @@ struct Given {
 /// @security bearer
 /// @body `$Given`
 /// @return 204: "Carried out, or on its way"
-/// @return 400: `$ErrorBody` "Not one of these orders (an unknown word or field included)"
+/// @return 400: `$ErrorBody` "Not one of these orders (an unknown word or field included), or a value outside what it may be"
 /// @return 404: `$ErrorBody` "This gateway has no such limit, switch, part, task or version, or nobody here who could do it"
 /// @return 409: `$ErrorBody` "It is not possible as things are, or `BAYLEE_ADMIN_ORDERS` leaves this order out"
 /// @insert `ManageOrderRefusals`
@@ -75,28 +76,39 @@ async fn give(
             "that order has an address of its own",
         ));
     }
-    let work = carry(&state, &order);
+    let by = by(&admin);
+    let work = carry(&state, &order, &by);
     carried(&state, &admin, &token, &order, work).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Carries `order` out. It was proven, and it is written down before the first
 /// line of this runs and after the last ([`carried`]).
-async fn carry(state: &Shared, order: &OrderClaim) -> Result<(), Refusal> {
+async fn carry(state: &Shared, order: &OrderClaim, by: &By) -> Result<(), Refusal> {
     match order {
+        OrderClaim::BeginMaintenance {
+            starts_in,
+            minutes,
+            end_games,
+        } => maintenance::begin(state, *starts_in, *minutes, *end_games, by).await,
+        OrderClaim::EndMaintenance {} => maintenance::end(state, by).await,
         OrderClaim::SetSwitch { switch, to } if switch.as_str() == updates::SWITCH => {
             updates::choose(state, to.as_str()).await
         }
+        OrderClaim::SetSwitch { switch, to } => {
+            settings::switch(state, switch.as_str(), to.as_str(), by).await
+        }
+        OrderClaim::SetLimit { limit, to } => settings::limit(state, limit.as_str(), *to, by).await,
+        OrderClaim::Upkeep { task } => upkeep::begin(state, task.as_str()).await,
+        OrderClaim::SetProfile {
+            host,
+            profile,
+            enabled,
+        } => settings::profile(state, host.as_str(), profile.as_str(), *enabled).await,
+        OrderClaim::RaiseLog { part, minutes } => settings::log(state, part.as_str(), *minutes),
         OrderClaim::AgreeToUpdate { version } => updates::agree(state, version.as_str()).await,
         // Each goes to its module as that is written.
-        OrderClaim::BeginMaintenance { .. }
-        | OrderClaim::EndMaintenance {}
-        | OrderClaim::SetLimit { .. }
-        | OrderClaim::SetSwitch { .. }
-        | OrderClaim::SetThreshold { .. }
-        | OrderClaim::RaiseLog { .. }
-        | OrderClaim::Upkeep { .. }
-        | OrderClaim::SetProfile { .. }
+        OrderClaim::SetThreshold { .. }
         | OrderClaim::LookForUpdate {}
         | OrderClaim::InstallUpdate { .. }
         | OrderClaim::HoldUpdate { .. }

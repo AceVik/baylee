@@ -65,7 +65,7 @@ pub enum JobError {
     /// No agent has room.
     NoCapacity,
     /// Admission is held for a deploy.
-    Held,
+    Held(&'static str),
     /// The engine sent no tape in time.
     Timeout,
     /// The tape passed [`MAX_TAPE_BYTES`].
@@ -234,8 +234,8 @@ pub struct Ask {
 /// tape too large, an engine that failed; or the database (`Err(None)`
 /// is folded into [`JobError::Failed`]).
 pub async fn run(state: &Shared, ask: Ask) -> Result<Vec<u8>, JobError> {
-    if state.admission.held() {
-        return Err(JobError::Held);
+    if let Some(why) = crate::maintenance::refusal(state) {
+        return Err(JobError::Held(why));
     }
     let record = match baylee_db::records::for_projection(&state.db, &ask.game_id).await {
         Ok(Some(record)) => record,

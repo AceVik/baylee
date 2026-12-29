@@ -14,8 +14,10 @@
 //! and bans (`players`), cards, their blocks and the sets (`cards`),
 //! announcements and lines to a table (`notices`), how the tables stand and
 //! taking a person out of a waiting room (`tables`), the machine and its database
-//! over months (`machine`), the gateway's own log and what went wrong (`log`), and
-//! what wants an administrator and happened since they were last here (`today`).
+//! over months (`machine`), the gateway's own log and what went wrong (`log`), what
+//! wants an administrator and happened since they were last here (`today`), what is
+//! set here (`settings`), with the maintenance (`maintenance`) and the store's
+//! upkeep (`upkeep`), and what was ordered (`audit`).
 //! Who may come in, the link to Central, sign-ins, tokens, model keys and terms
 //! are not here, nothing here deletes anything, and nothing here reads a hand,
 //! a chat line, a deck or an address.
@@ -58,6 +60,7 @@
 //! typed.
 
 mod ai_results;
+mod audit;
 mod balance;
 mod card_use;
 mod cards;
@@ -67,6 +70,7 @@ mod games;
 mod log;
 mod looks;
 pub(crate) mod machine;
+pub(crate) mod maintenance;
 mod minute;
 mod modes;
 mod notices;
@@ -75,10 +79,12 @@ mod own;
 mod people;
 mod period;
 mod players;
+mod settings;
 mod statistics;
 mod tables;
 mod today;
 pub(crate) mod updates;
+pub(crate) mod upkeep;
 
 pub(crate) use games::unsettled;
 
@@ -329,6 +335,8 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(machine::routes())
         .merge(log::routes())
         .merge(today::routes())
+        .merge(settings::routes())
+        .merge(audit::routes())
         .merge(own::routes())
         .route_layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), guard))

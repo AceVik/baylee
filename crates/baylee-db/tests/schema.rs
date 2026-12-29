@@ -38,6 +38,8 @@ use uuid::Uuid;
 mod administration;
 #[path = "schema/administration_desk.rs"]
 mod administration_desk;
+#[path = "schema/administration_settings.rs"]
+mod administration_settings;
 #[path = "schema/browser_sessions.rs"]
 mod browser_sessions;
 #[path = "schema/challenges.rs"]

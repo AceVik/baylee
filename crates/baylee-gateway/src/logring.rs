@@ -28,10 +28,12 @@ use baylee_db::manage::log::LONGEST;
 use parking_lot::Mutex;
 use time::OffsetDateTime;
 use tracing::field::{Field, Visit};
+use tracing::subscriber::Interest;
 use tracing::{Event, Level, Metadata, Subscriber};
-use tracing_subscriber::layer::{Context, Layer};
+use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::layer::{Context, Filter, Layer};
 
-use crate::faults;
+use crate::{faults, logdetail};
 
 mod clean;
 mod heard;
@@ -133,9 +135,36 @@ static LOG: LazyLock<Mutex<Log>> = LazyLock::new(Mutex::default);
 /// What takes the lines, behind [`taken`].
 pub(crate) struct Keeps;
 
+/// The filter before it.
+pub(crate) struct Taken;
+
+impl<S> Filter<S> for Taken {
+    fn enabled(&self, about: &Metadata<'_>, _: &Context<'_, S>) -> bool {
+        taken(about)
+    }
+
+    fn callsite_enabled(&self, about: &'static Metadata<'static>) -> Interest {
+        // Asked again whenever a part of the log is raised or falls back.
+        if taken(about) {
+            Interest::always()
+        } else {
+            Interest::never()
+        }
+    }
+
+    fn max_level_hint(&self) -> Option<LevelFilter> {
+        Some(if logdetail::anything_more() {
+            LevelFilter::DEBUG
+        } else {
+            LevelFilter::INFO
+        })
+    }
+}
+
 /// Whether the line or the place in the program `about` is one for the ring.
 pub(crate) fn taken(about: &Metadata<'_>) -> bool {
-    *about.level() <= Level::INFO
+    let wanted = *about.level() <= Level::INFO || logdetail::more(about);
+    wanted
         && ours(about.target())
         && !about
             .target()

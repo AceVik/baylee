@@ -968,14 +968,18 @@ fn the_reads_say_since_when_and_only_what_is_new() {
     assert!(overview["stats"]["games"].is_object(), "{overview}");
 }
 
-/// A ranked match that is ended has no result: Central hears that it is void,
-/// and moves nobody's rating.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_ranked_match_that_is_ended_is_void() {
-    let house = House::new("manage_ranked");
+/// A ranked match between [`PLAYER`] and [`SPECTATOR`] that is being played:
+/// their sessions, the game, and what keeps it going.
+pub(crate) async fn ranked(
+    house: &House,
+) -> (
+    [String; 2],
+    String,
+    (tokio::task::JoinHandle<()>, Vec<Socket>),
+) {
     let port = house.port();
     let home = [PLAYER, SPECTATOR].map(|key| linked(&house.gw, &house.stub, key));
-    let _agent = common::ranked::provision(&house.gw).await;
+    let agent = common::ranked::provision(&house.gw).await;
     tokio::time::timeout(Duration::from_secs(40), async {
         while house.stub.ranked_capacity() == 0 {
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -1010,6 +1014,16 @@ async fn a_ranked_match_that_is_ended_is_void() {
         );
         seats.push(seat);
     }
+    (home, game, (agent, seats))
+}
+
+/// A ranked match that is ended has no result: Central hears that it is void,
+/// and moves nobody's rating.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_that_is_ended_is_void() {
+    let house = House::new("manage_ranked");
+    let port = house.port();
+    let (home, game, _here) = ranked(&house).await;
 
     let admin = house.admin();
     let live = house.read(&admin, "/manage/live");
