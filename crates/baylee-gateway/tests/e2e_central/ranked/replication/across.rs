@@ -374,6 +374,8 @@ fn receipted_then_paused(f: &Fixture<'_>, table: &mut Match, route: &SeatStatus)
 /// A move made while the standby is down, first at once and then a minute
 /// later: what the player is told, whether it is kept, and that it is carried
 /// out once.
+// One scenario, told in its order.
+#[allow(clippy::too_many_lines)]
 fn move_without_standby(
     rt: &Runtime,
     served: &Served,
