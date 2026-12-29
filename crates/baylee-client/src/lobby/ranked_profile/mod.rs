@@ -705,26 +705,21 @@ fn request_profile(book: &mut Book, handle: String, own: bool) {
         return;
     }
     let target = handle.clone();
-    let _thread = std::thread::Builder::new()
-        .name("ranked-public-read".into())
-        .spawn(move || {
-            let profile = central::endpoint()
-                .and_then(|ep| {
-                    baylee_account::ranked_read(
-                        &ep,
-                        Request::Profile {
-                            target: model::target(&target)
-                                .ok_or(baylee_account::Error::Rejected)?,
-                            season: None,
-                        },
-                    )
-                })
-                .and_then(|res| {
-                    Profile::accept(&target, res).ok_or(baylee_account::Error::Rejected)
-                });
-            let _ = worker.send(profile);
-        });
+    let _ = crate::beside::run("ranked-public-read", async move || {
+        let _ = worker.send(public(&target).await);
+    });
     book.reading = Some((handle, Mutex::new(mailbox)));
+}
+
+/// The page of `target` that everybody may read.
+async fn public(target: &str) -> Result<Profile, baylee_account::Error> {
+    let refused = || baylee_account::Error::Rejected;
+    let request = Request::Profile {
+        target: model::target(target).ok_or_else(refused)?,
+        season: None,
+    };
+    let response = central::errands()?.ranked_read(request).await?;
+    Profile::accept(target, response).ok_or_else(refused)
 }
 
 fn receive(book: &mut Book, now: f64) {

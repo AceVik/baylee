@@ -18,9 +18,10 @@ use baylee_core::ids::PlayerId;
 use bevy::prelude::*;
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use uuid::Uuid;
+use web_time::Instant;
 
 pub(in crate::lobby) mod consent;
 mod deck;
@@ -62,6 +63,9 @@ type Inbox = Arc<Mutex<Option<Reply>>>;
 #[derive(Resource)]
 pub(crate) struct RankedSocket {
     pub(crate) generation: u64,
+    // PLATFORM-TODO(browser): goes when a page fetches the artwork
+    // (`lobby/advent_table/page.rs`).
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     pub(crate) look: Option<baylee_account::advent::Equipment>,
     pub(crate) match_id: Id,
     pub(crate) game_id: Id,
@@ -227,6 +231,8 @@ pub(crate) struct Worker {
 }
 
 /// A match as the games an update waits for name it.
+// PLATFORM(browser, mobile): only a desktop client starts anew by itself.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 fn name(id: Id) -> String {
     Uuid::from_bytes(id).to_string()
 }
@@ -329,7 +335,8 @@ const POLL: Duration = Duration::from_secs(3);
 const MAX_DELAY: Duration = Duration::from_secs(30);
 
 impl Worker {
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    // PLATFORM(browser, mobile): Adventure is played on a desktop.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pub(crate) fn free_to_explore(&self) -> bool {
         matches!(
             self.shown_queue(),
@@ -414,7 +421,7 @@ impl Worker {
     }
 
     /// When the person began searching, on Central's clock.
-    pub(super) fn searching_since(&self) -> Option<i64> {
+    pub(in crate::lobby) fn searching_since(&self) -> Option<i64> {
         self.since
     }
 
@@ -599,6 +606,8 @@ impl Worker {
 
     /// The matches Central has assigned this account and not settled; nothing
     /// before it said how the queue stands.
+    // PLATFORM(browser, mobile): as `name`.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pub(in crate::lobby) fn running(&self) -> Option<Vec<String>> {
         self.heard.then(|| match &self.queue {
             QueueState::Assigned { assignment, .. } => vec![name(assignment.match_id)],
@@ -607,6 +616,8 @@ impl Worker {
     }
 
     /// The match this client took its seat at.
+    // PLATFORM(browser, mobile): as `name`.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pub(in crate::lobby) fn at_the_table(&self) -> Option<String> {
         match &self.queue {
             QueueState::Assigned { assignment, .. } if self.played == Some(assignment.match_id) => {

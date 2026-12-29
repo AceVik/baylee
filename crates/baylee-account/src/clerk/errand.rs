@@ -1,0 +1,177 @@
+//! What the game reads without its account: Central's public pages, and what a
+//! gateway shows to whoever names it. On a desktop the caller's own thread
+//! reads it. A page's game cannot wait, so there a worker reads it, and not
+//! the account's: that one is busy while it answers, and what strangers wrote
+//! has no business beside the key.
+use super::{far::Far, wire::Crosses};
+use crate::{Error, decks::DeckDraft, funding::Funding, ranked, social::FriendInvitePreview};
+use central_api::{
+    awards::PlayerAwards,
+    games::{GameCursor, PlayerGames},
+};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+#[cfg(feature = "client")]
+use {crate::Endpoint, crate::GatewayHttp};
+
+/// One line per errand: the variant of [`Errand`] and [`Fetched`], the method
+/// of [`Errands`], and who reads it.
+macro_rules! errands {
+    ($(
+        $(#[doc = $doc:literal])+
+        $variant:ident: $method:ident($($field:ident: $kind:ty),*) -> $answer:ty
+            = |$central:ident| $work:expr;
+    )+) => {
+        /// One errand.
+        pub enum Errand {
+            $($(#[doc = $doc])+ $variant($($kind),*),)+
+        }
+
+        /// What the [`Errand`] of the same name brought.
+        #[allow(clippy::large_enum_variant)] // one at a time, never stored in number
+        pub enum Fetched {
+            $(
+                #[doc = concat!("Answers [`Errand::", stringify!($variant), "`].")]
+                $variant(Result<$answer, Error>),
+            )+
+        }
+
+        /// An [`Errand`] on its way to another program.
+        #[derive(Serialize, Deserialize)]
+        #[allow(clippy::large_enum_variant)] // as above
+        pub(crate) enum ErrandWire {
+            $($variant($(<$kind as Crosses>::Wire),*),)+
+        }
+
+        /// A [`Fetched`] on its way back.
+        #[derive(Serialize, Deserialize)]
+        #[allow(clippy::large_enum_variant)] // as above
+        pub(crate) enum FetchedWire {
+            $($variant(<Result<$answer, Error> as Crosses>::Wire),)+
+        }
+
+        impl Crosses for Errand {
+            type Wire = ErrandWire;
+            fn out(self) -> ErrandWire {
+                match self {
+                    $(Self::$variant($($field),*) => ErrandWire::$variant($($field.out()),*),)+
+                }
+            }
+            fn back(wire: ErrandWire) -> Result<Self, Error> {
+                Ok(match wire {
+                    $(ErrandWire::$variant($($field),*) =>
+                        Self::$variant($(Crosses::back($field)?),*),)+
+                })
+            }
+        }
+
+        impl Crosses for Fetched {
+            type Wire = FetchedWire;
+            fn out(self) -> FetchedWire {
+                match self {
+                    $(Self::$variant(answer) => FetchedWire::$variant(answer.out()),)+
+                }
+            }
+            fn back(wire: FetchedWire) -> Result<Self, Error> {
+                Ok(match wire {
+                    $(FetchedWire::$variant(answer) => Self::$variant(Crosses::back(answer)?),)+
+                })
+            }
+        }
+
+        #[cfg(feature = "client")]
+        impl Errand {
+            /// Runs it. `central` is the Central of this program, which no
+            /// errand names itself.
+            #[must_use]
+            pub fn run(self, central: &Endpoint) -> Fetched {
+                match self {
+                    $(Self::$variant($($field),*) => {
+                        let $central = central;
+                        Fetched::$variant($work)
+                    })+
+                }
+            }
+        }
+
+        impl Errands {
+            $(
+                $(#[doc = $doc])+
+                ///
+                /// # Errors
+                /// It could not be read, or is not what was asked for.
+                pub async fn $method(&self, $($field: $kind),*) -> Result<$answer, Error> {
+                    match self.fetch(Errand::$variant($($field),*)).await {
+                        Some(Fetched::$variant(answer)) => answer,
+                        _ => Err(Error::Unavailable),
+                    }
+                }
+            )+
+        }
+    };
+}
+
+/// Runs errands, here or in another program.
+pub struct Errands(By);
+
+enum By {
+    #[cfg(feature = "client")]
+    Here(Endpoint),
+    Far(Far),
+}
+
+impl Errands {
+    /// Runs them on the caller's thread, which waits.
+    #[cfg(feature = "client")]
+    #[must_use]
+    pub const fn here(central: Endpoint) -> Self {
+        Self(By::Here(central))
+    }
+
+    pub(super) const fn far(far: Far) -> Self {
+        Self(By::Far(far))
+    }
+
+    async fn fetch(&self, errand: Errand) -> Option<Fetched> {
+        match &self.0 {
+            #[cfg(feature = "client")]
+            By::Here(central) => Some(errand.run(central)),
+            By::Far(far) => far.fetch(errand).await,
+        }
+    }
+}
+
+/// A gateway as the game names it: any `https` one beside the live Central, a
+/// loopback one beside a local.
+#[cfg(feature = "client")]
+fn gateway(central: &Endpoint, origin: &str) -> Result<GatewayHttp, Error> {
+    if central.legacy_origin().is_some() {
+        GatewayHttp::live(origin)
+    } else {
+        GatewayHttp::development(origin)
+    }
+}
+
+errands! {
+    /// Reads a public leaderboard, a season or a published profile.
+    Ranked: ranked_read(request: ranked::Request) -> ranked::Response
+        = |central| crate::account::ranked_read(central, request);
+    /// Reads what a player's public profile shows of their awards, by the full
+    /// handle.
+    Awards: player_awards(handle: String) -> PlayerAwards
+        = |central| crate::account::player_awards(central, &handle);
+    /// Reads a page of the ranked games a player's public profile shows.
+    Games: player_games(handle: String, after: Option<GameCursor>) -> PlayerGames
+        = |central| crate::account::player_games(central, &handle, after);
+    /// Reads what Baylee costs and what was given.
+    Funding: funding_read() -> Funding = |central| crate::account::funding_read(central);
+    /// Reads whom a friend invite is from.
+    Invite: friend_invite_info(code: String) -> FriendInvitePreview
+        = |central| crate::account::friend_invite_info(central, &code);
+    /// Reads a published deck from its gateway, with the gateway's own bearer.
+    PublishedDeck: published_deck(origin: String, bearer: Zeroizing<String>, id: Uuid, version: u64)
+        -> DeckDraft
+        = |central| gateway(central, &origin)
+            .and_then(|gateway| gateway.published_deck(&bearer, id, version));
+}

@@ -1,6 +1,6 @@
 //! Bounded, privately scoped render textures. Each cold request obtains
 //! fresh authorization before two scopes can share their displayed pixels.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) mod motion;
 #[cfg(test)]
 mod tests;
@@ -46,7 +46,7 @@ struct Ready {
 struct Decoded {
     rendition: AssetMeta,
     poster: Image,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     carrier: Option<Arc<[u8]>>,
 }
 
@@ -55,7 +55,7 @@ impl Decoded {
         Ok(Self {
             rendition: meta,
             poster: decode(bytes, meta)?,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             carrier: motion::carrier(bytes, meta),
         })
     }
@@ -66,7 +66,7 @@ pub(super) struct Library {
     pending: Option<Pending>,
     ready: VecDeque<Ready>,
     errors: VecDeque<(AssetScope, Error)>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     clips: motion::Clips,
 }
 
@@ -99,7 +99,7 @@ impl Library {
     }
     #[cfg(all(
         feature = "dev-control",
-        not(any(target_os = "android", target_os = "ios"))
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
     pub(super) fn insert_from_webp(
         &mut self,
@@ -153,11 +153,11 @@ impl Library {
             images.add(decoded.poster)
         } else {
             let shared = self.shared(&rendition);
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             let shared = shared.or_else(|| self.clips.pinned(images, &rendition));
             shared.unwrap_or_else(|| images.add(decoded.poster))
         };
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         if let Some(carrier) = decoded.carrier {
             self.clips.add(
                 image.id(),
@@ -264,23 +264,18 @@ impl Library {
         let account = account.cloned();
         let cancelled = Arc::new(AtomicBool::new(false));
         let stop = Arc::clone(&cancelled);
-        if std::thread::Builder::new()
-            .name("advent-image".into())
-            .spawn(move || {
-                let bytes = match (task.bytes, account) {
-                    (Some(bytes), _) => Ok(bytes),
-                    (None, Some(a)) => {
-                        crate::lobby::advent_table::load_asset(&a, scope, &meta, &stop)
-                    }
-                    (None, None) => Err(Error::Unavailable),
-                };
-                if !stop.load(Ordering::Acquire) {
-                    let _ =
-                        tx.send(bytes.and_then(|(actual, bytes)| Decoded::read(&bytes, actual)));
+        if !crate::beside::run("advent-image", async move || {
+            let bytes = match (task.bytes, account) {
+                (Some(bytes), _) => Ok(bytes),
+                (None, Some(account)) => {
+                    crate::lobby::advent_table::load_asset(&account, scope, &meta, &stop).await
                 }
-            })
-            .is_err()
-        {
+                (None, None) => Err(Error::Unavailable),
+            };
+            if !stop.load(Ordering::Acquire) {
+                let _ = tx.send(bytes.and_then(|(actual, bytes)| Decoded::read(&bytes, actual)));
+            }
+        }) {
             self.failed(scope, Error::Unavailable);
             return true;
         }
@@ -390,7 +385,7 @@ pub(super) fn poll(
         };
         book.media.collection(page);
     }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     book.media.clips.prune(&images, &book.media.ready);
     changed |= book.media.ready.len() != ready_before;
     // A worker that cannot start has already recorded a failure. No reply

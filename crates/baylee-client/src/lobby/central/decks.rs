@@ -187,6 +187,7 @@ impl Handle {
 
     /// `AppExit` is the one blocking deck operation. A deletion whose undo
     /// expired during shutdown still targets the authenticated library.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::lobby) fn flush_deck_delete(&self, key: &str) -> Result<(), Error> {
         let id = id(key)?;
         let versions = self.library.clone();
@@ -430,7 +431,7 @@ pub(in crate::lobby) fn dispatch(
                             (account.copy_deck(snapshot, name).await?, portrait, cards)
                         }
                         CopySource::Published(published) => {
-                            let draft = published.read()?;
+                            let draft = published.read().await?;
                             let portrait = portraits::from_draft(&draft);
                             let cards = RatedCards::of_draft(&draft);
                             (account.save_deck(None, None, draft).await?, portrait, cards)

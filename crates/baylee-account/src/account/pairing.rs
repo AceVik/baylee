@@ -84,10 +84,7 @@ impl PairingClaim {
     /// session that cannot read its document; transport failures.
     pub fn redeem(self) -> Result<PairedSession, Error> {
         let (session, account) = self.pairing.redeem(&self.http)?;
-        Ok(PairedSession {
-            live: Some((self.http, session)),
-            account,
-        })
+        Ok(PairedSession::new(self.http, session, account))
     }
 }
 
@@ -107,6 +104,14 @@ impl std::fmt::Debug for PairedSession {
 }
 
 impl PairedSession {
+    /// A session redeemed for `account`, not said yes to yet.
+    pub(super) const fn new(http: CentralHttp, session: Session, account: PairedAccount) -> Self {
+        Self {
+            live: Some((http, session)),
+            account,
+        }
+    }
+
     /// Whom the session signs in as, for the player's question:
     /// `Name#tag (username)`, or the username alone for an account without
     /// a display name or tag.

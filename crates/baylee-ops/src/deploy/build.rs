@@ -219,7 +219,7 @@ impl Build<'_> {
                     "browser client: {} bytes of WebAssembly, {} as gzip, {}",
                     size.wasm,
                     size.wasm_gzip,
-                    crate::webclient::pack(&size.file).join(", ")
+                    crate::webclient::pack_all(&size).join(", ")
                 ));
                 true
             }

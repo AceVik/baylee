@@ -60,7 +60,6 @@ impl HeaderPress {
                     baylee_client_core::settings_map::Section::Account,
                 );
             }
-            #[cfg(not(target_arch = "wasm32"))]
             HeaderPress::PlayerProfile => {
                 cx.state.header_menu = None;
                 cx.state.shell_asks.push(ShellAsk::PlayerProfile);

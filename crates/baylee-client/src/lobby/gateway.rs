@@ -143,17 +143,12 @@ impl LobbyState {
         self.lobby.set_registration(registration);
         self.lobby.set_guests_enabled(guests);
         self.art_cache = art_cache;
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if central {
-                super::central::bound(self);
-            }
-            if let Some(account) = &mut self.central {
-                account.no_central_here = !central;
-            }
+        if central {
+            super::central::bound(self);
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = central;
+        if let Some(account) = &mut self.central {
+            account.no_central_here = !central;
+        }
     }
 
     /// Back from the create-account or guest face (`‹ Back`, Esc); `false`
@@ -161,7 +156,6 @@ impl LobbyState {
     /// account's list, so that is what it goes back to.
     pub(super) fn back_a_face(&mut self) -> bool {
         let back = self.lobby.back_to_sign_in();
-        #[cfg(not(target_arch = "wasm32"))]
         if back && self.central_ready() {
             super::central::back_to_list(self);
         }
@@ -184,7 +178,6 @@ impl LobbyState {
             return;
         }
         if self.central_pending() {
-            #[cfg(not(target_arch = "wasm32"))]
             super::central::leave(self);
             return;
         }

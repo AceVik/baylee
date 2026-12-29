@@ -39,6 +39,12 @@ impl Shelf {
         back::beside_settings(name).map(Self)
     }
 
+    /// The folder of the settings themselves.
+    #[must_use]
+    pub fn of_settings() -> Option<Self> {
+        Self::beside_settings("")
+    }
+
     /// The folder at `path`.
     #[must_use]
     pub const fn at(path: PathBuf) -> Self {
@@ -60,6 +66,12 @@ impl Shelf {
     /// Every file in it, with its size and when it was last written.
     pub async fn list(&self) -> Vec<Kept> {
         back::list(&self.0).await
+    }
+
+    /// Whether `name` is in it: what [`read`](Self::read) cannot say of a
+    /// file it did not get.
+    pub async fn holds(&self, name: &str) -> bool {
+        self.list().await.iter().any(|file| file.name == name)
     }
 
     /// The file `name`, whole. `None`: no such file, or one of more than

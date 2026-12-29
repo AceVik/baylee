@@ -444,13 +444,16 @@ pub fn gateway_url() -> String {
         // What an earlier build remembered of such an address, which a link
         // could have planted.
         store::remove_key("baylee:gateway");
-        if let Some(url) = baylee_client_core::webpage::named_gateway(origin.as_deref(), &query) {
-            return trim_url(&url);
-        }
-        origin.map_or_else(
-            || "http://127.0.0.1:28766".to_string(),
-            |origin| trim_url(&origin),
-        )
+        // `web drive --own` (baylee-tools) tells its page where Central is.
+        let told = web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|page| page.query_selector("[data-account*='?central=']").ok()?)
+            .is_some();
+        trim_url(&baylee_client_core::webpage::first_gateway(
+            origin.as_deref(),
+            &query,
+            baylee_client_core::webpage::own_page(origin.as_deref(), told),
+        ))
     }
 }
 
@@ -648,6 +651,43 @@ pub mod store {
         path(name).map_or(Ok(()), |path| {
             write_at_checked(&path, text).map_err(|e| Refused::Said(e.to_string()))
         })
+    }
+
+    /// Reads one named document that is not text: `None` when there is none.
+    ///
+    /// # Errors
+    ///
+    /// One that is there and cannot be read, or is larger than `most`.
+    pub fn read_bytes(name: &str, most: usize) -> Result<Option<Vec<u8>>, Refused> {
+        use std::io::Read as _;
+        let said = |error: std::io::Error| Refused::Said(error.to_string());
+        let Some(path) = path(name) else {
+            return Ok(None);
+        };
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(said(error)),
+        };
+        let mut bytes = Vec::new();
+        file.take(most as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(said)?;
+        if bytes.len() > most {
+            return Err(Refused::Full);
+        }
+        Ok(Some(bytes))
+    }
+
+    /// Writes one named document that is not text.
+    ///
+    /// # Errors
+    ///
+    /// The system's words for a disk that is full or may not be written, and
+    /// a process that has not opened the store.
+    pub fn keep_bytes(name: &str, bytes: &[u8]) -> Result<(), Refused> {
+        let path = path(name).ok_or(Refused::Shut)?;
+        write_at_checked(&path, bytes).map_err(|e| Refused::Said(e.to_string()))
     }
 
     /// [`write_named`] at a path, door or no door, for the test that reads
@@ -910,6 +950,39 @@ pub mod store {
             .ok_or(Refused::Shut)?
             .set_item(&format!("baylee:{name}"), text)
             .map_err(|_| Refused::Full)
+    }
+
+    /// Reads one named document that is not text: `None` when there is none.
+    ///
+    /// # Errors
+    ///
+    /// One that is there and cannot be read, or is larger than `most`.
+    pub fn read_bytes(name: &str, most: usize) -> Result<Option<Vec<u8>>, Refused> {
+        use base64::Engine as _;
+        let Some(text) = read_named(name) else {
+            return Ok(None);
+        };
+        if text.len() / 4 * 3 > most.saturating_add(2) {
+            return Err(Refused::Full);
+        }
+        base64::engine::general_purpose::STANDARD
+            .decode(text)
+            .map(Some)
+            .map_err(|error| Refused::Said(error.to_string()))
+    }
+
+    /// Writes one named document that is not text. The store takes text
+    /// alone, and little of it: whole files go on a `files::Shelf`.
+    ///
+    /// # Errors
+    ///
+    /// A store that is full or switched off.
+    pub fn keep_bytes(name: &str, bytes: &[u8]) -> Result<(), Refused> {
+        use base64::Engine as _;
+        keep_named(
+            name,
+            &base64::engine::general_purpose::STANDARD.encode(bytes),
+        )
     }
 
     /// Removes one named document, under the same namespace.

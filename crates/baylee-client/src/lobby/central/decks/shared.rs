@@ -1,7 +1,7 @@
 //! A published precon can be copied into the encrypted personal library.
 //! Only its selected public identifier is sent back to its catalogue.
 use super::{DeckDraft, Error, LibraryRequest, LobbyEvent, LobbyRequest, LobbyState};
-use baylee_account::{GatewayHttp, decks::DeckSource};
+use baylee_account::decks::DeckSource;
 use baylee_client_core::lobby::library;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -64,7 +64,7 @@ pub(super) fn published(state: &mut LobbyState, key: &str) -> Result<Source, Err
 }
 
 impl Source {
-    pub(super) fn read(self) -> Result<DeckDraft, Error> {
+    pub(super) async fn read(self) -> Result<DeckDraft, Error> {
         match self {
             Self::BuiltIn(draft) => Ok(*draft),
             Self::Published {
@@ -73,12 +73,9 @@ impl Source {
                 id,
                 version,
             } => {
-                let gateway = if crate::lobby::central::endpoint()?.legacy_origin().is_some() {
-                    GatewayHttp::live(&origin)?
-                } else {
-                    GatewayHttp::development(&origin)?
-                };
-                gateway.published_deck(&token, id, version)
+                crate::lobby::central::errands()?
+                    .published_deck(origin, token, id, version)
+                    .await
             }
         }
     }

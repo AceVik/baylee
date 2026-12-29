@@ -23,6 +23,7 @@ baylee-cards-index.workspace = true
 # The one driver of the client's dev-control harness; the crate is small and
 # holds nothing of the client.
 baylee-client-e2e.workspace = true
+baylee-ops = { path = "../baylee-ops" }
 baylee-pgo.workspace = true
 # What a game's socket tells the page, read by `web play`.
 baylee-protocol.workspace = true

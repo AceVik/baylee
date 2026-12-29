@@ -7,6 +7,8 @@ WebNoSignIn = 目前还不能在这里用浏览器登录。请使用 Baylee 桌�
 WebGetDesktop = 获取桌面应用
 
 WebSignInStale = 此次登录已使用过或耗时过长。请重新开始。
+WebSignInNotYours = 此次登录并非在此浏览器中发起，已作废。如果链接是别人发来的，请不要相信。
+WebApprovedGateways = 在浏览器中可以连接 Baylee 已批准的网关。其他网关请使用已安装的应用。
 
 WebSignedOut = 你已在这里退出登录。你在 baylee.app 可能仍处于登录状态。
 
@@ -19,6 +21,7 @@ WebDecks = 在这里保存的套牌留在此 Gateway。你账户中的套牌已�
 WebNotHere = 排位赛、好友、聊天、高塔、挑战和降临节日历仅在桌面应用中提供。
 
 WebDesktopOnly = 仅限桌面应用
+WebNoAdministration = 只能在桌面应用中管理 Gateway。
 
 WebTermsChanged = 此 Gateway 有新的使用条款。请在 baylee.app 重新登录，阅读并接受。
 

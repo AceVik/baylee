@@ -1,5 +1,5 @@
 //! Nonblocking Tower socket. Network clocks and heartbeat state never touch `LobbyState`.
-use super::{Connection, Finished, Work, central};
+use super::{Connection, Finished, Work, central, seating::Seating};
 use baylee_account::{Error, TowerSocket};
 use baylee_client_core::echoes::api::{
     self,
@@ -8,16 +8,23 @@ use baylee_client_core::echoes::api::{
 use ewebsock::{WsEvent, WsMessage};
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
+use zeroize::Zeroizing;
 
 type Dial = Arc<Mutex<Option<Result<TowerSocket, Error>>>>;
+
+/// How long one answer is waited for.
+const PATIENCE: Duration = Duration::from_secs(45);
 
 #[derive(Default)]
 pub(super) struct Live {
     link: Option<Link>,
     dial: Option<Dial>,
     pending: Option<Work>,
+    /// The page's way to a seat, for the pending work.
+    seating: Option<Seating>,
     sent: bool,
     deadline: Option<Instant>,
     retry_at: Option<Instant>,
@@ -29,6 +36,8 @@ struct Link {
     sender: crate::transport::WsSender,
     receiver: crate::transport::WsReceiver,
     access: TowerSocket,
+    /// What a page's socket is told first, once it is open.
+    greeting: Option<Zeroizing<String>>,
     ready: bool,
     renew: Instant,
 }
@@ -55,8 +64,28 @@ impl Live {
         }
         self.pending = Some(work);
         self.sent = false;
-        self.deadline = Some(Instant::now() + Duration::from_secs(45));
+        self.deadline = Some(Instant::now() + PATIENCE);
         Ok(())
+    }
+
+    /// Takes the seat `done` leads to, over this socket: a page's way.
+    pub(super) fn seat(
+        &mut self,
+        done: Finished,
+        run: uuid::Uuid,
+        handle: Option<&central::Handle>,
+        connection: &Connection,
+    ) -> Result<(), Box<Finished>> {
+        match self.enqueue(done.work.clone(), handle, connection) {
+            Ok(()) => {
+                self.seating = Some(Seating::new(done, run));
+                Ok(())
+            }
+            Err(error) => Err(Box::new(Finished {
+                failure: Some(error),
+                ..done
+            })),
+        }
     }
 
     fn dial(
@@ -69,11 +98,15 @@ impl Live {
         let output = Arc::clone(&dial);
         let connection = Arc::clone(connection);
         if !handle.submit(async move |account| {
-            let result = account.tower().await.and_then(|http| {
-                let access = http.websocket();
-                *connection.lock().map_err(|_| Error::Unavailable)? = Some(Arc::new(http));
-                Ok(access)
-            });
+            let result = if crate::transport::CARRIES_HEADERS {
+                account.tower().await.and_then(|http| {
+                    let access = http.websocket();
+                    *connection.lock().map_err(|_| Error::Unavailable)? = Some(Arc::new(http));
+                    Ok(access)
+                })
+            } else {
+                account.tower_socket().await
+            };
             if let Ok(mut slot) = output.lock() {
                 *slot = Some(result);
             }
@@ -81,7 +114,7 @@ impl Live {
             return Err(Error::Busy);
         }
         self.dial = Some(dial);
-        self.deadline = Some(Instant::now() + Duration::from_secs(45));
+        self.deadline = Some(Instant::now() + PATIENCE);
         Ok(())
     }
 
@@ -130,12 +163,23 @@ impl Live {
             .map_or_default(|link| crate::transport::drain_socket(&link.receiver));
         for event in events {
             let result = match event {
-                WsEvent::Message(WsMessage::Binary(bytes)) => self.frame(&bytes, &mut updates),
+                WsEvent::Opened => {
+                    if let Some(link) = &mut self.link
+                        && let Some(mut ticket) = link.greeting.take()
+                    {
+                        let ticket = std::mem::take(&mut *ticket);
+                        link.sender.send(WsMessage::Text(ticket));
+                    }
+                    Ok(())
+                }
+                WsEvent::Message(WsMessage::Binary(bytes)) => {
+                    self.frame(&bytes, handle, &mut updates)
+                }
                 WsEvent::Message(WsMessage::Text(text)) => {
-                    self.frame(text.as_bytes(), &mut updates)
+                    self.frame(text.as_bytes(), handle, &mut updates)
                 }
                 WsEvent::Closed | WsEvent::Error(_) => Err(Error::Unavailable),
-                _ => Ok(()),
+                WsEvent::Message(_) => Ok(()),
             };
             if let Err(error) = result {
                 self.failed(error, &mut updates);
@@ -148,15 +192,21 @@ impl Live {
         {
             self.failed(Error::Unavailable, &mut updates);
         }
+        match self.seating.as_mut().map_or(Ok(false), Seating::given) {
+            Ok(false) => {}
+            Ok(true) => {
+                self.sent = false;
+                self.deadline = Some(Instant::now() + PATIENCE);
+            }
+            Err(error) => self.finish(None, Some(error), &mut updates),
+        }
+        let question = self.question();
         if let Some(link) = self.link.as_mut().filter(|link| link.ready)
-            && let Some(work) = self.pending.as_ref().filter(|_| !self.sent)
+            && !self.sent
+            && let Some(frame) = question
         {
-            let frame = work.request().map(|request| Client {
-                serial: work.id(),
-                request: request.clone(),
-            });
-            if let Some(bytes) = frame
-                .and_then(|frame| serde_json::to_vec(&frame).ok())
+            if let Some(bytes) = serde_json::to_vec(&frame)
+                .ok()
                 .filter(|bytes| bytes.len() <= api::socket::MAX_CLIENT_BYTES)
             {
                 link.sender.send(WsMessage::Binary(bytes));
@@ -172,11 +222,54 @@ impl Live {
         updates
     }
 
-    fn frame(&mut self, bytes: &[u8], updates: &mut Updates) -> Result<(), Error> {
+    /// What the Tower is to be asked for the pending work.
+    fn question(&self) -> Option<Client> {
+        let work = self.pending.as_ref()?;
+        let request = match &self.seating {
+            Some(seating) => seating.question()?,
+            None => work.request()?.clone(),
+        };
+        let serial = work.id();
+        Some(Client { serial, request })
+    }
+
+    /// Ends the pending work with what came of it.
+    fn finish(
+        &mut self,
+        response: Option<api::Response>,
+        failure: Option<Error>,
+        updates: &mut Updates,
+    ) {
+        self.deadline = None;
+        self.sent = false;
+        let Some(work) = self.pending.take() else {
+            return;
+        };
+        updates.finished = Some(match self.seating.take() {
+            Some(seating) => Finished {
+                failure,
+                ..seating.done
+            },
+            None => Finished {
+                work,
+                response,
+                failure,
+                seat: None,
+            },
+        });
+    }
+
+    fn frame(
+        &mut self,
+        bytes: &[u8],
+        handle: Option<&central::Handle>,
+        updates: &mut Updates,
+    ) -> Result<(), Error> {
         if bytes.len() > api::socket::MAX_SERVER_BYTES {
             return Err(Error::Rejected);
         }
         let frame: Server = serde_json::from_slice(bytes).map_err(|_| Error::Rejected)?;
+        let question = self.question();
         let link = self.link.as_mut().ok_or(Error::Unavailable)?;
         match frame {
             Server::Ready { version } if version == api::VERSION && !link.ready => {
@@ -188,31 +281,30 @@ impl Live {
                 }
             }
             Server::Reply { serial, result } if link.ready => {
-                let work = self
-                    .pending
-                    .as_ref()
-                    .filter(|work| work.id() == serial)
+                let asked = question
+                    .filter(|asked| asked.serial == serial && self.sent)
                     .ok_or(Error::Rejected)?;
-                if !self.sent {
-                    return Err(Error::Rejected);
-                }
-                if let Ok(response) = &result {
-                    link.access
-                        .validate(work.request().ok_or(Error::Rejected)?, response)?;
-                }
-                let work = self.pending.take().ok_or(Error::Rejected)?;
-                self.deadline = None;
-                self.sent = false;
-                let (response, failure) = match result {
-                    Ok(response) => (Some(response), None),
-                    Err(error) => (None, Some(refusal(error))),
+                let response = match result {
+                    Ok(response) => {
+                        link.access.validate(&asked.request, &response)?;
+                        response
+                    }
+                    Err(error) => {
+                        self.finish(None, Some(refusal(error)), updates);
+                        return Ok(());
+                    }
                 };
-                updates.finished = Some(Finished {
-                    work,
-                    response,
-                    failure,
-                    seat: None,
-                });
+                match (&mut self.seating, response) {
+                    (Some(seating), api::Response::Location { location }) => {
+                        match seating.heard(&location, handle) {
+                            Ok(false) => self.deadline = Some(Instant::now() + PATIENCE),
+                            Ok(true) => self.finish(None, None, updates),
+                            Err(error) => self.finish(None, Some(error), updates),
+                        }
+                    }
+                    (Some(_), _) => return Err(Error::Rejected),
+                    (None, response) => self.finish(Some(response), None, updates),
+                }
             }
             Server::Changed { response } if link.ready => {
                 let selector = match &response {
@@ -248,17 +340,8 @@ impl Live {
     fn failed(&mut self, error: Error, updates: &mut Updates) {
         self.link = None;
         self.dial = None;
-        self.sent = false;
-        self.deadline = None;
         self.retry_at = Some(Instant::now() + Duration::from_secs(4));
-        if let Some(work) = self.pending.take() {
-            updates.finished = Some(Finished {
-                work,
-                response: None,
-                failure: Some(error),
-                seat: None,
-            });
-        }
+        self.finish(None, Some(error), updates);
     }
 }
 
@@ -269,19 +352,24 @@ fn open(mut access: TowerSocket) -> Result<Link, Error> {
     if seconds <= 60 {
         return Err(Error::Rejected);
     }
-    let (sender, receiver) = crate::transport::ws_connect_with_bearer(
-        &access.url,
-        std::mem::take(&mut access.authorization),
-        ewebsock::Options {
-            max_incoming_frame_size: api::socket::MAX_SERVER_BYTES,
-            ..Default::default()
-        },
-    )
-    .map_err(|_| Error::Unavailable)?;
+    let options = ewebsock::Options {
+        max_incoming_frame_size: api::socket::MAX_SERVER_BYTES,
+        ..Default::default()
+    };
+    let shown = std::mem::take(&mut access.shown);
+    let (dialled, greeting) = if access.first {
+        let dialled = crate::transport::ws_connect(&access.url, options);
+        (dialled, Some(shown))
+    } else {
+        let dialled = crate::transport::ws_connect_with_bearer(&access.url, shown, options);
+        (dialled, None)
+    };
+    let (sender, receiver) = dialled.map_err(|_| Error::Unavailable)?;
     Ok(Link {
         sender,
         receiver,
         access,
+        greeting,
         ready: false,
         renew: Instant::now() + Duration::from_secs(u64::try_from(seconds - 60).unwrap_or(0)),
     })

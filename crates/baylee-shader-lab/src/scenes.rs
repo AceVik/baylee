@@ -9,6 +9,7 @@
 // A list of scenes is as long as it is.
 #[allow(clippy::too_many_lines)]
 mod lobby;
+mod sky;
 #[allow(clippy::too_many_lines)]
 mod table;
 
@@ -171,6 +172,7 @@ impl Scene {
 #[must_use]
 pub fn all() -> Vec<Scene> {
     let mut all = table::scenes();
+    all.extend(sky::scenes());
     all.extend(lobby::scenes());
     all
 }

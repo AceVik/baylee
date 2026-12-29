@@ -7,6 +7,8 @@ WebNoSignIn = Aquí todavía no se puede iniciar sesión desde un navegador. Usa
 WebGetDesktop = Obtener la aplicación de escritorio
 
 WebSignInStale = Ese inicio de sesión ya se usó o tardó demasiado. Empieza de nuevo.
+WebSignInNotYours = Ese inicio de sesión no se empezó en este navegador, así que se ha descartado. Si alguien te envió el enlace, no te fíes de él.
+WebApprovedGateways = En el navegador puedes usar los gateways que Baylee ha aprobado. Los demás, con la aplicación instalada.
 
 WebSignedOut = Has cerrado sesión aquí. Puede que sigas con la sesión abierta en baylee.app.
 
@@ -19,6 +21,7 @@ WebDecks = Los mazos que guardas aquí se quedan en este gateway. Los de tu cuen
 WebNotHere = Las partidas clasificatorias, los amigos, el chat, la Torre, los desafíos y el calendario de Adviento solo están en la aplicación de escritorio.
 
 WebDesktopOnly = Solo en la aplicación de escritorio
+WebNoAdministration = Un gateway solo se administra desde la aplicación de escritorio.
 
 WebTermsChanged = Este gateway tiene nuevas condiciones de uso. Vuelve a iniciar sesión en baylee.app para leerlas y aceptarlas.
 

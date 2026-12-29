@@ -12,8 +12,9 @@ use baylee_protocol::v1::{Envelope, envelope::Msg};
 use prost::Message as _;
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 #[cfg(test)]
 mod tests;
 
@@ -476,6 +477,11 @@ pub(super) fn socket_url(origin: &str) -> Result<String, String> {
         _ => return Err(invalid()),
     };
     url.set_scheme(scheme).map_err(|()| invalid())?;
-    url.set_path("/v1/ranked/socket");
+    // PLATFORM(browser): Central has a listener of its own for pages.
+    url.set_path(if cfg!(target_arch = "wasm32") {
+        "/v1/page/ranked/socket"
+    } else {
+        "/v1/ranked/socket"
+    });
     Ok(url.into())
 }

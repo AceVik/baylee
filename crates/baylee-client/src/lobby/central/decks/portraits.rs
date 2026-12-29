@@ -2,18 +2,18 @@
 //! view beside the builder's recovery file, sealed independently per account.
 //! Previous clients can still open the same remote library unchanged.
 use super::{Clerk, DeckDraft, DeckSummary, Error, Handle, LobbyState, Uuid};
+use crate::files::Shelf;
 use baylee_client_core::lobby::{DeckSummary as Row, Screen, shelf::portrait::Portrait};
 use baylee_seal::{RestKind, at_rest_open, at_rest_seal};
 use bevy::prelude::{DetectChanges, ResMut};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::Read,
     sync::mpsc::{self, Receiver, TryRecvError},
 };
 use zeroize::Zeroizing;
 
-const LIMIT: u64 = 8 * 1024 * 1024;
+const LIMIT: usize = 8 * 1024 * 1024;
 type Entries = BTreeMap<Uuid, (u64, Portrait)>;
 
 struct Cache {
@@ -56,28 +56,18 @@ impl Cache {
             &mut crate::social::OsEntropy,
         )
         .ok()?;
-        (bytes.len() as u64 <= LIMIT).then_some(bytes)
+        (bytes.len() <= LIMIT).then_some(bytes)
     }
 
-    fn read(&self) -> Option<Entries> {
-        let path = crate::settings::store::path(&self.file)?;
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .ok()?
-            .take(LIMIT + 1)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        if bytes.len() as u64 > LIMIT {
-            return None;
-        }
-        self.open(&bytes)
+    async fn read(&self) -> Option<Entries> {
+        self.open(&Shelf::of_settings()?.read(&self.file, LIMIT).await?)
     }
 
-    fn write(&self, entries: &Entries) {
-        if let Some(path) = crate::settings::store::path(&self.file)
+    async fn write(&self, entries: &Entries) {
+        if let Some(shelf) = Shelf::of_settings()
             && let Some(bytes) = self.seal(entries)
         {
-            let _ = crate::settings::store::write_at_checked(&path, bytes);
+            let _ = shelf.write(&self.file, &bytes).await;
         }
     }
 }
@@ -97,9 +87,9 @@ pub(super) async fn remember(account: &mut Clerk, id: Uuid, revision: u64, portr
     let Some(cache) = Cache::for_account(account).await else {
         return;
     };
-    let mut entries = cache.read().unwrap_or_default();
+    let mut entries = cache.read().await.unwrap_or_default();
     entries.insert(id, (revision, portrait));
-    cache.write(&entries);
+    cache.write(&entries).await;
 }
 
 /// Sleeves and mats advance the head without changing a single card. Never
@@ -113,25 +103,28 @@ pub(in crate::lobby) async fn appearance_saved(
     let Some(cache) = Cache::for_account(account).await else {
         return;
     };
-    if let Some(mut entries) = cache.read()
+    if let Some(mut entries) = cache.read().await
         && let Some((revision, _)) = entries.get_mut(&id)
         && *revision == before
     {
         *revision = after;
-        cache.write(&entries);
+        cache.write(&entries).await;
     }
 }
 
 pub(in crate::lobby) async fn summaries(account: &mut Clerk, decks: Vec<DeckSummary>) -> Vec<Row> {
     let cache = Cache::for_account(account).await;
-    let mut entries = cache.as_ref().and_then(Cache::read).unwrap_or_default();
+    let mut entries = match &cache {
+        Some(cache) => cache.read().await.unwrap_or_default(),
+        None => Entries::new(),
+    };
     let before = entries.len();
     let heads: BTreeMap<_, _> = decks.iter().map(|d| (d.id, d.revision)).collect();
     entries.retain(|id, (revision, _)| heads.get(id) == Some(revision));
     if entries.len() != before
         && let Some(cache) = cache
     {
-        cache.write(&entries);
+        cache.write(&entries).await;
     }
     decks
         .into_iter()

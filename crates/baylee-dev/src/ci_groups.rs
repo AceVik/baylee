@@ -118,6 +118,8 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
             // A ban list off its own page, for the gateway and the tools.
             "baylee-banlists",
             "baylee-account",
+            "baylee-account-page",
+            "baylee-account-worker",
             "baylee-tower*",
             "baylee-world-engine",
             "baylee-world-model",

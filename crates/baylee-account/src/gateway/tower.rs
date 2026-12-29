@@ -1,29 +1,7 @@
 //! Only the account's fresh Tower assignment selects this private gateway operation.
 use super::{Error, GatewayHttp};
+use crate::TowerSeat;
 use uuid::Uuid;
-
-/// The human capability returned by a hosted Tower execution. Never Debug-printed.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TowerSeat {
-    /// Current execution transport identity, not the reservation UUID.
-    pub game_id: Uuid,
-    /// Human chair; the private Expert chair is never accepted here.
-    pub seat: u32,
-    /// Gateway-local seat capability, wiped on drop.
-    #[serde(deserialize_with = "super::seat_secret")]
-    pub seat_token: zeroize::Zeroizing<String>,
-    /// Optional navigation context from the common authenticated seat route.
-    #[serde(default)]
-    tower: Option<[u8; 16]>,
-}
-
-crate::clerk::wire::record!(TowerSeat {
-    game_id: Uuid,
-    seat: u32,
-    seat_token: zeroize::Zeroizing<String>,
-    tower: Option<[u8; 16]>,
-});
 
 impl TowerSeat {
     fn validate(&self, run: Uuid) -> Result<(), Error> {

@@ -44,10 +44,8 @@ pub(crate) enum List {
     ProfileSheet,
     /// The settings screen's section list (WP5).
     SettingsNav,
-    #[cfg(not(target_arch = "wasm32"))]
     Ranked,
     /// The Ranked page's left matchmaking desk.
-    #[cfg(not(target_arch = "wasm32"))]
     RankedDesk,
     /// The waiting room's rules, beside seats that scroll by themselves.
     RoomRules,
@@ -98,9 +96,7 @@ pub(crate) struct Scrolled {
     memorial: f32,
     profile_sheet: f32,
     settings_nav: f32,
-    #[cfg(not(target_arch = "wasm32"))]
     ranked: f32,
-    #[cfg(not(target_arch = "wasm32"))]
     ranked_desk: f32,
     room_rules: f32,
     deck_picker: f32,
@@ -155,9 +151,7 @@ impl Scrolled {
             List::Memorial => self.memorial,
             List::ProfileSheet => self.profile_sheet,
             List::SettingsNav => self.settings_nav,
-            #[cfg(not(target_arch = "wasm32"))]
             List::Ranked => self.ranked,
-            #[cfg(not(target_arch = "wasm32"))]
             List::RankedDesk => self.ranked_desk,
             List::RoomRules => self.room_rules,
             List::DeckPicker => self.deck_picker,
@@ -194,9 +188,7 @@ impl Scrolled {
             List::Memorial => self.memorial = at,
             List::ProfileSheet => self.profile_sheet = at,
             List::SettingsNav => self.settings_nav = at,
-            #[cfg(not(target_arch = "wasm32"))]
             List::Ranked => self.ranked = at,
-            #[cfg(not(target_arch = "wasm32"))]
             List::RankedDesk => self.ranked_desk = at,
             List::RoomRules => self.room_rules = at,
             List::DeckPicker => self.deck_picker = at,

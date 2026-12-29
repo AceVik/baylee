@@ -10,7 +10,6 @@ use baylee_client_core::i18n::Phrase;
 /// The import's side of the assistant.
 #[derive(Default)]
 pub(crate) struct Surface {
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) file: super::public_file::Download,
     /// The paste the running job reads: its answer lands only while the
     /// dialog still holds it.
@@ -60,17 +59,13 @@ pub(crate) fn send(state: &mut LobbyState) {
 
 /// "Cancel": the job is called off; the paste stays.
 pub(crate) fn cancel(state: &mut LobbyState) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        state.assist.deck.file = super::public_file::Download::default();
-    }
+    state.assist.deck.file = super::public_file::Download::default();
     state.assist.call_off(Task::Deck);
     state.assist.deck.asked = None;
 }
 
 /// The answer came: its rows wait in the dialog for the player, if it still
 /// holds the paste that was read.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn land(state: &mut LobbyState, plan: &core::DeckPlan) {
     let Some(asked) = state.assist.deck.asked.take() else {
         return;
@@ -95,9 +90,7 @@ pub(super) fn land(state: &mut LobbyState, plan: &core::DeckPlan) {
 
 /// The sentence and the job go once the dialog holds another paste or is
 /// closed, or the builder is left.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn settle(state: &mut LobbyState) {
-    #[cfg(not(target_arch = "wasm32"))]
     super::public_file::settle(state);
     let building = matches!(state.lobby.screen(), Screen::Build);
     let same = building
@@ -129,9 +122,7 @@ pub(crate) fn settle(state: &mut LobbyState) {
 }
 
 /// Whether something of the import's side waits to be let go.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn busy(surface: &Surface) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
     if surface.file.status() != super::public_file::Status::Idle {
         return true;
     }

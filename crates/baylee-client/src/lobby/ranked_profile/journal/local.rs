@@ -1,6 +1,7 @@
 //! Account-scoped preferences and the bounded history of confirmed local games.
 //! Never persist a bearer, replay URL, opponent identity, deck list or proof.
 use super::{Award, Format, Id, Rank};
+use crate::files::Shelf;
 use baylee_account::{
     clerk::Clerk,
     ranked::{Outcome, QueueState, Season},
@@ -8,11 +9,10 @@ use baylee_account::{
 use baylee_seal::{RestKind, at_rest_open, at_rest_seal};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::io::Read;
 use zeroize::Zeroizing;
 
 const MAX_MATCHES: usize = 512;
-const LIMIT: u64 = 1024 * 1024;
+const LIMIT: usize = 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Game {
@@ -160,7 +160,7 @@ impl Cache {
     }
 
     fn open(&self, bytes: &[u8]) -> Option<Personal> {
-        if bytes.len() as u64 > LIMIT {
+        if bytes.len() > LIMIT {
             return None;
         }
         let plain = at_rest_open(&self.key, RestKind::State, &self.name, bytes).ok()?;
@@ -168,18 +168,13 @@ impl Cache {
         (data.games.len() <= MAX_MATCHES && data.pins.len() <= 3).then_some(data)
     }
 
-    pub fn load(&self) -> Option<Personal> {
-        let path = crate::settings::store::path(&self.name)?;
-        let file = match std::fs::File::open(path) {
-            Ok(f) => f,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Some(Personal::default());
-            }
-            Err(_) => return None,
-        };
-        let mut bytes = Vec::new();
-        file.take(LIMIT + 1).read_to_end(&mut bytes).ok()?;
-        self.open(&bytes)
+    pub async fn load(&self) -> Option<Personal> {
+        let shelf = Shelf::of_settings()?;
+        match shelf.read(&self.name, LIMIT).await {
+            Some(bytes) => self.open(&bytes),
+            None if shelf.holds(&self.name).await => None,
+            None => Some(Personal::default()),
+        }
     }
 
     fn seal(&self, data: &Personal) -> Option<Vec<u8>> {
@@ -192,12 +187,12 @@ impl Cache {
             &mut crate::social::OsEntropy,
         )
         .ok()?;
-        (bytes.len() as u64 <= LIMIT).then_some(bytes)
+        (bytes.len() <= LIMIT).then_some(bytes)
     }
 
-    pub fn save(&self, data: &Personal) -> Option<()> {
-        let path = crate::settings::store::path(&self.name)?;
-        crate::settings::store::write_at_checked(&path, self.seal(data)?).ok()
+    pub async fn save(&self, data: &Personal) -> Option<()> {
+        let shelf = Shelf::of_settings()?;
+        shelf.write(&self.name, &self.seal(data)?).await.ok()
     }
 }
 

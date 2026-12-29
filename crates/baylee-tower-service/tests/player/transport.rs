@@ -84,6 +84,10 @@ pub struct Central {
     pub status: AtomicU16,
     pub wrong_origin: AtomicBool,
     pub calls: AtomicUsize,
+    /// How often it was asked what a ticket opens.
+    pub shown: AtomicUsize,
+    /// What a page's ticket opens, once: the account of that number.
+    pub tickets: Mutex<Vec<(Token, usize)>>,
 }
 impl Central {
     pub fn new() -> Self {
@@ -94,6 +98,8 @@ impl Central {
             status: AtomicU16::new(200),
             wrong_origin: AtomicBool::new(false),
             calls: AtomicUsize::new(0),
+            shown: AtomicUsize::new(0),
+            tickets: Mutex::default(),
         }
     }
     pub fn router(self: &Arc<Self>) -> Router {
@@ -113,10 +119,14 @@ async fn identity(
         headers.get(central_api::PROTOCOL_HEADER).unwrap(),
         central_api::PROTOCOL_VERSION
     );
-    assert!(matches!(
-        central_api::decode(&body),
-        Ok(central_api::wire::Request::TowerIdentity {})
-    ));
+    let ticket = match central_api::decode(&body) {
+        Ok(central_api::wire::Request::TowerIdentity {}) => false,
+        Ok(central_api::wire::Request::TowerSocket {}) => {
+            central.shown.fetch_add(1, Ordering::SeqCst);
+            true
+        }
+        _ => panic!("the Tower asks nothing else"),
+    };
     let status = central.status.load(Ordering::SeqCst);
     if status != 200 {
         return (
@@ -132,11 +142,19 @@ async fn identity(
     else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let Some(index) = central
-        .tokens
-        .iter()
-        .position(|known| known.digest() == token.digest())
-    else {
+    let known = if ticket {
+        let mut tickets = central.tickets.lock().unwrap();
+        let at = tickets
+            .iter()
+            .position(|(known, _)| known.digest() == token.digest());
+        at.map(|at| tickets.remove(at).1)
+    } else {
+        central
+            .tokens
+            .iter()
+            .position(|known| known.digest() == token.digest())
+    };
+    let Some(index) = known else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let expires_at = i64::try_from(
@@ -147,18 +165,24 @@ async fn identity(
     )
     .unwrap()
         + 300;
-    let response = central_api::wire::Response::TowerIdentity {
-        identity: Identity {
-            origin: if central.wrong_origin.load(Ordering::SeqCst) {
-                "http://127.0.0.1:1".into()
-            } else {
-                central.origin.lock().unwrap().clone()
-            },
-            account: *central.accounts[index].as_bytes(),
-            display_name: Some("SyntheticTower".into()),
-            tag: Some(1234),
-            expires_at,
+    let identity = Identity {
+        origin: if central.wrong_origin.load(Ordering::SeqCst) {
+            "http://127.0.0.1:1".into()
+        } else {
+            central.origin.lock().unwrap().clone()
         },
+        account: *central.accounts[index].as_bytes(),
+        display_name: Some("SyntheticTower".into()),
+        tag: Some(1234),
+        expires_at,
+    };
+    let response = if ticket {
+        central_api::wire::Response::TowerSocket {
+            token: Token::from_hex(&central.tokens[index].hex()).unwrap(),
+            identity,
+        }
+    } else {
+        central_api::wire::Response::TowerIdentity { identity }
     };
     (
         [("content-type", "application/json")],

@@ -39,7 +39,6 @@ impl Plugin for LobbyPlugin {
         crate::leaving::on_leaving(app, decks::keep_the_edit);
         // The system runs short of memory during a game above all.
         app.add_systems(Update, thumbnails::let_go.after(thumbnails::load_art));
-        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, central::sync_gateways);
         app.add_systems(Update, lend_the_pool.after(poll));
         // `poll` also takes seats and opens duels, so it rests while a table
@@ -104,28 +103,20 @@ impl Plugin for LobbyPlugin {
         front::donate::install(app);
         header::install(app);
         profilebook::install(app);
-        // PLATFORM-TODO(browser): these pages are not there yet (`lobby.rs`).
+        ranked_profile::install(app);
+        invites::install(app);
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            ranked_profile::install(app);
-            invites::install(app);
-            manage::install(app);
-            deck_appearance::install(app);
-        }
+        manage::install(app);
+        deck_appearance::install(app);
         challenges::install(app);
         drafting::install(app);
-        // PLATFORM-TODO(browser): Ranked play and the calendar are not there
-        // yet either.
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            ranked::install(app);
-            ranked::native::install_room_rating(app);
-            room::install_deck_frames(app);
-            advent::install(app);
-            app.add_systems(Update, http::submitted::worn::renew.after(poll));
-            advent_table::install(app);
-            crate::advent_duel::install(app);
-        }
+        ranked::install(app);
+        ranked::native::install_room_rating(app);
+        room::install_deck_frames(app);
+        advent::install(app);
+        app.add_systems(Update, http::submitted::worn::renew.after(poll));
+        advent_table::install(app);
+        crate::advent_duel::install(app);
         echoes::install(app);
         room::teams::drag::install(app);
         room::motion::install(app);
@@ -135,7 +126,10 @@ impl Plugin for LobbyPlugin {
         install_builder(app);
         #[cfg(target_arch = "wasm32")]
         app.add_systems(Startup, websign::enter.after(ask_about_saved_gateways))
-            .add_systems(Update, websign::leave_the_table);
+            .add_systems(
+                Update,
+                (websign::leave_the_table, central::attend, central::in_use),
+            );
         // `--auto-login-env`, between the mailbox and the door's motion as
         // they are chained below. A page has no arguments.
         #[cfg(not(target_arch = "wasm32"))]
@@ -153,7 +147,6 @@ impl Plugin for LobbyPlugin {
         app.init_resource::<crate::links::Arrived>();
         app.add_message::<crate::memory::LetGo>();
         app.add_systems(Update, front::waiting::hear.after(poll).before(ui));
-        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
             Update,
             links::follow
@@ -463,7 +456,6 @@ impl Plugin for LobbyPlugin {
                 (
                     decks::undo_clock,
                     decks::write_clipboard,
-                    #[cfg(not(target_arch = "wasm32"))]
                     decks::paste_or_drop,
                     play::ask_for_house,
                     (room::aidecks::tend, room::assist::tend).chain(),

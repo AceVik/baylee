@@ -198,6 +198,7 @@ for arg in "$@"; do [ "$arg" = verify-tag ] && exec {real_git} "$@"; done
 case "$1" in
     rev-parse) next rev "" ;;
     ls-remote) cat "$CTL/tags" 2>/dev/null ;;
+    show) cat "$CTL/shown" 2>/dev/null || exit 128 ;;
     show-ref)
         # The tags this checkout has, where a test names them.
         [ -f "$CTL/local-tags" ] && grep -qx -- "${{4#refs/tags/}}" "$CTL/local-tags" && exit 0
@@ -286,6 +287,9 @@ case "$url" in
         [ "$info" = down ] && exit 7
         [ -n "$info" ] || info="{{\"commit\":\"$(head -n1 "$CTL/rev")\",\"dirty\":false}}"
         echo "$info"
+        ;;
+    https://play.baylee.app/*)
+        cat "$CTL/page" 2>/dev/null || exit 7
         ;;
     https://github.com/AceVik/baylee/releases/download/*)
         # A release's asset: served from `releases/<tag>/<name>` under

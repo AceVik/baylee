@@ -118,6 +118,8 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let p_px = (in.uv - vec2<f32>(0.5)) * size;
     let half_ext = size * 0.5;
     let aa_px = max(0.85, max(fwidth(p_px.x), fwidth(p_px.y)));
+    // Taken before the first return, which each pixel takes for itself.
+    let dp = max(fwidth(in.uv), vec2<f32>(0.00001));
     let r_px = min(in.border_radius_x.x, min(half_ext.x, half_ext.y));
     let clip_d = rounded_box_sdf(p_px, half_ext, r_px);
     let clip_mask = 1.0 - smoothstep(-aa_px, aa_px, clip_d);
@@ -166,7 +168,6 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     }
 
     // --- MODE 0: LOBBY WINTER SANCTUM ENTRY PLAQUE ---
-    let dp = max(fwidth(in.uv), vec2<f32>(0.00001));
     let aspect = dp.y / dp.x;
     let p = vec2<f32>(in.uv.x * aspect, in.uv.y);
     let aa = dp.y;

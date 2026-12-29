@@ -1,0 +1,44 @@
+[package]
+name = "baylee-account-page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The game's end of the account's worker in a page."
+
+[lints]
+workspace = true
+
+# The browser test's page (`clerk::tests::browser` in `baylee-account`).
+[[example]]
+name = "trial"
+crate-type = ["cdylib"]
+
+[dependencies]
+baylee-account = { workspace = true, features = ["asks"] }
+js-sys = "0.3"
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = [
+    "Document",
+    "Element",
+    "Event",
+    "HtmlAnchorElement",
+    "HtmlElement",
+    "MessageEvent",
+    "Window",
+    "Worker",
+    "WorkerOptions",
+    "WorkerType",
+] }
+
+[dev-dependencies]
+central-api.workspace = true
+serde_json.workspace = true
+web-sys = { workspace = true, features = [
+    "BroadcastChannel",
+    "History",
+    "Location",
+    "RequestInit",
+    "Storage",
+] }

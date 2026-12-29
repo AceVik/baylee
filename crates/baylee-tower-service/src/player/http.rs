@@ -28,6 +28,10 @@ pub(super) fn router(players: Arc<Players>) -> Router {
             api::socket::PATH,
             get(super::socket::upgrade).layer(from_fn_with_state(PACE, keep_pace)),
         )
+        .route(
+            api::socket::PAGE_PATH,
+            get(super::socket::page).layer(from_fn_with_state(PACE, keep_pace)),
+        )
         .with_state(players)
 }
 
@@ -37,13 +41,16 @@ async fn player(State(players): State<Arc<Players>>, request: axum::extract::Req
 }
 
 async fn execute(players: &Players, request: axum::extract::Request) -> Result<Vec<u8>, Failure> {
-    // Slots cover body reading, online introspection and the storage operation.
+    // Slots cover body reading, online introspection and the storage operation, and
+    // one address has only some of them.
+    let from = super::limits::caller(request.headers())?;
+    let _place = players.asking.take(from)?;
     let _slot = players.slots.try_acquire().map_err(|_| Failure::Busy)?;
     if !players
         .limits
         .lock()
         .map_err(|_| Failure::Unavailable)?
-        .global(Instant::now())
+        .request(from, Instant::now())
     {
         return Err(Failure::Busy);
     }

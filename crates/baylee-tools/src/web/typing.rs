@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::json;
 
-use super::drive::Drive;
+use super::drive::{Drive, Look};
 use super::page::Server;
 use super::visit::{PATIENCE, Visits};
 
@@ -87,7 +87,12 @@ pub(super) fn typing(
 ) -> Result<()> {
     let began = Instant::now();
     let server = Server::start(root, dist)?;
-    let drive = Drive::before(server, program, SIZE, RATIO, shots)?;
+    let look = Look {
+        size: SIZE,
+        scale: RATIO,
+        software: false,
+    };
+    let drive = Drive::before(server, program, &look, shots)?;
     let mut phone = Phone {
         page: Visits {
             drive,

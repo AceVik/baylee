@@ -34,7 +34,6 @@ pub(crate) enum RowPress {
     Invite(String),
     Visit(Visit),
     Copy,
-    #[cfg(not(target_arch = "wasm32"))]
     Profile(String),
     Whisper(String),
     AddFriend(String),
@@ -426,9 +425,7 @@ fn shared_action(
 
 fn presses(
     mut clicks: Clicks<RowPress>,
-    #[cfg(not(target_arch = "wasm32"))] mut profile: Option<
-        ResMut<crate::lobby::ranked_profile::Page>,
-    >,
+    mut profile: Option<ResMut<crate::lobby::ranked_profile::Page>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     selected: Option<Res<Selected>>,
@@ -455,7 +452,6 @@ fn presses(
                     press == RowPress::CopyShare,
                 );
             }
-            RowPress::Options(_) => {}
             RowPress::Quote => {
                 host.act(Intent::Quote(key.clone()));
                 ui.history_find = None;
@@ -466,7 +462,6 @@ fn presses(
             RowPress::React(mark) => host.act(Intent::React(key.clone(), mark)),
             RowPress::Visit(visit) => visit.press(&mut host, lobby.as_deref(), ui.at_table),
             RowPress::Invite(tag) => host.act(Intent::InviteToTable { tag }),
-            #[cfg(not(target_arch = "wasm32"))]
             RowPress::Profile(handle) => {
                 if let Some(profile) = profile.as_deref_mut() {
                     profile.open(&handle);
@@ -512,7 +507,7 @@ fn presses(
             }
             RowPress::Retry => host.act(Intent::Retry { line: key.clone() }),
             RowPress::Remove => host.act(Intent::Forget { line: key.clone() }),
-            RowPress::Said => {}
+            RowPress::Options(_) | RowPress::Said => {}
         }
         ui.row_menu = None;
     }
@@ -625,7 +620,6 @@ fn sync(
         }
     }
     if let LineKind::Message { from, mine, .. } = &line.kind {
-        #[cfg(not(target_arch = "wasm32"))]
         if !from.guest {
             items.push((
                 ChatPhrase::PlayerProfile,
@@ -790,15 +784,13 @@ fn spawn_row_menu_item(
         RowPress::Options(_) | RowPress::React(_) => (glyph::MORE, false),
         RowPress::Copy | RowPress::CopyShare => (glyph::LOG, false),
         RowPress::Watch => (glyph::PLAY, false),
-        #[cfg(not(target_arch = "wasm32"))]
-        RowPress::Profile(_) => (glyph::INFO, false),
         RowPress::Whisper(_) => (glyph::CHAT, false),
         RowPress::AddFriend(_) => (glyph::PLUS, false),
         RowPress::Ignore(_) => (glyph::EYE_SLASH, false),
         RowPress::Block(_) => (glyph::EXILE, true),
         RowPress::Retry => (glyph::SEND, false),
         RowPress::Remove => (glyph::MINUS, true),
-        RowPress::Said => (glyph::INFO, false),
+        RowPress::Profile(_) | RowPress::Said => (glyph::INFO, false),
     };
     let badge_col = if danger { palette::DANGER } else { inks.accent };
     let text_col = if danger { palette::DANGER } else { inks.ink };

@@ -92,12 +92,8 @@ fn after(hub: Hub) -> Option<Hub> {
         Hub::Play => Hub::Tables,
         Hub::Tables => Hub::Gateways,
         Hub::Gateways => Hub::Challenges,
-        #[cfg(not(target_arch = "wasm32"))]
         Hub::Challenges => Hub::Ranked,
-        #[cfg(not(target_arch = "wasm32"))]
         Hub::Ranked => return None,
-        #[cfg(target_arch = "wasm32")]
-        Hub::Challenges => return None,
     })
 }
 

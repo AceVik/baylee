@@ -332,7 +332,6 @@ fn play_lane_fits_loading_and_loaded_tiles_without_overhang_or_scrollbar() {
                 let (mut app, fonts) = crate::face::testing::layout_app();
                 app.add_systems(Update, crate::lobby::scrollbars::show_when_needed);
                 let mut state = LobbyState::default();
-                #[cfg(not(target_arch = "wasm32"))]
                 crate::lobby::central::restored_for_test(&mut state, Vec::new());
                 state.lobby.set_lang(lang);
                 state.lobby.apply(client_core::lobby::LobbyEvent::LoggedIn {
