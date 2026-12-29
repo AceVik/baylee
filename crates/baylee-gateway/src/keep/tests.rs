@@ -201,6 +201,7 @@ fn a_restart_waits_for_a_mirrored_match_only_while_it_has_one_host() {
 /// longer than that is.
 #[test]
 fn a_language_model_waits_its_turn_and_keeps_no_ranked_match_away() {
+    use super::Restart;
     let mut lobby = crate::lobby::Lobby::default();
     let mut bridged = running();
     bridged.engine = Some(tokio::sync::mpsc::unbounded_channel().0);
