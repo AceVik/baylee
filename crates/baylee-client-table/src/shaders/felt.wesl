@@ -36,6 +36,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{globals, view};
+import baylee_client_table::shaders::colour::to_linear;
 import baylee_client_table::shaders::noise::{hash_cell, vnoise};
 
 struct FeltParams {
@@ -438,13 +439,6 @@ const RAIL_LIGHT: vec3<f32> = vec3<f32>(0.90, 0.82, 0.70);
 /// which never moves at all reads as a table that has stopped working.
 const PULSE_TURNS: f32 = 3.0;
 const PULSE_SPEED: f32 = 0.55;
-
-/// sRGB to linear, componentwise.
-fn to_linear(c: vec3<f32>) -> vec3<f32> {
-    let hi = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
-    let lo = c / 12.92;
-    return select(lo, hi, c > vec3<f32>(0.04045));
-}
 
 /// Four octaves, normalised back to 0..1 so callers can centre it on a half.
 fn fbm(p: vec2<f32>) -> f32 {

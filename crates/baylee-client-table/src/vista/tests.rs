@@ -68,7 +68,12 @@ struct UiVertexOutput {
 };
 struct Globals { time: f32 };
 ";
-    let prelude = format!("{prelude}{}", include_str!("../shaders/noise.wesl"));
+    let prelude = [
+        prelude,
+        include_str!("../shaders/noise.wesl"),
+        include_str!("../shaders/colour.wesl"),
+    ]
+    .concat();
     crate::cardmat::tests::check_wgsl(include_str!("../shaders/vista.wesl"), &prelude);
     crate::cardmat::tests::check_wgsl(include_str!("../shaders/memorial.wesl"), &prelude);
     crate::cardmat::tests::check_wgsl(include_str!("../shaders/memorial_paper.wesl"), &prelude);

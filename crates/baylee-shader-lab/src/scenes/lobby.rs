@@ -132,6 +132,24 @@ fn paintings() -> Vec<Scene> {
         .picture("first_y", film([3840, 2160], 90))
         .picture("first_u", film([1920, 1080], 110))
         .picture("first_v", film([1920, 1080], 120)),
+        // The film alone, which is what a phone shows.
+        Scene::new(
+            "vista-film",
+            "baylee_client_table/shaders/vista.wesl",
+            [3840, 2160],
+        )
+        .with("params.view", &[0.0, 0.0, 16.0 / 9.0, 0.0])
+        .with("params.panel", &[0.9, 0.5, 0.3, 0.3])
+        .with("params.gate_b", &[0.0, 0.0, 0.0, 1.0])
+        .with("params.air", &[0.0, 0.0, 1.0, 0.0])
+        .with("params.moving", &[1.0, 1.0, 0.0, 0.0])
+        .picture("sanctuary", asset("scenes/tavern-lobby.png", true))
+        .picture("loop_y", film([3840, 2160], 90))
+        .picture("loop_u", film([1920, 1080], 110))
+        .picture("loop_v", film([1920, 1080], 120))
+        .picture("first_y", film([3840, 2160], 90))
+        .picture("first_u", film([1920, 1080], 110))
+        .picture("first_v", film([1920, 1080], 120)),
         Scene::new(
             "book-page",
             "baylee_client/lobby/profilebook/leaf.wesl",

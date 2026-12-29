@@ -529,6 +529,30 @@ impl Plugin for FeltMaterialPlugin {
 mod pattern_tests {
     use super::*;
 
+    /// The polynomial `colour.wesl` decodes a colour with is the sRGB curve
+    /// to half of one of a screen's levels, and falls nowhere.
+    #[test]
+    fn the_shaders_colours_are_srgb() {
+        let source = include_str!("shaders/colour.wesl");
+        let factors = [1, 2, 3, 4, 5]
+            .map(|at| crate::cardmat::testing::wgsl_const(source, &format!("LINEAR_{at}")));
+        let mut last = 0.0;
+        for step in 0..=1000u16 {
+            let shown = f32::from(step) / 1000.0;
+            let light = factors
+                .iter()
+                .rev()
+                .fold(0.0, |sum, factor| (sum + factor) * shown);
+            assert!(light >= last, "falls at {shown}");
+            last = light;
+            let back = Srgba::from(LinearRgba::rgb(light, light, light)).red;
+            assert!(
+                (back - shown).abs() * 255.0 < 0.5,
+                "{shown} shows as {back}"
+            );
+        }
+    }
+
     #[test]
     fn distinct_seeds_produce_stable_bounded_shader_domains() {
         let a = TablePattern::from_seed(0).0;
