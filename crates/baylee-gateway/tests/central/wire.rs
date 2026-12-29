@@ -1,6 +1,7 @@
 //! Every connection to Central passes through here, so that a test can cut one
 //! running process off from it and join it again. Linux: whose connection one
-//! is, is read from `/proc`.
+//! is, is read from `/proc`. Central takes only requests that name its own
+//! address, so the wire writes that into each request's `Host` line.
 use std::{
     collections::HashSet,
     net::SocketAddr,
@@ -10,6 +11,7 @@ use std::{
     },
 };
 use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::{TcpListener, TcpStream},
     sync::watch,
 };
@@ -50,7 +52,7 @@ impl Wire {
             let Ok(mut outbound) = TcpStream::connect(to).await else {
                 return;
             };
-            let carried = tokio::io::copy_bidirectional(&mut inbound, &mut outbound);
+            let carried = through(&mut inbound, &mut outbound, self.address, to);
             tokio::pin!(carried);
             let pid = loop {
                 tokio::select! {
@@ -89,6 +91,42 @@ impl Wire {
     pub(crate) fn severed(&self) -> usize {
         self.severed.load(Ordering::SeqCst)
     }
+}
+
+/// Both directions, the requests' `Host` lines renamed from `front` to `back`.
+async fn through(
+    inbound: &mut TcpStream,
+    outbound: &mut TcpStream,
+    front: SocketAddr,
+    back: SocketAddr,
+) -> std::io::Result<()> {
+    let named = format!("host: {front}").into_bytes();
+    let real = format!("host: {back}").into_bytes();
+    // Both are ephemeral loopback ports, five digits each.
+    assert_eq!(named.len(), real.len());
+    let (mut asked, mut answers) = inbound.split();
+    let (mut replies, mut into) = outbound.split();
+    let there = async {
+        let mut buffer = vec![0; 1 << 16];
+        loop {
+            let read = asked.read(&mut buffer).await?;
+            if read == 0 {
+                return into.shutdown().await;
+            }
+            for start in 0..read.saturating_sub(named.len() - 1) {
+                let line = &mut buffer[start..start + named.len()];
+                if line.eq_ignore_ascii_case(&named) {
+                    line.copy_from_slice(&real);
+                }
+            }
+            into.write_all(&buffer[..read]).await?;
+        }
+    };
+    let home = async {
+        tokio::io::copy(&mut replies, &mut answers).await?;
+        answers.shutdown().await
+    };
+    tokio::try_join!(there, home).map(|_| ())
 }
 
 /// Whether `pid` holds the socket whose own port is `port`.
