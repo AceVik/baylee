@@ -422,7 +422,10 @@ fn the_page_carries_no_inline_script_or_style() {
     let client = repo().join("crates/baylee-client");
     let page = markup(&std::fs::read_to_string(client.join("index.html")).unwrap());
     assert_eq!(inline_code(&page), Vec::<String>::new());
-    assert!(page.contains(r#"<link data-trunk rel="copy-file" href="web/boot.js">"#));
+    for script in ["boot", "wgsl", "clock"] {
+        let copied = format!(r#"<link data-trunk rel="copy-file" href="web/{script}.js">"#);
+        assert!(page.contains(&copied), "{copied}");
+    }
     assert!(page.contains(r#"<link data-trunk rel="css" href="web/page.css">"#));
 
     let trunk = std::fs::read_to_string(client.join("Trunk.toml")).unwrap();

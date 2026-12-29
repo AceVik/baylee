@@ -38,6 +38,7 @@ pub(super) fn run() -> Result<i32> {
         &name_the_account(&updated, &account)?,
         &read("boot.js")?,
         &read("wgsl.js")?,
+        &read("clock.js")?,
     )?;
     fs::write(&page, updated).with_context(|| format!("write {}", page.display()))?;
     let films = Path::new(&source).join("../baylee-client-table/src/vista/loops");
@@ -62,12 +63,12 @@ fn name_the_account(page: &str, start: &account_build::Start) -> Result<String> 
     ))
 }
 
-/// Puts the digests of the page's own two scripts beside their names. The second
-/// is imported by the first, and an import takes its digest from a preload that
-/// stands before it. All of the page's code then follows from this one file. That
+/// Puts the digests of the page's own scripts beside their names. The second is
+/// imported by the first, and an import takes its digest from a preload that
+/// stands before it. The third is a worker's, which the first fetches. All of the page's code then follows from this one file. That
 /// keeps a mixed or broken upload from running; whoever can change this file too
 /// is not stopped by it.
-fn pin_the_start(page: &str, boot: &[u8], wgsl: &[u8]) -> Result<String> {
+fn pin_the_start(page: &str, boot: &[u8], wgsl: &[u8], clock: &[u8]) -> Result<String> {
     const NAME: &str = "boot.js\"";
     let at = page.find(NAME).context("the page starts no boot.js")?;
     let tag = page[..at].rfind("<script ").context("boot.js has no tag")?;
@@ -75,7 +76,11 @@ fn pin_the_start(page: &str, boot: &[u8], wgsl: &[u8]) -> Result<String> {
     let (before, script) = page.split_at(tag);
     let script = script.replacen(
         NAME,
-        &format!("{NAME} integrity=\"{}\"", account_build::integrity(boot)),
+        &format!(
+            "{NAME} integrity=\"{}\" data-clock-integrity=\"{}\"",
+            account_build::integrity(boot),
+            account_build::integrity(clock)
+        ),
         1,
     );
     Ok(format!(
@@ -211,18 +216,15 @@ mod tests {
 
     #[test]
     fn the_page_pins_the_scripts_it_starts_with() {
-        let page = pin_the_start(&format!("<head>{SCRIPT}"), b"boot", b"wgsl").unwrap();
-        let (boot, wgsl) = (
-            account_build::integrity(b"boot"),
-            account_build::integrity(b"wgsl"),
-        );
+        let page = pin_the_start(&format!("<head>{SCRIPT}"), b"boot", b"wgsl", b"clock").unwrap();
+        let [boot, wgsl, clock] = [&b"boot"[..], b"wgsl", b"clock"].map(account_build::integrity);
         assert_eq!(
             page,
             format!(
-                r#"<head><link rel="modulepreload" href="/play/wgsl.js" integrity="{wgsl}"><script src="/play/boot.js" integrity="{boot}" data-wasm="/play/game_bg.wasm"></script>"#
+                r#"<head><link rel="modulepreload" href="/play/wgsl.js" integrity="{wgsl}"><script src="/play/boot.js" integrity="{boot}" data-clock-integrity="{clock}" data-wasm="/play/game_bg.wasm"></script>"#
             )
         );
-        assert!(pin_the_start("<script>", b"boot", b"wgsl").is_err());
+        assert!(pin_the_start("<script>", b"boot", b"wgsl", b"clock").is_err());
     }
 
     /// Every bed and ending a page can ask for is among them.

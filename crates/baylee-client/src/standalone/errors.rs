@@ -52,18 +52,11 @@ fn render_error(error: &RenderError, main: &mut World, _: &mut World) -> RenderE
         #[cfg(target_arch = "wasm32")]
         {
             crate::lobby::stays_signed_in(main);
-            notify_page("baylee-render-failed");
+            super::page::notify("baylee-render-failed");
         }
         main.write_message(AppExit::error());
     }
     RenderErrorPolicy::StopRendering
-}
-
-#[cfg(target_arch = "wasm32")]
-pub(super) fn notify_page(kind: &'static str) {
-    if let (Some(window), Ok(event)) = (web_sys::window(), web_sys::Event::new(kind)) {
-        let _ = window.dispatch_event(&event);
-    }
 }
 
 fn render_reason(kind: ErrorType) -> &'static str {

@@ -82,7 +82,7 @@ fn only_the_releases_files_run() {
     assert_eq!(boot.matches("createPolicy(").count(), 1);
     assert!(
         boot.contains(
-            "createScriptURL: address => address === tag.dataset.account ? address : null,"
+            "createScriptURL: address => [tag.dataset.account, clockScript].includes(address) ? address : null,"
         )
     );
     for never in [

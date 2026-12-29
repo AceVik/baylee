@@ -27,6 +27,9 @@ use bevy::ecs::error::{BevyError, ContextExt};
 use bevy::prelude::*;
 
 mod errors;
+// PLATFORM(browser): only a browser has a page around the game.
+#[cfg(target_arch = "wasm32")]
+mod page;
 #[cfg(any(test, baylee_mobile_pgo))]
 mod mobile_pgo;
 pub(crate) mod opening;
@@ -296,9 +299,10 @@ fn client_app(training: bool) -> App {
         crate::window_icon::install.run_if(not(resource_exists::<crate::window_icon::IconSet>)),
     );
     crate::arrival::start_login(&mut app);
-    // PLATFORM(browser): the page's own waiting picture goes when the client says so.
+    // PLATFORM(browser): the page's own waiting picture goes when the client
+    // says so, and the page's clock moves the game on while nobody sees it.
     #[cfg(target_arch = "wasm32")]
-    app.add_systems(PostStartup, || errors::notify_page("baylee-ready"));
+    page::plugin(&mut app);
     // After the plugins, because `LogPlugin` is what installs the logger.
     // The one line that tells a packaged build reading its own fonts from a
     // build reading the build machine's: both start, and look, the same.

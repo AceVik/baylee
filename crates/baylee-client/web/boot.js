@@ -111,10 +111,11 @@ const OWN_PAGE = "https://play.baylee.app";
 const ownPage = location.origin === OWN_PAGE;
 
 // Baylee's own page is served with a policy that lets no string become a script
-// (`require-trusted-types-for`, scripts/server/play-app.caddy). The one exception
-// is the account's worker, by the one address this page names.
+// (`require-trusted-types-for`, scripts/server/play-app.caddy). The two exceptions
+// are its workers, by the addresses this page names: the account's and the clock's.
+const clockScript = new URL("./clock.js", import.meta.url).href;
 window.trustedTypes?.createPolicy("default", {
-  createScriptURL: address => address === tag.dataset.account ? address : null,
+  createScriptURL: address => [tag.dataset.account, clockScript].includes(address) ? address : null,
 });
 
 // Nothing in the address is kept, before anything else runs: not a code, and
@@ -569,6 +570,37 @@ async function startAccount(fragment) {
   return { worker, heard, script };
 }
 
+// The game takes a step with every frame, and a hidden page has none. Another
+// player would wait for one who has long said to skip the turn, and Baylee
+// Central would take the seat at a ranked game for empty. So a hidden page
+// steps by a clock. A worker keeps it: the page's own may beat once a minute.
+async function playOnWhileHidden() {
+  // The frames the game asks for and has not got. While the page is hidden the
+  // browser gives none of them, and the clock gives them in its place.
+  const frame = requestAnimationFrame.bind(window), noFrame = cancelAnimationFrame.bind(window);
+  const asked = new Map();
+  window.requestAnimationFrame = step => {
+    const id = frame(now => { asked.delete(id); step(now); });
+    asked.set(id, step);
+    return id;
+  };
+  window.cancelAnimationFrame = id => { asked.delete(id); noFrame(id); };
+  // With its digest first, as the account's.
+  await fetch(clockScript, { integrity: tag.dataset.clockIntegrity, mode: "same-origin" });
+  const clock = new Worker(clockScript);
+  clock.onmessage = () => {
+    if (!document.hidden) return;
+    for (const [id, step] of [...asked]) {
+      if (!asked.delete(id)) continue; // called off by the one before
+      noFrame(id);
+      step(performance.now());
+    }
+  };
+  const tell = () => clock.postMessage(document.hidden);
+  document.addEventListener("visibilitychange", tell);
+  tell();
+}
+
 const tag = document.querySelector("script[data-wasm]");
 const reason = await missingWebGpu() || (holdsTheTable ? null : "onetab");
 if (reason) {
@@ -592,6 +624,7 @@ if (reason) {
   // browser back with is good for a minute.
   const account = ownPage ? startAccount(linked ? "" : brought) : null;
   account?.catch(() => {}); // said below, where the game waits for it
+  playOnWhileHidden().catch(() => {}); // a page that rests while hidden still plays
   if (touchFirst) await enoughMemory();
   // The session is there before the client asks for it.
   const signedIn = await cameBack;

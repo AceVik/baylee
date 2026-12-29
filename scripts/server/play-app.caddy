@@ -55,7 +55,7 @@ play.baylee.app {
 	# for this page, the gateways of the line above, Scryfall's three hosts and
 	# the folder of signed artwork. Never a scheme alone, never a `*`. No string
 	# becomes a script (`trusted-types`: the one policy is in boot.js and lets
-	# the worker's address through). No other page may hold this one in a frame,
+	# the addresses of its two workers through). No other page may hold this one in a frame,
 	# keep a hold on a window of it, or read one of its files, and it takes in
 	# nothing that does not allow it.
 	#

@@ -14875,6 +14875,17 @@ has no route under `/play` and a test keeps it so
   stops the first; two would share one session and one table and take both away
   from each other. A page the browser brings back from its back cache starts
   over.
+- **A hidden page plays on.** The game takes a step with each frame, and a
+  browser asks a hidden page for none: a turn the player skips would keep the
+  table waiting, and a ranked game must hear every few seconds that its seat is
+  taken. So `boot.js` starts `web/clock.js` in a worker, which beats four times a
+  second while the page is hidden, and each beat hands the game the frame it asked
+  the browser for (`playOnWhileHidden`). Such a frame draws nothing
+  (`standalone::page`). The page's own timers would not do, a browser slows them
+  to one a minute. A browser that freezes the page stops this clock too, as a
+  phone does that puts the browser away and a laptop that falls asleep. The first
+  frame afterwards is then ten seconds late or more, which every platform treats
+  as a lost line (`lifecycle`, `passing`): the client dials again and says so.
 - **A phone is asked first** (the owner's PM, 20.12.2026). The game took 1 to
   1.6 GB in a browser (measured that day at a phone's size, in Chrome and in
   WebKit on a Mac; since 29.12.2026 it is about 250 MB less in Chrome), and a phone without that throws the page away and loads it again. So
