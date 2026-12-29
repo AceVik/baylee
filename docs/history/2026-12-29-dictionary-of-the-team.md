@@ -69,7 +69,7 @@ Say which one. "The index" alone is a question, not a fact.
 
 ### lock
 
-- **the cargo lock** — `/Users/viktor/.baylee-locks/with-cargo-lock.sh`, a
+- **the cargo lock** — `~/.baylee-locks/with-cargo-lock.sh`, a
   *directory* lock held across all five trees so two heavy cargo runs do not
   fight over the CPU. This is the one that matters to a session.
 - **`Cargo.lock`** — the dependency file.
@@ -230,7 +230,7 @@ in both directions.
 
 | Session | Tree | Branch | Owns |
 |---|---|---|---|
-| PM | `/Users/viktor/Projects/baylee` | `main` | board, integration, this file, the cross-cutting `docs/`, CI/CD (`.github/`, `crates/baylee-dev`), releases and the workspace version |
+| PM | `~/Projects/baylee` | `main` | board, integration, this file, the cross-cutting `docs/`, CI/CD (`.github/`, `crates/baylee-dev`), releases and the workspace version |
 | engine | `…/baylee-engine` | `engine` | `baylee-engine`, `baylee-core`, `baylee-cards`, `-cards-dsl`, `-cards-codegen`, `-cards-index`, `baylee-gamehost`, `baylee-engine-server`, `xtask` |
 | client | `…/baylee-client` | `client` | `baylee-client`, `baylee-client-core`, `baylee-client-android`, the mobile tasks of `cargo dev` (`android`, `ios-sim`) |
 | gateway | `…/baylee-gateway` | `gateway` | `baylee-gateway`, `baylee-agent`, `baylee-protocol`, `baylee-db`, `baylee-catalog` |

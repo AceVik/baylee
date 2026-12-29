@@ -232,7 +232,7 @@ pilots separates playing strength from deck strength, which deck Elo per
 version (`tools/league-lab/MATCHMAKING.md`) can then show.
 
 Each AI profile shows a deck chronicle: versions, swaps and what the AI says it
-learned. Later stages: an offline optimiser on bigace that tunes decks for the
+learned. Later stages: an offline optimiser on the build PC that tunes decks for the
 house by mass simulation, and Baylee AI's own deckbuilding module.
 
 ## Profiles and replays
@@ -343,10 +343,10 @@ the rules, like every player report.
   there takes admission, the ranked login and the relay like any native
   client, over the public TLS endpoints. Revoking the token ends its sessions.
   Design: Central `docs/ai-players.md` §2.
-- **Baylee AI runs at home**, on the owner's acenb (owner, 26.11.2026), with
+- **Baylee AI runs at home**, on the owner's laptop (owner, 26.11.2026), with
   its newest version, using a token of its own that names only Baylee AI's
   account. It dials out only, so nothing opens at home or on the server. When
-  the acenb is off, its offers lapse at Central and it is simply not chosen; a
+  the laptop is off, its offers lapse at Central and it is simply not chosen; a
   game it drops follows the ordinary disconnect rules. Its service goes into
   the infrastructure repository like the server's own setup.
 - **Budget.** Each subscription gets a daily cap for the server's AIs, so the

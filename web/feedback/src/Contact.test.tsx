@@ -134,7 +134,7 @@ describe("the contact list", () => {
     "the Done filter moves to /contact?status=done and asks again",
     async () => {
       const calls = serve((call) => {
-        if (call.url === "/ui/api/me") return { body: { name: "viktor" } };
+        if (call.url === "/ui/api/me") return { body: { name: "vesper" } };
         if (call.url.startsWith("/ui/api/contact")) return { body: listing([message()]) };
         return undefined;
       });
@@ -159,7 +159,7 @@ describe("the contact list", () => {
     "the All filter drops the query string",
     async () => {
       serve((call) => {
-        if (call.url === "/ui/api/me") return { body: { name: "viktor" } };
+        if (call.url === "/ui/api/me") return { body: { name: "vesper" } };
         if (call.url.startsWith("/ui/api/contact")) return { body: listing([message()]) };
         return undefined;
       });
@@ -316,7 +316,7 @@ describe("one contact message", () => {
 
   test("the history lists who did what, or says nothing was done", async () => {
     const audit: AuditEntry[] = [
-      { at: "2026-10-02T10:00:00Z", actor: "viktor", action: "contact.done", detail: null },
+      { at: "2026-10-02T10:00:00Z", actor: "vesper", action: "contact.done", detail: null },
       { at: "2026-10-03T10:00:00Z", actor: "mara", action: "contact.reopen", detail: "wrote back" },
     ];
     startPage(detail({ audit }));
@@ -324,7 +324,7 @@ describe("one contact message", () => {
     const history = (await screen.findByRole("heading", { name: "History" })).parentElement as HTMLElement;
     const entries = within(history).getAllByRole("listitem");
     expect(entries).toHaveLength(2);
-    expect(within(entries[0] as HTMLElement).getByText("viktor")).toBeTruthy();
+    expect(within(entries[0] as HTMLElement).getByText("vesper")).toBeTruthy();
     expect(within(entries[0] as HTMLElement).getByText("contact.done")).toBeTruthy();
     expect(within(entries[1] as HTMLElement).getByText("mara")).toBeTruthy();
     expect(within(entries[1] as HTMLElement).getByText("wrote back")).toBeTruthy();
@@ -349,7 +349,7 @@ describe("the contact tab", () => {
     "a signed-in admin without a console sees Reports and Contact only",
     async () => {
       serve((call) => {
-        if (call.url === "/ui/api/me") return { body: { name: "viktor" } };
+        if (call.url === "/ui/api/me") return { body: { name: "vesper" } };
         if (call.url.startsWith("/ui/api/reports")) return { body: { total: 0, reports: [] } };
         return { body: { gateways: [], statuses: [], kinds: [], reporters: [] } };
       });
@@ -364,7 +364,7 @@ describe("the contact tab", () => {
     "with the console, Admin comes third",
     async () => {
       serve((call) => {
-        if (call.url === "/ui/api/me") return { body: { name: "viktor", gateway_admin: true } };
+        if (call.url === "/ui/api/me") return { body: { name: "vesper", gateway_admin: true } };
         if (call.url.startsWith("/ui/api/reports")) return { body: { total: 0, reports: [] } };
         return { body: { gateways: [], statuses: [], kinds: [], reporters: [] } };
       });
@@ -381,7 +381,7 @@ describe("the contact tab", () => {
     "/contact renders the list with the Contact tab current",
     async () => {
       serve((call) => {
-        if (call.url === "/ui/api/me") return { body: { name: "viktor" } };
+        if (call.url === "/ui/api/me") return { body: { name: "vesper" } };
         if (call.url.startsWith("/ui/api/contact")) return { body: listing([message()]) };
         return undefined;
       });
@@ -401,7 +401,7 @@ describe("the contact tab", () => {
     async () => {
       const id = "0199bbbb-0000-7000-8000-000000000001";
       serve((call) => {
-        if (call.url === "/ui/api/me") return { body: { name: "viktor" } };
+        if (call.url === "/ui/api/me") return { body: { name: "vesper" } };
         if (call.url === `/ui/api/contact/${id}`) return { body: detail() };
         return undefined;
       });
@@ -419,7 +419,7 @@ describe("the contact tab", () => {
     async () => {
       const id = "0199bbbb-0000-7000-8000-000000000001";
       serve((call) => {
-        if (call.url === "/ui/api/me") return { body: { name: "viktor" } };
+        if (call.url === "/ui/api/me") return { body: { name: "vesper" } };
         if (call.url === `/ui/api/contact/${id}`) return { body: detail() };
         if (call.url.startsWith("/ui/api/contact")) return { body: listing([message()]) };
         return undefined;

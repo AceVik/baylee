@@ -152,7 +152,7 @@ the database. This variable is not read by shipped services.
   `seat4 ranked` (Baylee AI in Ranked) takes any provider `baylee-driver`
   knows (`webgpu`, `migraphx`, `openvino`, … or `auto`) when the binary is
   built with it, strictly and with one net for every match; Baylee AI runs
-  with `BAYLEE_EP=webgpu` on acenb, built with `onnx-webgpu`, with
+  with `BAYLEE_EP=webgpu` on the laptop, built with `onnx-webgpu`, with
   `LD_LIBRARY_PATH` naming the directory of the build's `libwebgpu_dawn.so`
   (`docs/trained-ai.md` §"Baylee AI in Ranked").
 - `train_ops pipeline --manifest <path>` specifies every stage as a literal
@@ -600,4 +600,4 @@ on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
 - `BAYLEE_SCCACHE`: `0` keeps `cargo dev gate`, `gate features` and `land` from compiling through sccache where it is installed.
 - `BAYLEE_GATE_ALL`: set, `cargo dev gate` and `cargo dev land` run every test, also the slow ones left out while their crate is untouched (`--all`).
 - `BAYLEE_PG_BIN`: optional directory containing `initdb`, `pg_ctl`, `psql` and `pg_isready` for `cargo dev stack` when PostgreSQL 18 is neither in a standard prefix nor on `PATH`.
-- `BAYLEE_FIXTURE_POSTGRES`: the PostgreSQL 18 that `cargo dev central gate` and `cargo dev central integration` own for a run: `docker` (the pinned image in a container, bounded in memory and data), `native` (a cluster of this machine's PostgreSQL 18, as `cargo dev stack gate` runs it: a fresh private directory under the temporary directory, a free loopback port, removed at the end; found as `BAYLEE_PG_BIN` says). Unset: Docker where its daemon answers, else native, so a machine without Docker (the owner's acenb) runs them too. Anything else is refused.
+- `BAYLEE_FIXTURE_POSTGRES`: the PostgreSQL 18 that `cargo dev central gate` and `cargo dev central integration` own for a run: `docker` (the pinned image in a container, bounded in memory and data), `native` (a cluster of this machine's PostgreSQL 18, as `cargo dev stack gate` runs it: a fresh private directory under the temporary directory, a free loopback port, removed at the end; found as `BAYLEE_PG_BIN` says). Unset: Docker where its daemon answers, else native, so a machine without Docker (the owner's laptop) runs them too. Anything else is refused.

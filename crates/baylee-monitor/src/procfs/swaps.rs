@@ -42,7 +42,7 @@ mod tests {
     #[test]
     fn keeps_only_the_last_path_component() {
         let text = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n\
-                    /home/someone/my\\040swap        file\t\t33554428\t32\t\t-1\n\
+                    /home/user/my\\040swap        file\t\t33554428\t32\t\t-1\n\
                     /dev/nvme1n1p3                  partition\t1024\t\t0\t\t5\n";
         assert_eq!(
             parse(text),

@@ -11,7 +11,7 @@ Gameplay comparison and failure-ledger integration remain separate.
 Frozen run root (all source line references below resolve inside this root):
 
 ```text
-/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/full-model-ppo-coverage-01a18905-7895-7f03-a935-b6da0046fc79
+~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/full-model-ppo-coverage-01a18905-7895-7f03-a935-b6da0046fc79
 ```
 
 `execution/jobs/full_model_ppo/job.json:51` records 2,638.268388161 seconds for
@@ -70,7 +70,7 @@ are scheduled. Spatial chunk 0 versus 4 changes independent board execution.
 
 1. Prepare an isolated, sealed Rust-owned pipeline and direct PyTorch tensor
    probe. Preserve old run files. Reserve the shared
-   `/home/ace/baylee-data/v5/experiments/gpu-work.lock`; use four Torch/OMP/MKL
+   `~/baylee-data/v5/experiments/gpu-work.lock`; use four Torch/OMP/MKL
    threads, a 900-second total deadline, 20 GiB group-PSS limit and the existing
    11 GiB Torch allocator cap. Stop on OOM, allocator retry, parity failure or
    deadline; no automatic smaller-shape fallback or promotion.
@@ -175,7 +175,7 @@ forward, and verifies that rejection cannot publish a complete receipt.
 ## First launch failure and initialization diagnosis
 
 All following roots are under
-`/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/`.
+`~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/`.
 The first sealed launch,
 `full-ppo-execution-probe-01a18945-2801-71c6-9b7e-6ee038105ff5`, passed its
 complete CPU data preflight in 30.58 seconds, then stopped with CUDA error 304

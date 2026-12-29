@@ -9,7 +9,7 @@ claim, holdout result, promotion or push. Read the
 for the operational contracts and takeover checks.
 
 The evidence root is
-`/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/failure-terminal-real-e2e-01a18a9d-d0e0-7db4-b154-2cbae46d83fd/`.
+`~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/failure-terminal-real-e2e-01a18a9d-d0e0-7db4-b154-2cbae46d83fd/`.
 `collection-execution/status.json` is `complete`; the canonical
 `active-research-collection.json` is `complete-reviewed`. The operator review
 verified owned process cleanup, stopped its watcher and deduplicated event

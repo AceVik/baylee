@@ -61,7 +61,7 @@ enum Commands {
         admin_bind: Option<String>,
         #[arg(
             long,
-            default_value = "postgresql://ace@localhost/baylee_llm_teacher_20261028?host=/var/run/postgresql"
+            default_value = "postgresql://localhost/baylee_llm_teacher_20261028?host=/var/run/postgresql"
         )]
         database_url: String,
         #[arg(long, default_value_t = 96)]
@@ -86,7 +86,7 @@ enum Commands {
         admin_url: String,
         #[arg(
             long,
-            default_value = "postgresql://ace@localhost/baylee_llm_teacher_20261028?host=/var/run/postgresql"
+            default_value = "postgresql://localhost/baylee_llm_teacher_20261028?host=/var/run/postgresql"
         )]
         database_url: String,
         #[arg(long)]

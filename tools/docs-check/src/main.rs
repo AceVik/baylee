@@ -3,6 +3,8 @@
 //! revision of Central the check itself comes from.
 #![forbid(unsafe_code)]
 
+mod personal;
+
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -46,13 +48,26 @@ fn main() -> ExitCode {
         other: central.as_deref(),
         args: &args,
     };
-    match central_docs_check::run(&call) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(fault) => {
-            eprintln!("{fault}");
-            ExitCode::FAILURE
+    let mut code = ExitCode::SUCCESS;
+    if let Err(fault) = central_docs_check::run(&call) {
+        eprintln!("{fault}");
+        code = ExitCode::FAILURE;
+    }
+    if args.first().is_some_and(|task| task == "check") {
+        match personal::check(root) {
+            Ok(found) => {
+                for finding in &found {
+                    eprintln!("{finding}");
+                    code = ExitCode::FAILURE;
+                }
+            }
+            Err(fault) => {
+                eprintln!("{fault}");
+                code = ExitCode::FAILURE;
+            }
         }
     }
+    code
 }
 
 #[cfg(test)]

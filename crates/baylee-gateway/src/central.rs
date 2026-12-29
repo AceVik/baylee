@@ -1541,7 +1541,7 @@ mod tests {
             "ranked/p1",
             "ranked/p2",
             "ranked/u1",
-            "viktor",
+            "vesper",
             "petra",
             "ute",
             "uwe",
@@ -1555,7 +1555,7 @@ mod tests {
         assert_eq!(
             activity,
             central_api::gateway::GatewayActivity {
-                players: 5, // viktor, petra, ute, uwe, dora
+                players: 5, // vesper, petra, ute, uwe, dora
                 playing: 3, // the chairs p1, p2 and u1
                 tables: 0,
                 games: 4,
@@ -1573,7 +1573,7 @@ mod tests {
 
         let mut lobby = Lobby::default();
         let presence = Presence::default();
-        let mut held = vec![presence.enter("viktor")];
+        let mut held = vec![presence.enter("vesper")];
         for duel in 0..8 {
             let mut game = LobbyGame::blank(format!("duel-{duel}"), 0);
             game.state = LobbyState::Playing;

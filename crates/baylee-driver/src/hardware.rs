@@ -18,7 +18,7 @@ pub enum AcceleratorKind {
     /// Intel AI Boost NPU / Arc GPU via `OpenVINO` (Intel Core Ultra devices).
     OpenVino,
     /// AMD Ryzen AI (XDNA) NPU via the `Vitis AI` provider. Ryzen AI's
-    /// provider runs Phoenix (XDNA 1, `acenb`'s Ryzen 7 PRO 7840U) only on
+    /// provider runs Phoenix (XDNA 1, the laptop's Ryzen 7 PRO 7840U) only on
     /// Windows, with INT8 graphs and the legacy `X1` backend; on Linux it
     /// supports Strix (XDNA 2) onward, which also runs BF16. Phoenix's AIE-ML
     /// tiles do INT8, INT16 and BF16 in hardware, reachable on Linux only
@@ -32,12 +32,12 @@ pub enum AcceleratorKind {
     DirectMl,
     /// NVIDIA `TensorRT` engine execution provider.
     TensorRt,
-    /// NVIDIA CUDA execution provider (`bigace` RTX 4070 Ti and player `GeForce` GPUs).
+    /// NVIDIA CUDA execution provider (the build PC RTX 4070 Ti and player `GeForce` GPUs).
     Cuda,
     /// AMD `ROCm` execution provider (Radeon GPUs).
     Rocm,
     /// AMD `MIGraphX` execution provider (Radeon GPUs, among them integrated
-    /// RDNA 3 such as `acenb`'s Radeon 780M, which `ROCm` does not officially
+    /// RDNA 3 such as the laptop's Radeon 780M, which `ROCm` does not officially
     /// support).
     MiGraphX,
     /// Qualcomm AI Engine Direct (Hexagon NPU).

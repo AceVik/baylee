@@ -1,6 +1,6 @@
 # Baylee · in sunlight
 
-The project is dedicated to Viktor's much-loved cat Baylee, who died on
+The project is dedicated to the owner's much-loved cat Baylee, who died on
 26 October 2026. The memorial shows her small, slender and curled up asleep
 on a sunlit cloud, with the garden birds and pigeons she loved watching.
 The world below suggests a future **Baylees World**: an ivory garden city,

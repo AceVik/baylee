@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn paths_are_reduced_and_text_is_bounded() {
         assert_eq!(
-            clean("already owned: /home/ace/baylee-data/v5/gpu-work.lock: lock failed"),
+            clean("already owned: /home/user/baylee-data/v5/gpu-work.lock: lock failed"),
             "already owned: …/gpu-work.lock: lock failed"
         );
         assert_eq!(

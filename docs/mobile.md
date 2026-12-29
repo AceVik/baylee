@@ -573,9 +573,9 @@ showing, `adb mdns services` advertises both:
 
 ```sh
 adb mdns services
-# …  _adb-tls-pairing._tcp   192.168.0.92:39295   # only while the dialog is open
-# …  _adb-tls-connect._tcp   192.168.0.92:37139
-adb pair 192.168.0.92:39295 <the six digits on the phone>
+# …  _adb-tls-pairing._tcp   192.168.1.92:39295   # only while the dialog is open
+# …  _adb-tls-connect._tcp   192.168.1.92:37139
+adb pair 192.168.1.92:39295 <the six digits on the phone>
 ```
 
 Then stop. The mDNS transport connects on its own, and an `adb connect` on top

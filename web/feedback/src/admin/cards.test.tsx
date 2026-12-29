@@ -20,7 +20,7 @@ function block(over: Partial<CardBlock> = {}): CardBlock {
     name: "Lightning Bolt",
     reason: "crashes the engine",
     created_at: "2026-10-10T12:00:00Z",
-    created_by: "viktor",
+    created_by: "vesper",
     until: null,
     lifted_at: null,
     lifted_by: null,
@@ -88,15 +88,15 @@ function site(initial: CardBlock[] = [BOLT_BLOCK, COUNTER_BLOCK, OLD_BLOCK, LIFT
     }
     if (call.url.startsWith("/ui/api/admin/cards/blocks/") && call.method === "DELETE") {
       const id = call.url.slice("/ui/api/admin/cards/blocks/".length);
-      blocks = blocks.map((b) => (b.id === id ? { ...b, state: "lifted" as const, lifted_at: "2026-10-11T10:00:00Z", lifted_by: "viktor" } : b));
+      blocks = blocks.map((b) => (b.id === id ? { ...b, state: "lifted" as const, lifted_at: "2026-10-11T10:00:00Z", lifted_by: "vesper" } : b));
       return { status: 204 };
     }
     if (call.url.startsWith("/ui/api/admin/cards/search?q=")) return { body: { cards: hits } };
     if (call.url === "/ui/api/admin/audit") {
       return {
         body: [
-          { at: "2026-10-10T12:00:00Z", actor: "viktor", action: "gateway.card.block", detail: "160" },
-          { at: "2026-10-10T11:00:00Z", actor: "viktor", action: "gateway.invite.create", detail: "k1" },
+          { at: "2026-10-10T12:00:00Z", actor: "vesper", action: "gateway.card.block", detail: "160" },
+          { at: "2026-10-10T11:00:00Z", actor: "vesper", action: "gateway.invite.create", detail: "k1" },
         ],
       };
     }
@@ -148,7 +148,7 @@ describe("the blocks in force and the earlier ones", () => {
     expect(bolt.textContent).toContain("Lightning Bolt");
     expect(bolt.textContent).toContain("crashes the engine");
     expect(bolt.textContent).toContain("Endsnever");
-    expect(bolt.textContent).toContain("Byviktor");
+    expect(bolt.textContent).toContain("Byvesper");
     expect(bolt.textContent).toContain("in force");
     const counter = items[1] as HTMLElement;
     expect(counter.textContent).toContain("Counterspell");

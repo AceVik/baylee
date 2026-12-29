@@ -1,10 +1,10 @@
-   Compiling baylee-core v0.1.0 (/Users/viktor/Projects/baylee-ai/crates/baylee-core)
-   Compiling baylee-cards-dsl v0.1.0 (/Users/viktor/Projects/baylee-ai/crates/baylee-cards-dsl)
-   Compiling baylee-view v0.1.0 (/Users/viktor/Projects/baylee-ai/crates/baylee-view)
-   Compiling baylee-engine v0.1.0 (/Users/viktor/Projects/baylee-ai/crates/baylee-engine)
-   Compiling baylee-cards v0.1.0 (/Users/viktor/Projects/baylee-ai/crates/baylee-cards)
-   Compiling baylee-client-core v0.1.0 (/Users/viktor/Projects/baylee-ai/crates/baylee-client-core)
-   Compiling baylee-ai v0.1.0 (/Users/viktor/Projects/baylee-ai/crates/baylee-ai)
+   Compiling baylee-core v0.1.0 (~/Projects/baylee-ai/crates/baylee-core)
+   Compiling baylee-cards-dsl v0.1.0 (~/Projects/baylee-ai/crates/baylee-cards-dsl)
+   Compiling baylee-view v0.1.0 (~/Projects/baylee-ai/crates/baylee-view)
+   Compiling baylee-engine v0.1.0 (~/Projects/baylee-ai/crates/baylee-engine)
+   Compiling baylee-cards v0.1.0 (~/Projects/baylee-ai/crates/baylee-cards)
+   Compiling baylee-client-core v0.1.0 (~/Projects/baylee-ai/crates/baylee-client-core)
+   Compiling baylee-ai v0.1.0 (~/Projects/baylee-ai/crates/baylee-ai)
     Finished `bench` profile [optimized] target(s) in 20.89s
      Running benches/decisions.rs (target/release/deps/decisions-b07b35c99bc9724b)
 Gnuplot not found, using plotters backend

@@ -165,7 +165,7 @@ the gate nor CI runs it, and no release goes out while it fails.
    three client profiles: a target whose training runner is switched on
    trains in the run (`pgo (<target>)`, §"The client's profile"); every
    other target is trained by hand **at that commit** and uploaded
-   (`cargo tools pgo client --publish`, or for acenb's and bigace's by hand
+   (`cargo tools pgo client --publish`, or for the laptop's and the build PC's by hand
    as below), and the job `client-profile` waits for it in the draft
    `client-profiles` (at most 5 h 40 min; upload and re-run the failed
    jobs after that). Then the five rows build `dist`, the profiled ones from
@@ -229,8 +229,8 @@ the `package-check` recipe and uploads it as workflow artifacts, versioned
 `<version>-dev.<commit>`, and publishes nothing. To dry-run a version
 commit's path (profiles awaited, `dist` rows on the release runners, the
 server package), dispatch `ci` from main with `release` (`gh workflow run
-ci.yml --ref main -f release=true`): it occupies the Mac VMs, bigace and
-acenb for hours, and a dispatched run is never promotable.
+ci.yml --ref main -f release=true`): it occupies the Mac VMs, the build PC and
+the laptop for hours, and a dispatched run is never promotable.
 
 The client builds read two addresses from repository variables, at build
 time: `BAYLEE_FEEDBACK_PUBLIC_URL` (the feedback service: the offline count,
@@ -255,8 +255,8 @@ each version, then measure gateway staging and the switch on the deploy host.
 ### From tag to live (0.4.2)
 
 Measured on 0.4.1-beta.o1 (tag 16.12.2026 17:46, run 49850332365), the last
-tag that built its rows: Linux x64 in acenb's container 58 min, Windows x64 on
-bigace 59, Windows arm on GitHub 70, the two Mac rows one after the other in
+tag that built its rows: Linux x64 in the laptop's container 58 min, Windows x64 on
+the build PC 59, Windows arm on GitHub 70, the two Mac rows one after the other in
 the one VM (Intel 95, arm 75) and their packaging on GitHub 16 more; then
 the legacy archives, signing, notes and publishing, 14 more. The release
 went out 3 h 29 min after the tag, with the client's profiles switched off;
@@ -305,7 +305,7 @@ measured worthwhile) and not adopted:
   warm target or cache can spare only the third-party ones. On the M1 Max a
   `dist` build took 19 minutes cold and 16 with only our crates rebuilt
   (22.10.2026).
-- A target or cache kept on acenb or bigace from job to job gives up the
+- A target or cache kept on the laptop or the build PC from job to job gives up the
   fresh build directory every job has there (§"The Linux and Windows
   runners").
 
@@ -490,9 +490,9 @@ where `cargo build` would have (beside what a restored cache brought, minus
 any older program or symbols), and for a release build packs the engine component
 from that key (this runner's own key would differ). The row then checks the
 glibc floor, checks the client crates if no half did, creates and checks the
-archive and the installers, and uploads them. The owner's Mac, bigace and
-acenb so only hand on programs; the upload of the packages (1.3 GB for
-Linux x64) leaves them. On 0.4.0 that upload from acenb stalled after 80
+archive and the installers, and uploads them. The owner's Mac, the build PC and
+the laptop so only hand on programs; the upload of the packages (1.3 GB for
+Linux x64) leaves them. On 0.4.0 that upload from the laptop stalled after 80
 minutes of building and failed the row, and the re-run came 2 h 15 min
 later.
 
@@ -697,7 +697,7 @@ The one run that must not be lost is the version-bump commit's
 ships: a push of such a commit is a concurrency group of its own, so a later
 merge cannot cancel it. A later version commit does (since 0.4.2; the group
 was keyed by the SHA before): the tag goes on the newer one, and two
-release paths would hold the Mac VMs, bigace and acenb for hours each. The
+release paths would hold the Mac VMs, the build PC and the laptop for hours each. The
 `changes` job reads a version commit by the same test (`release`), and a
 test holds the two together. Nothing on main requires a check: its one ruleset (`main: no force-push, no deletion`) blocks
 force pushes and deletion only.
@@ -1074,7 +1074,7 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
     run, not to the job that uploaded it: any job of the version commit's
     run could upload or overwrite a name another leg's promotion takes. So
     the trust a tag rests on is every runner any job of that run touched
-    (GitHub's, the Mac VMs, bigace, acenb's container, and a training runner
+    (GitHub's, the Mac VMs, the build PC, the laptop's container, and a training runner
     once switched on), and the YAML at the tagged commit that routes them;
     "each leg on its row's runner" bounds where the legs ran, not which job
     wrote which artifact.
@@ -1139,20 +1139,20 @@ runs of the same ref had overtaken let it start within a minute. So check
 `gh run list --status in_progress` first when a tag waits; the owner's two
 machines below are for releases that should not wait at all.
 
-- **acenb** (the owner's Linux laptop, Ubuntu, label `baylee-acenb`) runs a
+- **The laptop** (the owner's Linux laptop, Ubuntu, label `baylee-acenb`) runs a
   tag's `version`, `legacy-archives` and `notes` while the repository
   variable `LINUX_RELEASE_RUNNER` is `self-hosted`. Those three hold no
   write token and no secret. `client-profile` and `publish` (write token),
-  `signer` and `sign` (the signing key) stay on GitHub's image: acenb's
+  `signer` and `sign` (the signing key) stay on GitHub's image: the laptop's
   runner keeps its home from job to job, so a build script of an earlier job
   could still be there, and the signer is built where no earlier job ran
   (the reason it is a job of its own). Nothing that calls
   `.github/actions/linux-deps` may go there either: it runs `sudo apt-get`,
   which the runner's user cannot.
-- **acenb's 22.04 container** (label `baylee-acenb-jammy`; owner, 03.12.2026;
+- **The laptop's 22.04 container** (label `baylee-acenb-jammy`; owner, 03.12.2026;
   being set up) builds the `x86_64-unknown-linux-gnu` client row of a version
-  commit's run or a dispatch while `LINUX_CLIENT_RUNNER` is `self-hosted`. Not on acenb itself:
-  built on Ubuntu 26.04 a program needs glibc 2.43 (acenb's `baylee-seat`
+  commit's run or a dispatch while `LINUX_CLIENT_RUNNER` is `self-hosted`. Not on the laptop itself:
+  built on Ubuntu 26.04 a program needs glibc 2.43 (the laptop's `baylee-seat`
   needs 2.39) and would not start on 22.04's 2.35, so the runner lives in a
   rootless Podman container of Ubuntu 22.04 with the four libraries of
   `linux-deps` in its image, which then installs nothing. Every Linux row
@@ -1163,22 +1163,22 @@ machines below are for releases that should not wait at all.
   with a profile builds cold anyway (§"The client's profile"). Why move it:
   GitHub's Linux runner has 4 cores and 16 GB for this public repository, and
   the profiled Linux client needed 7.9 GB resident and 7.2 GB in swap under
-  acenb's 10 GB cap (02.12.2026), about as much as Windows' 15.45 GB.
+  the laptop's 10 GB cap (02.12.2026), about as much as Windows' 15.45 GB.
   While `SERVER_RELEASE_RUNNER` is `self-hosted` the same container builds
   the five parts of a version commit's server package, on a push or a
   dispatch from main (§"The server
   package") for the same glibc reason. One runner is registered there
   (`acenb-jammy`, 16.12.2026), so the parts and the Linux client row take
   turns; by default the parts build on GitHub's `ubuntu-22.04`.
-- **bigace** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
+- **The build PC** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
   a version commit's `x86_64-pc-windows-msvc` row while
   `WINDOWS_RELEASE_RUNNER` is `self-hosted` (a tag's until 0.4.1: 59
   minutes in 0.4.1). On GitHub's image that row took 92 minutes in
   `0.3.0-beta.o1`. The machine has to be booted into Windows for it; a job
   queued while it is not waits up to 24 hours, so delete the variable before
-  a version commit when bigace stays in Ubuntu or is off.
+  a version commit when the build PC stays in Ubuntu or is off.
 - **Training runners** (the owner's yes is needed for each, 17.12.2026;
-  only bigace's is set up, below). A version commit's `pgo (<target>)` trains that target's
+  only the build PC's is set up, below). A version commit's `pgo (<target>)` trains that target's
   client profile in the run while its variable is `self-hosted`, on the label
   its row names (`TRAINERS` in `baylee-tools`; `release verify-run` refuses
   a profile trained anywhere else): `MACOS_TRAINING_RUNNER` (`baylee-vm`, a
@@ -1194,7 +1194,7 @@ machines below are for releases that should not wait at all.
   version commit and awaited from the draft (§"Cutting one").
 
 Both are ordinary runners, not just-in-time ones like the Mac's, set up by
-hand (acenb and bigace on 02.12.2026):
+hand (the laptop and the build PC on 02.12.2026):
 
 - **Who can reach them.** As for the Mac (§"The macOS runner"), the fork
   policy asks for approval of every external contributor's run, and a
@@ -1203,7 +1203,7 @@ hand (acenb and bigace on 02.12.2026):
   job can rewrite it) fails every job that is not this repository's push to
   main, `v*` tag or dispatch before its first step. The workflows send them
   `v*` tags only.
-- **Whose rights.** acenb: system user `gh-runner` (no sudo, no groups, home
+- **Whose rights.** The laptop: system user `gh-runner` (no sudo, no groups, home
   `/var/lib/gh-runner`), unit `gh-runner.service` (runs `runsvc.sh`; with
   `run.sh` a restart left the old listener connected), hook
   `/etc/gh-runner/job-guard.sh`. The unit hides `/home`, `/root`, MediaVault,
@@ -1212,7 +1212,7 @@ hand (acenb and bigace on 02.12.2026):
   `baylee.slice` (a slice's name is its place: `gh-runner.slice` had landed
   under a `gh.slice` of its own and weighed as much as all the AI players):
   CPU weight 10 against their 40, at most six threads, 10 GB.
-  bigace: local account `gh-runner` (in Users only, which Program Files
+  the build PC: local account `gh-runner` (in Users only, which Program Files
   grants, hidden from the sign-in screen), service
   `actions.runner.AceVik-baylee.bigace` (automatic, delayed), everything in
   `C:\gh-runner` (runner, `work`, its own Rust in `cargo` and `rustup`), which
@@ -1226,7 +1226,7 @@ hand (acenb and bigace on 02.12.2026):
   Git's `bash` ahead of `C:\Windows\System32\bash.exe`, which is WSL's and
   would otherwise run every `shell: bash` step. Windows names its groups in
   the system's language (`Administratoren`), so the scripts grant by SID.
-  bigace's second runner, `bigace-gpu` (label `baylee-bigace-gpu`, the
+  the build PC's second runner, `bigace-gpu` (label `baylee-bigace-gpu`, the
   `WINDOWS_TRAINING_RUNNER` trainer, 17.12.2026), runs in the owner's own
   console session, under the owner's account by the owner's choice (a
   separate account was offered): a scheduled task "Baylee bigace-gpu
@@ -1245,12 +1245,12 @@ hand (acenb and bigace on 02.12.2026):
   repos/AceVik/baylee/actions/runners/registration-token --jq .token`, piped
   over ssh into the runner's `ACTIONS_RUNNER_INPUT_TOKEN`, never an argument
   or a file. The runner updates itself, so its directory belongs to its user.
-  On bigace the account's password is made in the same PowerShell process,
+  On the build PC the account's password is made in the same PowerShell process,
   handed to `config.cmd` as `ACTIONS_RUNNER_INPUT_WINDOWSLOGONPASSWORD`, and
   kept nowhere else; reset it with `Set-LocalUser` and the service's
   log-on page if the service ever has to be set up again.
 
-acenb also trains the x86_64 Linux client profile (§"The client's profile")
+The laptop also trains the x86_64 Linux client profile (§"The client's profile")
 on its Radeon 780M with the lid closed. `baylee-gpu-session.service` is a
 headless Sway (wlroots' headless backend, Vulkan renderer on
 `/dev/dri/renderD128`, socket `/run/baylee-gpu/wayland-1`, one output of
@@ -1591,12 +1591,12 @@ there. On the tag, `release.yml`'s `server-package` proves the version
 commit's run first (`release verify-run --server`: a successful main push
 of this repository at the tagged commit, every release job green, each
 `server-build (<part>)` and `server-package` passed on GitHub's runners or,
-for the parts, acenb's 22.04 container), takes its package and packer and
+for the parts, the laptop's 22.04 container), takes its package and packer and
 puts the package through the same check against the tag itself before
 `server-sign` sees it: the manifest must name this tag, version and
 commit, and `run` names the CI run that built it. In the version commit's
 run no client job needs the server's, and one failed part cancels the
-others (`fail-fast`) rather than leaving them hours on acenb's one jammy
+others (`fail-fast`) rather than leaving them hours on the laptop's one jammy
 runner ahead of the Linux client row. Its failure fails the run, and
 `release verify-run` passes over exactly that for the client release:
 a run that failed, in which every job that neither passed nor was skipped
@@ -1607,14 +1607,14 @@ other on one machine.
 
 **Where, and the glibc.** The newest glibc a program needs is set by the
 machine that links it. The production server runs Ubuntu 26.04 with glibc
-2.43. A build on 26.04 (acenb itself) may need up to 2.43: it would run there
+2.43. A build on 26.04 (the laptop itself) may need up to 2.43: it would run there
 today, but would tie the server to never being older than the build machine.
 Ubuntu 22.04 gives 2.35, which every newer glibc runs. The parts build on
 GitHub's `ubuntu-22.04` by default: a fresh VM for each, 4 cores and 16 GB,
 truly beside the client rows, and nothing an earlier job left behind (which
 matters now that production runs what they build). Their preinstalled SDKs
 are removed first for disk. While `SERVER_RELEASE_RUNNER` is `self-hosted`
-they build in acenb's 22.04 container (label `baylee-acenb-jammy`) instead;
+they build in the laptop's 22.04 container (label `baylee-acenb-jammy`) instead;
 it has one runner (`acenb-jammy`, 16.12.2026), which then takes the five
 parts and the Linux client row one after the other. The programs link
 `libsecret-1` and GLib dynamically, so the server keeps their runtime
@@ -1883,7 +1883,7 @@ fetch it, so put that into the release's notes and wherever operators read.
 Building every tag itself, the server trusted the tag (with
 `release-signers`, the owner's signature on it), its own toolchain and the
 crates `Cargo.lock` names. Taking a package, it trusts instead the machine
-that built it (acenb's container, or GitHub's image), GitHub Actions (its
+that built it (the laptop's container, or GitHub's image), GitHub Actions (its
 artifact store and the signing job's image) and whoever can use
 `BAYLEE_SERVER_SIGNING_KEY`. The signer checks that a package is what its
 manifest says, not how each byte was compiled: a compromised build machine
@@ -2261,7 +2261,7 @@ build: 6 minutes (two cold builds of the engine's crates, then the proof).
 | Gateway | as before | none: it links no engine, so the games teach it nothing. A profile of its own would need a load that stands for live traffic, and a database to run it against, on the machine that is deploying |
 | Agent | as before | none, for the same reason, and it supervises processes rather than computing |
 | Seat bridge, seat agent, catalog, feedback, deploy tools | as before | none: not in the owner's list, and off the games' hot path |
-| Client | `cargo tools pgo client` on a Mac for `aarch64-apple-darwin`, on acenb for `x86_64-unknown-linux-gnu`, on bigace's Windows for `x86_64-pc-windows-msvc` | §"The client's profile" |
+| Client | `cargo tools pgo client` on a Mac for `aarch64-apple-darwin`, on the laptop for `x86_64-unknown-linux-gnu`, on the build PC's Windows for `x86_64-pc-windows-msvc` | §"The client's profile" |
 
 The flags reach workspace crates alone, through `RUSTC_WORKSPACE_WRAPPER`: cargo
 starts `baylee-deploy` (or `cargo tools`) in rustc's place, and it adds the one flag.
@@ -2476,7 +2476,7 @@ profile; every target needs a machine that runs its client, because the scenes
 run the instrumented build):
 
 - `x86_64-unknown-linux-gnu` ships from a profile since 0.3.2 (02.12.2026), trained
-  on acenb in its headless Sway session (§"The Linux and Windows runners"). At the
+  on the laptop in its headless Sway session (§"The Linux and Windows runners"). At the
   version commit: check it out in `/var/lib/baylee-pgo/baylee`, start
   `baylee-pgo-client.service` (76 min in 0.4.3 with the bare command, 25.9 of
   them the build `--save` leaves out), then copy
@@ -2484,10 +2484,10 @@ run the instrumented build):
   (the bare command leaves it as `target/pgo-profiles/client/merged.profdata`,
   to be renamed so) to the Mac and upload it there to the draft
   `client-profiles` (`gh release upload client-profiles <file> --clobber`): the
-  user `baylee-pgo` has no `gh` token, so `--publish` does not run on acenb.
+  user `baylee-pgo` has no `gh` token, so `--publish` does not run on the laptop.
 - `aarch64-unknown-linux-gnu` and `aarch64-pc-windows-msvc` are to be trained in
   Parallels VMs on the owner's M1 Max (owner, 03.12.2026; Ubuntu Server 26.04 ARM64
-  as on acenb, Windows 11 on Arm), not set up yet. Linux guests get no 3D there, so
+  as on the laptop, Windows 11 on Arm), not set up yet. Linux guests get no 3D there, so
   the client draws in software (lavapipe); Windows on Arm gets no DirectX 12, so
   which adapter the client finds there is the first thing a trial reads. The
   `aarch64-pc-windows-msvc` standard library ships `profiler_builtins` (1.100.1).
@@ -2514,12 +2514,12 @@ run the instrumented build):
   same profile from another checkout path, with the `-Ctarget-cpu=x86-64-v3` the row
   builds with: 3 525 and 77. So a profile trained without that target applies, and
   what it gains is in `docs/perf-client.md` §"On Windows". A build of the client took
-  up to 15.45 GB here, close to a free runner's 16 GB. Trained again on bigace on
+  up to 15.45 GB here, close to a free runner's 16 GB. Trained again on the build PC on
   03.12.2026 (main `ee8408563`, in the owner's console session, 102 minutes, every
   scene): 5 603 of 315 705 functions without counts (1.8 %), 198 of 61 539 in
   `baylee_client`. The row has its `profile` since then (owner, 03.12.2026), and a
-  version commit builds it on bigace (`WINDOWS_RELEASE_RUNNER`, §"The Linux and
-  Windows runners"), so bigace has to be in Windows for every release: at the
+  version commit builds it on the build PC (`WINDOWS_RELEASE_RUNNER`, §"The Linux and
+  Windows runners"), so the build PC has to be in Windows for every release: at the
   version commit, train there and upload the profile as for Linux.
 - Every row until then stays a plain build; a row without a profile is not a
   failed row. Only a row that was asked for a profile stops without one.

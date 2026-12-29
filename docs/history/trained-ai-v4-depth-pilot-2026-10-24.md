@@ -37,7 +37,7 @@ kein Modell wird allein wegen niedrigerem Loss oder mehr Parametern übernommen.
 
 ### Umsetzung und Startnachweis
 
-Experiment: `/home/ace/baylee-data/v4/experiments/depth12-20261024`.
+Experiment: `~/baylee-data/v4/experiments/depth12-20261024`.
 Das erzeugte Modell hat **74.520.456 Parameter**, die Quelle 54.826.376.
 Die Übertragung ist in `initial-12/depth-transfer.json` samt Quellhash und
 Schichtzuordnung dokumentiert. GPU-Vorprüfung und Export verwenden die
