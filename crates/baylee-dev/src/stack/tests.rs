@@ -17,7 +17,7 @@ fn loopback_http_origin_accepts_only_numeric_ipv4_loopback_with_nonzero_port() {
         "http://127.0.0.1:0",
         "http://127.0.0.1:28790/",
         "http://127.0.0.1:28790/v1",
-        "http://192.168.1.53:28790",
+        "http://192.168.0.53:28790",
     ] {
         assert!(!loopback_http_origin(bad), "{bad}");
     }

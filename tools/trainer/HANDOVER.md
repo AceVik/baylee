@@ -176,7 +176,7 @@ ext4:
 rsync -a /mnt/c/baylee-data/ ~/baylee-data/   # C: mounted at /mnt/c
 ```
 
-Manifests and dataset stamps name `~/baylee-data/…`, so a user `ace`
+Manifests and dataset stamps name `~/baylee-data/…`, so a user `<user>`
 keeps every path valid. Otherwise, symlink that path to wherever the data
 goes. The WSL disk image stays on C: and still works from Windows.
 

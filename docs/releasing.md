@@ -1245,7 +1245,7 @@ hand (the laptop and the build PC on 02.12.2026):
   kept nowhere else; reset it with `Set-LocalUser` and the service's
   log-on page if the service ever has to be set up again.
 
-the laptop also trains the x86_64 Linux client profile (§"The client's profile")
+The laptop also trains the x86_64 Linux client profile (§"The client's profile")
 on its Radeon 780M with the lid closed. `baylee-gpu-session.service` is a
 headless Sway (wlroots' headless backend, Vulkan renderer on
 `/dev/dri/renderD128`, socket `/run/baylee-gpu/wayland-1`, one output of

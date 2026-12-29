@@ -604,7 +604,7 @@ sensors; close test browsers afterward.
 
 ## Initial workstation verification (23 October 2026)
 
-Installed as the `ace` user service, enabled for user-manager startup, at
+Installed as the `<user>` user service, enabled for user-manager startup, at
 `http://192.168.1.50:8787`. The user has `Linger=no`: this is not a system boot
 service independent of login. No root/user-linger settings were changed. The
 binary lives in `~/.local/lib/baylee-monitor/baylee-monitor`; the installed unit
@@ -704,7 +704,7 @@ block of its fixed children.
 ## The laptop (6 November 2026)
 
 The laptop is a ThinkPad P14s Gen 4 (Ryzen 7 PRO 7840U, Radeon 780M, XDNA NPU, 27 GB) on
-Ubuntu 26.04. It is the quiet benchmark machine and also hosts MediaVault. Pulse is at
+Ubuntu 26.04. It is the quiet benchmark machine and also hosts another service of the owner. Pulse is at
 `http://192.168.1.51:8787`, and the pages of both machines link to each other.
 
 The binary was built on the build PC and copied, which keeps the build off the benchmark
@@ -717,14 +717,14 @@ ExecStart=%h/.local/lib/baylee-monitor/baylee-monitor --bind 192.168.1.51:8787 -
 **Lingering is on here, unlike on the build PC.** The laptop boots to `multi-user.target`
 with no display manager, so without it no user manager runs until someone logs in
 and Pulse stays down after a reboot. The owner decided on `loginctl enable-linger
-ace`; `loginctl disable-linger ace` undoes it. Pulse has been seen to outlive the
+<user>`; `loginctl disable-linger <user>` undoes it. Pulse has been seen to outlive the
 logout; a real reboot has not been tried, as nothing has needed one.
 
 Port 8787 was free. `ufw` is inactive and nftables only redirects 80 and 443 for
-MediaVault, so nothing filters the port. `laptop-netfailover` can move `.51` between
+that service, so nothing filters the port. `laptop-netfailover` can move `.51` between
 adapters, which is harmless: the socket is bound to the address, not to an adapter.
 
-the build PC's unit gained `--peer laptop=http://192.168.1.51:8787`. The previous binary
+The build PC's unit gained `--peer laptop=http://192.168.1.51:8787`. The previous binary
 and unit are beside the new one in `~/.local/lib/baylee-monitor/`, as
 `baylee-monitor.pre-notebook` and `baylee-monitor.service.pre-notebook`.
 

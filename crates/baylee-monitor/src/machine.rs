@@ -120,7 +120,7 @@ mod tests {
             })
         );
         assert_eq!(
-            parse_peer("big-ace=http://build-pc.local:8787/")
+            parse_peer("big-box=http://build-pc.local:8787/")
                 .unwrap()
                 .url,
             "http://build-pc.local:8787"

@@ -55,7 +55,7 @@ first completion they can still report zero in flight. For current activity,
 inspect each `attempts/attempt-*/phase.json` (`stage: playing`) and growing
 per-seat transcripts. Count `receipt.json` admissions only after replay verification.
 The systemd unit owns the entire process tree and is independent of Codex chat.
-User lingering was enabled for `ace`, so logging out does not terminate the
+User lingering was enabled for `<user>`, so logging out does not terminate the
 user service manager. The queue has no reboot restart or automatic restart.
 Never start a second controller to increase its apparent throughput.
 
