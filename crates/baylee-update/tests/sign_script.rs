@@ -1,13 +1,16 @@
 //! `baylee-update-sign release`, the release workflow's signing step,
 //! run as the workflow runs it: with the real signer binary, a test key in
 //! the secret's place, and GitHub's `GITHUB_REF_TYPE`. It signs every
-//! archive and nothing else, fails a tag without the secret, and fails when
+//! archive and nothing else, only packages whose manifest names the version
+//! and commit it signs for, fails a tag without the secret, and fails when
 //! the secret is not a key the client trusts. And `release.yml` runs it
 //! before it publishes.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use baylee_update::sign::{self, SigningKey};
+use serde_json::json;
+use sha2::{Digest as _, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
@@ -31,17 +34,42 @@ fn scratch(tag: &str) -> PathBuf {
     dir
 }
 
-/// What `actions/download-artifact` leaves in `out/`: six archives, each
-/// with its `.sha256`.
+const VERSION: &str = "0.1.0-beta.3";
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+/// The manifest of the package `archive`, as `cargo tools release` writes it.
+fn manifest(archive: &Path, label: &str, profile: Option<&str>, installers: &[&str]) {
+    let hash = |path: &Path| sign::hex_of(&Sha256::digest(std::fs::read(path).unwrap()));
+    let name = archive.file_name().unwrap().to_str().unwrap();
+    let mut data = json!({
+        "schema": 3, "repository": "AceVik/baylee", "commit": COMMIT, "version": VERSION,
+        "target": label, "run_id": "7", "archive": name, "sha256": hash(archive),
+        "installers": {},
+    });
+    for name in installers {
+        data["installers"][name] = hash(&archive.with_file_name(name)).into();
+    }
+    if let Some(profile) = profile {
+        data["profile"] = profile.into();
+    }
+    let path = archive.with_file_name(format!("{label}.manifest.json"));
+    std::fs::write(path, data.to_string()).unwrap();
+}
+
+/// What `actions/download-artifact` leaves in `out/`: seven archives, each
+/// with its `.sha256` and its manifest, and an installer.
 fn release_dir(tag: &str) -> (PathBuf, Vec<PathBuf>) {
     let dir = scratch(tag);
     let mut archives = Vec::new();
     // The Android package, which `android.yml` signs the same way.
     let apk = dir.join("Baylee-0.1.0-beta.3-android-arm64-test.apk");
     std::fs::write(&apk, "apk").unwrap();
+    manifest(&apk, "android-arm64-test", None, &[]);
     archives.push(apk);
+    std::fs::write(dir.join(INSTALLER), "installer").unwrap();
     for target in [
         "x86_64-unknown-linux-gnu.tar.gz",
+        "x86_64-unknown-linux-gnu-v2.tar.gz",
         "aarch64-unknown-linux-gnu.tar.gz",
         "x86_64-pc-windows-msvc.zip",
         "aarch64-pc-windows-msvc.zip",
@@ -50,12 +78,22 @@ fn release_dir(tag: &str) -> (PathBuf, Vec<PathBuf>) {
         let archive = dir.join(format!("baylee-client-0.1.0-beta.3-{target}"));
         std::fs::write(&archive, format!("archive for {target}")).unwrap();
         std::fs::write(format!("{}.sha256", archive.display()), "0000  whatever\n").unwrap();
+        let label = target.trim_end_matches(".tar.gz").trim_end_matches(".zip");
+        let installers: &[&str] = if label.contains("darwin") {
+            &[INSTALLER]
+        } else {
+            &[]
+        };
+        manifest(&archive, label, Some("dist"), installers);
         archives.push(archive);
     }
     (dir, archives)
 }
 
 const SEED: [u8; 32] = [42; 32];
+
+/// Published beside the Mac's archive and named by its manifest, not signed.
+const INSTALLER: &str = "Baylee-0.1.0-beta.3-aarch64.dmg";
 
 fn seed_text() -> String {
     STANDARD.encode(SEED)
@@ -65,10 +103,17 @@ fn public_text() -> String {
     sign::public_text(&SigningKey::from_bytes(&SEED).verifying_key())
 }
 
-/// Runs `release` on `dir` with exactly the environment given.
+/// Runs `release` on `dir` for this version and commit, at their tag, with
+/// exactly the environment given.
 fn run(dir: &Path, env: &[(&str, &str)]) -> Output {
+    run_for(dir, VERSION, COMMIT, env)
+}
+
+fn run_for(dir: &Path, version: &str, commit: &str, env: &[(&str, &str)]) -> Output {
     let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-update-sign"));
     command.arg("release").arg(dir).env_clear();
+    command.args(["--version", version, "--commit", commit]);
+    command.env("GITHUB_REF_NAME", format!("v{VERSION}"));
     for (k, v) in env {
         command.env(k, v);
     }
@@ -141,6 +186,91 @@ fn a_tag_without_the_secret_fails_and_signs_nothing() {
     );
     assert!(!out.status.success(), "{}", text(&out));
     assert!(sigs(&dir).is_empty());
+}
+
+/// Signs nothing, and says why, unless the packages are of the version and
+/// commit asked for and, on a tag, that tag's and built in `dist`.
+#[test]
+fn only_packages_of_this_version_and_commit_are_signed() {
+    let seed = seed_text();
+    let trusted = public_text();
+    let on = |kind: &'static str| {
+        [
+            ("GITHUB_REF_TYPE", kind),
+            ("BAYLEE_UPDATE_SIGNING_KEY", seed.as_str()),
+            ("BAYLEE_UPDATE_VERIFY_KEY", trusted.as_str()),
+        ]
+    };
+    let refused = |dir: &Path, out: &Output, why: &str| {
+        assert!(!out.status.success(), "{why}: {}", text(out));
+        assert!(text(out).contains(why), "{why}: {}", text(out));
+        assert!(sigs(dir).is_empty(), "{why}: {:?}", sigs(dir));
+    };
+    let mac = "aarch64-apple-darwin.manifest.json";
+    for (file, field, value, why) in [
+        (mac, "commit", "f".repeat(40), "names the commit"),
+        (mac, "version", "0.1.0-beta.2".into(), "names the version"),
+        (mac, "repository", "a/fork".into(), "names the repository"),
+        (mac, "archive", "other.zip".into(), "names the archive"),
+        (mac, "sha256", "0".repeat(64), "is not the file"),
+        (mac, "profile", "package-check".into(), "not built in dist"),
+        (
+            "x86_64-unknown-linux-gnu-v2.manifest.json",
+            "commit",
+            "f".repeat(40),
+            "names the commit",
+        ),
+        (
+            "android-arm64-test.manifest.json",
+            "commit",
+            "f".repeat(40),
+            "names the commit",
+        ),
+    ] {
+        let (dir, _) = release_dir("other");
+        let path = dir.join(file);
+        let mut data: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        data[field] = value.into();
+        std::fs::write(&path, data.to_string()).unwrap();
+        refused(&dir, &run(&dir, &on("tag")), why);
+        // A dry run tells it too, with the secret or without, but for the
+        // profile: it may sign what a main push packed.
+        for dry in [&on("branch")[..], &[("GITHUB_REF_TYPE", "branch")]] {
+            let out = run(&dir, dry);
+            if field == "profile" {
+                assert!(out.status.success(), "{}", text(&out));
+            } else {
+                refused(&dir, &out, why);
+            }
+        }
+        // Without its manifest nobody knows what it is.
+        let (fresh, _) = release_dir("unnamed");
+        std::fs::remove_file(fresh.join(file)).unwrap();
+        refused(&fresh, &run(&fresh, &on("tag")), file);
+    }
+    let (dir, archives) = release_dir("changed");
+    std::fs::write(dir.join(INSTALLER), "another").unwrap();
+    refused(&dir, &run(&dir, &on("tag")), "is not the file");
+    std::fs::write(dir.join(INSTALLER), "installer").unwrap();
+    std::fs::write(dir.join("extra.zip"), "archive").unwrap();
+    refused(&dir, &run(&dir, &on("tag")), "extra.zip is no package");
+    std::fs::remove_file(dir.join("extra.zip")).unwrap();
+    // Another version or commit than the packages', another tag than the
+    // version's, and half a commit.
+    let other = run_for(&dir, "0.1.0-beta.4", COMMIT, &on("branch"));
+    refused(&dir, &other, "is no package of version");
+    let other = run_for(&dir, VERSION, &"f".repeat(40), &on("tag"));
+    refused(&dir, &other, "names the commit");
+    let short = run_for(&dir, VERSION, &COMMIT[..10], &on("branch"));
+    refused(&dir, &short, "is no full commit");
+    let mut tag = on("tag").to_vec();
+    tag.push(("GITHUB_REF_NAME", "v0.1.0-beta.4"));
+    refused(&dir, &run(&dir, &tag), "is not version");
+    // As it was, it is signed.
+    let out = run(&dir, &on("tag"));
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!(sigs(&dir).len(), archives.len());
 }
 
 /// `workflow_dispatch` is the dry run: without the secret it says so and
@@ -277,13 +407,13 @@ fn the_release_workflow_signs_before_it_publishes() {
     assert!(!notes.contains("if: github.ref_type == 'tag'"), "{notes}");
     let publish = job("publish");
     assert!(
-        publish.contains("needs: [version, build, sign, notes]"),
+        publish.contains("needs: [version, build, sign, notes, central]"),
         "{publish}"
     );
     // Tags only, and not the implicit success(): a skipped job above `notes`
     // must not skip the publication (v0.4.2).
     assert!(
-        publish.contains("if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}"),
+        publish.contains("if: ${{ !cancelled() && !failure() && needs.central.result == 'success' && github.ref_type == 'tag' }}"),
         "{publish}"
     );
     assert!(

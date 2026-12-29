@@ -250,11 +250,14 @@ fn wave5_cards() -> Vec<&'static CardDef> {
         card(
             SQUAD_TROOPER,
             FaceDef {
-                squad: Some(Cost {
-                    mana: ManaCost::parse("{1}{W}"),
-                    parts: &[],
-                }),
                 abilities: &TROOPER_ETB,
+                rare: rare(FaceRare {
+                    squad: Some(Cost {
+                        mana: ManaCost::parse("{1}{W}"),
+                        parts: &[],
+                    }),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Squad Trooper", "{1}{W}", 2, 2)
             },
             KeywordSet::VIGILANCE,
@@ -263,9 +266,12 @@ fn wave5_cards() -> Vec<&'static CardDef> {
         card(
             SQUAD_ZEALOT,
             FaceDef {
-                squad: Some(Cost {
-                    mana: ManaCost::ZERO,
-                    parts: &LIFE_SQUAD_PARTS,
+                rare: rare(FaceRare {
+                    squad: Some(Cost {
+                        mana: ManaCost::ZERO,
+                        parts: &LIFE_SQUAD_PARTS,
+                    }),
+                    ..FaceRare::NONE
                 }),
                 ..creature_face("Squad Zealot", "{1}{B}", 3, 1)
             },
@@ -275,11 +281,14 @@ fn wave5_cards() -> Vec<&'static CardDef> {
         card(
             OFFSPRING_LIZARD,
             FaceDef {
-                offspring: Some(Cost {
-                    mana: ManaCost::parse("{2}"),
-                    parts: &[],
-                }),
                 keywords: KeywordSet::TRAMPLE,
+                rare: rare(FaceRare {
+                    offspring: Some(Cost {
+                        mana: ManaCost::parse("{2}"),
+                        parts: &[],
+                    }),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Offspring Lizard", "{1}{G}", 3, 4)
             },
             KeywordSet::TRAMPLE,
@@ -402,7 +411,10 @@ fn wave5_cards() -> Vec<&'static CardDef> {
         card(
             MORPH_SPHINX,
             FaceDef {
-                morph: Some(ManaCost::parse("{2}{U}")),
+                rare: rare(FaceRare {
+                    morph: Some(ManaCost::parse("{2}{U}")),
+                    ..FaceRare::NONE
+                }),
                 ..creature_face("Morphing Sphinx", "{4}{U}{U}", 4, 5)
             },
             KeywordSet::FLYING,

@@ -1210,8 +1210,11 @@ fn a_flashback_cost_may_discard_a_card() {
         card(
             TWICE,
             FaceDef {
-                flashback: Some(baylee_core::mana::ManaCost::ZERO),
                 flashback_parts: &[CostPart::Discard(&Filter::Any)],
+                rare: rare(FaceRare {
+                    flashback: Some(baylee_core::mana::ManaCost::ZERO),
+                    ..FaceRare::NONE
+                }),
                 ..face("Twice", "{0}", TypeSet::SORCERY)
             },
             KeywordSet::EMPTY,
