@@ -47,6 +47,8 @@ struct Kept {
     referrers: Vec<(String, String)>,
     /// What the website approved for a page: the code, the challenge and the seal.
     approved: Vec<(Token, String, Vec<u8>)>,
+    /// Central's half of what a page keeps of the master key.
+    half: [u8; 32],
     /// Where the website sends the browser back to.
     page: String,
     revision: u64,
@@ -83,6 +85,7 @@ impl Central {
             document: Vec::new(),
             referrers: Vec::new(),
             approved: Vec::new(),
+            half: [7; 32],
             page: String::new(),
             revision: 1,
             presence: Choice::Online,
@@ -129,8 +132,11 @@ impl Central {
     /// The website, where the player says yes to the page that sent the browser
     /// to `address`: the fragment it comes back with.
     pub(super) fn consent(&self, address: &str) -> String {
-        let site = format!("{}/authorize-page#", self.endpoint.site());
-        let asked = address.strip_prefix(&site).expect("the website");
+        let site = format!("{}/authorize-page?request=", self.endpoint.site());
+        let (_, asked) = address
+            .strip_prefix(&site)
+            .and_then(|address| address.split_once('#'))
+            .expect("the website");
         self.kept.lock().unwrap().consent(asked)
     }
 
@@ -150,6 +156,11 @@ impl Central {
     /// Ends the session from outside, as a sign-in elsewhere does.
     pub(super) fn revoke(&self) {
         self.kept.lock().unwrap().revoked = true;
+    }
+
+    /// Gives another half than the one the page's record was sealed under.
+    pub(super) fn lose_the_half(&self) {
+        self.kept.lock().unwrap().half = [8; 32];
     }
 
     /// Answers no request until it is up again.
@@ -296,9 +307,13 @@ impl Kept {
                     seal_until: ENDS_AT,
                     expires_at: ENDS_AT,
                     ends_at: ENDS_AT,
+                    half: self.half.to_vec(),
                 }
             }
             _ if self.revoked => return None,
+            Request::PageHalf {} => Response::PageHalf {
+                half: self.half.to_vec(),
+            },
             Request::ReadDocument => Response::Document {
                 revision: self.revision,
                 document: self.document.clone(),

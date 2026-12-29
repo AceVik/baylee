@@ -291,6 +291,8 @@ pub(super) fn refreshed_profile(
 impl SocialHost {
     /// The welcome and a gateway snapshot can both precede the first list
     /// of Central blocks. A locked session also stops showing live chat.
+    // PLATFORM(browser, mobile): Adventure's, which is played on a desktop.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pub(crate) fn central_contacts_loaded(&self) -> bool {
         self.central
             .as_ref()

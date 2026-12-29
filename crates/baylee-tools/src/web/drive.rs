@@ -172,6 +172,14 @@ impl Drive {
                     .call(Some(&self.tab), "Input.insertText", &json!({"text": rest}))?;
                 Ok(String::new())
             }
+            // A password of a stack on this machine, which no log repeats.
+            "typefile" => {
+                let text = std::fs::read_to_string(rest).context("nothing to type there")?;
+                let text = json!({"text": text.trim_end()});
+                self.browser
+                    .call(Some(&self.tab), "Input.insertText", &text)?;
+                Ok(String::new())
+            }
             "size" => {
                 let [width, height] = numbers(&words)?;
                 let metrics = json!({"width": width, "height": height, "deviceScaleFactor": 0, "mobile": false});

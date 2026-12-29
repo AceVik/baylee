@@ -259,7 +259,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `68fad5c5e40f00af41d7f9bf6a29536b1221cf3c`
+On 29.12.2026 Baylee pins Central `19e0b836ace253356002d720bb728bac92829cdf`
 (its branch `claude/web-page-sign-in`) for the sign-in of Baylee's own page
 (baylee-central `docs/page-sign-in.md`). central-crypto gained two ways to put a
 key away and take it up again, for the page's reload, and nothing of its

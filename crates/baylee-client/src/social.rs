@@ -339,6 +339,8 @@ type ChatHome = Box<dyn social::disk::ChatDisk + Send + Sync>;
 
 /// The client's config directory, where the chat folder lives; `None` in a
 /// process that never opened the store (a test).
+// PLATFORM(browser): a page keeps no chat folder.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn config_dir() -> Option<std::path::PathBuf> {
     crate::settings::store::folder("")
 }

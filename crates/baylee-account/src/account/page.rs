@@ -6,8 +6,11 @@
 //! that seals it, and forgets it with the answer or the sign-out.
 use super::{Account, PairedSession, format_profile_handle};
 use crate::{CentralHttp, Endpoint, Error, TicketedSocket, machine::now};
-use central_api::{Token, page::PageSocket, wire::Request};
-use central_client::{Session, page::PageSignIn};
+use central_api::{Token, page::PageSocket};
+use central_client::{
+    Session,
+    page::{PageSignIn, spend},
+};
 use std::time::{Duration, SystemTime};
 use zeroize::Zeroizing;
 
@@ -59,12 +62,13 @@ impl Account {
             same_state(&sign_in.address(), fragment).then_some((*begun, sign_in))
         });
         let Some((begun, sign_in)) = begun else {
-            spend(&http, fragment);
+            // Whether that went through changes nothing here.
+            let _ = spend(&http, fragment);
             return Ok(None);
         };
         let waited = seconds(now()).checked_sub(u64::from_be_bytes(begun));
         if waited.is_none_or(|waited| waited > PATIENCE.as_secs()) {
-            spend(&http, fragment);
+            let _ = spend(&http, fragment);
             return Err(Error::Rejected);
         }
         let (session, account) = sign_in.redeem(&http, fragment)?;
@@ -88,7 +92,11 @@ impl Account {
     }
 
     /// The session, for after a reload, and `until` when it lives without
-    /// another renewal, where Central has said so.
+    /// another renewal, where Central has said so. The master key is in it only
+    /// under the half Central gives the living session.
+    ///
+    /// # Errors
+    /// `Rejected` for every session but a page's.
     pub(crate) fn put_away(&self, until: Option<i64>) -> Result<Zeroizing<Vec<u8>>, Error> {
         let bytes = self.session.put_away()?;
         let mut kept = Zeroizing::new(Vec::with_capacity(STAMP + bytes.len()));
@@ -132,16 +140,6 @@ fn field<'a>(address: &'a str, name: &str) -> Option<&'a str> {
 fn same_state(question: &str, answer: &str) -> bool {
     let state = |text| Some(Token::from_hex(field(text, "state")?).ok()?.digest());
     state(question).is_some_and(|asked| state(answer) == Some(asked))
-}
-
-/// Makes the code of an answer worthless: Central spends it with a verifier that
-/// does not fit. Whether that went through changes nothing here.
-fn spend(http: &CentralHttp, fragment: &str) {
-    let code = field(fragment, "code").and_then(|code| Token::from_hex(code).ok());
-    if let (Some(code), Ok(verifier)) = (code, Token::generate()) {
-        let verifier = verifier.to_secret_bytes().to_vec();
-        let _ = http.exchange(&Request::PageRedeem { code, verifier }, None);
-    }
 }
 
 fn seconds(time: SystemTime) -> u64 {

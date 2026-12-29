@@ -160,7 +160,7 @@ impl Handle {
     }
     /// A client restarting into an update stays signed in: signing out at Central
     /// ends the gateway's session too, and the next client takes that one up.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pub(crate) fn stay_signed_in(&self) {
         self.line.stays.store(true, Ordering::Release);
     }
@@ -390,6 +390,8 @@ pub(super) fn from_link(state: &mut LobbyState) {
 /// that takes guests too keeps its guest door on that form. Nothing when
 /// Central is on already, or a session on the gateway is.
 /// Records `gateway` so a subsequent Central sign-in enters it once ready.
+// PLATFORM(browser): a page is neither paired nor signed in by a command line.
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn bind_gateway(state: &mut LobbyState, gateway: String) {
     if let Some(central) = &mut state.central {
         central.bound = Some(gateway);

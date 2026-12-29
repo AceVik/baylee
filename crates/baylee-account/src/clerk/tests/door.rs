@@ -2,7 +2,7 @@
 //! program keeps, in memory.
 use super::central::Central;
 use crate::{
-    Endpoint, Error,
+    Account, Endpoint, Error,
     clerk::far::{Keeper, Kept, Served},
 };
 use std::{
@@ -61,9 +61,11 @@ pub(super) fn program(central: &Endpoint, memory: &Memory) -> Program {
 
 /// One whose account was kept from the visit before.
 pub(super) fn serving(central: &Central) -> Program {
+    central.start_over();
     let memory = Memory::default();
-    let plain = central.account().put_away(None).unwrap();
-    at_once(memory.keep(Kept::Session, &plain)).unwrap();
+    let (address, away) = Account::leave_for_the_website(&central.endpoint()).unwrap();
+    at_once(memory.keep(Kept::SignIn, &away)).unwrap();
+    at_once(program(&central.endpoint(), &memory).arrive(&central.consent(&address)));
     let mut served = program(&central.endpoint(), &memory);
     at_once(served.arrive(""));
     central.forget_what_was_asked();

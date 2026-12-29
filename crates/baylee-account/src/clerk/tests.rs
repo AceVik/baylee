@@ -457,6 +457,27 @@ fn a_session_known_to_be_over_is_kept_no_longer() {
     assert!(!memory.has(Kept::Session) && central.asked().is_empty());
 }
 
+/// What the browser keeps opens the account only with the half that Central gives
+/// the living session: asked for first, and without it nothing is kept.
+#[test]
+fn what_is_kept_opens_with_centrals_half_only() {
+    let central = Central::new();
+    let memory = Memory::default();
+    let answer = central.consent(&leave(&central, &memory));
+    come_back(&central, &memory, &answer);
+    central.forget_what_was_asked();
+    let mut again = come_back(&central, &memory, "");
+    assert!(matches!(knock(&mut again, Knock::Who), Opened::Signed(_)));
+    assert_eq!(central.asked()[0]["operation"], "page_half");
+
+    central.lose_the_half();
+    central.forget_what_was_asked();
+    let mut copied = come_back(&central, &memory, "");
+    assert!(matches!(knock(&mut copied, Knock::Who), Opened::Nobody));
+    assert_eq!(central.asked().len(), 1, "nothing else was asked");
+    assert!(!memory.has(Kept::Session));
+}
+
 #[test]
 fn signing_out_ends_the_session_at_central() {
     let central = Central::new();

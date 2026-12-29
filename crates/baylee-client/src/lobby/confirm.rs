@@ -654,6 +654,7 @@ pub(super) fn draw_pairing(
 /// The pairing's comparison code, large and centred: the one thing the
 /// player compares with the page.
 // PLATFORM(browser): a page signs in by itself and is never paired.
+#[cfg(not(target_arch = "wasm32"))]
 fn code_line(commands: &mut Commands, fonts: &UiFonts, metrics: Metrics, code: &str) -> Entity {
     commands
         .spawn((

@@ -276,6 +276,16 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
     each pass's last line; a failed pass is reported and the stack keeps
     running.
 
+  With `--page PORT` Central also listens for Baylee's own page
+  (`docs/central-login.md` §"Baylee's own page") on 28796 and takes it from
+  `http://127.0.0.1:PORT` alone. Build the page once for a developer's Central
+  (`BAYLEE_ACCOUNT_LOCAL=1 trunk build index.html --release --public-url /play/`
+  in `crates/baylee-client`) and serve it there with `cargo tools web drive
+  <dist> --own PORT`. Two made-up players, `page_one` and `page_two`, can sign in
+  at the website with the password in `<state>/central-account.json`. Central's
+  website needs a Node that runs TypeScript (22.18 or later; some distributions
+  leave that part out).
+
   Ports: Central 28790, its browser API 28791, the site server 28792, the
   website 28794, Tower 28795, besides the gateway's 28766. They are fixed (the
   website's crypto module is built for the endpoint), so a second Central on

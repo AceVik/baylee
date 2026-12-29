@@ -66,6 +66,8 @@ fn download(plan: &FetchPlan) -> Option<String> {
     read_file(response.body_mut().as_reader())
 }
 
+// PLATFORM(browser): as `download`.
+#[cfg_attr(target_arch = "wasm32", expect(dead_code))]
 fn read_file(reader: impl Read) -> Option<String> {
     let mut text = String::new();
     reader

@@ -240,6 +240,8 @@ pub(super) fn install(app: &mut bevy::prelude::App) {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Action {
     /// Fetch only the public text export, never start a model request.
+    // PLATFORM(browser): the page's policy lets it ask no deck site.
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     LoadFile,
     /// The wand beside the search (and `Ctrl/Cmd+J`): the popover up, or
     /// away.

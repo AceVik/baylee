@@ -61,6 +61,8 @@ pub(crate) enum TermsReply {
     Readmit,
     /// Central's terms accepted, but the gateway account's move that waited
     /// for them failed: signed out of Central, as a failed sign-in is.
+    // PLATFORM(browser): a page moves no gateway's account.
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     MigrationFailed,
     /// An asynchronous answer belongs to the subject for which it was requested.
     ForSheet(Subject, Box<TermsReply>),

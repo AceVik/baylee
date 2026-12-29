@@ -121,8 +121,12 @@ first minute (`docs/client.md` §"Serving it at /play/"). `cargo tools web play
 `cargo tools web drive <dist> --gateway 127.0.0.1:PORT` opens the same build in
 the same browser and obeys one order per line on standard input, for looking at
 it and for measuring it: `go`, `drawn`, `click x y`, `drag`, `wheel`, `key`,
-`type`, `shot NAME`, `size W H`, `eval JS`, `cdp METHOD JSON` (the browser's own
+`type`, `typefile PATH` (what a file holds, and no log repeats), `shot NAME`, `size W H`, `eval JS`, `cdp METHOD JSON` (the browser's own
 protocol: reduced motion, a slow network), `log`, `complaints`, `files`, `quit`.
+`--own PORT` in place of `--gateway` serves it as Baylee's own page instead, at `/`
+and under the headers of `scripts/server/play-app.caddy`, against a Central on this
+machine (`--central`, `--listener`, `--site`; by default the addresses of `cargo dev
+stack up --central … --page PORT`) and the gateways named with `--gateways`.
 `watch SECONDS` says what the pictures drawn meanwhile cost: how many a second
 beside the display's own refreshes, the time between them, the main thread's and
 the GPU's time for each (median, 95th, 99th percentile, most) and the long tasks.
