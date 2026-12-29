@@ -476,9 +476,11 @@ fn signal(pids: &[u32], name: &str) {
 }
 
 /// **The review's second rule, written before the head that has it.** The
-/// standby's gateway lives and pulses, but its engine says nothing: the move
-/// pauses the match after 45 s, the silent host counts as gone, and the leader
-/// certifies the move alone.
+/// standby's gateway lives and pulses, but its engine says nothing. Central
+/// may pause after 45 s and have both hosts vote afresh, or the gateway may
+/// give the engine up and vote in the same term: whichever, the move is carried
+/// out exactly once, the match goes on, the mover's clock stands still and it
+/// takes no longer than the bound.
 fn silent_standby(rt: &Runtime, served: &Served, store: &AccountStore, db: &DatabaseConnection) {
     let f = Fixture {
         rt,
@@ -502,22 +504,28 @@ fn silent_standby(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
     ));
     let first = clocks(&table, "just after the move");
     let next = route.head.position + 1;
-    let mut paused = None;
-    let after = timeline(&table, loss, Duration::from_secs(300), |status| {
-        if status.phase == Phase::Paused && paused.is_none() {
-            paused = Some(loss.after());
+    // 45 s uncertified, then at most the 60 s a pause waits for a host that
+    // has not voted, and room for a slow machine.
+    let after = timeline(&table, loss, Duration::from_secs(150), |status| {
+        if status.head.position == next {
+            return true;
         }
-        status.head.position == next
+        assert_eq!(clocks(&table, "while it waits"), first, "the clock stands");
+        false
     });
-    signal(&engines, "-CONT");
+    // The engine may be gone by now.
+    for pid in &engines {
+        let _ = std::process::Command::new("kill")
+            .args(["-CONT", &pid.to_string()])
+            .status();
+    }
     drop(live);
-    let paused = paused.expect("the uncertified move paused the match");
-    assert!((40.0..70.0).contains(&paused), "paused at t+{paused:.0} s");
-    assert_eq!(after.host_id, route.host_id);
     assert_eq!(table.rows(&f, &request), 1);
     said_stretches(&table, &f, loss);
-    saw(&format!("clocks then: {first:?}"));
+    let first_leader = table.primary;
+    table.primary = lead(&table, &after);
     table.passed_once(&f, &after, passer);
+    table.primary = first_leader;
     ends(table, &f, after);
 }
 
@@ -565,5 +573,5 @@ scenarios! {
     a_home_gateway_that_is_not_a_host_is_not_missed, "central_goes_on_e_test", home_gone;
     a_leader_cut_off_alive_comes_back_as_the_second, "central_goes_on_f_test", leader_cut_off;
     of_the_review_a_players_host_left_alone_ends_void, "central_goes_on_g_test", players_host_left;
-    of_the_review_a_silent_standby_counts_as_gone, "central_goes_on_h_test", silent_standby;
+    of_the_review_a_silent_standby_does_not_stop_the_match, "central_goes_on_h_test", silent_standby;
 }
