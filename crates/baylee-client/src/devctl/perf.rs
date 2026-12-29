@@ -23,6 +23,8 @@
 //! *contribution* as the difference a full-frame diff of two screenshots
 //! makes. Both halves of "is this effect worth it" come from one switch.
 
+use baylee_client_table::scenepass::ScenePass;
+use bevy::anti_alias::fxaa::Fxaa;
 use bevy::camera::Camera;
 use bevy::ecs::entity::Entities;
 use bevy::platform::collections::HashMap;
@@ -227,7 +229,11 @@ pub(super) fn install(app: &mut App) {
             )
                 .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
         )
-        .add_systems(First, send_the_home_away.run_if(resource_changed::<Hidden>));
+        .add_systems(First, hide_shadows)
+        .add_systems(
+            First,
+            (send_the_home_away, hide_by_name).run_if(resource_changed::<Hidden>),
+        );
 }
 
 fn begin_update(mut probe: ResMut<Probe>) {
@@ -496,8 +502,67 @@ fn sites_of(trace: &str) -> (String, String) {
     (ours, first)
 }
 
+/// `"shadow"`: every box shadow of the interface, for as long as it is hidden.
+fn hide_shadows(
+    hidden: Res<Hidden>,
+    mut commands: Commands,
+    shadows: Query<(Entity, &BoxShadow)>,
+    mut kept: Local<HashMap<Entity, BoxShadow>>,
+) {
+    if hidden.0.contains("shadow") {
+        for (entity, shadow) in &shadows {
+            kept.insert(entity, shadow.clone());
+            commands.entity(entity).try_remove::<BoxShadow>();
+        }
+    } else {
+        for (entity, shadow) in kept.drain() {
+            commands.entity(entity).try_insert(shadow);
+        }
+    }
+}
+
+/// Takes away the nodes whose interface material `/hide` names by its type
+/// (`"SnowMaterial"`), as they stand at that moment, and gives them back.
+fn hide_by_name(world: &mut World, mut kept: Local<HashMap<Entity, (String, Visibility)>>) {
+    let hidden = world.resource::<Hidden>().0.clone();
+    let shown: Vec<Entity> = kept
+        .iter()
+        .filter(|(_, (kind, _))| !hidden.contains(kind))
+        .map(|(entity, _)| *entity)
+        .collect();
+    for entity in shown {
+        if let Some((_, was)) = kept.remove(&entity)
+            && let Some(mut visibility) = world.get_mut::<Visibility>(entity)
+        {
+            *visibility = was;
+        }
+    }
+    let Some(types) = world.get_resource::<AppTypeRegistry>().cloned() else {
+        return;
+    };
+    let named: Vec<_> = world
+        .components()
+        .iter_registered()
+        .filter_map(|(id, it)| Some((id, super::layers::material(&types, it.type_id())?)))
+        .filter(|(_, kind)| hidden.contains(kind))
+        .collect();
+    for (component, kind) in named {
+        let mut nodes = QueryBuilder::<(Entity, &mut Visibility)>::new(world)
+            .with_id(component)
+            .build();
+        for (entity, mut visibility) in nodes.iter_mut(world) {
+            if *visibility != Visibility::Hidden {
+                kept.insert(entity, (kind.clone(), *visibility));
+                *visibility = Visibility::Hidden;
+            }
+        }
+    }
+}
+
 /// `/hide {"what":"felt","hidden":true}`: takes a kind of drawing away (or
-/// gives it back), answering with every kind now hidden.
+/// gives it back), answering with every kind now hidden. An interface material
+/// goes by its type's name as well (`"SnowMaterial"`), the interface's box
+/// shadows by `"shadow"`.
 pub(super) fn set_hidden(hidden: &mut Hidden, what: &str, on: bool) -> String {
     if on {
         hidden.0.insert(what.to_string());
@@ -509,8 +574,15 @@ pub(super) fn set_hidden(hidden: &mut Hidden, what: &str, on: bool) -> String {
 }
 
 /// `/msaa {"samples":1}`: every camera's multisampling, for measuring what it
-/// costs. Answers with what was set.
-pub(super) fn set_msaa(cameras: &mut Query<&mut Msaa, With<Camera>>, samples: u32) -> String {
+/// costs, and with `"fxaa":true` or `false` the other kind of smoothing on or
+/// off. A client that chooses for itself may choose again after a few seconds.
+/// Answers with what was set.
+pub(super) fn set_msaa(
+    commands: &mut Commands,
+    cameras: &mut Query<(Entity, &mut Msaa, Has<Camera3d>), With<Camera>>,
+    samples: u32,
+    fxaa: Option<bool>,
+) -> String {
     let msaa = match samples {
         1 => Msaa::Off,
         2 => Msaa::Sample2,
@@ -519,11 +591,49 @@ pub(super) fn set_msaa(cameras: &mut Query<&mut Msaa, With<Camera>>, samples: u3
         _ => return "{\"error\":\"samples must be 1, 2, 4 or 8\"}".to_string(),
     };
     let mut set = 0;
-    for mut camera in cameras.iter_mut() {
+    for (entity, mut camera, scene) in cameras.iter_mut() {
         *camera = msaa;
+        match fxaa {
+            Some(true) if scene => {
+                commands.entity(entity).try_insert(Fxaa::default());
+            }
+            Some(false) => {
+                commands.entity(entity).try_remove::<Fxaa>();
+            }
+            _ => {}
+        }
         set += 1;
     }
     format!("{{\"ok\":true,\"samples\":{samples},\"cameras\":{set}}}")
+}
+
+/// `/scene {"own":true,"scale":0.5}`: how the table's scene is drawn, for
+/// measuring what each way costs: in our one pass or in Bevy's two, and how
+/// large (`scenepass`); `"own":null` leaves the way to the graphics chip.
+/// Answers with what is set.
+#[allow(clippy::option_option)] // `own` left out, null and a value: three things.
+pub(super) fn set_scene(
+    pass: Option<&mut ScenePass>,
+    own: Option<Option<bool>>,
+    scale: Option<f32>,
+) -> String {
+    let Some(pass) = pass else {
+        return "{\"error\":\"this client draws no table\"}".to_string();
+    };
+    let want = ScenePass {
+        own: own.unwrap_or(pass.own),
+        scale: scale.unwrap_or(pass.scale),
+    };
+    if !(0.1..=1.0).contains(&want.scale) {
+        return "{\"error\":\"scale must be 0.1 to 1\"}".to_string();
+    }
+    if *pass != want {
+        *pass = want;
+    }
+    let own = want
+        .own
+        .map_or("null", |own| if own { "true" } else { "false" });
+    format!("{{\"ok\":true,\"own\":{own},\"scale\":{}}}", want.scale)
 }
 
 /// The entities one kind of drawing is made of.

@@ -12,10 +12,8 @@
 //! it costs, measured on an M1 Max at 1920×1080 logical (3840×2160 physical);
 //! `docs/perf-client.md` has the numbers and how they were taken. There is
 //! deliberately no shadow or lighting knob — the table has no lights at all
-//! (`docs/client.md`), so a knob for them would move nothing — and no render
-//! scale yet: the table would have to be drawn into a texture and the pointer
-//! mapped back into it for picking, and a scale that only blurred the
-//! interface would be the wrong half of the picture.
+//! (`docs/client.md`), so a knob for them would move nothing. The table's own
+//! resolution ([`SceneSize`]) leaves the interface over it as sharp as it is.
 //!
 //! Reduced motion is the account's (`Preferences::reduce_motion`), because it
 //! is about the player and not about the machine; the graphics screen shows
@@ -137,6 +135,47 @@ impl AntiAliasing {
             Self::Off | Self::Fxaa => 1,
             Self::Msaa2 => 2,
             Self::Msaa4 => 4,
+        }
+    }
+}
+
+/// How large the table's scene is drawn, as a part of the window. The
+/// interface over it always has the window's own size.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SceneSize {
+    /// The window's size on a desktop and in a page. A phone starts small and
+    /// goes by what it measures.
+    #[default]
+    Auto,
+    /// The window's size.
+    Full,
+    /// Three quarters of its width and height: 56 % of its pixels.
+    ThreeQuarters,
+    /// Three fifths: 36 %.
+    ThreeFifths,
+}
+
+impl SceneSize {
+    /// Every choice, in the settings' order.
+    pub const ALL: [Self; 4] = [
+        Self::Auto,
+        Self::Full,
+        Self::ThreeQuarters,
+        Self::ThreeFifths,
+    ];
+
+    /// The steps of relief `Auto` has.
+    pub const RELIEF: u8 = 2;
+
+    /// The part of the window's width and height, after `relief` steps of
+    /// relief ([`LoadWindow::level`]).
+    #[must_use]
+    pub const fn scale(self, relief: u8) -> f32 {
+        match (self, relief) {
+            (Self::Full, _) | (Self::Auto, 0) => 1.0,
+            (Self::ThreeQuarters, _) | (Self::Auto, 1) => 0.75,
+            (Self::ThreeFifths | Self::Auto, _) => 0.6,
         }
     }
 }
@@ -412,6 +451,8 @@ pub struct Graphics {
     /// Edge smoothing on the table.
     #[serde(deserialize_with = "lenient")]
     pub anti_aliasing: AntiAliasing,
+    /// How large the table's scene is drawn.
+    pub scene_size: SceneSize,
     /// Whether frames wait for the display.
     #[serde(deserialize_with = "lenient")]
     pub vsync: VSync,
@@ -453,6 +494,8 @@ struct Stored {
     #[serde(deserialize_with = "lenient")]
     anti_aliasing: AntiAliasing,
     #[serde(deserialize_with = "lenient")]
+    scene_size: SceneSize,
+    #[serde(deserialize_with = "lenient")]
     vsync: VSync,
     #[serde(deserialize_with = "lenient")]
     frame_limit: FrameLimit,
@@ -475,6 +518,7 @@ impl Default for Stored {
         Self {
             preset: g.preset,
             anti_aliasing: g.anti_aliasing,
+            scene_size: g.scene_size,
             vsync: g.vsync,
             frame_limit: g.frame_limit,
             background_limit: g.background_limit,
@@ -492,6 +536,7 @@ impl From<Stored> for Graphics {
         Self {
             preset: s.preset,
             anti_aliasing: s.anti_aliasing,
+            scene_size: s.scene_size,
             vsync: s.vsync,
             frame_limit: s.frame_limit,
             background_limit: s.background_limit,
@@ -552,6 +597,7 @@ impl Graphics {
                 preset
             },
             anti_aliasing,
+            scene_size: SceneSize::Auto,
             vsync: VSync::On,
             frame_limit,
             background_limit,
@@ -589,6 +635,9 @@ impl Graphics {
         if self.anti_aliasing != base.anti_aliasing {
             out.push("anti_aliasing");
         }
+        if self.scene_size != base.scene_size {
+            out.push("scene_size");
+        }
         if self.vsync != base.vsync {
             out.push("vsync");
         }
@@ -621,6 +670,7 @@ impl Graphics {
 
     fn same_knobs(self, other: Self) -> bool {
         self.anti_aliasing == other.anti_aliasing
+            && self.scene_size == other.scene_size
             && self.vsync == other.vsync
             && self.frame_limit == other.frame_limit
             && self.background_limit == other.background_limit

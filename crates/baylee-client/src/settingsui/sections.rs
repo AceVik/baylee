@@ -12,7 +12,7 @@ use baylee_client_core::bugreport::{Category, CrashConsent};
 use baylee_client_core::cue::Loudness;
 use baylee_client_core::graphics::{
     AntiAliasing, Backdrop, BackgroundLimit, DisplayMode, Effects, FrameLimit, Preset, RestLimit,
-    VSync,
+    SceneSize, VSync,
 };
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::prefs::MotionSpeed;
@@ -137,23 +137,27 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
             out.commands.entity(out.column).add_child(line);
         }
     }
-    let control = if view.builds.phone {
-        out.words(Phrase::AntiAliasingLocked.text(lang), true)
-    } else {
-        let two = view.two_samples;
-        let offered = AntiAliasing::offered(two);
-        let names: Vec<_> = offered
-            .iter()
-            .map(|one| anti_aliasing_name(*one, lang))
-            .collect();
-        out.seg(
-            "anti-aliasing",
-            &names,
-            index(offered, &g.anti_aliasing.on(two)),
-            |i| Press::Settings(SettingsPress::AntiAliasing(offered[i])),
-        )
-    };
+    let two = view.two_samples;
+    let offered = AntiAliasing::offered(two);
+    let names: Vec<_> = offered
+        .iter()
+        .map(|one| anti_aliasing_name(*one, lang))
+        .collect();
+    let control = out.seg(
+        "anti-aliasing",
+        &names,
+        index(offered, &g.anti_aliasing.on(two)),
+        |i| Press::Settings(SettingsPress::AntiAliasing(offered[i])),
+    );
     out.row(Row::AntiAliasing, control);
+    let names = [Phrase::InputAuto.text(lang), "100 %", "75 %", "60 %"];
+    let control = out.seg(
+        "scene-size",
+        &names,
+        index(&SceneSize::ALL, &g.scene_size),
+        |i| Press::Settings(SettingsPress::SceneSize(SceneSize::ALL[i])),
+    );
+    out.row(Row::SceneSize, control);
     out.caption_rule(Phrase::SettingsFramePacing.text(lang));
     if drawn(view, Row::VSync) {
         let names = [

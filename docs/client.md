@@ -12138,12 +12138,20 @@ mute and the turn cue keep their own controls. The desktop login's power
 button and the gateway and lobby account menus can quit Baylee, and an
 active account can sign out through the same account menu.
 *Frame rate at rest* (Bildrate in Ruhe, 30 · 60; Low and Medium 30, High
-and Ultra 60) is what a table eases to two seconds after the last input
-and the last thing the game did; at or above the frame limit it does not
+and Ultra 60) is what a table eases to after the last input and the last
+thing the game did, on a phone after three seconds, on a desktop after two
+minutes; at or above the frame limit it does not
 ease at all, so 60 under Medium is the table as it paced before the row
 (`graphics::RestLimit`, `at_a_rest_rate_of_sixty_the_table_never_eases_down`);
 a file from before it takes its preset's, and it is drawn where the frame
-limit is. Show frame rate is a corner counter. Controls rebinds the shell's keys
+limit is. *Table resolution* (Automatic · 100 · 75 · 60 %) is the size the 3D
+scene is drawn at; the interface over it always has the window's own
+(`graphics::SceneSize`, `scenepass.rs`). Automatic goes by the measured frame
+time (`graphics::LoadWindow`): a phone starts at 75, goes to 60 while time is
+short and up a step after a calm minute, longer each time it had to come back;
+a desktop starts at 100 and keeps a step only if it made the frames faster; a
+browser stays at 100. A number the player chose is kept. Show frame rate is a
+corner counter. Controls rebinds the shell's keys
 (`KEYBOARD.md` §5): a chord another live action holds is refused naming
 it, nothing written, and the same key again (or *Take it*) moves it
 (`a_rebind_conflict_is_refused_with_its_reason_and_then_taken`).
@@ -15154,8 +15162,10 @@ curl -s -XPOST localhost:28770/pause     -d '{}'
 curl -s -XPOST localhost:28770/step      -d '{"frames":6}'
 curl -s -XPOST localhost:28770/perf      -d '{"reset":true}'   # then again: the window's numbers
 curl -s -XPOST localhost:28770/hide      -d '{"what":"felt"}'  # {"hidden":false} gives it back
-curl -s -XPOST localhost:28770/msaa      -d '{"samples":1}'
-curl -s -XPOST localhost:28770/executor  -d '{"single":true}'
+curl -s -XPOST localhost:28770/msaa      -d '{"samples":1,"fxaa":false}'
+curl -s -XPOST localhost:28770/scene     -d '{"own":true,"scale":0.6}'   # {"own":null} asks the chip again
+curl -s -XPOST localhost:28770/layers    -d '{"x":500,"y":300}'
+curl -s -XPOST localhost:28770/executor  -d '{"single":true}'   # "render":true for the render world
 ```
 
 Use a fresh isolated configuration for each test client; never point agent
@@ -15219,14 +15229,19 @@ Gallery keyboard checks start in an offline or signed-in lobby. Shell panel
 contrast measurements exclude the separately rendered social controls;
 scroll checks aim around them rather than sending their wheel events to chat.
 
-The last four are for measuring, and `docs/perf-client.md` says how: `/perf`
+The last six are for measuring, and `docs/perf-client.md` says how: `/perf`
 reports frame time, main-schedule time, entities, systems and allocations per
 frame (a `dev-control` build counts allocations through its own global
 allocator) over the window since the last reset; `/hide` takes every entity
 of one material away (`felt`, `mat`, `card`, `floor`, `shell`, `plate`,
 `badge`, `marks`, `arrow`, `sky`, `vista`, `ambience`, `frontal`, `card_ui`,
-`shell_ui`, `chat_glass`), so one switch gives both a drawing's GPU cost and, by a
-full-frame diff, what it contributes to the picture. `home` puts the lobby
+`shell_ui`, `chat_glass`), an interface material by the name of its type
+(`SnowMaterial`), or every box shadow (`shadow`), so one switch gives both a
+drawing's GPU cost and, by a full-frame diff, what it contributes to the
+picture; `soft_shadow` gives Bevy's own shadow shader back (`softshadow.rs`).
+`/scene` draws the table in our one pass or in Bevy's two and at a part of the
+window's size (`scenepass.rs`), and `/layers` counts how often the interface
+paints each pixel and names what lies over a point. `home` puts the lobby
 of panels in the painted home's place, in the same window and run.
 
 Three rows of `/state` measure the lobby rather than the table.

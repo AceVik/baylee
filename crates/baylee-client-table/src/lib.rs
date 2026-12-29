@@ -143,6 +143,7 @@ pub mod recall;
 pub mod records;
 pub mod replay;
 pub mod rowbar;
+pub mod scenepass;
 pub mod searched;
 pub mod settings;
 pub mod sheen;

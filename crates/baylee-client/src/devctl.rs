@@ -58,7 +58,11 @@
 //!                "watched":true sets it in front of the player; {} gives the wall's back)
 //! POST /perf     {"reset":true}   (frame time, entities, systems, allocations; `perf`)
 //! POST /hide     {"what":"felt","hidden":true}   (one material's entities away)
-//! POST /msaa     {"samples":1}   (every camera's multisampling)
+//! POST /msaa     {"samples":1,"fxaa":false}   (every camera's multisampling, and FXAA)
+//! POST /scene    {"own":true,"scale":0.6}   (the table's scene in one pass or Bevy's two, and its
+//!                size as a part of the window's; `scenepass`)
+//! POST /layers   {"x":500,"y":300}   (how often the interface paints each pixel, and what lies
+//!                over that point; `layers`)
 //! POST /executor {"single":true}   (every schedule on one thread, or back;
 //!                "render":true: those of the render world instead)
 //! POST /allocs   {"every":31}   (keep every 31st allocation's stack; `{}` stops and reports)
@@ -66,7 +70,7 @@
 //! POST /reveal   {"count":3}   (another seat reveals this seat's first 3 hand cards: the sheet only)
 //! ```
 //!
-//! The last six measure rather than drive: `docs/perf-client.md` has what
+//! The last eight measure rather than drive: `docs/perf-client.md` has what
 //! they found and how a measurement is taken with them.
 //!
 //! The last three are one tool. Almost everything worth photographing here is
@@ -86,6 +90,7 @@ mod changed;
 mod filming;
 mod hand;
 mod images;
+mod layers;
 mod music;
 mod pad;
 mod perf;
@@ -1515,8 +1520,12 @@ struct Measured<'w, 's> {
     changed: ResMut<'w, changed::Tally>,
     hidden: ResMut<'w, perf::Hidden>,
     entities: &'w bevy::ecs::entity::Entities,
-    cameras: Query<'w, 's, &'static mut bevy::render::view::Msaa, With<Camera>>,
+    cameras:
+        Query<'w, 's, (Entity, &'static mut bevy::render::view::Msaa, Has<Camera3d>), With<Camera>>,
+    commands: Commands<'w, 's>,
     schedules: ResMut<'w, Schedules>,
+    scene: Option<ResMut<'w, baylee_client_table::scenepass::ScenePass>>,
+    layers: layers::Layers<'w, 's>,
 }
 
 /// `/perf`, `/hide`, `/msaa` and `/executor` (`perf`), and the answer to a
@@ -1546,10 +1555,17 @@ fn measure(path: &str, body: &str, measured: &mut Measured) -> String {
         ),
         "/allocs" => perf::allocs(field(body, "every").and_then(|n| n.parse().ok())),
         "/msaa" => perf::set_msaa(
+            &mut measured.commands,
             &mut measured.cameras,
             field(body, "samples")
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0),
+            field(body, "fxaa").and_then(|on| on.parse().ok()),
+        ),
+        "/scene" => perf::set_scene(
+            measured.scene.as_deref_mut(),
+            field(body, "own").map(|own| own.parse().ok()),
+            field(body, "scale").and_then(|s| s.parse().ok()),
         ),
         other => format!("{{\"error\":\"no such endpoint: {other}\"}}"),
     }
@@ -1721,6 +1737,13 @@ fn pump(
             "/step" => {
                 start_step(&job.body, &mut control, &mut clock, job.reply);
                 continue;
+            }
+            "/layers" => {
+                let at = |key| field(&job.body, key).and_then(|n| n.parse().ok());
+                match windows.single() {
+                    Ok((_, window)) => layers::answer(&measured.layers, window, at("x"), at("y")),
+                    Err(_) => r#"{"error":"no window"}"#.to_string(),
+                }
             }
             other => measure(other, &job.body, &mut measured),
         };

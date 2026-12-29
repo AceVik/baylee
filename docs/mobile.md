@@ -749,7 +749,12 @@ The decoder wakes as ring slots become available or playback changes.
 The renderer selects the nearest mobile frame and records the plane
 copies in Bevy's frame encoder. At most eight staging buffers are in
 flight or ready for reuse. After the menu settles, phones match the
-track's 30 fps until the next interaction. To measure this on a device,
+track's 30 fps until the next interaction. A table rests the same way three
+seconds after the last thing moved, and a finger, held or moving, brings the
+full rate back. Its scene is drawn at three quarters of the window's size to
+begin with (`docs/client.md`, *Table resolution*), and everything the render
+world does runs on one thread. What that saves is measured in
+`docs/perf-client.md` §"The phone". To measure this on a device,
 build with `CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=0 cargo dev android`
 and sample the activity's actual presentation timestamps after warm-up.
 

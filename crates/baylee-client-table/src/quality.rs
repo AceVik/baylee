@@ -30,9 +30,10 @@
 //! the window pause at 0 fps (`UpdateMode::reactive_low_power(Duration::MAX)`),
 //! and never before it is first shown: nothing would wake it to be shown.
 
+use crate::scenepass::ScenePass;
 use baylee_client_core::graphics::{
-    AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, LoadWindow, Pace, RestLimit, Showing,
-    VSync,
+    AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, LoadWindow, Pace, RestLimit,
+    SceneSize, Showing, VSync,
 };
 use bevy::anti_alias::fxaa::Fxaa;
 use bevy::input::gestures::{DoubleTapGesture, PanGesture, PinchGesture, RotationGesture};
@@ -143,6 +144,7 @@ impl Plugin for QualityPlugin {
             .add_message::<crate::shellkit::hands::PadSign>()
             .insert_resource(Watch {
                 behind: watched_from_behind(),
+                table_load: table_load(),
                 ..default()
             })
             .init_resource::<FilmOnly>()
@@ -590,13 +592,33 @@ fn ask_the_chip(
     }
 }
 
+/// What gives a table relief: the size its scene is drawn at. A phone starts
+/// at three quarters, where a board's cards look as they do at the full size
+/// and a warm chip still has time enough. A further step makes their lines of
+/// text run together, so it waits until time is short, and one is taken back
+/// after a minute drawn at the full rate. A desktop starts at
+/// the window's own size, and a step has to make it faster. In a browser one
+/// step, the edges' samples: nobody has drawn a smaller scene there yet.
+const fn table_load() -> LoadWindow {
+    if MOBILE {
+        LoadWindow::with_steps(SceneSize::RELIEF, 60.).relieved(1)
+    } else if around::WEB {
+        LoadWindow::with_steps(1, 12.)
+    } else {
+        LoadWindow::with_steps(SceneSize::RELIEF, 60.).proving()
+    }
+}
+
 /// The settings in force: the device's choice, else its GPU's preset.
+#[allow(clippy::too_many_arguments)] // Bevy system: what they come from and go to
 fn resolve(
     settings: Option<Res<ClientSettings>>,
     adapter: Option<Res<RenderAdapterInfo>>,
     watch: Option<Res<Watch>>,
     film: Option<ResMut<FilmOnly>>,
     two: Res<TwoSamples>,
+    pass: Option<ResMut<ScenePass>>,
+    mut drawn_at: Local<Option<f32>>,
     mut in_use: ResMut<InUse>,
 ) {
     let chosen = settings.as_deref().and_then(|s| s.graphics);
@@ -611,11 +633,28 @@ fn resolve(
         ));
     }
     let dear = around::shades_every_sample();
+    let relief = watch.map_or(0, |w| w.table_load.level());
+    let scale = want.scene_size.scale(if around::WEB { 0 } else { relief });
+    // Only when it changes, or the harness could not set it.
+    if let Some(mut pass) = pass
+        && *drawn_at != Some(scale)
+    {
+        pass.scale = scale;
+        *drawn_at = Some(scale);
+    }
     want.anti_aliasing = smoothing(
         want.anti_aliasing,
-        auto && (dear || watch.is_some_and(|w| w.table_load.constrained())),
+        auto && (dear || (around::WEB && relief > 0)),
         two.0,
     );
+    if scale < 1.0 && want.anti_aliasing == AntiAliasing::Fxaa {
+        // A smaller scene is enlarged where FXAA would stand (`scenepass`).
+        want.anti_aliasing = if dear {
+            AntiAliasing::Off
+        } else {
+            AntiAliasing::Msaa4
+        };
+    }
     in_use.set_if_neq(InUse(want));
 }
 

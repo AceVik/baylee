@@ -217,7 +217,7 @@ POST /recording/stop {"cancel":true}
 ```
 
 The measuring routes (`/perf`, `/hide`, `/changed`, `/allocs`, `/executor`,
-`/msaa`) are `docs/perf-client.md`'s; `/music`, `/replay`, `/shell`,
+`/msaa`, `/scene`, `/layers`) are `docs/perf-client.md`'s; `/music`, `/replay`, `/shell`,
 `/reveal` and `/advent` stage the screens `docs/client.md` names them for.
 
 ## The Dev MCP adapter
