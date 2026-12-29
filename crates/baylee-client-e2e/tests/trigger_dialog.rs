@@ -960,9 +960,13 @@ fn walked(cards: &[(&str, usize)], sizes: &[Viewport], stride: usize) {
                     "{}: the wheel does not reach the end",
                     size.name
                 );
+                if down {
+                    client.screenshot(&format!("end-{}", size.name))?;
+                }
             }
-            // A window that shrinks away from under the pointer leaves the
-            // row there hovered until the pointer is on another card.
+            // A known fault of the client's pointing: a window that shrinks
+            // away from under the pointer leaves the row there hovered until
+            // the pointer is on another card.
             point_at_nothing(client)?;
         }
         Ok(())
