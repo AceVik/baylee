@@ -6,7 +6,7 @@
 //! store its games first.
 
 use crate::lines::Lines;
-use baylee_worker::STOP_WORD;
+use baylee_worker::{STOP_WORD, log};
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -37,8 +37,8 @@ pub(crate) struct Start {
     /// Its whole environment.
     pub(crate) env: Vec<(OsString, OsString)>,
     /// A part's output goes through the supervisor, with its name in front, and
-    /// to the gateway for its administrators; the gateway writes where the
-    /// supervisor would.
+    /// the lines of its log also to the gateway for its administrators; the
+    /// gateway writes where the supervisor would.
     pub(crate) part: Option<Lines>,
 }
 
@@ -63,7 +63,9 @@ impl Start {
             .kill_on_drop(true);
         #[cfg(unix)]
         command.arg0(format!("baylee-{}", self.name));
+        let mark = mark()?;
         if self.part.is_some() {
+            command.env(log::MARK_ENV, &*mark);
             command.stdout(Stdio::piped()).stderr(Stdio::piped());
             // Out of the terminal's group: Ctrl-C is the gateway's, which
             // stores its games while the engines still run.
@@ -74,10 +76,10 @@ impl Start {
         let part = self.part.is_some();
         if let Some(lines) = self.part.map(Arc::new) {
             if let Some(out) = child.stdout.take() {
-                tokio::spawn(pass_on(out, self.name, lines.clone()));
+                tokio::spawn(pass_on(out, self.name, mark.clone(), lines.clone()));
             }
             if let Some(err) = child.stderr.take() {
-                tokio::spawn(pass_on(err, self.name, lines));
+                tokio::spawn(pass_on(err, self.name, mark, lines));
             }
         }
         Ok(Running {
@@ -144,8 +146,22 @@ fn code(status: ExitStatus) -> i32 {
     status.code().unwrap_or(1)
 }
 
-/// Passes a part's output on, line by line, each with its name in front.
-async fn pass_on(from: impl AsyncRead + Unpin, name: &'static str, lines: Arc<Lines>) {
+/// A word nobody knows but a part and its supervisor.
+fn mark() -> std::io::Result<Arc<str>> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(std::io::Error::other)?;
+    Ok(baylee_package::hex(&bytes).into())
+}
+
+/// Passes a part's output on, line by line, each with its name in front, and to
+/// the gateway what is of its log: a line that somebody's words made, or that a
+/// panic printed, does not have the `mark`.
+async fn pass_on(
+    from: impl AsyncRead + Unpin,
+    name: &'static str,
+    mark: Arc<str>,
+    lines: Arc<Lines>,
+) {
     let mut from = BufReader::new(from);
     let mut line = Vec::new();
     let mut listens = true;
@@ -157,8 +173,12 @@ async fn pass_on(from: impl AsyncRead + Unpin, name: &'static str, lines: Arc<Li
         }
         let text = String::from_utf8_lossy(&line);
         let text = text.trim_end();
+        let own = log::unmarked(text, &mark);
         // A log nobody reads any more is no reason to stop.
-        let _ = writeln!(std::io::stdout().lock(), "{name} | {text}");
+        let _ = writeln!(std::io::stdout().lock(), "{name} | {}", own.unwrap_or(text));
+        let Some(text) = own else {
+            continue;
+        };
         let sent = lines.send(name, text);
         listens = sent
             || (listens && {

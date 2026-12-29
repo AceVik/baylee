@@ -54,6 +54,7 @@ baylee-catalog.workspace = true
 # The supervisor that brings the agent and the engines along, and what it
 # and the gateway tell each other.
 baylee-companions.workspace = true
+baylee-worker.workspace = true
 baylee-core.workspace = true
 baylee-challenges.workspace = true
 baylee-db.workspace = true

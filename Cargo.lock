@@ -2474,7 +2474,6 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
- "tracing-subscriber",
  "url",
  "uuid",
 ]
@@ -2597,6 +2596,7 @@ dependencies = [
  "baylee-tower-store",
  "baylee-train",
  "baylee-view",
+ "baylee-worker",
  "baylee-world-protocol",
  "bytes",
  "central-api",
@@ -3341,6 +3341,8 @@ version = "0.5.4-beta.o1"
 dependencies = [
  "sysinfo",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

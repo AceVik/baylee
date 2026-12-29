@@ -410,6 +410,7 @@ async fn what_lies_beside_the_gateway_is_started_and_stopped_in_order() -> Many 
             "BAYLEE_ENGINE_BIN",
             "BAYLEE_ENGINE_BINS",
             "BAYLEE_GATEWAY",
+            "BAYLEE_LOG_MARK",
             "BAYLEE_SUPERVISED",
             "HOME",
             "PATH",
@@ -1664,10 +1665,14 @@ async fn a_killed_supervisor_leaves_no_process_and_its_log_no_secret() {
     // The gateway hears what its agent says.
     world
         .until("the line is there", |w| {
-            std::fs::read_to_string(w.at("home/heard"))
-                .is_ok_and(|heard| heard == "agent: hello from the agent")
+            std::fs::read_to_string(w.at("home/heard")).is_ok_and(|heard| heard.contains("goes on"))
         })
         .await;
+    assert_eq!(
+        read("home/heard"),
+        "agent: hello from the agent\nagent: the agent goes on\n",
+        "and nothing its log did not write"
+    );
 
     // What anybody on the machine may read: the command lines, and the log.
     let env = read("home/agent.env");
@@ -1682,6 +1687,9 @@ async fn a_killed_supervisor_leaves_no_process_and_its_log_no_secret() {
     let shown =
         String::from_utf8(lines.stdout).unwrap() + &read("output") + &read("home/supervisors");
     assert!(shown.contains("baylee-agent") && shown.contains("agent | hello"));
+    assert!(shown.contains("agent | and words") && shown.contains("agent | printed"));
+    let mark = env.lines().find_map(|l| l.strip_prefix("BAYLEE_LOG_MARK="));
+    assert!(!shown.contains(mark.unwrap()), "{shown}");
     assert!(
         !shown.contains(token) && !shown.contains("a-secret"),
         "{shown}"
