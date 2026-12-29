@@ -191,11 +191,12 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `0bfc552a8ff739b80dafae987e312b23b46ae4d0`
-(Central's branch `claude/admin-names` on top of the pin below) for what its own
-administrators are told of a ranked game: who sits in it (`Ask::Seated`) and what
-the two players wear. Central's locked dependencies are unchanged from the pin
-below, and its `SeatedGame` is read by the client alone.
+On 29.12.2026 Baylee pins Central `5618febf17ca2ab513add8885dbf1b84132bd611`
+(its main branch, with #211 and #212) for what its own administrators are told of
+a ranked game once its operator allows it (`admin_ranked_players`): who sits in it
+(`Ask::Seated`) and what the two players wear. The versions Central locks are those
+of the pin below; what #211 adds are Central's own release tools, which nothing
+here uses. Its `SeatedGame` is read by the client alone.
 
 On 28.12.2026 Baylee pinned Central `e9c9ad83bc5d28af776754f0bf156205ed9cdda0`
 (its main branch, with #207, #208 and #209) for hosts that come back on another
