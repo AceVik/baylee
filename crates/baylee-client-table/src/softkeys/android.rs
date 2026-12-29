@@ -29,6 +29,9 @@ use zeroize::Zeroizing;
 ///
 /// A field that reads keys has heard these itself, and what it made of them is
 /// written into the editor.
+///
+/// Enter comes this way too, from a real keyboard and as the soft keyboard's
+/// action key ([`ACTION`]), and submits what the field holds.
 fn forward_keypad(
     mut keys: bevy::prelude::ResMut<SoftKeyboard>,
     mut events: bevy::prelude::MessageReader<bevy::input::keyboard::KeyboardInput>,
@@ -48,6 +51,12 @@ fn forward_keypad(
         return;
     };
     for event in events.read().filter(|e| e.state.is_pressed()) {
+        if matches!(event.key_code, KeyCode::Enter | KeyCode::NumpadEnter) {
+            if !event.repeat {
+                submit(session.editor.clone());
+            }
+            continue;
+        }
         let code = match event.key_code {
             KeyCode::Digit0 | KeyCode::Numpad0 => 7,
             KeyCode::Digit1 | KeyCode::Numpad1 => 8,
@@ -84,6 +93,19 @@ fn forward_keypad(
             }
         });
     }
+}
+
+/// Reads the field once more, after all that was typed before, and has it
+/// submitted with that.
+fn submit(editor: Arc<Mutex<Editor>>) {
+    on_ui(move |env, _| {
+        let mut editor = editor.lock().unwrap();
+        if let Some(view) = editor.view.as_ref() {
+            editor.sample = Some(read(env, view.as_obj())?);
+            editor.submitted = true;
+        }
+        Ok(())
+    });
 }
 
 /// Presses and lets go of one key in the editor.
@@ -151,6 +173,8 @@ pub(super) struct Inner {
 struct Editor {
     view: Option<Global<JObject<'static>>>,
     sample: Option<Sample>,
+    /// The sample is to be submitted.
+    submitted: bool,
 }
 
 struct Session {
@@ -356,6 +380,7 @@ impl Inner {
             && let Some(sample) = editor.sample.take()
         {
             session.pending = false;
+            let submitted = std::mem::take(&mut editor.submitted);
             let old = session.last.as_ref();
             let Sample { cursor, anchor, .. } = sample;
             if old.is_none_or(|prev| prev.text != sample.text) {
@@ -366,6 +391,9 @@ impl Inner {
                 });
             } else if old.is_some_and(|prev| (prev.cursor, prev.anchor) != (cursor, anchor)) {
                 keys.push(SoftKey::Caret { cursor, anchor });
+            }
+            if submitted {
+                keys.push(SoftKey::Submit);
             }
             if session.height > 0 && sample.height == 0 {
                 keys.push(SoftKey::Dismiss);
@@ -449,6 +477,12 @@ fn keyboard<'a>(env: &mut Env<'a>, activity: &JObject<'_>) -> Result<JObject<'a>
     .l()
 }
 
+/// The editor's options: GO, `NO_FULLSCREEN`, `NO_EXTRACT_UI` and
+/// `NO_PERSONALIZED_LEARNING`. An `EditText` answers the action DONE by closing
+/// the keyboard and tells nobody but a Java listener, which this client has
+/// not. For GO it sends the window an Enter key, and that reaches us.
+const ACTION: i32 = 0x1300_0002;
+
 fn create<'a>(env: &mut Env<'a>, activity: &JObject<'_>) -> Result<Global<JObject<'static>>> {
     let view = env.new_object(
         jni_str!("android/widget/EditText"),
@@ -462,12 +496,11 @@ fn create<'a>(env: &mut Env<'a>, activity: &JObject<'_>) -> Result<Global<JObjec
         &[JValue::Bool(true)],
     )?;
 
-    // DONE, NO_FULLSCREEN, NO_EXTRACT_UI and NO_PERSONALIZED_LEARNING.
     env.call_method(
         &view,
         jni_str!("setImeOptions"),
         jni_sig!("(I)V"),
-        &[JValue::Int(0x13000006)],
+        &[JValue::Int(ACTION)],
     )?;
     env.call_method(
         &view,
