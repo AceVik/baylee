@@ -62,6 +62,7 @@ impl Found {
             };
             if font < LETTERS - 0.05
                 && text.chars().any(char::is_alphanumeric)
+                && !a_portraits_initial(text)
                 && !on_a_card(screen, index)
             {
                 let text: String = text.chars().take(40).collect();
@@ -144,6 +145,12 @@ fn between() -> Viewport {
 fn hands(client: &Client) -> Result<()> {
     let input = if under_a_mouse() { "pointer" } else { "touch" };
     stage(client, &json!({"input": input}))
+}
+
+/// One letter alone stands in a frame for a picture; the name is beside it.
+fn a_portraits_initial(text: &str) -> bool {
+    let mut letters = text.trim().chars();
+    letters.next().is_some_and(char::is_alphabetic) && letters.next().is_none()
 }
 
 /// The cover's own words and its one button at a finger's sizes. The plates
