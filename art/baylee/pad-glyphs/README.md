@@ -14,7 +14,8 @@ circles and the letters of the ten small paths in its `defs` (28 December
 - Three lines, two panes, plus, minus, and the two small buttons beside a pad.
 
 No maker's name, mark or colour is among them, no home button, and no foreign
-icon pack was used or looked at (`docs/legal.md` §"A controller's buttons").
+icon pack was used or looked at
+(`docs/legal.md` §"A controller's buttons · 28 December 2026").
 
 The client draws them as letters, U+ED00 to U+ED26 of
 [`BayleeSigns.ttf`](../../../crates/baylee-client/assets/fonts/BayleeSigns.ttf),

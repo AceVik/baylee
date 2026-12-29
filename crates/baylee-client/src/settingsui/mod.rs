@@ -802,6 +802,10 @@ pub(crate) fn reset_section(
             }
         }
         Section::Controls => {
+            if let Some(settings) = settings {
+                settings.controls = baylee_client_core::controls::Controls::default();
+                settings.save();
+            }
             let mut edit = prefs.edit();
             edit.keymap = defaults.keymap;
             edit.shell_keys = defaults.shell_keys;

@@ -138,6 +138,27 @@ pub fn prompt(
     Some(holder)
 }
 
+/// A controller's button on the corner of a small `control` that is nothing
+/// but a picture and has no room for a hint beside it.
+pub fn on_the_corner(commands: &mut Commands, kit: Kit, control: Entity, pad: OnPad) {
+    let Some(hint) = prompt(commands, kit, None, Some(pad)) else {
+        return;
+    };
+    let out = px_fixed(kit.m.small * -0.7);
+    commands.entity(hint).insert((
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: out,
+            left: out,
+            display: Display::None,
+            ..default()
+        },
+        BackgroundColor(kit.look().plate.on),
+        ZIndex(1),
+    ));
+    commands.entity(control).add_child(hint);
+}
+
 /// The signs of `pad`, as the controller in hand wears them.
 fn signs(
     pad: OnPad,
