@@ -39,7 +39,10 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
             if kit.m.frame == Frame::Phone {
                 items.push(item(Phrase::ImportDeck.text(lang), BuildPress::OpenImport));
                 items.push(item(Phrase::ExportDeck.text(lang), BuildPress::OpenExport));
-                if env.state.lobby.token().is_some() && deck.editing().is_some() {
+                if env.state.lobby.token().is_some()
+                    && deck.editing().is_some()
+                    && env.state.can_use_deck_history()
+                {
                     items.push(MenuItem {
                         text: Phrase::DeckHistory.text(lang),
                         keys: None,

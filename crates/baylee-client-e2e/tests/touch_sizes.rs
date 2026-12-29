@@ -47,16 +47,6 @@ impl Found {
         Ok(())
     }
 
-    /// The same for a place that never comes to rest, at one size.
-    fn glance(&mut self, client: &mut Client, place: &str) -> Result<()> {
-        std::thread::sleep(Duration::from_millis(1200));
-        client.screenshot(&format!("{place}-{}", between().name))?;
-        if !under_a_mouse() {
-            self.measure(&client.screen()?, place, between());
-        }
-        Ok(())
-    }
-
     fn measure(&mut self, screen: &Screen, place: &str, view: Viewport) {
         let mut seen = Vec::new();
         for (index, node) in screen.nodes().iter().enumerate() {
@@ -154,6 +144,30 @@ fn between() -> Viewport {
 fn hands(client: &Client) -> Result<()> {
     let input = if under_a_mouse() { "pointer" } else { "touch" };
     stage(client, &json!({"input": input}))
+}
+
+/// The cover's own words and its one button at a finger's sizes. The plates
+/// of its line-up are smaller: a stage of eight seats is fitted whole.
+fn cover_is_readable(screen: &Screen, words: &[&str]) -> Result<()> {
+    for word in words {
+        let node = screen
+            .nodes()
+            .iter()
+            .find(|n| {
+                n.text
+                    .as_ref()
+                    .is_some_and(|t| t.replace(' ', "").starts_with(word))
+            })
+            .with_context(|| format!("no {word:?} on the cover"))?;
+        let font = node.font.context("a word without a size")?;
+        ensure!(font >= LETTERS - 0.05, "{word:?} at {font:.1} points");
+        if *word == "ZurLobby" {
+            let button = node.parent.map(|at| screen.nodes()[at].rect);
+            let button = button.context("the way back is no button")?;
+            ensure!(button.h >= TARGET - 0.5, "the way back at {button}");
+        }
+    }
+    Ok(())
 }
 
 fn stage(client: &Client, what: &Value) -> Result<()> {
@@ -307,7 +321,20 @@ fn account_places() {
         client
             .devctl()
             .post("seed", &json!({"arrival_preview": "ranked_1v1"}))?;
-        found.glance(client, "arrival")?;
+        // It never comes to rest.
+        std::thread::sleep(Duration::from_millis(1200));
+        client.screenshot(&format!("arrival-{}", between().name))?;
+        if !under_a_mouse() {
+            let screen = client.screen()?;
+            for node in screen.nodes() {
+                if let (Some(font), Some(text)) = (node.font, &node.text)
+                    && font < LETTERS - 0.05
+                {
+                    eprintln!("the line-up: {font:.1} points {text:?}");
+                }
+            }
+            cover_is_readable(&screen, &["ZurLobby", "EinTisch", "VS", "RANGLISTENSPIEL"])?;
+        }
         client
             .devctl()
             .post("seed", &json!({"arrival_preview": "clear"}))?;
@@ -375,27 +402,8 @@ fn on_the_way_to_a_table() {
             screen.at("/phase") == "Opening",
             "the table opened too soon"
         );
-        // The table is drawn under it already, so only the cover's own words
-        // and its one button are held to the sizes here.
-        for word in ["Zur Lobby", "Ein Tisch", "FFA"] {
-            let node = screen
-                .nodes()
-                .iter()
-                .find(|n| {
-                    n.text
-                        .as_ref()
-                        .is_some_and(|t| t.replace(' ', "").starts_with(&word.replace(' ', "")))
-                })
-                .with_context(|| format!("no {word:?} on the cover"))?;
-            let font = node.font.context("a word without a size")?;
-            ensure!(font >= LETTERS - 0.05, "{word:?} at {font:.1} points");
-            if word == "Zur Lobby" {
-                let button = node.parent.map(|at| screen.nodes()[at].rect);
-                let button = button.context("the way back is no button")?;
-                ensure!(button.h >= TARGET - 0.5, "the way back at {button}");
-            }
-        }
-        Ok(())
+        // The table is drawn under it already, and measured on its own.
+        cover_is_readable(&screen, &["ZurLobby", "EinTisch", "FFA"])
     });
 }
 

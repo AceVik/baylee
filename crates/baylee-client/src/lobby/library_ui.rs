@@ -19,11 +19,11 @@ impl LibraryPress {
         let Cx { state, mailbox, .. } = cx;
         match self {
             LibraryPress::BrowseHistory => {
+                // Asked for from the builder's menu, on a phone.
+                state.build.menu = None;
                 if !state.can_use_deck_history() {
                     return;
                 }
-                // Asked for from the builder's menu, on a phone.
-                state.build.menu = None;
                 state.decks.show_all = false;
                 state.confirm_restore = false;
                 let request = if let Some(Page::History(id)) = state.lobby.library().page.clone() {
