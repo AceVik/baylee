@@ -181,7 +181,9 @@ fn play_by_finger(client: &Client, card: &str) -> Result<()> {
     };
     client.wait_for("a quiet main phase", LONG, |s| {
         s.at_rest()
-            && s.at("/interaction/pending").to_string().contains("Priority")
+            && s.at("/interaction/pending")
+                .to_string()
+                .contains("Priority")
             && s.at("/view/stack").as_array().is_some_and(Vec::is_empty)
     })?;
     for _ in 0..3 {
