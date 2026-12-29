@@ -1343,7 +1343,6 @@ pub(crate) fn stays_signed_in(world: &World) {
 }
 
 pub(crate) mod advent;
-#[cfg_attr(target_arch = "wasm32", path = "lobby/advent_table/page.rs")]
 mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]

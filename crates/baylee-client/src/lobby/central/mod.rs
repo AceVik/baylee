@@ -57,9 +57,6 @@ struct PendingSave {
 #[derive(Clone)]
 pub(crate) struct Handle {
     pub(crate) public_id: Option<baylee_account::ranked::Id>,
-    // PLATFORM-TODO(browser): goes when a page fetches the artwork
-    // (`lobby/advent_table/page.rs`).
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
     pub(super) cosmetics: Cosmetics,
     draft_store: Option<crate::buildui::draft::private::Private>,
     library: Arc<Mutex<decks::Versions>>,

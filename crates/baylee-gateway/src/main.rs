@@ -883,8 +883,10 @@ async fn cors(
 
     /// What the client is allowed to send. `authorization` is the bearer
     /// token and `content-type` is what makes a JSON body a JSON body — both
-    /// are what turns an otherwise simple request into a preflighted one.
-    const ALLOW_HEADERS: &str = "authorization, content-type";
+    /// are what turns an otherwise simple request into a preflighted one. The
+    /// third says that a client knows a playmat's border
+    /// (`advent::framing::CAPABILITY_HEADER`), and gives no right.
+    const ALLOW_HEADERS: &str = "authorization, content-type, baylee-mat-framing";
     /// Every method this gateway routes.
     const ALLOW_METHODS: &str = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 

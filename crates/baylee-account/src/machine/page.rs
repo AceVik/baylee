@@ -9,13 +9,15 @@
 //! only its agent's.
 use js_sys::{Int32Array, Object, Reflect, SharedArrayBuffer, Uint8Array, WebAssembly};
 use std::{
+    cell::RefCell,
+    collections::BTreeSet,
     io::Read as _,
     time::{Duration, SystemTime},
 };
 use ureq::{
     Body, RequestBuilder, SendBody,
     config::ConfigBuilder,
-    http::{Request, Response},
+    http::{Request, Response, request::Parts},
     middleware::{Middleware, MiddlewareNext},
     typestate::{AgentScope, WithBody},
 };
@@ -69,18 +71,42 @@ impl Middleware for Page {
         if self.https_only && request.uri().scheme_str() != Some("https") {
             return Err(ureq::Error::RequireHttpsOnly(request.uri().to_string()));
         }
-        self.exchange(request)
+        self.asked(request)
             .map_err(|_| ureq::Error::ConnectionFailed)
     }
 }
 
+/// Says that this client knows a playmat's border.
+const BORDER: &str = central_api::advent::framing::CAPABILITY_HEADER;
+
+thread_local! {
+    /// Gateways from before pages could say it. The browser refuses such a question
+    /// before it is sent, so they are asked without.
+    static UNTOLD: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+}
+
 impl Page {
-    fn exchange(&self, request: Request<SendBody>) -> Result<Response<Body>, JsValue> {
-        let (parts, body) = request.into_parts();
+    fn asked(&self, request: Request<SendBody>) -> Result<Response<Body>, JsValue> {
+        let (mut parts, body) = request.into_parts();
         let mut sent = zeroize::Zeroizing::new(Vec::new());
         body.into_reader()
             .read_to_end(&mut sent)
             .map_err(|_| JsValue::NULL)?;
+        if !parts.headers.contains_key(BORDER) {
+            return self.exchange(&parts, &sent);
+        }
+        let host = parts.uri.authority().map_or_default(ToString::to_string);
+        let untold = UNTOLD.with_borrow(|untold| untold.contains(&host));
+        if !untold && let Ok(answer) = self.exchange(&parts, &sent) {
+            return Ok(answer);
+        }
+        parts.headers.remove(BORDER);
+        let answer = self.exchange(&parts, &sent)?;
+        UNTOLD.with_borrow_mut(|untold| untold.insert(host));
+        Ok(answer)
+    }
+
+    fn exchange(&self, parts: &Parts, sent: &[u8]) -> Result<Response<Body>, JsValue> {
         let asked = XmlHttpRequest::new()?;
         let url = parts.uri.to_string();
         asked.open_with_async(parts.method.as_str(), &url, false)?;
@@ -92,7 +118,7 @@ impl Page {
         if sent.is_empty() {
             asked.send()?;
         } else {
-            asked.send_with_opt_u8_array(Some(&sent))?;
+            asked.send_with_opt_u8_array(Some(sent))?;
         }
         // A blocking request follows a redirect and cannot be told not to.
         // Where it went is known only afterwards.
