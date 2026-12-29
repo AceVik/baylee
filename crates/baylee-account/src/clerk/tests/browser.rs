@@ -20,7 +20,17 @@ impl Drop for Browser {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
-        let _ = std::fs::remove_dir_all(&self.1);
+        // Its helpers end a moment later, and until then one may make the folder
+        // again: it is gone when it stays away for a second.
+        let mut away = 0;
+        for _ in 0..100 {
+            let _ = std::fs::remove_dir_all(&self.1);
+            away = if self.1.exists() { 0 } else { away + 1 };
+            if away == 10 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 }
 
