@@ -84,15 +84,15 @@ pictures of the cards come from Scryfall while you play.
 
 ## 4. Find the place for your change
 
-| You want to change… | Look in | Read first |
-| --- | --- | --- |
-| a card | `crates/cards/sets/` | [Cards](../cards.md) |
-| a rule of the game | `crates/baylee-engine` | [Engine internals](../engine-internals.md) |
-| how the house AI plays | `crates/baylee-ai` | [House AI](../house-ai.md) |
-| what the client decides | `crates/baylee-client-core` | [What the client draws](../overview/a-frame.md) |
-| what the client shows | `crates/baylee-client-table`, `crates/baylee-client` | [Client](../client.md) |
-| the server | `crates/baylee-gateway` | [Protocol](../protocol.md) |
-| a word in the game | `crates/baylee-client-core/locales/` | [Client](../client.md), "The interface's own words" |
+| You want to change… | Read, then look in |
+| --- | --- |
+| a card | [Cards](../cards.md)<br>`crates/cards/sets/` |
+| a rule of the game | [Engine internals](../engine-internals.md)<br>`crates/baylee-engine` |
+| how the house AI plays | [House AI](../house-ai.md)<br>`crates/baylee-ai` |
+| what the client decides | [What the client draws](../overview/a-frame.md)<br>`crates/baylee-client-core` |
+| what the client shows | [Client](../client.md)<br>`crates/baylee-client-table`, `crates/baylee-client` |
+| the server | [Protocol](../protocol.md)<br>`crates/baylee-gateway` |
+| a word in the game | [Client](../client.md), "The interface's own words"<br>`crates/baylee-client-core/locales/` |
 
 Three rules hold everywhere, and tests watch over them:
 
@@ -106,8 +106,10 @@ Three rules hold everywhere, and tests watch over them:
 ## 5. Check your change
 
 ```bash
-cargo dev gate touched     # formats and lints the files you changed
-cargo dev gate reach       # names every crate your change can break
+# formats and lints the crates you changed
+cargo dev gate touched
+# names every crate your change can break
+cargo dev gate reach
 ```
 
 Run the tests nearest to your change with `cargo test -p <crate>`. A change to
