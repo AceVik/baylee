@@ -333,6 +333,7 @@ fn move_without_standby(
         table.hosts[standby].crash_gateway();
         std::thread::sleep(Duration::from_secs(after));
         let pass = authority::intent(&route, &PlayerAction::PassPriority);
+        let mut kept = pass.clone();
         // As the client does it: the same request every two seconds until taken.
         let until = Instant::now() + Duration::from_secs(20);
         let mut said = Vec::new();
@@ -375,27 +376,40 @@ fn move_without_standby(
                 table.rows(&f, &pass)
             ));
             assert_eq!(now.head, route.head, "a move not taken is not kept");
+            // As the client does it: the same request while it is not taken;
+            // once refused it is dropped, and the player chooses again from
+            // what the table shows now.
             let until = Instant::now() + Duration::from_secs(110);
             loop {
-                let (position, words) = offer(&table.players[decider], &pass);
+                let (position, words) = offer(&table.players[decider], &kept);
                 if position.is_some() {
-                    saw(&format!("the same request again: {words}"));
+                    saw(&format!("standby back, offered: {words}"));
                     break;
                 }
-                assert!(
-                    Instant::now() < until && !words.starts_with("refused"),
-                    "{words}"
-                );
+                assert!(Instant::now() < until, "{words}");
+                if words.starts_with("refused") {
+                    let now = authority::status(&table.players[decider], table.id());
+                    saw(&format!(
+                        "{words}: phase {:?}, generation {} (the request was made under {})",
+                        now.phase, now.fence.generation, route.fence.generation
+                    ));
+                    if now.phase == Phase::Playing && now.fence != route.fence {
+                        kept = authority::intent(&now, &PlayerAction::PassPriority);
+                    }
+                }
                 std::thread::sleep(Duration::from_secs(2));
             }
             authority::wait(&table.players[0], table.id(), |s| s.head.position == next);
         }
         // Said again after it was carried out, as after a lost answer.
-        assert_eq!(offer(&table.players[decider], &pass).0, Some(next));
+        assert_eq!(offer(&table.players[decider], &kept).0, Some(next));
         std::thread::sleep(Duration::from_secs(5));
         route = authority::status(&table.players[0], table.id());
         assert_eq!(route.head.position, next);
-        assert_eq!(table.rows(&f, &pass), 1);
+        assert_eq!(table.rows(&f, &kept), 1);
+        if kept != pass {
+            assert_eq!(table.rows(&f, &pass), 0, "the refused one is nowhere");
+        }
         saw(&format!(
             "position {next} once: one row, the head stands there"
         ));
