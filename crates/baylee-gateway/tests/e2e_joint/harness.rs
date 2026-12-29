@@ -518,7 +518,7 @@ impl World {
 
     /// Plays one table of the house against the house to its end.
     pub async fn a_table_of_two_house_seats(&self) {
-        let seat = serde_json::json!({"pilot": "house",
+        let seat = serde_json::json!({"pilot": "house", "level": "steady",
             "deck": {"name": "Forests", "cards": ["60 Forest"]}});
         let body = serde_json::json!({"format": "standard", "tag": "joint",
             "seats": [seat.clone(), seat]});
