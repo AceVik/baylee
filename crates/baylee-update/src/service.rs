@@ -226,6 +226,13 @@ impl Service {
             self.control.behave(manners);
         }
     }
+
+    /// Ends the thread, for a client that quits. A download under way stops
+    /// within a moment, as if paused: what arrived stays, and the folder is
+    /// free for the exit to install an older package that lies there.
+    pub fn quit(self) {
+        self.control.pause();
+    }
 }
 
 fn installs(settings: Settings, dev: bool) -> Result<(), Manual> {

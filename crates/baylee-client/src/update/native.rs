@@ -583,11 +583,12 @@ const LATE_MS: u64 = 250;
 /// again.
 const WELL: Duration = Duration::from_secs(5);
 
-/// How a download behaves `now`, given whether a game is on and whether its
-/// connection suffers. `suffered` keeps when it last did.
+/// How a download behaves `now`, given whether a game is on and how `late` the
+/// answers over its connection are (`None` while that is being found out).
+/// `suffered` keeps when they last were too late.
 fn manners(
     playing: bool,
-    suffers: bool,
+    late: Option<u64>,
     now: Duration,
     suffered: &mut Option<Duration>,
 ) -> Manners {
@@ -595,7 +596,10 @@ fn manners(
         *suffered = None;
         return Manners::Free;
     }
-    if suffers {
+    let Some(late) = late else {
+        return Manners::Hold;
+    };
+    if late > LATE_MS {
         *suffered = Some(now);
     }
     if suffered.is_some_and(|at| now.saturating_sub(at) < WELL) {
@@ -622,14 +626,13 @@ fn mind_the_game(
     // Measured only while there is something to hold back. A line that is down
     // is no crowded one: the gateway may be restarting into the very version
     // that is being fetched.
-    let suffers = at_table
-        && host.is_some_and(|mut host| {
-            let host = &mut host.bypass_change_detection().0;
-            host.measure(notice.downloads());
-            host.late_ms() > LATE_MS
-        });
+    let late = host.map_or(Some(0), |mut host| {
+        let host = &mut host.bypass_change_detection().0;
+        host.measure(at_table && notice.downloads());
+        host.late_ms()
+    });
     let playing = at_table || crate::lobby::destination::away(destination);
-    let manners = manners(playing, suffers, time.elapsed(), &mut suffered);
+    let manners = manners(playing, late, time.elapsed(), &mut suffered);
     if let Ok(service) = updater.service.lock()
         && let Some(service) = service.as_ref()
     {
@@ -935,11 +938,10 @@ impl Drop for Updater {
             // A crash installs nothing; the next exit will.
             return;
         }
-        if let Ok(mut service) = self.service.lock() {
-            // Dropping the door ends the thread at its next wake-up; a
-            // download it is in the middle of holds the stage's claim, and
-            // `apply` then answers `Busy` and leaves it for the next exit.
-            service.take();
+        if let Ok(mut service) = self.service.lock()
+            && let Some(service) = service.take()
+        {
+            service.quit();
         }
         let Some(install) = &self.install else {
             return;
@@ -952,6 +954,9 @@ impl Drop for Updater {
         }
     }
 }
+
+/// How long an exit waits for the folder of a download that was told to stop.
+const LETS_GO: Duration = Duration::from_millis(1500);
 
 /// What the exit does, apart from Bevy: installs what is staged, if it may and
 /// no game `waits` for this version to come back. Returns what to log, `None`
@@ -982,7 +987,19 @@ pub(crate) fn exit_with(
             staged.version
         ));
     }
-    Some(match launch::activate(install, from) {
+    // A download of a still newer one was just told to stop. What does not let
+    // go of the folder by then (an unpacking) leaves it for the next exit.
+    let until = Instant::now() + LETS_GO;
+    let mut installed = launch::activate(install, from);
+    while Instant::now() < until
+        && installed
+            .as_ref()
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::WouldBlock)
+    {
+        std::thread::sleep(Duration::from_millis(50));
+        installed = launch::activate(install, from);
+    }
+    Some(match installed {
         Ok(version) => format!("installed {version}; it starts next time"),
         Err(err) => format!("did not install {}: {err}", staged.version),
     })

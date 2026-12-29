@@ -47,8 +47,9 @@
 //! one connection and a gentle rate, and [`Manners::Yield`] stops it reading
 //! while the game's own connection suffers. Each such time halves the rate,
 //! and every minute without one gives an eighth of the full rate back: a line
-//! that was in trouble once is not a slow line for the rest of the game. Both
-//! reach a download under way.
+//! that was in trouble once is not a slow line for the rest of the game.
+//! [`Manners::Hold`] stops it for a moment and says nothing about the rate.
+//! All of it reaches a download under way.
 //!
 //! Nothing here logs or returns an address or a header: a reason is a few
 //! words (`HTTP 503`, `timed out`), so it can be shown and logged as it is.
@@ -124,6 +125,8 @@ pub enum Manners {
     Quiet,
     /// The game's own connection suffers: nothing is read until it is well.
     Yield,
+    /// Nothing is read for a moment, while the line is measured without it.
+    Hold,
 }
 
 /// Bytes a second at most while a game is on.
@@ -214,6 +217,7 @@ impl Control {
         match self.manners.load(Ordering::SeqCst) {
             1 => Manners::Quiet,
             2 => Manners::Yield,
+            3 => Manners::Hold,
             _ => Manners::Free,
         }
     }
@@ -223,7 +227,7 @@ impl Control {
     fn turn(&self, want: usize, now: Instant) -> Result<usize, Duration> {
         match self.manners() {
             Manners::Free => Ok(want),
-            Manners::Yield => Err(TICK),
+            Manners::Yield | Manners::Hold => Err(TICK),
             Manners::Quiet => {
                 let mut turns = lock(&self.turns);
                 turns.recover(now);
@@ -630,7 +634,7 @@ impl Shared<'_> {
     /// A request for `[from, end)`, once the game's connection is well.
     fn request(&self, from: u64, end: u64) -> Result<Response, (String, bool)> {
         let job = self.job;
-        while job.control.manners() == Manners::Yield && !self.stopping() {
+        while matches!(job.control.manners(), Manners::Yield | Manners::Hold) && !self.stopping() {
             std::thread::sleep(TICK);
         }
         let mut request = job

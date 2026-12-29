@@ -32,6 +32,25 @@ fn clearing_the_world_as_quit_does_installs_the_update() {
     let _ = fs::remove_dir_all(base);
 }
 
+/// A still newer version was downloading when the player quit: the exit waits
+/// for it to let go of the folder and installs the one that is ready.
+#[test]
+fn an_exit_during_a_newer_download_installs_what_is_ready() {
+    let (base, install) = installed();
+    stage(&install);
+    let lock = fs::File::create(install.stage().join("mutation.lock")).unwrap();
+    lock.lock().unwrap();
+    let download = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(lock);
+    });
+    let said = exit_with(&install, "0.1.0-beta.2", true, false, false);
+    assert!(said.is_some_and(|said| said.starts_with("installed ")));
+    download.join().unwrap();
+    assert_eq!(program(&base), "new");
+    let _ = fs::remove_dir_all(base);
+}
+
 /// Quit, or ⌘Q, in the middle of a networked game: the version that comes
 /// back is the one the table knows. The exit after the game installs.
 #[test]
@@ -848,15 +867,19 @@ fn an_update_is_promised_only_where_it_installs_itself() {
 #[test]
 fn a_download_minds_the_game_and_its_connection() {
     let mut suffered = None;
-    let mut at = |playing, suffers, secs| {
-        manners(playing, suffers, Duration::from_secs(secs), &mut suffered)
-    };
-    assert_eq!(at(false, false, 0), Manners::Free);
-    assert_eq!(at(true, false, 1), Manners::Quiet);
-    assert_eq!(at(true, true, 2), Manners::Yield);
-    assert_eq!(at(true, false, 6), Manners::Yield, "not well for long");
-    assert_eq!(at(true, false, 7), Manners::Quiet);
-    assert_eq!(at(true, true, 8), Manners::Yield);
-    assert_eq!(at(false, true, 9), Manners::Free);
-    assert_eq!(at(true, false, 10), Manners::Quiet, "another game");
+    let mut at =
+        |playing, late, secs| manners(playing, late, Duration::from_secs(secs), &mut suffered);
+    assert_eq!(at(false, Some(0), 0), Manners::Free);
+    assert_eq!(
+        at(true, None, 1),
+        Manners::Hold,
+        "the line is measured first"
+    );
+    assert_eq!(at(true, Some(LATE_MS), 2), Manners::Quiet);
+    assert_eq!(at(true, Some(LATE_MS + 1), 3), Manners::Yield);
+    assert_eq!(at(true, Some(0), 7), Manners::Yield, "not well for long");
+    assert_eq!(at(true, Some(0), 8), Manners::Quiet);
+    assert_eq!(at(true, Some(900), 9), Manners::Yield);
+    assert_eq!(at(false, Some(900), 10), Manners::Free);
+    assert_eq!(at(true, Some(0), 11), Manners::Quiet, "another game");
 }

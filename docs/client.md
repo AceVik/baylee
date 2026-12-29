@@ -13729,10 +13729,13 @@ lobby offers **Reload** (`Updating::Page`). Never at a table.
 **During a game** the download runs as well, out of the way
 (`download::Manners`, set by `update::native::mind_the_game`): one connection,
 1 MiB/s at most, read 32 KiB at a time. The table's own connection is measured
-meanwhile, at a ranked table too: every second the client sends the clock probe
-that the engine answers without touching the game (`DuelHost::measure`,
-`net/heartbeat.rs`), and only while something is downloaded. When two answers
-in a row take 250 ms longer than the quickest one, or one is two seconds
+meanwhile (`DuelHost::measure`, `net/pulse.rs`): once a second, and only while
+something is downloaded, by a WebSocket ping, which the gateway answers by
+itself behind the frames of the game. Central's relay carries it, so a ranked
+table is measured too; the clock probe would not do there, since the two
+engines that mirror a ranked game answer none. Nothing is read for the first
+two answers, so that the quickest one is the line's own. When two answers in a
+row take 250 ms longer than the last minute's quickest, or one is two seconds
 overdue, nothing is read until the line has been well for five seconds, and
 the rate is halved (128 KiB/s at least). Every minute without trouble gives an
 eighth of the full rate back. A connection that is down is not a crowded one:
@@ -13741,6 +13744,18 @@ version that is being fetched. The world counts as a game, unmeasured. The updat
 threads always run below the client's in priority (`aside`), and beside a game
 a zip is unpacked on one thread. No card stands and nothing sounds; the
 table's menu has its one line.
+
+Run on 29.12.2026 at a table a local gateway hosted, with the update and the
+game on one line of 4 MB/s that became one of 600 kB/s for a minute
+(`baylee-client-e2e/tests/crowded_line.rs`). On the wide line the update took
+859 kB/s and nothing of the game was on the line for more than 133 ms. On the
+narrow one the game's frames took up to 874 ms, in 13 of the 60 seconds more
+than 250 ms and in none of the last 24; the download stood still in 25 of them
+and came down to about 130 kB/s. On the wide line again it had 147, 254, 396,
+518, 602 and 787 kB/s at the end of half a minute and of each minute after it.
+The line was narrow towards the client only and had no delay of its own. A
+ranked table was not run: a unit test holds the ping to its socket
+(`net/replica/tests.rs`).
 
 Measured on 28.12.2026 at a house duel, so without a game's connection to
 yield to (Radeon 780M, 2560×1440, 60 Hz). One client fetched a 150 MB package
@@ -13767,7 +13782,8 @@ the signed internal folder must name the exact offered version and target;
 only then is `staged.json` written. An unsigned archive is never
 downloaded, and a refused one is deleted with its part; the notice then only
 links to the release page. An older package that is staged already stays until
-the newer one is unpacked and checked, and is what an exit in between installs;
+the newer one is unpacked and checked, and is what an exit in between installs
+(the exit stops the download and waits up to 1.5 seconds for the folder);
 the change is a rename, with `staged.json` gone while it happens.
 
 The signature and the checksum are computed as the bytes arrive when one

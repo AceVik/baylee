@@ -30,6 +30,7 @@ mod administrator;
 mod clock;
 mod heartbeat;
 mod party;
+mod pulse;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod replica;
 
@@ -285,6 +286,14 @@ impl Sender {
             Self::Party(line) => line.send(frame),
         }
     }
+
+    /// Asks a gateway for an answer to `body`, which its socket gives by
+    /// itself.
+    fn ping(&mut self, body: Vec<u8>) {
+        if let Self::Socket(socket) = self {
+            socket.send(WsMessage::Ping(body));
+        }
+    }
 }
 
 /// Opens a seat's socket at `url`.
@@ -365,6 +374,8 @@ pub struct NetworkHost {
     last_seq: u64,
     connection: Connection,
     heartbeat: heartbeat::Heartbeat,
+    /// How the line is, while something is downloaded beside the game.
+    pulse: pulse::Pulse,
     /// Frames waiting for the socket to open.
     ///
     /// A browser `WebSocket` throws on a send before `onopen`, and the first
@@ -466,6 +477,7 @@ impl NetworkHost {
             last_seq: 0,
             connection: Connection::default(),
             heartbeat: heartbeat::Heartbeat::default(),
+            pulse: pulse::Pulse::default(),
             // A spectator says nothing to the table, not even who it is.
             outbox: if watch {
                 Vec::new()
@@ -981,6 +993,7 @@ impl DuelHost for NetworkHost {
                 WsEvent::Error(_) | WsEvent::Closed => {
                     let _ = self.dial.failed();
                 }
+                WsEvent::Message(message) if self.take_pong(message) => {}
                 WsEvent::Message(_) => {
                     self.heartbeat
                         .heard(self.clock_origin.elapsed().as_millis() as u64);
@@ -1017,6 +1030,7 @@ impl DuelHost for NetworkHost {
             }
         }
         self.check_transport();
+        self.measure_the_line();
         if self.pending_ready && self.clock.ready() {
             bevy::log::debug!(seat = self.seat.get(), "sending table readiness");
             self.pending_ready = false;
@@ -1110,20 +1124,12 @@ impl DuelHost for NetworkHost {
         }
     }
 
-    fn late_ms(&self) -> u64 {
-        // A line that is down is not a crowded one, and is dialled again.
-        if !self.connection.open || self.read_only() {
-            return 0;
-        }
-        self.clock
-            .late(self.clock_origin.elapsed().as_millis() as u64)
+    fn late_ms(&self) -> Option<u64> {
+        self.pulse.late(self.now_ms())
     }
 
     fn measure(&mut self, on: bool) {
-        if self.heartbeat.measuring && !on {
-            self.clock.silent();
-        }
-        self.heartbeat.measuring = on;
+        self.pulse.wanted = on;
     }
 
     fn ticket_refusals(&self) -> u32 {
@@ -1260,67 +1266,6 @@ mod tests {
                 ..Default::default()
             })),
         }
-    }
-
-    /// After the curtain nothing asks for the time any more, unless something is
-    /// downloaded beside the game: then the table's own answers say how the
-    /// line is, until the download is over.
-    #[test]
-    fn the_line_is_measured_during_a_game_only_beside_a_download() {
-        let mut host = NetworkHost::new(ticket("https://gateway.example"), None);
-        host.connection.observe(&WsEvent::Opened);
-        let mut received = Vec::new();
-        let view = baylee_client_core::test_support::ViewBuilder::new(2).build();
-        let mut sender = baylee_view::ViewSender::default();
-        assert!(host.receive(update(&mut sender, &view), &mut received));
-        let of = |msg| Envelope { msg: Some(msg) };
-        let curtain = of(v1::envelope::Msg::Curtain(v1::Curtain::default()));
-        assert!(host.receive(curtain, &mut received));
-        // Lets `ms` go by on the host's clock and answers what it asks after
-        // `rtt` more, if it is answered.
-        let mut second = |host: &mut NetworkHost, ms: u64, rtt: Option<u64>| {
-            host.clock_origin -= std::time::Duration::from_millis(ms);
-            host.check_transport();
-            let asked = host.outbox.drain(..).filter_map(|frame| match frame.msg {
-                Some(v1::envelope::Msg::ClockProbe(probe)) => Some(probe.client_time_ms),
-                _ => None,
-            });
-            let asked: Vec<_> = asked.collect();
-            for client_time_ms in &asked {
-                let Some(rtt) = rtt else { break };
-                host.clock_origin -= std::time::Duration::from_millis(rtt);
-                let answer = v1::ClockProbe {
-                    client_time_ms: *client_time_ms,
-                    server_time_ms: 1,
-                };
-                assert!(host.receive(of(v1::envelope::Msg::ClockProbe(answer)), &mut received));
-            }
-            asked.len()
-        };
-        assert_eq!(second(&mut host, 1_000, Some(20)), 0, "a game in silence");
-        host.measure(true);
-        for _ in 0..3 {
-            assert_eq!(second(&mut host, 1_000, Some(20)), 1);
-        }
-        assert!(host.late_ms() < 100, "{}", host.late_ms());
-        for _ in 0..2 {
-            assert_eq!(second(&mut host, 1_000, Some(900)), 1);
-        }
-        assert!(host.late_ms() >= 800, "{}", host.late_ms());
-        for _ in 0..2 {
-            second(&mut host, 1_000, Some(20));
-        }
-        assert!(host.late_ms() < 100, "well again: {}", host.late_ms());
-        for _ in 0..4 {
-            second(&mut host, 1_000, None);
-        }
-        assert!(host.late_ms() >= 2_000, "no answer: {}", host.late_ms());
-        host.connection.open = false;
-        assert_eq!(host.late_ms(), 0, "down is not crowded");
-        host.connection.open = true;
-        host.measure(false);
-        assert_eq!(host.late_ms(), 0);
-        assert_eq!(second(&mut host, 1_000, None), 0);
     }
 
     #[test]

@@ -160,12 +160,13 @@ pub trait DuelHost: Send + Sync + 'static {
         0
     }
 
-    /// How much longer than at their quickest the table's answers take now, in
-    /// milliseconds: what else is on the line gets in their way. Known during a
-    /// game only while it is measured ([`Self::measure`]), and nothing for a
-    /// host with no line.
-    fn late_ms(&self) -> u64 {
-        0
+    /// How much longer than at its quickest the way to the table and back takes
+    /// now, in milliseconds: what else is on the line gets in its way. `None`
+    /// for the first seconds of measuring ([`Self::measure`]), while the
+    /// quickest is not known; nothing where nothing is measured, and for a host
+    /// with no line.
+    fn late_ms(&self) -> Option<u64> {
+        Some(0)
     }
 
     /// Whether to measure the line during the game: asked for while something

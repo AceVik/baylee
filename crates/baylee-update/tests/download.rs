@@ -660,6 +660,28 @@ fn a_switch_set_during_a_download_is_heard_at_once() {
     }
 }
 
+/// A client that quits in the middle: the folder is free a moment later, and
+/// what arrived is there for the next start.
+#[test]
+fn a_client_that_quits_leaves_the_folder_at_once() {
+    let origin = Origin::start();
+    publish(&origin);
+    origin.set_pace(Duration::from_millis(60));
+    let (_, install, _) = installed(OS, OLD, "dl-quit");
+    let service = service(&origin, &install, quick(2));
+    until_received(&service, 32 * 1024, &mut Vec::new());
+    let lock = std::fs::File::open(install.stage().join("mutation.lock")).unwrap();
+    assert!(lock.try_lock().is_err(), "the download has it");
+    service.quit();
+    let begun = Instant::now();
+    while lock.try_lock().is_err() {
+        assert!(begun.elapsed() < Duration::from_secs(1));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let left = names_in(&install);
+    assert!(left.iter().any(|n| is_part(n)), "{left:?}");
+}
+
 /// "Parallel downloads" switched off in the middle.
 #[test]
 fn a_download_shared_by_several_connections_ends_on_one() {

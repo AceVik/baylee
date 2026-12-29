@@ -191,8 +191,11 @@ fn a_download_makes_room_for_the_game_and_recovers() {
         .env("BAYLEE_UPDATE_INTO", &into.display().to_string());
     let done = std::panic::catch_unwind(|| {
         e2e::run_with(launch, |client| {
-            client.enter_as_a_guest("Arven")?;
-            client.sit_down_with_the_house()?;
+            // The first press can meet the lobby still arriving.
+            if client.enter_as_a_guest("Arven").is_err() {
+                client.open_the_tables()?;
+            }
+            client.play_the_house_as_a_guest()?;
             let wires = (&game, &update);
             client.wait_for("the first question", Duration::from_secs(60), |s| {
                 s.in_duel() && !s.at("/interaction/pending").is_null()
