@@ -511,6 +511,8 @@ impl World {
     pub async fn sign_in(&mut self) {
         let (token, insert) = common::session_sql(self.lab, "joint", "Joint");
         sql(&self.url(), &insert).await;
+        // A lab table checks its decks as ranked does, against the card table.
+        common::ranked::seed_at(&self.url()).await;
         self.token = token;
     }
 
