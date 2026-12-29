@@ -29,10 +29,11 @@ canvas {
    focuses it; the client draws the text itself. Invisible, but NOT
    `display:none` or `visibility:hidden` — neither can hold focus, and
    focus is the whole point. 16px keeps iOS from zooming on focus. */
-#baylee-text-input {
+#baylee-text-input,
+#baylee-text-area {
   position: fixed;
   left: 0;
-  bottom: 0;
+  top: 0;
   width: 1px;
   height: 1px;
   padding: 0;
