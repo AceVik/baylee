@@ -470,7 +470,7 @@
     {"part": "ranked", "state": "missing", "source": "", "say": "Baylee accounts must be let in: set BAYLEE_AUTH_MODE to central or mixed and leave BAYLEE_REGISTRATION open"},
     {"part": "central", "state": "running", "source": "a gateway token", "say": null},
     {"part": "address", "state": "yours", "source": "https://play.example.org", "say": null},
-    {"part": "who-comes-in", "state": "running", "source": "nobody chose", "say": "Baylee accounts"},
+    {"part": "who-comes-in", "state": "running", "source": "BAYLEE_AUTH_MODE", "say": "guests"},
     {"part": "updates", "state": "running", "source": "version 0.5.2", "say": "0.5.2 is the newest version"}
   ],
   "updates": {
