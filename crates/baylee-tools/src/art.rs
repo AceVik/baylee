@@ -1,5 +1,6 @@
 //! Original art generation.
 
+mod diagrams;
 mod glb;
 mod lantern;
 mod table;
@@ -12,7 +13,7 @@ use clap::Parser;
 #[derive(Parser)]
 #[command(
     name = "art",
-    about = "Original lantern geometry, and what the lobby's table is cut into"
+    about = "The lantern's geometry, what the lobby's table is cut into, and the documentation's pictures"
 )]
 struct Cli {
     /// Override the repository root supplied by the launcher.
@@ -28,6 +29,8 @@ enum Command {
     Lantern(lantern::Args),
     /// Make the shapes of the lobby table's things from their layers.
     LobbyTable(table::Args),
+    /// Stamp the documentation's drawn pictures, dark and light, from their sources.
+    Diagrams(diagrams::Args),
 }
 
 /// Execute art tools from any working directory using the launcher's root.
@@ -53,6 +56,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     match cli.command {
         Command::Lantern(options) => lantern::run(root, &options),
         Command::LobbyTable(options) => table::run(root, &options),
+        Command::Diagrams(options) => diagrams::run(root, &options),
     }
 }
 
