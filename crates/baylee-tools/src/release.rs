@@ -12,6 +12,7 @@ use anyhow::{Result, bail};
 use std::{env, path::Path};
 
 mod artifacts;
+mod central;
 mod check;
 mod draft;
 mod engine;
@@ -75,6 +76,7 @@ Commands:
                                   Check the signed Android build and its signer, write the APK and its
                                   checksum to OUT and print the release notes' section; a CERTIFICATE
                                   that is not the pinned one is refused
+  central-await MINUTES           Wait until the live Central has the revision HEAD links
   assets DIR                      List what a release publishes from DIR, a path a line
   timings OWNER/REPO RUN [ATTEMPT] Show workflow, queue, job and step durations
   pe-icon FILE...                 Verify Windows executable icon resources
@@ -131,6 +133,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ["android-upload", "--unsigned", dir] => mobile::handoff::send(&root.join(dir))?,
         ["android-upload", dir] => mobile::handoff::upload(&root.join(dir))?,
         ["preflight"] => mobile::handoff::preflight()?,
+        ["central-await", minutes] => central::wait(root, minutes)?,
         [
             "android-assets",
             input,
@@ -169,7 +172,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET PACKAGES VERSION|profiles-await DIR COMMIT|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|android-assets INPUT OUT COMMIT VERSION [CERTIFICATE]|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
+            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET PACKAGES VERSION|profiles-await DIR COMMIT|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|android-assets INPUT OUT COMMIT VERSION [CERTIFICATE]|central-await MINUTES|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
         ),
     }
     Ok(())

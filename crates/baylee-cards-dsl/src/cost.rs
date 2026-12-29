@@ -386,7 +386,7 @@ pub enum CostPart {
     RevealChosenPlayer,
     /// Teamwork N: tap any number of untapped creatures you control with total
     /// power N or greater, an optional additional cost to cast a spell
-    /// ([`crate::FaceDef::optional_cost`]). No {T} symbol, so a creature that
+    /// ([`crate::FaceRare::optional_cost`]). No {T} symbol, so a creature that
     /// came under your control this turn may pay (CR 302.6). Appended to
     /// preserve replay identities.
     Teamwork(u8),

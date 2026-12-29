@@ -720,11 +720,17 @@ fn grant_flash_filters_historic_prototype_forms_each_player_and_respects_teferi_
     );
     let mut proto_face = creature_face("Rootwire Probe", "{5}", 5, 5);
     proto_face.types = TypeSet::ARTIFACT.union(TypeSet::CREATURE);
-    proto_face.prototype = Some(Prototype::new(ManaCost::parse("{1}{G}"), 2, 3));
+    proto_face.rare = rare(FaceRare {
+        prototype: Some(Prototype::new(ManaCost::parse("{1}{G}"), 2, 3)),
+        ..FaceRare::NONE
+    });
     let proto_golem = card(C6, proto_face, KeywordSet::EMPTY, &[]);
 
     let mut disg_face = creature_face("Green Stalker", "{1}{G}", 2, 2);
-    disg_face.disguise = Some(ManaCost::parse("{1}{G}"));
+    disg_face.rare = rare(FaceRare {
+        disguise: Some(ManaCost::parse("{1}{G}")),
+        ..FaceRare::NONE
+    });
     let disg_crea = card(C7, disg_face, KeywordSet::EMPTY, &[]);
 
     let opp_sorc = card(

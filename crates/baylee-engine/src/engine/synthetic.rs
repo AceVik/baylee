@@ -16,12 +16,22 @@
 //! nobody reading the test could see.
 
 use super::*;
-use baylee_cards_dsl::{AbilityDef, CardDef, CommanderRule, Coverage, FaceDef, KeywordSet};
+use baylee_cards_dsl::{
+    AbilityDef, CardDef, CommanderRule, Coverage, FaceDef, FaceRare, KeywordSet,
+};
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::preset::{
     AIProfile, DeckEntry, Finish, FormatId, GamePreset, PrintInfo, SeatController, SeatSpec,
 };
 use baylee_core::types::{SupertypeSet, TypeSet};
+
+/// What few cards print, for a face built while a test runs. A card file has
+/// no use for it: `face!` keeps such parts in a constant.
+#[must_use]
+#[allow(clippy::large_types_passed_by_value)] // it moves into the box, and a caller writes it in place
+pub fn rare(parts: FaceRare) -> &'static FaceRare {
+    Box::leak(Box::new(parts))
+}
 
 /// A land face with a name and nothing else on it.
 ///
@@ -41,64 +51,34 @@ pub fn land_face(name: &'static str) -> FaceDef {
         loyalty: None,
         defense: None,
         alternative_costs: &[],
-        prototype: None,
-        freerunning: None,
-        disguise: None,
-        replicate: None,
-        multikicker: None,
-        buyback: None,
         x_mana_color: None,
         x_mana_colors: None,
         extra_target_cost: 0,
         additional_costs: &[],
-        kicked_targets: None,
         mandatory_additional_costs: &[],
         enter_modifiers: &[],
         abilities: &[],
         keywords: KeywordSet::EMPTY,
         color_indicator: baylee_core::color::ColorSet::EMPTY,
         castable_from_hand: false,
-        foretell: None,
-        miracle: None,
-        entwine: None,
-        modes_instead: None,
-        flashback: None,
         flashback_parts: &[],
-        beam_me_up: None,
         delve: false,
         convoke: false,
         improvise: false,
         waterbend: false,
-        cost_reduction: None,
         disturb: false,
         adventure: false,
         flip: false,
         omen: false,
         meld_partner: None,
-        dash: None,
-        blitz: None,
-        mutate: None,
-        morph: None,
-        megamorph: None,
         morph_parts: &[],
-        bestow: None,
         jump_start: false,
         aftermath: false,
-        escape: None,
-        behold_or_pay: None,
-        madness: None,
         bargain: false,
-        emerge: None,
-        squad: None,
-        offspring: None,
-        plot: None,
         casualty: None,
-        impending: None,
         gift: None,
-        warp: None,
-        mayhem: None,
-        optional_cost: None,
         optional_cost_grants_flash: false,
+        rare: &baylee_cards_dsl::rare::NOTHING,
     }
 }
 

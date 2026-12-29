@@ -819,7 +819,10 @@ fn wave17b_mayhem_graveyard_casting_timing_incarnation_and_mayhem_cost_paid() {
     let goblinoid = card(
         C0,
         FaceDef {
-            mayhem: Some(ManaCost::parse("{1}{R}")),
+            rare: rare(FaceRare {
+                mayhem: Some(ManaCost::parse("{1}{R}")),
+                ..FaceRare::NONE
+            }),
             ..creature_face("Mayhem Raider", "{4}{R}", 5, 4)
         },
         KeywordSet::MAYHEM,
@@ -828,7 +831,10 @@ fn wave17b_mayhem_graveyard_casting_timing_incarnation_and_mayhem_cost_paid() {
     let quicksand = card(
         C1,
         FaceDef {
-            mayhem: Some(ManaCost::parse("{1}{B}")),
+            rare: rare(FaceRare {
+                mayhem: Some(ManaCost::parse("{1}{B}")),
+                ..FaceRare::NONE
+            }),
             ..face("Quicksand Probe", "{2}{B}", TypeSet::SORCERY)
         },
         KeywordSet::MAYHEM,

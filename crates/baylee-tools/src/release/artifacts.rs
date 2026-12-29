@@ -151,6 +151,18 @@ pub(super) fn write(
     Ok(())
 }
 
+/// Writes the manifest of the archive `name` that was made from the package
+/// `of`: that package's own, with this archive in the place of its archive
+/// and installers. The signer holds every archive to such a manifest.
+pub(super) fn write_made_from(of: &Path, manifest: &Path, name: &str, sha256: &str) -> Result<()> {
+    let mut data: Value = serde_json::from_slice(&fs::read(of)?)?;
+    data["archive"] = json!(name);
+    data["sha256"] = json!(sha256);
+    data["installers"] = json!({});
+    fs::write(manifest, format!("{}\n", serde_json::to_string(&data)?))?;
+    Ok(())
+}
+
 pub(super) fn verify(
     directory: &Path,
     version: &str,

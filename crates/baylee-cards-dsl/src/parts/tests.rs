@@ -5,8 +5,8 @@ use crate::effect::*;
 use crate::static_ability::*;
 use crate::{
     AbilityDef, AmountCmp, AttackedTargetKind, Condition, CostPart, CounterKind, EnterModifier,
-    FaceDef, Filter, PlayerRel, StaticRule, TargetSourceKind, Trigger, TriggerEventKind, ZoneRef,
-    activated, cost, spell, triggered,
+    FaceDef, FaceRare, Filter, PlayerRel, StaticRule, TargetSourceKind, Trigger, TriggerEventKind,
+    ZoneRef, activated, cost, spell, triggered,
 };
 use baylee_core::color::Color;
 use baylee_core::ids::{PlayerId, SubtypeId};
@@ -597,14 +597,20 @@ fn in_abilities_tokens_and_faces() {
     ];
     static FACES: &[FaceDef] = &[
         FaceDef {
-            optional_cost: Some(crate::Cost {
-                parts: SACRIFICE,
-                ..cost!("{1}")
-            }),
+            rare: &FaceRare {
+                optional_cost: Some(crate::Cost {
+                    parts: SACRIFICE,
+                    ..cost!("{1}")
+                }),
+                ..FaceRare::NONE
+            },
             ..FaceDef::DEFAULT
         },
         FaceDef {
-            kicked_targets: Some(TargetReq::one(TARGET)),
+            rare: &FaceRare {
+                kicked_targets: Some(TargetReq::one(TARGET)),
+                ..FaceRare::NONE
+            },
             ..FaceDef::DEFAULT
         },
         FaceDef {
@@ -620,11 +626,14 @@ fn in_abilities_tokens_and_faces() {
             ..FaceDef::DEFAULT
         },
         FaceDef {
-            cost_reduction: Some(crate::CostReduction::IfTargetsMatch {
-                filter: &SEEN,
-                min_count: 1,
-                amount: 1,
-            }),
+            rare: &FaceRare {
+                cost_reduction: Some(crate::CostReduction::IfTargetsMatch {
+                    filter: &SEEN,
+                    min_count: 1,
+                    amount: 1,
+                }),
+                ..FaceRare::NONE
+            },
             ..FaceDef::DEFAULT
         },
         FaceDef {

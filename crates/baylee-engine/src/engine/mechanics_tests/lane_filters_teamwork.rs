@@ -113,7 +113,10 @@ fn cards() -> Vec<&'static CardDef> {
         plain(
             EFFORT,
             FaceDef {
-                optional_cost: Some(cost!(Teamwork(3))),
+                rare: rare(FaceRare {
+                    optional_cost: Some(cost!(Teamwork(3))),
+                    ..FaceRare::NONE
+                }),
                 ..instant("Effort", "{0}")
             },
             ONE_OR_FIVE,
@@ -121,7 +124,10 @@ fn cards() -> Vec<&'static CardDef> {
         plain(
             PRICED,
             FaceDef {
-                optional_cost: Some(cost!(Teamwork(3))),
+                rare: rare(FaceRare {
+                    optional_cost: Some(cost!(Teamwork(3))),
+                    ..FaceRare::NONE
+                }),
                 ..instant("Priced", "{G}")
             },
             ONE_OR_FIVE,
@@ -139,7 +145,10 @@ fn cards() -> Vec<&'static CardDef> {
         plain(
             BOTH,
             FaceDef {
-                entwine: Some(cost!(Teamwork(3))),
+                rare: rare(FaceRare {
+                    entwine: Some(cost!(Teamwork(3))),
+                    ..FaceRare::NONE
+                }),
                 ..instant("Both", "{0}")
             },
             CHOOSE_ONE,
@@ -193,8 +202,11 @@ fn cards() -> Vec<&'static CardDef> {
         plain(
             CHORUS,
             FaceDef {
-                optional_cost: Some(cost!(Teamwork(3))),
                 convoke: true,
+                rare: rare(FaceRare {
+                    optional_cost: Some(cost!(Teamwork(3))),
+                    ..FaceRare::NONE
+                }),
                 ..instant("Chorus", "{1}")
             },
             ONE_OR_FIVE,
@@ -202,8 +214,11 @@ fn cards() -> Vec<&'static CardDef> {
         plain(
             TROUPE,
             FaceDef {
-                optional_cost: Some(cost!(Teamwork(3))),
                 alternative_costs: FREELY,
+                rare: rare(FaceRare {
+                    optional_cost: Some(cost!(Teamwork(3))),
+                    ..FaceRare::NONE
+                }),
                 ..instant("Troupe", "{0}")
             },
             ONE_OR_FIVE,
