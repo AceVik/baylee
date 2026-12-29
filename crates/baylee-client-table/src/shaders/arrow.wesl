@@ -19,8 +19,7 @@
 // # The browser's budget
 //
 // Uniforms only, no textures — the WebGL2 envelope, kept although the browser
-// build renders through WebGPU now. See `cardmat`'s header. The one loop here
-// has a constant bound and no dynamic indexing, which GLSL ES 3.0 unrolls.
+// build renders through WebGPU now. See `cardmat`'s header.
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::globals;
@@ -57,41 +56,38 @@ struct ArrowParams {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: ArrowParams;
 
-/// How many straight pieces the curve is measured as.
-///
-/// The distance is taken to each *segment* and not to each sampled point, so
-/// this is not a resolution in the way a point sample would be: a mild bow
-/// over twenty pieces is already within a thousandth of a table unit of the
-/// true curve, which is far under a pixel at any camera this table allows.
-/// What it does set is how finely `t` is known, and `t` is what the current
-/// runs on.
-const PIECES: i32 = 20;
-
-/// Distance from `p` to the segment `a`–`b`, and how far along it the nearest
-/// point lies.
-///
-/// `x` is the distance and `y` the parameter, returned together because the
-/// caller wants both and computing the foot of the perpendicular twice is the
-/// whole cost of the function.
-fn sd_piece(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
-    let pa = p - a;
-    let ba = b - a;
-    let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-9), 0.0, 1.0);
-    return vec2<f32>(length(pa - ba * h), h);
-}
+/// How often the nearest point is asked for again. A third step moves it by
+/// less than a thousandth of a table unit on the most bowed arrow there is.
+const STEPS: i32 = 3;
 
 /// The curve, in the arrow's own space: both ends on the x axis and the apex
 /// `bulge` above it.
 ///
-/// A quadratic Bézier's apex sits at `(P0 + 2·P1 + P2) / 4`, so the control
-/// point is lifted *twice* the bulge to put the curve itself at the bulge.
+/// A quadratic Bézier with its control point straight over its middle: `x`
+/// runs evenly with `t`, and `y` is the parabola through the apex.
 fn curve_at(t: f32) -> vec2<f32> {
-    let half = params.chord * 0.5;
-    let p0 = vec2<f32>(-half, 0.0);
-    let p1 = vec2<f32>(0.0, params.bulge * 2.0);
-    let p2 = vec2<f32>(half, 0.0);
-    let s = 1.0 - t;
-    return s * s * p0 + 2.0 * s * t * p1 + t * t * p2;
+    return vec2<f32>(params.chord * (t - 0.5), 4.0 * params.bulge * t * (1.0 - t));
+}
+
+/// The distance from `p` to the curve, and where along it the nearest point
+/// lies.
+///
+/// `x` runs evenly along the curve, so the point straight above or below is a
+/// close first guess, and Newton's method closes the rest in [`STEPS`]: no
+/// chain of straight pieces, of which the nearest had to be looked for. The
+/// bow is far shallower than it is long, so the slope it divides by stays well
+/// off nothing; the `max` is for an arrow between two things that all but
+/// touch.
+fn nearest_on_curve(p: vec2<f32>) -> vec2<f32> {
+    let chord = max(params.chord, 1e-4);
+    var t = clamp(p.x / chord + 0.5, 0.0, 1.0);
+    for (var i = 0; i < STEPS; i++) {
+        let away = curve_at(t) - p;
+        let rise = 4.0 * params.bulge * (1.0 - 2.0 * t);
+        let slope = chord * chord + rise * rise - 8.0 * params.bulge * away.y;
+        t = clamp(t - (chord * away.x + rise * away.y) / max(slope, 0.25 * chord * chord), 0.0, 1.0);
+    }
+    return vec2<f32>(length(curve_at(t) - p), t);
 }
 
 @fragment
@@ -106,19 +102,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     );
 
     // Nearest point on the curve, and where along it that was.
-    var best = vec2<f32>(1e9, 0.0);
-    var prev = curve_at(0.0);
-    for (var i = 1; i <= PIECES; i++) {
-        let u = f32(i) / f32(PIECES);
-        let next = curve_at(u);
-        let hit = sd_piece(p, prev, next);
-        if hit.x < best.x {
-            best = vec2<f32>(hit.x, (f32(i - 1) + hit.y) / f32(PIECES));
-        }
-        prev = next;
-    }
-    let d = best.x;
-    let t = best.y;
+    let nearest = nearest_on_curve(p);
+    let d = nearest.x;
+    let t = nearest.y;
 
     // The head is a triangle laid on the curve: as wide as `head_width` where
     // it starts and closing to nothing at the tip. Widening abruptly is what
@@ -132,8 +118,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let aa = max(fwidth(d), 1e-5);
     let coverage = clamp(0.5 + (stroke - d) / aa, 0.0, 1.0);
     let halo = exp(-max(d - stroke, 0.0) / max(params.width * 1.8, aa)) * 0.26;
+    // Nothing, which the blend leaves as it was: a `discard` would cost a
+    // phone more than the pixel.
     if coverage + halo < 0.015 {
-        discard;
+        return vec4<f32>(0.0);
     }
 
     // The current, and it stops at the head. A dashed arrowhead is a broken
