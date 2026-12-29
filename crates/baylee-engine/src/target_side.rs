@@ -445,7 +445,8 @@ pub fn effects_side(effects: &[Effect], x: u32) -> Option<TargetSide> {
 }
 
 /// [`effects_side`] without the pumps [`amount`] cannot count: what the house
-/// read before it had them (`AIProfile::UNCOUNTED_PUMPS`).
+/// read before it had them (`AIProfile::UNCOUNTED_PUMPS`), and what the encoders of
+/// the trained nets read.
 #[must_use]
 pub fn counted_side(effects: &[Effect], x: u32) -> Option<TargetSide> {
     side(effects, x, 0)
