@@ -67,9 +67,11 @@ enough: `read_pads` does not ask where they come from.
 
 A window behind others hears nothing, and a button that was already down as the
 window comes forward counts only once it was let go. Of several controllers only
-the one leads on which a button went down last: it is heard and it chooses the
-pictures. What the one before held down is over then, the menu round the stick
-and the skip included. Plugging one in changes nothing until it is used.
+the one leads that was used last: a button went down on it, or a stick was held
+away from the middle for 200 ms, which one noisy sample is not. It is heard and
+it chooses the pictures. What the one before held down is over then, the menu
+round the stick and the skip included. Plugging one in changes nothing until it
+is used.
 
 ### Which pictures
 
@@ -121,9 +123,9 @@ directly.
   the settings are not left by it, so with nothing open there the button takes
   the page's own way out (`InShell::bare`), with its question about unsaved
   changes. A room is left by its own button only.
-- **A new question does not hear send** for 350 ms: the press that comes with it
-  was meant for the one before (`Duel::question_number`). Nor does a sheet or a
-  screen that has just come up.
+- **A new question does not hear send** for 350 ms, or less in a hurry (below):
+  the press that comes with it was meant for the one before
+  (`Duel::question_number`). Nor does a sheet or a screen that has just come up.
 - **The skip counts while its question stands.** Let go of after 0.6 s it is the
   next phase, held to 1.5 s the next turn. Another question ends the hold.
 - **What is not seen is not pressed.** After a mouse no ring is drawn, and under
@@ -158,14 +160,17 @@ finger can answer a controller can answer too.
   on *Yes* or on the first row, and never on a refusal. `padmap::asks::begins`
   says for every `Prompt` how a controller answers it. It has no arm for the
   rest, so a new question does not compile until somebody has decided that.
-- **Accept waits** 350 ms on a control of a new question, like Send. Three more
-  rules keep a press from answering what its player has not seen (`reach::Came`):
-  - A ring that was *put* somewhere, on a new question or a menu that opens, is
-    heard only after Accept has been left alone for 350 ms. Who taps on answers
-    nothing. The same goes for the cards after the ring was lost with its
-    question, so that the tap after *Yes* plays no land.
-  - Words that *change* under the ring are not pressed for 350 ms. A control
-    that is drawn anew with the same words is the same one.
+- **Accept waits** 350 ms on a control of a new question, like Send. A player who
+  taps on need not stop for it: the first press after that is heard.
+  - The same holds for a ring that was *put* somewhere, as on a menu that opens,
+    for words that *change* under it, and for the cards after the ring was lost
+    with its question, so that the tap after *Yes* plays no land. What ticks or
+    counts on a control changes no words.
+  - A pass that follows the player's own pass waits only 120 ms, unless something
+    new is on the stack. In the last three seconds of a clock everything waits
+    only 150 ms.
+  - The ring, and the sign of the button that sends, is dim for as long as a press
+    would not be heard.
   - *Concede* and *Leave the table* ask back, and the ring then goes to a row of
     the menu that ends nothing. The player goes to the row again.
 - **Something else in hand** hides the ring. The first press of a button brings it
@@ -192,8 +197,8 @@ finger can answer a controller can answer too.
   chooses once it has been in the middle since: the same button is tapped for
   whole groups with the stick on its way. Letting go does what is chosen, and the
   middle does nothing. Neither does a controller that is unplugged or a window
-  that goes behind another. For 350 ms after a new question only chat, log and
-  piles are done.
+  that goes behind another. Until a new question hears an answer only chat, log
+  and piles are done.
 - **The skip** draws a ring that fills once for the phase and once more for the
   turn, and says which of the two letting go would do.
 - **The signs**: whatever names a key names the controller's button instead while
