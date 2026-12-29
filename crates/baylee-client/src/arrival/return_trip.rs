@@ -133,7 +133,9 @@ fn paint(
         scene: Vec4::new(aspect, clock, flight, 0.),
         state: Vec4::new(3., 1., 0., 0.),
         login: Vec4::ONE,
-    };
+        ..default()
+    }
+    .with_motes();
     if let Ok((_, handle)) = cover.single() {
         if let Some(mut material) = materials.get_mut(&handle.0) {
             material.params = params;

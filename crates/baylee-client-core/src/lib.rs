@@ -115,6 +115,7 @@ pub mod music;
 pub mod notices;
 pub mod padfamily;
 pub mod padmap;
+pub mod passage;
 pub mod paystage;
 pub mod peekchips;
 pub mod phasepace;
