@@ -15,6 +15,8 @@ mod table;
 
 use std::path::PathBuf;
 
+use crate::bench::Corner;
+
 /// The values of one uniform, in the order its scalars lie.
 #[derive(Clone, Debug)]
 pub enum Values {
@@ -67,6 +69,8 @@ pub enum Shape {
     /// The same camera over a rectangle lying on the table: its middle, its
     /// half size.
     Lying([f32; 2], [f32; 2]),
+    /// A die or its shadow, its corners already projected (`dice`).
+    Die(Vec<Corner>),
 }
 
 /// How a drawing meets what is under it.
@@ -109,7 +113,7 @@ pub struct Scene {
 }
 
 impl Scene {
-    fn new(name: &'static str, shader: &'static str, size: [u32; 2]) -> Self {
+    pub(crate) fn new(name: &'static str, shader: &'static str, size: [u32; 2]) -> Self {
         Self {
             name,
             shader,
@@ -124,12 +128,12 @@ impl Scene {
         }
     }
 
-    fn on(mut self, shape: Shape) -> Self {
+    pub(crate) fn on(mut self, shape: Shape) -> Self {
         self.shape = shape;
         self
     }
 
-    fn busy(mut self, at_once: f64) -> Self {
+    pub(crate) fn busy(mut self, at_once: f64) -> Self {
         self.at_once = at_once;
         self
     }
@@ -139,12 +143,12 @@ impl Scene {
         self
     }
 
-    fn blend(mut self, blend: Blend) -> Self {
+    pub(crate) fn blend(mut self, blend: Blend) -> Self {
         self.blend = blend;
         self
     }
 
-    fn with(mut self, name: &'static str, values: &[f32]) -> Self {
+    pub(crate) fn with(mut self, name: &'static str, values: &[f32]) -> Self {
         self.values.push((name, Values::F(values.to_vec())));
         self
     }
@@ -154,7 +158,7 @@ impl Scene {
         self
     }
 
-    fn picture(mut self, name: &'static str, picture: Picture) -> Self {
+    pub(crate) fn picture(mut self, name: &'static str, picture: Picture) -> Self {
         self.pictures.push((name, picture));
         self
     }
@@ -166,5 +170,6 @@ pub fn all() -> Vec<Scene> {
     let mut all = table::scenes();
     all.extend(sky::scenes());
     all.extend(lobby::scenes());
+    all.extend(crate::dice::timed());
     all
 }

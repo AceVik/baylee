@@ -5,11 +5,13 @@
 //! shader-lab budget
 //! shader-lab time   [--tree ...]... [--scene PART]... [--card NAME] [--screen WxH] [--rounds N]
 //! shader-lab draw   --out FOLDER [the same] [--at SECONDS]
+//! shader-lab dice   --out FOLDER [--tree ...] [--card NAME]
 //! ```
 //!
 //! `budget` writes every shader's ceiling anew. Two or more trees are drawn
 //! beside each other: `draw` then says how far the first one's pictures are
-//! from the others', `time` how the times stand. Both need the feature
+//! from the others', `time` how the times stand. `dice` draws the gallery
+//! of `baylee-dice`: every shape in every material. They need the feature
 //! `card`.
 
 use std::path::PathBuf;
@@ -132,8 +134,10 @@ fn main() -> Result<()> {
         "time" => card::time(&asked),
         #[cfg(feature = "card")]
         "draw" => card::draw(&asked),
+        #[cfg(feature = "card")]
+        "dice" => card::dice(&asked),
         #[cfg(not(feature = "card"))]
-        "time" | "draw" => bail!("{what} needs a build with `--features card`"),
-        other => bail!("{other}: cost, budget, time or draw"),
+        "time" | "draw" | "dice" => bail!("{what} needs a build with `--features card`"),
+        other => bail!("{other}: cost, budget, time, draw or dice"),
     }
 }

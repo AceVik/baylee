@@ -20,10 +20,11 @@ const ELSEWHERE: [(&str, &str); 1] = [(
 /// The crates whose sources hold our shaders. Named one by one, and not found
 /// by a walk over `crates`, so that a change to one of them reaches this
 /// crate's tests and a change to the engine does not (`cargo dev gate`).
-const HOLD_SHADERS: [&str; 3] = [
+const HOLD_SHADERS: [&str; 4] = [
     "crates/baylee-client/src",
     "crates/baylee-client-table/src",
     "crates/baylee-client-world/src",
+    "crates/baylee-dice/src",
 ];
 
 /// Every shader of one checkout, by the path Bevy files it under

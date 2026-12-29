@@ -10,6 +10,7 @@ use anyhow::{Context as _, Result};
 use baylee_shader_lab::bench::{Card, Reading, Stand, View};
 use baylee_shader_lab::compare::{apart, page, sheet};
 use baylee_shader_lab::compose::Library;
+use baylee_shader_lab::dice::{gallery, lying};
 use baylee_shader_lab::scenes::{self, Scene};
 use image::RgbaImage;
 
@@ -129,6 +130,51 @@ pub fn draw(asked: &Asked) -> Result<()> {
         }
     }
     page(&drawn).save(out.join("all.png"))?;
+    Ok(())
+}
+
+/// The gallery of dice on the duel's felt, at a desktop's size and at a
+/// phone's, one picture each for every tree.
+pub fn dice(asked: &Asked) -> Result<()> {
+    let out = asked.out.as_ref().context("--out FOLDER")?;
+    std::fs::create_dir_all(out)?;
+    let card = Card::open(&asked.card)?;
+    println!("{}", card.name);
+    let view = View {
+        screen: [3840, 2160],
+        time: asked.time,
+    };
+    for (name, root, library) in asked.libraries()? {
+        for (scale, radius) in [("large", 70.0), ("phone", 19.0)] {
+            let (dice, size) = gallery(radius);
+            let felt = scenes::all()
+                .into_iter()
+                .find(|scene| scene.name.starts_with("felt"))
+                .map(|felt| Scene {
+                    size,
+                    fills: false,
+                    ..felt
+                });
+            let scenes: Vec<Scene> = felt
+                .into_iter()
+                .chain(dice.iter().flat_map(|die| lying(die, size)))
+                .collect();
+            let stands = scenes
+                .iter()
+                .map(|scene| {
+                    let (wgsl, module) = library.module(scene.shader)?;
+                    card.stand(&root, scene, &wgsl, &module, view, false)
+                })
+                .collect::<Result<Vec<Stand>>>()?;
+            let picture = card.layers(
+                &stands.iter().collect::<Vec<_>>(),
+                size,
+                [0.012, 0.016, 0.022, 1.0],
+            )?;
+            picture.save(out.join(format!("dice-{scale}-{name}.png")))?;
+            println!("dice-{scale}-{name}.png {}x{}", size[0], size[1]);
+        }
+    }
     Ok(())
 }
 
