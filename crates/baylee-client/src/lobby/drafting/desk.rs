@@ -5,7 +5,7 @@ use crate::lobby::{Hub, LobbyState};
 use baylee_cards::draft::{
     DraftLobby, DraftPhase, DraftSet, DraftSource, DraftStandings, DraftTable, DraftView,
 };
-use baylee_client_core::social::{Door, Invitation, Key, Offer};
+use baylee_client_core::social::{self, Invitation, Key, Offer};
 use baylee_client_core::{
     i18n::Phrase,
     lobby::{
@@ -183,7 +183,7 @@ pub(in crate::lobby) struct Desk {
     pub(super) edit: DraftDesk,
     pub(super) door: Door,
     /// The pod a friend invited to and what opens it, until they are sent.
-    pub(super) invited: Option<(String, Door)>,
+    pub(super) invited: Option<(String, social::Door)>,
     /// The password of the pod this player waits in, where they set or typed it, for
     /// the friends they invite; and the one a request on its way was sent with.
     pub(super) key: Option<(String, Key)>,

@@ -5,7 +5,7 @@
 use super::fakegw::{Client, Gateway};
 use crate::social::invitation::STANDS_MS;
 use crate::social::{
-    Body, ChatPhrase, Door, Effect, Intent, Invitation, Invited, Key, LineState, Offer,
+    Body, ChatPhrase, ChatPrefs, Door, Effect, Intent, Invitation, Invited, Key, LineState, Offer,
 };
 
 const ALICE: &str = "af03";
@@ -23,13 +23,20 @@ fn pair(friends: bool) -> (Gateway, Client, Client) {
     if friends {
         gw.befriend(ALICE, BOB);
     }
-    let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
-    let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
-    for client in [&mut alice, &mut bob] {
-        client.social.use_account_transport();
-        client.social.on_offer(Some(HERE.into()), None, client.now);
-    }
+    let prefs = ChatPrefs {
+        history_days: 30,
+        ..ChatPrefs::default()
+    };
+    let mut alice = Client::with_prefs(&mut gw, ALICE, "Alice#af03", 1, prefs.clone());
+    let mut bob = Client::with_prefs(&mut gw, BOB, "Bob#0012", 2, prefs);
+    signed_in(&mut alice);
+    signed_in(&mut bob);
     (gw, alice, bob)
+}
+
+fn signed_in(client: &mut Client) {
+    client.social.use_account_transport();
+    client.social.on_offer(Some(HERE.into()), None, client.now);
 }
 
 fn table(offer: Offer, locked: bool, key: Option<&str>) -> Option<Invitation> {
@@ -115,6 +122,8 @@ fn a_password_opens_the_door_and_is_seen_and_kept_nowhere() {
     let held = bob.social.contacts().invites[0].door.clone();
     assert_eq!(held, Door::Key(Key::of(WORD).unwrap()));
     bob.restart(&mut gw);
+    bob.restore(&mut gw);
+    signed_in(&mut bob);
     assert!(bob.social.contacts().invites.is_empty());
     assert_eq!(bob.message_lines(DM).len(), 1);
     assert_eq!(body(&bob).invitation().unwrap().key, None);

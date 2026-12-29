@@ -102,6 +102,14 @@ impl Default for PlayUi {
     }
 }
 
+impl PlayUi {
+    /// Puts the question for a locked table's password away.
+    pub(super) fn close_password(&mut self) {
+        self.password_for = None;
+        self.password_name = None;
+    }
+}
+
 /// The difficulty's wire name.
 fn difficulty(at: usize) -> &'static str {
     baylee_core::preset::AIProfile::NAMED
@@ -1171,8 +1179,7 @@ pub(super) fn close_sheet(state: &mut LobbyState) {
         super::deck_picker::finish(state);
     }
     state.play.picker = false;
-    state.play.password_for = None;
-    state.play.password_name = None;
+    state.play.close_password();
     if matches!(
         state.lobby.focus(),
         Field::RoomName
@@ -1212,8 +1219,7 @@ pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
             || (state.play.password_name.is_none()
                 && !state.lobby.games().iter().any(|game| &game.id == id))
     }) {
-        state.play.password_for = None;
-        state.play.password_name = None;
+        state.play.close_password();
         state.lobby.park_caret();
     }
     if state.starts.open() && !super::room::presets::here(&state) {
