@@ -280,6 +280,9 @@ is sent by the client itself just before zero) and
 `data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
 `example_table` show).
 
+`BAYLEE_DEV_GPU=1` has a `dev-control` client time its render passes on the
+graphics card, for `/perf` (`docs/perf-client.md`).
+
 `BAYLEE_DEV_NOW` (`2026-12-31T23:59:50`, local time) is the moment at which a
 `dev-control` client's clock for the holidays starts; it runs on from there. A
 bad one is named in the log and left aside. `POST /season` of the harness sets it while the client
