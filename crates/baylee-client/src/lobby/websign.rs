@@ -326,10 +326,9 @@ fn go(state: &LobbyState) -> Option<()> {
     let origin = crate::settings::page_origin();
     let query = window.location().search().ok()?;
     let website = webpage::website(origin.as_deref(), &query);
-    window
-        .location()
-        .assign(&sign_in.address(&website, &state.gateway))
-        .ok()
+    // baylee.app asks its question only of a browser that comes from the gateway
+    // it is about, so this request alone names the page.
+    baylee_account_page::leave::for_the_website(&sign_in.address(&website, &state.gateway)).ok()
 }
 
 /// What stands in the sign-in face where the native client has its form: the

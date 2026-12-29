@@ -63,7 +63,9 @@ bytes, as in pairing.
 1. **The page starts.** On the player's press it makes `verifier` and `state`,
    keeps both with the time in `sessionStorage` (this tab, this origin) and goes
    in the same tab to
-   `https://baylee.app/authorize#gateway=<G>&challenge=<…>&state=<…>`.
+   `https://baylee.app/authorize#gateway=<G>&challenge=<…>&state=<…>`, by a link
+   that names its origin (`referrerpolicy="origin"`), as no other request of the
+   page does.
 2. **The website reads and clears the fragment**, signs the player in if needed
    and asks Central about `G` (`WebPlayTarget`). It shows the gateway's name and
    origin as Central has them, the account's `name#tag`, and what the gateway
@@ -77,7 +79,8 @@ bytes, as in pairing.
 4. **The page returns.** `boot.js` reads the fragment and removes it with
    `history.replaceState` before it loads anything else. The state must equal
    the stored one and be younger than ten minutes; the stored pair is deleted
-   either way. Anything else is dropped and the player is told to start again.
+   either way. Anything else signs nobody in, and the player is told to start
+   again.
 5. **The gateway redeems.** The page posts `{code, verifier}` to its own origin
    (`POST /auth/browser/login`). The gateway sends `WebPlayRedeem` under its own
    credential and takes the gateway token through the sign-in it has

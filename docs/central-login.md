@@ -1231,7 +1231,7 @@ the cookie stands, so the page says that this browser is still signed in and how
 to try again.
 
 Tested in `e2e_browser_sign_in` against a stub Central, and the page's half by
-`cargo tools web smoke`, the codes it must drop included: one no tab asked for,
+`cargo tools web smoke`, the way to baylee.app and the codes it must drop included: one no tab asked for,
 one with another state, one that comes after ten minutes.
 
 ## Baylee's own page

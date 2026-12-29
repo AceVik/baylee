@@ -17,6 +17,8 @@ use crate::site::serve::{file, mime};
 /// The longest body a request here has any reason to carry.
 const MAX_BODY: u64 = 64 * 1024;
 
+/// The page of baylee.app a player signs in on. This site stands in for it too.
+pub(super) const WEBSITE: &str = "/authorize";
 /// Where a page sends its reports whose settings name `/sink`, and how long
 /// one may be: it carries a picture.
 const REPORTS: &str = "/sink/client/reports";
@@ -34,6 +36,10 @@ struct Seen {
     reports: Vec<Value>,
     missing: BTreeSet<String>,
     signed_in: Vec<Value>,
+    /// What each visit to the website's page named as the page it came from.
+    left_from: Vec<String>,
+    /// How often the client asked what the gateway offers.
+    configs: usize,
     cookies: usize,
     /// The next code is answered `429`.
     full: bool,
@@ -313,6 +319,16 @@ impl Server {
         self.seen(|seen| read(&seen.table))
     }
 
+    /// How often the client asked what the gateway offers.
+    pub(super) fn configs(&self) -> usize {
+        self.seen(|seen| seen.configs)
+    }
+
+    /// What each visit to the website's page named as the page it came from.
+    pub(super) fn left_from(&self) -> Vec<String> {
+        self.seen(|seen| seen.left_from.clone())
+    }
+
     /// Every sign-in the gateway was asked to finish.
     pub(super) fn signed_in(&self) -> Vec<Value> {
         self.seen(|seen| seen.signed_in.clone())
@@ -370,6 +386,16 @@ impl Site {
             // A page of the same origin that loads nothing.
             Some("/keep") => send(stream, "200 OK", "text/html", &self.headers, b"<p>keep"),
             Some(rest) => self.file(stream, rest, &packings, &wanted),
+            None if path == WEBSITE => {
+                let named = head.lines().find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("referer").then(|| value.trim())
+                });
+                let mut seen = self.seen.lock().expect("nothing panics holding it");
+                seen.left_from.push(named.unwrap_or_default().to_owned());
+                drop(seen);
+                send(stream, "200 OK", "text/html", "", b"<p>website")
+            }
             None => self.gateway(stream, path, &body, known),
         }
     }
@@ -435,13 +461,18 @@ impl Site {
     fn gateway(&self, stream: &TcpStream, path: &str, body: &[u8], known: bool) -> Result<()> {
         let json = "application/json";
         match path {
-            "/auth/config" => send(
-                stream,
-                "200 OK",
-                json,
-                "",
-                br#"{"registration_enabled":false,"registration":"open","guests_enabled":false,"central":true,"web_sign_in":true,"auth_mode":"central","clocks":[]}"#,
-            ),
+            "/auth/config" => {
+                send(
+                    stream,
+                    "200 OK",
+                    json,
+                    "",
+                    br#"{"registration_enabled":false,"registration":"open","guests_enabled":false,"central":true,"web_sign_in":true,"auth_mode":"central","clocks":[]}"#,
+                )?;
+                let mut seen = self.seen.lock().expect("nothing panics holding it");
+                seen.configs += 1;
+                Ok(())
+            }
             "/auth/browser/login" => {
                 let asked = serde_json::from_slice(body).unwrap_or(Value::Null);
                 let mut seen = self.seen.lock().expect("nothing panics holding it");
