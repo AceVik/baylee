@@ -10,6 +10,7 @@ PictureRemoveQuestion = Remove your profile picture?
 PictureRemoveHint = Nobody will see it any more. Your initials take its place.
 # Under the button: what is taken, and the other way in.
 PictureDropHint = PNG, JPEG or WebP. You can also drop a file onto this window.
+PictureKinds = PNG, JPEG or WebP.
 # Under the square that is cut out.
 PictureDragHint = Drag the picture to move it, or use the arrow keys.
 PictureZoom = Zoom

@@ -241,8 +241,13 @@ pub(crate) struct ArtCache {
     queued: VecDeque<String>,
 }
 
-/// How many pictures the art cache holds (§10 #5).
-pub(crate) const ART_CACHED: usize = 1024;
+/// How many pictures the art cache holds (§10 #5): each is 1.1 MB once
+/// decoded, so a phone and a page keep the last few screens of them.
+pub(crate) const ART_CACHED: usize = if crate::textures::SMALL_MEMORY {
+    96
+} else {
+    1024
+};
 
 /// How many new pictures are asked for per frame, so a shelf of forty decks
 /// does not ask forty at once.
@@ -269,6 +274,14 @@ impl ArtFade {
 }
 
 impl ArtCache {
+    /// Keeps the pictures a tile or a row shows, and asks for no more.
+    fn let_go(&mut self) {
+        self.images.retain(|_, held| crate::memory::shown(held));
+        self.order.retain(|url| self.images.contains_key(url));
+        self.seen.retain(|url, _| self.images.contains_key(url));
+        self.queued.clear();
+    }
+
     fn remember(&mut self, url: &str, handle: Handle<Image>) {
         if self.images.len() >= ART_CACHED
             && let Some(old) = self.order.pop_front()
@@ -283,7 +296,8 @@ impl ArtCache {
     /// Asks for these pictures ahead of the screen that shows them (the
     /// deck list landed: Play's hero and the shelf are a press away).
     pub(crate) fn prefetch<'a>(&mut self, urls: impl IntoIterator<Item = &'a str>) {
-        for url in urls {
+        // More than it holds would push its own first pictures out again.
+        for url in urls.into_iter().take(ART_CACHED) {
             if !self.images.contains_key(url) && !self.queued.iter().any(|u| u == url) {
                 self.queued.push_back(url.to_string());
             }
@@ -409,6 +423,13 @@ pub(super) fn load_art(
         budget -= 1;
         let handle = assets.load(url.clone());
         cache.remember(&url, handle);
+    }
+}
+
+/// The system is short of memory (`crate::memory`).
+pub(super) fn let_go(mut asked: MessageReader<crate::memory::LetGo>, mut cache: ResMut<ArtCache>) {
+    if asked.read().count() > 0 {
+        cache.let_go();
     }
 }
 

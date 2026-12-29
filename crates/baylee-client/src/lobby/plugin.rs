@@ -148,6 +148,7 @@ impl Plugin for LobbyPlugin {
         // same frame. The resource is the links plugin's; a lobby without
         // it (a test) simply never hears one.
         app.init_resource::<crate::links::Arrived>();
+        app.add_message::<crate::memory::LetGo>();
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
             Update,
@@ -300,7 +301,12 @@ impl Plugin for LobbyPlugin {
                         (
                             (preview::editions::resolve, thumbnails::load).chain(),
                             thumbnails::prefetch_art,
-                            (thumbnails::load_art, thumbnails::palette::paint).chain(),
+                            (
+                                thumbnails::let_go,
+                                thumbnails::load_art,
+                                thumbnails::palette::paint,
+                            )
+                                .chain(),
                             thumbnails::fade_art,
                             deck_frame::animate_deck_frames,
                         ),
