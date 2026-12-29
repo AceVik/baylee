@@ -234,12 +234,7 @@ async fn a_bad_package_is_refused_and_the_old_version_goes_on() {
 
     let other = another_seed();
     world.publish(&World::pack(T2, &built(T2), &other));
-    refused(
-        &world,
-        "wrongly signed",
-        "0.5.5-t2: the package was refused",
-    )
-    .await;
+    refused(&world, "wrongly signed", "knows no key it is signed with").await;
 
     // The first version's genuine files, offered under the second's names.
     let old = world.release(T1);
