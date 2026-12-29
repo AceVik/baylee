@@ -5,7 +5,7 @@
 
 Gateway unter https://gateway.baylee.app · Fassung [FASSUNG] · Stand: [DATUM]
 
-**Entwurf für die Open Beta, nicht in Kraft.** Vor der Veröffentlichung werden alle Stellen [OFFEN: …] und [ANNAHME: …] geklärt und entfernt und [NAME], [FASSUNG], [DATUM] und [STICHTAG] eingesetzt.
+**Entwurf für die Open Beta, nicht in Kraft.** Vor der Veröffentlichung werden alle Stellen [OFFEN: …] und [ANNAHME: …] geklärt und entfernt und [FASSUNG], [DATUM] und [STICHTAG] eingesetzt.
 
 Diese Bedingungen sind verbindlich in deutscher Sprache. Eine englische Übersetzung gibt es; bei Abweichungen gilt die deutsche Fassung.
 
@@ -51,7 +51,7 @@ Diese Kurzfassung hilft beim Lesen; verbindlich sind die nummerierten Abschnitte
 
 ## 2. Betreiber, Geltungsbereich und Vertragsschluss
 
-**2.1 Betreiber.** Den Gateway und den Feedback-Dienst betreibt [NAME] als Privatperson, unentgeltlich und nicht gewerblich („ich“). Du erreichst mich unter mail@baylee.app und über das Kontaktformular unter https://baylee.app/de/contact. Mein Impressum steht unter https://baylee.app/impressum.
+**2.1 Betreiber.** Den Gateway und den Feedback-Dienst betreibt AceVik als Privatperson, unentgeltlich und nicht gewerblich („ich“). Du erreichst mich unter mail@baylee.app und über das Kontaktformular unter https://baylee.app/de/contact. Name und Anschrift stehen im Impressum: https://baylee.app/impressum.
 
 **2.2 Geltungsbereich.** Diese Bedingungen regeln deine Nutzung des Gateways und des Feedback-Dienstes. Für dein Baylee-Konto und alles bei Baylee Central (Freunde, Gruppen, persönliche Nachrichten, Online-Status, Ranglisten, Aufgaben, Inventar) gelten dessen Bedingungen und Datenschutzerklärung. Fremde Gateways, Forks (Kopien und Abwandlungen von Baylee), Server und Websites betreiben andere in eigener Verantwortung nach eigenen Bedingungen; ich kontrolliere sie nicht. Ich bin nur für Dienste und Programme verantwortlich, die ich selbst betreibe oder veröffentliche (diesen Gateway, den Feedback-Dienst, Baylee Central) und nur sie kann ich ändern oder offline nehmen. Offline gegen den Computer gelten nur die Lizenzen nach Abschn. 14, bei einem Bericht oder der anonymen Zählung die Abschn. 10 und 16.
 
@@ -306,7 +306,7 @@ Auf Deutsch: Baylee ist ein inoffizieller Fan-Inhalt, der nach der Fan Content P
 
 ## 16. Datenschutzinformation nach Art. 13 DSGVO
 
-**16.1 Verantwortlicher.** Verantwortlich für Gateway und Feedback-Dienst ist [NAME], erreichbar unter mail@baylee.app; die Anschrift steht im Impressum (Abschn. 2.1). Einen Datenschutzbeauftragten habe ich nicht benannt (keine Pflicht). Für Baylee Central gilt dessen Datenschutzerklärung (https://baylee.app/datenschutz).
+**16.1 Verantwortlicher.** Verantwortlich für Gateway und Feedback-Dienst ist AceVik, erreichbar unter mail@baylee.app; Name und Anschrift stehen im Impressum (Abschn. 2.1). Einen Datenschutzbeauftragten habe ich nicht benannt (keine Pflicht). Für Baylee Central gilt dessen Datenschutzerklärung (https://baylee.app/datenschutz).
 
 **16.2 Keine Einwilligung durch Annahme.** Mit der Annahme dieser Bedingungen willigst du nicht in eine Datenverarbeitung ein; dieser Abschnitt informiert nur. Eine Einwilligung gibt es nur bei Absturzberichten (Abschn. 10.5).
 
@@ -368,4 +368,4 @@ Von dir veranlasst, nicht von mir weitergegeben sind: Daten, die dein Client unm
 
 **17.3 Unwirksame Bestimmungen.** Ist eine Bestimmung dieser Bedingungen ganz oder teilweise unwirksam, bleibt der Vertrag im Übrigen wirksam. An die Stelle der unwirksamen Bestimmung treten die gesetzlichen Vorschriften.
 
-**17.4 Kontakt.** Fragen zu diesen Bedingungen, Meldungen und Anfragen zu deinen Daten richtest du an [NAME], mail@baylee.app.
+**17.4 Kontakt.** Fragen zu diesen Bedingungen, Meldungen und Anfragen zu deinen Daten richtest du an mail@baylee.app.

@@ -5,7 +5,7 @@
 
 Gateway at https://gateway.baylee.app · Version [VERSION] · As of [DATE]
 
-**Draft for the open beta, not in force.** Before publishing, every [OPEN: …] and [ASSUMPTION: …] is settled and removed, and [NAME], [VERSION], [DATE] and [CUT-OFF] are filled in.
+**Draft for the open beta, not in force.** Before publishing, every [OPEN: …] and [ASSUMPTION: …] is settled and removed, and [VERSION], [DATE] and [CUT-OFF] are filled in.
 
 This is an English translation. The German version is binding; if the two differ, the German version prevails.
 
@@ -51,7 +51,7 @@ This summary is a reading aid; the numbered sections are binding.
 
 ## 2. Operator, scope and conclusion of the contract
 
-**2.1 Operator.** [NAME] runs the gateway and the feedback service as a private individual, free of charge and not commercially ("I"). You can reach me at mail@baylee.app and through the contact form at https://baylee.app/en/contact. My legal notice is at https://baylee.app/impressum.
+**2.1 Operator.** AceVik runs the gateway and the feedback service as a private individual, free of charge and not commercially ("I"). You can reach me at mail@baylee.app and through the contact form at https://baylee.app/en/contact. Name and address are in the legal notice: https://baylee.app/impressum.
 
 **2.2 Scope.** These terms govern your use of the gateway and the feedback service. For your Baylee account and everything at Baylee Central (friends, groups, personal messages, online status, rankings, tasks, inventory), its terms and privacy policy apply. Other people's gateways, forks (copies and adaptations of Baylee), servers and websites are run by others on their own responsibility under their own terms; I do not control them. I am responsible only for services and programs that I run or publish myself (this gateway, the feedback service, Baylee Central), and only those can I change or take offline. When you play offline against the computer, only the licences under sec. 14 apply; for a report or the anonymous count, sec. 10 and 16.
 
@@ -306,7 +306,7 @@ Baylee is not affiliated with Wizards of the Coast.
 
 ## 16. Privacy information under Art. 13 GDPR
 
-**16.1 Controller.** The controller for the gateway and the feedback service is [NAME], reachable at mail@baylee.app; the address is in the legal notice (sec. 2.1). I have not appointed a data protection officer (no obligation). For Baylee Central, its privacy policy applies (https://baylee.app/en/privacy).
+**16.1 Controller.** The controller for the gateway and the feedback service is AceVik, reachable at mail@baylee.app; name and address are in the legal notice (sec. 2.1). I have not appointed a data protection officer (no obligation). For Baylee Central, its privacy policy applies (https://baylee.app/en/privacy).
 
 **16.2 Accepting is not consent.** By accepting these terms you do not consent to any data processing; this section only informs. Consent exists only for crash reports (sec. 10.5).
 
@@ -368,4 +368,4 @@ Initiated by you, not disclosed by me, are: data your client exchanges directly 
 
 **17.3 Invalid provisions.** If a provision of these terms is wholly or partly invalid, the rest of the contract remains valid. The invalid provision is replaced by the statutory provisions.
 
-**17.4 Contact.** Send questions about these terms, notices and requests about your data to [NAME], mail@baylee.app.
+**17.4 Contact.** Send questions about these terms, notices and requests about your data to mail@baylee.app.
