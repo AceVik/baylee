@@ -12209,9 +12209,10 @@ scene is drawn at; the interface over it always has the window's own
 (`graphics::SceneSize`, `scenepass.rs`). Automatic goes by the measured frame
 time (`graphics::LoadWindow`): a phone starts at 75, goes to 60 while time is
 short and up a step after a calm minute, longer each time it had to come back;
-a desktop starts at 100 and keeps a step only if it made the frames faster; a
-browser stays at 100. A number the player chose is kept. Show frame rate is a
-corner counter. Controls rebinds the shell's keys
+a desktop and a browser stay at 100. A number the player chose is kept. The
+adventure is never drawn smaller, has a measurement of its own, and gives up
+its edges' samples for FXAA while time is short on a phone or in a browser. Show
+frame rate is a corner counter. Controls rebinds the shell's keys
 (`KEYBOARD.md` §5): a chord another live action holds is refused naming
 it, nothing written, and the same key again (or *Take it*) moves it
 (`a_rebind_conflict_is_refused_with_its_reason_and_then_taken`).
