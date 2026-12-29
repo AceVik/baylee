@@ -26,10 +26,14 @@
 //! table and every card on it pass the depth test in front of it without a
 //! render-layer or a bias being involved.
 
-use baylee_client_core::sky::SkyPhase;
+use baylee_client_core::sky::{Passage, SkyPhase, palette};
 use bevy::asset::embedded_asset;
+use bevy::mesh::MeshVertexBufferLayoutRef;
+use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, ShaderType};
+use bevy::render::render_resource::{
+    AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+};
 use bevy::shader::ShaderRef;
 
 /// How far in front of the camera the sky stands, in table units.
@@ -47,26 +51,30 @@ pub const SKY_DISTANCE: f32 = 500.0;
 /// every resize for a surface with nothing on it.
 const WIDEST: f32 = 4.0;
 
-/// How fast the sky follows a change of hour, per second.
+/// How long the sky takes to follow a change of setting, in seconds.
 ///
-/// Slow, and it has to be: a dawn takes two hours of the player's clock, so
-/// the only time this rate is visible at all is the moment a player changes
-/// the setting in `settingsui` — and that moment is now the one this number
-/// is chosen for. That sentence is only true because [`hang_sky`] seeds the
-/// sky at the hour it is; a sky that started at noon would spend these six
-/// seconds every launch after dark correcting itself in front of the player.
-/// At 2.5 the crossfade was over inside a second and a half,
-/// which reads as a cut with a smear on it. At 0.55 it takes about six
-/// seconds: long enough that a player watches the stars come out over the
-/// table rather than finding that they have, and short enough that nobody
-/// waits for the setting they just chose.
+/// Long, and it has to be: a dawn takes two hours of the player's clock, so
+/// the only time this is visible at all is the moment a player changes the
+/// setting in `settingsui`, and that moment is the one it is chosen for. The
+/// sun goes down in it, through the gold and the blue hour ([`Passage`]):
+/// long enough that a player watches the stars come out over the table
+/// rather than finding that they have, and short enough that nobody waits
+/// for the setting they just chose.
 ///
-/// It costs nothing when nobody is watching. The rate only applies while the
-/// phase is actually moving, and [`sync_sky`] stops writing the moment it
-/// arrives.
-const FADE_RATE: f32 = 0.55;
-/// Rules changes settle in about 1.2 seconds; ambient changes take six.
-const RULES_FADE_RATE: f32 = 2.5;
+/// It costs nothing when nobody is watching: [`sync_sky`] writes nothing
+/// while the sky stands where it is wanted.
+const AMBIENT_SECONDS: f32 = 6.0;
+/// A change the rules make is an event, and settles in a little over one.
+const RULES_SECONDS: f32 = 1.2;
+
+/// The sky an Advent puzzle is solved under, whatever the hour: night, with
+/// a rest of warmth on the table.
+fn advent_night() -> SkyPhase {
+    SkyPhase {
+        glow: 0.22,
+        ..baylee_client_core::sky::phase(baylee_client_core::sky::SkyMode::Night, 0.0)
+    }
+}
 
 fn sky_target(
     mode: baylee_client_core::sky::SkyMode,
@@ -74,37 +82,92 @@ fn sky_target(
     hour: f32,
 ) -> (SkyPhase, f32) {
     use baylee_client_core::sky::SkyMode;
-    let (mode, rate) = match designation {
-        Some(baylee_view::DayNight::Day) => (SkyMode::Day, RULES_FADE_RATE),
-        Some(baylee_view::DayNight::Night) => (SkyMode::Night, RULES_FADE_RATE),
-        None => (mode, FADE_RATE),
+    let (mode, seconds) = match designation {
+        Some(baylee_view::DayNight::Day) => (SkyMode::Day, RULES_SECONDS),
+        Some(baylee_view::DayNight::Night) => (SkyMode::Night, RULES_SECONDS),
+        None => (mode, AMBIENT_SECONDS),
     };
-    (baylee_client_core::sky::phase(mode, hour), rate)
+    (baylee_client_core::sky::phase(mode, hour), seconds)
 }
 
-/// Everything the sky shader reads.
-#[derive(Clone, Copy, ShaderType, Debug)]
+/// Everything the sky shader reads: the colours of the moment, and in their
+/// fourth components what else it needs. `shaders/sky.wesl` names each.
+#[derive(Clone, Copy, ShaderType, Debug, PartialEq)]
 pub struct SkyParams {
-    /// 0 is full night, 1 is full day.
-    pub day: f32,
-    /// 0 at noon and at midnight, 1 in the middle of a dawn or a dusk.
-    pub glow: f32,
+    zenith: Vec4,
+    middle: Vec4,
+    horizon: Vec4,
+    lit: Vec4,
+    shade: Vec4,
+    glow: Vec4,
+    hills: Vec4,
+    sun: Vec4,
+    moon: Vec4,
+    /// Shared table theme uniform (`ActiveTableTheme` / `TableTheme::to_uniform`).
+    theme: Vec4,
+}
+
+/// How the sky is drawn, whatever its hour.
+#[derive(Clone, Copy, Debug)]
+struct Manner {
     /// The clock everything moves on: [`MOVING`](crate::cardmat::MOVING) or
     /// [`STILL`](crate::cardmat::STILL), the same two values the cards and
     /// the table use.
-    pub motion: f32,
-    /// Atmosphere preference: scales aurora and suspended sparks.
-    pub budget: f32,
-    /// Shared table theme uniform (`ActiveTableTheme` / `TableTheme::to_uniform`).
-    pub theme: Vec4,
+    motion: f32,
+    /// Atmosphere preference: scales the aurora and a theme's sparks.
+    budget: f32,
+    /// 1 for the full detail (`quality::ambient_detail`), 0 for the lighter.
+    detail: f32,
+    /// What the table is dressed as.
+    theme: crate::feltmat::TableTheme,
+}
+
+impl SkyParams {
+    fn of(phase: SkyPhase, manner: Manner) -> Self {
+        let colours = palette(phase);
+        let with = |rgb: [f32; 3], w: f32| Vec3::from_array(rgb).extend(w);
+        Self {
+            zenith: with(colours.zenith, colours.stars),
+            middle: with(colours.middle, phase.day),
+            horizon: with(colours.horizon, colours.cover),
+            lit: with(colours.lit, manner.budget),
+            shade: with(colours.shade, manner.motion),
+            glow: with(colours.glow, colours.glow_strength),
+            hills: with(colours.hills, manner.detail),
+            sun: Vec4::new(colours.sun[0], colours.sun[1], colours.sun_strength, 0.0),
+            moon: Vec4::new(colours.moon[0], colours.moon[1], colours.moon_strength, 0.0),
+            theme: manner.theme.to_uniform(),
+        }
+    }
 }
 
 /// The sky.
-#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug, PartialEq)]
+#[bind_group_data(SkyKey)]
 pub struct SkyMaterial {
-    /// Everything the shader reads. No textures: see `shaders/sky.wesl`.
+    /// Everything the shader reads.
     #[uniform(0)]
-    pub params: SkyParams,
+    params: SkyParams,
+    /// The one picture its fields are read from
+    /// ([`TileNoise`](crate::tilenoise::TileNoise)).
+    #[texture(1)]
+    #[sampler(2)]
+    noise: Handle<Image>,
+}
+
+/// Which sky a pipeline is built for: a themed table's holds the theme's
+/// landscape, the standard one is compiled without any of it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct SkyKey {
+    themed: bool,
+}
+
+impl From<&SkyMaterial> for SkyKey {
+    fn from(material: &SkyMaterial) -> Self {
+        Self {
+            themed: material.params.theme.x > 0.5,
+        }
+    }
 }
 
 impl Material for SkyMaterial {
@@ -121,21 +184,37 @@ impl Material for SkyMaterial {
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Mask(0.0)
     }
+
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        // Nothing is drawn behind it, so there is no depth to leave.
+        if let Some(depth) = &mut descriptor.depth_stencil {
+            depth.depth_write_enabled = Some(false);
+        }
+        if key.bind_group_data.themed
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("THEMED".into());
+        }
+        Ok(())
+    }
 }
 
 /// Marks the one quad, so the phase can be written to it.
 #[derive(Component)]
 pub struct Sky {
-    /// The phase actually on screen, eased towards the one the clock asks
-    /// for. Kept here rather than recomputed because easing towards a target
-    /// needs somewhere to keep where it started.
-    shown: SkyPhase,
+    /// The sky actually on screen, on its way to the one the clock asks for.
+    passage: Passage,
 }
 
 impl Sky {
     /// The eased daylight, shared with the dust and light over the table.
     pub fn daylight(&self) -> f32 {
-        self.shown.day
+        self.passage.shown().day
     }
 }
 
@@ -153,7 +232,7 @@ impl Sky {
 /// day and left to ease towards the truth means a player opening the game at
 /// eleven at night watches a sunset they did not ask for — and a picture that
 /// visibly corrects itself on launch reads as a bug, not as weather.
-/// [`FADE_RATE`] is for a change of *setting*, and on the first frame there
+/// [`AMBIENT_SECONDS`] is for a change of *setting*, and on the first frame there
 /// is nothing to change from.
 pub fn hang_sky(
     mut commands: Commands,
@@ -161,6 +240,7 @@ pub fn hang_sky(
     mut materials: ResMut<Assets<SkyMaterial>>,
     prefs: Res<crate::prefs::Prefs>,
     theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
+    noise: Res<crate::tilenoise::TileNoise>,
     cameras: Query<Entity, With<crate::table::TableCamera>>,
     hung: Query<(), With<Sky>>,
     mut hour: Hour,
@@ -184,25 +264,25 @@ pub fn hang_sky(
     // frame is already right. Advent puzzle tables open directly under a
     // cozy winter starlight night with zero frame-1 flash.
     let start = if active_theme.is_advent() {
-        SkyPhase {
-            day: 0.0,
-            glow: 0.22,
-        }
+        advent_night()
     } else {
         baylee_client_core::sky::phase(prefs.all().sky, hour.now().0)
     };
+    let manner = Manner {
+        motion: crate::cardmat::MOVING,
+        budget: 1.0,
+        detail: 0.0,
+        theme: active_theme,
+    };
     let sky = commands
         .spawn((
-            Sky { shown: start },
+            Sky {
+                passage: Passage::at(start),
+            },
             Mesh3d(quad),
             MeshMaterial3d(materials.add(SkyMaterial {
-                params: SkyParams {
-                    day: start.day,
-                    glow: start.glow,
-                    motion: crate::cardmat::MOVING,
-                    budget: 1.0,
-                    theme: active_theme.to_uniform(),
-                },
+                params: SkyParams::of(start, manner),
+                noise: noise.0.clone(),
             })),
             // The camera looks down its own −z, so the sky stands there,
             // facing back at it.
@@ -263,7 +343,7 @@ pub fn light_the_table(
 
 /// Keeps the sky at the hour it is, and at the setting the player asked for.
 ///
-/// Writes only when the phase actually moves. A sky that reached its target
+/// Writes only when something of it changed. A sky that reached its target
 /// and went on writing would touch a material — and so a uniform upload —
 /// every frame for the rest of the game, which is the same garbage
 /// `sync_zones` exists to avoid.
@@ -277,6 +357,7 @@ pub fn sync_sky(
     mut sky: Query<(&mut Sky, &MeshMaterial3d<SkyMaterial>)>,
     quality: Option<Res<crate::quality::InUse>>,
     theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
+    noise: Res<crate::tilenoise::TileNoise>,
     mut hour: Hour,
 ) {
     let Ok((mut sky, handle)) = sky.single_mut() else {
@@ -286,74 +367,50 @@ pub fn sync_sky(
     let active_theme = theme
         .as_deref()
         .map_or(crate::feltmat::TableTheme::Standard, |t| t.0);
-    let theme_uniform = active_theme.to_uniform();
     let designation = duel.view.as_ref().and_then(|view| view.day_night);
     let (hour, at_once) = hour.now();
-    let (want, fade_rate) = if active_theme.is_advent() && designation.is_none() {
-        (
-            SkyPhase {
-                day: 0.0,
-                glow: 0.22,
-            },
-            RULES_FADE_RATE,
-        )
+    let (want, seconds) = if active_theme.is_advent() && designation.is_none() {
+        (advent_night(), RULES_SECONDS)
     } else {
         sky_target(settings.sky, designation, hour)
     };
+    let seconds = if settings.reduce_motion || at_once {
+        0.0
+    } else {
+        seconds
+    };
+    sky.passage.toward(want, seconds, time.delta_secs());
+    let shown = sky.passage.shown();
+
+    // The table's light comes off the sky on screen and not the one that is
+    // wanted, so that the two change as one.
+    let lit = baylee_client_core::sky::table_light(shown);
+    // Daylight lifts the mineral surface as well as warming it. Work on
+    // the effective multiplier so night remains exactly the existing grade.
+    let base = Vec3::ONE.lerp(Vec3::from_array(lit.rgb), lit.strength);
+    let daylight = Vec3::ONE.lerp(Vec3::new(2.25, 1.90, 1.45), shown.day);
+    light.0 = (base * daylight).extend(1.0);
+
     let motion = if crate::quality::ambient_still(settings.reduce_motion, quality.as_deref()) {
         crate::cardmat::STILL
     } else {
         crate::cardmat::MOVING
     };
-    let ease = if settings.reduce_motion || at_once {
-        1.0
-    } else {
-        1.0 - (-fade_rate * time.delta_secs()).exp()
+    let manner = Manner {
+        motion,
+        budget: settings.atmosphere.budget(),
+        detail: crate::quality::ambient_detail(quality.as_deref()),
+        theme: active_theme,
     };
-
-    let mut next = SkyPhase {
-        day: sky.shown.day + (want.day - sky.shown.day) * ease,
-        glow: sky.shown.glow + (want.glow - sky.shown.glow) * ease,
+    let drawn = SkyMaterial {
+        params: SkyParams::of(shown, manner),
+        noise: noise.0.clone(),
     };
-    // Settle against the target, not the distance travelled in this frame.
-    // A high frame rate otherwise leaves the sky permanently in twilight.
-    if (next.day - want.day).abs() < 1e-4 {
-        next.day = want.day;
+    if materials.get(&handle.0) != Some(&drawn)
+        && let Some(mut material) = materials.get_mut(&handle.0)
+    {
+        *material = drawn;
     }
-    // A forced transition still passes through a warm dawn/dusk, rather
-    // than merely dissolving one static sky into another.
-    next.glow = next.glow.max(4.0 * next.day * (1.0 - next.day));
-    if (next.glow - want.glow).abs() < 1e-4 {
-        next.glow = want.glow;
-    }
-    // The table's light comes off the *eased* phase, and is written before
-    // the early return below rather than after it: the sky stops writing when
-    // it arrives, and the table has to have arrived with it.
-    let lit = baylee_client_core::sky::table_light(next);
-    // Daylight lifts the mineral surface as well as warming it. Work on
-    // the effective multiplier so night remains exactly the existing grade.
-    let base = Vec3::ONE.lerp(Vec3::from_array(lit.rgb), lit.strength);
-    let daylight = Vec3::ONE.lerp(Vec3::new(2.25, 1.90, 1.45), next.day);
-    light.0 = (base * daylight).extend(1.0);
-
-    let Some(mut material) = materials.get_mut(&handle.0) else {
-        return;
-    };
-    let budget = settings.atmosphere.budget();
-    let still = (next.day - sky.shown.day).abs() <= f32::EPSILON
-        && (next.glow - sky.shown.glow).abs() <= f32::EPSILON
-        && (material.params.motion - motion).abs() <= f32::EPSILON
-        && (material.params.budget - budget).abs() <= f32::EPSILON
-        && (material.params.theme - theme_uniform).abs().max_element() <= 1e-4;
-    if still {
-        return;
-    }
-    sky.shown = next;
-    material.params.day = next.day;
-    material.params.glow = next.glow;
-    material.params.motion = motion;
-    material.params.budget = budget;
-    material.params.theme = theme_uniform;
 }
 
 /// The hour on the player's own clock, with its minutes as a fraction.
@@ -413,6 +470,7 @@ pub struct SkyPlugin;
 impl Plugin for SkyPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "shaders/sky.wesl");
+        bevy::shader::load_shader_library!(app, "shaders/sky_themes.wesl");
         app.init_resource::<TableLight>()
             .add_plugins(MaterialPlugin::<SkyMaterial>::default());
     }
@@ -429,92 +487,15 @@ mod transition_tests {
             (baylee_view::DayNight::Day, 1.0),
             (baylee_view::DayNight::Night, 0.0),
         ] {
-            let (phase, rate) = sky_target(SkyMode::Auto, Some(designation), 12.0);
+            let (phase, seconds) = sky_target(SkyMode::Auto, Some(designation), 12.0);
             assert!((phase.day - expected).abs() < f32::EPSILON);
-            assert!(rate > FADE_RATE);
+            assert!(seconds < AMBIENT_SECONDS);
         }
-        let (phase, rate) = sky_target(SkyMode::Night, None, 12.0);
+        let (phase, seconds) = sky_target(SkyMode::Night, None, 12.0);
         assert!(phase.day.abs() < f32::EPSILON);
-        assert!((rate - FADE_RATE).abs() < f32::EPSILON);
+        assert!((seconds - AMBIENT_SECONDS).abs() < f32::EPSILON);
     }
 }
 
 #[cfg(test)]
-mod shader_tests {
-    #[test]
-    fn sky_and_felt_share_cubic_noise_through_bevys_wesl_resolver() {
-        for shader in [
-            include_str!("shaders/sky.wesl"),
-            include_str!("shaders/felt.wesl"),
-        ] {
-            assert!(!shader.contains("fn vnoise("));
-            assert!(shader.lines().any(|line| {
-                line.starts_with("import baylee_client_table::shaders::noise::")
-                    && line.contains("vnoise")
-            }));
-        }
-        crate::cardmat::testing::check_wesl(
-            &[(
-                "baylee_client_table/shaders/noise.wesl",
-                include_str!("shaders/noise.wesl"),
-            )],
-            "baylee_client_table/shaders/noise_probe.wesl",
-            "import baylee_client_table::shaders::noise::{hash_cell, vnoise};\n@fragment fn fragment() -> @location(0) vec4<f32> { return vec4<f32>(vnoise(vec2<f32>(0.25, -0.5)), hash_cell(vec2<i32>(1, 2)), 0.0, 1.0); }",
-        );
-    }
-
-    #[test]
-    fn sky_shader_compiles() {
-        crate::cardmat::tests::check_wgsl(
-            include_str!("shaders/sky.wesl"),
-            &format!(
-                "{}{}",
-                "
-struct VertexOutput { @builtin(position) position: vec4<f32>, };
-struct Globals { time: f32 };
-struct View { main_pass_viewport: vec4<f32> };
-@group(0) @binding(11) var<uniform> globals: Globals;
-@group(0) @binding(0) var<uniform> view: View;
-",
-                include_str!("shaders/noise.wesl")
-            ),
-        );
-    }
-
-    /// Every value noise under the table and in the sky hashes its lattice
-    /// with the one integer hash in `noise.wesl`. The sky and the felt each
-    /// kept a float hash of their own, and one Windows machine drew the sky
-    /// and the table as squares with them (report of 28 September): a hash
-    /// whose float rounding a compiler may change gives a corner two values.
-    #[test]
-    fn the_sky_and_the_felt_hash_their_lattice_in_integers() {
-        for (name, source) in [
-            ("sky.wesl", include_str!("shaders/sky.wesl")),
-            ("felt.wesl", include_str!("shaders/felt.wesl")),
-        ] {
-            assert!(
-                !source.contains("fn hash2"),
-                "{name} keeps a hash of its own instead of noise.wesl's"
-            );
-            assert!(
-                source
-                    .lines()
-                    .any(|line| line.starts_with("import baylee_client_table::shaders::noise::")),
-                "{name} does not import noise.wesl's hash"
-            );
-        }
-        let noise = include_str!("shaders/noise.wesl");
-        let start = noise.find("fn hash2").expect("noise.wesl defines hash2");
-        let body = &noise[start..start + noise[start..].find("\n}").expect("hash2 ends")];
-        assert!(
-            body.contains("vec2<i32>(floor(p))"),
-            "hash2 hashes the cell in integers"
-        );
-        for float_step in ["dot(", "sin(", "fract(h"] {
-            assert!(
-                !body.contains(float_step),
-                "hash2 does float arithmetic: {float_step}"
-            );
-        }
-    }
-}
+mod tests;

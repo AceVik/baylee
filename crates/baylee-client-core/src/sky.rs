@@ -55,8 +55,10 @@ impl SkyMode {
     }
 }
 
-/// The sky at one moment: how much of it is day, and how much of it is the
-/// low sun of a dawn or a dusk.
+/// The sky at one moment.
+///
+/// Everything in it hangs on where the sun stands, and `day` and `glow` are
+/// kept beside it because the table's own light is graded by them.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct SkyPhase {
     /// 0 is full night, 1 is full day, and everything between is a ramp.
@@ -67,6 +69,30 @@ pub struct SkyPhase {
     /// is what the *warm* light is scaled by — a sky that reddened in
     /// proportion to how much night was in it would be reddest at midnight.
     pub glow: f32,
+    /// How high the sun stands: 1 at noon, 0 on the horizon, -1 at the
+    /// darkest hour. The sky's colours are read off it ([`palette`]).
+    pub sun: f32,
+    /// Which end of the day it is, -1 a morning and 1 an evening: a dawn is
+    /// paler and pinker than a dusk.
+    pub side: f32,
+}
+
+impl SkyPhase {
+    /// The sky with the sun at a height, on one side of the day.
+    #[must_use]
+    pub fn at(sun: f32, side: f32) -> Self {
+        let sun = sun.clamp(-1.0, 1.0);
+        let day = ramp(sun, -TWILIGHT, TWILIGHT);
+        Self {
+            day,
+            // A parabola through (0, 0), (0.5, 1) and (1, 0). `Day` and
+            // `Night` land on the ends of it, so a mode a player pinned
+            // carries no dusk at all — which is the point of pinning one.
+            glow: (4.0 * day * (1.0 - day)).clamp(0.0, 1.0),
+            sun,
+            side: side.clamp(-1.0, 1.0),
+        }
+    }
 }
 
 /// When the light starts and finishes arriving, and going again, in hours.
@@ -78,6 +104,17 @@ pub struct SkyPhase {
 const DAWN: (f32, f32) = (5.5, 7.5);
 const DUSK: (f32, f32) = (18.5, 20.5);
 
+/// How far above and below the horizon the sun is over those ramps.
+const TWILIGHT: f32 = 0.3;
+
+/// When the sun stands highest and lowest.
+const NOON: f32 = 13.0;
+const MIDNIGHT: f32 = 25.0;
+
+/// Where a sky that ignores the clock has its sun: high in a clear day, and
+/// far enough below for the darkest night.
+const PINNED_SUN: f32 = 0.85;
+
 /// The sky a mode asks for at a given hour of the player's own clock.
 ///
 /// `hour` is a local wall-clock hour with its minutes as a fraction — 18.75
@@ -85,24 +122,36 @@ const DUSK: (f32, f32) = (18.5, 20.5);
 /// a caller does not have to be careful about what it read off a clock.
 #[must_use]
 pub fn phase(mode: SkyMode, hour: f32) -> SkyPhase {
-    let day = match mode {
-        SkyMode::Day => 1.0,
-        SkyMode::Night => 0.0,
+    match mode {
+        SkyMode::Day => SkyPhase::at(PINNED_SUN, 1.0),
+        SkyMode::Night => SkyPhase::at(-PINNED_SUN, 1.0),
         SkyMode::Auto => {
-            let h = if hour.is_finite() {
+            let hour = if hour.is_finite() {
                 hour.rem_euclid(24.0)
             } else {
-                12.0
+                NOON
             };
-            ramp(h, DAWN.0, DAWN.1) * (1.0 - ramp(h, DUSK.0, DUSK.1))
+            // The day from its darkest hour on, so nothing wraps inside it.
+            let first = MIDNIGHT - 24.0;
+            let h = if hour < first { hour + 24.0 } else { hour };
+            let line = |from: (f32, f32), to: (f32, f32)| {
+                from.1 + (to.1 - from.1) * (h - from.0) / (to.0 - from.0)
+            };
+            let sun = if h < DAWN.0 {
+                line((first, -1.0), (DAWN.0, -TWILIGHT))
+            } else if h < DAWN.1 {
+                line((DAWN.0, -TWILIGHT), (DAWN.1, TWILIGHT))
+            } else if h < NOON {
+                line((DAWN.1, TWILIGHT), (NOON, 1.0))
+            } else if h < DUSK.0 {
+                line((NOON, 1.0), (DUSK.0, TWILIGHT))
+            } else if h < DUSK.1 {
+                line((DUSK.0, TWILIGHT), (DUSK.1, -TWILIGHT))
+            } else {
+                line((DUSK.1, -TWILIGHT), (MIDNIGHT, -1.0))
+            };
+            SkyPhase::at(sun, if h < NOON { -1.0 } else { 1.0 })
         }
-    };
-    SkyPhase {
-        day,
-        // A parabola through (0, 0), (0.5, 1) and (1, 0). `Day` and `Night`
-        // land on the ends of it, so a mode a player pinned carries no dusk
-        // at all — which is the point of pinning one.
-        glow: (4.0 * day * (1.0 - day)).clamp(0.0, 1.0),
     }
 }
 
@@ -111,6 +160,13 @@ fn ramp(x: f32, from: f32, to: f32) -> f32 {
     let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
+
+mod palette;
+mod passage;
+pub use palette::{Palette, palette};
+pub use passage::Passage;
+#[cfg(test)]
+mod tests;
 
 /// What the sky puts on the table, as a colour and how much of it there is.
 ///
@@ -186,7 +242,7 @@ fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 }
 
 #[cfg(test)]
-mod tests {
+mod phase_tests {
     use super::*;
 
     /// Close enough to be the same number. These are ends of a ramp, not

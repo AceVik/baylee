@@ -22,7 +22,7 @@
 //! with in a test.
 
 use crate::feltveins::hash_cell;
-use glam::{IVec2, Vec2};
+use glam::{FloatExt as _, IVec2, Vec2};
 
 /// The picture's side in texels, a power of two.
 pub const SIDE: usize = 512;
