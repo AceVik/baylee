@@ -24,9 +24,8 @@ flowchart TD
 
 Whoever runs a gateway starts one program. It becomes the *supervisor*: it
 starts the gateway proper and its helpers, keeps them running, and is the one
-that fetches new versions. It listens on no port and never opens the
-database. So the part that can replace programs talks to GitHub
-and to nobody else.
+that fetches new versions. It listens on no port and never opens the database.
+So the part that can replace programs talks to GitHub and to nobody else.
 
 ## Is it genuine?
 
@@ -35,11 +34,15 @@ signature over that list. The gateway knows the public key. A package that is
 not signed with the matching secret key, or in which one file differs, is not
 installed.
 
+The program you started yourself is never replaced, so it knows only the keys
+it was built with. Should a release need a newer one, the page in the client
+says so: download the gateway once more and start that.
+
 ## Waiting for the right moment
 
-Most games between people survive a restart. The engine writes down every answer, the gateway
-stores it, and after the restart a new engine plays the answers again. A
-player sees a short pause.
+Most games between people survive a restart. The engine writes down every
+answer, the gateway stores it, and after the restart a new engine plays the
+answers again. A player sees a short pause.
 
 Some games cannot do that, or would suffer from it. The update waits for them:
 
@@ -59,9 +62,11 @@ game.
 ## On trial
 
 A new version has to prove itself on every machine: four hours with at least
-one game played, or a day. If it does not start, or stops by itself again and
-again, the version before it is started, and this gateway never tries the bad
-one again. The log and the page in the client say why.
+one game played, or a day. If it does not start, or if it or one of its
+helpers stops by itself again and again, the version before it is started, and
+this gateway never tries the bad one again. The log and the page in the client
+say why. What is not its fault does not count: a full disk, a database that
+is away, a computer that was switched off.
 
 There is one exception. Now and then a version changes the database so that
 the old one could not read it any more. There would be no way back, so such a
