@@ -971,7 +971,7 @@ struct AccountsQuery {
 }
 
 /// The accounts with a lobby socket open or a chair at a table.
-fn online_ids(app: &crate::AppState) -> std::collections::BTreeSet<String> {
+pub(crate) fn online_ids(app: &crate::AppState) -> std::collections::BTreeSet<String> {
     let mut ids = app.presence.accounts();
     ids.extend(app.lobby.lock().seated_accounts());
     ids

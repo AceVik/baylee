@@ -25,8 +25,11 @@ use super::server::UpdateMode;
 /// The periods the statistics cover, in days.
 pub const PERIODS: [u16; 4] = [7, 30, 90, 365];
 
-/// The hours the server's measurements cover.
-pub const HOURS: [u8; 3] = [1, 6, 24];
+/// The hours the server's measurements cover: up to a day at every gateway, and
+/// a week and 90 days at one that keeps them ([`super::server::Server::kept_since`]).
+pub const HOURS: [u16; 5] = [1, 6, 24, 7 * 24, 90 * 24];
+/// The most a gateway has that keeps none.
+pub const HOURS_IN_MEMORY: u16 = 24;
 
 /// The longest reason of a ban, in characters: its player reads it.
 pub const MAX_BAN_REASON: usize = 500;
@@ -162,8 +165,14 @@ pub enum Question {
     /// [`super::server::Server`].
     Server {
         /// One of [`HOURS`].
-        hours: u8,
+        hours: u16,
     },
+    /// The machine as it is right now. Answered with
+    /// [`super::machine::Machine`].
+    Machine,
+    /// The database and its backup. Answered with
+    /// [`super::database::Database`].
+    Database,
 }
 
 impl Question {
@@ -226,6 +235,8 @@ impl Question {
             Self::Announcements => "/manage/announcements".to_owned(),
             Self::Tables => "/manage/tables".to_owned(),
             Self::Server { hours } => format!("/manage/server?hours={hours}"),
+            Self::Machine => "/manage/machine".to_owned(),
+            Self::Database => "/manage/database".to_owned(),
         }
     }
 }

@@ -521,6 +521,87 @@ ManageNoEngine = No engine is running.
 ManageCurrentBuild = current
 ManageOlderBuild = older, runs out
 ManageThisMachine = This server
+ManageWeekAgo = A week ago
+ManagePeopleAndGames = People and games
+ManageNetOut = Sent
+ManageNetIn = Received
+# Arguments: day
+ManageMeasuredSince = Measured since { $day }, kept for 90 days.
+# Arguments: load
+ManageLoad = Load { $load }
+# Arguments: degrees
+ManageDegrees = { $degrees } °C
+# Arguments: size
+ManageCached = files { $size }
+ManageSwap = Swap
+ManageContainer = Memory of this container
+ManageContainerCores = Cores of this container
+# Arguments: places
+ManageDiskOf = Disk: { $places }
+ManagePlaceSystem = System
+ManagePlaceState = State
+ManagePlacePackages = Versions
+ManagePlacePictures = Uploaded pictures
+ManagePlaceArt = Card images
+ManagePlace = Place
+ManageSize = Size
+ManageFiles = Files
+ManageFillsDisk = What fills the disks
+# Arguments: moment
+ManageCountedAt = Counted: { $moment }
+# Arguments: amount
+ManageAtLeast = at least { $amount }
+ManageCertificate = Certificate
+ManageCertificateGood = Valid
+ManageCertificateOver = It has expired: nobody can connect.
+ManageCertificateName = It is for another address: nobody can connect.
+ManageCertificateRefused = Clients do not trust it.
+ManageCertificateNobody = Nobody answered at the public address.
+ManageCertificateNone = No https address is set (BAYLEE_PUBLIC_URL).
+ManageCertificateSoon = Not looked at yet
+ManageMachineRestart = Restart of the machine
+ManageRestartDue = Due, for updates of the system
+ManageRestartNotDue = Not needed
+ManageMachineUptime = The machine has run for
+ManageSystem = Operating system
+ManageTemperature = Temperature
+ManageNoSensor = This machine has no sensor.
+# Arguments: time
+ManagePoolWait = Wait for a free connection: { $time }
+# Arguments: open, busy
+ManagePool = Of this gateway: { $open }, in use: { $busy }
+ManageStatementsNow = Queries running
+# Arguments: count
+ManageLeftOpen = Left open and idle: { $count }
+# Arguments: span
+ManageOldest = The longest so far: { $span }
+ManageBackupUntold = This gateway is told of no backup. Whoever makes them can name a file with BAYLEE_BACKUP_STAMP.
+ManageBackupEnd = Result
+ManageBackupGood = Complete
+ManageBackupFailed = Failed
+ManageBackupLastGood = Last complete one
+ManageBackupTook = Took
+ManageBackupTested = Last test restore
+ManageLargest = Largest tables
+# Arguments: count
+ManageStoredInAll = Tables in all: { $count }
+ManageStored = Table
+ManageStoredMany = Tables
+ManageStoredRows = Rows
+ManageDeadRows = Dead rows
+ManageCleared = Cleaned up
+ManageAnalysed = Analysed
+ManageStatements = What the gateway asks the database
+# Arguments: moment
+ManageStatementsHow = By what is done and in which tables. Timed since { $moment }.
+ManageDoes = Action
+ManageDoesRead = Reads
+ManageDoesAdd = Adds
+ManageDoesChange = Changes
+ManageDoesDelete = Deletes
+ManageTimes = How often
+ManageAltogether = In all
+ManageStatementsFailed = Failed
 # Baylee Central.
 ManageNewAccounts = New accounts
 ManagePending = Waiting for approval

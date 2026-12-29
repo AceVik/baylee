@@ -1168,7 +1168,7 @@ client"; the page hides and shows, the gateway decides.
   part stays away. Nothing is ever a zero that was not counted.
 - **The gateway's**: overview, tables, finished games, players, cards (blocks
   and how complete the sets are), cards in play, statistics, balance, play
-  times, connections, AI, notices, server. **Central's**: overview, ladder,
+  times, connections, AI, notices, server, database and backups. **Central's**: overview, ladder,
   matches, accounts, AI players, bug reports, Daily, Weekly and Tower, chat,
   gateways, history.
 - **Six groups lie over the sections**, the same six places for a gateway and for
@@ -1177,8 +1177,12 @@ client"; the page hides and shows, the gateway decides.
   page yet has a key, a name and a group already and is in no list
   (`Section::TO_COME`).
 - **One period for the page**: 7, 30 or 90 days, or a year; for what the machine
-  measures the last hour, six or twenty-four. It stays when the section
-  changes.
+  measures the last hour, six or twenty-four, and 7 or 90 days at a gateway that
+  says it keeps them. It stays when the section changes.
+- **The server's page** begins with the machine right now (cores, and what is full
+  against its limit), then what the gateway carries, then the charts, each with
+  the day and the week before as thin lines, then the engines with their games. A
+  gateway from before `GET /manage/machine` has the page of 0.5.4.
 
 What the page says is `baylee_client_core::manage::desk`, without a pixel: each
 section is a `Sheet` of tiles, charts, tables, facts and notes in words, and,

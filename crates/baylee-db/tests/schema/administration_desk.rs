@@ -4,6 +4,7 @@ use super::administration::run;
 use super::{Sandbox, an_account, before};
 use baylee_db::accounts;
 use baylee_db::manage::audit::{self, A_PAGE, Begun, KEPT_DAYS};
+use baylee_db::manage::machine;
 use baylee_db::migration::Migrator;
 use sea_orm::{ActiveModelTrait as _, ConnectionTrait as _, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait as _;
@@ -217,4 +218,86 @@ async fn a_deleted_account_leaves_the_audit_and_its_lines_stay() {
     )
     .await;
     sandbox.close().await;
+}
+
+/// A quarter that is kept twice is there once, a longer step is a mean, and what
+/// is older than 90 days goes with the next one.
+#[tokio::test]
+async fn the_machine_s_quarters_are_kept_for_ninety_days() {
+    let sandbox = Sandbox::open("machine_quarters").await;
+    let db = &sandbox.db;
+    let hour = 1_798_761_600_i64;
+    let at = |secs: i64| time::OffsetDateTime::from_unix_timestamp(secs).expect("a moment");
+    let keep = |secs: i64, cpu: f64| {
+        let measured = [("cpu", cpu), ("games", 2.0), ("load", f64::NAN)];
+        async move {
+            machine::keep(db, at(secs), &measured)
+                .await
+                .expect("it is kept");
+        }
+    };
+    assert_eq!(machine::kept_since(db).await.expect("asked"), None);
+    keep(hour, 0.9).await;
+    keep(hour, 0.25).await;
+    keep(hour + machine::QUARTER, 0.75).await;
+    keep(hour + 4 * machine::QUARTER, 0.5).await;
+    let of = |what: &str, at, value| machine::Kept {
+        what: what.into(),
+        at,
+        value,
+    };
+    let kept = |until, step| async move {
+        machine::kept(db, (hour, until), step)
+            .await
+            .expect("it is read")
+    };
+    assert_eq!(
+        kept(hour + 3600, machine::QUARTER).await,
+        [
+            of("cpu", hour, 0.25),
+            of("games", hour, 2.0),
+            of("cpu", hour + 900, 0.75),
+            of("games", hour + 900, 2.0),
+        ],
+        "what is no number is not kept, and the end is not among them"
+    );
+    let hours: Vec<_> = kept(hour + 7200, 3600)
+        .await
+        .into_iter()
+        .filter(|one| one.what == "cpu")
+        .collect();
+    assert_eq!(hours, [of("cpu", hour, 0.5), of("cpu", hour + 3600, 0.5)]);
+    assert_eq!(
+        machine::kept_since(db).await.expect("asked"),
+        Some(at(hour))
+    );
+    let later = hour + i64::from(machine::KEPT_DAYS) * 86_400 + 1;
+    keep(later, 0.1).await;
+    assert_eq!(
+        machine::kept_since(db).await.expect("asked"),
+        Some(at(hour + 900))
+    );
+}
+
+/// The database says of itself sizes, counts and names of tables.
+#[tokio::test]
+async fn the_database_tells_its_figures_and_its_largest_tables() {
+    let sandbox = Sandbox::open("database_figures").await;
+    let db = &sandbox.db;
+    let figures = machine::figures(db).await.expect("the figures");
+    assert!(figures.size > 0 && figures.connections >= 1, "{figures:?}");
+    assert!(figures.most > 0 && figures.tables > 40, "{figures:?}");
+    assert!(
+        figures
+            .version
+            .starts_with(|sign: char| sign.is_ascii_digit()),
+        "{figures:?}"
+    );
+    let tables = machine::tables(db, 10).await.expect("the tables");
+    assert_eq!(tables.len(), 10);
+    assert!(tables.is_sorted_by(|a, b| a.size >= b.size), "{tables:?}");
+    let names = machine::table_names(db).await.expect("the names");
+    assert_eq!(i64::try_from(names.len()).ok(), Some(figures.tables));
+    assert!(tables.iter().all(|table| names.contains(&table.name)));
+    assert!(names.iter().any(|name| name == "account"));
 }

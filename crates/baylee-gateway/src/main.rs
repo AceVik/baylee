@@ -268,7 +268,7 @@ async fn open_database(
             )
         });
     let pool = store_pool();
-    let db = baylee_db::open(&url, pool)
+    let mut db = baylee_db::open(&url, pool)
         .await
         .unwrap_or_else(|e| panic!("{e:#}"));
     let hold = if supervised {
@@ -286,6 +286,11 @@ async fn open_database(
     baylee_db::migrate(&db)
         .await
         .unwrap_or_else(|e| panic!("{e:#}"));
+    match baylee_db::manage::machine::table_names(&db).await {
+        Ok(tables) => metrics::statements::learn(tables),
+        Err(e) => tracing::warn!("the database's answers are not timed: {e}"),
+    }
+    metrics::statements::listen(&mut db);
     tracing::info!(url = %baylee_db::redacted(&url), pool, "database ready");
 
     // The precons this build plays, offered beside the house decks

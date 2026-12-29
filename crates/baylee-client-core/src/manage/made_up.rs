@@ -46,6 +46,10 @@ pub const ANNOUNCEMENTS: &str = include_str!("made_up/announcements.json");
 pub const TABLES: &str = include_str!("made_up/tables.json");
 /// `GET /manage/server?hours=24`.
 pub const SERVER: &str = include_str!("made_up/server.json");
+/// `GET /manage/machine`; its games are those `/seed` stands.
+pub const MACHINE: &str = include_str!("made_up/machine.json");
+/// `GET /manage/database`.
+pub const DATABASE: &str = include_str!("made_up/database.json");
 
 /// What Baylee Central answers ([`super::central`]).
 pub mod central {

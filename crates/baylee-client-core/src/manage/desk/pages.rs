@@ -107,6 +107,7 @@ fn page(
         (None, Section::Ai) => wins::ai(cx),
         (None, Section::Notices) => people::notices(cx, controls),
         (None, Section::Server) => machine::server(cx, controls),
+        (None, Section::Database) => machine::database(cx, controls),
         (None, Section::Central) => central::central(cx),
         (None, Section::Ladder) => ladder::ladder(cx, controls),
         (None, Section::Matches) => ladder::matches(cx, controls),
@@ -121,7 +122,6 @@ fn page(
         (
             None,
             Section::Services
-            | Section::Database
             | Section::Log
             | Section::Settings
             | Section::Orders

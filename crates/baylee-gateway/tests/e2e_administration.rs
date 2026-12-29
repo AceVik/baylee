@@ -13,14 +13,17 @@ use baylee_client_core::manage::asks::{Order, Question, Sought};
 use baylee_client_core::manage::balance::Balance;
 use baylee_client_core::manage::card_use::{CardList, CardUse};
 use baylee_client_core::manage::connections::Connections;
+use baylee_client_core::manage::database::Database;
 use baylee_client_core::manage::games::{End, GameDecks, GamePage, Played, Sitter};
+use baylee_client_core::manage::machine::Machine;
 use baylee_client_core::manage::modes::Modes;
 use baylee_client_core::manage::notices::{Announcements, Weight};
 use baylee_client_core::manage::play_times::People;
 use baylee_client_core::manage::players::{Decks, Person, PlayerPage};
+use baylee_client_core::manage::server::Server;
 use baylee_client_core::manage::statistics::Statistics;
 use baylee_client_core::manage::tables::Tables;
-use baylee_client_core::manage::{cards, made_up, server};
+use baylee_client_core::manage::{cards, made_up};
 use central_api::wire::GatewayOrder;
 use central_crypto::jwt::OrderClaim;
 use serde::de::DeserializeOwned;
@@ -61,6 +64,8 @@ fn questions() -> Vec<Question> {
         Question::Announcements,
         Question::Tables,
         Question::Server { hours: 24 },
+        Question::Machine,
+        Question::Database,
     ]
     .into_iter()
     .chain(sums(30))
@@ -289,6 +294,34 @@ fn nobody_but_an_administrators_program_comes_in() {
     assert_eq!(house.get(Some(&admin), "/manage/players/none").0, 404);
 }
 
+/// The game `runs` has its engine on the machine's page, the database's page
+/// names tables and no statement, and what is not measured yet is no zero.
+async fn the_machine_and_its_database(house: &House, admin: &str, runs: &str) {
+    let machine = soon("the engine was measured", || {
+        let machine: Machine = answer(house, admin, &Question::Machine);
+        let engine = machine.engines.iter().any(|engine| engine.game_id == runs);
+        engine.then_some(machine)
+    })
+    .await;
+    assert!(!machine.address && machine.certificate.is_none());
+    let database: Database = answer(house, admin, &Question::Database);
+    assert_eq!(database.tables.len(), 10);
+    assert!(database.pool.open.is_some() && database.size > 0);
+    assert!(database.backup.is_none(), "nobody told of one");
+    let asked = &database.statements;
+    assert!(
+        asked
+            .iter()
+            .any(|of| of.tables.iter().any(|t| t == "account")),
+        "{asked:?}"
+    );
+    for hours in [168, 2160] {
+        let long: Server = answer(house, admin, &Question::Server { hours });
+        assert_eq!(long.before.len(), usize::from(hours == 168));
+        assert!(long.kept_since.is_none() && long.history.at.is_empty());
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[allow(clippy::too_many_lines)] // two games, then every page read of them
 async fn the_answers_are_those_the_page_was_built_from() {
@@ -401,6 +434,8 @@ async fn the_answers_are_those_the_page_was_built_from() {
             Question::Announcements => made_up::ANNOUNCEMENTS,
             Question::Tables => made_up::TABLES,
             Question::Server { .. } => made_up::SERVER,
+            Question::Machine => made_up::MACHINE,
+            Question::Database => made_up::DATABASE,
             Question::CardUse { .. } => made_up::CARD_USE,
             Question::Balance { .. } => made_up::BALANCE,
             Question::People { .. } => made_up::PEOPLE,
@@ -411,6 +446,7 @@ async fn the_answers_are_those_the_page_was_built_from() {
         let made: Value = serde_json::from_str(made).expect("json");
         same_shape(&question.path(), &real, &made);
     }
+    the_machine_and_its_database(&house, &admin, &runs).await;
 
     let told: Statistics = answer(&house, &admin, &Question::Statistics { days: 7 });
     assert_eq!(told.daily.day.len(), 7);
@@ -532,7 +568,7 @@ async fn the_answers_are_those_the_page_was_built_from() {
     assert_eq!(real.player.games, 2);
     assert_eq!(real.games.len(), 1, "the one that is over");
     assert_eq!(real.decks, 1);
-    let server: server::Server = answer(&house, &admin, &Question::Server { hours: 1 });
+    let server: Server = answer(&house, &admin, &Question::Server { hours: 1 });
     assert_eq!(server.step_secs, 60);
 }
 

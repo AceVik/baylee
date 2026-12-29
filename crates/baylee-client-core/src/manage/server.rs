@@ -2,6 +2,8 @@
 
 use serde::Deserialize;
 
+pub use super::database::Backup;
+
 /// `GET /manage/server`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -11,11 +13,17 @@ pub struct Server {
     /// Since when it runs. Nothing older is measured.
     pub started_at: String,
     /// The hours asked for.
-    pub hours: u8,
+    pub hours: u16,
     /// Seconds between two points of [`Self::history`].
     pub step_secs: u32,
     /// The measurements.
     pub history: ServerHistory,
+    /// The same hours of days before.
+    pub before: Vec<Before>,
+    /// The first measurement that is kept; none from a gateway that forgets
+    /// them when it stops, and only asked for more than a day where there is
+    /// one.
+    pub kept_since: Option<String>,
     /// The disk the gateway's data lies on.
     pub disk: Option<Disk>,
     /// The database's size.
@@ -152,6 +160,24 @@ pub struct ServerHistory {
     pub db_ms: Vec<Option<f64>>,
     /// The longest of them in the step.
     pub db_ms_max: Vec<Option<f64>>,
+    /// People who are here; from here on empty from an older gateway.
+    pub people: Vec<Option<f64>>,
+    /// How long the games' answers take, 95 of 100.
+    pub answer_ms: Vec<Option<f64>>,
+    /// Bytes that came in a second.
+    pub net_in: Vec<Option<f64>>,
+    /// Bytes that went out a second.
+    pub net_out: Vec<Option<f64>>,
+}
+
+/// The measurements of another time, each under the moment it is compared with.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Before {
+    /// How many days earlier.
+    pub days: u8,
+    /// The measurements.
+    pub history: ServerHistory,
 }
 
 /// A disk.
@@ -186,12 +212,4 @@ pub struct Errors {
     pub last_hour: u64,
     /// In the last 24 hours, or since the gateway started.
     pub last_24h: u64,
-}
-
-/// A backup.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
-pub struct Backup {
-    /// When it was finished.
-    pub at: String,
 }

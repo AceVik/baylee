@@ -21,10 +21,16 @@ pub struct ProcReading {
 pub struct Reading {
     /// CPU jiffies: `(busy, total)` over every core.
     pub cpu: Option<(u64, u64)>,
+    /// Each core's, `(busy, total)`.
+    pub cores: Vec<(u64, u64)>,
     /// The 1-, 5- and 15-minute load averages.
     pub load: Option<[f32; 3]>,
     /// Memory in bytes: `(total, available)`.
     pub mem: Option<(u64, u64)>,
+    /// What else memory holds.
+    pub held: Option<Held>,
+    /// What this gateway's container may use, where it runs in one.
+    pub container: Option<Container>,
     /// The disk at [`DISK_PATH`] in bytes: `(total, free)`.
     pub disk: Option<(u64, u64)>,
     /// Bytes `(received, sent)` over every interface but loopback.
@@ -43,6 +49,30 @@ pub struct Reading {
     pub traffic: Vec<(String, super::Totals)>,
     /// The database.
     pub db: DbReading,
+    /// How many accounts are here.
+    pub people: Option<u32>,
+}
+
+/// What memory holds beside what programs use, in bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Held {
+    /// Files kept in memory, which the kernel lets go of when it needs room.
+    pub cached: u64,
+    /// The swap space there is.
+    pub swap_total: u64,
+    /// Of it in use.
+    pub swap_used: u64,
+}
+
+/// What a container may use and does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
+pub struct Container {
+    /// The most memory it may use, in bytes; `None` for no limit.
+    pub mem_most: Option<u64>,
+    /// What it uses, without files the kernel can let go of.
+    pub mem_used: u64,
+    /// How many cores' worth of time it may use; `None` for no limit.
+    pub cores: Option<f64>,
 }
 
 /// The database as this process sees it.
@@ -51,8 +81,12 @@ pub struct DbReading {
     /// How long the shortest question took, in milliseconds, waiting for a
     /// connection included; `None` while it does not answer.
     pub ms: Option<f64>,
+    /// How long a free connection was waited for, in milliseconds.
+    pub wait_ms: Option<f64>,
     /// Connections in use.
     pub busy: Option<u32>,
+    /// Connections open.
+    pub open: Option<u32>,
     /// The database's size in bytes, asked for once a minute.
     pub size: Option<u64>,
 }
@@ -97,10 +131,15 @@ fn disk() -> Option<(u64, u64)> {
 pub fn read(games: &[(String, u32)]) -> Reading {
     let text = |path: &str| std::fs::read_to_string(path).ok();
     let page = page_size();
+    let stat = text("/proc/stat");
+    let meminfo = text("/proc/meminfo");
     Reading {
-        cpu: text("/proc/stat").as_deref().and_then(cpu_of),
+        cpu: stat.as_deref().and_then(cpu_of),
+        cores: stat.as_deref().map_or_default(cores_of),
         load: text("/proc/loadavg").as_deref().and_then(load_of),
-        mem: text("/proc/meminfo").as_deref().and_then(mem_of),
+        mem: meminfo.as_deref().and_then(mem_of),
+        held: meminfo.as_deref().and_then(held_of),
+        container: container(),
         disk: disk(),
         net: text("/proc/net/dev").as_deref().and_then(net_of),
         sockets: sockets_of_self(),
@@ -148,10 +187,62 @@ fn sockets_of_self() -> Option<u32> {
     u32::try_from(sockets).ok()
 }
 
+/// What this process's container may use. The memory of the machine's own root
+/// group has no limit file, and a service's is not at the root: so the file is
+/// there exactly where a container sees its own group as the root.
+#[cfg(target_os = "linux")]
+fn container() -> Option<Container> {
+    let text = |name: &str| std::fs::read_to_string(format!("/sys/fs/cgroup/{name}")).ok();
+    container_of(
+        &text("memory.max")?,
+        &text("memory.current")?,
+        text("memory.stat").as_deref(),
+        text("cpu.max").as_deref(),
+    )
+}
+
+/// The files of a container's group, version 2.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn container_of(most: &str, now: &str, stat: Option<&str>, cpu: Option<&str>) -> Option<Container> {
+    let files = stat
+        .and_then(|stat| {
+            stat.lines()
+                .find_map(|line| line.strip_prefix("inactive_file "))
+        })
+        .and_then(|bytes| bytes.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+    // `max 100000`, or how many microseconds of every so many.
+    let cores = cpu.and_then(|cpu| {
+        let (share, of) = cpu.trim().split_once(' ')?;
+        let (share, of) = (share.parse::<u32>().ok()?, of.parse::<u32>().ok()?);
+        (of > 0).then(|| f64::from(share) / f64::from(of))
+    });
+    Some(Container {
+        mem_most: most.trim().parse().ok(),
+        mem_used: now.trim().parse::<u64>().ok()?.saturating_sub(files),
+        cores,
+    })
+}
+
 /// `/proc/stat`'s first line: `(busy, total)` jiffies over every core.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn cpu_of(stat: &str) -> Option<(u64, u64)> {
-    let line = stat.lines().find(|l| l.starts_with("cpu "))?;
+    busy_of(stat.lines().find(|l| l.starts_with("cpu "))?)
+}
+
+/// `/proc/stat`'s line for each core, in their order.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn cores_of(stat: &str) -> Vec<(u64, u64)> {
+    stat.lines()
+        .take_while(|line| line.starts_with("cpu"))
+        .filter(|line| !line.starts_with("cpu "))
+        .filter_map(busy_of)
+        .collect()
+}
+
+/// One of those lines: `(busy, total)`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn busy_of(line: &str) -> Option<(u64, u64)> {
     let fields: Vec<u64> = line
         .split_whitespace()
         .skip(1)
@@ -177,16 +268,39 @@ pub fn load_of(loadavg: &str) -> Option<[f32; 3]> {
 /// `/proc/meminfo`: `(MemTotal, MemAvailable)` in bytes.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn mem_of(meminfo: &str) -> Option<(u64, u64)> {
-    let kib = |key: &str| -> Option<u64> {
-        meminfo
-            .lines()
-            .find(|l| l.starts_with(key))?
-            .split_whitespace()
-            .nth(1)?
-            .parse::<u64>()
-            .ok()
-    };
-    Some((kib("MemTotal:")? * 1024, kib("MemAvailable:")? * 1024))
+    Some((
+        bytes_of(meminfo, "MemTotal:")?,
+        bytes_of(meminfo, "MemAvailable:")?,
+    ))
+}
+
+/// `/proc/meminfo`: files held in memory, and the swap space.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn held_of(meminfo: &str) -> Option<Held> {
+    let bytes = |key| bytes_of(meminfo, key);
+    let swap_total = bytes("SwapTotal:").unwrap_or(0);
+    Some(Held {
+        // Memory programs share counts as cached and cannot be let go of.
+        cached: (bytes("Cached:")?
+            + bytes("Buffers:").unwrap_or(0)
+            + bytes("SReclaimable:").unwrap_or(0))
+        .saturating_sub(bytes("Shmem:").unwrap_or(0)),
+        swap_total,
+        swap_used: swap_total.saturating_sub(bytes("SwapFree:").unwrap_or(swap_total)),
+    })
+}
+
+/// The line `key` of `/proc/meminfo`, in bytes.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn bytes_of(meminfo: &str, key: &str) -> Option<u64> {
+    let kib: u64 = meminfo
+        .lines()
+        .find(|line| line.starts_with(key))?
+        .split_whitespace()
+        .nth(1)?
+        .parse()
+        .ok()?;
+    kib.checked_mul(1024)
 }
 
 /// `/proc/net/dev`: bytes `(received, sent)` over every interface but `lo`.
@@ -244,11 +358,20 @@ mod tests {
     #[test]
     fn the_proc_files_are_read_as_the_kernel_writes_them() {
         assert_eq!(cpu_of(STAT), Some((1360, 9560)));
+        assert_eq!(cores_of(STAT), [(680, 4780)]);
         assert_eq!(
             load_of("0.52 0.40 0.31 1/234 5678\n"),
             Some([0.52, 0.40, 0.31])
         );
         assert_eq!(mem_of(MEMINFO), Some((8_192_000_000, 6_144_000_000)));
+        let held = held_of(
+            "MemTotal: 9 kB\nBuffers: 10 kB\nCached: 100 kB\nSwapCached: 7 kB\n\
+             SReclaimable: 20 kB\nShmem: 30 kB\nSwapTotal: 50 kB\nSwapFree: 40 kB\n",
+        );
+        assert_eq!(
+            held.map(|h| [h.cached, h.swap_total, h.swap_used].map(|bytes| bytes / 1024)),
+            Some([100, 50, 10])
+        );
         assert_eq!(net_of(NET), Some((1500, 2700)));
         assert_eq!(uptime_of("12345.67 23456.78\n"), Some(12345));
         // The command name holds a space and a `)`: fields are counted from
@@ -257,7 +380,37 @@ mod tests {
     }
 
     #[test]
+    fn a_container_s_limits_are_read_and_no_limit_is_none() {
+        let some = container_of(
+            "2147483648\n",
+            "900000\n",
+            Some("anon 5\ninactive_file 100000\nactive_file 7\n"),
+            Some("150000 100000\n"),
+        );
+        assert_eq!(
+            some,
+            Some(Container {
+                mem_most: Some(2_147_483_648),
+                mem_used: 800_000,
+                cores: Some(1.5),
+            })
+        );
+        let free = container_of("max\n", "900000\n", None, Some("max 100000\n"));
+        assert_eq!(
+            free,
+            Some(Container {
+                mem_most: None,
+                mem_used: 900_000,
+                cores: None,
+            })
+        );
+        assert_eq!(container_of("max", "", None, None), None);
+    }
+
+    #[test]
     fn a_file_that_is_not_what_it_should_be_reads_as_nothing() {
+        assert_eq!(cores_of("intr 1 2 3\n"), []);
+        assert_eq!(held_of("MemTotal: 10 kB\n"), None);
         assert_eq!(cpu_of("intr 1 2 3\n"), None);
         assert_eq!(cpu_of("cpu 1 2\n"), None);
         assert_eq!(load_of("x y z"), None);
@@ -275,6 +428,8 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert!(got.cpu.is_some());
             assert!(got.mem.is_some());
+            assert!(got.held.is_some());
+            assert!(!got.cores.is_empty());
             assert!(got.load.is_some());
             assert!(got.host_uptime.is_some());
             assert_eq!(got.procs.len(), 1, "this process read off /proc");

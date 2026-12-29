@@ -4,8 +4,9 @@
 //! wins ([`balance`]), when people play ([`people`]), how connections held
 //! ([`connections`]), how the AIs did ([`ai_results`]) and what is played
 //! ([`modes`]), its finished games ([`games`]), its accounts and their bans
-//! ([`players`]), what everybody here was told ([`notices`]) and what the
-//! administrators ordered ([`audit`]). What was there
+//! ([`players`]), what everybody here was told ([`notices`]), what the
+//! administrators ordered ([`audit`]) and what the machine measured and the
+//! database says of itself ([`machine`]). What was there
 //! before any of it is filled in behind the running gateway ([`fill`]).
 //!
 //! Nothing here answers with a sign-in name, an address, a session or a deck's
@@ -21,6 +22,7 @@ pub mod connections;
 pub mod decks;
 pub mod fill;
 pub mod games;
+pub mod machine;
 pub mod modes;
 pub mod notices;
 pub mod people;

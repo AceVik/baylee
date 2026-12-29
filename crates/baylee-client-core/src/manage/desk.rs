@@ -22,7 +22,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::i18n::{Lang, Phrase};
-use crate::manage::asks::{HOURS, PERIODS, Question};
+use crate::manage::asks::{HOURS, HOURS_IN_MEMORY, PERIODS, Question};
 use crate::manage::card_use::CardList;
 use crate::manage::cards::Coverage;
 use crate::manage::central::{AiSettings, Id, ReportState};
@@ -105,7 +105,7 @@ pub enum Act {
     /// Another period.
     Days(u16),
     /// Another stretch of the server's day.
-    Hours(u8),
+    Hours(u16),
     /// One thing closely.
     Open(Detail),
     /// Back from it.
@@ -241,7 +241,7 @@ pub struct Desk {
     /// Where one came from into a detail.
     trail: Vec<(Section, Option<Detail>)>,
     days: u16,
-    hours: u8,
+    hours: u16,
     parts: BTreeMap<Section, u8>,
     views: BTreeMap<&'static str, View>,
     as_tables: BTreeSet<&'static str>,
@@ -943,20 +943,34 @@ impl<'a> Cx<'a> {
         }
     }
 
-    fn hours(&self) -> Control {
+    /// The hours the server is shown for: no more than a day at a gateway that
+    /// did not say that it has more.
+    fn hours(&self) -> u16 {
+        if self.desk.answers.keeps_measurements() {
+            self.desk.hours
+        } else {
+            self.desk.hours.min(HOURS_IN_MEMORY)
+        }
+    }
+
+    fn choice_of_hours(&self) -> Control {
+        let shown = self.hours();
+        let keeps = self.desk.answers.keeps_measurements();
         Control::Choice {
             label: None,
             options: HOURS
                 .into_iter()
+                .filter(|hours| keeps || *hours <= HOURS_IN_MEMORY)
                 .map(|hours| {
+                    let (phrase, count) = if hours > HOURS_IN_MEMORY {
+                        (Phrase::ManagePeriod, usize::from(hours / 24))
+                    } else {
+                        (Phrase::ManageHours, usize::from(hours))
+                    };
                     (
-                        Phrase::ManageHours.fill_count(
-                            self.lang,
-                            usize::from(hours),
-                            &[&hours.to_string()],
-                        ),
+                        phrase.fill_count(self.lang, count, &[&count.to_string()]),
                         Act::Hours(hours),
-                        self.desk.hours == hours,
+                        shown == hours,
                     )
                 })
                 .collect(),

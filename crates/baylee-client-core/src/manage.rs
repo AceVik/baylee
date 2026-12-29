@@ -8,7 +8,8 @@
 //! [`statistics`] and the sums beside them ([`card_use`], [`balance`],
 //! [`play_times`], [`connections`], [`ai_results`], [`modes`]), finished
 //! [`games`], [`players`], [`cards`], [`notices`] to
-//! players, running [`tables`] and the [`server`]. Central's own administrators
+//! players, running [`tables`], the [`server`] over time, its [`machine`] right
+//! now and its [`database`]. Central's own administrators
 //! read Central's answers in [`central`]. Each of them stands made up in
 //! [`made_up`]. The page itself, without its pixels, is [`desk`].
 //!
@@ -23,9 +24,11 @@ pub mod card_use;
 pub mod cards;
 pub mod central;
 pub mod connections;
+pub mod database;
 pub mod desk;
 pub mod games;
 pub mod history;
+pub mod machine;
 pub mod made_up;
 pub mod modes;
 pub mod notices;

@@ -413,6 +413,10 @@ fn the_servers_columns_are_as_long_as_its_time() {
         &history.errors,
         &history.db_ms,
         &history.db_ms_max,
+        &history.people,
+        &history.answer_ms,
+        &history.net_in,
+        &history.net_out,
     ] {
         assert_eq!(column.len(), points);
         assert!(column.iter().any(Option::is_none), "it was away");

@@ -59,6 +59,12 @@ impl Held {
     }
 }
 
+/// Where the packages of the state directory `state` lie.
+#[must_use]
+pub fn packages(state: &Path) -> PathBuf {
+    state.join("packages")
+}
+
 /// The packages of one state directory.
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -72,7 +78,7 @@ impl Store {
     /// # Errors
     /// The directory cannot be made.
     pub fn open(state: &Path, keys: Vec<VerifyingKey>) -> io::Result<Self> {
-        let dir = state.join("packages");
+        let dir = packages(state);
         match baylee_package::create_private_dir(&dir) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
             _ => {}

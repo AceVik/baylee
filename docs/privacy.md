@@ -197,6 +197,7 @@ from sync and normal history pruning and remain until removed locally.
 | That somebody reported a fault in a game, and when; not who | Postgres `game_reported` | as long as the game's record | with the record |
 | What administrators ordered here from the game client or at the console: when, which administrator (their account at Central, or the name given at the console), what, on which account, card, table or setting, with which value, and whether it was done; never a reason or a text | Postgres `audit` | one year; the account it was about until that account's deletion | a line older than a year goes with the next order; the deletion of the account it was about takes the id out and leaves the line, without saying whom it concerned. The administrator who ordered stays named for the year |
 | Which administrator set a limit, a switch or a threshold last, and when | Postgres `setting` (`changed_by`) | until it is set again | the deletion of the administrator's own data here takes the id out |
+| What the gateway's machine measured, by the quarter of an hour: processor, memory, disk, network, requests, errors, answer times, and how many people were here and games ran; numbers alone, nobody named | Postgres `machine_quarter` | 90 days | a quarter older than that goes with the next one |
 | Announcements to everybody on this gateway, and which administrator made each | Postgres `announcement` | indefinitely | nothing |
 | Deck and its history | Postgres `deck`, `deck_version` | indefinitely | `DELETE /decks/{id}`, or the account's deletion |
 | A player's own ban list: its name, format and cards, and whose it is | Postgres `banlists` (`owner`), `banlist_entries` | indefinitely | `DELETE /banlists/{id}`, or the account's deletion |
@@ -752,7 +753,7 @@ at Central on any other.
   was shown them is in memory while the gateway holds that game or its rematch,
   so that they take no chair there. "Since when" is a moment in memory that goes
   when the person does; the measurements are one hour in memory and name games, not
-  people.
+  people; their means are kept for 90 days as numbers alone.
 - **Logs:** ending a game, with the administrator's account at Central and the
   game's id, never the reason. Reading and watching are not logged (owner,
   18.12.2026).

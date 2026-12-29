@@ -12,8 +12,9 @@ use super::super::desk::sheet::Block;
 use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
 use super::super::desk::{Act, Desk, Detail};
 use super::{
-    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, GAME_DECKS, GAMES,
-    MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET, SETS, STATISTICS, TABLES, central,
+    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, DATABASE, GAME_DECKS,
+    GAMES, MACHINE, MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET, SETS, STATISTICS,
+    TABLES, central,
 };
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
@@ -484,6 +485,8 @@ const fn of_gateway(question: &Question) -> &'static str {
         Question::Announcements => ANNOUNCEMENTS,
         Question::Tables => TABLES,
         Question::Server { .. } => SERVER,
+        Question::Machine => MACHINE,
+        Question::Database => DATABASE,
     }
 }
 

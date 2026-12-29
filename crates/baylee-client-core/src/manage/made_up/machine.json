@@ -1,0 +1,61 @@
+{
+  "at": "2026-12-24T18:30:00Z",
+  "platform": "linux",
+  "uptime_secs": 3196800,
+  "restart_due": true,
+  "cores": [0.62, 0.41, 0.35, 0.29, 0.33, 0.22, 0.18, 0.31],
+  "load": [2.14, 1.92, 1.71],
+  "memory": {
+    "total": 33554432000, "used": 12400000000, "cached": 9100000000, "swap_total": 4294967296,
+    "swap_used": 214748364
+  },
+  "container": {"mem_most": 25769803776, "mem_used": 10900000000, "cores": 6.0},
+  "temperatures": [
+    {"what": "coretemp Core 0", "celsius": 58.0, "most": 100.0},
+    {"what": "coretemp Package id 0", "celsius": 61.0, "most": 100.0},
+    {"what": "nvme Composite", "celsius": 44.9, "most": null}
+  ],
+  "disks": [
+    {"total": 512000000000, "used": 148000000000, "places": ["system", "state", "packages"]},
+    {"total": 1000000000000, "used": 871000000000, "places": ["pictures", "art"]}
+  ],
+  "places": [
+    {"place": "state", "bytes": 61440, "files": 14, "whole": true},
+    {"place": "packages", "bytes": 1610612736, "files": 38, "whole": true},
+    {"place": "pictures", "bytes": 5368709120, "files": 21840, "whole": true},
+    {"place": "art", "bytes": 804000000000, "files": 400000, "whole": false}
+  ],
+  "counted_at": "2026-12-24T18:04:00Z",
+  "address": true,
+  "certificate": {
+    "verdict": "good", "until": "2027-02-23T07:12:44Z", "at": "2026-12-24T05:10:30Z"
+  },
+  "engines": [
+    {"game_id": "game-9", "build": "0.5.1", "current": false, "here": true,
+     "cpu": 0.26, "memory": 1181116006, "since": "2026-12-24T13:57:00Z"},
+    {"game_id": "game-0", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.02, "memory": 310000000, "since": "2026-12-24T17:00:00Z"},
+    {"game_id": "019b0000-0000-7000-8000-000000000001", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.23, "memory": 293000000, "since": "2026-12-24T16:13:00Z"},
+    {"game_id": "game-2", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.11, "memory": 276000000, "since": "2026-12-24T15:26:00Z"},
+    {"game_id": "game-3", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.32, "memory": 259000000, "since": "2026-12-24T14:39:00Z"},
+    {"game_id": "game-4", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.2, "memory": 242000000, "since": "2026-12-24T13:52:00Z"},
+    {"game_id": "game-5", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.08, "memory": 225000000, "since": "2026-12-24T17:05:00Z"},
+    {"game_id": "game-6", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.29, "memory": 208000000, "since": "2026-12-24T16:18:00Z"},
+    {"game_id": "019b0000-0000-7000-8000-000000000007", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.17, "memory": 191000000, "since": "2026-12-24T15:31:00Z"},
+    {"game_id": "game-8", "build": "0.5.1", "current": false, "here": true,
+     "cpu": 0.05, "memory": 174000000, "since": "2026-12-24T14:44:00Z"},
+    {"game_id": "game-10", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.14, "memory": 140000000, "since": "2026-12-24T17:10:00Z"},
+    {"game_id": "game-11", "build": "0.5.2", "current": true, "here": true,
+     "cpu": 0.02, "memory": 123000000, "since": "2026-12-24T16:23:00Z"},
+    {"game_id": "game-12", "build": null, "current": false, "here": true,
+     "cpu": 0.23, "memory": 106000000, "since": "2026-12-24T15:36:00Z"}
+  ]
+}

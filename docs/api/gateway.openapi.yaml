@@ -3176,6 +3176,202 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /manage/database:
+    get:
+      summary: A gateway's database and its backup, for its administrator
+      description: |-
+        Its size, its largest tables, its connections, how long the
+        gateway's questions took, and the last backup. A statement is named by what it
+        does and to which tables; its text is never told. A read is not logged.
+      operationId: manage_database
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageDatabase"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/machine:
+    get:
+      summary: A gateway's machine right now, for its administrator
+      description: |-
+        Each core, memory with what it holds, a container's limits,
+        temperatures, the disks the gateway keeps files on and what lies there, its
+        certificate, and the engine of every running game. What this machine does not
+        say is `null` or an empty list. Paths are not told, only what a place is for.
+        A read is not logged.
+      operationId: manage_machine
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageMachine"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/server:
+    get:
+      summary: A gateway's machine over up to 90 days, for its administrator
+      description: |-
+        What the machine, its database and its games used over the last
+        1, 6 or 24 hours, in steps of 1, 5 or 15 minutes, or the last 7 or 90 days, in
+        steps of 1 or 6 hours, with the same hours of the day and the week before; how
+        many requests failed; which builds of the engine run; the disk, and the last
+        backup where the operator lets the gateway know of it. The last day is in
+        memory by the minute; every quarter of an hour is kept for 90 days. A read is
+        not logged.
+      operationId: manage_server
+      tags:
+      - Administration
+      parameters:
+      - name: hours
+        in: query
+        required: true
+        description: How many hours back.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          enum:
+          - 1
+          - 6
+          - 24
+          - 168
+          - 2160
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageServer"
+        "400":
+          description: Another number of hours
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/statistics/modes:
     get:
       summary: What people play at a gateway, for its administrator
@@ -4053,84 +4249,6 @@ paths:
               description: Seconds to wait, where it is a read's bound
         "503":
           description: The gateway's database or Central's keys are unavailable
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-  /manage/server:
-    get:
-      summary: A gateway's machine over a day, for its administrator
-      description: |-
-        What the machine, its database and its games used over the last
-        1, 6 or 24 hours, in steps of 1, 5 or 15 minutes; how many requests failed;
-        which builds of the engine run; the disk, and the last backup where the
-        operator lets the gateway know of it. The measurements are in memory: they
-        begin with the process. A read is not logged.
-      operationId: manage_server
-      tags:
-      - Administration
-      parameters:
-      - name: hours
-        in: query
-        required: true
-        description: How many hours back.
-        schema:
-          type: integer
-          format: int32
-          minimum: 0
-          maximum: 255
-          enum:
-          - 1
-          - 6
-          - 24
-      security:
-      - bearer: []
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ManageServer"
-        "400":
-          description: Another number of hours
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "401":
-          description: >-
-            The bearer is no administrator's session, or Central's last word on it is older
-            than 15 minutes
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "403":
-          description: >-
-            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
-            read
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "429":
-          description: >-
-            More than ten refused bearers from this address in five minutes, or 240
-            requests of this session in a minute
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-          headers:
-            Retry-After:
-              schema:
-                type: integer
-                format: int64
-                minimum: 0
-              description: Seconds to wait
-        "503":
-          description: The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -11369,10 +11487,44 @@ components:
       properties:
         at:
           type: string
-          description: When it was finished.
+          description: When the last one was finished, good or not.
+          format: date-time
+        ok:
+          type: boolean
+          description: Whether it came to a good end.
+        good_at:
+          type:
+          - string
+          - "null"
+          description: When the last one that did was finished; `null` where that is not known.
+          format: date-time
+        bytes:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: Its size, in bytes, where whoever makes them says so.
+        secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: How long it took, in seconds.
+        tested_at:
+          type:
+          - string
+          - "null"
+          description: When one was last restored and found whole.
           format: date-time
       required:
       - at
+      - ok
+      - good_at
+      - bytes
+      - secs
+      - tested_at
       description: A backup.
     BalanceSums:
       type: object
@@ -12242,6 +12394,29 @@ components:
       required:
       - token
       additionalProperties: false
+    CertificateNow:
+      type: object
+      properties:
+        verdict:
+          description: "What a client makes of it: `good`, `over` (it has ended), `name` (it is for another name), `refused` (nobody a client trusts vouches for it) or `unreachable` (nobody answered with TLS)."
+          type: string
+        until:
+          type:
+          - string
+          - "null"
+          description: When it ends, or the first of those it leans on.
+          format: date-time
+        at:
+          type:
+          - string
+          - "null"
+          description: When it was looked at.
+          format: date-time
+      required:
+      - verdict
+      - until
+      - at
+      description: A certificate.
     ChairDeck:
       type: object
       properties:
@@ -13143,6 +13318,32 @@ components:
       - social
       - daily
       description: "`GET /admin/stats`."
+    ContainerNow:
+      type: object
+      properties:
+        mem_most:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: The most memory it may use, in bytes; `null` for no limit.
+        mem_used:
+          type: integer
+          format: int64
+          minimum: 0
+          description: What it uses.
+        cores:
+          type:
+          - number
+          - "null"
+          format: double
+          description: How many cores' worth of time it may use; `null` for no limit.
+      required:
+      - mem_most
+      - mem_used
+      - cores
+      description: A container's limits.
     Converter:
       type: object
       properties:
@@ -13489,6 +13690,40 @@ components:
             - "null"
             format: double
           description: The longest of them in the step.
+        people:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: Accounts that were here.
+        answer_ms:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: >-
+            How long a game took to answer a seat that acted, in milliseconds; `null` where
+            nobody acted.
+        net_in:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: Bytes a second received.
+        net_out:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: Bytes a second sent.
       required:
       - at
       - cpu
@@ -13500,6 +13735,10 @@ components:
       - errors
       - db_ms
       - db_ms_max
+      - people
+      - answer_ms
+      - net_in
+      - net_out
       description: "A day's measurements, a list for each: every list has one value a step, `null` where nothing was measured. A value is the mean of its step unless its name says otherwise."
     Dear:
       type: object
@@ -14470,6 +14709,29 @@ components:
       description: >-
         A report from a client signed in to no gateway; every field named, no other
         taken.
+    Disk:
+      type: object
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Its size, in bytes, as this process could fill it.
+        used:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Of it in use.
+        places:
+          type: array
+          items:
+            $ref: "#/components/schemas/baylee_gateway.metrics.places.Place"
+          description: The places on it.
+      required:
+      - total
+      - used
+      - places
+      description: A disk and which of the places lie on it.
     DiskNow:
       type: object
       properties:
@@ -15194,6 +15456,51 @@ components:
       - engines
       - current
       description: The engines of one build.
+    EngineNow:
+      type: object
+      properties:
+        game_id:
+          type: string
+          description: The game it runs, as `GET /manage/live` names it.
+        build:
+          type:
+          - string
+          - "null"
+          description: Its build, as it names itself.
+        current:
+          type: boolean
+          description: Whether that is this gateway's own.
+        here:
+          type: boolean
+          description: Whether it runs on the gateway's machine.
+        cpu:
+          type:
+          - number
+          - "null"
+          format: double
+          description: The cores it used over the last seconds.
+        memory:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: Its memory, in bytes.
+        since:
+          type:
+          - string
+          - "null"
+          description: Since when its game is played.
+          format: date-time
+      required:
+      - game_id
+      - build
+      - current
+      - here
+      - cpu
+      - memory
+      - since
+      description: An engine and its game.
     Equipment:
       type: object
       additionalProperties: false
@@ -16250,6 +16557,22 @@ components:
       - leader
       - room_list
       description: A violation whose card details are private to the deck owner.
+    HistoryBefore:
+      type: object
+      properties:
+        days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: "How many days earlier: 1 or 7."
+        history:
+          $ref: "#/components/schemas/DayHistory"
+          description: The measurements, each under the `at` of the step it is compared with.
+      required:
+      - days
+      - history
+      description: The measurements of another time, drawn where the asked ones are.
     HostBody:
       type: object
       properties:
@@ -18038,6 +18361,95 @@ components:
       - before
       - hours
       description: "`GET /manage/statistics/connections`."
+    ManageDatabase:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it answered.
+          format: date-time
+        version:
+          type: string
+          description: "`PostgreSQL`'s version."
+        size:
+          type: integer
+          format: int64
+          description: The database's size, in bytes.
+        connections:
+          type: integer
+          format: int64
+          description: Connections to it, this gateway's among them.
+        connections_most:
+          type: integer
+          format: int32
+          description: The most the server takes, for all its databases together.
+        active:
+          type: integer
+          format: int64
+          description: Statements being carried out, as far as this gateway may see.
+        idle_in_transaction:
+          type: integer
+          format: int64
+          description: Connections that hold a transaction open and do nothing.
+        oldest_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: How long the oldest statement has run, in seconds; `null` for none.
+        pool:
+          $ref: "#/components/schemas/PoolShown"
+          description: This gateway's own connections.
+        tables:
+          type: array
+          items:
+            $ref: "#/components/schemas/TableSize"
+          description: The largest tables, at most ten.
+        tables_in_all:
+          type: integer
+          format: int64
+          description: How many tables there are.
+        counted_since:
+          type:
+          - string
+          - "null"
+          description: Since when their rows are counted, where the server was told to begin anew.
+          format: date-time
+        statements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Timed"
+          description: >-
+            What the gateway asked the database, by what a statement does and to which
+            tables, those that took longest altogether first, at most forty.
+        statements_since:
+          type: string
+          description: "Since when they are timed: between 12 and 24 hours ago, or since this gateway started."
+          format: date-time
+        backup:
+          anyOf:
+          - $ref: "#/components/schemas/BackupNow"
+          - type: "null"
+          description: >-
+            The last backup, where the operator lets the gateway know
+            (`BAYLEE_BACKUP_STAMP`).
+      required:
+      - at
+      - version
+      - size
+      - connections
+      - connections_most
+      - active
+      - idle_in_transaction
+      - oldest_secs
+      - pool
+      - tables
+      - tables_in_all
+      - counted_since
+      - statements
+      - statements_since
+      - backup
+      description: "`GET /manage/database`."
     ManageGameDecks:
       type: object
       properties:
@@ -18086,6 +18498,111 @@ components:
       - $ref: "#/components/schemas/ConsoleLive"
       - $ref: "#/components/schemas/Unlisted"
       description: "`GET /manage/live`."
+    ManageMachine:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it answered.
+          format: date-time
+        platform:
+          type: string
+          description: The operating system (`linux`, `macos`, …).
+        uptime_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: How long the machine has run, in seconds.
+        restart_due:
+          type:
+          - boolean
+          - "null"
+          description: >-
+            Whether the machine waits for a restart, for a new kernel or library; `null`
+            where that cannot be told.
+        cores:
+          type: array
+          items:
+            type: number
+            format: double
+          description: How busy each core was over the last seconds, 0 to 1.
+        load:
+          type:
+          - array
+          - "null"
+          items:
+            type: number
+            format: double
+          minItems: 3
+          maxItems: 3
+          description: The 1-, 5- and 15-minute load averages.
+        memory:
+          anyOf:
+          - $ref: "#/components/schemas/MemoryNow"
+          - type: "null"
+          description: The machine's memory.
+        container:
+          anyOf:
+          - $ref: "#/components/schemas/ContainerNow"
+          - type: "null"
+          description: What the container this gateway runs in may use; `null` where it runs in none.
+        temperatures:
+          type: array
+          items:
+            $ref: "#/components/schemas/Temperature"
+          description: The machine's sensors, by name; none in most virtual machines.
+        disks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Disk"
+          description: The disks this gateway keeps files on, each once.
+        places:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaceNow"
+          description: How much lies in each place it keeps them in.
+        counted_at:
+          type:
+          - string
+          - "null"
+          description: When that was counted, which is once an hour.
+          format: date-time
+        address:
+          type: boolean
+          description: >-
+            Whether this gateway was told an `https` address of its own
+            (`BAYLEE_PUBLIC_URL`).
+        certificate:
+          anyOf:
+          - $ref: "#/components/schemas/CertificateNow"
+          - type: "null"
+          description: >-
+            What a client meets there, looked at once a day; `null` without an address and
+            before the first look.
+        engines:
+          type: array
+          items:
+            $ref: "#/components/schemas/EngineNow"
+          description: The engines that run a game, the one with the most memory first.
+      required:
+      - at
+      - platform
+      - uptime_secs
+      - restart_due
+      - cores
+      - load
+      - memory
+      - container
+      - temperatures
+      - disks
+      - places
+      - counted_at
+      - address
+      - certificate
+      - engines
+      description: "`GET /manage/machine`."
     ManageMetrics:
       type: object
       properties:
@@ -18334,23 +18851,38 @@ components:
           format: date-time
         started_at:
           type: string
-          description: Since when this process runs. Nothing older is measured.
+          description: >-
+            Since when this process runs. What was measured before it is kept by the
+            quarter of an hour.
           format: date-time
         hours:
           type: integer
           format: int32
           minimum: 0
-          maximum: 255
+          maximum: 65535
           description: The hours asked for.
         step_secs:
           type: integer
           format: int64
           minimum: 0
           maximum: 4294967295
-          description: "Seconds between two points of `history`: 60, 300 or 900."
+          description: "Seconds between two points of `history`: 60, 300, 900, 3600 or 21600."
         history:
           $ref: "#/components/schemas/DayHistory"
           description: The measurements.
+        before:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryBefore"
+          description: "The same hours of days before, for the same steps: the day before and the week before for a day and less, the week before for a week, nothing for 90 days."
+        kept_since:
+          type:
+          - string
+          - "null"
+          description: >-
+            The first measurement that is kept, at most 90 days ago; `null` before there is
+            one.
+          format: date-time
         disk:
           anyOf:
           - $ref: "#/components/schemas/DiskNow"
@@ -18403,6 +18935,8 @@ components:
       - hours
       - step_secs
       - history
+      - before
+      - kept_since
       - disk
       - db_size
       - engines
@@ -18854,6 +19388,41 @@ components:
       - free_for_all
       - teams
       description: How the seats at a casual table play against each other.
+    MemoryNow:
+      type: object
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How much there is.
+        used:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Of it in use by programs.
+        cached:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Files held in it, which go when a program needs the room.
+        swap_total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The swap space there is.
+        swap_used:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Of it in use.
+      required:
+      - total
+      - used
+      - cached
+      - swap_total
+      - swap_used
+      description: Memory, in bytes.
     MetricsHistory:
       type: object
       properties:
@@ -19393,6 +19962,31 @@ components:
       - events
       additionalProperties: false
       description: One payment.
+    PlaceNow:
+      type: object
+      properties:
+        place:
+          description: "Which: `state`, `packages`, `pictures` or `art`."
+          type: string
+        bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How much lies there, in bytes.
+        files:
+          type: integer
+          format: int64
+          minimum: 0
+          description: In how many files.
+        whole:
+          type: boolean
+          description: Whether all were counted; otherwise there is at least so much.
+      required:
+      - place
+      - bytes
+      - files
+      - whole
+      description: A place files are kept in.
     Play:
       type: object
     PlayerLookup:
@@ -19699,6 +20293,45 @@ components:
       - code
       - name
       description: One set a pool card was printed in.
+    PoolShown:
+      type: object
+      properties:
+        wait_ms:
+          type:
+          - number
+          - "null"
+          format: double
+          description: How long a free one was waited for last, in milliseconds.
+        answer_ms:
+          type:
+          - number
+          - "null"
+          format: double
+          description: >-
+            How long the shortest question took last, in milliseconds; `null` while the
+            database does not answer.
+        open:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: How many are open.
+        busy:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Of them in use.
+      required:
+      - wait_ms
+      - answer_ms
+      - open
+      - busy
+      description: "The way to the database: this gateway's connections."
     PresentLook:
       type: object
       properties:
@@ -22001,6 +22634,44 @@ components:
         What a table holds a deck to. `terms` says all of it; `format` and `list` say
         it to a client before 0.5.0, as far as one format and one list that must be kept
         can.
+    TableSize:
+      type: object
+      properties:
+        table:
+          type: string
+          description: Its name.
+        bytes:
+          type: integer
+          format: int64
+          description: What it takes with its indexes, in bytes.
+        rows:
+          type: integer
+          format: int64
+          description: Its rows, as `PostgreSQL` reckons them.
+        dead:
+          type: integer
+          format: int64
+          description: Rows that were deleted or changed and still take room.
+        cleared_at:
+          type:
+          - string
+          - "null"
+          description: When it was last cleared of them.
+          format: date-time
+        analysed_at:
+          type:
+          - string
+          - "null"
+          description: When it was last looked at for the planner.
+          format: date-time
+      required:
+      - table
+      - bytes
+      - rows
+      - dead
+      - cleared_at
+      - analysed_at
+      description: A table.
     TableState:
       type: string
       enum:
@@ -22157,6 +22828,27 @@ components:
       - revision
       - labels
       description: Team names for participants in this room.
+    Temperature:
+      type: object
+      properties:
+        what:
+          type: string
+          description: Which, as the kernel names it.
+        celsius:
+          type: number
+          format: double
+          description: What it measures, in degrees Celsius.
+        most:
+          type:
+          - number
+          - "null"
+          format: double
+          description: From where on it is too warm, where the kernel says so.
+      required:
+      - what
+      - celsius
+      - most
+      description: One sensor.
     TermsAccepted:
       type: object
       properties:
@@ -22294,6 +22986,55 @@ components:
       - expires_in
       - ticket
       description: A single-use ticket and how long it lives.
+    Timed:
+      type: object
+      properties:
+        does:
+          description: "What the statements do: `read`, `add`, `change` or `delete`."
+          type: string
+        tables:
+          type: array
+          items:
+            type: string
+          description: >-
+            To which tables, three at most; none for a statement about no table of the
+            gateway's.
+        times:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How often.
+        failed:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How often the database refused.
+        median_ms:
+          type: number
+          format: double
+          description: Half of them took no longer, in milliseconds.
+        p95_ms:
+          type: number
+          format: double
+          description: 95 of 100 took no longer.
+        slowest_ms:
+          type: number
+          format: double
+          description: The longest took so long.
+        total_ms:
+          type: number
+          format: double
+          description: All of them together.
+      required:
+      - does
+      - tables
+      - times
+      - failed
+      - median_ms
+      - p95_ms
+      - slowest_ms
+      - total_ms
+      description: What is told of one name.
     Times:
       type: object
       properties:
@@ -22536,6 +23277,15 @@ components:
       - online
       - workers
       description: Counters only, with no identity, address, queue content or credential.
+    baylee_gateway.metrics.places.Place:
+      type: string
+      enum:
+      - system
+      - state
+      - packages
+      - pictures
+      - art
+      description: A place this gateway keeps files in.
 tags:
 - name: Gateway
   description: What the gateway is and whether it is well

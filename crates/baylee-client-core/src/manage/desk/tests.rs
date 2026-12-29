@@ -16,6 +16,8 @@ use crate::manage::games::Played;
 use crate::manage::made_up::stand::{MadeUp, NOW, pages};
 use crate::manage::{Kind, Stage};
 
+mod machine;
+
 const CLOCK: Clock = Clock {
     now: NOW,
     offset: 3_600,
