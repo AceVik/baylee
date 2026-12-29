@@ -44,12 +44,6 @@ pub struct Uses {
 ///
 /// When a query fails.
 pub async fn of(db: &DatabaseConnection, now: OffsetDateTime, days: u16) -> Result<Cards, DbErr> {
-    const SUMS: &str = "SELECT card, sum(decks)::bigint AS decks, \
-            sum(decided)::bigint AS decided, sum(won)::bigint AS won, \
-            sum(cast_times)::bigint AS cast_times, sum(used)::bigint AS used, \
-            sum(cut_off)::bigint AS cut_off, sum(reported)::bigint AS reported \
-        FROM card_day WHERE day >= ($1::timestamptz AT TIME ZONE 'UTC')::date \
-            AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date GROUP BY card ORDER BY card";
     let reading = Reading::begin(db, now, days, &[]).await?;
     let read = reading.read();
     let ever = read
@@ -61,11 +55,18 @@ pub async fn of(db: &DatabaseConnection, now: OffsetDateTime, days: u16) -> Resu
         .iter()
         .map(|row| row.try_get("", "card"))
         .collect::<Result<_, _>>()?;
-    let cards = Cards {
-        now: reading.now().all(SUMS).await?,
-        before: reading.before().all(SUMS).await?,
-        ever,
-    };
+    let [now, before] = reading
+        .halves(
+            "SELECT day >= ($2::timestamptz AT TIME ZONE 'UTC')::date AS now, card, \
+                sum(decks)::bigint AS decks, sum(decided)::bigint AS decided, \
+                sum(won)::bigint AS won, sum(cast_times)::bigint AS cast_times, \
+                sum(used)::bigint AS used, sum(cut_off)::bigint AS cut_off, \
+                sum(reported)::bigint AS reported \
+             FROM card_day WHERE day >= ($1::timestamptz AT TIME ZONE 'UTC')::date \
+                AND day < ($3::timestamptz AT TIME ZONE 'UTC')::date \
+             GROUP BY 1, card ORDER BY card",
+        )
+        .await?;
     reading.finish().await?;
-    Ok(cards)
+    Ok(Cards { now, before, ever })
 }

@@ -90,7 +90,7 @@ pub struct GamePage {
 }
 
 /// One finished game.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Game {
     /// Its id.
@@ -144,6 +144,36 @@ pub struct Chair {
     pub player: Option<String>,
     /// Their account at the gateway, where `player` is one.
     pub account_id: Option<String>,
+    /// Which level of the house AI or which model it was.
+    pub mind: Option<String>,
+    /// The colours of its deck, `WUBRG`; empty for a colourless one.
+    pub colours: Option<String>,
+    /// Its commander, by name.
+    pub commander: Option<String>,
     /// Whether it won.
     pub won: bool,
+}
+
+/// `GET /manage/games/{id}/decks`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct GameDecks {
+    /// Whether the gateway's operator lets no administrator see cards.
+    pub switched_off: bool,
+    /// Whether the asker sits at a table or in a draft with somebody who played it.
+    pub seated: bool,
+    /// The deck of each chair, in the order of the chairs.
+    pub decks: Vec<DeckLines>,
+}
+
+/// The cards of a deck, a line for each name: `4 Forest`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct DeckLines {
+    /// Its commanders.
+    pub commanders: Vec<String>,
+    /// The deck.
+    pub cards: Vec<String>,
+    /// Its sideboard.
+    pub sideboard: Vec<String>,
 }

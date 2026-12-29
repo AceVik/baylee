@@ -5,6 +5,7 @@
 
 #![allow(dead_code)] // each test binary uses its own part of this
 
+pub mod pictures;
 pub mod ranked;
 pub mod webplay;
 use super::common;
@@ -444,6 +445,10 @@ fn good_answer(line: &str, body: &[u8], shared: &Shared) -> Answer {
     match central_api::decode::<Request>(body) {
         Ok(Request::RankedHost { request }) => match ranked::reply(shared, request) {
             Some(response) => json(&Response::RankedHost { response }),
+            None => ("409 Conflict", "application/json", Vec::new()),
+        },
+        Ok(Request::AdventHost { request }) => match pictures::reply(&request) {
+            Some(response) => json(&Response::AdventHost { response }),
             None => ("409 Conflict", "application/json", Vec::new()),
         },
         Ok(Request::RegisterInvalidate { .. }) => json(&Response::Done),

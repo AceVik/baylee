@@ -23,6 +23,8 @@ pub use ranked::{RankedDeck, RankedSeat};
 #[path = "gateway/manage.rs"]
 mod manage;
 #[cfg(feature = "client")]
+pub use event_art::Eyes;
+#[cfg(feature = "client")]
 pub(crate) use manage::listed;
 #[cfg(feature = "client")]
 pub use manage::{Administration, Following, ListedGateway, Reading, Refusal};
@@ -86,6 +88,7 @@ impl Drop for Admission {
 
 /// Strict transport for a centrally approved gateway audience.
 /// Construction validates syntax; only Central can issue an admission ticket for the origin.
+#[derive(Clone)]
 pub struct GatewayHttp {
     origin: String,
     agent: ureq::Agent,

@@ -5,7 +5,7 @@ use sea_orm::{DatabaseConnection, DbErr, FromQueryResult};
 use time::OffsetDateTime;
 
 use super::END;
-use super::period::{Period, Reading};
+use super::period::Reading;
 
 /// The AIs told, those that played most first.
 const AT_MOST: i64 = 100;
@@ -53,36 +53,32 @@ pub async fn of(
     days: u16,
 ) -> Result<[Vec<Results>; 2], DbErr> {
     let reading = Reading::begin(db, now, days, &[]).await?;
-    let both = [
-        results(reading.now()).await?,
-        results(reading.before()).await?,
-    ];
-    reading.finish().await?;
-    Ok(both)
-}
-
-async fn results(period: Period<'_>) -> Result<Vec<Results>, DbErr> {
-    period
-        .all(&format!(
-            "SELECT who, name, count(*) FILTER (WHERE person) AS people, \
-                count(*) FILTER (WHERE person AND won) AS people_won, \
-                count(*) FILTER (WHERE person AND drawn) AS people_drawn, \
-                count(*) FILTER (WHERE NOT person) AS ais, \
-                count(*) FILTER (WHERE NOT person AND won) AS ais_won, \
-                count(*) FILTER (WHERE NOT person AND drawn) AS ais_drawn, \
-                percentile_disc(0.5) WITHIN GROUP (ORDER BY secs) AS median_secs, \
-                percentile_disc(0.5) WITHIN GROUP (ORDER BY turn) AS median_turns, \
-                sum(answers)::bigint AS answers, sum(stood_in)::bigint AS stood_in, \
-                count(*) FILTER (WHERE stood_in > 0) AS games_stood_in \
-             FROM (SELECT s.who, s.name, s.answers, s.stood_in, p.turn, \
+    let results = reading
+        .halves(&format!(
+            "WITH c AS MATERIALIZED (SELECT p.started_at >= $2 AS now, s.who, s.name, s.answers, \
+                    s.stood_in, p.turn, {END} AS ended, \
                     greatest(0, extract(epoch FROM p.ended_at - p.started_at))::bigint AS secs, \
-                    {END} = 'drawn' AS drawn, s.seat = ANY(p.winners) AS won, \
-                    EXISTS (SELECT 1 FROM game_tally_seat o \
-                        WHERE o.game_id = s.game_id AND o.who = 'person') AS person \
+                    s.seat = ANY(p.winners) AS won, \
+                    bool_or(s.who = 'person') OVER (PARTITION BY s.game_id) AS person \
                 FROM game_record p JOIN game_tally_seat s ON s.game_id = p.game_id \
-                WHERE p.started_at >= $1 AND p.started_at < $2 AND s.who <> 'person' \
-                    AND {END} IN ('won', 'given_up', 'drawn')) c \
-             GROUP BY who, name ORDER BY count(*) DESC, who, name NULLS LAST LIMIT {AT_MOST}"
+                WHERE p.started_at >= $1 AND p.started_at < $3), \
+             told AS (SELECT now, who, name, count(*) FILTER (WHERE person) AS people, \
+                    count(*) FILTER (WHERE person AND won) AS people_won, \
+                    count(*) FILTER (WHERE person AND ended = 'drawn') AS people_drawn, \
+                    count(*) FILTER (WHERE NOT person) AS ais, \
+                    count(*) FILTER (WHERE NOT person AND won) AS ais_won, \
+                    count(*) FILTER (WHERE NOT person AND ended = 'drawn') AS ais_drawn, \
+                    percentile_disc(0.5) WITHIN GROUP (ORDER BY secs) AS median_secs, \
+                    percentile_disc(0.5) WITHIN GROUP (ORDER BY turn) AS median_turns, \
+                    sum(answers)::bigint AS answers, sum(stood_in)::bigint AS stood_in, \
+                    count(*) FILTER (WHERE stood_in > 0) AS games_stood_in, \
+                    row_number() OVER (PARTITION BY now \
+                        ORDER BY count(*) DESC, who, name NULLS LAST) AS place \
+                FROM c WHERE who <> 'person' AND ended IN ('won', 'given_up', 'drawn') \
+                GROUP BY now, who, name) \
+             SELECT * FROM told WHERE place <= {AT_MOST} ORDER BY place"
         ))
-        .await
+        .await?;
+    reading.finish().await?;
+    Ok(results)
 }

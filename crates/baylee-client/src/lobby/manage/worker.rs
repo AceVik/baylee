@@ -1,13 +1,20 @@
-//! The page's own thread: it holds the administrator's session at the
-//! gateway and asks it for what the page shows, so neither a slow answer nor
-//! a slow gateway holds a frame or the account's other work.
+//! The page's own threads: they hold the administrator's session at the gateway
+//! and ask it for what the page shows, so neither a slow answer nor a slow
+//! gateway holds a frame or the account's other work.
 //!
-//! The session lives as long as somebody can still ask for something: the
-//! page while it stands, and the table followed unseen, whose every dial needs
-//! a ticket of its own. When both are gone the queue closes and the thread
-//! ends the session at the gateway.
+//! What is asked for waits in one of five queues ([`Lane`]), each with threads of
+//! its own: a sum over a year may take the gateway ten seconds, and an order, the
+//! tables and what Central knows are not to wait for it. What the page shows of
+//! this moment has a thread to itself.
+//!
+//! The session is shared by all of them ([`Session`]) and lives as long as
+//! somebody can still ask for something: the page while it stands, and the table
+//! followed unseen, whose every dial needs a ticket of its own. When both are
+//! gone the queue of the orders closes, and its thread ends the session at the
+//! gateway.
 
 use super::super::central;
+use super::Administrators;
 use baylee_account::admin::client;
 use baylee_account::wire::GatewayAct;
 use baylee_account::{Administration, Error, Following, ListedGateway, Reading, Refusal, Turned};
@@ -16,7 +23,7 @@ use baylee_client_core::manage::desk::orders::Deed;
 use baylee_client_core::manage::desk::section::Side;
 use baylee_client_core::manage::desk::wanted::{Answered, Listed, Trouble, Wanted};
 use baylee_client_core::wsticket::TicketAnswer;
-use std::sync::{Mutex, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 /// How often the session is carried on with Central's newest word. The
@@ -47,13 +54,12 @@ fn acting(error: Error) -> Trouble {
     }
 }
 
-/// What a read that brought nothing comes to. Only a refused session is a right
-/// that is over.
-fn reading(error: Error) -> Trouble {
-    match error {
-        Error::Rejected => Trouble::RightEnded,
-        Error::Busy => Trouble::Busy,
-        _ => Trouble::Unreachable,
+/// What a read of one of the first pages that brought nothing comes to. Every
+/// gateway with an administration has them, so none of them is ever missing.
+fn reading(refusal: Refusal) -> Trouble {
+    match asking(refusal) {
+        Trouble::Missing | Trouble::Unfit | Trouble::StillPlayed => Trouble::Unreachable,
+        trouble => trouble,
     }
 }
 
@@ -66,7 +72,11 @@ fn asking(refusal: Refusal) -> Trouble {
         Refusal::Missing => Trouble::Missing,
         Refusal::Unfit => Trouble::Unfit,
         Refusal::Busy => Trouble::Busy,
-        Refusal::Unproven | Refusal::Conflict | Refusal::Unavailable => Trouble::Unreachable,
+        Refusal::Working => Trouble::Counting,
+        Refusal::Failed => Trouble::Failed,
+        // Of what is read only a game's decks wait for something: its end.
+        Refusal::Conflict => Trouble::StillPlayed,
+        Refusal::Unproven | Refusal::Unavailable => Trouble::Unreachable,
     }
 }
 
@@ -79,7 +89,8 @@ fn ordering(refusal: Refusal) -> Trouble {
         // The ban is lifted, the table is gone, the card is blocked already.
         Refusal::Missing | Refusal::Conflict => Trouble::NotNow,
         Refusal::Busy => Trouble::Busy,
-        Refusal::Unavailable => Trouble::Unreachable,
+        Refusal::Failed => Trouble::Failed,
+        Refusal::Working | Refusal::Unavailable => Trouble::Unreachable,
     }
 }
 
@@ -88,10 +99,11 @@ fn ordering(refusal: Refusal) -> Trouble {
 /// question, leave the gateway's part of the page as it is.
 fn at_central(error: Error) -> Trouble {
     match error {
-        Error::Rejected | Error::TermsRequired => Trouble::Missing,
+        // One from before the question, whichever way it says so.
+        Error::Rejected | Error::TermsRequired | Error::UpdateRequired => Trouble::Missing,
         Error::Conflict => Trouble::NotNow,
         Error::Busy => Trouble::Busy,
-        _ => Trouble::Unreachable,
+        Error::Unavailable => Trouble::Unreachable,
     }
 }
 
@@ -118,12 +130,13 @@ pub(super) enum Said {
     Followed(String, Result<Following, Trouble>),
 }
 
-/// The gateway and Central, as the thread needs them.
-pub(super) trait Door: Send + 'static {
-    /// Opens the session, or carries it on with a word of this moment.
-    fn renew(&mut self) -> Result<(), Trouble>;
+/// The gateway and Central, as the threads need them.
+pub(super) trait Door: Send + Sync + 'static {
+    /// Opens the session, or carries it on with a word of this moment. What was
+    /// asked under the old one is still answered.
+    fn renew(&self) -> Result<(), Trouble>;
     /// One answer's JSON.
-    fn read(&self, what: Reading<'_>) -> Result<Vec<u8>, Error>;
+    fn read(&self, what: Reading<'_>) -> Result<Vec<u8>, Refusal>;
     /// The answer to one of the newer pages' questions, as JSON.
     fn question(&self, question: &Question) -> Result<Vec<u8>, Refusal>;
     /// Central's directory.
@@ -135,17 +148,35 @@ pub(super) trait Door: Send + 'static {
     fn end(&self, game: &str, reason: &str) -> Result<(), Trouble>;
     fn order(&self, order: &Order) -> Result<(), Trouble>;
     fn follow(&self, game: &str) -> Result<Following, Trouble>;
-    fn leave(&mut self);
+    fn leave(&self);
+    /// The session at the gateway as it stands, for what a followed table wears.
+    fn session(&self) -> Option<Arc<Administration>> {
+        None
+    }
 }
 
 /// The real one.
 pub(super) struct AtGateway {
-    pub(super) central: central::Handle,
-    pub(super) gateway: String,
-    pub(super) session: Option<Administration>,
+    central: central::Handle,
+    gateway: String,
+    /// Held only to take it out or put it in, never while something is asked.
+    session: Mutex<Option<Arc<Administration>>>,
+}
+
+/// What `mutex` guards. Nothing here is left half done by a panic.
+fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl AtGateway {
+    pub(super) const fn new(central: central::Handle, gateway: String) -> Self {
+        Self {
+            central,
+            gateway,
+            session: Mutex::new(None),
+        }
+    }
+
     /// Does `act` to `game` with Central's word of this moment for just that.
     fn proven<T>(
         &self,
@@ -153,29 +184,36 @@ impl AtGateway {
         game: &str,
         done: impl FnOnce(&Administration, &baylee_account::SignedToken) -> Result<T, Turned>,
     ) -> Result<T, Trouble> {
-        let session = self.session.as_ref().ok_or(Trouble::Unreachable)?;
+        let session = self.session().ok_or(Trouble::Unreachable)?;
         let (gateway, named) = (self.gateway.clone(), game.to_owned());
         let token = self
             .central
             .call(async move |account| account.act_token(gateway, act, named).await)
             .map_err(opening)?;
-        done(session, &token).map_err(|turned| acting(turned.error))
+        done(&session, &token).map_err(|turned| acting(turned.error))
     }
 }
 
 impl Door for AtGateway {
-    fn renew(&mut self) -> Result<(), Trouble> {
-        if let Some(session) = self.session.as_mut() {
+    fn session(&self) -> Option<Arc<Administration>> {
+        held(&self.session).clone()
+    }
+
+    fn renew(&self) -> Result<(), Trouble> {
+        if let Some(session) = self.session() {
             let gateway = self.gateway.clone();
             let token = self
                 .central
                 .call(async move |account| account.administrator_token(gateway).await)
                 .map_err(opening)?;
-            match session.renew(&token) {
-                Ok(()) => return Ok(()),
+            match session.renewed(&token) {
+                Ok(session) => {
+                    *held(&self.session) = Some(Arc::new(session));
+                    return Ok(());
+                }
                 // The gateway restarted and knows the session no more: a new
                 // one is asked for below.
-                Err(Error::Rejected) => self.session = None,
+                Err(Error::Rejected) => *held(&self.session) = None,
                 Err(error) => return Err(opening(error)),
             }
         }
@@ -186,16 +224,16 @@ impl Door for AtGateway {
                 .await
                 .map_err(|turned| turned.error)
         });
-        self.session = Some(opened.map_err(opening)?);
+        *held(&self.session) = Some(Arc::new(opened.map_err(opening)?));
         Ok(())
     }
 
-    fn read(&self, what: Reading<'_>) -> Result<Vec<u8>, Error> {
-        self.session.as_ref().ok_or(Error::Rejected)?.read(what)
+    fn read(&self, what: Reading<'_>) -> Result<Vec<u8>, Refusal> {
+        self.session().ok_or(Refusal::Session)?.read(what)
     }
 
     fn question(&self, question: &Question) -> Result<Vec<u8>, Refusal> {
-        let session = self.session.as_ref().ok_or(Refusal::Session)?;
+        let session = self.session().ok_or(Refusal::Session)?;
         session.ask(&question.path())
     }
 
@@ -215,7 +253,7 @@ impl Door for AtGateway {
     }
 
     fn order(&self, order: &Order) -> Result<(), Trouble> {
-        let session = self.session.as_ref().ok_or(Trouble::Unreachable)?;
+        let session = self.session().ok_or(Trouble::Unreachable)?;
         if !order.signed() {
             return session
                 .order(&order.path(), &order.body(""))
@@ -254,114 +292,214 @@ impl Door for AtGateway {
         })
     }
 
-    fn leave(&mut self) {
-        if let Some(session) = self.session.take() {
+    fn leave(&self) {
+        let session = held(&self.session).take();
+        // Whoever still reads with it is told that it is over.
+        if let Some(session) = session {
             session.leave();
         }
     }
 }
 
-/// The page's end of the thread.
+/// Where something asked for waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lane {
+    /// Orders and tickets, one after the other as they were given.
+    Acts,
+    /// What a page shows of this moment, asked for every few seconds: nothing that
+    /// takes longer holds it up.
+    Live,
+    /// What else the gateway answers at once.
+    Reads,
+    /// The sums over a period.
+    Sums,
+    /// What Central is asked.
+    Central,
+}
+
+impl Lane {
+    fn of(ask: &Ask) -> Self {
+        match ask {
+            Ask::Do(_) | Ask::Follow { .. } | Ask::Ticket { .. } => Self::Acts,
+            Ask::Read { wanted, .. } if wanted.side() == Side::Central => Self::Central,
+            Ask::Read { wanted, .. } if wanted.is_a_sum() => Self::Sums,
+            Ask::Read { wanted, .. } if wanted.is_of_this_moment() => Self::Live,
+            Ask::Read { .. } => Self::Reads,
+        }
+    }
+}
+
+/// How many may wait in one queue.
+const WAITING: usize = 16;
+
+/// The page's end of the threads.
 pub(super) struct Worker {
-    asks: mpsc::SyncSender<Ask>,
+    acts: mpsc::SyncSender<Ask>,
+    live: mpsc::SyncSender<Ask>,
+    reads: mpsc::SyncSender<Ask>,
+    sums: mpsc::SyncSender<Ask>,
+    central: mpsc::SyncSender<Ask>,
     // The receiver has just one owner; the lock is only for `Sync`.
     said: Mutex<mpsc::Receiver<Said>>,
+    session: Administrators,
 }
 
 impl Worker {
     pub(super) fn start(door: impl Door) -> Option<Self> {
-        let (asks, asked) = mpsc::sync_channel(16);
+        let at = Arc::new((door, Session::new()));
+        let session: Administrators = {
+            let at = Arc::clone(&at);
+            Administrators(Arc::new(move || at.0.session()))
+        };
         let (say, said) = mpsc::channel();
+        let (acts, asked) = mpsc::sync_channel(WAITING);
+        let (keeps, says) = (Arc::clone(&at), say.clone());
         std::thread::Builder::new()
             .name("gateway-administration".into())
-            .spawn(move || work(door, &asked, &say))
+            .spawn(move || act(&keeps.0, &keeps.1, &asked, &says))
             .ok()?;
+        let lane = |threads: usize| {
+            let (asks, asked) = mpsc::sync_channel(WAITING);
+            let asked = Arc::new(Mutex::new(asked));
+            for _ in 0..threads {
+                let (at, asked, say) = (Arc::clone(&at), Arc::clone(&asked), say.clone());
+                std::thread::Builder::new()
+                    .name("gateway-administration-reads".into())
+                    .spawn(move || {
+                        while let Some(Ask::Read { wanted, since }) = next(&asked) {
+                            let read = answered(&at.0, &at.1, &wanted, since);
+                            // Nobody is left to hear it.
+                            if say.send(Said::Read(wanted, read)).is_err() {
+                                return;
+                            }
+                        }
+                    })
+                    .ok()?;
+            }
+            Some(asks)
+        };
         Some(Self {
-            asks,
+            acts,
+            live: lane(1)?,
+            reads: lane(2)?,
+            sums: lane(2)?,
+            // The account asks Central one thing at a time.
+            central: lane(1)?,
             said: Mutex::new(said),
+            session,
         })
     }
 
-    /// Asks for something; `false` when the queue is full or the thread gone.
+    /// Asks for something; `false` when the queue is full or its threads gone.
     pub(super) fn ask(&self, ask: Ask) -> bool {
-        self.asks.try_send(ask).is_ok()
+        let lane = match Lane::of(&ask) {
+            Lane::Acts => &self.acts,
+            Lane::Live => &self.live,
+            Lane::Reads => &self.reads,
+            Lane::Sums => &self.sums,
+            Lane::Central => &self.central,
+        };
+        lane.try_send(ask).is_ok()
     }
 
-    /// The queue itself, for a followed table.
-    pub(super) fn asks(&self) -> mpsc::SyncSender<Ask> {
-        self.asks.clone()
+    /// The queue of the orders and tickets, for a followed table.
+    pub(super) fn acts(&self) -> mpsc::SyncSender<Ask> {
+        self.acts.clone()
+    }
+
+    /// The session at the gateway, for what a followed table wears.
+    pub(super) fn session(&self) -> Administrators {
+        self.session.clone()
     }
 
     /// The next answer that has come.
     pub(super) fn said(&mut self) -> Option<Said> {
         self.said
             .get_mut()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
             .try_recv()
             .ok()
     }
 }
 
-fn work(mut door: impl Door, asked: &mpsc::Receiver<Ask>, say: &mpsc::Sender<Said>) {
-    let mut open: Result<(), Trouble> = Err(Trouble::Unreachable);
-    let mut renew_at = Instant::now();
-    loop {
-        let wait = renew_at.saturating_duration_since(Instant::now());
-        let ask = match asked.recv_timeout(wait) {
-            Ok(ask) => Some(ask),
-            Err(mpsc::RecvTimeoutError::Timeout) => None,
-            Err(mpsc::RecvTimeoutError::Disconnected) => break,
-        };
-        if Instant::now() >= renew_at {
-            open = renewed(&mut door, open);
-            renew_at = Instant::now() + pause(open);
-        }
-        let Some(ask) = ask else { continue };
-        let stood = open;
-        // Nobody may be left to hear it: a followed table outlives the page.
-        let _ = match ask {
-            Ask::Read { wanted, since } => {
-                let read = match wanted.side() {
-                    Side::Gateway => {
-                        asked_of(&mut door, &mut open, |door| read(door, &wanted, since))
-                    }
-                    // Central needs no session here, and says nothing about it.
-                    Side::Central => of_central(&door, &wanted),
-                };
-                say.send(Said::Read(wanted, read))
-            }
-            Ask::Do(deed) => {
-                let done = match &deed {
-                    Deed::Close { game, reason } => {
-                        asked_of(&mut door, &mut open, |door| door.end(game, reason))
-                    }
-                    Deed::Gateway(order) => {
-                        asked_of(&mut door, &mut open, |door| door.order(order))
-                    }
-                    Deed::Central(change) => changed(&door, change.clone()),
-                };
-                say.send(Said::Done(done))
-            }
-            Ask::Follow { game } => {
-                let ticket = asked_of(&mut door, &mut open, |door| door.follow(&game));
-                say.send(Said::Followed(game, ticket))
-            }
-            Ask::Ticket { game, give } => {
-                give(
-                    match asked_of(&mut door, &mut open, |door| door.follow(&game)) {
-                        Ok(following) => TicketAnswer::Ticket(following.ticket.as_str().to_owned()),
-                        Err(Trouble::RightEnded) => TicketAnswer::Unauthorized,
-                        Err(trouble) => TicketAnswer::Failed(format!("{trouble:?}")),
-                    },
-                );
-                Ok(())
-            }
-        };
-        if open != stood {
-            renew_at = Instant::now() + pause(open);
+/// The next of a queue that several threads empty: one waits for it, and the
+/// others for that one.
+fn next(asked: &Mutex<mpsc::Receiver<Ask>>) -> Option<Ask> {
+    held(asked).recv().ok()
+}
+
+/// How the session at the gateway stands, for every thread that uses it.
+struct Session {
+    stands: Mutex<Stands>,
+    /// Held by whoever renews it: never two at once.
+    renewing: Mutex<()>,
+}
+
+#[derive(Clone, Copy)]
+struct Stands {
+    open: Result<(), Trouble>,
+    /// How often it was renewed.
+    nth: u64,
+    renew_at: Instant,
+}
+
+impl Session {
+    fn new() -> Self {
+        Self {
+            stands: Mutex::new(Stands {
+                open: Err(Trouble::Unreachable),
+                nth: 0,
+                renew_at: Instant::now(),
+            }),
+            renewing: Mutex::new(()),
         }
     }
-    door.leave();
+
+    fn stands(&self) -> Stands {
+        *held(&self.stands)
+    }
+
+    fn set(&self, open: Result<(), Trouble>, nth: u64) {
+        *held(&self.stands) = Stands {
+            open,
+            nth,
+            renew_at: Instant::now() + pause(open),
+        };
+    }
+
+    /// How it stands, once it is open and its word recent: whoever finds it due
+    /// renews it, and the others go on with it as it is, if it is.
+    fn ready(&self, door: &impl Door) -> Stands {
+        let stands = self.stands();
+        if Instant::now() < stands.renew_at {
+            return stands;
+        }
+        let turn = match self.renewing.try_lock() {
+            Ok(turn) => turn,
+            Err(_) if stands.open.is_ok() => return stands,
+            Err(_) => held(&self.renewing),
+        };
+        // A renewal that got no answer leaves a session that still stands; the
+        // gateway itself says when Central's word on it is too old.
+        self.renew(door, stands, &turn, |open| match open {
+            Err(Trouble::Unreachable | Trouble::Busy) => stands.open,
+            open => open,
+        })
+    }
+
+    /// Renews it, unless somebody has since it stood like `stood`.
+    fn renew(
+        &self,
+        door: &impl Door,
+        stood: Stands,
+        _turn: &MutexGuard<'_, ()>,
+        comes_to: impl FnOnce(Result<(), Trouble>) -> Result<(), Trouble>,
+    ) -> Stands {
+        if self.stands().nth == stood.nth {
+            self.set(comes_to(door.renew()), stood.nth + 1);
+        }
+        self.stands()
+    }
 }
 
 /// How long until the session is carried on or asked for again. A right that is
@@ -374,35 +512,91 @@ const fn pause(open: Result<(), Trouble>) -> Duration {
     }
 }
 
-/// A renewal that got no answer leaves a session that still stands; the
-/// gateway itself says when Central's word on it is too old.
-fn renewed(door: &mut impl Door, open: Result<(), Trouble>) -> Result<(), Trouble> {
-    match door.renew() {
-        Err(Trouble::Unreachable | Trouble::Busy) if open.is_ok() => open,
-        other => other,
+/// Carries out the orders, and keeps the session until nobody can give one.
+fn act(door: &impl Door, session: &Session, asked: &mpsc::Receiver<Ask>, say: &mpsc::Sender<Said>) {
+    loop {
+        session.ready(door);
+        // A reader may have found it gone meanwhile and moved its next time.
+        let wait = session
+            .stands()
+            .renew_at
+            .saturating_duration_since(Instant::now())
+            .min(RENEW_AGAIN);
+        let ask = match asked.recv_timeout(wait) {
+            Ok(ask) => ask,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
+        // Nobody may be left to hear it: a followed table outlives the page.
+        let _ = match ask {
+            Ask::Read { wanted, since } => {
+                let read = answered(door, session, &wanted, since);
+                say.send(Said::Read(wanted, read))
+            }
+            Ask::Do(deed) => {
+                let done = match &deed {
+                    Deed::Close { game, reason } => {
+                        asked_of(door, session, |door| door.end(game, reason))
+                    }
+                    Deed::Gateway(order) => asked_of(door, session, |door| door.order(order)),
+                    Deed::Central(change) => changed(door, change.clone()),
+                };
+                say.send(Said::Done(done))
+            }
+            Ask::Follow { game } => {
+                let ticket = asked_of(door, session, |door| door.follow(&game));
+                say.send(Said::Followed(game, ticket))
+            }
+            Ask::Ticket { game, give } => {
+                give(match asked_of(door, session, |door| door.follow(&game)) {
+                    Ok(following) => TicketAnswer::Ticket(following.ticket.as_str().to_owned()),
+                    Err(Trouble::RightEnded) => TicketAnswer::Unauthorized,
+                    Err(trouble) => TicketAnswer::Failed(format!("{trouble:?}")),
+                });
+                Ok(())
+            }
+        };
+    }
+    door.leave();
+}
+
+/// The answer to `wanted`, from whoever knows it.
+fn answered(
+    door: &impl Door,
+    session: &Session,
+    wanted: &Wanted,
+    since: Option<u64>,
+) -> Result<Answered, Trouble> {
+    match wanted.side() {
+        Side::Gateway => asked_of(door, session, |door| read(door, wanted, since)),
+        // Central needs no session here, and says nothing about it.
+        Side::Central => of_central(door, wanted),
     }
 }
 
 /// Asks the gateway for something, and once more after a word of this moment
 /// where it takes the session no more: it ended there, or Central's word on it
-/// grew old while the machine slept. A session refused with a new word too is
-/// over: `open` says so, and what is asked for next is answered here instead
-/// of there.
+/// grew old while the machine slept, or another thread renewed it just now. A
+/// session refused with a new word too is over: `session` says so, and what is
+/// asked for next is answered here instead of there.
 fn asked_of<D: Door, T>(
-    door: &mut D,
-    open: &mut Result<(), Trouble>,
+    door: &D,
+    session: &Session,
     ask: impl Fn(&D) -> Result<T, Trouble>,
 ) -> Result<T, Trouble> {
-    (*open)?;
+    let stood = session.ready(door);
+    stood.open?;
     let answer = ask(door);
     if !matches!(answer, Err(Trouble::RightEnded)) {
         return answer;
     }
-    *open = door.renew();
-    (*open)?;
+    let turn = held(&session.renewing);
+    let stood = session.renew(door, stood, &turn, |open| open);
+    drop(turn);
+    stood.open?;
     let answer = ask(door);
-    if matches!(answer, Err(Trouble::RightEnded)) {
-        *open = Err(Trouble::RightEnded);
+    if matches!(answer, Err(Trouble::RightEnded)) && session.stands().nth == stood.nth {
+        session.set(Err(Trouble::RightEnded), stood.nth);
     }
     answer
 }
@@ -410,7 +604,7 @@ fn asked_of<D: Door, T>(
 /// What the gateway says.
 fn read(door: &impl Door, wanted: &Wanted, since: Option<u64>) -> Result<Answered, Trouble> {
     fn from<T: serde::de::DeserializeOwned>(
-        answer: Result<Vec<u8>, Error>,
+        answer: Result<Vec<u8>, Refusal>,
     ) -> Result<Box<T>, Trouble> {
         serde_json::from_slice(&answer.map_err(reading)?).map_err(|_| Trouble::Unfit)
     }
@@ -477,7 +671,7 @@ mod tests {
     use super::*;
     use baylee_client_core::manage::desk::wanted::AtCentral;
     use baylee_client_core::manage::made_up;
-    use std::sync::Arc;
+    use std::sync::Barrier;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     /// A gateway that forgets a session whenever `forgets` says so.
@@ -490,8 +684,8 @@ mod tests {
         forgets: Vec<u32>,
         /// The renewal from which on Central refuses.
         over: Option<u32>,
-        /// What every other read, the directory and an order come to.
-        fails: Option<Error>,
+        /// What every other read comes to.
+        fails: Option<Refusal>,
         ends: Option<Trouble>,
         ordered: Arc<AtomicU32>,
         /// What a question of the newer pages comes to.
@@ -500,31 +694,52 @@ mod tests {
         central: Option<Error>,
         /// It wants the password before a change.
         password: bool,
+        /// A sum and Central answer only when they are told to.
+        waits: Option<Arc<Mutex<mpsc::Receiver<()>>>>,
+        /// So many reads are refused at one moment.
+        together: Option<Arc<Barrier>>,
+    }
+
+    impl Pretend {
+        fn wait(&self) {
+            if let Some(waits) = &self.waits {
+                let _ = held(waits).recv();
+            }
+        }
     }
 
     impl Door for Pretend {
-        fn renew(&mut self) -> Result<(), Trouble> {
+        fn renew(&self) -> Result<(), Trouble> {
             let nth = self.renewed.fetch_add(1, Ordering::SeqCst);
             match self.over {
                 Some(over) if nth >= over => Err(Trouble::RightEnded),
                 _ => Ok(()),
             }
         }
-        fn read(&self, _: Reading<'_>) -> Result<Vec<u8>, Error> {
+        fn read(&self, reading: Reading<'_>) -> Result<Vec<u8>, Refusal> {
             let nth = self.read.fetch_add(1, Ordering::SeqCst);
             if self.forgets.contains(&nth) {
-                return Err(Error::Rejected);
+                if let Some(together) = &self.together {
+                    together.wait();
+                }
+                return Err(Refusal::Session);
             }
-            self.fails.map_or_else(|| Ok(b"{}".to_vec()), Err)
+            let answer = match reading {
+                Reading::Overview => r#"{"role":"gateway","stats":{}}"#,
+                _ => "{}",
+            };
+            self.fails.map_or_else(|| Ok(answer.into()), Err)
         }
         fn question(&self, _: &Question) -> Result<Vec<u8>, Refusal> {
+            self.wait();
             let answer = made_up::STATISTICS.as_bytes().to_vec();
             self.lacks.map_or(Ok(answer), Err)
         }
         fn gateways(&self) -> Result<Vec<ListedGateway>, Error> {
-            Err(self.fails.unwrap_or(Error::Rejected))
+            Err(Error::Rejected)
         }
         fn central(&self, _: client::Ask) -> Result<serde_json::Value, Error> {
+            self.wait();
             let answer = serde_json::from_str(made_up::central::OVERVIEW).expect("JSON");
             self.central.map_or(Ok(answer), Err)
         }
@@ -546,7 +761,7 @@ mod tests {
                 withheld: None,
             })
         }
-        fn leave(&mut self) {
+        fn leave(&self) {
             self.left.fetch_add(1, Ordering::SeqCst);
         }
     }
@@ -652,10 +867,13 @@ mod tests {
     #[test]
     fn an_ordinary_refusal_leaves_the_page_reading() {
         for (fails, says) in [
-            (Error::Conflict, Trouble::Unreachable),
-            (Error::Unavailable, Trouble::Unreachable),
-            (Error::TermsRequired, Trouble::Unreachable),
-            (Error::Busy, Trouble::Busy),
+            (Refusal::Conflict, Trouble::Unreachable),
+            (Refusal::Unfit, Trouble::Unreachable),
+            (Refusal::Missing, Trouble::Unreachable),
+            (Refusal::Unavailable, Trouble::Unreachable),
+            (Refusal::Unproven, Trouble::Unreachable),
+            (Refusal::Failed, Trouble::Failed),
+            (Refusal::Busy, Trouble::Busy),
         ] {
             let door = Pretend {
                 fails: Some(fails),
@@ -710,7 +928,7 @@ mod tests {
     fn a_followed_table_keeps_the_session_after_the_page_closed() {
         let door = Pretend::default();
         let worker = Worker::start(door.clone()).expect("a thread");
-        let table = worker.asks();
+        let table = worker.acts();
         drop(worker);
         let (heard, hear) = mpsc::channel();
         table
@@ -728,6 +946,39 @@ mod tests {
         assert_eq!(door.left.load(Ordering::SeqCst), 0);
         drop(table);
         assert!(settles(&door.left, 1), "then it signs out at the gateway");
+    }
+
+    /// A game that is still being played is no gateway without an answer.
+    #[test]
+    fn the_decks_of_a_running_game_are_said_to_come_later() {
+        let door = Pretend {
+            lacks: Some(Refusal::Conflict),
+            ..Pretend::default()
+        };
+        let mut worker = Worker::start(door).expect("a thread");
+        let decks = Wanted::Gateway(Question::GameDecks { game: "g".into() });
+        assert!(worker.ask(of(decks)));
+        assert!(matches!(
+            next(&mut worker),
+            Said::Read(_, Err(Trouble::StillPlayed))
+        ));
+    }
+
+    /// What is slow has queues of its own, and so has what is of this moment.
+    #[test]
+    fn what_a_page_shows_of_now_waits_for_nothing_else() {
+        let decks = Question::GameDecks { game: "g".into() };
+        for (wanted, lane) in [
+            (Wanted::Live, Lane::Live),
+            (Wanted::Metrics, Lane::Live),
+            (Wanted::Gateway(Question::Tables), Lane::Live),
+            (Wanted::Overview, Lane::Reads),
+            (Wanted::Gateway(decks), Lane::Reads),
+            (COUNTS, Lane::Sums),
+            (CENTRAL, Lane::Central),
+        ] {
+            assert_eq!(Lane::of(&of(wanted.clone())), lane, "{wanted:?}");
+        }
     }
 
     /// A gateway from before a question, and a Central that knows nothing of
@@ -779,6 +1030,70 @@ mod tests {
             next(&mut worker),
             Said::Read(_, Ok(Answered::Statistics(_)))
         ));
+    }
+
+    /// A sum the gateway takes long over, and Central when it does not answer,
+    /// keep neither the tables nor an order waiting.
+    #[test]
+    fn nothing_waits_for_a_slow_sum() {
+        let (go_on, waits) = mpsc::channel::<()>();
+        let door = Pretend {
+            waits: Some(Arc::new(Mutex::new(waits))),
+            ..Pretend::default()
+        };
+        let mut worker = Worker::start(door.clone()).expect("a thread");
+        assert!(worker.ask(of(COUNTS)));
+        assert!(worker.ask(of(CENTRAL)));
+        assert!(worker.ask(of(Wanted::Live)));
+        assert!(matches!(next(&mut worker), Said::Read(Wanted::Live, Ok(_))));
+        assert!(worker.ask(close()));
+        assert!(matches!(next(&mut worker), Said::Done(Ok(()))));
+        assert!(worker.said().is_none(), "the sum and Central still wait");
+        for _ in 0..2 {
+            go_on.send(()).expect("somebody waits");
+            assert!(matches!(next(&mut worker), Said::Read(_, Ok(_))));
+        }
+        let renewed = door.renewed.load(Ordering::SeqCst);
+        assert_eq!(renewed, 1, "one session for all of them");
+    }
+
+    /// Every thread finds the session gone at once, and it is opened again once.
+    #[test]
+    fn threads_that_lose_the_session_together_open_it_once() {
+        let door = Pretend {
+            forgets: vec![0, 1],
+            together: Some(Arc::new(Barrier::new(2))),
+            ..Pretend::default()
+        };
+        let mut worker = Worker::start(door.clone()).expect("a thread");
+        // Each has threads of its own.
+        for wanted in [Wanted::Live, Wanted::Overview] {
+            assert!(worker.ask(of(wanted)));
+        }
+        for _ in 0..2 {
+            assert!(matches!(next(&mut worker), Said::Read(_, Ok(_))));
+        }
+        assert_eq!(door.renewed.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn what_is_still_counted_is_no_gateway_without_an_answer() {
+        for (lacks, says) in [
+            (Refusal::Working, Trouble::Counting),
+            (Refusal::Failed, Trouble::Failed),
+            (Refusal::Unavailable, Trouble::Unreachable),
+        ] {
+            let door = Pretend {
+                lacks: Some(lacks),
+                ..Pretend::default()
+            };
+            let mut worker = Worker::start(door).expect("a thread");
+            assert!(worker.ask(of(COUNTS)));
+            let Said::Read(_, Err(trouble)) = next(&mut worker) else {
+                panic!("{lacks:?} is no answer");
+            };
+            assert_eq!(trouble, says);
+        }
     }
 
     #[test]

@@ -146,7 +146,7 @@
     {"colours": "WUBRG", "decks": 31},
     {"colours": "", "decks": 18}
   ],
-  "listed_from": 5,
+  "listed_from": 1,
   "players": 388,
   "before": {
     "kinds": [{"kind": "unknown", "games": 2310}],

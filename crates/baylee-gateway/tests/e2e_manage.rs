@@ -69,6 +69,14 @@ impl House {
         self.gw.port
     }
 
+    /// The bearer `key` plays with, of the account they may administer with
+    /// already: [`linked`] would make the key a new account.
+    pub(crate) fn plays(&self, key: u8) -> String {
+        let (status, answer) = self.stub.sign_in(self.port(), key);
+        assert_eq!(status, 200, "{answer}");
+        json_field(&answer, "token").to_owned()
+    }
+
     pub(crate) fn admin(&self) -> String {
         self.stub.sign_in_admin(self.port(), ADMIN, 0)
     }
@@ -598,6 +606,74 @@ async fn whoever_sits_at_the_table_neither_follows_nor_ends_it() {
     assert_eq!(house.end(&other, &game, COLLEAGUE, "theirs").0, 202);
 }
 
+/// Whoever may follow a game reads what its seats wear, as they do themselves,
+/// and nobody else does with an administrator's session.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_followed_table_is_dressed_as_its_players_see_it() {
+    let images = std::env::temp_dir().join(format!("baylee-looks-{}", std::process::id()));
+    let kept = images.to_string_lossy().into_owned();
+    let house = House::with("manage_looks", &[("BAYLEE_DECK_IMAGE_PATH", kept)]);
+    let _agent = common::attach_agent(&house.gw).await;
+    let port = house.port();
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let mut picture = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(630, 880, image::Rgb([40, 90, 60]))
+        .write_to(&mut picture, image::ImageFormat::Jpeg)
+        .expect("a jpeg");
+    let (status, body) = common::http_bytes(
+        port,
+        "POST",
+        "/images?kind=sleeve",
+        Some(&player),
+        "image/jpeg",
+        &picture.into_inner(),
+    );
+    let body = String::from_utf8_lossy(&body).to_string();
+    assert_eq!(status, 200, "{body}");
+    let sleeve = json_field(&body, "id").to_owned();
+    let deck = format!(r#"{{"name":"d","cards":["40 Forest","20 Swamp"],"sleeve":"{sleeve}"}}"#);
+    let (status, body) = http(port, "POST", "/decks", Some(&player), &deck);
+    assert_eq!(status, 200, "{body}");
+    let deck = json_field(&body, "deck_id").to_owned();
+    let create = format!(r#"{{"deck_id":"{deck}","mode":"ai"}}"#);
+    let (status, body) = http(port, "POST", "/lobby/games", Some(&player), &create);
+    assert_eq!(status, 200, "{body}");
+    let game = json_field(&body, "game_id").to_owned();
+    let seat = json_field(&body, "seat_token").to_owned();
+    let _seat = common::dial_seat(port, &game, &seat).await;
+
+    let looks = format!("/manage/games/{game}/looks");
+    let art = format!("/manage/games/{game}/look-art");
+    let page = r#"{"seat":0,"kind":"sleeve","offset":0}"#;
+    let (status, own) = house.get(Some(&seat), &format!("/games/{game}/cosmetics"));
+    assert_eq!(status, 200, "{own}");
+    let admin = house.admin();
+    let seen = house.read(&admin, &looks);
+    assert_eq!(seen, serde_json::from_str::<Value>(&own).expect("json"));
+    assert_eq!(seen["0"]["sleeve"], sleeve);
+    // No event picture is worn here, and there is none to read.
+    assert_eq!(http(port, "POST", &art, Some(&admin), page).0, 403);
+
+    for bearer in [None, Some(player.as_str()), Some(seat.as_str())] {
+        let (status, body) = house.get(bearer, &looks);
+        assert!(matches!(status, 401 | 403), "{status}: {body}");
+        let (status, body) = http(port, "POST", &art, bearer, page);
+        assert!(matches!(status, 401 | 403), "{status}: {body}");
+    }
+    let nobodys = "/manage/games/01890000-0000-7000-8000-000000000000/looks";
+    assert_eq!(house.get(Some(&admin), nobodys).0, 404);
+
+    // Not of a game they play in, which they do not follow either; a colleague may.
+    let (own, seat) = house.game(&house.plays(ADMIN), "");
+    let _own = common::dial_seat(port, &own, &seat).await;
+    let looks = format!("/manage/games/{own}/looks");
+    let colleague = house.stub.sign_in_admin(port, COLLEAGUE, 0);
+    assert_eq!(house.get(Some(&colleague), &looks).0, 200);
+    assert_eq!(house.get(Some(&admin), &looks).0, 404);
+    drop(house);
+    let _ = std::fs::remove_dir_all(images);
+}
+
 /// `body` without the seconds the game has run, the one thing in it that moves
 /// by itself.
 fn without_the_clock(body: &str) -> String {
@@ -850,6 +926,8 @@ async fn nobody_follows_a_game_where_it_is_switched_off() {
     let (status, body) = house.follow(&admin, &game, ADMIN, 0);
     assert_eq!(status, 409, "{body}");
     assert!(!body.contains("ticket"), "{body}");
+    let looks = format!("/manage/games/{game}/looks");
+    assert_eq!(house.get(Some(&admin), &looks).0, 404);
     assert_eq!(house.end(&admin, &game, ADMIN, "over").0, 202);
 }
 

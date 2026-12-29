@@ -3,8 +3,8 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, FromQueryResult, Statement};
 use time::OffsetDateTime;
 
-use super::period::{Period, Reading, begun};
-use super::{SAT, tallies};
+use super::period::{Reading, chairs};
+use super::tallies;
 
 /// Both periods, and how it stands now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -82,48 +82,76 @@ pub async fn of(db: &DatabaseConnection, now: OffsetDateTime, days: u16) -> Resu
             || Ok(Away::default()),
             |row| Away::from_query_result(&row, ""),
         )?;
-    let people = People {
-        now: coming(reading.now()).await?,
-        before: coming(reading.before()).await?,
-        back_since: tallies::since(read, "back").await?,
-        away,
-    };
-    reading.finish().await?;
-    Ok(people)
-}
-
-async fn coming(period: Period<'_>) -> Result<Coming, DbErr> {
-    #[derive(Default, FromQueryResult)]
-    struct Made {
-        accounts: i64,
-        guests: i64,
-        back: i64,
-    }
-    let made: Made = period
-        .one(
-            "SELECT count(*) FILTER (WHERE NOT guest) AS accounts, \
+    let chairs = chairs("", "");
+    // Hours and players come from one pass over the chairs.
+    let [now, before] = reading
+        .halves::<Told>(&format!(
+            "WITH {chairs} \
+             SELECT now, extract(isodow FROM started_at AT TIME ZONE 'UTC')::integer AS weekday, \
+                extract(hour FROM started_at AT TIME ZONE 'UTC')::integer AS hour, \
+                count(DISTINCT game_id) AS n \
+             FROM c WHERE people > 0 GROUP BY 1, 2, 3 \
+             UNION ALL SELECT now, NULL, NULL, count(DISTINCT account_id) FROM c GROUP BY now \
+             ORDER BY 2, 3"
+        ))
+        .await?;
+    let [made_now, made_before] = reading
+        .halves::<Made>(
+            "SELECT now, count(*) FILTER (WHERE NOT guest) AS accounts, \
                 count(*) FILTER (WHERE guest) AS guests, \
                 (SELECT coalesce(sum(back), 0)::bigint FROM people_day \
-                    WHERE day >= ($1::timestamptz AT TIME ZONE 'UTC')::date \
-                        AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date) AS back \
-             FROM account WHERE created_at >= $1 AND created_at < $2",
+                    WHERE day >= (CASE WHEN now THEN $2 ELSE $1 END AT TIME ZONE 'UTC')::date \
+                    AND day < (CASE WHEN now THEN $3 ELSE $2 END AT TIME ZONE 'UTC')::date) AS back \
+             FROM (VALUES (true), (false)) half(now) LEFT JOIN account \
+                ON created_at >= CASE WHEN now THEN $2 ELSE $1 END \
+                AND created_at < CASE WHEN now THEN $3 ELSE $2 END \
+             GROUP BY now",
         )
         .await?;
-    Ok(Coming {
-        hours: period
-            .all(&format!(
-                "SELECT extract(isodow FROM p.started_at AT TIME ZONE 'UTC')::integer AS weekday, \
-                    extract(hour FROM p.started_at AT TIME ZONE 'UTC')::integer AS hour, \
-                    count(*) AS games \
-                 FROM {} AND EXISTS (SELECT 1 FROM {SAT} s \
-                    WHERE s.game_id = p.game_id AND s.seated = 'person') \
-                 GROUP BY 1, 2 ORDER BY 1, 2",
-                begun("")
-            ))
-            .await?,
-        players: super::statistics::accounts(period).await?,
-        accounts: made.accounts,
-        guests: made.guests,
-        back: made.back,
+    let back_since = tallies::since(read, "back").await?;
+    reading.finish().await?;
+    Ok(People {
+        now: coming(&now, &made_now),
+        before: coming(&before, &made_before),
+        back_since,
+        away,
     })
+}
+
+/// How many games began in one hour of the week, or, without one, how many
+/// accounts played.
+#[derive(FromQueryResult)]
+struct Told {
+    weekday: Option<i32>,
+    hour: Option<i32>,
+    n: i64,
+}
+
+/// Who was new, and who was back.
+#[derive(FromQueryResult)]
+struct Made {
+    accounts: i64,
+    guests: i64,
+    back: i64,
+}
+
+fn coming(told: &[Told], made: &[Made]) -> Coming {
+    let of = |what: fn(&Made) -> i64| made.first().map_or(0, what);
+    let hours = told.iter().filter_map(|of| {
+        Some(Hour {
+            weekday: of.weekday?,
+            hour: of.hour?,
+            games: of.n,
+        })
+    });
+    Coming {
+        hours: hours.collect(),
+        players: told
+            .iter()
+            .find(|of| of.weekday.is_none())
+            .map_or(0, |of| of.n),
+        accounts: of(|made| made.accounts),
+        guests: of(|made| made.guests),
+        back: of(|made| made.back),
+    }
 }

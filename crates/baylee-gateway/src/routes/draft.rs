@@ -119,6 +119,13 @@ impl Host {
         Some(pod.seat(account).is_some())
     }
 
+    /// Whether `one` and `other` sit in the same draft.
+    pub(crate) fn together(&self, one: &str, other: &str) -> bool {
+        let pods = self.pods.lock();
+        pods.iter()
+            .any(|pod| pod.seat(one).is_some() && pod.seat(other).is_some())
+    }
+
     /// The draft `account` sits in.
     pub(crate) fn at(&self, account: &str) -> Option<String> {
         let pods = self.pods.lock();

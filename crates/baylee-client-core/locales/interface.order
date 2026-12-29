@@ -5824,6 +5824,8 @@ ManageReading
 ManageRightEnded
 ManageWhileRanked
 ManageBusy
+ManageCounting
+ManageFailed
 ManageRefused
 ManageFull
 ManageNobody
@@ -6319,6 +6321,12 @@ ManageCutOff
 ManageOtherEnd
 ManageFindFinished
 ManageRankedNoNames
+ManageRankedNamesOff
+ManageNoChat
+ManageNoDecksKept
+ManageStillPlayed
+ManageDecksSeated
+ManageDeckElo
 ManageHereNow
 ManageIsBanned
 ManageLastHere

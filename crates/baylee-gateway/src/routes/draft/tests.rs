@@ -56,6 +56,15 @@ fn completed(mut pod: Pod) -> Pod {
 }
 
 #[test]
+fn who_drafts_together_is_known_by_the_pod() {
+    let host = Host::default();
+    host.pods.lock().push(pod(4));
+    assert!(host.together("private-Ada", "private-Bo"));
+    assert!(!host.together("private-Ada", "private-Cy"));
+    assert!(!host.together("private-Cy", "private-Dee"));
+}
+
+#[test]
 fn waiting_roster_has_no_accounts_or_packs_and_only_the_host_can_deal() {
     let mut pod = pod(4);
     let public = serde_json::to_string(&pod.room()).unwrap();
