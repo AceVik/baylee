@@ -97,6 +97,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::admin::{ConsoleLive, ConsoleStats, MetricsAsked, Most, Refusal, TableKind, Unlisted};
+use crate::audit::Said;
 use crate::central::{Administrator, Word};
 use crate::metrics::MetricsSnapshot;
 use crate::routes::watch::unseen::{self, Barred, barred};
@@ -769,17 +770,12 @@ async fn close(
     if let Some(why) = why {
         return Err(err(StatusCode::CONFLICT, why.saying()));
     }
+    let by = orders::by(&admin);
     let work = async {
-        crate::moderation::close(&state, &game_id, &reason, orders::by(&admin)).await?;
+        crate::moderation::close(&state, &game_id, &reason, by.clone()).await?;
         Ok(StatusCode::ACCEPTED)
     };
-    orders::written(
-        &state,
-        &admin,
-        &orders::Said::to("game.close", &game_id),
-        work,
-    )
-    .await
+    crate::audit::written(&state, &by, &Said::to("game.close", &game_id), work).await
 }
 
 /// What `POST /manage/games/{id}/watch` takes.

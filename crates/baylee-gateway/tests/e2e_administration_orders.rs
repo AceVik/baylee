@@ -282,3 +282,32 @@ fn an_order_without_its_line_in_the_audit_is_not_carried_out() {
     assert_eq!(give(&house, &admin, &ban(&me, "Spam")).0, 204);
     assert_eq!(here(), 401);
 }
+
+/// Whoever deletes their data here is no longer the one an order was about: the
+/// line stays, with who ordered it, and names nobody else.
+#[test]
+fn an_account_that_is_deleted_leaves_the_audit() {
+    let house = House::new("administration_forgotten");
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let me = account_of(&house, &player);
+    let admin = house.admin();
+    assert_eq!(give(&house, &admin, &ban(&me, "Spam")).0, 204);
+    let lift = Order::LiftBan {
+        account: me.clone(),
+    };
+    assert_eq!(give(&house, &admin, &lift).0, 204);
+    let lines = |rest: &str| {
+        let sql = format!("SELECT count(*) FROM audit WHERE done AND admin <> ''{rest}");
+        house.gw.scalar(&sql)
+    };
+    assert_eq!(lines(&format!(" AND object = '{me}'")), 2);
+
+    let back = house.plays(PLAYER);
+    assert_eq!(account_of(&house, &back), me, "the same account");
+    let (status, body) = http(house.port(), "DELETE", "/account", Some(&back), "{}");
+    assert_eq!(status, 204, "{body}");
+    assert_eq!(lines(""), 2);
+    assert_eq!(lines(" AND object IS NULL"), 2);
+    let named = format!("SELECT count(*) FROM audit WHERE audit::text LIKE '%{me}%'");
+    assert_eq!(house.gw.scalar(&named), 0);
+}

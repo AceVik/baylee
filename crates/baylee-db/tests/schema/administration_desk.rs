@@ -1,10 +1,13 @@
 //! What the larger administration keeps, and the migration it needs.
 
 use super::administration::run;
-use super::{Sandbox, before};
+use super::{Sandbox, an_account, before};
+use baylee_db::accounts;
 use baylee_db::manage::audit::{self, A_PAGE, Begun, KEPT_DAYS};
 use baylee_db::migration::Migrator;
+use sea_orm::{ActiveModelTrait as _, ConnectionTrait as _, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait as _;
+use uuid::Uuid;
 
 const THIS: &str = "m20261229_000048_administration_desk";
 
@@ -109,5 +112,109 @@ async fn an_order_is_written_before_it_is_carried_out_and_kept_for_a_year() {
             .await
             .is_err()
     );
+    sandbox.close().await;
+}
+
+/// Whoever deletes their data here is no longer named as the one an order was
+/// about, nor as who made a setting; what they ordered themselves as an
+/// administrator, and every line about somebody else, stays as it is.
+#[tokio::test]
+async fn a_deleted_account_leaves_the_audit_and_its_lines_stay() {
+    let sandbox = Sandbox::open("audit_departure").await;
+    let db = &sandbox.db;
+    let leaver = an_account("leaver@example.org")
+        .insert(db)
+        .await
+        .expect("an account")
+        .id;
+    let other = an_account("other@example.org")
+        .insert(db)
+        .await
+        .expect("an account")
+        .id;
+    let there = Uuid::now_v7();
+    db.execute_raw(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "INSERT INTO central_account_link (account_id, central_id, snapshot_digest, linked_at) \
+         VALUES ($1, $2, decode(repeat('00', 32), 'hex'), clock_timestamp())",
+        [leaver.into(), there.into()],
+    ))
+    .await
+    .expect("linked");
+    let (gone, stays, by) = (leaver.to_string(), other.to_string(), there.to_string());
+    let table = Uuid::now_v7().to_string();
+    for (admin, action, object, value) in [
+        ("ops", "account.ban", &gone, None),
+        ("ops", "table.remove", &table, Some(&gone)),
+        ("ops", "account.ban", &stays, None),
+        ("ops", "table.remove", &table, Some(&stays)),
+        (&by, "account.unban", &stays, None),
+    ] {
+        let line = Begun {
+            admin,
+            ..order(action, Some(object), value.map(String::as_str))
+        };
+        audit::begin(db, &line).await.expect("written");
+    }
+    run(
+        db,
+        &format!(
+            "INSERT INTO setting (key, value, changed_by) VALUES \
+                 ('limit.tables', '40', '{by}'), ('limit.guests', '9', 'ops')"
+        ),
+    )
+    .await;
+
+    let went = accounts::delete(db, leaver).await.expect("deleted");
+    assert_eq!(went.accounts, [leaver]);
+    // An order that comes for them afterwards does not bring the id back, and one
+    // for somebody who is here keeps theirs.
+    for (action, object, value) in [
+        ("account.ban", &gone, None),
+        ("table.remove", &table, Some(&gone)),
+        ("table.remove", &table, Some(&stays)),
+    ] {
+        let line = Begun {
+            admin: "ops",
+            ..order(action, Some(object), value.map(String::as_str))
+        };
+        let line = audit::begin(db, &line).await.expect("written");
+        audit::end(db, line, false).await.expect("written");
+    }
+
+    let page = audit::page(db, None).await.expect("a page");
+    let lines: Vec<_> = page
+        .iter()
+        .rev()
+        .map(|line| {
+            (
+                &*line.admin,
+                &*line.action,
+                line.object.as_deref(),
+                line.value.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("ops", "account.ban", None, None),
+            ("ops", "table.remove", Some(&*table), None),
+            ("ops", "account.ban", Some(&*stays), None),
+            ("ops", "table.remove", Some(&*table), Some(&*stays)),
+            (&*by, "account.unban", Some(&*stays), None),
+            ("ops", "account.ban", None, None),
+            ("ops", "table.remove", Some(&*table), None),
+            ("ops", "table.remove", Some(&*table), Some(&*stays)),
+        ]
+    );
+    run(
+        db,
+        "DO $who$ BEGIN \
+             IF (SELECT array_agg(coalesce(changed_by, '-') ORDER BY key) FROM setting) \
+                 <> ARRAY['ops', '-'] THEN RAISE 'who set it'; END IF; \
+         END $who$",
+    )
+    .await;
     sandbox.close().await;
 }

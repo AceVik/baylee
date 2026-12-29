@@ -5462,7 +5462,7 @@ on its way, is `204`.
 | `raise_log` | `part`, `minutes` | not yet: `404` |
 | `upkeep` | `task` | not yet: `404` |
 | `set_profile` | `host`, `profile`, `enabled` | not yet: `404` |
-| `look_for_update` ★ | | not yet: `404` |
+| `look_for_update` | | not yet: `404` |
 | `install_update` ★ | `version` | not yet: `404` |
 | `agree_to_update` ★ | `version` | the yes to the one version that changes the database for good and waits for it (`updates.stage` `asks`), `409` for any other |
 | `hold_update` ★, `go_back` ★ | `version` | not yet: `404` |
@@ -5489,9 +5489,20 @@ fails (`503`): when, `admin` (the account's id at Central), the action
 (`limit.set`), the object (an id or a name) and the value, never what was typed.
 Behind it stands how it ended: `done` true or false, and `NULL` for an order that
 was interrupted or whose engine had not answered. An order refused at the door,
-for its token or its count, is not in it. A line is kept for a year
-(`baylee_db::manage::audit`). The same goes to the log on
-`baylee_gateway::audit` once an order was carried out.
+for its token or its count, is not in it.
+
+What is ordered at the console (`/admin/…`) stands there too, with `door`
+`console` instead of `client` and `admin` as the console names its caller. A key,
+a token or a definition is never in a line, and a change to a list of accounts
+says of how many. The console is what a gateway in trouble is helped with, so an
+order from there goes ahead where its line cannot be written, and the log says so.
+
+A line is kept for a year (`baylee_db::manage::audit`). When an account is deleted
+here its id leaves the lines about it in the same statement, and they stay without
+saying whom they concerned (`object`, or `value` for somebody taken out of a table,
+is `NULL`); an administrator stays named as the one who ordered until the year is
+over. The same goes to the log on `baylee_gateway::audit` once an order was carried
+out.
 
 **What the numbers mean.**
 

@@ -191,7 +191,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `c153bd4d383781dacbbab45355c3642313e14f06`
+On 29.12.2026 Baylee pins Central `6de3833c4c0f965d8c20ac638f71b9ff6f0b9c3b`
 (Central's branch `claude/admin-orders`, on top of the pin below) for the orders
 about a gateway itself: their words in `central_api::gateway_order`, the same
 words in the claim `central_crypto::jwt::OrderClaim`, and `ProveAgain` for the

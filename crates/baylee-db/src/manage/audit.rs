@@ -7,8 +7,9 @@ use sea_orm::{ConnectionTrait, DbErr, FromQueryResult, Statement};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// How long a line is kept, in days. It names the administrator and, for an
-/// order about an account, that account.
+/// How long a line is kept, in days (owner, 29.12.2026). It names the
+/// administrator and, for an order about an account, that account until it is
+/// deleted ([`crate::accounts`]).
 pub const KEPT_DAYS: i64 = 365;
 /// The most lines a page has.
 pub const A_PAGE: u32 = 50;
@@ -41,7 +42,7 @@ pub struct Line {
     pub door: String,
     /// What.
     pub action: String,
-    /// To what.
+    /// To what; `None` too where it was an account that is deleted.
     pub object: Option<String>,
     /// The value.
     pub value: Option<String>,
@@ -75,7 +76,8 @@ pub async fn begin(db: &impl ConnectionTrait, order: &Begun<'_>) -> Result<Uuid,
     .try_get("", "id")
 }
 
-/// Writes how the order of `line` ended.
+/// Writes how the order of `line` ended. One about an account there is none of
+/// keeps no id: it may be that of somebody who deleted theirs.
 ///
 /// # Errors
 ///
@@ -83,7 +85,14 @@ pub async fn begin(db: &impl ConnectionTrait, order: &Begun<'_>) -> Result<Uuid,
 pub async fn end(db: &impl ConnectionTrait, line: Uuid, done: bool) -> Result<(), DbErr> {
     db.execute_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
-        "UPDATE audit SET done = $2 WHERE id = $1",
+        "UPDATE audit SET done = $2, \
+             object = CASE WHEN action LIKE 'account.%' THEN \
+                 (SELECT a.id::text FROM account a WHERE a.id = audit.object::uuid) \
+                 ELSE object END, \
+             value = CASE WHEN action = 'table.remove' THEN \
+                 (SELECT a.id::text FROM account a WHERE a.id = audit.value::uuid) \
+                 ELSE value END \
+         WHERE id = $1",
         [line.into(), done.into()],
     ))
     .await

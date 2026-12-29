@@ -11,7 +11,7 @@
 //!    entered. The token names this session, the order, the one thing it is
 //!    about and the value it gives it, is good for [`super::FRESH_SECS`] seconds
 //!    and once;
-//! 4. a line in the audit (`baylee_db::manage::audit`), and no order without
+//! 4. a line in the audit ([`crate::audit`]), and no order without
 //!    one. How it ended is written behind it.
 //!
 //! An order is one word of `OrderClaim`, a closed list. A limit, a switch, a
@@ -21,14 +21,14 @@
 
 use axum::body::Bytes;
 use axum::http::StatusCode;
-use baylee_db::manage::audit::{self, Begun};
 use central_crypto::jwt::OrderClaim;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::{FRESH_SECS, secret};
-use crate::admin::{Refusal, db_failed};
+use crate::admin::Refusal;
+use crate::audit::{Said, written};
 use crate::central::Administrator;
 use crate::moderation::By;
 use crate::{Shared, auth, err};
@@ -110,42 +110,6 @@ pub(super) const fn about_play(order: &OrderClaim) -> bool {
         | OrderClaim::GoBack { .. }
         | OrderClaim::RestartPart { .. }
         | OrderClaim::StartBackup {} => false,
-    }
-}
-
-/// What the audit says of an order.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Said {
-    /// What, `limit.set`.
-    pub(super) action: &'static str,
-    /// To what: an id or a name.
-    pub(super) object: Option<String>,
-    /// The value it gives it.
-    pub(super) value: Option<String>,
-}
-
-impl Said {
-    const fn of(action: &'static str) -> Self {
-        Self {
-            action,
-            object: None,
-            value: None,
-        }
-    }
-
-    /// `action` to `object`.
-    pub(super) fn to(action: &'static str, object: &(impl ToString + ?Sized)) -> Self {
-        Self {
-            object: Some(object.to_string()),
-            ..Self::of(action)
-        }
-    }
-
-    fn with(self, value: &(impl ToString + ?Sized)) -> Self {
-        Self {
-            value: Some(value.to_string()),
-            ..self
-        }
     }
 }
 
@@ -263,52 +227,20 @@ pub(super) async fn carried<T>(
         Err(status) => return Err(err(status, "Baylee Central's keys are not here yet")),
     }
     let said = said(order);
-    let answer = written(state, admin, &said, work).await?;
+    let by = by(admin);
+    let answer = written(state, &by, &said, work).await?;
     // The orders about play say it themselves, the console's among them.
     if !about_play(order) {
-        by(admin).gave(said.action, said.object.as_deref(), said.value.as_deref());
+        by.gave(said.action, said.object.as_deref(), said.value.as_deref());
     }
     Ok(answer)
-}
-
-/// Writes `said` into the audit, lets `work` carry it out and writes how that
-/// ended. A line that says neither is of an order that was interrupted, or
-/// whose end nobody has told yet.
-pub(super) async fn written<T>(
-    state: &Shared,
-    admin: &Administrator,
-    said: &Said,
-    work: impl Future<Output = Result<T, Refusal>>,
-) -> Result<T, Refusal> {
-    let by = by(admin);
-    let order = Begun {
-        admin: &by.admin,
-        door: by.door,
-        action: said.action,
-        object: said.object.as_deref(),
-        value: said.value.as_deref(),
-    };
-    let line = audit::begin(&state.db, &order)
-        .await
-        .map_err(|e| db_failed(&e))?;
-    let answer = work.await;
-    let done = match &answer {
-        Ok(_) => true,
-        // An engine that has the order and has not answered yet.
-        Err((StatusCode::GATEWAY_TIMEOUT, _)) => return answer,
-        Err(_) => false,
-    };
-    if let Err(why) = audit::end(&state.db, line, done).await {
-        tracing::warn!("how an administrator's order ended could not be written: {why}");
-    }
-    answer
 }
 
 /// Who orders, for the store and the audit.
 pub(super) fn by(admin: &Administrator) -> By {
     By {
         admin: admin.central.clone(),
-        door: "client",
+        door: By::CLIENT,
     }
 }
 

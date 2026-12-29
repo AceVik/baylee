@@ -20,6 +20,7 @@ mod account;
 mod admin;
 mod admission;
 mod art;
+mod audit;
 mod auth;
 mod authmode;
 mod banlists;

@@ -575,6 +575,59 @@ async fn every_act_is_audited_without_a_token_or_the_reason() {
     }
 }
 
+/// What is ordered here stands in the store beside what is ordered from the
+/// client: once, with how it ended, and with nothing that was typed.
+#[test]
+fn what_the_console_orders_is_in_the_audit_of_the_store() {
+    let c = console("mod_store_audit");
+    let _kurt = login(c.gw.port, "kurt", "Kurt");
+    let _lena = login(c.gw.port, "lena", "Lena");
+    let (kurt, lena) = (id_of(&c, "kurt"), id_of(&c, "lena"));
+    let of = |id: &str, rest: &str| format!("/admin/accounts/{id}{rest}");
+    let why = r#"{"reason":"a private grievance"}"#;
+    for (method, path, body, status) in [
+        ("PUT", of(&kurt, "/ban"), why, 200),
+        ("DELETE", of(&kurt, "/ban"), "", 204),
+        ("DELETE", of(&kurt, "/ban"), "", 404),
+        ("DELETE", of(&lena, ""), "", 204),
+        // Nobody by that id any more: the line does not bring it back.
+        ("PUT", of(&lena, "/ban"), why, 404),
+        (
+            "POST",
+            "/admin/cards/blocks".into(),
+            r#"{"index":1,"reason":"a private grievance"}"#,
+            201,
+        ),
+        ("PUT", of(&kurt, "/ban"), r#"{"reason":""}"#, 400),
+    ] {
+        let (got, answer) = admin(&c, method, &path, body);
+        assert_eq!(got, status, "{method} {path}: {answer}");
+    }
+    let lines = |of: &str| {
+        let sql = format!(
+            "SELECT count(*) FROM audit WHERE door = 'console' AND admin = '{ADMIN}' AND {of}"
+        );
+        c.gw.scalar(&sql)
+    };
+    assert_eq!(lines("true"), 6, "what is no order has no line");
+    assert_eq!(lines(&format!("object = '{kurt}' AND done")), 2);
+    assert_eq!(lines(&format!("object = '{kurt}' AND NOT done")), 1);
+    assert_eq!(
+        lines("action = 'account.delete' AND object IS NULL AND done"),
+        1
+    );
+    assert_eq!(
+        lines("action = 'account.ban' AND object IS NULL AND NOT done"),
+        1
+    );
+    assert_eq!(lines("action = 'card.block' AND object = '1' AND done"), 1);
+    assert_eq!(lines(&format!("audit::text ~ '{lena}|grievance'")), 0);
+
+    // A gateway in trouble is still helped from here.
+    c.gw.sql("ALTER TABLE audit RENAME TO audit_gone");
+    assert_eq!(admin(&c, "PUT", &of(&kurt, "/ban"), why).0, 200);
+}
+
 /// Hands over the last of a stand-in engine's record, then the game's end.
 async fn over(engine: &mut Socket, game: &str, winners: Vec<u32>, reason: &str) {
     use std::io::Write as _;

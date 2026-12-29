@@ -49,6 +49,7 @@ use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 use time::OffsetDateTime;
 
+use crate::audit::{Said, written};
 use crate::moderation::By;
 use crate::{ErrorBody, Shared, auth, err, err_saying};
 
@@ -1523,12 +1524,16 @@ async fn block_card(
 ) -> Result<Response, Refusal> {
     let body: BlockBody = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "not a request to block a card"))?;
-    let by = By {
-        admin: actor,
-        door: "console",
-    };
+    let by = By::console(actor);
     let ordered = block_of(&body.reason, body.until.as_deref())?;
-    let made = block(&console.app, body.index, ordered, &by).await?;
+    let work = block(&console.app, body.index, ordered, &by);
+    let made = written(
+        &console.app,
+        &by,
+        &Said::to("card.block", &body.index),
+        work,
+    )
+    .await?;
     let now = OffsetDateTime::now_utc();
     Ok((StatusCode::CREATED, Json(block_listed(&made, now))).into_response())
 }
@@ -1642,11 +1647,9 @@ async fn unblock_card(
 ) -> Result<StatusCode, Refusal> {
     let id =
         uuid::Uuid::parse_str(&id).map_err(|_| err(StatusCode::BAD_REQUEST, "not a block's id"))?;
-    let by = By {
-        admin: actor,
-        door: "console",
-    };
-    lift_block(&console.app, id, &by).await?;
+    let by = By::console(actor);
+    let work = lift_block(&console.app, id, &by);
+    written(&console.app, &by, &Said::to("card.unblock", &id), work).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1701,17 +1704,29 @@ async fn llm_profiles(State(console): State<Admin>) -> Json<serde_json::Value> {
     Json(crate::seathost::profiles_json(&console.app))
 }
 
-/// One audit line for a change to a hosted profile: who, what, which seat
-/// agent and profile; never a key, an address or a definition's text.
-fn llm_audit(actor: &str, action: &str, host: &str, id: &str) {
+/// Asks the seat agent `host` for what `actor` ordered about its profile `id`.
+/// The audit says who, what, and which seat agent and profile; never a key, an
+/// address or a definition's text.
+async fn llm_order(
+    console: &Admin,
+    actor: String,
+    action: &'static str,
+    (host, id): (&str, &str),
+    ask: crate::seathost::Ask,
+) -> Result<(), Refusal> {
+    let by = By::console(actor);
+    let said = Said::to(action, &format_args!("{host}/{id}"));
+    let work = crate::seathost::ask(&console.app, host, id, &by.admin, ask);
+    written(&console.app, &by, &said, work).await?;
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = %by.admin,
         action,
         seathost = %host,
         profile = %id,
         "admin console: hosted profile changed"
     );
+    Ok(())
 }
 
 /// `PUT /admin/llm/seathosts/{host}/profiles/{id}`: written.
@@ -1755,15 +1770,14 @@ async fn llm_write(
 ) -> Result<Json<ProfileWritten>, Refusal> {
     let definition: baylee_protocol::seathost::Definition = serde_json::from_slice(&body)
         .map_err(|e| err_saying(StatusCode::BAD_REQUEST, format!("not a profile: {e}")))?;
-    crate::seathost::ask(
-        &console.app,
-        &host,
-        &id,
-        &actor,
+    llm_order(
+        &console,
+        actor,
+        "llm.profile.write",
+        (&host, &id),
         crate::seathost::Ask::Write(definition),
     )
     .await?;
-    llm_audit(&actor, "llm.profile.write", &host, &id);
     Ok(Json(ProfileWritten { ok: true }))
 }
 
@@ -1794,15 +1808,14 @@ async fn llm_delete(
     axum::Extension(Actor(actor)): axum::Extension<Actor>,
     Path((host, id)): Path<(String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    crate::seathost::ask(
-        &console.app,
-        &host,
-        &id,
-        &actor,
+    llm_order(
+        &console,
+        actor,
+        "llm.profile.delete",
+        (&host, &id),
         crate::seathost::Ask::Delete,
     )
     .await?;
-    llm_audit(&actor, "llm.profile.delete", &host, &id);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1857,15 +1870,14 @@ async fn llm_enabled(
             "llm.profile.disable",
         )
     };
-    crate::seathost::ask(
-        &console.app,
-        &host,
-        &id,
-        &actor,
+    llm_order(
+        &console,
+        actor,
+        audit,
+        (&host, &id),
         crate::seathost::Ask::Control(action),
     )
     .await?;
-    llm_audit(&actor, audit, &host, &id);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1897,15 +1909,14 @@ async fn llm_probe(
     axum::Extension(Actor(actor)): axum::Extension<Actor>,
     Path((host, id)): Path<(String, String)>,
 ) -> Result<StatusCode, Refusal> {
-    crate::seathost::ask(
-        &console.app,
-        &host,
-        &id,
-        &actor,
+    llm_order(
+        &console,
+        actor,
+        "llm.profile.probe",
+        (&host, &id),
         crate::seathost::Ask::Control(baylee_protocol::seathost::ControlAction::Probe),
     )
     .await?;
-    llm_audit(&actor, "llm.profile.probe", &host, &id);
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -1974,15 +1985,14 @@ async fn llm_key(
     } else {
         "llm.key.delete"
     };
-    crate::seathost::ask(
-        &console.app,
-        &host,
-        &id,
-        &actor,
+    llm_order(
+        &console,
+        actor,
+        audit,
+        (&host, &id),
         crate::seathost::Ask::Key(key),
     )
     .await?;
-    llm_audit(&actor, audit, &host, &id);
     Ok(StatusCode::NO_CONTENT)
 }
 

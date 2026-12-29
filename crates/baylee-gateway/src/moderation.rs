@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 use crate::admin::{Actor, Admin, Refusal, iso};
+use crate::audit::{Said, written};
 use crate::{Shared, auth, db_down, err, err_saying, store};
 
 /// The longest ban reason, in characters.
@@ -270,12 +271,10 @@ async fn ban(
             "send {\"reason\": \"…\", \"until\": \"2026-10-20T18:00:00Z\" or null}",
         )
     })?;
-    let by = By {
-        admin: actor,
-        door: "console",
-    };
+    let by = By::console(actor);
     let ban = ban_of(&order.reason, order.until.as_deref())?;
-    let ban = ban_account(&console.app, &id, ban, &by).await?;
+    let work = ban_account(&console.app, &id, ban, &by);
+    let ban = written(&console.app, &by, &Said::to("account.ban", &id), work).await?;
     Ok(Json(AccountBanned { ban }))
 }
 
@@ -359,11 +358,9 @@ async fn unban(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refusal> {
     let id = account_id(&id)?;
-    let by = By {
-        admin: actor,
-        door: "console",
-    };
-    lift_ban(&console.app, &id, &by).await?;
+    let by = By::console(actor);
+    let work = lift_ban(&console.app, &id, &by);
+    written(&console.app, &by, &Said::to("account.unban", &id), work).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -400,14 +397,19 @@ pub(crate) async fn delete_account(
 ) -> Result<StatusCode, Refusal> {
     let id = account_id(&id)?;
     let app = &console.app;
-    let gone = crate::account::depart(app, store::delete_account(&app.db, &id))
-        .await
-        .map_err(|e| db_down(&e))?;
-    if gone.accounts.is_empty() {
-        return Err(err(StatusCode::NOT_FOUND, "no such account"));
-    }
-    audit(&actor, "account.delete", &id);
-    Ok(StatusCode::NO_CONTENT)
+    let work = async {
+        let gone = crate::account::depart(app, store::delete_account(&app.db, &id))
+            .await
+            .map_err(|e| db_down(&e))?;
+        if gone.accounts.is_empty() {
+            return Err(err(StatusCode::NOT_FOUND, "no such account"));
+        }
+        audit(&actor, "account.delete", &id);
+        Ok(StatusCode::NO_CONTENT)
+    };
+    // Its line loses the account's id with everything else of the account's.
+    let by = By::console(actor.clone());
+    written(app, &by, &Said::to("account.delete", &id), work).await
 }
 
 /// What `POST /admin/games/{id}/close` takes.
@@ -464,11 +466,9 @@ async fn close_game(
     let order: CloseOrder = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "send {\"reason\": \"…\"}"))?;
     let reason = reason_of(&order.reason, MAX_CLOSE_REASON)?;
-    let by = By {
-        admin: actor,
-        door: "console",
-    };
-    close(&console.app, &game_id, &reason, by).await?;
+    let by = By::console(actor);
+    let work = close(&console.app, &game_id, &reason, by.clone());
+    written(&console.app, &by, &Said::to("game.close", &game_id), work).await?;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -477,7 +477,7 @@ async fn close_game(
 pub(crate) struct By {
     /// The account's id at Central, or the name the console's caller gave.
     pub(crate) admin: String,
-    /// `console` or `client`.
+    /// [`By::CONSOLE`] or [`By::CLIENT`].
     pub(crate) door: &'static str,
 }
 
@@ -493,6 +493,19 @@ enum Closed {
 }
 
 impl By {
+    /// The door on this machine.
+    pub(crate) const CONSOLE: &str = "console";
+    /// The game client.
+    pub(crate) const CLIENT: &str = "client";
+
+    /// Whoever ordered it at the console.
+    pub(crate) const fn console(admin: String) -> Self {
+        Self {
+            admin,
+            door: Self::CONSOLE,
+        }
+    }
+
     /// Says that they did `action` to `object`, by its id. What they typed is
     /// not said: it may name a person.
     pub(crate) fn did(&self, action: &str, object: &str) {

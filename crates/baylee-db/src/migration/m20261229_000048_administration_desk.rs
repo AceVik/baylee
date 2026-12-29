@@ -1,14 +1,16 @@
 //! What the larger administration keeps (`docs/protocol.md` §"More of the
 //! administration from the client").
 //!
-//! - `audit`: every order an administrator gave this gateway from the game
-//!   client: who, what, to what and with which value. Written before the order
+//! - `audit`: every order an administrator gave this gateway, from the game
+//!   client or at its console: who, what, to what and with which value. Written before the order
 //!   is carried out, and how it ended behind it: a line without an end is an
 //!   order somebody interrupted, a restart of the gateway itself among them.
-//!   Kept for a year (`baylee_db::manage::audit`).
+//!   Kept for a year (`baylee_db::manage::audit`); the account it is about
+//!   leaves it when that account is deleted (`baylee_db::accounts`).
 //! - `setting`: what an administrator set, by key: limits, switches and from
 //!   which number on a notice is given. A key without a row is as the
-//!   operator's environment or the program has it.
+//!   operator's environment or the program has it. Who set it is nobody once
+//!   they deleted their data here.
 //! - `machine_quarter`: a figure of the machine or the gateway for each quarter
 //!   of an hour, kept 90 days, so that a chart has yesterday beside today. A
 //!   figure is a name and a number, so another needs no migration.
@@ -42,7 +44,7 @@ const UP: &[&str] = &[
         key text PRIMARY KEY CHECK (char_length(key) BETWEEN 1 AND 80),
         value text NOT NULL CHECK (char_length(value) BETWEEN 1 AND 80),
         changed_at timestamptz NOT NULL DEFAULT now(),
-        changed_by text NOT NULL CHECK (char_length(changed_by) BETWEEN 1 AND 100)
+        changed_by text NULL CHECK (char_length(changed_by) BETWEEN 1 AND 100)
     )",
     "CREATE TABLE machine_quarter (
         what text NOT NULL CHECK (char_length(what) BETWEEN 1 AND 80),
