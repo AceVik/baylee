@@ -1683,7 +1683,7 @@ server itself takes packages only once set to `BAYLEE_DEPLOY_FROM=release`
 itself, 2 h 43 min to the drain in 0.4.1.
 `baylee-deploy stage <tag> --from-source` stays the way to go without it.
 
-### Who else takes it: every gateway that runs itself
+### Who else takes it
 
 Since 0.5.5 a gateway started with nothing but a database (crate
 `baylee-companions`) takes this same package: its agent and engines come from
