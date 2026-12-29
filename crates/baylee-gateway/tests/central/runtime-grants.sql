@@ -1,7 +1,7 @@
 -- The runtime role's privileges, exactly those its startup check requires
--- (docs/operations.md §"Provisioning"). Idempotent: the deploy hook
--- (ops/deploy-hook) runs it after every migration. A migration that adds a
--- table adds its grant here. The hook applies it as central_migrator, never
+-- (docs/operations.md §"Provisioning"). Idempotent: the installer
+-- (crates/central-deploy) runs it after every migration. A migration that adds a
+-- table adds its grant here. The installer applies it as central_migrator, never
 -- as a superuser, and takes SQL only: it refuses the file if a backslash is
 -- anywhere in it, here in a comment too.
 GRANT USAGE ON SCHEMA central_identity TO central_runtime;
@@ -148,6 +148,8 @@ GRANT SELECT ON central_identity.activity_days, central_identity.activity_weeks 
 GRANT SELECT, INSERT, UPDATE (messages) ON central_identity.chat_days TO central_runtime;
 -- How long a match's players had waited, written with the match (same section).
 GRANT SELECT, INSERT ON central_identity.ranked_waits TO central_runtime;
+-- The installer's word that no new match is made (migration 000083): only read.
+GRANT SELECT ON central_identity.ranked_pause TO central_runtime;
 -- The country counts (migration 000070, docs/administration.md "Countries"): the
 -- runtime adds to a month's count and changes nothing else; the sweep deletes.
 GRANT SELECT, INSERT (month, country, event, count), UPDATE (count)
