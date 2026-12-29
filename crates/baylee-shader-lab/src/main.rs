@@ -5,6 +5,7 @@
 //! shader-lab budget
 //! shader-lab time   [--tree ...]... [--scene PART]... [--card NAME] [--screen WxH] [--rounds N]
 //! shader-lab draw   --out FOLDER [the same] [--at SECONDS] [--against FOLDER]
+//! shader-lab sheet  --out FILE --title WORDS --pair WORDS=OLD,NEW...
 //! ```
 //!
 //! `budget` writes every shader's ceiling anew. Two or more trees are drawn
@@ -12,7 +13,9 @@
 //! from the others', `time` how the times stand. `--against` holds the
 //! pictures to those an earlier `draw` left in a folder instead, for a change
 //! that gives a shader other uniforms or pictures than its forerunner had.
-//! Both need the feature `card`.
+//! `--with params.ambient=0.2,0.3,0.6,0.4` gives a uniform of every scene
+//! another value: a night, another seat. `sheet` lays drawn pictures side by
+//! side for people. All three need the feature `card`.
 
 use std::path::PathBuf;
 
@@ -34,6 +37,9 @@ struct Asked {
     rounds: usize,
     out: Option<PathBuf>,
     against: Option<PathBuf>,
+    with: Vec<(&'static str, Vec<f32>)>,
+    title: String,
+    pairs: Vec<[String; 3]>,
 }
 
 fn asked(arguments: &[String]) -> Result<Asked> {
@@ -46,6 +52,9 @@ fn asked(arguments: &[String]) -> Result<Asked> {
         rounds: 15,
         out: None,
         against: None,
+        with: Vec::new(),
+        title: String::new(),
+        pairs: Vec::new(),
     };
     let mut rest = arguments.iter();
     while let Some(flag) = rest.next() {
@@ -67,6 +76,22 @@ fn asked(arguments: &[String]) -> Result<Asked> {
             "--rounds" => asked.rounds = value.parse()?,
             "--out" => asked.out = Some(value.into()),
             "--against" => asked.against = Some(value.into()),
+            "--with" => {
+                let (name, numbers) = value.split_once('=').context("--with FIELD=A,B")?;
+                let numbers = numbers
+                    .split(',')
+                    .map(str::parse)
+                    .collect::<Result<_, _>>()?;
+                // Scenes name their fields for the program's whole life.
+                asked.with.push((name.to_owned().leak(), numbers));
+            }
+            "--title" => asked.title.clone_from(value),
+            "--pair" => {
+                let files = value.rsplit_once('=');
+                let (words, files) = files.context("--pair WORDS=OLD,NEW")?;
+                let (old, new) = files.split_once(',').context("--pair WORDS=OLD,NEW")?;
+                asked.pairs.push([words, old, new].map(str::to_owned));
+            }
             _ => bail!("unknown option {flag}"),
         }
     }
@@ -128,7 +153,7 @@ fn main() -> Result<()> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let (what, rest) = arguments
         .split_first()
-        .ok_or_else(|| anyhow!("cost, budget, time or draw"))?;
+        .ok_or_else(|| anyhow!("cost, budget, time, draw or sheet"))?;
     let asked = asked(rest)?;
     match what.as_str() {
         "cost" => counted(&asked),
@@ -137,8 +162,10 @@ fn main() -> Result<()> {
         "time" => card::time(&asked),
         #[cfg(feature = "card")]
         "draw" => card::draw(&asked),
+        #[cfg(feature = "card")]
+        "sheet" => card::lay_out(&asked),
         #[cfg(not(feature = "card"))]
-        "time" | "draw" => bail!("{what} needs a build with `--features card`"),
-        other => bail!("{other}: cost, budget, time or draw"),
+        "time" | "draw" | "sheet" => bail!("{what} needs a build with `--features card`"),
+        other => bail!("{other}: cost, budget, time, draw or sheet"),
     }
 }

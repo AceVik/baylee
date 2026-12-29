@@ -3070,6 +3070,7 @@ dependencies = [
 name = "baylee-shader-lab"
 version = "0.5.4-beta.o1"
 dependencies = [
+ "ab_glyph",
  "anyhow",
  "baylee-client-core",
  "bevy_asset",
