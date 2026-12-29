@@ -58,7 +58,7 @@ HelpVSync = Waits for the display: no tearing, one frame of delay · power ↓
 HelpFrameLimit = Caps frames per second · lower is cooler and quieter
 
 # Graphics: the rest limit's effect.
-HelpRestLimit = Frames per second at a table where nothing has happened for two seconds · power ↓↓
+HelpRestLimit = Frames per second at a table where nothing happens: in the phone app after 3 seconds, elsewhere after 2 minutes · power ↓↓
 
 # Graphics: the background limit's effect.
 HelpBackgroundLimit = Frames per second while another window has the focus · power ↓↓
