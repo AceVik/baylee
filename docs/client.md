@@ -14749,18 +14749,33 @@ has no route under `/play` and a test keeps it so
   hand, never by the script: `cargo install --locked trunk@0.21.14`. Its
   first build downloads `wasm-bindgen` and `wasm-opt` into `~/.cache/trunk`,
   so the server needs to reach GitHub then. A release build is
-  237 MB of wasm (20.12.2026: 76 MB of code, 126 MB of the cards' tables, which
-  are nearly all zeros, 11 MB of instrument samples, the rest fonts, card text
-  and sounds), 44 MB as gzip. `baylee_ops::webclient` holds both numbers to a
+  163 MB of wasm (29.12.2026: 88 MB of code, 55 MB of the cards' tables, the rest
+  fonts, card text, samples and sounds), 45 MB as gzip. It was 260 MB while every
+  face of a card held a place for each part only a few cards print
+  (`docs/card-dsl.md`, `FaceRare`). `baylee_ops::webclient` holds both numbers to a
   budget and then has `zstd -19` and `brotli` pack the file beside itself, where
   the machine has them: 32 and 34 MB, which Caddy hands out as they are
-  (`precompressed`) instead of packing 44 anew for each visitor. The first
-  picture also waits for a painting and the logo, 10.7 MB of PNG, and the lobby
-  for its own, 7.6. On an M-series Mac with an empty cache and the file beside it the
-  first picture took 5.3 s in Chrome, 2.1 of them the download, and 1.7 s from
-  the cache; a frame takes 2.5 ms of the main thread and a game holds 1.4 GB.
-  `opt-level = "s"` makes it 39 MB and a frame 2.7 ms, which was not worth a
-  profile of its own.
+  (`precompressed`) instead of packing 45 anew for each visitor. The first
+  picture also waits for a painting and the logo, 3.4 MB, and the lobby for its
+  own painting, 0.9. On 20.12.2026, on an M-series Mac with an empty cache and
+  the file beside it, the first picture took 5.3 s in Chrome, 2.1 of them the
+  download, and 1.7 s from the cache; a frame took 2.5 ms of the main thread.
+  `opt-level = "s"` made it 39 MB instead of 44 as gzip and a frame 2.7 ms, which
+  was not worth a profile of its own.
+- **Memory.** On 29.12.2026 the page held 890 MB at the login, 860 in the lobby and
+  900 at a table for two (Chrome on Linux with a graphics card, 1280 × 720, an
+  offline Commander game at its first question). Two runs differ by up to 70 MB.
+  A build from before the smaller card tables, the browser-decoded paintings and
+  the dropping of unused letter sheets held 1,070, 1,060 and 1,150. In the lobby
+  the largest parts are the wasm memory, about 300 to 330 MB, the module's own
+  bytes, 163, which Chrome keeps, and the code it compiled from them, 90. The wasm
+  memory never shrinks: it stays as large as the start once needed it, 76 MB of
+  tables and constants, about 90 for a moment while Bevy orders its systems, and
+  the rest for the first screens and their pictures. So a large picture is better
+  not decoded there. The two paintings end in `.browser.webp`:
+  `vista/loops/still.rs` has the browser decode them and copies its picture
+  straight into the texture; a copy the device refuses leaves the painting dark
+  and a warning. Decoding one in the client took 58 MB for a moment.
 - **Caddy.** `play.caddy` goes into the gateway's site block, imported ahead
   of the proxy, with the proxy in a `handle` of its own; its header says how.
   `/play` redirects to `/play/`; trunk's content-hashed files
@@ -14805,9 +14820,9 @@ has no route under `/play` and a test keeps it so
   stops the first; two would share one session and one table and take both away
   from each other. A page the browser brings back from its back cache starts
   over.
-- **A phone is asked first** (the owner's PM, 20.12.2026). The game takes 1 to
-  1.6 GB in a browser (measured at a phone's size, in Chrome and in WebKit on a
-  Mac), and a phone without that throws the page away and loads it again. So
+- **A phone is asked first** (the owner's PM, 20.12.2026). The game took 1 to
+  1.6 GB in a browser (measured that day at a phone's size, in Chrome and in
+  WebKit on a Mac; since 29.12.2026 it is about 250 MB less in Chrome), and a phone without that throws the page away and loads it again. So
   where the first pointer is a finger (`(pointer: coarse)`, as
   `shellkit::size::touch_first`), `boot.js` says so in the browser's language,
   with what a first visit downloads, and fetches the WebAssembly only after
