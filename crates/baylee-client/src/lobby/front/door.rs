@@ -21,6 +21,7 @@ use crate::shellkit::look::{self, Hour};
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
 use crate::shellkit::{surfaces, tokens};
+use baylee_client_core::padmap::Door;
 
 /// Whether the full colophon (and the QR) stands under the card: on Wide
 /// and Vast, where the window is tall enough to hold it beside the card
@@ -637,6 +638,7 @@ pub(in crate::lobby) fn header_controls(
             Stop::new(table, "settings"),
         ),
     );
+    crate::shellkit::prompt::on_the_corner(commands, kit, settings, Door::Menu.into());
     commands
         .entity(cluster)
         .add_children(&[music, lang_btn, settings]);

@@ -1,0 +1,15 @@
+RowInputLayout = 操作方式
+HelpInputLayout = 適合手指的大區域，或適合滑鼠的緊湊區域。自動會跟隨你最近使用的輸入
+InputAuto = 自動
+InputMouse = 滑鼠
+InputTouch = 觸控
+RowPadPictures = 手把按鍵
+HelpPadPictures = 按鍵的圖案。自動會辨識手把
+PadPicturesLetters = A 在下
+PadPicturesShapes = 圖形
+PadPicturesRight = A 在右
+PadPicturesDots = 圓點
+RowPadConfirms = 確認鍵
+HelpPadConfirms = 用來選擇的按鍵。兩者中的另一個用來返回
+PadConfirmsLower = 下方按鍵
+PadConfirmsRight = 右側按鍵

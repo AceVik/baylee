@@ -1,0 +1,15 @@
+RowInputLayout = Interface
+HelpInputLayout = Large targets for fingers or compact ones for a mouse. Automatic follows what you used last
+InputAuto = Automatic
+InputMouse = Mouse
+InputTouch = Touch
+RowPadPictures = Controller buttons
+HelpPadPictures = How the buttons are drawn. Automatic recognises the controller
+PadPicturesLetters = A below
+PadPicturesShapes = Shapes
+PadPicturesRight = A right
+PadPicturesDots = Dots
+RowPadConfirms = Confirm with
+HelpPadConfirms = The button that chooses. The other one of the two goes back
+PadConfirmsLower = Lower button
+PadConfirmsRight = Right button
