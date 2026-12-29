@@ -13,38 +13,105 @@ use write_fonts::tables::glyf::SimpleGlyph;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-/// One font: its drawing, four 512 px tiles to a row, and where it goes.
+/// One font and where it goes.
 struct Face {
     family: &'static str,
-    svg: &'static str,
     ttf: &'static str,
+    /// Its drawings, by rising code.
+    sheets: &'static [Sheet],
+}
+
+/// One drawing, four 512 px tiles to a row.
+struct Sheet {
+    svg: &'static str,
     /// The private-use code of the first glyph.
     first: u16,
     names: &'static [&'static str],
 }
+
+impl Face {
+    /// Every glyph's code and name, in the font's order.
+    fn codes(&self) -> impl Iterator<Item = (u16, &'static str)> {
+        self.sheets
+            .iter()
+            .flat_map(|sheet| (sheet.first..).zip(sheet.names.iter().copied()))
+    }
+}
+
 const FACES: [Face; 2] = [
     Face {
         family: "Upkeep Dice",
-        svg: "../marks.svg",
         ttf: "../../../../crates/baylee-client-table/src/upkeep_dice/UpkeepDice.ttf",
-        first: 0xe900,
-        names: &[
-            "scry",
-            "beast",
-            "swordsman",
-            "hand",
-            "heart",
-            "cage",
-            "bolt",
-            "grave",
-        ],
+        sheets: &[Sheet {
+            svg: "../marks.svg",
+            first: 0xe900,
+            names: &[
+                "scry",
+                "beast",
+                "swordsman",
+                "hand",
+                "heart",
+                "cage",
+                "bolt",
+                "grave",
+            ],
+        }],
     },
     Face {
         family: "Signs",
-        svg: "../../ai-mark/spark.svg",
         ttf: "../../../../crates/baylee-client/assets/fonts/BayleeSigns.ttf",
-        first: 0xf8e0,
-        names: &["spark"],
+        sheets: &[
+            Sheet {
+                svg: "../../pad-glyphs/pads.svg",
+                first: 0xed00,
+                names: &[
+                    "dot-lower",
+                    "dot-right",
+                    "dot-left",
+                    "dot-upper",
+                    "letter-a",
+                    "letter-b",
+                    "letter-x",
+                    "letter-y",
+                    "shape-cross",
+                    "shape-circle",
+                    "shape-square",
+                    "shape-triangle",
+                    "cross",
+                    "cross-up",
+                    "cross-down",
+                    "cross-left",
+                    "cross-right",
+                    "stick-left",
+                    "stick-right",
+                    "press-left",
+                    "press-right",
+                    "bumper-left-letters",
+                    "bumper-right-letters",
+                    "trigger-left-letters",
+                    "trigger-right-letters",
+                    "bumper-left-shapes",
+                    "bumper-right-shapes",
+                    "trigger-left-shapes",
+                    "trigger-right-shapes",
+                    "bumper-left-right",
+                    "bumper-right-right",
+                    "trigger-left-right",
+                    "trigger-right-right",
+                    "menu",
+                    "view",
+                    "plus",
+                    "minus",
+                    "small-left",
+                    "small-right",
+                ],
+            },
+            Sheet {
+                svg: "../../ai-mark/spark.svg",
+                first: 0xf8e0,
+                names: &["spark"],
+            },
+        ],
     },
 ];
 const EM: u16 = 4096;
@@ -58,26 +125,31 @@ fn main() -> Result<()> {
 
 fn bake(face: &Face) -> Result<()> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let data = fs::read(dir.join(face.svg))?;
-    let svg = usvg::Tree::from_data(
-        &data,
-        &usvg::Options::default(),
-        &usvg::Resolvers::default(),
-    )?;
     let mut glyphs = Vec::new();
-    for (i, id) in face.names.iter().enumerate() {
-        let node = svg
-            .node_by_id(id)
-            .ok_or_else(|| format!("Missing group {id}"))?;
-        let mut path = BezPath::new();
-        add_ink(node, i, &mut path)?;
-        glyphs.push(
-            SimpleGlyph::from_bezpath(&quadratics(&path))
-                .map_err(|e| format!("{id} has a malformed outline: {e:?}"))?,
-        );
+    let mut drawings = Vec::new();
+    for sheet in face.sheets {
+        let svg = usvg::Tree::from_data(
+            &fs::read(dir.join(sheet.svg))?,
+            &usvg::Options::default(),
+            &usvg::Resolvers::default(),
+        )?;
+        for (i, id) in sheet.names.iter().enumerate() {
+            let node = svg
+                .node_by_id(id)
+                .ok_or_else(|| format!("Missing group {id}"))?;
+            let mut path = BezPath::new();
+            add_ink(node, i, &mut path)?;
+            glyphs.push(
+                SimpleGlyph::from_bezpath(&quadratics(&path))
+                    .map_err(|e| format!("{id} has a malformed outline: {e:?}"))?,
+            );
+        }
+        drawings.push(svg);
     }
     let bytes = sfnt::compile(face, &glyphs)?;
-    verify::compare(face, &bytes, &svg)?;
+    for (sheet, svg) in face.sheets.iter().zip(&drawings) {
+        verify::compare(sheet, &bytes, svg)?;
+    }
     let dest = dir.join(face.ttf);
     if fs::read(&dest).ok().as_ref() != Some(&bytes) {
         fs::write(dest, bytes)?;
@@ -90,9 +162,22 @@ fn bake(face: &Face) -> Result<()> {
 fn add_ink(node: &Node, tile: usize, ink: &mut BezPath) -> Result<()> {
     match node {
         Node::Group(group) => {
+            let Some(mask) = group.mask() else {
+                for child in group.children() {
+                    add_ink(child, tile, ink)?;
+                }
+                return Ok(());
+            };
+            // A mask is a white sheet with the cutouts on it in black.
+            let (mut own, mut cut) = (BezPath::new(), BezPath::new());
             for child in group.children() {
-                add_ink(child, tile, ink)?;
+                add_ink(child, tile, &mut own)?;
             }
+            for child in mask.root().children().iter().filter(|node| !white(node)) {
+                add_ink(child, tile, &mut cut)?;
+            }
+            let own = combine(&own, &cut, FillRule::NonZero, BinaryOp::Difference)?;
+            *ink = union(ink, &own, FillRule::NonZero)?;
         }
         Node::Path(path) => {
             let paint = |data: &Path| outline(data, path.abs_transform(), tile);
@@ -116,8 +201,21 @@ fn add_ink(node: &Node, tile: usize, ink: &mut BezPath) -> Result<()> {
     Ok(())
 }
 
+fn white(node: &Node) -> bool {
+    let Node::Path(path) = node else {
+        return false;
+    };
+    path.fill().is_some_and(|fill| {
+        matches!(fill.paint(), usvg::Paint::Color(c) if [c.red, c.green, c.blue] == [255; 3])
+    })
+}
+
 fn union(a: &BezPath, b: &BezPath, fill: FillRule) -> Result<BezPath> {
-    let contours = binary_op_with_eps(a, b, fill, BinaryOp::Union, 0.01)?;
+    combine(a, b, fill, BinaryOp::Union)
+}
+
+fn combine(a: &BezPath, b: &BezPath, fill: FillRule, how: BinaryOp) -> Result<BezPath> {
+    let contours = binary_op_with_eps(a, b, fill, how, 0.01)?;
     let mut out = BezPath::new();
     for contour in contours.into_contours() {
         // Outer TrueType outlines wind clockwise in font coordinates.

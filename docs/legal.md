@@ -2147,3 +2147,27 @@ fireworks, and plays lists of its own (`docs/client-lobby.md` §"The home").
 None of it shows or names a card, a character or a place of anybody else's, and
 none of it trains a model. This records the change; it is not a broader legal
 approval.
+
+### A controller's buttons · 28 December 2026
+
+While a controller is in hand, a prompt shows the button to press. The 39
+signs are original drawings of this project (`art/baylee/pad-glyphs`): letters
+in a disc, a cross, a circle, a square and a triangle in a disc, places, lines
+and outlines, in one ink. They say which button is meant, which the player has
+in hand anyway.
+
+- No name, logo or colour of a maker is in a picture, and there is no home or
+  guide button, which is where makers put their mark.
+- No foreign icon pack and no brand icon of Font Awesome is used.
+- The settings name the four sets by what one sees on the buttons ("Letters",
+  "Shapes" …), never by a maker or a product.
+- A controller is recognised by its maker's number on the bus, from the public
+  list of the USB ID Repository (`usb.ids`, version 2025.12.13), and by words
+  of the name it reports. Both are facts for telling devices apart, stand only
+  in `crates/baylee-client-core/src/padfamily.rs` and are never shown.
+
+The four shapes together are known from one maker's controllers. Shown alone,
+as plain geometry and only to a player who holds such a controller, they
+describe and do not advertise. This is our own reading and no lawyer's opinion.
+The client falls back to the neutral places with one line of code
+(`glyph::pad::button`) if somebody objects.

@@ -15,6 +15,8 @@ use super::role::Role;
 use super::tokens::{self, RADIUS_CONTROL, RADIUS_PILL};
 use crate::fonts::{UiFonts, icon_tf, tf, tf_bold};
 use crate::hint::HoverHint;
+use crate::prompt;
+use baylee_client_core::padmap::Door;
 use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
 use bevy::ui::{BackgroundGradient, ColorStop, InterpolationColorSpace, LinearGradient};
@@ -212,8 +214,14 @@ pub fn cap_gap(kit: Kit) -> f32 {
 }
 
 /// A key cap, drawn only under a pointer (`KEYBOARD.md` §4.2: no key caps
-/// under Touch). `None` under Touch.
+/// under Touch), and the button in its place while a controller is in hand
+/// ([`prompt::on_pad`] says which). `None` where neither could be shown.
 pub fn key_cap(commands: &mut Commands, kit: Kit, keys: &str) -> Option<Entity> {
+    prompt::prompt(commands, kit, Some(keys), prompt::on_pad(keys))
+}
+
+/// The cap alone, without the air before it. `None` under Touch.
+pub(crate) fn bare_cap(commands: &mut Commands, kit: Kit, keys: &str) -> Option<Entity> {
     if kit.m.touch() {
         return None;
     }
@@ -225,7 +233,6 @@ pub fn key_cap(commands: &mut Commands, kit: Kit, keys: &str) -> Option<Entity> 
                 padding: UiRect::axes(kit.m.px(5.0), px_fixed(1.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(4.0)),
-                margin: UiRect::left(px_fixed(cap_gap(kit))),
                 ..default()
             },
             BorderColor::all(kit.look().border),
@@ -526,11 +533,10 @@ fn shaped(
         ))
         .id();
     commands.entity(face).add_child(words);
-    if !dead
-        && let Some(keys) = keys
-        && let Some(cap) = key_cap(commands, kit, keys)
-    {
-        commands.entity(face).add_child(cap);
+    let leads = !dead && weight == Weight::Primary;
+    let hint = answer_hint(commands, kit, keys.filter(|_| !dead), leads);
+    if let Some(hint) = hint {
+        commands.entity(face).add_child(hint);
     }
     let widen = |commands: &mut Commands, wrapper: Entity| {
         if wide {
@@ -549,6 +555,9 @@ fn shaped(
         }
         attach_live_feel(commands, look, face, ground, weight);
         let wrapper = hit(commands, kit, face, action);
+        if leads {
+            prompt::lead(commands, wrapper, hint);
+        }
         return widen(commands, wrapper);
     }
     if weight != Weight::Ghost {
@@ -565,6 +574,21 @@ fn shaped(
         attach_tooltip(commands, wrapper, kit, reason);
     }
     wrapper
+}
+
+/// The hint in a button. The send button presses the one that `leads`,
+/// whatever its key is and also where it has none.
+fn answer_hint(
+    commands: &mut Commands,
+    kit: Kit,
+    keys: Option<&str>,
+    leads: bool,
+) -> Option<Entity> {
+    if leads {
+        prompt::prompt(commands, kit, keys, Some(Door::Send.into()))
+    } else {
+        keys.and_then(|keys| key_cap(commands, kit, keys))
+    }
 }
 
 /// Subtle top-to-bottom depth and specular sheen overlaid on button surfaces.

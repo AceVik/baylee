@@ -8,6 +8,7 @@
 //! - [`tokens`], [`size`], [`metrics`], [`role`]: the shell's design tokens,
 //!   the device's size class and text step, and the lengths that follow it.
 //! - [`hands`]: what the player has in hand, and how both follow the input.
+//! - [`prompt`]: a hint for what to press, drawn for what is in hand.
 //! - [`retain`]: moving a kept subtree into a freshly built tree.
 //! - [`qr`]: a QR code as an image.
 //!
@@ -37,6 +38,7 @@ pub mod metrics;
 pub mod motion;
 /// The table interface's colours and shadows, which the shell borrows.
 pub mod palette;
+pub mod prompt;
 pub mod qr;
 pub mod retain;
 pub mod role;

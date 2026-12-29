@@ -12,6 +12,7 @@
 //! frame and answers with both values. [`follow_the_input`] tells it.
 
 use baylee_client_core::padfamily::PadFamily;
+use baylee_client_core::padmap::Side;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
 use bevy::input::mouse::MouseMotion;
@@ -40,6 +41,23 @@ impl Default for Hands {
         } else {
             Self::Mouse
         }
+    }
+}
+
+/// What the player has said about the controller. Until then both follow it.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct PadChoice {
+    /// The pictures of its buttons.
+    pub family: Option<PadFamily>,
+    /// The button that accepts.
+    pub side: Option<Side>,
+}
+
+impl PadChoice {
+    /// The button that accepts on a controller of `family`.
+    #[must_use]
+    pub fn side(self, family: PadFamily) -> Side {
+        self.side.unwrap_or_else(|| Side::of(family))
     }
 }
 

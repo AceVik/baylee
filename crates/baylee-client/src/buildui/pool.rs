@@ -6,8 +6,10 @@
 #[allow(clippy::wildcard_imports)] // the builder's own vocabulary
 use super::*;
 use crate::lobby::{FieldLook, FieldTail, List};
+use crate::shellkit::prompt::{self, OnPad};
 use crate::shellkit::surfaces;
 use baylee_client_core::deckbuilder::BuildField;
+use baylee_client_core::padmap::Door;
 
 pub(crate) use baylee_client_core::cardquery::SYNTAX;
 
@@ -113,31 +115,33 @@ fn hints(commands: &mut Commands, env: &Env) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    let pairs: &[(&str, Phrase)] = if kit.m.frame == Frame::Vast && !env.deck().adventure() {
-        &[
-            ("\u{2191}\u{2193}", Phrase::BuildHintMove),
-            ("Enter", Phrase::BuildHintAdd),
-            ("Shift+Enter", Phrase::BuildHintOther),
-            ("/", Phrase::BuildHintSearch),
-            ("Space", Phrase::BuildHintPreview),
-        ]
-    } else {
-        &[
-            ("\u{2191}\u{2193}", Phrase::BuildHintMove),
-            ("Enter", Phrase::BuildHintAdd),
-            ("/", Phrase::BuildHintSearch),
-            ("Space", Phrase::BuildHintPreview),
-        ]
-    };
-    for &(keys, what) in pairs {
-        if let Some(cap) = controls::key_cap(commands, kit, keys) {
-            commands.entity(cap).insert(Node {
-                padding: UiRect::axes(kit.m.px(5.0), px_fixed(1.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(4.0)),
-                ..default()
-            });
-            commands.entity(row).add_child(cap);
+    let other = kit.m.frame == Frame::Vast && !env.deck().adventure();
+    let hints = [
+        ("\u{2191}\u{2193}", OnPad::Walk, Phrase::BuildHintMove),
+        ("Enter", Door::Accept.into(), Phrase::BuildHintAdd),
+        (
+            "Shift+Enter",
+            OnPad::Shifted(Door::Accept),
+            Phrase::BuildHintOther,
+        ),
+        ("/", Door::Legend.into(), Phrase::BuildHintSearch),
+        ("Space", Door::Send.into(), Phrase::BuildHintPreview),
+    ];
+    let mut first = true;
+    for (keys, pad, what) in hints {
+        if what == Phrase::BuildHintOther && !other {
+            continue;
+        }
+        if let Some(hint) = prompt::prompt(commands, kit, Some(keys), Some(pad)) {
+            // More air before a key than between it and its word, or it seems
+            // to belong to the word before.
+            let before = if first { Val::ZERO } else { kit.m.px(6.0) };
+            first = false;
+            commands
+                .entity(hint)
+                .entry::<Node>()
+                .and_modify(move |mut node| node.margin = UiRect::left(before));
+            commands.entity(row).add_child(hint);
         }
         let said = words(commands, kit, what.text(lang), kit.m.small, tokens::MUTED);
         commands.entity(row).add_child(said);
