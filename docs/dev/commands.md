@@ -20,7 +20,8 @@ cargo dev central gate                        # same full gate with an owned syn
 cargo dev central gate --features             # same feature gate with an owned synthetic PostgreSQL 18 fixture
 cargo dev stack gate [--features] [--workspace] # full/feature gate with an owned native PostgreSQL 18 (no Docker)
 cargo dev central integration --challenges-only # only the real Daily/Weekly pipeline and recovery regressions
-cargo dev central integration --ranked-only     # single-host ranked, the ranked runners, and real mirrored engine failover and settlement
+cargo dev central integration --ranked-only     # single-host ranked, a host that comes back, the ranked runners, and real mirrored engine failover and settlement
+cargo dev central integration --ranked-only --next <folder> # the same, with the hosts updated to another build in the middle of their matches (docs/central-login.md)
 cargo dev central integration --ai-players-only # only the ranked runners: two AI accounts with house minds play each other
 cargo dev central chat                        # the chat between real clients over a real gateway and a real Central (docs/dev/e2e.md §"Chat between real clients")
 cargo dev gate wasm                           # the browser client's crates for wasm32, warnings denied; part of `land`
@@ -59,7 +60,7 @@ cargo test -p baylee-engine --lib -- --exact engine::keyword_tests::no_card_clai
 cargo test -p baylee-engine --lib -- --list
 cargo test -p baylee-card-tests-instants-1 lightning_bolt          # one card's tests, in its crate
 cargo test -p 'baylee-card-tests-*'                               # every card test
-cargo build --workspace --bins && cargo test -p baylee-gateway --test e2e e2e_processes:: -- --ignored
+cargo build -p baylee-gateway -p baylee-agent && cargo build -p baylee-engine-server --no-default-features && cargo test -p baylee-gateway --test e2e e2e_processes:: -- --ignored
 cargo test -p baylee-catalog --test cardtext_provenance -- --ignored
 cargo bench -p baylee-engine --bench basics -- --quick   # vs docs/perf-baseline.md
 BAYLEE_ABILITY_LOG=<dir> cargo test -p baylee-engine -p 'baylee-card-tests-*' --lib   # which abilities fired, per test; BAYLEE_MUTATE=<card>:<index> takes one away (docs/verification-hooks.md)

@@ -397,7 +397,7 @@ async fn redeemed(
 ) -> Result<Response, Turned> {
     let bridge = bridge(state)?;
     let page = own_page(&bridge, headers)?;
-    if !state.auth_mode.current().central() {
+    if !state.auth_mode().central() {
         return Err(StatusCode::FORBIDDEN.into());
     }
     if !bridge.web_play.load(Ordering::Acquire) {

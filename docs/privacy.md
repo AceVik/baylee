@@ -1160,6 +1160,8 @@ The card catalog (`crates/baylee-catalog`) and the art cache
 (`BAYLEE_ART_PATH`) hold Scryfall's card data and images, including artists'
 names, and nothing about players. Requests to Scryfall send the User-Agent
 `baylee/<version>` and a card or printing id, and nothing about who asked.
+A gateway that keeps itself up to date asks GitHub for the newest version and
+fetches it there: GitHub sees the gateway's address, and nothing of a player.
 
 ## The legacy import file
 

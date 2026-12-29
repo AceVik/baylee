@@ -21,12 +21,14 @@ mod challenges;
 mod link;
 mod routes;
 mod sync;
+mod tokenfile;
 mod transport;
 mod trust;
 mod webplay;
 pub(crate) use link::{console_routes, restore};
 pub(crate) use routes::{Word, orders, proves, router};
 pub(crate) use sync::spawn as spawn_sync;
+pub(crate) use tokenfile::{spawn as spawn_token_file, token_file};
 pub(crate) use webplay::{Door as CodeDoor, NextKey, spawn as spawn_web_play_look};
 
 /// How many exchanges may be on their way to Central at once.
@@ -90,6 +92,10 @@ pub(crate) struct Link {
     /// Where a pasted token talks to: `BAYLEE_CENTRAL_ENDPOINT`, `live`
     /// unless an explicitly selected numeric-loopback development origin.
     endpoint: Endpoint,
+    /// Its operator linked this gateway, whether or not the link stands now: a
+    /// stored token that could not be read leaves no bridge and is no reason to
+    /// let guests in.
+    meant: std::sync::atomic::AtomicBool,
     /// Whether heartbeats report live activity counts via `GatewayPulse`
     /// (default true; opt out with `BAYLEE_CENTRAL_PULSE=0`).
     pulse: bool,
@@ -108,6 +114,7 @@ impl Link {
         let pulse = pulse_enabled(std::env::var("BAYLEE_CENTRAL_PULSE").ok().as_deref());
         Ok(Self {
             file: bridge.is_some(),
+            meant: std::sync::atomic::AtomicBool::new(bridge.is_some()),
             slot: std::sync::RwLock::new(bridge),
             endpoint,
             pulse,
@@ -128,6 +135,16 @@ impl Link {
 
     pub(crate) fn is_some(&self) -> bool {
         self.get().is_some()
+    }
+
+    /// Whether its operator linked this gateway, standing or not.
+    pub(crate) fn meant(&self) -> bool {
+        self.meant.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    fn mean(&self, linked: bool) {
+        self.meant
+            .store(linked, std::sync::atomic::Ordering::Release);
     }
 
     /// Whether the operator's file set the link (the console cannot change it).
@@ -152,6 +169,7 @@ impl Link {
     /// holds the earlier bridge finishes with it.
     fn set(&self, bridge: Option<Arc<Bridge>>) {
         if let Ok(mut slot) = self.slot.write() {
+            self.mean(bridge.is_some());
             *slot = bridge;
         }
     }
@@ -457,6 +475,23 @@ impl Bridge {
         self.legacy
     }
 
+    /// The address this gateway is registered at, where nobody outside its
+    /// own network could reach it: Central could then send no player here. A
+    /// local Central (development) reaches everything on this machine.
+    pub(crate) fn address_nobody_reaches(&self) -> Option<String> {
+        if self.legacy || self.http.endpoint().legacy_origin().is_none() {
+            return None;
+        }
+        let website = url::Url::parse(&self.metadata.as_ref()?.website).ok()?;
+        (!public_host(&website.host()?)).then(|| website.origin().ascii_serialization())
+    }
+
+    /// The address this gateway is registered at, where the link says one.
+    pub(crate) fn registered_address(&self) -> Option<String> {
+        let website = url::Url::parse(&self.metadata.as_ref()?.website).ok()?;
+        Some(website.origin().ascii_serialization())
+    }
+
     /// Files a report's metadata with Central under this gateway's own
     /// credential (`report::central`), blocking.
     pub(crate) fn file_report(
@@ -590,6 +625,34 @@ impl Settings {
         metadata.version = env!("CARGO_PKG_VERSION").into();
         metadata.validate(&origin).map_err(|_| ())?;
         Ok((credential, Some(heartbeat), Some(metadata), false))
+    }
+}
+
+/// Whether `host` could be reached from outside, by its look alone: no name of
+/// one network and no private address.
+fn public_host(host: &url::Host<&str>) -> bool {
+    match host {
+        url::Host::Domain(name) => {
+            let name = name.trim_end_matches('.');
+            name.contains('.')
+                && !["localhost", "local", "lan", "internal", "home", "arpa"]
+                    .iter()
+                    .any(|own| name.rsplit('.').next() == Some(own))
+        }
+        url::Host::Ipv4(ip) => {
+            !(ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_unspecified()
+                // Carrier-grade translation: 100.64.0.0/10.
+                || (ip.octets()[0] == 100 && ip.octets()[1] & 0xC0 == 64))
+        }
+        url::Host::Ipv6(ip) => {
+            !(ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_unique_local()
+                || ip.is_unicast_link_local())
+        }
     }
 }
 

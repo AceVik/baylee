@@ -275,6 +275,16 @@ fn all_passed(output: &str) -> bool {
     })
 }
 
+/// The folder of another build's programs, which the ranked hosts are updated
+/// to while their matches run.
+fn next_build(folder: &Path) -> Result<PathBuf> {
+    for name in ["baylee-gateway", "baylee-agent", "baylee-engine-server"] {
+        let program = folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        ensure!(program.is_file(), "{} is missing", program.display());
+    }
+    std::fs::canonicalize(folder).context("the next build's folder")
+}
+
 /// Resolve the optional real publisher used by the Tower evidence scenario.
 fn integration_publisher() -> Result<Option<PathBuf>> {
     if std::env::var_os("BAYLEE_CENTRAL_TOWER_EVIDENCE").is_none() {
@@ -316,13 +326,13 @@ impl Only {
     fn selection(self, special: bool) -> (&'static str, u64, u64) {
         match self {
             Self::AiPlayers => ("e2e_central::ranked::runners::", 2, 1200),
-            Self::Ranked => ("e2e_central::ranked::", 4, 1800),
+            Self::Ranked => ("e2e_central::ranked::", 5, 2100),
             _ if special => (
                 "e2e_central::central_login_migrates_then_restores_and_admits_without_the_legacy_password",
                 1,
                 300,
             ),
-            Self::Everything | Self::Challenges => ("e2e_central::", 5, 2100),
+            Self::Everything | Self::Challenges => ("e2e_central::", 6, 2400),
         }
     }
 }
@@ -335,7 +345,9 @@ pub fn integration(
     cancel: Option<&Path>,
     failure: bool,
     only: Only,
+    next: Option<&Path>,
 ) -> Result<i32> {
+    let next = next.map(next_build).transpose()?;
     let challenges_only = only == Only::Challenges;
     let ranked_only = matches!(only, Only::Ranked | Only::AiPlayers);
     let options = cargo_options(config)?;
@@ -359,7 +371,7 @@ pub fn integration(
         crate::secret::hex(32)?,
         crate::secret::hex(32)?,
     );
-    // Five scenarios, three with whole ranked games, in one cluster: 114 MB of
+    // Six scenarios, four with whole ranked games, in one cluster: 114 MB of
     // data at the end, and the WAL beside it bounded to a quarter of the
     // filesystem (`fixture::wal_bounds`). The tmpfs counts against the
     // container's memory, which peaked at 425 of 512 MiB on 256 MiB
@@ -401,6 +413,9 @@ pub fn integration(
             .env("CENTRAL_TEST_RUNTIME_PASSWORD", &runtime)
             .env("CENTRAL_TEST_LEGACY_PASSWORD", &legacy)
             .env("DATABASE_URL", pg.admin_url());
+        if let Some(next) = &next {
+            test.env("BAYLEE_E2E_NEXT", next);
+        }
         let ui_hold = if std::env::var_os("BAYLEE_CENTRAL_UI_READY").is_some() {
             std::env::var("BAYLEE_CENTRAL_UI_HOLD_SECS")
                 .ok()
@@ -443,6 +458,7 @@ fn bootstrap(migrator: &str, runtime: &str, legacy: &str) -> String {
         "central_native_test",
         "central_ranked_test",
         "central_replica_test",
+        "central_single_test",
         "central_runners_test",
         "central_carousel_test",
     ]));

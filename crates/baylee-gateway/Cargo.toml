@@ -141,6 +141,7 @@ baylee-seat.workspace = true
 # that plays its bridges in process too.
 baylee-seathost.workspace = true
 tempfile.workspace = true
+semver.workspace = true
 time = { workspace = true, features = ["macros"] }
 # Paused time, so a test of the record writer's retries does not wait them out.
 tokio = { workspace = true, features = ["test-util"] }
