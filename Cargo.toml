@@ -19,7 +19,7 @@ version = "0.5.4-beta.o1"
 edition = "2024"
 # Central's reviewed native authentication SDK requires Rust 1.99.
 # CI reads this version rather than repeating a lower renderer-only floor.
-rust-version = "1.99"
+rust-version = "1.101"
 license = "AGPL-3.0-only"
 # The AGPL's own "How to Apply" appendix asks for a copyright holder and a
 # way to reach the source, and here both are obligations rather than
@@ -27,7 +27,7 @@ license = "AGPL-3.0-only"
 # must be offered its Corresponding Source, and a gateway is exactly that.
 # `repository` is where that offer points; `baylee-build` carries it into
 # every binary and the client draws it.
-authors = ["Viktor Machnik"]
+authors = ["The Baylee maintainers"]
 repository = "https://github.com/AceVik/baylee"
 
 # Dependency policy: newest stable, pinned here once for the whole workspace.
@@ -54,16 +54,16 @@ baylee-client-mcp = { path = "crates/baylee-client-mcp" }
 baylee-mcp = { path = "crates/baylee-mcp" }
 rmcp = { version = "=3.16.0", default-features = false }
 schemars = "1"
-central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "e9c9ad83bc5d28af776754f0bf156205ed9cdda0" }
-central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "e9c9ad83bc5d28af776754f0bf156205ed9cdda0" }
-central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "e9c9ad83bc5d28af776754f0bf156205ed9cdda0" }
+central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "cf42da7e0bc654b139ae264191d3d719dda6ff83" }
+central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "cf42da7e0bc654b139ae264191d3d719dda6ff83" }
+central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "cf42da7e0bc654b139ae264191d3d719dda6ff83" }
 # Central's server side, for the gateway's integration tests and the local
 # stack's provisioning helper only: no shipped binary links these.
-central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "e9c9ad83bc5d28af776754f0bf156205ed9cdda0" }
-central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "e9c9ad83bc5d28af776754f0bf156205ed9cdda0" }
-central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "e9c9ad83bc5d28af776754f0bf156205ed9cdda0" }
-central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "e9c9ad83bc5d28af776754f0bf156205ed9cdda0" }
-central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "e9c9ad83bc5d28af776754f0bf156205ed9cdda0" }
+central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "cf42da7e0bc654b139ae264191d3d719dda6ff83" }
+central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "cf42da7e0bc654b139ae264191d3d719dda6ff83" }
+central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "cf42da7e0bc654b139ae264191d3d719dda6ff83" }
+central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "cf42da7e0bc654b139ae264191d3d719dda6ff83" }
+central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "cf42da7e0bc654b139ae264191d3d719dda6ff83" }
 baylee-core = { path = "crates/baylee-core" }
 baylee-cardtext = { path = "crates/baylee-cardtext" }
 baylee-deckio = { path = "crates/baylee-deckio" }
@@ -332,6 +332,9 @@ bevy = { version = "0.20.1", default-features = false, features = [
     # own reader (`baylee-client` `artreader.rs`, #250), and only the browser
     # build turns bevy's on (`crates/baylee-client/Cargo.toml`).
     "keyboard", "mouse", "touch", "gestures",
+    # What a controller is, for every platform; who reads one is the back end
+    # of each (`crates/baylee-client-table/Cargo.toml`).
+    "gamepad",
     # The browser build renders through **WebGPU**. The two are one feature
     # apart and mutually exclusive: `webgl2` puts wgpu on the GL backend,
     # which caps the browser at ES 3.00 semantics — no storage buffers, no

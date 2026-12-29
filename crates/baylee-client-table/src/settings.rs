@@ -323,6 +323,16 @@ pub struct ClientSettings {
         skip_serializing_if = "is_default_payment"
     )]
     pub mana_payment: baylee_client_core::tableview::ManaPayment,
+    /// How this device is operated: the layout for a finger or a pointer, and
+    /// a controller's pictures and its button that confirms
+    /// (`baylee_client_core::controls`). This device's, since the controller
+    /// lies beside it. A file from before it follows the input used last.
+    #[serde(
+        default,
+        deserialize_with = "baylee_client_core::graphics::lenient",
+        skip_serializing_if = "baylee_client_core::controls::Controls::is_default"
+    )]
+    pub controls: baylee_client_core::controls::Controls,
 }
 
 /// Whether the payment is the default, which a saved file leaves out.
@@ -374,6 +384,7 @@ impl Default for ClientSettings {
             assistant_told: String::new(),
             new_year_greeted: None,
             mana_payment: baylee_client_core::tableview::ManaPayment::default(),
+            controls: baylee_client_core::controls::Controls::default(),
         }
     }
 }
@@ -405,7 +416,7 @@ pub fn gateway_url() -> String {
         // A phone has neither. An app started by a tap on an icon inherits no
         // environment, and there is no working directory to put a `.env` in,
         // so on those two targets the address is baked in when the client is
-        // compiled — `BAYLEE_GATEWAY=http://192.168.…:28766 cargo apk build`.
+        // compiled — `BAYLEE_GATEWAY=http://192.168.…:28766 cargo dev android`.
         // It sits *after* both runtime lookups on purpose: the iOS simulator
         // does pass an environment through (`SIMCTL_CHILD_BAYLEE_GATEWAY`),
         // and what was passed today must beat what was compiled last week.
@@ -1169,10 +1180,16 @@ mod tests {
             assistant_told: "DeepSeek".to_string(),
             new_year_greeted: Some(2_461_407),
             mana_payment: baylee_client_core::tableview::ManaPayment::Heuristic,
+            controls: baylee_client_core::controls::Controls {
+                layout: baylee_client_core::controls::Layout::Touch,
+                pictures: baylee_client_core::controls::Pictures::LettersRight,
+                confirms: baylee_client_core::controls::Confirms::Lower,
+            },
         };
         let text = serde_json::to_string_pretty(&written).expect("serializes");
         let read: ClientSettings = serde_json::from_str(&text).expect("decodes");
         assert_eq!(read.card_fill, written.card_fill);
+        assert_eq!(read.controls, written.controls);
         let unknown: ClientSettings = serde_json::from_str(r#"{"card_fill":{"pace":"warp"}}"#)
             .expect("a pace it does not know costs the choices and not the file");
         assert_eq!(

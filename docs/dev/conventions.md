@@ -40,7 +40,7 @@ work adds `docs/cards.md`.
   `example.rs` + `example/` where the crate already does that). Move code
   without changing it in one commit, change it in the next, so the diff of the
   move stays reviewable; card files are placed by codegen and never moved.
-- Generated files are **committed** and regenerated only via `cargo xtask codegen`;
+- Generated files are **committed** and regenerated only via `cargo run -p xtask -- codegen`;
   never edit them by hand (marked `// GENERATED`).
 - No `String`/`HashMap` iteration in engine hot paths; determinism is sacred
   (seeded RNG only, `baylee_core::ids` handles only). **Banned in
@@ -75,13 +75,14 @@ installs Rust does not read the file; a test in
 `crates/baylee-dev/src/toolchain.rs` fails when one of them differs or names
 none.
 
-A new Rust is one change of its own, never part of another and not on the day
-of a release:
+Both repositories always use the newest stable Rust (owner, 29.12.2026). When
+one appears, it is taken up within days, here and in Baylee Central, and
+nothing promises to build with an older one. It is one change of its own,
+never part of another and not on the day of a release:
 
 1. Set the version in `rust-toolchain.toml` and at every `toolchain:` in
-   `.github/workflows/` (the test names a place you missed). Leave
-   `rust-version` in `Cargo.toml` alone; it is the minimum and moves for its
-   own reasons.
+   `.github/workflows/`, and its first two numbers as `rust-version` in
+   `Cargo.toml` (tests name a place you missed).
 2. Read the release's compatibility notes, and repair what its new lints find.
    `cargo clippy --workspace --all-targets --keep-going` without `-D warnings`
    shows every finding in one run; with it, a crate that fails hides the ones

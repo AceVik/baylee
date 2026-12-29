@@ -14,6 +14,7 @@ use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::header::{self as kit_header, HeaderActions, HeaderLook, Reach};
 use crate::shellkit::surfaces::{self, MenuItem};
 use crate::shellkit::{Frame as ShellFrame, ShellMetrics, px_fixed, tokens};
+use baylee_client_core::padmap::Door;
 use client_core::lobby::strips::{self, Strip};
 use client_core::updating::Updating;
 use std::fmt::Write as _;
@@ -676,6 +677,7 @@ pub(crate) fn tools(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ve
             hint::HoverHint(Phrase::Settings.text(lang).to_string()),
         ),
     );
+    crate::shellkit::prompt::on_the_corner(commands, kit, gear, Door::Menu.into());
     let mut tools = vec![gear];
     if let Some(test) = crate::testversion::badge(commands, kit, lang) {
         tools.insert(0, test);
@@ -1496,7 +1498,6 @@ pub(super) fn keep_the_bearer(
         .bypass_change_detection()
         .lobby
         .bearer_due(time.delta_secs());
-    #[cfg(not(target_arch = "wasm32"))]
     state.bearer.set(state.lobby.token().unwrap_or_default());
     if due && let Some(token) = state.lobby.token() {
         http::renew_bearer(&state.gateway, token, state.gateway_epoch, &mailbox);

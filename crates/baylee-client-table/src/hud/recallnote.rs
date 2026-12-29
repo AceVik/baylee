@@ -20,6 +20,7 @@ use crate::shellkit::InputClass;
 use crate::triggersheet::Answered;
 use crate::ui_button::UiButton;
 use baylee_client_core::recall::words;
+use baylee_client_core::triggerorder::TriggerKey;
 use baylee_client_core::{Lang, i18n::Phrase};
 use bevy::prelude::*;
 
@@ -36,6 +37,8 @@ const FADES: f32 = 0.2;
 const GROUND: Color = palette::DOCK_GROUND;
 const LINE: Color = Color::srgba(0.66, 0.71, 0.78, 0.24);
 const SOFT: Color = Color::srgb(0.66, 0.71, 0.78);
+/// The frame of a button that is said in words.
+const EDGE: Color = Color::srgba(0.66, 0.71, 0.78, 0.6);
 /// Under the pointer.
 const LIT: Color = Color::srgba(0.60, 0.72, 0.84, 0.24);
 
@@ -105,7 +108,6 @@ pub(super) fn read(
     // where nothing else is.
     let Some(note) = duel.recall.note.as_ref() else {
         let note = duel.triggers.note.as_ref()?;
-        let count = note.triggers.to_string();
         let mut marks = Vec::new();
         for by in &note.by {
             let mark = match by {
@@ -121,7 +123,7 @@ pub(super) fn read(
             sorted: true,
             marks,
             ..shown(
-                Phrase::TriggerRuleSorted.fill(lang, &[&count]),
+                Phrase::TriggerRuleOrdered.fill(lang, &[&in_order(&note.order, lang, texts)]),
                 Some(Phrase::TriggerRuleAsk),
             )
         });
@@ -142,6 +144,43 @@ pub(super) fn read(
             None,
         ),
     })
+}
+
+/// The names a note has room for.
+const NAMES: usize = 3;
+
+/// An order in names, the first to resolve first: each card once with its
+/// copies, and how many more there were.
+fn in_order(
+    order: &[(Option<TriggerKey>, String)],
+    lang: Lang,
+    texts: Option<&crate::cardtext::CardTexts>,
+) -> String {
+    let mut runs: Vec<(&(Option<TriggerKey>, String), usize)> = Vec::new();
+    for one in order {
+        match runs.last_mut() {
+            Some((last, copies)) if *last == one => *copies += 1,
+            _ => runs.push((one, 1)),
+        }
+    }
+    let names: Vec<String> = runs
+        .iter()
+        .take(NAMES)
+        .map(|((key, name), copies)| {
+            let name = key.map_or_else(|| name.clone(), |key| describe(key, lang, texts).0);
+            if *copies > 1 {
+                format!("{name} \u{d7}{copies}")
+            } else {
+                name
+            }
+        })
+        .collect();
+    let mut says = names.join(" \u{2192} ");
+    if runs.len() > NAMES {
+        use std::fmt::Write as _;
+        let _ = write!(says, "  +{}", runs.len() - NAMES);
+    }
+    says
 }
 
 /// Stands the note, and draws it again only when it says something else.
@@ -192,7 +231,15 @@ pub fn show_recall_note(
             Phrase::TriggerRuleAsk.text(lang),
             Phrase::TriggerRuleAskTip.text(lang)
         );
-        let ask = icon(&mut commands, &fonts, '\u{f2ea}', says, height, light);
+        // Said in words: it is what a player who is surprised looks for.
+        let ask = worded(
+            &mut commands,
+            &fonts,
+            Phrase::TriggerRuleAsk.text(lang),
+            height,
+            light,
+        );
+        commands.entity(ask).insert(Hint(says));
         commands.entity(ask).observe(
             |mut click: On<PointerClick>,
              mut duel: ResMut<Duel>,
@@ -203,7 +250,7 @@ pub fn show_recall_note(
         );
         buttons.push(ask);
     } else if let Some(phrase) = shown.button {
-        let button = small(&mut commands, &fonts, phrase.text(lang), height);
+        let button = worded(&mut commands, &fonts, phrase.text(lang), height, light);
         commands.entity(button).insert((
             PromptButton {
                 decision_id: None,
@@ -384,25 +431,67 @@ fn icon(
         .id()
 }
 
-fn small(commands: &mut Commands, fonts: &UiFonts, label: &str, height: f32) -> Entity {
-    super::answer_sized(
-        commands,
-        fonts,
-        label,
-        super::ButtonWeight::Secondary,
-        None,
-        height,
-        12.0,
-    )
+/// A button that says what it does. It comes and goes with the note.
+fn worded(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    label: &str,
+    height: f32,
+    light: f32,
+) -> Entity {
+    let words = commands
+        .spawn((
+            Text::new(label.to_owned()),
+            tf_bold(fonts, 12.0),
+            TextLayout::no_wrap(),
+            TextColor(faint(palette::DOCK_INK, light)),
+            NoteShade::Ink(palette::DOCK_INK),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .spawn((
+            UiButton,
+            Node {
+                height: px(height),
+                padding: UiRect::horizontal(px(9)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px(1)),
+                border_radius: super::btn_radius(),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            BorderColor::all(faint(EDGE, light)),
+            NoteShade::Plate(Color::NONE, EDGE),
+            Feel::tinting_to(Color::NONE, LIT),
+        ))
+        .add_child(words)
+        .id()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::recall::tests::{THEM, Table};
+    use bevy::ecs::system::RunSystemOnce as _;
 
     fn note(table: &mut Table) -> Option<Shown> {
         read(&table.duel(), Lang::En, None, false)
+    }
+
+    /// The note names what was ordered, a run of copies once and no more
+    /// than it has room for.
+    #[test]
+    fn an_order_is_told_by_its_names() {
+        let of = |names: &str| {
+            let order: Vec<_> = names.chars().map(|c| (None, c.to_string())).collect();
+            in_order(&order, Lang::En, None)
+        };
+        assert_eq!(of("ab"), "a \u{2192} b");
+        assert_eq!(of("aaba"), "a \u{d7}2 \u{2192} b \u{2192} a");
+        assert_eq!(of("abcde"), "a \u{2192} b \u{2192} c  +2");
     }
 
     /// Learned, answered, answered again, stopped: each is said, the last
@@ -448,14 +537,18 @@ mod tests {
             app.insert_resource(prefs)
                 .init_resource::<Time>()
                 .add_systems(Update, fade_the_note);
-            let words = app
+            // The button that is said in words, with its frame.
+            let button = app
                 .world_mut()
-                .spawn((TextColor(faint(SOFT, 0.0)), NoteShade::Ink(SOFT)))
-                .id();
+                .run_system_once(|mut commands: Commands| {
+                    worded(&mut commands, &UiFonts::default(), "a", 20.0, 0.0)
+                })
+                .unwrap();
+            let words = app.world().get::<Children>(button).expect("its words")[0];
             let root = app
                 .world_mut()
                 .spawn(NoteFade::default())
-                .add_child(words)
+                .add_child(button)
                 .id();
             let step = |app: &mut App, seconds: f32| {
                 app.world_mut()
@@ -464,11 +557,11 @@ mod tests {
                 app.update();
             };
             let ink = |app: &App| {
-                app.world()
-                    .get::<TextColor>(words)
-                    .expect("words")
-                    .0
-                    .alpha()
+                let world = app.world();
+                let ink = world.get::<TextColor>(words).expect("words").0.alpha();
+                let edge = world.get::<BorderColor>(button).expect("a frame").top;
+                assert!((edge.alpha() - EDGE.alpha() * ink).abs() < 1e-3);
+                ink
             };
             step(&mut app, FADES / 2.0);
             let half = ink(&app);

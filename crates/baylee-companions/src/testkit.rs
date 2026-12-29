@@ -52,6 +52,8 @@ pub enum Answer {
     Unranged(Vec<u8>),
     /// Sends the caller elsewhere.
     Redirect(String),
+    /// Has no such file.
+    Missing,
 }
 
 type Paths = Arc<Mutex<HashMap<String, Answer>>>;
@@ -166,7 +168,7 @@ impl Server {
                 }
             };
             match answer {
-                None => stream
+                None | Some(Answer::Missing) => stream
                     .write_all(head("404 Not Found", &length(0)).as_bytes())
                     .ok()?,
                 Some(Answer::Whole(bytes)) => {

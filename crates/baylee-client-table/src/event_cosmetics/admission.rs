@@ -10,8 +10,9 @@ struct Slots {
     mat: Option<AssetMeta>,
 }
 
-/// Snapshot supplied only by the authenticated active-seat transport. An
-/// empty resource selects resident artwork for spectators, replays and bots.
+/// Snapshot supplied only by the authenticated active-seat transport, or by an
+/// administrator's session for the game they follow. An empty resource selects
+/// resident artwork for spectators, replays and bots.
 #[derive(Default, Resource, PartialEq, Eq)]
 pub struct MatchLooks {
     table: Option<Id>,
@@ -96,7 +97,7 @@ pub(super) fn refresh(
         && art.as_ref().is_some_and(|a| a.book)
         && duel
             .as_ref()
-            .is_some_and(|d| !d.watching && d.replay.is_none());
+            .is_some_and(|d| d.replay.is_none() && (!d.watching || d.sees_as_administrator()));
     let roster = super::framing::Roster::new(
         duel.as_ref()
             .filter(|_| visible)

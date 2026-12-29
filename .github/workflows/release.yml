@@ -108,7 +108,7 @@ env:
 jobs:
   # `version` and `notes` hold no write token and no
   # secret, so while the repository variable `LINUX_RELEASE_RUNNER` is
-  # `self-hosted` a `v*` tag runs them on the owner's machine acenb (label
+  # `self-hosted` a `v*` tag runs them on the owner's machine (label
   # `baylee-acenb`), and no longer waits for a free GitHub runner (02.12.2026:
   # 25 CodeQL runs held every slot). That runner is not thrown away after a
   # job, so the jobs with a write token (`client-profile`, `publish`) and the
@@ -370,7 +370,7 @@ jobs:
   # 17.12.2026), so a tag waits for none of it. This job proves that run
   # where the server's rules say (`release verify-run --server`: a successful
   # main push at this commit, every release job green, the five parts built
-  # on GitHub's `ubuntu-22.04` or acenb's 22.04 container), takes its package
+  # on GitHub's `ubuntu-22.04` or the laptop's 22.04 container), takes its package
   # and its packer, and puts the package through a deploy's whole check
   # again with a throwaway key, now against this tag: the manifest must name
   # this tag, version and commit, every program and tree as packed. No
@@ -427,7 +427,7 @@ jobs:
   # the environment `server-release`, which only a `v*` tag may enter, so no
   # branch and no dry run can make a package a server takes. It first checks
   # the package against this tag and commit (the archive and every program
-  # the manifest names), and refuses a secret whose public half is not in
+  # the manifest names), and refuses a secret without the seed of every key in
   # `scripts/server/server-release-keys`. As in `sign`, nothing is checked out
   # or compiled here: the signer and the package come in as artifacts, and
   # the signer has to be the file `server-signer` built.
@@ -483,7 +483,7 @@ jobs:
   # seed), and it signs only packages whose manifests name this version and
   # commit, on a tag the tag's version and `dist`.
   sign:
-    needs: [version, build, signer]
+    needs: [version, build, client-profile, signer]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: release

@@ -511,10 +511,11 @@ fn the_two_halves_build_what_build_client_builds() {
 }
 
 /// What the package workflow uploads besides a row's packages is no
-/// `client-*` artifact, the pattern `release.yml` downloads and signs: the
-/// halves hand on `handoff-<part>-<target>` and the key `engine-key-<target>`.
+/// `client-*` artifact, the pattern `release.yml` downloads, signs and
+/// publishes from: the halves hand on `handoff-<part>-<target>` and the key
+/// `engine-key-<target>`, and the engine component stays with its run.
 #[test]
-fn only_packages_and_engine_components_are_client_artifacts() {
+fn only_packages_are_client_artifacts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
     let names: BTreeSet<&str> = workflow
@@ -531,13 +532,13 @@ fn only_packages_and_engine_components_are_client_artifacts() {
         client,
         BTreeSet::from([
             "client-${{ env.PACKAGE_NAME }}",
-            "client-engine-component-${{ env.PACKAGE_NAME }}",
             "client-legacy-${{ env.PACKAGE_NAME }}",
         ])
     );
     for name in [
         "handoff-${{ env.HALF }}-${{ matrix.target }}",
         "engine-key-${{ matrix.target }}",
+        "engine-component-${{ env.PACKAGE_NAME }}",
     ] {
         assert!(names.contains(name), "{name}");
     }
@@ -1373,6 +1374,7 @@ fn the_assets_are_the_packages_their_checksums_signatures_and_profiles() {
         "Baylee-0.2.3-beta.o1-x86_64.AppImage",
         "baylee_0.2.3-beta.o1_amd64.deb",
         "aarch64-apple-darwin.manifest.json",
+        "x86_64-unknown-linux-gnu-v2.manifest.json",
     ] {
         fs::write(out.join(file), b"x").unwrap();
     }
@@ -1441,8 +1443,8 @@ fn leg(name: &str, conclusion: &str, labels: &[&str]) -> Value {
 }
 
 /// Every job of a version commit's release run, each where a release built
-/// it in 0.4.1 (the Mac rows in the VM, Linux x64 in acenb's container,
-/// Windows x64 on bigace), the profiles trained by hand.
+/// it in 0.4.1 (the Mac rows in the VM, Linux x64 in the laptop's container,
+/// Windows x64 on the build PC), the profiles trained by hand.
 fn release_jobs() -> Vec<Value> {
     let mut jobs = jobs();
     for (target, _) in TARGETS {
@@ -1481,8 +1483,7 @@ fn release_jobs() -> Vec<Value> {
 fn release_artifacts() -> Vec<Value> {
     let mut artifacts = artifacts();
     for (target, _) in TARGETS {
-        artifacts
-            .push(json!({"name": format!("client-engine-component-{target}"), "expired": false}));
+        artifacts.push(json!({"name": format!("engine-component-{target}"), "expired": false}));
     }
     for target in PROFILED_TARGETS {
         artifacts.push(json!({"name": format!("profile-build-{target}"), "expired": false}));
@@ -1653,7 +1654,7 @@ fn every_release_leg_ran_on_a_runner_its_row_may_use() {
 }
 
 /// The tag's server package comes from the version commit's run: its five
-/// parts green on GitHub's `ubuntu-22.04` or acenb's 22.04 container, the
+/// parts green on GitHub's `ubuntu-22.04` or the laptop's 22.04 container, the
 /// package checked there, and both it and its packer still to be had.
 #[test]
 fn a_tag_takes_the_server_package_only_from_where_its_parts_were_built() {
@@ -1987,7 +1988,10 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
     );
     assert!(!jobs.contains("\n  legacy-archives:\n") && !jobs.contains("\n  server-build:\n"));
     let sign = code(jobs, "sign");
-    assert!(sign.contains("needs: [version, build, signer]\n"), "{sign}");
+    assert!(
+        sign.contains("needs: [version, build, client-profile, signer]\n"),
+        "{sign}"
+    );
 
     // The profiles are copied without a write token, from the run proven
     // there once more; no job of a tag but `publish` and `publish-server`
@@ -2027,7 +2031,7 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
     for line in [
         "cargo tools release verify-run --release \"$SOURCE_RUN\"",
         "cargo tools release verify out \"$PACKAGE_VERSION\" \"$PACKAGE_NAME\" \"$SOURCE_RUN\" \"$PACKAGE_PROFILE\"",
-        "name: client-engine-component-${{ env.PACKAGE_NAME }}\n          path: target/engine-component\n",
+        "name: engine-component-${{ env.PACKAGE_NAME }}\n          path: target/engine-component\n",
         "cargo tools release verify-component target/engine-component \"$PACKAGE_NAME\"",
     ] {
         assert!(package.contains(line), "{line}");

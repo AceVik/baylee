@@ -1,16 +1,18 @@
 //! Gateway context and quiet, list-local feedback for table discovery.
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::shellkit::prompt::Lead;
 
 /// The row pitch, spacer and viewport must all count the same gap.
 pub(super) const GAP: f32 = 8.;
 
 /// Fixed virtual-list pitch, including the gap between entries.
 pub(in crate::lobby) const fn row_stride(frame: ShellFrame) -> f32 {
-    if matches!(frame, ShellFrame::Phone | ShellFrame::Compact) {
-        80.
-    } else {
-        84.
+    match frame {
+        // Three lines of a phone's text, held to its floor in points.
+        ShellFrame::Phone => 100.,
+        ShellFrame::Compact => 80.,
+        _ => 84.,
     }
 }
 
@@ -97,7 +99,7 @@ pub(super) fn create_button(commands: &mut Commands, state: &LobbyState, kit: Ki
         Weight::Primary,
         off.as_deref().map_or(Live::Yes, Live::No),
         None,
-        Press::Play(PlayPress::CreateTable),
+        (Press::Play(PlayPress::CreateTable), Lead),
     );
     if off.is_none() {
         commands

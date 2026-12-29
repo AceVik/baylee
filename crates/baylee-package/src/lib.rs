@@ -84,7 +84,7 @@ pub const REPOSITORY_KEYS: &str = include_str!("../../../scripts/server/server-r
 /// The most a manifest may weigh.
 pub const MOST_MANIFEST_BYTES: u64 = 1 << 20;
 /// The most a signature may weigh.
-pub const MOST_SIGNATURE_BYTES: u64 = 1 << 10;
+pub const MOST_SIGNATURE_BYTES: u64 = 1 << 11;
 /// The most an archive may weigh.
 pub const MOST_ARCHIVE_BYTES: u64 = 4 << 30;
 /// The most one program and all of them together may weigh, unpacked.
@@ -221,10 +221,13 @@ pub enum Refused {
     KeyFile(String),
     /// The release has a manifest but no signature beside it.
     NoSignature,
-    /// The signature is not base64 of 64 bytes.
+    /// The signature file has no line that fits, and one that cannot be read.
     MalformedSignature,
-    /// No pinned key signed these manifest bytes.
+    /// A signature does not fit these manifest bytes: one of the two is
+    /// damaged, or only half of a new pair is published.
     BadSignature,
+    /// The signatures fit, and each names a key that is not pinned here.
+    UnknownKey,
     /// The signed manifest does not parse as one.
     MalformedManifest(String),
     /// A field names something other than what this deploy expects.
@@ -278,8 +281,9 @@ impl fmt::Display for Refused {
             Self::NoKeys => f.write_str("the pinned key file names no key"),
             Self::KeyFile(why) => write!(f, "the pinned key file: {why}"),
             Self::NoSignature => f.write_str("the manifest has no signature beside it"),
-            Self::MalformedSignature => f.write_str("the signature is not base64 of 64 bytes"),
-            Self::BadSignature => f.write_str("no pinned key signed this manifest"),
+            Self::MalformedSignature => f.write_str("the signature cannot be read"),
+            Self::BadSignature => f.write_str("the signature does not fit this manifest"),
+            Self::UnknownKey => f.write_str("no pinned key signed this manifest"),
             Self::MalformedManifest(why) => write!(f, "the manifest does not parse: {why}"),
             Self::Field {
                 field,
@@ -396,49 +400,96 @@ pub fn new_seed_text() -> Result<String, getrandom::Error> {
     Ok(text)
 }
 
-/// A `.sig` file's contents for `manifest`: base64 and a newline.
+/// The first key of all, of 17.12.2026, signs without its name. The
+/// `baylee-deploy` of 0.5.4 reads nothing but one bare signature, and every
+/// program that is ever offered a release signed by this key knows it. It goes
+/// when the key leaves the repository's list. No other key may do the same: an
+/// unnamed signature is held to this one alone.
+const UNNAMED: &str = "jsX4+DJ38w5pu6PoG4W2oj4FxM56KNj/vANGei/rb1g=";
+
+/// So many lines of a `.sig` file are read at most, and none longer than a
+/// signature, a space and a key.
+const MOST_SIGNATURES: usize = 8;
+const LONGEST_LINE: usize = 88 + 1 + 44;
+
+/// One line of a `.sig` file for `manifest`: the signature in base64 and,
+/// after a space, the public key it was made with. The form is for good
+/// (docs/releasing.md §"Rotating the server key"): the first programs of the
+/// gateways in the field read it and are never replaced from here.
 #[must_use]
 pub fn sign(key: &SigningKey, manifest: &[u8]) -> String {
-    format!("{}\n", STANDARD.encode(key.sign(manifest).to_bytes()))
+    sign_line(key, manifest, UNNAMED)
 }
 
-/// So many signatures a release carries at most.
-const MOST_SIGNATURES: usize = 8;
+fn sign_line(key: &SigningKey, manifest: &[u8], unnamed: &str) -> String {
+    let signature = STANDARD.encode(key.sign(manifest).to_bytes());
+    match public_text(&key.verifying_key()) {
+        name if name == unnamed => format!("{signature}\n"),
+        name => format!("{signature} {name}\n"),
+    }
+}
 
 /// Which of `keys` signed `manifest`, by its place in the list.
 /// `verify_strict`, which also refuses the weak and malleable encodings a
 /// lenient verifier lets through.
 ///
-/// A signature a line, [`MOST_SIGNATURES`] at most: while the key changes, a
-/// release is signed with the old one and the new, and each program finds the
-/// one it knows.
+/// One line that fits is enough, whatever the others are: while the key
+/// changes, a release is signed with the old one and the new, and each program
+/// finds the one it knows. A name earns no trust. It says which pinned key the
+/// line is held to, and, where none fits, whether the release is damaged or
+/// signed by somebody this program does not know.
 ///
 /// # Errors
-/// [`Refused::MalformedSignature`] or [`Refused::BadSignature`].
+/// [`Refused::MalformedSignature`], [`Refused::BadSignature`] or
+/// [`Refused::UnknownKey`].
 pub fn check_signature(
     manifest: &[u8],
     signature: &[u8],
     keys: &[VerifyingKey],
 ) -> Result<usize, Refused> {
-    let text = std::str::from_utf8(signature).map_err(|_| Refused::MalformedSignature)?;
-    let signatures = text
-        .trim()
-        .lines()
-        .take(MOST_SIGNATURES + 1)
-        .map(|line| {
-            let bytes = STANDARD.decode(line.trim()).ok()?.try_into().ok()?;
-            Some(Signature::from_bytes(&bytes))
-        })
-        .collect::<Option<Vec<_>>>()
-        .filter(|signatures| (1..=MOST_SIGNATURES).contains(&signatures.len()))
-        .ok_or(Refused::MalformedSignature)?;
-    keys.iter()
-        .position(|key| {
-            signatures
-                .iter()
-                .any(|signature| key.verify_strict(manifest, signature).is_ok())
-        })
-        .ok_or(Refused::BadSignature)
+    check_lines(manifest, signature, keys, UNNAMED)
+}
+
+fn check_lines(
+    manifest: &[u8],
+    signature: &[u8],
+    keys: &[VerifyingKey],
+    unnamed: &str,
+) -> Result<usize, Refused> {
+    let unnamed = public_key(unnamed);
+    let read = |line: &[u8]| {
+        let line = std::str::from_utf8(line).ok()?;
+        let mut words = line.split_ascii_whitespace();
+        let bytes = STANDARD.decode(words.next()?).ok()?.try_into().ok()?;
+        let by = words.next().map_or(unnamed, public_key)?;
+        let whole = words.next().is_none();
+        whole.then(|| (Signature::from_bytes(&bytes), by))
+    };
+    let lines: Vec<_> = signature
+        .split(|byte| *byte == b'\n')
+        .map(<[u8]>::trim_ascii)
+        .filter(|line| !line.is_empty())
+        .take(MOST_SIGNATURES)
+        .map(|line| (line.len() <= LONGEST_LINE).then(|| read(line)).flatten())
+        .collect();
+    let fits =
+        |(signature, by): &(Signature, VerifyingKey)| by.verify_strict(manifest, signature).is_ok();
+    let known = |by: &VerifyingKey| keys.iter().position(|key| key == by);
+    let signed = lines.iter().flatten().filter(|line| fits(line));
+    if let Some(at) = signed.filter_map(|(_, by)| known(by)).min() {
+        return Ok(at);
+    }
+    // An unnamed line is of a key every program knows that meets one.
+    let foreign = |line: &(Signature, VerifyingKey)| {
+        Some(line.1) != unnamed && known(&line.1).is_none() && fits(line)
+    };
+    Err(if lines.is_empty() || lines.contains(&None) {
+        Refused::MalformedSignature
+    } else if lines.iter().flatten().all(foreign) {
+        Refused::UnknownKey
+    } else {
+        Refused::BadSignature
+    })
 }
 
 /// The whole check a deploy makes, and the programs written to `dest`, a

@@ -8,6 +8,7 @@ mod changes;
 mod ci_cache;
 mod ci_groups;
 mod deploy;
+mod docs;
 mod e2e;
 mod features;
 mod fixture;
@@ -94,21 +95,8 @@ enum Task {
     Android {
         #[command(subcommand)]
         env: Option<AndroidEnv>,
-        /// The gateway the app dials (default: this machine's LAN address).
-        #[arg(long)]
-        gateway: Option<String>,
-        /// dev-control's port inside the app.
-        #[arg(long, default_value_t = 28770)]
-        devctl: u16,
-        /// Build without dev-control.
-        #[arg(long)]
-        no_dev_control: bool,
-        /// Install and start it (`cargo apk run`).
-        #[arg(long)]
-        run: bool,
-        /// An optimised build.
-        #[arg(long)]
-        release: bool,
+        #[command(flatten)]
+        options: mobile::Android,
     },
     /// Builds the client for the iOS simulator and starts it there (macOS).
     IosSim {
@@ -422,23 +410,7 @@ fn main() -> ExitCode {
                 env: Some(AndroidEnv::Env),
                 ..
             } => ("android env", mobile::print_env()),
-            Task::Android {
-                env: None,
-                gateway,
-                devctl,
-                no_dev_control,
-                run,
-                release,
-            } => (
-                "android",
-                mobile::android(&mobile::Android {
-                    gateway,
-                    devctl,
-                    dev_control: !no_dev_control,
-                    run,
-                    release,
-                }),
-            ),
+            Task::Android { env: None, options } => ("android", mobile::android(&options)),
             Task::IosSim {
                 device,
                 gateway,
@@ -530,5 +502,15 @@ fn central_task(check: Central) -> (&'static str, anyhow::Result<i32>) {
             "central client",
             central::client(&monitor, challenges, advent, hold_seconds),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// clap finds a clash of names only when a command is read, and then
+    /// every command fails.
+    #[test]
+    fn the_command_line_holds_together() {
+        <super::Cli as clap::CommandFactory>::command().debug_assert();
     }
 }

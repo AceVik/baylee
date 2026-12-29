@@ -1,0 +1,30 @@
+{
+  "decks": [
+    {
+      "commanders": [
+        "1 Atraxa, Praetors' Voice"
+      ],
+      "cards": [
+        "1 Sol Ring",
+        "1 Arcane Signet",
+        "9 Forest",
+        "8 Island",
+        "8 Plains",
+        "7 Swamp"
+      ],
+      "sideboard": []
+    },
+    {
+      "commanders": [],
+      "cards": [
+        "20 Mountain",
+        "4 Lightning Bolt",
+        "4 Goblin Guide",
+        "4 Lava Spike"
+      ],
+      "sideboard": [
+        "3 Smash to Smithereens"
+      ]
+    }
+  ]
+}

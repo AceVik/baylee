@@ -2,42 +2,36 @@
 //! runs on its worker, the Replays list's rows for the kept records, and the
 //! files a developer opens by hand (`BAYLEE_REPLAY`).
 //!
-//! The kept records are this computer's own (`crate::records`); nothing here
-//! writes one, and a re-run is never written to disk (`docs/privacy.md`).
+//! The kept records are this client's own (`crate::records`), in its folder or
+//! in its page's store (`crate::files`), so they are read beside the frames;
+//! nothing here writes one, and a re-run is never kept (`docs/privacy.md`).
 
 use baylee_client_core::replay::Perspectives;
 use baylee_client_core::replay::library::{Entry, LocalSeat, LocalSummary};
 
-#[cfg(any(
-    test,
-    feature = "embedded-host",
-    target_arch = "wasm32",
-    target_os = "android",
-    target_os = "ios"
-))]
-pub use super::projection::project;
+use crate::files::Shelf;
+use crate::records::{ARCHIVE, FOLDER};
+use crate::settings::Refused;
 use baylee_record::Line;
 
-/// The folder the kept records live in (`crate::records`).
-const FOLDER: &str = "records";
-
 /// The kept records' folder, and its archive.
-fn folders() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
-    let folder = crate::settings::store::folder(FOLDER)?;
-    let archive = folder.join(crate::records::ARCHIVE);
+fn folders() -> Option<(Shelf, Shelf)> {
+    let folder = Shelf::beside_settings(FOLDER)?;
+    let archive = folder.inner(ARCHIVE);
     Some((folder, archive))
 }
 
 /// A kept record's file, inflated. `None`: no such file, or not a record.
-#[must_use]
-pub fn read(file: &str) -> Option<Vec<u8>> {
-    if !baylee_client_core::bugreport::is_record_file_name(file) {
+pub async fn read(file: String) -> Option<Vec<u8>> {
+    if !baylee_client_core::bugreport::is_record_file_name(&file) {
         return None;
     }
     let (folder, archive) = folders()?;
-    let gzip = crate::records::file::read(&folder.join(file))
-        .or_else(|_| crate::records::file::read(&archive.join(file)))
-        .ok()?;
+    let most = crate::records::file::MAX_FILE_BYTES;
+    let gzip = match folder.read(&file, most).await {
+        Some(gzip) => gzip,
+        None => archive.read(&file, most).await?,
+    };
     baylee_client_core::bugreport::inflate(&gzip)
 }
 
@@ -47,13 +41,17 @@ pub fn read(file: &str) -> Option<Vec<u8>> {
 /// brought back counts as new for the retention.
 ///
 /// # Errors
-/// The move failed, in the file system's words.
-pub fn archive(file: &str, archived: bool) -> Result<(), String> {
-    if !baylee_client_core::bugreport::is_record_file_name(file) {
-        return Err("not a kept record".to_string());
+/// Why it did not move.
+pub async fn archive(file: String, archived: bool) -> Result<(), Refused> {
+    if !baylee_client_core::bugreport::is_record_file_name(&file) {
+        return Err(Refused::Said("not a kept record".to_string()));
     }
-    let (folder, _) = folders().ok_or("no settings folder")?;
-    crate::records::put_away(&folder, file, archived).map_err(|e| e.to_string())
+    let (folder, archive) = folders().ok_or(Refused::Shut)?;
+    if archived {
+        folder.hand_over(&file, &archive).await
+    } else {
+        archive.hand_over(&file, &folder).await
+    }
 }
 
 /// The preset a record was built from: its header's.
@@ -105,33 +103,47 @@ pub fn summary(record: &[u8]) -> Option<LocalSummary> {
 /// Every kept record as a list entry, newest first. `build` is this
 /// client's (a record it wrote itself is exact), `you` what the player is
 /// called in a row.
-#[must_use]
-pub fn entries(build: &str, you: &str) -> Vec<Entry> {
+pub async fn entries(build: String, you: String) -> Vec<Entry> {
     let Some((folder, archive)) = folders() else {
         return Vec::new();
     };
-    let names = |dir: &std::path::Path| -> Vec<String> {
-        std::fs::read_dir(dir).map_or_default(|d| {
-            d.filter_map(Result::ok)
-                .filter_map(|file| file.file_name().into_string().ok())
-                .filter(|name| baylee_client_core::bugreport::is_record_file_name(name))
-                .collect()
-        })
-    };
-    let kept = names(&folder).into_iter().map(|n| (n, false));
-    let archived = names(&archive).into_iter().map(|n| (n, true));
-    let mut entries: Vec<Entry> = kept
-        .chain(archived)
-        .filter_map(|(name, archived)| {
-            let record = read(&name)?;
-            let summary = summary(&record)?;
-            let mut entry = Entry::of_record(&name, &summary, build, you);
+    let mut entries: Vec<Entry> = Vec::new();
+    for (file, archived) in files(&folder, &archive).await {
+        let shelf = if archived { &archive } else { &folder };
+        if let Some(summary) = summary_of(shelf, &file).await {
+            let mut entry = Entry::of_record(&file.name, &summary, &build, &you);
             entry.archived = archived;
-            Some(entry)
-        })
-        .collect();
+            entries.push(entry);
+        }
+    }
     entries.sort_by_key(|e| std::cmp::Reverse(e.started));
     entries
+}
+
+/// The files of the folder and of its archive (`true`), each name once.
+///
+/// A page moves a file by writing it anew and then removing the old one, and it may be thrown away
+/// between the two. The later one is where the player put it.
+async fn files(folder: &Shelf, archive: &Shelf) -> Vec<(crate::files::Kept, bool)> {
+    let mut files: Vec<_> = Vec::new();
+    for (shelf, archived) in [(folder, false), (archive, true)] {
+        let of = shelf.list().await;
+        files.extend(of.into_iter().map(|file| (file, archived)));
+    }
+    files.sort_by(|(a, _), (b, _)| a.name.cmp(&b.name).then(b.since_ms.cmp(&a.since_ms)));
+    files.dedup_by(|(later, _), (first, _)| later.name == first.name);
+    files
+}
+
+/// What the list shows of the kept record `file`.
+async fn summary_of(shelf: &Shelf, file: &crate::files::Kept) -> Option<LocalSummary> {
+    if !baylee_client_core::bugreport::is_record_file_name(&file.name) {
+        return None;
+    }
+    let gzip = shelf
+        .read(&file.name, crate::records::file::MAX_FILE_BYTES)
+        .await?;
+    summary(&baylee_client_core::bugreport::inflate(&gzip)?)
 }
 
 /// A file opened by hand (`BAYLEE_REPLAY`): a record (`game-*.jsonl.gz`,
@@ -187,4 +199,39 @@ pub fn open_file(path: &std::path::Path) -> Result<(super::ReplaySource, Perspec
         },
         Perspectives::LOCAL,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page thrown away between the writing and the removing leaves the record in both folders.
+    #[test]
+    fn a_record_in_both_folders_is_listed_where_it_was_put_last() {
+        let path = std::env::temp_dir().join(format!("baylee-moved-{}", uuid::Uuid::now_v7()));
+        let folder = Shelf::at(path.clone());
+        let archive = folder.inner(ARCHIVE);
+        let listed = |later: &Shelf| {
+            bevy::tasks::block_on(async {
+                for (shelf, name) in [(&folder, "both"), (&archive, "both"), (&archive, "old")] {
+                    shelf.write(name, b"record").await.expect("written");
+                    let age = u64::from(shelf != later) * 60;
+                    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
+                    let mut file = std::fs::File::options();
+                    let file = file.append(true).open(shelf.path().join(name));
+                    let aged = file.and_then(|file| file.set_modified(then));
+                    aged.expect("aged");
+                }
+                let files = files(&folder, &archive).await;
+                files
+                    .into_iter()
+                    .map(|(f, away)| (f.name, away))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let row = |name: &str, away: bool| (name.to_owned(), away);
+        assert_eq!(listed(&archive), [row("both", true), row("old", true)]);
+        assert_eq!(listed(&folder), [row("both", false), row("old", true)]);
+        std::fs::remove_dir_all(path).expect("removed");
+    }
 }

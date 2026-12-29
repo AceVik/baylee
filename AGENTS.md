@@ -134,6 +134,7 @@ unofficial, non-commercial fan project.
 
 | Subject | Read |
 | --- | --- |
+| The front door for people, Baylee in pictures, how a page is written | `docs/README.md`, `docs/overview/`, `docs/dev/style.md` |
 | Commands: build, test, gate, land, xtask, run | `docs/dev/commands.md` |
 | Every environment variable, by process | `docs/dev/environment.md` |
 | PostgreSQL, the gateway's store, the card catalog | `docs/dev/database.md` |
@@ -164,6 +165,7 @@ unofficial, non-commercial fan project.
 | The client's end-to-end tests (`cargo dev e2e`) | `docs/dev/e2e.md` |
 | The interface's words, translations (Fluent files) | `crates/baylee-client-core/locales/`, `docs/client.md` §"The interface's own words" |
 | The client's lobby, keys, mobile | `docs/client-lobby.md`, `docs/keyboard-map.md`, `docs/mobile.md` |
+| Touch, mouse and controller: what is in hand, prompts, a button's meaning | `docs/input.md` |
 | Releases, CI, deploys | `docs/releasing.md`, `docs/deploy-hooks.md` |
 | Signed media, Central cosmetics, login and lobby movies, offline stills; pictures for publication (showcase decks, no Universes Beyond) | [docs/dev/media.md](docs/dev/media.md) |
 | Designs not built yet | `docs/proposals/` |

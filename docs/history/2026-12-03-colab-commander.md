@@ -1,4 +1,4 @@
-# Commander PPO on acenb, December 3, 2026
+# Commander PPO on the laptop, December 3, 2026
 
 The Commander pilot started from the eight-update control checkpoint. All 32 training games passed native admission, with 2,020 recorded action probabilities. The trainer replayed those probabilities and accepted eight PPO updates covering 295 action decisions in the sampled minibatches.
 
@@ -18,4 +18,4 @@ The comparisons used the strict research decoder with the tactical layer disable
 | Eight-update control | `90065dc5150f4660f8d09b2777929d57a9ec9f113a066e39962684f5c94d4f01` |
 | Commander PPO | `d67bfbbf49460fc82f0f021eb73474315726188e1326f568b177a806535e54f4` |
 
-The verified checkpoints, manifests and evaluation reports are in the acenb handover workspace. The live model uses the K0 and K2 graphs from the verified FP32 export.
+The verified checkpoints, manifests and evaluation reports are in the laptop's handover workspace. The live model uses the K0 and K2 graphs from the verified FP32 export.

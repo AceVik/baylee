@@ -75,10 +75,12 @@ impl Asset {
     }
 
     /// Validate local bytes without waiting for any network activity.
-    pub(in super::super) fn cached(self) -> Option<Arc<[u8]>> {
-        let bytes = self.read(&self.path()?)?;
-        bevy::log::debug!("Verified cached scenery {}", self.name);
-        Some(bytes)
+    pub(in super::super) fn cached(self) -> impl Future<Output = Option<Arc<[u8]>>> {
+        let bytes = self.path().and_then(|path| self.read(&path));
+        if bytes.is_some() {
+            bevy::log::debug!("Verified cached scenery {}", self.name);
+        }
+        std::future::ready(bytes)
     }
 
     /// Another worker or client may have published the file in the meantime.

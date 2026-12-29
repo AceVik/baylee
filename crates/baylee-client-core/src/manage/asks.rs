@@ -47,6 +47,8 @@ pub struct Sought {
     pub format: Option<String>,
     /// That this account sat in, by its id at the gateway.
     pub player: Option<String>,
+    /// That somebody of this name sat in: a part of it, or a tag as `#af03`.
+    pub name: Option<String>,
     /// Begun on this UTC day, `2026-12-24`.
     pub day: Option<String>,
     /// Older than this one: [`super::games::GamePage::next`].
@@ -114,8 +116,19 @@ pub enum Question {
         /// How many to skip.
         offset: u32,
     },
+    /// What was played in a finished game. Answered with
+    /// [`super::games::GameDecks`].
+    GameDecks {
+        /// Its id.
+        game: String,
+    },
     /// One account. Answered with [`super::players::Person`].
     Player {
+        /// Its id at the gateway.
+        id: String,
+    },
+    /// The decks it keeps there. Answered with [`super::players::Decks`].
+    PlayerDecks {
         /// Its id at the gateway.
         id: String,
     },
@@ -194,13 +207,16 @@ impl Question {
                         ("kind", kind),
                         ("format", sought.format.as_deref()),
                         ("player", sought.player.as_deref()),
+                        ("name", sought.name.as_deref()),
                         ("day", sought.day.as_deref()),
                         ("before", sought.before.as_deref()),
                     ],
                 )
             }
             Self::Players { text, offset } => paged("/manage/players", "q", text, *offset),
+            Self::GameDecks { game } => format!("/manage/games/{}/decks", part(game)),
             Self::Player { id } => format!("/manage/players/{}", part(id)),
+            Self::PlayerDecks { id } => format!("/manage/players/{}/decks", part(id)),
             Self::Cards { text } => address("/manage/cards", &[("q", Some(text))]),
             Self::Blocks { offset } => paged("/manage/cards/blocks", "q", "", *offset),
             Self::Sets => "/manage/sets".to_owned(),

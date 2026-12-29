@@ -240,6 +240,8 @@ fn write(
         commands.spawn((
             ChildOf(holds),
             Line(size),
+            // [`stamped`] takes them from there.
+            crate::pixels::ReadsLetters,
             Text::new(text),
             face(fonts, lang, size),
             LineHeight::RelativeToFont(1.1),

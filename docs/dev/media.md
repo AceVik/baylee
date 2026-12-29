@@ -61,14 +61,21 @@ cannot make it eligible.
    play a verified cached movie. An empty offline cache falls back to
    [baylees-world.png](../../crates/baylee-client/assets/scenes/baylees-world.png)
    or [tavern-lobby.png](../../crates/baylee-client/assets/scenes/tavern-lobby.png).
-   Changing the online movie leaves these built-in images unchanged.
+   Changing the online movie leaves these built-in images unchanged. The
+   browser's page shows small copies of the two (`crates/baylee-client/web/stills`,
+   [recipe](../../art/baylee/README.md)), whose names end in `.browser.webp`: the
+   browser decodes those itself, outside the client's memory.
 
 See [client playback](../client.md#animated-event-sleeves-and-playmats)
 for platform limits. Mobile and browser clients currently display the
-poster for private animated artwork. A browser plays the movies its page was
-published with (`assets/loops`, laid out by `cargo dev web-staging`), so a new
-scene reaches it with the next release, not with the catalog: the catalog lies on
-another host, which the page's policy does not name. The soundtrack
+poster for private animated artwork. A browser follows the same three steps. It
+plays the movies its page was published with (`assets/loops`, laid out by
+`cargo dev web-staging`) or a newer one it already keeps, asks for the signed
+catalog once a visit, and fetches a changed movie in the background for the next
+visit. Catalog and movies lie in the origin's private file system
+(`src/media/page.rs`), which holds only what the current catalog and the one
+before it name. The page's policy names the folder they are published in and
+nothing else of that host. The soundtrack
 (`assets/music`) comes from the page's own address without an entry in the
 catalog: it is shipped with the page, like the WebAssembly itself.
 

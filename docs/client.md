@@ -2626,7 +2626,18 @@ Several of a seat's triggers going on the stack at once ask their order
 own in the zone dialog's place (`hud::tray::triggers`), the first to resolve at
 the top. `triggersheet::keep_up`
 lays the suggestion out as the question arrives, so a player who agrees only
-presses Enter, and Esc goes back to the suggestion, not to the offer.
+presses Enter, and Esc goes back to the suggestion, not to the offer. A sheet
+belongs to one question (`sheet::Question`: the turn, the stack under it, and each
+trigger with its handle, ability, twin, source and what it is about). The same
+question comes again with every view, and the next one may give out the same handles.
+
+The triggers may be another player's, whom this one decides for
+(`Sheet::for_another`). In a controlled turn all of them are: they are read from that
+player's chair, and where that is an opponent the sheet suggests nothing and warns of
+nothing. The captain of two heads is asked as themselves for what triggered for both
+(CR 805), and a row does not say for whom: what it comes from does, while it is in
+play. The head says for whom the player decides, and unless every trigger is certain
+to be their own (`Sheet::is_own`) nothing of theirs answers, learns or counts.
 
 The suggestion is `client-core::triggerorder`'s, from what is public and in the
 same order every time, by three kinds of knowledge, a heavier one never undone by
@@ -2657,7 +2668,9 @@ by ability* does the same for all triggers of one ability, whatever each is abou
 **The sheet.** Head and foot stand still and the rows between them scroll, by
 whole rows: the list comes to rest with a row at its top and is held to the rows
 seen whole there (`drag::stops`; rows differ in height, the sheet's own height does
-not change), and a fade and the scrollbar say that more follow. The row the keyboard
+not change), and a fade and the scrollbar say that more follow. The caption over them
+says that the first resolves first, and once that is out of sight how many stand
+further up (`lines::TriggerEdge`). The row the keyboard
 goes to, or that was just moved, is brought into sight. The head says why the order stands as
 it does, with a mark before it: that every order comes out the same
 (`Sheet::is_indifferent`), that none is clearly better, that the player ordered it so
@@ -2673,7 +2686,8 @@ A row is its place on the rail, the card, its sentence with what it does in the
 brighter ink, and a mark each for optional, a target or a mode still to be chosen,
 and remembered. What it is about is named only where the rows differ in it. The
 rail ends in an arrowhead; where the player falls its place is a skull, and what the
-game never comes to is dimmed. The arrows and the grip show on the row pointed at or
+game never comes to is dimmed. Where that is only feared, for not everything is
+certain, skull, crossed circle and dimming are paler (`outlook::feared`). The arrows and the grip show on the row pointed at or
 the keyboard's. The rows stand close together where they would only just not fit,
 and from seven rows (`sheet::MANY`) each says only what it does. A row moves by
 dragging (`triggers::drag`), by its arrows, or from the keyboard; a finger carries it
@@ -2691,38 +2705,63 @@ sum, the clock once it is short, the way back, and the button that sends. While
 folded each source carries the places of its triggers, beside the card and on no card's picture where
 there is any room,
 and while the sheet asks each seat's plate says what its total would come to
-(`triggers::ghosts`). The clock's answer is the offer, so `ledge::clock_answer` names
-Confirm only while the rows stand as offered. The player's text step scales the whole
+(`triggers::ghosts`). The player's text step scales the whole
 sheet (`triggers::Size`), not below 0.9, and no window draws it smaller than a
 phone does; a low window gets a size of its own that is
 read at arm's length, over the whole width and below the corner's controls, with its
 head in one line.
 
+**The clock.** A table whose clock runs out takes the triggers as they came. So the
+order on show is sent `BEFORE_ZERO` earlier, unless it gives something away, which
+only the player may do; it is kept nowhere and counted nowhere. In the last minute
+the sheet says beside the clock which of the two will happen
+(`triggersheet::at_zero`), and in the head's red where the player loses, or may, with
+the order they came in. An answer the table refused is followed by the order on show
+once more, just before zero. One that is merely late is not: it may be there already,
+and an answer carries no word of which question it is for, so another would meet the
+next one. The sheet then says that they go as they came.
+
 **The button says what it does** (`Sheet::pressing`). It sends, and is one word where
 the answer reaches as far as it always does; otherwise the reach stands behind it.
+A reach that lays a rule is always named, also where it is what the player always
+does.
 Where the order shown gives the game away for certain, Enter and the button take the
 suggestion instead, and *Confirm anyway* (a click, or Shift+Enter) sends it; such an
 order is never kept. Where that is not certain the head warns and Enter sends. Where
 every order loses there is nothing to suggest, and nothing changes.
 
 **The forecast** (`triggerorder::forecast`) runs the order over life, poison and
-draws by the same arithmetic as `outcome`, and says only what is certain, beside each
-row and as the sum in the foot. A row about which something is still to be decided is
-marked open and moves nothing, and nothing is said of what a trigger sets off that is
-not one of these.
+draws by the same arithmetic as `outcome`, and says only what is known, beside each
+row and as the sum in the foot. A row about which something is still to be decided
+moves nothing: it says that the choice is open where the player will make one, and
+that it is open where only the resolving shows it. Nothing is said of what a trigger
+sets off that is not one of these.
+
+What else in play has a word in it is read by `triggerorder::doubt`: who cannot lose
+or win, life that cannot change, damage that is doubled, prevented or moved, draws
+that are replaced, two heads with one life, lifelink and infect on the source. A row
+whose numbers it touches is open. An emblem, and a spent card or an ability that
+leaves such a change behind, is not told by the view, so beside one nothing is
+certain either. Unless everything is certain (`Sheet::is_certain`) no line says
+"loses" or "wins", only that it may. A test walks the pool so that a new change of
+life, damage, draws or of who may lose cannot go unread.
 
 **How far an answer reaches** (`triggerorder::rule::Reach`) is chosen beside
 Confirm: only this time (nothing is kept), remember (the pairs above, as before and
 the default), this whole game, or always. The last two lay down a rule: the order
 of a set of abilities, however many copies of each wait, and a question of exactly
 that set is answered by it without asking, once (`Triggers::sent`): nothing is
-drawn while the answer is on its way, and a refusal leaves the sheet to the player. A rule of the game is kept in this
+drawn while the answer is on its way, and a refusal, or a question that still stands
+`ANSWER_SECS` later, leaves the sheet to the player. With the connection gone it
+waits until that is back. A rule of the game is kept in this
 device's book under the game's name, so a restart keeps it, and ends with the game;
 one for always is an entry of `TriggerMemory::rules` and rides with the account.
 There is no rule over a trigger without a key, for an order that parts copies of
 one ability, or for more than `MAX_KEYS` abilities; the control then says why. **A
-rule never gives the game away**: where `outcome` proves that its order loses, or
-misses a win that another has, the sheet opens and says so. After the third time a
+rule never risks the game**: it answers only where nobody can fall whatever the order,
+or where everything is certain and no order is better, and never where the player's
+side may lose life that nobody can count (`doubt`). Else the sheet opens and says
+why. The same holds for going on without asking. After the third time a
 player confirmed one combination by hand in a game, the head says once which reach
 would spare the question, and that reach glows (`Sheet::offers_a_rule`).
 
@@ -2732,8 +2771,10 @@ Gameplay. It answers only where `Sheet::makes_no_difference`: every order proved
 come to the same, nothing open, no choice, no target, no "you may", and nobody out.
 
 What was answered without the player is told in a note over the table
-(`hud::recallnote`), one for all of a turn, with the marks of what answered; it asks
-again (the rule ends and its order stays a suggestion) or opens the list. The
+(`hud::recallnote`), one for all of a turn, with the marks of what answered and the
+cards in their order; it asks again (the rule ends and its order stays a suggestion)
+or opens the list. There each rule names its cards, and says in words what can be done
+with it; one of two is turned round in place, a longer one is sorted on the sheet. The
 settings switch the note off and choose the reach a sheet begins with.
 
 **The counts** behind the head's chart icon (how often this combination came up,
@@ -5029,9 +5070,12 @@ driven by a tape instead of a socket.
 
 - **`ReplayHost`** (`src/replay/host.rs`) is a `DuelHost` with `watching()`
   true, a `submit` that sends nothing and a `ready()` answered by the duel's
-  one `Curtain`. Its tape is made off the frame: a kept record is projected on
-  an owned desktop worker (`src/host/process/projection.rs`, sharing the native
-  projector in `src/replay/projection.rs`), a
+  one `Curtain`. Its tape is made off the frame (`src/replay/projection.rs`): a
+  kept record is projected on an owned desktop worker
+  (`src/host/process/projection.rs`), on a thread on a phone, and in a page
+  moment by moment on its one thread, which stands still for 12 ms at most and
+  then draws (`baylee_engine_local::replay::project_beside`). All three run the
+  same projection (`baylee_gamehost::replay::Steps`) with the same checks. A
   hosted tape is `POST {gateway}/replays/{game}/tape` with the session (the
   last three kept in memory for the session, nothing on disk; a `502` asked
   once more), a tape or record file opened with `BAYLEE_REPLAY`. Its `seq`
@@ -5074,7 +5118,8 @@ driven by a tape instead of a socket.
   the gateway masks it; a local record holds every hand.
 - **The library** (`src/lobby/replays.rs`; its page is the Games chapter of the
   player's book, docs/client-lobby.md §"The profile as a book")
-  lists this computer's kept records and the account's hosted games
+  lists this device's kept records (a desktop's and an Android phone's; the
+  browser and iOS keep none yet, `replays::SHOWN`) and the account's hosted games
   (`GET /replays`, a page of 20, *Older online games*), grouped by month, newest
   first, filtered by source (All, Against the house, Online, Archived),
   result and a query over players and commanders. Nothing is deleted from
@@ -6001,9 +6046,11 @@ device has taken the first decoded one. A refusal, then or later, leaves the
 still.
 The page fetches the film from beside itself, behind everything else it loads
 (`assets/loops/<SHA-256>.<ending>`, laid out by `cargo dev web-staging` and kept
-by the browser for good; same origin, so the policy is unchanged), reads at most
-the approved length, and compares length and SHA-256 with the catalog it was
-built with before a byte of the container is read. It takes the 2160p60 film
+by the browser for good), or a newer one from the folder signed artwork is
+published in, for the next visit (`docs/dev/media.md`). It reads at most the
+approved length, and compares length and SHA-256 with the signed catalog before
+a byte of the container is read, also when the film comes out of the browser's
+store. It takes the 2160p60 film
 where the machine decodes AV1 or HEVC in hardware; other machines (there the
 browser's software decoder would take the page's own processors), phones and a
 machine with 4 GB of memory or less, where the browser tells, take the 720p30
@@ -6166,7 +6213,7 @@ answers another question than the one that was pressed.
 The first press of a finger after a mouse is the other half: it changes
 `InputClass`, by which controls are measured, and so redrew the very tray it
 was on. The class changes only once nothing is down any more
-(`kit::size::follow_the_input`), so no reader has to hold it back itself.
+(`kit::hands::follow_the_input`), so no reader has to hold it back itself.
 
 **Keys.** Each face is built from its `TabOrder` (`lobby/front/keys.rs`)
 and walked by the kit's walker. The fields stay the lobby's own editor (a
@@ -10180,7 +10227,7 @@ stands, in every window and with a finger.
 - **With a finger** (a phone, or a table squeezed into a phone's window)
   every room and control is 44 px on the glass and a tag that tall. The first
   tap after a mouse changes the sheet once the finger has lifted
-  (`kit::size::follow_the_input`): redrawn under it, the sheet would lose
+  (`kit::hands::follow_the_input`): redrawn under it, the sheet would lose
   the tap.
 
 `/state.journeys.map` reports the map standing: every room's state and box,
@@ -11924,7 +11971,8 @@ goes through `Prefs::edit`, a borrow that marks the value dirty when it is
 dropped — a `pub` field would let one caller forget, and the symptom would be
 a setting that survives until the next restart and then silently reverts.
 Writes are debounced, so dragging a slider costs one request rather than
-twenty.
+twenty. One still waiting when the client is closed or leaves a phone's screen
+goes out in that frame (`leaving::on_leaving`).
 
 **The shipped defaults are a round an account takes once.** A fresh account
 starts on the owner's own stops and automation, read off his account on the
@@ -12229,8 +12277,11 @@ the place it was taken included
 
 `filepick` opens the dialog on the main thread, as macOS asks, and polls it
 once a frame. On Linux the desktop portal shows it, without GTK; where no
-portal answers, the page says that dropping the file still works. Phones have
-no dialog yet, so the button leads to the website. In the browser the page
+portal answers, the page says that dropping the file still works. Android
+shows its document picker instead ([mobile.md](mobile.md) §"Links and files");
+on a phone nothing can be dropped, so no hint speaks of it
+(`filepick::takes_drops`). iOS has no dialog yet, so the button leads to the
+website. In the browser the page
 has no session at Central: it shows the handle and the way to the website.
 
 ## The interface's own words
@@ -12978,7 +13029,8 @@ answer ignored. PNG encoding and local-record compression run on the compute
 pool; encoding does not delay drawing the form. Send waits for record
 preparation and, when selected, screenshot preparation. The PNG is at most
 1280 pixels wide, smaller until it is under 900 kB, and dropped if it never
-is. A browser build links no encoder and takes none.
+is. In a browser the picture is scaled and written by the browser itself
+(`report/shot/page.rs`), so the page links no encoder for it.
 
 **A game hosted here, and a client signed in nowhere.** `LocalHost` plays
 through `Session::new_recorded`, so a game against the house is recorded
@@ -12996,7 +13048,8 @@ tore in the middle of an append back to its whole lines
 (`bugreport::read_back`), removes one with nothing past its header, and
 leaves alone a file another running client holds. The crash courier does
 not carry the record: a record leaves only with a report it was ticked
-for. A browser keeps none. `gather` packs the record once per opening (`LocalRecord::pack`:
+for. A page keeps its records in the same names and bounds in its browser's
+store (`records/page.rs`; §"In the browser", "What the page keeps"). `gather` packs the record once per opening (`LocalRecord::pack`:
 gzip and base64 then, never per keystroke) and the form offers it in a box
 ticked at every opening (`ReportForm::opened`; owner, 10.10.2026: every
 box starts ticked and the player takes out what should stay home; a record
@@ -13372,7 +13425,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   disc its face when it is spawned and again only when `Portraits` changes.
   The header's account pill is the disc, the name, and the tag quieter
   after it.
-- **Profile pictures** (owner, 19.11.2026; desktop only, `src/portraits.rs`,
+- **Profile pictures** (owner, 19.11.2026; not in the browser, and on a phone
+  one that moves shows its still, because its film is decoded in a second
+  process only (`portraits/still_only.rs`); `src/portraits.rs`,
   decisions in `client-core::portrait`). A picture uploaded on Baylee
   Central's website is drawn in every disc of its account, moving where it
   moves; a disc without one keeps its monogram, and so does every failure,
@@ -14449,9 +14504,14 @@ in, the list on screen is the account's, and before 30.10.2026 a Central
 sign-in wrote it into the device's settings, where it stayed after signing
 out.
 
-**Not yet.** Phones (no release build; on a phone a verified `https` link
-is the safer road), and Wayland raising the window (the launcher carries
-the activation token; winit 0.30 cannot apply it to a window that exists).
+**On Android** a link is an intent, which starts the activity or comes to the
+one that runs (`src/activity.rs`; [mobile.md](mobile.md) §"Links and files").
+A verified `https` link would be the safer road there, because any app may
+claim `baylee:`, and is not built.
+
+**Not yet.** iOS (no release build), and Wayland raising the window (the
+launcher carries the activation token; winit 0.30 cannot apply it to a window
+that exists).
 
 ### Signing in from the website
 
@@ -14617,7 +14677,7 @@ without the other. So:
 
   ```rust
   // PLATFORM(browser): a page has no second process.
-  // PLATFORM-TODO(browser): replays are left out; one record store unites them.
+  // PLATFORM-TODO(browser): the account's own decks are left out until a page may hold their key.
   ```
 
   `PLATFORM` marks a difference the platform needs, `PLATFORM-TODO` one that is
@@ -14740,18 +14800,33 @@ has no route under `/play` and a test keeps it so
   hand, never by the script: `cargo install --locked trunk@0.21.14`. Its
   first build downloads `wasm-bindgen` and `wasm-opt` into `~/.cache/trunk`,
   so the server needs to reach GitHub then. A release build is
-  237 MB of wasm (20.12.2026: 76 MB of code, 126 MB of the cards' tables, which
-  are nearly all zeros, 11 MB of instrument samples, the rest fonts, card text
-  and sounds), 44 MB as gzip. `baylee_ops::webclient` holds both numbers to a
+  163 MB of wasm (29.12.2026: 88 MB of code, 55 MB of the cards' tables, the rest
+  fonts, card text, samples and sounds), 45 MB as gzip. It was 260 MB while every
+  face of a card held a place for each part only a few cards print
+  (`docs/card-dsl.md`, `FaceRare`). `baylee_ops::webclient` holds both numbers to a
   budget and then has `zstd -19` and `brotli` pack the file beside itself, where
   the machine has them: 32 and 34 MB, which Caddy hands out as they are
-  (`precompressed`) instead of packing 44 anew for each visitor. The first
-  picture also waits for a painting and the logo, 10.7 MB of PNG, and the lobby
-  for its own, 7.6. On an M-series Mac with an empty cache and the file beside it the
-  first picture took 5.3 s in Chrome, 2.1 of them the download, and 1.7 s from
-  the cache; a frame takes 2.5 ms of the main thread and a game holds 1.4 GB.
-  `opt-level = "s"` makes it 39 MB and a frame 2.7 ms, which was not worth a
-  profile of its own.
+  (`precompressed`) instead of packing 45 anew for each visitor. The first
+  picture also waits for a painting and the logo, 3.4 MB, and the lobby for its
+  own painting, 0.9. On 20.12.2026, on an M-series Mac with an empty cache and
+  the file beside it, the first picture took 5.3 s in Chrome, 2.1 of them the
+  download, and 1.7 s from the cache; a frame took 2.5 ms of the main thread.
+  `opt-level = "s"` made it 39 MB instead of 44 as gzip and a frame 2.7 ms, which
+  was not worth a profile of its own.
+- **Memory.** On 29.12.2026 the page held 890 MB at the login, 860 in the lobby and
+  900 at a table for two (Chrome on Linux with a graphics card, 1280 × 720, an
+  offline Commander game at its first question). Two runs differ by up to 70 MB.
+  A build from before the smaller card tables, the browser-decoded paintings and
+  the dropping of unused letter sheets held 1,070, 1,060 and 1,150. In the lobby
+  the largest parts are the wasm memory, about 300 to 330 MB, the module's own
+  bytes, 163, which Chrome keeps, and the code it compiled from them, 90. The wasm
+  memory never shrinks: it stays as large as the start once needed it, 76 MB of
+  tables and constants, about 90 for a moment while Bevy orders its systems, and
+  the rest for the first screens and their pictures. So a large picture is better
+  not decoded there. The two paintings end in `.browser.webp`:
+  `vista/loops/still.rs` has the browser decode them and copies its picture
+  straight into the texture; a copy the device refuses leaves the painting dark
+  and a warning. Decoding one in the client took 58 MB for a moment.
 - **Caddy.** `play.caddy` goes into the gateway's site block, imported ahead
   of the proxy, with the proxy in a `handle` of its own; its header says how.
   `/play` redirects to `/play/`; trunk's content-hashed files
@@ -14772,7 +14847,8 @@ has no route under `/play` and a test keeps it so
   then the bare address leads to baylee.app.
 - **The policy.** `default-src 'self'; script-src 'self' 'wasm-unsafe-eval';
   style-src 'self'; connect-src 'self' wss://{host}` and the three Scryfall
-  hosts (`images::SCRYFALL_CDN`, `SCRYFALL_BACKS_CDN`, `SCRYFALL_API`), plus
+  hosts (`images::SCRYFALL_CDN`, `SCRYFALL_BACKS_CDN`, `SCRYFALL_API`) and the
+  one folder newer signed artwork is published in (`docs/dev/media.md`), plus
   `object-src`, `base-uri`, `form-action` and `frame-ancestors` shut.
   `'wasm-unsafe-eval'` compiles the client and allows no JavaScript `eval`.
   So the page carries nothing inline: its stylesheet is `web/page.css`, and
@@ -14795,9 +14871,9 @@ has no route under `/play` and a test keeps it so
   stops the first; two would share one session and one table and take both away
   from each other. A page the browser brings back from its back cache starts
   over.
-- **A phone is asked first** (the owner's PM, 20.12.2026). The game takes 1 to
-  1.6 GB in a browser (measured at a phone's size, in Chrome and in WebKit on a
-  Mac), and a phone without that throws the page away and loads it again. So
+- **A phone is asked first** (the owner's PM, 20.12.2026). The game took 1 to
+  1.6 GB in a browser (measured that day at a phone's size, in Chrome and in
+  WebKit on a Mac; since 29.12.2026 it is about 250 MB less in Chrome), and a phone without that throws the page away and loads it again. So
   where the first pointer is a finger (`(pointer: coarse)`, as
   `shellkit::size::touch_first`), `boot.js` says so in the browser's language,
   with what a first visit downloads, and fetches the WebAssembly only after
@@ -14865,6 +14941,32 @@ has no route under `/play` and a test keeps it so
   early, because a page's timer can only ask for the next one. The graphics
   card: WebGPU keeps its name back and WebGL tells it, so a new player's
   machine starts at the same level as in the desktop client.
+- **What the page keeps** (29.12.2026, `files.rs`). The settings and a guest's
+  token are in `localStorage`. Whole files, the records of games against the
+  house, lie in the origin's private file system. `files::Shelf` is a folder of
+  such files with the same calls on every platform, all of them asynchronous,
+  because a page cannot wait for its browser. A write takes the file's place
+  when it is complete, so closing the tab in the middle of one leaves the file
+  as it was. One write is under way at a time and the steps played meanwhile go
+  into the next, so a tab closed in the middle of a game loses the last moment
+  of its record at most. Only pages of the same origin can read these files, the
+  browser counts them against the site's quota, and clearing the site's data
+  deletes them. The page never asks for storage that the browser may not clear:
+  Firefox would ask the player for it. Where there is no such store (a private
+  window in Firefox, blocked site data) or it is full, a record is not kept and
+  the game goes on.
+- **What a page has in memory** (29.12.2026). Its WebAssembly memory grows and never
+  shrinks, so what counts is the most it ever holds at once. A picture from a
+  file goes to the graphics card whole (`pixels.rs`), and so does every picture and
+  mesh the client makes and does not change. Bevy would keep the letters on both
+  sides, a picture of a megabyte for every font and size, for good.
+  `pixels/letters.rs` looks once a second, on every platform: a picture no line
+  points into goes, and one whose letters have not changed for three looks keeps
+  only its side on the graphics card. A letter that comes later opens a second
+  picture. Whoever reads the pixels of a line's letters marks the line
+  (`pixels::ReadsLetters`, the lobby's gilded wish). The rules themselves are in the module once: whoever wants a local
+  game takes it from `baylee_engine_local::session::open`, because a crate that names
+  `LocalGame<D>` compiles them again, which is 4 MB.
 - **Work beside the frames** (23.12.2026, `beside.rs`). A page has one thread, so
   what the desktop hands to its thread pool would stand in the way of the next
   frame. `Beside` runs the same work in slices of 2 ms between the frames of a page.
@@ -14884,6 +14986,18 @@ has no route under `/play` and a test keeps it so
   nowhere, that one tab plays, and that a phone is asked before it downloads
   anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
+- **What the page keeps.** `cargo tools web keep <dist>` visits a build three
+  times. First it is offered a forged media catalog, which it has to refuse
+  while its own film runs, and plays some turns offline. Then a signed catalog
+  one revision on is there: the page has to keep it with its films, and list and
+  show the replay of the game. On the third visit the media host answers
+  nothing, the kept film has to run, the game goes into the archive, and a
+  report arrives with its picture. Nothing leaves the machine: the browser hands
+  the media host's requests to the test. Nobody but the media key's owner signs a
+  catalog the page accepts, so the test serves the build with a key of its own in
+  that one's place (`web/keep.rs`); the build has no switch for it. It has to be
+  built from the checkout the tool runs in. The release's own checklist has it
+  ([releasing.md](releasing.md) §"Cutting one").
 - **The first turns.** `cargo tools web play <dist> --gateway 127.0.0.1:PORT`
   first opens the page with one byte of every film changed, of which it may draw
   no picture, and again with the films as they are, which have to run. Then it
@@ -15310,6 +15424,9 @@ the corresponding `PointerId::Touch` itself. Delivering a release in
 process the release. A successful response leaves in `Last` after the
 input frame. This tests the client from the window event onward. The
 operating system's gesture recognition still needs a device test.
+
+`POST /pad` plays a controller the same way, as raw gamepad events
+(`docs/input.md` §"Testing it").
 
 **Coordinates are logical pixels, screenshots are physical.** `/health` reports
 `width`, `height` and `scale` so the ratio between the two is read rather than
@@ -16519,7 +16636,8 @@ resolution and dev-control input coordinates remain unchanged. Shell layout
 uses `hud::scale::desktop_space`, table HUD placement uses `space`, and
 pointer coordinates are converted at placement/drag boundaries. Dev-control
 continues to report and accept logical **window** pixels, including below
-the floor and on Retina displays. Native mobile and web layouts are unchanged.
+the floor and on Retina displays. A phone's shell has a canvas of its own since
+28.12.2026 (`docs/mobile.md`).
 
 Speed is public seat state (`SeatView::speed`, `VIEW_VERSION` 78): zero means
 engines have not started and adds no HUD detail. Once started, the seat plate

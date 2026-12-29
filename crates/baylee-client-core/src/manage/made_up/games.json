@@ -16,23 +16,32 @@
           "sitter": "person",
           "player": "Ada#1000",
           "account_id": "01a2ad12-7e00-700a-800a-000000000000",
-          "won": false
+          "won": false,
+          "mind": null,
+          "colours": "WUBG",
+          "commander": "Atraxa, Praetors' Voice"
         },
         {
           "seat": 1,
           "sitter": "person",
           "player": "Bram#1001",
           "account_id": "01a2ad13-6c48-700a-800a-000000000001",
-          "won": true
+          "won": true,
+          "mind": null,
+          "colours": "R",
+          "commander": "Krenko, Mob Boss"
         },
         {
           "seat": 2,
           "sitter": "person",
           "player": "Cleo#1002",
           "account_id": "01a2ad14-5a90-700a-800a-000000000002",
-          "won": false
+          "won": false,
+          "mind": null,
+          "colours": "BG",
+          "commander": "Meren of Clan Nel Toth"
         },
-        {"seat": 3, "sitter": "house", "player": null, "account_id": null, "won": false}
+        {"seat": 3, "sitter": "house", "player": null, "account_id": null, "won": false, "mind": "steady", "colours": "WUBG", "commander": null}
       ]
     },
     {
@@ -46,8 +55,8 @@
       "end": "won",
       "build": "0.5.2",
       "chairs": [
-        {"seat": 0, "sitter": "person", "player": null, "account_id": null, "won": true},
-        {"seat": 1, "sitter": "person", "player": null, "account_id": null, "won": false}
+        {"seat": 0, "sitter": "person", "player": null, "account_id": null, "won": true, "mind": null, "colours": "R", "commander": null},
+        {"seat": 1, "sitter": "person", "player": null, "account_id": null, "won": false, "mind": null, "colours": "BG", "commander": null}
       ]
     },
     {
@@ -61,8 +70,8 @@
       "end": "won",
       "build": "0.5.2",
       "chairs": [
-        {"seat": 0, "sitter": "model", "player": null, "account_id": null, "won": true},
-        {"seat": 1, "sitter": "person", "player": null, "account_id": null, "won": false}
+        {"seat": 0, "sitter": "model", "player": null, "account_id": null, "won": true, "mind": "LLM-Merlin", "colours": "", "commander": null},
+        {"seat": 1, "sitter": "person", "player": null, "account_id": null, "won": false, "mind": null, "colours": "WUBG", "commander": null}
       ]
     },
     {
@@ -81,14 +90,20 @@
           "sitter": "person",
           "player": "Edda#1004",
           "account_id": "01a2ad16-3720-700a-800a-000000000004",
-          "won": true
+          "won": true,
+          "mind": null,
+          "colours": "R",
+          "commander": null
         },
         {
           "seat": 1,
           "sitter": "person",
           "player": "Finn#1005",
           "account_id": "01a2ad17-2568-700a-800a-000000000005",
-          "won": false
+          "won": false,
+          "mind": null,
+          "colours": "BG",
+          "commander": null
         }
       ]
     },
@@ -108,9 +123,12 @@
           "sitter": "person",
           "player": "Gwen#1006",
           "account_id": "01a2ad18-13b0-700a-800a-000000000006",
-          "won": true
+          "won": true,
+          "mind": null,
+          "colours": "",
+          "commander": null
         },
-        {"seat": 1, "sitter": "house", "player": null, "account_id": null, "won": false}
+        {"seat": 1, "sitter": "house", "player": null, "account_id": null, "won": false, "mind": "steady", "colours": "R", "commander": null}
       ]
     },
     {
@@ -129,9 +147,12 @@
           "sitter": "person",
           "player": "Hale#1007",
           "account_id": "01a2ad19-01f8-700a-800a-000000000007",
-          "won": false
+          "won": false,
+          "mind": null,
+          "colours": "WUBG",
+          "commander": null
         },
-        {"seat": 1, "sitter": "house", "player": null, "account_id": null, "won": false}
+        {"seat": 1, "sitter": "house", "player": null, "account_id": null, "won": false, "mind": "steady", "colours": "BG", "commander": null}
       ]
     },
     {
@@ -150,9 +171,12 @@
           "sitter": "person",
           "player": "Iris#1008",
           "account_id": "01a2ad19-f040-700a-800a-000000000008",
-          "won": true
+          "won": true,
+          "mind": null,
+          "colours": "R",
+          "commander": null
         },
-        {"seat": 1, "sitter": "house", "player": null, "account_id": null, "won": false}
+        {"seat": 1, "sitter": "house", "player": null, "account_id": null, "won": false, "mind": "steady", "colours": "", "commander": null}
       ]
     },
     {
@@ -171,16 +195,22 @@
           "sitter": "person",
           "player": "Jory#1009",
           "account_id": "01a2ad1a-de88-700a-800a-000000000009",
-          "won": true
+          "won": true,
+          "mind": null,
+          "colours": "BG",
+          "commander": null
         },
         {
           "seat": 1,
           "sitter": "person",
           "player": "Kaia#1010",
           "account_id": "01a2ad1b-ccd0-700a-800a-00000000000a",
-          "won": true
+          "won": true,
+          "mind": null,
+          "colours": "",
+          "commander": null
         },
-        {"seat": 2, "sitter": "house", "player": null, "account_id": null, "won": false}
+        {"seat": 2, "sitter": "house", "player": null, "account_id": null, "won": false, "mind": "steady", "colours": "WUBG", "commander": null}
       ]
     },
     {
@@ -199,9 +229,12 @@
           "sitter": "person",
           "player": "Levi#1011",
           "account_id": "01a2ad1c-bb18-700a-800a-00000000000b",
-          "won": false
+          "won": false,
+          "mind": null,
+          "colours": "WUBG",
+          "commander": null
         },
-        {"seat": 1, "sitter": "model", "player": null, "account_id": null, "won": false}
+        {"seat": 1, "sitter": "model", "player": null, "account_id": null, "won": false, "mind": "LLM-Merlin", "colours": "R", "commander": null}
       ]
     },
     {
@@ -215,8 +248,8 @@
       "end": "cut_off",
       "build": "0.5.2",
       "chairs": [
-        {"seat": 0, "sitter": "person", "player": null, "account_id": null, "won": false},
-        {"seat": 1, "sitter": "person", "player": null, "account_id": null, "won": false}
+        {"seat": 0, "sitter": "person", "player": null, "account_id": null, "won": false, "mind": null, "colours": "BG", "commander": null},
+        {"seat": 1, "sitter": "person", "player": null, "account_id": null, "won": false, "mind": null, "colours": "", "commander": null}
       ]
     },
     {
@@ -235,14 +268,20 @@
           "sitter": "person",
           "player": "Ada#1000",
           "account_id": "01a2ad12-7e00-700a-800a-000000000000",
-          "won": false
+          "won": false,
+          "mind": null,
+          "colours": "R",
+          "commander": null
         },
         {
           "seat": 1,
           "sitter": "person",
           "player": "Dov#1003",
           "account_id": "01a2ad15-48d8-700a-800a-000000000003",
-          "won": false
+          "won": false,
+          "mind": null,
+          "colours": "BG",
+          "commander": null
         }
       ]
     },
@@ -257,8 +296,8 @@
       "end": "won",
       "build": "0.5.0",
       "chairs": [
-        {"seat": 0, "sitter": "unknown", "player": null, "account_id": null, "won": false},
-        {"seat": 1, "sitter": "unknown", "player": null, "account_id": null, "won": true}
+        {"seat": 0, "sitter": "unknown", "player": null, "account_id": null, "won": false, "mind": null, "colours": "WUBG", "commander": null},
+        {"seat": 1, "sitter": "unknown", "player": null, "account_id": null, "won": true, "mind": null, "colours": "R", "commander": null}
       ]
     }
   ],

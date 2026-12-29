@@ -69,10 +69,11 @@ write it anew.
   see a short pause. A game that would end holds a new version up for a day at
   most. A version that does not run well on your machine is taken back by
   itself, and the page says why. Should the page say that a version needs a
-  newer program from you, download the gateway once more and start that. Where a version changes the database for good,
-  it asks you for a yes first. Under *Administration*, *Server* you choose between *Install
-  by itself*, *Only tell me* and *Do not look*; `BAYLEE_UPDATES` decides it for
-  good.
+  newer program from you, download the gateway once more and start that. One
+  that is damaged or not all there yet is looked at again by itself. Where a
+  version changes the database for good, it asks you for a yes first. Under
+  *Administration*, *Server* you choose between *Install by itself*, *Only tell
+  me* and *Do not look*; `BAYLEE_UPDATES` decides it for good.
 - **It hosts ranked matches** once it is linked, publicly reachable and its card
   table is full. `BAYLEE_RANKED_HOST=off` turns that off; your players still play
   ranked, on other gateways.

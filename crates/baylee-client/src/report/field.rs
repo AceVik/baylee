@@ -442,7 +442,7 @@ pub(super) fn chip_row(
         let face = commands
             .spawn((
                 Node {
-                    min_height: px_fixed(36.0),
+                    min_height: px_fixed(kit.m.control - 8.0),
                     padding: UiRect::axes(kit.m.px(12.0), px_fixed(0.0)),
                     align_items: AlignItems::Center,
                     border: UiRect::all(px_fixed(1.0)),

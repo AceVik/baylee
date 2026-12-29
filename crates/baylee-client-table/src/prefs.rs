@@ -346,6 +346,17 @@ impl Prefs {
         crate::settings::store::write_named(LOCAL, &self.device_json());
     }
 
+    /// Writes the edit that waited, here and to the account. One the account
+    /// cannot take yet waits on, for [`sync`] to send.
+    fn write_back(&mut self) {
+        self.store_locally();
+        // Never the interim totals over a history that is still being read.
+        self.dirty = self.loading.is_some();
+        if !self.dirty {
+            self.store_remotely();
+        }
+    }
+
     /// Sends the account's copy to the gateway.
     fn store_remotely(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
@@ -447,6 +458,7 @@ impl Plugin for PrefsPlugin {
             // keyboard still writes into the same resource.
             .init_resource::<ButtonInput<KeyCode>>()
             .add_systems(Update, sync);
+        crate::leaving::on_leaving(app, put_away);
     }
 }
 
@@ -500,9 +512,14 @@ pub fn sync(mut prefs: ResMut<Prefs>, time: Res<Time>) {
     if prefs.save_in > 0.0 {
         return;
     }
-    prefs.dirty = false;
-    prefs.store_locally();
-    prefs.store_remotely();
+    prefs.write_back();
+}
+
+/// The client may be about to end: an edit still waiting is written now.
+fn put_away(mut prefs: ResMut<Prefs>) {
+    if prefs.dirty {
+        prefs.bypass_change_detection().write_back();
+    }
 }
 
 #[cfg(test)]
@@ -558,6 +575,35 @@ mod tests {
         assert_eq!(p.value.deck_labels["device"].folder, "Local");
     }
     use baylee_client_core::prefs::{Action, Chord};
+
+    /// A phone may end the client once it is off the screen, and a client
+    /// that is closed ends with the frame: an edit does not wait longer.
+    #[test]
+    fn an_edit_is_written_before_the_client_can_end() {
+        use bevy::window::AppLifecycle;
+        let mut app = App::new();
+        app.add_plugins(PrefsPlugin).init_resource::<Time>();
+        app.insert_resource(Prefs::default());
+        let waits = |app: &mut App| {
+            app.update();
+            app.world().resource::<Prefs>().dirty
+        };
+        let edit = |app: &mut App| {
+            app.world_mut().resource_mut::<Prefs>().edit().auto = AutoRules::default();
+        };
+        edit(&mut app);
+        assert!(waits(&mut app), "it waits for the next one");
+        app.world_mut().write_message(AppLifecycle::Suspended);
+        assert!(!waits(&mut app));
+        edit(&mut app);
+        app.world_mut().write_message(AppExit::Success);
+        assert!(!waits(&mut app));
+        // The account's own copy is not here yet: it must not be replaced.
+        app.world_mut().resource_mut::<Prefs>().loading = Some(Slot::default());
+        edit(&mut app);
+        app.world_mut().write_message(AppLifecycle::Suspended);
+        assert!(waits(&mut app), "the account gets it once it was read");
+    }
 
     #[test]
     fn an_edit_schedules_its_own_write_back() {

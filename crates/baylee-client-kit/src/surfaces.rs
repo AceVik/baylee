@@ -1479,6 +1479,7 @@ const MENU_GLYPHS: &[(&[&str], char)] = &[
     (&["abmelden", "konto", "sign out", "switch"], '\u{f2f5}'),
     (&["dupliz", "duplicate"], '\u{f24d}'),
     (&["export", "kopier", "copy"], '\u{f56e}'),
+    (&["import"], '\u{f56f}'),
     (&["umbenenn", "bearbeit", "rename", "edit"], '\u{f304}'),
     (&["leeren", "empty", "clear"], '\u{f12d}'),
     (&["commander"], '\u{f521}'),

@@ -85,11 +85,11 @@ describe("the overview", () => {
 
   test("lists every change made through the console, the closed beta's keys' too, as audited", async () => {
     const calls = start({ gateway: { name: "Baylee EU", version: "0.1.0-beta.8b", registration: "invite" } }, [
-      { at: "2026-10-08T11:00:00Z", actor: "viktor", action: "gateway.account.ban", detail: "0199cccc, 7 days" },
-      { at: "2026-10-01T10:05:00Z", actor: "viktor", action: "gateway.invite.revoke", detail: "key 0199aaaa" },
+      { at: "2026-10-08T11:00:00Z", actor: "vesper", action: "gateway.account.ban", detail: "0199cccc, 7 days" },
+      { at: "2026-10-01T10:05:00Z", actor: "vesper", action: "gateway.invite.revoke", detail: "key 0199aaaa" },
       {
         at: "2026-10-01T10:00:00Z",
-        actor: "viktor",
+        actor: "vesper",
         action: "gateway.invite.create",
         detail: "1 key(s), 1 use(s) each, never expiring; ids 0199aaaa",
       },
@@ -330,12 +330,12 @@ describe("the app's sections", () => {
   test("the overview's tab shows only where a console is configured", async () => {
     let console = false;
     serve((call) => {
-      if (call.url === "/ui/api/me") return { body: { name: "viktor", gateway_admin: console } };
+      if (call.url === "/ui/api/me") return { body: { name: "vesper", gateway_admin: console } };
       if (call.url.startsWith("/ui/api/reports")) return { body: { total: 0, reports: [] } };
       return { body: { gateways: [], statuses: [], kinds: [], reporters: [] } };
     });
     const { unmount } = render(<App />);
-    await screen.findByText("viktor");
+    await screen.findByText("vesper");
     // Reports and the contact messages are every admin's; the console only where configured.
     const plain = await screen.findByRole("navigation");
     expect(within(plain).getAllByRole("link").map((a) => a.textContent)).toEqual(["Reports", "Contact"]);

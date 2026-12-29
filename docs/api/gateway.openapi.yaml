@@ -2011,8 +2011,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -2097,8 +2105,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -2111,8 +2127,7 @@ paths:
         or 365 UTC days: how many decks, how many of them won, how often a card was
         cast and used, and how many of its games stopped or were reported, for each
         card and for all of one coverage together, beside the same of as many days
-        before. A card that fewer than five decks had in the period is in the sums and
-        not listed. Added up from the finished games one by one in the background; no
+        before. Added up from the finished games one by one in the background; no
         deck and no player is in it. Counted at most once a minute for each period,
         of 90 days or more every ten minutes. A read is not logged.
       operationId: manage_card_use
@@ -2136,7 +2151,7 @@ paths:
       - name: list
         in: query
         required: false
-        description: "In which order and which: `played` those in the most decks first, `won` and `lost` those with the highest and the lowest share of wins that have one, `cast` those cast most often, `faults` those in the most stopped or reported games, `never` those no counted deck ever held, by name. All but `never` list only what at least five decks had in the period."
+        description: "In which order and which: `played` those in the most decks first, `won` and `lost` those with the highest and the lowest share of wins that have one, `cast` those cast most often, `faults` those in the most stopped or reported games, `never` those no counted deck ever held, by name. All but `never` list what a deck had in the period."
         schema:
           $ref: "#/components/schemas/List"
           default: played
@@ -2206,8 +2221,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -2707,6 +2730,162 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/manage/games/{id}/decks":
+    get:
+      summary: The decks of a finished game, for its gateway's administrator
+      description: |-
+        The deck, sideboard and commanders of every chair, as the game's
+        record has them. A game that is still being played is refused: its decks are
+        hidden cards. None unless `BAYLEE_ADMIN_WATCH_EVERYTHING=on`, and none while the
+        caller sits at a table or in a draft with somebody who played it. A read is not
+        logged.
+      operationId: manage_game_decks
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The game's id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageGameDecks"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such game, or its record is gone or not whole, holds no deck or is over 8 MiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: It is still being played
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/manage/players/{id}/decks":
+    get:
+      summary: The decks of one account, for its gateway's administrator
+      description: |-
+        The decks an account keeps at this gateway, with their cards. A
+        deck that lies encrypted at Baylee Central is not here and nobody but its
+        player reads it. None unless `BAYLEE_ADMIN_WATCH_EVERYTHING=on`, and none while
+        the caller sits at a table or in a draft with them. A read is not logged.
+      operationId: manage_player_decks
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The account's id at this gateway
+        schema:
+          type: string
+          format: uuid
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagePlayerDecks"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: Not an account's id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
         "503":
           description: The gateway's database is unavailable
           content:
@@ -2754,6 +2933,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: name
+        in: query
+        required: false
+        description: "That somebody of this name sat in: a part of a display name, a tag as `#af03`, or both, at most 64 characters. A ranked chair has no name here."
+        schema:
+          type: string
       - name: day
         in: query
         required: false
@@ -2778,6 +2963,170 @@ paths:
                 $ref: "#/components/schemas/ManageGames"
         "400":
           description: "Not a search: a kind that is none, a format over 40 characters, an id or a day that is none, or an unknown field"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/manage/games/{id}/looks":
+    get:
+      summary: What every seat of a followed table wears, for its gateway's administrator
+      description: |-
+        The same as `GET /games/{id}/cosmetics` for a game the caller may
+        follow unseen. A read is not logged.
+      operationId: manage_game_looks
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The game's id
+        schema:
+          type: string
+      - name: baylee-mat-framing
+        in: header
+        required: false
+        description: >-
+          Send 1 once to receive available playmat composition with the equipped image
+          metadata
+        schema:
+          type: string
+          pattern: ^1$
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: Visible table appearances by seat index
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  $ref: "#/components/schemas/SeatCosmetics"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such game, or none the caller may follow
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/manage/games/{id}/look-art":
+    post:
+      summary: >-
+        Read an equipped event image of a followed table, for its gateway's
+        administrator
+      description: |-
+        The same as `POST /games/{id}/event-art` for a game the caller may
+        follow unseen. A read is not logged.
+      operationId: manage_game_look_art
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The game's id
+        schema:
+          type: string
+      - name: baylee-mat-framing
+        in: header
+        required: false
+        description: >-
+          Send 1 once to receive available playmat composition with image pages and cache
+          hits
+        schema:
+          type: string
+          pattern: ^1$
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventArt"
+        required: true
+      responses:
+        "200":
+          description: The descriptors, chunk or validated cache entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventArtReply"
+        "400":
+          description: The selected format, metadata or cache parameters conflict
           content:
             application/json:
               schema:
@@ -2892,8 +3241,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -3263,8 +3620,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -3355,8 +3720,8 @@ paths:
       summary: One account of a gateway, for its administrator
       description: |-
         One account: what the list says of it, how many decks it keeps,
-        its latest games and its bans. No address, e-mail, sign-in name or deck. A
-        read is not logged.
+        its latest games and its bans. No address, e-mail or sign-in name; its decks
+        have a page of their own. A read is not logged.
       operationId: manage_player
       tags:
       - Administration
@@ -3741,8 +4106,16 @@ paths:
                 format: int64
                 minimum: 0
               description: Seconds to wait
+        "500":
+          description: It could not be counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "503":
-          description: The gateway's database is unavailable
+          description: |-
+            - It is still being counted: ask again after `Retry-After` seconds
+            - The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -7159,7 +7532,7 @@ paths:
         "503":
           description: |-
             - The account store is unavailable
-            - Replays are off (`BAYLEE_REPLAY_JOBS=0`), as many are being made as the gateway allows, no agent has room, admission is held, or the account store is unavailable
+            - Replays are off (`BAYLEE_REPLAY_JOBS=0`), as many are being made as the gateway allows, no agent has room, admission is held, an update is about to be installed (`refusal`), or the account store is unavailable
           content:
             application/json:
               schema:
@@ -11949,6 +12322,23 @@ components:
           - "null"
           description: Their account at this gateway, where `player` is one.
           format: uuid
+        mind:
+          type:
+          - string
+          - "null"
+          description: >-
+            Which level of the house AI or which model it was, where the game's record says
+            so.
+        colours:
+          type:
+          - string
+          - "null"
+          description: The colours of its deck, as `WUBRG` letters; empty for none.
+        commander:
+          type:
+          - string
+          - "null"
+          description: Its commander.
         won:
           type: boolean
           description: Whether it won.
@@ -11957,6 +12347,9 @@ components:
       - sitter
       - player
       - account_id
+      - mind
+      - colours
+      - commander
       - won
       description: A chair of a finished game.
     ChairStatus:
@@ -13495,6 +13888,29 @@ components:
       - standing
       - problems
       description: "How a deck stands in its own format, as this gateway reads it now: a deck may be saved illegal and may become so after a ban, and it is told so here and never refused for it."
+    DeckLines:
+      type: object
+      properties:
+        commanders:
+          type: array
+          items:
+            type: string
+          description: Its commanders.
+        cards:
+          type: array
+          items:
+            type: string
+          description: The deck.
+        sideboard:
+          type: array
+          items:
+            type: string
+          description: Its sideboard.
+      required:
+      - commanders
+      - cards
+      - sideboard
+      description: "The cards of a deck, a line for each name: `4 Forest`."
     DeckPast:
       type: object
       properties:
@@ -16276,6 +16692,31 @@ components:
       required:
       - kept
       description: What the route answers a kept batch, or one past the stream's end.
+    KeptDeck:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Its id.
+          format: uuid
+        name:
+          type: string
+          description: What its player calls it.
+        format:
+          type: string
+          description: Its format, by Scryfall's key.
+        updated_at:
+          type: string
+          description: When it was last saved.
+          format: date-time
+      required:
+      - id
+      - name
+      - format
+      - updated_at
+      allOf:
+      - $ref: "#/components/schemas/DeckLines"
+      description: A deck an account keeps.
     KeysAnswer:
       type: object
       properties:
@@ -17554,6 +17995,23 @@ components:
       - before
       - hours
       description: "`GET /manage/statistics/connections`."
+    ManageGameDecks:
+      type: object
+      properties:
+        switched_off:
+          type: boolean
+          description: "`true` when the gateway's operator lets no administrator see cards: then none are here."
+        seated:
+          type: boolean
+          description: "`true` when somebody who sat there sits at a table or in a draft with the caller now: then none are here."
+        decks:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeckLines"
+          description: The deck of each chair, in seat order.
+      required:
+      - decks
+      description: "`GET /manage/games/{id}/decks`."
     ManageGames:
       type: object
       properties:
@@ -17784,6 +18242,23 @@ components:
       - bans
       - yourself
       description: "`GET /manage/players/{id}`."
+    ManagePlayerDecks:
+      type: object
+      properties:
+        switched_off:
+          type: boolean
+          description: "`true` when the gateway's operator lets no administrator see cards: then none are here."
+        seated:
+          type: boolean
+          description: "`true` when this player sits at a table or in a draft with the caller now: then none are here."
+        decks:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeptDeck"
+          description: At most 200, those saved last first.
+      required:
+      - decks
+      description: "`GET /manage/players/{id}/decks`."
     ManagePlayers:
       type: object
       properties:

@@ -8,6 +8,7 @@
 // Chrome takes 0.7 and 0.6 ms.
 
 use baylee_avif::browser::object;
+use bevy::math::UVec2;
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -43,6 +44,21 @@ pub(super) fn caught<T>(
 pub(super) async fn is_clean(told: Promise) -> bool {
     let told = JsFuture::from(told).await;
     told.is_ok_and(|told| Array::from(&told).iter().all(|error| error.is_null()))
+}
+
+/// Copies `picture`, an `ImageBitmap`, into `texture`, a `GPUTexture` of its
+/// size. `wgpu` has this order too, and panics when the browser throws at it.
+pub(super) fn copy(
+    device: &JsValue,
+    picture: &JsValue,
+    texture: &JsValue,
+    size: UVec2,
+) -> Result<(), JsValue> {
+    device.unchecked_ref::<Device>().queue().copy_picture(
+        &object(&[("source", picture.clone())]),
+        &object(&[("texture", texture.clone())]),
+        &Array::of2(&size.x.into(), &size.y.into()),
+    )
 }
 
 /// The one pipeline that draws pictures on a device.
@@ -129,6 +145,8 @@ extern "C" {
     type Queue;
     #[wasm_bindgen(method, catch)]
     fn submit(this: &Queue, orders: &Array) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch, js_name = copyExternalImageToTexture)]
+    fn copy_picture(this: &Queue, from: &Object, to: &Object, size: &Array) -> Result<(), JsValue>;
 
     type Texture;
     #[wasm_bindgen(method, catch, js_name = createView)]

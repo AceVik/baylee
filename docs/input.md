@@ -1,0 +1,197 @@
+# Touch, mouse and controller
+
+What the client does with the input in use: what counts as being in the
+player's hand, what a prompt shows, what a controller's buttons mean, and how
+the focus moves without a mouse. The keys themselves are in
+`docs/keyboard-map.md`, a telephone's own rules in `docs/mobile.md`.
+
+## Two values, not one
+
+- **`InputClass`** (`baylee-client-kit` `size.rs`) is what the layout is made
+  for: `Pointer` or `Touch`. It says how large a target has to be and whether
+  anything may depend on hovering. A change lays every screen out anew.
+- **`Hands`** (`hands.rs`) is what is in the player's hand: `Keys`, `Mouse`,
+  `Touch` or `Pad(family)`. It chooses what a prompt draws. A change rebuilds
+  nothing.
+
+A controller picked up at a desk keeps the desk's layout, and one picked up at
+a telephone keeps the telephone's.
+
+### What changes them
+
+`Follow::step` holds the rules without Bevy, `follow_the_input` feeds it.
+
+| What happens | Layout | In hand |
+| --- | --- | --- |
+| A finished touch | Touch | touch |
+| A mouse goes 6 px or clicks | Pointer | mouse |
+| A key | stays | keys |
+| A controller's button | stays | that controller |
+| The controller in hand is unplugged | stays | what was there before |
+
+- Nothing changes while something is pressed, and a text field holds the layout
+  until it is left.
+- For 700 ms after a touch a mouse is not believed: browsers send one after
+  every tap.
+- A telephone's layout stays `Touch`. Its keyboard and its back button arrive
+  as keys, and a layout for fingers shows no key caps.
+- `PinnedInput` holds the layout and leaves the hand alone.
+- A key wins over a controller in the same frame: whoever types looks at the
+  keys. A stick that moves is no hand, because a worn one moves by itself. It
+  says nothing until a button of its controller was pressed once, and it never
+  changes what the prompts show. The keys a controller itself sends into the
+  shell are counted as its own (`PadSign::Keys`).
+
+## Prompts
+
+`prompt::prompt(commands, kit, keys, pad)` draws one hint with both answers in
+it, and `show_prompts` shows the one that fits the hand: the key's cap for keys
+and mouse, the button for a controller, nothing for a finger. `key_cap` is the
+same with the button chosen by the key (`Enter` send, `Esc` back, `/` search).
+Do not write a key's name into a text of its own: a controller cannot follow
+there.
+
+The signs are our own (`art/baylee/pad-glyphs`), one letter each in
+`BayleeSigns.ttf`; `glyph::pad::button` says which button wears which in which
+family.
+
+The table's prompt bar and its keycaps still show keys only.
+
+## A controller
+
+### Where it comes from
+
+`bevy_gilrs` reads controllers on Windows, macOS, Linux and in a browser. A
+telephone has no reader yet. Whatever writes Bevy's raw gamepad events is
+enough: `read_pads` does not ask where they come from.
+
+A window behind others hears nothing, and a button that was already down as the
+window comes forward counts only once it was let go. Several controllers are
+all heard; the one used last chooses the pictures. Plugging one in changes
+nothing until it is used.
+
+### Which pictures
+
+`padfamily::recognise` goes by the maker's number, then by words in the name,
+and falls back to **neutral**: four dots with one filled. Wrong letters are
+worse than none.
+
+| For | Letters | Shapes | Letters, A on the right | Neutral |
+| --- | --- | --- | --- | --- |
+| Accept | A, lower | cross, lower | A, right | lower |
+| Back | B, right | circle, right | B, lower | right |
+| Third | X, left | square, left | Y, left | left |
+| Send | Y, upper | triangle, upper | X, upper | upper |
+
+Only accept and back change places. `PadChoice` overrides the pictures and the
+side; the settings for it are not there yet.
+
+### What a button means
+
+One fixed table, `padmap`, outside the stored keymap. A button never answers by
+itself: at the table it becomes an `Action` in `keys::Fired`, in the shell one
+of the shell's own keys or a `ShellAction` that passes the resolver's rules
+(`shellkeys::allows`). So a sheet, a held question and an empty attack guard
+themselves against a button as they do against a key. No system reads a button
+directly.
+
+| Control | Shell | Deck builder, on a row | Table |
+| --- | --- | --- | --- |
+| Left stick, cross | the focus goes that way | the row above or below | the cursor; a number up and down |
+| Right stick | a page up or down | the same | a page of the text being read |
+| Accept | press what has the focus | add one | play, choose, tick what the cursor is on |
+| Back | one step back | the same | cancel |
+| Third | search | one fewer | undo |
+| Send | the lead action | the card's window | confirm, pass |
+| Behind, upper two | the place beside this one, in the open book the bookmark beside, or the focus back and on | the focus back and on | – |
+| Behind left, held | – | accept adds to the other zone | accept takes the whole group, send the whole series |
+| Behind right | – | a page further | held for 0.6 s the next phase, for 1.5 s the next turn |
+| Left stick pressed | the list of keys | search | the hand's drawer |
+| Right stick pressed | – | – | the card as text |
+| Small left | friends | friends | the next target of an attack, or the next seat |
+| Small right | settings | settings | – |
+
+- **A direction passes over the choices of a new table**, and Accept takes the one
+  with the ring. With the keyboard an arrow takes what it lands on, because `Tab`
+  leaves the row; a controller has only directions to go by.
+- **Accept never sends.** It is `ActivateCard` and not `Primary`, whose last
+  step confirms. Send is a button of its own.
+- **Back** is `Escape`, which closes the innermost thing. The deck builder and
+  the settings are not left by it, so with nothing open there the button takes
+  the page's own way out (`InShell::bare`), with its question about unsaved
+  changes. A room is left by its own button only.
+- **A new question does not hear send** for 350 ms: the press that comes with it
+  was meant for the one before (`Duel::question_number`). Nor does a sheet or a
+  screen that has just come up.
+- **The skip counts while its question stands.** Let go of after 0.6 s it is the
+  next phase, held to 1.5 s the next turn. Another question ends the hold.
+- **What is not seen is not pressed.** After a mouse no ring is drawn, and under
+  a sheet that has just opened the focus is still behind it. The first direction
+  or Accept then shows the ring, in the sheet if one stands, and does no more.
+- A tap that begins and ends between two frames counts.
+- The shell's keys are real `KeyboardInput` events (`pad/shell.rs`), because
+  some forty sheets and menus read `Esc` themselves. They carry no text.
+- **The lead action** is the one live button marked `Lead` in what is on show.
+  The kit marks the button whose key is the answer's (`Enter`, `Ctrl+Enter`), and
+  a screen marks one that has no key. Its weight says nothing: a chosen chip is
+  primary too. It wears the send button's picture (`LeadStop`). With none or
+  several, the screen's own shortcut answers: Create, Start, New deck, Save.
+
+## What the player can choose
+
+Settings › Controls (`client-core/controls.rs`), kept with the device:
+
+| Row | Choices |
+| --- | --- |
+| Interface | automatic, for a mouse, for fingers. The last two hold the layout (`PinnedInput`) |
+| Controller buttons | automatic, A below, shapes, A right, dots |
+| Confirm with | automatic, the lower button, the right button |
+
+Automatic follows the controller: one with A on the right confirms on the right.
+A file in which nothing was chosen has no `controls` at all.
+
+The gear of every page wears the button that opens the settings while a
+controller is in hand, and the first time a controller opens them they stand on
+this section: a controller that says nothing about its maker may confirm on the
+wrong side.
+
+## The focus goes to a side
+
+`Tab` follows each screen's written order. A direction goes to the control that
+lies there (`shellkit/focus/spatial.rs`): straight ahead first, then the
+nearest, the innermost list before what is around it, and what a list hides is
+scrolled into view. Only a controller walks by it. An arrow key does what it
+always did: it goes along the controls of one name, and everywhere else it is the
+screen's, which scrolls the terms by it and moves a slider.
+
+A place that reads the arrows itself says so in `Walked` (`lobby/orders.rs`) or
+with `OwnArrows`: the home's table, a pack's cards, the builder's rows, a
+slider. A direction is an arrow key there. At the end of its list the step goes
+on to what lies past it (`Keeps::Focus`, `Keeps::Cursor`). Where it changes a
+value (`Keeps::Value`) no direction leaves that way: another side does, or the
+buttons behind. Register such a place when you
+write one, or the focus leaves it, or moves twice. `begins` names the control a
+first step goes to where `Tab` would begin at "Back".
+
+`lobby/tests/steering.rs` lays out the front door, Play, the sheet of a new
+table, the decks, the builder and every section of the settings: for a mouse at
+1280 × 720 and 844 × 390, for fingers at 844 × 390, 915 × 412 and 1180 × 820. It
+fails where a control cannot be reached or left by directions. The rooms, the
+profile's book, the draft, Tower, replays and the operator's page are not in it.
+
+## Testing it
+
+- `POST /pad` of dev-control plays a controller: `{"connect":{"name":"…",
+  "vendor":1356,"product":3302}}`, `{"press":"south"}`, `{"down":"…"}`,
+  `{"up":"…"}`, `{"stick":"left","x":0,"y":1}`, `{"disconnect":true}`. The
+  buttons are named by place (`PadButton::name`). It is heard in a window that
+  is not in front. `{"steps":true}` answers what has the focus and where every
+  control on show leads.
+- `crates/baylee-client-e2e/tests/pad.rs` goes from the front door into a duel
+  with a controller alone; `Client::pad_walk` finds the way to a control by
+  directions.
+- `/state.hands` has the layout, what is in hand, the family and how far the
+  skip is held.
+- Only a real device shows how a controller reports on each system (which
+  position is which button, disguised ones, a browser's name for it), dead
+  zones, and how it feels.

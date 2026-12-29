@@ -86,6 +86,7 @@ mod filming;
 mod hand;
 mod images;
 mod music;
+mod pad;
 mod perf;
 mod recording;
 mod reveal;
@@ -927,6 +928,8 @@ impl Plugin for DevControlPlugin {
         let Some(jobs) = serve(self.port) else {
             return;
         };
+        // PLATFORM(mobile): the Adventure's input; only a desktop has the Adventure.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if passive() {
             app.insert_resource(baylee_client_world::PassiveInput);
         }
@@ -965,6 +968,7 @@ impl Plugin for DevControlPlugin {
         );
         app.add_systems(Update, exit_when_idle);
         window::install(app);
+        pad::install(app);
         touch::install(app);
         perf::install(app);
         recording::install(app);
@@ -1666,6 +1670,10 @@ fn pump(
             }
             "/pointer/glide" | "/pointer/draw" => {
                 hand::enqueue(&mut commands, job);
+                continue;
+            }
+            "/pad" => {
+                pad::enqueue(&mut commands, job);
                 continue;
             }
             "/touch" => {

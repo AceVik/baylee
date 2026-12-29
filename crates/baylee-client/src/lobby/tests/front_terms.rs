@@ -38,7 +38,11 @@ fn doc(markdown: &str) -> TermsDoc {
 /// A lobby a new guest has just signed in to, at a gateway whose terms it
 /// has not accepted: the sheet is up, its text arrived.
 fn signed_in_stale(guest: bool, markdown: &str) -> App {
-    let mut app = headless();
+    stale_in(headless(), guest, markdown)
+}
+
+/// The same in a lobby that is there already.
+pub(super) fn stale_in(mut app: App, guest: bool, markdown: &str) -> App {
     app.insert_resource(crate::settings::ClientSettings::default());
     app.add_systems(
         PreUpdate,
@@ -129,12 +133,33 @@ fn switching_language_on_the_sheet_asks_for_the_text_again() {
     assert!(matches!(sheet(&app), Sheet::Reading(r) if r.doc == german));
 }
 
-fn sheet(app: &App) -> Sheet {
+pub(super) fn sheet(app: &App) -> Sheet {
     app.world().resource::<LobbyState>().terms.sheet().clone()
 }
 
 fn signed_in(app: &App) -> bool {
     app.world().resource::<LobbyState>().lobby.token().is_some()
+}
+
+/// Reading takes longer than a session's token lives. The new token is the
+/// same session, so the sheet stays, as far down as it was read; signing out
+/// takes it down.
+#[test]
+fn a_token_renewed_while_the_terms_are_read_leaves_them_up() {
+    let mut app = signed_in_stale(false, "# Terms\n\nPlay fair.");
+    let before = sheet(&app);
+    post(
+        &mut app,
+        Reply::Event(LobbyEvent::BearerRenewed {
+            token: "tok-2".into(),
+            renew_in: 60,
+        }),
+    );
+    assert_eq!(sheet(&app), before, "the sheet went with the old token");
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    let _ = state.lobby.sign_out();
+    app.update();
+    assert!(!app.world().resource::<LobbyState>().terms.up());
 }
 
 /// M4-1 (§9.6): Esc ×10 on the terms sheet — still signed in, the sheet

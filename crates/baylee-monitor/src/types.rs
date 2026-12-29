@@ -887,8 +887,8 @@ mod tests {
             interval_ms: 1000,
             machine: Some("ThinkPad".into()),
             peers: vec![Peer {
-                name: "acenb".into(),
-                url: "http://192.168.0.12:8787".into(),
+                name: "laptop".into(),
+                url: "http://192.168.1.51:8787".into(),
             }],
             panels: Panels::default(),
         };

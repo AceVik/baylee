@@ -362,7 +362,7 @@ impl Launch {
     /// The release on trial is not to be started, and why; whether its trial is
     /// over with that.
     fn no_trial(&self, record: &mut Record, version: &str, why: Option<&Refused>) -> bool {
-        if matches!(why, Some(Refused::BadSignature)) {
+        if matches!(why, Some(Refused::UnknownKey)) {
             // The one before it says so too, on the page, and brings it no more
             // (`Setup::launcher_keys`).
             tracing::error!("release {version}: {NEEDS_A_PROGRAM}");

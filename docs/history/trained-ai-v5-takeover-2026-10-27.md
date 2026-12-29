@@ -80,7 +80,7 @@ do not replace a completed game benchmark or deployment testing on the AMD NPU.
 
 ## Completed offline pilot and catalog boundary
 
-Artifacts: `/home/ace/baylee-data/v4/experiments/v5-relational-20261027`.
+Artifacts: `~/baylee-data/v4/experiments/v5-relational-20261027`.
 Both arms used the same clean 75.37M-parameter, 12-layer, width 640 v4 source,
 185 training games and 19 validation games, loss4, B8/U32/K2, seed 31437 and
 1,000 updates. Initial metrics matched within 3.1e-6 under BF16. V5 revision1
@@ -108,7 +108,7 @@ It is not valid to present this as a weight-neutral evaluation repair.
 
 ## Fresh training and evaluation plan
 
-Raw collection: `/home/ace/baylee-data/v5/teacher-20261027`.
+Raw collection: `~/baylee-data/v5/teacher-20261027`.
 The frozen current training/validation manifest excludes test decks and has
 no exact ID, declared hash or canonical-content overlap. Independent audits
 also check the binary, working-card hash, deck card multisets, seeds and raw
@@ -127,7 +127,7 @@ four-player Commander, teams, six-player and eight-player tables. Only four
 Commander validation deck lists are available, so larger validation tables
 repeat decks; this is a diversity limitation.
 
-Completed experiment: `/home/ace/baylee-data/v5/experiments/fresh-relational-20261027`.
+Completed experiment: `~/baylee-data/v5/experiments/fresh-relational-20261027`.
 The v5 revision 2 arm has 75.86M parameters and started on the GPU with full
 initial validation. Its frozen Python runtime is revision `bbcc46a75`; the
 CUDA evaluator and replay converter are pinned separately with binary hashes.
@@ -249,7 +249,7 @@ stochastic-neural eligibility contract, so no calibration was started.
 
 ## Broader supervised continuation
 
-`/home/ace/baylee-data/v5/experiments/broad-bc-20261027` starts from both exact
+`~/baylee-data/v5/experiments/broad-bc-20261027` starts from both exact
 step-6,000 checkpoints with fresh optimizers and recurrent lanes. It uses only
 the first prepared follow-up package: 251 games, 2,006,968 frames, 690 seat
 trajectories and 63,056 segments. Enumerating the frozen sampler proves one
@@ -323,7 +323,7 @@ the updated results and supplied code excerpts independently. Both calls had
 no external tool capabilities; neither inspected additional repository files
 or changed the active experiment. Each received a corrective follow-up and
 returned a revised recommendation. The four responses and source packet are
-preserved under `/home/ace/baylee-data/v5/advice/training-improvement-20261027`.
+preserved under `~/baylee-data/v5/advice/training-improvement-20261027`.
 `review-summary.json` records actual model identities and the accepted scope.
 
 Both now prioritize measurement and learning objectives over another increase
@@ -385,7 +385,7 @@ improve. The existing controller retains the GPU and its scheduled comparisons.
 The owner authorized implementation and another performance discussion. Gemini
 `gemini-4-argon-high` and Claude `claude-opus-5-5` (xhigh) each received supplied
 code, measurements and a corrective follow-up. Artifacts are under
-`/home/ace/baylee-data/v5/advice/performance-20261027`; `review-summary.json`
+`~/baylee-data/v5/advice/performance-20261027`; `review-summary.json`
 records model identities, corrections and retained hypotheses. Neither adviser
 changed files or ran training. GPT 6.1 Sol agents implemented and independently
 reviewed bounded subtasks in the shared repository.
@@ -488,7 +488,7 @@ Both ONNX exports passed 79-frame parity checks. The complete results are in
 `broad-bc-20261027/result.json` and its referenced paired reports.
 
 A separate queued controller, PID 454387, is registered at
-`/home/ace/baylee-data/v5/experiments/post-broad-review-20261027` and in the broad
+`~/baylee-data/v5/experiments/post-broad-review-20261027` and in the broad
 run's `queued-successor.json`. It waits for the exact predecessor identity to
 exit successfully, completed comparisons, verified model hashes and a free GPU.
 It then copies immutable inputs and diagnoses v5 before/after and the selected
@@ -541,7 +541,7 @@ outcome-weight and unroll-normalizer changes.
 ### Queued objective comparison
 
 The next controller is now running as PID 471736 in
-`/home/ace/baylee-data/v5/experiments/objective-ablation-20261027`. It waits for
+`~/baylee-data/v5/experiments/objective-ablation-20261027`. It waits for
 the exact post-review predecessor to finish; no competing GPU training was
 started. Its frozen trainer revision is
 `b587590a475a00e6a9fc6bc37f32f0264b028b8a`, with 151 Python files and the same
@@ -596,7 +596,7 @@ The selected v5 diagnostic agrees with 212 of 258 mulligan labels. Reading the
 validation cache headers found exactly 212 Keep and 46 Take labels: always
 keeping achieves the same aggregate score. This does not prove the model always
 keeps; a prediction confusion matrix is needed. The audit is preserved in
-`/home/ace/baylee-data/v5/advice/mulligan-20261027/inspection.json`.
+`~/baylee-data/v5/advice/mulligan-20261027/inspection.json`.
 
 Encoder7 does not explicitly encode `Pending::Mulligan.taken` or
 `next_is_free`; only the candidate legality reflects `can_take`. The tactical
@@ -698,7 +698,7 @@ bridge's 0.38260, but its mean per-decision BCE is worse (0.51395 versus
 choice errors remain substantial. These are reused-development-label metrics
 from one training seed, not proof of better play or grounds for promotion.
 The detailed audit is
-`/home/ace/baylee-data/v5/advice/objective-review-20261027/diagnosis-review.json`.
+`~/baylee-data/v5/advice/objective-review-20261027/diagnosis-review.json`.
 
 The failure was native runtime packaging: the copied `runtime/bin/eval4`
 looked beside itself for `libonnxruntime_providers_shared.so`, which had not
@@ -713,7 +713,7 @@ runtime viability, not playing strength. The original failed directory and
 its status are preserved; recovery uses a separate evaluation-only controller.
 
 The reviewed recovery controller was launched as PID 491128 in
-`/home/ace/baylee-data/v5/experiments/objective-eval-recovery-20261027`.
+`~/baylee-data/v5/experiments/objective-eval-recovery-20261027`.
 Ten focused CPU tests pass. Its 1,576-file input seal has SHA-256
 `90ddf9e9097f0b275de60ece203ac09a6456b66460405544fc4f84f78b43812e`.
 It rechecks the original training completions and all reused artifacts, records
@@ -752,7 +752,7 @@ suite further limits any selection claim. No objective or model is promoted.
 The lower critic error of outcome-off did not translate into the best observed
 duel result, reinforcing the need to keep value diagnostics and playing strength
 separate. Full audit:
-`/home/ace/baylee-data/v5/advice/objective-final-review-20261027/review.json`.
+`~/baylee-data/v5/advice/objective-final-review-20261027/review.json`.
 
 The next data experiment targets states reached by the neural actor itself,
 with independent Sharp teacher advice for those exact authorized views. Before
@@ -763,7 +763,7 @@ TRAIN decks and fresh seeds, with complete table rotations kept within one
 split. This is a corrective-data pilot, not a claimed strength improvement.
 
 The bounded real-neural pilot was launched as PID 496881 at
-`/home/ace/baylee-data/v5/experiments/shadow-pilot-20261027`. Its 1,232-input
+`~/baylee-data/v5/experiments/shadow-pilot-20261027`. Its 1,232-input
 seal is `527391116b99117d414142b5818e2886ff6a95d1da9a71d7c502d9c576917681`.
 The actor remains the unchanged broad-selected source, avoiding selection from
 the noisy objective leaderboard. A newly archived CUDA evaluator/converter at
@@ -804,7 +804,7 @@ similar variation without the teacher: two OFF repeats changed 116 and 110
 likelihoods, with maxima 1.2516975e-6 and 1.5497208e-6. Another ON repeat changed
 119, maximum 3.0845404e-6. All engine records and non-likelihood fields remained
 exact. Independent audit:
-`/home/ace/baylee-data/v5/advice/shadow-numerics-20261027/review.json`.
+`~/baylee-data/v5/advice/shadow-numerics-20261027/review.json`.
 This identifies a repeat-computation noise floor, not its exact numerical cause
 or a worst-case bound. No probability tolerance was waived and no stochastic
 records were admitted to training or PPO.
@@ -823,7 +823,7 @@ by the independent reviewer. All failed attempts remain preserved; completed
 conversions were reused without changing their bytes or repeating games.
 
 The final review at
-`/home/ace/baylee-data/v5/experiments/shadow-replay-reviewed-20261027/result.json`
+`~/baylee-data/v5/experiments/shadow-replay-reviewed-20261027/result.json`
 passed full payload comparison: 150,393 frames, 40 complete seat histories,
 125,106 passive frames and 5,964 verified Sharp labels. Observation/menu bytes,
 value and auxiliary targets, outcomes, stored K, decision flags and terminal
@@ -834,7 +834,7 @@ The ordinary reference is audit-only, never a training source. The semantics
 review is `advice/shadow-replay-audit-20261027/review.json` under the v5 data root.
 
 A bounded successor was launched as PID 500747 at
-`/home/ace/baylee-data/v5/experiments/shadow-corrective-20261027` with seal
+`~/baylee-data/v5/experiments/shadow-corrective-20261027` with seal
 `27633e64bc4ac3a7e057c2aa15e18cbfbee928521287b4a402940929432d10e4`.
 It collects 128 duel deals across 64 tables and 128 Commander deals across 32
 tables. Fresh seeds are 500280000–500280063 and 500281000–500281031; all table
@@ -862,7 +862,7 @@ validation set and the recovered twelve-game dataset. At B8/U32 and seed31445,
 the old-only halves have fully occupied prefixes of 8,077/7,664 updates; the
 small recovered corrective source has only 1,178, so it cannot support a matched
 1,500-update comparison. It remains an integrity fixture. Receipt:
-`/home/ace/baylee-data/v5/advice/bc-mixture-20261027/metadata-check.json`.
+`~/baylee-data/v5/advice/bc-mixture-20261027/metadata-check.json`.
 
 The next bounded learning protocol is 1,500 updates per arm from the same
 broad-selected checkpoint, fresh identical optimizers, unchanged default loss4,
@@ -891,10 +891,10 @@ four table21 rotations, including the two completed ones, and retains128duels
 and124Commander games:252 complete games from95tables. This is explicitly a
 training-data selection and can bias coverage away from very long games; it is
 not a revised win-rate estimate. The cap investigation is retained at
-`/home/ace/baylee-data/v5/advice/shadow-caps-20261027/review.json`.
+`~/baylee-data/v5/advice/shadow-caps-20261027/review.json`.
 
 Recovery PID503628 runs at
-`/home/ace/baylee-data/v5/experiments/shadow-corrective-recovery-20261027`, input
+`~/baylee-data/v5/experiments/shadow-corrective-recovery-20261027`, input
 seal `b5adc4fab5ef6f8e3a2d6e5b3d50b4551f1187ec5c80f378f47d5dd2a898a337`.
 Its filtered source indices preserve each selected original line exactly.
 Canonical run and record paths still resolve to the original immutable sources;
@@ -906,7 +906,7 @@ corrective training admission. No source records or counters were rewritten.
 
 The old-only GPU control started independently as PID506784 while CPU conversion
 continued. Its root is
-`/home/ace/baylee-data/v5/experiments/shadow-mixed-bc-20261027`, with per-arm status
+`~/baylee-data/v5/experiments/shadow-mixed-bc-20261027`, with per-arm status
 under `arms/control`; final prelaunch seal is
 `a8f437cd73da0d7b2f33fc99ad89e538b43ba832bbb9df649db95cfd62b4e739`.
 The frozen Python runtime is revision71390ccf5. Source weights, metadata, native
@@ -919,7 +919,7 @@ replay, a matching old-data partition and sufficient occupied lanes; neither arm
 is automatically promoted. Separate watchers monitor replay and GPU control.
 
 At the owner's request, integration uses a separate worktree,
-`/home/ace/Projects/baylee-ai-land`, so the frozen experiments keep their original
+`~/Projects/baylee-ai-land`, so the frozen experiments keep their original
 workspace inputs. Rebase with merge preservation onto origin/main49c9a4d8f
 retains the training branch's previous resolutions. Compared with the previous
 training tip, only the three incoming runner commits change the resulting tree.
@@ -933,7 +933,7 @@ games, 2,197,633 frames and 99,883 Sharp labels. Independent review rehashed
 the produced artifacts and compared every frame against the ordinary replay:
 state, menus, chronology, values, auxiliary targets and unlabeled actions stay
 unchanged. Only the admitted teacher action labels differ. The review is
-`/home/ace/baylee-data/v5/advice/shadow-corrective-recovery-20261027/review.json`,
+`~/baylee-data/v5/advice/shadow-corrective-recovery-20261027/review.json`,
 SHA256 `bdf86322ff9405b824e6187a75f8c2bd2b095bb67ca8ee8d62bb306e0dfbed94`.
 It admits supervised BC only; these teacher labels are not PPO samples.
 
@@ -955,7 +955,7 @@ checkpoint selected during training. Neither model is promoted.
 
 Evaluation PID513026 waits for both training controllers to finish and verifies
 their sealed inputs and final checkpoints before using the GPU. Its root is
-`/home/ace/baylee-data/v5/experiments/shadow-mixed-bc-eval-20261027`, seal
+`~/baylee-data/v5/experiments/shadow-mixed-bc-eval-20261027`, seal
 `163fb6d084fa4a187d3641988b53859f00e28b103d83078531cd0caac38659d2`.
 It checks K0/1/2/4/8 export parity and common chronological validation, then
 compares source, control and augmented models on 64 duels and 32 Commander
@@ -970,7 +970,7 @@ executed network action (31.79%). This is disagreement, not a correctness rate:
 different mana sources or ordering may be equivalent. All 252 labeled opening
 hands were kept by the network; Sharp recommended 45 mulligans. Counterfactual
 continuations were not played. The report is
-`/home/ace/baylee-data/v5/advice/shadow-label-disagreement-20261027/REPORT.md`.
+`~/baylee-data/v5/advice/shadow-label-disagreement-20261027/REPORT.md`.
 
 Landing checks found and fixed a missing `play`-feature dependency on
 `baylee-ai` for shadow-teacher validation; no-default-feature tooling remains

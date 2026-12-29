@@ -6,7 +6,7 @@ use crate::fetch::{Failed, Source};
 use crate::launch::NEEDS_A_PROGRAM;
 use crate::parts::PACKAGE_PROGRAMS;
 use crate::record::Record;
-use crate::store::{Held, Store};
+use crate::store::{Held, Signed, Store};
 use crate::supervisor::{Pace, Setup};
 use crate::wire::{Choice, Mode};
 use baylee_package::Refused;
@@ -109,10 +109,15 @@ fn obtain(
     if !archive(&signed.manifest.commit) {
         return Ok(None);
     }
-    if store.refused(&signed) {
+    whole(source, store, &signed).map(Some)
+}
+
+/// The package of a checked manifest, unless its archive was refused lately.
+fn whole(source: &Source, store: &Store, signed: &Signed) -> Result<Held, Failed> {
+    if store.refused(signed) {
         return Err(Failed::Before);
     }
-    source.package(store, &signed).map(Some)
+    source.package(store, signed)
 }
 
 impl Errands {
@@ -156,8 +161,6 @@ impl Errands {
         let mut checker = Checker::new(setup.source.releases.clone(), &setup.version.to_string());
         let mut retry = pace.retry;
         let mut brought: Option<Version> = None;
-        // One the operator's own program could not start.
-        let mut foreign: Option<Version> = None;
         let launcher = setup.launcher_keys();
         loop {
             let choice = Choice::read(&self.state);
@@ -197,12 +200,9 @@ impl Errands {
             };
             let record = Record::read(&self.state);
             let bad = record.is_bad(&newer.to_string());
-            let left = foreign.as_ref() == Some(&newer);
-            if bad || left || !here.package || mode == Mode::Tell {
+            if bad || !here.package || mode == Mode::Tell {
                 let did;
-                let why = if left && here.package {
-                    NEEDS_A_PROGRAM
-                } else if bad {
+                let why = if bad {
                     let why = record.why_bad(&newer.to_string());
                     did = format!("it {why} and is not tried again");
                     did.as_str()
@@ -214,13 +214,19 @@ impl Errands {
                 self.say(Some(&newer), false, format!("{newer} is out; {why}"))
                     .await;
             } else if brought.as_ref() != Some(&newer) {
-                self.say(Some(&newer), true, format!("{newer} is being fetched"))
-                    .await;
                 let (source, store) = (setup.source.clone(), self.store.clone());
-                let (version, keys) = (newer.clone(), launcher.clone());
-                let got =
-                    blocking(move || bring(&source, &store, &version, &here, keys.as_deref()))
+                let (version, keys) = (newer.to_string(), launcher.clone());
+                let found =
+                    blocking(move || find(&source, &store, &version, keys.as_deref())).await;
+                if matches!(found, Ok(Found::There(_))) {
+                    self.say(Some(&newer), true, format!("{newer} is being fetched"))
                         .await;
+                }
+                let (source, store) = (setup.source.clone(), self.store.clone());
+                let got = match found {
+                    Ok(found) => blocking(move || bring(&source, &store, found, &here)).await,
+                    Err(why) => Err(why),
+                };
                 match got {
                     Ok(news) => {
                         brought = Some(newer);
@@ -233,7 +239,6 @@ impl Errands {
                             format!("{newer} is out; {NEEDS_A_PROGRAM}"),
                         )
                         .await;
-                        foreign = Some(newer);
                     }
                     Err(Not::Here(why)) => {
                         self.say(Some(&newer), false, format!("{newer}: {why}"))
@@ -296,25 +301,52 @@ impl From<&str> for Not {
     }
 }
 
-/// Fetches `version`, asks its programs whether they run here and its
-/// gateway what it does to the database the running one works on. `launcher`:
-/// the keys of the program that will have to start it, where that is another.
-fn bring(
+impl From<Failed> for Not {
+    fn from(why: Failed) -> Self {
+        match why {
+            Failed::Refused(Refused::UnknownKey) => Self::Known,
+            why => Self::Here(why.to_string()),
+        }
+    }
+}
+
+/// Where a newer release is to be had.
+enum Found {
+    /// In the store.
+    Here(Box<Held>),
+    /// On its release page. So much of it is checked.
+    There(Box<Signed>),
+}
+
+/// Looks for `version` in the store, then at what is published of it. That is
+/// two small files, read anew each time: a release that cannot be taken as it
+/// is may be mended, or signed with one key more. `launcher`: the keys of the
+/// program that will have to start it, where that is another. It is asked
+/// before the archive is fetched.
+fn find(
     source: &Source,
     store: &Store,
-    version: &Version,
-    old: &Now,
+    version: &str,
     launcher: Option<&[VerifyingKey]>,
-) -> Result<News, Not> {
-    let held = obtain(source, store, &version.to_string(), None, |_| true)
-        .map_err(|why| match why {
-            Failed::Refused(Refused::BadSignature) => Not::Known,
-            why => Not::Here(why.to_string()),
-        })?
-        .ok_or("nothing came")?;
-    if launcher.is_some_and(|keys| !held.signed_by(keys)) {
-        return Err(Not::Known);
+) -> Result<Found, Not> {
+    let known = |held: &Held| launcher.is_none_or(|keys| held.signed_by(keys));
+    if let Some(held) = store.held(version).filter(known) {
+        return Ok(Found::Here(Box::new(held)));
     }
+    let signed = source.signed(store, version)?;
+    if let Some(keys) = launcher {
+        signed.known_to(keys).map_err(Failed::Refused)?;
+    }
+    Ok(Found::There(Box::new(signed)))
+}
+
+/// Fetches the release, asks its programs whether they run here and its
+/// gateway what it does to the database the running one works on.
+fn bring(source: &Source, store: &Store, found: Found, old: &Now) -> Result<News, Not> {
+    let held = match found {
+        Found::Here(held) => *held,
+        Found::There(signed) => whole(source, store, &signed)?,
+    };
     if !runs(&held) {
         return Err("its programs do not run here: a library may be missing".into());
     }

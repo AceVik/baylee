@@ -27,6 +27,38 @@ diagnostics go to stderr. CLI arguments, especially account passwords, must
 not be copied into transcripts. No command is automatically authorised to
 contact production or run a release.
 
+## Documentation
+
+`cargo tools docs check` finds every reference to a page, section or anchor
+that does not exist: in the Markdown pages and in the comments and strings of
+the code. It says which file and line names what, and the nearest thing there
+is. It takes two seconds.
+
+The same `check` also reads every tracked text file, pages of history
+included, and fails on a path into a person's home directory (`/home/…`,
+`/Users/…`, but for CI's runners and the invented people of tests) and on an
+address at a private mail provider (`tools/docs-check/src/personal.rs`). It
+names nobody, and says where a finding is without repeating it. Write `~/…`,
+`<user>@<server>` and addresses at `example.org` instead.
+
+- **A new fault** stops the gate. Put it right; a name made up for an example
+  has `docs-check: example` in a comment above it.
+- **A page or section moves:** move it, write one rule into
+  `docs/moved.toml`, run `cargo tools docs fix`, read the diff, and commit all
+  of it together.
+- **A page of Central's** is written `central:docs/ranked.md` and looked up in
+  the Central revision Baylee is pinned to.
+- **The faults from before** stand in `docs/check-known.txt`, which only gets
+  shorter. After putting one right, run `cargo tools docs known`.
+
+Everything else, the rules' format and what the kinds mean, is in
+[Central's page about the check](https://github.com/AceVik/baylee-central/blob/main/docs/docs-check.md),
+because the check is a crate there. `tools/docs-check` calls it, in a workspace
+of its own. When Central's pin moves, its revision moves too.
+
+What the check knows about this repository is in `docs/check.toml`: the pages a
+program reads, and which page a section means in the client's code.
+
 ## European Highlander check
 
 `cargo tools highlander` compares the checked-in
@@ -71,6 +103,7 @@ depictions) are counted, not named: they are the ones Vintage bans.
 | `.claude/hooks/*.py` | `cargo tools hooks card-test-debt`, `require-card-tests` |
 | `art/baylee/lantern.py` | `cargo tools art lantern` (native glTF generation) |
 | none | `cargo tools art lobby-table [--check]` (the shapes of the things on the lobby's table; `art/baylee/lobby/README.md`) |
+| none | `cargo tools art diagrams [--check]` (the drawn diagrams of the documentation, in their colours for dark and light; `docs/dev/style.md`) |
 | `scripts/perf/gpu-intervals.rs` (built by hand with `rustc`) | `cargo tools perf gpu-intervals TABLE [PROCESS]` (sums an exported Metal GPU trace; `docs/perf-client.md`) |
 | `scripts/server/baylee-deploy`, `baylee-invite`, `baylee-reboot` and their JSON reader | `baylee-deploy`, `baylee-reboot`, and `baylee-invite`, which since the open beta (10.11.2026) only says the closed beta's keys are gone (crate baylee-ops) |
 | `scripts/macos-runner/runner.sh` | `baylee-macos-runner` (crate baylee-runner) |
@@ -113,8 +146,10 @@ publication. The hook fails if Trunk's generated markup no longer matches.
 
 `cargo tools web smoke <dist>` starts a built browser client in headless
 Chrome, under the headers of `scripts/server/play.caddy`, and walks through its
-first minute (`docs/client.md` §"Serving it at /play/"). `cargo tools web play
-<dist> --gateway 127.0.0.1:PORT` plays the first turns against the house there.
+first minute (`docs/client.md` §"Serving it at /play/"). `cargo tools web keep
+<dist>` looks at what the page keeps from one visit to the next, and `cargo tools
+web play <dist> --gateway 127.0.0.1:PORT` plays the first turns against the house
+there.
 
 `cargo tools web drive <dist> --gateway 127.0.0.1:PORT` opens the same build in
 the same browser and obeys one order per line on standard input, for looking at

@@ -123,10 +123,12 @@ the opening through the first decision on the gateway before publishing
 the client release.
 
 Run `cargo dev gate wasm` and then the browser client's own build
-(`trunk build …` and `cargo tools web smoke <dist>`, `docs/dev/commands.md`) at
-the commit to be released. The full gate leaves the browser out, the release
-builds it, and one line that only the desktop has costs the whole release run
-(0.5.3).
+(`trunk build …`, `cargo tools web smoke <dist>` and `cargo tools web keep
+<dist>`, `docs/dev/commands.md`) at the commit to be released. The full gate
+leaves the browser out, the release builds it, and one line that only the
+desktop has costs the whole release run (0.5.3). `web keep` is the only check
+that reaches the page's own halves of the records, the replays, the newer films
+and the report's picture; neither the gate nor CI runs it.
 
 Run `cargo dev lan-network` on a Linux machine at the commit to be released. It
 reaches a LAN party from other addresses, which neither the gate nor CI does
@@ -163,7 +165,7 @@ the gate nor CI runs it, and no release goes out while it fails.
    three client profiles: a target whose training runner is switched on
    trains in the run (`pgo (<target>)`, §"The client's profile"); every
    other target is trained by hand **at that commit** and uploaded
-   (`cargo tools pgo client --publish`, or for acenb's and bigace's by hand
+   (`cargo tools pgo client --publish`, or for the laptop's and the build PC's by hand
    as below), and the job `client-profile` waits for it in the draft
    `client-profiles` (at most 5 h 40 min; upload and re-run the failed
    jobs after that). Then the five rows build `dist`, the profiled ones from
@@ -227,8 +229,8 @@ the `package-check` recipe and uploads it as workflow artifacts, versioned
 `<version>-dev.<commit>`, and publishes nothing. To dry-run a version
 commit's path (profiles awaited, `dist` rows on the release runners, the
 server package), dispatch `ci` from main with `release` (`gh workflow run
-ci.yml --ref main -f release=true`): it occupies the Mac VMs, bigace and
-acenb for hours, and a dispatched run is never promotable.
+ci.yml --ref main -f release=true`): it occupies the Mac VMs, the build PC and
+the laptop for hours, and a dispatched run is never promotable.
 
 The client builds read two addresses from repository variables, at build
 time: `BAYLEE_FEEDBACK_PUBLIC_URL` (the feedback service: the offline count,
@@ -253,8 +255,8 @@ each version, then measure gateway staging and the switch on the deploy host.
 ### From tag to live (0.4.2)
 
 Measured on 0.4.1-beta.o1 (tag 16.12.2026 17:46, run 49850332365), the last
-tag that built its rows: Linux x64 in acenb's container 58 min, Windows x64 on
-bigace 59, Windows arm on GitHub 70, the two Mac rows one after the other in
+tag that built its rows: Linux x64 in the laptop's container 58 min, Windows x64 on
+the build PC 59, Windows arm on GitHub 70, the two Mac rows one after the other in
 the one VM (Intel 95, arm 75) and their packaging on GitHub 16 more; then
 the legacy archives, signing, notes and publishing, 14 more. The release
 went out 3 h 29 min after the tag, with the client's profiles switched off;
@@ -303,7 +305,7 @@ measured worthwhile) and not adopted:
   warm target or cache can spare only the third-party ones. On the M1 Max a
   `dist` build took 19 minutes cold and 16 with only our crates rebuilt
   (22.10.2026).
-- A target or cache kept on acenb or bigace from job to job gives up the
+- A target or cache kept on the laptop or the build PC from job to job gives up the
   fresh build directory every job has there (§"The Linux and Windows
   runners").
 
@@ -315,26 +317,22 @@ workflow, and the packages of a dry run, which are signed too. So nothing
 an earlier run saved in GitHub's cache is part of what goes out.
 `crates/baylee-ops/tests/signing_jobs.rs` holds each of them to it.
 
-It costs a release at most about five minutes. Measured over the version
-commits of 0.4.2 to 0.5.4 (minutes a job, 18. to 27.12.2026; the caches
-were GitHub's, restored in some of these runs and missed in the others):
+A release's jobs so start from nothing. What the longest of them take
+(from the version commits of 0.4.2 to 0.5.4, 18. to 27.12.2026):
 
-| Job | Cache restored | None |
-| --- | ---: | ---: |
-| `package`, Apple Silicon | 14.0, 14.3, 21.8 | 18.0–20.4 |
-| `package`, Windows x64 | 9.6–12.9 | 13.0–15.0 |
-| `package`, Linux x64 | 9.6–12.3 | 9.1–13.0 |
-| Engine half, Windows x64 | 26.1–32.0 | 28.9–38.5 |
-| Engine half, Linux x64 | 11.6–22.0 | 18.0–23.3 |
-| Renderer, Windows arm | 33.8 (0.4.2) | 35.8–63.0 |
-| Renderer, Linux arm | 31.1 (0.4.2) | 23.6–39.1 |
+| Job | Minutes |
+| --- | ---: |
+| `package`, Apple Silicon | 18.0–20.4 |
+| `package`, Windows x64 | 13.0–15.0 |
+| `package`, Linux x64 | 9.1–13.0 |
+| Engine half, Windows x64 | 28.9–38.5 |
+| Engine half, Linux x64 | 18.0–23.3 |
+| Renderer, Windows arm | 35.8–63.0 |
+| Renderer, Linux arm | 23.6–39.1 |
 
-The packages are complete when the Apple Silicon row is. The owner's Mac
-builds its renderer from nothing in a fresh VM either way, so only its
-`package` job counts; since 0.4.4 every other row has ended 12 minutes or
-more before it. 0.5.1 to 0.5.4 found no cache in any row. A tag's own run
-builds nothing and restores nothing: its clients are out after 17 to 21
-minutes with or without.
+The packages are complete when the Apple Silicon row is: since 0.4.4 every
+other row has ended 12 minutes or more before it. A tag's own run builds
+nothing, and its clients are out after 17 to 21 minutes.
 
 Training's instrumented build could keep a warm
 target on its own machine, but its flags reach rustc past cargo, so only
@@ -431,11 +429,13 @@ configuration, and tracked inputs. Renderer source, renderer assets and the
 workspace version label can change across a hit. The generated API documents
 and website card status are publication outputs outside the engine build.
 From 0.2.7 they also stay outside the key. Its new format requires one fresh
-component per target before later tags can reuse it. A matching engine component
-comes from a previous published release, and its archive signature and embedded
-input key must match before the executable is staged. A miss builds the engine
-in `dist`. Each tag publishes the signed engine components alongside its full
-installers. Both executables carry the same engine input key for the local pipe
+component per target before later tags can reuse it. `engine-prepare` takes a
+component only from a published release that has one with this key, and its
+archive signature and embedded input key must match before the executable is
+staged. Otherwise it builds the engine in `dist`. A row's own component stays
+with its run as `engine-component-<target>`: a tag checks that the row's
+package ships that engine, and neither signs nor publishes the component.
+Both executables carry the same engine input key for the local pipe
 handshake. Before uploading packages, `release check-engine` checks the built
 pair in both playing modes from the packaged directory.
 
@@ -490,9 +490,9 @@ where `cargo build` would have (beside what a restored cache brought, minus
 any older program or symbols), and for a release build packs the engine component
 from that key (this runner's own key would differ). The row then checks the
 glibc floor, checks the client crates if no half did, creates and checks the
-archive and the installers, and uploads them. The owner's Mac, bigace and
-acenb so only hand on programs; the upload of the packages (1.3 GB for
-Linux x64) leaves them. On 0.4.0 that upload from acenb stalled after 80
+archive and the installers, and uploads them. The owner's Mac, the build PC and
+the laptop so only hand on programs; the upload of the packages (1.3 GB for
+Linux x64) leaves them. On 0.4.0 that upload from the laptop stalled after 80
 minutes of building and failed the row, and the re-run came 2 h 15 min
 later.
 
@@ -536,6 +536,16 @@ publishes nothing; it does not masquerade as a trusted main push. To test the
 promotion/signing path after a green main CI without cutting another release:
 `gh workflow run release.yml --ref main -f promote-ci=true`. This reuses the
 workspace-version archives; the publish job remains tag-only.
+
+Dispatched while `main` stands at the version commit and that commit's run is
+green, it is the rehearsal of the tag: the same packages, their compatibility
+archives, the signer and its checks, the signatures with the release key, and
+the notes with the list of files in the run's summary. It publishes nothing. It
+does not reach what only a tag has: the client's profiles, `central`, the
+server package's jobs, and that every package is a `dist` build. It always
+signs, because `main` may enter the `release` environment, so dispatch it at
+the version commit and not at an earlier one, whose packages carry the version
+that is out already.
 
 A main push's five desktop package builds cache compiled dependencies. Cache
 keys separate runner OS/target and compiler configuration. **Only a push to main
@@ -665,7 +675,7 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (5 rows, each built in two halves by a job of its own, `build-<row>`, and packed after them alone: by its renderer on GitHub's image, or by its `package-<row>` job when built on the owner's machines) |
+| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, packages (5 rows, each built in two halves by a job of its own, `build-<row>`, and packed after them alone: by its renderer on GitHub's image, or by its `package-<row>` job when built on the owner's machines) |
 | main push of a version commit (`chore(release)`) | everything above, with the packages in `dist` from the commit's client profiles (`pgo ×3`, `release-tools`, `client-profile`) and, while `SERVER_PACKAGES` is on, the server package (`server-build ×5`, `server-package`); the one run a tag promotes |
 | main push (docs only) | fmt, test ×5 (tests read docs); not taggable |
 | pull request | fmt, and as their inputs changed: clippy, test ×5, shipped-features, validate, deny, web-feedback |
@@ -687,7 +697,7 @@ The one run that must not be lost is the version-bump commit's
 ships: a push of such a commit is a concurrency group of its own, so a later
 merge cannot cancel it. A later version commit does (since 0.4.2; the group
 was keyed by the SHA before): the tag goes on the newer one, and two
-release paths would hold the Mac VMs, bigace and acenb for hours each. The
+release paths would hold the Mac VMs, the build PC and the laptop for hours each. The
 `changes` job reads a version commit by the same test (`release`), and a
 test holds the two together. Nothing on main requires a check: its one ruleset (`main: no force-push, no deletion`) blocks
 force pushes and deletion only.
@@ -873,9 +883,8 @@ gates refuse to run with another, so a lint or a compiler change is met in the
 gate and not first in CI. Until 24.12.2026 both followed `stable`: Rust 1.101.0
 came out that afternoon, CI took it at once, and `main` turned red on lints no
 gate had shown. A new Rust reaches us only by a change of ours
-(`docs/dev/conventions.md` §"The Rust version"). The job `msrv` checks the
-declared minimum (`rust-version` in `Cargo.toml`) instead, and the job
-`changes`, which only sorts paths, uses the runner's own Rust.
+(`docs/dev/conventions.md` §"The Rust version"). Only the job `changes`, which
+sorts paths and builds nothing, uses the runner's own Rust.
 
 The Central integration builds each test program before the tests' time limit
 starts and gives the build one of its own (15 minutes, `BUILD_LIMIT` in
@@ -1064,7 +1073,7 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
     run, not to the job that uploaded it: any job of the version commit's
     run could upload or overwrite a name another leg's promotion takes. So
     the trust a tag rests on is every runner any job of that run touched
-    (GitHub's, the Mac VMs, bigace, acenb's container, and a training runner
+    (GitHub's, the Mac VMs, the build PC, the laptop's container, and a training runner
     once switched on), and the YAML at the tagged commit that routes them;
     "each leg on its row's runner" bounds where the legs ran, not which job
     wrote which artifact.
@@ -1129,20 +1138,20 @@ runs of the same ref had overtaken let it start within a minute. So check
 `gh run list --status in_progress` first when a tag waits; the owner's two
 machines below are for releases that should not wait at all.
 
-- **acenb** (the owner's Linux laptop, Ubuntu, label `baylee-acenb`) runs a
+- **The laptop** (the owner's Linux laptop, Ubuntu, label `baylee-acenb`) runs a
   tag's `version`, `legacy-archives` and `notes` while the repository
   variable `LINUX_RELEASE_RUNNER` is `self-hosted`. Those three hold no
   write token and no secret. `client-profile` and `publish` (write token),
-  `signer` and `sign` (the signing key) stay on GitHub's image: acenb's
+  `signer` and `sign` (the signing key) stay on GitHub's image: the laptop's
   runner keeps its home from job to job, so a build script of an earlier job
   could still be there, and the signer is built where no earlier job ran
   (the reason it is a job of its own). Nothing that calls
   `.github/actions/linux-deps` may go there either: it runs `sudo apt-get`,
   which the runner's user cannot.
-- **acenb's 22.04 container** (label `baylee-acenb-jammy`; owner, 03.12.2026;
+- **The laptop's 22.04 container** (label `baylee-acenb-jammy`; owner, 03.12.2026;
   being set up) builds the `x86_64-unknown-linux-gnu` client row of a version
-  commit's run or a dispatch while `LINUX_CLIENT_RUNNER` is `self-hosted`. Not on acenb itself:
-  built on Ubuntu 26.04 a program needs glibc 2.43 (acenb's `baylee-seat`
+  commit's run or a dispatch while `LINUX_CLIENT_RUNNER` is `self-hosted`. Not on the laptop itself:
+  built on Ubuntu 26.04 a program needs glibc 2.43 (the laptop's `baylee-seat`
   needs 2.39) and would not start on 22.04's 2.35, so the runner lives in a
   rootless Podman container of Ubuntu 22.04 with the four libraries of
   `linux-deps` in its image, which then installs nothing. Every Linux row
@@ -1153,22 +1162,22 @@ machines below are for releases that should not wait at all.
   with a profile builds cold anyway (§"The client's profile"). Why move it:
   GitHub's Linux runner has 4 cores and 16 GB for this public repository, and
   the profiled Linux client needed 7.9 GB resident and 7.2 GB in swap under
-  acenb's 10 GB cap (02.12.2026), about as much as Windows' 15.45 GB.
+  the laptop's 10 GB cap (02.12.2026), about as much as Windows' 15.45 GB.
   While `SERVER_RELEASE_RUNNER` is `self-hosted` the same container builds
   the five parts of a version commit's server package, on a push or a
   dispatch from main (§"The server
   package") for the same glibc reason. One runner is registered there
   (`acenb-jammy`, 16.12.2026), so the parts and the Linux client row take
   turns; by default the parts build on GitHub's `ubuntu-22.04`.
-- **bigace** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
+- **The build PC** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
   a version commit's `x86_64-pc-windows-msvc` row while
   `WINDOWS_RELEASE_RUNNER` is `self-hosted` (a tag's until 0.4.1: 59
   minutes in 0.4.1). On GitHub's image that row took 92 minutes in
   `0.3.0-beta.o1`. The machine has to be booted into Windows for it; a job
   queued while it is not waits up to 24 hours, so delete the variable before
-  a version commit when bigace stays in Ubuntu or is off.
+  a version commit when the build PC stays in Ubuntu or is off.
 - **Training runners** (the owner's yes is needed for each, 17.12.2026;
-  only bigace's is set up, below). A version commit's `pgo (<target>)` trains that target's
+  only the build PC's is set up, below). A version commit's `pgo (<target>)` trains that target's
   client profile in the run while its variable is `self-hosted`, on the label
   its row names (`TRAINERS` in `baylee-tools`; `release verify-run` refuses
   a profile trained anywhere else): `MACOS_TRAINING_RUNNER` (`baylee-vm`, a
@@ -1184,7 +1193,7 @@ machines below are for releases that should not wait at all.
   version commit and awaited from the draft (§"Cutting one").
 
 Both are ordinary runners, not just-in-time ones like the Mac's, set up by
-hand (acenb and bigace on 02.12.2026):
+hand (the laptop and the build PC on 02.12.2026):
 
 - **Who can reach them.** As for the Mac (§"The macOS runner"), the fork
   policy asks for approval of every external contributor's run, and a
@@ -1193,7 +1202,7 @@ hand (acenb and bigace on 02.12.2026):
   job can rewrite it) fails every job that is not this repository's push to
   main, `v*` tag or dispatch before its first step. The workflows send them
   `v*` tags only.
-- **Whose rights.** acenb: system user `gh-runner` (no sudo, no groups, home
+- **Whose rights.** The laptop: system user `gh-runner` (no sudo, no groups, home
   `/var/lib/gh-runner`), unit `gh-runner.service` (runs `runsvc.sh`; with
   `run.sh` a restart left the old listener connected), hook
   `/etc/gh-runner/job-guard.sh`. The unit hides `/home`, `/root`, MediaVault,
@@ -1202,7 +1211,7 @@ hand (acenb and bigace on 02.12.2026):
   `baylee.slice` (a slice's name is its place: `gh-runner.slice` had landed
   under a `gh.slice` of its own and weighed as much as all the AI players):
   CPU weight 10 against their 40, at most six threads, 10 GB.
-  bigace: local account `gh-runner` (in Users only, which Program Files
+  the build PC: local account `gh-runner` (in Users only, which Program Files
   grants, hidden from the sign-in screen), service
   `actions.runner.AceVik-baylee.bigace` (automatic, delayed), everything in
   `C:\gh-runner` (runner, `work`, its own Rust in `cargo` and `rustup`), which
@@ -1216,7 +1225,7 @@ hand (acenb and bigace on 02.12.2026):
   Git's `bash` ahead of `C:\Windows\System32\bash.exe`, which is WSL's and
   would otherwise run every `shell: bash` step. Windows names its groups in
   the system's language (`Administratoren`), so the scripts grant by SID.
-  bigace's second runner, `bigace-gpu` (label `baylee-bigace-gpu`, the
+  the build PC's second runner, `bigace-gpu` (label `baylee-bigace-gpu`, the
   `WINDOWS_TRAINING_RUNNER` trainer, 17.12.2026), runs in the owner's own
   console session, under the owner's account by the owner's choice (a
   separate account was offered): a scheduled task "Baylee bigace-gpu
@@ -1235,12 +1244,12 @@ hand (acenb and bigace on 02.12.2026):
   repos/AceVik/baylee/actions/runners/registration-token --jq .token`, piped
   over ssh into the runner's `ACTIONS_RUNNER_INPUT_TOKEN`, never an argument
   or a file. The runner updates itself, so its directory belongs to its user.
-  On bigace the account's password is made in the same PowerShell process,
+  On the build PC the account's password is made in the same PowerShell process,
   handed to `config.cmd` as `ACTIONS_RUNNER_INPUT_WINDOWSLOGONPASSWORD`, and
   kept nowhere else; reset it with `Set-LocalUser` and the service's
   log-on page if the service ever has to be set up again.
 
-acenb also trains the x86_64 Linux client profile (§"The client's profile")
+The laptop also trains the x86_64 Linux client profile (§"The client's profile")
 on its Radeon 780M with the lid closed. `baylee-gpu-session.service` is a
 headless Sway (wlroots' headless backend, Vulkan renderer on
 `/dev/dri/renderD128`, socket `/run/baylee-gpu/wayland-1`, one output of
@@ -1437,7 +1446,10 @@ archive's manifest: it must name this repository, the version, the commit and
 the SHA-256 of the archive and of each installer beside it. On a tag the
 version must be the tag's, and a desktop package one built in `dist`. An
 archive without a manifest, or with a name no package of that version has,
-stops the job. The compatibility archives and the Android package bring
+stops the job. What `sign`, `notes` and `publish` take is every
+artifact named `client-*`: the packages, their compatibility archives and the
+client's profiles. Whatever else a row hands on has a name of another kind.
+The compatibility archives and the Android package bring
 manifests of their own (`<target>-v2.manifest.json`,
 `android-arm64-test.manifest.json`), which `legacy-archives` and
 `android-assets` write from the package they checked. A dry run checks them
@@ -1459,9 +1471,11 @@ the environment `mobile-release`, which `android.yml` uses before it signs
 the file like every archive
 ([where that key is](mobile.md#where-the-android-key-is)).
 
-`crates/baylee-update/tests/sign_script.rs` runs `release` against a test
-key and holds the workflow's wiring; `cargo run -p baylee-update --bin
-baylee-update-sign -- verify <archive>` checks a published archive by hand.
+`crates/baylee-update/tests/sign_script.rs` runs `release` against a test key,
+on what the workflow's own pattern takes too, and holds its wiring;
+`signing_jobs.rs` holds every artifact a job takes to one it waits for; `cargo
+run -p baylee-update --bin baylee-update-sign -- verify <archive>` checks a
+published archive by hand.
 
 ### The key, once
 
@@ -1576,12 +1590,12 @@ there. On the tag, `release.yml`'s `server-package` proves the version
 commit's run first (`release verify-run --server`: a successful main push
 of this repository at the tagged commit, every release job green, each
 `server-build (<part>)` and `server-package` passed on GitHub's runners or,
-for the parts, acenb's 22.04 container), takes its package and packer and
+for the parts, the laptop's 22.04 container), takes its package and packer and
 puts the package through the same check against the tag itself before
 `server-sign` sees it: the manifest must name this tag, version and
 commit, and `run` names the CI run that built it. In the version commit's
 run no client job needs the server's, and one failed part cancels the
-others (`fail-fast`) rather than leaving them hours on acenb's one jammy
+others (`fail-fast`) rather than leaving them hours on the laptop's one jammy
 runner ahead of the Linux client row. Its failure fails the run, and
 `release verify-run` passes over exactly that for the client release:
 a run that failed, in which every job that neither passed nor was skipped
@@ -1592,14 +1606,14 @@ other on one machine.
 
 **Where, and the glibc.** The newest glibc a program needs is set by the
 machine that links it. The production server runs Ubuntu 26.04 with glibc
-2.43. A build on 26.04 (acenb itself) may need up to 2.43: it would run there
+2.43. A build on 26.04 (the laptop itself) may need up to 2.43: it would run there
 today, but would tie the server to never being older than the build machine.
 Ubuntu 22.04 gives 2.35, which every newer glibc runs. The parts build on
 GitHub's `ubuntu-22.04` by default: a fresh VM for each, 4 cores and 16 GB,
 truly beside the client rows, and nothing an earlier job left behind (which
 matters now that production runs what they build). Their preinstalled SDKs
 are removed first for disk. While `SERVER_RELEASE_RUNNER` is `self-hosted`
-they build in acenb's 22.04 container (label `baylee-acenb-jammy`) instead;
+they build in the laptop's 22.04 container (label `baylee-acenb-jammy`) instead;
 it has one runner (`acenb-jammy`, 16.12.2026), which then takes the five
 parts and the Linux client row one after the other. The programs link
 `libsecret-1` and GLib dynamically, so the server keeps their runtime
@@ -1641,8 +1655,8 @@ package against the tag and `GITHUB_SHA` first (the manifest's fields, the
 archive's digest, every file unpacked and hashed), then signs the manifest
 with `BAYLEE_SERVER_SIGNING_KEY` and holds the signature to the public keys
 in `scripts/server/server-release-keys`, which the signer is compiled with:
-a secret that is not a listed key fails the server package, not every
-deploy. The seed is read from the environment, never printed and never
+a secret without the seed of every listed key fails the server package, not
+every deploy. The seed is read from the environment, never printed and never
 written to disk. `crates/baylee-ops/tests/release_workflow.rs` holds this
 wiring.
 
@@ -1697,7 +1711,7 @@ on and have not been run against one. A
 `--next` folder for the other ranked scenarios needs the loop-rules engine as
 `baylee-engine-server`.
 
-### Who else takes it: every gateway that runs itself
+### Who else takes it
 
 Since 0.5.5 a gateway started with nothing but a database (crate
 `baylee-companions`) takes this same package: its agent and engines come from
@@ -1753,7 +1767,10 @@ that asks of every release from now on:
   signature a line, and one known key is enough (§"Rotating the server key").
   A release without one is never installed there: the installed one goes on,
   is not restarted for it, and page and log say once that this release needs a
-  newer program from the operator.
+  newer program from the operator. A signature that is missing, cannot be read
+  or does not fit is called damaged instead. Either way the manifest and its
+  signature are read again at every look, so files that are mended, or signed
+  with one key more, are taken without a restart.
 - **An update waits, but not for ever.** It waits for games a restart would end,
   for tables with a language model, for a replay being made and for a ranked
   match no other host plays. After two hours none of the first three is begun
@@ -1834,36 +1851,65 @@ The owner does this once, on their own machine, before the first tag with
 
 ### Rotating the server key
 
-1. A new key: `baylee-server-package key --out <new file>`.
-2. Its public key added to `/etc/baylee/server-release-keys` on the server
-   (both keys, one a line) and in front of the repository's list; land it.
-3. The new seed put into the secret below the old one, one a line: every tag
-   from then on is signed by both, a signature a line. `sign` refuses a
-   release that any key of the repository's list has not signed, so a tag
-   between this step and the one before gets no server package.
-4. Once a package signed by both has been deployed, the old line may go from
-   the server's own file. **It stays in the repository's list and its seed in
-   the secret** for as long as a gateway may be running whose first program
-   knows the old key alone (§"Who else takes it"), which is as good as always:
-   those operators are not to be reached from here.
+Every key of the repository's list signs every release, a signature a line.
+`sign` refuses a server package where the secret lacks the seed of a listed
+key, and a seed whose key is not listed yet signs nothing. So a second key
+comes into the secret first and into the list second, and no tag in between
+fails.
 
-`baylee-deploy` and gateways before 0.5.5 read one signature only. The server
-needs the `baylee-deploy` of 0.5.5 or later before the first tag that carries
-two.
+**The form of `<manifest>.sig` is for good**, since first programs in the field
+read it (`baylee_package::check_signature`, whose tests pin each rule):
 
-A key that leaked is the exception to all of it: no release is signed by it
-again, its line goes from the repository's list, and gateways whose first
-program knows no other key have to be started anew by their operators. It
-leaves the server's file at once: from then on the server
-refuses every package it signed. Make a new one as above; until it is in
-place, deploy with `baylee-deploy stage <tag> --from-source`.
+- A line is `<signature> <public key>`, both in base64. The key of 17.12.2026
+  alone signs without its name: the `baylee-deploy` of 0.5.4 reads one bare
+  signature and nothing else. A line without a name is held to that key only.
+- A name earns no trust. The line has to fit a pinned key, and one such line is
+  enough, whatever stands beside it. So a line may always be added, in a form
+  no old program can read too.
+- A line that is longer than 133 bytes, has a third word or is not base64
+  cannot be read, and only that line. No more than eight lines are read.
+- Where no line fits a pinned key: if every line names another key and fits
+  that one, the release is by an *unknown key*. Anything else is *damaged*.
+
+1. A new key: `baylee-server-package key --out <new file>`; its seed backed up
+   offline like the first.
+2. The server runs the `baylee-deploy` of 0.5.5 or later (an earlier one reads
+   one signature only), and its `/etc/baylee/server-release-keys` holds both
+   public keys, one a line.
+3. Both seeds into the secret, one a line. GitHub does not give a secret back,
+   so the old seed comes from its backup:
+   `cat <old file> <new file> | gh secret set BAYLEE_SERVER_SIGNING_KEY --env server-release`.
+4. The new public key in front of `scripts/server/server-release-keys`; land
+   it. From the next tag on both sign.
+5. Once such a package has been deployed, the old line may go from the server's
+   own file. **It stays in the repository's list, and its seed in the secret**,
+   for as long as a gateway may be running whose first program knows the old
+   key alone (§"Who else takes it"). Those operators cannot be reached from
+   here, so that is as good as always.
+
+A key leaves the list in two cases only. Either way its line goes from
+`scripts/server/server-release-keys` and its seed from the secret in the same
+step, and the gateways whose first program knows no other key say once that
+they need a newer program. They stay on their version until their operators
+fetch it, so put that into the release's notes and wherever operators read.
+
+- **Lost**: the secret and the backup are both gone, or the secret has to be
+  set anew and there is no backup. Make a new key, and list it instead of the
+  old one.
+- **Stolen**: the same, and at once, and the line leaves the server's own file
+  first: from then on the server refuses every package that key signed. Until
+  the new one is in place, deploy with
+  `baylee-deploy stage <tag> --from-source`. Gateways in the field go on
+  trusting a stolen key until their operators act. They take packages from this
+  repository's releases alone, so whoever has the key needs the right to publish
+  here as well: check the releases and who may write to the repository.
 
 ### What the server trusts now
 
 Building every tag itself, the server trusted the tag (with
 `release-signers`, the owner's signature on it), its own toolchain and the
 crates `Cargo.lock` names. Taking a package, it trusts instead the machine
-that built it (acenb's container, or GitHub's image), GitHub Actions (its
+that built it (the laptop's container, or GitHub's image), GitHub Actions (its
 artifact store and the signing job's image) and whoever can use
 `BAYLEE_SERVER_SIGNING_KEY`. The signer checks that a package is what its
 manifest says, not how each byte was compiled: a compromised build machine
@@ -2241,7 +2287,7 @@ build: 6 minutes (two cold builds of the engine's crates, then the proof).
 | Gateway | as before | none: it links no engine, so the games teach it nothing. A profile of its own would need a load that stands for live traffic, and a database to run it against, on the machine that is deploying |
 | Agent | as before | none, for the same reason, and it supervises processes rather than computing |
 | Seat bridge, seat agent, catalog, feedback, deploy tools | as before | none: not in the owner's list, and off the games' hot path |
-| Client | `cargo tools pgo client` on a Mac for `aarch64-apple-darwin`, on acenb for `x86_64-unknown-linux-gnu`, on bigace's Windows for `x86_64-pc-windows-msvc` | §"The client's profile" |
+| Client | `cargo tools pgo client` on a Mac for `aarch64-apple-darwin`, on the laptop for `x86_64-unknown-linux-gnu`, on the build PC's Windows for `x86_64-pc-windows-msvc` | §"The client's profile" |
 
 The flags reach workspace crates alone, through `RUSTC_WORKSPACE_WRAPPER`: cargo
 starts `baylee-deploy` (or `cargo tools`) in rustc's place, and it adds the one flag.
@@ -2456,7 +2502,7 @@ profile; every target needs a machine that runs its client, because the scenes
 run the instrumented build):
 
 - `x86_64-unknown-linux-gnu` ships from a profile since 0.3.2 (02.12.2026), trained
-  on acenb in its headless Sway session (§"The Linux and Windows runners"). At the
+  on the laptop in its headless Sway session (§"The Linux and Windows runners"). At the
   version commit: check it out in `/var/lib/baylee-pgo/baylee`, start
   `baylee-pgo-client.service` (76 min in 0.4.3 with the bare command, 25.9 of
   them the build `--save` leaves out), then copy
@@ -2464,10 +2510,10 @@ run the instrumented build):
   (the bare command leaves it as `target/pgo-profiles/client/merged.profdata`,
   to be renamed so) to the Mac and upload it there to the draft
   `client-profiles` (`gh release upload client-profiles <file> --clobber`): the
-  user `baylee-pgo` has no `gh` token, so `--publish` does not run on acenb.
+  user `baylee-pgo` has no `gh` token, so `--publish` does not run on the laptop.
 - `aarch64-unknown-linux-gnu` and `aarch64-pc-windows-msvc` are to be trained in
   Parallels VMs on the owner's M1 Max (owner, 03.12.2026; Ubuntu Server 26.04 ARM64
-  as on acenb, Windows 11 on Arm), not set up yet. Linux guests get no 3D there, so
+  as on the laptop, Windows 11 on Arm), not set up yet. Linux guests get no 3D there, so
   the client draws in software (lavapipe); Windows on Arm gets no DirectX 12, so
   which adapter the client finds there is the first thing a trial reads. The
   `aarch64-pc-windows-msvc` standard library ships `profiler_builtins` (1.100.1).
@@ -2494,12 +2540,12 @@ run the instrumented build):
   same profile from another checkout path, with the `-Ctarget-cpu=x86-64-v3` the row
   builds with: 3 525 and 77. So a profile trained without that target applies, and
   what it gains is in `docs/perf-client.md` §"On Windows". A build of the client took
-  up to 15.45 GB here, close to a free runner's 16 GB. Trained again on bigace on
+  up to 15.45 GB here, close to a free runner's 16 GB. Trained again on the build PC on
   03.12.2026 (main `ee8408563`, in the owner's console session, 102 minutes, every
   scene): 5 603 of 315 705 functions without counts (1.8 %), 198 of 61 539 in
   `baylee_client`. The row has its `profile` since then (owner, 03.12.2026), and a
-  version commit builds it on bigace (`WINDOWS_RELEASE_RUNNER`, §"The Linux and
-  Windows runners"), so bigace has to be in Windows for every release: at the
+  version commit builds it on the build PC (`WINDOWS_RELEASE_RUNNER`, §"The Linux and
+  Windows runners"), so the build PC has to be in Windows for every release: at the
   version commit, train there and upload the profile as for Linux.
 - Every row until then stays a plain build; a row without a profile is not a
   failed row. Only a row that was asked for a profile stops without one.

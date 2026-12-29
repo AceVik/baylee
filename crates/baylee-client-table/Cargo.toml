@@ -99,6 +99,8 @@ baylee-engine-local.workspace = true
 # The same crate as above, with its view builders switched on. A test target
 # only; `cargo build` of the client never sees the feature.
 baylee-client-core = { workspace = true, features = ["test-support"] }
+# A device that draws nothing, for what the client rests on in bevy's renderer.
+wgpu = { workspace = true, features = ["noop"] }
 naga.workspace = true
 # A command that fails is reported through `log` and nowhere else, so a test
 # that must see "Entity despawned" installs a logger (`teardown_tests`, #321).
@@ -168,7 +170,7 @@ sysinfo = { workspace = true, features = ["disk"] }
 # `android_main`, and `android-activity` — winit's door to that — refuses to
 # compile at all until one of its two activity kinds has been chosen (six
 # `cannot find type …Impl` errors and a 15-line `compile_error!` saying so).
-# cargo-apk packages a NativeActivity, so that is the one. Target-scoped
+# The package starts a NativeActivity, so that is the one. Target-scoped
 # because the feature means nothing anywhere else, and because a desktop build
 # should not carry it to find that out.
 [target.'cfg(target_os = "android")'.dependencies]
@@ -183,8 +185,10 @@ jni.workspace = true
 # `arboard` has a back end: it has none for Android or iOS (both `unix`, and
 # its Linux module would be chosen for iOS), and the browser reads the page's
 # clipboard through `web-sys` whatever the feature says.
+# And controllers: `gilrs` reads them on these three and in a browser; it has
+# no back end for a phone.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
-bevy = { workspace = true, features = ["system_clipboard"] }
+bevy = { workspace = true, features = ["system_clipboard", "bevy_gilrs"] }
 
 # The window icon a Windows or X11 client sets on itself (`window_icon.rs`).
 # Not macOS, whose Dock icon is the application's (`app_icon.rs`), nor a
@@ -239,7 +243,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # asset sources behind separate features, so with `https` alone every
 # mirrored picture failed with "Asset Source 'AssetSourceId::Name(http)'
 # does not exist" and the table drew constructed faces on grey slabs.
-bevy = { workspace = true, features = ["http", "https"] }
+bevy = { workspace = true, features = ["http", "https", "bevy_gilrs"] }
 getrandom = { workspace = true, features = ["wasm_js"] }
 # The log's clock column in a browser: without it `time` has no zone there
 # and the column would say UTC.
@@ -256,6 +260,25 @@ web-sys = { workspace = true, features = [
     "MediaQueryList",
     "Screen",
     "VideoFrame",
+    # The browser decodes its two paintings (`src/vista/loops/still.rs`).
+    "BlobPropertyBag",
+    "ColorSpaceConversion",
+    "ImageBitmap",
+    "ImageBitmapOptions",
+    "PremultiplyAlpha",
+    # Whole files the page keeps (`src/files/page.rs`).
+    "Blob",
+    "DomException",
+    "File",
+    "FileSystemCreateWritableOptions",
+    "FileSystemDirectoryHandle",
+    "FileSystemFileHandle",
+    "FileSystemGetDirectoryOptions",
+    "FileSystemGetFileOptions",
+    "FileSystemHandle",
+    "FileSystemWritableFileStream",
+    "StorageManager",
+    "WritableStream",
     "CssStyleDeclaration",
     "Document",
     "Element",

@@ -330,6 +330,7 @@ pub(super) fn install(app: &mut App) {
     if !app.world().contains_resource::<Assets<Image>>() {
         return;
     }
+    reel::stills(app);
     let loops = Loops::default();
     app.insert_resource(loops.clone()).add_systems(
         Update,

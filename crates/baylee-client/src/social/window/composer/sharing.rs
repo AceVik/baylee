@@ -122,11 +122,7 @@ fn frame(commands: &mut Commands, colour: Color) -> Entity {
 fn controls(commands: &mut Commands, fonts: &UiFonts, row: Entity, count: usize, inks: Inks) {
     let button = |commands: &mut Commands, icon: char, action: ChatPress, tint: Color| {
         let bg = tint.with_alpha(0.11);
-        let size = zpx(if cfg!(any(target_os = "android", target_os = "ios")) {
-            42.
-        } else {
-            30.
-        });
+        let size = fpx(30.);
         let id = commands
             .spawn((
                 UiButton,

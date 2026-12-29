@@ -15,6 +15,7 @@ use crate::manage::sums::{Compared, Share};
 mod accounts;
 mod cards;
 mod central;
+mod decks;
 mod games;
 mod ladder;
 mod now;
@@ -73,7 +74,9 @@ fn page(
             Ok(line(cx, &page, table, key))
         }
         (Some(Detail::Table(id)), _) => now::table(cx, id),
+        (Some(Detail::Game(game)), _) => Ok(games::game(cx, game)),
         (Some(Detail::Player(id)), _) => people::person(cx, id),
+        (Some(Detail::Deck { player, deck }), _) => decks::deck(cx, player, deck),
         (Some(Detail::Set(code)), _) => cards::set(cx, code),
         (Some(Detail::Account(id)), _) => accounts::account(cx, *id),
         (Some(Detail::Ai(id)), _) => accounts::ai_player(cx, *id),

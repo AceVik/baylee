@@ -88,9 +88,10 @@ pub(super) fn sync_lobby_window(
         Option<Res<super::super::drawer::DrawerSlide>>,
         Option<Res<crate::prefs::Prefs>>,
     ),
+    kit: Option<Res<super::super::zoom::Shell>>,
 ) {
     use crate::hud::motion;
-    let _zoom = super::super::zoom::Scope::new(zoom.0);
+    let _zoom = super::super::zoom::Scope::new(*zoom);
     let at_table = phase
         .as_ref()
         .is_some_and(|p| matches!(*p.get(), DuelPhase::Playing | DuelPhase::Finished));
@@ -142,7 +143,16 @@ pub(super) fn sync_lobby_window(
         });
     let drawer_room = slide.as_ref().map_or(0.0, |s| s.room(zoom.0));
     let avail_window = lobby_room(window, shown, drawer_room, zoom.0);
-    let size = if let Some(room) = room {
+    // On a phone the open window is a sheet on the foot, from the header
+    // down and as wide as the glass.
+    let sheet = zoom.1.sheet && frame == Frame::Lobby && !minimised;
+    let header = kit.map_or(0.0, |kit| kit.0.header);
+    let size = if sheet {
+        crate::settings::ChatWindowSize {
+            width: avail_window.x / zoom.0,
+            height: (avail_window.y - header - 1.0) / zoom.0,
+        }
+    } else if let Some(room) = room {
         crate::settings::ChatWindowSize {
             width: room.width() / zoom.0,
             height: room.height() / zoom.0,
@@ -213,7 +223,8 @@ pub(super) fn sync_lobby_window(
         let place = lobby_panel_place(
             placing
                 .placed
-                .or(settings.as_deref().and_then(|s| s.chat_window_at)),
+                .or(settings.as_deref().and_then(|s| s.chat_window_at))
+                .filter(|_| !zoom.1.sheet),
             size,
             avail_window,
             zoom.0,
@@ -399,7 +410,7 @@ pub(super) fn sync_lobby_window(
             drawn.head = Some(ids.head);
         } else {
             commands.entity(root).add_children(&ids.all());
-            if room.is_none() {
+            if room.is_none() && !sheet {
                 let handle = resize::handle_for(&mut commands, frame);
                 commands.entity(root).add_child(handle);
             }
@@ -672,7 +683,7 @@ pub(super) fn skeleton(
             BorderColor::all(inks.line),
         ))
         .id();
-    if frame == Frame::Lobby {
+    if frame == Frame::Lobby && !super::super::zoom::a_sheet() {
         // The lobby's window moves by its head (`place`): its free band
         // takes the pointer, its tabs and tools stay presses.
         commands
@@ -685,7 +696,7 @@ pub(super) fn skeleton(
             ZIndex(1),
             Node {
                 display: Display::None,
-                height: zpx(SUB_H),
+                height: fpx(SUB_H),
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,

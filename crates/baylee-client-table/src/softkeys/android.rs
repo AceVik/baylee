@@ -14,9 +14,12 @@ use jni::{
 use std::sync::{Arc, Mutex};
 use zeroize::Zeroizing;
 
-/// Some keyboards send number keys and deletes as Android KeyEvents rather
-/// than committing text. NativeActivity routes those to the game queue. Hand
-/// just those events back to the editor so its selection and IME stay in sync.
+/// Keys can arrive as Android KeyEvents rather than as committed text:
+/// numbers and deletes from some soft keyboards, and in a password field
+/// every letter of a real keyboard, which the soft one passes on there.
+/// NativeActivity routes those to the game queue. Hand just those back to
+/// the editor so its selection and IME stay in sync. What the soft keyboard
+/// did take never comes here, so nothing is typed twice.
 pub(crate) fn forward_keypad(
     keys: bevy::prelude::Res<SoftKeyboard>,
     mut events: bevy::prelude::MessageReader<bevy::input::keyboard::KeyboardInput>,
@@ -40,29 +43,84 @@ pub(crate) fn forward_keypad(
             KeyCode::Digit9 | KeyCode::Numpad9 => 16,
             KeyCode::Backspace => 67,
             KeyCode::Delete => 112,
-            _ => continue,
+            _ => 0,
         };
+        // A digit's key with Shift held is another sign.
+        let typed = event
+            .text
+            .as_ref()
+            .filter(|text| !text.chars().all(|c| c.is_ascii_digit() || c.is_control()))
+            .map(|text| Zeroizing::new(text.to_string()));
+        if code == 0 && typed.is_none() {
+            continue;
+        }
         let editor = session.editor.clone();
         on_ui(move |env, _| {
             let editor = editor.lock().unwrap();
-            if let Some(view) = &editor.view {
-                for action in [0, 1] {
-                    let key = env.new_object(
-                        jni_str!("android/view/KeyEvent"),
-                        jni_sig!("(II)V"),
-                        &[JValue::Int(action), JValue::Int(code)],
-                    )?;
-                    env.call_method(
-                        view.as_obj(),
-                        jni_str!("dispatchKeyEvent"),
-                        jni_sig!("(Landroid/view/KeyEvent;)Z"),
-                        &[JValue::Object(&key)],
-                    )?;
-                }
+            let Some(view) = &editor.view else {
+                return Ok(());
+            };
+            match typed {
+                Some(text) => insert(env, view.as_obj(), &text),
+                None => press(env, view.as_obj(), code),
             }
-            Ok(())
         });
     }
+}
+
+/// Presses and lets go of one key in the editor.
+fn press(env: &mut Env<'_>, view: &JObject<'_>, code: i32) -> Result<()> {
+    for action in [0, 1] {
+        let key = env.new_object(
+            jni_str!("android/view/KeyEvent"),
+            jni_sig!("(II)V"),
+            &[JValue::Int(action), JValue::Int(code)],
+        )?;
+        env.call_method(
+            view,
+            jni_str!("dispatchKeyEvent"),
+            jni_sig!("(Landroid/view/KeyEvent;)Z"),
+            &[JValue::Object(&key)],
+        )?;
+    }
+    Ok(())
+}
+
+/// Puts `text` where the caret is, in place of what is selected.
+fn insert(env: &mut Env<'_>, view: &JObject<'_>, text: &str) -> Result<()> {
+    let mut ends = [0; 2];
+    for (end, method) in ends
+        .iter_mut()
+        .zip([jni_str!("getSelectionStart"), jni_str!("getSelectionEnd")])
+    {
+        *end = env
+            .call_method(view, method, jni_sig!("()I"), &[])?
+            .i()?
+            .max(0);
+    }
+    let field = env
+        .call_method(
+            view,
+            jni_str!("getEditableText"),
+            jni_sig!("()Landroid/text/Editable;"),
+            &[],
+        )?
+        .l()?;
+    if field.is_null() {
+        return Ok(());
+    }
+    let text = JString::new(env, text)?;
+    env.call_method(
+        &field,
+        jni_str!("replace"),
+        jni_sig!("(IILjava/lang/CharSequence;)Landroid/text/Editable;"),
+        &[
+            JValue::Int(ends[0].min(ends[1])),
+            JValue::Int(ends[0].max(ends[1])),
+            JValue::Object(&text),
+        ],
+    )?;
+    Ok(())
 }
 
 #[derive(Default)]

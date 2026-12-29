@@ -6,14 +6,14 @@
 pub use baylee_client_kit::scale::*;
 
 use crate::DuelPhase;
-use crate::shellkit::Platform;
+use crate::shellkit::{InputClass, Platform};
 use bevy::prelude::*;
 use bevy::text::TextLayoutInfo;
 use bevy::ui::ComputedUiRenderTargetInfo;
 
 // PLATFORM(android): the camera cutout and the tick under a finger, asked of the system.
 #[cfg(target_os = "android")]
-pub(crate) mod android;
+pub mod android;
 
 /// Maximum inset on each axis, in physical pixels.
 /// The scene, picking and the projection keep the entire window.
@@ -76,13 +76,14 @@ pub(crate) fn write_at_the_scale(app: &mut App) {
     app.add_systems(PostUpdate, rewrite.after(Propagate).before(Content));
 }
 
-/// Applies the desktop canvas fit and, at a table, the big-screen step.
-/// Writes only on change: changing this resource relays out every UI tree.
+/// Applies the canvas fit, a phone's own in the shell, and, at a table, the
+/// big-screen step. Writes only on change: changing this resource relays out every UI tree.
 pub fn follow_the_window(
     phase: Option<Res<State<DuelPhase>>>,
     windows: Query<&Window>,
     mut ui: ResMut<UiScale>,
     edges: Option<Res<SafeEdges>>,
+    input: Option<Res<InputClass>>,
 ) {
     let open = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);
     let want = match windows.single() {
@@ -94,7 +95,13 @@ pub fn follow_the_window(
                 .unwrap_or_default()
                 .margin(window, 1.);
             let usable = SafeEdges::content_size(size, margin);
-            let fit = fit_scale(usable, Platform::current());
+            let platform = Platform::current();
+            let input = input.as_deref().copied().unwrap_or_default();
+            let fit = if open {
+                fit_scale(usable, platform)
+            } else {
+                shell_scale(size, usable, platform, input)
+            };
             fit * if open { table_scale(size / fit) } else { 1.0 }
         }
         _ => 1.0,

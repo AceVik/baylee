@@ -84,11 +84,11 @@ jobs:
   # 27.11.2026). A pull request, `ci:full` included, never reaches that
   # machine. Any other value runs them on GitHub's image (docs/releasing.md
   # §"The macOS runner"). The Windows x64 renderer of a release build builds
-  # on the owner's PC bigace (label `baylee-bigace`) while
+  # on the owner's PC (label `baylee-bigace`) while
   # `WINDOWS_RELEASE_RUNNER` is `self-hosted`: on GitHub's image that row took
   # 92 minutes in 0.3.0-beta.o1 (02.12.2026), and its profiled build needs up
   # to 15.5 GB (docs/releasing.md §"The Linux and Windows runners"). The Linux
-  # x64 renderer of a release build or a dispatch builds in acenb's Ubuntu
+  # x64 renderer of a release build or a dispatch builds in the laptop's Ubuntu
   # 22.04 container (label `baylee-acenb-jammy`) while `LINUX_CLIENT_RUNNER`
   # is `self-hosted`: 22.04's glibc is the floor the package promises, and
   # `package` checks it (`release glibc-floor`).
@@ -135,7 +135,7 @@ jobs:
         # has been trained and shipped by hand: a marked row without its
         # profile stops the release.
         #
-        # Trained on acenb's GPU (docs/releasing.md §"The Linux and Windows
+        # Trained on the laptop's GPU (docs/releasing.md §"The Linux and Windows
         # runners"); first trial 02.12.2026, 1.7 % of functions without counts.
         include:
           - &linux-x64
@@ -405,7 +405,7 @@ jobs:
         if: (env.PACK == 'true' || inputs.source-run != '') && inputs.release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: client-engine-component-${{ env.PACKAGE_NAME }}
+          name: engine-component-${{ env.PACKAGE_NAME }}
           path: target/engine-component/*.zip
           if-no-files-found: error
           overwrite: true
@@ -473,9 +473,9 @@ jobs:
       fail-fast: false
       matrix:
         part: *parts
-        # Trained on bigace's Windows (docs/releasing.md §"The client's
+        # Trained on the build PC's Windows (docs/releasing.md §"The client's
         # profile"); trial 03.12.2026, 1.8 % of functions without counts. Its
-        # profiled build needs up to 15.5 GB, so a release builds it on bigace.
+        # profiled build needs up to 15.5 GB, so a release builds it on the build PC.
         include:
           - &windows-x64
             os: windows-latest
@@ -532,9 +532,9 @@ jobs:
 
   # Packs a row whose renderer was built on the owner's machines (`away`) on
   # GitHub's image of its platform, from the parts its halves handed on and
-  # with the build's own steps (the anchors): the Mac rows' VM, bigace and
-  # acenb leave packing, smoke starts and the upload of the packages (1.3 GB
-  # for Linux x64; its upload from acenb stalled and failed the 0.4.0 row
+  # with the build's own steps (the anchors): the Mac rows' VM, the build PC and
+  # the laptop leave packing, smoke starts and the upload of the packages (1.3 GB
+  # for Linux x64; its upload from the laptop stalled and failed the 0.4.0 row
   # after 80 minutes) to GitHub. For a promotion it verifies a source run's
   # packages instead. A row its renderer packed has nothing left to do here.
   # One a row, each waiting for its own row's build only.
@@ -611,7 +611,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.source-run }}
-          name: client-engine-component-${{ env.PACKAGE_NAME }}
+          name: engine-component-${{ env.PACKAGE_NAME }}
           path: target/engine-component
       - if: inputs.source-run != '' && inputs.release
         shell: bash

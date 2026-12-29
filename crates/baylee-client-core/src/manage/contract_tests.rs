@@ -13,11 +13,11 @@ use super::card_use::{CardList, CardUse};
 use super::cards::{BlockPage, CardPage, Coverage, SetCards, Sets};
 use super::central::{self, Answer, Approval, GameResult, ReportState, SetupRead};
 use super::connections::Connections;
-use super::games::{End, GamePage, Played, Sitter};
+use super::games::{End, GameDecks, GamePage, Played, Sitter};
 use super::modes::Modes;
 use super::notices::{Announcements, Weight};
 use super::play_times::People;
-use super::players::{Person, PlayerPage};
+use super::players::{Decks, Person, PlayerPage};
 use super::server::Server;
 use super::statistics::Statistics;
 use super::sums::change;
@@ -45,6 +45,38 @@ fn lenient<T: DeserializeOwned + Default + PartialEq + std::fmt::Debug>(text: &s
         read::<T>(text)
     );
     assert_ne!(read::<T>(text), T::default());
+    // A server of yesterday lacks any one field of it, however deep.
+    let whole: Value = read(text);
+    for path in fields(&whole) {
+        let mut yesterday = whole.clone();
+        let (parent, field) = path.rsplit_once('/').unwrap();
+        let object = yesterday.pointer_mut(parent).unwrap();
+        object.as_object_mut().unwrap().remove(field);
+        if let Err(why) = serde_json::from_value::<T>(yesterday) {
+            panic!("without {path}: {why}");
+        }
+    }
+}
+
+/// Where every named field of `value` is, of a list the first entry's.
+fn fields(value: &Value) -> Vec<String> {
+    match value {
+        Value::Object(object) => object
+            .iter()
+            .flat_map(|(name, value)| {
+                let below = fields(value).into_iter();
+                std::iter::once(format!("/{name}"))
+                    .chain(below.map(move |field| format!("/{name}{field}")))
+            })
+            .collect(),
+        Value::Array(list) => list.first().map_or_else(Vec::new, |first| {
+            fields(first)
+                .into_iter()
+                .map(|field| format!("/0{field}"))
+                .collect()
+        }),
+        _ => Vec::new(),
+    }
 }
 
 #[test]
@@ -52,7 +84,9 @@ fn an_answer_of_another_age_is_read() {
     lenient::<Statistics>(made_up::STATISTICS);
     lenient::<GamePage>(made_up::GAMES);
     lenient::<PlayerPage>(made_up::PLAYERS);
+    lenient::<GameDecks>(made_up::GAME_DECKS);
     lenient::<Person>(made_up::PLAYER);
+    lenient::<Decks>(made_up::PLAYER_DECKS);
     lenient::<CardPage>(made_up::CARDS);
     lenient::<BlockPage>(made_up::BLOCKS);
     lenient::<Sets>(made_up::SETS);
@@ -245,6 +279,12 @@ fn finished_games_say_how_they_ended_and_who_sat_there() {
     assert_eq!(table.format.as_deref(), Some("commander"));
     assert_eq!(table.chairs.iter().filter(|chair| chair.won).count(), 1);
     assert_eq!(table.chairs[3].sitter, Sitter::House);
+    assert!(table.chairs[3].mind.is_some(), "which level it was");
+    assert!(table.chairs[0].commander.is_some() && table.chairs[0].colours.is_some());
+    let decks: GameDecks = read(made_up::GAME_DECKS);
+    assert!(decks.decks[0].commanders.len() == 1 && !decks.decks[1].sideboard.is_empty());
+    let kept: Decks = read(made_up::PLAYER_DECKS);
+    assert!(kept.decks.iter().all(|deck| !deck.lines.cards.is_empty()));
     let ranked = &page.games[1];
     assert_eq!(ranked.kind, Played::Ranked);
     assert!(
@@ -413,6 +453,28 @@ fn centrals_answers_are_read() {
             .flat_map(|game| &game.players)
             .any(|player| player.ai.is_some())
     );
+    let Answer::Seated {
+        games,
+        switched_off: false,
+    } = answer(told::SEATED)
+    else {
+        panic!("who sits in a ranked game");
+    };
+    let kept_back = Answer::read(serde_json::json!({
+        "answer": "seated", "games": [], "switched_off": true,
+    }));
+    assert!(matches!(
+        kept_back,
+        Ok(Answer::Seated { games, switched_off: true }) if games.is_empty()
+    ));
+    let [person, model] = &games[0].players[..] else {
+        panic!("two players");
+    };
+    assert!(person.ai.is_none() && model.ai.is_some());
+    assert!(
+        person.rating.is_some_and(|rating| rating.rank.is_some()),
+        "the rank is read"
+    );
     let Answer::Accounts { accounts, more } = answer(told::ACCOUNTS) else {
         panic!("accounts");
     };
@@ -545,6 +607,18 @@ fn centrals_chat_is_told_in_counts() {
 }
 
 #[test]
+fn the_decks_have_an_address_of_their_own() {
+    assert_eq!(
+        Question::GameDecks { game: ID.into() }.path(),
+        format!("/manage/games/{ID}/decks")
+    );
+    assert_eq!(
+        Question::PlayerDecks { id: ID.into() }.path(),
+        format!("/manage/players/{ID}/decks")
+    );
+}
+
+#[test]
 fn a_question_names_its_address() {
     let path = |question: Question| question.path();
     assert_eq!(
@@ -593,12 +667,15 @@ fn a_question_names_its_address() {
         kind: Some(Played::Draft),
         format: Some("commander".into()),
         player: Some(ID.into()),
+        name: Some("Ada".into()),
         day: Some("2026-12-24".into()),
         before: Some("b".into()),
     };
     assert_eq!(
         path(Question::Games(sought)),
-        format!("/manage/games?kind=draft&format=commander&player={ID}&day=2026-12-24&before=b")
+        format!(
+            "/manage/games?kind=draft&format=commander&player={ID}&name=Ada&day=2026-12-24&before=b"
+        )
     );
     let players = |text: &str, offset| {
         path(Question::Players {

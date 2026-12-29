@@ -152,7 +152,7 @@ the database. This variable is not read by shipped services.
   `seat4 ranked` (Baylee AI in Ranked) takes any provider `baylee-driver`
   knows (`webgpu`, `migraphx`, `openvino`, … or `auto`) when the binary is
   built with it, strictly and with one net for every match; Baylee AI runs
-  with `BAYLEE_EP=webgpu` on acenb, built with `onnx-webgpu`, with
+  with `BAYLEE_EP=webgpu` on the laptop, built with `onnx-webgpu`, with
   `LD_LIBRARY_PATH` naming the directory of the build's `libwebgpu_dawn.so`
   (`docs/trained-ai.md` §"Baylee AI in Ranked").
 - `train_ops pipeline --manifest <path>` specifies every stage as a literal
@@ -248,7 +248,7 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_ADMIN_TOKEN` (≥ 32 characters, none of the gateway's other secrets; unset = no admin console: `GET /admin/stats` (counts only), the accounts, card blocks, hosted models, terms and who comes in; `docs/protocol.md` §"The admin console").
 - `BAYLEE_ADMIN_BIND` (`127.0.0.1:28767`; loopback only, else startup refuses; never on the public port or the unix socket; `BAYLEE_ADMIN_PORT_FILE` as `BAYLEE_PORT_FILE`). The console refuses `Origin`/`Sec-Fetch-*` and a non-loopback `Host` before the token, compares it in constant time, shuts for 5 min after ten wrong ones, wants `X-Baylee-Admin` on a change and logs each change on `baylee_gateway::audit` without a token or a reason; `docs/protocol.md` §"The admin console".
 - `BAYLEE_ADMIN_WATCH` (unset or `on` = this gateway's administrators may follow a running game from the client without the table being told; `off` = nobody may, and the rest of `/manage/…` is as it is; anything else refuses startup; `docs/protocol.md` §"Watching as an administrator").
-- `BAYLEE_ADMIN_WATCH_EVERYTHING` (unset or `off` = whoever follows a game that way is shown what a spectator sees; `on` = they are shown every hand, every library, the sideboards and what lies face down as well, which the operator's own terms should say before it is switched on; anything else refuses startup; it changes nothing where `BAYLEE_ADMIN_WATCH=off`; `docs/protocol.md` §"What the administrator sees").
+- `BAYLEE_ADMIN_WATCH_EVERYTHING` (unset or `off` = whoever follows a game that way is shown what a spectator sees; `on` = they are shown every hand, every library, the sideboards and what lies face down as well, and on the administration page the deck lists of finished games and of players, and in its sums what a single deck had (from five decks on otherwise), which the operator's own terms should say before it is switched on; anything else refuses startup; it changes nothing where `BAYLEE_ADMIN_WATCH=off`; `docs/protocol.md` §"What the administrator sees").
 - `BAYLEE_BACKUP_STAMP` (a file; unset = the page says nothing of backups): whoever makes the backups writes it when one is finished, and the gateway shows administrators in the client when it was last written (`GET /manage/server`). It reads no content and makes no backup.
 - `BAYLEE_MCP_OPERATOR_SHA256` enables `/mcp/operator` on the existing loopback admin listener. Supply the lowercase SHA-256 digest of a separately generated 256-bit bearer written as lowercase hexadecimal. Provision the bearer to its MCP client through a secret store. The digest must differ from the digests of the console, agent, hosted-agent and feedback credentials. See [Gateway operator MCP](../protocol.md#gateway-operator-mcp).
 - `BAYLEE_MCP_OPERATOR_EXPIRES_UNIX` optionally sets the positive Unix timestamp at which the operator bearer stops authorizing requests. Update or remove the configured digest and restart the Gateway to rotate or disable it.
@@ -274,7 +274,8 @@ An unknown key stops the client. Published pictures are dealt this way
 For a picture it reads three more: `BAYLEE_DEV_SEAT_LIFE` (`0:14;1:27`, each
 seat's life as the game begins; a bad one stops the client), `BAYLEE_DEV_CLOCK`
 (`42`: the seconds each of this seat's questions is given, drawn only, since a
-local table is untimed and nothing ends when they do) and
+local table is untimed and nothing ends when they do; only the order of triggers
+is sent by the client itself just before zero) and
 `BAYLEE_DEV_LOOKS` (an absolute directory with a `looks.json`, such as
 `data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
 `example_table` show).
@@ -532,6 +533,9 @@ and cleanup rules are unchanged (`../tower.md`).
 - `BAYLEE_E2E_COSMETICS` names an absolute directory outside the checkout containing `Sleeve.webp` and `Spielmatte.webp` for the [optional motion test](e2e.md#multiplayer-and-visual-checks). Only the passive, offline desktop `dev-control` fixture reads these files. The harness protocol cannot supply a path.
 - `BAYLEE_E2E_VISTA_FETCH=1` explicitly allows the passive offline desktop test client to download the public signed media inventory and vista clips into its isolated cache. By default the offline harness can read cached clips but never requests them.
 - `BAYLEE_MEDIA_SIGNING_KEY` is an Actions secret restricted to the signing step in the main-only `media` environment. No server, app build, test runner or deployment job needs it. See [publishing media](media.md).
+- `BAYLEE_E2E_SIZES=report` lets [`touch_sizes`](e2e.md) pass with controls under 44 points or letters under 11 on a phone; it writes the same `too-small.txt` beside its pictures.
+  `BAYLEE_E2E_SIZES=mouse` photographs the same places at the desktop sizes
+  under a mouse and measures nothing: pictures to compare with another client.
 - `BAYLEE_E2E_UHD` adds a 3840 × 2160 screenshot to that test when set. Use only on a display that fits the full window at scale 1.
 - `BAYLEE_E2E_POSTERS_ONLY` selects layout screenshots for still artwork before animation. This run omits video capture and motion assertions.
 - `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (default `150`) is how long that fixture session takes to answer a Daily or Weekly page's request (`docs/client-lobby.md` §"Global Daily and Weekly challenges"): raise it to see what a page shows while an answer is out.
@@ -598,4 +602,4 @@ on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
 - `BAYLEE_SCCACHE`: `0` keeps `cargo dev gate`, `gate features` and `land` from compiling through sccache where it is installed.
 - `BAYLEE_GATE_ALL`: set, `cargo dev gate` and `cargo dev land` run every test, also the slow ones left out while their crate is untouched (`--all`).
 - `BAYLEE_PG_BIN`: optional directory containing `initdb`, `pg_ctl`, `psql` and `pg_isready` for `cargo dev stack` when PostgreSQL 18 is neither in a standard prefix nor on `PATH`.
-- `BAYLEE_FIXTURE_POSTGRES`: the PostgreSQL 18 that `cargo dev central gate` and `cargo dev central integration` own for a run: `docker` (the pinned image in a container, bounded in memory and data), `native` (a cluster of this machine's PostgreSQL 18, as `cargo dev stack gate` runs it: a fresh private directory under the temporary directory, a free loopback port, removed at the end; found as `BAYLEE_PG_BIN` says). Unset: Docker where its daemon answers, else native, so a machine without Docker (the owner's acenb) runs them too. Anything else is refused.
+- `BAYLEE_FIXTURE_POSTGRES`: the PostgreSQL 18 that `cargo dev central gate` and `cargo dev central integration` own for a run: `docker` (the pinned image in a container, bounded in memory and data), `native` (a cluster of this machine's PostgreSQL 18, as `cargo dev stack gate` runs it: a fresh private directory under the temporary directory, a free loopback port, removed at the end; found as `BAYLEE_PG_BIN` says). Unset: Docker where its daemon answers, else native, so a machine without Docker (the owner's laptop) runs them too. Anything else is refused.

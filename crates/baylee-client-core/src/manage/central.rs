@@ -14,6 +14,7 @@
 //! Moments are Unix seconds, days are counted from 1970-01-01, and an id is its
 //! sixteen bytes. The answers are read leniently, as the gateway's are.
 
+use central_api::ranked::Rank;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -85,6 +86,14 @@ pub enum Answer {
         /// What the next page begins after; none on the last one. A page may
         /// be short, or empty, and still have a next.
         next: Option<Id>,
+    },
+    /// Who sits in the ranked games asked about.
+    Seated {
+        /// Those Central knows.
+        games: Vec<Seated>,
+        /// Whether Central's operator lets no administrator see it.
+        #[serde(default)]
+        switched_off: bool,
     },
     /// Accounts.
     Accounts {
@@ -367,6 +376,66 @@ pub struct GamePlayer {
     pub result: GameResult,
     /// What their rating moved by.
     pub delta: Option<i32>,
+}
+
+/// A ranked game that runs or is over, by its id at its host.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Seated {
+    /// Its id at its host.
+    pub game: Id,
+    /// Its id at Central.
+    pub id: Id,
+    /// Its format.
+    pub format: String,
+    /// The two players, in the order of their chairs.
+    pub players: Vec<SeatedPlayer>,
+}
+
+/// Who sits in a chair of a ranked game.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct SeatedPlayer {
+    /// Their account.
+    pub account: Id,
+    /// Their display name.
+    pub display_name: Option<String>,
+    /// Their tag.
+    pub tag: Option<u32>,
+    /// What an AI player is; none for a person.
+    pub ai: Option<AiBadge>,
+    /// Their rating as the game began.
+    pub rating: Option<Rated>,
+    /// Their deck, while the game runs.
+    pub deck: Option<SeatedDeck>,
+}
+
+/// A rating.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Rated {
+    /// In Elo points.
+    pub elo: i32,
+    /// Its rank; none where a newer Central has one this client does not know.
+    #[serde(deserialize_with = "known")]
+    pub rank: Option<Rank>,
+}
+
+/// A deck a ranked game is played with.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct SeatedDeck {
+    /// What its player calls it.
+    pub title: Option<String>,
+    /// Its own rating.
+    pub rating: Option<Rated>,
+}
+
+/// What this client knows of a value, and nothing for one it does not.
+fn known<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
+    value: D,
+) -> Result<Option<T>, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(value)?).ok())
 }
 
 /// How a ranked game ended for one of its players.

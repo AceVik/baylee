@@ -191,7 +191,14 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 28.12.2026 Baylee pins Central `e9c9ad83bc5d28af776754f0bf156205ed9cdda0`
+On 29.12.2026 Baylee pins Central `cf42da7e0bc654b139ae264191d3d719dda6ff83`
+(its main branch, with #211 and #212) for what its own administrators are told of
+a ranked game once its operator allows it (`admin_ranked_players`): who sits in it
+(`Ask::Seated`) and what the two players wear. The versions Central locks are those
+of the pin below; what #211 adds are Central's own release tools, which nothing
+here uses. Its `SeatedGame` is read by the client alone.
+
+On 28.12.2026 Baylee pinned Central `e9c9ad83bc5d28af776754f0bf156205ed9cdda0`
 (its main branch, with #207, #208 and #209) for hosts that come back on another
 build and keep their running ranked matches (`docs/protocol.md` §"An update and
 the ranked matches that run"). The crates the client and the gateway use are
@@ -1477,7 +1484,7 @@ password form for these missing Central operations.
 ### Deployment handoff to the owner's MacBook
 
 The owner chose on 19 October 2026 to continue production provisioning from the
-MacBook, where the SSH identity for `viktor@acevik.de` is configured. This Windows
+MacBook, where the SSH identity for `<user>@<server>` is configured. This Windows
 review performs no production deployment or live-user migration. Central's
 reviewed integration is on public `main` at
 `21d7e120120c1e5f5e4bdd2b487519384fabaac6` (registration with beta keys and the

@@ -476,7 +476,7 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
 
     let roster = [
         Fixture {
-            handle: "Viktor#4201",
+            handle: "Vesper#4201",
             own: true,
             ai: None,
             team: None,

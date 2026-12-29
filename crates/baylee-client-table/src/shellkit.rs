@@ -35,6 +35,7 @@ pub mod focus;
 #[cfg(any(test, feature = "dev-control"))]
 pub mod gallery;
 pub use baylee_client_kit::glass;
+pub use baylee_client_kit::hands;
 pub use baylee_client_kit::look;
 pub mod header;
 #[cfg(test)]
@@ -42,6 +43,7 @@ mod keyboard_tests;
 pub mod keys;
 pub mod lint;
 pub use baylee_client_kit::metrics;
+pub use baylee_client_kit::prompt;
 pub mod overlay;
 pub mod pointer;
 pub use baylee_client_kit::qr;
@@ -83,18 +85,24 @@ impl Plugin for ShellKitPlugin {
         app.add_message::<bevy::input::touch::TouchInput>()
             .add_message::<bevy::input::mouse::MouseMotion>()
             .add_message::<KeyboardInput>()
+            .add_message::<hands::PadSign>()
             .init_resource::<InputClass>()
+            .init_resource::<hands::Hands>()
+            .init_resource::<hands::Writing>()
+            .init_resource::<hands::PadChoice>()
+            .init_resource::<prompt::LeadStop>()
             .init_resource::<KitHolds>()
             .init_resource::<avatar::Portraits>()
             .init_resource::<surfaces::ModalAnimMemory>()
             .add_systems(
                 PreUpdate,
-                size::follow_the_input.after(bevy::input::InputSystems),
+                hands::follow_the_input.after(bevy::input::InputSystems),
             )
             .add_systems(
                 Update,
                 (
                     face_follows_the_text_size,
+                    input_follows_the_settings,
                     hold_the_keyboard.after(crate::outside::TellTheTable),
                 ),
             )
@@ -104,7 +112,11 @@ impl Plugin for ShellKitPlugin {
             // the first layout/render pass.
             .add_systems(
                 PostUpdate,
-                (avatar::wear_portraits, surfaces::animate_modals)
+                (
+                    avatar::wear_portraits,
+                    surfaces::animate_modals,
+                    prompt::show_prompts,
+                )
                     .before(bevy::ui::UiSystems::Prepare)
                     .before(bevy::ui::UiSystems::Content)
                     .before(bevy::ui::UiSystems::Layout)
@@ -130,13 +142,16 @@ pub fn install(app: &mut App) {
 }
 
 /// Keeps [`KitHolds`] true while a foreground control owns the keyboard.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn hold_the_keyboard(
     overlay: Res<overlay::Overlay>,
     focus: Option<Res<bevy::input_focus::InputFocus>>,
     fields: Query<(), With<focus::ShellField>>,
     #[cfg(feature = "dev-control")] gallery: Option<Res<gallery::Gallery>>,
     outside: Option<Res<crate::outside::OuterKeys>>,
+    shell: Option<Res<keys::ShellStack>>,
     mut holds: ResMut<KitHolds>,
+    writing: Option<ResMut<hands::Writing>>,
 ) {
     #[cfg(feature = "dev-control")]
     let gallery = gallery.is_some_and(|g| g.open);
@@ -146,6 +161,14 @@ fn hold_the_keyboard(
         .as_deref()
         .and_then(bevy::input_focus::InputFocus::get)
         .is_some_and(|f| fields.contains(f));
+    // A screen's own field (the lobby's) is said with its stack.
+    if let Some(mut writing) = writing {
+        writing.set_if_neq(hands::Writing(
+            typing
+                || outside.as_deref().is_some_and(|o| o.chat)
+                || shell.is_some_and(|s| s.live && s.stack.field),
+        ));
+    }
     // The chat's composer (and its other boxes) hold every key while they
     // have the caret (the beta.8 social design §12.1), and so does an
     // account page while it is up (`crate::outside`).
@@ -175,6 +198,37 @@ fn face_follows_the_text_size(
     let step = face_step(settings.text_size);
     if mode.step != step {
         mode.step = step;
+    }
+}
+
+/// What Settings › Controls says about the device: a layout for fingers or for
+/// a mouse holds it there, and a controller's pictures and its button that
+/// confirms are no longer read off the controller. Written where a choice
+/// differs from the one before and nowhere else, so a layout that dev-control
+/// pinned stands until somebody chooses another.
+fn input_follows_the_settings(
+    settings: Option<Res<crate::settings::ClientSettings>>,
+    choice: Option<ResMut<hands::PadChoice>>,
+    mut held: Local<baylee_client_core::controls::Layout>,
+    mut commands: Commands,
+) {
+    use baylee_client_core::controls::Layout;
+    let Some(settings) = settings.filter(Res::is_changed) else {
+        return;
+    };
+    let now = settings.controls;
+    if let Some(mut choice) = choice {
+        choice.set_if_neq(hands::PadChoice {
+            family: now.pictures.family(),
+            side: now.confirms.side(),
+        });
+    }
+    if std::mem::replace(&mut *held, now.layout) != now.layout {
+        match now.layout {
+            Layout::Auto => commands.remove_resource::<size::PinnedInput>(),
+            Layout::Mouse => commands.insert_resource(size::PinnedInput(InputClass::Pointer)),
+            Layout::Touch => commands.insert_resource(size::PinnedInput(InputClass::Touch)),
+        }
     }
 }
 
@@ -505,6 +559,54 @@ mod tests {
             app.world().resource::<crate::face::FaceMode>().step,
             baylee_client_core::textface::Step::XL
         );
+    }
+
+    /// Each choice of Settings › Controls reaches what reads it, and
+    /// *Automatic* gives the layout back. A layout somebody else pinned is let
+    /// be while the choice is the same.
+    #[test]
+    fn the_settings_say_how_the_device_is_operated() {
+        use baylee_client_core::controls::{Confirms, Controls, Layout, Pictures};
+        use baylee_client_core::{padfamily::PadFamily, padmap::Side};
+        let mut app = App::new();
+        app.insert_resource(crate::settings::ClientSettings::default())
+            .init_resource::<hands::PadChoice>()
+            .insert_resource(size::PinnedInput(InputClass::Touch))
+            .add_systems(Update, input_follows_the_settings);
+        let pinned = |app: &App| app.world().get_resource::<size::PinnedInput>().map(|p| p.0);
+        let chosen = |app: &App| *app.world().resource::<hands::PadChoice>();
+        app.update();
+        assert_eq!(pinned(&app), Some(InputClass::Touch), "a pin of another");
+        assert_eq!(chosen(&app), hands::PadChoice::default());
+        for (controls, layout, choice) in [
+            (
+                Controls {
+                    layout: Layout::Mouse,
+                    pictures: Pictures::Shapes,
+                    confirms: Confirms::Right,
+                },
+                Some(InputClass::Pointer),
+                hands::PadChoice {
+                    family: Some(PadFamily::Shapes),
+                    side: Some(Side::Right),
+                },
+            ),
+            (
+                Controls {
+                    layout: Layout::Touch,
+                    ..Controls::default()
+                },
+                Some(InputClass::Touch),
+                hands::PadChoice::default(),
+            ),
+            (Controls::default(), None, hands::PadChoice::default()),
+        ] {
+            app.world_mut()
+                .resource_mut::<crate::settings::ClientSettings>()
+                .controls = controls;
+            app.update();
+            assert_eq!((pinned(&app), chosen(&app)), (layout, choice));
+        }
     }
 
     #[test]

@@ -4,9 +4,9 @@
 #
 # The reference copy. A server that deploys release packages
 # (BAYLEE_DEPLOY_FROM=release) trusts only its own root-owned copy,
-# /etc/baylee/server-release-keys; the pipeline's signer refuses a secret
-# whose public half is not listed here, and a release that a key listed here
-# has not signed (§"Rotating the server key").
+# /etc/baylee/server-release-keys; the pipeline's signer refuses a
+# release that a key listed here does not sign, so a new key's seed is in the
+# secret before its line is here (§"Rotating the server key").
 #
 # The owner's key, made 17.12.2026 (`baylee-server-package key`); its seed is
 # BAYLEE_SERVER_SIGNING_KEY in the environment server-release.

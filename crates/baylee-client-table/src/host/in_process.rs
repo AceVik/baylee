@@ -1,24 +1,17 @@
 //! The engine inside this program: a page and a phone start no second one. A phone runs it on a
 //! worker thread, a page on the frame's own.
 use super::{GamePreset, LocalHost, PlayerId};
-use baylee_core::preset::LoopPolicy;
-use baylee_engine::engine::{DetectLoops, LoopDetection, NoLoopDetection};
+use baylee_engine_local::session::{self, Game};
 
-/// Installs the statically typed engine requested by a new table.
+/// Installs the engine the new table's loop policy asks for.
 #[must_use]
 pub fn install(
     preset: &GamePreset,
     seat: PlayerId,
     names: &[&str],
 ) -> Option<crate::InstalledHost> {
-    match preset.house_rules.loop_policy {
-        LoopPolicy::Off => {
-            LocalHost::<NoLoopDetection>::with_detection(preset, seat, names).map(installed)
-        }
-        LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => {
-            LocalHost::new(preset, seat, names).map(installed)
-        }
-    }
+    session::open(preset, seat, names, super::record_name(preset.seed))
+        .map(|game| installed(LocalHost::begun(game)))
 }
 
 /// Selects the recorded variant, rebuilds the game and checks the restart
@@ -33,48 +26,18 @@ pub fn install_resumed(
     names: &[String],
     hash: &str,
 ) -> Result<crate::InstalledHost, String> {
-    let first = record
-        .split(|byte| *byte == b'\n')
-        .next()
-        .ok_or("the record has no header")?;
-    let baylee_record::Line::Header { preset, .. } =
-        serde_json::from_slice(first).map_err(|_| "the record header is invalid")?
-    else {
-        return Err("the record has no header".into());
-    };
-    match preset.house_rules.loop_policy {
-        LoopPolicy::Off => resume::<NoLoopDetection>(record, name, seat, names, hash),
-        LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => {
-            resume::<DetectLoops>(record, name, seat, names, hash)
-        }
-    }
-}
-
-fn resume<D: LoopDetection>(
-    record: Vec<u8>,
-    name: &str,
-    seat: PlayerId,
-    names: &[String],
-    hash: &str,
-) -> Result<crate::InstalledHost, String> {
-    let host = LocalHost::<D>::resume_with_detection(record, name, seat, names)?;
+    let host = LocalHost::resumed(session::reopen(record, name, seat, names)?);
     if host.hash() != hash {
         return Err("the rebuilt game differs from the restart".into());
     }
     Ok(installed(host))
 }
 
-/// Puts the engine behind the renderer's non-blocking seam. On the worker
-/// the house searches as at a hosted table.
-fn installed<D: LoopDetection>(host: LocalHost<D>) -> crate::InstalledHost {
-    // PLATFORM-TODO(browser): a page has no worker for it yet, and on the frame's own thread a
-    // searched answer would hold the page for up to a second. The house plays without it there.
+/// Puts the engine behind the renderer's non-blocking seam.
+fn installed(host: LocalHost<Box<dyn Game>>) -> crate::InstalledHost {
+    // PLATFORM-TODO(browser): a page has no worker for it yet; it runs on the frame's own thread.
     #[cfg(not(target_arch = "wasm32"))]
-    let host = {
-        let mut host = host;
-        host.game.enable_search();
-        super::background::BackgroundHost::new(host)
-    };
+    let host = super::background::BackgroundHost::new(host);
     crate::InstalledHost(Box::new(host))
 }
 
@@ -82,7 +45,7 @@ fn installed<D: LoopDetection>(host: LocalHost<D>) -> crate::InstalledHost {
 mod tests {
     use super::*;
     use crate::host::{DuelHost, HostMessage};
-    use baylee_core::preset::SeatController;
+    use baylee_core::preset::{LoopPolicy, SeatController};
     use baylee_engine::choice::PlayerAction;
     use std::time::{Duration, Instant};
 

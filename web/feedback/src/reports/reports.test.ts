@@ -50,7 +50,7 @@ describe("the CSV export", () => {
         gateway: "(direct)",
         issue_number: 311,
         priority: "high",
-        assignee: "viktor",
+        assignee: "vesper",
         labels: ["ui", "lands"],
         source: "llm-seat",
       }),
@@ -63,7 +63,7 @@ describe("the CSV export", () => {
     expect(lines[1]).toContain(",gateway,,");
     expect(lines[2]).toContain(",(direct),direct,llm-seat,");
     expect(lines[2]).toContain(",311,");
-    expect(lines[2]).toContain(",high,viktor,ui lands,");
+    expect(lines[2]).toContain(",high,vesper,ui lands,");
     expect(lines[3]).toBe("");
   });
 });

@@ -2,9 +2,10 @@
 //! a release signed with the tests' key and a server on loopback.
 
 use super::*;
-use crate::launch::run;
+use crate::launch::{NEEDS_A_PROGRAM, run};
 use crate::testkit::{Answer, Release, Server, key, pace};
 use crate::wire::EXIT_NO_DATABASE;
+use baylee_package::{Names, release_tag};
 use serde_json::json;
 use std::os::unix::fs::OpenOptionsExt as _;
 
@@ -133,6 +134,34 @@ impl World {
         built
     }
 
+    /// Puts something else where the signature of a published version is,
+    /// made from its manifest.
+    fn sign(&self, version: &str, signature: impl FnOnce(&[u8]) -> Answer) {
+        let names = Names::of(version);
+        let tag = release_tag(&format!("v{version}"));
+        let mut answer = None;
+        self.server
+            .change(&format!("/download/{tag}/{}", names.manifest), |manifest| {
+                answer = Some(signature(&manifest));
+                Answer::Whole(manifest)
+            });
+        let path = format!("/download/{tag}/{}", names.signature);
+        self.server.put(&path, answer.unwrap());
+    }
+
+    /// How often the signature of a version was asked for.
+    fn looked_at(&self, version: &str) -> usize {
+        let signature = Names::of(version).signature;
+        let asked = self.server.asked();
+        asked.iter().filter(|p| p.ends_with(&signature)).count()
+    }
+
+    /// Whether the page says this of `version`.
+    fn says(&self, version: &str, what: &str) -> bool {
+        let said = self.told().update.result;
+        said.is_some_and(|said| said.contains(version) && said.contains(what))
+    }
+
     /// What GitHub lists as released.
     fn list(&self, versions: &[&str]) {
         let list: Vec<_> = versions
@@ -226,10 +255,17 @@ impl World {
     }
 
     fn told(&self) -> Told {
-        std::fs::read_to_string(self.at("home/told"))
-            .ok()
-            .and_then(|line| Told::read(&line))
-            .unwrap_or_default()
+        // It may be just being written.
+        for _ in 0..100 {
+            let Ok(line) = std::fs::read_to_string(self.at("home/told")) else {
+                break;
+            };
+            if let Some(told) = Told::read(&line) {
+                return told;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Told::default()
     }
 
     fn wish(&self, name: &str, text: &str) {
@@ -894,16 +930,13 @@ async fn a_release_the_operator_s_program_cannot_check_is_left_alone() {
     world.until("the second runs", up).await;
     world.publish_as(THIRD, &other);
     world.list(&[LAST, NEW]);
-    let says_so = |w: &World| {
-        let said = w.told().update.result;
-        said.is_some_and(|said| said.contains(LAST) && said.contains("newer program from you"))
-    };
+    let says_so = |w: &World| w.says(LAST, NEEDS_A_PROGRAM);
     world.until("the page says so", says_so).await;
     // Many a look later.
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(says_so(&world), "{:?}", world.told().update.result);
     assert_eq!(world.count("gateway"), 3, "nobody was stopped for it");
-    assert_eq!(world.fetched(LAST), 1);
+    assert_eq!(world.fetched(LAST), 0);
     assert_eq!(world.record().trial.unwrap().version, NEW);
     going.stop().await;
 
@@ -927,7 +960,111 @@ async fn a_release_the_operator_s_program_cannot_check_is_left_alone() {
     let record = world.record();
     assert!(record.bad.is_empty(), "{record:?}");
     assert!(record.trial.is_none_or(|trial| trial.version == NEW));
+
+    // Its release page gets the signature it lacked. The package is here, and
+    // so are the lines beside it the operator's program could not use.
+    assert!(world.packages().iter().any(|name| name.starts_with(LAST)));
+    let fetched = world.fetched(LAST);
+    world.sign(LAST, by(&[&other, &key()]));
+    world.until("the third runs after all", up).await;
+    assert_eq!(world.fetched(LAST), fetched);
     going.stop().await;
+}
+
+/// The lines of `signers` for a manifest, as the pipeline writes them.
+fn by(signers: &[&ed25519_dalek::SigningKey]) -> impl Fn(&[u8]) -> Answer {
+    move |manifest| {
+        let lines = signers
+            .iter()
+            .map(|key| baylee_package::sign(key, manifest));
+        Answer::Whole(lines.collect::<String>().into_bytes())
+    }
+}
+
+/// A release caught half published, or whose files are damaged, is called that
+/// and looked at again, whatever it was before; nobody is told to fetch
+/// another program for it, and nobody has to start the gateway again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_damaged_signature_is_looked_at_again_and_taken_once_it_is_mended() {
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish(SECOND);
+    world.sign(NEW, |_| Answer::Missing);
+    world.list(&[NEW]);
+    let going = go(world.setup(&own, &[]));
+    let line = |manifest: &[u8]| baylee_package::sign(&key(), manifest).into_bytes();
+    let damaged = "damaged or not all there yet";
+    world
+        .until("nothing is there", |w| w.says(NEW, damaged))
+        .await;
+    for cut in [0, 60, 88, 100] {
+        world.sign(NEW, |manifest| {
+            Answer::Whole(line(manifest)[..cut].to_vec())
+        });
+        let before = world.looked_at(NEW);
+        world
+            .until("it is looked at again", |w| w.looked_at(NEW) > before + 1)
+            .await;
+        assert!(world.says(NEW, damaged), "{cut}: {:?}", world.told().update);
+    }
+    world.sign(NEW, |_| Answer::Whole(line(b"another manifest")));
+    let before = world.looked_at(NEW);
+    world
+        .until("it is looked at again", |w| w.looked_at(NEW) > before + 1)
+        .await;
+    assert!(world.says(NEW, damaged), "{:?}", world.told().update);
+    assert_eq!((world.count("gateway"), world.fetched(NEW)), (1, 0));
+
+    world.sign(NEW, by(&[&key()]));
+    let up = |w: &World| w.record().trial.is_some_and(|t| t.up && t.version == NEW);
+    world.until("the second runs", up).await;
+    assert!(world.record().bad.is_empty());
+    going.stop().await;
+}
+
+/// A release no known key signed is out, and then its signature gets a line of
+/// a known one.
+async fn signed_anew(look: Duration) -> (World, Going) {
+    let other = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish_as(SECOND, &other);
+    world.list(&[NEW]);
+    let mut setup = world.setup(&own, &[]);
+    setup.pace.look = look;
+    let going = go(setup);
+    world
+        .until("the page says so", |w| w.says(NEW, NEEDS_A_PROGRAM))
+        .await;
+    world.sign(NEW, by(&[&other, &key()]));
+    (world, going)
+}
+
+async fn is_taken(world: World, going: Going) {
+    let up = |w: &World| w.record().trial.is_some_and(|t| t.up && t.version == NEW);
+    world.until("the second runs", up).await;
+    assert_eq!(world.fetched(NEW), 1);
+    going.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_release_of_an_unknown_key_is_taken_once_a_known_one_signs_it() {
+    let (world, going) = signed_anew(pace().look).await;
+    is_taken(world, going).await;
+}
+
+/// An administrator who moves the switch need not wait for the next look.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_moved_switch_looks_at_a_release_again_at_once() {
+    let (world, going) = signed_anew(Duration::from_hours(1)).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(world.looked_at(NEW), 1, "the next look is an hour away");
+    let choice = Choice {
+        mode: Some(Mode::Install),
+        ..Choice::default()
+    };
+    choice.write(&world.at("state")).unwrap();
+    is_taken(world, going).await;
 }
 
 /// What anybody could have put beside the gateway is not started, not even to
