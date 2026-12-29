@@ -10,6 +10,7 @@
 use crate::fixture::Postgres;
 use crate::run::{cargo, command};
 use anyhow::{Context, Result, bail, ensure};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -325,7 +326,7 @@ fn with_version(manifest: &str, version: &str) -> Result<String> {
             within = line == "[workspace.package]";
         }
         if within && line.starts_with("version = ") {
-            out.push_str(&format!("version = \"{version}\"\n"));
+            let _ = writeln!(out, "version = \"{version}\"");
             done += 1;
         } else {
             out.push_str(line);
