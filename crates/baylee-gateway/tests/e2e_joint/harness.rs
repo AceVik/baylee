@@ -519,7 +519,7 @@ impl World {
     /// A second player, for a table beside the one the first still sits at.
     pub async fn another_player(&mut self) {
         let account = uuid::Uuid::now_v7();
-        let (token, insert) = common::session_sql(account, "joint-too", "Joint Too");
+        let (token, insert) = common::session_sql(account, "joint-too", "JointToo");
         sql(&self.url(), &insert).await;
         self.token = token;
     }
@@ -629,7 +629,9 @@ impl World {
             {"pilot": "house", "level": "steady", "deck": deck}]});
         let host = Some(self.token.as_str());
         let (status, answer) = http(self.port, "POST", "/lab/tables", host, &body.to_string());
-        assert_eq!(status, 200, "{answer}");
+        if status != 200 {
+            return (status, answer, None);
+        }
         let opened: serde_json::Value = serde_json::from_str(&answer).expect("json");
         let id = opened["game_id"].as_str().expect("an id").to_owned();
         let seat = opened["chairs"][0].as_u64().expect("a chair");

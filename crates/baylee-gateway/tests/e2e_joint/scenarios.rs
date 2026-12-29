@@ -555,10 +555,15 @@ async fn a_release_that_dies_three_times_goes_back_and_the_page_says_so() {
                 world.release_of(T2).1.filter(|id| *id != last)
             })
             .await;
-        if time > 1 {
-            world.up(T2, 120).await;
-        }
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        // Until its supervisor has written that it came up, a few seconds
+        // after it answers: a death before that is a start that failed.
+        world
+            .wait("t2 written down as up", 120, || {
+                std::fs::read_to_string(world.dir.join("state/install.json"))
+                    .ok()
+                    .filter(|record| record.contains("\"up\":true"))
+            })
+            .await;
         signal("-KILL", id);
         last = id;
         saw(&format!("death {time} of t2's gateway"));
