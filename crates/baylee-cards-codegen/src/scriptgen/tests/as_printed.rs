@@ -181,6 +181,14 @@ fn a_target_is_somebodys_only_where_the_card_says_so() {
             "Creature.YouDontCtrl",
             "Target creature you don't control gets +2/+0 until end of turn.",
         ),
+        (
+            "Creature.OppCtrl",
+            "Target creature another player controls gets +2/+0 until end of turn.",
+        ),
+        (
+            "Creature.OppCtrl",
+            "Target creature of another player's gets +2/+0 until end of turn.",
+        ),
     ] {
         let theirs = line(target, printed);
         assert!(
@@ -188,6 +196,56 @@ fn a_target_is_somebodys_only_where_the_card_says_so() {
             "{target}: {theirs}"
         );
     }
+}
+
+/// Nobody controls a spell by a word of the card's: the player who cast it does.
+#[test]
+fn a_spell_is_whose_it_was_cast_by() {
+    let target = |printed: &str| {
+        let script = parse(&format!(
+            "Name:Ledger Echo\nManaCost:R\nTypes:Instant\n\
+             A:SP$ CopySpellAbility | ValidTgts$ Instant.YouCtrl,Sorcery.YouCtrl | TargetType$ Spell | SpellDescription$ {printed}\n\
+             Oracle:{printed}"
+        ));
+        script.rules[0]
+            .1
+            .contains("ValidTgts$ Instant.YouCtrl,Sorcery.YouCtrl")
+    };
+    assert!(target(
+        "Copy target instant or sorcery spell you cast. You may choose new targets for the copy."
+    ));
+    assert!(!target(
+        "Copy target instant or sorcery spell. You may choose new targets for the copy."
+    ));
+}
+
+/// One printed line that the script describes in two halves, the target in the first.
+#[test]
+fn half_a_line_is_held_against_the_whole_of_it() {
+    let line = |rest: &str| {
+        said(&format!(
+            "A:AB$ Pump | Cost$ T | ValidTgts$ Creature.YouCtrl | NumAtt$ +2 | SubAbility$ Read | SpellDescription$ Target creature gets +2/+0 until end of turn.\n\
+             SVar:Read:DB$ Draw | NumCards$ 1 | SpellDescription$ {rest}\n\
+             Oracle:{{T}}: Target creature gets +2/+0 until end of turn. {rest}"
+        ))
+    };
+    let anybodys = line("Then you draw a card, and each other player may draw one as well.");
+    assert!(!somebodys(&anybodys), "{anybodys}");
+}
+
+/// "Your graveyard" says where a target is only in the target's own sentence.
+#[test]
+fn a_graveyard_in_another_sentence_says_nothing_about_the_target() {
+    let line = |printed: &str| {
+        said(&format!(
+            "A:AB$ Pump | Cost$ T | ValidTgts$ Creature.YouCtrl | NumAtt$ +2 | SpellDescription$ {printed}\n\
+             Oracle:{{T}}: {printed}"
+        ))
+    };
+    let anybodys = line(
+        "Target creature gets +2/+0 until end of turn. Activate only if there is a card in your graveyard.",
+    );
+    assert!(!somebodys(&anybodys), "{anybodys}");
 }
 
 /// A script whose card text has no such line gives nothing to hold it against.

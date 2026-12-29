@@ -165,15 +165,19 @@ fn says_whose(line: &str, atom: &str) -> bool {
     match atom {
         // Only behind the "target" of the same sentence: "whenever a creature you
         // control attacks" says nothing about the target after it.
-        "YouCtrl" => {
-            line.contains("your graveyard")
-                || line
-                    .split(['.', ':', ';'])
-                    .filter_map(|sentence| sentence.split_once("target "))
-                    .any(|(_, of)| of.contains("control") || of.contains("you own"))
-        }
+        // A spell is somebody's who casts it: "target spell you cast".
+        "YouCtrl" => line.split(['.', ':', ';']).any(|sentence| {
+            sentence.split_once("target ").is_some_and(|(_, of)| {
+                sentence.contains("your graveyard")
+                    || ["control", "you own", "you cast"]
+                        .iter()
+                        .any(|words| of.contains(words))
+            })
+        }),
+        // "Another player controls", "each other player's".
         "OppCtrl" | "YouDontCtrl" => [
             "opponent",
+            "other player",
             "don't control",
             "nor control",
             "defending player",
@@ -213,6 +217,17 @@ fn described_lines(script: &CardScript) -> Vec<(String, Vec<Line>)> {
     rules.chain(modes).collect()
 }
 
+/// The printed line a description is about: the one that has it word for word, else
+/// the one that shares most of its words. A script may describe one line in two
+/// halves, and half a line shares too few words with the whole.
+fn printed_line<'a>(card: &'a str, described: &str) -> Option<&'a str> {
+    let mut whole = card.lines().filter(|line| line.contains(described));
+    match (whole.next(), whole.next()) {
+        (Some(line), None) if !described.is_empty() => Some(line),
+        _ => line_described(card, described),
+    }
+}
+
 /// "Target creature" and no word about whose: a line that lets a player choose
 /// only among their own creatures, or only among an opponent's, asks for more
 /// than the card does (CR 115.1). It is held against the printed line that its
@@ -224,7 +239,7 @@ fn anybodys_target(script: &mut CardScript) {
     let mut said: Vec<(Line, Vec<Option<&str>>)> = Vec::new();
     for (described, lines) in described_lines(script) {
         let line_of_the_card =
-            line_described(&card, &described).filter(|line| line.contains("target "));
+            printed_line(&card, described.trim()).filter(|line| line.contains("target "));
         for line in lines {
             if param(text(script, &line), "ValidTgts").is_none() {
                 continue;
