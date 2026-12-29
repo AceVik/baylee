@@ -2127,3 +2127,31 @@ not, because a hole in a sum of lengths needs a frame built for it:
 
 A second finding came from the payload itself: `ResumeGame { last_seq: 0 }` sent the whole view and not the payload, so
 a reader that had lost printings could never have got them back. It sends both now.
+
+## Grants that ended, kept until the triggers are read (2026-12-29)
+
+From rules revision 8 on a grant that a departure ends is kept until the triggers of that
+departure are collected (`trigger/ended_grants.rs`). `cargo bench -p baylee-engine --bench
+basics`, before and after, both with `rules_revision: 8` in the bench's preset, on a shared
+Linux machine of 24 threads under a load of 22 to 59. Twelve rounds in changing order,
+pinned to one core, median of the rounds. "Same" is the program from before against a copy
+of itself: what the machine alone makes of nothing.
+
+| Path | Before | After | Change | Same |
+|---|---|---|---|---|
+| `engine/priority_pass_x4` | 90.8 µs | 92.8 µs | +2.1 % | +1.9 % |
+| `layers/refresh_x8` | 34.8 µs | 34.7 µs | −0.4 % | +0.6 % |
+| `layers/refresh_x32` | 91.1 µs | 90.2 µs | −1.1 % | +2.3 % |
+| `zones/wrath_60_exile_0` | 123.0 µs | 121.1 µs | −1.5 % | −1.3 % |
+| `zones/wrath_60_exile_800` | 453.7 µs | 423.4 µs | −6.7 % | −6.2 % |
+| `combat/attack_to_blocks_100` | 374.8 µs | 368.5 µs | −1.7 % | −0.6 % |
+| `state/clone` | 4.68 µs | 4.43 µs | −5.2 % | −1.5 % |
+| `state/snapshot_hash` | 4.76 µs | 4.52 µs | −5.0 % | −4.0 % |
+
+No path got slower by more than the machine's own spread, and no gain is claimed: a
+difference below about 6 % does not show in this run. No bench has a board whose grants
+end, so the cost of keeping them is not in the table.
+
+The fastest round is the wrong number under load. Taken from it, the program differed from
+its own copy by up to 30 %, and a first run without the copy showed the change 36 % faster
+at a layer refresh it does not touch.

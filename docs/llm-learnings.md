@@ -9935,3 +9935,22 @@ their Oracle text, and what they needed from the engine.
 - **An attacking creature is not always one's own.** "Target attacking creature" on a
   card that triggers when its player attacks differs from "you control" only where a
   teammate attacks too, so its test plays a team (`lk::team_game_at`).
+
+## 2026-12-29 — What a creature was given, asked after it died
+
+- **"Until its source leaves" ends before the question is asked.** The triggers are
+  collected after the move, and by then the grant that made the creature say "when
+  this dies" is gone. Whatever a departure ends has to be kept until that departure
+  has been read, with the last event it stood for (`trigger/ended_grants.rs`).
+- **Look for the way a grant ends, not for the card.** One fault had six ways in: the
+  source leaves, the giver left earlier, a counter goes with the creature, a condition
+  stops being true, a soulbond pair breaks, "triggers an additional time" dies with
+  its board. Each has a test in `mechanics_tests/granted_last_words.rs`.
+- **A test at two revisions names what changed.** `now_and_before` plays one board at 7
+  and at the current revision and compares both numbers. A case that is equal at both
+  is worth keeping as well: it says what was right already (granted undying, a
+  creature that died as a copy).
+- **Card tests forced to a revision fail for two reasons.** With
+  `BAYLEE_TEST_RULES_REVISION=8` a test of old behaviour fails because it is old.
+  Compare the failures at the revision before with those at this one, then run the
+  shared ones without the override.
