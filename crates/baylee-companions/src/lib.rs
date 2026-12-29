@@ -24,6 +24,7 @@ mod assemble;
 mod child;
 pub mod fetch;
 pub mod launch;
+pub mod lines;
 pub mod locks;
 pub mod parts;
 mod record;

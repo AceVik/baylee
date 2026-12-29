@@ -1,30 +1,85 @@
-//! The machine: what it carried over the last hours, its engines, its backup.
+//! The machine: how it is right now ([`health`]), what it carried over the last
+//! hours and days ([`charts`]), its engines, and its [`database`] with the
+//! backup.
 
-use super::super::moments::seconds;
+use serde::Deserialize as _;
+use serde::de::IntoDeserializer as _;
+use serde::de::value::Error as ValueError;
+
+use super::super::moments::{day_number, seconds};
 use super::super::orders::{Intent, update_mode};
 use super::super::wanted::Wanted;
 use super::super::{Answered, Question};
-use super::now::{BYTES, engines as engines_busy, full, used};
+use super::now::{engines as engines_busy, full, used};
 use super::{
-    Act, Block, Cell, Column, Control, Cx, Hue, Page, Phrase, Plot, Row, Scale, Series, Shape,
-    State, Table, Tile, Tone, Weight, halves,
+    Act, Block, Cell, Column, Control, Cx, Page, Phrase, Row, State, Table, Tile, Tone, Weight,
+    halves,
 };
 use crate::manage::answers::{Agent, Metrics};
-use crate::manage::history::Column as Measured;
+use crate::manage::machine::PlaceName;
 use crate::manage::say;
 use crate::manage::server::{
-    CardTable, Part, Server, ServerHistory, UpdateMode, UpdateStage, UpdateTrouble, Updates,
+    CardTable, Part, Server, UpdateMode, UpdateStage, UpdateTrouble, Updates,
 };
 
-/// How many places the last hour is drawn in where the gateway keeps only
-/// that.
-const HOUR_PLACES: usize = 60;
+mod charts;
+mod database;
+mod health;
+
+/// From where on somebody is told that the memory is full, and that a disk is.
+const MEMORY_LIMIT: f64 = 0.9;
+const DISK_LIMIT: f64 = 0.85;
+
+/// Of when a figure is that was read at `read`, where that is longer than `fresh`
+/// seconds before the gateway answered: by its clock alone.
+fn aged(cx: &Cx<'_>, answered: &str, read: Option<&str>, fresh: i64) -> Option<String> {
+    let (answered, read) = (seconds(answered)?, seconds(read?)?);
+    let moment = || cx.clock.moment(cx.lang, read);
+    (answered - read > fresh).then(|| Phrase::ManageUpdated.fill(cx.lang, &[&moment()]))
+}
 
 fn metrics<'a>(cx: &Cx<'a>) -> Option<&'a Metrics> {
     match cx.know(&Wanted::Metrics)? {
         Answered::Metrics(metrics) => Some(metrics),
         _ => None,
     }
+}
+
+/// What a part of the gateway is called; none for one this client does not
+/// know.
+pub(super) fn part_name(cx: &Cx<'_>, part: &str) -> Option<String> {
+    Some(cx.text(match part {
+        "agent" => Phrase::ManagePartAgent,
+        "card-table" => Phrase::ManageCardTable,
+        "ranked" => Phrase::ManagePartRanked,
+        "central" => Phrase::ManagePartCentral,
+        "address" => Phrase::ManagePartAddress,
+        "who-comes-in" => Phrase::ManagePartDoor,
+        "updates" => Phrase::ManageUpdates,
+        _ => return None,
+    }))
+}
+
+/// What a place the gateway keeps files in is called.
+pub(super) fn place_name(cx: &Cx<'_>, place: &str) -> String {
+    let place: Result<_, ValueError> = PlaceName::deserialize(place.into_deserializer());
+    cx.text(health::named(place.unwrap_or_default()))
+}
+
+/// The last day in two charts, for the front page.
+pub(super) fn a_day(cx: &Cx<'_>) -> Block {
+    let server = match cx.at_gateway(Question::Server { hours: 24 }) {
+        Ok(Answered::Server(server)) => server,
+        Ok(_) => return Block::State(State::Loading),
+        Err(state) => return Block::State(state),
+    };
+    let memory = metrics(cx).and_then(|metrics| metrics.host.mem_total);
+    charts::front(cx, server, memory)
+}
+
+/// The database and its backup.
+pub(super) fn database(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
+    database::database(cx, controls)
 }
 
 pub(super) fn server(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
@@ -36,21 +91,34 @@ pub(super) fn server(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
         let Some(metrics) = metrics(cx) else {
             return cx.get(&Wanted::Metrics).map(|_| Vec::new());
         };
-        let mut page = vec![Block::Tiles(tiles(cx, metrics, None))];
-        page.extend(last_hour(cx, metrics));
+        let mut tiles = used(cx, metrics);
+        tiles.extend(answers(cx, metrics));
+        tiles.extend(carried(cx, metrics));
+        let mut page = vec![Block::Tiles(tiles)];
+        page.extend(charts::last_hour(cx, metrics));
         page.push(Block::Table(hosts(cx, agents)));
         return Ok(page);
     }
-    controls.push(cx.hours());
-    let Answered::Server(server) = cx.at_gateway(Question::Server {
-        hours: cx.desk.hours,
-    })?
-    else {
+    controls.push(cx.choice_of_hours());
+    let Answered::Server(server) = cx.at_gateway(Question::Server { hours: cx.hours() })? else {
         return Err(State::Loading);
     };
+    // A gateway from before it said more of its machine has all of it in tiles.
+    let machine = health::known(cx);
+    let metrics = metrics(cx);
     let mut page = Vec::new();
-    if let Some(metrics) = metrics(cx) {
-        let mut tiles = tiles(cx, metrics, Some(server));
+    if let Some(machine) = machine {
+        let cpu = metrics.and_then(|metrics| metrics.now.as_ref()?.cpu);
+        page.push(health::right_now(cx, machine, cpu));
+    }
+    if let Some(metrics) = metrics {
+        let mut tiles = Vec::new();
+        if machine.is_none() {
+            tiles.extend(used(cx, metrics));
+            tiles.extend(answers(cx, metrics));
+        }
+        tiles.extend(carried(cx, metrics));
+        tiles.extend(kept(cx, server, machine.is_none()));
         tiles.push(engines_busy(cx, agents));
         page.push(Block::Tiles(tiles));
     }
@@ -61,30 +129,53 @@ pub(super) fn server(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     if !server.parts.is_empty() {
         page.push(Block::Table(parts(cx, &server.parts)));
     }
-    page.extend(over_time(cx, server));
+    let Some(machine) = machine else {
+        page.extend(charts::over_a_day(cx, server));
+        page.push(halves(
+            Block::Table(engines(cx, server)),
+            Block::Table(hosts(cx, agents)),
+        ));
+        return Ok(page);
+    };
+    let memory = machine.memory.map(|memory| memory.total);
+    page.extend(charts::over_time(cx, server, memory));
+    if let Some(since) = server.kept_since.as_deref().and_then(day_number) {
+        let since = cx.clock.day(cx.lang, since);
+        page.push(Block::Note(
+            Phrase::ManageMeasuredSince.fill(cx.lang, &[&since]),
+            Tone::Quiet,
+        ));
+    }
+    page.push(Block::Table(health::engines(cx, &machine.engines)));
     page.push(halves(
-        Block::Table(engines(cx, server)),
+        Block::Table(health::places(cx, machine)),
         Block::Table(hosts(cx, agents)),
     ));
+    page.push(health::about(cx, machine));
     Ok(page)
 }
 
-/// What is used right now.
-fn tiles(cx: &Cx<'_>, metrics: &Metrics, server: Option<&Server>) -> Vec<Tile> {
+/// How fast the database answers, and its size.
+fn answers(cx: &Cx<'_>, metrics: &Metrics) -> Option<Tile> {
+    let sample = metrics.now.as_ref()?;
+    Some(
+        Tile::new(
+            cx.text(Phrase::ManageDatabase),
+            say::or_unknown(cx.lang, sample.db_ms, say::millis),
+        )
+        .noted(format!(
+            "{}: {}",
+            cx.text(Phrase::ManageDatabaseSize),
+            say::or_unknown(cx.lang, metrics.host.db_size, say::bytes)
+        )),
+    )
+}
+
+/// What the gateway carries right now.
+fn carried(cx: &Cx<'_>, metrics: &Metrics) -> Vec<Tile> {
     let lang = cx.lang;
-    let mut tiles = used(cx, metrics);
+    let mut tiles = Vec::new();
     if let Some(sample) = &metrics.now {
-        tiles.push(
-            Tile::new(
-                cx.text(Phrase::ManageDatabase),
-                say::or_unknown(lang, sample.db_ms, say::millis),
-            )
-            .noted(format!(
-                "{}: {}",
-                cx.text(Phrase::ManageDatabaseSize),
-                say::or_unknown(lang, metrics.host.db_size, say::bytes)
-            )),
-        );
         tiles.push(
             Tile::new(
                 cx.text(Phrase::ManageConnections),
@@ -123,28 +214,35 @@ fn tiles(cx: &Cx<'_>, metrics: &Metrics, server: Option<&Server>) -> Vec<Tile> {
             .meant(full(sample.gateway_cpu)),
         );
     }
-    if let Some(server) = server {
-        let errors = server.errors;
-        let worst = if errors.last_5m > 0 {
-            Tone::Bad
-        } else if errors.last_hour > 0 {
-            Tone::Warn
-        } else {
-            Tone::Plain
-        };
-        tiles.push(
-            Tile::new(
-                cx.text(Phrase::ManageFailedRequests),
-                cx.count(errors.last_hour),
-            )
-            .noted(Phrase::ManageErrorsIn.fill(
-                lang,
-                &[&cx.count(errors.last_5m), &cx.count(errors.last_24h)],
-            ))
-            .meant(worst),
-        );
-        tiles.extend(server.card_table.map(|table| card_table(cx, table)));
-        tiles.extend(server.updates.as_ref().map(|of| updates(cx, of)));
+    tiles
+}
+
+/// What went wrong, what is kept up to date, and since when the gateway runs;
+/// the backup too where no page of the database has it.
+fn kept(cx: &Cx<'_>, server: &Server, with_backup: bool) -> Vec<Tile> {
+    let lang = cx.lang;
+    let errors = server.errors;
+    let worst = if errors.last_5m > 0 {
+        Tone::Bad
+    } else if errors.last_hour > 0 {
+        Tone::Warn
+    } else {
+        Tone::Plain
+    };
+    let mut tiles = vec![
+        Tile::new(
+            cx.text(Phrase::ManageFailedRequests),
+            cx.count(errors.last_hour),
+        )
+        .noted(Phrase::ManageErrorsIn.fill(
+            lang,
+            &[&cx.count(errors.last_5m), &cx.count(errors.last_24h)],
+        ))
+        .meant(worst),
+    ];
+    tiles.extend(server.card_table.map(|table| card_table(cx, table)));
+    tiles.extend(server.updates.as_ref().map(|of| updates(cx, of)));
+    if with_backup {
         let backup = server.backup.as_ref().and_then(|b| seconds(&b.at));
         tiles.push(backup.map_or_else(
             || {
@@ -157,15 +255,15 @@ fn tiles(cx: &Cx<'_>, metrics: &Metrics, server: Option<&Server>) -> Vec<Tile> {
                     .noted(Phrase::ManageAgo.fill(lang, &[&say::duration(lang, ago)]))
             },
         ));
-        if let Some(at) = seconds(&server.started_at) {
-            tiles.push(
-                Tile::new(
-                    cx.text(Phrase::ManageUptime),
-                    say::duration(lang, cx.clock.since(at)),
-                )
-                .noted(cx.clock.moment(lang, at)),
-            );
-        }
+    }
+    if let Some(at) = seconds(&server.started_at) {
+        tiles.push(
+            Tile::new(
+                cx.text(Phrase::ManageUptime),
+                say::duration(lang, cx.clock.since(at)),
+            )
+            .noted(cx.clock.moment(lang, at)),
+        );
     }
     tiles
 }
@@ -275,16 +373,7 @@ fn parts(cx: &Cx<'_>, parts: &[Part]) -> Table {
     let rows = parts
         .iter()
         .map(|part| {
-            let name = match part.part.as_str() {
-                "agent" => cx.text(Phrase::ManagePartAgent),
-                "card-table" => cx.text(Phrase::ManageCardTable),
-                "ranked" => cx.text(Phrase::ManagePartRanked),
-                "central" => cx.text(Phrase::ManagePartCentral),
-                "address" => cx.text(Phrase::ManagePartAddress),
-                "who-comes-in" => cx.text(Phrase::ManagePartDoor),
-                "updates" => cx.text(Phrase::ManageUpdates),
-                other => other.to_owned(),
-            };
+            let name = part_name(cx, &part.part).unwrap_or_else(|| part.part.clone());
             let (state, tone) = match part.state.as_str() {
                 "starting" => (cx.text(Phrase::ManagePartStarting), Tone::Warn),
                 "running" => (cx.text(Phrase::ManagePartRunning), Tone::Good),
@@ -324,177 +413,7 @@ fn parts(cx: &Cx<'_>, parts: &[Part]) -> Table {
     }
 }
 
-/// A chart of columns the gateway measured.
-fn chart(
-    cx: &Cx<'_>,
-    id: &'static str,
-    title: Phrase,
-    scale: Scale,
-    at: &[u64],
-    series: Vec<(Phrase, Hue, &[Option<f64>])>,
-) -> Block {
-    let places = at
-        .iter()
-        .map(|at| {
-            let at = i64::try_from(*at).unwrap_or(0);
-            (cx.clock.moment(cx.lang, at), cx.clock.hour(at))
-        })
-        .collect::<Vec<_>>();
-    let count = places.len();
-    let clock = at
-        .iter()
-        .map(|at| cx.clock.of_day(i64::try_from(*at).unwrap_or(0)))
-        .collect();
-    Block::Plot(Plot {
-        clock,
-        id,
-        title: cx.text(title),
-        note: None,
-        shape: Shape::Lines,
-        scale,
-        places,
-        along: cx.text(Phrase::ManageWhen),
-        series: series
-            .into_iter()
-            .map(|(name, hue, values)| {
-                let mut values = values.to_vec();
-                values.resize(count, None);
-                Series {
-                    name: cx.text(name),
-                    hue,
-                    values,
-                }
-            })
-            .collect(),
-        ..Plot::default()
-    })
-}
-
-fn over_time(cx: &Cx<'_>, server: &Server) -> Vec<Block> {
-    let ServerHistory {
-        at,
-        cpu,
-        mem_used,
-        disk_used,
-        sockets,
-        games,
-        requests,
-        errors,
-        db_ms,
-        db_ms_max,
-    } = &server.history;
-    let one = |id, title, scale, series| chart(cx, id, title, scale, at, series);
-    vec![
-        halves(
-            one(
-                "cpu",
-                Phrase::ManageCpu,
-                Scale::Share,
-                vec![(Phrase::ManageCpu, Hue::One, cpu)],
-            ),
-            one(
-                "memory",
-                Phrase::ManageMemory,
-                BYTES,
-                vec![(Phrase::ManageMemory, Hue::One, mem_used)],
-            ),
-        ),
-        halves(
-            one(
-                "people",
-                Phrase::ManageCarried,
-                Scale::Count,
-                vec![
-                    (Phrase::ManageConnections, Hue::One, sockets),
-                    (Phrase::ManageRunningGames, Hue::Two, games),
-                ],
-            ),
-            one(
-                "database",
-                Phrase::ManageDatabase,
-                Scale::Millis,
-                vec![
-                    (Phrase::ManageMiddle, Hue::One, db_ms),
-                    (Phrase::ManageSlowest, Hue::Two, db_ms_max),
-                ],
-            ),
-        ),
-        halves(
-            one(
-                "requests",
-                Phrase::ManageRequests,
-                Scale::Rate,
-                vec![(Phrase::ManageRequests, Hue::One, requests)],
-            ),
-            one(
-                "errors",
-                Phrase::ManageFailedRequests,
-                Scale::Count,
-                vec![(Phrase::ManageFailedRequests, Hue::One, errors)],
-            ),
-        ),
-        one(
-            "disk",
-            Phrase::ManageDisk,
-            BYTES,
-            vec![(Phrase::ManageDisk, Hue::One, disk_used)],
-        ),
-    ]
-}
-
-/// The last hour of a gateway that keeps no more.
-fn last_hour(cx: &Cx<'_>, metrics: &Metrics) -> Vec<Block> {
-    let newest = cx
-        .desk
-        .history
-        .since()
-        .map_or(cx.clock.now, |at| i64::try_from(at).unwrap_or(0));
-    let step = 3600 / HOUR_PLACES as i64;
-    let at: Vec<u64> = (0..HOUR_PLACES as i64)
-        .map(|place| u64::try_from(newest - (HOUR_PLACES as i64 - 1 - place) * step).unwrap_or(0))
-        .collect();
-    // `bars` says shares of the most: turned back into what was measured.
-    let measured = |column: Measured| -> Vec<Option<f64>> {
-        let most = cx.desk.history.most(column);
-        cx.desk
-            .history
-            .bars(column, HOUR_PLACES, metrics.keep, most)
-            .into_iter()
-            .map(|share| share.map(|share| f64::from(share) * most))
-            .collect()
-    };
-    let one = |id, title: Phrase, scale, column| {
-        chart(
-            cx,
-            id,
-            title,
-            scale,
-            &at,
-            vec![(title, Hue::One, &measured(column))],
-        )
-    };
-    vec![
-        halves(
-            one("cpu", Phrase::ManageCpu, Scale::Share, Measured::Cpu),
-            one("memory", Phrase::ManageMemory, BYTES, Measured::Memory),
-        ),
-        halves(
-            one(
-                "database",
-                Phrase::ManageDatabase,
-                Scale::Millis,
-                Measured::Database,
-            ),
-            one(
-                "answers",
-                Phrase::ManageAnswer,
-                Scale::Millis,
-                Measured::Answer,
-            ),
-        ),
-    ]
-}
-
+/// The engines by their build, where the gateway does not name them one by one.
 fn engines(cx: &Cx<'_>, server: &Server) -> Table {
     let lang = cx.lang;
     let rows = server

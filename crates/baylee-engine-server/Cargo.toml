@@ -31,7 +31,7 @@ baylee-engine-runner.workspace = true
 baylee-gamehost = { workspace = true, features = ["foresight"] }
 baylee-protocol.workspace = true
 baylee-view.workspace = true
-baylee-worker.workspace = true
+baylee-worker = { workspace = true, features = ["log"] }
 baylee-tower = { workspace = true, optional = true }
 baylee-tower-api = { workspace = true, optional = true }
 baylee-tower-content = { workspace = true, optional = true }
@@ -41,7 +41,6 @@ serde_json.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

@@ -275,3 +275,26 @@ fn kept(
     }
     out
 }
+
+/// What kind of a thing `of` is, the first word of its `Debug`, for a log that
+/// others than its players read: `ChooseCards`, without the cards.
+#[must_use]
+pub fn named(of: &impl std::fmt::Debug) -> String {
+    struct First(String);
+    impl std::fmt::Write for First {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            for letter in text.chars() {
+                // The rest may be a page long, and is not made.
+                if !letter.is_alphanumeric() {
+                    return Err(std::fmt::Error);
+                }
+                self.0.push(letter);
+            }
+            Ok(())
+        }
+    }
+    let mut first = First(String::new());
+    // It breaks off behind the word.
+    let _ = std::fmt::Write::write_fmt(&mut first, format_args!("{of:?}"));
+    first.0
+}

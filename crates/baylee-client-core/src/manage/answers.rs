@@ -14,11 +14,29 @@ pub enum Role {
     Gateway,
 }
 
+/// How much this gateway's operator lets be ordered from the client.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cap {
+    /// Everything there is an order for.
+    All,
+    /// Nothing.
+    Off,
+    /// What is about people, cards, tables and announcements, and nothing about
+    /// the gateway itself. A gateway from before the cap has no other orders.
+    #[default]
+    #[serde(other)]
+    Play,
+}
+
 /// `GET /manage/overview`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Overview {
     /// As what the reader looks.
     pub role: Role,
+    /// What may be ordered here.
+    #[serde(default)]
+    pub orders: Cap,
     /// The gateway's counts.
     pub stats: Stats,
 }

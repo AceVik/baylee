@@ -157,6 +157,10 @@ GRANT SELECT, INSERT, UPDATE (messages) ON central_identity.chat_days TO central
 GRANT SELECT, INSERT ON central_identity.ranked_waits TO central_runtime;
 -- The installer's word that no new match is made (migration 000083): only read.
 GRANT SELECT ON central_identity.ranked_pause TO central_runtime;
+-- Whom an administrator keeps out of ranked matches, until when and why (migration
+-- 000085, docs/administration.md §"From the game client").
+GRANT SELECT, INSERT, DELETE, UPDATE (set_at, until, reason)
+  ON central_identity.ranked_bars TO central_runtime;
 -- The country counts (migration 000070, docs/administration.md "Countries"): the
 -- runtime adds to a month's count and changes nothing else; the sweep deletes.
 GRANT SELECT, INSERT (month, country, event, count), UPDATE (count)

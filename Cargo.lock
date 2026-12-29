@@ -147,7 +147,7 @@ checksum = "bc537ff0e1c48739abe9c70a6208aa8805613be42fe540d67ea28860e9ce3fa3"
 dependencies = [
  "binrw",
  "strum 0.27.2",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "typed-builder",
 ]
 
@@ -210,7 +210,7 @@ dependencies = [
  "ndk-context",
  "ndk-sys",
  "num_enum",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -970,7 +970,7 @@ dependencies = [
  "jni 0.22.5",
  "libc",
  "re_rav1d",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -1801,7 +1801,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "ureq",
 ]
 
@@ -1929,7 +1929,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -2268,7 +2268,7 @@ dependencies = [
  "postcard",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
 ]
 
@@ -2300,7 +2300,7 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -2402,7 +2402,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
  "xxhash-rust",
 ]
@@ -2503,7 +2503,6 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
- "tracing-subscriber",
  "url",
  "uuid",
 ]
@@ -2530,7 +2529,7 @@ dependencies = [
  "getrandom 0.4.4",
  "prost",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
 ]
 
@@ -2626,6 +2625,7 @@ dependencies = [
  "baylee-tower-store",
  "baylee-train",
  "baylee-view",
+ "baylee-worker",
  "baylee-world-protocol",
  "bytes",
  "central-api",
@@ -2657,12 +2657,14 @@ dependencies = [
  "tempfile",
  "time",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite 0.30.0",
  "tracing",
  "tracing-subscriber",
  "ureq",
  "url",
  "uuid",
+ "webpki-roots 1.0.12",
  "zeroize",
 ]
 
@@ -2761,7 +2763,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "zeroize",
 ]
 
@@ -2837,7 +2839,7 @@ dependencies = [
  "futures-util",
  "socket2",
  "sysinfo",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite 0.30.0",
@@ -2870,7 +2872,7 @@ name = "baylee-party-firewall"
 version = "0.5.4-beta.o1"
 dependencies = [
  "baylee-party-wire",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "windows",
  "windows-sys 0.101.0",
 ]
@@ -2881,7 +2883,7 @@ version = "0.5.4-beta.o1"
 dependencies = [
  "baylee-party-trust",
  "baylee-party-wire",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite 0.30.0",
@@ -2898,7 +2900,7 @@ dependencies = [
  "rustls",
  "sha2 0.11.3",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tungstenite 0.30.0",
  "uuid",
  "zeroize",
@@ -2915,7 +2917,7 @@ dependencies = [
  "rand_core 0.10.1",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
  "zeroize",
 ]
@@ -2975,7 +2977,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -2992,7 +2994,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "url",
  "uuid",
@@ -3033,7 +3035,7 @@ dependencies = [
  "rand_chacha 0.10.1",
  "sha2 0.11.3",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "x25519-dalek",
  "zeroize",
 ]
@@ -3167,7 +3169,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
 ]
 
@@ -3195,7 +3197,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
 ]
 
@@ -3250,7 +3252,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "sysinfo",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "url",
@@ -3273,7 +3275,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "url",
  "uuid",
@@ -3385,6 +3387,8 @@ version = "0.5.4-beta.o1"
 dependencies = [
  "sysinfo",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -3421,7 +3425,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
 ]
 
@@ -3449,7 +3453,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
 ]
 
@@ -3463,7 +3467,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
@@ -3554,7 +3558,7 @@ dependencies = [
  "ron",
  "serde",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "thread_local",
  "tracing",
  "uuid",
@@ -3610,7 +3614,7 @@ dependencies = [
  "ctrlc",
  "downcast-rs 2.0.2",
  "log",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "variadics_please",
  "wasm-bindgen",
  "web-sys",
@@ -3653,7 +3657,7 @@ dependencies = [
  "ron",
  "serde",
  "stackfuture",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "ureq",
  "uuid",
@@ -3713,7 +3717,7 @@ dependencies = [
  "downcast-rs 2.0.2",
  "serde",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "wgpu-types",
 ]
 
@@ -3746,7 +3750,7 @@ dependencies = [
  "derive_more",
  "encase",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "wgpu-types",
 ]
 
@@ -3791,7 +3795,7 @@ dependencies = [
  "bevy_reflect",
  "itertools 0.14.0",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "variadics_please",
 ]
 
@@ -3894,7 +3898,7 @@ dependencies = [
  "serde",
  "slotmap",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "variadics_please",
 ]
 
@@ -4007,7 +4011,7 @@ dependencies = [
  "bevy_platform",
  "bevy_time",
  "gilrs",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
 ]
 
@@ -4102,7 +4106,7 @@ dependencies = [
  "rectangle-pack",
  "ruzstd",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "wgpu-types",
 ]
@@ -4121,7 +4125,7 @@ dependencies = [
  "derive_more",
  "log",
  "smol_str",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -4139,7 +4143,7 @@ dependencies = [
  "bevy_reflect",
  "bevy_window",
  "log",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -4276,7 +4280,7 @@ dependencies = [
  "bevy_utils",
  "encase",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "variadics_please",
  "wgpu-types",
@@ -4306,7 +4310,7 @@ dependencies = [
  "libm",
  "rand 0.10.5",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "variadics_please",
 ]
 
@@ -4334,7 +4338,7 @@ dependencies = [
  "glam",
  "half",
  "hexasphere",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "wgpu-types",
 ]
@@ -4384,7 +4388,7 @@ dependencies = [
  "offset-allocator",
  "smallvec",
  "static_assertions",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "wgpu-types",
 ]
@@ -4460,7 +4464,7 @@ dependencies = [
  "bevy_shader",
  "bevy_utils",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
 ]
 
@@ -4493,7 +4497,7 @@ dependencies = [
  "serde",
  "smallvec",
  "smol_str",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
  "variadics_please",
  "wgpu-types",
@@ -4561,7 +4565,7 @@ dependencies = [
  "send_wrapper",
  "smallvec",
  "static_assertions",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "variadics_please",
  "wasm-bindgen",
@@ -4600,7 +4604,7 @@ dependencies = [
  "bevy_scene_macros",
  "bevy_utils",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "variadics_please",
 ]
@@ -4629,7 +4633,7 @@ dependencies = [
  "bevy_reflect",
  "bevy_utils",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "wesl",
  "wgpu-types",
@@ -4648,7 +4652,7 @@ dependencies = [
  "rand 0.10.5",
  "rand_distr",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -4784,7 +4788,7 @@ dependencies = [
  "smol_str",
  "swash",
  "sys-locale",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "wgpu-types",
 ]
@@ -4818,7 +4822,7 @@ dependencies = [
  "bevy_utils",
  "derive_more",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -4854,7 +4858,7 @@ dependencies = [
  "smallvec",
  "swash",
  "taffy",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "uuid",
 ]
@@ -5005,7 +5009,7 @@ dependencies = [
  "derive_more",
  "ron",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "uuid",
 ]
 
@@ -5302,7 +5306,7 @@ dependencies = [
 [[package]]
 name = "central-api"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -5315,7 +5319,7 @@ dependencies = [
 [[package]]
 name = "central-client"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -5327,7 +5331,7 @@ dependencies = [
 [[package]]
 name = "central-crypto"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "argon2",
  "base64ct",
@@ -5345,7 +5349,7 @@ dependencies = [
  "sha2 0.10.9",
  "sha2 0.11.3",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "x25519-dalek",
  "zeroize",
 ]
@@ -5353,7 +5357,7 @@ dependencies = [
 [[package]]
 name = "central-funding"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "central-api",
  "form_urlencoded",
@@ -5367,7 +5371,7 @@ dependencies = [
 [[package]]
 name = "central-http"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -5398,7 +5402,7 @@ dependencies = [
 [[package]]
 name = "central-identity"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -5416,7 +5420,7 @@ dependencies = [
 [[package]]
 name = "central-mail"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "central-api",
  "getrandom 0.4.4",
@@ -5429,7 +5433,7 @@ dependencies = [
 [[package]]
 name = "central-migration"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "sea-orm",
 ]
@@ -5437,7 +5441,7 @@ dependencies = [
 [[package]]
 name = "central-outbound"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "ureq",
 ]
@@ -5445,7 +5449,7 @@ dependencies = [
 [[package]]
 name = "central-picture"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "sha2 0.11.3",
 ]
@@ -5453,12 +5457,12 @@ dependencies = [
 [[package]]
 name = "central-policy"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 
 [[package]]
 name = "central-postgres"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=2840d69bd6d35a34e8af539acfe09d09f0a781f0#2840d69bd6d35a34e8af539acfe09d09f0a781f0"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=9f42822d5efaab134ac2240f68112eb3f75ddf5c#9f42822d5efaab134ac2240f68112eb3f75ddf5c"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -5636,7 +5640,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6364,7 +6368,7 @@ dependencies = [
  "binrw",
  "plist",
  "strum 0.28.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "typed-builder",
 ]
 
@@ -6458,7 +6462,7 @@ checksum = "b1acbc46b960480c4959213714511e22f9a2e0d361520693bcf5057b5924f53e"
 dependencies = [
  "const_panic",
  "encase_derive",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6703,7 +6707,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
 dependencies = [
  "memchr",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -7130,7 +7134,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "log",
  "presser",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "windows",
 ]
 
@@ -7872,7 +7876,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "windows-link 0.100.0",
 ]
 
@@ -8397,7 +8401,7 @@ dependencies = [
  "once_cell",
  "rustc-hash 1.1.0",
  "spirv",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "unicode-ident",
 ]
 
@@ -8411,7 +8415,7 @@ dependencies = [
  "indexmap",
  "rustc-hash 1.1.0",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -9165,7 +9169,7 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 name = "opus-decoder"
 version = "0.1.1"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -10234,7 +10238,7 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "sse-stream",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -10255,7 +10259,7 @@ dependencies = [
  "dasp_sample",
  "hound",
  "num-rational",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
 ]
 
@@ -10558,7 +10562,7 @@ dependencies = [
  "sqlx",
  "sqlx-core",
  "strum 0.28.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tracing",
  "url",
@@ -10574,7 +10578,7 @@ checksum = "ce2edbdc3c8e00e855d7911b6c6c4048f61c28eba40a1d40456f363d7b4969a4"
 dependencies = [
  "arrow",
  "sea-query",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -10651,7 +10655,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -11109,7 +11113,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tokio",
  "tokio-stream",
@@ -11181,7 +11185,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.3",
  "sqlx-core",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tracing",
  "uuid",
@@ -11219,7 +11223,7 @@ dependencies = [
  "smallvec",
  "sqlx-core",
  "stringprep",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tracing",
  "uuid",
@@ -11246,7 +11250,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "sqlx-core",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tracing",
  "url",
@@ -11546,11 +11550,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "ea02127266918ef4da7ab8c4599b7fbd21e7bc6627fc2454b9834b3a17cfb7c6"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.27",
 ]
 
 [[package]]
@@ -11566,13 +11570,14 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "8affb847cf9e2042115052c2c7103652ebffd3a83225849e2434b0266e7a0e1f"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.12",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -11686,19 +11691,18 @@ checksum = "c7c4ceeeca15c8384bbc3e011dbd8fccb7f068a440b752b7d9b32ceb0ca0e2e8"
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "a24fcb985fb3225094813ef0a31bf46ac93c9cae3c875f0930cf111b55c347ec"
 dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot 0.12.5",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -12012,7 +12016,7 @@ dependencies = [
  "log",
  "rand 0.9.5",
  "sha1 0.10.7",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -12030,7 +12034,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "sha1 0.11.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "webpki-roots 0.26.11",
 ]
 
@@ -12665,7 +12669,7 @@ dependencies = [
  "itertools 0.15.0",
  "num-traits",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "toml",
  "wesl-core",
  "wesl-macros",
@@ -12745,7 +12749,7 @@ dependencies = [
  "raw-window-handle",
  "rustc-hash 1.1.0",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "wgpu-core-deps-apple",
  "wgpu-core-deps-windows-linux-android",
  "wgpu-hal",
@@ -12809,7 +12813,7 @@ dependencies = [
  "renderdoc-sys",
  "smallvec",
  "static_assertions",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "wgpu-naga-bridge",
  "wgpu-types",
  "windows",
@@ -12855,7 +12859,7 @@ dependencies = [
  "lalrpop-util",
  "lexical",
  "logos",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "wgsl-types",
 ]
 
@@ -13374,7 +13378,7 @@ dependencies = [
  "log",
  "os_pipe",
  "rustix 1.1.7",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tree_magic_mini",
  "wayland-backend",
  "wayland-client",

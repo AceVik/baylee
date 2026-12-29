@@ -12,12 +12,15 @@ use super::super::desk::sheet::Block;
 use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
 use super::super::desk::{Act, Desk, Detail};
 use super::{
-    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, GAME_DECKS, GAMES,
-    MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET, SETS, STATISTICS, TABLES, central,
+    AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, DATABASE, ERRORS,
+    GAME_DECKS, GAMES, LOG, MACHINE, MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET,
+    SETS, STATISTICS, TABLES, TODAY, central,
 };
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
 use crate::manage::games::Played;
+use crate::manage::server::UpdateTrouble;
+use crate::manage::today::{Notice, Rule};
 
 /// The moment the made-up answers belong to, in Unix seconds: the evening of
 /// 24 December 2026.
@@ -37,6 +40,10 @@ const TABLE_NAMES: [&str; 6] = [
 
 /// The servers that are made up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one thing that is made up otherwise, by itself"
+)]
 pub struct MadeUp {
     /// So many people are at the gateway; a third as many games are played.
     pub players: usize,
@@ -46,6 +53,8 @@ pub struct MadeUp {
     pub central: bool,
     /// The gateway is from before the page had more than its counts.
     pub older: bool,
+    /// A release is out that needs a newer program from its operator.
+    pub behind: bool,
 }
 
 impl Default for MadeUp {
@@ -55,6 +64,7 @@ impl Default for MadeUp {
             unwatched: false,
             central: true,
             older: false,
+            behind: false,
         }
     }
 }
@@ -70,6 +80,7 @@ pub fn pages(clock: Clock) -> Vec<(String, Desk)> {
             gateway: true,
             central: Some(true),
         });
+        desk.last_here(Some(NOW - 85_200));
         desk
     };
     let press = |desk: &mut Desk, act: Act| {
@@ -78,7 +89,7 @@ pub fn pages(clock: Clock) -> Vec<(String, Desk)> {
     let mut pages = Vec::new();
     for section in Section::ALL {
         let parts = match section {
-            Section::Players | Section::AiPlayers => 2,
+            Section::Players | Section::AiPlayers | Section::Log => 2,
             Section::Cards => 3,
             _ => 1,
         };
@@ -206,9 +217,23 @@ impl MadeUp {
             Wanted::Metrics => Answered::Metrics(read(self.metrics())?),
             Wanted::Directory => Answered::Directory(self.directory()),
             Wanted::Gateway(_) if self.older => return Err(Trouble::Missing),
-            Wanted::Gateway(question) => question
-                .answered(of_gateway(question).as_bytes())
-                .ok_or(Trouble::Unfit)?,
+            Wanted::Gateway(question) => {
+                let answered = question.answered(of_gateway(question).as_bytes());
+                let mut answered = answered.ok_or(Trouble::Unfit)?;
+                if let (Question::Log { level, text, .. }, Answered::Log(log)) =
+                    (question, &mut answered)
+                {
+                    let sought = text.to_lowercase();
+                    let has = |of: &str| of.to_lowercase().contains(&sought);
+                    log.lines.retain(|line| {
+                        line.level as u8 <= *level as u8 && (has(&line.said) || has(&line.part))
+                    });
+                }
+                if self.behind {
+                    left_behind(&mut answered);
+                }
+                answered
+            }
             Wanted::Central(_) if !self.central => return Err(Trouble::Missing),
             Wanted::Central(asked) => Answered::Central(Box::new(of_central(asked)?)),
         })
@@ -354,6 +379,7 @@ impl MadeUp {
         let games = players / 3;
         json!({
             "role": if self.central { "central" } else { "gateway" },
+            "orders": "all",
             "stats": {
                 "gateway": {"name": "Baylee Test Gateway",
                             "version": "0.4.3", "commit": "", "build": "9001", "uptime_secs": 273_000},
@@ -462,6 +488,34 @@ fn seated(asked: &[Id], games: &mut Vec<Seated>) {
     }
 }
 
+/// A release the gateway's own program is too old for, as its page and its
+/// notice have it.
+fn left_behind(answered: &mut Answered) {
+    const VERSION: &str = "0.5.3";
+    match answered {
+        Answered::Server(server) => {
+            let said = format!("{VERSION} needs a newer gateway program");
+            for part in &mut server.parts {
+                if part.part == "updates" {
+                    part.say = Some(said.clone());
+                }
+            }
+            if let Some(updates) = &mut server.updates {
+                updates.available = Some(VERSION.into());
+                updates.trouble = Some(UpdateTrouble::Program);
+                updates.result = Some(said);
+            }
+        }
+        Answered::Today(today) => today.notices.push(Notice {
+            rule: Rule::UpdateProgram,
+            object: Some(VERSION.into()),
+            since: Some("2026-12-24T12:00:00Z".into()),
+            ..Notice::default()
+        }),
+        _ => {}
+    }
+}
+
 const fn of_gateway(question: &Question) -> &'static str {
     match question {
         Question::Statistics { .. } => STATISTICS,
@@ -483,6 +537,15 @@ const fn of_gateway(question: &Question) -> &'static str {
         Question::Announcements => ANNOUNCEMENTS,
         Question::Tables => TABLES,
         Question::Server { .. } => SERVER,
+        Question::Machine => MACHINE,
+        Question::Database => DATABASE,
+        Question::Today { .. } => TODAY,
+        // It is one page long.
+        Question::Log {
+            before: Some(_), ..
+        } => "{}",
+        Question::Log { before: None, .. } => LOG,
+        Question::Errors { .. } => ERRORS,
     }
 }
 

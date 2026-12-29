@@ -261,13 +261,15 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         // (22.10.2026). The host's journal says so now; the game and its
         // record stay as they were.
         let Some(pending) = self.engine.pending_for(player) else {
+            // The administrator reads this, and the cards are none of theirs.
             tracing::error!(
                 seat = player.get(),
-                action = ?refused,
+                action = baylee_ai::named(&refused),
                 %error,
                 game_over = matches!(self.engine.pending(), Pending::GameOver(_)),
                 "the house answered for a seat that was asked nothing; the answer is dropped",
             );
+            tracing::debug!(action = ?refused, "that answer");
             return None;
         };
         let fallback = self

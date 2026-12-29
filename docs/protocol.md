@@ -3523,9 +3523,9 @@ that process and the seats, and links neither `baylee-engine` nor
 ```
 POST /lobby/games ─┐
                    v
-              gateway ── StartEngine{game_id, engine_token, gateway_url} ──> agent
-                   ^                                                          │ spawn
-                   │                                                          v
+              gateway ── StartEngine{game_id, kind, engine_token, gateway_url} ──> agent
+                   ^                                                                │ spawn
+                   │                                                                v
                    └── EngineHello{game_id, token, protocol_version, pid} ── baylee-engine-server
                    │
                    ├── GameSetup / SeatAttached / SeatDetached / SeatFrame / FlushRecord ──>
@@ -3567,6 +3567,9 @@ across all installed variants and replay jobs.
 `StartEngine.execution` carries the selected identity, never a path, command,
 download URL or environment. The agent performs an exact local lookup; no
 fallback is permitted. Duplicate game IDs cannot change their assigned artifact.
+`StartEngine.kind` is one word for the agent's log alone: which kind of table
+the engine is for (`room`, `ranked`, `adventure`, `challenge`, `tower`, `lab`,
+`draft`), or `replay`; nothing depends on it.
 `EngineHello.execution` repeats compiled metadata, and the gateway checks every
 field and `build` against its reservation after authenticating the per-game token
 and before sending private setup. `GameSetup.execution` repeats that reservation;
@@ -5340,7 +5343,7 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 
 | route | answer |
 | --- | --- |
-| `GET /manage/overview` | `{"role", "stats"}`: as what the caller looks (`central` or `gateway`) and the numbers of `GET /admin/stats` |
+| `GET /manage/overview` | `{"role", "orders", "stats"}`: as what the caller looks (`central` or `gateway`), what may be ordered here (`all`, `play` or `off`, below, "What an operator lets be ordered"; absent before 0.5.5: `play`) and the numbers of `GET /admin/stats` |
 | `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
 | `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
 | `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says, or closes it as §"Closing a waiting table" does; `202`; `404`, `409` as there, and `409` for a table the caller has a chair in, an Adventure encounter and a Tower run |
@@ -5374,9 +5377,10 @@ match's name, and one that names a match only for a ranked game (`403`).
 
 **Audit.** Ending a game is a line on `baylee_gateway::audit` with
 `action=game.close` (`table.close` for a waiting room, `draft.close` for a
-draft), the game and `admin=<the account's id at Central>`, never
-the reason. Reading is not logged, and neither is following a game (owner,
-18.12.2026: reading by administrators is not logged, changes are).
+draft), the game and `admin=<the account's id at Central>`, never the reason,
+and a line of the store's `audit` (below, "What the audit keeps"). Reading is not
+logged, and neither is following a game (owner, 18.12.2026: reading by
+administrators is not logged, changes are).
 
 ### More of the administration from the client
 
@@ -5408,8 +5412,12 @@ above, the same bounds, the same headers.
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
 | `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
-| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`, and `updates` with what came of the last one) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it, `installs_at`: the latest moment while `stage` is `ready`, and `closed`: no table is opened any more that would hold it up |
-| `POST /manage/updates` | `{"mode"?, "yes"?}`: what becomes of a newer release, `install` (by itself), `tell` (only named) or `off`; `yes` names the one version that changes the database for good and may be installed all the same. `204`, heeded within seconds and logged with the administrator's account; `404` where the operator looks after the programs, `409` where `BAYLEE_UPDATES` decides or no such version waits |
+| `GET /manage/server?hours=1\|6\|24\|168\|2160` | the machine, its database, sockets, people and games in steps of 1, 5 or 15 minutes, or for 7 and 90 days of 1 and 6 hours (`history`); the same hours of the day and the week before (`before`); since when that is kept (`kept_since`, 90 days at most: a client asks for more than a day only where it stands); the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`, and `updates` with what came of the last one) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it, `installs_at`: the latest moment while `stage` is `ready`, and `closed`: no table is opened any more that would hold it up |
+| `GET /manage/machine` | the machine right now: each core, load, memory with cache and swap, what a container may use, sensors, whether the machine waits for a restart, the disks with the places on them (`system`, `state`, `packages`, `pictures`, `art`; never a path) and what lies in each, counted once an hour, the certificate, and the engine of every game with its build, processor time and memory. What cannot be read there is `null` or empty. Sensors, disks, places and certificate are each read for themselves, and each says when (`sensors_at`, `disks_at`, `counted_at`, `certificate.at`): a disk that hangs lets its own figures grow old and no others, and the page then says of when they are |
+| `GET /manage/database` | the database's size, version and connections, the gateway's own and how long a free one was waited for, the ten largest tables with their dead rows and last cleaning, how long the gateway's statements took, and the last backup. A statement is named by one of four words (`read`, `add`, `change`, `delete`) and the gateway's tables it touches, never by its text or a value. What the database says of itself is read once a minute, given up after two seconds, and then what it said last is answered with the time of that (`told_at`) |
+| `GET /manage/today?since=` | whether this gateway is well and what happened: `notices` (below), a few figures now and in the same hour of the day before, the last backup, and since `since` (Unix seconds; a day where it is left out, 90 days at most) its starts, how many orders other administrators gave, the kinds of error nobody saw before and when most people were here. What of it is out of the store is read once a minute for whoever asks the same |
+| `GET /manage/log?level=info\|warn\|error&find=&before=` | the gateway's own log, the newest line first, 100 a page; `find` (100 characters) is looked for in what a line says and in the part that said it, `next` is the next page's `before`. `whole_since` is since when every line is there: of what is older, warnings and errors alone |
+| `GET /manage/errors?days=1\|7\|30` | what went wrong, by its kind, the most frequent first: how often, when first and last, in which builds, and how often in each hour, six hours or day |
 
 | order | body beside `token` | what it does |
 | --- | --- | --- |
@@ -5429,10 +5437,10 @@ U+200F is `400`. The zero-width joiner (U+200D) is taken inside an emoji alone.
 The console's routes hold to the same.
 
 **An order's token** is not the token of an act. Central signs it for this
-session and **this very order on this very thing** (`Request::GatewayOrder`,
+session and **this very order on this very thing** (`Request::GatewayOrderToken`,
 purpose `admin_order`, claim `order`): the account of a ban, the card of a block,
 the block or announcement to end, the table and the person. It names no reason
-and no text. The rest is as above: 30 seconds, once, checked against the
+and no text; an order about the gateway itself is in it whole, with its value. The rest is as above: 30 seconds, once, checked against the
 account, its session and its right as it is signed. Orders, acts and refused
 ones share the ten a minute of a session (`429`). An order that cannot be read
 is refused (`400`) before its token is looked at, and leaves it unused. The
@@ -5440,6 +5448,140 @@ answer is `204` with nothing in it; the page asks again for what it shows. A
 Central from before orders answers the question for a token with `Rejected`, and
 a gateway from before these routes answers `404`: the page then says that this
 server cannot do it yet, and everything else works.
+
+**The orders about the gateway itself** (0.5.5) all go through one address,
+`POST /manage/orders` with `{"token", "order"}`, where `order` is word for word
+the token's own claim: `{"order": "set_limit", "limit": "guests", "to": 40}`. So
+there is nothing in the body Central did not sign, a token for 40 sets no 400,
+and an order nobody wrote does not exist: the words are the closed list
+`central_crypto::jwt::OrderClaim`. What an order names (a limit, a switch and
+its state, a threshold, a part, a task, a host, a profile, a version) is 1 to 64
+of `A-Z a-z 0-9 . - _`, the first a letter or a digit. The gateway looks it up in
+a closed list of its own and answers `404` for any other; it executes none of it.
+`400` for a word that is none, for a field too many and for an order that has an
+address of its own; `409` where it is not possible as things are. Carried out, or
+on its way, is `204`.
+
+| `order` | names | what it does |
+| --- | --- | --- |
+| `begin_maintenance` | `starts_in`, `minutes`, `end_games` | not yet: `404` |
+| `end_maintenance` | | not yet: `404` |
+| `set_limit` | `limit`, `to` | not yet: `404` |
+| `set_switch` | `switch`, `to` | `updates`: what becomes of a newer release, `install` (by itself), `tell` (only named) or `off`. Heeded within seconds. `404` where the operator looks after the programs, `409` where `BAYLEE_UPDATES` decides |
+| `set_threshold` | `threshold`, `to` | not yet: `404` |
+| `raise_log` | `part`, `minutes` | not yet: `404` |
+| `upkeep` | `task` | not yet: `404` |
+| `set_profile` | `host`, `profile`, `enabled` | not yet: `404` |
+| `look_for_update` | | not yet: `404` |
+| `install_update` ★ | `version` | not yet: `404` |
+| `agree_to_update` ★ | `version` | the yes to the one version that changes the database for good and waits for it (`updates.stage` `asks`), `409` for any other |
+| `hold_update` ★, `go_back` ★ | `version` | not yet: `404` |
+| `restart_part` ★ | `part` | not yet: `404` |
+| `start_backup` ★ | | not yet: `404` |
+
+★ changes which programs run on the machine, starts them anew or makes a backup:
+Central signs it only for a session whose password was entered within the last
+half hour, and answers `ProveAgain {}` otherwise. The page then asks for the
+password.
+
+**What an operator lets be ordered** is `BAYLEE_ADMIN_ORDERS`: `all`; `play`,
+every order that has an address of its own, ending a game among them, and
+nothing about the gateway itself; `off`, nothing at all. Unset it is `all` where
+a supervisor looks after the gateway's programs and `play` elsewhere. An order it
+leaves out is `409` before it is counted and before its token is looked at,
+`acts` says `switched_off` for ending a game, and `GET /manage/overview` says
+which of the three it is, so that the page shows such a button and why it cannot
+be pressed. Following a game has a switch of its own (`BAYLEE_ADMIN_WATCH`).
+
+**What the audit keeps.** Every order, ending a game among them, is written into
+the store's `audit` before it is carried out, and is not carried out where that
+fails (`503`): when, `admin` (the account's id at Central), the action
+(`limit.set`), the object (an id or a name) and the value, never what was typed.
+Behind it stands how it ended: `done` true or false, and `NULL` for an order that
+was interrupted or whose engine had not answered. An order about an account that
+is gone, before it began or while it was carried out, keeps no id either way. An order refused at the door,
+for its token or its count, is not in it.
+
+What is ordered at the console (`/admin/…`) stands there too, with `door`
+`console` instead of `client` and `admin` as the console names its caller. A key,
+a token or a definition is never in a line, and a change to a list of accounts
+says of how many. The console is what a gateway in trouble is helped with, so an
+order from there goes ahead where its line cannot be written, and the log says so.
+
+A line is kept for a year (`baylee_db::manage::audit`). When an account is deleted
+here its id leaves the lines about it in the same statement, and they stay without
+saying whom they concerned (`object`, or `value` for somebody taken out of a table,
+is `NULL`); an administrator stays named as the one who ordered until the year is
+over. The same goes to the log on `baylee_gateway::audit` once an order was carried
+out.
+
+**What wants an administrator** is a closed list of rules with fixed numbers
+(`src/alerts.rs`), looked at every 30 seconds whether somebody asks or not. A
+notice says its `rule`, what it is about (`object`), how much (`value`), whether
+something fails already (`grave`) and since when. It ends by itself once what it
+says is over, and nobody dismisses one. A client that does not know a rule shows
+that there is something.
+
+| `rule` | when | `object`, `value` |
+| --- | --- | --- |
+| `part` | a part of the gateway is `missing`; grave for the agent and for who comes in | the part |
+| `disk` | more than 85 % used, grave from 95 % | a place on it, the share |
+| `memory` | more than 90 % used for ten minutes, grave from 95 % | the share |
+| `backup` | no good one for 26 hours, where the gateway is told of them; grave | its age in seconds |
+| `certificate` | it ends within 14 days, or nobody answers at the public address; grave where clients refuse it | how long it still holds |
+| `central` | a linked gateway has not reached Central for ten minutes | |
+| `update` | the last one could not be fetched or started, or gave its place back, or the choice what becomes of one cannot be read | |
+| `update_program` | a newer release of Baylee's needs a newer program from the operator; never for one that nobody known signed, which anybody can publish | its version |
+| `update_asks` | one waits for a yes | |
+| `errors` | more than ten requests failed in an hour, and three times as many as usual | how many |
+| `answers` | games took more than 500 ms to answer over the last minutes | the mean |
+| `engine` | one uses more than 1 GiB | its game, its bytes |
+| `cards` | the card table is a week old | its age in seconds |
+
+**What the log keeps** (`src/logring.rs`): the last 20,000 lines from `info` on,
+8 MiB at most, in memory, and warnings and errors for 7 days in the store, so
+that a restart leaves its reason behind. They are the lines of this repository's
+own programs in the gateway's process, whatever `RUST_LOG` lets through to its
+output; never those of `baylee_gateway::audit`, which name accounts. A field that
+would name a person, an address or a key is left out; what looks like an address,
+an e-mail, a key or a place on a disk inside the words is `[…]`, and marks nobody
+sees, those that turn the direction of a text among them, are taken out.
+
+**Nobody can have the log say so much that something else is lost.** Its lines are
+of a kind by their level, their part of the program and their words without the
+values. Of a kind that comes again and again so many lines are kept as they are
+(30 errors, 10 warnings and 100 others, and one more for each minute, for the
+others each second, without one); the rest is counted and told as one line,
+`… (the same again 412 times in 1 min)`, after a minute, then after two, four and
+so on up to an hour while it goes on. A part has 20 kinds at a level, and what
+comes beyond them is one more. Each level has a share of its own, in memory 4,000
+errors, 4,000 warnings and 12,000 others, in the store 10,000 errors and 10,000
+warnings a day; in memory the part with the most lines gives way first, and in the
+store a part has 2,000 errors and 1,000 warnings a day, the last of which says that
+it is the last. A store that refuses them is asked less and less often, every ten
+minutes at last. `whole_since` says since when nothing is missing of a level.
+
+Where a supervisor runs the agent, the agent's and its engines' lines stand among
+them by the same rules (`src/logring/heard.rs`), at the level `RUST_LOG` lets them
+write. Where it is unset that is every warning and error, and when the agent and
+each engine begins and ends (`baylee_agent::life`): the game's id and kind, how
+many seconds it took and why it ended. The supervisor sends each, cut at 2,000
+bytes, over a socket in the private directory it shares with the gateway
+(`baylee_companions::lines`; unix only) and waits for nobody: a gateway that is
+away or does not keep up misses some, and the supervisor's output has them all.
+It gives each part a random word at its start (`BAYLEE_LOG_MARK`), which the part's
+log writes in front of every line (`baylee_worker::log`): what stands behind a line
+break in a line, or was printed by anything but the log, does not have it, goes to
+the supervisor's output alone and is no line here. Of a panic only its source file
+is told. An agent the operator runs keeps its log to itself.
+
+**A kind of error** (`src/faults.rs`) is made of words that stand in the program,
+never of what was sent: for a request that was answered with a `5xx` its method,
+the route as the router names it, the status and the refusal's fixed text; for a
+warning or an error of the log the part and its words, with `…` for each value.
+Requests, errors and warnings have 100 kinds a day each, and one part of the
+program 20 of them; what comes beyond is counted as one more, so that no number is
+lost. The sums are kept for 90 days.
 
 **What the numbers mean.**
 

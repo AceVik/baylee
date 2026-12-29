@@ -1,9 +1,11 @@
 //! The machine and what runs on it, for the page's longer view: `GET
-//! /manage/server`. The last hour in five-second steps is `GET /manage/metrics`.
+//! /manage/server`, up to 90 days of it. The last hour in five-second steps is
+//! `GET /manage/metrics`, the machine right now `GET /manage/machine`
+//! (`health`), and the database with its backup `GET /manage/database`
+//! (`database`, `backup`).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Query, State};
@@ -13,25 +15,36 @@ use axum::routing::get;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
+use super::minute::Minute;
 use super::updates::{ManagePart, ManageUpdates};
-use crate::admin::Refusal;
+use crate::admin::{Refusal, db_failed};
 use crate::blocks::iso;
-use crate::metrics::{DayHistory, ErrorCounts};
+use crate::metrics::{DayHistory, ErrorCounts, Quarters};
 use crate::{Shared, err};
+use backup::BackupNow;
+use baylee_db::manage::machine as store;
+
+pub(crate) mod backup;
+pub(super) mod database;
+mod health;
 
 /// How long the history may be, and how long a step of it then is, in seconds.
-const HOURS: [(u8, u32); 3] = [(1, 60), (6, 300), (24, 900)];
-
-/// `BAYLEE_BACKUP_STAMP`: a file whoever makes the backups writes when one is
-/// finished. The gateway makes none and reads only when the file was written.
-static STAMP: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
-    std::env::var_os("BAYLEE_BACKUP_STAMP")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-});
+const HOURS: [(u16, u32); 5] = [
+    (1, 60),
+    (6, 300),
+    (24, 900),
+    (7 * 24, 3600),
+    (90 * 24, 6 * 3600),
+];
+/// Up to so many hours are in memory, by the minute.
+const IN_MEMORY: u16 = 24;
+const DAY: u64 = 86_400;
 
 pub(super) fn routes() -> Router<Shared> {
-    Router::new().route("/manage/server", get(server))
+    Router::new()
+        .route("/manage/server", get(server))
+        .merge(health::routes())
+        .merge(database::routes())
 }
 
 /// How much `GET /manage/server` shows.
@@ -40,8 +53,8 @@ pub(super) fn routes() -> Router<Shared> {
 #[serde(deny_unknown_fields)]
 struct ServerAsked {
     /// @description How many hours back.
-    /// @openapi enum: [1, 6, 24]
-    hours: u8,
+    /// @openapi enum: [1, 6, 24, 168, 2160]
+    hours: u16,
 }
 
 /// `GET /manage/server`.
@@ -51,15 +64,25 @@ pub(crate) struct ManageServer {
     /// @description This gateway's clock when it answered.
     /// @openapi format: date-time
     at: String,
-    /// @description Since when this process runs. Nothing older is measured.
+    /// @description Since when this process runs. What was measured before it is
+    /// kept by the quarter of an hour.
     /// @openapi format: date-time
     started_at: String,
     /// @description The hours asked for.
-    hours: u8,
-    /// @description Seconds between two points of `history`: 60, 300 or 900.
+    hours: u16,
+    /// @description Seconds between two points of `history`: 60, 300, 900, 3600
+    /// or 21600.
     step_secs: u32,
     /// @description The measurements.
     history: DayHistory,
+    /// @description The same hours of days before, for the same steps: the day
+    /// before and the week before for a day and less, the week before for a week,
+    /// nothing for 90 days.
+    before: Vec<HistoryBefore>,
+    /// @description The first measurement that is kept, at most 90 days ago;
+    /// `null` before there is one.
+    /// @openapi format: date-time
+    kept_since: Option<String>,
     /// @description The disk of the gateway's machine.
     disk: Option<DiskNow>,
     /// @description The database's size, in bytes.
@@ -105,13 +128,15 @@ pub(crate) struct EngineBuild {
     current: bool,
 }
 
-/// A backup.
+/// The measurements of another time, drawn where the asked ones are.
 /// @openapi
 #[derive(Serialize)]
-pub(crate) struct BackupNow {
-    /// @description When it was finished.
-    /// @openapi format: date-time
-    at: String,
+pub(crate) struct HistoryBefore {
+    /// @description How many days earlier: 1 or 7.
+    days: u8,
+    /// @description The measurements, each under the `at` of the step it is
+    /// compared with.
+    history: DayHistory,
 }
 
 fn moment(secs: u64) -> Option<String> {
@@ -142,26 +167,47 @@ fn engines(state: &Shared) -> Vec<EngineBuild> {
     engines
 }
 
-/// When the last backup was finished, from the time of the operator's file.
-async fn backup() -> Option<BackupNow> {
-    let written = tokio::fs::metadata(STAMP.as_ref()?).await.ok()?.modified();
-    let since = written.ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
-    Some(BackupNow {
-        at: moment(since.as_secs())?,
-    })
+/// The last that was read of what the store keeps for 90 days.
+#[derive(Default)]
+pub(crate) struct Held {
+    /// By how many seconds, in which step, and how much earlier.
+    kept: Minute<(u64, u64, u64), Quarters>,
+    since: Minute<(), Option<OffsetDateTime>>,
 }
 
-/// `GET /manage/server`: up to 24 hours of the machine and what runs on it.
+/// What the store kept of the `secs` up to `now`, `ago` seconds earlier, in the
+/// steps it keeps or longer ones.
+async fn kept(
+    state: &Shared,
+    (now, secs, step): (u64, u64, u64),
+    ago: u64,
+) -> Result<Arc<Quarters>, Refusal> {
+    let quarter = store::QUARTER.unsigned_abs();
+    let step = step.max(quarter);
+    let until = now.saturating_sub(ago);
+    let from = until.saturating_sub(secs + step) / step * step;
+    let whole = |at: u64| i64::try_from(at).unwrap_or(i64::MAX);
+    let read = async {
+        let rows = store::kept(&state.db, (whole(from), whole(until + 1)), whole(step)).await;
+        let rows = rows.map_err(|e| db_failed(&e))?;
+        Ok(Quarters { rows, step })
+    };
+    state.manage.machine.kept.or((secs, step, ago), read).await
+}
+
+/// `GET /manage/server`: up to 90 days of the machine and what runs on it.
 ///
 /// @route GET /manage/server
 /// @scope public
 /// @operation-id `manage_server`
-/// @summary A gateway's machine over a day, for its administrator
+/// @summary A gateway's machine over up to 90 days, for its administrator
 /// @description What the machine, its database and its games used over the last
-/// 1, 6 or 24 hours, in steps of 1, 5 or 15 minutes; how many requests failed;
-/// which builds of the engine run; the disk, and the last backup where the
-/// operator lets the gateway know of it. The measurements are in memory: they
-/// begin with the process. A read is not logged.
+/// 1, 6 or 24 hours, in steps of 1, 5 or 15 minutes, or the last 7 or 90 days, in
+/// steps of 1 or 6 hours, with the same hours of the day and the week before; how
+/// many requests failed; which builds of the engine run; the disk, and the last
+/// backup where the operator lets the gateway know of it. The last day is in
+/// memory by the minute; every quarter of an hour is kept for 90 days, and what
+/// is kept is read once a minute at most. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @query-params `$ServerAsked`
@@ -174,22 +220,49 @@ async fn server(
     let Some((_, step_secs)) = HOURS.into_iter().find(|(of, _)| *of == hours) else {
         return Err(err(
             StatusCode::BAD_REQUEST,
-            "the server is shown for 1, 6 or 24 hours",
+            "the server is shown for 1, 6, 24, 168 or 2160 hours",
         ));
     };
     let now = crate::auth::now_secs();
-    let day = state.metrics.day(now, hours, step_secs);
+    let day = state.metrics.day(now, hours.min(IN_MEMORY), step_secs);
+    let span = (now, u64::from(hours) * 3600, u64::from(step_secs));
+    let own = if hours <= IN_MEMORY {
+        day.history
+    } else {
+        DayHistory::default()
+    };
+    let history = own.filled(span, &*kept(&state, span, 0).await?);
+    let earlier: &[u8] = match hours {
+        0..=IN_MEMORY => &[1, 7],
+        168 => &[7],
+        _ => &[],
+    };
+    let mut before = Vec::with_capacity(earlier.len());
+    for &days in earlier {
+        let ago = u64::from(days) * DAY;
+        before.push(HistoryBefore {
+            days,
+            history: DayHistory::of_kept(&history.at, &*kept(&state, span, ago).await?, ago),
+        });
+    }
+    let since = async {
+        let since = store::kept_since(&state.db).await;
+        since.map_err(|e| db_failed(&e))
+    };
+    let kept_since = *state.manage.machine.since.or((), since).await?;
     Ok(Json(ManageServer {
         at: iso(OffsetDateTime::now_utc()),
         started_at: moment(state.started_at).unwrap_or_default(),
         hours,
         step_secs,
-        history: day.history,
+        history,
+        before,
+        kept_since: kept_since.map(iso),
         disk: day.disk.map(|(total, used)| DiskNow { total, used }),
         db_size: day.db_size,
         engines: engines(&state),
         errors: day.errors,
-        backup: backup().await,
+        backup: backup::last().await,
         card_table: crate::cardtable::console(&state).await,
         parts: crate::parts::rows(&state)
             .await

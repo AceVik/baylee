@@ -278,6 +278,7 @@ pub async fn run(state: &Shared, ask: Ask) -> Result<Vec<u8>, JobError> {
                 engine_token: token.clone(),
                 gateway_url: state.engine_url.clone(),
                 execution: execution.to_metadata(),
+                kind: "replay".to_owned(),
             })),
         };
         let Some(agent) = agents.connected.get_mut(&agent_id) else {

@@ -14,9 +14,8 @@ use super::{
     write_port_file, ws_ticket, wsticket,
 };
 use crate::connection::{PLAYER_SOCKETS_PER_ADDRESS, Places};
-use tracing_subscriber::{
-    Layer as _, filter::filter_fn, layer::SubscriberExt as _, util::SubscriberInitExt as _,
-};
+use tracing_subscriber::filter::{FilterExt as _, LevelFilter, filter_fn};
+use tracing_subscriber::{Layer as _, layer::SubscriberExt as _, util::SubscriberInitExt as _};
 mod router;
 
 #[allow(clippy::too_many_lines)] // one statement per setting and route, read top to bottom
@@ -58,19 +57,25 @@ pub(super) async fn run() {
     // Transport diagnostics can reproduce malformed MCP requests and entire
     // WebSocket frames, including private table credentials. Use the
     // gateway's own fixed-cardinality diagnostics for these paths.
+    let told = filter_fn(|metadata| {
+        !matches!(
+            metadata.target().split("::").next(),
+            Some("rmcp" | "tungstenite" | "tokio_tungstenite")
+        )
+    });
+    // `RUST_LOG` is for the process' own log. What the administrators read has
+    // a filter of its own, and is there whatever the operator set.
+    let kept = filter_fn(crate::logring::taken).with_max_level_hint(LevelFilter::INFO);
     tracing_subscriber::registry()
-        .with(EnvFilter::from_default_env())
         .with(
             tracing_subscriber::fmt::layer()
                 // As the supervisor's: a closed terminal takes no line.
                 .log_internal_errors(false)
-                .with_filter(filter_fn(|metadata| {
-                    !matches!(
-                        metadata.target().split("::").next(),
-                        Some("rmcp" | "tungstenite" | "tokio_tungstenite")
-                    )
-                })),
+                .with_filter(
+                    EnvFilter::from_default_env().and(told.with_max_level_hint(LevelFilter::TRACE)),
+                ),
         )
+        .with(crate::logring::Keeps.with_filter(kept))
         .init();
     // From here on, so that a supervisor that goes while this one starts is
     // noticed.
@@ -167,6 +172,8 @@ pub(super) async fn run() {
     let manage = crate::manage::Limits::from_env(
         var("BAYLEE_ADMIN_WATCH").as_deref(),
         var("BAYLEE_ADMIN_WATCH_EVERYTHING").as_deref(),
+        var("BAYLEE_ADMIN_ORDERS").as_deref(),
+        std::env::var_os(baylee_companions::wire::SUPERVISED_VAR).is_some(),
         crate::store_pool(),
     )
     .unwrap_or_else(|why| panic!("{why}"));
@@ -350,6 +357,8 @@ pub(super) async fn run() {
     spawn_session_sweep(state.clone());
     central::spawn_local_check(state.clone());
     metrics::spawn(state.clone());
+    crate::logring::spawn(state.clone());
+    crate::alerts::spawn(state.clone());
     presence::spawn(state.clone());
     presence::spawn_days(state.clone());
     crate::fill::spawn(state.clone());

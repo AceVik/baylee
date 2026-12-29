@@ -165,6 +165,7 @@ pub enum Trouble {
 }
 
 /// How updates stand.
+#[allow(clippy::struct_excessive_bools)] // told each by itself, by its name
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Update {
@@ -191,6 +192,10 @@ pub struct Update {
     /// The same where a newer release is out and is not taken.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trouble: Option<Trouble>,
+    /// Whether that was a release this gateway would run and could not fetch or
+    /// start, or that did not come up here and gave its place back. Never for
+    /// one that nobody known signed: anybody could have a notice made of it.
+    pub failed: bool,
     /// It has waited so long that no new table of a kind that a restart would
     /// end is opened any more.
     pub closed: bool,
@@ -200,10 +205,11 @@ pub struct Update {
 }
 
 impl Update {
-    /// What came of a step, and what stood in its way.
-    pub(crate) fn came(&mut self, result: String, trouble: Option<Trouble>) {
+    /// What came of a step, what stood in its way, and whether it failed.
+    pub(crate) fn came(&mut self, result: String, trouble: Option<Trouble>, failed: bool) {
         self.result = Some(result);
         self.trouble = trouble;
+        self.failed = failed;
     }
 }
 

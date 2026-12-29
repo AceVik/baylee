@@ -2,7 +2,7 @@
 //! part can be in. A table is [`super::table`]'s and a chart [`super::plot`]'s.
 
 use super::draw::{figures, ink, sign, wide};
-use super::{Action, plot, stops, table};
+use super::{Action, gauges, lines, plot, stops, table};
 use crate::hud::{glyph, tf};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::Current;
@@ -88,6 +88,7 @@ fn names_of(block: &Block) -> usize {
         | Block::Table(_)
         | Block::Controls(_)
         | Block::Settings(_)
+        | Block::Wants(_)
         | Block::State(_) => 1,
         _ => 0,
     }
@@ -197,6 +198,11 @@ fn draw(commands: &mut Commands, room: Room, block: &Block, at: usize) -> Kept {
         Block::Facts(facts) => all_facts(commands, room, facts),
         Block::Words { label, text } => words(commands, kit, label, text),
         Block::State(state) => state_of(commands, room, state, stops::part(at)),
+        Block::Status(status) => note(commands, kit, &status.text, status.tone),
+        Block::Wants(wants) => lines::wanting(commands, room, wants, stops::part(at)),
+        Block::Timeline(timeline) => lines::happened(commands, room, timeline, stops::part(at)),
+        Block::Gauges(of) => gauges::gauges(commands, kit, of),
+        Block::Cores(of) => gauges::cores(commands, kit, of),
     };
     Kept::Plain {
         block: Box::new(block.clone()),
@@ -230,7 +236,7 @@ pub(super) fn rim(kit: Kit) -> f32 {
     2.0 * (kit.m.scaled(14.0) + 1.0)
 }
 
-fn heading(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
+pub(super) fn heading(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
     commands
         .spawn((
             Text::new(text),
@@ -340,7 +346,7 @@ fn all_tiles(commands: &mut Commands, room: Room, tiles: &[Tile]) -> Entity {
     grid
 }
 
-fn one_tile(commands: &mut Commands, kit: Kit, tile: &Tile) -> Entity {
+pub(super) fn one_tile(commands: &mut Commands, kit: Kit, tile: &Tile) -> Entity {
     let plate = card(commands, kit);
     commands
         .entity(plate)
@@ -440,12 +446,16 @@ fn one_tile(commands: &mut Commands, kit: Kit, tile: &Tile) -> Entity {
     plate
 }
 
-/// A share as a bar: how much of the whole is taken.
-fn meter(commands: &mut Commands, kit: Kit, share: f32, tone: Tone) -> Entity {
-    let fill = match tone {
+/// The colour of what is taken.
+pub(super) fn filled(kit: Kit, tone: Tone) -> Color {
+    match tone {
         Tone::Plain | Tone::Quiet => kit.look().accent,
         tone => ink(kit, tone),
-    };
+    }
+}
+
+/// A share as a bar: how much of the whole is taken.
+pub(super) fn meter(commands: &mut Commands, kit: Kit, share: f32, tone: Tone) -> Entity {
     commands
         .spawn((
             Node {
@@ -466,7 +476,7 @@ fn meter(commands: &mut Commands, kit: Kit, share: f32, tone: Tone) -> Entity {
                 border_radius: BorderRadius::all(px_fixed(3.0)),
                 ..default()
             },
-            BackgroundColor(fill),
+            BackgroundColor(filled(kit, tone)),
             Pickable::IGNORE,
         ))
         .id()
@@ -717,25 +727,8 @@ fn settings(
             .id();
         let (drawn, items) = control(commands, kit, room.wide * 0.5, &bare, names.rows, item);
         item += items;
-        let line = commands
-            .spawn((
-                Node {
-                    width: percent(100),
-                    min_height: kit.m.px(44.0),
-                    align_items: AlignItems::Center,
-                    column_gap: kit.m.px(12.0),
-                    border: UiRect::bottom(px_fixed(if n + 1 == controls.len() {
-                        0.0
-                    } else {
-                        1.0
-                    })),
-                    ..default()
-                },
-                BorderColor::all(kit.look().border.with_alpha(0.18)),
-                Pickable::IGNORE,
-            ))
-            .add_children(&[words, drawn])
-            .id();
+        let line = lines::ruled(commands, kit, kit.m.scaled(44.0), n + 1 == controls.len());
+        commands.entity(line).add_children(&[words, drawn]);
         commands.entity(plate).add_child(line);
     }
     plate

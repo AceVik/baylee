@@ -1,32 +1,27 @@
 //! What becomes of a newer release of this gateway: how that stands is part of
-//! `GET /manage/server`, and `POST /manage/updates` chooses (owner, 27.12.2026:
-//! on by itself, and switched off here).
+//! `GET /manage/server`, and two orders choose (`super::own`; owner,
+//! 27.12.2026: on by itself, and switched off here).
 //!
 //! The choice is a file the supervisor reads (`baylee_companions::wire::
-//! Choice`); the gateway itself downloads and installs nothing. Whoever comes
-//! through this door chooses between what is safe either way: only a release
-//! whose signature holds is ever installed, and never an older one. So no
-//! token signed for this one order is asked for, which Baylee Central has no
-//! word for; the session, vouched for within the quarter of an hour, the ten a
-//! minute and the audit line are.
+//! Choice`); the gateway itself downloads and installs nothing. Only a release
+//! whose signature holds is ever installed, and never an older one.
 
-use axum::body::Bytes;
-use axum::extract::State;
+use std::path::PathBuf;
+
 use axum::http::StatusCode;
-use axum::{Extension, Router, routing::post};
-use baylee_companions::wire::{Choice, Mode, Row, Stage, State as Doing, Trouble, Update};
-use serde::{Deserialize, Serialize};
+use baylee_companions::wire::{
+    Choice, Mode, Row, SUPERVISED_STATE_VAR, Stage, State as Doing, Trouble, Update,
+};
+use serde::Serialize;
 use time::OffsetDateTime;
 
-use super::orders::{by, read};
 use crate::admin::Refusal;
 use crate::blocks::iso;
-use crate::central::Administrator;
-use crate::{Shared, auth, err};
+use crate::{Shared, err};
 
-pub(super) fn routes() -> Router<Shared> {
-    Router::new().route("/manage/updates", post(choose))
-}
+/// What the order `set_switch` calls the choice what becomes of a newer
+/// release.
+pub(super) const SWITCH: &str = "updates";
 
 /// One part of the gateway, for whoever runs it.
 /// @openapi
@@ -71,8 +66,8 @@ pub(crate) struct ManageUpdates {
     /// installed by itself), `tell` (it is only named) or `off`.
     /// @openapi enum: [install, tell, off]
     mode: &'static str,
-    /// @description `BAYLEE_UPDATES` decides, and `POST /manage/updates` is
-    /// refused.
+    /// @description `BAYLEE_UPDATES` decides, and the order to set the switch
+    /// `updates` is refused.
     locked: bool,
     /// @description Whether this gateway is an unchanged one from a release's
     /// package. Only such a one is updated by itself; any other is told.
@@ -166,80 +161,58 @@ pub(crate) fn sentence(update: &Update) -> String {
     text
 }
 
-/// What `POST /manage/updates` takes; at least one of the two.
-/// @openapi
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct UpdatesBody {
-    /// @description What happens to a newer release from now on.
-    /// @openapi enum: [install, tell, off]
-    #[serde(default)]
-    mode: Option<Mode>,
-    /// @description The version that may be installed although no way leads
-    /// back from it: the one `available` names while `stage` is `asks`.
-    #[serde(default)]
-    yes: Option<String>,
+/// Where the choice is written, and how updates stand. A `404` where whoever
+/// runs this gateway installs its programs.
+fn supervised(state: &Shared) -> Result<(Update, PathBuf), Refusal> {
+    crate::parts::update(state)
+        .zip(std::env::var_os(SUPERVISED_STATE_VAR).map(PathBuf::from))
+        .ok_or_else(|| {
+            err(
+                StatusCode::NOT_FOUND,
+                "whoever runs this gateway installs its programs",
+            )
+        })
 }
 
-/// `POST /manage/updates {mode?, yes?}`.
-///
-/// @route POST /manage/updates
-/// @scope public
-/// @operation-id `manage_updates`
-/// @summary Choose what becomes of a newer release of this gateway
-/// @description Whether a newer release is installed by itself, only named,
-/// or not looked for; and the yes to one version that changes the database so
-/// that no way leads back. Heeded within a few seconds. It is logged with the
-/// administrator's account.
-/// @tag Administration
-/// @security bearer
-/// @body `$UpdatesBody`
-/// @return 204: "Chosen"
-/// @return 400: `$ErrorBody` "Neither of the two, or an unknown mode"
-/// @return 404: `$ErrorBody` "This gateway's programs are looked after by its operator"
-/// @return 409: `$ErrorBody` "`BAYLEE_UPDATES` decides, or no such version waits for a yes"
-/// @return 503: `$ErrorBody` "The choice could not be written down"
-/// @insert `ManageRefusals`
-async fn choose(
-    State(state): State<Shared>,
-    Extension(admin): Extension<Administrator>,
-    body: Bytes,
-) -> Result<StatusCode, Refusal> {
-    const SHAPE: &str = "send {\"mode\": \"install\" | \"tell\" | \"off\"} or {\"yes\": version}";
-    let asked: UpdatesBody = read(&body, SHAPE)?;
-    if asked.mode.is_none() && asked.yes.is_none() {
-        return Err(err(StatusCode::BAD_REQUEST, SHAPE));
-    }
-    if !state.manage.acts.allow(&auth::hex_lower(admin.live.key())) {
-        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
-    }
-    let (Some(update), Some(dir)) = (
-        crate::parts::update(&state),
-        std::env::var_os(baylee_companions::wire::SUPERVISED_STATE_VAR),
-    ) else {
-        return Err(err(
-            StatusCode::NOT_FOUND,
-            "whoever runs this gateway installs its programs",
-        ));
-    };
-    if asked.mode.is_some() && update.locked {
+/// Sets the switch [`SWITCH`]: what becomes of a newer release from now on.
+/// Heeded within a few seconds.
+pub(super) async fn choose(state: &Shared, to: &str) -> Result<(), Refusal> {
+    let mode = [Mode::Install, Mode::Tell, Mode::Off]
+        .into_iter()
+        .find(|mode| mode_word(*mode) == to)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "that is no choice for updates"))?;
+    let (update, dir) = supervised(state)?;
+    if update.locked {
         return Err(err(
             StatusCode::CONFLICT,
             "BAYLEE_UPDATES decides on this gateway",
         ));
     }
-    if asked.yes.is_some() && (update.stage != Stage::Asks || asked.yes != update.available) {
+    write(state, dir, move |choice| choice.mode = Some(mode)).await
+}
+
+/// The yes to `version`, from which no way leads back: the one a newer release
+/// waits for.
+pub(super) async fn agree(state: &Shared, version: &str) -> Result<(), Refusal> {
+    let (update, dir) = supervised(state)?;
+    if update.stage != Stage::Asks || update.available.as_deref() != Some(version) {
         return Err(err(StatusCode::CONFLICT, "no such version waits for a yes"));
     }
-    let dir = std::path::PathBuf::from(dir);
-    let mode = asked.mode.map(mode_word);
-    let yes = asked.yes.clone();
+    let version = version.to_owned();
+    write(state, dir, move |choice| choice.yes = Some(version)).await
+}
+
+/// Changes the choice the supervisor reads.
+async fn write(
+    state: &Shared,
+    dir: PathBuf,
+    change: impl FnOnce(&mut Choice) + Send + 'static,
+) -> Result<(), Refusal> {
     // One write after the other: two of them could lose one of two fields.
     let _turn = state.manage.choosing.lock().await;
     tokio::task::spawn_blocking(move || {
         let mut choice = Choice::read(&dir);
-        choice.mode = asked.mode.or(choice.mode);
-        choice.yes = asked.yes.or(choice.yes);
+        change(&mut choice);
         choice.write(&dir)
     })
     .await
@@ -251,16 +224,7 @@ async fn choose(
             StatusCode::SERVICE_UNAVAILABLE,
             "the choice could not be written down",
         )
-    })?;
-    tracing::info!(
-        target: "baylee_gateway::audit",
-        admin = %by(&admin).admin,
-        action = "updates.choose",
-        mode,
-        yes,
-        "administration: chose what becomes of a newer release"
-    );
-    Ok(StatusCode::NO_CONTENT)
+    })
 }
 
 #[cfg(test)]

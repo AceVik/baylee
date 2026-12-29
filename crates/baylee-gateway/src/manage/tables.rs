@@ -14,7 +14,7 @@ use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 use super::notices::silent;
-use super::orders::{by, id_of, ordered, read};
+use super::orders::{by, carried, id_of, read};
 use super::{MOST, newest, secret};
 use crate::admin::Refusal;
 use crate::blocks::iso;
@@ -220,7 +220,7 @@ struct Remove {
 /// @return 204: "They sit there no more"
 /// @return 400: `$ErrorBody` "Not an order (an unknown field included)"
 /// @return 404: `$ErrorBody` "No such table, or they do not sit there"
-/// @return 409: `$ErrorBody` "It is no waiting room of the lobby"
+/// @return 409: `$ErrorBody` "It is no waiting room of the lobby, or `BAYLEE_ADMIN_ORDERS` leaves this order out"
 /// @insert `ManageOrderRefusals`
 async fn remove(
     State(state): State<Shared>,
@@ -234,31 +234,33 @@ async fn remove(
     let person = id_of(&order.account, AWAY)?;
     let account = person.into_bytes();
     let claim = OrderClaim::Remove { game, account };
-    ordered(&state, &admin, &order.token, claim).await?;
-    let person = person.to_string();
-    {
-        let mut lobby = state.lobby.lock();
-        let game = lobby
-            .games
-            .get_mut(&game_id)
-            .filter(|game| game.state != LobbyState::Over)
-            .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such table"))?;
-        if !waiting_room(game) {
-            return Err(err(
-                StatusCode::CONFLICT,
-                "people are taken out of a waiting room only",
-            ));
+    let work = async {
+        let person = person.to_string();
+        {
+            let mut lobby = state.lobby.lock();
+            let game = lobby
+                .games
+                .get_mut(&game_id)
+                .filter(|game| game.state != LobbyState::Over)
+                .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such table"))?;
+            if !waiting_room(game) {
+                return Err(err(
+                    StatusCode::CONFLICT,
+                    "people are taken out of a waiting room only",
+                ));
+            }
+            if !game.dismiss(&person, auth::now_secs()) {
+                return Err(err(StatusCode::NOT_FOUND, AWAY));
+            }
         }
-        if !game.dismiss(&person, auth::now_secs()) {
-            return Err(err(StatusCode::NOT_FOUND, AWAY));
-        }
-    }
-    by(&admin).did("table.remove", &game_id);
-    // As after their own `leave`.
-    state.social.close_invites_of(&game_id, &person);
-    crate::chair::revoke(&state, &game_id, &person);
-    crate::seathost::stop_unseated(&state);
-    state.lobby_moved();
-    tokio::spawn(crate::lobby::warnings::catch_up(state.clone()));
-    Ok(StatusCode::NO_CONTENT)
+        by(&admin).did("table.remove", &game_id);
+        // As after their own `leave`.
+        state.social.close_invites_of(&game_id, &person);
+        crate::chair::revoke(&state, &game_id, &person);
+        crate::seathost::stop_unseated(&state);
+        state.lobby_moved();
+        tokio::spawn(crate::lobby::warnings::catch_up(state.clone()));
+        Ok(StatusCode::NO_CONTENT)
+    };
+    carried(&state, &admin, &order.token, &claim, work).await
 }

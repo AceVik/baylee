@@ -6,25 +6,31 @@
 //! An order goes in two steps. Central signs [`Order::token`] for one order on
 //! one object, good for 30 seconds and once
 //! (`central_client::Session::gateway_order_token`), and the gateway takes that
-//! token inside [`Order::body`]. A gateway or a Central from before these
+//! token inside [`Order::body`]. An order about the gateway itself is
+//! [`Order::Own`]: Central's own word for it with everything it is about, so
+//! nothing goes beside its token. A gateway or a Central from before these
 //! questions answers `404` or `Rejected`: the page then has nothing to show,
 //! and the session is as good as before.
 
-use central_api::wire::GatewayOrder;
+use central_api::wire::{GatewayOrder, OrderName};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::card_use::CardList;
 use super::cards::Coverage;
 use super::games::Played;
+use super::log::{Level, MAX_FIND};
 use super::notices::Weight;
 use super::server::UpdateMode;
 
 /// The periods the statistics cover, in days.
 pub const PERIODS: [u16; 4] = [7, 30, 90, 365];
 
-/// The hours the server's measurements cover.
-pub const HOURS: [u8; 3] = [1, 6, 24];
+/// The hours the server's measurements cover: up to a day at every gateway, and
+/// a week and 90 days at one that keeps them ([`super::server::Server::kept_since`]).
+pub const HOURS: [u16; 5] = [1, 6, 24, 7 * 24, 90 * 24];
+/// The most a gateway has that keeps none.
+pub const HOURS_IN_MEMORY: u16 = 24;
 
 /// The longest reason of a ban, in characters: its player reads it.
 pub const MAX_BAN_REASON: usize = 500;
@@ -160,7 +166,34 @@ pub enum Question {
     /// [`super::server::Server`].
     Server {
         /// One of [`HOURS`].
-        hours: u8,
+        hours: u16,
+    },
+    /// The machine as it is right now. Answered with
+    /// [`super::machine::Machine`].
+    Machine,
+    /// The database and its backup. Answered with
+    /// [`super::database::Database`].
+    Database,
+    /// What wants somebody, and what happened since they were last here.
+    /// Answered with [`super::today::Today`].
+    Today {
+        /// Unix seconds; none for the last day.
+        since: Option<i64>,
+    },
+    /// The gateway's own log, a page at a time. Answered with
+    /// [`super::log::Log`].
+    Log {
+        /// The least grave there is to be.
+        level: Level,
+        /// Words to be found, at most [`super::log::MAX_FIND`] characters.
+        text: String,
+        /// The `next` of the page before.
+        before: Option<i64>,
+    },
+    /// What went wrong, by its kind. Answered with [`super::log::Errors`].
+    Errors {
+        /// One of [`super::log::ERROR_DAYS`].
+        days: u16,
     },
 }
 
@@ -224,6 +257,29 @@ impl Question {
             Self::Announcements => "/manage/announcements".to_owned(),
             Self::Tables => "/manage/tables".to_owned(),
             Self::Server { hours } => format!("/manage/server?hours={hours}"),
+            Self::Machine => "/manage/machine".to_owned(),
+            Self::Database => "/manage/database".to_owned(),
+            Self::Today { since } => {
+                let since = since.map(|since| since.to_string());
+                address("/manage/today", &[("since", since.as_deref())])
+            }
+            Self::Log {
+                level,
+                text,
+                before,
+            } => {
+                let text: String = text.trim().chars().take(MAX_FIND).collect();
+                let before = before.map(|before| before.to_string());
+                address(
+                    "/manage/log",
+                    &[
+                        ("level", Some(level.key())),
+                        ("find", Some(&text)),
+                        ("before", before.as_deref()),
+                    ],
+                )
+            }
+            Self::Errors { days } => format!("/manage/errors?days={days}"),
         }
     }
 }
@@ -323,22 +379,27 @@ pub enum Order {
         /// Their account's id at the gateway.
         account: String,
     },
-    /// What happens to a newer version of the gateway from now on.
-    UpdateMode(UpdateMode),
-    /// This version may be installed although no way leads back from it.
-    UpdateYes {
-        /// The version the gateway asked about.
-        version: String,
-    },
+    /// One about the gateway itself: maintenance, a limit, a switch, its log,
+    /// upkeep, a model's profile, updates, a restart, a backup.
+    Own(GatewayOrder),
 }
 
 impl Order {
-    /// Whether Central signs it. It has no word for what becomes of a newer
-    /// version, and the gateway asks for none: whatever is chosen, only what
-    /// Baylee signed is installed.
+    /// The switch what becomes of a newer version of the gateway, to `mode`.
     #[must_use]
-    pub const fn signed(&self) -> bool {
-        !matches!(self, Self::UpdateMode(_) | Self::UpdateYes { .. })
+    pub fn update_mode(mode: UpdateMode) -> Option<Self> {
+        Some(Self::Own(GatewayOrder::SetSwitch {
+            switch: OrderName::new("updates")?,
+            to: OrderName::new(mode.key())?,
+        }))
+    }
+
+    /// `version` may be installed although no way leads back from it: the one
+    /// the gateway asked about.
+    #[must_use]
+    pub fn update_yes(version: &str) -> Option<Self> {
+        let version = OrderName::new(version)?;
+        Some(Self::Own(GatewayOrder::AgreeToUpdate { version }))
     }
 
     /// The address it is posted to.
@@ -355,13 +416,12 @@ impl Order {
             }
             Self::Say { game, .. } => format!("/manage/games/{}/say", part(game)),
             Self::Remove { game, .. } => format!("/manage/games/{}/remove", part(game)),
-            Self::UpdateMode(_) | Self::UpdateYes { .. } => "/manage/updates".to_owned(),
+            Self::Own(_) => "/manage/orders".to_owned(),
         }
     }
 
     /// What Central is asked to sign for it; none where an id is none, and
-    /// there is nothing to order then, and for an order that needs no word of
-    /// Central's ([`Order::signed`]).
+    /// there is nothing to order then.
     #[must_use]
     pub fn token(&self) -> Option<GatewayOrder> {
         let id = |text: &str| Uuid::parse_str(text).ok().map(Uuid::into_bytes);
@@ -383,7 +443,7 @@ impl Order {
                 game: id(game)?,
                 account: id(account)?,
             },
-            Self::UpdateMode(_) | Self::UpdateYes { .. } => return None,
+            Self::Own(order) => order.clone(),
         })
     }
 
@@ -411,8 +471,7 @@ impl Order {
             }),
             Self::Say { text, .. } => json!({"token": token, "text": text}),
             Self::Remove { account, .. } => json!({"token": token, "account": account}),
-            Self::UpdateMode(mode) => json!({"mode": mode.key()}),
-            Self::UpdateYes { version } => json!({"yes": version}),
+            Self::Own(order) => json!({"token": token, "order": order}),
             Self::LiftBan { .. } | Self::LiftBlock { .. } | Self::EndAnnouncement { .. } => {
                 json!({"token": token})
             }

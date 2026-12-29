@@ -1,0 +1,44 @@
+{
+  "days": 7,
+  "from": "2026-12-18T00:00:00Z",
+  "step_secs": 21600,
+  "steps": 28,
+  "kinds": [
+    {
+      "kind": "warn", "place": "baylee_gateway::keep", "status": null,
+      "text": "game … took … ms to answer",
+      "times": 73, "first_at": "2026-12-18T01:23:25Z", "last_at": "2026-12-24T13:37:14Z", "builds": ["0.5.1", "0.5.2"],
+      "line": [1, 4, 5, 4, 4, 2, 2, 0, 0, 2, 5, 4, 0, 0, 1, 4, 3, 4, 4, 4, 0, 15, 0, 0, 0, 4, 1, 0]
+    },
+    {
+      "kind": "request", "place": "GET /social/pictures/{id}", "status": 502,
+      "text": "the picture could not be fetched",
+      "times": 22, "first_at": "2026-12-18T04:19:56Z", "last_at": "2026-12-24T07:03:59Z", "builds": ["0.5.2"],
+      "line": [4, 0, 2, 1, 1, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 2, 0, 0, 0, 0, 2, 1, 0, 0]
+    },
+    {
+      "kind": "request", "place": "POST /lobby/games", "status": 503,
+      "text": "no engine is free",
+      "times": 11, "first_at": "2026-12-23T07:47:34Z", "last_at": "2026-12-23T09:39:49Z", "builds": ["0.5.2"],
+      "line": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0]
+    },
+    {
+      "kind": "error", "place": "baylee_gateway::central", "status": null,
+      "text": "Baylee Central did not answer within … s",
+      "times": 7, "first_at": "2026-12-19T04:22:04Z", "last_at": "2026-12-24T15:57:58Z", "builds": ["0.5.1", "0.5.2"],
+      "line": [0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 4, 0]
+    },
+    {
+      "kind": "warn", "place": "baylee_gateway::auth", "status": null,
+      "text": "… sign-ins from … within a minute: it waits",
+      "times": 4, "first_at": "2026-12-20T05:21:16Z", "last_at": "2026-12-22T08:22:38Z", "builds": ["0.5.2"],
+      "line": [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
+      "kind": "error", "place": "baylee_gateway::panic", "status": null,
+      "text": "a task ended in a panic at crates/baylee-gateway/src/lobby/room.rs:…",
+      "times": 1, "first_at": "2026-12-24T01:45:28Z", "last_at": "2026-12-24T01:45:28Z", "builds": ["0.5.2"],
+      "line": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+    }
+  ]
+}

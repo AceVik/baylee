@@ -118,6 +118,11 @@ impl ConsoleCardTable {
         self.cards == 0
     }
 
+    /// How long ago a feed was last read, in seconds.
+    pub(crate) fn age(&self) -> Option<u64> {
+        u64::try_from(self.age_secs?).ok()
+    }
+
     /// The gateway keeps it by itself.
     pub(crate) const fn kept(&self) -> bool {
         self.kept

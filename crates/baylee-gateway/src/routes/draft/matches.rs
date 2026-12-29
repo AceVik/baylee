@@ -207,7 +207,7 @@ impl Pod {
             }
             lobby.games.insert(id.clone(), game);
         }
-        if let Err(reason) = engine::start_engine(state, &id) {
+        if let Err(reason) = engine::start_draft_match(state, &id) {
             state.lobby.lock().games.remove(&id);
             return Err(err(
                 StatusCode::SERVICE_UNAVAILABLE,

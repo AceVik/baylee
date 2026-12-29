@@ -1,5 +1,6 @@
 //! Reserve and launch exactly one compatible engine.
 use super::{Envelope, LobbyState, Shared, auth, execution, lifecycle, v1};
+use crate::admin::TableKind;
 
 /// Asks an agent to start the engine for a game.
 ///
@@ -17,14 +18,28 @@ use super::{Envelope, LobbyState, Shared, auth, execution, lifecycle, v1};
 /// game restored after a restart (`keep`) is not a new one and is not held:
 /// it is ordered on the artifact its record names, and on nothing else.
 pub fn start_engine(state: &Shared, game_id: &str) -> Result<(), &'static str> {
-    start(state, game_id, None)
+    start(state, game_id, None, None)
+}
+
+/// [`start_engine`] for a match of a draft, which looks like any table. The
+/// caller holds the drafts, so nobody here may ask them.
+///
+/// # Errors
+/// As [`start_engine`].
+pub(crate) fn start_draft_match(state: &Shared, game_id: &str) -> Result<(), &'static str> {
+    start(state, game_id, None, Some(TableKind::Draft))
 }
 
 pub(crate) fn start_replica(state: &Shared, game_id: &str, job: &str) -> Result<(), &'static str> {
-    start(state, game_id, Some(job))
+    start(state, game_id, Some(job), None)
 }
 
-fn start(state: &Shared, game_id: &str, replica_job: Option<&str>) -> Result<(), &'static str> {
+fn start(
+    state: &Shared,
+    game_id: &str,
+    replica_job: Option<&str>,
+    kind: Option<TableKind>,
+) -> Result<(), &'static str> {
     let held = state.admission.held();
     let closed = crate::keep::closed_to_new(state);
     let engine_token = auth::new_token();
@@ -69,12 +84,14 @@ fn start(state: &Shared, game_id: &str, replica_job: Option<&str>) -> Result<(),
         }
         .ok_or("no compatible engine capacity")?;
         let agent = agents.connected.get_mut(&id).ok_or("the agent went away")?;
+        let kind = kind.unwrap_or_else(|| TableKind::of(game));
         let order = Envelope {
             msg: Some(v1::envelope::Msg::StartEngine(v1::StartEngine {
                 game_id: replica_job.unwrap_or(game_id).to_string(),
                 engine_token: engine_token.clone(),
                 gateway_url: state.engine_url.clone(),
                 execution: execution.to_metadata(),
+                kind: kind.key().to_owned(),
             })),
         };
         if agent.tx.send(order).is_err() {

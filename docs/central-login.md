@@ -265,14 +265,23 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 29.12.2026 Baylee pins Central `2840d69bd6d35a34e8af539acfe09d09f0a781f0`
-(its main branch, #216) for the sign-in of
-Baylee's own page (`central:docs/page-sign-in.md`). central-crypto gained a
-wrapper of the master key under Central's half, for the page's reload, and nothing
-of its arithmetic changed; its tree is `b2b9f42f3b57f86c1f61338596cb0bb049926f9c`.
-Migrations 000083 and 000084 go with it. From the same line comes what its own administrators are told of
-a ranked game once its operator allows it (`admin_ranked_players`): who sits in it
-(`Ask::Seated`) and what the two players wear. Its `SeatedGame` is read by the
+On 29.12.2026 Baylee pins Central `9f42822d5efaab134ac2240f68112eb3f75ddf5c`
+(its main branch, #217) for the orders about a gateway itself: their words in
+`central_api::gateway_order`, the same words in the claim
+`central_crypto::jwt::OrderClaim`, and `ProveAgain` for the client. In the
+central-crypto tree, now `4f8778ea44a766e49ba8fb40f5cd5a0788162ac5`, only `jwt`
+changed, in what a claim may say; no signature, no key and no dependency did.
+Migration 000085 goes with it. `thiserror` moves to 2.0.27, as Central locks it.
+
+On 29.12.2026 Baylee pinned Central `2840d69bd6d35a34e8af539acfe09d09f0a781f0`
+(its main branch, #216) for the sign-in of Baylee's own page
+(`central:docs/page-sign-in.md`). central-crypto gained a wrapper of the
+master key under Central's half, for the page's reload, and nothing of its
+arithmetic changed; its tree was `b2b9f42f3b57f86c1f61338596cb0bb049926f9c`.
+Migrations 000083 and 000084 go with it. From the same line comes what its
+own administrators are told of a ranked game once its operator allows it
+(`admin_ranked_players`): who sits in it (`Ask::Seated`) and what the two
+players wear. Its `SeatedGame` is read by the
 client alone. The other versions Central locks are those of the pin below; what
 #211 adds are Central's own release tools, which nothing here uses.
 

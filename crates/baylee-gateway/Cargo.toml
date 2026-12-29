@@ -54,6 +54,7 @@ baylee-catalog.workspace = true
 # The supervisor that brings the agent and the engines along, and what it
 # and the gateway tell each other.
 baylee-companions.workspace = true
+baylee-worker.workspace = true
 baylee-core.workspace = true
 baylee-challenges.workspace = true
 baylee-db.workspace = true
@@ -99,6 +100,10 @@ sha2.workspace = true
 subtle.workspace = true
 time = { workspace = true, features = ["parsing"] }
 tokio.workspace = true
+# One handshake a day with this gateway's own address, for its certificate's
+# end (`metrics/certificate.rs`). Both are in the tree with `hyper-rustls`.
+tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
+webpki-roots.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 ureq.workspace = true

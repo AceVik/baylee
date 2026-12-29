@@ -58,6 +58,7 @@ mod m20261225_000044_administration;
 mod m20261226_000045_tallies;
 mod m20261227_000046_ranked_opening;
 mod m20261229_000047_central_unlinked;
+mod m20261229_000048_administration_desk;
 
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
@@ -151,6 +152,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261226_000045_tallies::Migration),
             Box::new(m20261227_000046_ranked_opening::Migration),
             Box::new(m20261229_000047_central_unlinked::Migration),
+            Box::new(m20261229_000048_administration_desk::Migration),
         ]
     }
 }

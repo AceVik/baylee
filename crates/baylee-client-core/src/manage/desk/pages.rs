@@ -8,6 +8,7 @@ use super::{Act, Cx, Detail, Section};
 use crate::i18n::{Lang, Phrase};
 use crate::lobby::shelf::format_label;
 use crate::manage::ai_results::AiKind;
+use crate::manage::answers::Cap;
 use crate::manage::cards::Coverage;
 use crate::manage::games::Played;
 use crate::manage::sums::{Compared, Share};
@@ -18,11 +19,13 @@ mod central;
 mod decks;
 mod games;
 mod ladder;
+mod log;
+mod machine;
 mod now;
 mod people;
 mod reports;
-mod server;
 mod statistics;
+mod today;
 mod wins;
 
 /// The controls over the section in front and its parts.
@@ -50,6 +53,18 @@ pub(super) fn blocks(cx: &Cx<'_>) -> (Vec<Control>, Vec<Block>) {
     }
     if detail.is_some() {
         controls = vec![Control::press(cx.text(Phrase::LibraryBack), Act::Back)];
+    }
+    let cap = match cx.know(&super::Wanted::Overview) {
+        Some(super::Answered::Overview(overview)) => overview.orders,
+        _ => Cap::default(),
+    };
+    for control in &mut controls {
+        keep_within(cx, cap, control);
+    }
+    if let Ok(blocks) = &mut page {
+        for block in blocks {
+            keep_block_within(cx, cap, block);
+        }
     }
     (
         controls,
@@ -81,7 +96,7 @@ fn page(
         (Some(Detail::Account(id)), _) => accounts::account(cx, *id),
         (Some(Detail::Ai(id)), _) => accounts::ai_player(cx, *id),
         (Some(Detail::Report(id)), _) => reports::report(cx, *id),
-        (None, Section::Overview) => now::overview(cx),
+        (None, Section::Overview) => today::overview(cx),
         (None, Section::Tables) => now::tables(cx, controls),
         (None, Section::Games) => games::finished(cx, controls),
         (None, Section::Players) => people::players(cx, controls),
@@ -93,7 +108,9 @@ fn page(
         (None, Section::Connections) => statistics::connections(cx),
         (None, Section::Ai) => wins::ai(cx),
         (None, Section::Notices) => people::notices(cx, controls),
-        (None, Section::Server) => server::server(cx, controls),
+        (None, Section::Server) => machine::server(cx, controls),
+        (None, Section::Database) => machine::database(cx, controls),
+        (None, Section::Log) => log::log(cx, controls),
         (None, Section::Central) => central::central(cx),
         (None, Section::Ladder) => ladder::ladder(cx, controls),
         (None, Section::Matches) => ladder::matches(cx, controls),
@@ -104,6 +121,47 @@ fn page(
         (None, Section::Chat) => central::chat(cx),
         (None, Section::Gateways) => central::gateways(cx),
         (None, Section::Audit) => central::audit(cx),
+        // `Section::TO_COME`: no list names them and nothing leads here.
+        (None, Section::Services | Section::Settings | Section::Orders | Section::Seasons) => {
+            Err(State::Empty(cx.text(Phrase::ManageMissing)))
+        }
+    }
+}
+
+/// What the gateway's operator does not let be ordered from here is not to be
+/// pressed, and says why: on every page and over it, whoever wrote it.
+fn keep_within(cx: &Cx<'_>, cap: Cap, control: &mut Control) {
+    if let Control::Press {
+        act: Act::Ask(intent),
+        off,
+        ..
+    } = control
+        && !intent.within(cap)
+    {
+        *off = Some(cx.text(Phrase::ManageOrdersCapped));
+    }
+}
+
+fn keep_block_within(cx: &Cx<'_>, cap: Cap, block: &mut Block) {
+    let keep = |control: &mut Control| keep_within(cx, cap, control);
+    match block {
+        Block::Halves(a, b) => {
+            keep_block_within(cx, cap, a);
+            keep_block_within(cx, cap, b);
+        }
+        Block::Controls(controls) | Block::Settings(controls) => {
+            controls.iter_mut().for_each(keep);
+        }
+        Block::Table(table) => table
+            .rows
+            .iter_mut()
+            .flat_map(|row| row.presses.iter_mut().chain(&mut row.leads))
+            .for_each(keep),
+        Block::Wants(wants) => wants
+            .iter_mut()
+            .filter_map(|want| want.press.as_mut())
+            .for_each(keep),
+        _ => {}
     }
 }
 
@@ -113,7 +171,14 @@ const MANY: usize = 5;
 /// From how many letters on words stand by themselves and not among facts.
 const LONG: usize = 60;
 
-/// The rows of a wide table that lead nowhere else open themselves.
+/// Whether a row of `table` may not say everything in its line: a column is
+/// left out of it, or a sentence shortened.
+fn leaves_out(table: &Table) -> bool {
+    let mut cells = table.rows.iter().flat_map(|row| &row.cells);
+    table.columns.len() >= MANY || cells.any(|cell| cell.text.chars().count() >= LONG)
+}
+
+/// The rows that may not say everything and lead nowhere else open themselves.
 fn open_lines(block: &mut Block, section: Section, under: Option<&Detail>) {
     match block {
         Block::Halves(a, b) => {
@@ -121,7 +186,7 @@ fn open_lines(block: &mut Block, section: Section, under: Option<&Detail>) {
             open_lines(b, section, under);
         }
         Block::Table(table)
-            if table.columns.len() >= MANY
+            if leaves_out(table)
                 && !table.of_chart
                 && table.rows.iter().all(|row| row.opens.is_none())
                 && !matches!(under, Some(Detail::Line { .. })) =>

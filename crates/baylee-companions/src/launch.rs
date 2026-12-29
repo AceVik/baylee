@@ -412,7 +412,7 @@ impl Launch {
             name: "supervisor",
             program: held.program("baylee-gateway"),
             env,
-            part: false,
+            part: None,
         }
         .spawn()?;
         // It gives itself up first; this is for one that does nothing at all.

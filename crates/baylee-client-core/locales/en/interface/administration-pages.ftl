@@ -17,6 +17,18 @@ ManageSectionReports = Reports
 ManageSectionChallenges = Tasks & Tower
 ManageSectionChat = Chat
 ManageSectionAudit = Audit log
+# What sections are about, over the list: the same six places for a server and for
+# Baylee Central. The first is `ManageToday`.
+ManageGroupPlay = Play
+ManageGroupPeople = People
+ManageGroupMachine = Machine
+ManageGroupNetwork = Network
+ManageGroupHistory = History
+ManageSectionServices = Services and updates
+ManageSectionDatabase = Database and backups
+ManageSectionLog = Log and errors
+ManageSectionSettings = Limits and switches
+ManageSectionSeasons = Seasons
 # Days, seen from today, and the weekdays in short.
 ManageToday = Today
 ManageYesterday = Yesterday
@@ -38,6 +50,7 @@ ManageNotNow = Not possible right now.
 ManageMissing = This server does not offer that.
 ManageUnfit = The answer could not be read.
 ManagePasswordFirst = Sign in with your password again first.
+ManageOrdersCapped = The operator of this server does not let that be done from here.
 # How long something holds or stands.
 ManageForOneHour = 1 hour
 ManageForSixHours = 6 hours
@@ -517,6 +530,170 @@ ManageNoEngine = No engine is running.
 ManageCurrentBuild = current
 ManageOlderBuild = older, runs out
 ManageThisMachine = This server
+ManageWeekAgo = A week ago
+# Arguments: value
+ManageNoticeFrom = Notice from { $value }
+ManagePeopleAndGames = People and games
+ManageNetOut = Sent
+ManageNetIn = Received
+# Arguments: day
+ManageMeasuredSince = Measured since { $day }, kept for 90 days.
+# Arguments: load
+ManageLoad = Load { $load }
+# Arguments: degrees
+ManageDegrees = { $degrees } °C
+# Arguments: size
+ManageCached = files { $size }
+ManageSwap = Swap
+ManageContainer = Memory of this container
+ManageContainerCores = Cores of this container
+# Arguments: places
+ManageDiskOf = Disk: { $places }
+ManagePlaceSystem = System
+ManagePlaceState = State
+ManagePlacePackages = Versions
+ManagePlacePictures = Uploaded pictures
+ManagePlaceArt = Card images
+ManagePlace = Place
+ManageSize = Size
+ManageFiles = Files
+ManageFillsDisk = What fills the disks
+# Arguments: moment
+ManageCountedAt = Counted: { $moment }
+# Arguments: amount
+ManageAtLeast = at least { $amount }
+ManageCertificate = Certificate
+ManageCertificateGood = Valid
+ManageCertificateOver = It has expired: nobody can connect.
+ManageCertificateName = It is for another address: nobody can connect.
+ManageCertificateRefused = Clients do not trust it.
+ManageCertificateNobody = Nobody answered at the public address.
+ManageCertificateNone = No https address is set (BAYLEE_PUBLIC_URL).
+ManageCertificateSoon = Not looked at yet
+ManageMachineRestart = Restart of the machine
+ManageRestartDue = Due, for updates of the system
+ManageRestartNotDue = Not needed
+ManageMachineUptime = The machine has run for
+ManageSystem = Operating system
+ManageTemperature = Temperature
+ManageNoSensor = This machine has no sensor.
+# Arguments: time
+ManagePoolWait = Wait for a free connection: { $time }
+# Arguments: open, busy
+ManagePool = Of this gateway: { $open }, in use: { $busy }
+ManageStatementsNow = Queries running
+# Arguments: count
+ManageLeftOpen = Left open and idle: { $count }
+# Arguments: span
+ManageOldest = The longest so far: { $span }
+ManageBackupUntold = This gateway is told of no backup. Whoever makes them can name a file with BAYLEE_BACKUP_STAMP.
+ManageBackupEnd = Result
+ManageBackupGood = Complete
+ManageBackupFailed = Failed
+ManageBackupLastGood = Last complete one
+ManageBackupTook = Took
+ManageBackupTested = Last test restore
+ManageLargest = Largest tables
+# Arguments: count
+ManageStoredInAll = Tables in all: { $count }
+ManageStored = Table
+ManageStoredMany = Tables
+ManageStoredRows = Rows
+ManageDeadRows = Dead rows
+ManageCleared = Cleaned up
+ManageAnalysed = Analysed
+ManageStatements = What the gateway asks the database
+# Arguments: moment
+ManageStatementsHow = By what is done and in which tables. Timed since { $moment }.
+ManageAllWell = All is well.
+# Arguments: count
+ManageWantYou =
+    { $count ->
+        [one] { $count } thing needs your attention.
+       *[other] { $count } things need your attention.
+    }
+# Arguments: moment
+ManageSinceMoment = since { $moment }
+# Arguments: moment
+ManageSinceHere = Since you were last here ({ $moment })
+# Arguments: moment
+ManageSinceDay = Since { $moment }
+ManageNothingNew = Nothing has happened.
+# Arguments: version
+ManageStarted = Started again, version { $version }
+# Arguments: version
+ManageUpdatedTo = Updated to version { $version }
+# Arguments: count
+ManageOthersOrdered =
+    { $count ->
+        [one] { $count } order by another administrator
+       *[other] { $count } orders by other administrators
+    }
+# Arguments: what
+ManageNewError = New error: { $what }
+# Arguments: count
+ManageMostPeople = Most people here at once: { $count }
+ManageRoomLeft = Room left
+ManageToldOfNone = The gateway is told of none
+ManageFaultRequest = Failed request
+ManageSameHour = Compared with the same hour yesterday.
+ManageAtHand = At hand
+ManageCpuAndMemory = Processor and memory
+# Arguments: part
+ManageWantPart = Missing: { $part }
+# Arguments: share, place
+ManageWantDisk = A disk is { $share } full ({ $place })
+# Arguments: share
+ManageWantMemory = Memory is { $share } full
+# Arguments: span
+ManageWantBackup = The last good backup is { $span } old
+ManageWantNoBackup = There is no good backup
+# Arguments: span
+ManageWantCertificate = The certificate ends in { $span }
+ManageWantCertificateBad = Clients refuse the certificate: nobody can connect
+ManageWantAddress = Nobody answers at the public address
+ManageWantCentral = Baylee Central cannot be reached
+ManageWantUpdate = The last update did not come off
+# Arguments: version
+ManageWantUpdateProgram = Version { $version } needs a newer gateway program from you
+ManageWantUpdateAsks = An update waits for your yes
+# Arguments: count
+ManageWantErrors = Failed requests in the last hour, more than usual: { $count }
+# Arguments: time
+ManageWantAnswers = Games answer slowly: { $time }
+# Arguments: size
+ManageWantEngine = One game’s engine uses { $size } of memory
+# Arguments: span
+ManageWantCards = The card table is { $span } old
+ManageWantOther = Something that this version does not know needs your attention
+ManageWhatFailed = What went wrong
+ManageWhatFailedHow = Added up by its kind and kept for 90 days. “…” stands for a value.
+ManageNothingFailed = Nothing went wrong.
+ManageFirstTime = First
+ManageLastTime = Last
+ManageOverTime = Over time
+ManageErrorsWord = Errors
+ManageErrorWord = Error
+ManageWarningsWord = Warnings
+ManageNoteWord = Note
+ManageLogAll = Every line
+ManageLogWarnings = Warnings and errors
+ManageLogErrors = Only errors
+ManageLogTitle = Log
+# Arguments: moment
+ManageLogWhole = Every line since { $moment }. Of what is older, warnings and errors are kept for 7 days.
+ManageLogNobody = The log names no account and no address: “[…]” stands where one was.
+ManageNoLine = No such line.
+ManageFindLog = Search the log…
+ManageShowLines = Show its lines
+ManageDoes = Action
+ManageDoesRead = Reads
+ManageDoesAdd = Adds
+ManageDoesChange = Changes
+ManageDoesDelete = Deletes
+ManageTimes = How often
+ManageAltogether = In all
+ManageStatementsFailed = Failed
 # Baylee Central.
 ManageNewAccounts = New accounts
 ManagePending = Waiting for approval

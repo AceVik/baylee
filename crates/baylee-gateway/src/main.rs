@@ -19,7 +19,9 @@ use baylee_protocol::seatrate;
 mod account;
 mod admin;
 mod admission;
+mod alerts;
 mod art;
+mod audit;
 mod auth;
 mod authmode;
 mod banlists;
@@ -37,6 +39,7 @@ mod departure;
 mod door;
 mod engine;
 mod factsexport;
+mod faults;
 mod fill;
 mod handle;
 mod hold;
@@ -46,6 +49,7 @@ mod lab;
 mod launch;
 mod llmaccess;
 mod lobby;
+mod logring;
 mod manage;
 mod mcp;
 mod metrics;
@@ -274,7 +278,7 @@ async fn open_database(
         eprintln!("baylee-gateway: {why}");
         std::process::exit(baylee_companions::wire::EXIT_NO_DATABASE);
     };
-    let db = match baylee_db::open(&url, pool).await {
+    let mut db = match baylee_db::open(&url, pool).await {
         Ok(db) => db,
         Err(e) if supervised => without(format!("{e:#}")),
         Err(e) => panic!("{e:#}"),
@@ -288,6 +292,11 @@ async fn open_database(
     baylee_db::migrate(&db)
         .await
         .unwrap_or_else(|e| panic!("{e:#}"));
+    match baylee_db::manage::machine::table_names(&db).await {
+        Ok(tables) => metrics::statements::learn(tables),
+        Err(e) => tracing::warn!("the database's answers are not timed: {e}"),
+    }
+    metrics::statements::listen(&mut db);
     tracing::info!(url = %baylee_db::redacted(&url), pool, "database ready");
 
     // The precons this build plays, offered beside the house decks
@@ -486,6 +495,7 @@ struct ErrorBody {
 }
 
 fn err(status: StatusCode, message: &'static str) -> (StatusCode, Json<ErrorBody>) {
+    faults::refused(status, message);
     (
         status,
         Json(ErrorBody {

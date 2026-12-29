@@ -7,10 +7,11 @@
 //! program that was started is that supervisor ([`bring_along`]).
 
 use crate::Shared;
+use baylee_companions::lines::Heard;
 use baylee_companions::wire::{SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says, Stage, Told};
 use parking_lot::Mutex;
 use std::io::{BufRead as _, Read as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -111,8 +112,10 @@ impl Supervised {
                 let _ = end.send(true);
             })
             .expect("a thread for the supervisor's lines");
+        let run = PathBuf::from(run);
+        listen(&run);
         Some(Self {
-            run: PathBuf::from(run),
+            run,
             told,
             ready,
             ended,
@@ -128,6 +131,49 @@ impl Supervised {
     pub(crate) fn told(&self) -> watch::Receiver<Told> {
         self.told.clone()
     }
+}
+
+/// Takes the agent's and its engines' own lines into the log this gateway shows
+/// its administrators, on a thread of its own. Without them it does its work
+/// all the same: the supervisor's output has them.
+fn listen(run: &Path) {
+    let run = run.to_owned();
+    let listens = std::thread::Builder::new()
+        .name("lines".into())
+        .spawn(move || {
+            let mut trouble = 0;
+            loop {
+                let why = match Heard::at(&run) {
+                    Ok(lines) => loop {
+                        match lines.next() {
+                            Ok((_, line)) => {
+                                trouble = 0;
+                                crate::logring::heard(&line);
+                            }
+                            Err(why) => break why,
+                        }
+                    },
+                    Err(why) => why,
+                };
+                if trouble == 0 {
+                    tracing::info!("the agent's log is in the supervisor's output alone: {why}");
+                }
+                if why.kind() == std::io::ErrorKind::Unsupported {
+                    return;
+                }
+                trouble += 1;
+                std::thread::sleep(again_in(trouble));
+            }
+        });
+    if let Err(why) = listens {
+        tracing::warn!("nobody listens to the agent's log: {why}");
+    }
+}
+
+/// How long after the `trouble`th failure in a row the agent's log is listened to
+/// anew: a tenth of a second at first, and half a minute at last.
+fn again_in(trouble: u32) -> Duration {
+    Duration::from_millis(50_u64 << trouble.min(10)).min(Duration::from_secs(30))
 }
 
 /// Resolves when the supervisor wants this gateway to stop, or is gone;

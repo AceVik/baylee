@@ -7,7 +7,7 @@ use crate::launch::NEEDS_A_PROGRAM;
 use crate::parts::PACKAGE_PROGRAMS;
 use crate::record::Record;
 use crate::store::{Held, Signed, Store};
-use crate::supervisor::{Pace, Setup};
+use crate::supervisor::{Pace, Setup, given_up};
 use crate::wire::{Choice, Mode, Trouble};
 use baylee_package::Refused;
 use baylee_update::check::{CheckError, Checker};
@@ -42,6 +42,8 @@ pub(crate) enum News {
         result: String,
         /// Why the newer release is not taken, where that has a name.
         trouble: Option<Trouble>,
+        /// It could not be fetched or started, or did not come up here.
+        failed: bool,
     },
     /// A newer release is here, checked, and runs on this machine.
     Ready {
@@ -186,8 +188,10 @@ impl Errands {
                         CheckError::RateLimited(secs) => Duration::from_secs(*secs).max(retry),
                         _ => retry,
                     };
-                    self.say(None, false, format!("GitHub could not be asked: {why}"))
-                        .await;
+                    // One that was given up here stays so while nobody answers.
+                    let bad = given_up(&setup, &Record::read(&self.state)).is_some();
+                    let said = format!("GitHub could not be asked: {why}");
+                    self.tell(None, false, said, bad).await;
                     retry = (retry * 2).min(pace.look);
                     self.pause(wait, &choice, &mut now).await;
                     continue;
@@ -213,7 +217,7 @@ impl Errands {
                 } else {
                     "this gateway is not the release's own program: build or fetch the new one"
                 };
-                self.say(Some(&newer), false, format!("{newer} is out; {why}"))
+                self.tell(Some(&newer), false, format!("{newer} is out; {why}"), bad)
                     .await;
             } else if brought.as_ref() != Some(&newer) {
                 let (source, store) = (setup.source.clone(), self.store.clone());
@@ -257,6 +261,16 @@ impl Errands {
     }
 
     async fn say(&self, available: Option<&Version>, fetching: bool, result: String) {
+        self.tell(available, fetching, result, false).await;
+    }
+
+    async fn tell(
+        &self,
+        available: Option<&Version>,
+        fetching: bool,
+        result: String,
+        failed: bool,
+    ) {
         let _ = self
             .news
             .send(News::Looked {
@@ -264,11 +278,13 @@ impl Errands {
                 fetching,
                 result,
                 trouble: None,
+                failed,
             })
             .await;
     }
 
-    /// `newer` is out and is not taken.
+    /// `newer` is out and is not taken. What has a name is nobody's failure
+    /// here: another program is needed, or it is not Baylee's.
     async fn refuse(&self, newer: &Version, result: String, trouble: Option<Trouble>) {
         let _ = self
             .news
@@ -276,6 +292,7 @@ impl Errands {
                 available: Some(newer.to_string()),
                 fetching: false,
                 result,
+                failed: trouble.is_none(),
                 trouble,
             })
             .await;

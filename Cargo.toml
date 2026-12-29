@@ -56,16 +56,16 @@ baylee-client-mcp = { path = "crates/baylee-client-mcp" }
 baylee-mcp = { path = "crates/baylee-mcp" }
 rmcp = { version = "=3.17.1", default-features = false }
 schemars = "1"
-central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
-central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
-central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
+central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "9f42822d5efaab134ac2240f68112eb3f75ddf5c" }
+central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "9f42822d5efaab134ac2240f68112eb3f75ddf5c" }
+central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "9f42822d5efaab134ac2240f68112eb3f75ddf5c" }
 # Central's server side, for the gateway's integration tests and the local
 # stack's provisioning helper only: no shipped binary links these.
-central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
-central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
-central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
-central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
-central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "2840d69bd6d35a34e8af539acfe09d09f0a781f0" }
+central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "9f42822d5efaab134ac2240f68112eb3f75ddf5c" }
+central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "9f42822d5efaab134ac2240f68112eb3f75ddf5c" }
+central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "9f42822d5efaab134ac2240f68112eb3f75ddf5c" }
+central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "9f42822d5efaab134ac2240f68112eb3f75ddf5c" }
+central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "9f42822d5efaab134ac2240f68112eb3f75ddf5c" }
 baylee-core = { path = "crates/baylee-core" }
 baylee-cardtext = { path = "crates/baylee-cardtext" }
 baylee-deckio = { path = "crates/baylee-deckio" }
@@ -244,6 +244,7 @@ subtle = "2"
 tokio-tungstenite = "0.30"
 # The LAN party's listener. No provider of its own: `baylee-party-trust` brings it.
 tokio-rustls = { version = "0.26", default-features = false }
+webpki-roots = "1"
 # Persistence, gateway side only. The engine never sees a database: the
 # catalog stores card text, `baylee-db` stores accounts, decks and sessions.
 sea-orm = { version = "2.0", default-features = false, features = [

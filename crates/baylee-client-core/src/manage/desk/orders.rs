@@ -8,6 +8,7 @@ use super::moments::written;
 use super::sheet::Weight;
 use super::wanted::Trouble;
 use crate::i18n::{Lang, Phrase};
+use crate::manage::answers::Cap;
 use crate::manage::asks::{MAX_ANNOUNCEMENT, MAX_BAN_REASON, MAX_BLOCK_REASON, MAX_LINE, Order};
 use crate::manage::central::{AiSettings, Id, ReportState};
 use crate::manage::notices::Weight as Heaviness;
@@ -141,6 +142,52 @@ pub enum Intent {
         /// Approved.
         enabled: bool,
     },
+}
+
+/// What something done reaches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// People, cards, tables and announcements at the gateway.
+    Play,
+    /// The gateway itself.
+    Gateway,
+    /// Baylee Central.
+    Central,
+}
+
+impl Intent {
+    /// What it reaches.
+    #[must_use]
+    pub const fn reach(&self) -> Reach {
+        match self {
+            Self::Close { .. }
+            | Self::Say { .. }
+            | Self::Remove { .. }
+            | Self::Ban { .. }
+            | Self::LiftBan { .. }
+            | Self::BlockCard { .. }
+            | Self::LiftBlock { .. }
+            | Self::Announce
+            | Self::EndAnnouncement { .. } => Reach::Play,
+            Self::Updates { .. } | Self::UpdateYes { .. } => Reach::Gateway,
+            Self::AiEnabled { .. }
+            | Self::AiSettings { .. }
+            | Self::StopAllAi
+            | Self::ReportState { .. }
+            | Self::ReportNote { .. }
+            | Self::GatewayApproval { .. } => Reach::Central,
+        }
+    }
+
+    /// Whether the gateway's operator lets it be done from here.
+    #[must_use]
+    pub const fn within(&self, cap: Cap) -> bool {
+        match self.reach() {
+            Reach::Play => !matches!(cap, Cap::Off),
+            Reach::Gateway => matches!(cap, Cap::All),
+            Reach::Central => true,
+        }
+    }
 }
 
 /// What is carried out, and by whom.
@@ -568,12 +615,10 @@ impl Asked {
             Intent::LiftBlock { block, .. } => Deed::Gateway(Order::LiftBlock {
                 block: block.clone(),
             }),
-            Intent::Updates { .. } => Deed::Gateway(Order::UpdateMode(
+            Intent::Updates { .. } => Deed::Gateway(Order::update_mode(
                 MODES[self.chosen[0].min(MODES.len() - 1)].1,
-            )),
-            Intent::UpdateYes { version } => Deed::Gateway(Order::UpdateYes {
-                version: version.clone(),
-            }),
+            )?),
+            Intent::UpdateYes { version } => Deed::Gateway(Order::update_yes(version)?),
             Intent::Announce => {
                 let weight = self.heaviness();
                 let begins = BEGINS[self.chosen[2].min(BEGINS.len() - 1)] * MINUTE;

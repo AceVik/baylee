@@ -11,6 +11,7 @@ use crate::assemble::{Set, assemble};
 use crate::child::{Running, Start};
 use crate::fetch::Source;
 use crate::launch::Ground;
+use crate::lines::Lines;
 use crate::parts::{COMPANIONS_VAR, EVERY_CHILD, PACKAGES_VAR, PARTS, Part, UPDATES_VAR, Whose};
 use crate::parts::{off, plan};
 use crate::record::Record;
@@ -344,6 +345,7 @@ pub(crate) async fn supervise(
     setup.heed(&choice, &mut told.update);
     told.update.locked = setup.fixed_mode().is_some();
     told.update.result = given_up(&setup, &record);
+    told.update.failed = told.update.result.is_some();
     let token = token().map_err(|e| format!("no randomness for the agent's token: {e}"))?;
     let gateway = start_gateway(&setup, &run, state.as_deref(), &record, &token)
         .map_err(|e| format!("the gateway does not start: {e}"))?;
@@ -426,7 +428,7 @@ pub(crate) async fn supervise(
 
 /// What became of the release that was given up for this one, where there is
 /// one: the page says it from the start.
-fn given_up(setup: &Setup, record: &Record) -> Option<String> {
+pub(crate) fn given_up(setup: &Setup, record: &Record) -> Option<String> {
     let bad = record.bad.last()?;
     let newer = Version::parse(bad).is_ok_and(|bad| bad > setup.version);
     newer.then(|| {
@@ -582,7 +584,7 @@ fn start_gateway(
         name: "gateway",
         program: setup.gateway.clone(),
         env,
-        part: false,
+        part: None,
     }
     .spawn()
 }
@@ -787,7 +789,7 @@ impl Supervisor {
                 if first {
                     let said = format!("release {} was installed", self.setup.version);
                     tracing::info!("{said}");
-                    self.told.update.came(said, None);
+                    self.told.update.came(said, None, false);
                 }
             }
             return None;
@@ -845,6 +847,7 @@ impl Supervisor {
                 fetching,
                 result,
                 trouble,
+                failed,
             } => {
                 let update = &mut self.told.update;
                 if update.result.as_ref() != Some(&result) {
@@ -854,8 +857,9 @@ impl Supervisor {
                 // The one that waits here stays the one that is spoken of: the
                 // stage and the yes are about it.
                 let waiting = self.next.as_ref().and_then(Next::release);
+                let alone = waiting.is_none();
                 update.available = waiting.map(ToString::to_string).or(available);
-                update.came(result, trouble.filter(|_| waiting.is_none()));
+                update.came(result, trouble.filter(|_| alone), failed && alone);
                 let none = update.available.is_none() && self.next.is_none();
                 if fetching {
                     update.stage = Stage::Fetching;
@@ -871,7 +875,7 @@ impl Supervisor {
                 let version = &held.version;
                 self.told.update.available = Some(version.to_string());
                 let said = format!("release {version} is here and checked");
-                self.told.update.came(said, None);
+                self.told.update.came(said, None, false);
                 tracing::info!("release {version} is here and checked");
                 self.next = Some(Next::Release { held, bars });
                 self.judge();
@@ -1052,7 +1056,7 @@ impl Supervisor {
             name: AGENT.name,
             program,
             env,
-            part: true,
+            part: Some(Lines::to(self.run.path())),
         }
         .spawn();
         match started {
@@ -1098,7 +1102,7 @@ impl Supervisor {
             self.waits(false);
             self.told.update.stage = Stage::Idle;
             let said = "the state directory takes no file".into();
-            self.told.update.came(said, None);
+            self.told.update.came(said, None, true);
             return None;
         }
         self.stop_gateway().await;

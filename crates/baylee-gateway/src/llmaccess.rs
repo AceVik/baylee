@@ -21,6 +21,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::admin::{Actor, Admin, Refusal, iso};
+use crate::audit::{Said, written};
+use crate::moderation::By;
 use crate::{err, err_saying};
 
 /// The longest search the candidate lookup takes.
@@ -313,18 +315,23 @@ async fn set_policy(
             "the default profile is open to every registered account",
         ));
     }
-    let stored = llm_access::set_policy(
-        &console.app.db,
-        &id,
-        policy,
-        body.default_for_registered,
-        &actor,
-    )
-    .await
-    .map_err(|e| db_failed(&e))?;
+    let by = By::console(actor);
+    let work = async {
+        llm_access::set_policy(
+            &console.app.db,
+            &id,
+            policy,
+            body.default_for_registered,
+            &by.admin,
+        )
+        .await
+        .map_err(|e| db_failed(&e))
+    };
+    let said = Said::to("llm.access.policy", &id).with(policy.word());
+    let stored = written(&console.app, &by, &said, work).await?;
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = %by.admin,
         action = "llm.access.policy",
         profile = %id,
         policy = policy.word(),
@@ -396,6 +403,12 @@ fn accounts_of(body: &Bytes) -> Result<Vec<Uuid>, Refusal> {
     Ok(ids)
 }
 
+/// What the audit says of a change to `profile`'s list: of how many accounts, and
+/// not of which.
+fn list_said(action: &'static str, profile: &str, accounts: &[Uuid]) -> Said {
+    Said::to(action, profile).with(&accounts.len())
+}
+
 fn joined(ids: &[Uuid]) -> String {
     ids.iter()
         .map(Uuid::to_string)
@@ -436,27 +449,26 @@ async fn allow(
 ) -> Result<Json<AccessAdded>, Refusal> {
     profile_id(&id)?;
     let accounts = accounts_of(&body)?;
-    let added = match llm_access::allow(&console.app.db, &id, &accounts, &actor)
-        .await
-        .map_err(|e| db_failed(&e))?
-    {
-        Ok(added) => added,
-        Err(llm_access::Refused::Unknown(account)) => {
-            return Err(err_saying(
-                StatusCode::NOT_FOUND,
-                format!("no account {account}"),
-            ));
-        }
-        Err(llm_access::Refused::Guest(account)) => {
-            return Err(err_saying(
-                StatusCode::CONFLICT,
-                format!("account {account} is a guest's; a guest cannot seat a hosted model"),
-            ));
-        }
+    let by = By::console(actor);
+    let work = async {
+        llm_access::allow(&console.app.db, &id, &accounts, &by.admin)
+            .await
+            .map_err(|e| db_failed(&e))?
+            .map_err(|refused| match refused {
+                llm_access::Refused::Unknown(account) => {
+                    err_saying(StatusCode::NOT_FOUND, format!("no account {account}"))
+                }
+                llm_access::Refused::Guest(account) => err_saying(
+                    StatusCode::CONFLICT,
+                    format!("account {account} is a guest's; a guest cannot seat a hosted model"),
+                ),
+            })
     };
+    let said = list_said("llm.access.allow", &id, &accounts);
+    let added = written(&console.app, &by, &said, work).await?;
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = %by.admin,
         action = "llm.access.allow",
         profile = %id,
         accounts = %joined(&accounts),
@@ -498,12 +510,17 @@ async fn disallow(
 ) -> Result<Json<AccessRemoved>, Refusal> {
     profile_id(&id)?;
     let accounts = accounts_of(&body)?;
-    let removed = llm_access::disallow(&console.app.db, &id, &accounts)
-        .await
-        .map_err(|e| db_failed(&e))?;
+    let by = By::console(actor);
+    let work = async {
+        llm_access::disallow(&console.app.db, &id, &accounts)
+            .await
+            .map_err(|e| db_failed(&e))
+    };
+    let said = list_said("llm.access.disallow", &id, &accounts);
+    let removed = written(&console.app, &by, &said, work).await?;
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = %by.admin,
         action = "llm.access.disallow",
         profile = %id,
         accounts = %joined(&accounts),
