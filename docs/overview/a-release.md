@@ -75,7 +75,7 @@ when you start Baylee for the first time.
 
 | You have | What happens |
 | --- | --- |
-| The desktop client | It looks for a new version when it starts and every hour, and installs it by itself. |
+| The desktop client | It looks for a new version when it starts and every hour, and installs it by itself. The next start uses it. |
 | The Android test version | It tells you and opens the download page. |
 | The browser client | It comes with the gateway. A new gateway brings a new page. |
 | A gateway | It installs the release when no game would be lost: [how](gateway-update.md). |
