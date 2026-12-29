@@ -40,17 +40,14 @@ pub(crate) const fn is_about_triggering(modifier: &Modifier) -> bool {
     )
 }
 
-/// Events that go before a permanent's departure and leave the board as it is:
-/// what is announced, revealed or chosen, and how a cost is paid.
+/// Events that go before a permanent's departure and end no condition: what is
+/// announced, revealed or chosen. A card that was cast, a permanent tapped and
+/// mana spent are not among them. A condition can count the cards in a hand or
+/// the untapped permanents, or ask for a turn without a spell.
 const fn is_only_said(event: &GameEvent) -> bool {
     matches!(
         event,
         GameEvent::AbilityActivated { .. }
-            | GameEvent::SpellCast { .. }
-            | GameEvent::ZoneChanged {
-                to: Zone::Stack,
-                ..
-            }
             | GameEvent::BecameTarget { .. }
             | GameEvent::PlayerBecameTarget { .. }
             | GameEvent::Revealed { .. }
@@ -58,9 +55,6 @@ const fn is_only_said(event: &GameEvent) -> bool {
             | GameEvent::CardsChosen { .. }
             | GameEvent::Voted { .. }
             | GameEvent::VotedOption { .. }
-            | GameEvent::ManaProduced { .. }
-            | GameEvent::ManaExpended { .. }
-            | GameEvent::ObjectTapped { .. }
             | GameEvent::StackObjectResolved { .. }
             | GameEvent::Performed { .. }
     )

@@ -1237,8 +1237,7 @@ impl GameState {
             ltb_abilities,
             ltb_mana_values,
             ltb_trigger_grants,
-            // Not in the hash either: a place in the journal.
-            statics_held_at: _,
+            statics_held_at,
             ltb_controllers,
             ltb_powers,
             ltb_attachments,
@@ -1395,6 +1394,7 @@ impl GameState {
                 "state.ltb_trigger_grants",
                 format!("{ltb_trigger_grants:?}"),
             ),
+            ("state.statics_held_at", format!("{statics_held_at:?}")),
             ("state.ltb_controllers", format!("{ltb_controllers:?}")),
             ("state.ltb_powers", format!("{ltb_powers:?}")),
             ("state.ltb_attachments", format!("{ltb_attachments:?}")),

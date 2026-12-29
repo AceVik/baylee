@@ -2132,10 +2132,11 @@ a reader that had lost printings could never have got them back. It sends both n
 
 From rules revision 8 on a grant that a departure ends is kept until the triggers of that
 departure are collected (`trigger/ended_grants.rs`). `cargo bench -p baylee-engine --bench
-basics`, before and after, both with `rules_revision: 8` in the bench's preset, on a shared
-Linux machine of 24 threads under a load of 22 to 59. Twelve rounds in changing order,
-pinned to one core, median of the rounds. "Same" is the program from before against a copy
-of itself: what the machine alone makes of nothing.
+basics`, before and after, on a shared Linux machine of 24 threads under a load of 22 to
+59. For this run `rules_revision: 8` was written into the bench's preset by hand on both
+sides; the bench in the repository plays revision 0, which keeps grants the old way.
+Twelve rounds in changing order, pinned to one core, median of the rounds. "Same" is the
+program from before against a copy of itself: what the machine alone makes of nothing.
 
 | Path | Before | After | Change | Same |
 |---|---|---|---|---|
@@ -2150,7 +2151,7 @@ of itself: what the machine alone makes of nothing.
 
 No path got slower by more than the machine's own spread, and no gain is claimed: a
 difference below about 6 % does not show in this run. No bench has a board whose grants
-end, so the cost of keeping them is not in the table.
+end, so the cost of keeping them is not in the table, and the `fork` bench was not run.
 
 The fastest round is the wrong number under load. Taken from it, the program differed from
 its own copy by up to 30 %, and a first run without the copy showed the change 36 % faster

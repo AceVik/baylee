@@ -8,7 +8,7 @@ use baylee_cards_dsl::{
     RemoveCounterCount, RemoveCounterSubject, StaticRule, TargetSlot, TargetSpec, TokenDef,
     Trigger, cost, static_ability, triggered,
 };
-use baylee_core::generated::subtypes::{artifact::EQUIPMENT, creature::CLERIC};
+use baylee_core::generated::subtypes::{artifact::EQUIPMENT, creature::CLERIC, enchantment::AURA};
 use baylee_core::preset::RULES_REVISION;
 
 const BEAR: u32 = 99_840;
@@ -25,6 +25,7 @@ const MARSHAL: u32 = 99_850;
 const USHER: u32 = 99_851;
 const MIMIC: u32 = 99_852;
 const HEIR: u32 = 99_853;
+const SHROUD: u32 = 99_854;
 
 const CREATURE: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
 const TARGET: Option<TargetReq> = Some(TargetReq::one(CREATURE));
@@ -207,6 +208,15 @@ static WORN: &[AbilityDef] = &[
         Modifier::GrantTriggeredDefinition(&PARTING)
     ),
 ];
+/// "Enchant creature. Enchanted creature has "When this creature leaves the
+/// battlefield, you gain 1 life.""
+static LAID_ON: &[AbilityDef] = &[
+    baylee_cards_dsl::spell!(&[Effect::AttachSelf { target: CREATURE }], targets = TARGET),
+    static_ability!(
+        Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
+        Modifier::GrantTriggeredDefinition(&PARTING)
+    ),
+];
 /// "As long as this is paired with another creature, each of those creatures has
 /// "When this creature dies, you gain 1 life.""
 static WOVEN: &[AbilityDef] = &[static_ability!(
@@ -275,6 +285,10 @@ fn board(revision: u16, mine: &[u32]) -> Bench {
         subtypes: &[CLERIC],
         ..creature_face("Priest", "{0}", 1, 1)
     };
+    let shroud = FaceDef {
+        subtypes: &[AURA],
+        ..face("Shroud", "{0}", TypeSet::ENCHANTMENT)
+    };
     let cards = vec![
         creature(BEAR, "Bear", &[]),
         creature(WEAVER, "Weaver", WOVEN),
@@ -296,10 +310,12 @@ fn board(revision: u16, mine: &[u32]) -> Bench {
         artifact(CHAPEL, "Chapel", &[], PIOUS),
         artifact(MARSHAL, "Marshal", &[], COUNTED),
         artifact(STAFF, "Staff", &[EQUIPMENT], WORN),
+        card(SHROUD, shroud, KeywordSet::EMPTY, LAID_ON),
     ];
     let mut board = vec![GIVER, HAND];
     board.extend(mine);
-    let mut engine = bench_at(revision, 840, cards, [Seat::with(&board), Seat::with(&[])]);
+    let seats = [Seat::with(&board).holding(&[SHROUD]), Seat::with(&[])];
+    let mut engine = bench_at(revision, 840, cards, seats);
     to_main(&mut engine, me());
     engine
 }
@@ -489,6 +505,31 @@ fn what_an_equipment_gave_is_there_as_both_leave() {
     assert_eq!(worn(DESTROY_EVERYTHING, false), (1, 1));
     assert_eq!(worn(RETURN, true), (1, 1));
     assert_eq!(worn(BLINK, true), (1, 1));
+}
+
+/// An Aura falls off after its creature is gone, or leaves together with it.
+#[test]
+fn what_an_aura_gave_is_there_as_its_creature_leaves() {
+    let under = |deed, on: bool| {
+        now_and_before(&[BEAR], move |e| {
+            let bear = on_board(e, BEAR);
+            let shroud = the(e, ZoneLocation::Hand(me()), SHROUD);
+            let cast = PlayerAction::CastSpell { card: shroud };
+            e.apply(me(), cast).expect("cast");
+            let aim = PlayerAction::ChooseTargets {
+                objects: vec![bear],
+                players: vec![],
+            };
+            e.apply(me(), aim).expect("a target");
+            settle(e, me());
+            assert_eq!(on_board(e, SHROUD), shroud);
+            does(e, HAND, deed, on.then_some(bear));
+        })
+    };
+    assert_eq!(under(DESTROY, true), (1, 1));
+    assert_eq!(under(DESTROY_EVERYTHING, false), (1, 1));
+    assert_eq!(under(RETURN, true), (1, 1));
+    assert_eq!(under(BLINK, true), (1, 1));
 }
 
 /// Either of a soulbond pair, and both at once.
