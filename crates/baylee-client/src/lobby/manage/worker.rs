@@ -716,7 +716,7 @@ mod tests {
                 _ => Ok(()),
             }
         }
-        fn read(&self, _: Reading<'_>) -> Result<Vec<u8>, Refusal> {
+        fn read(&self, reading: Reading<'_>) -> Result<Vec<u8>, Refusal> {
             let nth = self.read.fetch_add(1, Ordering::SeqCst);
             if self.forgets.contains(&nth) {
                 if let Some(together) = &self.together {
@@ -724,7 +724,11 @@ mod tests {
                 }
                 return Err(Refusal::Session);
             }
-            self.fails.map_or_else(|| Ok(b"{}".to_vec()), Err)
+            let answer = match reading {
+                Reading::Overview => r#"{"role":"gateway","stats":{}}"#,
+                _ => "{}",
+            };
+            self.fails.map_or_else(|| Ok(answer.into()), Err)
         }
         fn question(&self, _: &Question) -> Result<Vec<u8>, Refusal> {
             self.wait();
