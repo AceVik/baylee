@@ -160,12 +160,17 @@ pub trait DuelHost: Send + Sync + 'static {
         0
     }
 
-    /// How much longer the table's last answer took than its quickest, in
-    /// milliseconds: what else is on the line gets in its way. Nothing for a
+    /// How much longer than at their quickest the table's answers take now, in
+    /// milliseconds: what else is on the line gets in their way. Known during a
+    /// game only while it is measured ([`Self::measure`]), and nothing for a
     /// host with no line.
     fn late_ms(&self) -> u64 {
         0
     }
+
+    /// Whether to measure the line during the game: asked for while something
+    /// is downloaded beside it. A host with no line has nothing to measure.
+    fn measure(&mut self, _on: bool) {}
 
     /// The seat token this host plays with, for the report form's leak
     /// check (`report::keyring`) and for nothing else.

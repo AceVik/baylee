@@ -30,7 +30,6 @@ use super::{
     Asked, Fault, Fetch, MoveTo, Offered, Progress, Retrying, Shown, Speeds, UpdateNotice,
     UpdatePlace, UpdatePlugin, UpdatePrefs, UpdateRequest, Why,
 };
-use crate::host::LinkState;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_update::apply::{self, Install, Recovery, Unplaceable};
 use baylee_update::check::{Context, GITHUB_RELEASES, Interrupt, Manual, Outcome};
@@ -235,6 +234,13 @@ struct Updater {
     deferred: AtomicBool,
     /// The networked games this player still has a seat at.
     games: Games,
+}
+
+impl Updater {
+    /// Whether an update installs itself when this client quits.
+    fn installs(&self) -> bool {
+        self.install.is_some() && !self.dev && self.allowed.load(Ordering::Relaxed)
+    }
 }
 
 /// What the updater says before Bevy's logger exists: [`begin`] runs before
@@ -606,16 +612,21 @@ fn mind_the_game(
     updater: Res<Updater>,
     phase: Option<Res<State<crate::DuelPhase>>>,
     destination: Option<Res<State<crate::lobby::destination::Destination>>>,
-    host: Option<Res<crate::InstalledHost>>,
+    host: Option<ResMut<crate::InstalledHost>>,
+    notice: Res<UpdateNotice>,
     time: Res<Time<Real>>,
     mut suffered: Local<Option<Duration>>,
 ) {
     use crate::DuelPhase::{Opening, Playing};
     let at_table = phase.is_some_and(|phase| matches!(phase.get(), Opening | Playing));
+    // Measured only while there is something to hold back. A line that is down
+    // is no crowded one: the gateway may be restarting into the very version
+    // that is being fetched.
     let suffers = at_table
-        && host.is_some_and(|host| {
-            matches!(host.0.link(), LinkState::Connecting | LinkState::Down)
-                || host.0.late_ms() > LATE_MS
+        && host.is_some_and(|mut host| {
+            let host = &mut host.bypass_change_detection().0;
+            host.measure(notice.downloads());
+            host.late_ms() > LATE_MS
         });
     let playing = at_table || crate::lobby::destination::away(destination);
     let manners = manners(playing, suffers, time.elapsed(), &mut suffered);
@@ -638,6 +649,10 @@ fn receive(updater: Res<Updater>, mut notice: ResMut<UpdateNotice>, mut timed: L
     }
     #[cfg(feature = "dev-control")]
     reports.extend(dev::fed());
+    let installs = updater.installs();
+    if notice.installs != installs {
+        notice.installs = installs;
+    }
     for report in reports {
         if let Report::Checking { at } = &report
             && !*timed
@@ -658,7 +673,8 @@ pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
     match report {
         Report::Checking { .. } => {}
         Report::Expecting(version) => {
-            if let Some(version) = &version {
+            // Once for the wait, whatever a gateway names while it lasts.
+            if let Some(version) = version.as_ref().filter(|_| notice.expecting.is_none()) {
                 info!("updates: {version} is on its way");
             }
             notice.expecting = version;

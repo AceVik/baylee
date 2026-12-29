@@ -100,8 +100,10 @@ fn stand(notice: &UpdateNotice) -> Updating {
         Some(Shown::Fetching { .. } | Shown::Available { .. } | Shown::Failed { .. }) => {
             Updating::ByHand
         }
-        _ if notice.expecting.is_some() => Updating::Awaited,
-        _ => Updating::ByHand,
+        _ if notice.expecting.is_none() => Updating::ByHand,
+        _ if notice.installs => Updating::Awaited,
+        // On its way, and the player's to install when it is there.
+        _ => Updating::Preparing,
     }
 }
 
@@ -286,9 +288,17 @@ mod tests {
             version: version.clone(),
             page: page.clone(),
         };
+        // Promised only where it installs itself.
+        let mut awaited = UpdateNotice {
+            expecting: Some(version.clone()),
+            ..UpdateNotice::default()
+        };
+        assert_eq!(stand(&awaited), Updating::Preparing);
+        awaited.installs = true;
+        assert_eq!(stand(&awaited), Updating::Awaited);
         for (shown, expecting, stands) in [
             (None, None, Updating::ByHand),
-            (None, Some(version.clone()), Updating::Awaited),
+            (None, Some(version.clone()), Updating::Preparing),
             (Some(fetching(Fetch::Downloading)), None, Updating::Arriving),
             (Some(fetching(Fetch::Paused)), None, Updating::ByHand),
             (Some(available), None, Updating::ByHand),

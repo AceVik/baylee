@@ -777,6 +777,72 @@ fn paused_cancelled_and_no_space_outcomes_reach_the_notice() {
     ));
 }
 
+/// A host whose answers are late, on a line that went away just now.
+struct Late(std::sync::Arc<AtomicBool>);
+
+impl crate::host::DuelHost for Late {
+    fn seat(&self) -> baylee_core::ids::PlayerId {
+        baylee_core::ids::PlayerId::new(0)
+    }
+    fn poll(&mut self) -> Vec<crate::host::HostMessage> {
+        Vec::new()
+    }
+    fn submit(&mut self, _: baylee_engine::choice::PlayerAction) {}
+    fn ready(&mut self) {}
+    fn measure(&mut self, on: bool) {
+        self.0.store(on, Ordering::Relaxed);
+    }
+}
+
+/// The table's line is measured while an update is downloaded beside the game,
+/// and at no other time.
+#[test]
+fn the_line_is_measured_for_a_download_only() {
+    let (base, install) = installed();
+    let measured = std::sync::Arc::new(AtomicBool::new(false));
+    let mut app = App::new();
+    app.add_plugins((bevy::time::TimePlugin, bevy::state::app::StatesPlugin))
+        .insert_state(crate::DuelPhase::Playing)
+        .insert_resource(crate::InstalledHost(Box::new(Late(measured.clone()))))
+        .insert_resource(updater(&install, false))
+        .init_resource::<UpdateNotice>()
+        .add_systems(Update, mind_the_game);
+    let fetching = |stage| Shown::Fetching {
+        version: "0.1.0-beta.3".into(),
+        page: String::new(),
+        stage,
+    };
+    for (shown, expected) in [
+        (None, false),
+        (Some(fetching(Fetch::Downloading)), true),
+        (Some(fetching(Fetch::Paused)), false),
+        (Some(fetching(Fetch::Downloading)), true),
+        (Some(fetching(Fetch::Unpacking)), false),
+    ] {
+        let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+        notice.shown = shown.clone();
+        app.update();
+        assert_eq!(measured.load(Ordering::Relaxed), expected, "{shown:?}");
+    }
+    let _ = fs::remove_dir_all(base);
+}
+
+/// "Comes by itself" is true of an installation that can be replaced, with the
+/// switch on, and never of a development build.
+#[test]
+fn an_update_is_promised_only_where_it_installs_itself() {
+    let (base, install) = installed();
+    assert!(updater(&install, true).installs());
+    assert!(!updater(&install, false).installs());
+    let mut development = updater(&install, true);
+    development.dev = true;
+    assert!(!development.installs());
+    let mut unplaceable = updater(&install, true);
+    unplaceable.install = None;
+    assert!(!unplaceable.installs());
+    let _ = fs::remove_dir_all(base);
+}
+
 /// Gentle during a game, still while its connection suffers and for a few
 /// seconds after, and free again the moment it is over.
 #[test]

@@ -1637,7 +1637,7 @@ fn folds_expand_and_copy_details_writes_to_clipboard() {
 }
 
 /// Between a gateway's word and the release, the status says what is awaited
-/// and that it comes by itself.
+/// and that it comes by itself where it does.
 #[test]
 fn the_settings_status_names_the_release_that_is_awaited() {
     let mut app = headless();
@@ -1648,6 +1648,13 @@ fn the_settings_status_names_the_release_that_is_awaited() {
     let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
     notice.expecting = Some("0.1.0-beta.3".into());
     notice.checked = Some(web_time::SystemTime::now());
+    app.update();
+    let said = text_of(&app, status);
+    assert!(
+        said.starts_with("Version 0.1.0-beta.3 is being prepared · "),
+        "{said}"
+    );
+    app.world_mut().resource_mut::<UpdateNotice>().installs = true;
     app.update();
     let said = text_of(&app, status);
     assert!(

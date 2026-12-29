@@ -7,12 +7,17 @@ use super::{DuelHost, Envelope, NetworkHost, v1};
 const ATTACH_MS: u64 = 40_000;
 const QUIET_MS: u64 = 10_000;
 const REPLY_MS: u64 = 10_000;
+/// How often the line is measured while something is downloaded beside the
+/// game.
+const MEASURE_MS: u64 = 1_000;
 
 #[derive(Default)]
 pub(super) struct Heartbeat {
     opened: Option<u64>,
     heard: u64,
     probe: Option<u64>,
+    /// Whether the line is measured during the game ([`DuelHost::measure`]).
+    pub(super) measuring: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -48,8 +53,22 @@ impl NetworkHost {
         // The engine echoes this timestamp without touching the game. Use
         // the normal clock probe for liveness, including on the web where
         // the browser owns WebSocket control frames.
-        if step == Step::Probe || (self.clock_open && now >= self.next_probe) {
-            self.next_probe = now.saturating_add(if self.clock.ready() { 2000 } else { 250 });
+        // While something is downloaded beside the game the same question
+        // measures the line, at a ranked table as at any other: its answer
+        // says how long the table's own frames take.
+        // Not before the seat is attached: a gateway may hold the question
+        // back until its engine is there.
+        let measuring =
+            self.heartbeat.measuring && !self.read_only() && self.heartbeat.opened.is_none();
+        if step == Step::Probe || ((self.clock_open || measuring) && now >= self.next_probe) {
+            self.next_probe = now.saturating_add(match (self.clock.ready(), measuring) {
+                (false, _) => 250,
+                (true, true) => MEASURE_MS,
+                (true, false) => 2000,
+            });
+            if measuring {
+                self.clock.asks(now);
+            }
             self.outbox.push(Envelope {
                 msg: Some(v1::envelope::Msg::ClockProbe(v1::ClockProbe {
                     client_time_ms: now,

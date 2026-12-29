@@ -535,6 +535,7 @@ pub enum Asked {
 
 /// Everything the updater's face shows. Inserted only on a desktop build.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // independent facts the face shows
 pub struct UpdateNotice {
     /// The notice, if there is one.
     pub shown: Option<Shown>,
@@ -556,8 +557,11 @@ pub struct UpdateNotice {
     /// What the last check said about the newer release.
     pub offered: Option<Offered>,
     /// The release that is awaited: a gateway named it, or it is published
-    /// without this platform's package. It comes by itself.
+    /// without this platform's package.
     pub expecting: Option<String>,
+    /// Whether an update installs itself here: the player lets it, and this
+    /// installation can be replaced. Only then is one promised.
+    pub installs: bool,
     /// The ready update waits: this player still has a seat at a networked
     /// game that the new version might not be let into.
     pub waits: bool,
@@ -572,6 +576,19 @@ pub struct UpdateNotice {
 }
 
 impl UpdateNotice {
+    /// Whether bytes of an update are arriving, or would if nothing held them
+    /// back.
+    #[must_use]
+    pub fn downloads(&self) -> bool {
+        matches!(
+            &self.shown,
+            Some(Shown::Fetching {
+                stage: Fetch::Downloading,
+                ..
+            })
+        )
+    }
+
     fn clear_transfer(&mut self) {
         self.progress = None;
         self.last = None;

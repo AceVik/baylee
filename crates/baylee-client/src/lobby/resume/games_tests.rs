@@ -103,20 +103,25 @@ fn waits(app: &App) -> (bool, bool) {
     (notice, world.resource::<Games>().hold(|_| false))
 }
 
-/// A gateway that lists `running` as this account's seats, for as long as the
-/// test runs, and counts how often it was asked.
-fn gateway(running: &'static str) -> (String, Arc<AtomicU32>) {
+/// This account's seats as the gateway lists them at the moment.
+type Seats = Arc<Mutex<&'static str>>;
+
+/// A gateway that lists `running` as this account's seats until it is told
+/// otherwise, for as long as the test runs, and counts how often it was asked.
+fn gateway(running: &'static str) -> (String, Arc<AtomicU32>, Seats) {
     use std::io::{Read as _, Write as _};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let asked = Arc::new(AtomicU32::new(0));
-    let count = Arc::clone(&asked);
+    let seats = Arc::new(Mutex::new(running));
+    let (count, listed) = (Arc::clone(&asked), Arc::clone(&seats));
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
             let mut request = [0; 4096];
             let read = stream.read(&mut request).unwrap_or(0);
             assert!(request[..read].starts_with(b"GET /lobby/seats "));
+            let running = *listed.lock().unwrap();
             count.fetch_add(1, Ordering::SeqCst);
             let _ = write!(
                 stream,
@@ -126,7 +131,7 @@ fn gateway(running: &'static str) -> (String, Arc<AtomicU32>) {
             );
         }
     });
-    (address, asked)
+    (address, asked, seats)
 }
 
 fn until(app: &mut App, what: &str, done: impl Fn(&App) -> bool) {
@@ -192,7 +197,7 @@ fn a_table_that_refuses_this_version_holds_nothing() {
 #[test]
 fn the_gateway_says_when_a_game_this_client_left_is_over() {
     let install = install();
-    let (address, asked) = gateway(
+    let (address, asked, seats) = gateway(
         r#"{"seats":[{"game_id":"019e7e31-0000-7000-8000-000000000001","seat":0,"playing":true},
         {"game_id":"019e7e31-0000-7000-8000-000000000002","seat":1,"playing":false}]}"#,
     );
@@ -226,17 +231,9 @@ fn the_gateway_says_when_a_game_this_client_left_is_over() {
         asked.load(Ordering::SeqCst) >= 2
     });
 
-    // Another gateway says nothing about it, the same one that it is over.
-    let (empty, _) = gateway(r#"{"seats":[]}"#);
-    app.world_mut().resource::<Games>().change(|kept| {
-        let games: Vec<_> = kept.games().to_vec();
-        games.iter().fold(false, |_, sitting| {
-            kept.over(&sitting.gateway, &sitting.game) && kept.sits(&empty, GAME, now())
-        })
-    });
-    let mut state = app.world_mut().resource_mut::<LobbyState>();
-    state.gateway = empty;
-    state.gateway_epoch += 1;
+    // The game ends without this client, which asks in its next session.
+    *seats.lock().unwrap() = r#"{"seats":[]}"#;
+    app.world_mut().resource_mut::<LobbyState>().gateway_epoch += 1;
     until(&mut app, "nothing waits any more", |app| !waits(app).0);
     let _ = std::fs::remove_dir_all(install.base);
 }
@@ -245,7 +242,7 @@ fn the_gateway_says_when_a_game_this_client_left_is_over() {
 #[test]
 fn without_an_update_nobody_is_asked() {
     let install = install();
-    let (address, asked) = gateway(r#"{"seats":[]}"#);
+    let (address, asked, _) = gateway(r#"{"seats":[]}"#);
     let mut app = client(&install, &address);
     app.world_mut().resource_mut::<UpdateNotice>().shown = None;
     for _ in 0..20 {
