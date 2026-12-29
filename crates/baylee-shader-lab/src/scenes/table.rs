@@ -56,6 +56,8 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
             Picture::Numbers {
                 size: [veins.width, veins.height],
                 format: wgpu::TextureFormat::Rg8Unorm,
+                levels: 1,
+                repeats: false,
                 bytes: veins.texels,
             },
         )
@@ -64,6 +66,8 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
             Picture::Numbers {
                 size: [warp.width, warp.height],
                 format: wgpu::TextureFormat::Rgba16Float,
+                levels: 1,
+                repeats: false,
                 bytes: texels,
             },
         )

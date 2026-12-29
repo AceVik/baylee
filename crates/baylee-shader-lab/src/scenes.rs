@@ -9,6 +9,7 @@
 // A list of scenes is as long as it is.
 #[allow(clippy::too_many_lines)]
 mod lobby;
+mod sky;
 #[allow(clippy::too_many_lines)]
 mod table;
 
@@ -43,6 +44,10 @@ pub enum Picture {
         size: [u32; 2],
         /// Their format.
         format: wgpu::TextureFormat,
+        /// How many smaller copies of it follow, itself included.
+        levels: u32,
+        /// Whether it repeats past its edge.
+        repeats: bool,
         /// Row by row.
         bytes: Vec<u8>,
     },
@@ -159,6 +164,7 @@ impl Scene {
 #[must_use]
 pub fn all() -> Vec<Scene> {
     let mut all = table::scenes();
+    all.extend(sky::scenes());
     all.extend(lobby::scenes());
     all
 }

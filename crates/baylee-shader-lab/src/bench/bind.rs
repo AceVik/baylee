@@ -180,15 +180,17 @@ impl Card {
             Picture::Numbers {
                 size,
                 format,
+                levels,
+                repeats,
                 bytes,
             } => {
                 let texture = self.device.create_texture_with_data(
                     &self.queue,
-                    &descriptor(*size, 1, *format),
+                    &descriptor(*size, *levels, *format),
                     wgpu::util::TextureDataOrder::LayerMajor,
                     bytes,
                 );
-                return Ok((texture, false));
+                return Ok((texture, *repeats));
             }
             Picture::Painting(size) => (vec![painted(*size)], true, false),
             Picture::File {
@@ -415,8 +417,11 @@ impl Card {
                 continue;
             };
             // An import composed into another module carries its module's
-            // name; ours are written into the entry itself.
-            let name = name.trim_end_matches('_');
+            // name before its own; ours are written into the entry itself.
+            let name = ["_view", "_globals"]
+                .iter()
+                .find(|own| name.ends_with(**own))
+                .map_or(name.trim_end_matches('_'), |own| &own[1..]);
             known.push(name.to_owned());
             unread.retain(|picture| *picture != name);
             if !used.contains(&at) {

@@ -67,6 +67,8 @@ fn paintings() -> Vec<Scene> {
     let film = |size: [u32; 2], bytes: u8| Picture::Numbers {
         size,
         format: wgpu::TextureFormat::R8Unorm,
+        levels: 1,
+        repeats: false,
         bytes: (0..size[0] * size[1])
             .map(|at| bytes.wrapping_add((at % 61) as u8))
             .collect(),
