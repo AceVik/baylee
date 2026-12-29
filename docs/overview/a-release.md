@@ -25,9 +25,8 @@ flowchart TD
 
 A *commit* is one saved change to the source. Baylee has one version number for
 everything: client, gateway, engine. A release begins with a commit that
-raises it. That commit also measures how
-many cards can be played, so that the website shows the numbers of the version
-you can download.
+raises it. That commit also measures how many cards can be played, so that the
+website shows the numbers of the version you can download.
 
 Some tests are too large to run on every change. They are run by hand before
 the commit: a gateway with real engines that is killed and restarted, clients
@@ -63,9 +62,10 @@ So what you download was built from exactly the source that passed the tests.
 
 A signature shows that a file comes from Baylee and that nobody changed it.
 The secret keys lie in GitHub's protected store; the step that uses one
-compiles nothing, so no foreign code runs beside the key. The matching public keys are built
-into the client and the gateway. Neither installs an update whose signature
-does not fit. The client's packages and the server's have a key each.
+compiles nothing, so no foreign code runs beside the key. The matching public
+keys are built into the client and the gateway. Neither installs an update
+whose signature does not fit. The client's packages and the server's are
+signed with different keys.
 
 This is Baylee's own signature. Windows and macOS do not know it: they warn
 when you start Baylee for the first time.

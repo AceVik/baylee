@@ -132,7 +132,7 @@ rules for code and commits. Questions are welcome in the
 | What you see | What to do |
 | --- | --- |
 | A library such as `alsa` or `libudev` is not found | Install the Linux packages above. |
-| The client says that it cannot start an offline game | Build `baylee-engine-local` with the same `--release`. |
+| "could not start the offline duel" | Build `baylee-engine-local` with the same `--release`. |
 | The compiler is killed, or the computer stands still | Too little memory. Add `-j 2` to the command. |
 | The disk fills up | `cargo clean` removes everything that was built. |
 
