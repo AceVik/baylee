@@ -10,6 +10,8 @@ use baylee_package::{Names, release_tag};
 use serde_json::json;
 use std::os::unix::fs::OpenOptionsExt as _;
 
+mod orders;
+
 const OLD: &str = "0.5.4-beta.o1";
 const NEW: &str = "0.5.5-beta.o1";
 const LAST: &str = "0.5.6-beta.o1";

@@ -31,6 +31,9 @@ pub const SUPERVISED_STATE_VAR: &str = "BAYLEE_SUPERVISED_STATE";
 /// The keys the program that started a supervisor knows, as base64, a comma
 /// between two: a release none of them signed would never be started.
 pub const LAUNCHER_KEYS_VAR: &str = "BAYLEE_LAUNCHER_KEYS";
+/// The version of that program, which is the oldest it goes back to: an older
+/// one it does not start. A program from before this said nothing.
+pub const LAUNCHER_VERSION_VAR: &str = "BAYLEE_LAUNCHER_VERSION";
 /// Set when the supervisor went back to an older release: the database may
 /// hold later migrations, each of which said this release can read it.
 pub const LATER_SCHEMA_VAR: &str = "BAYLEE_LATER_SCHEMA";
@@ -164,6 +167,32 @@ pub enum Trouble {
     Unsigned,
 }
 
+/// What an administrator ordered that starts programs anew, while it waits for
+/// a moment no game would mind.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Turn {
+    /// The way back to the release before.
+    Back {
+        /// Its version.
+        version: String,
+    },
+    /// A part started anew.
+    Restart {
+        /// Which.
+        part: crate::order::Restarts,
+    },
+}
+
+/// A release an administrator holds back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldBack {
+    /// Its version, newer than the one running.
+    pub version: String,
+    /// Since when, in Unix seconds.
+    pub since: u64,
+}
+
 /// How updates stand.
 #[allow(clippy::struct_excessive_bools)] // told each by itself, by its name
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,8 +229,16 @@ pub struct Update {
     /// end is opened any more.
     pub closed: bool,
     /// When it is installed whatever is played then, in Unix seconds; only
-    /// while it is [`Stage::Ready`].
+    /// while it is [`Stage::Ready`]. The same of a way back that waits.
     pub ends_at: Option<u64>,
+    /// The release one can go back to from here.
+    pub back: Option<String>,
+    /// What an administrator ordered that waits. `stage` is [`Stage::Ready`]
+    /// then: to whoever counts games it is one more reason to stop.
+    pub turn: Option<Turn>,
+    /// The release that is not installed because an administrator said so,
+    /// until they release it or a newer one is out.
+    pub held: Option<HeldBack>,
 }
 
 impl Update {

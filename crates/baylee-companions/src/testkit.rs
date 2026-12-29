@@ -34,6 +34,8 @@ pub fn pace() -> crate::supervisor::Pace {
         closes: ms(3_600_000),
         waits_most: ms(7_200_000),
         said_before: ms(1000),
+        heard: ms(200),
+        restart_waits: ms(3_600_000),
     }
 }
 
