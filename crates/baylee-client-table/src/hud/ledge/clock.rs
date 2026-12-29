@@ -99,7 +99,7 @@ const WIDEST: &str = "60:00";
 #[derive(Component)]
 pub struct DecisionClockLabel;
 
-/// Counts the awaited seat's clock down and writes it where it stands, as
+/// Writes what the awaited seat's clock has left where it stands, as
 /// `m:ss` from the question's first second (owner, 08.10.2026).
 ///
 /// The whole of the per-frame work, and it touches no `Node`: the cell was
@@ -114,20 +114,15 @@ pub struct DecisionClockLabel;
 /// sixty seconds are left, so a client that only listened to views would
 /// never make the sound at all.
 pub fn count_down_the_decision(
-    time: Res<Time>,
     mut duel: ResMut<crate::Duel>,
     mut label: Query<ClockCell, With<DecisionClockLabel>>,
 ) {
-    // Past change detection, as `sound::tell_the_cues_the_time` tells the
-    // cue queue the time: a clock ticking is not the duel changing, and a
-    // write through `DerefMut` reported the whole duel as moved on every
-    // frame. A cue it hands over is a change, and is written as one.
-    if !duel.clock_paused() {
-        let clock = &mut duel.bypass_change_detection().clock;
-        clock.advance(time.delta_secs());
-        if let Some(cue) = clock.claim() {
-            duel.cues.push(cue);
-        }
+    // Past change detection: a clock asked for its sound is not the duel
+    // changing. A cue it hands over is, and is written as one.
+    if !duel.clock_paused()
+        && let Some(cue) = duel.bypass_change_detection().clock.claim()
+    {
+        duel.cues.push(cue);
     }
     let Ok((mut text, colour, beside)) = label.single_mut() else {
         return;
