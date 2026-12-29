@@ -252,6 +252,11 @@ pub(super) struct AppState {
     /// Friends, presence and chat (`social/`, `BAYLEE_SOCIAL`,
     /// `BAYLEE_SOCIAL_KEEP_DAYS`); memory beside the database's tables.
     pub(super) social: social::Social,
+    /// The supervisor that started this gateway, where one did
+    /// (`supervised.rs`).
+    pub(super) supervised: Option<crate::supervised::Supervised>,
+    /// A supervised gateway's hold on its database (`hold.rs`).
+    pub(super) hold: Option<crate::hold::Hold>,
 }
 
 impl AppState {
@@ -287,5 +292,10 @@ impl AppState {
     /// (`BAYLEE_CENTRAL_CONFIG_FILE`): how a Central sign-in reaches it.
     pub(crate) fn connected(&self) -> bool {
         self.central.is_some()
+    }
+
+    /// Who comes in now ([`authmode::Setting::current`]).
+    pub(crate) fn auth_mode(&self) -> authmode::AuthMode {
+        self.auth_mode.current(self.central.meant())
     }
 }

@@ -39,6 +39,60 @@ fn resume_on(
     )
 }
 
+/// A ranked duel one gateway plays alone goes on from its record like any
+/// other game. Nobody is on a clock until somebody is back, whoever is asked
+/// then has the whole time for that question again, and the other player's
+/// reconnect window is the ordinary one.
+#[test]
+fn a_ranked_duel_goes_on_from_its_record_with_a_fresh_clock_for_its_question() {
+    let mut preset = duel(0);
+    preset.house_rules = baylee_core::preset::HouseRules::ranked_with_ai_seats(0);
+    for seat in &mut preset.seats {
+        seat.controller = baylee_core::preset::SeatController::Open;
+    }
+    let mut live = EngineRunner::new();
+    let mut out = setup(&mut live, &preset);
+    out.extend(sit(&mut live, 0));
+    out.extend(sit(&mut live, 1));
+    out.extend(flush(&mut live, 1));
+    let stored = pieces(&out);
+    let next = u32::try_from(stored.len()).unwrap();
+    let mut resumed = EngineRunner::new();
+    let said = resume_on(
+        &mut resumed,
+        &preset,
+        baylee_build::short(),
+        packed(&stored),
+        next,
+    );
+    assert_eq!(ended_with(&said), None);
+    assert_eq!(
+        resumed.session().unwrap().snapshot_hash(),
+        live.session().unwrap().snapshot_hash()
+    );
+    let running = |runner: &EngineRunner| -> Vec<_> {
+        runner
+            .clocks()
+            .iter()
+            .map(|clock| (clock.seat.get(), clock.what, clock.secs))
+            .collect()
+    };
+    let window = resumed.session().unwrap().reconnect_window_secs();
+    assert_eq!(running(&resumed), [(0, crate::Deadline::Hold, window)]);
+    attach(&mut resumed, 0);
+    attach(&mut resumed, 1);
+    let whole = resumed.session().unwrap().decision_timeout_secs();
+    assert!(whole > 0);
+    let clocks = running(&resumed);
+    assert_eq!(clocks, running(&live), "as before the restart");
+    assert!(
+        !clocks.is_empty()
+            && clocks
+                .iter()
+                .all(|&(_, what, secs)| what == crate::Deadline::Decide && secs == whole)
+    );
+}
+
 /// The game a few answers in, its record stored to the moment: the runner
 /// and the pieces the gateway would hold.
 fn a_game_with_its_record() -> (EngineRunner, GamePreset, Vec<v1::GameRecordChunk>) {

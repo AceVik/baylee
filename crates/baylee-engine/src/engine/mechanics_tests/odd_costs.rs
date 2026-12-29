@@ -73,8 +73,11 @@ static RELICS: &[AbilityDef] = &[free(
 fn board(mine: &[u32], hand: &[u32]) -> Bench {
     let none = KeywordSet::EMPTY;
     let flashback = |parts| FaceDef {
-        flashback: Some(ManaCost::ZERO),
         flashback_parts: parts,
+        rare: rare(FaceRare {
+            flashback: Some(ManaCost::ZERO),
+            ..FaceRare::NONE
+        }),
         ..face("Blast", "{X}{X}{R}", TypeSet::SORCERY)
     };
     let mut engine = bench(

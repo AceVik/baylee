@@ -121,17 +121,19 @@ impl SyncState {
         *last = Some(Instant::now());
         drop(last);
         let state = self.clone();
-        if !self.handle.submit(move |account| {
-            let result = (|| {
+        if !self.handle.submit(async move |account| {
+            let result = async {
                 // A snapshot is consistent with a completed local disk operation. Never hold
                 // this lock during network/KDF work, which must not block rendering.
                 let (generation, files) = state.capture()?;
                 account
-                    .upload_chat_history(&state.device, &files)
+                    .upload_chat_history(state.device.clone(), files)
+                    .await
                     .map_err(|_| Error::Io)?;
                 state.uploaded.store(generation, Ordering::Release);
                 Ok::<(), Error>(())
-            })();
+            }
+            .await;
             state.failed.store(result.is_err(), Ordering::Release);
             state.pending.store(false, Ordering::Release);
             state.complete.1.notify_all();

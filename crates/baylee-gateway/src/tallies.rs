@@ -53,8 +53,8 @@ pub(crate) fn spawn(state: Shared) {
 /// reported one. `false` when there is none.
 async fn one(state: &Shared) -> Result<bool, DbErr> {
     let db = &state.db;
-    let running = crate::manage::running(state);
-    if let Some(game) = store::next(db, OffsetDateTime::now_utc(), &running).await? {
+    let unsettled = crate::manage::unsettled(state);
+    if let Some(game) = store::next(db, OffsetDateTime::now_utc(), &unsettled).await? {
         let id = game.game_id.clone();
         let tally = read(state, game).await?;
         if let Err(e) = store::keep(db, &id, tally.as_ref()).await {

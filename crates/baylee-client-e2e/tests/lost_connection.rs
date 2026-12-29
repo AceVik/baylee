@@ -28,7 +28,7 @@ fn launch(wire: &Wire) -> Launch {
 fn sit_down_as_a_guest(client: &mut Client) -> Result<()> {
     client.enter_as_a_guest("Arven")?;
     client.screenshot("lobby")?;
-    client.sit_down_with_the_house()?;
+    client.play_the_house_as_a_guest()?;
     Ok(())
 }
 

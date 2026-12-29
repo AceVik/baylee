@@ -1,5 +1,6 @@
 use crate::{
     Bearer, Endpoint, Error, Token,
+    machine::{connected, now, pause},
     reports::{self, Part, ReportIntake},
     wire::{Request, Response},
 };
@@ -59,7 +60,7 @@ impl CentralHttp {
 
     fn hear_clock(&self, response: &ureq::http::Response<ureq::Body>) {
         let date = response.headers().get("Date").and_then(|v| v.to_str().ok());
-        if let Some(offset) = date.and_then(|date| offset_of(date, SystemTime::now())) {
+        if let Some(offset) = date.and_then(|date| offset_of(date, now())) {
             *self
                 .clock_offset
                 .lock()
@@ -151,7 +152,7 @@ impl CentralHttp {
                 self.hear_clock(&response);
                 decode_response(response)
             },
-            std::thread::sleep,
+            pause,
         )
     }
 
@@ -184,7 +185,7 @@ impl CentralHttp {
                     .map_err(|_| Error::Unavailable)?;
                 filed(response)
             },
-            std::thread::sleep,
+            pause,
         )
     }
 
@@ -228,7 +229,7 @@ impl CentralHttp {
                     status => Err(refusal(status)),
                 }
             },
-            std::thread::sleep,
+            pause,
         )
     }
 }
@@ -320,13 +321,7 @@ pub(crate) fn agent(https_only: bool) -> ureq::Agent {
 
 /// [`agent`]'s strict settings, taking at most `total` for one exchange.
 fn agent_for(https_only: bool, total: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .tls_config(
-            ureq::tls::TlsConfig::builder()
-                .root_certs(ureq::tls::RootCerts::WebPki)
-                .disable_verification(false)
-                .build(),
-        )
+    connected(https_only, total)
         .https_only(https_only)
         .proxy(None)
         .max_redirects(0)
@@ -409,13 +404,9 @@ impl central_client::Transport for CentralHttp {
         /// Central reads the file for up to 20 seconds and converts it before
         /// it answers, 50 in all; an ordinary exchange has 10.
         const TOTAL: Duration = Duration::from_secs(60);
-        let response = self
-            .agent
+        // An agent of its own, because a page knows no other time limit.
+        let response = agent_for(self.endpoint.legacy_origin().is_some(), TOTAL)
             .put(format!("{}{path}", self.endpoint.origin()))
-            .config()
-            .timeout_global(Some(TOTAL))
-            .timeout_recv_response(Some(TOTAL))
-            .build()
             .header("Content-Type", media_type)
             .header(central_api::PROTOCOL_HEADER, central_api::PROTOCOL_VERSION)
             .header("Authorization", bearer.header().as_str())

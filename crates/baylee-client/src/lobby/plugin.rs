@@ -200,7 +200,7 @@ impl Plugin for LobbyPlugin {
             .add_systems(
                 Update,
                 (
-                    feed::feed,
+                    (feed::feed, versions::pass_the_word).chain(),
                     chat_joins.run_if(in_state(LobbyShown)),
                     (poll, entrance::advance)
                         .chain()
@@ -406,6 +406,7 @@ impl Plugin for LobbyPlugin {
                 Update,
                 (
                     table_settings::open_asked.before(table_settings::draw),
+                    table_settings::forget_game_rules,
                     table_settings::close_on_escape.before(keyboard),
                 )
                     .run_if(in_state(DuelPhase::Playing)),

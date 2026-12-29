@@ -48,7 +48,7 @@ impl House {
         Self::with(label, &[on])
     }
 
-    fn with(label: &str, env: &[(&str, String)]) -> Self {
+    pub(crate) fn with(label: &str, env: &[(&str, String)]) -> Self {
         let stub = Stub::serve(Duration::ZERO);
         for key in [ADMIN, PLAYER, SPECTATOR, COLLEAGUE] {
             stub.knows(key);

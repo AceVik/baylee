@@ -3231,7 +3231,7 @@ components:
       - guests
       - central
       - mixed
-      description: "Who this gateway lets in: `guests` (guests only), `central` (Baylee Central's accounts only, the default) or `mixed` (both)."
+      description: "Who this gateway lets in: `guests` (guests only), `central` (Baylee Central's accounts only) or `mixed` (both)."
     BanBody:
       type: object
       properties:
@@ -3585,7 +3585,7 @@ components:
           description: The mode in force.
         source:
           type: string
-          description: "Where it comes from: the operator's `BAYLEE_AUTH_MODE`, which the console cannot change, an admin's choice here, or the default, `central`."
+          description: "Where it comes from: the operator's `BAYLEE_AUTH_MODE`, which the console cannot change, an admin's choice here, or the default: `central` on a gateway linked to Central, else `guests`."
           enum:
           - environment
           - console
@@ -4196,6 +4196,13 @@ components:
           - $ref: "#/components/schemas/ConsoleCardTable"
           - type: "null"
           description: The card table decks are checked against, `null` where it cannot be read.
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManagePart"
+          description: >-
+            The parts of this gateway, each with where it comes from and, where something
+            is missing, the remedy.
         social:
           description: "Friends and chat: `devices`, `friendships`, `groups`, `pending_slots` and `sockets`, all counts; `null` when the gateway has none or its counts could not be read."
           type:
@@ -4227,6 +4234,7 @@ components:
       - agents
       - ban_lists
       - card_table
+      - parts
       - social
       - daily
       description: "`GET /admin/stats`."
@@ -5110,6 +5118,35 @@ components:
       required:
       - accounts
       description: "`GET /admin/accounts/lookup`."
+    ManagePart:
+      type: object
+      properties:
+        part:
+          type: string
+          description: "Which: `agent`, `card-table`, `ranked`, `central`, `address` or `who-comes-in`; more may follow."
+        state:
+          type: string
+          description: "What it is doing: `starting`, `running`, `missing`, `off` or `yours` (the operator runs it)."
+          enum:
+          - starting
+          - running
+          - missing
+          - "off"
+          - yours
+        source:
+          type: string
+          description: Where it comes from, in English; may be empty.
+        say:
+          type:
+          - string
+          - "null"
+          description: "One sentence for the operator, in English: the remedy where something is missing."
+      required:
+      - part
+      - state
+      - source
+      - say
+      description: One part of the gateway, for whoever runs it.
     MetricsHistory:
       type: object
       properties:

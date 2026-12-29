@@ -119,3 +119,15 @@ GuestSwitchGatewayHint = Этот гость существует только �
 NeedDisplayName = введите отображаемое имя
 BannedUntil = Этот аккаунт заблокирован до { $until }. Причина: { $reason }
 BannedForGood = Этот аккаунт заблокирован. Причина: { $reason }
+
+HomeUpdateComing = Обновление скоро придёт
+HomeUpdateReady = Перезапустите для обновления
+NewerGatewayAwaited = На этом шлюзе более новая версия. Ваша готовится и придёт сама.
+NewerGatewayArriving = На этом шлюзе более новая версия. Ваша загружается.
+NewerGatewayReady = На этом шлюзе более новая версия. Ваша готова: перезапустите Baylee.
+UpdateExpecting = Версия { $version } готовится и придёт сама
+PageReload = Обновить страницу
+UpdateReadyAfterGame = Обновление { $version } готово – установится при выходе после вашей игры
+UpdateWaitsForGame = Ваше обновление готово. Оно ждёт конца текущей игры и установится, когда вы выйдете после неё.
+UpdatePreparing = Версия { $version } готовится
+NewerGatewayPreparing = На этом шлюзе более новая версия. Ваша готовится.

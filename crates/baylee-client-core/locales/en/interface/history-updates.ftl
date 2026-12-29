@@ -187,7 +187,7 @@ ResumeSeatHeld = Back at your table – your seat was held while you restarted.
 UpdateAutoCheck = Check for updates automatically
 
 # Under it: what that costs in privacy (`docs/privacy.md`).
-UpdateAutoCheckWhy = Asks GitHub at start and every six hours. GitHub sees your IP address and this version. Off: no request at all.
+UpdateAutoCheckWhy = Asks GitHub at start and every hour, and more often while a new version is expected. GitHub sees your IP address and this version. Off: no request at all.
 
 # Settings: the per-device switch for installing.
 UpdateAutoInstall = Update automatically

@@ -9,16 +9,25 @@
 //! It opens from the game menu, from the note that says the memory has just
 //! answered (`hud::recallnote`) and from the stack panel. A page is short:
 //! the account may hold 64 answers and 128 pairs.
-use super::parts::{Pressed, caption, chip, row, scroll};
+use super::parts::{self, Pressed, row, scroll};
 use super::{Duel, Lang, Phrase, UiFonts, palette, tf};
+use crate::ambience::Feel;
 use crate::cardtext::{self, CardTexts};
 use crate::choices::Page as Cut;
 use crate::hud::Hint;
 use crate::recall::{ListAt, TableNames};
+use baylee_client_core::images::{ArtSize, ImageKey};
 use baylee_client_core::recall::{self, Answer, Entry, Kept, Seen, Session, Span, words};
+use baylee_client_core::triggerorder::rule::{Reach, Rule, Rules};
 use baylee_client_core::triggerorder::{TriggerKey, memory::TriggerMemory};
 use baylee_core::ids::CardIndex;
 use bevy::prelude::*;
+
+/// The page is one of the trigger sheet's family: its ground, its inks.
+const SOFT: Color = Color::srgb(0.66, 0.71, 0.78);
+const LINE: Color = Color::srgba(0.66, 0.71, 0.78, 0.24);
+const PLATE: Color = Color::srgba(0.60, 0.72, 0.84, 0.10);
+const LIT: Color = Color::srgba(0.60, 0.72, 0.84, 0.24);
 
 /// Lines on one page.
 const PER_PAGE: usize = 5;
@@ -35,6 +44,8 @@ enum Line {
     },
     /// Of two triggers waiting together, which goes first.
     Pair(TriggerKey, TriggerKey),
+    /// Triggers sorted without asking, and for how long.
+    Sorted(Reach, Rule),
     /// What a card found for this deck.
     Found {
         by: CardIndex,
@@ -69,7 +80,22 @@ pub(super) fn count(duel: &Duel, prefs: Option<&crate::prefs::Prefs>) -> usize {
     let turn = duel.view.as_ref().map_or(0, |view| view.turn);
     duel.recall.session.listed(kept, turn).len()
         + prefs.map_or(0, |p| p.all().trigger_order.len())
+        + sorted(duel, prefs.map(|p| &p.all().trigger_order)).len()
         + duel.searches.searchers().len()
+}
+
+/// The rules for sorting triggers: this game's before the account's, as they
+/// answer.
+fn sorted(duel: &Duel, memory: Option<&TriggerMemory>) -> Vec<Line> {
+    let game = crate::triggersheet::game(duel)
+        .and_then(|game| duel.triggers.book()?.rules(&game).cloned())
+        .unwrap_or_default();
+    let line = |reach: Reach| move |rule: &Rule| Line::Sorted(reach, rule.clone());
+    let mut lines: Vec<Line> = game.newest_first().map(line(Reach::Game)).collect();
+    if let Some(memory) = memory {
+        lines.extend(memory.rules.newest_first().map(line(Reach::Always)));
+    }
+    lines
 }
 
 /// The searches of this deck, a line for each card that searched.
@@ -118,7 +144,12 @@ impl Page {
         } else {
             (Vec::new(), searches)
         };
-        let total = answers.len() + pairs.map_or(0, TriggerMemory::len) + first.len() + last.len();
+        let sorted = sorted(duel, pairs);
+        let total = answers.len()
+            + sorted.len()
+            + pairs.map_or(0, TriggerMemory::len)
+            + first.len()
+            + last.len();
         let cut = Cut::of(total, at.page, PER_PAGE);
         let names = TableNames { duel, lang, texts };
         let answers = answers.into_iter().map(|entry| Line::Answer {
@@ -129,6 +160,7 @@ impl Page {
         let lines = first
             .into_iter()
             .chain(answers)
+            .chain(sorted)
             .chain(
                 pairs
                     .into_iter()
@@ -179,6 +211,48 @@ fn change(on: Pressed<'_>, edit: impl FnOnce(&mut Session, &mut Kept, u32) -> bo
     }
 }
 
+/// A chip in the page's own colours.
+fn chip(
+    commands: &mut Commands,
+    parent: Entity,
+    fonts: &UiFonts,
+    label: &str,
+    on: bool,
+    press: impl Fn(Pressed<'_>) + Send + Sync + 'static,
+) -> Entity {
+    let button = parts::chip(commands, parent, fonts, label, on, press);
+    if !on {
+        commands.entity(button).insert((
+            BackgroundColor(PLATE),
+            BorderColor::all(LINE),
+            Feel::tinting_to(PLATE, LIT),
+        ));
+    }
+    button
+}
+
+/// The same of a mark alone. It `warns` in red.
+fn icon_chip(
+    commands: &mut Commands,
+    parent: Entity,
+    fonts: &UiFonts,
+    says: (char, String),
+    warns: bool,
+    press: impl Fn(Pressed<'_>) + Send + Sync + 'static,
+) -> Entity {
+    let button = parts::icon_chip(commands, parent, fonts, says, warns, press);
+    commands.entity(button).insert((
+        BackgroundColor(Color::NONE),
+        BorderColor::all(if warns { palette::DANGER } else { Color::NONE }),
+        Feel::tinting_to(Color::NONE, LIT),
+    ));
+    button
+}
+
+fn caption(commands: &mut Commands, parent: Entity, fonts: &UiFonts, text: &str) {
+    words_in(commands, parent, fonts, text, 11.0, SOFT);
+}
+
 /// The menu's row that opens the list.
 pub(super) fn entry(
     commands: &mut Commands,
@@ -193,11 +267,12 @@ pub(super) fn entry(
     } else {
         format!("{title} · {count}")
     };
-    chip(commands, panel, fonts, &label, false, |on| {
+    parts::chip(commands, panel, fonts, &label, false, |on| {
         on.duel.recall.list = Some(ListAt::default());
     });
 }
 
+#[allow(clippy::too_many_lines)] // one page, from its head to its foot
 pub(super) fn show(
     commands: &mut Commands,
     panel: Entity,
@@ -224,13 +299,39 @@ pub(super) fn show(
             .entity(stop)
             .insert(Hint(Phrase::RecallStopHint.text(lang).to_owned()));
     }
+    if !page.lines.is_empty() {
+        let sure = page.sure;
+        let says = if sure {
+            Phrase::RecallForgetSure
+        } else {
+            Phrase::RecallForgetAll
+        };
+        let says = says.text(lang);
+        icon_chip(
+            commands,
+            top,
+            fonts,
+            ('\u{f1f8}', says.to_owned()),
+            sure,
+            move |on| {
+                if sure {
+                    forget_all(on);
+                } else if let Some(list) = on.duel.recall.list.as_mut() {
+                    list.sure = true;
+                }
+            },
+        );
+        if sure {
+            words_in(commands, panel, fonts, says, 12.0, palette::DANGER);
+        }
+    }
     let title = Phrase::RecallTitle.text(lang);
     let heading = if page.cut.count > 1 {
         format!("{title} · {} / {}", page.cut.index + 1, page.cut.count)
     } else {
         title.to_owned()
     };
-    words_in(commands, panel, fonts, &heading, 13.0, palette::CANDLE);
+    words_in(commands, panel, fonts, &heading, 14.0, palette::DOCK_INK);
     if page.stopped {
         caption(commands, panel, fonts, Phrase::RecallPaused.text(lang));
     }
@@ -267,6 +368,9 @@ pub(super) fn show(
             Line::Pair(first, then) => {
                 pair_line(commands, body, fonts, lang, (*first, *then), texts);
             }
+            Line::Sorted(reach, rule) => {
+                rule_line(commands, body, fonts, lang, (*reach, rule), texts);
+            }
             Line::Found { by, name, finds } => {
                 found_line(commands, body, fonts, lang, *by, (name, finds));
             }
@@ -289,21 +393,6 @@ pub(super) fn show(
             .entity(sorts)
             .insert(Hint(Phrase::TriggerOrderAcceptDetail.text(lang).to_owned()));
     }
-    if !page.lines.is_empty() {
-        let sure = page.sure;
-        let label = if sure {
-            Phrase::RecallForgetSure
-        } else {
-            Phrase::RecallForgetAll
-        };
-        chip(commands, panel, fonts, label.text(lang), sure, move |on| {
-            if sure {
-                forget_all(on);
-            } else if let Some(list) = on.duel.recall.list.as_mut() {
-                list.sure = true;
-            }
-        });
-    }
 }
 
 /// Forgets every line of the list. What is kept for another deck is not in
@@ -311,6 +400,9 @@ pub(super) fn show(
 fn forget_all(mut on: Pressed<'_>) {
     on.duel.recall.list = Some(ListAt::default());
     on.duel.forget_searches();
+    if let Some(game) = crate::triggersheet::game(on.duel) {
+        on.duel.triggers.change(|book| book.end(&game));
+    }
     if let Some(prefs) = on.prefs.as_deref_mut()
         && !prefs.all().trigger_order.is_empty()
     {
@@ -361,7 +453,7 @@ fn answer_line(
         }
         marks = row(commands, body);
     } else {
-        words_in(commands, marks, fonts, says, 12.0, palette::DIALOG_INK);
+        words_in(commands, marks, fonts, says, 12.0, palette::DOCK_INK);
         marks = row(commands, body);
     }
     let next = {
@@ -390,6 +482,7 @@ fn answer_line(
     );
 }
 
+/// Of two triggers waiting together, which goes first: a line like a rule's.
 fn pair_line(
     commands: &mut Commands,
     body: Entity,
@@ -398,16 +491,20 @@ fn pair_line(
     (first, then): (TriggerKey, TriggerKey),
     texts: Option<&CardTexts>,
 ) {
-    for (key, order) in [
-        (first, Phrase::TriggerOrderResolvesFirst),
-        (then, Phrase::TriggerOrderResolvesLast),
+    let line = order_line(
+        commands,
+        body,
+        fonts,
+        lang,
+        (Reach::Suggest, &[first, then]),
+        texts,
+    );
+    for (glyph, label, reverse) in [
+        ('\u{f338}', Phrase::GuideReverse, true),
+        ('\u{f1f8}', Phrase::SeatKeyForget, false),
     ] {
-        caption(commands, body, fonts, order.text(lang));
-        named(commands, body, fonts, key, lang, texts);
-    }
-    let marks = row(commands, body);
-    for (label, reverse) in [(Phrase::GuideReverse, true), (Phrase::SeatKeyForget, false)] {
-        chip(commands, marks, fonts, label.text(lang), false, move |on| {
+        let says = (glyph, label.text(lang).to_owned());
+        icon_chip(commands, line, fonts, says, false, move |on| {
             let Some(prefs) = on.prefs else {
                 return;
             };
@@ -425,6 +522,233 @@ fn pair_line(
     }
 }
 
+/// The width of a card's picture in a rule, and where it holds many.
+const PICTURE: f32 = 34.0;
+const SMALL: f32 = 25.0;
+/// Pictures of the larger width a line has room for.
+const LARGE: usize = 3;
+
+/// The place of a card's picture in a rule's line, until [`hang_pictures`]
+/// has filled it.
+#[derive(Component)]
+pub struct RulePicture(CardIndex);
+
+/// Fills the pictures of the rules. The page is drawn by commands alone, and
+/// has no store of images at hand.
+pub fn hang_pictures(
+    mut commands: Commands,
+    duel: Res<Duel>,
+    assets: Res<AssetServer>,
+    mut textures: ResMut<crate::textures::CardTextures>,
+    places: Query<(Entity, &RulePicture), Added<RulePicture>>,
+) {
+    if places.is_empty() {
+        return;
+    }
+    let Some(statics) = duel.told_statics() else {
+        return;
+    };
+    for (entity, picture) in &places {
+        let key = ImageKey::card(picture.0, 0, ArtSize::Small);
+        let image = textures.get(key, statics, &assets);
+        commands.entity(entity).insert(ImageNode::new(image));
+    }
+}
+
+/// An order in one line: the pictures of its cards with an arrow between
+/// them, the first to resolve first. What has no card of its own is a plain
+/// tile.
+pub(in crate::hud) fn order_strip(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    keys: &[TriggerKey],
+    width: f32,
+    ink: Color,
+) -> Entity {
+    let strip = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(5),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for (place, key) in keys.iter().enumerate() {
+        if place > 0 {
+            let arrow = commands
+                .spawn((
+                    Text::new("\u{f054}"),
+                    crate::hud::icon_tf(fonts, 9.0),
+                    TextColor(ink),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(strip).add_child(arrow);
+        }
+        let picture = commands
+            .spawn((
+                Node {
+                    width: px(width),
+                    height: px(width * 88.0 / 63.0),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(px(2)),
+                    ..default()
+                },
+                BackgroundColor(LIT),
+                Pickable::IGNORE,
+            ))
+            .id();
+        if let TriggerKey::Card(ability) = key {
+            commands.entity(picture).insert(RulePicture(ability.card));
+        }
+        commands.entity(strip).add_child(picture);
+    }
+    strip
+}
+
+/// An order in one line: how far it reaches, and its cards as they resolve.
+/// What each does is said where the pictures are pointed at. The caller hangs
+/// its buttons behind them.
+fn order_line(
+    commands: &mut Commands,
+    body: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    (reach, keys): (Reach, &[TriggerKey]),
+    texts: Option<&CardTexts>,
+) -> Entity {
+    let (glyph, reaches, tip) = crate::hud::tray::triggers::foot::told(reach);
+    let line = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(4),
+                padding: UiRect::vertical(px(3)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(body),
+        ))
+        .id();
+    commands.spawn((
+        Text::new(glyph.to_string()),
+        crate::hud::icon_tf(fonts, 13.0),
+        TextColor(SOFT),
+        Node {
+            width: px(24),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        Hint(format!("{}\n{}", reaches.text(lang), tip.text(lang))),
+        Pickable::default(),
+        ChildOf(line),
+    ));
+    let width = if keys.len() > LARGE { SMALL } else { PICTURE };
+    let strip = order_strip(commands, fonts, keys, width, SOFT);
+    commands
+        .entity(strip)
+        .insert((Hint(sentences(keys, lang, texts)), Pickable::default()))
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.flex_wrap = FlexWrap::Wrap;
+            node.row_gap = px(4);
+            node.flex_grow = 1.0;
+            node.flex_shrink = 1.0;
+            node.flex_basis = px(0);
+        });
+    commands.entity(line).add_child(strip);
+    line
+}
+
+/// A rule: its line, and the ways to turn it round, to be asked again, and to
+/// forget it.
+fn rule_line(
+    commands: &mut Commands,
+    body: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    (reach, rule): (Reach, &Rule),
+    texts: Option<&CardTexts>,
+) {
+    let line = order_line(commands, body, fonts, lang, (reach, rule.keys()), texts);
+    let ask = format!(
+        "{}\n{}",
+        Phrase::TriggerRuleAsk.text(lang),
+        Phrase::TriggerRuleAskTip.text(lang)
+    );
+    for (glyph, hint, act) in [
+        (
+            '\u{f338}',
+            Phrase::GuideReverse.text(lang).to_owned(),
+            RuleAct::Turn,
+        ),
+        ('\u{f2ea}', ask, RuleAct::End),
+        (
+            '\u{f1f8}',
+            Phrase::SeatKeyForget.text(lang).to_owned(),
+            RuleAct::Forget,
+        ),
+    ] {
+        let rule = rule.clone();
+        icon_chip(commands, line, fonts, (glyph, hint), false, move |on| {
+            change_rule(on, reach, &rule, act);
+        });
+    }
+}
+
+/// What an order does, a paragraph for each of its cards.
+fn sentences(keys: &[TriggerKey], lang: Lang, texts: Option<&CardTexts>) -> String {
+    let said: Vec<String> = keys
+        .iter()
+        .enumerate()
+        .map(|(place, key)| {
+            let (name, text) = describe(*key, lang, texts);
+            format!("{}. {name}\n{text}", place + 1)
+        })
+        .collect();
+    said.join("\n")
+}
+
+/// What is done to a rule.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RuleAct {
+    /// Its order the other way round.
+    Turn,
+    /// Gone, with its order left as a suggestion.
+    End,
+    /// Gone.
+    Forget,
+}
+
+fn change_rule(on: Pressed<'_>, reach: Reach, rule: &Rule, act: RuleAct) {
+    let edit = |rules: &mut Rules| match act {
+        RuleAct::Turn => rules.reverse(rule),
+        RuleAct::End | RuleAct::Forget => rules.lift(rule),
+    };
+    if reach == Reach::Game
+        && let Some(game) = crate::triggersheet::game(on.duel)
+    {
+        on.duel.triggers.change(|book| book.change(&game, edit));
+    }
+    if let Some(prefs) = on.prefs
+        && (reach == Reach::Always || act == RuleAct::End)
+    {
+        let mut settings = prefs.edit();
+        if reach == Reach::Always {
+            edit(&mut settings.trigger_order.rules);
+        }
+        if act == RuleAct::End {
+            settings.trigger_order.teach_order(rule.keys());
+        }
+    }
+}
+
 /// What a card found for this deck, forgotten alone or with every other
 /// search of the deck.
 fn found_line(
@@ -436,8 +760,8 @@ fn found_line(
     (name, finds): (&str, &str),
 ) {
     let title = Phrase::OftenSearchedWith.fill(lang, &[name]);
-    words_in(commands, body, fonts, &title, 13.0, palette::CANDLE);
-    words_in(commands, body, fonts, finds, 12.0, palette::DIALOG_INK);
+    words_in(commands, body, fonts, &title, 13.0, palette::DOCK_INK);
+    words_in(commands, body, fonts, finds, 12.0, palette::DOCK_INK);
     let marks = row(commands, body);
     let forget = Phrase::SeatKeyForget.text(lang);
     chip(commands, marks, fonts, forget, false, move |on| {
@@ -460,7 +784,7 @@ fn named(
     texts: Option<&CardTexts>,
 ) {
     let (name, text) = describe(key, lang, texts);
-    words_in(commands, body, fonts, &name, 13.0, palette::CANDLE);
+    words_in(commands, body, fonts, &name, 13.0, palette::DOCK_INK);
     if text.is_empty() {
         return;
     }
@@ -469,7 +793,7 @@ fn named(
         .spawn((
             Text::default(),
             font.clone(),
-            TextColor(palette::DIALOG_SOFT),
+            TextColor(SOFT),
             Node {
                 flex_shrink: 0.0,
                 ..default()
@@ -478,7 +802,7 @@ fn named(
             ChildOf(body),
         ))
         .id();
-    crate::manaui::spawn_inline_spans(commands, fonts, label, &text, &font, palette::DIALOG_SOFT);
+    crate::manaui::spawn_inline_spans(commands, fonts, label, &text, &font, SOFT);
 }
 
 fn words_in(
@@ -612,7 +936,7 @@ mod tests {
             .iter()
             .filter_map(|line| match line {
                 Line::Answer { entry, .. } => Some(entry.subject),
-                Line::Pair(..) | Line::Found { .. } => None,
+                Line::Pair(..) | Line::Sorted(..) | Line::Found { .. } => None,
             })
             .collect();
         assert_eq!(subjects, [key(names[2]), key(names[1]), key(names[0])]);

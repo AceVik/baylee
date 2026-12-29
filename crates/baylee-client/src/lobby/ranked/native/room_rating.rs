@@ -277,9 +277,10 @@ impl Session {
         let live = Arc::downgrade(&lifetime);
         let (format, pool) = (rated.value.format, rated.pool.clone());
         let until = now + TIMEOUT;
-        if account.submit(move |account| {
+        if account.submit(async move |account| {
             if live.strong_count() > 0 {
-                let _ = send.try_send(account.preview_ranked_deck(format, pool.to_vec()).ok());
+                let value = account.preview_ranked_deck(format, pool.to_vec()).await;
+                let _ = send.try_send(value.ok());
             }
         }) {
             self.renewal = Some(Renewal {
@@ -380,7 +381,7 @@ fn start(seat: &Selection, now: Instant) -> Step {
     let format = seat.format;
     let (id, revision) = source.version();
     let until = now + TIMEOUT;
-    if !seat.account.submit(move |account| {
+    if !seat.account.submit(async move |account| {
         let current = || {
             live.strong_count() > 0
                 && Instant::now() < until
@@ -390,12 +391,15 @@ fn start(seat: &Selection, now: Instant) -> Step {
         if !current() {
             return;
         }
-        let Ok(pool) = preview::pool(source, account, format) else {
+        let Ok(pool) = preview::pool(source, account, format).await else {
             return;
         };
         handle.learn_deck_cards(id, revision, RatedCards::of(format, &pool));
         if current() {
-            let value = account.preview_ranked_deck(format, pool.to_vec()).ok();
+            let value = account
+                .preview_ranked_deck(format, pool.to_vec())
+                .await
+                .ok();
             let _ = send.try_send(value.map(|value| (pool, value)));
         }
     }) {

@@ -33,8 +33,10 @@
 //!   over several connections where the server honours ranges, pausable.
 //! - [`progress`]: how far staging has got, and the meter that turns a
 //!   download's bytes into a few readings a second.
-//! - [`service`]: the thread that checks at start and every six hours, and
-//!   never with automatic checks off, and reports as it goes.
+//! - [`pace`]: when the next look is due: every hour, or soon and often
+//!   while a gateway's word says that a release is coming.
+//! - [`service`]: the thread that checks at start and at that pace, never
+//!   with automatic checks off, and reports as it goes.
 //!
 //! The client (`baylee-client/src/update/`) runs [`check`] on a thread of
 //! its own and [`launch::activate`] after its window has closed. `docs/client.md`
@@ -48,11 +50,13 @@ pub use ed25519_dalek::VerifyingKey;
 
 pub mod apply;
 pub mod archive;
+mod aside;
 pub mod bootstrap;
 pub mod check;
 pub mod download;
 pub mod launch;
 pub mod link;
+pub mod pace;
 pub mod plan;
 pub mod progress;
 pub mod question;

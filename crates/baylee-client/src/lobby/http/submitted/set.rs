@@ -34,18 +34,20 @@ fn names(
 
 /// The set as the gateway takes it, in the order chosen. One deck that cannot
 /// be read keeps the whole set here.
-fn rows(
+async fn rows(
     named: Vec<Named>,
-    mut read: impl FnMut(Uuid, u64) -> Result<serde_json::Value, baylee_account::Error>,
+    mut read: impl AsyncFnMut(Uuid, u64) -> Result<serde_json::Value, baylee_account::Error>,
 ) -> Result<serde_json::Value, baylee_account::Error> {
-    let row = |one| match one {
-        Named::Shared(id) => Ok(serde_json::json!({ "deck_id": id })),
-        Named::Own(id, revision) => {
-            Ok(serde_json::json!({ "submitted_deck": read(id, revision)? }))
-        }
-    };
-    let rows: Result<Vec<_>, _> = named.into_iter().map(row).collect();
-    rows.map(serde_json::Value::Array)
+    let mut rows = Vec::with_capacity(named.len());
+    for one in named {
+        rows.push(match one {
+            Named::Shared(id) => serde_json::json!({ "deck_id": id }),
+            Named::Own(id, revision) => {
+                serde_json::json!({ "submitted_deck": read(id, revision).await? })
+            }
+        });
+    }
+    Ok(serde_json::Value::Array(rows))
 }
 
 /// The set with every deck's rows, back on the lobby's thread.
@@ -86,14 +88,15 @@ pub(super) fn resolve(
     let answered = handle.clone();
     let mailbox = mailbox.clone();
     let destination = state.gateway.clone();
-    if !handle.submit(move |account| {
-        let decks = rows(named, |id, revision| {
-            let snapshot = account.deck_version(id, revision)?;
+    if !handle.submit(async move |account| {
+        let decks = rows(named, async |id, revision| {
+            let snapshot = account.deck_version(id, revision).await?;
             if snapshot.id != id || snapshot.revision != revision {
                 return Err(baylee_account::Error::Rejected);
             }
             play_fields(snapshot.draft, &destination)
         })
+        .await
         .map_err(|_| Phrase::LibraryReadFailed);
         let prepared = Prepared {
             session,
@@ -138,6 +141,7 @@ mod tests {
     use super::*;
     use crate::lobby::central;
     use baylee_client_core::lobby::{LobbyEvent, Support};
+    use bevy::tasks::block_on;
 
     fn give(decks: &[&str]) -> LobbyRequest {
         LobbyRequest::SetChairDecks {
@@ -173,10 +177,10 @@ mod tests {
         let name = |ids: &[String]| names(ids, |id| id == "shelf", revision);
         let chosen = [one.to_string(), "shelf".into()];
         let named = || name(&chosen).expect("both are known");
-        let lent = rows(named(), |id, revision| {
+        let lent = block_on(rows(named(), async |id, revision| {
             assert_eq!((id, revision), (one, 7));
             Ok(serde_json::json!({"name": "Lantern", "cards": ["1 Island"]}))
-        })
+        }))
         .unwrap();
         let (_, body) = sent(Some(lent));
         assert_eq!(
@@ -188,7 +192,9 @@ mod tests {
         );
         assert!(!body.to_string().contains(&one.to_string()));
 
-        let unread = rows(named(), |_, _| Err(baylee_account::Error::Rejected));
+        let unread = block_on(rows(named(), async |_, _| {
+            Err(baylee_account::Error::Rejected)
+        }));
         assert!(unread.is_err(), "no set with a deck missing");
         for unknown in [gone.to_string(), "no-id".into()] {
             assert!(name(&[one.to_string(), unknown]).is_none());

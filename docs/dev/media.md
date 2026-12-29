@@ -157,7 +157,9 @@ gh run list --repo AceVik/baylee --workflow media.yml --branch main --limit 3
 ```
 
 The build checks the previous signed catalog. Only `media-publish sign`
-receives the seed. A separate job publishes `catalog.bin` and eight public
+receives the seed, in a job that first checks the program against the SHA-256
+the build names ([releasing](../releasing.md#signing)). A separate job
+publishes `catalog.bin` and eight public
 movies to `media-v1`, retaining older URLs. Retry conflicts from current `main`.
 
 Before releasing the client, use tools built from the published commit.

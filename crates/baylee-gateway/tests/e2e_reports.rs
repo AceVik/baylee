@@ -478,6 +478,7 @@ fn a_budget_that_is_not_a_whole_number_stops_the_start() {
     for bad in ["0", "-3", "lots", "64.5"] {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
             .env_clear()
+            .env("BAYLEE_COMPANIONS", "off")
             .env("PATH", std::env::var("PATH").unwrap_or_default())
             .env("DATABASE_URL", "postgres://nobody@127.0.0.1:1/nothing")
             .env("BAYLEE_REPORTS_PER_HOUR", bad)

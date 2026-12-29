@@ -47,6 +47,11 @@ async fn the_lobby_says_whether_an_agent_is_there_and_says_it_again_when_that_ch
         body.contains("\"agents_available\":false"),
         "no agent, no game: {body}"
     );
+    // Pushed with every page as well: a client older than it looks for its
+    // update. No newer release is known, so none is named.
+    let said: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(said["version"], baylee_build::VERSION, "{body}");
+    assert!(said.get("release").is_none(), "{body}");
 
     let url = common::lobby_url(port, &watcher, "");
     let (mut feed, _) = tokio_tungstenite::connect_async(&url)
@@ -75,7 +80,7 @@ use futures_util::SinkExt;
 use prost::Message as _;
 
 #[cfg(unix)]
-async fn over_unix(
+pub(crate) async fn over_unix(
     path: &std::path::Path,
     route: &str,
 ) -> tokio_tungstenite::WebSocketStream<tokio::net::UnixStream> {
@@ -86,7 +91,7 @@ async fn over_unix(
         .0
 }
 #[cfg(unix)]
-async fn say<S>(ws: &mut tokio_tungstenite::WebSocketStream<S>, msg: v1::envelope::Msg)
+pub(crate) async fn say<S>(ws: &mut tokio_tungstenite::WebSocketStream<S>, msg: v1::envelope::Msg)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -98,7 +103,7 @@ where
     .expect("send");
 }
 #[cfg(unix)]
-async fn hear<S>(ws: &mut tokio_tungstenite::WebSocketStream<S>) -> v1::envelope::Msg
+pub(crate) async fn hear<S>(ws: &mut tokio_tungstenite::WebSocketStream<S>) -> v1::envelope::Msg
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {

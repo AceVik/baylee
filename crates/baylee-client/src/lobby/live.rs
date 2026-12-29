@@ -68,9 +68,12 @@ pub(crate) fn choose_name(world: &mut World, name: String) -> bool {
         return false;
     };
     let (send, receive) = std::sync::mpsc::sync_channel(1);
-    let asked = account.submit(move |account| {
-        let handle = account.set_display_name(&name).ok();
-        let _ = send.send(handle.and_then(|()| account.profile_handle()));
+    let asked = account.submit(async move |account| {
+        let handle = match account.set_display_name(name).await {
+            Ok(()) => account.profile_handle().await,
+            Err(_) => None,
+        };
+        let _ = send.send(handle);
     });
     let Some(handle) = asked.then(|| receive.recv().ok().flatten()).flatten() else {
         return false;

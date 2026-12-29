@@ -16,7 +16,7 @@ use super::*;
 /// `None` when there is no table camera yet, when the entity has no place, or
 /// when any corner projects behind the lens — a partly visible box is worse
 /// than none, because the panel would open at an edge that is not the card's.
-pub(super) fn card_on_screen(
+pub(crate) fn card_on_screen(
     card: Entity,
     places: &Query<&GlobalTransform>,
     camera: &Query<(&Camera, &GlobalTransform), With<crate::table::TableCamera>>,

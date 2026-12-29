@@ -186,6 +186,7 @@ async fn info_carries_the_operators_impressum_and_a_bad_one_stops_the_start() {
     ] {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_baylee-gateway"))
             .env_clear()
+            .env("BAYLEE_COMPANIONS", "off")
             .env("PATH", std::env::var("PATH").unwrap_or_default())
             .env("DATABASE_URL", "postgres://nobody@127.0.0.1:1/nothing")
             .env("BAYLEE_IMPRESSUM_URL", bad)

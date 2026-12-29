@@ -680,13 +680,146 @@ macro_rules! card {
 /// Everything else comes from [`FaceDef::DEFAULT`](crate::FaceDef::DEFAULT),
 /// so adding a field to `FaceDef` costs one line there instead of one line in
 /// every card file.
+///
+/// A field of [`FaceRare`](crate::FaceRare) is stated like every other.
 #[macro_export]
 macro_rules! face {
     ($($field:ident = $value:expr),* $(,)?) => {
+        $crate::__face!([] [] $($field = $value,)*)
+    };
+}
+
+/// Sorts what a face states into its own fields and those of
+/// [`FaceRare`](crate::FaceRare), for [`face!`]: `[own] [rare] what is left`.
+///
+/// It walks the list once, a field at a time, because both halves have to end
+/// as struct literals: a value such as `&[triggered!(…)]` lives as long as the
+/// `static` it is written in only while it stands inside one. A face that
+/// states nothing rare names no [`FaceRare`](crate::FaceRare) and shares
+/// `rare::NOTHING`.
+///
+/// The constant's name is odd because a macro does not hide its items: a
+/// value may name whatever its card file declares.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __face {
+    ([$($own:tt)*] []) => {
         $crate::FaceDef {
-            $($field: $value,)*
+            $($own)*
             ..$crate::FaceDef::DEFAULT
         }
+    };
+    ([$($own:tt)*] [$($rare:tt)+]) => {
+        $crate::FaceDef {
+            $($own)*
+            rare: {
+                // As in `card!`: a face that states every rare part keeps NONE
+                // for the next one.
+                #[allow(clippy::needless_update)]
+                const __FACE_RARE: $crate::FaceRare = $crate::FaceRare {
+                    $($rare)+
+                    ..$crate::FaceRare::NONE
+                };
+                &__FACE_RARE
+            },
+            ..$crate::FaceDef::DEFAULT
+        }
+    };
+    ($own:tt [$($rare:tt)*] prototype = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* prototype: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] disguise = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* disguise: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] replicate = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* replicate: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] multikicker = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* multikicker: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] buyback = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* buyback: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] kicked_targets = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* kicked_targets: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] foretell = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* foretell: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] miracle = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* miracle: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] flashback = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* flashback: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] beam_me_up = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* beam_me_up: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] cost_reduction = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* cost_reduction: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] dash = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* dash: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] blitz = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* blitz: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] escape = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* escape: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] freerunning = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* freerunning: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] behold_or_pay = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* behold_or_pay: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] morph = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* morph: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] megamorph = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* megamorph: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] bestow = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* bestow: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] mutate = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* mutate: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] entwine = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* entwine: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] modes_instead = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* modes_instead: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] madness = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* madness: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] emerge = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* emerge: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] squad = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* squad: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] offspring = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* offspring: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] plot = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* plot: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] impending = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* impending: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] warp = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* warp: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] mayhem = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* mayhem: $value,] $($rest)*)
+    };
+    ($own:tt [$($rare:tt)*] optional_cost = $value:expr, $($rest:tt)*) => {
+        $crate::__face!($own [$($rare)* optional_cost: $value,] $($rest)*)
+    };
+    ([$($own:tt)*] $rare:tt $field:ident = $value:expr, $($rest:tt)*) => {
+        $crate::__face!([$($own)* $field: $value,] $rare $($rest)*)
     };
 }
 

@@ -101,7 +101,7 @@ pub(crate) async fn guest(
 ) -> Result<Json<GuestSignedIn>, (StatusCode, Json<ErrorBody>)> {
     // The mode in force decides (`authmode.rs`, `docs/central-login.md`
     // §"Who a gateway lets in").
-    if !state.auth_mode.current().guests() {
+    if !state.auth_mode().guests() {
         return Err(err(StatusCode::FORBIDDEN, "this gateway takes no guests"));
     }
     let ip = rate_limit_ip(&state.trusted_proxies, addr.ip(), &headers);

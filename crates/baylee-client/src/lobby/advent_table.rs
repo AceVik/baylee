@@ -54,7 +54,7 @@ pub(super) fn load_asset(
         meta,
         !matches!(scope, AssetScope::Calendar { .. }) && prefer_hevc(),
         || !cancelled.load(Ordering::Acquire) && account.is_active(),
-        |request| account.call(move |a| a.advent(request)),
+        |request| account.call(async move |a| a.advent(request).await),
     )
 }
 
@@ -311,17 +311,19 @@ impl Bridge {
             Scope::Ranked(match_id, _) => {
                 let Some(account) = &self.account else { return };
                 let look = look.filter(|_| !self.look_sent);
-                account.submit(move |a| {
+                account.submit(async move |a| {
                     // Dressing failures are cosmetic; a participant can still
                     // see other authorized seats and play the game.
-                    let presented = look.is_none_or(|look| {
-                        matches!(
-                            a.advent(advent::Request::Present { match_id, look }),
+                    let presented = match look {
+                        None => true,
+                        Some(look) => matches!(
+                            a.advent(advent::Request::Present { match_id, look }).await,
                             Ok(advent::Response::Presented)
-                        )
-                    });
+                        ),
+                    };
                     let result = a
                         .advent(advent::Request::TableLooks { match_id })
+                        .await
                         .and_then(|r| {
                             let advent::Response::TableLooks { seats } = r else {
                                 return Err(Error::Rejected);

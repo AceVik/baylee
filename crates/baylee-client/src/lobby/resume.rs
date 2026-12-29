@@ -26,6 +26,8 @@ use baylee_client_core::resume::{
 };
 use std::time::Duration;
 
+mod games;
+
 /// How long [`drive`] waits for the lobby to settle before it gives up on
 /// putting the screen back (a gateway that does not answer).
 const SETTLE_SECS: f32 = 30.0;
@@ -77,7 +79,11 @@ pub(super) fn install(app: &mut App) {
         .add_systems(Last, drive.run_if(resource_exists::<Resuming>))
         .add_systems(
             Update,
-            (restore_the_look, show_the_note, restart_on_request),
+            (
+                restore_the_look,
+                show_the_note,
+                (games::keep_the_games, restart_on_request).chain(),
+            ),
         );
 }
 
@@ -462,6 +468,7 @@ fn restart_on_request(
     phase: Option<Res<State<DuelPhase>>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     place: Option<ResMut<crate::update::UpdatePlace>>,
+    games: Option<Res<crate::update::native::games::Games>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     *queued |= requests
@@ -473,6 +480,12 @@ fn restart_on_request(
         return;
     }
     *queued = false;
+    // The button is not offered then; whoever asks all the same would come
+    // back to a table that refuses them.
+    if games.is_some_and(|games| games.waits()) {
+        info!("updates: no restart while a networked game goes on");
+        return;
+    }
     let mut random = [0u8; 16];
     let _ = getrandom::fill(&mut random);
     let at_table = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);

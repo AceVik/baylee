@@ -13,6 +13,7 @@
 //! game opens is still decided by the view check on its first frame.
 
 use crate::i18n::{Lang, Phrase};
+use crate::updating::Updating;
 use serde::Deserialize;
 
 /// The most characters of a gateway's name this client draws.
@@ -388,11 +389,11 @@ pub enum Behind {
 
 impl Behind {
     /// The strip under the header while the chosen gateway refuses this
-    /// client's games.
+    /// client's games, whose own update stands at `updating`.
     #[must_use]
-    pub fn strip(self) -> Phrase {
+    pub fn strip(self, updating: Updating) -> Phrase {
         match self {
-            Self::Client => Phrase::ShellUpdateRequired,
+            Self::Client => updating.strip(),
             Self::Gateway => Phrase::ShellGatewayBehind,
         }
     }
@@ -697,13 +698,16 @@ mod tests {
         let newer_client = known(70, 114).warning(70, 115).expect("a mismatch");
         assert_eq!(newer_client.behind(), Some(Behind::Gateway));
         assert_eq!(
-            Behind::Gateway.strip(),
+            Behind::Gateway.strip(Updating::Arriving),
             Phrase::ShellGatewayBehind,
             "a newer client is not asked to update"
         );
         let newer_gateway = known(70, 116).warning(70, 115).expect("a mismatch");
         assert_eq!(newer_gateway.behind(), Some(Behind::Client));
-        assert_eq!(Behind::Client.strip(), Phrase::ShellUpdateRequired);
+        assert_eq!(
+            Behind::Client.strip(Updating::ByHand),
+            Phrase::ShellUpdateRequired
+        );
 
         assert_eq!(
             known(69, 116).warning(70, 115).and_then(Warning::behind),
@@ -718,8 +722,8 @@ mod tests {
         assert_eq!(Warning::Silent.behind(), None);
         for lang in Lang::ALL {
             assert_ne!(
-                Behind::Gateway.strip().text(lang),
-                Behind::Client.strip().text(lang)
+                Behind::Gateway.strip(Updating::ByHand).text(lang),
+                Behind::Client.strip(Updating::ByHand).text(lang)
             );
         }
     }

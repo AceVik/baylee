@@ -62,7 +62,9 @@ release commit in a clean checkout, on the Mac:
    in another that the build record belongs to this version, that the signed
    APK holds the built files byte for byte and nothing else but its
    signature, and that it is signed with the one certificate Baylee's
-   packages have. Then it signs the APK with the update key, uploads the
+   packages have. Then it signs the APK with the update key, once the
+   signer has checked its version and commit
+   ([releasing](releasing.md#signing)), uploads the
    three files, downloads them again, compares them and adds the section
    "Android test version" to the release's notes. Started again after a
    failure it goes on where it stopped; it never replaces a file. (Signing
@@ -218,9 +220,10 @@ how much memory the game takes and waits for *Start anyway*
 ### Updates on Android
 
 Android lets nobody but the player replace an app, so the client downloads
-nothing. It asks GitHub like a desktop (`docs/client.md` §"Updating") and
-offers the newest release **that has an Android package**, with a button to
-`https://baylee.app/download`. A server that refuses the client as too old
+nothing. It asks GitHub like a desktop, sooner when its gateway is newer
+(`docs/client.md` §"Updating"), waits like one for a release whose Android
+package comes later, and offers the newest release **that has an Android
+package**, with a button to `https://baylee.app/download`. A server that refuses the client as too old
 gets the same answer: the text names that page instead of claiming that the
 client updates itself.
 

@@ -315,9 +315,9 @@ fn send(handle: &crate::lobby::central::Handle, ask: &Ask) -> Option<Lookup> {
     let tags = ask.tags.clone();
     let (answer, receive) = mpsc::sync_channel(1);
     handle
-        .submit(move |account| {
-            let origin = picture_origin(account.endpoint_origin());
-            let said = match account.social(SocialRequest::Pictures { tags }) {
+        .submit(async move |account| {
+            let origin = picture_origin(&account.endpoint_origin().await);
+            let said = match account.social(SocialRequest::Pictures { tags }).await {
                 Ok(SocialResponse::Pictures { pictures }) => Answer::Pictures(pictures),
                 Err(Error::Busy) => Answer::Busy,
                 Err(Error::Unavailable) => Answer::Unavailable,

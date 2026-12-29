@@ -467,10 +467,14 @@ fn probe_face(
     delve: bool,
     reduction: Option<baylee_cards_dsl::CostReduction>,
 ) -> baylee_cards_dsl::FaceDef {
-    let mut face = crate::engine::synthetic::land_face("Probe");
+    use crate::engine::synthetic;
+    let mut face = synthetic::land_face("Probe");
     face.convoke = convoke;
     face.delve = delve;
-    face.cost_reduction = reduction;
+    face.rare = synthetic::rare(baylee_cards_dsl::FaceRare {
+        cost_reduction: reduction,
+        ..baylee_cards_dsl::FaceRare::NONE
+    });
     face
 }
 

@@ -4,7 +4,7 @@ use sea_orm::{DatabaseConnection, DbErr, FromQueryResult};
 use time::OffsetDateTime;
 
 use super::period::{Period, Reading, begun};
-use super::{END, SAT};
+use super::{END, SAT, settled};
 
 /// The games of one kind a person sat in.
 #[derive(Clone, Debug, PartialEq, Eq, FromQueryResult)]
@@ -56,10 +56,9 @@ async fn modes(period: Period<'_>) -> Result<Vec<Mode>, DbErr> {
                 count(*) FILTER (WHERE ended = 'drawn') AS drawn, \
                 count(*) FILTER (WHERE ended = 'given_up') AS given_up, \
                 count(*) FILTER (WHERE ended = 'abandoned') AS abandoned, \
-                count(*) FILTER (WHERE ended IN ('closed', 'other') \
-                    OR (ended = 'cut_off' AND NOT running)) AS void, \
+                count(*) FILTER (WHERE ended IN ('closed', 'other', 'cut_off') AND settled) AS void, \
                 percentile_disc(0.5) WITHIN GROUP (ORDER BY secs) AS median_secs \
-             FROM (SELECT p.kind, {END} AS ended, p.game_id = ANY($3::text[]) AS running, \
+             FROM (SELECT p.kind, {END} AS ended, {settled} AS settled, \
                     greatest(0, extract(epoch FROM p.ended_at - p.started_at))::bigint AS secs, \
                     coalesce(bool_or(s.seat = ANY(p.winners)), false) AS person_won \
                 FROM {} \
@@ -67,7 +66,8 @@ async fn modes(period: Period<'_>) -> Result<Vec<Mode>, DbErr> {
              GROUP BY kind ORDER BY kind",
             begun(&format!(
                 "JOIN {SAT} s ON s.game_id = p.game_id AND s.seated = 'person'"
-            ))
+            )),
+            settled = settled("$3"),
         ))
         .await
 }

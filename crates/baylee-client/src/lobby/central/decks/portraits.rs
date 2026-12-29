@@ -1,7 +1,7 @@
 //! Central heads intentionally omit private card rows. Keep this derived
 //! view beside the builder's recovery file, sealed independently per account.
 //! Previous clients can still open the same remote library unchanged.
-use super::{Account, DeckDraft, DeckSummary, Error, Handle, LobbyState, Uuid};
+use super::{Clerk, DeckDraft, DeckSummary, Error, Handle, LobbyState, Uuid};
 use baylee_client_core::lobby::{DeckSummary as Row, Screen, shelf::portrait::Portrait};
 use baylee_seal::{RestKind, at_rest_open, at_rest_seal};
 use bevy::prelude::{DetectChanges, ResMut};
@@ -22,9 +22,9 @@ struct Cache {
 }
 
 impl Cache {
-    fn for_account(account: &Account) -> Option<Self> {
+    async fn for_account(account: &mut Clerk) -> Option<Self> {
         let scope = Sha256::digest(b"baylee/local-deck-portraits/v1").into();
-        let key = account.local_vault_key(&scope).ok()?;
+        let key = account.local_vault_key(scope).await.ok()?;
         Some(Self::new(key))
     }
 
@@ -93,8 +93,8 @@ pub(in crate::lobby) fn from_draft(draft: &DeckDraft) -> Portrait {
 
 /// A lost cache is an extra read. It must never turn a committed edit into
 /// a failed save or modify the user's actual deck.
-pub(super) fn remember(account: &Account, id: Uuid, revision: u64, portrait: Portrait) {
-    let Some(cache) = Cache::for_account(account) else {
+pub(super) async fn remember(account: &mut Clerk, id: Uuid, revision: u64, portrait: Portrait) {
+    let Some(cache) = Cache::for_account(account).await else {
         return;
     };
     let mut entries = cache.read().unwrap_or_default();
@@ -104,8 +104,13 @@ pub(super) fn remember(account: &Account, id: Uuid, revision: u64, portrait: Por
 
 /// Sleeves and mats advance the head without changing a single card. Never
 /// promote an older analysis over an intervening edit on another device.
-pub(in crate::lobby) fn appearance_saved(account: &Account, id: Uuid, before: u64, after: u64) {
-    let Some(cache) = Cache::for_account(account) else {
+pub(in crate::lobby) async fn appearance_saved(
+    account: &mut Clerk,
+    id: Uuid,
+    before: u64,
+    after: u64,
+) {
+    let Some(cache) = Cache::for_account(account).await else {
         return;
     };
     if let Some(mut entries) = cache.read()
@@ -117,8 +122,8 @@ pub(in crate::lobby) fn appearance_saved(account: &Account, id: Uuid, before: u6
     }
 }
 
-pub(in crate::lobby) fn summaries(account: &Account, decks: Vec<DeckSummary>) -> Vec<Row> {
-    let cache = Cache::for_account(account);
+pub(in crate::lobby) async fn summaries(account: &mut Clerk, decks: Vec<DeckSummary>) -> Vec<Row> {
+    let cache = Cache::for_account(account).await;
     let mut entries = cache.as_ref().and_then(Cache::read).unwrap_or_default();
     let before = entries.len();
     let heads: BTreeMap<_, _> = decks.iter().map(|d| (d.id, d.revision)).collect();
@@ -211,16 +216,17 @@ impl Backfill {
         let (send, result) = mpsc::sync_channel(1);
         let listed = handle.listed.clone();
         handle
-            .submit(move |account| {
-                let ready = account.load_deck(id).and_then(|snapshot| {
-                    if snapshot.revision != revision {
-                        return Err(Error::Conflict);
+            .submit(async move |account| {
+                let ready = match account.load_deck(id).await {
+                    Ok(snapshot) if snapshot.revision != revision => Err(Error::Conflict),
+                    Ok(snapshot) => {
+                        let portrait = from_draft(&snapshot.draft);
+                        remember(account, id, revision, portrait.clone()).await;
+                        listed.learn(id, revision, super::RatedCards::of_draft(&snapshot.draft));
+                        Ok(portrait)
                     }
-                    let portrait = from_draft(&snapshot.draft);
-                    remember(account, id, revision, portrait.clone());
-                    listed.learn(id, revision, super::RatedCards::of_draft(&snapshot.draft));
-                    Ok(portrait)
-                });
+                    Err(error) => Err(error),
+                };
                 let _ = send.send(ready);
             })
             .then_some(Pending {

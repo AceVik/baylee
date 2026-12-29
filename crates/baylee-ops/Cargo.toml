@@ -11,22 +11,19 @@ publish = false
 workspace = true
 
 # Small on purpose: a deploy that builds builds this with the server, from
-# the commit it deploys; one that takes the release's server package (package.rs)
+# the commit it deploys; one that takes the release's server package (`baylee-package`)
 # builds nothing. It drives the machine through the commands an
 # operator would type (git, cargo, sudo, systemctl, curl), so its tests stand
 # those in on PATH; it reads the gateway's JSON itself.
 [dependencies]
 baylee-pgo.workspace = true
+# The server package: its manifest, signature and archive.
+baylee-package.workspace = true
 getrandom.workspace = true
 serde_json.workspace = true
-# The server package (`package.rs`): its manifest, its Ed25519 signature
-# (the client updater's format, its own key) and its archive.
-base64.workspace = true
+# The server package and the web client's packing.
 ed25519-dalek.workspace = true
 flate2.workspace = true
-serde.workspace = true
-sha2.workspace = true
-tar.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

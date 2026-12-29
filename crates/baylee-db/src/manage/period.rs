@@ -8,7 +8,7 @@ use sea_orm::{
 };
 use time::{Duration, OffsetDateTime};
 
-use super::PLAYED;
+use super::{PLAYED, settled};
 
 /// The longest period, in days.
 pub const MAX_DAYS: u16 = 365;
@@ -128,10 +128,7 @@ pub(super) fn begun(join: &str) -> String {
     format!("{PLAYED} p {join} WHERE p.started_at >= $1 AND p.started_at < $2")
 }
 
-/// Those of [`begun`] that are over.
+/// Those of [`begun`] that are over, with an end that is all on record.
 pub(super) fn over(join: &str) -> String {
-    format!(
-        "{} AND (p.ended_at IS NOT NULL OR p.game_id <> ALL($3::text[]))",
-        begun(join)
-    )
+    format!("{} AND {}", begun(join), settled("$3"))
 }

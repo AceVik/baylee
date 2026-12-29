@@ -1,6 +1,6 @@
 //! Bounded account-worker jobs. No HTTP, key derivation or waits on the render thread.
 use super::{http, mapping};
-use baylee_account::{Account, Error, chat_api as chat};
+use baylee_account::{Error, chat_api as chat, clerk::Clerk};
 use baylee_client_core::social::{HttpTag, Method, RetainedMessage};
 use baylee_protocol::social as wire;
 use serde_json::Value;
@@ -119,20 +119,25 @@ pub(super) fn judged(read: Result<wire::Snapshot, Error>) -> Result<Metadata, Er
     }
 }
 
-pub(super) fn run(account: &Account, job: &Job, retries: &Retries) -> Result<Reply, Error> {
+pub(super) async fn run(account: &mut Clerk, job: &Job, retries: &Retries) -> Result<Reply, Error> {
     match job {
         Job::Connect { own, device } => {
-            match http::tag(own).and_then(|_| connect(account, own, device)) {
+            let connected = match http::tag(own) {
+                Ok(_) => connect(account, own, device).await,
+                Err(error) => Err(error),
+            };
+            match connected {
                 Err(error @ (Error::Rejected | Error::Conflict)) => {
                     // A manual tag change can invalidate the saved statement.
                     // Refresh once, only on refusal, using Central's own export.
                     // Paired sessions may lack a recent password proof for it.
                     match account
                         .profile_handle()
+                        .await
                         .filter(|handle| changed_tag(own, handle))
                     {
                         Some(handle) => Ok(Reply::ProfileChanged(handle)),
-                        None if account.named() == Ok(false) => Ok(Reply::Unnamed),
+                        None if account.named().await == Ok(false) => Ok(Reply::Unnamed),
                         None => Err(error),
                     }
                 }
@@ -141,7 +146,7 @@ pub(super) fn run(account: &Account, job: &Job, retries: &Retries) -> Result<Rep
         }
         Job::Contacts { generation } => Ok(Reply::Contacts {
             generation: *generation,
-            snapshot: mapping::snapshot(account)?,
+            snapshot: mapping::snapshot(account).await?,
         }),
         Job::Http {
             own,
@@ -153,16 +158,19 @@ pub(super) fn run(account: &Account, job: &Job, retries: &Retries) -> Result<Rep
             if let HttpTag::Keys(tags) = tag {
                 return Ok(Reply::Keys {
                     tags: tags.clone(),
-                    keys: http::keys(account, tags)?,
+                    keys: http::keys(account, tags).await?,
                 });
             }
-            let (status, body) = http::run(account, own, tag, *method, path, body.as_ref())?;
-            let snapshot = matches!(
+            let (status, body) = http::run(account, own, tag, *method, path, body.as_ref()).await?;
+            let changed = matches!(
                 tag,
                 HttpTag::AddFriend(_) | HttpTag::Friendship(_) | HttpTag::Group
-            )
-            .then(|| mapping::snapshot(account).ok())
-            .flatten();
+            );
+            let snapshot = if changed {
+                mapping::snapshot(account).await.ok()
+            } else {
+                None
+            };
             Ok(Reply::Http {
                 tag: tag.clone(),
                 status,
@@ -175,14 +183,14 @@ pub(super) fn run(account: &Account, job: &Job, retries: &Retries) -> Result<Rep
             conv,
             tags,
             sealed,
-        } => send(account, retries, *req, conv, tags, sealed),
+        } => send(account, retries, *req, conv, tags, sealed).await,
         Job::Poll {
             own,
             device,
             after,
             generation,
             metadata,
-        } => poll(account, own, device, *after, *generation, *metadata),
+        } => poll(account, own, device, *after, *generation, *metadata).await,
     }
 }
 pub(super) fn changed_tag(own: &str, profile: &str) -> bool {
@@ -201,8 +209,8 @@ pub(super) fn status(error: Error) -> u16 {
     }
 }
 
-fn connect(account: &Account, own: &str, device: &str) -> Result<Reply, Error> {
-    let secrets = account.chat_identity()?;
+async fn connect(account: &mut Clerk, own: &str, device: &str) -> Result<Reply, Error> {
+    let secrets = account.chat_identity().await?;
     let keys = baylee_seal::DeviceSecrets::from_bytes(secrets.bytes());
     if keys.device_id() != device {
         return Err(Error::Rejected);
@@ -219,7 +227,9 @@ fn connect(account: &Account, own: &str, device: &str) -> Result<Reply, Error> {
         chat::ChatRequest::Register {
             device: registration.clone(),
         },
-    )? {
+    )
+    .await?
+    {
         chat::ChatResponse::Registered { id } if id == *device => Ok(Reply::Connected {
             registration: serde_json::to_value(registration).map_err(|_| Error::Rejected)?,
         }),
@@ -227,8 +237,8 @@ fn connect(account: &Account, own: &str, device: &str) -> Result<Reply, Error> {
     }
 }
 
-fn send(
-    account: &Account,
+async fn send(
+    account: &mut Clerk,
     retries: &Retries,
     req: u32,
     conv: &str,
@@ -245,11 +255,13 @@ fn send(
     let prepared = if let Some(previous) = previous {
         previous
     } else {
-        let keys = http::keys(account, tags).map_err(|error| match error {
-            // Not this message's refusal: the directory was not read.
-            Error::Rejected => Error::Unavailable,
-            error => error,
-        })?;
+        let keys = http::keys(account, tags)
+            .await
+            .map_err(|error| match error {
+                // Not this message's refusal: the directory was not read.
+                Error::Rejected => Error::Unavailable,
+                error => error,
+            })?;
         if keys.len() != tags.len()
             || tags
                 .iter()
@@ -274,7 +286,8 @@ fn send(
             conv: conv.to_owned(),
             sealed: prepared,
         },
-    );
+    )
+    .await;
     if matches!(response, Err(Error::Conflict)) {
         // A definite refusal committed no new ciphertext. The core may fetch and
         // confirm the new membership/key set before producing a replacement.
@@ -297,8 +310,8 @@ pub(super) fn message_id(hdr: &str) -> Option<String> {
     Some(header.id)
 }
 
-fn poll(
-    account: &Account,
+async fn poll(
+    account: &mut Clerk,
     own: &str,
     device: &str,
     after: u64,
@@ -307,9 +320,13 @@ fn poll(
 ) -> Result<Reply, Error> {
     // Read before the inbox as ever; a refusal is judged after it, since
     // only the inbox says whether it was the session's.
-    let read = match metadata.then(|| mapping::snapshot(account)) {
-        Some(Err(error)) if error != Error::Rejected => return Err(error),
-        read => read,
+    let read = if metadata {
+        match mapping::snapshot(account).await {
+            Err(error) if error != Error::Rejected => return Err(error),
+            read => Some(read),
+        }
+    } else {
+        None
     };
     let chat::ChatResponse::Inbox { messages, more } = http::chat(
         account,
@@ -317,7 +334,8 @@ fn poll(
             device: device.to_owned(),
             after,
         },
-    )?
+    )
+    .await?
     else {
         return Err(Error::Rejected);
     };
@@ -339,7 +357,7 @@ fn poll(
     let keys = if tags.is_empty() {
         Some(Vec::new())
     } else {
-        match http::keys(account, &tags.into_iter().collect::<Vec<_>>()) {
+        match http::keys(account, &tags.into_iter().collect::<Vec<_>>()).await {
             // The inbox beside it was served, so the session stands.
             Err(Error::Rejected) => None,
             read => Some(read?),
