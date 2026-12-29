@@ -73,7 +73,8 @@ pub enum TicketAnswer {
     Ticket(String),
     /// `401`: the bearer is not (or no longer) good for this socket.
     Unauthorized,
-    /// `404`: the server has no such table.
+    /// The gateway has no such table
+    /// ([`NO_SUCH_GAME`](baylee_protocol::NO_SUCH_GAME)).
     Gone,
     /// Anything else: another status, an unreadable body, or no answer at
     /// all. Said in words for the log, never with the bearer in them.
@@ -88,13 +89,21 @@ impl TicketAnswer {
         struct Body {
             ticket: String,
         }
+        #[derive(Deserialize)]
+        struct Refused {
+            error: String,
+        }
         match status {
             200 => match serde_json::from_slice::<Body>(body) {
                 Ok(Body { ticket }) if !ticket.is_empty() => Self::Ticket(ticket),
                 _ => Self::Failed("the gateway's ticket was unreadable".to_string()),
             },
             401 => Self::Unauthorized,
-            404 => Self::Gone,
+            404 if serde_json::from_slice::<Refused>(body)
+                .is_ok_and(|said| said.error == baylee_protocol::NO_SUCH_GAME) =>
+            {
+                Self::Gone
+            }
             other => Self::Failed(format!("the gateway answered {other} for a socket ticket")),
         }
     }
@@ -322,11 +331,17 @@ mod tests {
             TicketAnswer::read(200, br#"{"ticket":""}"#),
             TicketAnswer::Failed(_)
         ));
-        assert_eq!(TicketAnswer::read(404, b"{}"), TicketAnswer::Gone);
-        assert!(matches!(
-            TicketAnswer::read(503, b"{}"),
-            TicketAnswer::Failed(_)
-        ));
+        assert_eq!(
+            TicketAnswer::read(404, br#"{"error":"no such game"}"#),
+            TicketAnswer::Gone
+        );
+        // A proxy's own answer while the gateway behind it restarts.
+        for body in [&b"404 page not found"[..], b"{}"] {
+            assert!(matches!(
+                TicketAnswer::read(404, body),
+                TicketAnswer::Failed(_)
+            ));
+        }
     }
 
     #[test]
