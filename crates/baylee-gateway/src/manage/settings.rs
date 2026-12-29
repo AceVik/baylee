@@ -57,7 +57,7 @@ pub(crate) struct ManageSettings {
     /// @description Tidying up the gateway's store.
     upkeep: ManageUpkeep,
     /// @description What of the log says more for a while.
-    log: ManageLog,
+    log: ManageLogDetail,
     /// @description The language models seat agents offer here, each at the
     /// agent that has it.
     models: Vec<ManageModel>,
@@ -127,7 +127,7 @@ pub(crate) struct ManageSwitch {
 /// How much the log says.
 /// @openapi
 #[derive(Serialize)]
-pub(crate) struct ManageLog {
+pub(crate) struct ManageLogDetail {
     /// @description The parts that can say more: `gateway` (all of it), `play`
     /// (rooms, games, the Tower, the Adventure), `chat`, `central` (the link to
     /// Baylee Central and ranked games) and `models` (the seat agents).
@@ -253,7 +253,7 @@ async fn settings(State(state): State<Shared>) -> Result<Json<ManageSettings>, R
         limits: limits.collect(),
         switches: switches.collect(),
         upkeep,
-        log: ManageLog {
+        log: ManageLogDetail {
             parts: Part::ALL.map(Part::key).into(),
             raised: state.log.raised().map(|raised| ManageLogRaised {
                 part: raised.part.key(),

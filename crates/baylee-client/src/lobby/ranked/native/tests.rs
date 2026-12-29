@@ -1085,6 +1085,44 @@ fn a_deck_the_host_refuses_gives_the_match_back_and_says_why() {
     assert_eq!(worker.refused_match, None);
 }
 
+/// Central refuses the search of a player an administrator keeps out: until when and
+/// why stands on the desk until the next search.
+#[test]
+fn a_search_an_administrator_keeps_out_says_until_when_and_why() {
+    let mut worker = Worker::default();
+    let joins = || Request::Join {
+        key: [9; 16],
+        format: Format::Standard,
+        deck: [3; 32],
+    };
+    worker.intent = Some(joins());
+    let bar = Bar {
+        since: 1,
+        until: 2,
+        reason: "Left on purpose.".to_owned(),
+    };
+    finish(&mut worker, 0, Reply::Barred(joins(), bar.clone()));
+    assert_eq!(worker.error, Some(Error::Rejected));
+    // Central is asked on how the queue stands, and nothing asks for the seat again.
+    for _ in 0..2 {
+        finish(
+            &mut worker,
+            0,
+            Reply::Queue(Request::Status, Ok(QueueState::Idle)),
+        );
+        assert_eq!(worker.barred, Some(bar.clone()));
+        assert_eq!(worker.error, Some(Error::Rejected));
+        assert!(worker.intent.is_none() && !worker.busy);
+    }
+    // One that is refused without it is no longer said to be kept out.
+    finish(
+        &mut worker,
+        0,
+        Reply::Queue(joins(), Err(Error::Rejected)),
+    );
+    assert_eq!(worker.barred, None);
+}
+
 /// A game that exists is never given up for a word about a deck.
 #[test]
 fn a_running_game_is_not_given_back() {

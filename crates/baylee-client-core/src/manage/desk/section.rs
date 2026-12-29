@@ -353,11 +353,9 @@ mod tests {
     fn a_section_has_a_key_and_a_name_of_its_own() {
         let keys: BTreeSet<&str> = every().map(Section::key).collect();
         assert_eq!(keys.len(), every().count());
-        assert_eq!(
-            Section::of_key("seasons"),
-            None,
-            "its page is not there yet"
-        );
+        for to_come in Section::TO_COME {
+            assert_eq!(Section::of_key(to_come.key()), None, "{to_come:?}");
+        }
         for lang in Lang::ALL {
             for side in [Side::Gateway, Side::Central] {
                 let of_side = || every().filter(|section| section.side() == side);

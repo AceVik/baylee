@@ -6900,7 +6900,7 @@ ManageTalliesBody
 ManageTookLast
 ManageStart
 ManageStartTitle
-ManageStarted
+ManageUpkeepStarted
 ManageTask
 ManageLastRun
 ManageNotYetRun
@@ -6974,7 +6974,7 @@ ManageOrderedDoor
 ManageOrderedTerms
 ManageOrderedLink
 ManageOrderedUnlink
-ManageLogTitle
+ManageLogDetail
 ManageLogPart
 ManageLogGateway
 ManageLogPlay

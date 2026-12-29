@@ -7,14 +7,13 @@
 //! `tungstenite`), which could write out what they carry, and the database's
 //! layer, which writes out its statements, are none of them. What the operator
 //! set with `RUST_LOG` stands: a part is added to it and taken away again. The log
-//! the administrators read ([`crate::logring`]) has the same lines meanwhile.
+//! the administrators read ([`crate::logring`]) has none of these lines: they are
+//! for whoever reads the process' own.
 
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 use parking_lot::Mutex;
 use time::OffsetDateTime;
-use tracing::{Level, Metadata};
 use tracing_subscriber::{EnvFilter, Registry, reload};
 
 use crate::Shared;
@@ -97,35 +96,6 @@ impl Part {
     }
 }
 
-/// The part that is raised, by its place in [`Part::ALL`] and one more; 0 for none.
-/// The process has one log, and its filters are asked for every line.
-static MORE: AtomicU8 = AtomicU8::new(0);
-
-fn now_more(part: Option<Part>) {
-    let at = part.and_then(|part| Part::ALL.iter().position(|of| *of == part));
-    let at = at.and_then(|at| u8::try_from(at + 1).ok()).unwrap_or(0);
-    MORE.store(at, Ordering::Relaxed);
-}
-
-/// Whether a part is raised.
-pub(crate) fn anything_more() -> bool {
-    MORE.load(Ordering::Relaxed) != 0
-}
-
-/// Whether `about` is a line that is written because its part is raised.
-pub(crate) fn more(about: &Metadata<'_>) -> bool {
-    let at = usize::from(MORE.load(Ordering::Relaxed));
-    let part = at.checked_sub(1).and_then(|at| Part::ALL.get(at));
-    *about.level() == Level::DEBUG
-        && part.is_some_and(|part| {
-            let of = |module: &&str| {
-                let rest = about.target().strip_prefix(*module);
-                rest.is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
-            };
-            part.modules().iter().any(of)
-        })
-}
-
 /// The part that is raised, and until when.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Raised {
@@ -164,13 +134,9 @@ impl LogDetail {
     /// log takes no other filter any more.
     fn raise(&self, part: Part, until: OffsetDateTime) -> bool {
         let mut raised = self.raised.lock();
-        // Before the other filter is taken, since that asks every filter anew.
-        now_more(Some(part));
         let taken = self.filter.reload(part.filter(&self.usual)).is_ok();
         if taken {
             *raised = Some(Raised { part, until });
-        } else {
-            now_more(raised.map(|raised| raised.part));
         }
         taken
     }
@@ -181,7 +147,6 @@ impl LogDetail {
         let mut raised = self.raised.lock();
         let still = *raised == Some(of);
         if still {
-            now_more(None);
             let _ = self.filter.reload(EnvFilter::new(&self.usual));
             *raised = None;
         }

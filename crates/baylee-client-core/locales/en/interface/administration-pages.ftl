@@ -977,7 +977,7 @@ ManageStart = Start
 # Arguments: name
 ManageStartTitle = Start “{ $name }”?
 # Arguments: name
-ManageStarted = “{ $name }” has started.
+ManageUpkeepStarted = “{ $name }” has started.
 ManageTask = Task
 ManageLastRun = Last run
 ManageNotYetRun = Not yet
@@ -986,7 +986,7 @@ ManageRunDone = Done
 ManageOneAtATime = Another task is running.
 ManageRecordsGone = Some games can no longer be counted from their record.
 # How much the gateway's own log says, on the page of its limits and switches.
-ManageLogTitle = Detail in the log
+ManageLogDetail = Detail in the log
 ManageLogPart = Part
 ManageLogGateway = The whole gateway
 ManageLogPlay = Rooms and games
@@ -998,7 +998,7 @@ ManageLogUntil = more, until { $moment }
 ManageLogRaise = Log more
 # Arguments: part
 ManageLogAsk = Log more: { $part }
-ManageLogBody = For the time you choose, the gateway’s log also says the small things of this part. It falls back by itself, and with a restart.
+ManageLogBody = For the time you choose, the log on the gateway’s machine also says the small things of this part; the page “Log and errors” here stays as it is. It falls back by itself, and with a restart.
 ManageLogOnlyOne = One part at a time: another that says more now falls back.
 # Arguments: part
 ManageLogRaised = { $part }: the log says more now.

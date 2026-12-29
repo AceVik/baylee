@@ -363,7 +363,7 @@ impl Own {
             Self::Limit { key, .. } => of(Phrase::ManageLimitChanged, &limit(lang, key)),
             Self::Switch { key, on } => turned(&switch(lang, key), *on),
             Self::Model { name, enabled, .. } => turned(name, *enabled),
-            Self::Upkeep { task: key, .. } => of(Phrase::ManageStarted, &task(lang, key)),
+            Self::Upkeep { task: key, .. } => of(Phrase::ManageUpkeepStarted, &task(lang, key)),
             Self::Log { part } => of(Phrase::ManageLogRaised, &log(lang, part)),
         }
     }

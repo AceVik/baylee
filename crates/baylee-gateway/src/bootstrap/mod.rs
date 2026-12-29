@@ -66,6 +66,7 @@ pub(super) async fn run() {
     // `RUST_LOG` is for the process' own log, and an administrator may have a part
     // of it say more for a while. What the administrators read has a filter of its
     // own, and is there whatever the operator set.
+    let kept = filter_fn(crate::logring::taken).with_max_level_hint(LevelFilter::INFO);
     let (filter, log) = crate::logdetail::LogDetail::new(std::env::var("RUST_LOG").ok());
     let told = filter.and(told.with_max_level_hint(LevelFilter::TRACE));
     tracing_subscriber::registry()
@@ -75,7 +76,7 @@ pub(super) async fn run() {
                 .log_internal_errors(false)
                 .with_filter(told),
         )
-        .with(crate::logring::Keeps.with_filter(crate::logring::Taken))
+        .with(crate::logring::Keeps.with_filter(kept))
         .init();
     // From here on, so that a supervisor that goes while this one starts is
     // noticed.

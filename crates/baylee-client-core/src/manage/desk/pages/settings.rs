@@ -330,7 +330,7 @@ fn logged(cx: &Cx<'_>, log: &Log) -> Table {
         .collect();
     Table {
         id: "log",
-        title: Some(cx.text(Phrase::ManageLogTitle)),
+        title: Some(cx.text(Phrase::ManageLogDetail)),
         columns: vec![
             Column::text(cx.text(Phrase::ManageLogPart), 10.0).growing(2.0),
             Column::text(cx.text(Phrase::ManageState), 7.0).growing(0.6),

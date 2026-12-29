@@ -2025,6 +2025,158 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /manage/orders:
+    get:
+      summary: What a gateway's administrators ordered, for one of them
+      description: |-
+        The orders of the last year, the newest first, fifty a page:
+        who gave each, through which door, what it is about and how it ended. What
+        was typed beside one, a reason or a text, is in none. A read is not logged,
+        nor is following a game.
+      operationId: manage_orders
+      tags:
+      - Administration
+      parameters:
+      - name: before
+        in: query
+        required: false
+        description: "Older than this one: the `next` of the page before."
+        schema:
+          type: string
+          format: uuid
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageOrders"
+        "400":
+          description: No id, or an unknown field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+    post:
+      summary: Give an order about the gateway itself, as its administrator
+      description: |-
+        Maintenance, limits, switches, log, upkeep, model profiles,
+        updates, restarts and backups: one word of a closed list, each with a
+        token Central signed at that moment for this order with these values. For
+        one that changes which programs run here Central asks for a password entered
+        within half an hour. Logged with the administrator's account at Central.
+      operationId: manage_order
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Given"
+        required: true
+      responses:
+        "204":
+          description: Carried out, or on its way
+        "400":
+          description: >-
+            Not one of these orders (an unknown word or field included), or a value outside
+            what it may be
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request, or the token is not for this session and exactly this
+            order, is older than 30 seconds, was used before, or was refused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: >-
+            This gateway has no such limit, switch, part, task or version, or nobody here
+            who could do it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: It is not possible as things are, or `BAYLEE_ADMIN_ORDERS` leaves this order out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: The body is over 4 KiB
+        "429":
+          description: As for a read, or more than ten orders, games followed or ended in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait, where it is a read's bound
+        "503":
+          description: The gateway's database or Central's keys are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /manage/statistics/balance:
     get:
       summary: Who wins at a gateway, for its administrator
@@ -3930,86 +4082,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
-  /manage/orders:
-    post:
-      summary: Give an order about the gateway itself, as its administrator
-      description: |-
-        Maintenance, limits, switches, log, upkeep, model profiles,
-        updates, restarts and backups: one word of a closed list, each with a
-        token Central signed at that moment for this order with these values. For
-        one that changes which programs run here Central asks for a password entered
-        within half an hour. Logged with the administrator's account at Central.
-      operationId: manage_order
-      tags:
-      - Administration
-      security:
-      - bearer: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Given"
-        required: true
-      responses:
-        "204":
-          description: Carried out, or on its way
-        "400":
-          description: Not one of these orders (an unknown word or field included)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "401":
-          description: >-
-            The bearer is no administrator's session, or Central's last word on it is older
-            than 15 minutes
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "403":
-          description: >-
-            A browser's request, or the token is not for this session and exactly this
-            order, is older than 30 seconds, was used before, or was refused
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "404":
-          description: >-
-            This gateway has no such limit, switch, part, task or version, or nobody here
-            who could do it
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "409":
-          description: It is not possible as things are, or `BAYLEE_ADMIN_ORDERS` leaves this order out
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-        "413":
-          description: The body is over 4 KiB
-        "429":
-          description: As for a read, or more than ten orders, games followed or ended in a minute
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
-          headers:
-            Retry-After:
-              schema:
-                type: integer
-                format: int64
-                minimum: 0
-              description: Seconds to wait, where it is a read's bound
-        "503":
-          description: The gateway's database or Central's keys are unavailable
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorBody"
   /manage/statistics/people:
     get:
       summary: When people play at a gateway and how many come, for its administrator
@@ -4420,6 +4492,63 @@ paths:
               description: Seconds to wait, where it is a read's bound
         "503":
           description: The gateway's database or Central's keys are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/settings:
+    get:
+      summary: What is set at this gateway, for its administrator in the client
+      description: |-
+        Its limits with what each may be and who decides it, its
+        switches, the language models that may be turned on and off, and which of
+        the operator's own settings are set. No secret and no part of one. Changed
+        with `POST /manage/orders`.
+      operationId: manage_settings
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: What is set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageSettings"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
           content:
             application/json:
               schema:
@@ -7357,7 +7486,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "429":
-          description: The caller already hosts 8 waiting rooms, or made 120 this hour
+          description: >-
+            The caller already hosts as many waiting rooms as this gateway allows (8 where
+            nobody set another number), or made 120 this hour
           content:
             application/json:
               schema:
@@ -7371,7 +7502,7 @@ paths:
         "503":
           description: |-
             - The account store is unavailable
-            - The account store is unavailable, the gateway's database is, or no engine could be ordered for `mode: ai` (no agent, or a deploy holds new games)
+            - The account store is unavailable, the gateway's database is, there are as many tables at once as this gateway allows, or no engine could be ordered for `mode: ai` (no agent, or new games are held)
           content:
             application/json:
               schema:
@@ -11526,6 +11657,15 @@ components:
         text:
           type: string
           description: "The text: one line of at most 300 characters."
+        words:
+          type:
+          - string
+          - "null"
+          description: "What it says, where that is something a client has words of its own for: `maintenance_keeps` (from the beginning on no new game starts, and running games go on) or `maintenance_ends` (games in rooms and against the AI are ended then). Else `null`, and `text` is shown."
+          enum:
+          - maintenance_keeps
+          - maintenance_ends
+          - null
         starts_at:
           type:
           - string
@@ -11540,6 +11680,7 @@ components:
       - id
       - weight
       - text
+      - words
       - starts_at
       - until
       description: "An announcement of this gateway's administration to everybody on it. Plain text: no markup, no link."
@@ -16820,6 +16961,14 @@ components:
         admission:
           $ref: "#/components/schemas/Admission"
           description: Whether a new game may start (`BAYLEE_ADMISSION_HOLD`).
+        maintenance:
+          anyOf:
+          - $ref: "#/components/schemas/MaintenanceNow"
+          - type: "null"
+          description: >-
+            The maintenance an administrator ordered, planned or under way; `null` for
+            none. No new game starts from its beginning on. It is not what `admission` says,
+            which is a deploy's own hold.
         games:
           $ref: "#/components/schemas/Games"
           description: The lobby's games.
@@ -16830,6 +16979,7 @@ components:
       - agents
       - seathosts
       - admission
+      - maintenance
       - games
       allOf:
       - $ref: "#/components/schemas/Build"
@@ -18413,6 +18563,25 @@ components:
       - "Off"
       default: RunOnceThenBreak
       description: "Automatic repetition handling: `Off`, `RunOnceThenBreak`, or `CompRulesDraw`. New ordinary tables use `Off`."
+    MaintenanceNow:
+      type: object
+      properties:
+        begins:
+          type: string
+          description: From when on no new game starts.
+          format: date-time
+        ends:
+          type: string
+          description: When it is over by itself.
+          format: date-time
+        end_games:
+          type: boolean
+          description: Whether the games that count for nothing are ended when it begins.
+      required:
+      - begins
+      - ends
+      - end_games
+      description: A maintenance that is planned or under way.
     ManageAiResults:
       type: object
       properties:
@@ -18868,6 +19037,58 @@ components:
       - games
       - next
       description: "`GET /manage/games`."
+    ManageLimit:
+      type: object
+      properties:
+        key:
+          type: string
+          description: "Which: `tables` (rooms and games at once), `tables_a_player` (waiting rooms a player may host), `ai_seats_a_player` (AI players at the tables one hosts), `guests` (at once), `reports_an_hour` (bug reports a player may send), `reconnect_secs` (how long a lost player is waited for), `room_grace_secs` (how long a room keeps a lost player's chair)."
+        value:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: What it is; `null` for no bound, which only the operator can say.
+        usual:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: What it is where nobody set it.
+        least:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The least it may be set to.
+        most:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The most it may be set to.
+        locked:
+          type: boolean
+          description: The operator's variable decides it, and an order for it is refused.
+        now:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: How many there are now, for the limits of the whole gateway; else `null`.
+      required:
+      - key
+      - value
+      - usual
+      - least
+      - most
+      - locked
+      - now
+      allOf:
+      - $ref: "#/components/schemas/ManageSetBy"
+      description: A limit.
     ManageLive:
       type: object
       properties:
@@ -18909,6 +19130,37 @@ components:
       - next
       - whole_since
       description: "`GET /manage/log`."
+    ManageLogDetail:
+      type: object
+      properties:
+        parts:
+          type: array
+          items:
+            type: string
+          description: "The parts that can say more: `gateway` (all of it), `play` (rooms, games, the Tower, the Adventure), `chat`, `central` (the link to Baylee Central and ranked games) and `models` (the seat agents)."
+        raised:
+          anyOf:
+          - $ref: "#/components/schemas/ManageLogRaised"
+          - type: "null"
+          description: The part that says more now, `null` for none.
+      required:
+      - parts
+      - raised
+      description: How much the log says.
+    ManageLogRaised:
+      type: object
+      properties:
+        part:
+          type: string
+          description: Which.
+        until:
+          type: string
+          description: Until when.
+          format: date-time
+      required:
+      - part
+      - until
+      description: The part of the log that says more now.
     ManageMachine:
       type: object
       properties:
@@ -19032,6 +19284,29 @@ components:
       - certificate
       - engines
       description: "`GET /manage/machine`."
+    ManageMaintenance:
+      type: object
+      properties:
+        planned:
+          anyOf:
+          - $ref: "#/components/schemas/MaintenanceNow"
+          - type: "null"
+          description: The one that is planned or under way, `null` for none.
+        ends:
+          type: integer
+          format: int64
+          minimum: 0
+          description: "How many of the games that run now one that ends games would end: those in rooms, against the AI among them, and the lab's."
+        stays:
+          type: integer
+          format: int64
+          minimum: 0
+          description: "How many it would leave: ranked games, challenges, the Tower, a draft's and the Adventure's. They go on whatever is ordered."
+      required:
+      - planned
+      - ends
+      - stays
+      description: The maintenance, in `GET /manage/settings`.
     ManageMetrics:
       type: object
       properties:
@@ -19045,6 +19320,46 @@ components:
       allOf:
       - $ref: "#/components/schemas/MetricsSnapshot"
       description: "`GET /manage/metrics`."
+    ManageModel:
+      type: object
+      properties:
+        host:
+          type: string
+          description: The seat agent.
+        profile:
+          type: string
+          description: The profile's id.
+        name:
+          type: string
+          description: What players see it called.
+        state:
+          type: string
+          description: How the agent says it stands.
+          enum:
+          - available
+          - busy
+          - probing
+          - exhausted
+          - needs_login
+          - failing
+          - disabled
+        enabled:
+          type: boolean
+          description: Whether it may be seated.
+        games:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Games it plays now.
+      required:
+      - host
+      - profile
+      - name
+      - state
+      - enabled
+      - games
+      description: A language model at a seat agent.
     ManageModes:
       type: object
       properties:
@@ -19068,6 +19383,42 @@ components:
       - days
       - modes
       description: "`GET /manage/statistics/modes`."
+    ManageOperators:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The variable.
+        set:
+          type: boolean
+          description: Whether it is set. What it is set to is told to nobody.
+      required:
+      - name
+      - set
+      description: What only the operator sets.
+    ManageOrders:
+      type: object
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ordered"
+          description: At most fifty, the newest first.
+        next:
+          type:
+          - string
+          - "null"
+          description: What the next page begins after (`before`); `null` on the last one.
+          format: uuid
+        kept_days:
+          type: integer
+          format: int64
+          description: How many days an order is kept here.
+      required:
+      - orders
+      - next
+      - kept_days
+      description: "`GET /manage/orders`."
     ManageOverview:
       type: object
       properties:
@@ -19407,6 +19758,26 @@ components:
       - set
       - cards
       description: "`GET /manage/sets/{code}`."
+    ManageSetBy:
+      type: object
+      properties:
+        since:
+          type:
+          - string
+          - "null"
+          description: Since when, `null` where nobody set it from here.
+          format: date-time
+        by:
+          type:
+          - string
+          - "null"
+          description: >-
+            Who, by their name here; `null` where nobody did, where this gateway cannot
+            name them, and where they deleted their data here.
+      required:
+      - since
+      - by
+      description: Since when an administrator has something so, and who.
     ManageSets:
       type: object
       properties:
@@ -19422,6 +19793,56 @@ components:
       - pool
       - sets
       description: "`GET /manage/sets`."
+    ManageSettings:
+      type: object
+      properties:
+        at:
+          type: string
+          description: This gateway's clock when it answered.
+          format: date-time
+        maintenance:
+          $ref: "#/components/schemas/ManageMaintenance"
+          description: >-
+            The maintenance that is planned or under way, and what one would do to the
+            games of this moment.
+        limits:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManageLimit"
+          description: The limits, in the order the page shows them.
+        switches:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManageSwitch"
+          description: >-
+            What is on or off. How updates are taken is a switch too and stands in `GET
+            /manage/server`.
+        upkeep:
+          $ref: "#/components/schemas/ManageUpkeep"
+          description: Tidying up the gateway's store.
+        log:
+          $ref: "#/components/schemas/ManageLogDetail"
+          description: What of the log says more for a while.
+        models:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManageModel"
+          description: The language models seat agents offer here, each at the agent that has it.
+        operators:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManageOperators"
+          description: What only the operator sets, and whether it is set.
+      required:
+      - at
+      - maintenance
+      - limits
+      - switches
+      - upkeep
+      - log
+      - models
+      - operators
+      description: "`GET /manage/settings`."
     ManageStatistics:
       type: object
       properties:
@@ -19500,6 +19921,25 @@ components:
       - listed_from
       - before
       description: "`GET /manage/statistics`."
+    ManageSwitch:
+      type: object
+      properties:
+        key:
+          type: string
+          description: "Which: `chat` (friends and chat), `card_table` (the gateway reads the card table anew by itself), `ban_lists` (it reads the Highlander council's list by itself)."
+        "on":
+          type: boolean
+          description: Whether it is on.
+        locked:
+          type: boolean
+          description: The operator's variable decides it, and an order for it is refused.
+      required:
+      - key
+      - "on"
+      - locked
+      allOf:
+      - $ref: "#/components/schemas/ManageSetBy"
+      description: Something that is on or off.
     ManageTables:
       type: object
       properties:
@@ -19685,6 +20125,23 @@ components:
       - installs_at
       - closed
       description: How updates of this gateway stand.
+    ManageUpkeep:
+      type: object
+      properties:
+        running:
+          anyOf:
+          - $ref: "#/components/schemas/UpkeepNow"
+          - type: "null"
+          description: The task that runs now, `null` for none. One runs at a time.
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/UpkeepTask"
+          description: What can be ordered.
+      required:
+      - running
+      - tasks
+      description: The store's upkeep, in `GET /manage/settings`.
     MatComposition:
       type: object
       additionalProperties: false
@@ -20392,6 +20849,81 @@ components:
       - profile
       additionalProperties: false
       description: The profile to seat, and the deck it plays.
+    Ordered:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Its id.
+          format: uuid
+        at:
+          type: string
+          description: When it was given.
+          format: date-time
+        by:
+          type:
+          - string
+          - "null"
+          description: "Who gave it: `Name#Tag`, or the name the console's caller gave; `null` where this gateway cannot name them."
+        door:
+          type: string
+          description: "Through which door: `client` or `console`."
+        action:
+          type: string
+          description: >-
+            What, such as `limit.set` (`docs/protocol.md` §"More of the administration from
+            the client").
+        object:
+          type:
+          - string
+          - "null"
+          description: "To what: the id of a game, a card, a block or an announcement, or the name of a limit, a switch, a part, a task, a version or a model. `null` where it is about nothing in particular, and for an order about an account."
+        value:
+          type:
+          - string
+          - "null"
+          description: The value it gives it, where there is one.
+        player:
+          anyOf:
+          - $ref: "#/components/schemas/OrderedPlayer"
+          - type: "null"
+          description: The account it is about, unless that is deleted.
+        card:
+          type:
+          - string
+          - "null"
+          description: The name of the card it is about.
+        done:
+          type:
+          - boolean
+          - "null"
+          description: Whether it was carried out; `null` where nobody wrote how it ended.
+      required:
+      - id
+      - at
+      - by
+      - door
+      - action
+      - object
+      - value
+      - player
+      - card
+      - done
+      description: One order.
+    OrderedPlayer:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Its id at this gateway.
+          format: uuid
+        handle:
+          type: string
+          description: "`Name#Tag`."
+      required:
+      - id
+      - handle
+      description: The account an order is about.
     OrdersNow:
       type: object
       properties:
@@ -23798,6 +24330,54 @@ components:
       - more_players
       - more_tables
       description: What an answer does not list, counted.
+    UpkeepNow:
+      type: object
+      properties:
+        task:
+          type: string
+          description: Which.
+        since:
+          type: string
+          description: Since when.
+          format: date-time
+      required:
+      - task
+      - since
+      description: The upkeep that runs now.
+    UpkeepTask:
+      type: object
+      properties:
+        key:
+          type: string
+          description: "Which: `analyse` (the database looks anew at what its tables hold, so that its questions are planned by it), `vacuum` (the room of rows that are gone is used again; reading and writing go on), `tallies` (the sums of the finished games are counted anew from their records)."
+        possible:
+          type: boolean
+          description: "Whether it can be done: `tallies` only while every record it was counted from is still here."
+        last:
+          type:
+          - string
+          - "null"
+          description: When it last ended, `null` for never.
+          format: date-time
+        took_ms:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: How long it took then, in milliseconds.
+        done:
+          type:
+          - boolean
+          - "null"
+          description: Whether it was done then; the log says why it was not.
+      required:
+      - key
+      - possible
+      - last
+      - took_ms
+      - done
+      description: A task of the store's upkeep.
     UseCounts:
       type: object
       properties:
