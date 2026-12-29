@@ -21,7 +21,8 @@
 //!   signed in at a gateway with accounts of its own, a gateway joins this
 //!   device's list. An invite and a challenge take an account at Central:
 //!   the player is told so, unless the form said it, and the link waits on
-//!   for a sign-in.
+//!   for a sign-in, for ten minutes (`links::ACCOUNT_WAIT`) and not past a
+//!   sign-out: whoever comes next did not open it.
 
 use super::central::ACCOUNT_GATEWAYS;
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
@@ -114,6 +115,7 @@ pub(super) fn follow(
                     };
                     state.lobby.tell_refusal(needs, &[]);
                 }
+                Arrived::wants_an_account(&mut arrived);
                 false
             }
             At::Central => {
