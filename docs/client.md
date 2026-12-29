@@ -5285,7 +5285,10 @@ for ten minutes and then lost a decision in silence. `PlayerView`
 `decision_remaining_ms` is the number (`VIEW_VERSION` 25), **relative**
 milliseconds from the moment its view was built, so the client counts down
 from it and takes the next view as the correction — an absolute deadline
-would make this machine's clock a rules question.
+would make this machine's clock a rules question. It keeps the moment the time
+is out on a time line of its own (`passing`), which goes on while no frame is
+drawn and while the device sleeps, and never adds up frames: a tab that was
+hidden for a minute and a half showed that much too long until 29.12.2026.
 
 The owner's question on #69 was not "how many seconds" but **"does the player
 ever see the clock, and from when"**, and the answer then was the warning: the

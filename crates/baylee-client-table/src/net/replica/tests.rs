@@ -221,8 +221,7 @@ fn losing_the_link_blocks_input_but_does_not_grant_a_clock_pause() {
     for (socket, duel) in &mut seats {
         duel.link_note = socket.hold().map(crate::LinkNote::just);
         assert!(!duel.clock_paused());
-        duel.clock.advance(4.0);
-        duel.seat_clocks.advance(4.0);
+        duel.tell_the_time(Duration::from_secs(4));
         assert_eq!(duel.clock.shown(), Some(86));
         assert_eq!(duel.seat_clocks.shown(active), Some(86));
     }
