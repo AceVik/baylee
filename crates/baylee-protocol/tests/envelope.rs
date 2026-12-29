@@ -100,6 +100,7 @@ fn start_and_stop_engine_round_trip() {
         game_id: "g".into(),
         engine_token: "tok".into(),
         gateway_url: "ws://127.0.0.1:1/engine/ws".into(),
+        kind: "room".into(),
     };
     assert_eq!(
         trip(Msg::StartEngine(start.clone())),

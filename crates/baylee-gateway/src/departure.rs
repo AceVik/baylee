@@ -25,7 +25,7 @@ use crate::{
 /// a dropped Wi-Fi; short enough that a room whose host closed the lid is
 /// gone before anyone wonders why it never starts. The same number as the
 /// minute a client restarting into an update has always been given.
-pub(crate) const ROOM_GRACE_SECS: u64 = 60;
+pub(crate) const ROOM_GRACE_SECS: u32 = 60;
 
 /// `account_id`'s socket closed: if it was the last, arm its departure.
 pub(crate) fn socket_closed(state: &Shared, account_id: &str) {
@@ -36,7 +36,7 @@ pub(crate) fn socket_closed(state: &Shared, account_id: &str) {
     let state = state.clone();
     let account_id = account_id.to_owned();
     tokio::spawn(async move {
-        tokio::time::sleep(state.room_grace).await;
+        tokio::time::sleep(state.settings.room_grace()).await;
         // Back in between, whether or not it has gone again since: the
         // later closing armed its own departure, and that one decides.
         if state.presence.here(&account_id) || state.presence.visits(&account_id) != visits {

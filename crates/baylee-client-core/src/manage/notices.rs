@@ -9,6 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::{Lang, Phrase};
+
 /// How grave an announcement is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,11 +47,27 @@ pub struct Announcement {
     pub weight: Weight,
     /// The text: one line.
     pub text: String,
+    /// What the text says, where it is the gateway's own and this client may
+    /// have it in the reader's language ([`Announcement::said`]).
+    pub words: Option<String>,
     /// When what it speaks of begins; a maintenance has it, and its countdown
     /// goes there.
     pub starts_at: Option<String>,
     /// Until when it is shown.
     pub until: String,
+}
+
+impl Announcement {
+    /// What it says: the gateway's own words in the reader's language, and what
+    /// an administrator typed as they typed it.
+    #[must_use]
+    pub fn said(&self, lang: Lang) -> &str {
+        match self.words.as_deref() {
+            Some("maintenance_keeps") => Phrase::NoticeMaintenanceKeeps.text(lang),
+            Some("maintenance_ends") => Phrase::NoticeMaintenanceEnds.text(lang),
+            _ => &self.text,
+        }
+    }
 }
 
 /// A line the administration said to the table the reader sits at.

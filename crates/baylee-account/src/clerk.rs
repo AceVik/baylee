@@ -574,7 +574,8 @@ questions! {
         ActToken: act_token(gateway: String, act: GatewayAct, game: String)
             -> Result<SignedToken, Error> = |account| account.act_token(&gateway, act, &game);
         /// [`Account::order_token`].
-        OrderToken: order_token(gateway: String, order: GatewayOrder) -> Result<SignedToken, Error>
+        OrderToken: order_token(gateway: String, order: GatewayOrder)
+            -> Result<Option<SignedToken>, Error>
             = |account| account.order_token(&gateway, order);
         /// [`Account::administration`].
         AskCentral: administration(ask: admin::client::Ask) -> Result<serde_json::Value, Error>

@@ -25,6 +25,14 @@ impl Axis {
             0.0
         }
     }
+
+    /// The limit of `plot`, where it lies within: one far above what is
+    /// measured would press that flat.
+    #[must_use]
+    pub fn limit(&self, plot: &Plot) -> Option<f64> {
+        plot.limit
+            .filter(|limit| (self.least..=self.most).contains(limit))
+    }
 }
 
 /// A round step so that `lines` of them reach over `span`.
@@ -67,6 +75,7 @@ pub fn axis(plot: &Plot) -> Axis {
     } else {
         plot.series
             .iter()
+            .chain(&plot.before)
             .flat_map(|series| series.values.iter().flatten())
             .for_each(|value| see(*value));
     }
@@ -113,7 +122,8 @@ pub fn named(count: usize, room: f32, name: f32) -> Vec<usize> {
 
 /// What `plot`'s axis is named with, `room` wide, where the widest name is
 /// `name` wide: which place, and its name. Moments of a day are named at round
-/// hours, whenever the values between them were measured.
+/// hours, whenever the values between them were measured, and places that share
+/// a name, as the hours of one day do, at the first of them alone.
 #[must_use]
 pub fn names(plot: &Plot, room: f32, name: f32) -> Vec<(usize, String)> {
     let count = plot.places.len();
@@ -143,9 +153,37 @@ pub fn names(plot: &Plot, room: f32, name: f32) -> Vec<(usize, String)> {
             }
         }
     }
-    named(count, room, name)
+    let firsts = firsts(plot);
+    let places = if firsts.len() == count {
+        named(count, room, name)
+    } else {
+        let each = room.max(0.0) / count.max(1) as f32;
+        // What is left of a first day has no room of its own.
+        let short = firsts.len() > 2 && firsts[1] - firsts[0] < firsts[2] - firsts[1];
+        let whole = &firsts[usize::from(short)..];
+        (1..=whole.len())
+            .map(|step| whole.iter().copied().step_by(step).collect::<Vec<_>>())
+            .find(|named| {
+                named
+                    .windows(2)
+                    .all(|two| (two[1] - two[0]) as f32 * each >= name * 1.35)
+            })
+            .unwrap_or_default()
+    };
+    places
         .into_iter()
         .map(|at| (at, plot.places[at].1.clone()))
+        .collect()
+}
+
+/// The places whose name on the axis is not that of the one before.
+fn firsts(plot: &Plot) -> Vec<usize> {
+    let name = |at: usize| &plot.places[at].1;
+    (0..plot.places.len())
+        .filter(|at| {
+            at.checked_sub(1)
+                .is_none_or(|before| name(before) != name(*at))
+        })
         .collect()
 }
 
@@ -167,10 +205,11 @@ pub fn tile_columns(count: usize, most: usize) -> usize {
 
 /// How `count` tiles share rows of at most `most` without a hole: into how many
 /// equal parts a row is cut, and how many of them each tile takes. The last
-/// row's tiles share it evenly where they are fewer.
+/// row's tiles share it evenly where they are fewer, so that an odd number
+/// stands two in a row where two fit, and not one below the other.
 #[must_use]
 pub fn tile_spans(count: usize, most: usize) -> (usize, Vec<usize>) {
-    let columns = tile_columns(count, most);
+    let columns = tile_columns(count, most).max(most.min(count).min(2));
     let left = count % columns;
     if left == 0 {
         return (columns, vec![1; count]);
@@ -288,11 +327,35 @@ mod tests {
         assert_eq!(names(&day, 550.0, 40.0)[0], (0, day.places[0].1.clone()));
     }
 
+    /// A week in steps of six hours, from an afternoon on.
+    #[test]
+    fn a_day_is_named_once_and_where_it_begins() {
+        let mut week = plot(Shape::Bars, Scale::Count, &[&[1.0; 30]]);
+        for (at, place) in week.places.iter_mut().enumerate() {
+            place.1 = format!("{} Dec", 18 + (at + 2) / 4);
+        }
+        let wide = names(&week, 1200.0, 50.0);
+        assert_eq!(wide[0], (2, "19 Dec".to_owned()));
+        assert_eq!(wide[1], (6, "20 Dec".to_owned()));
+        assert_eq!(wide.len(), 7);
+        for room in [200.0, 300.0, 500.0] {
+            let some = names(&week, room, 50.0);
+            assert!(some.len() > 1, "{room}: {some:?}");
+            for two in some.windows(2) {
+                assert_ne!(two[0].1, two[1].1);
+                let apart = (two[1].0 - two[0].0) as f32 * room / 30.0;
+                assert!(apart >= 50.0, "{room}: {two:?}");
+            }
+        }
+    }
+
     #[test]
     fn no_row_of_tiles_has_a_hole() {
         assert_eq!(tile_spans(4, 4), (4, vec![1; 4]));
         assert_eq!(tile_spans(5, 3), (6, vec![2, 2, 2, 3, 3]));
         assert_eq!(tile_spans(11, 4), (12, [vec![3; 8], vec![4; 3]].concat()));
+        assert_eq!(tile_spans(9, 2), (2, [vec![1; 8], vec![2]].concat()));
+        assert_eq!(tile_spans(3, 1), (1, vec![1; 3]));
         for count in 1..20 {
             for most in 1..9 {
                 let (parts, spans) = tile_spans(count, most);

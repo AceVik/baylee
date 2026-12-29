@@ -10,6 +10,8 @@ use baylee_package::{Names, release_tag};
 use serde_json::json;
 use std::os::unix::fs::OpenOptionsExt as _;
 
+mod orders;
+
 const OLD: &str = "0.5.4-beta.o1";
 const NEW: &str = "0.5.5-beta.o1";
 const LAST: &str = "0.5.6-beta.o1";
@@ -410,6 +412,7 @@ async fn what_lies_beside_the_gateway_is_started_and_stopped_in_order() -> Many 
             "BAYLEE_ENGINE_BIN",
             "BAYLEE_ENGINE_BINS",
             "BAYLEE_GATEWAY",
+            "BAYLEE_LOG_MARK",
             "BAYLEE_SUPERVISED",
             "HOME",
             "PATH",
@@ -567,7 +570,9 @@ async fn a_release_that_does_not_come_up_gives_way_to_the_old_one_for_good() {
             (Some(OLD), vec![NEW.to_owned()]),
             "{fault}"
         );
-        let said = world.told().update.result.unwrap();
+        let update = world.told().update;
+        assert!(update.failed, "{fault}: a notice comes of it");
+        let said = update.result.unwrap();
         assert!(
             said.contains("did not come up here") && said.contains("not tried again"),
             "{said}"
@@ -979,6 +984,7 @@ async fn a_release_the_operator_s_program_cannot_check_is_left_alone() {
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(says_so(&world), "{:?}", world.told().update.result);
     assert_eq!(world.trouble(), Some(Trouble::Program));
+    assert!(!world.told().update.failed, "nothing went wrong");
     assert_eq!(world.count("gateway"), 3, "nobody was stopped for it");
     assert_eq!(world.fetched(LAST), 0);
     assert_eq!(world.record().trial.unwrap().version, NEW);
@@ -1051,6 +1057,7 @@ async fn a_damaged_signature_is_looked_at_again_and_taken_once_it_is_mended() {
             .await;
         assert!(world.says(NEW, damaged), "{cut}: {:?}", world.told().update);
         assert_eq!(world.trouble(), Some(Trouble::Unsigned));
+        assert!(!world.told().update.failed, "anybody can publish that");
     }
     world.sign(NEW, |_| Answer::Whole(line(b"another manifest")));
     let before = world.looked_at(NEW);
@@ -1084,6 +1091,7 @@ async fn signed_anew(look: Duration) -> (World, Going) {
         .await;
     let update = world.told().update;
     assert_eq!(update.trouble, Some(Trouble::Unsigned));
+    assert!(!update.failed, "anybody can publish that");
     let said = update.result.unwrap();
     assert!(said.contains("there is nothing for you to do"), "{said}");
     assert!(!said.contains("from you"), "{said}");
@@ -1469,6 +1477,10 @@ async fn a_release_that_was_cut_off_twice_while_it_came_up_is_given_up() {
     let record = world.record();
     assert_eq!(record.bad, [NEW]);
     assert!(record.why_bad(NEW).contains("2 times in a row"));
+    // Before anybody looks for a release, and after.
+    world
+        .until("the page is told", |w| w.told().update.failed)
+        .await;
     going.stop().await;
 }
 
@@ -1652,6 +1664,18 @@ async fn a_killed_supervisor_leaves_no_process_and_its_log_no_secret() {
     let ids = [read("home/gateway.pid"), read("home/agent.pid")];
     assert!(ids.iter().all(|id| lives(id)));
 
+    // The gateway hears what its agent says.
+    world
+        .until("the line is there", |w| {
+            std::fs::read_to_string(w.at("home/heard")).is_ok_and(|heard| heard.contains("goes on"))
+        })
+        .await;
+    assert_eq!(
+        read("home/heard"),
+        "agent: hello from the agent\nagent: the agent goes on\n",
+        "and nothing its log did not write"
+    );
+
     // What anybody on the machine may read: the command lines, and the log.
     let env = read("home/agent.env");
     let token = env
@@ -1665,6 +1689,9 @@ async fn a_killed_supervisor_leaves_no_process_and_its_log_no_secret() {
     let shown =
         String::from_utf8(lines.stdout).unwrap() + &read("output") + &read("home/supervisors");
     assert!(shown.contains("baylee-agent") && shown.contains("agent | hello"));
+    assert!(shown.contains("agent | and words") && shown.contains("agent | printed"));
+    let mark = env.lines().find_map(|l| l.strip_prefix("BAYLEE_LOG_MARK="));
+    assert!(!shown.contains(mark.unwrap()), "{shown}");
     assert!(
         !shown.contains(token) && !shown.contains("a-secret"),
         "{shown}"

@@ -14,6 +14,8 @@ use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 
 use crate::admin::{Actor, Admin, Refusal, iso};
+use crate::audit::{Said, written};
+use crate::moderation::By;
 use crate::terms::{MAX_TERMS_BYTES, Terms};
 use crate::{err, err_saying};
 
@@ -236,28 +238,34 @@ async fn publish(
             markdown: text.markdown,
         })
         .collect();
-    let stored = baylee_db::terms::publish(
-        &console.app.db,
-        &terms.version,
-        &terms.digest,
-        &texts,
-        &actor,
-    )
-    .await
-    .map_err(|e| db_failed(&e))?;
-    if !stored {
-        return Err(err_saying(
+    let by = By::console(actor);
+    let work = async {
+        let stored = baylee_db::terms::publish(
+            &console.app.db,
+            &terms.version,
+            &terms.digest,
+            &texts,
+            &by.admin,
+        )
+        .await
+        .map_err(|e| db_failed(&e))?;
+        if stored {
+            return Ok(());
+        }
+        Err(err_saying(
             StatusCode::CONFLICT,
             format!(
                 "version {} was published before; a published version never changes, so \
                  publish the new text under a new version",
                 terms.version
             ),
-        ));
-    }
+        ))
+    };
+    let said = Said::to("terms.publish", &terms.version);
+    written(&console.app, &by, &said, work).await?;
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = %by.admin,
         action = "terms.publish",
         version = %terms.version,
         "admin console: terms of use published"

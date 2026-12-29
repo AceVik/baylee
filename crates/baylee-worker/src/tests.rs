@@ -98,3 +98,25 @@ fn an_empty_variable_names_no_supervisor() {
     assert!(!super::named(Some(OsStr::new(""))));
     assert!(super::named(Some(OsStr::new("1"))));
 }
+
+#[test]
+fn a_source_file_is_named_without_where_it_lay() {
+    for (file, named) in [
+        (
+            "crates/baylee-agent/src/main.rs",
+            "crates/baylee-agent/src/main.rs",
+        ),
+        (
+            "/home/ada/.cargo/registry/src/index-1/tokio-1.0.0/src/task.rs",
+            "tokio-1.0.0/src/task.rs",
+        ),
+        (
+            "C:\\Users\\Ada\\baylee\\crates\\baylee-core\\src\\rng.rs",
+            "baylee-core\\src\\rng.rs",
+        ),
+        ("/home/ada/main.rs", "main.rs"),
+        ("", ""),
+    ] {
+        assert_eq!(source(file), named);
+    }
+}

@@ -582,3 +582,19 @@ fn heuristic_ai_attacks_the_initiative_holder_and_scores_undercity_rooms() {
         PlayerAction::ChooseMode(0)
     );
 }
+
+/// The gateway's administrator reads the warnings of its engines, and a hand is
+/// none of theirs to read.
+#[test]
+fn a_kind_is_named_without_what_it_holds() {
+    #[derive(Debug)]
+    #[expect(dead_code, reason = "read by their `Debug` alone")]
+    enum Of {
+        Cards { options: Vec<u8> },
+        Number(u32),
+        Nothing,
+    }
+    assert_eq!(named(&Of::Cards { options: vec![7] }), "Cards");
+    assert_eq!(named(&Of::Number(3)), "Number");
+    assert_eq!(named(&Of::Nothing), "Nothing");
+}

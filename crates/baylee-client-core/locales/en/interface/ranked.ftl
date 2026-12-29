@@ -33,6 +33,11 @@ RankedRecover = Select the deck you originally queued with to reclaim your seat.
 RankedServiceError = Could not reach the ranked service. Retry when the connection returns.
 RankedBusy = The ranked service is busy. Try again shortly.
 RankedRejected = Central could not accept this request. Check your deck and try again.
+# An administrator of Baylee Central excluded this player from ranked matches.
+# Arguments: day
+RankedBarred = You are excluded from ranked matches until { $day }.
+# Arguments: reason
+RankedBarredWhy = Reason: { $reason }
 RankedDeckChanged = Your deck or queue entry changed. Refresh and select your deck again.
 RankedTerms = Accept the current Central terms to play ranked.
 RankedUpdate = Update your client to play ranked.

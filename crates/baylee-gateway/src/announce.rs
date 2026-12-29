@@ -45,6 +45,15 @@ pub(crate) struct Announcement {
     pub(crate) weight: String,
     /// @description The text: one line of at most 300 characters.
     pub(crate) text: String,
+    /// @description What it says, where that is something a client has words of
+    /// its own for: `maintenance_keeps` (from the beginning on no new game
+    /// starts, and running games go on) or `maintenance_ends` (games in rooms
+    /// and against the AI are ended then). Else `null`, and `text` is shown.
+    /// @openapi
+    /// ```yaml
+    /// enum: [maintenance_keeps, maintenance_ends]
+    /// ```
+    pub(crate) words: Option<&'static str>,
     /// @description When what it speaks of begins; `null` for all but a
     /// maintenance.
     /// @openapi format: date-time
@@ -60,6 +69,7 @@ impl From<&notices::Announcement> for Announcement {
             id: row.id.to_string(),
             weight: row.weight.clone(),
             text: row.said.clone(),
+            words: crate::maintenance::words(&row.said),
             starts_at: row.starts_at.map(iso),
             until: iso(row.until),
         }
@@ -200,6 +210,7 @@ mod tests {
             id: id.into(),
             weight: "note".into(),
             text: "Tournament tonight".into(),
+            words: None,
             starts_at: None,
             until: "2027-01-15T08:00:00Z".into(),
         }

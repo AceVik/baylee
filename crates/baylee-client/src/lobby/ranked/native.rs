@@ -11,7 +11,7 @@ use crate::{
 use baylee_account::{
     Error, RankedConsent, RankedHost, RankedPlay, SeatRefusal,
     clerk::Clerk,
-    ranked::{Format, Id, QueueState, Request, Response, ai::AiOpponents},
+    ranked::{Format, Id, QueueState, Request, Response, ai::AiOpponents, bar::Bar},
 };
 use baylee_client_core::lobby::Screen;
 use baylee_core::ids::PlayerId;
@@ -47,6 +47,8 @@ enum Reply {
         Result<Instant, Error>,
     ),
     Authority(Request, Result<Box<replication::Route>, Error>),
+    /// Central keeps this player out of ranked matches: the search was refused.
+    Barred(Request, Bar),
     Submitted(Id, Result<replication::Submission, Error>),
     Opponent(Id, Result<Opponent, Error>),
 }
@@ -165,6 +167,9 @@ pub(crate) struct Worker {
     /// Specific client-side ranked deck rejection reason (e.g. shape, coverage
     /// or legality) discovered before queuing.
     pub(super) deck_rejection: Option<Rejection>,
+    /// What keeps this player out of ranked matches, as Central said when it
+    /// refused their last search.
+    pub(super) barred: Option<Bar>,
     /// The match whose host refused the decks. Its refusal stays on the desk
     /// after the match is gone, until the player searches or picks a deck.
     refused_match: Option<Id>,
@@ -267,6 +272,7 @@ impl Default for Worker {
             busy: false,
             error: None,
             deck_rejection: None,
+            barred: None,
             refused_match: None,
             board: None,
             board_busy: false,
@@ -522,7 +528,8 @@ impl Worker {
     }
 
     fn failed(&mut self, error: Error) {
-        if self.error != Some(error) || self.deck_rejection.is_some() || self.busy {
+        let barred = self.barred.take().is_some();
+        if self.error != Some(error) || self.deck_rejection.is_some() || barred || self.busy {
             self.error = Some(error);
             self.deck_rejection = None;
             self.busy = false;
@@ -537,6 +544,12 @@ impl Worker {
     fn unopened(&self) -> bool {
         matches!(&self.queue, QueueState::Assigned { assignment, .. }
             if assignment.game.is_none() && self.played != Some(assignment.match_id))
+    }
+
+    /// Whether the refusal on the desk says why, and so stays there until the next
+    /// search.
+    const fn told_why(&self) -> bool {
+        self.deck_rejection.is_some() || self.barred.is_some()
     }
 
     fn failed_deck(&mut self, reason: Rejection) {
@@ -712,12 +725,12 @@ impl Worker {
             }
         };
         if self.busy
-            || (self.error.is_some() && !self.play_paused && self.deck_rejection.is_none())
+            || (self.error.is_some() && !self.play_paused && !self.told_why())
             || self.queue != queue
             || self.needs_deck != old_needs
         {
             self.busy = false;
-            if !self.play_paused && self.deck_rejection.is_none() {
+            if !self.play_paused && !self.told_why() {
                 self.error = None;
             }
             // The match a host refused is on its way out: why stays.
@@ -776,6 +789,7 @@ impl Worker {
             self.busy = false;
             self.error = None;
             self.deck_rejection = None;
+            self.barred = None;
             self.refused_match = None;
             self.played = None;
             self.renew_at = None;
@@ -896,6 +910,7 @@ pub(crate) fn join(state: &mut LobbyState, format: Format, id: &str, ai: AiOppon
     worker.busy = true;
     worker.error = None;
     worker.deck_rejection = None;
+    worker.barred = None;
     worker.refused_match = None;
     worker.changed();
     worker.selecting = Some((epoch, format, source));
@@ -1361,10 +1376,14 @@ fn dispatch(
         _ => AiOpponents::None,
     };
     worker.submit(async move |account| {
-        Reply::Authority(
-            request.clone(),
-            replication::read(account, request, ai, None, documents, hosting).await,
-        )
+        let result =
+            replication::read(account, request.clone(), ai, None, documents, hosting).await;
+        if let (Request::Join { .. }, Err(Error::Rejected)) = (&request, &result)
+            && let Some(bar) = replication::barred(account).await
+        {
+            return Reply::Barred(request, bar);
+        }
+        Reply::Authority(request, result)
     });
 }
 
@@ -1384,6 +1403,11 @@ fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
                 worker.hosting.doubt();
             }
             return finish(worker, epoch, Reply::Queue(request, queue));
+        }
+        Reply::Barred(request, bar) => {
+            finish(worker, epoch, Reply::Queue(request, Err(Error::Rejected)));
+            worker.barred = Some(bar);
+            worker.changed();
         }
         Reply::Frozen(source_epoch, result) => {
             let frozen = match result {

@@ -306,6 +306,15 @@ pub struct ClientSettings {
     /// account (or `"_"` when signed out).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub ranked_last_format: std::collections::BTreeMap<String, String>,
+    /// When whoever administers a gateway looked at its page last on this
+    /// device, by the gateway's address: the page tells what happened since.
+    /// Sent to that gateway as a moment and to nobody else.
+    #[serde(
+        default,
+        deserialize_with = "baylee_client_core::graphics::lenient",
+        skip_serializing_if = "std::collections::BTreeMap::is_empty"
+    )]
+    pub manage_visits: std::collections::BTreeMap<String, baylee_client_core::manage::today::Visit>,
     /// The provider whose name the assistant's privacy sentence was said
     /// for on this device (`lobby::assistant`): it stands above the first
     /// request, and again when Central names another provider. Empty: never.
@@ -381,6 +390,7 @@ impl Default for ClientSettings {
             ranked_against_ai: baylee_client_core::aiplayers::Records::default(),
             ranked_gateway_terms: std::collections::BTreeMap::new(),
             ranked_last_format: std::collections::BTreeMap::new(),
+            manage_visits: std::collections::BTreeMap::new(),
             assistant_told: String::new(),
             new_year_greeted: None,
             mana_payment: baylee_client_core::tableview::ManaPayment::default(),
@@ -555,6 +565,7 @@ impl ClientSettings {
         self.gateway_uses.moved();
         gateway_list::rekeyed(&mut self.guests);
         gateway_list::rekeyed(&mut self.terms);
+        gateway_list::rekeyed(&mut self.manage_visits);
         self
     }
 
@@ -1250,6 +1261,13 @@ mod tests {
                 "0193-ann".to_string(),
                 "commander".to_string(),
             )]),
+            manage_visits: std::collections::BTreeMap::from([(
+                "https://play.example".to_string(),
+                baylee_client_core::manage::today::Visit {
+                    before: 1_798_000_000,
+                    seen: 1_798_090_000,
+                },
+            )]),
             assistant_told: "DeepSeek".to_string(),
             new_year_greeted: Some(2_461_407),
             mana_payment: baylee_client_core::tableview::ManaPayment::Heuristic,
@@ -1280,6 +1298,7 @@ mod tests {
         assert_eq!(read.ranked_against_ai, written.ranked_against_ai);
         assert_eq!(read.ranked_gateway_terms, written.ranked_gateway_terms);
         assert_eq!(read.ranked_last_format, written.ranked_last_format);
+        assert_eq!(read.manage_visits, written.manage_visits);
         assert_eq!(
             read.assistant_told, "DeepSeek",
             "the privacy sentence is said once per provider, not every start"

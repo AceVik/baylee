@@ -13,8 +13,11 @@
 //! `modes`), the finished games (`games`), accounts
 //! and bans (`players`), cards, their blocks and the sets (`cards`),
 //! announcements and lines to a table (`notices`), how the tables stand and
-//! taking a person out of a waiting room (`tables`), and a day of the machine
-//! (`server`).
+//! taking a person out of a waiting room (`tables`), the machine and its database
+//! over months (`machine`), the gateway's own log and what went wrong (`log`), what
+//! wants an administrator and happened since they were last here (`today`), what is
+//! set here (`settings`), with the maintenance (`maintenance`) and the store's
+//! upkeep (`upkeep`), and what was ordered (`audit`).
 //! Who may come in, the link to Central, sign-ins, tokens, model keys and terms
 //! are not here, nothing here deletes anything, and nothing here reads a hand,
 //! a chat line, a deck or an address.
@@ -47,34 +50,45 @@
 //! pseudonyms here, and gives its players no token for it ([`same_match`]).
 //!
 //! Every other order asks for the same with a token of its own purpose, which
-//! names the account, card, block, announcement or table it is for
-//! (`orders`), and counts against the same ten a minute.
+//! names the thing it is about and the value it gives it, and counts against the
+//! same ten a minute (`orders`, which also has the operator's cap on what may be
+//! ordered from here at all).
 //!
 //! Reading is not logged (owner, 18.12.2026), nor is following a game. Ending
-//! one and every other order are, with the administrator's account at Central
-//! and without the words that were typed.
+//! one and every other order are, in the log and in the store's `audit`, with
+//! the administrator's account at Central and without the words that were
+//! typed.
 
 mod ai_results;
+mod audit;
 mod balance;
 mod card_use;
 mod cards;
 mod connections;
 mod decks;
 mod games;
+mod log;
 mod looks;
+pub(crate) mod machine;
+pub(crate) mod maintenance;
+mod minute;
 mod modes;
 mod notices;
 mod orders;
+mod own;
 mod people;
 mod period;
 mod players;
-mod server;
+mod settings;
 mod statistics;
 mod tables;
+mod today;
 pub(crate) mod updates;
+pub(crate) mod upkeep;
 
 pub(crate) use games::unsettled;
 
+use orders::Cap;
 use period::{Counts, Searches, Turns};
 
 use std::net::SocketAddr;
@@ -93,6 +107,8 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::admin::{ConsoleLive, ConsoleStats, MetricsAsked, Most, Refusal, TableKind, Unlisted};
+use crate::alerts::Alerts;
+use crate::audit::Said;
 use crate::central::{Administrator, Word};
 use crate::metrics::MetricsSnapshot;
 use crate::routes::watch::unseen::{self, Barred, barred};
@@ -138,6 +154,8 @@ pub(crate) struct Limits {
     /// Whether whoever follows one is shown what the table hides
     /// (`BAYLEE_ADMIN_WATCH_EVERYTHING`).
     everything: bool,
+    /// How much may be ordered from here (`BAYLEE_ADMIN_ORDERS`).
+    orders: Cap,
     failures: auth::RateLimiter,
     requests: auth::RateLimiter,
     acts: auth::RateLimiter,
@@ -154,6 +172,16 @@ pub(crate) struct Limits {
     searches: Searches,
     /// Held by whoever writes the choice about updates.
     choosing: tokio::sync::Mutex<()>,
+    /// Who carries out what the gateway cannot.
+    hands: machine::orders::Hands,
+    /// What wants an administrator now.
+    pub(crate) alerts: Alerts,
+    /// What the database last told of itself.
+    database: machine::database::Held,
+    /// What the store kept of the machine.
+    machine: machine::Held,
+    /// What the front page tells out of the store.
+    today: today::Held,
     live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
     metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
 }
@@ -216,14 +244,20 @@ fn shared<T: Serialize, S: serde::Serializer>(held: &Arc<T>, to: S) -> Result<S:
 impl Limits {
     /// From `BAYLEE_ADMIN_WATCH`, a game may be followed unseen unless it says
     /// `off`, and `BAYLEE_ADMIN_WATCH_EVERYTHING`, with the hidden cards only
-    /// where it says `on`. `connections` is how many lead to the store.
+    /// where it says `on`. `orders` is `BAYLEE_ADMIN_ORDERS` ([`Cap`]), and
+    /// `supervised` whether a supervisor looks after this gateway's programs.
+    /// `hands` carry out what the gateway cannot, and `connections` is how many
+    /// lead to the store.
     ///
     /// # Errors
-    /// A sentence for the operator when either says anything else; the gateway
-    /// does not start.
+    /// A sentence for the operator when one of them says anything else; the
+    /// gateway does not start.
     pub(crate) fn from_env(
         watch: Option<&str>,
         everything: Option<&str>,
+        orders: Option<&str>,
+        supervised: bool,
+        hands: machine::orders::Hands,
         connections: u32,
     ) -> Result<Self, String> {
         let switch = |name: &str, said: Option<&str>, unset: bool| match said.map(str::trim) {
@@ -240,6 +274,7 @@ impl Limits {
         Ok(Self {
             watching,
             everything,
+            orders: Cap::from_env(orders, supervised)?,
             failures: auth::RateLimiter::new(FAILURE_WINDOW, MAX_FAILURES),
             requests: auth::RateLimiter::new(minute, MAX_REQUESTS),
             acts: auth::RateLimiter::new(minute, MAX_ACTS),
@@ -249,8 +284,13 @@ impl Limits {
             turns: Turns::new(connections),
             searches: Searches::default(),
             choosing: tokio::sync::Mutex::default(),
+            hands,
+            database: machine::database::Held::default(),
+            machine: machine::Held::default(),
+            today: today::Held::default(),
             live: Held::new(),
             metrics: Held::new(),
+            alerts: Alerts::default(),
         })
     }
 
@@ -297,8 +337,12 @@ pub(crate) fn routes(state: &Shared) -> Router {
         .merge(cards::routes())
         .merge(notices::routes())
         .merge(tables::routes())
-        .merge(server::routes())
-        .merge(updates::routes())
+        .merge(machine::routes())
+        .merge(log::routes())
+        .merge(today::routes())
+        .merge(settings::routes())
+        .merge(audit::routes())
+        .merge(own::routes())
         .route_layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), guard))
         .route_layer(axum::middleware::map_response(sealed))
@@ -406,9 +450,7 @@ async fn proven(
     act: Act,
     game_id: &str,
 ) -> Result<Word, Refusal> {
-    if !state.manage.acts.allow(&auth::hex_lower(admin.live.key())) {
-        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
-    }
+    orders::counted(state, admin)?;
     let game = uuid::Uuid::parse_str(game_id)
         .map_err(|_| err(StatusCode::NOT_FOUND, "no such table"))?
         .into_bytes();
@@ -454,6 +496,12 @@ pub(crate) struct ManageOverview {
     /// an account its owner appointed at Central.
     /// @openapi enum: [central, gateway]
     role: &'static str,
+    /// @description What may be ordered from the client here, as its operator
+    /// says it (`BAYLEE_ADMIN_ORDERS`): `all`, `play` (people, cards, tables and
+    /// announcements, and nothing about the gateway itself) or `off`. Absent
+    /// from a gateway before 0.5.5: `play`.
+    /// @openapi enum: [all, play, off]
+    orders: Cap,
     /// @description The gateway's counts, as `GET /admin/stats` gives them.
     stats: ConsoleStats,
 }
@@ -479,6 +527,7 @@ async fn overview(State(state): State<Shared>) -> Result<Json<ManageOverview>, R
     let official = state.central.get().is_some_and(|bridge| bridge.official());
     Ok(Json(ManageOverview {
         role: if official { "central" } else { "gateway" },
+        orders: state.manage.orders,
         stats: crate::admin::stats_now(&state).await?,
     }))
 }
@@ -582,6 +631,11 @@ async fn live(
                     (drafting.as_ref() == Some(&table.id)).then_some(Barred::Seated)
                 } else {
                     game.map_or(gone, |game| close_barred(game, account))
+                };
+                let close = if state.manage.orders.ends_games() {
+                    close
+                } else {
+                    Some(Barred::SwitchedOff)
                 };
                 TableActs {
                     id: table.id.clone(),
@@ -710,7 +764,7 @@ struct ManageClose {
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
 /// @return 403: `$ErrorBody` "A browser's request, or the token is not for this session, this act and this game, is older than 30 seconds, was used before, or was refused; or Central did not say that the caller does not play in this ranked match"
 /// @return 404: `$ErrorBody` "No such table"
-/// @return 409: `$ErrorBody` "The table is neither being played nor a waiting room, the game ended by its rules before the order came, another order for it is on its way, the caller sits at it or is in the draft it belongs to, two hosts run it, or it is an Adventure encounter or a Tower run"
+/// @return 409: `$ErrorBody` "The table is neither being played nor a waiting room, the game ended by its rules before the order came, another order for it is on its way, the caller sits at it or is in the draft it belongs to, two hosts run it, it is an Adventure encounter or a Tower run, or `BAYLEE_ADMIN_ORDERS` is `off`"
 /// @return 413: "The body is over 4 KiB"
 /// @return 429: `$ErrorBody` "As for a read, or more than ten games followed or ended in a minute"
 /// @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable"
@@ -728,6 +782,9 @@ async fn close(
         )
     })?;
     let reason = crate::moderation::reason_of(&order.reason, crate::moderation::MAX_CLOSE_REASON)?;
+    if !state.manage.orders.ends_games() {
+        return Err(orders::capped());
+    }
     let word = proven(&state, &admin, &order.token, Act::Close, &game_id).await?;
     let account = admin.live.account();
     let why = if let Some(seated) = state.drafts.seats(&game_id, account) {
@@ -745,12 +802,12 @@ async fn close(
     if let Some(why) = why {
         return Err(err(StatusCode::CONFLICT, why.saying()));
     }
-    let by = crate::moderation::By {
-        admin: admin.central,
-        door: "client",
+    let by = orders::by(&admin);
+    let work = async {
+        crate::moderation::close(&state, &game_id, &reason, by.clone()).await?;
+        Ok(StatusCode::ACCEPTED)
     };
-    crate::moderation::close(&state, &game_id, &reason, by).await?;
-    Ok(StatusCode::ACCEPTED)
+    crate::audit::written(&state, &by, &Said::to("game.close", &game_id), work).await
 }
 
 /// What `POST /manage/games/{id}/watch` takes.
@@ -860,7 +917,17 @@ mod tests {
 
     #[test]
     fn a_game_is_followed_unseen_unless_the_operator_says_no() {
-        let watching = |value| Limits::from_env(value, None, 8).map(|limits| limits.watching);
+        let watching = |value| {
+            Limits::from_env(
+                value,
+                None,
+                None,
+                false,
+                machine::orders::Hands::default(),
+                8,
+            )
+            .map(|limits| limits.watching)
+        };
         for on in [None, Some(""), Some("on"), Some(" on ")] {
             assert_eq!(watching(on), Ok(true), "{on:?}");
         }
@@ -874,8 +941,17 @@ mod tests {
     /// everything the gateway cannot read.
     #[test]
     fn the_hidden_cards_are_shown_only_where_the_operator_says_yes() {
-        let shown =
-            |value| Limits::from_env(None, value, 8).map(|limits| limits.shows_everything());
+        let shown = |value| {
+            Limits::from_env(
+                None,
+                value,
+                None,
+                false,
+                machine::orders::Hands::default(),
+                8,
+            )
+            .map(|limits| limits.shows_everything())
+        };
         for off in [None, Some(""), Some("off")] {
             assert_eq!(shown(off), Ok(false), "{off:?}");
         }

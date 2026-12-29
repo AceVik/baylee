@@ -36,6 +36,10 @@ fn main() {
             }
         }
         "curl" => health(),
+        // How a unit stands, where the test says so.
+        "systemctl" if arguments.get(1).is_some_and(|word| word == "show") => {
+            println!("{}", state()["unit"].as_str().unwrap_or_default());
+        }
         "systemctl" | "logger" => {}
         _ => unreachable!(),
     }
@@ -70,11 +74,11 @@ fn health() {
         initial
     };
     let running = counts[0].as_u64().unwrap();
-    println!(
-        "{}",
-        json!({
-            "admission": admission,
-            "games": {"running": running + 5, "local_running": running, "waiting": counts[1]}
-        })
-    );
+    // Those of agents elsewhere among them, unless the test counts them.
+    let all = state["all"].as_u64().unwrap_or(running + 5);
+    let mut games = json!({"running": all, "local_running": running, "waiting": counts[1]});
+    for (name, value) in state["games"].as_object().into_iter().flatten() {
+        games[name] = value.clone();
+    }
+    println!("{}", json!({"admission": admission, "games": games}));
 }

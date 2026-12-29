@@ -25,6 +25,8 @@ use zeroize::Zeroizing;
 
 use super::Bridge;
 use crate::admin::{Actor, Admin, Refusal, iso};
+use crate::audit::{Said, written};
+use crate::moderation::By;
 use crate::{Shared, err};
 
 /// The console's routes for the link.
@@ -340,7 +342,9 @@ async fn paste(
         )
     })?;
     drop(body);
-    link_with(state, &token, &actor).await?;
+    let by = By::console(actor);
+    let work = link_with(state, &token, &by.admin);
+    written(state, &by, &Said::of("central.link"), work).await?;
     Ok(Json(describe(state).await?).into_response())
 }
 
@@ -457,12 +461,18 @@ async fn remove(
             "the operator's file sets this gateway's link to Baylee Central",
         ));
     }
-    if !baylee_db::central::clear_link(&state.db)
-        .await
-        .map_err(|e| db_failed(&e))?
-    {
-        return Err(err(StatusCode::NOT_FOUND, "no token is pasted"));
-    }
+    let by = By::console(actor);
+    let work = async {
+        if baylee_db::central::clear_link(&state.db)
+            .await
+            .map_err(|e| db_failed(&e))?
+        {
+            Ok(())
+        } else {
+            Err(err(StatusCode::NOT_FOUND, "no token is pasted"))
+        }
+    };
+    written(state, &by, &Said::of("central.unlink"), work).await?;
     state.central.set(None);
     // Nobody signed in through this link stays signed in: nothing could
     // revoke them any more.
@@ -472,7 +482,7 @@ async fn remove(
     );
     tracing::info!(
         target: "baylee_gateway::audit",
-        admin = %actor,
+        admin = %by.admin,
         action = "central.unlink",
         "admin console: unlinked from Baylee Central"
     );

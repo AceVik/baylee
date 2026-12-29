@@ -192,6 +192,25 @@ fn a_stick_alone_is_no_sign_of_use() {
     assert_eq!((heard.way, heard.used), (Some(Way::Right), false));
 }
 
+/// A stick that is held takes the controller up, which is said once; a twitch
+/// does not, nor a stick that was out from the start.
+#[test]
+fn a_stick_that_is_held_takes_the_controller_up() {
+    let times = |heard: &[Heard]| heard.iter().filter(|h| h.taken_up).count();
+    let mut run = Run::new();
+    assert_eq!(times(&run.hold(stick(0.0, 1.0), 2.0)), 0, "worn");
+    run.frame(Snapshot::default());
+    for _ in 0..20 {
+        assert_eq!(times(&run.hold(stick(0.0, 1.0), 0.15)), 0);
+        run.frame(Snapshot::default());
+    }
+    let held = run.hold(stick(0.0, 1.0), 2.0);
+    assert_eq!(times(&held), 1);
+    assert!(held.iter().all(|h| !h.used));
+    assert!(held.iter().any(|h| h.way == Some(Way::Up)), "it steers now");
+    assert!(run.frame(down(&[PadButton::South])).taken_up);
+}
+
 /// The right stick reads and never walks.
 #[test]
 fn the_right_stick_reads() {

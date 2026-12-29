@@ -62,6 +62,8 @@ pub(crate) struct Restart {
     /// bridge is replaced with a release and speaks its protocol, so at a
     /// table an older build goes on with it is refused.
     pub(crate) bridged: usize,
+    /// How many a restart waits for, whichever of these it is for.
+    held_up: usize,
     /// The source revisions of the engine builds they play on, sorted.
     pub(crate) engine_revisions: Vec<String>,
 }
@@ -97,6 +99,13 @@ impl Restart {
                 .count(),
             waits,
             bridged: lobby.running().filter(|game| bridged(game)).count(),
+            held_up: lobby
+                .running()
+                .filter(|game| {
+                    let kept = resumable(game) || mirrored(game) == Some(true);
+                    !kept || bridged(game) || game.ranked.is_some_and(|b| b.replica.is_none())
+                })
+                .count(),
             engine_revisions: revisions.into_iter().collect(),
         }
     }
@@ -120,6 +129,12 @@ impl Restart {
                     .then(|| format!("{} ranked matches wait for their other host", self.alone))
             })
             .or_else(|| self.waits.map(str::to_owned))
+    }
+
+    /// How many games a restart waits for: those of [`Restart::holds`], one of
+    /// another gateway on this one's agents among them.
+    pub(crate) fn waited_for(&self, on_agents: usize) -> usize {
+        self.held_up + on_agents.saturating_sub(self.running)
     }
 
     /// Why a restart would end somebody's game however long it waited for a

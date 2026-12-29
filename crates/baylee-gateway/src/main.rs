@@ -19,7 +19,9 @@ use baylee_protocol::seatrate;
 mod account;
 mod admin;
 mod admission;
+mod alerts;
 mod art;
+mod audit;
 mod auth;
 mod authmode;
 mod banlists;
@@ -37,6 +39,7 @@ mod departure;
 mod door;
 mod engine;
 mod factsexport;
+mod faults;
 mod fill;
 mod handle;
 mod hold;
@@ -46,6 +49,9 @@ mod lab;
 mod launch;
 mod llmaccess;
 mod lobby;
+mod logdetail;
+mod logring;
+mod maintenance;
 mod manage;
 mod mcp;
 mod metrics;
@@ -69,6 +75,7 @@ mod schema;
 mod seathost;
 mod sessions;
 mod sets;
+mod settings;
 mod social;
 mod store;
 mod supervised;
@@ -106,7 +113,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use store::Deck;
 use tokio::sync::broadcast::error::RecvError;
-use tracing_subscriber::EnvFilter;
 
 mod announce;
 mod app;
@@ -274,7 +280,7 @@ async fn open_database(
         eprintln!("baylee-gateway: {why}");
         std::process::exit(baylee_companions::wire::EXIT_NO_DATABASE);
     };
-    let db = match baylee_db::open(&url, pool).await {
+    let mut db = match baylee_db::open(&url, pool).await {
         Ok(db) => db,
         Err(e) if supervised => without(format!("{e:#}")),
         Err(e) => panic!("{e:#}"),
@@ -288,6 +294,11 @@ async fn open_database(
     baylee_db::migrate(&db)
         .await
         .unwrap_or_else(|e| panic!("{e:#}"));
+    match baylee_db::manage::machine::table_names(&db).await {
+        Ok(tables) => metrics::statements::learn(tables),
+        Err(e) => tracing::warn!("the database's answers are not timed: {e}"),
+    }
+    metrics::statements::listen(&mut db);
     tracing::info!(url = %baylee_db::redacted(&url), pool, "database ready");
 
     // The precons this build plays, offered beside the house decks
@@ -486,6 +497,7 @@ struct ErrorBody {
 }
 
 fn err(status: StatusCode, message: &'static str) -> (StatusCode, Json<ErrorBody>) {
+    faults::refused(status, message);
     (
         status,
         Json(ErrorBody {
@@ -540,14 +552,14 @@ fn switched_on(raw: Option<&str>) -> bool {
 }
 
 /// How many guests a gateway takes when its operator says nothing.
-const DEFAULT_GUEST_CAP: u64 = 1000;
+const DEFAULT_GUEST_CAP: u32 = 1000;
 
 /// How many guests one address may make in a day.
 const GUESTS_A_DAY_PER_ADDRESS: usize = 30;
 
 /// A guest that is never used lasts this many days, so this many days of one
 /// address's guests must stay under [`DEFAULT_GUEST_CAP`].
-const _: () = assert!(GUESTS_A_DAY_PER_ADDRESS as u64 * 30 < DEFAULT_GUEST_CAP);
+const _: () = assert!(GUESTS_A_DAY_PER_ADDRESS as u64 * 30 < DEFAULT_GUEST_CAP as u64);
 
 /// How many guests there may be at once (`BAYLEE_GUEST_CAP`, #269), or
 /// `None` for no bound.
@@ -560,7 +572,7 @@ const _: () = assert!(GUESTS_A_DAY_PER_ADDRESS as u64 * 30 < DEFAULT_GUEST_CAP);
 /// disk.
 fn guest_cap(raw: Option<&str>) -> Result<Option<u64>, String> {
     match raw.map(str::trim) {
-        None | Some("") => Ok(Some(DEFAULT_GUEST_CAP)),
+        None | Some("") => Ok(Some(DEFAULT_GUEST_CAP.into())),
         Some(count) => match count.parse::<u64>() {
             Ok(0) => Ok(None),
             Ok(cap) => Ok(Some(cap)),
