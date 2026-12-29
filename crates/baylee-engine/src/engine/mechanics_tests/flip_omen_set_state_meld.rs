@@ -1462,7 +1462,10 @@ fn set_state_turn_face_down_default_custom_cyberman_ixidron_clone_and_cr712_16_g
     let morph_bear = card(
         MORPH_BEAR,
         FaceDef {
-            morph: Some(ManaCost::parse("{G}")),
+            rare: rare(FaceRare {
+                morph: Some(ManaCost::parse("{G}")),
+                ..FaceRare::NONE
+            }),
             ..creature_face("Morph Bear", "{1}{G}", 3, 3)
         },
         KeywordSet::EMPTY,
@@ -1471,7 +1474,10 @@ fn set_state_turn_face_down_default_custom_cyberman_ixidron_clone_and_cr712_16_g
     let disguise_bear = card(
         DISGUISE_BEAR,
         FaceDef {
-            disguise: Some(ManaCost::parse("{1}{G}")),
+            rare: rare(FaceRare {
+                disguise: Some(ManaCost::parse("{1}{G}")),
+                ..FaceRare::NONE
+            }),
             ..creature_face("Disguise Bear", "{1}{G}", 3, 3)
         },
         KeywordSet::EMPTY,

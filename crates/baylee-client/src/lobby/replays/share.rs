@@ -22,12 +22,7 @@ pub(super) fn archive(state: &mut LobbyState, mailbox: &Mailbox, i: usize, archi
     state.replays.moved = Some(web_time::Instant::now());
     let lang = state.lobby.lang();
     match &entry.source {
-        EntrySource::Local { file } => {
-            if let Err(why) = archive_local(file, archived) {
-                state.lobby.say(ReplayPhrase::Failed.fill(lang, &[&why]));
-                return;
-            }
-        }
+        EntrySource::Local { file } => super::local::put_away(state, file, archived),
         EntrySource::Hosted { game, .. } => send_archive(state, mailbox, game, archived),
     }
     state.replays.library.set_archived(&entry.source, archived);
@@ -37,16 +32,6 @@ pub(super) fn archive(state: &mut LobbyState, mailbox: &Mailbox, i: usize, archi
         ReplayPhrase::UnarchivedNote
     };
     state.lobby.note_said(note.text(lang));
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn archive_local(file: &str, archived: bool) -> Result<(), String> {
-    crate::replay::local::archive(file, archived)
-}
-
-#[cfg(target_arch = "wasm32")]
-fn archive_local(_file: &str, _archived: bool) -> Result<(), String> {
-    Err("no kept records in a browser".to_string())
 }
 
 /// The gateway's archive door for a hosted game (§18.1, owner 13.10.2026:

@@ -22,7 +22,7 @@ pub mod transport;
 pub mod wire;
 pub mod words;
 
-pub use tape::{Frame, Tape, TapeMoment, TapeRefusal};
+pub use tape::{Builder, Frame, Tape, TapeMoment, TapeRefusal};
 pub use timeline::Timeline;
 pub use transport::{Command, Out, Speed, Transport};
 pub use wire::{

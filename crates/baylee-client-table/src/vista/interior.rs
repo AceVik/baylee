@@ -2,14 +2,18 @@
 use super::{FrontScene, Vista, VistaMaterial};
 use bevy::{asset::LoadState, prelude::*};
 
+// PLATFORM(browser): the page fetches its first picture over the network before anything else
+// stands there, so it takes copies a tenth of the size (`web/stills/`, `art/baylee/README.md`).
 #[cfg(target_arch = "wasm32")]
-pub(crate) const WORLD: &str = "scenes/baylees-world.png";
+const STILLS: [&str; 2] = ["stills/baylees-world.webp", "stills/tavern-lobby.webp"];
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) const WORLD: &str = "embedded://baylee_client_table/stills/baylees-world.png";
-#[cfg(target_arch = "wasm32")]
-pub(super) const TAVERN: &str = "scenes/tavern-lobby.png";
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) const TAVERN: &str = "embedded://baylee_client_table/stills/tavern-lobby.png";
+const STILLS: [&str; 2] = [
+    "embedded://baylee_client_table/stills/baylees-world.png",
+    "embedded://baylee_client_table/stills/tavern-lobby.png",
+];
+
+pub(crate) const WORLD: &str = STILLS[0];
+pub(super) const TAVERN: &str = STILLS[1];
 
 pub(super) fn initial_path(kind: Vista, lazy: bool) -> &'static str {
     if kind == Vista::Interior && !lazy {
@@ -106,6 +110,26 @@ mod tests {
             let path = url.strip_prefix("embedded://").expect("an embedded url");
             let read = bevy::tasks::block_on(embedded.reader().read(std::path::Path::new(path)));
             assert!(read.is_ok(), "{url} is not in the embedded source");
+        }
+    }
+
+    /// The page's copies are the desktop's pictures: of the same size, so
+    /// that the film's first frame still falls on them, and the same to look
+    /// at.
+    #[test]
+    fn the_pages_stills_are_the_desktops_pictures() {
+        use image::imageops::{FilterType, resize};
+        let client = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../baylee-client");
+        for name in ["baylees-world", "tavern-lobby"] {
+            let open = |file: String| image::open(client.join(file)).unwrap().into_rgb8();
+            let whole = open(format!("assets/scenes/{name}.png"));
+            let small = open(format!("web/stills/{name}.webp"));
+            assert_eq!(whole.dimensions(), small.dimensions(), "{name}");
+            let [a, b] = [whole, small].map(|p| resize(&p, 240, 135, FilterType::Triangle));
+            let apart = a.iter().zip(b.iter()).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(apart < Some(8), "{name} is another picture: {apart:?}");
+            let file = client.join(format!("web/stills/{name}.webp"));
+            assert!(std::fs::metadata(file).unwrap().len() < 1_000_000, "{name}");
         }
     }
 }

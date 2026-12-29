@@ -1035,9 +1035,12 @@ fn unpaid_cost_parts(face: &baylee_cards_dsl::FaceDef) -> Vec<String> {
 #[test]
 fn the_spell_cost_walk_reads_a_madness_cost() {
     let face = baylee_cards_dsl::FaceDef {
-        madness: Some(baylee_cards_dsl::Cost {
-            mana: baylee_core::mana::ManaCost::ZERO,
-            parts: &[baylee_cards_dsl::CostPart::DiscardSelf],
+        rare: synthetic::rare(baylee_cards_dsl::FaceRare {
+            madness: Some(baylee_cards_dsl::Cost {
+                mana: baylee_core::mana::ManaCost::ZERO,
+                parts: &[baylee_cards_dsl::CostPart::DiscardSelf],
+            }),
+            ..baylee_cards_dsl::FaceRare::NONE
         }),
         ..synthetic::land_face("Unpaid madness fixture")
     };

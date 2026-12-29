@@ -19,34 +19,15 @@ use baylee_client_core::replay::{
 };
 use baylee_core::ids::PlayerId;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub mod host;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod local;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod projection;
-/// The browser keeps no records on disk, so its Replays list has no local
-/// rows and nothing to remove (`lobby::replays::SHOWN` hides the tab there).
-#[cfg(target_arch = "wasm32")]
-pub mod local {
-    use baylee_client_core::replay::library::Entry;
-
-    /// No record to remove in a browser.
-    pub fn delete(_file: &str) {}
-
-    /// No record kept in a browser.
-    #[must_use]
-    pub fn entries(_build: &str, _you: &str) -> Vec<Entry> {
-        Vec::new()
-    }
-}
 mod rewind;
 #[cfg(test)]
 pub(crate) mod status_tests;
 #[cfg(test)]
 mod tests;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub use host::{Bearer, HostedAccess, ReplayHost, ReplaySource};
 
 /// A replay's timeline, shared between the host and whoever draws it.

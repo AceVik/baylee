@@ -63,7 +63,7 @@ depictions) are counted, not named: they are the ones Vintage bans.
 | `scripts/shell/*.py` | `cargo tools shell` (client driving, screenshots, layouts and input checks) |
 | `scripts/release/ci_artifacts.py`, `pe_icon.py` | `cargo tools release resolve`, `verify-run`, `write`, `verify`, `installer-sums`, `pe-icon` |
 | `scripts/release/check-installers.sh` | `cargo tools release check-installers [--install] TARGET VERSION` |
-| `scripts/release/sign-archives.sh` | `baylee-update-sign release DIR` (crates/baylee-update) |
+| `scripts/release/sign-archives.sh` | `baylee-update-sign release DIR --version VERSION --commit SHA` (crates/baylee-update) |
 | `scripts/package-client.sh`, `package-installers.sh` | `cargo tools package client`, `package installers` |
 | `scripts/installers/make-art.py`, `tools.sh`, DMG settings | `cargo tools installers art`, `tools`, `dmg`, `check-dmg-layout` |
 | `scripts/site/card_status.py`, `stamp.py`, `impressum_blob.py` | `cargo tools site card-status`, `stamp`, `impressum-blob`, `check` |

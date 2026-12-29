@@ -21,15 +21,8 @@ use baylee_client_core::replay::{Perspective, Verify};
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
-// PLATFORM-TODO(browser): a page keeps no records and has no replay's host; one record store would
-// unite them.
-#[cfg(not(target_arch = "wasm32"))]
+mod local;
 mod open;
-#[cfg(target_arch = "wasm32")]
-mod open {
-    /// The browser's build opens no replay.
-    pub(in crate::lobby) fn open_replay() {}
-}
 mod share;
 mod words;
 
@@ -40,17 +33,13 @@ use share::{ShareAsked, archive, refusal, send_share, shares};
 use words::house_name;
 pub(super) use words::{local_offset, local_time, seat_deck, seat_name};
 
-/// Whether this build keeps records and plays a replay: desktop only.
-pub(crate) const SHOWN: bool = cfg!(not(any(
-    target_arch = "wasm32",
-    target_os = "android",
-    target_os = "ios"
-)));
+/// Whether this build keeps records and plays a replay: a computer and a
+/// page. A phone's list stands empty until its app has been watched doing it.
+pub(crate) const SHOWN: bool = cfg!(not(any(target_os = "android", target_os = "ios")));
 
 /// The record of the game just played here, held while its replay opens
 /// from the end screen.
 #[derive(Clone, Debug)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // a browser keeps no records to open
 pub(crate) struct MemoryRecord {
     /// The record, inflated.
     pub(crate) bytes: Arc<Vec<u8>>,
@@ -87,6 +76,8 @@ pub(crate) struct ReplaysUi {
     pub(crate) seats: Seats,
     /// Whether this visit has read the kept records.
     pub(crate) local_read: bool,
+    /// What is being read or moved of them, beside the frames.
+    under_way: local::UnderWay,
     /// Counts the visits: Central's part of the list is read anew as well.
     pub(crate) visits: u32,
     /// How far the online list is read.
@@ -423,15 +414,12 @@ pub(super) fn online_page(state: &mut LobbyState, page: &ReplayPage) {
 /// While the chapter is open: reads the kept records once a visit, and asks
 /// the gateway for the first page.
 pub(super) fn visit(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
+    local::hear_moves(&mut state);
     if !state.reads(Chapter::Games) || !matches!(state.lobby.screen(), Screen::Table) {
         return;
     }
     if SHOWN && !state.replays.local_read {
-        let build = baylee_build::short().to_string();
-        let you = ReplayPhrase::You.text(state.lobby.lang()).to_string();
-        let local = crate::replay::local::entries(&build, &you);
-        state.replays.library.set_local(local);
-        state.replays.local_read = true;
+        local::read(&mut state);
     }
     if state.replays.online == Online::Unasked {
         if state.can_use_server_replays() {

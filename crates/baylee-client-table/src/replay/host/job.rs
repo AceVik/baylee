@@ -1,6 +1,7 @@
 //! Starting asynchronous tape jobs, separate from replay presentation.
 use super::{Job, Kept, ReplayHost, ReplaySource, fetch_tape};
-use baylee_client_core::replay::{Header, Perspective, Tape, Verify};
+use crate::replay::projection::{self, Work};
+use baylee_client_core::replay::{Header, Perspective, Verify};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicU8, Ordering},
@@ -40,34 +41,18 @@ impl ReplayHost {
                     own: true,
                     hands: Vec::new(),
                 };
-                let (bytes, names) = (Arc::clone(bytes), names.clone());
-                let (progress, cancel) = (Arc::clone(&progress), Arc::clone(&cancel));
-                let projector = self.projector;
-                std::thread::Builder::new()
-                    .name("replay".into())
-                    .spawn(move || {
-                        let tape = projector(
-                            &bytes,
-                            names,
-                            header,
-                            perspective,
-                            verify,
-                            &progress,
-                            &cancel,
-                        );
-                        let _ = tx.send(tape);
-                    })
-                    .ok();
+                let work = Work {
+                    record: Arc::clone(bytes),
+                    names: names.clone(),
+                    header,
+                    perspective,
+                    verify,
+                    progress: Arc::clone(&progress),
+                    cancel: Arc::clone(&cancel),
+                };
+                (self.projector)(work, tx);
             }
-            ReplaySource::Tape { gzip } => {
-                let gzip = Arc::clone(gzip);
-                std::thread::Builder::new()
-                    .name("replay".into())
-                    .spawn(move || {
-                        let _ = tx.send(Tape::read(&gzip).map_err(|e| e.to_string()));
-                    })
-                    .ok();
-            }
+            ReplaySource::Tape { gzip } => projection::read(Arc::clone(gzip), tx),
             ReplaySource::Hosted(access) => fetch_tape(access.clone(), perspective, verify, tx),
         }
         self.job = Some(Job {
