@@ -406,8 +406,13 @@ impl World {
     /// The version of the gateway that serves with an agent connected.
     pub fn serving(&self) -> Option<String> {
         let health = self.health()?;
-        (health["agents"]["connected"] == 1)
-            .then(|| health["build"]["version"].as_str().map(str::to_owned))?
+        (health["agents"]["connected"] == 1).then(|| {
+            health["build"]["version"]
+                .as_str()
+                // "<version>+build.<n> (<commit>)".
+                .and_then(|said| said.split('+').next())
+                .map(str::to_owned)
+        })?
     }
 
     pub async fn up(&self, version: &str, within: u64) {
