@@ -115,24 +115,6 @@ pub async fn waiting(
     .map_or(Ok(0), |row| row.try_get("", "n"))
 }
 
-/// The bytes of `game`'s record, compressed; 0 for none.
-///
-/// # Errors
-///
-/// When the query fails.
-pub async fn record_size(db: &impl ConnectionTrait, game: &str) -> Result<u64, DbErr> {
-    let row = db
-        .query_one_raw(Statement::from_sql_and_values(
-            db.get_database_backend(),
-            "SELECT coalesce(sum(octet_length(data)), 0)::bigint AS bytes \
-             FROM game_record_chunk WHERE game_id = $1",
-            [game.into()],
-        ))
-        .await?;
-    let bytes: i64 = row.map_or(Ok(0), |row| row.try_get("", "bytes"))?;
-    Ok(u64::try_from(bytes).unwrap_or(0))
-}
-
 /// The pieces of `game`'s record, one gzip member each, in their order.
 ///
 /// # Errors

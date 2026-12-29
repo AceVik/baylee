@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use serde::{Deserialize, Serialize, Serializer};
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::{Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 
 use crate::admin::Refusal;
@@ -46,6 +46,15 @@ const fn counted_for(days: u16) -> Duration {
 /// How long an answer waits for its count. A client gives a gateway up after ten
 /// seconds, and what it gives up it never sees.
 const WAITS: Duration = Duration::from_secs(7);
+/// How long one sum may take in all, once it has its turn. The store ends it before
+/// that (`baylee_db::manage::period`); this is for a store that says nothing.
+const IN_ALL: Duration = Duration::from_secs(100);
+/// A sum that failed is made again only after this many times as long as it took:
+/// one the store gave up after a minute would be given up again, and cost it that
+/// minute each time a page asks. One that failed at once may be asked at once.
+const RESTS: u32 = 10;
+/// No failure is remembered for longer.
+const RESTS_AT_MOST: Duration = Duration::from_secs(600);
 /// In how many seconds whoever is told to come back is to ask again.
 const COME_BACK_SECS: u64 = 5;
 
@@ -76,6 +85,33 @@ impl Turns {
     }
 }
 
+/// Who may look for an account by a part of its name: a few at a time, because
+/// such a search reads every name there is.
+pub(super) struct Searches(Semaphore);
+
+impl Default for Searches {
+    fn default() -> Self {
+        Self(Semaphore::new(Self::AT_ONCE))
+    }
+}
+
+impl Searches {
+    const AT_ONCE: usize = 2;
+    /// How long one waits for its turn.
+    const WAITS: Duration = Duration::from_secs(3);
+
+    /// A turn, for as long as it is held.
+    pub(super) async fn turn(&self) -> Result<SemaphorePermit<'_>, Refusal> {
+        match tokio::time::timeout(Self::WAITS, self.0.acquire()).await {
+            Ok(Ok(turn)) => Ok(turn),
+            _ => Err(err(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too many searches at once",
+            )),
+        }
+    }
+}
+
 /// How far a count is that somebody asked for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Progress {
@@ -88,6 +124,8 @@ enum Progress {
 struct Count<T> {
     told: Option<(Instant, Arc<T>)>,
     making: Option<watch::Receiver<Progress>>,
+    /// Until when the last failure stands for the next.
+    rests: Option<Instant>,
 }
 
 /// The counts of one topic, one for each `K` it can be asked by.
@@ -111,6 +149,14 @@ where
         (at.elapsed() < within).then(|| Arc::clone(told))
     }
 
+    /// Whether the count `asked` for failed after so long that it is not made again
+    /// yet.
+    fn rests(&self, asked: K) -> bool {
+        let counts = self.0.lock();
+        let until = counts.get(&asked).and_then(|count| count.rests);
+        until.is_some_and(|until| Instant::now() < until)
+    }
+
     /// The count `asked` for over `days`, from `make` where none is held.
     ///
     /// It is made by a task of its own: who asked may be gone before it is done,
@@ -127,6 +173,9 @@ where
         if let Some(told) = self.told(asked, counted_for(days)) {
             return Ok(told);
         }
+        if self.rests(asked) {
+            return Err(could_not());
+        }
         let mut made = self.made(turns, asked, days, make);
         let progress = tokio::time::timeout(WAITS, made.wait_for(|of| *of != Progress::Counting));
         let progress = match progress.await {
@@ -138,10 +187,7 @@ where
         match (progress, self.told(asked, Duration::MAX)) {
             (Progress::Counted | Progress::Counting, Some(told)) => Ok(told),
             (Progress::Counting, None) => Err(come_back()),
-            (Progress::Counted | Progress::Failed, _) => {
-                let failed = "the gateway could not count this";
-                Err(err(StatusCode::INTERNAL_SERVER_ERROR, failed).into_response())
-            }
+            (Progress::Counted | Progress::Failed, _) => Err(could_not()),
         }
     }
 
@@ -157,6 +203,7 @@ where
         let count = counts.entry(asked).or_insert(Count {
             told: None,
             making: None,
+            rests: None,
         });
         if let Some(making) = &count.making
             && *making.borrow() == Progress::Counting
@@ -170,20 +217,38 @@ where
         let (counts, turn) = (Arc::clone(&self.0), Arc::clone(turns.of(days)));
         tokio::spawn(async move {
             let _turn = turn.acquire_owned().await;
-            // Why it failed is in the log already.
-            let progress = match make.await {
-                Ok(told) => {
-                    if let Some(count) = counts.lock().get_mut(&asked) {
-                        count.told = Some((Instant::now(), Arc::new(told)));
-                    }
-                    Progress::Counted
+            let began = Instant::now();
+            let made = tokio::time::timeout(IN_ALL, make).await;
+            if made.is_err() {
+                tracing::warn!(days, "a sum took too long and was given up");
+            }
+            let mut counts = counts.lock();
+            let count = counts.get_mut(&asked);
+            // Why it failed otherwise is in the log already.
+            let progress = if let Ok(Ok(told)) = made {
+                if let Some(count) = count {
+                    count.told = Some((Instant::now(), Arc::new(told)));
+                    count.rests = None;
                 }
-                Err(_) => Progress::Failed,
+                Progress::Counted
+            } else {
+                if let Some(count) = count {
+                    let rests = (began.elapsed() * RESTS).min(RESTS_AT_MOST);
+                    count.rests = Some(Instant::now() + rests);
+                }
+                Progress::Failed
             };
+            drop(counts);
             says.send_replace(progress);
         });
         making
     }
+}
+
+/// The answer to whoever asked for a count that failed.
+fn could_not() -> Response {
+    let failed = "the gateway could not count this";
+    err(StatusCode::INTERNAL_SERVER_ERROR, failed).into_response()
 }
 
 /// The answer to whoever asked for a count that takes longer than they wait. A
@@ -287,6 +352,56 @@ mod tests {
         let week = counts.or(&turns, 7, 7, making(&made, 1));
         let (year, week) = tokio::join!(year, week);
         assert_eq!((status(year), status(week)), (LATER, Ok(1)));
+    }
+
+    /// A sum the store gives up after a minute is not begun again by every page that
+    /// asks, nor one the store never answers.
+    #[tokio::test(start_paused = true)]
+    async fn a_count_that_took_long_to_fail_rests() {
+        let (counts, turns) = (Counts::default(), Turns::new(8));
+        let failed = Err((StatusCode::INTERNAL_SERVER_ERROR, false));
+        let begun = Arc::new(AtomicU32::new(0));
+        let ask = async |secs: u64| {
+            let begun = Arc::clone(&begun);
+            let make = async move {
+                begun.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_secs(secs)).await;
+                Err(err(StatusCode::SERVICE_UNAVAILABLE, "gave it up"))
+            };
+            status(counts.or(&turns, 365, 365, make).await)
+        };
+        let times = || begun.load(Ordering::SeqCst);
+        assert_eq!(ask(30).await, LATER);
+        tokio::time::advance(Duration::from_secs(25)).await;
+        for _ in 0..5 {
+            assert_eq!(ask(30).await, failed);
+            tokio::time::advance(Duration::from_secs(50)).await;
+        }
+        assert_eq!(
+            times(),
+            1,
+            "it took thirty seconds and rests for three hundred"
+        );
+        tokio::time::advance(Duration::from_secs(100)).await;
+        // One without any end is given up, and rests as long as any may.
+        assert_eq!((ask(10_000).await, times()), (LATER, 2));
+        tokio::time::advance(IN_ALL).await;
+        assert_eq!(ask(0).await, failed);
+        tokio::time::advance(RESTS_AT_MOST.saturating_sub(Duration::from_secs(5))).await;
+        assert_eq!((ask(0).await, times()), (failed, 2));
+        tokio::time::advance(Duration::from_secs(10)).await;
+        assert_eq!((ask(0).await, times()), (failed, 3));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_search_at_once_and_the_third_waits_a_moment() {
+        let searches = Searches::default();
+        let (one, two) = (searches.turn().await, searches.turn().await);
+        assert!(one.is_ok() && two.is_ok());
+        let refused = searches.turn().await.err().map(|(status, _)| status);
+        assert_eq!(refused, Some(StatusCode::TOO_MANY_REQUESTS));
+        drop(one);
+        assert!(searches.turn().await.is_ok());
     }
 
     #[tokio::test(start_paused = true)]

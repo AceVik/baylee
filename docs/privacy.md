@@ -771,7 +771,8 @@ administration from the client"):
   administrator of Central is told it by Central, in their own client, with
   rating and rank, under the same switch of Central's as above, and the gateway
   does not learn it. No action, no chat.
-- **Sums** over a period, since 0.5.5 with what a single deck had.
+- **Sums** over a period: commanders, colours and cards from five decks on, and
+  since 0.5.5 those of a single deck where that same setting is on.
 - **What it writes:** a ban as below, a card block, an announcement, and in the
   log the act, the id it was about and the administrator's account at Central,
   never what was typed. A line said to a table is in memory for two minutes.

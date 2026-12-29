@@ -25,8 +25,8 @@ async fn the_period_before_is_what_was_told_then() {
 
     for days in [7, 30] {
         let then = now - Duration::days(days.into());
-        let told = statistics::of(db, now, days, &[]).await.expect("sums");
-        let was = statistics::of(db, then, days, &[]).await.expect("sums");
+        let told = statistics::of(db, now, days, &[], 1).await.expect("sums");
+        let was = statistics::of(db, then, days, &[], 1).await.expect("sums");
         assert_eq!(told.before.accounts, was.accounts, "{days} days");
         assert_eq!(told.before.lengths, was.lengths);
         assert_eq!(told.before.ends, was.ends);

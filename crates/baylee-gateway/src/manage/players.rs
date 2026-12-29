@@ -206,6 +206,11 @@ async fn players(
     }
     let now = OffsetDateTime::now_utc();
     let sought = Sought::parse(&asked.q);
+    let _turn = if asked.q.trim().is_empty() {
+        None
+    } else {
+        Some(state.manage.searches.turn().await?)
+    };
     let (rows, total) = store::search(&state.db, &sought, now, asked.offset)
         .await
         .map_err(|e| db_failed(&e))?;

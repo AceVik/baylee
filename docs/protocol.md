@@ -5395,12 +5395,12 @@ above, the same bounds, the same headers.
 | `GET /manage/statistics/ai?days=` | each level of the house AI and each language model against people and against AIs: games, wins, lengths, answers the house gave for it |
 | `GET /manage/statistics/modes?days=` | each kind of game a person sat in: begun, won, lost, given up, left |
 | `GET /manage/games?kind=&format=&player=&name=&day=&before=` | the finished games, the newest first, 25 a page; `next` is the next page's `before`. A chair says who sat there: a handle, or which level of the house AI or which model (`mind`), and with which `colours` and `commander`. `player` is an account's id, `name` a part of a display name, `#tag` or both |
-| `GET /manage/games/{id}/decks` | every chair's commanders, deck and sideboard, a line for each name (`4 Forest`), out of the game's record: `404` where that is gone. `409` while the game is played: its decks are hidden cards, which only a followed table shows (§"What the administrator sees"). Without `BAYLEE_ADMIN_WATCH_EVERYTHING=on` it is `{"switched_off": true, "decks": []}` |
+| `GET /manage/games/{id}/decks` | every chair's commanders, deck and sideboard, a line for each name (`4 Forest`), out of the game's record: `404` where that is gone. `409` while the game is played: its decks are hidden cards, which only a followed table shows (§"What the administrator sees"); read from a record that is whole, `404` for one that is not. Without `BAYLEE_ADMIN_WATCH_EVERYTHING=on` it is `{"switched_off": true, "decks": []}`. While the asker sits at a table, on any of its chairs, or in a draft with somebody who played it, it is `{"seated": true, "decks": []}` |
 | `GET /manage/games/{id}/looks` | what the seats of a game the caller may follow wear, by seat: the answer of `GET /games/{id}/cosmetics`. `404` for any other game (§"Watching as an administrator") |
-| `POST /manage/games/{id}/look-art` | a picture one of them wears: the question and the answers of `POST /games/{id}/event-art`. Its pages have a budget of their own, 900 a minute for a session |
+| `POST /manage/games/{id}/look-art` | a picture one of them wears: the question and the answers of `POST /games/{id}/event-art`. Its pages have a budget of their own, 900 a minute for a session, and the last place for a picture is left to the players: `429` then |
 | `GET /manage/players?q=&offset=` | the accounts, guests among them, 50 a page: `Name#Tag`, since when, the UTC day they were here last, games, the ban in force. Searched by a part of the display name, `#tag` or both; a sign-in name is neither shown nor searched |
 | `GET /manage/players/{id}` | one of them: beside that how many decks, the latest ten games and the latest twenty bans |
-| `GET /manage/players/{id}/decks` | the decks it keeps at this gateway, those saved last first, at most 200, in the same lines. Decks an account keeps at Central are encrypted there and are read by nobody but their player. `switched_off` as above |
+| `GET /manage/players/{id}/decks` | the decks it keeps at this gateway, those saved last first, at most 200, in the same lines. Decks an account keeps at Central are encrypted there and are read by nobody but their player. `switched_off` and `seated` as above; their own are always the asker's to read |
 | `GET /manage/cards?q=` | the cards with the text in their English name, how far this build plays each, and the block in force |
 | `GET /manage/cards/blocks?offset=` | the blocks and their history, those in force first |
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
@@ -5462,10 +5462,11 @@ server cannot do it yet, and everything else works.
   the page says so. The gateway is not told, and whoever
   administers only the gateway sees the pseudonyms: that a host learns no name of
   a ranked player is Central's promise to them.
-- What a single deck had is listed (`listed_from` is 1 since 0.5.5; before it a
-  commander, a colour identity or a card needed five): an administrator may know
-  who played what (owner, 28.12.2026). A share of wins still needs `share_from`
-  decided decks, because it says nothing of fewer.
+- A commander, a colour identity or a card is listed from `listed_from` decks on:
+  five, or one where `BAYLEE_ADMIN_WATCH_EVERYTHING=on` lets an administrator
+  know who played what (owner, 28.12.2026). With the switch off a list from one
+  deck on would be a way round it. A share of wins needs `share_from` decided
+  decks either way, because it says nothing of fewer.
 - Every sum of `/manage/statistics` is counted at most once a minute for a period
   of up to 30 days and once in ten for a longer one, in one read-only transaction
   whose queries end after a minute. Each has the period before beside it.
@@ -5478,6 +5479,12 @@ server cannot do it yet, and everything else works.
   when it is; where there is none, `503` with `Retry-After`: it is still being
   counted. `500`: it could not be counted, and the log says why. A client from
   before 0.5.5 takes both for a gateway without an answer and asks again.
+- **One sum has a limit in all**: its transaction ends after 90 seconds and the
+  task after 100. One that failed is not counted again for ten times as long as it
+  took, ten minutes at the most, and answers `500` meanwhile.
+- **A search by name** (`q` of the players, `name` of the games) may read a whole
+  table. Two run at once and a third waits three seconds for its turn (`429`
+  then), each in a read-only transaction whose queries end after three seconds.
 - **What the records say is added up in the background** (`src/tallies.rs`,
   `baylee_db::manage::tallies`): one finished game after the other, the newest
   first and the older ones as well, with a rest after each that is longer than

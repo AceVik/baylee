@@ -541,9 +541,11 @@ async fn the_answers_are_those_the_page_was_built_from() {
 }
 
 /// The decks of the finished game `over`, and the one `player` keeps.
-fn what_was_played_is_told(house: &House, admin: &str, player: &str, over: String) {
+fn what_was_played_is_told(house: &House, admin: &str, player: &str, over: &str) {
     // What both played, by its record.
-    let decks = Question::GameDecks { game: over };
+    let decks = Question::GameDecks {
+        game: over.to_owned(),
+    };
     let real: Value = answer(house, admin, &decks);
     let made = serde_json::from_str(made_up::GAME_DECKS).expect("json");
     same_shape(&decks.path(), &real, &made);
@@ -568,6 +570,44 @@ fn what_was_played_is_told(house: &House, admin: &str, player: &str, over: Strin
         panic!("one deck: {kept:?}");
     };
     assert_eq!(deck.lines, *mine, "the deck as it was played");
+    assert_eq!(listed_from(house, admin), 1);
+    nobody_reads_an_opponents_deck(house, admin, player, over);
+}
+
+/// An administrator who sits at a table with `player` reads neither the decks of
+/// the finished game `over`, which that player was in, nor those they keep, from
+/// when they sit down until they leave. Another administrator does.
+fn nobody_reads_an_opponents_deck(house: &House, admin: &str, player: &str, over: &str) {
+    let me = account_of(house, player);
+    let decks = |bearer: &str| -> [(bool, usize); 2] {
+        let game = Question::GameDecks {
+            game: over.to_owned(),
+        };
+        let game: GameDecks = answer(house, bearer, &game);
+        let kept: Decks = answer(house, bearer, &Question::PlayerDecks { id: me.clone() });
+        [
+            (game.seated, game.decks.len()),
+            (kept.seated, kept.decks.len()),
+        ]
+    };
+    let playing = house.plays(ADMIN);
+    let table = room(house, player);
+    let told = decks(admin);
+    assert!(told.iter().all(|(seated, n)| !seated && *n > 0), "{told:?}");
+    join(house, &playing, &table);
+    assert_eq!(decks(admin), [(true, 0), (true, 0)]);
+    let colleague = house.stub.sign_in_admin(house.port(), COLLEAGUE, 0);
+    assert_eq!(decks(&colleague), told);
+    // Their own are theirs to read, also there.
+    let own = Question::PlayerDecks {
+        id: account_of(house, &playing),
+    };
+    let own: Decks = answer(house, admin, &own);
+    assert_eq!((own.seated, own.decks.len()), (false, 1));
+    let leave = format!("/lobby/games/{table}/leave");
+    let (status, body) = http(house.port(), "POST", &leave, Some(&playing), "");
+    assert_eq!(status / 100, 2, "{body}");
+    assert_eq!(decks(admin), told);
 }
 
 /// Cards are for the administrators of a gateway whose operator said so; the
@@ -586,6 +626,14 @@ async fn nobody_reads_a_deck_where_the_operator_did_not_let_them() {
         let told = house.read(&admin, &path);
         assert_eq!(told, json!({"switched_off": true, "decks": []}), "{path}");
     }
+    // Nor out of the sums: what a single deck had is in none of them.
+    assert_eq!(listed_from(&house, &admin), 5);
+}
+
+/// From how many decks on a sum lists a commander, a colour identity or a card.
+fn listed_from(house: &House, admin: &str) -> u64 {
+    let sums = house.read(admin, "/manage/statistics?days=7");
+    sums["listed_from"].as_u64().expect("a number")
 }
 
 /// A whole game, from the engine's log to the page: its cards, who began, who
@@ -650,7 +698,7 @@ async fn a_finished_game_is_added_up_in_the_background() {
         told.coverage.iter().map(|of| of.never).sum::<u64>()
     );
 
-    what_was_played_is_told(&house, &admin, &player, over);
+    what_was_played_is_told(&house, &admin, &player, &over);
 
     let told: Balance = answer(&house, &admin, &balance);
     assert_eq!(
@@ -667,8 +715,8 @@ async fn a_finished_game_is_added_up_in_the_background() {
     let told: People = answer(&house, &admin, &people);
     assert_eq!(told.hours.iter().flatten().sum::<u64>(), 1);
     assert_eq!((told.players.now, told.players.before), (1, 0));
-    // The administrator has an account as well, and played nothing.
-    assert_eq!((told.newcomers.now, told.accounts), (2, 2));
+    // The two administrators have accounts as well, and played nothing.
+    assert_eq!((told.newcomers.now, told.accounts), (3, 3));
 
     let told: Connections = answer(&house, &admin, &connections);
     assert_eq!(

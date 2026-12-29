@@ -10,9 +10,6 @@ use super::period::{Reading, chairs, games};
 
 /// The commanders listed.
 const COMMANDERS: usize = 500;
-/// How many decks a commander or a colour identity must have been played with
-/// to be listed: an administrator reads of every one.
-pub const LISTED_FROM: i64 = 1;
 /// The name of the migration that taught the records their kind.
 const KINDS: &str = "m20261225_000044_administration";
 
@@ -110,7 +107,8 @@ pub struct Lengths {
 /// The games begun in the last `days` UTC days, today among them, in counts.
 /// Everything is read as of one moment, so the sums agree. A game without an
 /// end is counted as cut off unless it is among `running`; those have not ended
-/// and are in the daily counts alone.
+/// and are in the daily counts alone. A commander or a colour identity is listed
+/// from `listed_from` decks on.
 ///
 /// # Errors
 ///
@@ -120,6 +118,7 @@ pub async fn of(
     now: OffsetDateTime,
     days: u16,
     running: &[String],
+    listed_from: i64,
 ) -> Result<Statistics, DbErr> {
     let reading = Reading::begin(db, now, days, running).await?;
     let first = Some(reading.from().date());
@@ -165,10 +164,10 @@ pub async fn of(
                  GROUP BY 1 \
              UNION ALL SELECT now, 'commander', NULL, commander::text, count(*) FROM c \
                  WHERE now AND seated = 'person' AND commander IS NOT NULL \
-                 GROUP BY 1, 4 HAVING count(*) >= {LISTED_FROM} \
+                 GROUP BY 1, 4 HAVING count(*) >= {listed_from} \
              UNION ALL SELECT now, 'colours', NULL, colours, count(*) FROM c \
                  WHERE now AND seated = 'person' AND colours IS NOT NULL \
-                 GROUP BY 1, 4 HAVING count(*) >= {LISTED_FROM} \
+                 GROUP BY 1, 4 HAVING count(*) >= {listed_from} \
              ORDER BY 3, 4"
         ))
         .await?;

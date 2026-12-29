@@ -7,21 +7,26 @@
 //! (`BAYLEE_ADMIN_WATCH_EVERYTHING`): the terms that come with a gateway tell its
 //! players that nobody there sees them, and stay true until the operator, whose
 //! own terms then say otherwise, switches it on.
+//!
+//! An administrator who plays reads no deck of whoever they play with, as they
+//! follow no game they sit in ([`meets`]).
 
 use std::io::{BufRead as _, Read as _};
 
-use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
 use axum::routing::get;
+use axum::{Extension, Router};
 use baylee_core::preset::{DeckEntry, GamePreset};
 use baylee_db::manage::{decks as store, tallies};
 use serde::{Deserialize, Serialize};
 
 use super::orders::id_of;
 use crate::admin::{Refusal, db_failed};
+use crate::central::Administrator;
 use crate::lobby::LobbyState;
+use crate::routes::watch::unseen::seated;
 use crate::{Shared, err};
 
 /// How long a record's first line may be, unpacked.
@@ -52,6 +57,9 @@ pub(crate) struct ManageGameDecks {
     /// @description `true` when the gateway's operator lets no administrator see cards: then none are here.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     switched_off: bool,
+    /// @description `true` when somebody who sat there sits at a table or in a draft with the caller now: then none are here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    seated: bool,
     /// @description The deck of each chair, in seat order.
     decks: Vec<DeckLines>,
 }
@@ -98,6 +106,34 @@ fn lines(cards: &[DeckEntry]) -> Vec<String> {
         .collect()
 }
 
+/// Whether the administrator `account` sits at a table that is not over, or in a
+/// draft, with any of `others`: by the test that keeps them from following such a
+/// game, a chair handed over and a pairing of the draft they are in included. A
+/// table that still waits counts, for its decks are chosen. Nobody is an opponent
+/// of their own.
+///
+/// A ranked chair is a pseudonym here and no account: Central gives nobody the
+/// administration who plays a ranked match.
+fn meets(state: &Shared, account: &str, others: &[String]) -> bool {
+    let mut others = others.iter().filter(|other| *other != account).peekable();
+    if others.peek().is_none() {
+        return false;
+    }
+    let others: Vec<&String> = others.collect();
+    if others
+        .iter()
+        .any(|other| state.drafts.together(account, other))
+    {
+        return true;
+    }
+    let lobby = state.lobby.lock();
+    lobby
+        .games
+        .values()
+        .filter(|game| game.state != LobbyState::Over && seated(game, account))
+        .any(|game| others.iter().any(|other| seated(game, other)))
+}
+
 /// `GET /manage/games/{id}/decks`: what was played in a finished game.
 ///
 /// @route GET /manage/games/{id}/decks
@@ -106,16 +142,18 @@ fn lines(cards: &[DeckEntry]) -> Vec<String> {
 /// @summary The decks of a finished game, for its gateway's administrator
 /// @description The deck, sideboard and commanders of every chair, as the game's
 /// record has them. A game that is still being played is refused: its decks are
-/// hidden cards. None unless `BAYLEE_ADMIN_WATCH_EVERYTHING=on`. A read is not
+/// hidden cards. None unless `BAYLEE_ADMIN_WATCH_EVERYTHING=on`, and none while the
+/// caller sits at a table or in a draft with somebody who played it. A read is not
 /// logged.
 /// @tag Administration
 /// @security bearer
 /// @path-param id: String "The game's id"
-/// @return 404: `$ErrorBody` "No such game, or its record is gone, holds no deck or is over 8 MiB"
+/// @return 404: `$ErrorBody` "No such game, or its record is gone or not whole, holds no deck or is over 8 MiB"
 /// @return 409: `$ErrorBody` "It is still being played"
 /// @insert `ManageRefusals`
 async fn of_game(
     State(state): State<Shared>,
+    Extension(admin): Extension<Administrator>,
     Path(id): Path<String>,
 ) -> Result<Json<ManageGameDecks>, Refusal> {
     let none = || err(StatusCode::NOT_FOUND, "no deck of that game is on record");
@@ -125,6 +163,7 @@ async fn of_game(
     if !state.manage.shows_everything() {
         return Ok(Json(ManageGameDecks {
             switched_off: true,
+            seated: false,
             decks: Vec::new(),
         }));
     }
@@ -132,11 +171,21 @@ async fn of_game(
     if game == Some(LobbyState::Playing) {
         return Err(err(StatusCode::CONFLICT, "that game is still being played"));
     }
-    let bytes = tallies::record_size(&state.db, &id)
+    let recorded = store::recorded(&state.db, &id)
         .await
-        .map_err(|e| db_failed(&e))?;
+        .map_err(|e| db_failed(&e))?
+        .ok_or_else(none)?;
+    let bytes = u64::try_from(recorded.bytes).unwrap_or(0);
     if bytes == 0 || bytes > crate::replays::MAX_RECORD_BYTES {
         return Err(none());
+    }
+    let sat: Vec<String> = recorded.sat.iter().map(uuid::Uuid::to_string).collect();
+    if meets(&state, admin.live.account(), &sat) {
+        return Ok(Json(ManageGameDecks {
+            switched_off: false,
+            seated: true,
+            decks: Vec::new(),
+        }));
     }
     let packed = tallies::record(&state.db, &id)
         .await
@@ -149,6 +198,7 @@ async fn of_game(
         .ok_or_else(none)?;
     Ok(Json(ManageGameDecks {
         switched_off: false,
+        seated: false,
         decks,
     }))
 }
@@ -160,6 +210,9 @@ pub(crate) struct ManagePlayerDecks {
     /// @description `true` when the gateway's operator lets no administrator see cards: then none are here.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     switched_off: bool,
+    /// @description `true` when this player sits at a table or in a draft with the caller now: then none are here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    seated: bool,
     /// @description At most 200, those saved last first.
     decks: Vec<KeptDeck>,
 }
@@ -190,8 +243,8 @@ pub(crate) struct KeptDeck {
 /// @summary The decks of one account, for its gateway's administrator
 /// @description The decks an account keeps at this gateway, with their cards. A
 /// deck that lies encrypted at Baylee Central is not here and nobody but its
-/// player reads it. None unless `BAYLEE_ADMIN_WATCH_EVERYTHING=on`. A read is not
-/// logged.
+/// player reads it. None unless `BAYLEE_ADMIN_WATCH_EVERYTHING=on`, and none while
+/// the caller sits at a table or in a draft with them. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @path-param id: String format=uuid "The account's id at this gateway"
@@ -199,18 +252,27 @@ pub(crate) struct KeptDeck {
 /// @insert `ManageRefusals`
 async fn of_player(
     State(state): State<Shared>,
+    Extension(admin): Extension<Administrator>,
     Path(id): Path<String>,
 ) -> Result<Json<ManagePlayerDecks>, Refusal> {
     let id = id_of(&id, "no such account")?;
-    if !state.manage.shows_everything() {
-        return Ok(Json(ManagePlayerDecks {
-            switched_off: true,
+    let withheld = |switched_off| {
+        Ok(Json(ManagePlayerDecks {
+            switched_off,
+            seated: !switched_off,
             decks: Vec::new(),
-        }));
+        }))
+    };
+    if !state.manage.shows_everything() {
+        return withheld(true);
+    }
+    if meets(&state, admin.live.account(), &[id.to_string()]) {
+        return withheld(false);
     }
     let decks = store::of(&state.db, id).await.map_err(|e| db_failed(&e))?;
     Ok(Json(ManagePlayerDecks {
         switched_off: false,
+        seated: false,
         decks: decks
             .into_iter()
             .map(|deck| KeptDeck {

@@ -1,6 +1,6 @@
 //! The two periods a sum is asked of: the last so many days, and as many before
 //! them. Everything is read as of one moment, so the sums agree, and no query
-//! may take longer than [`AT_MOST`].
+//! nor the whole may take longer than [`AT_MOST`] says.
 //!
 //! A sum reads the games of both periods **once**, with who sat there where it
 //! asks for it ([`games`], [`chairs`]), and adds up what it
@@ -21,10 +21,12 @@ use super::{END, PLAYED, SAT, settled};
 pub const MAX_DAYS: u16 = 365;
 
 /// What a sum's transaction is read with. No query takes longer than the first
-/// line says. It leaves the other cores to the games, and needs no shared memory,
+/// line says, and the whole no longer than the second, or the store ends it. It
+/// leaves the other cores to the games, and needs no shared memory,
 /// of which a database in a container has little; it sorts in memory what a year
 /// of games is; and compiling a query takes longer than running these.
 const AT_MOST: &str = "SET LOCAL statement_timeout = '60s'; \
+    SET LOCAL transaction_timeout = '90s'; \
     SET LOCAL max_parallel_workers_per_gather = 0; \
     SET LOCAL work_mem = '64MB'; \
     SET LOCAL jit = off";
