@@ -238,6 +238,47 @@ fn a_choice_refused_for_its_generation_is_sent_again_in_the_next_one() {
     }
 }
 
+/// Central had taken the first attempt, and only its answer was lost. Its
+/// certificate comes between the refusal and the next attempt. That attempt is
+/// the same command for the same head, so Central answers with the receipt of
+/// the first, and nothing is left to send.
+#[test]
+fn a_choice_certified_between_its_refusal_and_the_next_attempt_counts_once() {
+    let table = Table::default();
+    let first = status(1);
+    table.observe(first.clone());
+    let mut socket = table.attach(&first).unwrap();
+    socket.has_view = true;
+    table.lock().shown = Some(first.head);
+    socket.enqueue(&answer());
+    let start = Instant::now();
+    let sent = |now| match table.submission(now) {
+        Some(SeatRequest::Submit {
+            fence,
+            expected,
+            command_id,
+            body,
+        }) => Some((fence, (expected, command_id, body))),
+        None => None,
+        Some(_) => panic!("not a submission"),
+    };
+    let (_, choice) = sent(start).unwrap();
+    table.answered(choice.1, Err(Error::Unavailable), start);
+    let later = start + Duration::from_secs(2);
+    assert_eq!(sent(later), Some((first.fence, choice.clone())));
+    table.answered(choice.1, Err(Error::Conflict), later);
+
+    let mut next = status(2);
+    table.observe(next.clone());
+    next.head.position += 1;
+    table.observe(next.clone());
+    assert_eq!(sent(later), Some((next.fence, choice.clone())));
+    table.answered(choice.1, Ok(next.head.position), later);
+    assert_eq!(table.lock().acknowledged, next.head.position);
+    table.observe(next);
+    assert_eq!(sent(later + Duration::from_secs(60)), None);
+}
+
 #[test]
 fn the_ranked_relay_uses_only_a_fixed_trusted_socket_path() {
     assert_eq!(

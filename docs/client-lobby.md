@@ -484,8 +484,17 @@ two hosts are back.
 A choice that Central refuses with `Conflict` waits for the next status
 (`net/replica.rs`). If only the generation was out of date and the match is
 still at the head the choice answers, the same command is sent again under the
-new one: Central counts it once. Otherwise the choice is dropped and a fresh
-snapshot asks what there is to ask.
+new one. Otherwise the choice is dropped and a fresh snapshot asks what there is
+to ask.
+
+It cannot be carried out twice. Central keeps every command of a match by its ID
+across generations and looks there before anything else: the same player, parent
+and body get the receipt of the first attempt, certified or not, and anything
+else under that ID is a conflict. So a certificate that comes between the
+refusal and the next attempt changes nothing but the head. Nor can it answer
+another question: it names the head the player saw it at, position and chain,
+which is every input of the match up to there. The engines ask the same there,
+whoever hosts, and Central takes a new command at its present head only.
 
 ## LAN party
 
