@@ -2614,6 +2614,7 @@ dependencies = [
  "baylee-mcp",
  "baylee-media",
  "baylee-metered",
+ "baylee-package",
  "baylee-protocol",
  "baylee-seal",
  "baylee-seat",

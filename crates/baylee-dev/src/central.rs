@@ -71,6 +71,14 @@ pub const GATEWAY_TESTS: &[&str] = &[
 /// The gateway's end-to-end tests, one program with a module for each file,
 /// and the schema suite, as cargo selects them to build and then to run.
 const GATEWAY_E2E: [&str; 4] = ["-p", "baylee-gateway", "--test", "e2e"];
+const GATEWAY_E2E_PACKAGES: [&str; 6] = [
+    "-p",
+    "baylee-gateway",
+    "--features",
+    "test-packages",
+    "--test",
+    "e2e",
+];
 const SCHEMA_SUITE: [&str; 4] = ["-p", "baylee-db", "--test", "schema"];
 
 /// How a suite is built: the lockfile as committed, or an explicit local
@@ -316,6 +324,12 @@ pub enum Only {
     /// The ranked runner: an AI account fills a person's search and they
     /// play the game, and two AIs meet in the carousel.
     AiPlayers,
+    /// The joint test's ranked matches across gateways, on a build for tests.
+    Across,
+    /// The joint test's cases of a host that does not come back.
+    GoesOn,
+    /// The joint test's cases of two hosts that disagree, and second runs.
+    More,
 }
 
 impl Only {
@@ -327,6 +341,9 @@ impl Only {
         match self {
             Self::AiPlayers => ("e2e_central::ranked::runners::", 2, 1200),
             Self::Ranked => ("e2e_central::ranked::", 5, 2100),
+            Self::Across => ("e2e_central::ranked::replication::across::", 7, 3000),
+            Self::GoesOn => ("e2e_central::ranked::replication::goes_on::", 10, 7200),
+            Self::More => ("e2e_central::ranked::replication::more::", 15, 7200),
             _ if special => (
                 "e2e_central::central_login_migrates_then_restores_and_admits_without_the_legacy_password",
                 1,
@@ -334,6 +351,17 @@ impl Only {
             ),
             Self::Everything | Self::Challenges => ("e2e_central::", 6, 2400),
         }
+    }
+}
+
+/// The fixture's memory, its data's room and how many cases run beside each
+/// other. The joint test has a database for each case, some thirty migrated
+/// ones; its cases mostly wait for Central's clocks, so three run at once.
+const fn room(joint: bool) -> (&'static str, u64, &'static str) {
+    if joint {
+        ("4g", 2 << 30, "--test-threads=3")
+    } else {
+        ("1g", 536_870_912, "--test-threads=1")
     }
 }
 
@@ -349,7 +377,10 @@ pub fn integration(
 ) -> Result<i32> {
     let next = next.map(next_build).transpose()?;
     let challenges_only = only == Only::Challenges;
-    let ranked_only = matches!(only, Only::Ranked | Only::AiPlayers);
+    let ranked_only = matches!(
+        only,
+        Only::Ranked | Only::AiPlayers | Only::Across | Only::GoesOn | Only::More
+    );
     let options = cargo_options(config)?;
     let publisher = integration_publisher()?;
     let special = challenges_only
@@ -361,7 +392,13 @@ pub fn integration(
     if !failure && (ranked_only || !special) {
         build_ranked_agents(&options, cancel)?;
     }
-    build_tests(&options, &GATEWAY_E2E, cancel)?;
+    let joint = matches!(only, Only::Across | Only::GoesOn | Only::More);
+    let suite: &[&str] = if joint {
+        &GATEWAY_E2E_PACKAGES
+    } else {
+        &GATEWAY_E2E
+    };
+    build_tests(&options, suite, cancel)?;
     ensure!(
         !cancel.is_some_and(Path::exists),
         "fixture cancelled by its owner"
@@ -376,7 +413,8 @@ pub fn integration(
     // filesystem (`fixture::wal_bounds`). The tmpfs counts against the
     // container's memory, which peaked at 425 of 512 MiB on 256 MiB
     // (04.12.2026), so both have room to spare now.
-    with_postgres("baylee-central-e2e", "1g", 536_870_912, failure, |pg| {
+    let (memory, data, threads) = room(joint);
+    with_postgres("baylee-central-e2e", memory, data, failure, |pg| {
         // The secrets are generated hex, never caller-provided SQL.
         pg.sql(&bootstrap(&migrator, &runtime, &legacy))?;
         println!(
@@ -384,22 +422,21 @@ pub fn integration(
             pg.version()?
         );
         let (selector, expected, seconds) = only.selection(special);
-        let mut test = test_command(
-            &options,
-            &[
-                "-p",
-                "baylee-gateway",
-                "--test",
-                "e2e",
-                "--",
-                selector,
-                "--ignored",
-                "--test-threads=1",
-                // It holds servers up for clients (`central chat`).
-                "--skip",
-                "chat_servers",
-            ],
-        );
+        let mut arguments = suite.to_vec();
+        arguments.extend([
+            "--",
+            selector,
+            "--ignored",
+            threads,
+            // It holds servers up for clients (`central chat`).
+            "--skip",
+            "chat_servers",
+        ]);
+        // The joint test says what it saw.
+        if joint {
+            arguments.push("--nocapture");
+        }
+        let mut test = test_command(&options, &arguments);
         if let Some(publisher) = &publisher {
             test.env("BAYLEE_CHALLENGE_BINARY", publisher);
         }
@@ -461,6 +498,38 @@ fn bootstrap(migrator: &str, runtime: &str, legacy: &str) -> String {
         "central_single_test",
         "central_runners_test",
         "central_carousel_test",
+        "central_across_a_test",
+        "central_across_b_test",
+        "central_across_d_test",
+        "central_across_e_test",
+        "central_across_f_test",
+        "central_across_g_test",
+        "central_across_h_test",
+        "central_goes_on_a_test",
+        "central_goes_on_b_test",
+        "central_goes_on_c_test",
+        "central_goes_on_d_test",
+        "central_goes_on_e_test",
+        "central_goes_on_f_test",
+        "central_goes_on_g_test",
+        "central_goes_on_h_test",
+        "central_goes_on_i_test",
+        "central_goes_on_j_test",
+        "central_own_a_test",
+        "central_own_b_test",
+        "central_own_c_test",
+        "central_own_d_test",
+        "central_more_e_test",
+        "central_more_f_test",
+        "central_more_g_test",
+        "central_more_h_test",
+        "central_own_e_test",
+        "central_more_j_test",
+        "central_more_k_test",
+        "central_more_l_test",
+        "central_more_m_test",
+        "central_more_n_test",
+        "central_more_o_test",
     ]));
     sql
 }

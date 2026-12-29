@@ -11,12 +11,21 @@ use baylee_account::ranked::replica::{Head, Phase, SeatRequest, SeatStatus};
 use baylee_engine::choice::PlayerAction;
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "test-packages")]
+#[path = "replication/across.rs"]
+mod across;
 #[path = "replication/authority.rs"]
 mod authority;
+#[cfg(feature = "test-packages")]
+#[path = "replication/goes_on.rs"]
+mod goes_on;
 #[path = "replication/home.rs"]
 mod home;
 #[path = "replication/host.rs"]
 mod host;
+#[cfg(feature = "test-packages")]
+#[path = "replication/more.rs"]
+mod more;
 #[path = "replication/seats.rs"]
 mod seats;
 #[path = "replication/witnesses.rs"]

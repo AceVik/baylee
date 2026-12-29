@@ -101,6 +101,11 @@ fn offers(player: &Player, match_id: Id, expected: &[&Registered]) -> RankedHost
                 expected.len() - 1
             );
             for h in hosts {
+                // Central's own gateway has none of its own to show.
+                if h.document.is_none() && h.offer.host.terms.is_none() {
+                    println!("SAW a host is listed with no terms of its own");
+                    continue;
+                }
                 let doc = h
                     .document
                     .as_ref()
@@ -112,7 +117,16 @@ fn offers(player: &Player, match_id: Id, expected: &[&Registered]) -> RankedHost
         }
         assert!(
             Instant::now() < until,
-            "current recipient list did not reflect verified operators"
+            "current recipient list did not reflect verified operators: fence {:?}, listed {:?}, expected {:?}",
+            documents.fence,
+            hosts
+                .iter()
+                .map(|o| (o.offer.role, o.offer.host.host_id, &o.offer.host.origin))
+                .collect::<Vec<_>>(),
+            expected
+                .iter()
+                .map(|h| (h.id, &h.origin))
+                .collect::<Vec<_>>()
         );
         std::thread::sleep(Duration::from_millis(300));
     }
