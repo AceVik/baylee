@@ -77,7 +77,7 @@ fn main() -> R<()> {
         {
             return Err("native host health differs".into());
         }
-        let installed = Path::new("/home/ace/.config/systemd/user").join(name);
+        let installed = Path::new("/home/user/.config/systemd/user").join(name);
         if hash(&installed)? != hash(&stage.join("units").join(name))? {
             return Err("installed unit differs from sealed unit".into());
         }
@@ -137,7 +137,7 @@ fn main() -> R<()> {
         "baylee-terra-flash-balanced.service",
     ] {
         let status = state(name)?;
-        let link = fs::read_link(Path::new("/home/ace/.config/systemd/user").join(name))?;
+        let link = fs::read_link(Path::new("/home/user/.config/systemd/user").join(name))?;
         if status["MainPID"] != "0"
             || status["UnitFileState"] != "masked"
             || link != Path::new("/dev/null")

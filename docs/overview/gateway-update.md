@@ -101,7 +101,7 @@ replaced by one. A gateway whose helpers you start yourself installs nothing.
 | Every five minutes; two hours, a day, a quarter of an hour; four hours or a day of trial | `Pace` in `crates/baylee-companions/src/supervisor.rs` |
 | The supervisor's own release starts it, and judges it | `crates/baylee-companions/src/launch.rs`, `record.rs` |
 | Signature and files | `crates/baylee-package`, `crates/baylee-companions/src/fetch.rs` |
-| What waits, and for whom | [releasing.md](../releasing.md), "Who else takes it: every gateway that runs itself" |
+| What waits, and for whom | [releasing.md](../releasing.md), "Who else takes it" |
 | Games go on after a restart | `crates/baylee-gateway/src/keep/` |
 | Two hosts never restart together | `crates/baylee-gateway/src/ranked/turn.rs`, [protocol.md](../protocol.md) |
 | No way back: a backup and a yes | `Ready.bars` in `crates/baylee-companions/src/update.rs` |

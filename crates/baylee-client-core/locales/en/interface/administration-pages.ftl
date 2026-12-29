@@ -299,6 +299,9 @@ ManageUpdatesOwnBuild = You built this gateway yourself: a newer version is name
 ManageUpdateOut = Version { $version } is out
 # Arguments: version
 ManageUpdateReady = Version { $version } waits for running games
+# The same with the latest moment: it is installed then, whatever is played.
+# Arguments: version, time
+ManageUpdateReadyUntil = Version { $version } waits for running games, until { $time } at the latest
 # Arguments: version
 ManageUpdateAsks = Version { $version } waits for your yes
 # Arguments: version

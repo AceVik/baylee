@@ -231,6 +231,7 @@ ManageUpdatesLocked = Definido no servidor com BAYLEE_UPDATES.
 ManageUpdatesOwnBuild = Você mesmo compilou este gateway: uma versão mais nova é só anunciada aqui, e você a instala.
 ManageUpdateOut = A versão { $version } saiu
 ManageUpdateReady = A versão { $version } espera as partidas em andamento
+ManageUpdateReadyUntil = A versão { $version } espera as partidas em andamento, no máximo até { $time }
 ManageUpdateAsks = A versão { $version } espera o seu sim
 ManageUpdateAsksTitle = Instalar a versão { $version }?
 ManageUpdateAsksBody = Ela muda o banco de dados de forma definitiva: a versão anterior não poderá mais usá-lo. Faça antes um backup.

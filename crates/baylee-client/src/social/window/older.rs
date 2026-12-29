@@ -232,8 +232,8 @@ fn icon_button(
             UiButton,
             press,
             Node {
-                width: zpx(HEAD_BTN),
-                height: zpx(HEAD_BTN),
+                width: fpx(HEAD_BTN),
+                height: fpx(HEAD_BTN),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -329,6 +329,7 @@ pub(super) fn list_rows(
                     align_items: AlignItems::Center,
                     column_gap: zpx(8.0),
                     flex_shrink: 0.0,
+                    min_height: least(),
                     padding: UiRect::axes(zpx(8.0), zpx(5.0)),
                     margin: UiRect::bottom(zpx(2.0)),
                     border_radius: BorderRadius::all(Val::Px(
@@ -456,7 +457,7 @@ pub(super) fn talk_rows(
                     align_items: AlignItems::Center,
                     column_gap: zpx(8.0),
                     flex_shrink: 0.0,
-                    min_height: zpx(36.0),
+                    min_height: fpx(36.0),
                     padding: UiRect::axes(zpx(8.0), zpx(4.0)),
                     margin: UiRect::bottom(zpx(2.0)),
                     border_radius: BorderRadius::all(Val::Px(

@@ -223,6 +223,7 @@ pub(super) struct Believed<'w, 's> {
             Option<&'static CalculatedClip>,
             Option<&'static bevy::ui::ComputedStackIndex>,
             Option<&'static TextColor>,
+            Option<&'static TextFont>,
         ),
         Without<crate::log_assistant::PrivateText>,
     >,
@@ -818,6 +819,7 @@ fn walk_tree(
         clip,
         stack,
         ink,
+        font,
     )) = believed.shell_nodes.get(entity)
     else {
         return;
@@ -856,6 +858,18 @@ fn walk_tree(
         // it broke into (`lines`: one inside a control).
         if let Some(laid) = laid {
             text_geometry(&mut row, laid, scale);
+        }
+        // The size the letters are set in, in window points: what a reader has,
+        // where a canvas drawn smaller than it is laid out hides it, and a
+        // stage drawn smaller within the canvas (the arrival's line-up).
+        if let Some(bevy::text::FontSize::Px(size)) = font.map(|font| font.font_size) {
+            let _ = std::fmt::Write::write_fmt(
+                &mut row,
+                format_args!(
+                    ",\"fs\":{:.2}",
+                    size * believed.ui() * place.matrix2.y_axis.length()
+                ),
+            );
         }
     }
     if let Some(stack) = stack {

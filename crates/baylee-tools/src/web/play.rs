@@ -122,7 +122,9 @@ fn films(drive: &mut Drive, began: Instant, limit: Duration) -> Result<()> {
     drive.server().forges_films(true);
     obey(drive, &["go"])?;
     drive.drawn(limit)?;
-    until(drive, "fetch a film", |drive| drive.server().films() > 0)?;
+    until(drive, "fetch a film", |drive| {
+        !drive.server().films().is_empty()
+    })?;
     obey(drive, &["sleep 6"])?;
     let shown = film(drive)?;
     ensure!(shown == 0, "{shown} pictures of a film with a wrong digest");

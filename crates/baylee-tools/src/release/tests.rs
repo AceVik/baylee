@@ -1443,8 +1443,8 @@ fn leg(name: &str, conclusion: &str, labels: &[&str]) -> Value {
 }
 
 /// Every job of a version commit's release run, each where a release built
-/// it in 0.4.1 (the Mac rows in the VM, Linux x64 in acenb's container,
-/// Windows x64 on bigace), the profiles trained by hand.
+/// it in 0.4.1 (the Mac rows in the VM, Linux x64 in the laptop's container,
+/// Windows x64 on the build PC), the profiles trained by hand.
 fn release_jobs() -> Vec<Value> {
     let mut jobs = jobs();
     for (target, _) in TARGETS {
@@ -1654,7 +1654,7 @@ fn every_release_leg_ran_on_a_runner_its_row_may_use() {
 }
 
 /// The tag's server package comes from the version commit's run: its five
-/// parts green on GitHub's `ubuntu-22.04` or acenb's 22.04 container, the
+/// parts green on GitHub's `ubuntu-22.04` or the laptop's 22.04 container, the
 /// package checked there, and both it and its packer still to be had.
 #[test]
 fn a_tag_takes_the_server_package_only_from_where_its_parts_were_built() {

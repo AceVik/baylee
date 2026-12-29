@@ -467,10 +467,11 @@
   "parts": [
     {"part": "agent", "state": "running", "source": "release 0.5.4", "say": null},
     {"part": "card-table", "state": "running", "source": "Scryfall", "say": null},
-    {"part": "ranked", "state": "running", "source": "engine 0.5.4", "say": null},
+    {"part": "ranked", "state": "missing", "source": "", "say": "Baylee accounts must be let in: set BAYLEE_AUTH_MODE to central or mixed and leave BAYLEE_REGISTRATION open"},
     {"part": "central", "state": "running", "source": "a gateway token", "say": null},
     {"part": "address", "state": "yours", "source": "https://play.example.org", "say": null},
-    {"part": "who-comes-in", "state": "running", "source": "nobody chose", "say": "Baylee accounts"}
+    {"part": "who-comes-in", "state": "running", "source": "nobody chose", "say": "Baylee accounts"},
+    {"part": "updates", "state": "running", "source": "version 0.5.4", "say": "0.5.4 is the newest version"}
   ],
   "updates": {
     "mode": "install", "locked": false, "package": true, "installed": "0.5.4", "available": null,

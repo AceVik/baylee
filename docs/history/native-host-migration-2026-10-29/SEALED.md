@@ -2,7 +2,7 @@
 
 Stage directory:
 
-`/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/native-host-deployment-20261029-01a187a6-9180-7739-a78a-7ecbd0758c01`
+`~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/native-host-deployment-20261029-01a187a6-9180-7739-a78a-7ecbd0758c01`
 
 The two binaries were built at **73a2fbcc5696941d53deafda4eab1adaf567b2a1**.
 This identity comes from the owner's explicit successful build confirmation,
@@ -39,9 +39,9 @@ Files prepared for the owner's later installation:
 
 | Staged unit source | Existing destination | Runtime manifest |
 | --- | --- | --- |
-| `units/baylee-v5-live.service` | `/home/ace/.config/systemd/user/baylee-v5-live.service` | `manifests/preview.json` |
-| `units/baylee-arena-v5-gateway.service` | `/home/ace/.config/systemd/user/baylee-arena-v5-gateway.service` | `manifests/arena.json` |
-| `units/baylee-arena-v5-gateway-lane2.service` | `/home/ace/.config/systemd/user/baylee-arena-v5-gateway-lane2.service` | `manifests/arena-lane2.json` |
+| `units/baylee-v5-live.service` | `~/.config/systemd/user/baylee-v5-live.service` | `manifests/preview.json` |
+| `units/baylee-arena-v5-gateway.service` | `~/.config/systemd/user/baylee-arena-v5-gateway.service` | `manifests/arena.json` |
+| `units/baylee-arena-v5-gateway-lane2.service` | `~/.config/systemd/user/baylee-arena-v5-gateway-lane2.service` | `manifests/arena-lane2.json` |
 
 All staged ExecStart paths use the immutable stage directory. Existing gateway,
 agent, engine, seat and model paths and hashes remain unchanged. Original unit

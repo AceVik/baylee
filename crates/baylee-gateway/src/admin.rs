@@ -2131,7 +2131,7 @@ mod tests {
 
     #[test]
     fn an_actor_is_a_plain_name() {
-        assert!(valid_actor("viktor"));
+        assert!(valid_actor("vesper"));
         assert!(valid_actor("e2e-admin.1_x"));
         assert!(valid_actor(&"a".repeat(64)));
         assert!(!valid_actor(&"a".repeat(65)));

@@ -27,6 +27,9 @@ pub trait Game: Send + Sync {
     fn resume_point(&self) -> ResumePoint;
     fn hash(&self) -> String;
     fn busy(&self) -> bool;
+    /// How many of the house's answers were searched.
+    #[cfg(test)]
+    fn searched(&self) -> u64;
 }
 
 impl<D: LoopDetection> Game for LocalGame<D> {
@@ -60,6 +63,10 @@ impl<D: LoopDetection> Game for LocalGame<D> {
     fn busy(&self) -> bool {
         Self::busy(self)
     }
+    #[cfg(test)]
+    fn searched(&self) -> u64 {
+        self.session.foresight_stats().searched
+    }
 }
 
 impl Game for Box<dyn Game> {
@@ -92,6 +99,10 @@ impl Game for Box<dyn Game> {
     }
     fn busy(&self) -> bool {
         (**self).busy()
+    }
+    #[cfg(test)]
+    fn searched(&self) -> u64 {
+        (**self).searched()
     }
 }
 
@@ -151,8 +162,62 @@ pub fn reopen(
             seat,
             names,
         )?),
-        LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => Box::new(
+        LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => at_a_table(
             LocalGame::<DetectLoops>::resume_with_detection(record, record_name, seat, names)?,
         ),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_cards::decks::{house_deck, preset_for};
+    use baylee_cards_pool as _;
+    use baylee_core::preset::{AIProfile, SeatController};
+    use baylee_engine::choice::timeout_answer;
+
+    /// Plays on, the person giving only what the clock would, until `done`.
+    fn play(game: &mut dyn Game, done: impl Fn(&dyn Game) -> bool) {
+        for _ in 0..400 {
+            let asked = game.poll().into_iter().rev().find_map(|said| match said {
+                HostMessage::Choice(asked, _) => Some(asked),
+                _ => None,
+            });
+            if done(game) {
+                return;
+            }
+            if let Some(asked) = asked {
+                game.submit(timeout_answer(&asked).expect("every question has one"));
+            }
+        }
+        panic!("not in 400 steps");
+    }
+
+    #[test]
+    fn the_house_searches_at_a_new_table_and_at_one_taken_up_again() {
+        let goblins = "[deck:Goblins]\n22 Mountain\n22 Goblin Piker\n16 Lightning Bolt\n";
+        let goblins = house_deck(goblins).expect("the pool has all three");
+        let seat = PlayerId::new(0);
+        for policy in [
+            LoopPolicy::Off,
+            LoopPolicy::RunOnceThenBreak,
+            LoopPolicy::CompRulesDraw,
+        ] {
+            let mut preset = preset_for(11, &goblins, &goblins);
+            preset.house_rules.loop_policy = policy;
+            preset.seats[0].controller = SeatController::Open;
+            // Nothing to choose from: a pass answers every question.
+            preset.seats[0].starting_hand = Some(Vec::new());
+            preset.seats[1].controller = SeatController::Ai(AIProfile::EXPERT);
+            let mut game = open(&preset, seat, &["You", "House"], "kept".into()).expect("a game");
+            play(&mut *game, |game| game.searched() > 0);
+
+            let names = ["You", "House"].map(str::to_owned);
+            let record = game.record().to_vec();
+            let mut again = reopen(record, "kept", seat, &names).expect("the same game");
+            assert_eq!(again.hash(), game.hash());
+            assert_eq!(again.searched(), 0, "played again and not thought through");
+            play(&mut *again, |game| game.searched() > 0);
+        }
+    }
 }

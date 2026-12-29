@@ -431,7 +431,7 @@ mod tests {
         scratch.write(
             &at("status.json"),
             r#"{"phase":"train-X1a","promoted":false,"updated_unix":1793695273.4072437,
-                "manifest":"/home/ace/plan.json","controller":{"pid":1,"start_ticks":5,"boot_id":"other-boot"}}"#,
+                "manifest":"/home/user/plan.json","controller":{"pid":1,"start_ticks":5,"boot_id":"other-boot"}}"#,
         );
         scratch.write(&at("jobs/convert-x1/job.json"), JOB_DONE);
         scratch.write(
@@ -441,7 +441,7 @@ mod tests {
         scratch.write(&at("jobs/train-X1a/job.json"), JOB_RUNNING);
         scratch.write(
             &at("jobs/train-X1a/stdout.log"),
-            "[train4] loaded initial weights from /home/ace/baylee-data/net.pt\n\
+            "[train4] loaded initial weights from /home/user/baylee-data/net.pt\n\
              [train4] step=2150 epoch=1 loss=0.9757 batches_per_s=1.48\n\
              {\"val_loss\": 0.5}\n",
         );
@@ -471,7 +471,7 @@ mod tests {
         assert_eq!(progress.fields[2], ("loss".into(), "0.9757".into()));
         let json = serde_json::to_string(&read(&dir, None)).unwrap();
         assert!(
-            !json.contains("hunter2") && !json.contains("/home/ace"),
+            !json.contains("hunter2") && !json.contains("/home/user"),
             "{json}"
         );
     }
@@ -514,7 +514,7 @@ mod tests {
         );
         scratch.write(
             "ex/jobs/old-fail/stderr.log",
-            "RuntimeError: out of memory at /home/ace/x/y.py\n",
+            "RuntimeError: out of memory at /home/user/x/y.py\n",
         );
         let mut pipeline = peek(&scratch.0.join("ex"), None);
         assert_eq!(pipeline.manifest.as_deref(), Some(plan.as_path()));
@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(progress.remaining_s, Some(30));
         let json = serde_json::to_string(&pipeline.stages).unwrap();
         assert!(
-            !json.contains("hunter2") && !json.contains("/home/ace"),
+            !json.contains("hunter2") && !json.contains("/home/user"),
             "{json}"
         );
     }

@@ -15,8 +15,9 @@ pub(super) fn watch_start(state: Shared, game_id: String, agent_id: String) {
     });
 }
 
-/// Close only the still-unattached engine assignment that was observed.
-pub(super) fn end_unattached(state: &Shared, game_id: &str, agent_id: &str) {
+/// Close only the still-unattached engine assignment that was observed;
+/// whether there was one.
+pub(super) fn end_unattached(state: &Shared, game_id: &str, agent_id: &str) -> bool {
     if game_id.starts_with(crate::ranked::replicate::JOB_PREFIX) {
         if let Some(run) = crate::ranked::replicate::by_job(state, game_id)
             && state
@@ -31,8 +32,9 @@ pub(super) fn end_unattached(state: &Shared, game_id: &str, agent_id: &str) {
                 })
         {
             run.dead.store(true, std::sync::atomic::Ordering::Release);
+            return true;
         }
-        return;
+        return false;
     }
     let ended = {
         let mut lobby = state.lobby.lock();
@@ -54,6 +56,7 @@ pub(super) fn end_unattached(state: &Shared, game_id: &str, agent_id: &str) {
         state.lobby_moved();
         stop_engine(state, game_id);
     }
+    ended
 }
 
 /// Agent reconnection cannot reclaim engines assigned to its previous link.

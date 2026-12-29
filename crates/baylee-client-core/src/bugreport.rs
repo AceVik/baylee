@@ -95,8 +95,8 @@ pub use localrecord::{
 };
 pub use refs::{Candidates, CardRef, PlayerRef, Refs};
 pub use route::{
-    DEVICE_ID_CHARS, DIRECT_PATH, DirectSubmission, MAX_DIRECT_CLIENT_BYTES, Route, device_id,
-    feedback_service, is_device_id, kept_device_id, report_address, route,
+    DEVICE_ID_CHARS, DIRECT_PATH, DirectSubmission, MAX_DIRECT_CLIENT_BYTES, MAX_PICTURE_BYTES,
+    Route, device_id, feedback_service, is_device_id, kept_device_id, report_address, route,
 };
 pub use seatlog::{LogRow, Placeholders, RosterSeat, SeatLog, seat_log, seat_log_with};
 
@@ -1285,6 +1285,23 @@ mod tests {
             .sealed(&[])
             .expect("sendable");
         assert!(!gateway.contains(device) && !gateway.contains("\"device\""));
+
+        let mut heavy = gathered();
+        heavy.screenshot.as_mut().expect("shot").png_base64 =
+            base64_encode(&vec![0; MAX_PICTURE_BYTES]);
+        heavy.log.as_mut().expect("log").lines = (0..1_000)
+            .map(|turn| LogRow {
+                turn,
+                at: 0,
+                text: "x".repeat(60),
+            })
+            .collect();
+        let (_, trimmed) = heavy
+            .submission(Kind::Bug, "x", &Consent::everything())
+            .fitted_to(MAX_DIRECT_CLIENT_BYTES)
+            .expect("fits");
+        assert!(!trimmed.screenshot, "the heaviest picture and a long log");
+        assert_eq!(trimmed.log_lines, None);
 
         let mut heavy = local();
         heavy.screenshot = Some(Screenshot {

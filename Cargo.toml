@@ -19,7 +19,7 @@ version = "0.5.4-beta.o1"
 edition = "2024"
 # Central's reviewed native authentication SDK requires Rust 1.99.
 # CI reads this version rather than repeating a lower renderer-only floor.
-rust-version = "1.99"
+rust-version = "1.101"
 license = "AGPL-3.0-only"
 # The AGPL's own "How to Apply" appendix asks for a copyright holder and a
 # way to reach the source, and here both are obligations rather than

@@ -241,6 +241,7 @@ ManageUpdatesLocked = Задано на сервере через BAYLEE_UPDATES
 ManageUpdatesOwnBuild = Вы собрали этот шлюз сами: о новой версии здесь только сообщается, устанавливаете её вы.
 ManageUpdateOut = Вышла версия { $version }
 ManageUpdateReady = Версия { $version } ждёт окончания партий
+ManageUpdateReadyUntil = Версия { $version } ждёт окончания партий, самое позднее до { $time }
 ManageUpdateAsks = Версия { $version } ждёт вашего согласия
 ManageUpdateAsksTitle = Установить версию { $version }?
 ManageUpdateAsksBody = Она необратимо меняет базу данных: предыдущая версия больше не сможет ею пользоваться. Сначала сделайте резервную копию.

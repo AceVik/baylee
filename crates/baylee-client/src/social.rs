@@ -297,6 +297,17 @@ impl SocialHost {
         }
     }
 
+    /// The state file as it is on the disk; the first call makes a disk, and
+    /// a change that waits to be written to it.
+    #[cfg(test)]
+    pub(crate) fn state_file_for_test(&mut self) -> Option<Vec<u8>> {
+        let disk = self.disk.get_or_insert_with(|| {
+            self.save = Some((SAVE_DEBOUNCE, b"state".to_vec()));
+            Box::new(social::disk::MemoryDisk::new())
+        });
+        disk.read(social::disk::STATE_FILE)
+    }
+
     /// Stands up the harness's memory-only session for a `/seed`, at once, so
     /// that the seed lands in this same frame (`devctl::seed`). The driver
     /// keeps it, since the lobby now wants [`seeded_session`].
@@ -966,6 +977,7 @@ pub(crate) fn install(app: &mut App) {
             )
                 .chain(),
         );
+    crate::leaving::on_leaving(app, |mut host: ResMut<SocialHost>| host.flush_save());
     window::install(app);
     app.init_resource::<glass::Caret>()
         .add_message::<glass::LineArrived>()
@@ -1008,6 +1020,7 @@ fn follow_the_zoom(
     ),
     settings: Option<Res<crate::settings::ClientSettings>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
+    input: Option<Res<crate::shellkit::InputClass>>,
     roots: Query<
         Entity,
         Or<(
@@ -1030,20 +1043,21 @@ fn follow_the_zoom(
             |w| {
                 let space = crate::hud::scale::desktop_space(w, ui.as_deref());
                 zoom::Shell(crate::shellkit::ShellMetrics::of(
-                    crate::shellkit::Viewport::desktop(space.x, space.y),
+                    crate::shellkit::Viewport {
+                        platform: crate::shellkit::Platform::current(),
+                        input: input.as_deref().copied().unwrap_or_default(),
+                        ..crate::shellkit::Viewport::desktop(space.x, space.y)
+                    },
                     step,
                 ))
             },
         )
     };
-    // The kit's factor is the zoom: the window's big-screen step times the
+    // The kit's factor makes the zoom: the window's big-screen step times the
     // text step in the lobby, 1 at a table.
     if *shell != now {
-        let factor = now.0.factor;
         *shell = now;
-        if (zoom.0 - factor).abs() > f32::EPSILON {
-            zoom.0 = factor;
-        }
+        zoom.set_if_neq(zoom::Zoom::of(&now.0));
         for root in &roots {
             commands.entity(root).try_despawn();
         }

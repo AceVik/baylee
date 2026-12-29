@@ -74,7 +74,7 @@ before the value NaN below is understood.**
 
 ## First steps for the Linux session
 
-1. **Data.** Copy `C:\baylee-data` into `/home/ace/baylee-data`. The copy
+1. **Data.** Copy `C:\baylee-data` into `~/baylee-data`. The copy
    was made at the stop on 30 September, about 80 GB. It has every run,
    model and arena, plus the newest league dataset only. See "Where the
    data lives".
@@ -89,7 +89,7 @@ before the value NaN below is understood.**
    resume the loop as in "The night of 29–30 September".
 4. **Main.** Merge the pending main (see the night's section), gated, before
    the first new iteration.
-5. **The WSL disk image.** `C:\Users\vikto\AppData\Local\wsl\{b5158feb-…}\ext4.vhdx`
+5. **The WSL disk image.** `%USERPROFILE%\AppData\Local\wsl\{b5158feb-…}\ext4.vhdx`
    (451 GB) holds the only other copy. Delete it only after the Linux
    session has confirmed the data: runs, models and arenas, and the
    paired arenas reproduce.
@@ -169,14 +169,14 @@ before the value NaN below is understood.**
 
 On Windows it was `~/baylee-data` inside WSL. For the switch it is copied to
 `C:\baylee-data` (NTFS, which Linux reads; `tools/trainer/switch_stop.sh`
-adds the night's runs). On Linux it belongs at **`/home/ace/baylee-data`** on
+adds the night's runs). On Linux it belongs at **`~/baylee-data`** on
 ext4:
 
 ```
-rsync -a /mnt/c/baylee-data/ /home/ace/baylee-data/   # C: mounted at /mnt/c
+rsync -a /mnt/c/baylee-data/ ~/baylee-data/   # C: mounted at /mnt/c
 ```
 
-Manifests and dataset stamps name `/home/ace/baylee-data/…`, so a user `ace`
+Manifests and dataset stamps name `~/baylee-data/…`, so a user `<user>`
 keeps every path valid. Otherwise, symlink that path to wherever the data
 goes. The WSL disk image stays on C: and still works from Windows.
 
@@ -340,7 +340,7 @@ deterministic, and a record that no longer replays is refused whole.
 - It was stopped on 30 September at 13:30, for the switch, 600 games into
   iteration 20's league. `runs/rl-l20` is incomplete and is played again.
 - To go on after the switch:
-  1. rsync the data back into `/home/ace/baylee-data`;
+  1. rsync the data back into `~/baylee-data`;
   2. merge main (above);
   3. build `convert3`, `league` and `arena` (the `rl_loop.sh` header);
   4. run the base arena on the new build (`arena --model

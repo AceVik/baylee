@@ -226,6 +226,7 @@ ManageUpdatesLocked = 已在服务器上用 BAYLEE_UPDATES 设定。
 ManageUpdatesOwnBuild = 此 Gateway 由你自行构建：这里只会提示新版本，需由你安装。
 ManageUpdateOut = 版本 { $version } 已发布
 ManageUpdateReady = 版本 { $version } 正在等待对局结束
+ManageUpdateReadyUntil = 版本 { $version } 正在等待对局结束，最迟到 { $time }
 ManageUpdateAsks = 版本 { $version } 等待你的同意
 ManageUpdateAsksTitle = 安装版本 { $version }？
 ManageUpdateAsksBody = 它会永久更改数据库：之前的版本将无法再使用它。请先备份。

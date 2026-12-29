@@ -201,7 +201,7 @@ fn found(facts: &Facts, now: u64) -> Vec<Found> {
         found.push(Found::of(Rule::Central));
     }
     if let Some(update) = &facts.update {
-        if update.trouble {
+        if update.trouble || update.remedy.is_some() {
             found.push(Found::of(Rule::Update));
         }
         if update.stage == Stage::Asks {

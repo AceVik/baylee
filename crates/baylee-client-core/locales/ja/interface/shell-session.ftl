@@ -45,6 +45,7 @@ RefusalBanned = このアカウントはここで利用禁止になっていま�
 RefusalTerms = 続行するには現在の利用規約に同意してください。
 RefusalSessionEnded = セッションが終了しました。続行するには再度サインインしてください。
 RefusalBusy = このサーバーは現在混雑しています。しばらくしてから再試行してください。
+RefusalUpdating = このサーバーはまもなくアップデートをインストールします。それまで、言語モデルのいる卓、塔、チャレンジは開始できません。
 RefusalOther = サーバーが拒否しました。クライアントを更新すると詳しい情報が得られる場合があります。
 RefusalServerSaid = { $own } サーバーの応答：「{ $text }」
 FrontCompatible = 互換性あり

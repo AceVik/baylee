@@ -253,6 +253,7 @@ async fn server(
         parts: crate::parts::rows(&state)
             .await
             .into_iter()
+            .chain(crate::parts::update(&state).map(crate::parts::updates))
             .map(Into::into)
             .collect(),
         updates: crate::parts::update(&state).map(Into::into),

@@ -151,21 +151,12 @@ mod tests {
     /// Every workflow and action installs the version `rust-toolchain.toml`
     /// pins. An install that names none gets the action's own default, the
     /// newest stable, with the job's components and targets added to that one
-    /// and the cache keyed by it, while cargo follows the file. Two places
-    /// name another toolchain on purpose, and nothing else may.
+    /// and the cache keyed by it, while cargo follows the file. One place
+    /// names another toolchain on purpose, and nothing else may.
     #[test]
     fn every_workflow_installs_the_pinned_toolchain() {
         let pinned = pinned(&fs::read_to_string(root().join(FILE)).unwrap()).unwrap();
         let on_purpose = [
-            // The declared minimum, read out of `Cargo.toml` (job `msrv`).
-            (
-                "workflows/ci.yml",
-                "toolchain: ${{ steps.declared.outputs.version }}",
-            ),
-            (
-                "workflows/ci.yml",
-                "run: echo \"RUSTUP_TOOLCHAIN=$VERSION\" >> \"$GITHUB_ENV\"",
-            ),
             // Sorts the changed paths before any toolchain is installed; it
             // compiles nothing that is tested or shipped (job `changes`).
             (
@@ -217,6 +208,21 @@ mod tests {
             }
         }
         assert!(installs > 20, "only {installs} installs were read");
-        assert_eq!(used, [true; 3], "an exception above is no longer in ci.yml");
+        assert_eq!(used, [true; 1], "an exception above is no longer in ci.yml");
+    }
+
+    /// Baylee always builds with the newest Rust, so the minimum in
+    /// `Cargo.toml` is the pinned version and no older one is promised.
+    #[test]
+    fn the_declared_minimum_is_the_pinned_version() {
+        let pinned = pinned(&fs::read_to_string(root().join(FILE)).unwrap()).unwrap();
+        let manifest = fs::read_to_string(root().join("Cargo.toml")).unwrap();
+        let declared = manifest
+            .lines()
+            .find_map(|line| line.strip_prefix("rust-version = "))
+            .expect("Cargo.toml declares a rust-version")
+            .trim_matches('"');
+        let minor = pinned.rsplit_once('.').unwrap().0;
+        assert_eq!(declared, minor, "rust-version in Cargo.toml");
     }
 }

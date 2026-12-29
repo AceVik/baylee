@@ -17,7 +17,7 @@ dependencies = [
 package = false
 
 [tool.uv.sources]
-# CUDA 13.2 wheels on Linux (bigace); PyPI's elsewhere, whose macOS wheels
+# CUDA 13.2 wheels on Linux (the build PC); PyPI's elsewhere, whose macOS wheels
 # run on the Mac's GPU (MPS).
 torch = [{ index = "pytorch-cu132", marker = "sys_platform == 'linux'" }]
 

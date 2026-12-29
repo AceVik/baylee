@@ -19,7 +19,7 @@ pub(super) const TARGETS: [(&str, &str); 5] = [
 /// here: a prefix would pass a run that lost a group, since a job that never
 /// started is no job the run lists. `tests.rs` pins this list to the
 /// workflow's matrices.
-pub(super) const REQUIRED_JOBS: [&str; 19] = [
+pub(super) const REQUIRED_JOBS: [&str; 18] = [
     "fmt",
     "clippy",
     "test (cards)",
@@ -38,7 +38,6 @@ pub(super) const REQUIRED_JOBS: [&str; 19] = [
     "deny",
     "audit",
     "bench",
-    "msrv",
 ];
 
 /// The targets whose client a release builds from a profile of its own
@@ -62,8 +61,8 @@ pub(super) const OWN_RUNNERS: [(&str, &str); 3] = [
 ];
 
 /// Where a target's client profile may be trained in CI: the label each
-/// `pgo` row's `trainer` names (`ci.yml`). Not set up yet on acenb and
-/// bigace (16.12.2026): until their switches are on, every profile is
+/// `pgo` row's `trainer` names (`ci.yml`). Not set up yet on the laptop and
+/// the build PC (16.12.2026): until their switches are on, every profile is
 /// trained by hand and awaited from the draft `client-profiles`.
 pub(super) const TRAINERS: [(&str, &str); 3] = [
     ("aarch64-apple-darwin", "baylee-vm"),
@@ -169,7 +168,7 @@ fn server_job(name: &str) -> bool {
 /// failed, and every job that neither passed nor was skipped is a server
 /// package's. A failed server package holds no client back (#619), and its
 /// parts keep `fail-fast` (one failed part cancels the rest rather than
-/// leaving them hours on acenb's one runner), so their failure is the run's.
+/// leaving them hours on the laptop's one runner), so their failure is the run's.
 /// Every client job is still held to having passed, by name
 /// (`REQUIRED_JOBS`, and `release_evidence` for a tag).
 fn only_the_server_package_failed(run: &Value, jobs: &[Value]) -> bool {
@@ -377,7 +376,7 @@ fn release_evidence(jobs: &[Value], artifacts: &[Value], profiled: bool) -> Resu
 }
 
 /// The server package's parts and the package, built in the version
-/// commit's run on GitHub's `ubuntu-22.04` or acenb's 22.04 container.
+/// commit's run on GitHub's `ubuntu-22.04` or the laptop's 22.04 container.
 fn server_evidence(jobs: &[Value], artifacts: &[Value]) -> Result<()> {
     for part in SERVER_PARTS {
         job_ran_where_allowed(jobs, &format!("server-build ({part})"), Some(SERVER_RUNNER))?;

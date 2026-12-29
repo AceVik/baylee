@@ -28,7 +28,7 @@ pub(super) const SWITCH: &str = "updates";
 #[derive(Serialize)]
 pub(crate) struct ManagePart {
     /// @description Which: `agent`, `card-table`, `ranked`, `central`,
-    /// `address` or `who-comes-in`; more may follow.
+    /// `address`, `who-comes-in` or `updates`; more may follow.
     part: String,
     /// @description What it is doing: `starting`, `running`, `missing`,
     /// `off` or `yours` (the operator runs it).
@@ -87,6 +87,13 @@ pub(crate) struct ManageUpdates {
     /// @description What came of the last look, download or installation, in
     /// English.
     result: Option<String>,
+    /// @description While `stage` is `ready`: when it is installed whatever is
+    /// played then, `null` otherwise.
+    /// @openapi format: date-time
+    installs_at: Option<String>,
+    /// @description It has waited two hours: no new table is opened that a
+    /// restart would end, or that a language model sits at.
+    closed: bool,
 }
 
 const fn mode_word(mode: Mode) -> &'static str {
@@ -111,14 +118,17 @@ impl From<Update> for ManageUpdates {
                 Stage::Ready => "ready",
                 Stage::Asks => "asks",
             },
-            looked_at: update
-                .looked_at
-                .and_then(|at| i64::try_from(at).ok())
-                .and_then(|at| OffsetDateTime::from_unix_timestamp(at).ok())
-                .map(iso),
+            looked_at: moment(update.looked_at),
             result: update.result,
+            installs_at: moment(update.ends_at),
+            closed: update.closed,
         }
     }
+}
+
+fn moment(at: Option<u64>) -> Option<String> {
+    let at = i64::try_from(at?).ok()?;
+    OffsetDateTime::from_unix_timestamp(at).ok().map(iso)
 }
 
 /// How updates stand, as one sentence for the log.

@@ -6,7 +6,6 @@ use crate::store::{Held, Store};
 use crate::supervisor::Setup;
 use crate::wire::{Release, Schema};
 use baylee_protocol::execution::{Identity, MAX_CAPABILITIES, Variant};
-use semver::Version;
 use serde::Deserialize;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -18,13 +17,9 @@ use std::time::Duration;
 /// off a slow disk included.
 const ANSWER: Duration = Duration::from_secs(20);
 
-/// The programs of one run.
+/// The programs that run beside this one.
 #[derive(Debug)]
 pub(crate) struct Set {
-    /// The gateway's version.
-    pub(crate) version: Version,
-    /// The package the gateway is of; `None` for the program that was started.
-    pub(crate) gateway: Option<Arc<Held>>,
     /// The agent, and where it is from.
     pub(crate) agent: Option<(PathBuf, String)>,
     /// The engines it is handed, this run's own first.
@@ -53,14 +48,11 @@ struct AgentSays {
     protocol: u32,
 }
 
-/// Puts the programs of a run together: the gateway of `gateway`'s package,
-/// or the one that was started. It asks every program what it is, so it
-/// belongs on a blocking thread.
-pub(crate) fn assemble(setup: &Setup, store: Option<&Store>, gateway: Option<Arc<Held>>) -> Set {
+/// Puts the programs of a run together. It asks every one of them what it is,
+/// so it belongs on a blocking thread.
+pub(crate) fn assemble(setup: &Setup, store: Option<&Store>) -> Set {
     let part: &Part = &PARTS[0];
-    let version = gateway
-        .as_ref()
-        .map_or_else(|| setup.version.clone(), |held| held.version.clone());
+    let version = &setup.version;
     let mut packages: Vec<Arc<Held>> = store
         .map_or_else(Vec::new, Store::all)
         .into_iter()
@@ -68,7 +60,7 @@ pub(crate) fn assemble(setup: &Setup, store: Option<&Store>, gateway: Option<Arc
         .collect();
     let own = packages
         .iter()
-        .position(|held| held.version == version)
+        .position(|held| held.version == *version)
         .map(|at| packages.remove(at));
     let mut note = None;
 
@@ -78,9 +70,7 @@ pub(crate) fn assemble(setup: &Setup, store: Option<&Store>, gateway: Option<Arc
             format!("release {}", held.version),
         )
     };
-    let agent = if gateway.is_some() {
-        own.as_deref().map(from)
-    } else {
+    let agent = {
         let beside = beside(setup, part.program);
         let says = beside.as_deref().and_then(agent_says);
         let same = says.is_some_and(|says| says.build == setup.build);
@@ -121,7 +111,7 @@ pub(crate) fn assemble(setup: &Setup, store: Option<&Store>, gateway: Option<Arc
             .collect();
         let engines = engines?;
         // Of another protocol than a gateway somebody built: of no use to it.
-        (gateway.is_some() || engines.iter().all(Identity::valid)).then(|| Release {
+        engines.iter().all(Identity::valid).then(|| Release {
             version: held.version.to_string(),
             commit: held.manifest.commit.clone(),
             engines,
@@ -137,7 +127,7 @@ pub(crate) fn assemble(setup: &Setup, store: Option<&Store>, gateway: Option<Arc
             take(held.program(name));
         }
     }
-    if own.is_some() && release.is_none() && gateway.is_none() {
+    if own.is_some() && release.is_none() {
         note = Some(format!(
             "your source is newer than release {version}: its engines cannot play here"
         ));
@@ -145,9 +135,12 @@ pub(crate) fn assemble(setup: &Setup, store: Option<&Store>, gateway: Option<Arc
     if note.is_none() && !engines.is_empty() {
         note = missing_variant(engines.iter().map(|(identity, _)| identity.variant));
     }
+    // It explains whatever else is missing.
+    if let Some(why) = refused(setup) {
+        tracing::warn!("{why}");
+        note = Some(why);
+    }
     Set {
-        version,
-        gateway,
         agent,
         engines: engines.into_iter().map(|(_, path)| path).collect(),
         release,
@@ -175,12 +168,27 @@ fn missing_variant(here: impl Iterator<Item = Variant>) -> Option<String> {
     ))
 }
 
-/// A program of ours beside the gateway, where there is one.
+/// A program of ours beside the gateway, where there is one that nobody else
+/// can have put there.
 pub(crate) fn beside(setup: &Setup, name: &str) -> Option<PathBuf> {
+    there(setup, name).filter(|path| crate::state::may_start(path).is_ok())
+}
+
+fn there(setup: &Setup, name: &str) -> Option<PathBuf> {
     let path = setup
         .beside
         .join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     path.is_file().then_some(path)
+}
+
+/// Why a program of ours that lies beside the gateway is not started.
+fn refused(setup: &Setup) -> Option<String> {
+    let part = &PARTS[0];
+    std::iter::once(&part.program)
+        .chain(part.engines)
+        .filter_map(|name| there(setup, name))
+        .find_map(|path| crate::state::may_start(&path).err())
+        .map(|why| format!("the programs beside the gateway are not started: {why}"))
 }
 
 fn agent_says(path: &Path) -> Option<AgentSays> {

@@ -5269,6 +5269,15 @@ outage, so both arms take their sentence from one `link_note` helper: the
 `Connecting` arm named `LinkLost` outright, which on a capped schedule would
 have flipped the bar between two accounts of one outage every fifteen seconds.
 
+**The dials outlast a restart of the table's server.** A dial into a server that
+restarts fails like one into a server that is gone, and once it is back a ranked
+duel gives both its players five minutes (`docs/protocol.md` §"An update and the
+ranked matches that run"). So a table whose window this client was told is
+dialled for those five minutes, or its window where that is longer, and five
+more for the restart. A server that answers that it has no such table, or
+refuses the seat four times, is there and has no chair for this client: then the
+window alone counts.
+
 ### The clock a player is on
 
 A seat was given no clock at all: on the default preset a player saw nothing
@@ -11962,7 +11971,8 @@ goes through `Prefs::edit`, a borrow that marks the value dirty when it is
 dropped — a `pub` field would let one caller forget, and the symptom would be
 a setting that survives until the next restart and then silently reverts.
 Writes are debounced, so dragging a slider costs one request rather than
-twenty.
+twenty. One still waiting when the client is closed or leaves a phone's screen
+goes out in that frame (`leaving::on_leaving`).
 
 **The shipped defaults are a round an account takes once.** A fresh account
 starts on the owner's own stops and automation, read off his account on the
@@ -14976,6 +14986,18 @@ has no route under `/play` and a test keeps it so
   nowhere, that one tab plays, and that a phone is asked before it downloads
   anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
+- **What the page keeps.** `cargo tools web keep <dist>` visits a build three
+  times. First it is offered a forged media catalog, which it has to refuse
+  while its own film runs, and plays some turns offline. Then a signed catalog
+  one revision on is there: the page has to keep it with its films, and list and
+  show the replay of the game. On the third visit the media host answers
+  nothing, the kept film has to run, the game goes into the archive, and a
+  report arrives with its picture. Nothing leaves the machine: the browser hands
+  the media host's requests to the test. Nobody but the media key's owner signs a
+  catalog the page accepts, so the test serves the build with a key of its own in
+  that one's place (`web/keep.rs`); the build has no switch for it. It has to be
+  built from the checkout the tool runs in. The release's own checklist has it
+  ([releasing.md](releasing.md) §"Cutting one").
 - **The first turns.** `cargo tools web play <dist> --gateway 127.0.0.1:PORT`
   first opens the page with one byte of every film changed, of which it may draw
   no picture, and again with the films as they are, which have to run. Then it
@@ -16614,7 +16636,8 @@ resolution and dev-control input coordinates remain unchanged. Shell layout
 uses `hud::scale::desktop_space`, table HUD placement uses `space`, and
 pointer coordinates are converted at placement/drag boundaries. Dev-control
 continues to report and accept logical **window** pixels, including below
-the floor and on Retina displays. Native mobile and web layouts are unchanged.
+the floor and on Retina displays. A phone's shell has a canvas of its own since
+28.12.2026 (`docs/mobile.md`).
 
 Speed is public seat state (`SeatView::speed`, `VIEW_VERSION` 78): zero means
 engines have not started and adds no HUD detail. Once started, the seat plate

@@ -508,7 +508,8 @@ pub(crate) async fn flush_all(state: &crate::Shared, within: std::time::Duration
     answered
 }
 
-/// On `SIGTERM` (a deploy, a reboot, `systemctl restart`) or Ctrl-C: the
+/// On `SIGTERM` (a deploy, a reboot, `systemctl restart`), Ctrl-C or the end of
+/// its terminal: the
 /// running games' records are stored ([`flush_all`]), and then the process
 /// ends, as the signal would have ended it. Before this a stop ended the
 /// gateway at once and whatever an engine had not yet sent was lost.
@@ -540,15 +541,45 @@ pub(crate) async fn stopped() {
             let _ = tokio::signal::ctrl_c().await;
             return;
         };
+        let closed = async {
+            match hangs_up().then(|| signal(SignalKind::hangup())) {
+                Some(Ok(mut hangup)) => hangup.recv().await,
+                _ => std::future::pending().await,
+            }
+        };
         tokio::select! {
             _ = terminate.recv() => {}
             _ = tokio::signal::ctrl_c() => {}
+            _ = closed => {}
         }
     }
     #[cfg(not(unix))]
     {
         let _ = tokio::signal::ctrl_c().await;
     }
+}
+
+/// Whether the end of the terminal is this process's end too: not under
+/// `nohup`, which has it ignored, and a handler would undo that.
+#[cfg(unix)]
+fn hangs_up() -> bool {
+    use std::io::IsTerminal as _;
+    std::fs::read_to_string("/proc/self/status").map_or_else(
+        // `nohup` takes the output off the terminal.
+        |_| std::io::stdout().is_terminal(),
+        |status| !ignores_a_hangup(&status),
+    )
+}
+
+/// Whether a process's `/proc/<id>/status` says that it ignores `SIGHUP`, the
+/// first signal and so the mask's first bit.
+#[cfg(unix)]
+fn ignores_a_hangup(status: &str) -> bool {
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("SigIgn:"))
+        .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+        .is_some_and(|mask| mask & 1 != 0)
 }
 
 impl Flushes {

@@ -1,0 +1,15 @@
+RowInputLayout = 操作
+HelpInputLayout = 指向けの大きな表示か、マウス向けの小さな表示。自動は最後に使った入力に合わせます
+InputAuto = 自動
+InputMouse = マウス
+InputTouch = タッチ
+RowPadPictures = コントローラーのボタン
+HelpPadPictures = ボタンの表示。自動はコントローラーを見分けます
+PadPicturesLetters = Aが下
+PadPicturesShapes = 図形
+PadPicturesRight = Aが右
+PadPicturesDots = 点
+RowPadConfirms = 決定ボタン
+HelpPadConfirms = 選ぶボタン。もう一方のボタンで戻ります
+PadConfirmsLower = 下のボタン
+PadConfirmsRight = 右のボタン

@@ -519,6 +519,7 @@ pub(crate) fn lobby_metrics_of(m: crate::shellkit::metrics::ShellMetrics) -> Met
         tap: m.control,
         pad: m.pad,
         gap: m.gap,
+        finger: m.touch(),
         hour: m.hour,
     }
 }

@@ -271,18 +271,21 @@ async fn open_database(
             )
         });
     let pool = store_pool();
-    let mut db = baylee_db::open(&url, pool)
-        .await
-        .unwrap_or_else(|e| panic!("{e:#}"));
+    // Neither end speaks against the release that starts here, which may be on
+    // trial (`baylee_companions::launch`).
+    let without = |why: String| -> ! {
+        tracing::error!("{why}");
+        eprintln!("baylee-gateway: {why}");
+        std::process::exit(baylee_companions::wire::EXIT_NO_DATABASE);
+    };
+    let mut db = match baylee_db::open(&url, pool).await {
+        Ok(db) => db,
+        Err(e) if supervised => without(format!("{e:#}")),
+        Err(e) => panic!("{e:#}"),
+    };
     let hold = if supervised {
-        match hold::Hold::take(&db).await {
-            Ok(hold) => Some(hold),
-            Err(why) => {
-                tracing::error!("{why}");
-                eprintln!("baylee-gateway: {why}");
-                std::process::exit(1);
-            }
-        }
+        let held = hold::Hold::take(&db).await;
+        Some(held.unwrap_or_else(|why| without(why)))
     } else {
         None
     };
@@ -500,9 +503,9 @@ fn err(status: StatusCode, message: &'static str) -> (StatusCode, Json<ErrorBody
             ban: None,
             terms_required: None,
             refused: None,
-            // One constant, whichever route met the hold.
-            refusal: (message == admission::HELD)
-                .then(|| Box::new(baylee_protocol::refusal::Refusal::new("maintenance"))),
+            // One constant each, whichever route met it.
+            refusal: admission::code(message)
+                .map(|code| Box::new(baylee_protocol::refusal::Refusal::new(code))),
         }),
     )
 }

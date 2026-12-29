@@ -19,7 +19,7 @@ describe("who comes in", () => {
     const user = userEvent.setup();
     const calls = serve((call) =>
       call.method === "PUT"
-        ? { body: { mode: "mixed", source: "console", set_at: "2026-10-30T12:00:00Z", set_by: "viktor", connected: true } }
+        ? { body: { mode: "mixed", source: "console", set_at: "2026-10-30T12:00:00Z", set_by: "vesper", connected: true } }
         : { body: DEFAULT },
     );
     render(<Access lang="en" />);
@@ -33,7 +33,7 @@ describe("who comes in", () => {
     expect(put?.url).toBe("/ui/api/admin/auth-mode");
     expect(put?.body).toEqual({ mode: "mixed" });
     expect(await screen.findByText("Saved. The next sign-in follows it.")).toBeTruthy();
-    expect(screen.getByText(/Chosen by viktor/)).toBeTruthy();
+    expect(screen.getByText(/Chosen by vesper/)).toBeTruthy();
   });
 
   test("locks the choice the operator's environment sets", async () => {

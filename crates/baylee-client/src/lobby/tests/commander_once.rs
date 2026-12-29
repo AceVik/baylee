@@ -371,8 +371,8 @@ fn the_commanders_fit_the_phones_rail() {
     use crate::shellkit::header::testing::{bounds, layout_app};
     use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 
-    // The smallest phone with one and with two, and one a little taller.
-    let phones = [(390.0, 1, true), (390.0, 2, false), (430.0, 2, true)];
+    // The lowest phone's canvas, and the usual one with one and with two.
+    let phones = [(450.0, 1, true), (480.0, 1, true), (480.0, 2, false)];
     let german = phones.map(|phone| (Lang::De, phone));
     let english = phones.map(|phone| (Lang::En, phone));
     for (lang, (height, led, room)) in english.into_iter().chain(german) {
@@ -399,7 +399,7 @@ fn the_commanders_fit_the_phones_rail() {
         assert_eq!(deck.last_added(), [4, 1, 0]);
         let viewport = Viewport {
             input: crate::shellkit::InputClass::Touch,
-            ..Viewport::desktop(844.0, height)
+            ..Viewport::desktop(1039.0, height)
         };
         let m = ShellMetrics::of(viewport, TextSize::M);
         let prefs = baylee_client_core::prefs::Preferences::default();
@@ -458,7 +458,7 @@ fn the_commanders_fit_the_phones_rail() {
         let added: Vec<Rect> = [4, 1, 0]
             .into_iter()
             .flat_map(|slot| every(&mut app, Press::Build(BuildPress::Inspect(slot))))
-            .filter(|row| row.min.x >= stats.min.x - 0.5 && row.max.x <= 844.0)
+            .filter(|row| row.min.x >= stats.min.x - 0.5 && row.max.x <= 1039.0)
             .collect();
         assert_eq!(!added.is_empty(), room, "{at}: {added:?} {stats:?}");
         for row in added {

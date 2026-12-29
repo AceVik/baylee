@@ -390,8 +390,7 @@ fn waiting_old(
 ) -> Result<bool> {
     if lane {
         ensure!(
-            old.pid == 373_342
-                && root == Path::new("/home/ace/baylee-data/v5/llm-teacher-lane9-20261028"),
+            old.pid == 373_342 && root.ends_with("baylee-data/v5/llm-teacher-lane9-20261028"),
             "unexpected lane9 identity"
         );
         ensure!(system.identity(old.pid).is_none(), "old lane9 PID present");

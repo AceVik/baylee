@@ -19,11 +19,11 @@ use super::orders::{Just, by, carried, id_of, read};
 use super::players::Hands;
 use super::{ranked_match, secret};
 use crate::admin::{Refusal, db_failed};
-use crate::announce::{Announcement, TableLine};
+use crate::announce::Announcement;
 use crate::blocks::iso;
 use crate::central::Administrator;
 use crate::moderation::one_line;
-use crate::{Shared, auth, err};
+use crate::{Shared, err};
 
 /// The longest announcement, in characters.
 const MAX_ANNOUNCEMENT: usize = 300;
@@ -360,13 +360,7 @@ async fn say(
             if let Some(why) = silent(game, admin.live.account()) {
                 return Err(err(StatusCode::CONFLICT, why));
             }
-            let line = TableLine {
-                id: auth::new_id(),
-                game_id: game_id.clone(),
-                text,
-                at: iso(OffsetDateTime::now_utc()),
-            };
-            state.board.say(line, crate::moderation::people(game));
+            state.board.tell(game, text);
         }
         by(&admin).did("table.say", &game_id);
         state.lobby_moved();

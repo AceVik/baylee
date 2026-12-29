@@ -118,6 +118,9 @@ pub struct Updates {
     pub looked_at: Option<String>,
     /// What came of it, in the gateway's own words.
     pub result: Option<String>,
+    /// While it is [`UpdateStage::Ready`]: when it is installed whatever is
+    /// played then, RFC 3339.
+    pub installs_at: Option<String>,
 }
 
 /// The table a gateway checks decks against.

@@ -7915,7 +7915,7 @@ paths:
         "503":
           description: |-
             - The account store is unavailable
-            - Replays are off (`BAYLEE_REPLAY_JOBS=0`), as many are being made as the gateway allows, no agent has room, admission is held, or the account store is unavailable
+            - Replays are off (`BAYLEE_REPLAY_JOBS=0`), as many are being made as the gateway allows, no agent has room, admission is held, an update is about to be installed (`refusal`), or the account store is unavailable
           content:
             application/json:
               schema:
@@ -19070,7 +19070,7 @@ components:
       properties:
         part:
           type: string
-          description: "Which: `agent`, `card-table`, `ranked`, `central`, `address` or `who-comes-in`; more may follow."
+          description: "Which: `agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in` or `updates`; more may follow."
         state:
           type: string
           description: "What it is doing: `starting`, `running`, `missing`, `off` or `yours` (the operator runs it)."
@@ -19627,6 +19627,15 @@ components:
           - string
           - "null"
           description: What came of the last look, download or installation, in English.
+        installs_at:
+          type:
+          - string
+          - "null"
+          description: "While `stage` is `ready`: when it is installed whatever is played then, `null` otherwise."
+          format: date-time
+        closed:
+          type: boolean
+          description: "It has waited two hours: no new table is opened that a restart would end, or that a language model sits at."
       required:
       - mode
       - locked
@@ -19636,6 +19645,8 @@ components:
       - stage
       - looked_at
       - result
+      - installs_at
+      - closed
       description: How updates of this gateway stand.
     MatComposition:
       type: object

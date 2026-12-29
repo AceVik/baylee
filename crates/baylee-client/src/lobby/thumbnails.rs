@@ -46,6 +46,14 @@ pub(crate) struct Cache {
     order: VecDeque<String>,
 }
 
+impl Cache {
+    /// Keeps the pictures `kept` names.
+    fn let_go(&mut self, kept: impl Fn(&Handle<Image>) -> bool) {
+        self.images.retain(|_, held| kept(held));
+        self.order.retain(|url| self.images.contains_key(url));
+    }
+}
+
 #[cfg(feature = "dev-control")]
 impl Cache {
     /// Keeps no picture a row drawn earlier had asked for; a row on screen
@@ -274,9 +282,9 @@ impl ArtFade {
 }
 
 impl ArtCache {
-    /// Keeps the pictures a tile or a row shows, and asks for no more.
-    fn let_go(&mut self) {
-        self.images.retain(|_, held| crate::memory::shown(held));
+    /// Keeps the pictures `kept` names, and asks for no more.
+    fn let_go(&mut self, kept: impl Fn(&Handle<Image>) -> bool) {
+        self.images.retain(|_, held| kept(held));
         self.order.retain(|url| self.images.contains_key(url));
         self.seen.retain(|url, _| self.images.contains_key(url));
         self.queued.clear();
@@ -426,11 +434,26 @@ pub(super) fn load_art(
     }
 }
 
-/// The system is short of memory (`crate::memory`).
-pub(super) fn let_go(mut asked: MessageReader<crate::memory::LetGo>, mut cache: ResMut<ArtCache>) {
-    if asked.read().count() > 0 {
-        cache.let_go();
+/// The system is short of memory (`crate::memory`), with the lobby on screen
+/// or a game: what a tile or a row shows stays, and what is still on its way.
+/// A band shows its picture only once it is here, so this runs after
+/// [`load_art`] has laid in what arrived.
+pub(super) fn let_go(
+    mut asked: MessageReader<crate::memory::LetGo>,
+    assets: Option<Res<AssetServer>>,
+    mut art: ResMut<ArtCache>,
+    mut rows: ResMut<Cache>,
+) {
+    if asked.read().count() == 0 {
+        return;
     }
+    let coming = |picture: &Handle<Image>| {
+        let assets = assets.as_deref();
+        assets.is_some_and(|assets| assets.load_state(picture).is_loading())
+    };
+    let kept = |picture: &Handle<Image>| crate::memory::shown(picture) || coming(picture);
+    art.let_go(kept);
+    rows.let_go(kept);
 }
 
 /// Fades a first showing in over a quarter second.
@@ -558,6 +581,83 @@ mod tests {
             1,
             "held and repeated ones are not queued"
         );
+    }
+
+    fn remember(world: &mut World, url: &str, picture: &Handle<Image>) {
+        let mut art = world.resource_mut::<ArtCache>();
+        art.remember(url, picture.clone());
+        art.seen.insert(url.into(), ArtFade(Duration::ZERO));
+        let mut rows = world.resource_mut::<Cache>();
+        rows.images.insert(url.into(), picture.clone());
+        rows.order.push_back(url.into());
+    }
+
+    fn remembered(world: &World) -> [Vec<&str>; 4] {
+        let (art, rows) = (world.resource::<ArtCache>(), world.resource::<Cache>());
+        [
+            art.images.keys().map(String::as_str).collect(),
+            art.order.iter().map(String::as_str).collect(),
+            rows.images.keys().map(String::as_str).collect(),
+            rows.order.iter().map(String::as_str).collect(),
+        ]
+    }
+
+    /// The lobby is not on screen then, and it is when the system is likeliest
+    /// to run short. What is still shown, over the table say, stays.
+    #[test]
+    fn a_warning_during_a_game_frees_the_lobbys_pictures() {
+        use crate::lobby::tests::{headless, phase};
+        let mut app = headless();
+        phase(&mut app, crate::DuelPhase::Playing);
+        let mut images = Assets::<Image>::default();
+        let shown = images.add(Image::default());
+        remember(app.world_mut(), "shown", &shown);
+        let art = images.add(Image::default());
+        app.world_mut()
+            .resource_mut::<ArtCache>()
+            .remember("gone", art);
+        let row = images.add(Image::default());
+        let mut rows = app.world_mut().resource_mut::<Cache>();
+        rows.images.insert("gone".into(), row);
+        rows.order.push_back("gone".into());
+        app.world_mut()
+            .resource_mut::<ArtCache>()
+            .prefetch(["later"]);
+
+        app.world_mut().write_message(crate::memory::LetGo);
+        app.update();
+        assert_eq!(remembered(app.world()), [["shown"]; 4].map(Vec::from));
+        assert!(app.world().resource::<ArtCache>().queued.is_empty());
+    }
+
+    /// The load itself holds the picture until it is over. From then until
+    /// the server has heard of it only the cache does, and to drop it would
+    /// be to ask for it twice.
+    #[test]
+    fn a_picture_on_its_way_is_not_let_go() {
+        use bevy::ecs::system::RunSystemOnce as _;
+        let mut app = App::new();
+        app.add_plugins((bevy::app::TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_resource::<ArtCache>()
+            .init_resource::<Cache>()
+            .add_message::<crate::memory::LetGo>();
+        let world = app.world_mut();
+        let coming = world.resource::<AssetServer>().load("coming.png");
+        world.resource_mut::<ArtCache>().remember("coming", coming);
+        // There is no such file, which is found out soon, and told to the
+        // server's own system, which never runs here.
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while crate::memory::shown(&world.resource::<ArtCache>().images["coming"]) {
+            assert!(std::time::Instant::now() < until, "it is still loading");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let here = world.resource_mut::<Assets<Image>>().add(Image::default());
+        world.resource_mut::<ArtCache>().remember("here", here);
+        world.write_message(crate::memory::LetGo);
+        world.run_system_once(let_go).expect("it runs");
+        assert!(world.resource::<ArtCache>().holds("coming"));
+        assert!(!world.resource::<ArtCache>().holds("here"));
     }
 
     #[test]

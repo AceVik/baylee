@@ -67,9 +67,14 @@ pub(super) async fn run() {
     // a filter of its own, and is there whatever the operator set.
     let kept = filter_fn(crate::logring::taken).with_max_level_hint(LevelFilter::INFO);
     tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer().with_filter(
-            EnvFilter::from_default_env().and(told.with_max_level_hint(LevelFilter::TRACE)),
-        ))
+        .with(
+            tracing_subscriber::fmt::layer()
+                // As the supervisor's: a closed terminal takes no line.
+                .log_internal_errors(false)
+                .with_filter(
+                    EnvFilter::from_default_env().and(told.with_max_level_hint(LevelFilter::TRACE)),
+                ),
+        )
         .with(crate::logring::Keeps.with_filter(kept))
         .init();
     // From here on, so that a supervisor that goes while this one starts is

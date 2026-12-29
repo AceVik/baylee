@@ -22,7 +22,7 @@ const READ: &str = "read-token-000000001";
 const ADMIN_TOKEN: &str = "admin-token-00000001";
 const CONSOLE_TOKEN: &str = "the-gateways-admin-token-0123456789abcdef";
 
-const NAME: &str = "viktor";
+const NAME: &str = "vesper";
 const PASSWORD: &str = "a long enough password";
 
 /// The page the form is served from.

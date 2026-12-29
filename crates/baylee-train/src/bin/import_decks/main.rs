@@ -10,7 +10,7 @@
 //!   and rule-validated adapted precon derivations (`is_derived: true` with
 //!   `original_ref` and per-card `adaptations` changelog);
 //! - Preservation of rejected precon lists outside the active pool with exact
-//!   refusal reasons (`/home/ace/baylee-data/v4/decks/rejected.v4.json`);
+//!   refusal reasons (`~/baylee-data/v4/decks/rejected.v4.json`);
 //! - Canonical card-multiset Jaccard deduplication (`J < 0.88` within pool and
 //!   `J <= 0.85` across `train` vs `val`/`test` splits);
 //! - Strict protection of the 5% zero-shot card holdout (`deckgen::held_out(&working, 20)`):
@@ -55,7 +55,9 @@ struct Args {
     /// Output path for the rejected-decks provenance log.
     #[arg(
         long,
-        default_value = "/home/ace/baylee-data/v4/decks/rejected.v4.json"
+        default_value_os_t = std::env::home_dir()
+            .unwrap_or_default()
+            .join("baylee-data/v4/decks/rejected.v4.json")
     )]
     rejected_out: PathBuf,
 

@@ -5,7 +5,7 @@
 - **Accepted Active Decks:** `1200` (`535` unmodified original `is_derived = false`, `665` rule-validated adapted precon derivations `is_derived = true`)
 - **Near-Duplicates Dropped (`J >= 0.88`):** `23`
 - **Max Observed Cross-Split Jaccard (`train` vs `val`/`test`):** `0.7910` (strictly `<= 0.85`)
-- **Rejected Precon Decks Logged Outside Pool:** `1146` (`/home/ace/baylee-data/v4/decks/rejected.v4.json`)
+- **Rejected Precon Decks Logged Outside Pool:** `1146` (`~/baylee-data/v4/decks/rejected.v4.json`)
 
 ## Counts by Split
 
