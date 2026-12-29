@@ -284,8 +284,16 @@ fn season() -> Vec<Scene> {
             [420, 520],
         )
         .busy(24.0)
-        .with("u.anim", &[0.0, 0.0, 37.0, 0.0])
-        .with("u.flags", &[7.0, 1.0, 1.0, 0.0]),
+        .with("u.anim", &[37.0, 0.0, 0.0, 1.0])
+        .with("u.flags", &[1.0, 0.0, 0.0, 7.0]),
+        Scene::new(
+            "advent-door-opened",
+            "baylee_client/lobby/advent/door.wesl",
+            [420, 520],
+        )
+        .busy(24.0)
+        .with("u.anim", &[37.0, 0.0, 0.0, 1.0])
+        .with("u.flags", &[3.0, 1.0, 0.0, 6.0]),
         Scene::new(
             "advent-light",
             "baylee_client/lobby/advent/light.wesl",

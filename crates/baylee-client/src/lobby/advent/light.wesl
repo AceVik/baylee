@@ -20,6 +20,9 @@ fn segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
 
 // Six engraved arcane winter-star arms with paired filigree branches.
 fn winter_star(p: vec2<f32>, radius: f32, aa: f32) -> f32 {
+    if length(p) > radius + 0.011 + aa {
+        return 0.0;
+    }
     var d = radius;
     for (var i = 0u; i < 6u; i = i + 1u) {
         let angle = f32(i) * 1.047198 - 1.570796;
@@ -56,6 +59,10 @@ fn snow_layer(
     let iy = i32(fl.y);
     let f = fract(scaled) - vec2<f32>(0.5);
     let h1 = hash_cell(ix, iy, salt);
+    // Most cells of a layer hold no flake.
+    if h1 < 1.0 - density {
+        return 0.0;
+    }
     let h2 = hash_cell(ix, iy, salt + 19u);
     let h3 = hash_cell(ix, iy, salt + 47u);
     let jitter = vec2<f32>(
@@ -65,7 +72,7 @@ fn snow_layer(
     let d = length(f - jitter);
     let r = flake_r * (0.65 + 0.55 * h3);
     let soft = 1.0 - smoothstep(r * 0.35, r, d);
-    return soft * step(1.0 - density, h1) * (0.55 + 0.45 * h3);
+    return soft * (0.55 + 0.45 * h3);
 }
 
 // Rising warm golden arcane magic motes floating around the Winter Sanctum eaves & hearth.
@@ -89,6 +96,9 @@ fn golden_mote_layer(
     let iy = i32(fl.y);
     let f = fract(scaled) - vec2<f32>(0.5);
     let h1 = hash_cell(ix, iy, salt);
+    if h1 < 1.0 - density {
+        return 0.0;
+    }
     let h2 = hash_cell(ix, iy, salt + 29u);
     let h3 = hash_cell(ix, iy, salt + 61u);
     let pos = vec2<f32>(
@@ -99,7 +109,7 @@ fn golden_mote_layer(
     let twinkle = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * (2.6 + h3 * 2.8) + h2 * 17.0), 2.0);
     let core = 1.0 - smoothstep(0.02, 0.085, d);
     let halo = exp(-d * 5.2) * 0.52;
-    return (core + halo) * step(1.0 - density, h1) * twinkle;
+    return (core + halo) * twinkle;
 }
 
 @fragment
