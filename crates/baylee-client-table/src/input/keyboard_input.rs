@@ -17,6 +17,7 @@ pub struct KeyClaims<'w, 's> {
     log_search: Option<ResMut<'w, crate::hud::log_search::LogSearch>>,
     clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
     log_panel: Query<'w, 's, &'static Visibility, With<crate::hud::LogPanel>>,
+    pad: Option<Res<'w, crate::pad::PadAsks>>,
 }
 
 impl KeyClaims<'_, '_> {
@@ -98,7 +99,9 @@ pub fn keyboard(
         typed.clear();
         return;
     }
-    let fired = Fired::of_layout(&keys, logical.as_deref(), prefs.keymap()).for_table(&duel);
+    let fired = Fired::of_layout(&keys, logical.as_deref(), prefs.keymap())
+        .with_pad(claims.pad.as_deref())
+        .for_table(&duel);
     if claims.log_keys(&keys, &mut typed, &mut duel, fired) {
         return;
     }
