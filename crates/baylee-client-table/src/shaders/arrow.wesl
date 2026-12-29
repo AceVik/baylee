@@ -90,6 +90,23 @@ fn nearest_on_curve(p: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(length(curve_at(t) - p), t);
 }
 
+/// How far a point is outside the head, less than zero inside it: `u` past
+/// the head's base along the arrow, `d` off its middle line, `long` the head's
+/// length.
+///
+/// A real distance and not a stroke that suddenly got wide, so that the glow
+/// lies round the head's own outline and the outline is smooth on every side.
+fn off_the_head(u: f32, d: f32, long: f32) -> f32 {
+    let wide = params.head_width;
+    let side = vec2<f32>(long, -wide);
+    let corner = vec2<f32>(u, d - wide);
+    let to_side = corner - side * clamp(dot(corner, side) / dot(side, side), 0.0, 1.0);
+    let to_base = vec2<f32>(u, max(d - wide, 0.0));
+    let nearest = sqrt(min(dot(to_side, to_side), dot(to_base, to_base)));
+    let inside = u > 0.0 && corner.x * wide + corner.y * long < 0.0;
+    return select(nearest, -nearest, inside);
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // The quad's own space in table units, x along the chord and y across it.
@@ -109,15 +126,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // The head is a triangle laid on the curve: as wide as `head_width` where
     // it starts and closing to nothing at the tip. Widening abruptly is what
     // makes it read as a head rather than as a shaft that got fat — an arrow
-    // drawn with a smooth taper is a brush stroke.
+    // drawn with a smooth taper is a brush stroke. The shaft ends inside it,
+    // so the tip is the head's and a point.
     let base = 1.0 - params.head_frac;
-    let along = clamp((t - base) / max(params.head_frac, 1e-4), 0.0, 1.0);
-    let head = select(0.0, params.head_width * (1.0 - along), t >= base);
-    let stroke = max(params.width, head);
+    let pace = length(vec2<f32>(params.chord, 4.0 * params.bulge));
+    let past = (t - base) * pace;
+    let shaft = length(vec2<f32>(max(past, 0.0), d)) - params.width;
+    let out = min(shaft, off_the_head(past, d, params.head_frac * pace));
 
     let aa = max(fwidth(d), 1e-5);
-    let coverage = clamp(0.5 + (stroke - d) / aa, 0.0, 1.0);
-    let halo = exp(-max(d - stroke, 0.0) / max(params.width * 1.8, aa)) * 0.26;
+    let coverage = clamp(0.5 - out / aa, 0.0, 1.0);
+    let halo = exp(-max(out, 0.0) / max(params.width * 1.8, aa)) * 0.26;
     // Nothing, which the blend leaves as it was: a `discard` would cost a
     // phone more than the pixel.
     if coverage + halo < 0.015 {
@@ -127,11 +146,19 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // The current, and it stops at the head. A dashed arrowhead is a broken
     // arrowhead: the head is the part that says which way this is read, so it
     // is the one part that is never allowed to be half there.
+    let in_head = clamp(0.5 + past / aa, 0.0, 1.0);
     let phase = fract(t * params.dashes - globals.time * params.motion * params.speed);
     let dash = smoothstep(0.0, 0.18, phase) - smoothstep(0.62, 0.92, phase);
-    let lit = select(mix(0.45, 1.0, dash), 1.0, t >= base);
+    let lit = mix(mix(0.45, 1.0, dash), 1.0, in_head);
 
-    let core = 1.0 - smoothstep(0.0, stroke * 0.55, d);
+    // The hot middle: half the shaft's width, and in the head what lies well
+    // in from its outline, so that it closes towards the tip with it and the
+    // head keeps the arrow's colour.
+    let core = mix(
+        1.0 - smoothstep(0.0, params.width * 0.55, d),
+        smoothstep(params.width * 0.5, params.head_width * 0.75, -out),
+        in_head,
+    );
     let ink = mix(params.color.rgb, vec3<f32>(1.0, 0.91, 0.72), core * 0.55);
     return vec4<f32>(ink, params.color.a * (lit * coverage + halo * (1.0 - coverage)));
 }
