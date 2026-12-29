@@ -708,6 +708,8 @@ own and are not moved by a change there.
   the menu, whose door shows a dot when something in it is new. What they
   open stands beside them, so the same door closes it.
   A tap outside closes a menu, the steps and a card's abilities.
+- **The order of triggers** stands at the lower edge over the whole bar, its
+  answer where the bar's was.
 - **Reading**: hold a card. Slide sideways to turn it, upwards for its words
   as text.
 - **The guard**: an answer that sends is deaf for 350 ms after a new question
@@ -740,6 +742,12 @@ what Escape means on a desktop: the topmost sheet, menu or prompt closes
 (`standalone::back_is_escape`). Life and mulligans use
 numeric input and the clock requests time input. Android 11 and later use
 IME insets. Earlier versions have a best-effort system inset fallback.
+
+The chat's boxes take the editor's text whole as well (`social/soft.rs`): a
+tap in a box raises the keyboard, opening the chat does not, and the open
+window stands on it. Every other field that reads keys, as the report's text
+or the search in a question, has no system keyboard on Android and iOS yet
+(`SoftKeyboard::serves_keys`); in the browser the page serves them all.
 
 ## Returning to a hosted game
 
