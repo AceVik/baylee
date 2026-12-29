@@ -67,7 +67,10 @@ pub(super) fn keys_press(
     disabled: Query<(), With<crate::shellkit::controls::Disabled>>,
     focus: Res<InputFocus>,
     stops: Query<&Stop>,
-    codes: Option<Res<ButtonInput<KeyCode>>>,
+    (codes, hands): (
+        Option<Res<ButtonInput<KeyCode>>>,
+        Option<Res<crate::shellkit::hands::Hands>>,
+    ),
     mut was: Local<Option<Stop>>,
     mut kept: ResMut<Kept>,
     mut state: ResMut<LobbyState>,
@@ -85,9 +88,13 @@ pub(super) fn keys_press(
             })
         })
         .collect();
+    let in_pad = hands.is_some_and(|hands| hands.pad().is_some());
     let enter = codes
         .as_deref()
-        .is_some_and(|c| c.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]));
+        .is_some_and(|c| c.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]))
+        // A controller has a button of its own for the sheet's answer: the
+        // one that accepts chooses.
+        && !in_pad;
     let mut fired: Vec<Press> = activated
         .read()
         .filter(|a| !clicked.contains(&a.entity) && !disabled.contains(a.entity))
@@ -115,7 +122,9 @@ pub(super) fn keys_press(
         })
         .collect();
     // The sheet's choices are radio groups: an arrow that moves the ring
-    // along one chooses what it lands on (`KEYBOARD.md` W2 steps 3-5).
+    // along one chooses what it lands on (`KEYBOARD.md` W2 steps 3-5). A
+    // controller has no `Tab` to leave one by, so it passes through on its way
+    // and chooses with the button that accepts.
     let now = focus.get().and_then(|f| stops.get(f).ok().map(|s| (f, *s)));
     if let Some((entity, stop)) = now
         && let Some(before) = *was
@@ -123,6 +132,7 @@ pub(super) fn keys_press(
         && before.table == stop.table
         && before.id == stop.id
         && let Ok(press) = presses.get(entity)
+        && !in_pad
         && radio(&stop, Some(press))
         && !clicked.contains(&entity)
     {

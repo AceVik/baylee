@@ -329,9 +329,9 @@ pub fn clock_answer(pending: &baylee_engine::choice::Pending) -> Option<PromptAc
         return Some(PromptAction::AutoDamage);
     }
     match baylee_engine::choice::timeout_answer(pending)? {
-        // The order of triggers: the offer sent back. A client that moved the
-        // rows shows the countdown beside them instead (`hud::ledge::clock`),
-        // because its Confirm no longer sends this.
+        // The order of triggers: the offer sent back. Where the rows stand
+        // otherwise the countdown is beside them (`hud::ledge::clock`), and
+        // their sheet says what becomes of them.
         PlayerAction::PassPriority | PlayerAction::Arrange { .. } => Some(PromptAction::Confirm),
         PlayerAction::MulliganKeep => Some(PromptAction::Keep),
         PlayerAction::DeclareAttackers { attackers } if attackers.is_empty() => {

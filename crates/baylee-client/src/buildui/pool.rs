@@ -6,8 +6,10 @@
 #[allow(clippy::wildcard_imports)] // the builder's own vocabulary
 use super::*;
 use crate::lobby::{FieldLook, FieldTail, List};
+use crate::shellkit::prompt::{self, OnPad};
 use crate::shellkit::surfaces;
 use baylee_client_core::deckbuilder::BuildField;
+use baylee_client_core::padmap::Door;
 
 pub(crate) use baylee_client_core::cardquery::SYNTAX;
 
@@ -96,7 +98,8 @@ pub(super) fn panel(commands: &mut Commands, env: &Env, holders: &mut retained::
 }
 
 /// The footer of key hints: `↑↓ move · ↵ add · ⇧↵ other list · / search ·
-/// Space card`.
+/// Space card`. A finger is shown none of them, and a controller its buttons,
+/// whatever the layout is made for.
 fn hints(commands: &mut Commands, env: &Env) -> Entity {
     let kit = env.kit;
     let lang = env.lang();
@@ -104,7 +107,8 @@ fn hints(commands: &mut Commands, env: &Env) -> Entity {
         .spawn((
             Node {
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(6.0),
+                // More air between two hints than between a key and its word.
+                column_gap: kit.m.px(12.0),
                 flex_shrink: 1.0,
                 min_width: px_fixed(0.0),
                 overflow: Overflow::clip_x(),
@@ -113,34 +117,35 @@ fn hints(commands: &mut Commands, env: &Env) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    let pairs: &[(&str, Phrase)] = if kit.m.frame == Frame::Vast && !env.deck().adventure() {
-        &[
-            ("\u{2191}\u{2193}", Phrase::BuildHintMove),
-            ("Enter", Phrase::BuildHintAdd),
-            ("Shift+Enter", Phrase::BuildHintOther),
-            ("/", Phrase::BuildHintSearch),
-            ("Space", Phrase::BuildHintPreview),
-        ]
-    } else {
-        &[
-            ("\u{2191}\u{2193}", Phrase::BuildHintMove),
-            ("Enter", Phrase::BuildHintAdd),
-            ("/", Phrase::BuildHintSearch),
-            ("Space", Phrase::BuildHintPreview),
-        ]
-    };
-    for &(keys, what) in pairs {
-        if let Some(cap) = controls::key_cap(commands, kit, keys) {
-            commands.entity(cap).insert(Node {
-                padding: UiRect::axes(kit.m.px(5.0), px_fixed(1.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(4.0)),
-                ..default()
-            });
-            commands.entity(row).add_child(cap);
+    let other = kit.m.frame == Frame::Vast && !env.deck().adventure();
+    let hints = [
+        ("\u{2191}\u{2193}", OnPad::Walk, Phrase::BuildHintMove),
+        ("Enter", Door::Accept.into(), Phrase::BuildHintAdd),
+        (
+            "Shift+Enter",
+            OnPad::Shifted(Door::Accept),
+            Phrase::BuildHintOther,
+        ),
+        ("/", Door::Legend.into(), Phrase::BuildHintSearch),
+        ("Space", Door::Send.into(), Phrase::BuildHintPreview),
+    ];
+    for (keys, pad, what) in hints {
+        if what == Phrase::BuildHintOther && !other {
+            continue;
         }
-        let said = words(commands, kit, what.text(lang), kit.m.small, tokens::MUTED);
-        commands.entity(row).add_child(said);
+        if let Some(hint) = prompt::prompt(commands, kit, Some(keys), Some(pad)) {
+            commands
+                .entity(hint)
+                .entry::<Node>()
+                .and_modify(move |mut node| {
+                    node.margin = UiRect::ZERO;
+                    node.column_gap = kit.m.px(6.0);
+                });
+            // The word goes with its key: without one it says nothing.
+            let said = words(commands, kit, what.text(lang), kit.m.small, tokens::MUTED);
+            commands.entity(hint).add_child(said);
+            commands.entity(row).add_child(hint);
+        }
     }
     row
 }
@@ -804,7 +809,7 @@ pub(super) fn list(commands: &mut Commands, holder: Entity, env: &Env) {
             Pickable::IGNORE,
         ))
         .id();
-    if env.layout == Layout::Columns && !kit.m.touch() {
+    if env.layout == Layout::Columns {
         let hint_row = hints(commands, env);
         commands.entity(foot).add_child(hint_row);
     }

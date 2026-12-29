@@ -239,6 +239,12 @@ impl DecisionClock {
         self.left.map(whole)
     }
 
+    /// The seconds left, while a clock runs.
+    #[must_use]
+    pub const fn left(&self) -> Option<f32> {
+        self.left
+    }
+
     /// How pressing the clock is, while one runs.
     #[must_use]
     pub fn urgency(&self) -> Option<Urgency> {

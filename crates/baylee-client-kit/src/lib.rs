@@ -7,6 +7,8 @@
 //!   under a retained node that may already be gone.
 //! - [`tokens`], [`size`], [`metrics`], [`role`]: the shell's design tokens,
 //!   the device's size class and text step, and the lengths that follow it.
+//! - [`hands`]: what the player has in hand, and how both follow the input.
+//! - [`prompt`]: a hint for what to press, drawn for what is in hand.
 //! - [`retain`]: moving a kept subtree into a freshly built tree.
 //! - [`qr`]: a QR code as an image.
 //!
@@ -28,6 +30,7 @@ pub mod fonts;
 pub mod glass;
 /// The interface's marks from the shipped icon font, one `char` each.
 pub mod glyph;
+pub mod hands;
 pub mod hint;
 pub mod look;
 pub mod manaui;
@@ -35,6 +38,7 @@ pub mod metrics;
 pub mod motion;
 /// The table interface's colours and shadows, which the shell borrows.
 pub mod palette;
+pub mod prompt;
 pub mod qr;
 pub mod retain;
 pub mod role;
@@ -52,6 +56,7 @@ pub mod tooltip;
 #[cfg(test)]
 mod testing;
 
+pub use hands::Hands;
 pub use metrics::{ShellMetrics, px_fixed};
 pub use role::Role;
 pub use size::{Frame, InputClass, Platform, TextSize, Viewport};

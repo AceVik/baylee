@@ -12,6 +12,8 @@
 //! - A **composite** is several items under one name (a tablist, a radio
 //!   group, a toolbar): one Tab stop, its items walked with the arrows,
 //!   Home and End (§1.4).
+//! - **A direction** of a controller goes to what lies there on the screen
+//!   ([`spatial`]).
 //! - **A pointer press** focuses the stop it lands in and hides the ring;
 //!   a key shows it (`InputFocusVisible`, the browser's `:focus-visible`,
 //!   §1.2). The ring is an [`Outline`] in `ACCENT`, 2 px wide and 2 px out,
@@ -35,6 +37,8 @@ use bevy::ui::UiGlobalTransform;
 use super::look::Kept;
 use super::metrics::px_fixed;
 use super::tokens;
+
+pub mod spatial;
 
 /// One screen's or sheet's focus order (`KEYBOARD.md` §1.3: the human copy
 /// of these tables).
@@ -158,10 +162,15 @@ pub fn install(app: &mut App) {
         .add_message::<Activated>()
         .add_message::<PointerPress>()
         .add_message::<PointerClick>()
+        .add_message::<spatial::Steer>()
+        .add_message::<spatial::Stayed>()
+        .add_message::<baylee_client_kit::scroll::ListScrolled>()
+        .init_resource::<spatial::WalkedPlaces>()
+        .init_resource::<crate::pad::shell::PadKeys>()
         .add_observer(give_a_ring)
         .add_systems(
             Update,
-            (pointer_focus, edit_fields, walk, activate)
+            (pointer_focus, edit_fields, walk, spatial::steer, activate)
                 .chain()
                 .in_set(FocusSystems)
                 .after(crate::outside::TellTheTable),

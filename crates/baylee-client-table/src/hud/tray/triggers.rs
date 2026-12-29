@@ -78,6 +78,18 @@ pub struct TriggerRow {
 #[derive(Component)]
 pub struct TriggerClock;
 
+/// What becomes of the question then, in this language: the first line of it,
+/// or the second, which says that the player loses.
+#[derive(Component)]
+pub struct TriggerAtZero(Lang, usize);
+
+/// The clock and what stands beside it, or `under` it where there is little
+/// room. Two lines are beside it everywhere: three would not fit.
+#[derive(Component)]
+pub struct TriggerClockLine {
+    under: bool,
+}
+
 /// The part of the sheet between its head and its foot.
 #[derive(Component)]
 pub struct TriggerBody;
@@ -183,7 +195,7 @@ const SHORT: f32 = 560.0;
 /// head, the foot and the two ends of the rail together.
 const ROOMY: f32 = 112.0;
 const BARS: f32 = 236.0;
-/// The width of the bar the sheet folds to.
+/// The narrowest bar the sheet folds to.
 const FOLDED: f32 = 560.0;
 /// Below this width the forecast leaves out what is said elsewhere.
 const NARROW: f32 = 620.0;
@@ -550,23 +562,33 @@ pub(super) fn spawn_sheet(
             Pickable::IGNORE,
         ))
         .id();
-    let width = if folded {
-        (FOLDED * look.zoom).min(stand.place.width)
+    let whole = stand.place.width;
+    let place = if folded {
+        // In the middle, and as wide as what it says: wider than the sheet
+        // where the clock has a word in it, and never out of the band.
+        let band = whole + 2.0 * stand.place.left;
+        Node {
+            min_width: px((FOLDED * look.zoom).min(whole)),
+            max_width: px(whole.max(band - 2.0 * CLEAR)),
+            align_self: AlignSelf::Center,
+            ..default()
+        }
     } else {
-        stand.place.width
+        Node {
+            width: px(whole),
+            margin: UiRect::left(px(stand.place.left)),
+            ..default()
+        }
     };
-    let left = stand.place.left + (stand.place.width - width) / 2.0;
     let panel = commands
         .spawn((
             TrayPanel,
             Node {
-                width: px(width),
                 max_height: percent(100),
-                margin: UiRect::left(px(left)),
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(look.px(1)),
                 border_radius: BorderRadius::all(look.px(RADIUS)),
-                ..default()
+                ..place
             },
             BackgroundColor(palette::DOCK_GROUND),
             crate::hud::ledge::log::log_glass_ground(),
@@ -655,11 +677,8 @@ pub(super) fn spawn_sheet(
     commands.entity(body).add_child(bar);
     lines::spawn_fades(commands, body, look);
     commands.entity(panel).add_child(head);
-    // On a low window the arrow on the rail says it alone.
-    if !look.short {
-        let first = lines::spawn_edge(commands, &drawn, look);
-        commands.entity(panel).add_child(first);
-    }
+    let first = lines::spawn_edge(commands, &drawn, look);
+    commands.entity(panel).add_child(first);
     let foot = foot::spawn_foot(commands, &drawn, look, pile, &outlook);
     commands.entity(panel).add_children(&[body, foot]);
     let page = match drawn.sheet.desk.page {
@@ -685,8 +704,57 @@ const RADIUS: f32 = 8.0;
 pub fn tell_the_time(
     duel: Res<crate::Duel>,
     mut cells: Query<(&mut Text, &mut TextColor), With<TriggerClock>>,
+    mut thens: Query<(&mut Text, &mut TextColor, &mut Node, &TriggerAtZero), Without<TriggerClock>>,
+    mut lines: Query<(&mut Node, &TriggerClockLine), Without<TriggerAtZero>>,
 ) {
+    use crate::triggersheet::{AtZero, at_zero};
     use baylee_client_core::decisionclock::{ClockText, Urgency};
+    let calm = duel
+        .clock
+        .urgency()
+        .is_none_or(|urgency| urgency == Urgency::Calm);
+    let zero = (!calm && !thens.is_empty())
+        .then(|| at_zero(&duel))
+        .flatten();
+    let phrase = zero.map(|zero| match zero {
+        AtZero::Shown => Phrase::TriggerZeroShown,
+        AtZero::Offered => Phrase::TriggerZeroOffered,
+        AtZero::Loses => Phrase::TriggerZeroLoses,
+        AtZero::MayLose => Phrase::TriggerZeroMayLose,
+    });
+    let loses = matches!(zero, Some(AtZero::Loses | AtZero::MayLose));
+    for (mut text, mut ink, mut node, TriggerAtZero(lang, line)) in &mut thens {
+        let says = phrase.map_or("", |phrase| phrase.text(*lang));
+        let says = says.lines().nth(*line).unwrap_or_default();
+        if text.0 != says {
+            says.clone_into(&mut text.0);
+        }
+        // An empty line would still be as high as one.
+        let shown = if says.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if node.display != shown {
+            node.display = shown;
+        }
+        // In the colour of the head, which warns of the order on show.
+        let want = if loses { RED } else { SOFT };
+        if ink.0 != want {
+            ink.0 = want;
+        }
+    }
+    for (mut node, line) in &mut lines {
+        let (direction, align) = match (loses, line.under) {
+            (true, _) => (FlexDirection::Row, AlignItems::Center),
+            (false, true) => (FlexDirection::Column, AlignItems::FlexEnd),
+            (false, false) => (FlexDirection::Row, AlignItems::Baseline),
+        };
+        if (node.flex_direction, node.align_items) != (direction, align) {
+            node.flex_direction = direction;
+            node.align_items = align;
+        }
+    }
     for (mut text, mut ink) in &mut cells {
         // Said once it matters: a calm clock is the shelf's.
         let left = duel
@@ -737,30 +805,4 @@ pub fn light_the_table(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// In every window, on whatever canvas, the sheet is written at least as
-    /// large as on a phone, and the player's larger step always makes it
-    /// larger or leaves it.
-    #[test]
-    fn the_sheet_is_never_written_too_small_to_read() {
-        for (seen, ui) in [
-            ((844.0, 390.0), 0.5),
-            ((720.0, 900.0), 0.56),
-            ((960.0, 700.0), 0.75),
-            ((1280.0, 720.0), 1.0),
-            ((1920.0, 1080.0), 1.0),
-            ((3840.0, 2160.0), 2.0),
-        ] {
-            let mut before = 0.0;
-            for step in [0.8, 0.9, 1.0, 1.15, 1.3] {
-                let size = Size::of(seen.into(), ui, step);
-                let least = READABLE * step.min(1.0) - 0.001;
-                assert!(size.zoom * ui >= least, "{seen:?} at {step}");
-                assert!(size.zoom >= before, "{seen:?} at {step}");
-                before = size.zoom;
-            }
-        }
-    }
-}
+mod tests;

@@ -329,6 +329,7 @@ pub struct Around<'w, 's> {
     panels: Query<'w, 's, (&'static ComputedNode, &'static ChildOf), With<TrayPanel>>,
     bands: Query<'w, 's, &'static ComputedNode, With<TrayBand>>,
     fades: Fades<'w, 's>,
+    edges: Query<'w, 's, (&'static super::lines::TriggerEdge, &'static mut Text)>,
     veils: Query<'w, 's, &'static mut BackgroundColor, With<TriggerVeil>>,
     glows: Query<
         'w,
@@ -760,6 +761,14 @@ pub fn move_the_rows(
     );
     around.hold(drag.held, &mut list_node);
     around.dress(drag, top, view, scroll.y, &duel, time.delta_secs(), still);
+    // A row is above once the middle of it is.
+    let above = laid
+        .iter()
+        .filter(|(_, row)| row.height > 0.0 && row.top + row.height / 2.0 <= scroll.y)
+        .count();
+    for (edge, mut text) in &mut around.edges {
+        edge.tell(above, &mut text);
+    }
     drag.seen = laid.into_iter().map(|(_, row)| row).collect();
 
     // ---- let go ---------------------------------------------------------------

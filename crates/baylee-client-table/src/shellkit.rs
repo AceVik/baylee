@@ -35,6 +35,7 @@ pub mod focus;
 #[cfg(any(test, feature = "dev-control"))]
 pub mod gallery;
 pub use baylee_client_kit::glass;
+pub use baylee_client_kit::hands;
 pub use baylee_client_kit::look;
 pub mod header;
 #[cfg(test)]
@@ -42,6 +43,7 @@ mod keyboard_tests;
 pub mod keys;
 pub mod lint;
 pub use baylee_client_kit::metrics;
+pub use baylee_client_kit::prompt;
 pub mod overlay;
 pub mod pointer;
 pub use baylee_client_kit::qr;
@@ -83,13 +85,18 @@ impl Plugin for ShellKitPlugin {
         app.add_message::<bevy::input::touch::TouchInput>()
             .add_message::<bevy::input::mouse::MouseMotion>()
             .add_message::<KeyboardInput>()
+            .add_message::<hands::PadSign>()
             .init_resource::<InputClass>()
+            .init_resource::<hands::Hands>()
+            .init_resource::<hands::Writing>()
+            .init_resource::<hands::PadChoice>()
+            .init_resource::<prompt::LeadStop>()
             .init_resource::<KitHolds>()
             .init_resource::<avatar::Portraits>()
             .init_resource::<surfaces::ModalAnimMemory>()
             .add_systems(
                 PreUpdate,
-                size::follow_the_input.after(bevy::input::InputSystems),
+                hands::follow_the_input.after(bevy::input::InputSystems),
             )
             .add_systems(
                 Update,
@@ -104,7 +111,11 @@ impl Plugin for ShellKitPlugin {
             // the first layout/render pass.
             .add_systems(
                 PostUpdate,
-                (avatar::wear_portraits, surfaces::animate_modals)
+                (
+                    avatar::wear_portraits,
+                    surfaces::animate_modals,
+                    prompt::show_prompts,
+                )
                     .before(bevy::ui::UiSystems::Prepare)
                     .before(bevy::ui::UiSystems::Content)
                     .before(bevy::ui::UiSystems::Layout)
@@ -130,13 +141,16 @@ pub fn install(app: &mut App) {
 }
 
 /// Keeps [`KitHolds`] true while a foreground control owns the keyboard.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn hold_the_keyboard(
     overlay: Res<overlay::Overlay>,
     focus: Option<Res<bevy::input_focus::InputFocus>>,
     fields: Query<(), With<focus::ShellField>>,
     #[cfg(feature = "dev-control")] gallery: Option<Res<gallery::Gallery>>,
     outside: Option<Res<crate::outside::OuterKeys>>,
+    shell: Option<Res<keys::ShellStack>>,
     mut holds: ResMut<KitHolds>,
+    writing: Option<ResMut<hands::Writing>>,
 ) {
     #[cfg(feature = "dev-control")]
     let gallery = gallery.is_some_and(|g| g.open);
@@ -146,6 +160,14 @@ fn hold_the_keyboard(
         .as_deref()
         .and_then(bevy::input_focus::InputFocus::get)
         .is_some_and(|f| fields.contains(f));
+    // A screen's own field (the lobby's) is said with its stack.
+    if let Some(mut writing) = writing {
+        writing.set_if_neq(hands::Writing(
+            typing
+                || outside.as_deref().is_some_and(|o| o.chat)
+                || shell.is_some_and(|s| s.live && s.stack.field),
+        ));
+    }
     // The chat's composer (and its other boxes) hold every key while they
     // have the caret (the beta.8 social design §12.1), and so does an
     // account page while it is up (`crate::outside`).
