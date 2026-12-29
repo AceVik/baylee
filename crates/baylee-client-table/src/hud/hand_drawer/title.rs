@@ -10,6 +10,7 @@ use crate::{Duel, face};
 use baylee_client_core::manapip;
 use baylee_client_core::tableview::TableFrame;
 use baylee_client_kit::elide::ElideText;
+use baylee_core::ids::ObjectId;
 use bevy::prelude::*;
 
 /// How large the name is written, and the line it stands in.
@@ -24,6 +25,10 @@ const GROUND: f32 = 0.9;
 /// The line over a hand card's own name.
 #[derive(Component)]
 pub struct HandTitle;
+
+/// The name in it, of this card.
+#[derive(Component)]
+pub struct HandName(ObjectId);
 
 /// Writes every card's name and cost over the print's as its node arrives.
 /// Only a phone's hand has them.
@@ -79,6 +84,7 @@ pub fn title_the_hand(
                 Pickable::IGNORE,
             ))
             .with_child((
+                HandName(card.object),
                 Text::new(shown.name.clone()),
                 ElideText::new(shown.name),
                 tf_bold(&fonts, NAME_PT),
@@ -114,6 +120,31 @@ pub fn title_the_hand(
             commands.entity(cost).add_child(pip);
         }
         commands.entity(node).add_child(cost);
+    }
+}
+
+/// A card's words in the player's language may arrive after its node.
+#[allow(clippy::needless_pass_by_value)] // a Bevy system
+pub fn name_the_hand_anew(
+    duel: Res<Duel>,
+    texts: Option<Res<CardTexts>>,
+    mut names: Query<(&HandName, &mut Text, &mut ElideText)>,
+) {
+    let (Some(texts), Some(view)) = (texts, duel.view.as_ref()) else {
+        return;
+    };
+    if !texts.is_changed() {
+        return;
+    }
+    for (card, mut text, mut line) in &mut names {
+        let Some(held) = view.hand.iter().find(|held| held.id == card.0) else {
+            continue;
+        };
+        let name = face::of_hand(held, &texts).name;
+        if line.full() != name {
+            text.0.clone_from(&name);
+            *line = ElideText::new(name);
+        }
     }
 }
 
@@ -157,5 +188,32 @@ mod tests {
     fn a_phones_hand_is_titled_once_and_no_other() {
         assert_eq!(titles(TableFrame::Phone), 2, "its name and its cost");
         assert_eq!(titles(TableFrame::Wide), 0);
+    }
+
+    #[test]
+    fn a_name_follows_the_cards_words_when_they_arrive_late() {
+        let mut duel = crate::reachable_tests::duel_holding_a_sorcery();
+        duel.canvas_frame = Some(TableFrame::Phone);
+        let held = duel.view.as_ref().unwrap().hand[0].clone();
+        let mut app = App::new();
+        app.insert_resource(duel)
+            .init_resource::<CardTexts>()
+            .insert_resource(fonts())
+            .add_systems(Update, (name_the_hand_anew, title_the_hand).chain());
+        app.world_mut().spawn((
+            HandCardVisual { object: held.id },
+            HandRowCard,
+            Node::default(),
+        ));
+        app.update();
+        let said = |app: &mut App| {
+            app.update();
+            let mut names = app.world_mut().query_filtered::<&Text, With<HandName>>();
+            names.single(app.world()).unwrap().0.clone()
+        };
+        assert_eq!(said(&mut app), held.name);
+        let german = crate::cardtext::fixture::german(&held.name, "Ein deutscher Name", None);
+        app.insert_resource(CardTexts::filed_for_its_language(german));
+        assert_eq!(said(&mut app), "Ein deutscher Name");
     }
 }
