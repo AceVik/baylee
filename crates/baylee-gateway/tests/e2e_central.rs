@@ -278,7 +278,13 @@ enum Scenario {
     Single,
     Runners,
     Carousel,
+    /// `ranked::replication::across`, each in a database of its own.
+    #[cfg(feature = "test-packages")]
+    Across(&'static str, AcrossRun),
 }
+
+#[cfg(feature = "test-packages")]
+type AcrossRun = fn(&Runtime, &server::Served, &AccountStore, &sea_orm::DatabaseConnection);
 
 impl Scenario {
     /// The fixture's database the scenario runs in, its own.
@@ -290,6 +296,8 @@ impl Scenario {
             Self::Single => "central_single_test",
             Self::Runners => "central_runners_test",
             Self::Carousel => "central_carousel_test",
+            #[cfg(feature = "test-packages")]
+            Self::Across(database, _) => database,
         }
     }
 }
@@ -309,6 +317,8 @@ fn integration(scenario: Scenario) {
             Scenario::Carousel => {
                 return ranked::runners::carousel(&runtime, &served, &store, &operator);
             }
+            #[cfg(feature = "test-packages")]
+            Scenario::Across(_, run) => return run(&runtime, &served, &store, &operator),
             Scenario::Migration => {}
         }
         let (gateway, endpoint, origin) = (&served.gateway, &served.endpoint, &served.origin);

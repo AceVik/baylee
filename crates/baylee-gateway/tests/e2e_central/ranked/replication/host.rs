@@ -167,6 +167,28 @@ impl Host {
         std::env::var_os(NEXT).is_some()
     }
 
+    /// Starts the gateway again where it was.
+    #[cfg(feature = "test-packages")]
+    pub(super) fn restarts_gateway(&mut self) {
+        let gateway = &mut self.registered.gateway;
+        let port = gateway.port;
+        gateway.env.push(("PORT".into(), port.to_string()));
+        gateway.restart();
+        assert_eq!(gateway.port, port);
+        common::central_ready(port);
+    }
+
+    /// A host of another release: `registered`'s gateway runs it already.
+    #[cfg(feature = "test-packages")]
+    pub(super) fn of_release(registered: Registered, folder: &Path) -> Self {
+        let folder = folder.to_owned();
+        let agent = Agent::start(&registered, move |name: &str| folder.join(name), None);
+        Self {
+            agent: Some(agent),
+            registered,
+        }
+    }
+
     pub(super) fn crash_gateway(&mut self) {
         let agent = self.agent.as_mut().expect("a host has its agent");
         assert!(agent.0.try_wait().unwrap().is_none());

@@ -27,6 +27,10 @@ pub(super) struct Served {
     pub(super) address: SocketAddr,
     pub(super) gateway_address: SocketAddr,
     pub(super) tower: Option<super::tower_native::Fixture>,
+    /// Takes Central's listener away for this long. What its service holds in
+    /// memory stays, unlike a process started anew.
+    #[cfg(feature = "test-packages")]
+    pub(super) restart: tokio::sync::mpsc::UnboundedSender<Duration>,
 }
 
 pub(super) fn serve(
@@ -104,6 +108,7 @@ pub(super) fn serve(
     let (stop, stopped) = oneshot::channel();
     let served_endpoint = endpoint.clone();
     let identity = Arc::clone(&service);
+    #[cfg(not(feature = "test-packages"))]
     let serving = runtime.spawn(async move {
         server
             .run_with_identity(&served_endpoint, identity, async {
@@ -111,6 +116,49 @@ pub(super) fn serve(
             })
             .await
             .unwrap();
+    });
+    #[cfg(feature = "test-packages")]
+    let (restart, mut restarts) = tokio::sync::mpsc::unbounded_channel::<Duration>();
+    #[cfg(feature = "test-packages")]
+    let serving = runtime.spawn(async move {
+        let mut server = server;
+        let mut stopped = stopped;
+        loop {
+            let (end, ended) = oneshot::channel::<()>();
+            let identity = Arc::clone(&identity);
+            let at = served_endpoint.clone();
+            let mut run = tokio::spawn(async move {
+                server
+                    .run_with_identity(&at, identity, async {
+                        let _ = ended.await;
+                    })
+                    .await
+                    .unwrap();
+            });
+            let down = tokio::select! {
+                _ = &mut stopped => None,
+                down = restarts.recv() => down,
+            };
+            let _ = end.send(());
+            // Sockets that never end by themselves go with their process.
+            if tokio::time::timeout(Duration::from_secs(3), &mut run)
+                .await
+                .is_err()
+            {
+                run.abort();
+            }
+            let Some(down) = down else { return };
+            tokio::time::sleep(down).await;
+            server = DevelopmentServer::bind(
+                central_policy::config::Config::from_pairs([
+                    ("BAYLEE_CENTRAL_LISTEN", address.to_string().as_str()),
+                    ("BAYLEE_CENTRAL_REQUEST_BYTES", "1056768"),
+                ])
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        }
     });
     common::central_ready(gateway.port);
     Served {
@@ -125,6 +173,8 @@ pub(super) fn serve(
         address,
         gateway_address,
         tower,
+        #[cfg(feature = "test-packages")]
+        restart,
     }
 }
 

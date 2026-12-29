@@ -71,6 +71,14 @@ pub const GATEWAY_TESTS: &[&str] = &[
 /// The gateway's end-to-end tests, one program with a module for each file,
 /// and the schema suite, as cargo selects them to build and then to run.
 const GATEWAY_E2E: [&str; 4] = ["-p", "baylee-gateway", "--test", "e2e"];
+const GATEWAY_E2E_PACKAGES: [&str; 6] = [
+    "-p",
+    "baylee-gateway",
+    "--features",
+    "test-packages",
+    "--test",
+    "e2e",
+];
 const SCHEMA_SUITE: [&str; 4] = ["-p", "baylee-db", "--test", "schema"];
 
 /// How a suite is built: the lockfile as committed, or an explicit local
@@ -316,6 +324,8 @@ pub enum Only {
     /// The ranked runner: an AI account fills a person's search and they
     /// play the game, and two AIs meet in the carousel.
     AiPlayers,
+    /// The joint test's ranked matches across gateways, on a build for tests.
+    Across,
 }
 
 impl Only {
@@ -327,6 +337,7 @@ impl Only {
         match self {
             Self::AiPlayers => ("e2e_central::ranked::runners::", 2, 1200),
             Self::Ranked => ("e2e_central::ranked::", 5, 2100),
+            Self::Across => ("e2e_central::ranked::replication::across::", 5, 2400),
             _ if special => (
                 "e2e_central::central_login_migrates_then_restores_and_admits_without_the_legacy_password",
                 1,
@@ -349,7 +360,7 @@ pub fn integration(
 ) -> Result<i32> {
     let next = next.map(next_build).transpose()?;
     let challenges_only = only == Only::Challenges;
-    let ranked_only = matches!(only, Only::Ranked | Only::AiPlayers);
+    let ranked_only = matches!(only, Only::Ranked | Only::AiPlayers | Only::Across);
     let options = cargo_options(config)?;
     let publisher = integration_publisher()?;
     let special = challenges_only
@@ -361,7 +372,12 @@ pub fn integration(
     if !failure && (ranked_only || !special) {
         build_ranked_agents(&options, cancel)?;
     }
-    build_tests(&options, &GATEWAY_E2E, cancel)?;
+    let suite: &[&str] = if only == Only::Across {
+        &GATEWAY_E2E_PACKAGES
+    } else {
+        &GATEWAY_E2E
+    };
+    build_tests(&options, suite, cancel)?;
     ensure!(
         !cancel.is_some_and(Path::exists),
         "fixture cancelled by its owner"
@@ -384,22 +400,17 @@ pub fn integration(
             pg.version()?
         );
         let (selector, expected, seconds) = only.selection(special);
-        let mut test = test_command(
-            &options,
-            &[
-                "-p",
-                "baylee-gateway",
-                "--test",
-                "e2e",
-                "--",
-                selector,
-                "--ignored",
-                "--test-threads=1",
-                // It holds servers up for clients (`central chat`).
-                "--skip",
-                "chat_servers",
-            ],
-        );
+        let mut arguments = suite.to_vec();
+        arguments.extend([
+            "--",
+            selector,
+            "--ignored",
+            "--test-threads=1",
+            // It holds servers up for clients (`central chat`).
+            "--skip",
+            "chat_servers",
+        ]);
+        let mut test = test_command(&options, &arguments);
         if let Some(publisher) = &publisher {
             test.env("BAYLEE_CHALLENGE_BINARY", publisher);
         }
@@ -461,6 +472,11 @@ fn bootstrap(migrator: &str, runtime: &str, legacy: &str) -> String {
         "central_single_test",
         "central_runners_test",
         "central_carousel_test",
+        "central_across_a_test",
+        "central_across_b_test",
+        "central_across_d_test",
+        "central_across_e_test",
+        "central_across_f_test",
     ]));
     sql
 }
