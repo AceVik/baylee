@@ -98,6 +98,8 @@ fn an_answer_of_another_age_is_read() {
     lenient::<Announcements>(made_up::ANNOUNCEMENTS);
     lenient::<Tables>(made_up::TABLES);
     lenient::<Server>(made_up::SERVER);
+    lenient::<super::settings::Settings>(made_up::SETTINGS);
+    lenient::<super::ordered::Orders>(made_up::ORDERS);
     lenient::<CardUse>(made_up::CARD_USE);
     lenient::<Machine>(made_up::MACHINE);
     lenient::<Database>(made_up::DATABASE);
@@ -755,6 +757,13 @@ fn a_question_names_its_address() {
     assert_eq!(
         path(Question::Set { code: "arn".into() }),
         "/manage/sets/arn"
+    );
+    assert_eq!(path(Question::Settings), "/manage/settings");
+    assert_eq!(path(Question::Orders { before: None }), "/manage/orders");
+    let before = Some(ID.to_owned());
+    assert_eq!(
+        path(Question::Orders { before }),
+        format!("/manage/orders?before={ID}")
     );
     // What is no id leads nowhere else.
     for text in ["", "..", "a/b", "a?b", "a#b", "%2e%2e", &"a".repeat(65)] {

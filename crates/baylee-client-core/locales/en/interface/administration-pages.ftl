@@ -855,6 +855,171 @@ ManageDidRegistrationOpened = registration opened
 ManageDidRegistrationClosed = registration closed
 ManageDidReportStatus = report’s state changed
 ManageDidReportNote = note added to a report
+# Limits, switches and what else is set at the gateway, and the questions before
+# one is changed.
+ManageLimits = Limits
+ManageLimitTables = Tables at once
+ManageLimitTablesAPlayer = Open rooms per player
+ManageLimitAiSeats = AI players per host
+ManageLimitGuests = Guests at once
+ManageLimitReports = Bug reports per player and hour
+ManageLimitReconnect = Wait for a lost player
+ManageLimitRoomGrace = Keep a lost player’s chair in a room
+ManageValue = Value
+ManageUsual = Usual
+ManageNoBound = No limit
+ManageTheOperator = The operator
+ManageOperatorSetIt = The operator set this on the server. It is not changed from here.
+# Arguments: name
+ManageLimitTitle = Change “{ $name }”?
+# Arguments: value, least, most, usual
+ManageLimitBody = Now: { $value }. Allowed: { $least } to { $most }. Usual: { $usual }.
+ManageLimitFrom = It holds from the next one on. Nobody who is here is sent away.
+ManageNewValue = New value
+ManageNewSeconds = New value, in seconds
+# Arguments: name
+ManageLimitChanged = “{ $name }” is changed.
+ManageSwitches = Switches
+ManageSwitchChat = Friends and chat
+ManageSwitchCardTable = Keep the card table up to date
+ManageSwitchBanLists = Keep the Highlander list up to date
+ManageChatOffBody = Everyone loses the connection to friends and chat until it is switched on again. Nothing is deleted.
+ManageReadingOffBody = The gateway keeps what it has and no longer looks for a newer one.
+ManageSwitchOnBody = It works again at once.
+# Arguments: name
+ManageTurnOnTitle = Switch “{ $name }” on?
+# Arguments: name
+ManageTurnOffTitle = Switch “{ $name }” off?
+# Arguments: name
+ManageTurnedOn = “{ $name }”: on.
+# Arguments: name
+ManageTurnedOff = “{ $name }”: off.
+# The language models seat agents offer here.
+ManageModels = Language models
+ManageSeatAgent = Seat agent
+ManageNoModels = No seat agent is connected.
+ManageModelReady = Ready
+ManageModelBusy = All its seats are taken
+ManageModelProbing = Being tested
+ManageModelExhausted = Quota used up
+ManageModelLogin = Needs a sign-in
+ManageModelFailing = Does not answer
+ManageModelOffBody = Nobody can choose it as an opponent any more. Games it is playing are played to the end.
+ManageModelOnBody = It can be chosen as an opponent again at once.
+# Tidying up the gateway's database.
+ManageUpkeep = Tidy the database
+ManageUpkeepAnalyse = Look at the tables anew
+ManageUpkeepVacuum = Free unused room
+ManageUpkeepTallies = Count the statistics anew
+ManageAnalyseBody = The database looks at what its tables hold, so that it finds things faster. Play goes on.
+ManageVacuumBody = Room that deleted rows took is used again. The database is busier meanwhile. Play goes on.
+ManageTalliesBody = Every finished game is counted anew from its record. Until that is done the statistics show too little.
+# Arguments: span
+ManageTookLast = Last time it took { $span }.
+ManageStart = Start
+# Arguments: name
+ManageStartTitle = Start “{ $name }”?
+# Arguments: name
+ManageStarted = “{ $name }” has started.
+ManageTask = Task
+ManageLastRun = Last run
+ManageNotYetRun = Not yet
+ManageRunFailed = Failed
+ManageRunDone = Done
+ManageOneAtATime = Another task is running.
+ManageRecordsGone = Some games can no longer be counted from their record.
+# How much the gateway's own log says, on the page of its limits and switches.
+ManageLogTitle = Detail in the log
+ManageLogPart = Part
+ManageLogGateway = The whole gateway
+ManageLogPlay = Rooms and games
+ManageLogCentral = Baylee Central and ranked games
+ManageLogModels = Seat agents and language models
+ManageLogUsual = as usual
+# Arguments: moment
+ManageLogUntil = more, until { $moment }
+ManageLogRaise = Log more
+# Arguments: part
+ManageLogAsk = Log more: { $part }
+ManageLogBody = For the time you choose, the gateway’s log also says the small things of this part. It falls back by itself, and with a restart.
+ManageLogOnlyOne = One part at a time: another that says more now falls back.
+# Arguments: part
+ManageLogRaised = { $part }: the log says more now.
+# What only the operator sets, on the server.
+ManageOperators = Set on the server only
+ManageSetting = Setting
+ManageIsSet = Set
+ManageNotSet = Not set
+# A maintenance: what is planned, and the questions before one begins and ends.
+ManageMaintenancePlan = Plan maintenance
+ManageMaintenanceTitle = Plan a maintenance?
+ManageMaintenanceBody = Everyone sees a countdown. From then on no new game starts, until the time is over or you end it.
+# Arguments: count
+ManageMaintenanceKeeps = Games being played go on. Running now: { $count }.
+# Arguments: count
+ManageMaintenanceEnds = Games in rooms and against the AI are ended, and nobody wins or loses. Now: { $count }.
+# Arguments: count
+ManageMaintenanceStays = Ranked games, challenges, the Tower, drafts and the Adventure always go on. Now: { $count }.
+ManageLasts = Lasts
+ManageGamesThen = Running games
+ManageGamesKept = Go on
+ManageGamesEnd = Are ended
+ManageAtOnce = At once
+ManageMaintenancePlanned = The maintenance is planned.
+ManageMaintenanceEnd = End the maintenance
+ManageMaintenanceEndTitle = End the maintenance?
+ManageMaintenanceEndBody = The announcement disappears, and new games can start at once.
+ManageMaintenanceOver = The maintenance is over. New games can start.
+ManageNonePlanned = None planned
+# Arguments: from, to
+ManageFromTo = { $from } to { $to }
+ManageCanEnd = Games it can end
+ManageCanEndNote = In rooms and against the AI
+ManageAlwaysStay = Games that always go on
+ManageAlwaysStayNote = Ranked, tasks, drafts, Adventure
+# What players read of a maintenance, in the gateway's own words.
+NoticeMaintenanceKeeps = From then on no new game starts. Games that are being played go on.
+NoticeMaintenanceEnds = From then on no new game starts, and games in rooms and against the AI are ended. Ranked games, challenges, the Tower, drafts and the Adventure go on.
+# What was ordered at the gateway, and how it ended.
+ManageDoor = From
+ManageDoorClient = Game client
+ManageDoorConsole = Console on the server
+ManageResult = Result
+ManageNotCarriedOut = Not carried out
+ManageEndNotSaid = Not known
+# Arguments: count
+ManageOrdersKept = Kept for { $count } days. What was typed is not in it, and an account that is deleted leaves it.
+ManageOrderedBan = account banned
+ManageOrderedUnban = ban lifted
+ManageOrderedDelete = account deleted
+ManageOrderedBlock = card blocked
+ManageOrderedUnblock = block on a card lifted
+ManageOrderedAnnounce = announcement made
+ManageOrderedEndNotice = announcement taken back
+ManageOrderedSay = line said to a table
+ManageOrderedRemove = player taken from a room
+ManageOrderedClose = game or table ended
+ManageOrderedMaintenance = maintenance planned
+ManageOrderedMaintenanceEnd = maintenance ended
+ManageOrderedLimit = limit changed
+ManageOrderedSwitch = switch changed
+ManageOrderedThreshold = warning level changed
+ManageOrderedLog = log made more detailed
+ManageOrderedUpkeep = database tidied
+ManageOrderedModelOn = language model switched on
+ManageOrderedModelOff = language model switched off
+ManageOrderedModel = language model changed
+ManageOrderedUpdateLook = looked for an update
+ManageOrderedUpdateInstall = update installed
+ManageOrderedUpdateAgree = update agreed to
+ManageOrderedUpdateHold = update held back
+ManageOrderedUpdateBack = went back a version
+ManageOrderedRestart = part restarted
+ManageOrderedBackup = backup started
+ManageOrderedDoor = changed who comes in
+ManageOrderedTerms = terms published
+ManageOrderedLink = linked to Baylee Central
+ManageOrderedUnlink = link to Baylee Central removed
 # The parts every page is made of: a table, a chart and the frame.
 ManageAsTable = As a table
 ManageAsChart = As a chart

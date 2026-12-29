@@ -5,6 +5,7 @@ use central_api::admin::client::Change;
 use central_api::reports::MAX_NOTE;
 
 use super::moments::written;
+use super::own::Own;
 use super::sheet::Weight;
 use super::wanted::Trouble;
 use crate::i18n::{Lang, Phrase};
@@ -117,6 +118,8 @@ pub enum Intent {
         /// As they shall be.
         to: AiSettings,
     },
+    /// Something about the gateway itself.
+    Own(Own),
     /// No AI player gets another match.
     StopAllAi,
     /// A report's state.
@@ -169,7 +172,7 @@ impl Intent {
             | Self::LiftBlock { .. }
             | Self::Announce
             | Self::EndAnnouncement { .. } => Reach::Play,
-            Self::Updates { .. } | Self::UpdateYes { .. } => Reach::Gateway,
+            Self::Updates { .. } | Self::UpdateYes { .. } | Self::Own(_) => Reach::Gateway,
             Self::AiEnabled { .. }
             | Self::AiSettings { .. }
             | Self::StopAllAi
@@ -298,12 +301,13 @@ impl Asked {
     /// The question before `intent`.
     #[must_use]
     pub fn new(intent: Intent) -> Self {
-        let chosen = match intent {
+        let chosen = match &intent {
+            Intent::Own(own) => own.first(),
             Intent::Ban { .. } => [1, 0, 0],
             Intent::BlockCard { .. } => [4, 0, 0],
             Intent::Announce => [0, 2, 2],
             Intent::Updates { mode } => [
-                MODES.iter().position(|(_, of)| *of == mode).unwrap_or(0),
+                MODES.iter().position(|(_, of)| of == mode).unwrap_or(0),
                 0,
                 0,
             ],
@@ -333,7 +337,8 @@ impl Asked {
     /// The longest text it takes; 0 where there is nothing to type.
     #[must_use]
     pub const fn most(&self) -> usize {
-        match self.intent {
+        match &self.intent {
+            Intent::Own(own) => own.most(),
             Intent::Close { .. } => MAX_CLOSE_REASON,
             Intent::Say { .. } => MAX_LINE,
             Intent::Ban { .. } => MAX_BAN_REASON,
@@ -358,6 +363,7 @@ impl Asked {
             Intent::Say { .. } => Phrase::ManageSayLine,
             Intent::Announce => Phrase::ManageAnnounceText,
             Intent::ReportNote { .. } => Phrase::ManageNoteText,
+            Intent::Own(own) => return own.typed(lang),
             _ => return None,
         };
         Some(Typed {
@@ -373,7 +379,8 @@ impl Asked {
             options,
         };
         let say = |phrase: Phrase| phrase.text(lang).to_owned();
-        match self.intent {
+        match &self.intent {
+            Intent::Own(own) => own.picks(lang, self.chosen),
             Intent::Ban { .. } | Intent::BlockCard { .. } => vec![pick(
                 0,
                 Phrase::ManageHowLong,
@@ -534,6 +541,7 @@ impl Asked {
                 Phrase::BuildSave,
                 Weight::First,
             ),
+            Intent::Own(own) => own.words(lang, self.chosen),
             Intent::StopAllAi => (
                 say(Phrase::ManageStopAiTitle),
                 vec![say(Phrase::ManageStopAiBody)],
@@ -647,6 +655,7 @@ impl Asked {
             Intent::AiSettings { to, .. } => Deed::Central(Change::SetAiSettings {
                 settings: (*to).into(),
             }),
+            Intent::Own(own) => Deed::Gateway(Order::Own(own.order(self.chosen, &text)?)),
             Intent::StopAllAi => Deed::Central(Change::StopAllAi {}),
             Intent::ReportState {
                 report,
@@ -702,6 +711,7 @@ impl Asked {
                 name,
             ),
             Intent::AiSettings { .. } => Phrase::ManageAiSettingsSaved.text(lang).to_owned(),
+            Intent::Own(own) => own.done(lang),
             Intent::StopAllAi => Phrase::ManageAiStopped.text(lang).to_owned(),
             Intent::ReportState { state, .. } => {
                 of(Phrase::ManageReportStateSet, report_state(lang, *state))

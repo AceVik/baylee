@@ -1197,7 +1197,8 @@ client"; the page hides and shows, the gateway decides.
   part stays away. Nothing is ever a zero that was not counted.
 - **The gateway's**: overview, tables, finished games, players, cards (blocks
   and how complete the sets are), cards in play, statistics, balance, play
-  times, connections, AI, notices, server, database and backups, log and errors.
+  times, connections, AI, notices, server, database and backups, log and errors,
+  limits and switches, audit log.
   **Central's**: overview, ladder,
   matches, accounts, AI players, bug reports, Daily, Weekly and Tower, chat,
   gateways, history.
@@ -1255,6 +1256,16 @@ period before (`Plot::before`) and a limit (`Plot::limit`). The client draws the
   follows a game; where the gateway's operator switched that off
   (`BAYLEE_ADMIN_WATCH=off`) no row offers it and the page says so. A game that
   cannot be followed or ended says why.
+- **Limits and switches** (`pages/settings.rs`) shows what is set at the gateway,
+  the usual value beside it, who set it and when, and changes one thing at a time:
+  a number is typed and is taken only within its bounds. What the operator's
+  variable decides says so and cannot be pressed. A maintenance is planned here:
+  its question says how many games go on or are ended before it is ordered, and
+  games going on is what is chosen until somebody chooses the other. The questions
+  of all orders about the gateway itself are in `desk/own.rs`.
+- **The audit log of a gateway** (`pages/audit.rs`) lists what was ordered there,
+  from the client and at the console, in words; a word a newer gateway sends is
+  shown as it came. An order about a player leads to their page.
 - **What the operator leaves out** (`BAYLEE_ADMIN_ORDERS`) stands there and cannot
   be pressed, and says why; one place does that for every page
   (`pages::keep_within`). An order about the gateway itself is Central's own word
@@ -1385,7 +1396,8 @@ and at a table (`notices.rs`). A note waits while the player is asked something;
 a warning, a maintenance and a line to the player's own table do not, and they
 sound. A card whose announcement was taken back goes with it. A table has room
 for one card: the others wait their whole time and come up in turn. The text is
-drawn as it is: no markup, no link.
+drawn as it is: no markup, no link. What the gateway says itself with a
+maintenance is drawn in the reader's language (`Announcement::said`).
 
 A maintenance also has a small plate at the top (`notices/countdown.rs`) that
 counts down to its start, says when it has come and goes when the gateway no

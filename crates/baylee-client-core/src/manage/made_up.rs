@@ -56,6 +56,10 @@ pub const TODAY: &str = include_str!("made_up/today.json");
 pub const LOG: &str = include_str!("made_up/log.json");
 /// `GET /manage/errors?days=7`.
 pub const ERRORS: &str = include_str!("made_up/errors.json");
+/// `GET /manage/settings`.
+pub const SETTINGS: &str = include_str!("made_up/settings.json");
+/// `GET /manage/orders`.
+pub const ORDERS: &str = include_str!("made_up/orders.json");
 
 /// What Baylee Central answers ([`super::central`]).
 pub mod central {

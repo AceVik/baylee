@@ -1,0 +1,514 @@
+//! The orders about the gateway itself ([`GatewayOrder`]) and the question before
+//! each: maintenance, limits, switches, language models, upkeep, the log.
+
+use central_api::wire::{GatewayOrder, OrderName};
+
+use super::orders::{Pick, Typed};
+use super::sheet::Weight;
+use crate::i18n::{Lang, Phrase};
+use crate::manage::say;
+
+/// In how many minutes a maintenance begins.
+const BEGINS: [u16; 6] = [0, 5, 10, 15, 30, 60];
+/// How many minutes it lasts: a gateway takes four hours at most.
+const LASTS: [u16; 5] = [15, 30, 60, 120, 240];
+
+/// How many minutes a part of the log says more: a gateway takes an hour at most.
+const LOGS: [u16; 3] = [15, 30, 60];
+
+/// Something to be done to the gateway itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Own {
+    /// No new game starts for a while.
+    Maintenance {
+        /// How many games it could end now.
+        ends: u64,
+        /// How many go on whatever is chosen.
+        stays: u64,
+    },
+    /// It is over, or called off.
+    EndMaintenance,
+    /// A limit is changed.
+    Limit {
+        /// Which: the gateway's own word.
+        key: String,
+        /// What it is; none for no bound.
+        value: Option<u64>,
+        /// The least, the most and the usual.
+        range: [u32; 3],
+    },
+    /// A switch is turned.
+    Switch {
+        /// Which: the gateway's own word.
+        key: String,
+        /// On.
+        on: bool,
+    },
+    /// A language model may be chosen, or not.
+    Model {
+        /// At which seat agent.
+        host: String,
+        /// Its id there.
+        profile: String,
+        /// What it is called.
+        name: String,
+        /// It may.
+        enabled: bool,
+    },
+    /// The database is tidied up.
+    Upkeep {
+        /// How: the gateway's own word.
+        task: String,
+        /// How long it took last time, in milliseconds.
+        took_ms: Option<u64>,
+    },
+    /// A part of the log says more for a while.
+    Log {
+        /// Which: the gateway's own word.
+        part: String,
+    },
+}
+
+/// What a limit is called; the gateway's own word for one this client does not
+/// know.
+#[must_use]
+pub fn limit(lang: Lang, key: &str) -> String {
+    let phrase = match key {
+        "tables" => Phrase::ManageLimitTables,
+        "tables_a_player" => Phrase::ManageLimitTablesAPlayer,
+        "ai_seats_a_player" => Phrase::ManageLimitAiSeats,
+        "guests" => Phrase::ManageLimitGuests,
+        "reports_an_hour" => Phrase::ManageLimitReports,
+        "reconnect_secs" => Phrase::ManageLimitReconnect,
+        "room_grace_secs" => Phrase::ManageLimitRoomGrace,
+        other => return other.to_owned(),
+    };
+    phrase.text(lang).to_owned()
+}
+
+/// The value of the limit `key` in words: a time where it is one.
+#[must_use]
+pub fn limited(lang: Lang, key: &str, value: Option<u64>) -> String {
+    match value {
+        None => Phrase::ManageNoBound.text(lang).to_owned(),
+        Some(secs) if key.ends_with("_secs") => say::duration(lang, secs),
+        Some(count) => lang.grouped(count),
+    }
+}
+
+/// What a switch is called.
+#[must_use]
+pub fn switch(lang: Lang, key: &str) -> String {
+    let phrase = match key {
+        "chat" => Phrase::ManageSwitchChat,
+        "card_table" => Phrase::ManageSwitchCardTable,
+        "ban_lists" => Phrase::ManageSwitchBanLists,
+        "updates" => Phrase::ManageUpdates,
+        other => return other.to_owned(),
+    };
+    phrase.text(lang).to_owned()
+}
+
+/// What a task of the upkeep is called.
+#[must_use]
+pub fn task(lang: Lang, key: &str) -> String {
+    let phrase = match key {
+        "analyse" => Phrase::ManageUpkeepAnalyse,
+        "vacuum" => Phrase::ManageUpkeepVacuum,
+        "tallies" => Phrase::ManageUpkeepTallies,
+        other => return other.to_owned(),
+    };
+    phrase.text(lang).to_owned()
+}
+
+/// What a part of the log is called.
+#[must_use]
+pub fn log(lang: Lang, key: &str) -> String {
+    let phrase = match key {
+        "gateway" => Phrase::ManageLogGateway,
+        "play" => Phrase::ManageLogPlay,
+        "chat" => Phrase::ManageSwitchChat,
+        "central" => Phrase::ManageLogCentral,
+        "models" => Phrase::ManageLogModels,
+        other => return other.to_owned(),
+    };
+    phrase.text(lang).to_owned()
+}
+
+fn option<T: Copy>(of: &[T], chosen: usize) -> T {
+    of[chosen.min(of.len() - 1)]
+}
+
+/// The question in words: its title, what that means, the button and how it
+/// looks.
+pub(super) type Words = (String, Vec<String>, Phrase, Weight);
+
+impl Own {
+    /// What is chosen before anybody chooses: a maintenance in ten minutes, for
+    /// an hour, that ends no game.
+    pub(super) const fn first(&self) -> [usize; 3] {
+        match self {
+            Self::Maintenance { .. } => [2, 2, 0],
+            _ => [0; 3],
+        }
+    }
+
+    /// The most characters it takes; 0 where there is nothing to type.
+    pub(super) const fn most(&self) -> usize {
+        match self {
+            Self::Limit { .. } => 10,
+            _ => 0,
+        }
+    }
+
+    pub(super) fn typed(&self, lang: Lang) -> Option<Typed> {
+        let Self::Limit { key, .. } = self else {
+            return None;
+        };
+        let label = if key.ends_with("_secs") {
+            Phrase::ManageNewSeconds
+        } else {
+            Phrase::ManageNewValue
+        };
+        Some(Typed {
+            label: label.text(lang).to_owned(),
+            most: self.most(),
+        })
+    }
+
+    pub(super) fn picks(&self, lang: Lang, chosen: [usize; 3]) -> Vec<Pick> {
+        let span = |minutes: u16| say::duration(lang, u64::from(minutes) * 60);
+        let pick = |label: Phrase, options: Vec<String>, chosen: usize| Pick {
+            label: label.text(lang).to_owned(),
+            chosen: chosen.min(options.len() - 1),
+            options,
+        };
+        match self {
+            Self::Maintenance { .. } => {}
+            Self::Log { .. } => {
+                let lasts = LOGS.into_iter().map(span).collect();
+                return vec![pick(Phrase::ManageLasts, lasts, chosen[0])];
+            }
+            _ => return Vec::new(),
+        }
+        let begins = BEGINS.iter().map(|minutes| match minutes {
+            0 => Phrase::ManageAtOnce.text(lang).to_owned(),
+            minutes => Phrase::ManageInMinutes.fill(lang, &[&minutes.to_string()]),
+        });
+        let games = [Phrase::ManageGamesKept, Phrase::ManageGamesEnd];
+        let picks: [(Phrase, Vec<String>); 3] = [
+            (Phrase::ManageBegins, begins.collect()),
+            (Phrase::ManageLasts, LASTS.into_iter().map(span).collect()),
+            (
+                Phrase::ManageGamesThen,
+                games.map(|games| games.text(lang).to_owned()).into(),
+            ),
+        ];
+        picks
+            .into_iter()
+            .zip(chosen)
+            .map(|((label, options), chosen)| pick(label, options, chosen))
+            .collect()
+    }
+
+    pub(super) fn words(&self, lang: Lang, chosen: [usize; 3]) -> Words {
+        let say = |phrase: Phrase| phrase.text(lang).to_owned();
+        match self {
+            Self::Maintenance { ends, stays } => {
+                let count = |phrase: Phrase, count: u64| phrase.fill(lang, &[&lang.grouped(count)]);
+                let mut body = vec![say(Phrase::ManageMaintenanceBody)];
+                let weight = if chosen[2] == 0 {
+                    body.push(count(Phrase::ManageMaintenanceKeeps, ends + stays));
+                    Weight::First
+                } else {
+                    body.push(count(Phrase::ManageMaintenanceEnds, *ends));
+                    body.push(count(Phrase::ManageMaintenanceStays, *stays));
+                    Weight::Danger
+                };
+                (
+                    say(Phrase::ManageMaintenanceTitle),
+                    body,
+                    Phrase::ManageMaintenancePlan,
+                    weight,
+                )
+            }
+            Self::EndMaintenance => (
+                say(Phrase::ManageMaintenanceEndTitle),
+                vec![say(Phrase::ManageMaintenanceEndBody)],
+                Phrase::ManageMaintenanceEnd,
+                Weight::First,
+            ),
+            Self::Limit { key, value, range } => {
+                let [least, most, usual] = range.map(|n| limited(lang, key, Some(n.into())));
+                let now = limited(lang, key, *value);
+                (
+                    Phrase::ManageLimitTitle.fill(lang, &[&limit(lang, key)]),
+                    vec![
+                        Phrase::ManageLimitBody.fill(lang, &[&now, &least, &most, &usual]),
+                        say(Phrase::ManageLimitFrom),
+                    ],
+                    Phrase::ManageSet,
+                    Weight::First,
+                )
+            }
+            Self::Switch { key, on } => turned(
+                lang,
+                &switch(lang, key),
+                *on,
+                match (on, &**key) {
+                    (true, _) => Phrase::ManageSwitchOnBody,
+                    (false, "chat") => Phrase::ManageChatOffBody,
+                    (false, _) => Phrase::ManageReadingOffBody,
+                },
+            ),
+            Self::Model { name, enabled, .. } => turned(
+                lang,
+                name,
+                *enabled,
+                if *enabled {
+                    Phrase::ManageModelOnBody
+                } else {
+                    Phrase::ManageModelOffBody
+                },
+            ),
+            Self::Upkeep { task: key, took_ms } => {
+                let mut body: Vec<String> = match &**key {
+                    "analyse" => Some(Phrase::ManageAnalyseBody),
+                    "vacuum" => Some(Phrase::ManageVacuumBody),
+                    "tallies" => Some(Phrase::ManageTalliesBody),
+                    _ => None,
+                }
+                .into_iter()
+                .map(say)
+                .collect();
+                body.extend(
+                    took_ms.map(|ms| Phrase::ManageTookLast.fill(lang, &[&took(lang, ms)])),
+                );
+                (
+                    Phrase::ManageStartTitle.fill(lang, &[&task(lang, key)]),
+                    body,
+                    Phrase::ManageStart,
+                    Weight::First,
+                )
+            }
+            Self::Log { part } => (
+                Phrase::ManageLogAsk.fill(lang, &[&log(lang, part)]),
+                vec![say(Phrase::ManageLogBody), say(Phrase::ManageLogOnlyOne)],
+                Phrase::ManageLogRaise,
+                Weight::First,
+            ),
+        }
+    }
+
+    /// What Central signs and the gateway carries out. None while what was typed
+    /// is no value it takes.
+    pub(super) fn order(&self, chosen: [usize; 3], text: &str) -> Option<GatewayOrder> {
+        Some(match self {
+            Self::Maintenance { .. } => GatewayOrder::BeginMaintenance {
+                starts_in: option(&BEGINS, chosen[0]),
+                minutes: option(&LASTS, chosen[1]),
+                end_games: chosen[2] != 0,
+            },
+            Self::EndMaintenance => GatewayOrder::EndMaintenance {},
+            Self::Limit { key, value, range } => {
+                let to: u32 = text.parse().ok()?;
+                let [least, most, _] = *range;
+                if !(least..=most).contains(&to) || *value == Some(to.into()) {
+                    return None;
+                }
+                GatewayOrder::SetLimit {
+                    limit: OrderName::new(key)?,
+                    to,
+                }
+            }
+            Self::Switch { key, on } => GatewayOrder::SetSwitch {
+                switch: OrderName::new(key)?,
+                to: OrderName::new(if *on { "on" } else { "off" })?,
+            },
+            Self::Model {
+                host,
+                profile,
+                enabled,
+                ..
+            } => GatewayOrder::SetProfile {
+                host: OrderName::new(host)?,
+                profile: OrderName::new(profile)?,
+                enabled: *enabled,
+            },
+            Self::Upkeep { task, .. } => GatewayOrder::Upkeep {
+                task: OrderName::new(task)?,
+            },
+            Self::Log { part } => GatewayOrder::RaiseLog {
+                part: OrderName::new(part)?,
+                minutes: option(&LOGS, chosen[0]),
+            },
+        })
+    }
+
+    pub(super) fn done(&self, lang: Lang) -> String {
+        let of = |phrase: Phrase, name: &str| phrase.fill(lang, &[name]);
+        let turned = |name: &str, on: bool| {
+            of(
+                if on {
+                    Phrase::ManageTurnedOn
+                } else {
+                    Phrase::ManageTurnedOff
+                },
+                name,
+            )
+        };
+        match self {
+            Self::Maintenance { .. } => Phrase::ManageMaintenancePlanned.text(lang).to_owned(),
+            Self::EndMaintenance => Phrase::ManageMaintenanceOver.text(lang).to_owned(),
+            Self::Limit { key, .. } => of(Phrase::ManageLimitChanged, &limit(lang, key)),
+            Self::Switch { key, on } => turned(&switch(lang, key), *on),
+            Self::Model { name, enabled, .. } => turned(name, *enabled),
+            Self::Upkeep { task: key, .. } => of(Phrase::ManageStarted, &task(lang, key)),
+            Self::Log { part } => of(Phrase::ManageLogRaised, &log(lang, part)),
+        }
+    }
+}
+
+/// The question before `name` is switched on or off.
+fn turned(lang: Lang, name: &str, on: bool, body: Phrase) -> Words {
+    let (title, go, weight) = if on {
+        (
+            Phrase::ManageTurnOnTitle,
+            Phrase::ManageSwitchOn,
+            Weight::First,
+        )
+    } else {
+        (
+            Phrase::ManageTurnOffTitle,
+            Phrase::ManageSwitchOff,
+            Weight::Danger,
+        )
+    };
+    let body = vec![body.text(lang).to_owned()];
+    (title.fill(lang, &[name]), body, go, weight)
+}
+
+/// How long a task took: in milliseconds while it is under a second.
+pub(super) fn took(lang: Lang, ms: u64) -> String {
+    if ms < 1000 {
+        #[expect(clippy::cast_precision_loss, reason = "under a thousand")]
+        say::millis(lang, ms as f64)
+    } else {
+        say::duration(lang, ms / 1000)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn every() -> Vec<Own> {
+        let limit = |key: &str| Own::Limit {
+            key: key.into(),
+            value: Some(120),
+            range: [10, 600, 90],
+        };
+        let mut all = vec![
+            Own::Maintenance { ends: 5, stays: 2 },
+            Own::EndMaintenance,
+            Own::Model {
+                host: "home".into(),
+                profile: "gemma".into(),
+                name: "Gemma".into(),
+                enabled: false,
+            },
+        ];
+        for key in [
+            "tables",
+            "tables_a_player",
+            "ai_seats_a_player",
+            "guests",
+            "reports_an_hour",
+            "reconnect_secs",
+            "room_grace_secs",
+            "of_tomorrow",
+        ] {
+            all.push(limit(key));
+        }
+        for key in ["chat", "card_table", "ban_lists", "of_tomorrow"] {
+            for on in [false, true] {
+                all.push(Own::Switch {
+                    key: key.into(),
+                    on,
+                });
+            }
+        }
+        for key in ["analyse", "vacuum", "tallies", "of_tomorrow"] {
+            all.push(Own::Upkeep {
+                task: key.into(),
+                took_ms: Some(4200),
+            });
+        }
+        for part in [
+            "gateway",
+            "play",
+            "chat",
+            "central",
+            "models",
+            "of_tomorrow",
+        ] {
+            all.push(Own::Log { part: part.into() });
+        }
+        all
+    }
+
+    #[test]
+    fn every_order_is_asked_about_and_told_in_every_language() {
+        for lang in Lang::ALL {
+            for own in every() {
+                let (title, body, go, _) = own.words(lang, own.first());
+                assert!(!title.is_empty() && !body.is_empty(), "{lang:?} {own:?}");
+                assert!(!go.text(lang).is_empty() && !own.done(lang).is_empty());
+            }
+        }
+    }
+
+    /// What ends games says how many before it is ordered, looks like it, and is
+    /// never what is chosen beforehand.
+    #[test]
+    fn a_maintenance_ends_no_game_unless_that_is_chosen() {
+        let own = Own::Maintenance { ends: 5, stays: 2 };
+        let (_, body, _, weight) = own.words(Lang::En, own.first());
+        assert_eq!(weight, Weight::First);
+        assert!(body[1].contains('7'), "{body:?}");
+        assert_eq!(
+            own.order(own.first(), ""),
+            Some(GatewayOrder::BeginMaintenance {
+                starts_in: 10,
+                minutes: 60,
+                end_games: false
+            })
+        );
+        let (_, body, _, weight) = own.words(Lang::En, [0, 4, 1]);
+        assert_eq!(weight, Weight::Danger);
+        assert!(body[1].contains('5') && body[2].contains('2'), "{body:?}");
+        assert_eq!(
+            own.order([0, 4, 1], ""),
+            Some(GatewayOrder::BeginMaintenance {
+                starts_in: 0,
+                minutes: 240,
+                end_games: true
+            })
+        );
+    }
+
+    #[test]
+    fn a_limit_is_ordered_only_within_its_bounds_and_where_it_changes() {
+        let own = Own::Limit {
+            key: "tables".into(),
+            value: Some(120),
+            range: [10, 600, 90],
+        };
+        for no in ["", "9", "601", "120", "many", "-20", "20.5", "99999999999"] {
+            assert_eq!(own.order([0; 3], no), None, "{no}");
+        }
+        for yes in ["10", "600", "121"] {
+            assert!(own.order([0; 3], yes).is_some(), "{yes}");
+        }
+    }
+}

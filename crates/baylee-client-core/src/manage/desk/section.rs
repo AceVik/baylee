@@ -125,10 +125,10 @@ pub enum Section {
 impl Section {
     /// The sections whose pages are not there yet: whoever builds one moves it
     /// to the end of [`Section::ALL`].
-    pub const TO_COME: [Self; 4] = [Self::Services, Self::Settings, Self::Orders, Self::Seasons];
+    pub const TO_COME: [Self; 2] = [Self::Services, Self::Seasons];
 
     /// Every section with a page, in the order of the list.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 27] = [
         Self::Overview,
         Self::Tables,
         Self::Games,
@@ -154,6 +154,8 @@ impl Section {
         Self::Audit,
         Self::Database,
         Self::Log,
+        Self::Settings,
+        Self::Orders,
     ];
 
     /// Whose it is.

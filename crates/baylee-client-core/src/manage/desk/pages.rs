@@ -14,6 +14,7 @@ use crate::manage::games::Played;
 use crate::manage::sums::{Compared, Share};
 
 mod accounts;
+mod audit;
 mod cards;
 mod central;
 mod decks;
@@ -24,6 +25,7 @@ mod machine;
 mod now;
 mod people;
 mod reports;
+mod settings;
 mod statistics;
 mod today;
 mod wins;
@@ -121,8 +123,10 @@ fn page(
         (None, Section::Chat) => central::chat(cx),
         (None, Section::Gateways) => central::gateways(cx),
         (None, Section::Audit) => central::audit(cx),
+        (None, Section::Settings) => settings::settings(cx, controls),
+        (None, Section::Orders) => audit::orders(cx, controls),
         // `Section::TO_COME`: no list names them and nothing leads here.
-        (None, Section::Services | Section::Settings | Section::Orders | Section::Seasons) => {
+        (None, Section::Services | Section::Seasons) => {
             Err(State::Empty(cx.text(Phrase::ManageMissing)))
         }
     }

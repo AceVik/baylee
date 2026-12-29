@@ -74,6 +74,8 @@ fn questions() -> Vec<Question> {
             text: String::new(),
             before: None,
         },
+        Question::Settings,
+        Question::Orders { before: None },
     ]
     .into_iter()
     .chain(sums(30))
@@ -226,7 +228,7 @@ pub(crate) fn account_of(house: &House, player: &str) -> String {
     json_field(&body, "id").to_owned()
 }
 
-fn listing(house: &House, player: &str) -> Value {
+pub(crate) fn listing(house: &House, player: &str) -> Value {
     let (status, body) = http(house.port(), "GET", "/lobby/games", Some(player), "");
     assert_eq!(status, 200, "{body}");
     serde_json::from_str(&body).expect("json")
@@ -455,6 +457,8 @@ async fn the_answers_are_those_the_page_was_built_from() {
             Question::Today { .. } => made_up::TODAY,
             Question::Errors { .. } => made_up::ERRORS,
             Question::Log { .. } => made_up::LOG,
+            Question::Settings => made_up::SETTINGS,
+            Question::Orders { .. } => made_up::ORDERS,
             Question::CardUse { .. } => made_up::CARD_USE,
             Question::Balance { .. } => made_up::BALANCE,
             Question::People { .. } => made_up::PEOPLE,

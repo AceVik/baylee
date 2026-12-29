@@ -13,8 +13,8 @@ use super::super::desk::wanted::{Answered, AtCentral, Listed, Trouble, Wanted};
 use super::super::desk::{Act, Desk, Detail};
 use super::{
     AI_RESULTS, ANNOUNCEMENTS, BALANCE, BLOCKS, CARD_USE, CARDS, CONNECTIONS, DATABASE, ERRORS,
-    GAME_DECKS, GAMES, LOG, MACHINE, MODES, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER, SET,
-    SETS, STATISTICS, TABLES, TODAY, central,
+    GAME_DECKS, GAMES, LOG, MACHINE, MODES, ORDERS, PEOPLE, PLAYER, PLAYER_DECKS, PLAYERS, SERVER,
+    SET, SETS, SETTINGS, STATISTICS, TABLES, TODAY, central,
 };
 use crate::i18n::Lang;
 use crate::manage::asks::{Question, Sought};
@@ -546,6 +546,8 @@ const fn of_gateway(question: &Question) -> &'static str {
         } => "{}",
         Question::Log { before: None, .. } => LOG,
         Question::Errors { .. } => ERRORS,
+        Question::Settings => SETTINGS,
+        Question::Orders { .. } => ORDERS,
     }
 }
 
