@@ -13,6 +13,7 @@ pub struct GrantedRevision {
     lang: Lang,
     generation: u64,
     seq: Option<u64>,
+    pad: bool,
 }
 
 /// Current offers belong only to this seat's priority, including mana payment.
@@ -144,12 +145,13 @@ pub struct GrantedScroll;
 pub struct FocusedOffer;
 
 /// Reuses ability rows, full Oracle blocks, fonts and sheet controls.
+#[allow(clippy::too_many_lines)] // one retained-UI rebuild
 pub fn sync_granted_sheet(
     mut commands: Commands,
     mut duel: ResMut<Duel>,
     fonts: Res<UiFonts>,
     faces: Res<crate::cardtext::CardTexts>,
-    settings: Res<crate::settings::ClientSettings>,
+    (settings, hand): (Res<crate::settings::ClientSettings>, crate::pad::InHand),
     existing: Query<Entity, With<GrantedSheet>>,
     mut revision: Local<Option<GrantedRevision>>,
 ) {
@@ -166,6 +168,7 @@ pub fn sync_granted_sheet(
         duel.granted_menu = menu;
     }
     let lang = Lang::of(&settings.lang);
+    let pad = hand.signs().is_some();
     let generation = faces.generation();
     let seq = duel.view.as_ref().map(|v| v.seq);
     let offers = granted_offers(&duel);
@@ -177,6 +180,7 @@ pub fn sync_granted_sheet(
             && r.lang == lang
             && r.generation == generation
             && r.seq == seq
+            && r.pad == pad
     }) {
         return;
     }
@@ -186,6 +190,7 @@ pub fn sync_granted_sheet(
         lang,
         generation,
         seq,
+        pad,
     });
     for entity in &existing {
         commands.entity(entity).try_despawn();
@@ -244,7 +249,15 @@ pub fn sync_granted_sheet(
         ))
         .id();
     commands.entity(sheet).add_child(heading);
-    spawn_granted_rows(&mut commands, &fonts, &faces, &duel, lang, sheet, offers);
+    spawn_granted_rows(
+        &mut commands,
+        (&fonts, &faces),
+        &duel,
+        lang,
+        sheet,
+        offers,
+        pad,
+    );
     spawn_granted_footer(
         &mut commands,
         &fonts,
@@ -256,14 +269,16 @@ pub fn sync_granted_sheet(
 
 fn spawn_granted_rows(
     commands: &mut Commands,
-    fonts: &UiFonts,
-    faces: &crate::cardtext::CardTexts,
+    (fonts, faces): (&UiFonts, &crate::cardtext::CardTexts),
     duel: &Duel,
     lang: Lang,
     sheet: Entity,
     offers: &[GrantedActionOffer],
+    pad: bool,
 ) {
     for (index, offer) in offers.iter().enumerate() {
+        let digit = digit_of(index).unwrap_or('·').to_string();
+        let digit = if pad { String::new() } else { digit };
         let face = offer.ability.and_then(|a| faces.face(a.card, 0));
         let mut blocks = Vec::new();
         if let Some(face) = face {
@@ -298,7 +313,7 @@ fn spawn_granted_rows(
             fonts,
             Source::Granted(offer.id),
             &row,
-            &digit_of(index).unwrap_or('·').to_string(),
+            &digit,
             selected,
             duel.granted_menu.focused == Some(offer.id),
             Some(84.0),

@@ -365,6 +365,8 @@ pub(super) fn text_field_hinted(
                 field_box_shadow()
             },
             look.press,
+            // Whatever its press is: a deck's name says "rename".
+            crate::shellkit::pointer::Writable,
         ))
         .id();
     if !look.focused {

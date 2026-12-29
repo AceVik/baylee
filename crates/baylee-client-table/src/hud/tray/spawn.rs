@@ -484,6 +484,7 @@ pub(super) fn spawn_tray(
         let filter_line = commands
             .spawn((
                 TrayFilter,
+                crate::shellkit::pointer::Writable,
                 UiButton,
                 Node {
                     flex_grow: 1.0,

@@ -474,7 +474,7 @@ countdown and People only, and a result against the house. The gateway integrati
 the separate network path through Central and the assigned game host.
 
 A match with two hosts goes on with one when the other stays away
-(Central's `docs/ranked.md` §"When one host stays away"). Its status is
+(`central:docs/ranked.md` §"When one host stays away"). Its status is
 `Playing` either way, so the worker asks Central who hosts whenever play begins
 or goes on after a pause, and every 30 seconds while there is one
 (`replication::Hosting`). With one, a notice at the table says what the sheet of
