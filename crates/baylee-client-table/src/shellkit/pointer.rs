@@ -14,6 +14,11 @@ use bevy::window::{CursorIcon, SystemCursorIcon};
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Clickable;
 
+/// A box a keyboard writes into once it has the caret, of those without a role
+/// or a press that says so. A phone's keyboard comes for nothing else.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Writable;
+
 /// Something the pointer takes hold of and carries.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Grabbable {

@@ -2,6 +2,8 @@
 //! confirmed or cancelled with one of the lobby's own shortcuts.
 use super::SoftKey;
 
+pub(super) mod strokes;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Action {
     #[default]

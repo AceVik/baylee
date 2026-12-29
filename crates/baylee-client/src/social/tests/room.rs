@@ -409,3 +409,39 @@ fn it_goes_on_in_the_game_and_a_table_of_this_device_has_none() {
     assert_eq!(folded(&rig), None);
     assert!(ui(&rig).room.is_none() && !ui(&rig).open);
 }
+
+/// A phone's keyboard and an input method write into the box that says it has
+/// the caret (`SoftKeyboard::serve`), with the words it holds.
+#[test]
+fn the_box_with_the_caret_says_so() {
+    use crate::softkeys::{Place, SoftKeyboard};
+    let mut rig = in_the_room(720.0);
+    rig.app
+        .init_resource::<SoftKeyboard>()
+        .add_systems(First, |mut keys: ResMut<SoftKeyboard>| {
+            *keys = SoftKeyboard::default();
+        })
+        .add_systems(Update, crate::social::keys::has_the_caret);
+    rig.frames(2);
+    let served = |rig: &Rig| rig.app.world().resource::<SoftKeyboard>().served().cloned();
+    assert_eq!(served(&rig), None);
+    ask(&mut rig);
+    let mut host = rig.app.world_mut().resource_mut::<SocialHost>();
+    host.machine.as_mut().unwrap().composer_mut().typed("hello");
+    rig.frames(2);
+    let chat = served(&rig).unwrap();
+    assert_eq!(
+        (chat.place, &*chat.text, chat.cursor),
+        (Place::Chat, "hello", 5)
+    );
+
+    let mut ui = rig.app.world_mut().resource_mut::<ChatUi>();
+    ui.field = crate::social::Field::Find;
+    ui.find.set("Ann", 3, None);
+    rig.frames(1);
+    let find = served(&rig).unwrap();
+    assert_eq!((find.place, &*find.text), (Place::ChatFind, "Ann"));
+    rig.app.world_mut().resource_mut::<ChatUi>().typing = false;
+    rig.frames(1);
+    assert_eq!(served(&rig), None);
+}

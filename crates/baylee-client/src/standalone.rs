@@ -27,12 +27,12 @@ use bevy::ecs::error::{BevyError, ContextExt};
 use bevy::prelude::*;
 
 mod errors;
-// PLATFORM(browser): only a browser has a page around the game.
-#[cfg(target_arch = "wasm32")]
-mod page;
 #[cfg(any(test, baylee_mobile_pgo))]
 mod mobile_pgo;
 pub(crate) mod opening;
+// PLATFORM(browser): only a browser has a page around the game.
+#[cfg(target_arch = "wasm32")]
+mod page;
 
 /// Builds the app and runs it. Returns when the window closes.
 pub fn run() {

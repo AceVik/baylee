@@ -1905,6 +1905,7 @@ fn filter_field(
     // caret. The keys reach it wherever the pointer is.
     let field = commands
         .spawn((
+            crate::shellkit::pointer::Writable,
             Node {
                 padding: UiRect::axes(px(BUTTON_PAD_X), px(5)),
                 border: UiRect::all(px(1)),

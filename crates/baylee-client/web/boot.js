@@ -80,6 +80,12 @@ window.addEventListener("keyup", event => {
     pasted = null;
     return text === null ? read() : Promise.resolve(text);
   };
+  // The client's own field took the paste, and asks for it as for any other.
+  window.addEventListener("baylee:paste", event => {
+    pasted = event.detail;
+    // A field that takes no paste leaves it for nobody.
+    setTimeout(() => { if (pasted === event.detail) pasted = null; }, 500);
+  });
   const hand = () => {
     const held = key;
     key = null;

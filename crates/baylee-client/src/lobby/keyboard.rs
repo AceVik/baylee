@@ -439,10 +439,6 @@ pub(super) fn keyboard(
         keys.clear();
         return;
     }
-    if SoftKeyboard::owns_typing() {
-        keys.clear();
-        return;
-    }
     if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
         // While a row of the filter builder holds the caret, every key goes
         // there and none of them into the deck builder's own boxes. The two
@@ -473,6 +469,12 @@ pub(super) fn keyboard(
             }
             return;
         }
+    }
+    if SoftKeyboard::owns_typing() {
+        keys.clear();
+        return;
+    }
+    if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
         let row = state.build.nav;
         super::editing::builder_keys(
             &mut keys,
