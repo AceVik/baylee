@@ -297,6 +297,19 @@ impl<'a> Counter<'a> {
                         return (so_far, true);
                     }
                 }
+                // What this pipeline can never come to costs it nothing.
+                Statement::If {
+                    condition,
+                    accept,
+                    reject,
+                } if settled(self.module, frame.function, *condition).is_some() => {
+                    let taken = settled(self.module, frame.function, *condition) == Some(true);
+                    let (cost, left) = self.block(frame, if taken { accept } else { reject });
+                    so_far = so_far.then(cost);
+                    if left {
+                        return (so_far, true);
+                    }
+                }
                 Statement::If { accept, reject, .. } => {
                     let (yes, yes_left) = self.block(frame, accept);
                     let (no, no_left) = self.block(frame, reject);
@@ -450,6 +463,41 @@ fn number(module: &Module, function: &Function, at: Handle<Expression>) -> Optio
     }
 }
 
+/// The answer to a question the pipeline's own constants have answered
+/// already: a dressing this one does not draw.
+fn settled(module: &Module, function: &Function, at: Handle<Expression>) -> Option<bool> {
+    let settled = |at| settled(module, function, at);
+    match function.expressions[at] {
+        Expression::Literal(Literal::Bool(answer)) => Some(answer),
+        Expression::Constant(constant) => {
+            let init = module.constants[constant].init;
+            match module.global_expressions[init] {
+                Expression::Literal(Literal::Bool(answer)) => Some(answer),
+                _ => None,
+            }
+        }
+        Expression::Binary { op, left, right } => match op {
+            BinaryOperator::LogicalAnd => match (settled(left), settled(right)) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            },
+            BinaryOperator::LogicalOr => match (settled(left), settled(right)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            },
+            BinaryOperator::Equal | BinaryOperator::NotEqual => {
+                let left = number(module, function, left)?;
+                let same = (left - number(module, function, right)?).abs() < f64::EPSILON;
+                Some(same == (op == BinaryOperator::Equal))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// How often a counting loop runs, out of `var i = a; i < b; i += c`.
 fn rounds(
     module: &Module,
@@ -508,4 +556,39 @@ fn rounds(
         })
         .unwrap_or(1.0);
     ((to - from) / step).abs().ceil().max(1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn work(source: &str) -> f64 {
+        let module = naga::front::wgsl::parse_str(source).expect("a shader");
+        of_fragment(&module).work
+    }
+
+    /// A branch the pipeline's constants close costs nothing, on either side
+    /// of it, and one that a uniform decides costs its dearer side.
+    #[test]
+    fn a_branch_this_pipeline_never_takes_is_free() {
+        let shader = |theme: &str| {
+            format!(
+                "@group(0) @binding(0) var<uniform> live: u32;
+                const THEME: u32 = {theme};
+                @fragment fn fragment(@location(0) x: f32) -> @location(0) vec4<f32> {{
+                    if (THEME == 1u && x > 0.0) {{ return vec4<f32>(sin(cos(tan(x)))); }}
+                    return vec4<f32>(x);
+                }}"
+            )
+        };
+        assert_eq!(work(&shader("2u")), 0.0);
+        assert!(work(&shader("1u")) > 3.0);
+        assert!(
+            work(
+                &shader("live")
+                    .replace("const THEME: u32 = live", "")
+                    .replace("THEME", "live")
+            ) > 3.0
+        );
+    }
 }

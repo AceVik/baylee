@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use baylee_client_core::passage;
+
 use super::{Blend, Picture, Scene};
 
 /// The paintings' size.
@@ -13,6 +15,16 @@ fn asset(path: &str, colour: bool) -> Picture {
         path: PathBuf::from("crates/baylee-client/assets").join(path),
         colour,
         mips: false,
+        repeats: false,
+    }
+}
+
+/// One of the paintings, which the client gives their smaller copies.
+fn painting(path: &str, colour: bool) -> Picture {
+    Picture::File {
+        path: PathBuf::from("crates/baylee-client/assets").join(path),
+        colour,
+        mips: true,
         repeats: false,
     }
 }
@@ -34,20 +46,13 @@ fn home(scene: Scene) -> Scene {
         .with("params.master", &master())
         .with(
             "params.shapes",
-            &[
-                0.6, 0.8, 0.12, 0.14, 0.4, 0.85, 0.1, 0.1, 0.5, 0.9, 0.1, 0.1, 0.0, 0.0, 0.0, 0.0,
-                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.606, 0.79, 0.2, 0.24, 0.45, 0.86, 0.1,
-                0.1,
-            ],
+            &[0.606, 0.79, 0.2, 0.24, 0.45, 0.86, 0.1, 0.1],
         )
         .with(
             "params.powers",
-            &[
-                0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0,
-                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.35, 0.12, 0.0, 0.0, 0.2, 0.0, 0.1, 0.0,
-            ],
+            &[0.10, 0.08, 0.0, 0.0, 0.0, 0.0, 0.0, 0.35],
         )
-        .with("params.since", &[33.0, 1.0, 0.0, 0.0])
+        .with("params.since", &[33.0, 1.0, 0.0, 2.0])
         .with(
             "params.plates",
             &[
@@ -67,6 +72,8 @@ fn paintings() -> Vec<Scene> {
     let film = |size: [u32; 2], bytes: u8| Picture::Numbers {
         size,
         format: wgpu::TextureFormat::R8Unorm,
+        levels: 1,
+        repeats: false,
         bytes: (0..size[0] * size[1])
             .map(|at| bytes.wrapping_add((at % 61) as u8))
             .collect(),
@@ -80,24 +87,34 @@ fn paintings() -> Vec<Scene> {
         // One pixel of a 4K window is less than one of the painting; the
         // window's height is written in by `View`.
         .with("params.look", &[1.0, 1.0, 1.0, MASTER[1] / 2160.0])
-        .picture("master_picture", asset("scenes/lobby/master.webp", true))
-        .picture("lit_picture", asset("scenes/lobby/lit.webp", true))
-        .picture("left_wing", asset("scenes/lobby/wing-left.webp", true))
-        .picture("right_wing", asset("scenes/lobby/wing-right.webp", true))
-        .picture("shapes", asset("scenes/lobby/things.webp", false)),
-        // The same where the window is smaller than the painting, which reads
-        // it four times.
+        .picture("master_picture", painting("scenes/lobby/master.webp", true))
+        .picture("lit_picture", painting("scenes/lobby/lit.webp", true))
+        .picture("left_wing", painting("scenes/lobby/wing-left.webp", true))
+        .picture("right_wing", painting("scenes/lobby/wing-right.webp", true))
+        .picture("shapes", painting("scenes/lobby/things.webp", false)),
+        // The same where the window is smaller than the painting, and much smaller.
         home(Scene::new(
             "home-small",
             "baylee_client/lobby/home/scene.wesl",
-            [3840, 2160],
+            [1920, 1080],
         ))
         .with("params.look", &[1.0, 1.0, 1.0, MASTER[1] / 1080.0])
-        .picture("master_picture", asset("scenes/lobby/master.webp", true))
-        .picture("lit_picture", asset("scenes/lobby/lit.webp", true))
-        .picture("left_wing", asset("scenes/lobby/wing-left.webp", true))
-        .picture("right_wing", asset("scenes/lobby/wing-right.webp", true))
-        .picture("shapes", asset("scenes/lobby/things.webp", false)),
+        .picture("master_picture", painting("scenes/lobby/master.webp", true))
+        .picture("lit_picture", painting("scenes/lobby/lit.webp", true))
+        .picture("left_wing", painting("scenes/lobby/wing-left.webp", true))
+        .picture("right_wing", painting("scenes/lobby/wing-right.webp", true))
+        .picture("shapes", painting("scenes/lobby/things.webp", false)),
+        home(Scene::new(
+            "home-phone",
+            "baylee_client/lobby/home/scene.wesl",
+            [960, 540],
+        ))
+        .with("params.look", &[1.0, 1.0, 1.0, MASTER[1] / 540.0])
+        .picture("master_picture", painting("scenes/lobby/master.webp", true))
+        .picture("lit_picture", painting("scenes/lobby/lit.webp", true))
+        .picture("left_wing", painting("scenes/lobby/wing-left.webp", true))
+        .picture("right_wing", painting("scenes/lobby/wing-right.webp", true))
+        .picture("shapes", painting("scenes/lobby/things.webp", false)),
         Scene::new(
             "vista",
             "baylee_client_table/shaders/vista.wesl",
@@ -122,7 +139,7 @@ fn paintings() -> Vec<Scene> {
         )
         .with("params.master", &master())
         .with("params.look", &[0.0, 1.0, MASTER[1] / 2160.0, 0.0])
-        .picture("plate", asset("scenes/lobby/book.webp", true)),
+        .picture("plate", painting("scenes/lobby/book.webp", true)),
         Scene::new(
             "book-leaf",
             "baylee_client/lobby/profilebook/leaf.wesl",
@@ -131,7 +148,7 @@ fn paintings() -> Vec<Scene> {
         .with("params.master", &master())
         .with("params.look", &[1.0, 0.0, MASTER[1] / 2160.0, 1.0])
         .with("params.leaves", &[0.3, 0.0, 0.0, 0.0])
-        .picture("plate", asset("scenes/lobby/book.webp", true)),
+        .picture("plate", painting("scenes/lobby/book.webp", true)),
     ]
 }
 
@@ -226,11 +243,11 @@ fn season() -> Vec<Scene> {
             .bits("params.cells", &cells)
             .picture(
                 "tree_picture",
-                asset("scenes/lobby/holiday/christmas.webp", true),
+                painting("scenes/lobby/holiday/christmas.webp", true),
             )
             .picture("around_picture", Picture::Painting([450, 850]))
             .picture("front_picture", Picture::Painting([450, 850]))
-            .picture("shining_picture", asset(glimmers, false)),
+            .picture("shining_picture", painting(glimmers, false)),
         Scene::new(
             "fireworks",
             "baylee_client/lobby/season/sky.wesl",
@@ -310,7 +327,17 @@ fn pages() -> Vec<Scene> {
         )
         .with("p.scene", &[16.0 / 9.0, 37.0, 0.0, 0.0])
         .with("p.state", &[1.0, 1.0, 1.0, 5.0])
-        .with("p.login", &[1.0, 1.0, 0.0, 0.0]),
+        .with("p.login", &[1.0, 1.0, 0.0, 0.0])
+        .with("p.motes", passage::motes(37.0, 0.0).as_flattened()),
+        Scene::new(
+            "loading-table-leaving",
+            "baylee_client/shaders/loading.wesl",
+            [3840, 2160],
+        )
+        .with("p.scene", &[16.0 / 9.0, 37.0, 0.5, 0.0])
+        .with("p.state", &[3.0, 1.0, 0.0, 11.0])
+        .with("p.login", &[1.0, 1.0, 0.0, 0.0])
+        .with("p.motes", passage::motes(40.0, 0.5).as_flattened()),
         Scene::new(
             "ambience",
             "baylee_client_table/shaders/ambience.wesl",

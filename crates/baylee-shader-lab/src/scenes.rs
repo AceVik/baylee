@@ -43,6 +43,10 @@ pub enum Picture {
         size: [u32; 2],
         /// Their format.
         format: wgpu::TextureFormat,
+        /// How many smaller copies of it follow, itself included.
+        levels: u32,
+        /// Whether it repeats past its edge.
+        repeats: bool,
         /// Row by row.
         bytes: Vec<u8>,
     },

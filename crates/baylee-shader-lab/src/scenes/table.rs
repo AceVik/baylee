@@ -16,13 +16,13 @@ const PATTERN: [f32; 4] = [131.5, 17.25, 64.0, 128.0];
 fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
     let veins = VeinTable::for_table(span, PATTERN);
     let warp = WarpField::for_table(span, PATTERN);
+    let halves = |numbers: &[f32]| -> Vec<u8> {
+        numbers
+            .iter()
+            .flat_map(|value| half::f16::from_f32(*value).to_le_bytes())
+            .collect()
+    };
     let offsets = veins.offsets.map(|pair| pair.map(|value| value as f32));
-    let texels = warp
-        .texels
-        .iter()
-        .flatten()
-        .flat_map(|value| half::f16::from_f32(*value).to_le_bytes())
-        .collect();
     let mut tints = Vec::new();
     for tint in [[0.85, 0.55, 0.30, 1.0], [0.30, 0.55, 0.85, 1.0]] {
         tints.extend(tint);
@@ -57,6 +57,8 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
             Picture::Numbers {
                 size: [veins.width, veins.height],
                 format: wgpu::TextureFormat::Rgba32Uint,
+                levels: 1,
+                repeats: false,
                 bytes: veins
                     .texels
                     .as_flattened()
@@ -70,7 +72,9 @@ fn felt(name: &'static str, span: [f32; 2], theme: [f32; 4]) -> Scene {
             Picture::Numbers {
                 size: [warp.width, warp.height],
                 format: wgpu::TextureFormat::Rgba16Float,
-                bytes: texels,
+                levels: 1,
+                repeats: false,
+                bytes: halves(warp.texels.as_flattened()),
             },
         )
 }

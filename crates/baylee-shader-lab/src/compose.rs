@@ -48,11 +48,7 @@ pub fn pipelines(entry: &str) -> Vec<(&'static str, &'static Constants)> {
         .filter(|(name, ..)| *name == entry)
         .map(|(_, mark, constants)| (*mark, *constants))
         .collect();
-    if own.is_empty() {
-        vec![("", &[])]
-    } else {
-        own
-    }
+    if own.is_empty() { vec![("", &[])] } else { own }
 }
 
 /// Every shader of one checkout, by the path Bevy files it under
