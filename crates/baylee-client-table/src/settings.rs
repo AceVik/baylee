@@ -433,12 +433,15 @@ pub fn gateway_url() -> String {
         // What an earlier build remembered of such an address, which a link
         // could have planted.
         store::remove_key("baylee:gateway");
-        // Baylee's own page has its account beside it (`web/boot.js`).
-        let own = web_sys::window().is_some_and(|window| window.get("bayleeAccount").is_some());
+        // `web drive --own` (baylee-tools) tells its page where Central is.
+        let told = web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|page| page.query_selector("[data-account*='?central=']").ok()?)
+            .is_some();
         trim_url(&baylee_client_core::webpage::first_gateway(
             origin.as_deref(),
             &query,
-            own,
+            baylee_client_core::webpage::own_page(origin.as_deref(), told),
         ))
     }
 }

@@ -66,6 +66,16 @@ pub fn named_gateway(origin: Option<&str>, query: &str) -> Option<String> {
         .flatten()
 }
 
+/// Where Baylee's own page is served, and nothing else is.
+pub const OWN_PAGE: &str = "https://play.baylee.app";
+
+/// Whether this is Baylee's own page: its address says so. A developer's stands at
+/// one of this machine, which says nothing, and is `told` where Central is.
+#[must_use]
+pub fn own_page(origin: Option<&str>, told: bool) -> bool {
+    origin == Some(OWN_PAGE) || told && served_locally(origin)
+}
+
 /// The gateway a page starts on: the one a developer named, or the one that served
 /// it. Baylee's own page (`own`) is served by none and starts where an installed
 /// client does, a developer's at the gateway of this machine.
@@ -217,6 +227,13 @@ mod tests {
         );
         let elsewhere = "?gateway=https://gate.example";
         let live = crate::lobby::gateway_list::PINNED;
+        // Its address alone tells Baylee's own page from a gateway's; a developer's
+        // has to be told.
+        assert!(own_page(own, false) && own_page(local, true));
+        for foreign in ["https://play.baylee.app.example.org", "http://play.baylee.app"] {
+            assert!(!own_page(Some(foreign), false) && !own_page(Some(foreign), true));
+        }
+        assert!(!own_page(local, false) && !own_page(None, true));
         assert_eq!(first_gateway(own, elsewhere, true), live);
         assert_eq!(first_gateway(own, elsewhere, false), own.unwrap());
         assert_eq!(first_gateway(local, "", true), "http://127.0.0.1:28766");
