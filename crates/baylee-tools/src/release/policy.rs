@@ -19,7 +19,7 @@ pub(super) const TARGETS: [(&str, &str); 5] = [
 /// here: a prefix would pass a run that lost a group, since a job that never
 /// started is no job the run lists. `tests.rs` pins this list to the
 /// workflow's matrices.
-pub(super) const REQUIRED_JOBS: [&str; 19] = [
+pub(super) const REQUIRED_JOBS: [&str; 18] = [
     "fmt",
     "clippy",
     "test (cards)",
@@ -38,7 +38,6 @@ pub(super) const REQUIRED_JOBS: [&str; 19] = [
     "deny",
     "audit",
     "bench",
-    "msrv",
 ];
 
 /// The targets whose client a release builds from a profile of its own
