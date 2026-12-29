@@ -74,10 +74,17 @@ fn head(commands: &mut Commands, kit: Kit, card: &card::Card) -> Entity {
         facts.push(Phrase::GatewayLocalHint.text(lang).to_owned());
     }
     let line = |commands: &mut Commands, text: String, font: TextFont, ink: Color| {
+        // A name or an address may be one long word; a sentence and the counts
+        // break between their words only.
+        let breaks = if text.contains(' ') {
+            bevy::text::LineBreak::WordBoundary
+        } else {
+            bevy::text::LineBreak::WordOrCharacter
+        };
         let line = commands
             .spawn((
                 Text::new(text),
-                TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),
+                TextLayout::new(Justify::Left, breaks),
                 font,
                 TextColor(ink),
                 Pickable::IGNORE,

@@ -1,4 +1,4 @@
-//! The saved gateway l        assert_eq!(list, [origin]);st and the one entry in it nobody can remove.
+//! The saved gateway list and the one entry in it nobody can remove.
 //!
 //! The live gateway, "Baylee Sanctuary", is where a player who has never
 //! typed an address plays. It is always in the list, and forgetting it is
@@ -327,7 +327,7 @@ pub fn is_local(url: &str) -> bool {
         Ok(std::net::IpAddr::V6(ip)) => {
             ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local()
         }
-        Err(_) => name == "localhost" || name.ends_with(".local") || name.ends_with(".localhost"),
+        Err(_) => matches!(name.rsplit('.').next(), Some("local" | "localhost")),
     }
 }
 
