@@ -126,7 +126,7 @@ mod tests {
     const OURS: &str = "v2.33|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|\
         LPort=28799|RA4=LocalSubnet|RA6=LocalSubnet|Name=Baylee LAN party (TCP 28799)|";
     const DECLINED: &str = "v2.32|Action=Block|Active=TRUE|Dir=In|Protocol=6|Profile=Private|\
-        App=C:\\users\\mira\\appdata\\local\\baylee\\versions\\0.5.0\\baylee-party.exe|\
+        App=C:\\users\\ada\\appdata\\local\\baylee\\versions\\0.5.0\\baylee-party.exe|\
         Name=baylee-party.exe|Desc=baylee-party.exe|Defer=User|";
 
     fn found(lines: &[&str]) -> Found {
@@ -169,7 +169,7 @@ mod tests {
         let bar = found(&[OURS, port]);
         assert!(bar.barred && !bar.blocked && bar.ours == Ours::Right);
         // Somebody whose name has more than plain letters.
-        let declined = DECLINED.replace("mira", "zoë");
+        let declined = DECLINED.replace("ada", "zoë");
         let hers = PROGRAM.replace("ada", "ZOË");
         assert!(read([declined.as_str()].into_iter(), &hers).blocked);
         for harmless in [
