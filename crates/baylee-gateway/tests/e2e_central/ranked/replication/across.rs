@@ -5,7 +5,7 @@ use super::super::super::{CentralHttp, Scenario, sdk, token};
 use super::{
     AccountStore, Assignment, Connected, DatabaseConnection, Fixture, Format, Host, Outcome,
     Player, QueueState, Request, Response, Runtime, SeatStatus, Served, advance, authority, common,
-    consent, fresh, player, receipts, registered, seats, witnesses,
+    consent, fresh, player, receipts, seats, witnesses,
 };
 use baylee_account::{Token, owner, ranked::replica::Phase, wire::Discovery};
 use baylee_engine::choice::PlayerAction;

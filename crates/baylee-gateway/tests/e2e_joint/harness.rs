@@ -581,7 +581,7 @@ impl World {
         // Not the run that asks a package's gateway for its schema.
         let served = |id: u32| {
             std::fs::read(format!("/proc/{id}/cmdline"))
-                .is_ok_and(|line| line.iter().filter(|byte| **byte == 0).count() == 1)
+                .is_ok_and(|line| line.split(|byte| *byte == 0).count() == 2)
         };
         let all: Vec<u32> = self
             .processes()

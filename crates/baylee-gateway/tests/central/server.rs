@@ -33,6 +33,7 @@ pub(super) struct Served {
     pub(super) restart: tokio::sync::mpsc::UnboundedSender<Duration>,
 }
 
+#[allow(clippy::too_many_lines)]
 pub(super) fn serve(
     runtime: &Runtime,
     store: &AccountStore,

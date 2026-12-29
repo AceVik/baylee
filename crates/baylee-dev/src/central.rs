@@ -410,6 +410,10 @@ pub fn integration(
             "--skip",
             "chat_servers",
         ]);
+        // The joint test says what it saw.
+        if only == Only::Across {
+            arguments.push("--nocapture");
+        }
         let mut test = test_command(&options, &arguments);
         if let Some(publisher) = &publisher {
             test.env("BAYLEE_CHALLENGE_BINARY", publisher);

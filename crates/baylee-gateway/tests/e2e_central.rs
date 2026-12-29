@@ -302,6 +302,7 @@ impl Scenario {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn integration(scenario: Scenario) {
     let runtime = Runtime::new().unwrap();
     let (operator, store, legacy) = runtime.block_on(integration_stores(scenario.database()));
