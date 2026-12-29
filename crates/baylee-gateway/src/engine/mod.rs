@@ -112,7 +112,7 @@ pub(crate) enum Gone {
     Link,
 }
 
-/// Of so many games the first half is kept.
+/// Of so many games the first half is kept, and so many are counted.
 const MOST_GONE: usize = 256;
 
 impl Agents {
@@ -131,7 +131,9 @@ impl Agents {
     pub(crate) fn gone(&mut self, game: &str, how: Gone) {
         if self.gone.remove(game).is_some_and(|other| other != how) {
             tracing::error!(game_id = game, "an engine ended by itself");
-            self.broken.insert(game.to_owned());
+            if self.broken.len() < MOST_GONE {
+                self.broken.insert(game.to_owned());
+            }
             return;
         }
         self.gone.insert(game.to_owned(), how);

@@ -285,6 +285,8 @@ fn a_package_signed_with_two_keys_is_taken_by_who_knows_one() {
     assert_eq!(checked(&both, 1), Ok(1));
     assert_eq!(checked(&both, 2), Ok(1));
     assert_eq!(checked(&both, 3), Err(Refused::BadSignature));
+    let many = sign(&key(1), &fixture.manifest).repeat(MOST_SIGNATURES + 1);
+    assert_eq!(checked(&many, 1), Err(Refused::MalformedSignature));
     let broken = both.clone() + "not base64!\n";
     assert_eq!(checked(&broken, 1), Err(Refused::MalformedSignature));
 }

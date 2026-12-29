@@ -1728,10 +1728,14 @@ that asks of every release from now on:
   is not restarted for it, and page and log say once that this release needs a
   newer program from the operator.
 - **An update waits, but not for ever.** It waits for games a restart would end,
-  for tables with a language model and for a ranked match no other host plays.
-  After two hours no new table of the first two kinds is opened, after 24 hours
-  it is installed all the same, and the tables it touches read so a quarter of
-  an hour before.
+  for tables with a language model, for a replay being made and for a ranked
+  match no other host plays. After two hours none of the first three is begun
+  any more, after 24 hours it is installed all the same, and the tables it
+  touches read so a quarter of an hour before. Nobody loses by that end: a
+  Daily or Weekly attempt becomes void after two minutes
+  (`docs/challenges.md`), and a Tower run is taken up again from its kept
+  record, or waits in quarantine where the new release cannot play it, and no
+  life is spent (`docs/tower.md`).
 
 **What the notes of 0.5.5 have to tell whoever runs a gateway.** Take it from
 here into the release's notes:

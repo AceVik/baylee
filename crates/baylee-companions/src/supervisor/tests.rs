@@ -797,6 +797,8 @@ async fn a_full_disk_neither_stops_nor_condemns_a_release() {
         std::fs::set_permissions(world.at("state"), mode).unwrap();
     };
     room(0o500);
+    // Root writes all the same: these tests are for anybody else.
+    assert!(tempfile::tempfile_in(world.at("state")).is_err());
     std::fs::remove_file(world.at("home/not-yet")).unwrap();
     // Longer than a release that says nothing is left alone.
     tokio::time::sleep(pace().healthy * 5 / 4 + Duration::from_secs(1)).await;

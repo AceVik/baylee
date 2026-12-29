@@ -248,8 +248,16 @@ async fn a_running_game_survives_the_end_of_its_supervisor() {
     let (game, seat) = a_game_is_played(gw.port).await;
     let everybody = descendants(gw.pid());
     assert_eq!(everybody.len(), 3, "{everybody:?}");
+    // The gateway itself says that it is at work, for whoever is started after
+    // a supervisor that was killed.
+    let held = |name: &str| {
+        let file = std::fs::File::open(state.path().join(name)).expect(name);
+        matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+    };
+    assert!(held(".alone") && held(".at-work"));
     gw.crash();
     all_gone(&everybody).await;
+    assert!(!held(".alone") && !held(".at-work"));
     let logs = gw.logs();
     // Without the colours between the word and its number.
     let stored = logs
@@ -265,6 +273,37 @@ async fn a_running_game_survives_the_end_of_its_supervisor() {
     is_asked(&mut ws).await;
 }
 
+/// A release on trial is judged by its engines too, so one that breaks in the
+/// middle of its game is told to the supervisor, and one of a game that goes on
+/// or was closed is not.
+#[tokio::test]
+#[ignore = "needs programs built first; see the module header"]
+async fn the_supervisor_hears_of_an_engine_that_breaks() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let gw = turnkey("turnkey_breaks", state.path());
+    a_game_is_played(gw.port).await;
+    let everybody = descendants(gw.pid());
+    let serving = everybody
+        .iter()
+        .find_map(|id| may_read(*id, "BAYLEE_SUPERVISED"))
+        .expect("the supervisor's directory");
+    let broken = || {
+        let says = baylee_companions::wire::Says::read(std::path::Path::new(&serving));
+        says.map(|says| says.broken)
+    };
+    assert_eq!(broken(), Some(0));
+    let engine = *everybody.last().expect("its engine");
+    assert!(may_read(engine, "BAYLEE_SUPERVISED").is_none());
+    assert!(signal("-ABRT", &[engine]));
+    for _ in 0..common::WAIT_TRIES {
+        if broken() == Some(1) {
+            return;
+        }
+        tokio::time::sleep(common::WAIT_STEP).await;
+    }
+    panic!("nobody heard of it: {:?} {}", broken(), gw.logs());
+}
+
 /// The terminal a gateway was started from is closed: that is a stop like any
 /// other, and the game goes on at the next start.
 #[tokio::test]
@@ -278,10 +317,10 @@ async fn a_closed_terminal_stops_everything_in_order() {
                 .ends_with(['0', '2', '4', '6', '8', 'a', 'c', 'e'])
         })
     });
-    if ignored {
-        eprintln!("not under nohup: what these processes ignore, their children do");
-        return;
-    }
+    assert!(
+        !ignored,
+        "not under nohup: what these processes ignore, their children do"
+    );
     let state = tempfile::tempdir().expect("a state directory");
     let mut gw = turnkey("turnkey_closed", state.path());
     let (game, seat) = a_game_is_played(gw.port).await;

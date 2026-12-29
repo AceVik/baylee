@@ -402,12 +402,16 @@ pub fn sign(key: &SigningKey, manifest: &[u8]) -> String {
     format!("{}\n", STANDARD.encode(key.sign(manifest).to_bytes()))
 }
 
+/// So many signatures a release carries at most.
+const MOST_SIGNATURES: usize = 8;
+
 /// Which of `keys` signed `manifest`, by its place in the list.
 /// `verify_strict`, which also refuses the weak and malleable encodings a
 /// lenient verifier lets through.
 ///
-/// A signature a line: while the key changes, a release is signed with the old
-/// one and the new, and each program finds the one it knows.
+/// A signature a line, [`MOST_SIGNATURES`] at most: while the key changes, a
+/// release is signed with the old one and the new, and each program finds the
+/// one it knows.
 ///
 /// # Errors
 /// [`Refused::MalformedSignature`] or [`Refused::BadSignature`].
@@ -420,12 +424,13 @@ pub fn check_signature(
     let signatures = text
         .trim()
         .lines()
+        .take(MOST_SIGNATURES + 1)
         .map(|line| {
             let bytes = STANDARD.decode(line.trim()).ok()?.try_into().ok()?;
             Some(Signature::from_bytes(&bytes))
         })
         .collect::<Option<Vec<_>>>()
-        .filter(|signatures| !signatures.is_empty())
+        .filter(|signatures| (1..=MOST_SIGNATURES).contains(&signatures.len()))
         .ok_or(Refused::MalformedSignature)?;
     keys.iter()
         .position(|key| {
