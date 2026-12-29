@@ -21,7 +21,7 @@ describe("filters in the query string", () => {
       kind: ["bug", "crash"],
       status: ["new", "in_progress"],
       priority: ["critical", "none"],
-      assignee: "viktor",
+      assignee: "vesper",
       label: "ui-2",
       gateway: "eu",
       channel: "direct",

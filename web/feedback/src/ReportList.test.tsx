@@ -8,7 +8,7 @@ import { Toasts } from "./reports/pieces";
 import { useRoute } from "./router";
 import { serve, summary, type Call } from "./test-utils";
 
-const ME = "viktor";
+const ME = "vesper";
 
 const reports: Summary[] = [
   summary({ id: "id-1", text: "First report", kind: "bug", reporter: "aaaaaaaaaaaaaaaa", labels: ["ui"] }),
@@ -226,7 +226,7 @@ describe("the report list", () => {
       expect(calls.some((c) => c.url === "/ui/api/facets?kind=bug")).toBe(true);
     });
     expect(
-      calls.some((c) => c.url === "/ui/api/facets?status=new%2Ctriaged%2Cin_progress&assignee=viktor"),
+      calls.some((c) => c.url === "/ui/api/facets?status=new%2Ctriaged%2Cin_progress&assignee=vesper"),
     ).toBe(true);
     expect(calls.some((c) => c.url === "/ui/api/facets?trash=true")).toBe(true);
     const views = screen.getByRole("group", { name: "Views" });

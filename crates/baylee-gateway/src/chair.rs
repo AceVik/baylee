@@ -1109,7 +1109,7 @@ mod tests {
             assert!(lab_delegate_name(good), "{good}");
             assert!(!delegate_name(good), "{good} is no language model");
         }
-        for bad in ["NET-", "Viktor", "NET-x\u{202e}", "LLM-MCP-P2", "net-x"] {
+        for bad in ["NET-", "Vesper", "NET-x\u{202e}", "LLM-MCP-P2", "net-x"] {
             assert!(!lab_delegate_name(bad), "{bad:?}");
         }
     }

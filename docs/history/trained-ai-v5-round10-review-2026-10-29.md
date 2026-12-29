@@ -114,7 +114,7 @@ fallbacks remain reported, with paired whole-table uncertainty. This is a
 fresh-seed comparison on known deck families, not an unseen-deck holdout.
 Neither gameplay execution nor promotion is automatic.
 
-Evidence lives under `/home/ace/baylee-data/v5/ops-codex-20261028/`:
+Evidence lives under `~/baylee-data/v5/ops-codex-20261028/`:
 `training-round10-independent-audit.json`, `training-round10-reviewed-20261029.json`,
 `diagnose-round9-pass-confusion/completed-audit.json`, and
 `full-coverage-pair-20261029/` (schedule, label exposure, reservation, scope
@@ -138,7 +138,7 @@ not a three-model consensus. A separate Codex helper checked encoder limits;
 the root agent reproduced the architectural findings below on CPU.
 
 Requests, source hashes, responses, exit receipts and reproducible probes live
-in `/home/ace/baylee-data/v5/advice/opus-fable-training-diagnosis-20261029/`.
+in `~/baylee-data/v5/advice/opus-fable-training-diagnosis-20261029/`.
 The source of truth for model operations is the frozen continuous controller's
 `recovery-round9-llm-oom-20261028/trainer-offload/`, not the modified checkout.
 Rust encoder findings below refer to `baylee-ai-payment`; they must be bound

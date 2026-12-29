@@ -16,7 +16,7 @@ function allowed(over: Partial<LlmAllowed> & { id: string }): LlmAllowed {
     display_name: over.id,
     handle: `${over.id}#0000`,
     added_at: "2026-10-01T10:00:00Z",
-    added_by: "viktor",
+    added_by: "vesper",
     ...over,
   };
 }
@@ -38,7 +38,7 @@ function detail(over: Partial<LlmAccessDetail> = {}): LlmAccessDetail {
     default_for_registered: false,
     listed: 0,
     updated_at: "2026-10-05T10:00:00Z",
-    updated_by: "viktor",
+    updated_by: "vesper",
     connected: true,
     label: "Sonnet",
     vendor: "Anthropic",

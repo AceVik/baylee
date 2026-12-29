@@ -122,7 +122,7 @@ pub(crate) fn read<'a>(lines: impl Iterator<Item = &'a str>, program: &str) -> F
 mod tests {
     use super::*;
 
-    const PROGRAM: &str = r"C:\Users\Mira\AppData\Local\Baylee\versions\0.5.0\baylee-party.exe";
+    const PROGRAM: &str = r"C:\Users\ada\AppData\Local\Baylee\versions\0.5.0\baylee-party.exe";
     const OURS: &str = "v2.33|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|\
         LPort=28799|RA4=LocalSubnet|RA6=LocalSubnet|Name=Baylee LAN party (TCP 28799)|";
     const DECLINED: &str = "v2.32|Action=Block|Active=TRUE|Dir=In|Protocol=6|Profile=Private|\
@@ -170,7 +170,7 @@ mod tests {
         assert!(bar.barred && !bar.blocked && bar.ours == Ours::Right);
         // Somebody whose name has more than plain letters.
         let declined = DECLINED.replace("mira", "zoë");
-        let hers = PROGRAM.replace("Mira", "ZOË");
+        let hers = PROGRAM.replace("ada", "ZOË");
         assert!(read([declined.as_str()].into_iter(), &hers).blocked);
         for harmless in [
             DECLINED.replace("Active=TRUE", "Active=FALSE"),

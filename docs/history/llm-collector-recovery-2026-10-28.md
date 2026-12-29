@@ -1,6 +1,6 @@
 # LLM collector recovery, 2026-10-28
 
-The native collector is running again at `/home/ace/baylee-data/v5/llm-teacher-20261028`, starting with attempt 409. It uses the existing private gateway on loopback port 28768 and 50 concurrent Argon/Flash games. Continuous v5 training, both evaluation arenas and the user gateway were left running.
+The native collector is running again at `~/baylee-data/v5/llm-teacher-20261028`, starting with attempt 409. It uses the existing private gateway on loopback port 28768 and 50 concurrent Argon/Flash games. Continuous v5 training, both evaluation arenas and the user gateway were left running.
 
 The old collector had restarted during the recovery. That restart overlapped cleanup of its generated credential files and accounts: 50 games lost lobby presence, followed by 303 failed websocket-ticket requests with HTTP 401. The old implementation incorrectly described those rooms as closed while the gateway still reported 50 games. The collector stopped at its assignment boundary; its dedicated gateway service was then stopped. Only after verifying that its cgroup was gone and its port closed were historical room lifecycles reconciled. Original receipts remain unchanged, and failed games remain excluded.
 
@@ -22,7 +22,7 @@ At handoff the collector PID was 190701 and gateway supervisor PID 190594. These
 Codex took training coordination from Argon on 28 October. Argon explicitly
 acknowledged the handoff and went idle. Its existing training child was kept
 alive: controller PID 113844, root
-`/home/ace/baylee-data/v5/experiments/continuous-v5-training-20261028`.
+`~/baylee-data/v5/experiments/continuous-v5-training-20261028`.
 The controller already schedules rounds through 12. Do not start another GPU
 trainer while it owns the GPU lock. Both old Argon evaluation arenas were
 drained at game boundaries. The user's live gateway was left running.
@@ -81,7 +81,7 @@ effort, and separates completed-game lifecycle evidence from training-data
 admission. Cleanup failure evidence also retains the original error. Twenty-four
 collector tests, targeted Clippy with warnings denied, and the release build
 passed. The immutable corrected binary is
-`/home/ace/baylee-data/v5/ops-codex-20261028/bin/llm_collector4-eb0a2989527d`.
+`~/baylee-data/v5/ops-codex-20261028/bin/llm_collector4-eb0a2989527d`.
 Original pilot receipts remain failed; no failed record was relabelled as
 admitted. A separate bounded two-game Terra self-play smoke test verifies the
 corrected path without consuming agy quota.
@@ -166,7 +166,7 @@ before even its small descriptive score is balanced; the server-generated
 deals are not matched seeds.
 
 Operational scripts, pinned configurations, process identities and deduplicated
-watchers live under `/home/ace/baylee-data/v5/ops-codex-20261028`. They monitor
+watchers live under `~/baylee-data/v5/ops-codex-20261028`. They monitor
 training round completion, the bounded Terra test, quota-probe failure and
 collector transitions. Always inspect their current state before acting on a
 wake event. Runtime files and services are local operational artifacts, not
@@ -457,7 +457,7 @@ graphs passed 25-frame parity (maximum absolute error 9.54e-7). Native `eval4`
 loaded Encoder 8 and produced nine neural answers without refusal, fallback or
 stall. That smoke deliberately stopped at its 64-decision limit; it is no
 playing-strength or latency benchmark. Verification and artifact hashes are in
-`/home/ace/baylee-data/v5/ops-codex-20261028/payment-context-implementation/verification.json`.
+`~/baylee-data/v5/ops-codex-20261028/payment-context-implementation/verification.json`.
 
 ## Balanced Terra/Flash pilot and training admission
 
@@ -466,7 +466,7 @@ one game at a time, two deck orientations, two model-seat orientations and two
 replicates. It uses Constructed 20-life/zero-free-mulligan settings. Server seeds
 are retained but cannot be prescribed here, so these are not identical-deal
 comparisons. Root:
-`/home/ace/baylee-data/v5/experiments/terra-flash-balanced-20261028/01a183b8-b5c3-7c58-acb7-c878ed6243db`.
+`~/baylee-data/v5/experiments/terra-flash-balanced-20261028/01a183b8-b5c3-7c58-acb7-c878ed6243db`.
 The first game was admitted without fallback (Terra 41 model answers, Flash 57;
 Flash won). The next cell was running when this note was written. The OPS
 monitor is bound to the wrapper's PID/start-ticks/boot identity.
@@ -507,7 +507,7 @@ The temporary audit account was deleted. Original failure receipts and
 technical results remain unchanged and excluded; only room-lifecycle evidence
 was reconciled. No gateway restart or active-game interruption was necessary.
 Evidence is retained at
-`/home/ace/baylee-data/v5/ops-codex-20261028/collector-pacing-recovery-20261028/`.
+`~/baylee-data/v5/ops-codex-20261028/collector-pacing-recovery-20261028/`.
 
 The replacement release binary has SHA-256
 `0e59baa62b485af7648c0179e9efbd4139e74c85fe472cb85289e39b64f0fa4d`.
@@ -595,7 +595,7 @@ The isolated `baylee-ai-payment` checkout was rebased onto main
 rooms: all official records were incomplete, with no terminal End. Audited
 maintenance stopped only the dedicated private gateway and closed those old
 lifecycles; evidence is in
-`/home/ace/baylee-data/v5/ops-codex-20261028/maintenance-20261028T2145/recovered.json`.
+`~/baylee-data/v5/ops-codex-20261028/maintenance-20261028T2145/recovered.json`.
 All 31 attempts remain excluded, and their original admission receipts and
 technical results were preserved. Lifecycle closure does not invent a draw,
 a winner or a complete replay.
@@ -627,7 +627,7 @@ test remained ignored. Agent and gateway all-target Clippy passed, as did
 These are focused checks, not a claim that the full landing gates passed.
 
 Release binaries were frozen under
-`/home/ace/baylee-data/v5/ops-codex-20261028/lifecycle-fix-20261028/bin`.
+`~/baylee-data/v5/ops-codex-20261028/lifecycle-fix-20261028/bin`.
 The private gateway, primary collector and scheduled November 1 one-game probe
 now reference them. A local smoke test started one actual engine, closed the
 exact game through the admin route, verified process exit and authenticated

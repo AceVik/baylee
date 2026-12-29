@@ -7440,10 +7440,10 @@ enough to reveal.
 One game in that page reads:
 
 ```json
-{ "id": "…", "name": "Kitchen table", "host": "viktor", "yours": false,
+{ "id": "…", "name": "Kitchen table", "host": "vesper", "yours": false,
   "state": "waiting", "locked": false, "startable": true, "rematch": false,
   "seats": [ { "seat": 0, "kind": "human", "ai": null, "taken": true,
-               "player": "viktor", "guest": false, "you": false, "host": true,
+               "player": "vesper", "guest": false, "you": false, "host": true,
                "deck": "Mono-Green", "ready": true },
              { "seat": 1, "kind": "ai", "ai": "sharp", "taken": false,
                "player": null, "you": false, "host": false,

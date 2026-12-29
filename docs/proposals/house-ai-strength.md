@@ -1071,7 +1071,7 @@ against its generation-7 self and against `sharp-2026-11`) when the table
 moves. Asked again, `expert` gives the logged answer at 265 of 265, so the
 re-asking is exact.
 
-The commands as run (bigace paths; six threads at nice 10 there):
+The commands as run (the build PC paths; six threads at nice 10 there):
 
 ```
 eval4 --model ~/baylee-data/v6/train/v6s-league/r1-4eb/fp16 --random-policy \
@@ -1156,16 +1156,16 @@ far:
   dir `/mnt/xdata/cargo-target/house-g8`. Generations 8 and 9 and the
   generation-7 search pin are on it and on `c42/shared` (§7.6, §7.7); the
   block-reads experiment is the local branch `c42/house-block-reads`
-  (§7.9, §7.11). Nothing runs on acenb now.
+  (§7.9, §7.11). Nothing runs on the laptop now.
 - **The 2v2 gate chain** of the round before finished; its lines are in
   §5a.
-- **bigace** is for builds and tests only while the campaign collects
+- **The build PC** is for builds and tests only while the campaign collects
   there (coordinator, 11.11.2026); an eval that must run there takes at
   most two threads at nice 15.
-- **acenb** (`ace@192.168.0.12`, all sixteen threads at normal priority,
+- **The laptop** (`<user>@<server>`, all sixteen threads at normal priority,
   start no server, leave MediaVault, Pulse and the net failover alone)
-  runs every eval. bigace's `eval4` runs there from a mirror of the
-  checkout at the same path (`/home/ace/Projects/baylee-house-lookahead`,
+  runs every eval. The build PC's `eval4` runs there from a mirror of the
+  checkout at the same path (`~/Projects/baylee-house-lookahead`,
   rsync of the sources without `.git` and `target`), because it reads the
   checkout it was built in (`baylee_train::working::repo_root`); the decks
   are under `~/baylee-work/house/decks*` with path-adjusted manifests, the
@@ -1179,7 +1179,7 @@ far:
   `g8-q-blocks-b.jsonl` (the 265 and 2,181 block questions of §7.3 and
   §7.9), `g8-t2-*.json`, `g8-t3-*.json` and `g9-*.json` (the runs of §7.6,
   §7.7 and §7.10), `g10-*.json` (§7.11), `g8bin/` (the binaries by build).
-  The same outputs are in `~/baylee-work/house/out/` on acenb.
+  The same outputs are in `~/baylee-work/house/out/` on the laptop.
 
 ### 7.6 Generation 8: a search tries the spells its lands pay for (measured)
 
@@ -1196,7 +1196,7 @@ it did: `tests/reference/foresight-generation-7.json` pins its searched
 answers in two reference duels to turn 6 (the same pin passes on
 06421a05f's code), and 24 train deals replay game for game.
 
-Train split, round-robin, each game once, acenb (sixteen threads):
+Train split, round-robin, each game once, the laptop (sixteen threads):
 
 | Run | Games | Share | Wilson 95 % | For / against |
 | --- | ---: | ---: | --- | ---: |
@@ -1206,7 +1206,7 @@ Train split, round-robin, each game once, acenb (sixteen threads):
 | expert gen 8 against `sharp-2026-11` | 1,023 | 67.7 % | 64.8–70.5 | 192 / 11 |
 | expert gen 7 against `sharp-2026-11`, the same deals | 1,022 | 63.3 % | 60.3–66.2 | 152 / 16 |
 | sharp gen 8 against `sharp:generation=6` (gen 7: 59.7 %) | 1,020 | 65.1 % | 62.1–68.0 | 162 / 10 |
-| steady gen 8 against `steady:generation=6` (gen 7: 55.8 %; bigace) | 511 | 62.4 % | 58.1–66.5 | 73 / 10 |
+| steady gen 8 against `steady:generation=6` (gen 7: 55.8 %; the build PC) | 511 | 62.4 % | 58.1–66.5 | 73 / 10 |
 | casual gen 8 against `casual:generation=6` (gen 7: 53.9 %) | 512 | 57.6 % | 53.3–61.8 | 48 / 9 |
 | novice gen 8 against `novice:generation=6` (gen 7: 53.6 %) | 256 | 57.0 % | 50.9–62.9 | 26 / 8 |
 
@@ -1223,7 +1223,7 @@ answer in a fork 375 units and 40 a permanent or stack object, a fork a
 flat 2,500 (it took 196 to 206 µs on every size of table). On generation 8
 a unit then took 0.068 µs of thread CPU time at the median of searches,
 0.089 at the 95th percentile, 0.100 at the 99th and 0.13 to 0.19 at worst
-(searches of 100,000 units or more, acenb under a full load of its own),
+(searches of 100,000 units or more, the laptop under a full load of its own),
 so a bound in units is a bound in time within about twice its median
 price.
 
@@ -1279,7 +1279,7 @@ a 256th of it, so it changed answers in searches it never stopped. So:
   answer, with no fork made; the fair twin deals are searched alike under a
   bound, unit for unit; a host only ever tightens a level's bound.
 
-**Generation 9 measured** (train, the 1,024 deals of §7.6, acenb): against
+**Generation 9 measured** (train, the 1,024 deals of §7.6, the laptop): against
 `expert:generation=8` 505 of 1,020 (49.5 %; 6 seeds for, 11 against,
 p = 0.33), so the bound costs nothing measurable; against
 `expert:generation=6` 647 of 1,021 (63.4 %; 148 for, 11 against), 6 games
@@ -1297,7 +1297,7 @@ internet-facing engine server (§7: once BayleeAI's search probe shows five
 points or more and a hard budget exists):
 
 - **Per searched answer,** the level's bound in units: at expert's tier
-  eight million, measured at most 0.97 s of thread CPU time on acenb
+  eight million, measured at most 0.97 s of thread CPU time on the laptop
   (p99 0.76 s) over some 43,000 searches. A search runs past its bound by
   at most the price of the step it was in: one fork (2,500 units) or one
   house answer (375 units and 40 a permanent or stack object); a combat
@@ -1394,7 +1394,7 @@ games, which have no fork. Measured in games on train only after the gate
 
 Spent once, on generation 9 (the coordinator's decision: generation 9
 plays as generation 8 on train and is the one that can be hosted), with the
-rebased build 459ef64e8 on acenb and nothing else running there. The
+rebased build 459ef64e8 on the laptop and nothing else running there. The
 protocol of §5a: the test split and `holdout2` of
 `manifest.v4.holdout2.json`, round-robin pairings, each game counted once,
 every level with foresight against its own generation-6 self (the owner's
@@ -1425,7 +1425,7 @@ beside the generation-7 gate's games by `house_duplicate --before`:
 | sharp, together | 537 / 1,024 = 52.4 % | 645 / 1,024 = 63.0 % | 668 / 1,024 = 65.2 % | +12.8 | 54 / 31 |
 
 *Time per searched answer* (thread CPU time, the expert duels above,
-acenb with nothing else running): test p50 148 ms, p95 528 ms, p99 663 ms,
+the laptop with nothing else running): test p50 148 ms, p95 528 ms, p99 663 ms,
 p99.9 734 ms, max 872 ms; `holdout2` 160 ms, 563 ms, 785 ms, 1,100 ms and
 1,271 ms. sharp's slowest answer took 963 ms. One expert search in
 nineteen on test and one in thirteen on `holdout2` reached its bound.
@@ -1451,7 +1451,7 @@ than that the team game did not get worse.
 The block reads of §7.9 (generation 10 on the local branch
 `c42/house-block-reads`: a regenerating attacker does not die, a creature
 whose own death triggers is two mana value cheaper) played on train
-against generation 9, acenb:
+against generation 9, the laptop:
 
 - *Heuristics alone* (no fork, as every hosted game plays today; 2,048
   deals): 1,025 of 2,044 (50.1 %; 6 seeds for, 3 against). Against
@@ -1463,7 +1463,7 @@ against generation 9, acenb:
 The reads change about one game in two hundred and fifty. They are general
 and right in kind, and they win nothing that shows; generation 10 is not
 made of them. A house without a fork plays 2,048 train deals in twelve
-seconds on acenb, so a refit of the heuristics' constants against
+seconds on the laptop, so a refit of the heuristics' constants against
 generation 9 (§6 (3): the block search's price of damage, the worth of a
 creature by mana value and body, the hold-up reserve) can be measured in
 tens of thousands of games an hour, heuristics alone first and with the
@@ -1622,8 +1622,8 @@ plays as 17 does):
 
 - **Branch** `c42/house-g10` in `~/Projects/baylee-house-g10` (from
   `c42/shared`), target dir `/mnt/xdata/cargo-target/house-g10`.
-- **acenb** runs every eval from a mirror of that checkout at the same path
-  (`/home/ace/Projects/baylee-house-g10`); binaries in
+- **The laptop** runs every eval from a mirror of that checkout at the same path
+  (`~/Projects/baylee-house-g10`); binaries in
   `~/baylee-work/house/bin/` named `g<generation>-<build>-<tool>`
   (`g17-a-eval4`), outputs in `~/baylee-work/house/out/`: `g1x-h-*`
   heuristics alone, `g1x-f-<level>-v6` a level with foresight against its
@@ -1717,7 +1717,7 @@ generation-17 `expert`'s games on train decks (64 blundered casts in 31 of 60
 losses, skipped land drops, an Arrest aimed at its own creature;
 `docs/observed-faults.md` 84 and 85 for the engine's part).
 
-The aggregate of the old build (acenb, train split of the 11.11. manifest
+The aggregate of the old build (the laptop, train split of the 11.11. manifest
 copy with 32 generated decks, 1,024 deals, round-robin, seed 60,000, both
 sides searching where their level does, each game once):
 
@@ -1742,7 +1742,7 @@ sides searching where their level does, each game once):
 Measured alone before it, at expert against generation 17 on the same
 split: the first version of 18 49.9 % (22 / 23); a final round of six more
 worlds 50.4 % (40 / 36) at +22 % CPU, not kept. CPU per searched answer of
-the generation-25 `expert` (thread time, acenb with both queues running):
+the generation-25 `expert` (thread time, the laptop with both queues running):
 p50 148 ms, p95 571 ms, p99 807 ms, max 1.8 s against `sharp-2026-11`, 7.0 s
 of search a game.
 

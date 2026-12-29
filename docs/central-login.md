@@ -1483,7 +1483,7 @@ password form for these missing Central operations.
 ### Deployment handoff to the owner's MacBook
 
 The owner chose on 19 October 2026 to continue production provisioning from the
-MacBook, where the SSH identity for `viktor@acevik.de` is configured. This Windows
+MacBook, where the SSH identity for `<user>@<server>` is configured. This Windows
 review performs no production deployment or live-user migration. Central's
 reviewed integration is on public `main` at
 `21d7e120120c1e5f5e4bdd2b487519384fabaac6` (registration with beta keys and the

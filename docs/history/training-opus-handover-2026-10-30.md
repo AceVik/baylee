@@ -7,7 +7,7 @@ collection must not depend on this chat remaining open.
 
 ## First checks
 
-Working checkout: `/home/ace/Projects/baylee-ai-payment`, branch
+Working checkout: `~/Projects/baylee-ai-payment`, branch
 `codex/pytorch-215-migration`, rebased on `origin/main` at `5bae245c0`.
 The previous large research/refactoring change is already on main. Migration
 commit: `50132ab50`; collector startup fix: `60ca48901`.
@@ -20,14 +20,14 @@ All orchestration, data work and helpers are Rust. Python is allowed only for
 PyTorch and its directly associated tests; TypeScript only for web work.
 
 The queue's authoritative local pointer is
-`/home/ace/baylee-data/v5/ops-codex-20261028/active-terra-weekly-queue.json`.
+`~/baylee-data/v5/ops-codex-20261028/active-terra-weekly-queue.json`.
 It is written only after the dedicated host and collector have launched.
 The recovery run for this handover is
-`/home/ace/baylee-data/v5/ops-codex-20261028/terra-weekly-queue-20261030/runs/llm-teacher-terra-weekly-01a18cf6-dc18-76f9-b4b9-f4c3960b7934/`.
+`~/baylee-data/v5/ops-codex-20261028/terra-weekly-queue-20261030/runs/llm-teacher-terra-weekly-01a18cf6-dc18-76f9-b4b9-f4c3960b7934/`.
 Two earlier preparation-only namespaces were superseded before any game was
 started; their review notes explain the fixes. They are not additional queues.
 The first actual startup, `llm-teacher-terra-weekly-01a18ce5-b5dc-744e-a326-64f4b5831e64`
-under `/home/ace/baylee-data/v5/`, failed before assigning any games: simultaneous
+under `~/baylee-data/v5/`, failed before assigning any games: simultaneous
 account setup saturated the gateway's password-hashing workers (HTTP 429).
 The collector now serializes account setup, then releases that permit before
 gameplay; ten game slots remain concurrent. Sol reviewed that fix with no
@@ -43,7 +43,7 @@ Do not infer that collection is running from this document. Inspect:
 ```text
 systemctl --user status baylee-terra-weekly-20261030.service
 journalctl --user -u baylee-terra-weekly-20261030.service -n 40 --no-pager
-jq . /home/ace/baylee-data/v5/ops-codex-20261028/active-terra-weekly-queue.json
+jq . ~/baylee-data/v5/ops-codex-20261028/active-terra-weekly-queue.json
 ```
 
 The pointer names `root`. Under that root read `queue-status.json`,
@@ -86,7 +86,7 @@ The native supervisor source, lockfile, frozen configuration and binaries are
 retained with the run: `supervisor-source/`, `queue.json`, `profiles.json`,
 `pairings.json`, `deck-manifest.json`, `decks/`, and `bin/`. SHA-256 seals in
 `queue.json` are checked before launch. Its editable operational source is
-`/home/ace/baylee-data/v5/ops-codex-20261028/terra-weekly-queue-20261030/`.
+`~/baylee-data/v5/ops-codex-20261028/terra-weekly-queue-20261030/`.
 It is Rust, not a shell/Python launcher. To reproduce its build/tests use
 `cargo test --locked`, `cargo clippy --locked --all-targets -- -D warnings` and
 `cargo build --locked` in that directory. The collector itself is built from
@@ -175,7 +175,7 @@ silently reuse an older catalog/encoder cache.
    migration, not an exact resume or part of the first outcome-weighting test.
 7. The old continuous BC service stays stopped. No unattended GPU optimization
    or live-model promotion is attached to this queue. All CUDA stages use
-   `/home/ace/baylee-data/v5/experiments/gpu-work.lock` and bounded native guards.
+   `~/baylee-data/v5/experiments/gpu-work.lock` and bounded native guards.
 
 ## PyTorch migration and review
 
@@ -192,7 +192,7 @@ within the tested scope, not improved strength, throughput, all real-state
 compiled training, macOS/MPS support or cross-version optimizer continuation.
 
 Gate and migration evidence:
-`/home/ace/baylee-data/v5/ops-codex-20261028/torch-215-migration-01a18cc3-f303-76d0-82bd-f4df25dcf719/`.
+`~/baylee-data/v5/ops-codex-20261028/torch-215-migration-01a18cc3-f303-76d0-82bd-f4df25dcf719/`.
 `pr-gate/` and `pr-gate-features/` retain the initial pre-push gate receipts.
 `pr-gate-collector-fix/` and `pr-gate-features-collector-fix/` retain the
 follow-up checks for the account-startup fix. The feature gate passed. The

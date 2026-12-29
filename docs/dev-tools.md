@@ -34,6 +34,13 @@ that does not exist: in the Markdown pages and in the comments and strings of
 the code. It says which file and line names what, and the nearest thing there
 is. It takes two seconds.
 
+The same `check` also reads every tracked text file, pages of history
+included, and fails on a path into a person's home directory (`/home/…`,
+`/Users/…`, but for CI's runners and the invented people of tests) and on an
+address at a private mail provider (`tools/docs-check/src/personal.rs`). It
+names nobody, and says where a finding is without repeating it. Write `~/…`,
+`<user>@<server>` and addresses at `example.org` instead.
+
 - **A new fault** stops the gate. Put it right; a name made up for an example
   has `docs-check: example` in a comment above it.
 - **A page or section moves:** move it, write one rule into

@@ -187,8 +187,8 @@ mod tests {
         assert_eq!(base32(b"foobar"), "MZXW6YTBOI");
         assert_eq!(base32(RFC_SECRET), "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
         assert_eq!(
-            uri("viktor", RFC_SECRET),
-            "otpauth://totp/Baylee%20Gateway:viktor?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\
+            uri("vesper", RFC_SECRET),
+            "otpauth://totp/Baylee%20Gateway:vesper?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\
              &issuer=Baylee%20Gateway&algorithm=SHA1&digits=6&period=30"
         );
         let secret = new_secret();

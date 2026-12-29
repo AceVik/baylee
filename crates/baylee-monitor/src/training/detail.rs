@@ -269,7 +269,7 @@ mod tests {
         scratch.write("stdout.log", "[t] fine\n");
         scratch.write(
             "stderr.log",
-            "Traceback\n  File x\nRuntimeError: no file /home/ace/secret/key.txt\n\n",
+            "Traceback\n  File x\nRuntimeError: no file /home/user/secret/key.txt\n\n",
         );
         assert_eq!(
             failure_line(&scratch.0).as_deref(),
