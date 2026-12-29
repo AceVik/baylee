@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AcceleratorKind {
-    /// Automatically probes and selects the highest-priority accelerator
-    /// compiled and available on the host (NPU -> GPU -> SIMD CPU).
+    /// Ask the G3 selector to measure native accelerators first, then WebGPU,
+    /// then CPU implementations. A compile-time hint alone cannot time a model.
     #[default]
     Auto,
     /// Intel AI Boost NPU / Arc GPU via `OpenVINO` (Intel Core Ultra devices).
@@ -36,9 +36,7 @@ pub enum AcceleratorKind {
     Cuda,
     /// AMD `ROCm` execution provider (Radeon GPUs).
     Rocm,
-    /// AMD `MIGraphX` execution provider (Radeon GPUs, among them integrated
-    /// RDNA 3 such as the laptop's Radeon 780M, which `ROCm` does not officially
-    /// support).
+    /// AMD `MIGraphX` execution provider, including the integrated Radeon 780M.
     MiGraphX,
     /// Qualcomm AI Engine Direct (Hexagon NPU).
     Qnn,
@@ -102,8 +100,8 @@ impl AcceleratorKind {
         }
     }
 
-    /// Resolves [`AcceleratorKind::Auto`] to the best compiled backend for the
-    /// current operating system and feature set.
+    /// Legacy compile-time hint for single-session callers without probe inputs.
+    /// Use [`crate::selection`] for actual G3 device selection.
     #[must_use]
     pub fn resolve_auto(self) -> Self {
         if self != Self::Auto {
@@ -117,12 +115,12 @@ impl AcceleratorKind {
 
     /// The backends [`AcceleratorKind::Auto`] may pick, NPU first, then GPU,
     /// each with whether this build carries it; the CPU is the last resort.
-    fn compiled_in_priority() -> [(bool, Self); 9] {
+    pub(crate) fn compiled_in_priority() -> [(bool, Self); 13] {
         [
             (cfg!(feature = "openvino"), Self::OpenVino),
             (cfg!(feature = "vitis"), Self::VitisAi),
             (
-                cfg!(all(feature = "coreml", target_os = "macos")),
+                cfg!(all(feature = "coreml", target_vendor = "apple")),
                 Self::CoreMl,
             ),
             (
@@ -133,7 +131,15 @@ impl AcceleratorKind {
             (cfg!(feature = "cuda"), Self::Cuda),
             (cfg!(feature = "rocm"), Self::Rocm),
             (cfg!(feature = "migraphx"), Self::MiGraphX),
+            (cfg!(feature = "qnn"), Self::Qnn),
+            // PLATFORM(android): NNAPI is an Android system API.
+            (
+                cfg!(all(feature = "nnapi", target_os = "android")),
+                Self::NnApi,
+            ),
             (cfg!(feature = "webgpu"), Self::WebGpu),
+            (cfg!(feature = "onednn"), Self::OneDnn),
+            (cfg!(feature = "xnnpack"), Self::Xnnpack),
         ]
     }
 }
@@ -186,8 +192,12 @@ pub enum GraphPrecision {
 /// Hardware execution configuration for a Baylee AI driver or multiplexer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HardwareConfig {
-    /// Target hardware accelerator (`Auto` probes NPU -> GPU -> CPU).
+    /// G3 Auto compares native NPU and GPU, then tries WebGPU, then CPU.
     pub accelerator: AcceleratorKind,
+    /// Device constraint for a measured G3 candidate. Absent for legacy
+    /// session builders and explicitly configured installations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<crate::selection::Device>,
     /// Graph precision policy (`Auto`, `Fp16`, or `Fp32`).
     pub precision: GraphPrecision,
     /// `OpenVINO` device string when `OpenVino` is active (e.g. `"NPU"`, `"GPU"`, `"AUTO:NPU,GPU,CPU"`).
@@ -210,6 +220,7 @@ impl Default for HardwareConfig {
             .unwrap_or(AcceleratorKind::Auto);
         Self {
             accelerator,
+            device: None,
             precision: GraphPrecision::Auto,
             openvino_device: "AUTO:NPU,GPU,CPU".to_owned(),
             intra_threads: 0,

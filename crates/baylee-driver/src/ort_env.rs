@@ -7,9 +7,13 @@ use anyhow::Context as _;
 use ort::environment::Environment;
 use ort::ep::ExecutionProviderDispatch;
 use ort::session::Session;
-use ort::session::builder::{BuilderResult, GraphOptimizationLevel, SessionBuilder};
+use ort::session::builder::{
+    AutoDevicePolicy, BuilderResult, GraphOptimizationLevel, SessionBuilder,
+};
 
 use crate::hardware::{AcceleratorKind, HardwareConfig};
+
+mod placement;
 
 fn ort_error(err: impl std::fmt::Display) -> anyhow::Error {
     anyhow::anyhow!("{err}")
@@ -73,7 +77,20 @@ fn build_execution_providers(
         AcceleratorKind::CoreMl => {
             #[cfg(feature = "coreml")]
             {
-                eps.push(dispatch_policy(ort::ep::CoreML::default().build(), strict));
+                use crate::selection::Device;
+                use ort::ep::coreml::{ComputeUnits, ModelFormat};
+                let mut ep = ort::ep::CoreML::default();
+                if let Some(device) = hw.device {
+                    let units = match device {
+                        Device::Npu => ComputeUnits::CPUAndNeuralEngine,
+                        Device::Gpu => ComputeUnits::CPUAndGPU,
+                        _ => anyhow::bail!("invalid CoreML device"),
+                    };
+                    ep = ep
+                        .with_model_format(ModelFormat::MLProgram)
+                        .with_compute_units(units);
+                }
+                eps.push(dispatch_policy(ep.build(), strict));
             }
             #[cfg(not(feature = "coreml"))]
             anyhow::ensure!(
@@ -84,10 +101,20 @@ fn build_execution_providers(
         AcceleratorKind::DirectMl => {
             #[cfg(feature = "directml")]
             {
-                eps.push(dispatch_policy(
-                    ort::ep::DirectML::default().build(),
-                    strict,
-                ));
+                use crate::selection::Device;
+                use ort::ep::directml::{DeviceFilter, PerformancePreference};
+                let mut ep = ort::ep::DirectML::default();
+                if let Some(device) = hw.device {
+                    let filter = match device {
+                        Device::Npu => DeviceFilter::Npu,
+                        Device::Gpu => DeviceFilter::Gpu,
+                        _ => anyhow::bail!("invalid DirectML device"),
+                    };
+                    ep = ep
+                        .with_device_filter(filter)
+                        .with_performance_preference(PerformancePreference::HighPerformance);
+                }
+                eps.push(dispatch_policy(ep.build(), strict));
             }
             #[cfg(not(feature = "directml"))]
             anyhow::ensure!(
@@ -162,7 +189,12 @@ fn build_execution_providers(
         AcceleratorKind::Qnn => {
             #[cfg(feature = "qnn")]
             {
-                eps.push(dispatch_policy(ort::ep::QNN::default().build(), strict));
+                use ort::ep::ArbitrarilyConfigurableExecutionProvider as _;
+                let mut ep = ort::ep::QNN::default();
+                if hw.device.is_some() {
+                    ep = ep.with_arbitrary_config("backend_type", "htp");
+                }
+                eps.push(dispatch_policy(ep.build(), strict));
             }
             #[cfg(not(feature = "qnn"))]
             anyhow::ensure!(
@@ -173,7 +205,12 @@ fn build_execution_providers(
         AcceleratorKind::NnApi => {
             #[cfg(feature = "nnapi")]
             {
-                eps.push(dispatch_policy(ort::ep::NNAPI::default().build(), strict));
+                eps.push(dispatch_policy(
+                    ort::ep::NNAPI::default()
+                        .with_disable_cpu(hw.device.is_some())
+                        .build(),
+                    strict,
+                ));
             }
             #[cfg(not(feature = "nnapi"))]
             anyhow::ensure!(
@@ -261,8 +298,15 @@ pub fn build_session_with(
     let accel = hw.effective_accelerator();
     let strict_migraphx = accel == AcceleratorKind::MiGraphX && !hw.graceful_cpu_fallback;
     let eps = build_execution_providers(hw, accel)?;
+    let provider = eps.first().map(ExecutionProviderDispatch::name);
     let intra_threads = hw.recommended_intra_threads(worker_slots);
-    let mut builder = Session::builder(environment().map_err(ort_error)?).map_err(ort_error)?;
+    // ORT otherwise registers another EP by default (notably CoreML on macOS).
+    // PreferCPU here suppresses that automatic choice. Manual registration
+    // below still takes precedence, with strict placement checked at commit.
+    let mut builder = Session::builder(environment().map_err(ort_error)?)
+        .map_err(ort_error)?
+        .with_auto_device(AutoDevicePolicy::PreferCPU)
+        .map_err(ort_error)?;
     if !eps.is_empty() {
         let registration = builder.with_execution_providers(eps).map_err(ort_error);
         builder = if strict_migraphx {
@@ -278,6 +322,14 @@ pub fn build_session_with(
         .with_intra_threads(intra_threads)
         .map_err(ort_error)?;
     let mut builder = adjust(builder).map_err(ort_error)?;
+    if accel == AcceleratorKind::DirectMl {
+        // DirectML forbids ORT memory patterns and parallel graph execution.
+        builder = builder
+            .with_memory_pattern(false)
+            .map_err(ort_error)?
+            .with_parallel_execution(false)
+            .map_err(ort_error)?;
+    }
     if strict_migraphx {
         return require_migraphx_graph(builder)?
             .commit_from_file(path)
@@ -287,6 +339,27 @@ pub fn build_session_with(
                     path.display()
                 )
             });
+    }
+    if hw
+        .device
+        .is_some_and(|d| d != crate::selection::Device::Cpu)
+    {
+        // Shape operations often need the host even on accelerated graphs.
+        // Verify the actual assignment of matrix operations on both lanes.
+        anyhow::ensure!(
+            !hw.graceful_cpu_fallback,
+            "a probe needs strict registration"
+        );
+        builder = builder
+            .with_config_entry("session.load_model_format", "ONNX")
+            .map_err(ort_error)?
+            .with_config_entry("session.record_ep_graph_assignment_info", "1")
+            .map_err(ort_error)?;
+        let session = builder
+            .commit_from_file(path)
+            .with_context(|| format!("loading {}", path.display()))?;
+        placement::check(&session, provider.context("missing requested G3 provider")?)?;
+        return Ok(session);
     }
     builder
         .commit_from_file(path)

@@ -54,6 +54,13 @@ pub struct NpuMuxService4<B: SnapshottableBrain> {
 }
 
 impl<B: SnapshottableBrain> NpuMuxService4<B> {
+    /// Hardware configuration used to create the worker pool. G3 Auto
+    /// records the provider and device that passed the startup benchmark.
+    #[must_use]
+    pub fn hardware(&self) -> &crate::HardwareConfig {
+        self.pool.hardware()
+    }
+
     /// Constructs a service from an existing [`NpuWorkerPool4`] and [`MuxConfig4`].
     ///
     /// # Errors

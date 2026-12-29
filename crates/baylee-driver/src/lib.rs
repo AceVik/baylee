@@ -4,9 +4,9 @@
 //! 7840U: Radeon 780M iGPU, XDNA NPU) and directly into player client binaries
 //! across Windows (`DirectML`, `CUDA`, `OpenVINO`, `Vitis AI`), macOS/iOS
 //! (`CoreML` Apple Neural Engine / M-series GPU), Linux (`OpenVINO`, `Vitis AI`,
-//! `ROCm`, `MIGraphX`, `CUDA`, `OneDNN`), Android (`QNN`, `NNAPI`), and Web
-//! (`WebGPU`), without pulling in any training-only dependencies
-//! (`baylee-train`).
+//! `ROCm`, `MIGraphX`, `CUDA`, `OneDNN`), and Android (`QNN`, `NNAPI`).
+//! Native ORT WebGPU uses Dawn. A browser supplies its own execution adapter
+//! to the portable selector. No dependency on `baylee-train` or model weights.
 
 #![warn(missing_docs)]
 
@@ -19,6 +19,7 @@ pub mod mux;
 pub mod ort_env;
 pub mod rowdump;
 pub mod scheduler;
+pub mod selection;
 pub mod snapshot;
 pub mod swap_store;
 pub mod worker_pool;

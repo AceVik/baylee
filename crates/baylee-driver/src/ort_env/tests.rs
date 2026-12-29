@@ -23,14 +23,27 @@ fn relu() -> ort::Result<Model> {
 fn migraphx_placement_rejects_even_one_cpu_node() -> anyhow::Result<()> {
     // Omit all accelerators so the node must land on the implicit CPU EP.
     // An earlier benchmark override must not weaken the final placement check.
+    // Exercise the file loader without ORT's automatic CoreML registration.
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("relu.onnx");
+    let writer = Session::builder(environment()?)?
+        .with_auto_device(AutoDevicePolicy::PreferCPU)
+        .map_err(ort_error)?
+        .with_intra_threads(1)
+        .map_err(ort_error)?
+        .with_optimized_model_path(&file)
+        .map_err(ort_error)?;
+    relu()?.into_session(&writer)?;
     let builder = Session::builder(environment()?)?
+        .with_auto_device(AutoDevicePolicy::PreferCPU)
+        .map_err(ort_error)?
         .with_intra_threads(1)
         .map_err(ort_error)?
         .with_config_entry("session.disable_cpu_ep_fallback", "0")
         .map_err(ort_error)?;
-    relu()?.into_session(&builder)?;
-    let strict = require_migraphx_graph(builder)?;
-    let error = relu()?.into_session(&strict).unwrap_err().to_string();
+    builder.clone().commit_from_file(&file)?;
+    let mut strict = require_migraphx_graph(builder)?;
+    let error = strict.commit_from_file(&file).unwrap_err().to_string();
     assert!(error.contains("CPU EP"), "{error}");
     Ok(())
 }

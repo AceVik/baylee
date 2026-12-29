@@ -45,6 +45,10 @@ pub struct TieredSessionPool4<S: SnapshottableState> {
 }
 
 impl<S: SnapshottableState> TieredSessionPool4<S> {
+    pub(crate) fn hardware(&self) -> &crate::HardwareConfig {
+        &self.config.hardware
+    }
+
     /// Creates a new tiered session pool backed by `swap_store`.
     ///
     /// # Errors
