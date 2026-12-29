@@ -14764,8 +14764,9 @@ has no route under `/play` and a test keeps it so
   was not worth a profile of its own.
 - **Memory.** On 29.12.2026 the page held 890 MB at the login, 860 in the lobby and
   900 at a table for two (Chrome on Linux with a graphics card, 1280 × 720, an
-  offline Commander game at its first question); with the card tables and the
-  paintings as they were before that day 1,070, 1,060 and 1,150. In the lobby
+  offline Commander game at its first question). Two runs differ by up to 70 MB.
+  A build from before the smaller card tables, the browser-decoded paintings and
+  the dropping of unused letter sheets held 1,070, 1,060 and 1,150. In the lobby
   the largest parts are the wasm memory, about 300 to 330 MB, the module's own
   bytes, 163, which Chrome keeps, and the code it compiled from them, 90. The wasm
   memory never shrinks: it stays as large as the start once needed it, 76 MB of
