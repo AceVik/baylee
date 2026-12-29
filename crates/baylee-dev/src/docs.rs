@@ -26,10 +26,12 @@ fn cargo(verb: &str) -> Command {
     command
 }
 
-/// The check of this checkout.
+/// The check of this checkout. Strict: a list of known faults that is missing,
+/// or cannot be compared with the one where the branch left `origin/main`,
+/// fails it.
 pub fn check() -> Command {
     let mut command = cargo("run");
-    command.args(["--", ".", "check"]);
+    command.args(["--", ".", "check", "--strict"]);
     command
 }
 
