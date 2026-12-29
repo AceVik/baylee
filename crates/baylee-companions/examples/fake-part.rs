@@ -18,10 +18,12 @@ use std::time::Duration;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let Some(path) = args.next().map(PathBuf::from) else {
-        // Cargo may run the example directly as an empty test target.
+    // Cargo and nextest may run the example as an empty test target, without
+    // arguments or with `--list`. A supervisor's program is named by its file.
+    let Some(path) = args.next().filter(|first| !first.starts_with("--")) else {
         return;
     };
+    let path = PathBuf::from(path);
     let file = std::fs::read_to_string(&path).unwrap();
     let own: Value = serde_json::from_str(file.split_once('\n').unwrap().1).unwrap();
     let text = |name: &str| own[name].as_str().unwrap_or_default().to_owned();
