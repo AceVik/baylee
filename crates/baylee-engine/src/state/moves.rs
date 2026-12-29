@@ -1653,7 +1653,7 @@ impl GameState {
             departure,
         );
         if from_zone == Zone::Battlefield {
-            self.grants_stood_until_it_left(id);
+            self.keep_perpetual_grants_of(id);
         }
         if from_zone == Zone::Library
             && to.zone() == Zone::Exile

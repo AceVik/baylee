@@ -100,7 +100,7 @@ impl GameState {
             ltb_abilities: _,
             ltb_mana_values: _,
             ltb_trigger_grants: _,
-            statics_held_at: _,
+            grants_held_at: _,
             ltb_controllers: _,
             ltb_powers: _,
             ltb_attachments: _,

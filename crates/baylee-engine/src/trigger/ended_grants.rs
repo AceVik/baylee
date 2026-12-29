@@ -7,6 +7,11 @@
 //! it, or stood on a condition that permanent met. So it is kept here until the
 //! scan has passed the event, with the last event it stood for.
 //!
+//! One instruction of a resolution is one event, and so is what happens between
+//! two passes of the engine: one check of state-based actions, one payment. What
+//! ends as its source leaves stood for all of that event, whichever of the
+//! permanents the engine moved first, and for nothing after it.
+//!
 //! `COMPAT(rules_revision 8)`: below it only an effect that ended with its own
 //! source was kept, and only what left together with that source was asked.
 
@@ -26,8 +31,18 @@ pub(crate) const REVISION: u16 = 8;
 #[derive(Clone, Debug)]
 pub(crate) struct EndedGrant {
     pub effect: ContinuousEffect,
-    /// The last event it stood for; `None` below [`REVISION`].
+    /// The last event it stood for. `None` while the event it ended in is not
+    /// over, and always below [`REVISION`].
     pub until: Option<u64>,
+}
+
+impl EndedGrant {
+    /// Whether it stood right before the event numbered `seq`. One without a
+    /// number happens now.
+    pub(crate) fn stood_at(&self, seq: Option<u64>) -> bool {
+        self.until
+            .is_none_or(|until| seq.is_some_and(|seq| seq <= until))
+    }
 }
 
 pub(crate) const fn is_about_triggering(modifier: &Modifier) -> bool {
@@ -40,50 +55,29 @@ pub(crate) const fn is_about_triggering(modifier: &Modifier) -> bool {
     )
 }
 
-/// Events that go before a permanent's departure and end no condition: what is
-/// announced, revealed or chosen. A card that was cast, a permanent tapped and
-/// mana spent are not among them. A condition can count the cards in a hand or
-/// the untapped permanents, or ask for a turn without a spell.
-const fn is_only_said(event: &GameEvent) -> bool {
-    matches!(
-        event,
-        GameEvent::AbilityActivated { .. }
-            | GameEvent::BecameTarget { .. }
-            | GameEvent::PlayerBecameTarget { .. }
-            | GameEvent::Revealed { .. }
-            | GameEvent::CardsKept { .. }
-            | GameEvent::CardsChosen { .. }
-            | GameEvent::Voted { .. }
-            | GameEvent::VotedOption { .. }
-            | GameEvent::StackObjectResolved { .. }
-            | GameEvent::Performed { .. }
-    )
-}
-
 /// A grant as a scan reads it.
 #[derive(Clone, Copy)]
 pub(super) struct Granted<'a> {
     pub effect: &'a ContinuousEffect,
-    /// The last event it stood for, or `None` for one that is in force.
-    until: Option<u64>,
+    /// What was kept of it once it had ended, or `None` for one in force.
+    ended: Option<&'a EndedGrant>,
 }
 
 impl<'a> Granted<'a> {
     pub(super) const fn in_force(effect: &'a ContinuousEffect) -> Self {
         Self {
             effect,
-            until: None,
+            ended: None,
         }
     }
 
     pub(super) const fn is_over(&self) -> bool {
-        self.until.is_some()
+        self.ended.is_some()
     }
 
-    /// Whether it stood right before the event at `at`.
-    pub(super) fn stood_at(&self, events: &[JournalEntry], at: usize) -> bool {
-        self.until
-            .is_none_or(|until| super::event_groups::first_seq_of_move(events, at) <= until)
+    /// Whether it stood right before the event numbered `seq`.
+    pub(super) fn stood_at(&self, seq: u64) -> bool {
+        self.ended.is_none_or(|kept| kept.stood_at(Some(seq)))
     }
 
     /// Whether the static ability it came from is in force again, for a source
@@ -100,9 +94,40 @@ impl<'a> Granted<'a> {
 }
 
 impl GameState {
-    fn may_grant_or_repeat_triggers(&self) -> bool {
+    pub(crate) fn may_grant_or_repeat_triggers(&self) -> bool {
         self.effects.may_grant_triggered()
             || self.effects.may_have_rules(StaticRule::TriggersAgain.bit())
+    }
+
+    /// One event is over and the next has not begun. Asks which granted abilities
+    /// it ended although their source is still there, and closes what it ended.
+    pub(crate) fn note_ended_grants(&mut self) {
+        // COMPAT(rules_revision 8): below it a condition was asked between two
+        // passes of the engine only.
+        if self.rules_revision < REVISION {
+            return;
+        }
+        if self.may_grant_or_repeat_triggers() {
+            let lapsed = self.lapsed_trigger_grants();
+            if !lapsed.is_empty() {
+                self.keep_ended_grants(self.last_event_before_a_lapse(), |effect| {
+                    lapsed.contains(&effect.id)
+                });
+            }
+        }
+        self.close_ended_grants();
+    }
+
+    /// What ended in the event that is now over stood for all of it.
+    pub(crate) fn close_ended_grants(&mut self) {
+        let last = self.journal.last_seq();
+        self.grants_held_at = last;
+        if self.rules_revision < REVISION {
+            return;
+        }
+        for kept in &mut self.ltb_trigger_grants {
+            kept.until.get_or_insert(last);
+        }
     }
 
     /// Ends every effect `ends` names and keeps the abilities they granted for
@@ -138,28 +163,27 @@ impl GameState {
         }
     }
 
-    /// The last event that a static ability stood for whose condition is found
-    /// not to hold: the first that left the battlefield since the conditions were
-    /// last asked, where nothing before it can have ended the condition. What
-    /// happened between two such moments is one resolution or one check, and
-    /// which part of it ended the condition is not known: then it is as if it
-    /// had ended before all of it.
+    /// The last event that a grant stood for which is found to be over. Where a
+    /// permanent left since it was last asked, that ended it, and it stood for all
+    /// of that event. An ability lost or a condition gone with nobody leaving
+    /// ended before it.
     pub(crate) fn last_event_before_a_lapse(&self) -> u64 {
         let entries = self.journal.entries();
-        let since = entries.partition_point(|entry| entry.seq <= self.statics_held_at);
-        entries[since..]
-            .iter()
-            .find(|entry| !is_only_said(&entry.event))
-            .filter(|entry| {
-                matches!(
-                    entry.event,
-                    GameEvent::ZoneChanged {
-                        from: Zone::Battlefield,
-                        ..
-                    }
-                )
-            })
-            .map_or(self.statics_held_at, |entry| entry.seq)
+        let since = entries.partition_point(|entry| entry.seq <= self.grants_held_at);
+        let left = |entry: &JournalEntry| {
+            matches!(
+                entry.event,
+                GameEvent::ZoneChanged {
+                    from: Zone::Battlefield,
+                    ..
+                }
+            )
+        };
+        if entries[since..].iter().any(left) {
+            self.journal.last_seq()
+        } else {
+            self.grants_held_at
+        }
     }
 
     /// Keeps the grants whose effect ends with its source as `id` leaves the
@@ -190,20 +214,13 @@ impl GameState {
         }
     }
 
-    /// The move of `id` off the battlefield is in the journal: what ended with it
-    /// stood until then. What applies perpetually goes on with the card, and
-    /// what left had it too.
-    pub(crate) fn grants_stood_until_it_left(&mut self, id: ObjectId) {
-        if self.rules_revision < REVISION || !self.may_grant_or_repeat_triggers() {
-            return;
-        }
-        let until = Some(self.journal.last_seq());
-        for kept in &mut self.ltb_trigger_grants {
-            if kept.until.is_none() && kept.effect.source == Some(id) {
-                kept.until = until;
-            }
-        }
-        if !self.effects.may_have_indefinite_object() {
+    /// `id` has left the battlefield. What applies to it perpetually goes on with
+    /// the card, and what left had it too.
+    pub(crate) fn keep_perpetual_grants_of(&mut self, id: ObjectId) {
+        if self.rules_revision < REVISION
+            || !self.may_grant_or_repeat_triggers()
+            || !self.effects.may_have_indefinite_object()
+        {
             return;
         }
         let Some(version) = self.object(id).map(|object| object.version) else {
@@ -216,7 +233,10 @@ impl GameState {
             {
                 let mut effect = fx.clone();
                 effect.filter = EffectFilter::ObjectIs(id, version.wrapping_sub(1));
-                self.ltb_trigger_grants.push(EndedGrant { effect, until });
+                self.ltb_trigger_grants.push(EndedGrant {
+                    effect,
+                    until: None,
+                });
             }
         }
     }
@@ -235,17 +255,15 @@ impl GameState {
             if is_live {
                 return None;
             }
-            let left_together = effect.source.is_some_and(|id| departed.contains(&id));
-            // COMPAT(rules_revision 8): below it nobody else is asked.
+            // COMPAT(rules_revision 8): below it only what left in one batch with
+            // the source is asked, whatever caused each move and in any order.
             if self.rules_revision < REVISION {
+                let left_together = effect.source.is_some_and(|id| departed.contains(&id));
                 return left_together.then_some(Granted::in_force(effect));
             }
-            // What leaves in one batch counts as leaving together, whatever
-            // caused each move.
-            let until = if left_together { u64::MAX } else { kept.until? };
             Some(Granted {
                 effect,
-                until: Some(until),
+                ended: Some(kept),
             })
         })
     }

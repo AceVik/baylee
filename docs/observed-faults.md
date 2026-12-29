@@ -4462,11 +4462,24 @@ creature, were right.
 
 From rules revision 8 on an ended grant is kept until the triggers are collected,
 with the last event it stood for (`trigger/ended_grants.rs`, tests in
-`mechanics_tests/granted_last_words.rs`). One thing it cannot tell: a condition is
-asked between resolutions, not inside one. Where one resolution moves a permanent
-after it changed something else, the condition counts as ended before the move. An
-ability that both of a soulbond pair have about *other* creatures is not kept for
-the one that stays.
+`mechanics_tests/granted_last_words.rs`). One instruction of a resolution is one
+event, and what is granted is asked again before each. So who dies after the giver, by
+the next words of the same ability, had nothing of it, and an ability that is lost or a
+condition that changes hands ends there although the journal has no entry for it. What it still cannot tell:
+
+- An ability that both of a soulbond pair have about *other* creatures is not kept for
+  the one that stays.
+- A creature dies, and by the next words of the same ability the permanent that gave
+  it the ability phases out: the creature's death is not seen, because what a
+  phased-out permanent says is set aside and not kept.
+- "For as long as this remains tapped" (or "as you control this") ends by one part of
+  a cost and the creature is the next part: it still counts as given. Whether a
+  card in the pool pays so has not been counted.
+- A permanent that stays is asked as it is when the triggers are collected. A creature
+  that saw another die and then, by the next words, lost its own abilities does not
+  trigger, whether they were printed on it or given.
+- A condition stops and holds again within one resolution, and a creature dies in
+  between: it counts as if the condition had held all along.
 
 ## Found while holding every target against its own words, 2026-12-29
 

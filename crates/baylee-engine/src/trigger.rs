@@ -1481,8 +1481,8 @@ fn collect_for_objects(
             if grant.is_over() && !look_back {
                 continue;
             }
-            for (at, entry) in events.iter().enumerate() {
-                if !grant.stood_at(events, at) {
+            for entry in events {
+                if !grant.stood_at(entry.seq) {
                     continue;
                 }
                 if observes_tap && events::tap_event_object(&entry.event).is_none() {

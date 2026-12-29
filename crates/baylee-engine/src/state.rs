@@ -781,9 +781,9 @@ pub struct GameState {
     /// since the last trigger scan (CR 603.10a look-back). Cleared beside
     /// [`Self::ltb_mana_values`] once `trigger::collect` advances past the batch.
     pub(crate) ltb_trigger_grants: Vec<crate::trigger::ended_grants::EndedGrant>,
-    /// Where the journal stood when the static abilities were last brought in step
-    /// with the board: what was registered then was in force until there.
-    pub(crate) statics_held_at: u64,
+    /// Where the journal stood when it was last asked which granted triggered
+    /// abilities are still granted: what was in force then stood until there.
+    pub(crate) grants_held_at: u64,
     /// Who controlled a permanent immediately before it left the
     /// battlefield (CR 603.10a) — what `PlayerRel::ControllerOfEvent`
     /// reads for Massacre Wurm's "whenever a creature an opponent controls
@@ -1237,7 +1237,7 @@ impl GameState {
             ltb_abilities,
             ltb_mana_values,
             ltb_trigger_grants,
-            statics_held_at,
+            grants_held_at,
             ltb_controllers,
             ltb_powers,
             ltb_attachments,
@@ -1394,7 +1394,7 @@ impl GameState {
                 "state.ltb_trigger_grants",
                 format!("{ltb_trigger_grants:?}"),
             ),
-            ("state.statics_held_at", format!("{statics_held_at:?}")),
+            ("state.grants_held_at", format!("{grants_held_at:?}")),
             ("state.ltb_controllers", format!("{ltb_controllers:?}")),
             ("state.ltb_powers", format!("{ltb_powers:?}")),
             ("state.ltb_attachments", format!("{ltb_attachments:?}")),
