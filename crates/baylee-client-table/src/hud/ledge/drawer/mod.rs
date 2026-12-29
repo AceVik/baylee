@@ -519,7 +519,12 @@ pub fn sync_drawer(
             clear.left > clear.right + 0.5,
         ));
     }
-    let bottom = px(drawer_foot(replaying) + clear.lift);
+    // A phone's pill stands in the bar, where the question's words are.
+    let bottom = px(if next.phone && asked == Asked::Pill {
+        compact::IN_THE_BAR
+    } else {
+        drawer_foot(replaying) + clear.lift
+    });
     if node.bottom != bottom {
         node.bottom = bottom;
     }
@@ -530,7 +535,7 @@ pub fn sync_drawer(
     if let Some(room) = &mut next.room {
         *room = (*room - clear.lift).max(64.);
     }
-    let lifted = clear.lift > 0.0;
+    let lifted = clear.lift > 0.0 || (next.phone && asked == Asked::Pill);
     for &kid in &kids {
         if let Ok((_, panel, pill)) = zooms.get_mut(kid) {
             lip(panel, lifted, pill);

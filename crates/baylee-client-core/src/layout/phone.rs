@@ -8,7 +8,7 @@
 
 use super::{
     BATTLEFIELD_CARD_SCALE, CARD_GAP, CARD_SPAN, DUEL_POD_DEPTH, LaneKind, MULTIPLAYER_CARD_SCALE,
-    Seat, SeatSlot, TableLayout, Vec2,
+    PlayerId, Seat, SeatSlot, TableLayout, Vec2,
 };
 
 /// What is left of a row that holds nothing.
@@ -17,9 +17,11 @@ pub const FOLDED: f32 = 0.2;
 /// How large an opponent's board is drawn against one's own in a duel.
 const ACROSS: f32 = 0.85;
 
-/// The table kept clear between the two boards of a duel: their printed
-/// borders and a hair. No dial stands between them on a phone.
-const GAP: f32 = 2.0 * crate::tabletop::MAT_MARGIN + 0.1;
+/// The table kept clear between the two boards of a duel, from the front of
+/// the one's creatures to the front of the other's, less the step an attacker
+/// takes out of each. Neither the dial nor a seat's own strip stands there on
+/// a phone, whose bar and plates say what is written on them.
+const GAP: f32 = 0.6;
 
 /// How far my own board of a larger table stands from the middle: past the
 /// smallest dial and the board's printed border. The ring keeps its place for
@@ -28,31 +30,42 @@ const GAP: f32 = 2.0 * crate::tabletop::MAT_MARGIN + 0.1;
 const NEAR: f32 =
     crate::dial::DIAL_OUTER * crate::dial::MIN_SCALE + 0.1 + crate::tabletop::MAT_MARGIN;
 
+/// How deep the strip is that a board has before its creatures, with nothing
+/// on it on a phone.
+pub const LEDGE: f32 = if super::LEDGE_IS_OUTER {
+    0.0
+} else {
+    crate::tabletop::MAT_LEDGE
+};
+
 /// The least and the most cells a board is laid for, in a duel and at a
 /// larger table. The least fills the window's width beside cards as large as
 /// its height lets them be; past the most a row fans or scrolls, so that its
 /// cards stay large enough to be hit.
-const DUEL_CELLS: (usize, usize) = (7, 12);
-const CELLS: (usize, usize) = (8, 10);
+const DUEL_CELLS: (usize, usize) = (6, 12);
+const CELLS: (usize, usize) = (6, 10);
+
+/// How many cells a board is laid for whose fullest row has `busiest`: two at
+/// a time, so that the cards change their size with every other card at most.
+fn cells(busiest: usize, (least, most): (usize, usize)) -> f32 {
+    busiest.clamp(least, most).next_multiple_of(2) as f32
+}
 
 /// Which of a board's rows hold something, in the order of [`LaneKind::ALL`].
 pub type Rows = [bool; 3];
 
-/// The share of a full row each row stands in. One empty row at most is
-/// folded, the one between the creatures and the lands before the others: so
-/// a board changes its depth when a third kind of card arrives and not with
-/// every card.
+/// The share of a full row each row stands in: an empty one is folded, so
+/// that the cards have its room. A board changes its depth when a kind of
+/// card arrives that it had none of, and not with every card. A board of
+/// nothing is laid as one with lands is.
 #[must_use]
 pub fn shares(rows: Rows) -> [f32; 3] {
-    let mut shares = [1.0; 3];
-    let middle = LaneKind::ALL
-        .iter()
-        .position(|lane| !matches!(lane, LaneKind::Creatures | LaneKind::Lands));
-    let empty = middle
-        .filter(|&at| !rows[at])
-        .or_else(|| rows.iter().position(|held| !held));
-    if let Some(at) = empty {
-        shares[at] = FOLDED;
+    let bare = rows == [false; 3];
+    let mut shares = [FOLDED; 3];
+    for (at, lane) in LaneKind::ALL.iter().enumerate() {
+        if rows[at] || (bare && *lane == LaneKind::Lands) {
+            shares[at] = 1.0;
+        }
     }
     shares
 }
@@ -77,13 +90,12 @@ impl TableLayout {
         let duel = seats.len() <= 2;
         // Without the room a desktop's wide duel leaves over its cards.
         let mut table = Self::on_ring_with_duel_depth(seats, aspect, None, DUEL_POD_DEPTH);
-        let ((least, most), card) = if duel {
+        let (range, card) = if duel {
             (DUEL_CELLS, BATTLEFIELD_CARD_SCALE)
         } else {
             (CELLS, MULTIPLAYER_CARD_SCALE)
         };
-        let cells = busiest.clamp(least, most) as f32;
-        let wide = cells * (CARD_SPAN + CARD_GAP) * card;
+        let wide = cells(busiest, range) * (CARD_SPAN + CARD_GAP) * card;
         for (index, slot) in table.slots.iter_mut().enumerate() {
             slot.fold(shares(boards.get(index).copied().unwrap_or([true; 3])));
             slot.half_extent.x = slot.half_extent.x.min(wide * 0.5);
@@ -94,7 +106,7 @@ impl TableLayout {
                     slot.scale = ACROSS;
                     slot.half_extent *= ACROSS;
                 }
-                GAP * 0.5
+                GAP * 0.5 - LEDGE * slot.scale
             } else if slot.is_local {
                 NEAR
             } else {
@@ -104,6 +116,29 @@ impl TableLayout {
             slot.center = Vec2::new(slot.center.x, out.y);
         }
         table
+    }
+
+    /// A larger table while my board and one other matter, as in a fight:
+    /// the duel of the two, everybody else off the felt. `None` where that
+    /// seat is not another one of this table.
+    #[must_use]
+    pub fn phone_pair(
+        seats: &[Seat],
+        across: PlayerId,
+        aspect: f32,
+        boards: &[Rows],
+        busiest: usize,
+    ) -> Option<Self> {
+        let at = seats.iter().position(|seat| seat.player == across)?;
+        if at == 0 {
+            return None;
+        }
+        let rows = |seat: usize| boards.get(seat).copied().unwrap_or([true; 3]);
+        // Everybody for themselves: the two fight, whatever the sides are.
+        let two = [seats[0], seats[at]].map(|seat| Seat::alone(seat.player));
+        let duel = Self::phone(&two, aspect, &[rows(0), rows(at)], busiest);
+        let park = super::arrangement::park_the_rest;
+        Some(park(seats, aspect, &[0, at], &duel))
     }
 }
 
@@ -136,15 +171,28 @@ mod tests {
     }
 
     #[test]
-    fn one_row_at_most_is_folded() {
+    fn empty_rows_fold_and_none_with_cards_does() {
         for bits in 0..8_u8 {
             let rows = [bits & 1 != 0, bits & 2 != 0, bits & 4 != 0];
-            let folded = shares(rows).iter().filter(|s| **s < 1.0).count();
-            assert_eq!(folded, usize::from(bits != 7), "{rows:?}");
+            let full = shares(rows).iter().filter(|s| **s >= 1.0).count();
+            assert_eq!(full, bits.count_ones().max(1) as usize, "{rows:?}");
             for (held, share) in rows.iter().zip(shares(rows)) {
                 assert!(!held || share >= 1.0, "a row with cards is never folded");
             }
         }
+    }
+
+    /// The cards change their size with every other card at most, and never
+    /// stand smaller for a row that ends short of the next step.
+    #[test]
+    fn a_board_grows_two_cells_at_a_time() {
+        let steps: Vec<f32> = (0..14).map(|busiest| cells(busiest, DUEL_CELLS)).collect();
+        assert!(steps.windows(2).all(|two| two[0] <= two[1]));
+        for (busiest, cells) in steps.iter().enumerate() {
+            assert!(*cells >= (busiest as f32).min(12.0));
+        }
+        let changes = steps.windows(2).filter(|two| two[0] < two[1]).count();
+        assert_eq!(changes, 3);
     }
 
     #[test]
@@ -153,8 +201,47 @@ mod tests {
             let table = table(2, rows, 4);
             let (mine, theirs) = (&table.slots[0], &table.slots[1]);
             assert!(mine.half_extent.y > theirs.half_extent.y);
-            assert!(mine.center.y + mine.half_extent.y < theirs.center.y - theirs.half_extent.y);
+            // An attacker of each steps out of its row, and still no card of
+            // the two meets.
+            let reach = f32::midpoint(mine.lane_height(), theirs.lane_height());
+            let apart =
+                theirs.lane_center(LaneKind::Creatures).y - mine.lane_center(LaneKind::Creatures).y;
+            assert!(apart - reach >= GAP, "{rows:?}: {apart} for {reach}");
         }
+    }
+
+    /// A fight at a larger table is laid as the duel of the two, card for
+    /// card, and the seats keep their places in the list.
+    #[test]
+    fn a_fight_at_a_larger_table_is_the_duel_of_the_two() {
+        let seats: Vec<Seat> = (0..4).map(|p| Seat::alone(PlayerId::new(p))).collect();
+        let rows = [
+            [true; 3],
+            [true, false, true],
+            [true; 3],
+            [true, false, true],
+        ];
+        let across = PlayerId::new(2);
+        let pair = TableLayout::phone_pair(&seats, across, 2.0, &rows, 9).unwrap();
+        let duel = TableLayout::phone(&[seats[0], seats[2]], 2.0, &[rows[0], rows[2]], 9);
+        assert_eq!(pair.slots.len(), 4);
+        for (laid, alone) in [(0, 0), (2, 1)] {
+            let (laid, alone) = (&pair.slots[laid], &duel.slots[alone]);
+            assert_eq!(laid.player, alone.player);
+            assert_eq!(laid.center, alone.center);
+            assert_eq!(laid.half_extent, alone.half_extent);
+            assert_eq!((laid.scale, laid.rows), (alone.scale, alone.rows));
+            assert!(!laid.parked);
+        }
+        assert!(pair.slots[1].parked && pair.slots[3].parked);
+        assert!(
+            pair.local()
+                .is_some_and(|slot| slot.player == PlayerId::new(0))
+        );
+        let me = PlayerId::new(0);
+        assert_eq!(TableLayout::phone_pair(&seats, me, 2.0, &rows, 9), None);
+        let gone = PlayerId::new(7);
+        assert_eq!(TableLayout::phone_pair(&seats, gone, 2.0, &rows, 9), None);
     }
 
     #[test]

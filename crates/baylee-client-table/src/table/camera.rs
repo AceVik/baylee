@@ -233,9 +233,7 @@ impl CameraRig {
         {
             // My own pod and nothing else, in my own (unturned) frame: the
             // local seat's facing is zero.
-            let (lo, hi) = pod_box(local, air);
-            let lo = lo + Vec2::Y * (air - 0.15);
-            let (fit, tilt) = phone_fit(lo, hi, &box_corners(lo, hi), canvas);
+            let (fit, tilt) = phone_board(local, false, canvas);
             return (fit.rig(0.0, tilt, |p| p), fit.binds);
         }
         let (min, max) = (min - Vec2::splat(air), max + Vec2::splat(air));
@@ -351,18 +349,17 @@ impl CameraRig {
     ) -> Option<(Self, VisitFrame, Binds)> {
         let slot = layout.slot(seat)?;
         let class = canvas.class();
-        let tilt = if class == Frame::Phone {
-            PHONE_LEAN
-        } else {
-            DUEL_LEAN
-        };
-        let air = ring_air(class);
         // The pod in its own frame, as the ring's visit fits it; behind it
         // is its owner's chair, across is the duel opponent's view of it.
         let across = shot.visit.resolve(shot.teammate(seat)) == VisitCamera::Across;
-        let (lo, hi) = pod_box(slot, air);
-        let (lo, hi) = if across { (-hi, -lo) } else { (lo, hi) };
-        let fit = fit(lo, hi, &box_corners(lo, hi), tilt, canvas);
+        let (fit, tilt) = if class == Frame::Phone {
+            phone_board(slot, across, canvas)
+        } else {
+            let (lo, hi) = pod_box(slot, ring_air(class));
+            let (lo, hi) = if across { (-hi, -lo) } else { (lo, hi) };
+            let corners = box_corners(lo, hi);
+            (fit(lo, hi, &corners, DUEL_LEAN, canvas), DUEL_LEAN)
+        };
         let turn = if across { std::f32::consts::PI } else { 0.0 };
         let yaw = (behind(slot) + turn).rem_euclid(std::f32::consts::TAU);
         let facing = slot.facing;
@@ -382,7 +379,7 @@ impl CameraRig {
         let slot = layout.slot(seat)?;
         let class = canvas.class();
         let phone = class == Frame::Phone;
-        let tilt = if phone { PHONE_LEAN } else { DUEL_LEAN };
+        let tilt = DUEL_LEAN;
         let air = ring_air(class);
         // *Automatic* answers by the roster: a teammate's board from behind
         // it, an opponent's from across (the owner, 07.10.2026). A phone
@@ -409,7 +406,11 @@ impl CameraRig {
         } else {
             VisitFrame::of(choice, 0.0, 0.0, phone)
         };
-        let fit = shoot(frame)?;
+        let (fit, tilt) = if phone {
+            phone_board(slot, across, canvas)
+        } else {
+            (shoot(frame)?, tilt)
+        };
         let turn = if across { std::f32::consts::PI } else { 0.0 };
         let facing = slot.facing;
         let yaw = (behind(slot) + turn).rem_euclid(std::f32::consts::TAU);
@@ -565,6 +566,20 @@ fn phone_fit(min: Vec2, max: Vec2, corners: &[Vec2], canvas: Canvas) -> (Fit, f3
         }
         tilt -= 0.05;
     }
+}
+
+/// A phone's shot of one board and nothing else, in that board's own frame or
+/// from across it: any board fills the window as my own does.
+fn phone_board(slot: &SeatSlot, across: bool, canvas: Canvas) -> (Fit, f32) {
+    let air = ring_air(Frame::Phone);
+    let (lo, hi) = pod_box(slot, air);
+    // Its strip before the creatures has nothing on it on a phone, and an
+    // attacker's step is room enough.
+    let hi = hi - Vec2::Y * (baylee_client_core::layout::phone::LEDGE * slot.scale);
+    let (lo, hi) = if across { (-hi, -lo) } else { (lo, hi) };
+    // The printed border at the bar may lie under it.
+    let lo = lo + Vec2::Y * (air - 0.15);
+    phone_fit(lo, hi, &box_corners(lo, hi), canvas)
 }
 
 /// The pods' lean (DESIGN-v8 §1 row 5): a hair off straight down, so the

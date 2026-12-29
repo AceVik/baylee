@@ -23,6 +23,7 @@ use crate::hud::{HandScroll, UiFonts, btn_radius, icon_tf, palette, tf_bold};
 use crate::{Duel, DuelPhase};
 
 pub mod carry;
+mod title;
 
 /// The tab on the actions bar's top edge.
 #[derive(Component)]
@@ -295,11 +296,13 @@ const SWIPE: f32 = 28.0;
 
 /// A swipe over a phone's hand: up opens it, down lets it sink. One across
 /// is the row's own scroll (`touch::reading`), and a finger that reads a card
-/// swipes nothing.
+/// swipes nothing. A tap on the table over an open hand lets it sink too.
 #[allow(clippy::needless_pass_by_value)] // a Bevy system
 pub fn swipe_the_hand(
     touches: Option<Res<Touches>>,
     touched: Option<Res<crate::touch::Touched>>,
+    hovers: Option<Res<bevy::picking::hover::HoverMap>>,
+    panels: Query<(), With<Node>>,
     (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
     mut duel: ResMut<Duel>,
 ) {
@@ -322,6 +325,20 @@ pub fn swipe_the_hand(
             .as_ref()
             .is_some_and(|touched| touched.reading.read_by(touch.id()));
         let way = touch.distance() / scale;
+        let finger = bevy::picking::pointer::PointerId::Touch(touch.id());
+        let on_the_table = || {
+            let hits = hovers.as_ref().and_then(|hovers| hovers.get(&finger));
+            hits.is_none_or(|hits| !hits.keys().any(|hit| panels.contains(*hit)))
+        };
+        if !reads
+            && duel.hand_drawer_open()
+            && way.length() < SWIPE * 0.5
+            && touch.start_position().y / scale < cards - crate::hud::LEDGE_H
+            && on_the_table()
+        {
+            duel.hand_drawer.swipe(false);
+            continue;
+        }
         if reads
             || touch.start_position().y / scale < cards
             || way.y.abs() < SWIPE
@@ -342,6 +359,12 @@ pub fn register(app: &mut App) {
         (carry::carry_a_card, swipe_the_hand, carry::forget_the_carry)
             .chain()
             .after(crate::input::pointer)
+            .run_if(not(in_state(DuelPhase::Closed))),
+    );
+    app.add_systems(
+        Update,
+        title::title_the_hand
+            .after(crate::hud::sync_overlay)
             .run_if(not(in_state(DuelPhase::Closed))),
     );
     app.add_systems(

@@ -49,8 +49,9 @@
 //! them, and two drawings of one zone in two renderers is what the command
 //! zone's own well already replaced once. The pile *is* the button.
 
-#[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
+#[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
+use crate::shellkit::phone;
 use crate::ui_button::UiButton;
 use baylee_client_core::browser::{BrowseRow, BrowseZone, Browser, Names, ViewMode, grid_across};
 use spawn::spawn_tray;
@@ -902,13 +903,19 @@ pub fn sync_tray(
     let window =
         super::scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));
     let ui = ui.as_deref().map_or(1.0, |ui| ui.0);
-    LEAST.set(if touch {
-        (
-            crate::shellkit::tokens::HIT / ui,
-            11.0 / (ui * super::UI_SCALE),
-        )
-    } else {
-        (0.0, 0.0)
+    let on_a_phone = touch && super::sheet_edges(window).1 < HAND_ZONE_H;
+    FINGER.set(Finger {
+        side: match touch {
+            _ if on_a_phone => phone::CONTROL,
+            true => crate::shellkit::tokens::HIT / ui,
+            false => 0.0,
+        },
+        letters: if touch {
+            11.0 / (ui * super::UI_SCALE)
+        } else {
+            0.0
+        },
+        phone: on_a_phone,
     });
     let size = triggers::Size::of(window * ui, ui, mode.step.factor());
     let (place, maximised) = tray_placement(
@@ -1589,9 +1596,16 @@ fn tray_placement(
             band,
             interaction.map_or(0, |choice| choice.selectable().len()),
         )
-    } else {
+    } else if FINGER.get().phone {
         // A phone has no room to stand beside a sheet: it takes all there is.
-        browser.placement(band, stored.filter(|_| full_band.1 >= SHEET_FILLS))
+        Placement {
+            left: phone::EDGE,
+            top: 0.0,
+            width: band.0 - phone::EDGE,
+            height: band.1,
+        }
+    } else {
+        browser.placement(band, stored)
     };
     let maximised = place.is_maximised(band);
     place.left += left;
@@ -1603,24 +1617,53 @@ fn tray_placement(
     (place, maximised)
 }
 
+/// What a finger needs of the sheet being drawn, in the canvas's units.
+/// Nothing under a mouse.
+#[derive(Clone, Copy)]
+struct Finger {
+    /// A control's least side.
+    side: f32,
+    /// The least size of letters.
+    letters: f32,
+    /// The sheet is a phone's: all of its table, with no air to spare.
+    phone: bool,
+}
+
 thread_local! {
-    /// What a finger needs of the sheet being drawn: a control's least side
-    /// and the least letters, in the canvas's units. Nothing under a mouse.
-    static LEAST: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+    static FINGER: std::cell::Cell<Finger> = const {
+        std::cell::Cell::new(Finger { side: 0.0, letters: 0.0, phone: false })
+    };
 }
 
 /// A control's side in the sheet: `side`, or as much as a finger needs.
 fn tall(side: f32) -> f32 {
-    LEAST.with(|least| side.max(least.get().0))
+    side.max(FINGER.get().side)
 }
 
 /// The size of the sheet's small letters, never under eleven points on glass.
 fn letters(size: f32) -> f32 {
-    LEAST.with(|least| size.max(least.get().1))
+    size.max(FINGER.get().letters)
 }
 
-/// A band lower than this is a phone's, and a sheet of piles fills it.
-const SHEET_FILLS: f32 = 330.0;
+/// The air inside the sheet: `air`, or a phone's.
+fn air(air: f32) -> f32 {
+    if FINGER.get().phone {
+        air.min(phone::PAD)
+    } else {
+        air
+    }
+}
+
+/// How tall a row of the list is, the air over and under its picture, and how
+/// wide the picture.
+fn list_row() -> (f32, f32, f32) {
+    if FINGER.get().phone {
+        let pad = 2.0;
+        (phone::ROW, pad, (phone::ROW - 2.0 * pad) * 63.0 / 88.0)
+    } else {
+        (TRAY_ROW_H, TRAY_ROW_PAD, TRAY_THUMB_W)
+    }
+}
 
 /// The gap a question's sheet keeps from a stack panel it steps aside from,
 /// and from the window's edges while it does.

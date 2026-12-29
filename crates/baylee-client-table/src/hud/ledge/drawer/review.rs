@@ -30,6 +30,8 @@ struct Figure {
     hit: String,
     danger: bool,
     healing: bool,
+    /// Whether the fight changes it at all.
+    changes: bool,
 }
 
 impl Review {
@@ -47,6 +49,11 @@ impl Review {
                 .is_combat()
                 .then(|| Estimate::of(duel, i, lang, texts, cache)),
         }
+    }
+
+    /// [`Estimate::outcome`], of a fight.
+    pub(super) fn outcome(&self) -> Option<String> {
+        self.estimate.as_ref()?.outcome()
     }
 
     pub(super) fn combat(&self) -> bool {
@@ -263,6 +270,7 @@ impl Estimate {
                     totals,
                     danger: b.after <= 0,
                     healing: b.after > b.before,
+                    changes: b.after != b.before || b.poison > 0,
                 }
             })
             .collect();
@@ -278,6 +286,20 @@ impl Estimate {
             deaths: forecast.deaths.clone(),
             losses,
         }
+    }
+
+    /// A fight's outcome on one line: who is hit for how much, or what falls.
+    fn outcome(&self) -> Option<String> {
+        let hits = self.figures.iter().filter(|figure| figure.changes);
+        let mut said: Vec<String> = hits
+            .map(|figure| {
+                let of = [figure.hit.as_str(), figure.totals.as_str()];
+                let words: Vec<&str> = of.into_iter().filter(|w| !w.is_empty()).collect();
+                format!("{}: {}", figure.name, words.join(" · "))
+            })
+            .collect();
+        said.extend(self.losses.clone());
+        (!said.is_empty()).then(|| said.join("  "))
     }
 
     fn losses(

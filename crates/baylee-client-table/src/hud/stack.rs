@@ -170,6 +170,7 @@ pub struct StackGroupBody {
 }
 /// A clickable button in the stack panel, named for `/state.buttons`.
 #[derive(Component, Clone, Copy, Debug)]
+#[require(crate::ui_button::Reachable)]
 pub struct StackButton(pub &'static str);
 /// What a stack entry points at: the row of its targets' thumbnails.
 #[derive(Component)]

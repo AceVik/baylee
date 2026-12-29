@@ -24,6 +24,8 @@ pub use crate::layout::Arrangement;
 use baylee_core::ids::PlayerId;
 use serde::{Deserialize, Serialize};
 
+pub mod boards;
+
 /// How steeply the camera looks at a table of three seats or more (D20).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

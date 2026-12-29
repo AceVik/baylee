@@ -3,6 +3,9 @@
 #[allow(clippy::wildcard_imports)] // the table's shared vocabulary
 use super::*;
 
+mod phone;
+pub use phone::{PlateSize, StripSize, read_on_a_phone};
+
 /// The keyword strip lying on a card (#274): a marker, so a strip can be
 /// found and counted without being taken for the card or its shadow.
 #[derive(Component)]
@@ -83,10 +86,15 @@ pub(super) fn sync_strip(
         .or_insert_with(|| materials.add(MarksMaterial::new(strip, motion)))
         .clone();
     let transform = strip_transform(placement.rung, offset);
+    let size = StripSize {
+        rect: strip.rect(),
+        rung: placement.rung,
+        offset,
+    };
     let entity = if let Some((.., entity)) = current {
         commands
             .entity(entity)
-            .try_insert((MeshMaterial3d(material), transform));
+            .try_insert((MeshMaterial3d(material), transform, size));
         entity
     } else {
         let entity = commands
@@ -95,6 +103,7 @@ pub(super) fn sync_strip(
                 Mesh3d(quad),
                 MeshMaterial3d(material),
                 transform,
+                size,
                 Pickable::IGNORE,
             ))
             .id();
@@ -490,10 +499,15 @@ pub(super) fn sync_plate(
         placement.lift,
     )
     .rotation);
+    let size = PlateSize {
+        body,
+        rung: placement.rung,
+        tapped: placement.tapped,
+    };
     let plate = if let Some((_, plate)) = current {
         commands
             .entity(plate)
-            .try_insert((MeshMaterial3d(material), transform, upright));
+            .try_insert((MeshMaterial3d(material), transform, upright, size));
         plate
     } else {
         let plate = commands
@@ -503,6 +517,7 @@ pub(super) fn sync_plate(
                 MeshMaterial3d(material),
                 transform,
                 upright,
+                size,
                 Pickable::IGNORE,
             ))
             .id();

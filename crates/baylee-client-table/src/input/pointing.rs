@@ -235,6 +235,13 @@ pub fn pointer(
             // the player was aiming at a face and missing by one is not a
             // request to look somewhere else. What it still lacks is the line
             // saying so; that arrives with the slip.
+            //
+            // Where one board is shown at a time a question may mean that
+            // player and the cards on their board: the first tap shows it.
+            if crate::boards::shows_first(&duel, tab.player) {
+                navigate_to_player(&mut duel, tab.player);
+                continue;
+            }
             if let Some(i) = duel.interaction.as_mut()
                 && (i.toggle_player(tab.player) != SelectionOutcome::Rejected
                     || matches!(

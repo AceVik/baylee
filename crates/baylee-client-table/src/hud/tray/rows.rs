@@ -87,21 +87,14 @@ fn spawn_row(
     zone: Phrase,
     beside: bool,
 ) -> Entity {
-    let slot = row_slot(commands, row, TRAY_ROW_H, TRAY_ROW_PAD);
+    let (high, pad, thumb) = super::list_row();
+    let slot = row_slot(commands, row, high, pad);
 
     let mark = spawn_mark(commands, fonts, row, TRAY_BOX);
     commands.entity(slot).add_child(mark);
 
     let thumb = spawn_thumb(
-        commands,
-        lang,
-        row,
-        statics,
-        textures,
-        assets,
-        fonts,
-        cards,
-        TRAY_THUMB_W,
+        commands, lang, row, statics, textures, assets, fonts, cards, thumb,
     );
     light_thumb(commands, thumb, reach);
     commands.entity(slot).add_child(thumb);
@@ -234,8 +227,11 @@ fn spawn_grid(
                             flex_direction: FlexDirection::Row,
                             flex_wrap: FlexWrap::Wrap,
                             column_gap: px(air),
-                            row_gap: px(TRAY_TILE_GAP),
-                            padding: UiRect::axes(px(TRAY_SIDE), px(TRAY_TILE_GAP)),
+                            row_gap: px(super::air(super::TRAY_TILE_GAP)),
+                            padding: UiRect::axes(
+                                px(super::air(super::TRAY_SIDE)),
+                                px(super::air(super::TRAY_TILE_GAP)),
+                            ),
                             ..default()
                         },
                         Pickable::IGNORE,
@@ -290,8 +286,13 @@ fn spawn_run_head(
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: px(TRAY_GAP),
-                padding: UiRect::new(px(TRAY_SIDE), px(TRAY_SIDE), px(TRAY_TILE_GAP), px(0)),
+                column_gap: px(super::air(super::TRAY_GAP)),
+                padding: UiRect::new(
+                    px(super::air(super::TRAY_SIDE)),
+                    px(super::air(super::TRAY_SIDE)),
+                    px(super::air(super::TRAY_TILE_GAP)),
+                    px(0),
+                ),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -606,7 +607,7 @@ fn spawn_badge(
     let badge = commands
         .spawn((
             Node {
-                width: px(TRAY_BADGE_W),
+                width: px(TRAY_BADGE_W * super::letters(TRAY_BADGE_SIZE) / TRAY_BADGE_SIZE),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 column_gap: px(3),
@@ -700,7 +701,7 @@ fn spawn_big_row(
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: px(TRAY_GAP),
+                column_gap: px(super::air(super::TRAY_GAP)),
                 width: percent(100),
                 ..default()
             },
@@ -793,14 +794,14 @@ pub(super) fn row_slot(commands: &mut Commands, row: &BrowseRow, height: f32, pa
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: px(TRAY_GAP),
+                column_gap: px(super::air(super::TRAY_GAP)),
                 width: percent(100),
                 // Explicit rather than whatever the thumbnail happens to make
                 // it: the sheet's whole height is counted in rows, so a row
                 // whose height was an accident of its tallest child would put
                 // that arithmetic one text metric away from being wrong.
                 height: px(height),
-                padding: UiRect::axes(px(TRAY_SIDE), px(pad)),
+                padding: UiRect::axes(px(super::air(super::TRAY_SIDE)), px(pad)),
                 // Every row carries the focus rail's width, and only the
                 // focused one carries its colour: a border that appeared
                 // would shift that row's whole content sideways, and a list

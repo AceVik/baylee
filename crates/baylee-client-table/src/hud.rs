@@ -199,6 +199,7 @@ pub struct Designation(pub baylee_view::DayNight);
 /// says is what it always said — this control's press goes to
 /// `input::menu_click` — and where it is drawn is the caller's business.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct MenuButton {
     /// What the button does.
     pub action: MenuAction,
@@ -332,6 +333,7 @@ pub struct PreviewResize;
 
 /// An answer button under the prompt headline.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct PromptButton {
     /// Exact decision context whose confirmation this button represents.
     pub decision_id: Option<baylee_client_core::interaction::DecisionId>,
@@ -356,6 +358,7 @@ impl PromptButton {
 /// drawn a frame ago must not be able to send an ability the engine has since
 /// stopped offering.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct AbilityButton {
     /// Position in the list [`crate::abilities::options`] returns.
     pub index: usize,
@@ -368,6 +371,7 @@ pub struct AbilityButton {
 /// is pressed, so a bar drawn a frame ago cannot answer a question the engine
 /// has since replaced.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct ChoiceButton {
     /// Exact damage decision represented by this rendered row.
     pub decision_id: Option<baylee_client_core::interaction::DecisionId>,
@@ -1843,6 +1847,7 @@ mod slip;
 pub mod spectators;
 pub mod stack;
 pub mod tray;
+pub mod whose;
 
 #[cfg(test)]
 mod tests;
@@ -1884,7 +1889,7 @@ pub use ledge::log::{
     grow_the_log, hover_log_links, keep_the_folds, sync_log,
 };
 pub use ledge::menu::{
-    MenuPanel, MenuRevision, MusicSlot, UpdateSlot, grow_the_menu, menu_sizes,
+    MenuPanel, MenuRevision, MusicSlot, UpdateSlot, grow_the_menu, menu_key, menu_sizes,
     remembered::hang_pictures, roomy_rows, show_priority_switch, sync_menu,
 };
 pub use ledge::players::PlayersStrip;

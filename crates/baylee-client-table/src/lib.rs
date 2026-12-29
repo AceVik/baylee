@@ -65,6 +65,7 @@ pub mod arrowmat;
 pub mod artreader;
 pub mod badgemat;
 pub mod beside;
+pub mod boards;
 pub mod cachefill;
 pub mod card_loading;
 pub mod cardart;
@@ -740,6 +741,9 @@ pub struct Duel {
     /// differs from it is seated again ([`arrangement::lay_the_interest`]),
     /// whoever moved the interest.
     pub interest_laid: Option<PlayerId>,
+    /// What a phone's table, which shows one board at a time, shows by
+    /// itself ([`boards`]).
+    pub boards: boards::Boards,
     /// The free table (the owner, 16.12.2026; [`free`]): the player's
     /// placements of the boards in effect at this table, the ring they are
     /// laid over, how high each board lies, and whether the pointer is
@@ -2193,6 +2197,7 @@ pub fn rebuild_board(duel: &mut Duel) {
     );
     let mut layout = table::playing_layout(duel, &seats, &board);
     duel.interest_laid = duel.visiting;
+    duel.boards.note_laid(boards::across(duel));
     reclaim_unused_command_space(&mut layout, view);
     // The free table: every board carried as the player put it, over the
     // ring just seated, which stays the table the camera frames.

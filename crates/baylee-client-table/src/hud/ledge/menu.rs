@@ -134,6 +134,11 @@ pub const fn menu_sizes() -> (f32, f32, f32, f32, f32) {
     (LABEL_PT, VERSION_PT, BUTTON_H, BUTTON_PAD_X, MENU_ROW_GAP)
 }
 
+/// One of the menu's own buttons, for what is embedded in it.
+pub fn menu_key(commands: &mut Commands, fonts: &UiFonts, label: &str) -> Entity {
+    answer(commands, fonts, label, Weight::Secondary, None)
+}
+
 /// Between the last row and the rule, and between the rule and the version.
 ///
 /// Wider than [`MENU_ROW_GAP`] on purpose: the rule is what says the line
@@ -664,7 +669,13 @@ pub fn sync_menu(
                 Pickable::IGNORE,
             ))
             .id();
-        rows.push((Place::WayOut, line));
+        // A phone's panel hangs from the top, so there the line comes with the
+        // question it belongs to and moves nothing above it.
+        if next.tools.is_some() && !next.leaving {
+            commands.entity(line).despawn();
+        } else {
+            rows.push((Place::WayOut, line));
+        }
     }
 
     // The arrangement, on every frame (DESIGN-v8 §2.4); on a phone this is
@@ -726,12 +737,12 @@ pub fn sync_menu(
         phone::rows(&mut commands, &fonts, lang, &next, &mut rows);
     }
 
-    let slot = if phone {
-        phone::music_slot()
+    let music = commands.spawn((MusicSlot, Node::default())).id();
+    let music = if phone {
+        phone::in_a_cell(&mut commands, music)
     } else {
-        Node::default()
+        music
     };
-    let music = commands.spawn((MusicSlot, slot)).id();
     rows.push((Place::Orders, music));
     let switches = priority_switches(&mut commands, &fonts);
     if phone {

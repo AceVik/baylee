@@ -481,6 +481,7 @@ pub struct PlayersStrip;
 /// A seat's chip, which outlives every redraw of what is written on it:
 /// the hover's warmth and the three edges' movements are on this entity.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct PlayerButton {
     /// The seat.
     pub(in crate::hud) player: PlayerId,
@@ -1346,6 +1347,10 @@ fn spawn_button(
     commands.entity(chip).add_children(&[badge, guest]);
     if on_a_phone {
         plate::shape(commands, chip, badge, step);
+        if facts.own {
+            let ready = crate::hud::whose::beside_the_plate(commands, fonts, step);
+            commands.entity(chip).add_child(ready);
+        }
         return chip;
     }
     let size = socket_size(tier, step);
@@ -1864,7 +1869,9 @@ pub(in crate::hud) fn framed(duel: &Duel, player: PlayerId) -> bool {
         .settled_layout()
         .and_then(|l| l.local())
         .map_or(me, |s| s.player);
-    duel.visiting.unwrap_or(home) == player
+    // A phone's fight is laid as the duel of two, and home then too.
+    let shown = duel.visiting.or_else(|| crate::boards::shown(duel));
+    shown.unwrap_or(home) == player
 }
 
 /// Runs the three edges and the lit life (#264): the turn's line along the
@@ -1939,7 +1946,13 @@ pub fn glow_the_players(
             0.5 - 0.5 * (std::f32::consts::TAU * breath / BREATH).cos()
         };
         let lean = wait_t * if waited { depth } else { 1.0 };
-        let rim = mix(RIM, glow.colour.with_alpha(0.95), lean);
+        // On a phone the plate is where a player is chosen, and the way to
+        // the board their cards lie on: the question's gold says which.
+        let rim = if crate::boards::answers(&duel, player) {
+            crate::hud::palette::CANDLE
+        } else {
+            mix(RIM, glow.colour.with_alpha(0.95), lean)
+        };
         if *border != BorderColor::all(rim) {
             *border = BorderColor::all(rim);
         }

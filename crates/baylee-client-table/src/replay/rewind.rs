@@ -154,6 +154,7 @@ impl Duel {
             arrangement_menu_asked: old.arrangement_menu_asked,
             arrangement_latch: old.arrangement_latch,
             interest_laid: old.interest_laid,
+            boards: Default::default(),
             // The player's placements and the arranging hands: the next view
             // lays the boards again over its ring.
             free: old.free,

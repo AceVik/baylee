@@ -43,6 +43,17 @@ pub fn pair(seats: &[Seat], aspect: f32, across: &[usize]) -> TableLayout {
     let members: Vec<usize> = mine.iter().chain(across).copied().collect();
     let pair_seats: Vec<Seat> = members.iter().map(|&i| seats[i]).collect();
     let duel = TableLayout::on_ring(&pair_seats, aspect, None);
+    park_the_rest(seats, aspect, &members, &duel)
+}
+
+/// `duel` with the rest of the table parked round it: `members` are the seats
+/// it lays, as indices into `seats` and in its own order.
+pub(in crate::layout) fn park_the_rest(
+    seats: &[Seat],
+    aspect: f32,
+    members: &[usize],
+    duel: &TableLayout,
+) -> TableLayout {
     let ring = TableLayout::on_ring(seats, aspect, None);
     let reach = duel
         .extent()

@@ -75,11 +75,21 @@ pub(super) fn frame(floor: f32, page: bool) -> Node {
 }
 
 /// The music's switch and its level are two rows in one cell of the grid.
-pub(super) fn music_slot() -> Node {
-    Node {
-        grid_row: GridPlacement::span(2),
-        ..default()
-    }
+/// Whoever fills the slot gives it a box of its own.
+pub(super) fn in_a_cell(commands: &mut Commands, music: Entity) -> Entity {
+    let cell = commands
+        .spawn((
+            Node {
+                grid_row: GridPlacement::span(2),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Stretch,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(cell).add_child(music);
+    cell
 }
 
 /// The version and Scryfall's line stand side by side under a rule.

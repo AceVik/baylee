@@ -34,7 +34,10 @@ pub(super) fn spawn_footer(
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: px(10),
-                padding: UiRect::axes(px(TRAY_SIDE), px(TRAY_FOOT_PAD)),
+                padding: UiRect::axes(
+                    px(super::air(super::TRAY_SIDE)),
+                    px(super::air(super::TRAY_FOOT_PAD)),
+                ),
                 border: UiRect::top(px(1)),
                 // The head's radius at the other end, and for the same reason
                 // — this band reaches the panel's bottom two corners exactly

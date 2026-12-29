@@ -131,6 +131,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // Where the camera stands this frame and the cards have glided:
                 // a count is grown to be read at the size its card is drawn.
                 table::size_the_counts.after(table::apply_camera_rig),
+                table::read_on_a_phone,
                 // Where the camera is this frame, as well as the cards.
                 table::fit_the_shells.after(table::apply_camera_rig),
             )
@@ -525,6 +526,10 @@ pub(super) fn add_input_systems(app: &mut App) {
                 .after(crate::outside::TellTheTable)
                 .before(input::pointer)
                 .before(input::pointer_hover),
+            // Told apart from that by its one finger.
+            crate::boards::swipe_the_board
+                .after(table::inspect_table)
+                .after(input::pointer),
             // Before the wheel, so a wheel over a card the pointer has just
             // reached scrolls that card's preview from its top (#259).
             hud::follow_the_hover

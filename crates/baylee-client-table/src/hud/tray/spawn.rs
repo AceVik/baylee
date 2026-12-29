@@ -195,8 +195,11 @@ pub(super) fn spawn_tray(
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: px(TRAY_HEAD_GAP),
-                padding: UiRect::axes(px(TRAY_SIDE), px(TRAY_HEAD_PAD)),
+                row_gap: px(super::air(super::TRAY_HEAD_GAP)),
+                padding: UiRect::axes(
+                    px(super::air(super::TRAY_SIDE)),
+                    px(super::air(super::TRAY_HEAD_PAD)),
+                ),
                 border: UiRect::bottom(px(1)),
                 border_radius: BorderRadius::top(px(TRAY_HEAD_R)),
                 flex_shrink: 0.0,
@@ -230,7 +233,7 @@ pub(super) fn spawn_tray(
                     flex_direction: FlexDirection::Row,
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
-                    column_gap: px(TRAY_GAP),
+                    column_gap: px(super::air(super::TRAY_GAP)),
                     // At least a line, and as many as the tabs wrap onto:
                     // the list below takes what is left of the sheet.
                     min_height: px(tall(TRAY_TITLE_H)),
@@ -311,7 +314,7 @@ pub(super) fn spawn_tray(
                 Node {
                     flex_direction: FlexDirection::Row,
                     flex_wrap: FlexWrap::Wrap,
-                    column_gap: px(TRAY_SEAT_GAP),
+                    column_gap: px(super::air(super::TRAY_SEAT_GAP)),
                     row_gap: px(4),
                     align_items: AlignItems::Center,
                     min_height: px(tall(TRAY_TAB_H)),
@@ -441,7 +444,7 @@ pub(super) fn spawn_tray(
                 Node {
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
-                    column_gap: px(TRAY_GAP),
+                    column_gap: px(super::air(super::TRAY_GAP)),
                     height: px(tall(TRAY_CTRL_H)),
                     flex_shrink: 0.0,
                     ..default()
@@ -840,7 +843,7 @@ pub(super) fn spawn_tray(
         let empty = commands
             .spawn((
                 Node {
-                    padding: UiRect::axes(px(TRAY_SIDE), px(TRAY_ROW_PAD * 2.0)),
+                    padding: UiRect::axes(px(super::air(super::TRAY_SIDE)), px(TRAY_ROW_PAD * 2.0)),
                     ..default()
                 },
                 Pickable::IGNORE,

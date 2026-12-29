@@ -115,10 +115,11 @@ fn sheet_node(controls: Controls, floor: f32) -> Node {
     Node {
         left: px(phone::EDGE),
         right: px(super::PHONE_DOORS),
-        // Between the window's top and the bar, as the game menu, and it
-        // stays there while the hand opens.
+        // From the glass's top down, as the game menu: as high as its rows
+        // are, and no higher than the room over the hand.
         top: px(phone::TOP),
-        bottom: px(floor + phone::GAP),
+        bottom: Val::Auto,
+        max_height: px(phone::HEIGHT - phone::TOP - floor - phone::GAP),
         max_width: Val::Auto,
         margin: UiRect::ZERO,
         padding: UiRect::all(px(phone::PAD)),
@@ -135,6 +136,8 @@ const HEAD_W: f32 = 108.0;
 /// How many steps stand side by side.
 const IN_A_ROW: u16 = 5;
 const CELL_AIR: f32 = 8.0;
+/// A legend's sample of a step's ground.
+const SWATCH: Vec2 = Vec2::new(18.0, 11.0);
 const PAD: f32 = 10.0;
 
 /// Draws the step and, while it is open, the sheet; a press on the step
@@ -275,22 +278,7 @@ fn draw_step(
     } else {
         palette::DOCK_INK
     };
-    // Whose turn it is: a full disc for mine, a ring for theirs.
-    let mark = commands
-        .spawn((
-            Node {
-                width: px(MARK),
-                height: px(MARK),
-                flex_shrink: 0.0,
-                border: UiRect::all(px(2)),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BorderColor::all(ink),
-            BackgroundColor(if next.mine { ink } else { Color::NONE }),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let mark = turn_mark(commands, next.mine, ink);
     let name = commands
         .spawn((
             Text::new(row.name().text(lang)),
@@ -301,6 +289,25 @@ fn draw_step(
         ))
         .id();
     commands.entity(chip).add_children(&[mark, name]);
+}
+
+/// Whose turn it is: a full disc for mine, a ring for theirs.
+fn turn_mark(commands: &mut Commands, mine: bool, ink: Color) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: px(MARK),
+                height: px(MARK),
+                flex_shrink: 0.0,
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BorderColor::all(ink),
+            BackgroundColor(if mine { ink } else { Color::NONE }),
+            Pickable::IGNORE,
+        ))
+        .id()
 }
 
 /// Puts the sheet away with a press outside it, as the game menu goes; the
@@ -388,29 +395,91 @@ fn fill(
                 fonts,
                 (row.name().text(lang), controls),
                 orders.stop(side, row),
-                now,
+                now.then_some(at.mine),
             );
             commands.entity(cell).insert(SeatStep { side, row });
             commands.entity(grid).add_child(cell);
         }
     }
+    let legend = legend(commands, fonts, lang, controls);
+    commands.entity(sheet).add_child(legend);
+}
+
+/// What the three grounds of a step mean, in one line under them.
+fn legend(commands: &mut Commands, fonts: &UiFonts, lang: Lang, controls: Controls) -> Entity {
+    let line = commands
+        .spawn((
+            Node {
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: px(2.0 * CELL_AIR),
+                margin: UiRect::left(px(HEAD_W + CELL_AIR)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for (stop, words) in [
+        (RailStop::Skip, Phrase::StopLegendSkip),
+        (RailStop::Stop, Phrase::StopLegendStop),
+        (RailStop::Hard, Phrase::StopLegendHard),
+    ] {
+        let part = commands
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(CHIP_AIR),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|part| {
+                part.spawn((
+                    Node {
+                        width: px(SWATCH.x),
+                        height: px(SWATCH.y),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(3)),
+                        ..default()
+                    },
+                    BackgroundColor(grounds(stop).0),
+                    BorderColor::all(palette::DIALOG_LINE),
+                    Pickable::IGNORE,
+                ));
+                part.spawn((
+                    Text::new(words.text(lang)),
+                    crate::hud::tf(fonts, controls.size(11.0)),
+                    TextColor(palette::DIALOG_SOFT),
+                    Pickable::IGNORE,
+                ));
+            })
+            .id();
+        commands.entity(line).add_child(part);
+    }
+    line
+}
+
+/// The ground and the ink of a step with this stop.
+fn grounds(stop: RailStop) -> (Color, Color) {
+    match stop {
+        RailStop::Skip => (palette::DOCK_GROUND, palette::DIALOG_SOFT),
+        RailStop::Stop => (palette::CANDLE.with_alpha(0.26), palette::DIALOG_INK),
+        RailStop::Hard => (palette::DANGER.with_alpha(0.42), palette::DIALOG_INK),
+    }
 }
 
 /// One step: dark where it is passed, lit where the table stops, red where it
-/// stops even while skipping ahead. The current one wears the candle's rim.
+/// stops even while skipping ahead. The current one (`now`, with whether the
+/// turn is mine) wears the candle's rim and the mark the bar shows it with.
 fn cell(
     commands: &mut Commands,
     fonts: &UiFonts,
     (words, controls): (&str, Controls),
     stop: RailStop,
-    now: bool,
+    now: Option<bool>,
 ) -> Entity {
-    let (ground, ink) = match stop {
-        RailStop::Skip => (palette::DOCK_GROUND, palette::DIALOG_SOFT),
-        RailStop::Stop => (palette::CANDLE.with_alpha(0.26), palette::DIALOG_INK),
-        RailStop::Hard => (palette::DANGER.with_alpha(0.42), palette::DIALOG_INK),
-    };
-    let rim = if now {
+    let (ground, ink) = grounds(stop);
+    let rim = if now.is_some() {
         palette::CANDLE
     } else {
         palette::DIALOG_LINE
@@ -423,7 +492,8 @@ fn cell(
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 padding: UiRect::horizontal(px(4)),
-                border: UiRect::all(px(if now { 2 } else { 1 })),
+                column_gap: px(CHIP_AIR),
+                border: UiRect::all(px(if now.is_some() { 2 } else { 1 })),
                 border_radius: BorderRadius::all(px(7)),
                 ..default()
             },
@@ -447,6 +517,10 @@ fn cell(
             Pickable::IGNORE,
         ))
         .id();
+    if let Some(mine) = now {
+        let mark = turn_mark(commands, mine, palette::CANDLE);
+        commands.entity(cell).add_child(mark);
+    }
     commands.entity(cell).add_child(label);
     cell
 }

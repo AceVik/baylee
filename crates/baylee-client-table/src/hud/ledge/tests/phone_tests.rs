@@ -99,7 +99,10 @@ fn speak(shelf: &mut Shelf, lang: Lang) {
 
 /// What stands on the glass and can be pressed.
 fn pressed(shelf: &mut Shelf) -> Vec<(Entity, Rect)> {
-    let all = shelf.all::<UiButton>();
+    let mut all = shelf.all::<UiButton>();
+    all.extend(shelf.all::<crate::ui_button::Reachable>());
+    all.sort_unstable();
+    all.dedup();
     let places = all.into_iter().map(|e| (e, shelf.stands(e)));
     places.filter(|(_, at)| at.width() > 1.0).collect()
 }

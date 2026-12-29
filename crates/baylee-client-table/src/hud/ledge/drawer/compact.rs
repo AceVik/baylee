@@ -1,7 +1,15 @@
 use super::{DrawerRevision, DrawerZoom, FOLDED_SCALE, SheetPill, motion};
+use crate::hud::hand::{HAND_ZONE_H, LEDGE_H};
 use crate::hud::{Feel, MenuAction, MenuButton, UiFonts, glyph, icon_tf, palette, tf, tf_bold};
+use crate::shellkit::phone;
 use baylee_client_core::{Interaction, Prompt};
 use bevy::prelude::*;
+
+/// Where a phone's pill stands: in the middle of the bar's height.
+pub(super) const IN_THE_BAR: f32 = HAND_ZONE_H - LEDGE_H + (phone::BAR - phone::CONTROL) * 0.5;
+
+/// What a phone's bar leaves it between the step and the answers.
+const ROOM: f32 = 48.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Summary {
@@ -55,7 +63,7 @@ pub(super) fn spawn(
                 action: MenuAction::FoldDecision,
             },
             Node {
-                width: percent(86),
+                width: percent(if words.phone { ROOM } else { 86.0 }),
                 max_width: px(520),
                 grid_row: GridPlacement::start(1),
                 grid_column: GridPlacement::start(1),
@@ -104,9 +112,13 @@ pub(super) fn fill(
             .id()
     };
     let lead = icon(commands, summary.icon);
+    // On a phone the pill is all that is said of a fight, so it says what
+    // comes of it.
+    let outcome = words.phone.then(|| words.review.as_ref()?.outcome());
+    let title = outcome.flatten().unwrap_or_else(|| head.title.clone());
     let title = commands
         .spawn((
-            Text::new(head.title.clone()),
+            Text::new(title),
             tf_bold(fonts, words.controls.size(13.0)),
             TextColor(palette::DOCK_INK),
             TextLayout::linebreak(bevy::text::LineBreak::NoWrap),

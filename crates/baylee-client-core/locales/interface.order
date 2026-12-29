@@ -621,6 +621,9 @@ Reset
 SwitchOn
 SwitchOff
 RailExplain
+StopLegendSkip
+StopLegendStop
+StopLegendHard
 UsePreset
 RailPresetEveryStep
 RailPresetEveryStepDetail

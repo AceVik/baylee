@@ -1723,6 +1723,12 @@ impl Duel {
         });
         let label_before = self.install_question(pending, note, seat);
         self.question_number += u64::from(!again);
+        // A phone's sheet would lie over the very cards it asks for. One the
+        // player opened stays open while the question goes on.
+        if crate::boards::answered_on_the_table(self) && (!again || self.decision_fold.any()) {
+            let seq = self.decision_seq();
+            self.decision_fold.fold(seq);
+        }
         self.dungeons.asked |= !again && self.is_my_turn_to_act();
         self.follow_the_decision(asked_before);
         self.cap_x();
@@ -1970,7 +1976,7 @@ impl Duel {
     /// answered.
     #[must_use]
     pub fn follow_due(&self) -> Option<PlayerId> {
-        if self.inspection.adjusted() || self.permanent_fan.is_some() {
+        if self.inspection.adjusted() || self.permanent_fan.is_some() || self.boards.hold() {
             return None;
         }
         let seat = self.follow_pending.filter(|_| self.follow)?;

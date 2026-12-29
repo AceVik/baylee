@@ -1771,6 +1771,7 @@ fn teardown(
             // and a second despawn is #321's warning.
             With<crate::hud::peeks::PeekColumn>,
             With<crate::hud::hand_drawer::HandTab>,
+            With<crate::hud::whose::Whose>,
         )>,
     >,
 ) {
@@ -1817,6 +1818,13 @@ pub fn plugin(app: &mut App) {
             crate::table::tear_the_slab
                 .after(run_the_tear)
                 .before(crate::table::glide),
+            crate::hud::whose::say_whose_board.after(crate::boards::follow_what_matters),
+            crate::hud::whose::count_what_is_ready.after(crate::boards::follow_what_matters),
+            crate::boards::follow_what_matters
+                .after(choose)
+                .before(follow_after_the_dwell)
+                .before(crate::table::frame_table)
+                .before(crate::table::sync_scene),
             settle_the_follow.after(crate::table::glide),
             follow_after_the_dwell.before(lay_the_interest),
         )

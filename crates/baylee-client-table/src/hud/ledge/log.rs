@@ -741,6 +741,11 @@ fn draw_all(
         let ask = assistant(commands, fonts, (lang, hit));
         let close = close(commands, fonts, (lang, hit));
         commands.entity(controls).add_children(&[ask, close]);
+        // The rim's own light lies over the first few pixels.
+        commands
+            .entity(controls)
+            .entry::<Node>()
+            .and_modify(|mut node| node.margin.top = px(phone::PAD));
         None
     } else {
         Some(head(commands, fonts, lang))
