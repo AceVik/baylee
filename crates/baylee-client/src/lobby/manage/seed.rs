@@ -9,7 +9,7 @@ use baylee_client_core::manage::desk::moments::Clock;
 use baylee_client_core::manage::desk::section::{Rights, Section};
 use baylee_client_core::manage::desk::sheet::Block;
 use baylee_client_core::manage::desk::wanted::{Answered, Trouble, Wanted};
-use baylee_client_core::manage::made_up::stand::{MadeUp, NOW};
+use baylee_client_core::manage::made_up::stand::{MadeUp, NOW, Starts};
 
 /// The time at the made-up servers: an evening in a German winter.
 pub(super) const CLOCK: Clock = Clock {
@@ -112,12 +112,16 @@ pub(super) fn stand(page: &mut Page, desk: Desk) {
 /// - `gateway`: the account administers no more than this gateway
 /// - `unwatched`: a gateway where no game is followed unseen
 /// - `older`: a gateway from before these pages
+/// - `behind`: a release that needs a newer program from its operator
+/// - `goesback`, `systemd`, `nobody`: who starts its programs ([`Starts`]) where
+///   it is not its own supervisor that has nothing to do
 /// - `part1`, `part2`: another part of the section
 /// - `open`: the first thing it lists, looked at closely
 /// - `loading`, `refused`, `ended`, `old`: no answer yet, none at all, a right
 ///   that is over, and answers from a while ago with none since
 /// - `found`: the search with something typed into it
-/// - `ask`: the question before the first thing it offers to do
+/// - `ask`: the question before the first thing it offers to do; `ask2` and so
+///   on, before the ones after it
 pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
     let words: Vec<&str> = spec.split_whitespace().collect();
     let has = |word: &str| words.contains(&word);
@@ -126,6 +130,13 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         unwatched: has("unwatched"),
         central: !has("gateway"),
         older: has("older"),
+        behind: has("behind"),
+        starts: match () {
+            () if has("goesback") => Starts::GoesBack,
+            () if has("systemd") => Starts::Server,
+            () if has("nobody") => Starts::Nobody,
+            () => Starts::Itself,
+        },
     };
     let mood = if has("loading") {
         Mood::Silent
@@ -142,6 +153,8 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         gateway: true,
         central: (!answered).then_some(who.central),
     });
+    // They were here the evening before.
+    desk.last_here(Some(CLOCK.now - 85_200));
     let press = |desk: &mut Desk, act: Act| {
         desk.press(act, "", Lang::En, CLOCK, 0.0);
     };
@@ -186,9 +199,14 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
         made_up: Some(Stood { who, mood }),
         ..Page::default()
     };
-    if has("ask")
-        && let Some(act) = first_question(&page.desk)
-    {
+    let asked = words.iter().find_map(|word| {
+        let which = word.strip_prefix("ask")?;
+        if which.is_empty() {
+            return Some(0);
+        }
+        which.parse::<usize>().ok()?.checked_sub(1)
+    });
+    if let Some(act) = asked.and_then(|which| questions(&page.desk).into_iter().nth(which)) {
         press(&mut page.desk, act);
     }
     page.open(0.0);
@@ -202,7 +220,8 @@ fn tables(block: &Block) -> Vec<&baylee_client_core::manage::desk::sheet::Table>
     }
 }
 
-fn first_question(desk: &Desk) -> Option<Act> {
+/// Every question the page can ask as it stands, the head's first.
+fn questions(desk: &Desk) -> Vec<Act> {
     use baylee_client_core::manage::desk::sheet::Control;
     let sheet = desk.sheet(Lang::En, CLOCK, 0.0);
     let asks = |control: &Control| match control {
@@ -228,5 +247,6 @@ fn first_question(desk: &Desk) -> Option<Act> {
         .iter()
         .chain(in_blocks)
         .chain(in_rows)
-        .find_map(asks)
+        .filter_map(asks)
+        .collect()
 }

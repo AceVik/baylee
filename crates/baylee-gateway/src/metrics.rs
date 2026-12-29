@@ -2,9 +2,12 @@
 //! `docs/protocol.md` §"The admin console"): the host's load, CPU, memory,
 //! disk and network, this process's open sockets and request rate, and the
 //! CPU and memory of each engine process on this machine, sampled every
-//! [`INTERVAL`] into a ring of the last hour ([`KEEP`] samples). Memory
-//! only: nothing is written anywhere, and nothing here names a person — a
-//! game's id and its process id are the most a sample says.
+//! [`INTERVAL`] into a ring of the last hour ([`KEEP`] samples), in memory
+//! only. Nothing here names a person: a game's id and its process id are the
+//! most a sample says. Beside the ring lie the day's minutes (`day`), of which
+//! the means of every quarter of an hour are kept in the store (`quarters`);
+//! what changes slowly (`machine`: sensors, disks, the certificate); and how
+//! long the database's answers took (`statements`).
 //!
 //! The host is read off `/proc`, so those fields exist on Linux; elsewhere
 //! (a developer's macOS) they are `null` and the rest — the disk through
@@ -25,12 +28,19 @@ use parking_lot::Mutex;
 
 mod answer;
 mod answer_times;
+pub(crate) mod certificate;
 mod day;
 mod host;
+pub(crate) mod machine;
+pub(crate) mod places;
+mod quarters;
+pub(crate) mod sensors;
+pub(crate) mod statements;
 mod traffic;
 
 pub use answer::{GameColumns, HostNow, MetricsHistory, MetricsSnapshot, RelayShown, SampleShown};
 pub use answer_times::{Counted, spawn_answer_times};
+pub(crate) use day::Quarters;
 pub use day::{DayHistory, ErrorCounts};
 use host::{DISK_PATH, DbReading, Reading, clock_ticks, read};
 pub use traffic::{Totals, Traffic};
@@ -118,6 +128,9 @@ struct Inner {
     load: Option<[f32; 3]>,
     /// The database's size, from the last reading that asked for it.
     db_size: Option<u64>,
+    /// How long a free connection to it was waited for last, in milliseconds,
+    /// and how many are open and in use.
+    db_pool: DbReading,
     /// What passed through each running game over the last interval.
     relay: Vec<RelayShown>,
 }
@@ -154,6 +167,32 @@ pub(crate) struct DayShown {
     pub(crate) errors: ErrorCounts,
 }
 
+/// The way to the database: this gateway's connections.
+/// @openapi
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub(crate) struct PoolShown {
+    /// @description How long a free one was waited for last, in milliseconds.
+    pub(crate) wait_ms: Option<f64>,
+    /// @description How long the shortest question took last, in milliseconds;
+    /// `null` while the database does not answer.
+    pub(crate) answer_ms: Option<f64>,
+    /// @description How many are open.
+    pub(crate) open: Option<u32>,
+    /// @description Of them in use.
+    pub(crate) busy: Option<u32>,
+}
+
+/// The last five to ten minutes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Lately {
+    /// The share of all cores that was busy.
+    pub(crate) cpu: Option<f64>,
+    /// How long games took to answer, in milliseconds; `None` where nobody acted.
+    pub(crate) answer_ms: Option<f64>,
+    /// How many requests failed in the last hour.
+    pub(crate) errors: u64,
+}
+
 /// The sampler's state: the ring, the day's minutes and the request counters.
 pub struct Metrics {
     /// Every request the public router served; bumped by [`count`].
@@ -162,6 +201,8 @@ pub struct Metrics {
     failed: AtomicU64,
     facts: Facts,
     inner: Mutex<Inner>,
+    /// What is known of the machine beside the samples.
+    machine: Mutex<machine::Machine>,
 }
 
 impl Default for Metrics {
@@ -189,9 +230,73 @@ impl Metrics {
                 host_uptime: None,
                 load: None,
                 db_size: None,
+                db_pool: DbReading::default(),
                 relay: Vec::new(),
             }),
+            machine: Mutex::default(),
         }
+    }
+
+    /// What is known of the machine beside the samples.
+    pub(crate) fn machine(&self) -> machine::Machine {
+        self.machine.lock().clone()
+    }
+
+    /// The operating system, the load averages and how long the machine runs.
+    pub(crate) fn host(&self) -> (&'static str, Option<[f64; 3]>, Option<u64>) {
+        let inner = self.inner.lock();
+        let load = inner.load.map(|load| load.map(f64::from));
+        (self.facts.platform, load, inner.host_uptime)
+    }
+
+    /// Memory: how much there is, and how much of it is in use.
+    pub(crate) fn memory(&self) -> Option<(u64, u64)> {
+        let inner = self.inner.lock();
+        let used = inner.ring.back().and_then(|sample| sample.mem_used);
+        inner.mem_total.zip(used)
+    }
+
+    /// The engine processes of the last sample.
+    pub(crate) fn engines(&self) -> Vec<GameSample> {
+        let inner = self.inner.lock();
+        inner
+            .ring
+            .back()
+            .map_or_default(|sample| sample.games.clone())
+    }
+
+    /// The way to the database at the last sample.
+    pub(crate) fn pool(&self) -> PoolShown {
+        let inner = self.inner.lock();
+        let of = inner.db_pool;
+        PoolShown {
+            wait_ms: of.wait_ms,
+            answer_ms: of.ms,
+            open: of.open,
+            busy: of.busy,
+        }
+    }
+
+    /// The last minutes as of `now`: what an administrator is shown as now.
+    pub(crate) fn lately(&self, now: u64) -> Lately {
+        let inner = self.inner.lock();
+        let history = inner.day.history(now, 1, 300);
+        // The step that has just begun says little alone.
+        let mean = |column: &[Option<f64>]| {
+            let last: Vec<f64> = column.iter().rev().take(2).flatten().copied().collect();
+            let count = u32::try_from(last.len()).ok().filter(|count| *count > 0)?;
+            Some(last.iter().sum::<f64>() / f64::from(count))
+        };
+        Lately {
+            cpu: mean(&history.cpu),
+            answer_ms: mean(&history.answer_ms),
+            errors: inner.day.errors(now).last_hour,
+        }
+    }
+
+    /// What was measured in the quarter of an hour that began at `at`.
+    fn quarter(&self, at: u64) -> Vec<(&'static str, f64)> {
+        self.inner.lock().day.quarter(at)
     }
 
     /// One more request served.
@@ -206,7 +311,7 @@ impl Metrics {
     }
 
     /// The last `hours` as of `now`, in steps of `step_secs`.
-    pub(crate) fn day(&self, now: u64, hours: u8, step_secs: u32) -> DayShown {
+    pub(crate) fn day(&self, now: u64, hours: u16, step_secs: u32) -> DayShown {
         let inner = self.inner.lock();
         let used = inner.ring.back().and_then(|sample| sample.disk_used);
         DayShown {
@@ -236,10 +341,18 @@ impl Metrics {
         inner.host_uptime = reading.host_uptime;
         inner.load = reading.load;
         inner.db_size = reading.db.size.or(inner.db_size);
+        inner.db_pool = reading.db;
+        let before = inner.last.as_ref().map(|last| &last.reading);
+        self.machine.lock().read(before, &reading);
         let since = inner.last.as_ref().map_or(0, |last| last.failed);
-        inner
-            .day
-            .add(&sample, relay.len(), failed.saturating_sub(since));
+        inner.day.add(
+            &sample,
+            day::Now {
+                people: reading.people,
+                games: relay.len(),
+                errors: failed.saturating_sub(since),
+            },
+        );
         inner.relay = relay;
         if inner.ring.len() == KEEP {
             inner.ring.pop_front();
@@ -472,15 +585,24 @@ pub async fn count(
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     state.metrics.served();
-    let answer = next.run(request).await;
+    let method = request.method().clone();
+    let route = request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .cloned();
+    let route = move || route.map(|route| route.as_str().to_owned());
+    let answer = crate::faults::watched(method, route, next.run(request)).await;
     if answer.status().is_server_error() {
         state.metrics.failed();
     }
     answer
 }
 
-/// Samples every [`INTERVAL`] for as long as the process runs.
+/// Samples every [`INTERVAL`] for as long as the process runs, and looks after
+/// what is measured more rarely.
 pub fn spawn(state: crate::Shared) {
+    machine::spawn(&state);
+    quarters::spawn(state.clone());
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -494,6 +616,7 @@ pub fn spawn(state: crate::Shared) {
             reading.remote = measured_by_agents(&state, &reading);
             reading.traffic = traffic(&state);
             reading.db = ask(&state.db, round.is_multiple_of(SIZE_EVERY)).await;
+            reading.people = u32::try_from(crate::admin::online_ids(&state).len()).ok();
             round = round.wrapping_add(1);
             state
                 .metrics
@@ -574,7 +697,12 @@ async fn ask(db: &sea_orm::DatabaseConnection, size: bool) -> DbReading {
     use sea_orm::{ConnectionTrait as _, DatabaseBackend, Statement};
     let pool = db.get_postgres_connection_pool();
     let idle = u32::try_from(pool.num_idle()).unwrap_or(u32::MAX);
-    let busy = Some(pool.size().saturating_sub(idle));
+    let open = pool.size();
+    let busy = Some(open.saturating_sub(idle));
+    let waited = Instant::now();
+    let free = tokio::time::timeout(DB_WAIT, pool.acquire()).await;
+    let wait_ms = matches!(free, Ok(Ok(_))).then(|| waited.elapsed().as_secs_f64() * 1000.0);
+    drop(free);
     let ask = |sql: &'static str| {
         let question = Statement::from_string(DatabaseBackend::Postgres, sql);
         tokio::time::timeout(DB_WAIT, async move { db.query_one_raw(question).await })
@@ -594,7 +722,9 @@ async fn ask(db: &sea_orm::DatabaseConnection, size: bool) -> DbReading {
     }
     DbReading {
         ms,
+        wait_ms,
         busy,
+        open: Some(open),
         size: bytes,
     }
 }
@@ -729,6 +859,7 @@ mod tests {
                 ms: Some(0.5),
                 busy: Some(1),
                 size: Some(123),
+                ..host::DbReading::default()
             },
             ..Reading::default()
         };

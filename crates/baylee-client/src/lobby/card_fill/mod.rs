@@ -954,6 +954,7 @@ mod tests {
                     column,
                     said: baylee_client_core::settings_map::Scope::Device,
                     signed_in: false,
+                    asked: false,
                 };
                 let holder = block(&mut out, &state);
                 commands.entity(column).add_child(holder);

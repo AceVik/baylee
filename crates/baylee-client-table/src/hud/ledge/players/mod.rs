@@ -84,11 +84,15 @@
 use super::*;
 use crate::hud::Hint;
 use crate::participant_names::AiSign;
+use crate::shellkit::phone;
 use crate::ui_button::UiButton;
 use baylee_client_core::aiplayers::AiKind;
 use baylee_client_core::board::SeatRole;
 use baylee_client_core::seatplate::{Detail, SeatPlate};
+use baylee_client_core::tableview::TableFrame;
 use baylee_view::SeatView;
+
+mod plate;
 
 /// A chip's two lines, at step L: the name and life, then the details.
 const LINE_1: f32 = 18.0;
@@ -213,6 +217,8 @@ pub(in crate::hud) enum Tier {
     Compact,
     /// Two initials, life; the hand.
     Pip,
+    /// A phone's one line: a short name, the hand, life ([`plate`]).
+    Plate,
 }
 
 impl Tier {
@@ -224,7 +230,7 @@ impl Tier {
         match self {
             Self::Full => 14,
             Self::Mid => 10,
-            Self::Compact => 7,
+            Self::Compact | Self::Plate => 7,
             Self::Pip => 2,
         }
     }
@@ -238,7 +244,7 @@ impl Tier {
             (_, Detail::Hand { .. })
             | (Self::Full | Self::Mid, _)
             | (Self::Compact, Detail::Poison(_) | Detail::Commander(_) | Detail::Ring(_)) => true,
-            (Self::Compact | Self::Pip, _) => false,
+            (Self::Compact | Self::Pip | Self::Plate, _) => false,
         }
     }
 
@@ -406,7 +412,7 @@ impl SeatFacts {
         let (name, _) = crate::rank_art::table::name_parts(
             profile.as_ref().map_or(&self.name, |(_, name)| name),
         );
-        if self.role == SeatRole::House && tier == Tier::Compact {
+        if self.role == SeatRole::House && matches!(tier, Tier::Compact | Tier::Plate) {
             // The AI type already occupies the portrait. Spend the freed
             // space on a complete short label such as "Solide 3".
             shorten(&name, Tier::Mid)
@@ -432,7 +438,7 @@ impl SeatFacts {
     fn name_mark(&self, tier: Tier) -> Option<char> {
         if self.lost() {
             Some(glyph::SKULL)
-        } else if tier == Tier::Pip {
+        } else if matches!(tier, Tier::Pip | Tier::Plate) {
             None
         } else if self.role == SeatRole::Away {
             Some(glyph::AWAY)
@@ -475,6 +481,7 @@ pub struct PlayersStrip;
 /// A seat's chip, which outlives every redraw of what is written on it:
 /// the hover's warmth and the three edges' movements are on this entity.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct PlayerButton {
     /// The seat.
     pub(in crate::hud) player: PlayerId,
@@ -815,15 +822,22 @@ pub fn sync_players(
     };
     let lang = Lang::of(&settings.lang);
     let controls = layout.as_deref().map_or_default(|s| s.controls);
-    let step = settings
-        .text_size
-        .factor()
-        .max((controls.hit / CHIP_H).min(1.6));
+    // On a phone the chips stand in a column down the window's left edge:
+    // the bar under the table is the question's, end to end.
+    let column = window.is_some_and(|w| TableFrame::of(w.x, w.y) == TableFrame::Phone);
+    let step = if column {
+        settings.text_size.factor().clamp(1.0, plate::STEP_MOST)
+    } else {
+        settings
+            .text_size
+            .factor()
+            .max((controls.hit / CHIP_H).min(1.6))
+    };
     let seats = roster(&duel, lang);
     // Two plates fit beside the sheet over a finger's tray and stay down. On
     // a phone the tray itself can be wider than that sheet (a payment with a
     // sentence before it), and the plates stood on its first word.
-    let margin = px(if seats.len() <= 2 && !controls.roomy() {
+    let margin = px(if column || seats.len() <= 2 && !controls.roomy() {
         0.
     } else {
         controls.rise()
@@ -844,7 +858,13 @@ pub fn sync_players(
         window_w
     };
     let next = PlayersRevision {
-        tier: (!seats.is_empty()).then(|| Tier::fitting(fitting, &seats, sides.len(), step, lang)),
+        tier: (!seats.is_empty()).then(|| {
+            if column {
+                Tier::Plate
+            } else {
+                Tier::fitting(fitting, &seats, sides.len(), step, lang)
+            }
+        }),
         seats,
         lang: Some(lang),
         step: Some(step_key(step)),
@@ -866,17 +886,25 @@ pub fn sync_players(
     if *seen != want_seen {
         *seen = want_seen;
     }
-    let tall = px(PLAYERS_STRIP_H * step);
-    if node.height != tall {
-        node.height = tall;
-    }
+    let place = column.then(|| {
+        // The bar rises with the hand, and nothing lies over it.
+        let floor = crate::hud::hand_drawer::bar_top(window.map_or(0., |w| w.y), &duel);
+        let most = (floor - phone::TOP - COLUMN_AIR).max(phone::PLATE_H);
+        plate::column(most, next.seats.len(), step)
+    });
+    stand(&mut node, place, PLAYERS_STRIP_H * step);
     // Never past the owed strip's room: a row the narrowest tier cannot fit
     // (eight busy seats on a phone at the largest text step) is cut at the
     // window rather than run off it; every seat is still on the table.
     let widest = px((window_w - 2.0 * EDGE - owed_reserve(window_w)).max(0.0));
-    if node.max_width != widest {
+    let overflow = if column {
+        node.overflow
+    } else {
+        Overflow::scroll_x()
+    };
+    if node.max_width != widest || node.overflow != overflow {
         node.max_width = widest;
-        node.overflow = Overflow::scroll_x();
+        node.overflow = overflow;
     }
     let tier = next.tier.unwrap_or(Tier::Full);
     let still = prefs.all().reduce_motion;
@@ -926,13 +954,14 @@ pub fn sync_players(
         for kid in kids.into_iter().flatten() {
             commands.entity(*kid).try_despawn();
         }
+        plate::ground(&mut commands, strip, column);
         let mut last_side = None;
         let row: Vec<Entity> = next
             .seats
             .iter()
             .enumerate()
             .map(|(at, facts)| {
-                let gap = if at == 0 {
+                let gap = if at == 0 || column {
                     0.0
                 } else if facts.team.is_none() || facts.team != last_side {
                     GAP_TEAMS
@@ -949,6 +978,29 @@ pub fn sync_players(
         crate::hud::replace_children_if_alive(&mut commands, strip, &row);
     }
     *revision = next;
+}
+
+/// The air between the column's foot and the bar under it.
+const COLUMN_AIR: f32 = 2.0;
+
+/// Stands the strip as the shelf's row, `tall`, or as a phone's column.
+fn stand(node: &mut Mut<Node>, column: Option<Node>, tall: f32) {
+    let want = column.map_or_else(
+        || Node {
+            height: px(tall),
+            margin: node.margin,
+            max_width: node.max_width,
+            overflow: node.overflow,
+            ..strip_node(StripSide::Left)
+        },
+        |column| Node {
+            max_width: node.max_width,
+            ..column
+        },
+    );
+    if **node != want {
+        **node = want;
+    }
 }
 
 /// The ground a seat's chip rests on: fainter for a chair that is away.
@@ -1211,6 +1263,7 @@ fn spawn_button(
     lang: Lang,
     tier: Tier,
 ) -> Entity {
+    let on_a_phone = tier == Tier::Plate;
     let ground = ground_of(facts);
     let badge = commands
         .spawn(control_badge_bundle(fonts, facts.player, step))
@@ -1292,6 +1345,14 @@ fn spawn_button(
         ))
         .id();
     commands.entity(chip).add_children(&[badge, guest]);
+    if on_a_phone {
+        plate::shape(commands, chip, badge, step);
+        if facts.own {
+            let ready = crate::hud::whose::beside_the_plate(commands, fonts, step);
+            commands.entity(chip).add_child(ready);
+        }
+        return chip;
+    }
     let size = socket_size(tier, step);
     let inset = (CHIP_H * step - 2.0 - size) * 0.5;
     crate::rank_art::table::surface(commands, chip, facts.player, size, inset);
@@ -1332,6 +1393,32 @@ pub(in crate::hud) fn line_node(kind: TagKind) -> (Node, BackgroundColor, Pickab
         BackgroundColor(ink),
         Pickable::IGNORE,
     )
+}
+
+/// A seat's life in Bold, red when it is low and lit for a moment when it
+/// changed.
+fn life(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    facts: &SeatFacts,
+    size: f32,
+    ink: Color,
+    flash: Option<bool>,
+) -> Entity {
+    let rest = if facts.plate.life <= LIFE_LOW {
+        palette::DANGER
+    } else {
+        ink
+    };
+    let said = facts.plate.life.to_string();
+    let life = text(commands, &fonts.bold, fonts, &said, size, rest, 0.0);
+    if let Some(gain) = flash {
+        let from = if gain { palette::HEAL } else { palette::DANGER };
+        commands
+            .entity(life)
+            .insert((LifeFlash { from, rest, t: 0.0 }, TextColor(from)));
+    }
+    life
 }
 
 /// The seat a [`Hint`] names: the hint adds the turn's and the wait's words
@@ -1376,6 +1463,9 @@ fn write(
     } else {
         ink
     };
+    if tier == Tier::Plate {
+        return plate::write(commands, fonts, facts, step, (name_ink, soft, ink), flash);
+    }
     let size = socket_size(tier, step);
     let words = commands
         .spawn((
@@ -1488,11 +1578,6 @@ fn write(
         ))
         .id();
     {
-        let life_ink = if facts.plate.life <= LIFE_LOW {
-            palette::DANGER
-        } else {
-            ink
-        };
         if tier != Tier::Pip {
             let heart = icon(
                 commands,
@@ -1508,31 +1593,13 @@ fn write(
                 ChildOf(socket),
             ));
         }
-        let life = text(
-            commands,
-            &fonts.bold,
-            fonts,
-            &facts.plate.life.to_string(),
-            crate::hud::seatbar::life_number_size(
-                facts.plate.life,
-                LIFE_PT * step,
-                size * 0.66,
-                0.0,
-            ),
-            life_ink,
+        let number = crate::hud::seatbar::life_number_size(
+            facts.plate.life,
+            LIFE_PT * step,
+            size * 0.66,
             0.0,
         );
-        if let Some(gain) = flash {
-            let from = if gain { palette::HEAL } else { palette::DANGER };
-            commands.entity(life).insert((
-                LifeFlash {
-                    from,
-                    rest: life_ink,
-                    t: 0.0,
-                },
-                TextColor(from),
-            ));
-        }
+        let life = life(commands, fonts, facts, number, ink, flash);
         commands
             .entity(life)
             .insert(bevy::text::LineHeight::Px(14.0 * step));
@@ -1802,7 +1869,9 @@ pub(in crate::hud) fn framed(duel: &Duel, player: PlayerId) -> bool {
         .settled_layout()
         .and_then(|l| l.local())
         .map_or(me, |s| s.player);
-    duel.visiting.unwrap_or(home) == player
+    // A phone's fight is laid as the duel of two, and home then too.
+    let shown = duel.visiting.or_else(|| crate::boards::shown(duel));
+    shown.unwrap_or(home) == player
 }
 
 /// Runs the three edges and the lit life (#264): the turn's line along the
@@ -1877,7 +1946,13 @@ pub fn glow_the_players(
             0.5 - 0.5 * (std::f32::consts::TAU * breath / BREATH).cos()
         };
         let lean = wait_t * if waited { depth } else { 1.0 };
-        let rim = mix(RIM, glow.colour.with_alpha(0.95), lean);
+        // On a phone the plate is where a player is chosen, and the way to
+        // the board their cards lie on: the question's gold says which.
+        let rim = if crate::boards::answers(&duel, player) {
+            crate::hud::palette::CANDLE
+        } else {
+            mix(RIM, glow.colour.with_alpha(0.95), lean)
+        };
         if *border != BorderColor::all(rim) {
             *border = BorderColor::all(rim);
         }

@@ -1167,7 +1167,11 @@ pub(super) fn spawn_test_sheet(
             None,
             place,
             false,
-            (ViewMode::Detailed, syntax_open),
+            (
+                ViewMode::Detailed,
+                syntax_open,
+                (super::super::TOP_CLEAR, super::super::HAND_ZONE_H),
+            ),
             0.0,
             &[],
             None,

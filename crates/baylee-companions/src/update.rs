@@ -7,7 +7,7 @@ use crate::launch::NEEDS_A_PROGRAM;
 use crate::parts::PACKAGE_PROGRAMS;
 use crate::record::Record;
 use crate::store::{Held, Signed, Store};
-use crate::supervisor::{Pace, Setup};
+use crate::supervisor::{Pace, Setup, given_up};
 use crate::wire::{Choice, Mode, Trouble};
 use baylee_package::Refused;
 use baylee_update::check::{CheckError, Checker};
@@ -42,6 +42,18 @@ pub(crate) enum News {
         result: String,
         /// Why the newer release is not taken, where that has a name.
         trouble: Option<Trouble>,
+        /// It could not be fetched or started, or did not come up here.
+        failed: bool,
+    },
+    /// What GitHub said of the release an administrator goes back to.
+    Back {
+        /// The order.
+        id: String,
+        /// That release.
+        to: Version,
+        /// Its package, where it is not the program the operator started; or
+        /// why nobody goes back to it.
+        came: Result<Option<Box<Held>>, crate::order::Refused>,
     },
     /// A newer release is here, checked, and runs on this machine.
     Ready {
@@ -70,6 +82,8 @@ pub(crate) struct Errands {
     pub(crate) store: Store,
     pub(crate) state: PathBuf,
     pub(crate) news: mpsc::Sender<News>,
+    /// Ends the pause between two looks.
+    pub(crate) wake: Arc<tokio::sync::Notify>,
 }
 
 /// Runs what blocks on a thread of its own.
@@ -186,8 +200,10 @@ impl Errands {
                         CheckError::RateLimited(secs) => Duration::from_secs(*secs).max(retry),
                         _ => retry,
                     };
-                    self.say(None, false, format!("GitHub could not be asked: {why}"))
-                        .await;
+                    // One that was given up here stays so while nobody answers.
+                    let bad = given_up(&setup, &Record::read(&self.state)).is_some();
+                    let said = format!("GitHub could not be asked: {why}");
+                    self.tell(None, false, said, bad).await;
                     retry = (retry * 2).min(pace.look);
                     self.pause(wait, &choice, &mut now).await;
                     continue;
@@ -201,20 +217,9 @@ impl Errands {
                 continue;
             };
             let record = Record::read(&self.state);
-            let bad = record.is_bad(&newer.to_string());
-            if bad || !here.package || mode == Mode::Tell {
-                let did;
-                let why = if bad {
-                    let why = record.why_bad(&newer.to_string());
-                    did = format!("it {why} and is not tried again");
-                    did.as_str()
-                } else if here.package {
-                    "it is not installed by itself: this gateway only tells"
-                } else {
-                    "this gateway is not the release's own program: build or fetch the new one"
-                };
-                self.say(Some(&newer), false, format!("{newer} is out; {why}"))
-                    .await;
+            let only_told = mode == Mode::Tell && record.wish != Some(newer.to_string());
+            if record.is_bad(&newer.to_string()) || !here.package || only_told {
+                self.only_tells(&record, &newer, here.package).await;
             } else if brought.as_ref() != Some(&newer) {
                 let (source, store) = (setup.source.clone(), self.store.clone());
                 let (version, keys) = (newer.to_string(), launcher.clone());
@@ -256,7 +261,35 @@ impl Errands {
         }
     }
 
+    /// `newer` is out, and why it is not taken here.
+    async fn only_tells(&self, record: &Record, newer: &Version, package: bool) {
+        let name = newer.to_string();
+        let held = record.held.contains_key(&name);
+        let bad = record.is_bad(&name);
+        let why = if held {
+            format!("it {}", record.why_bad(&name))
+        } else if bad {
+            format!("it {} and is not tried again", record.why_bad(&name))
+        } else if package {
+            "it is not installed by itself: this gateway only tells".into()
+        } else {
+            "this gateway is not the release's own program: build or fetch the new one".into()
+        };
+        let said = format!("{newer} is out; {why}");
+        self.tell(Some(newer), false, said, bad && !held).await;
+    }
+
     async fn say(&self, available: Option<&Version>, fetching: bool, result: String) {
+        self.tell(available, fetching, result, false).await;
+    }
+
+    async fn tell(
+        &self,
+        available: Option<&Version>,
+        fetching: bool,
+        result: String,
+        failed: bool,
+    ) {
         let _ = self
             .news
             .send(News::Looked {
@@ -264,11 +297,13 @@ impl Errands {
                 fetching,
                 result,
                 trouble: None,
+                failed,
             })
             .await;
     }
 
-    /// `newer` is out and is not taken.
+    /// `newer` is out and is not taken. What has a name is nobody's failure
+    /// here: another program is needed, or it is not Baylee's.
     async fn refuse(&self, newer: &Version, result: String, trouble: Option<Trouble>) {
         let _ = self
             .news
@@ -276,18 +311,20 @@ impl Errands {
                 available: Some(newer.to_string()),
                 fetching: false,
                 result,
+                failed: trouble.is_none(),
                 trouble,
             })
             .await;
     }
 
-    /// Waits; an administrator who changes the switch, or the news that this
-    /// is a release's own program, ends it at once.
+    /// Waits; an administrator who changes the switch or orders a look, or the
+    /// news that this is a release's own program, ends it at once.
     async fn pause(&self, wait: Duration, choice: &Choice, now: &mut watch::Receiver<Now>) {
         let until = tokio::time::Instant::now() + wait;
         while tokio::time::Instant::now() < until {
             tokio::select! {
                 () = tokio::time::sleep(self.setup.pace.tick) => {}
+                () = self.wake.notified() => return,
                 changed = now.changed() => {
                     if changed.is_err() {
                         // The supervisor is ending, and this task with it.

@@ -778,7 +778,7 @@ fn ready_word_font(
 fn paint(
     journey: Res<Journey>,
     time: Res<Time<Real>>,
-    (prefs, settings, fonts, assets, lobby, theme, scale): (
+    (prefs, settings, fonts, assets, lobby, theme, scale, input): (
         Option<Res<crate::prefs::Prefs>>,
         Option<Res<crate::settings::ClientSettings>>,
         Option<Res<UiFonts>>,
@@ -786,6 +786,7 @@ fn paint(
         Option<Res<crate::lobby::LobbyState>>,
         Option<Res<crate::feltmat::ActiveTableTheme>>,
         Option<Res<UiScale>>,
+        Option<Res<crate::shellkit::InputClass>>,
     ),
     windows: Query<&Window, With<PrimaryWindow>>,
     socket: Option<Res<crate::lobby::ranked::native::RankedSocket>>,
@@ -1003,12 +1004,18 @@ fn paint(
             1 => status.as_str(),
             2 => Phrase::ArrivalTableSteps.text(lang),
             4 => "B A Y L E E",
-            _ => if lobby.is_some() {
-                Phrase::ArrivalLeave
-            } else {
-                Phrase::ArrivalLeaveTable
+            _ => {
+                let leave = if lobby.is_some() {
+                    Phrase::ArrivalLeave
+                } else {
+                    Phrase::ArrivalLeaveTable
+                };
+                if input.as_deref() == Some(&crate::shellkit::InputClass::Touch) {
+                    leave.without_its_key(lang)
+                } else {
+                    leave.text(lang)
+                }
             }
-            .text(lang),
         };
         if text.0 != value {
             value.clone_into(&mut text.0);

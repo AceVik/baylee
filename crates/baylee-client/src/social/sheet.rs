@@ -115,6 +115,7 @@ pub(crate) struct SheetList;
 
 /// A press on a sheet.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum SheetPress {
     Close,
     GotIt,

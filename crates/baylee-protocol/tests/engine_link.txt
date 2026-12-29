@@ -328,6 +328,7 @@ baylee.v1.StartEngine.engine_token = 2: type_string
 baylee.v1.StartEngine.execution = 4: type_bytes
 baylee.v1.StartEngine.game_id = 1: type_string
 baylee.v1.StartEngine.gateway_url = 3: type_string
+baylee.v1.StartEngine.kind = 5: type_string
 baylee.v1.StartingCounter.amount = 2: type_uint32
 baylee.v1.StartingCounter.kind = 1: type_string
 baylee.v1.StartingCounters.counters = 3: baylee.v1.StartingCounter repeated

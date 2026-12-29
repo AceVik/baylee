@@ -9,6 +9,8 @@
 use std::{fmt, io, io::Write, time::Duration};
 
 pub mod frame;
+#[cfg(feature = "log")]
+pub mod log;
 #[cfg(feature = "watch")]
 mod watch;
 #[cfg(feature = "watch")]
@@ -35,6 +37,22 @@ pub fn supervised() -> bool {
 fn named(value: Option<&std::ffi::OsStr>) -> bool {
     value.is_some_and(|value| !value.is_empty())
 }
+
+/// A panic's source file without where it lay when it was built:
+/// `/home/ada/.cargo/registry/src/index-1/tokio-1.0.0/src/task.rs` is
+/// `tokio-1.0.0/src/task.rs`.
+#[must_use]
+pub fn source(file: &str) -> &str {
+    let slash = ['/', '\\'];
+    let drive = file.as_bytes().get(1) == Some(&b':');
+    if !file.starts_with(slash) && !drive {
+        return file;
+    }
+    let from = |end: usize| file[..end].rfind(slash).map_or(0, |at| at + 1);
+    let own = file.rfind("/src/").or_else(|| file.rfind("\\src\\"));
+    &file[own.map_or_else(|| from(file.len()), from)..]
+}
+
 /// One complete outer operation is starting.
 pub const BUSY: u8 = 1;
 /// Initialization or one complete outer operation has finished.

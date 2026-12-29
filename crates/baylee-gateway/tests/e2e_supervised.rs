@@ -4,8 +4,9 @@
 //! `e2e_processes`.
 
 use crate::common::{self, Gateway, http, json_field};
+use crate::e2e_administration::{give, post, signed};
 use crate::e2e_local_agents::{hear, over_unix, say};
-use crate::e2e_manage::{COLLEAGUE, House, PLAYER};
+use crate::e2e_manage::{ADMIN, COLLEAGUE, House, PLAYER};
 use crate::stub_central::{Stub, linked};
 use baylee_client_core::manage::asks::Order;
 use baylee_client_core::manage::server::{Server, UpdateMode, UpdateStage};
@@ -21,7 +22,7 @@ use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
 /// What a gateway is given to have a supervisor.
-fn supervised(run: &Path) -> Vec<(&'static str, String)> {
+pub(crate) fn supervised(run: &Path) -> Vec<(&'static str, String)> {
     let run = run.display().to_string();
     vec![
         (SUPERVISED_VAR, run.clone()),
@@ -163,20 +164,19 @@ async fn a_supervised_gateway_tells_its_administrator_how_it_stands() {
     // A newer release waits: no ranked game is held up for nothing.
     let updates = page(&house).updates.expect("the supervisor said");
     assert_eq!(updates.mode, UpdateMode::Install);
-    let choose = |house: &House, bearer: &str, order: &Order| {
-        let body = order.body("").to_string();
-        http(house.port(), "POST", &order.path(), Some(bearer), &body)
+    let choose = |house: &House, bearer: &str, key: u8, order: &Order| {
+        let token = house.stub.order_token(house.port(), key, 0, signed(order));
+        post(house, bearer, order, &token)
     };
-    let only_tell = Order::UpdateMode(UpdateMode::Tell);
+    let yes_to = |version| Order::update_yes(version).expect("a version");
+    let only_tell = Order::update_mode(UpdateMode::Tell).expect("a switch");
     let player = linked(&house.gw, &house.stub, PLAYER);
-    assert_eq!(choose(&house, &player, &only_tell).0, 401);
+    assert_eq!(choose(&house, &player, PLAYER, &only_tell).0, 401);
     assert_eq!(Choice::read(run.path()), Choice::default());
-    assert_eq!(choose(&house, &admin, &only_tell).0, 204);
+    assert_eq!(choose(&house, &admin, ADMIN, &only_tell).0, 204);
     assert_eq!(Choice::read(run.path()).mode, Some(Mode::Tell));
-    let yes = Order::UpdateYes {
-        version: "9.9.10".into(),
-    };
-    assert_eq!(choose(&house, &admin, &yes).0, 409, "nobody asked");
+    let yes = yes_to("9.9.10");
+    assert_eq!(choose(&house, &admin, ADMIN, &yes).0, 409, "nobody asked");
 
     told.update.mode = Mode::Tell;
     told.update.locked = true;
@@ -189,17 +189,52 @@ async fn a_supervised_gateway_tells_its_administrator_how_it_stands() {
             .filter(|updates| updates.stage == UpdateStage::Asks && updates.locked)
     })
     .await;
-    assert_eq!(choose(&house, &admin, &only_tell).0, 409, "it is locked");
-    let wrong = Order::UpdateYes {
-        version: "9.9.11".into(),
-    };
-    assert_eq!(choose(&house, &admin, &wrong).0, 409);
+    assert_eq!(
+        choose(&house, &admin, ADMIN, &only_tell).0,
+        409,
+        "it is locked"
+    );
+    let wrong = yes_to("9.9.11");
+    assert_eq!(choose(&house, &admin, ADMIN, &wrong).0, 409);
     let colleague = house.stub.sign_in_admin(house.port(), COLLEAGUE, 0);
-    assert_eq!(choose(&house, &colleague, &yes).0, 204);
+    assert_eq!(choose(&house, &colleague, COLLEAGUE, &yes).0, 204);
     let chosen = Choice::read(run.path());
     assert_eq!(chosen.yes.as_deref(), Some("9.9.10"));
     assert_eq!(chosen.mode, Some(Mode::Tell), "one does not undo the other");
-    assert!(house.gw.logs().contains("updates.choose"));
+    let logs = house.gw.logs();
+    assert!(logs.contains("switch.set") && logs.contains("update.agree"));
+}
+
+/// What the supervisor passes on of the agent's log stands beside the gateway's
+/// own lines, and is counted where it is grave.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_supervised_gateway_shows_what_its_agent_says() {
+    let run = tempfile::tempdir().expect("a directory");
+    let house = House::with("supervised_log", &supervised(run.path()));
+    let admin = house.admin();
+    let lines = std::os::unix::net::UnixDatagram::unbound().expect("a socket");
+    let line = "agent\t2026-12-29T15:00:00.123456Z ERROR baylee_agent: engine wait failed \
+                game_id=\"g-1\" peer=203.0.113.9:4711";
+    lines
+        .send_to(line.as_bytes(), run.path().join("lines.sock"))
+        .expect("the gateway listens");
+    let read = |path: &str| {
+        let (status, body) = house.get(Some(&admin), path);
+        assert_eq!(status, 200, "{body}");
+        body
+    };
+    soon("the line is there", &house.gw, || {
+        let body = read("/manage/log?level=error&find=engine%20wait");
+        body.contains(r#""said":"engine wait failed game_id=\"g-1\"""#)
+            .then_some(())
+    })
+    .await;
+    soon("it is counted", &house.gw, || {
+        read("/manage/errors?days=1")
+            .contains("engine wait failed")
+            .then_some(())
+    })
+    .await;
 }
 
 /// Reads the lobby on until it names `wanted` as the newest release; it moves
@@ -410,10 +445,12 @@ async fn the_supervisor_hears_of_the_engines_that_broke() {
 /// Whoever runs the programs themselves has no switch here.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_operator_s_own_programs_are_not_updated_from_the_page() {
-    let house = House::new("supervised_not");
-    let order = Order::UpdateMode(UpdateMode::Off);
-    let (path, body) = (order.path(), order.body("").to_string());
-    let (status, said) = http(house.port(), "POST", &path, Some(&house.admin()), &body);
+    let house = House::with(
+        "supervised_not",
+        &[("BAYLEE_ADMIN_ORDERS", "all".to_owned())],
+    );
+    let order = Order::update_mode(UpdateMode::Off).expect("a switch");
+    let (status, said) = give(&house, &house.admin(), &order);
     assert_eq!(status, 404, "{said}");
 }
 

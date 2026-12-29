@@ -544,8 +544,11 @@ pub(crate) fn printing_picker(
     }
     commands.entity(foot).add_children(&[close_foot, add]);
     commands.entity(panel).add_child(foot);
-    let hint = note(commands, fonts, metrics, Phrase::PickerHint.text(lang));
-    commands.entity(panel).add_child(hint);
+    // It names keys, which a finger has none of.
+    if !metrics.finger {
+        let hint = note(commands, fonts, metrics, Phrase::PickerHint.text(lang));
+        commands.entity(panel).add_child(hint);
+    }
 
     if let Some(popup) = set_popup(commands, fonts, metrics, lang, picker, None) {
         commands.entity(shade).add_child(popup);

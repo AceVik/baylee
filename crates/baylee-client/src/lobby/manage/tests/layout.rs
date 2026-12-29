@@ -34,7 +34,11 @@ fn bench((width, height): (u32, u32), lang: Lang) -> App {
         .init_resource::<Right>()
         .init_resource::<Page>();
     crate::ui_button::install(&mut app);
-    app.add_systems(Update, (typed, ask, draw::draw, question::draw).chain())
+    // Under a question the page is hidden: what is seen is told by this alone.
+    app.init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>()
+        .add_plugins(bevy::camera::visibility::VisibilityPlugin)
+        .add_systems(Update, (typed, ask, draw::draw, question::draw).chain())
         .add_systems(
             PostUpdate,
             (
@@ -122,6 +126,9 @@ fn seen(app: &mut App) -> Vec<Seen> {
 fn faults(app: &mut App, window: Vec2) -> Vec<String> {
     let mut wrong = Vec::new();
     let seen = seen(app);
+    if seen.len() < 3 {
+        wrong.push(format!("next to nothing is seen: {}", seen.len()));
+    }
     for (at, one) in seen.iter().enumerate() {
         // A list that scrolls shows part of a line at its ends, never at its
         // sides.
@@ -206,7 +213,15 @@ fn the_states_and_the_questions_stand_at_every_size() {
             "players ask",
             "notices ask",
             "ai-players ask",
-            "server ask",
+            "services ask",
+            "services goesback",
+            "services systemd",
+            "services nobody",
+            "database ask",
+            "database systemd",
+            "settings ask",
+            "gateways ask",
+            "accounts open ask",
         ] {
             seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, spec);
             settle(&mut app);
@@ -236,5 +251,30 @@ fn the_section_one_comes_to_stands_in_view_in_the_side_list() {
             entry.min.y >= list.min.y - 1.0 && entry.max.y <= list.max.y + 1.0,
             "{spec}: {entry:?} in {list:?}"
         );
+    }
+}
+
+/// Where a window is as low as a phone the names of the list would take a fifth
+/// of its width: there its icons stand alone, and the page says which it is.
+#[test]
+fn the_list_folds_to_its_icons_in_a_low_window_and_the_page_says_its_name() {
+    let says = |size: (u32, u32), touch: bool| -> Vec<String> {
+        let mut app = bench(size, Lang::En);
+        if !touch {
+            app.insert_resource(InputClass::default());
+        }
+        seed::page(&mut app.world_mut().resource_mut::<Page>(), 40, "services");
+        settle(&mut app);
+        seen(&mut app).into_iter().map(|seen| seen.text).collect()
+    };
+    for touch in [true, false] {
+        let low = says((844, 390), touch);
+        assert!(!low.iter().any(|text| text == "Card use"), "{low:?}");
+        let named = low.iter().filter(|text| *text == "Services and updates");
+        assert_eq!(named.count(), 1, "{low:?}");
+    }
+    let high = says((1920, 1080), false);
+    for text in ["Card use", "Play", "People"] {
+        assert!(high.iter().any(|seen| seen == text), "{text}: {high:?}");
     }
 }

@@ -287,7 +287,10 @@ pub enum Order {
         /// The websocket the engine dials.
         gateway_url: String,
         /// The exact artifact selected by the gateway; malformed metadata is refused.
-        execution: Option<baylee_protocol::execution::Identity>,
+        execution: Option<Box<baylee_protocol::execution::Identity>>,
+        /// What it is for, in one word, for the log alone; empty from a
+        /// gateway before the field.
+        kind: String,
     },
     /// Stop the engine for a game.
     Stop {
@@ -315,7 +318,9 @@ pub fn order(envelope: Envelope) -> Order {
             gateway_url: start.gateway_url,
             execution: baylee_protocol::execution::Identity::from_hostable_metadata(
                 &start.execution,
-            ),
+            )
+            .map(Box::new),
+            kind: start.kind,
         },
         Some(v1::envelope::Msg::StopEngine(stop)) => Order::Stop {
             game_id: stop.game_id,

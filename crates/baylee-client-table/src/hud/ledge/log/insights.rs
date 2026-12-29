@@ -119,7 +119,7 @@ pub(crate) fn update(
 pub(crate) fn topics(
     commands: &mut Commands,
     fonts: &UiFonts,
-    lang: Lang,
+    (lang, hit): (Lang, f32),
     filter: Option<Topic>,
 ) -> Entity {
     let strip = commands
@@ -165,7 +165,7 @@ pub(crate) fn topics(
                     flex_basis: px(0),
                     flex_grow: 1.0,
                     min_width: px(44),
-                    height: px(44),
+                    height: px(hit),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     column_gap: px(5),

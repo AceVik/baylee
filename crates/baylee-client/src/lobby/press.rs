@@ -11,6 +11,7 @@ use super::*;
 /// One variant per screen, each carrying that screen's own presses, which
 /// are defined and handled beside the screen that draws them.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum Press {
     /// Baylee's local photograph album.
     Memorial(super::memorial::MemorialPress),

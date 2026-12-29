@@ -7,10 +7,11 @@ use bevy::prelude::*;
 use crate::pad::Pads;
 use crate::shellkit::hands::Hands;
 
-/// The harness, bevy's own input and the client's controller.
+/// The harness, bevy's own input, the client's buttons and its controller.
 fn app() -> (App, impl Fn(&mut App, &str) -> String) {
     let (mut app, tx) = harness();
     app.add_plugins((InputPlugin, bevy::time::TimePlugin))
+        .add_plugins(crate::ui_button::UiButtonPlugin)
         .init_resource::<Hands>()
         .init_resource::<crate::shellkit::InputClass>()
         .add_systems(

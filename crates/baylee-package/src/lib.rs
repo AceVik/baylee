@@ -54,7 +54,7 @@ pub const GLIBC: &str = "2.35";
 /// Every program a package holds, and what this deploy needs from one. The
 /// engines are the three profiled variants (`baylee_pgo::EngineArtifact`);
 /// the Tower's and Adventure's are installed only where their units are.
-pub const PROGRAMS: [&str; 18] = [
+pub const PROGRAMS: [&str; 19] = [
     "baylee-gateway",
     "baylee-catalog",
     "run-deploy-hooks",
@@ -62,6 +62,7 @@ pub const PROGRAMS: [&str; 18] = [
     "baylee-deploy",
     "baylee-invite",
     "baylee-reboot",
+    "baylee-orders",
     "baylee-feedback",
     "baylee-seat",
     "baylee-seathost",

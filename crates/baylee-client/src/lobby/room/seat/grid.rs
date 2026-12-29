@@ -251,6 +251,15 @@ mod tests {
             let world = app.world_mut();
             let mut controls =
                 world.query::<(&Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>();
+            // Four seats and the bar between them stand whole between the
+            // room's title and the window's foot.
+            let mut cards = world.query_filtered::<Entity, With<crate::social::window::RoomSeat>>();
+            let cards: Vec<_> = (cards.iter(world))
+                .map(|e| crate::shellkit::header::testing::bounds(world, e))
+                .collect();
+            let top = cards.iter().map(|c| c.min.y).fold(f32::MAX, f32::min);
+            let foot = cards.iter().map(|c| c.max.y).fold(0., f32::max);
+            assert!(count > 4 || foot - top <= 346., "{count}: {}", foot - top);
             let mut bounds = |press: Press| {
                 let (_, node, pose) = controls
                     .iter(world)
@@ -265,8 +274,9 @@ mod tests {
                     bounds(Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(at)))),
                 ];
                 for (i, one) in row.iter().enumerate() {
+                    // Its edges stand on whole pixels, and `hit` need not.
                     let least = one.width().min(one.height());
-                    assert!(least >= hit - 0.5, "{count} seats, {at}: {one:?}");
+                    assert!(least >= hit - 1., "{count} seats, {at}: {one:?}");
                     for two in &row[i + 1..] {
                         let shared = one.intersect(*two).size().min_element();
                         assert!(shared <= 1., "{count} seats, {at}: {one:?} {two:?}");
@@ -274,7 +284,7 @@ mod tests {
                 }
             }
             let team = bounds(Press::Room(RoomPress::TeamTarget(1)));
-            assert!(team.width() >= hit && team.height() >= hit, "{team:?}");
+            assert!(team.size().min_element() >= hit - 1., "{team:?}");
             // What a header and the room's own bar leave of 480, less the row
             // for the deck under the last name in sight.
             let deck = bounds(Press::Room(RoomPress::RoomDeckPicker(0)));

@@ -256,20 +256,22 @@ fn caption(commands: &mut Commands, parent: Entity, fonts: &UiFonts, text: &str)
 /// The menu's row that opens the list.
 pub(super) fn entry(
     commands: &mut Commands,
-    panel: Entity,
     fonts: &UiFonts,
     lang: Lang,
     count: usize,
-) {
+    finger: bool,
+) -> Entity {
     let title = Phrase::RecallTitle.text(lang);
     let label = if count == 0 {
         title.to_owned()
     } else {
         format!("{title} · {count}")
     };
-    parts::chip(commands, panel, fonts, &label, false, |on| {
-        on.duel.recall.list = Some(ListAt::default());
-    });
+    let press = |on: parts::Pressed<'_>| on.duel.recall.list = Some(ListAt::default());
+    if finger {
+        return parts::row_button(commands, fonts, &label, press);
+    }
+    parts::loose_chip(commands, fonts, &label, false, press)
 }
 
 #[allow(clippy::too_many_lines)] // one page, from its head to its foot

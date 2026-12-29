@@ -6,13 +6,15 @@ use baylee_client_core::manapool::Floating;
 /// The plate keeps its hit box and all its children except the mana strip
 /// when mana arrives or is spent. The empty pool needs no extra node.
 #[derive(Component, Default)]
-pub(super) struct Strip {
+pub struct Strip {
     shown: Vec<Floating>,
     mount: Option<Entity>,
 }
 
 impl Strip {
-    pub(super) fn matches(&self, pool: &[Floating]) -> bool {
+    /// Whether the strip shows exactly this mana.
+    #[must_use]
+    pub fn matches(&self, pool: &[Floating]) -> bool {
         self.shown == pool
     }
 

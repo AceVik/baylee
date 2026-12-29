@@ -24,6 +24,12 @@ RowFollowControl = Follow the player you decide for
 # Its help line.
 HelpFollowControl = While you control another player (Mindslaver), the table shows that player's hand, mana and questions as one of their decisions arrives, and yours again as one of your own does. A chair you pick on its chip stays until the next decision. Off, the table stays where you put it.
 
+# A device setting: lands on a touch screen
+RowOneTapLands = Play lands with one tap
+
+# Its help
+HelpOneTapLands = On touch screens a tap on a land in your hand only selects it and a second tap plays it. With this on, the first tap plays it.
+
 # The keymap: show the table from the next player you control.
 ActCyclePerspective = Play from the next chair you control
 

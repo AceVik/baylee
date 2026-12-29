@@ -154,7 +154,10 @@ async fn every_section_fills_for_every_period() {
         }
     }
     assert_eq!(wanting, [""; 0]);
-    assert_eq!(desk.sections().len(), 13, "none was taken from the list");
+    let made = Section::ALL.into_iter();
+    let made = made.filter(|section| section.side() == Side::Gateway);
+    let made: Vec<Section> = made.collect();
+    assert_eq!(desk.sections().len(), made.len(), "none was taken away");
 
     // Page after page of the games, and of one kind of them.
     for kind in [None, Some(Played::Draft)] {

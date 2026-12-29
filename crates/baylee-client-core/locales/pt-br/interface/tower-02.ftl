@@ -10,6 +10,7 @@ EchoesPlanLife = Ganhe vida e sobreviva ao oponente
 EchoesPlanStorm = Encadeie mágicas e use cada centelha de mana
 EchoesPlanLegends = Una aliados lendários sob um estandarte
 EchoesRunEquipmentHint = Clique com o botão direito para equipar ou guardar. Arraste a um espaço para trocar.
+EchoesRunEquipmentTouch = Toque para selecionar e nas setas para equipar ou guardar. Arraste a um espaço para trocar.
 EchoesRunBagEmpty = Seu inventário está vazio. Itens comprados aparecem aqui.
 EchoesRunNewest = Mais recentes
 EchoesRunFamily = Família do item

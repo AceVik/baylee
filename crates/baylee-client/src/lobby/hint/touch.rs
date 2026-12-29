@@ -36,13 +36,20 @@ pub(super) struct Placement {
 }
 
 /// Coordinates are UI units. Keep the reading size and the thumb clearance
-/// in logical window points even on a scaled 1280 × 720 canvas.
+/// in logical window points even on a scaled 1280 × 720 canvas. A phone gets
+/// smaller letters on a wider sheet: held to its middle a long sentence still
+/// has to end inside the window.
 pub(super) fn placement(at: Vec2, canvas: Vec2, inset: Vec2, scale: f32, small: f32) -> Placement {
     let unit = scale.max(0.25).recip();
     let above = at.y > canvas.y * 0.46;
+    let (widest, letters) = if canvas.y * scale < 500. {
+        (460., 13.)
+    } else {
+        (348., 15.)
+    };
     let gap = 38. * unit;
     let edge = inset.x + 10. * unit;
-    let width = (canvas.x - 2. * edge).clamp(1., 348. * unit);
+    let width = (canvas.x - 2. * edge).clamp(1., widest * unit);
     let start =
         (at.x.min(canvas.x - at.x) - 48. * unit).clamp(edge, (canvas.x - edge - width).max(edge));
     let (left, right) = if at.x > canvas.x * 0.5 {
@@ -63,7 +70,7 @@ pub(super) fn placement(at: Vec2, canvas: Vec2, inset: Vec2, scale: f32, small: 
         above,
         width,
         padding: UiRect::axes(px(13. * unit), px(9. * unit)),
-        font: small.max(15. * unit),
+        font: small.max(letters * unit),
     }
 }
 
@@ -82,7 +89,7 @@ mod tests {
             assert_eq!(a.left, b.right);
             assert_eq!(a.top, b.bottom);
             assert!(matches!(a.left, Val::Px(x) if x >= inset.x && x+a.width <= canvas.x-inset.x));
-            assert!(a.font * scale >= 14.99);
+            assert!(a.font * scale >= 12.99);
         }
     }
 }

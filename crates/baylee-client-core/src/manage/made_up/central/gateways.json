@@ -11,6 +11,8 @@
       "owner_tag": 4097,
       "state": "pending",
       "ranked": false,
+      "matches": 0,
+      "matches_alone": 0,
       "online": true,
       "last_seen": 1798137000,
       "created_at": 1796754600
@@ -25,6 +27,8 @@
       "owner_tag": 4098,
       "state": "approved",
       "ranked": true,
+      "matches": 3,
+      "matches_alone": 1,
       "online": true,
       "last_seen": 1798137000,
       "created_at": 1796149800
@@ -39,6 +43,8 @@
       "owner_tag": 4099,
       "state": "disabled",
       "ranked": false,
+      "matches": 0,
+      "matches_alone": 0,
       "online": false,
       "last_seen": 1796337000,
       "created_at": 1795545000
@@ -53,6 +59,8 @@
       "owner_tag": null,
       "state": "approved",
       "ranked": true,
+      "matches": 0,
+      "matches_alone": 0,
       "online": true,
       "last_seen": 1798137000,
       "created_at": 1797359400

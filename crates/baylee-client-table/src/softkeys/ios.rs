@@ -39,13 +39,6 @@ struct Editor {
     previous: Option<(Zeroizing<String>, usize, Option<usize>)>,
 }
 
-impl SoftKeyboard {
-    /// Physical pixels covered by a docked keyboard.
-    pub fn covered_height(&self) -> u32 {
-        self.inner.covered
-    }
-}
-
 impl super::Hold<'_> {
     /// The punctuation layout includes digits, a colon and a Done key.
     pub fn open_number(&mut self, value: &str, _time: bool) {
@@ -56,13 +49,20 @@ impl super::Hold<'_> {
 }
 
 impl Inner {
+    /// Only a docked keyboard covers anything.
+    pub(super) fn covered(&self) -> u32 {
+        self.covered
+    }
+
     pub(super) fn install(app: &mut App) {
         install(app);
     }
 
     // A field that reads keys is not served here yet: `SoftKeyboard::serve` says
     // which it is, and `browser_actions::strokes` would turn this editor's text
-    // into its keys as it does a page's.
+    // into its keys as it does a page's. The chat takes the text whole instead.
+    pub(super) const SERVES_KEYS: bool = false;
+
     pub(super) fn yields(&mut self) {
         self.close();
     }

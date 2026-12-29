@@ -3,6 +3,9 @@
 #[allow(clippy::wildcard_imports)] // the table's shared vocabulary
 use super::*;
 
+mod phone;
+pub use phone::{PlateSize, StripSize, read_on_a_phone};
+
 /// The keyword strip lying on a card (#274): a marker, so a strip can be
 /// found and counted without being taken for the card or its shadow.
 #[derive(Component)]
@@ -83,10 +86,15 @@ pub(super) fn sync_strip(
         .or_insert_with(|| materials.add(MarksMaterial::new(strip, motion)))
         .clone();
     let transform = strip_transform(placement.rung, offset);
+    let size = StripSize {
+        rect: strip.rect(),
+        rung: placement.rung,
+        offset,
+    };
     let entity = if let Some((.., entity)) = current {
         commands
             .entity(entity)
-            .try_insert((MeshMaterial3d(material), transform));
+            .try_insert((MeshMaterial3d(material), transform, size));
         entity
     } else {
         let entity = commands
@@ -95,6 +103,7 @@ pub(super) fn sync_strip(
                 Mesh3d(quad),
                 MeshMaterial3d(material),
                 transform,
+                size,
                 Pickable::IGNORE,
             ))
             .id();
@@ -110,9 +119,10 @@ pub(super) fn sync_strip(
 pub struct CountBadge;
 
 /// What a card's badge was put on for: the count, the row step, where it
-/// stands, whether its card is tapped, whether it reads turned round, and
-/// how far down its card it may grow ([`cardplate::table_foot`]).
-pub(super) type BadgeKey = (u32, f32, BadgePlace, bool, bool, f32);
+/// stands, whether its card is tapped, whether it reads turned round, how
+/// far down its card it may grow ([`cardplate::table_foot`]), and how its
+/// seat's cards lie where it is [`Upright`] ([`lie`]).
+pub(super) type BadgeKey = (u32, f32, BadgePlace, bool, bool, f32, [u32; 4]);
 
 /// What a count beside its card is grown on the screen for (the owner's
 /// option A, 16.12.2026): its count, its row step and how far down its own
@@ -229,9 +239,10 @@ pub(super) fn on_card(rung: f32, quad: [f32; 4]) -> Transform {
 /// opponent's do from the local seat, and the local seat's do once the
 /// camera has gone round to frame that opponent. The plate and the badge
 /// then draw their numbers a half turn round ([`cardplate::PLATE_TURNED`]);
-/// the strip stays as its card lies. Writing lying sideways, as a side
+/// the strip stays as its card lies, but for a phone's, which is grown to be
+/// read ([`read_on_a_phone`]). Writing lying sideways, as a side
 /// seat's at a ring, is neither, and stays as it lies.
-fn reads_upside_down(rotation: Quat, eye: &Transform) -> bool {
+pub(super) fn reads_upside_down(rotation: Quat, eye: &Transform) -> bool {
     (rotation * Vec3::Y).dot(eye.rotation * Vec3::Y) < -SIDEWAYS
 }
 
@@ -239,6 +250,13 @@ fn reads_upside_down(rotation: Quat, eye: &Transform) -> bool {
 /// it reads upside down: a side seat's writing, square to the eye, stays as
 /// it lies rather than turning on a rounding error.
 const SIDEWAYS: f32 = 1e-3;
+
+/// How a seat's untapped cards lie, for a key. An [`Upright`] thing is turned
+/// back to this: a seat laid elsewhere (a fight laid as a duel, a side seat
+/// brought across) left its numbers lying as they had at its old place.
+fn lie(base: Quat) -> [u32; 4] {
+    base.to_array().map(f32::to_bits)
+}
 
 /// Keeps every badge standing over its card and every plate upright while
 /// its card turns (#298): a tap glides, and each is the card's child, so it
@@ -290,10 +308,15 @@ pub(super) fn sync_badge(
         placement.tapped,
         turned,
         foot,
+        if place == BadgePlace::Above {
+            lie(base)
+        } else {
+            Default::default()
+        },
     );
     let current = index.badges.get(&placement.object).copied();
-    if current.is_some_and(|((count, rung, at, tapped, turn, low), _)| {
-        (count, at, tapped, turn) == (key.0, key.2, key.3, key.4)
+    if current.is_some_and(|((count, rung, at, tapped, turn, low, lies), _)| {
+        (count, at, tapped, turn, lies) == (key.0, key.2, key.3, key.4, key.6)
             && rung.to_bits() == key.1.to_bits()
             && low.to_bits() == key.5.to_bits()
     }) {
@@ -413,9 +436,9 @@ fn card_px(lens: &Lens, card: &Transform) -> Option<f32> {
 pub struct CardPlate;
 
 /// What a card's plate was put on for: what it says, where on the card it
-/// stands (its body, [`cardplate::plate_rect`], as bits), the row step and
-/// whether its card is tapped.
-pub(super) type PlateKey = (PlateWords, [u32; 4], u32, bool);
+/// stands (its body, [`cardplate::plate_rect`], as bits), the row step,
+/// whether its card is tapped, and how its seat's cards lie ([`lie`]).
+pub(super) type PlateKey = (PlateWords, [u32; 4], u32, bool, [u32; 4]);
 
 /// Puts the plate on a card, moves it, or takes it off (the owner, 25.09).
 ///
@@ -466,6 +489,7 @@ pub(super) fn sync_plate(
         body.map(f32::to_bits),
         placement.rung.to_bits(),
         placement.tapped,
+        lie(base),
     );
     if current.is_some_and(|(said, _)| said == key) {
         return;
@@ -490,10 +514,15 @@ pub(super) fn sync_plate(
         placement.lift,
     )
     .rotation);
+    let size = PlateSize {
+        body,
+        rung: placement.rung,
+        tapped: placement.tapped,
+    };
     let plate = if let Some((_, plate)) = current {
         commands
             .entity(plate)
-            .try_insert((MeshMaterial3d(material), transform, upright));
+            .try_insert((MeshMaterial3d(material), transform, upright, size));
         plate
     } else {
         let plate = commands
@@ -503,6 +532,7 @@ pub(super) fn sync_plate(
                 MeshMaterial3d(material),
                 transform,
                 upright,
+                size,
                 Pickable::IGNORE,
             ))
             .id();

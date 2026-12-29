@@ -862,6 +862,8 @@ impl Page {
 }
 
 impl Inner {
+    pub(super) const SERVES_KEYS: bool = true;
+
     pub(super) fn install(app: &mut App) {
         app.add_systems(PreUpdate, hear.before(InputSystems))
             .add_systems(Last, settle);
@@ -872,6 +874,12 @@ impl Inner {
             self.page = Page::new().map(send_wrapper::SendWrapper::new);
         }
         self.page.as_deref()
+    }
+
+    /// The page is not told how much of it a keyboard covers.
+    #[allow(clippy::unused_self)] // the other back ends know
+    pub(super) fn covered(&self) -> u32 {
+        0
     }
 
     pub(super) fn open(&mut self, kind: FieldKind, value: &str) {

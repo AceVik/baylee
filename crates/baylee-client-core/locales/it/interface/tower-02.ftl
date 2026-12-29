@@ -10,6 +10,7 @@ EchoesPlanLife = Guadagna punti vita e sopravvivi all’avversario
 EchoesPlanStorm = Concatena magie e usa ogni scintilla di mana
 EchoesPlanLegends = Unisci alleati leggendari sotto un’unica bandiera
 EchoesRunEquipmentHint = Clic destro per equipaggiare o riporre. Trascina su uno spazio per scambiare.
+EchoesRunEquipmentTouch = Tocca per selezionare, le frecce per equipaggiare o riporre. Trascina su uno spazio per scambiare.
 EchoesRunBagEmpty = Il tuo inventario è vuoto. Gli oggetti acquistati appaiono qui.
 EchoesRunNewest = Più recenti
 EchoesRunFamily = Famiglia oggetto

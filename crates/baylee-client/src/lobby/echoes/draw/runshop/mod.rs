@@ -55,6 +55,15 @@ pub(super) fn draw(
     bag::draw(commands, root, kit, ui, run);
 }
 
+/// How an item is equipped and stored, in the words of what plays.
+fn equipment_hint(kit: Kit) -> Phrase {
+    if kit.m.touch() {
+        Phrase::EchoesRunEquipmentTouch
+    } else {
+        Phrase::EchoesRunEquipmentHint
+    }
+}
+
 fn sleek_empty(commands: &mut Commands, parent: Entity, kit: Kit, size: f32, icon: char) -> Entity {
     let slot = towerui::empty(commands, parent, kit, size, icon);
     commands.entity(slot).insert((

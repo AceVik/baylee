@@ -19,6 +19,7 @@ use baylee_client_core::manage::desk::sheet::{Control, Tone};
 use baylee_client_core::manage::desk::{Act, Detail, Line, Sheet};
 use baylee_client_kit::fonts::{UI_SCALE, icon_tf, tf_bold};
 use baylee_client_kit::scroll::WheelScrolls;
+use baylee_client_kit::size::PHONE_HEIGHT;
 use baylee_client_kit::{glass, scrollbars};
 use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::prelude::*;
@@ -63,13 +64,16 @@ pub(super) struct Plan {
     pub(super) size: Vec2,
     /// The list at the side.
     pub(super) rail: f32,
+    /// The list shows its icons alone: a low window has no room for the names.
+    pub(super) folded: bool,
     /// A part of the page, from edge to edge.
     pub(super) body: f32,
 }
 
 impl Plan {
-    /// The room in a window of `window`.
-    pub(super) fn of(m: ShellMetrics, window: Vec2) -> Self {
+    /// The room in a window of `window`, which is `low` where it is no higher
+    /// than a phone, whatever it is worked with.
+    pub(super) fn of(m: ShellMetrics, window: Vec2, low: bool) -> Self {
         let phone = m.frame == Frame::Phone;
         let size = if phone {
             window
@@ -80,9 +84,10 @@ impl Plan {
             );
             most.min(Vec2::new(m.scaled(SIZE.x), m.scaled(SIZE.y)))
         };
+        let folded = phone || low;
         let rail = match m.frame {
-            Frame::Phone => 148.0_f32.max(m.scaled(136.0)),
-            Frame::Compact | Frame::Narrow => m.scaled(186.0),
+            _ if folded => m.scaled(48.0).max(m.hit + 9.0),
+            Frame::Phone | Frame::Compact | Frame::Narrow => m.scaled(186.0),
             Frame::Wide | Frame::Vast => m.scaled(226.0),
         }
         .min(size.x * 0.34);
@@ -91,6 +96,7 @@ impl Plan {
         Self {
             size,
             rail,
+            folded,
             body: body.floor().max(120.0),
         }
     }
@@ -149,7 +155,7 @@ pub(super) const fn sign(tone: Tone) -> Option<char> {
 }
 
 /// The sign of a section in the list.
-const fn icon(section: Section) -> char {
+pub(super) const fn icon(section: Section) -> char {
     match section {
         Section::Overview => '\u{f624}',
         Section::Tables => glyph::PLAY,
@@ -172,7 +178,12 @@ const fn icon(section: Section) -> char {
         Section::Challenges => glyph::CALENDAR,
         Section::Chat => glyph::CHAT,
         Section::Gateways => '\u{f0e8}',
-        Section::Audit => glyph::LOG,
+        Section::Audit | Section::Orders => glyph::LOG,
+        Section::Services => '\u{f085}',
+        Section::Database => '\u{f1c0}',
+        Section::Log => '\u{f15c}',
+        Section::Settings => '\u{f1de}',
+        Section::Seasons => glyph::HOURGLASS,
     }
 }
 
@@ -182,6 +193,7 @@ struct Shell {
     lang: Lang,
     metrics: ShellMetrics,
     window: Vec2,
+    low: bool,
     name: String,
 }
 
@@ -274,11 +286,16 @@ pub(super) fn draw(
         m: metrics,
         language: lang,
     };
-    let plan = Plan::of(metrics, window);
+    let low = windows
+        .iter()
+        .next()
+        .is_some_and(|window| window.height() < PHONE_HEIGHT);
+    let plan = Plan::of(metrics, window, low);
     let shell = Shell {
         lang,
         metrics,
         window,
+        low,
         name: page
             .desk
             .gateway_name()
@@ -313,7 +330,7 @@ pub(super) fn draw(
         && let Some(at) = slot(Slot::Rail)
     {
         commands.entity(at).despawn_children();
-        list(&mut commands, at, kit, &rail.0, rail.1);
+        list(&mut commands, at, kit, plan, &rail.0, rail.1);
         drawn.rail = Some(rail);
     }
     if drawn
@@ -557,7 +574,7 @@ fn rail_frame(commands: &mut Commands, kit: Kit, plan: Plan) -> (Entity, Entity)
             Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: px_fixed(1.0),
-                padding: UiRect::all(kit.m.px(if phone { 4.0 } else { 8.0 })),
+                padding: UiRect::all(kit.m.px(if plan.folded { 4.0 } else { 8.0 })),
                 min_height: px_fixed(0.0),
                 overflow: Overflow::scroll_y(),
                 ..default()
@@ -570,11 +587,12 @@ fn rail_frame(commands: &mut Commands, kit: Kit, plan: Plan) -> (Entity, Entity)
         n.flex_grow = 1.0;
         n.flex_basis = px_fixed(0.0);
     });
+    let leads = Phrase::ShellSwitchGateway.text(kit.lang());
     let switch = controls::button_compact_wide(
         commands,
         kit,
         Some('\u{f0ec}'),
-        Phrase::ShellSwitchGateway.text(kit.lang()),
+        if plan.folded { "" } else { leads },
         Weight::Secondary,
         Live::Yes,
         (
@@ -586,11 +604,15 @@ fn rail_frame(commands: &mut Commands, kit: Kit, plan: Plan) -> (Entity, Entity)
         .entity(switch)
         .entry::<Node>()
         .and_modify(|mut node| node.flex_grow = 1.0);
+    if plan.folded {
+        controls::attach_tooltip(commands, switch, kit, leads);
+    }
+    let beside = if plan.folded { 4.0 } else { 8.0 };
     let foot = commands
         .spawn((
             Node {
                 width: percent(100),
-                padding: UiRect::axes(kit.m.px(8.0), kit.m.px(if phone { 0.0 } else { 6.0 })),
+                padding: UiRect::axes(kit.m.px(beside), kit.m.px(if phone { 0.0 } else { 6.0 })),
                 border: UiRect::top(px_fixed(1.0)),
                 flex_shrink: 0.0,
                 ..default()
@@ -663,42 +685,53 @@ fn body_frame(commands: &mut Commands, kit: Kit) -> (Entity, Entity) {
     (body, band)
 }
 
-/// The sections, those of the gateway before Central's.
-fn list(commands: &mut Commands, at: Entity, kit: Kit, sections: &[Section], front: Section) {
+/// The sections, those of the gateway before Central's, each side with small
+/// headings. Folded there is a line where a heading would be.
+fn list(
+    commands: &mut Commands,
+    at: Entity,
+    kit: Kit,
+    plan: Plan,
+    sections: &[Section],
+    front: Section,
+) {
     let lang = kit.lang();
     let both = |side: Side| sections.iter().any(|section| section.side() == side);
     let headed = both(Side::Gateway) && both(Side::Central);
     let mut side = None;
+    let mut under = None;
     for (item, section) in sections.iter().enumerate() {
-        if headed && side != Some(section.side()) {
+        let mut heads = Vec::new();
+        if side != Some(section.side()) {
             side = Some(section.side());
+            under = None;
             let words = match section.side() {
                 Side::Gateway => Phrase::ManageThisGateway,
                 Side::Central => Phrase::ManageSectionCentral,
             };
-            let head = commands
-                .spawn((
-                    Text::new(words.text(lang)),
-                    tf_bold(kit.fonts, kit.m.small),
-                    TextColor(kit.look().accent),
-                    TextLayout::no_wrap(),
-                    Node {
-                        margin: UiRect {
-                            left: kit.m.px(8.0),
-                            top: kit.m.px(if item == 0 { 2.0 } else { 10.0 }),
-                            bottom: kit.m.px(2.0),
-                            ..default()
-                        },
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands.entity(at).add_child(head);
+            heads.extend(headed.then(|| (words.text(lang), kit.look().accent, 10.0)));
+        }
+        let heading = section.group().heading();
+        if under != heading {
+            under = heading;
+            heads.extend(
+                heading.map(|group| (group.name(section.side(), lang), kit.look().muted, 7.0)),
+            );
+        }
+        if plan.folded {
+            if !heads.is_empty() && item > 0 {
+                let line = rule(commands, kit);
+                commands.entity(at).add_child(line);
+            }
+        } else {
+            for (n, (words, colour, above)) in heads.into_iter().enumerate() {
+                let above = if item == 0 || n > 0 { 2.0 } else { above };
+                let head = head(commands, kit, words, colour, above);
+                commands.entity(at).add_child(head);
+            }
         }
         let on = *section == front;
-        let entry = entry(commands, kit, *section, on, item);
+        let entry = entry(commands, kit, plan, *section, on, item);
         if on {
             commands.entity(entry).insert(Current);
         }
@@ -706,7 +739,53 @@ fn list(commands: &mut Commands, at: Entity, kit: Kit, sections: &[Section], fro
     }
 }
 
-fn entry(commands: &mut Commands, kit: Kit, section: Section, on: bool, item: usize) -> Entity {
+/// What stands over some entries of the list.
+fn head(commands: &mut Commands, kit: Kit, words: &str, colour: Color, above: f32) -> Entity {
+    commands
+        .spawn((
+            Text::new(words),
+            tf_bold(kit.fonts, kit.m.small),
+            TextColor(colour),
+            TextLayout::no_wrap(),
+            Node {
+                margin: UiRect {
+                    left: kit.m.px(8.0),
+                    top: kit.m.px(above),
+                    bottom: kit.m.px(2.0),
+                    ..default()
+                },
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+/// The same in a folded list.
+fn rule(commands: &mut Commands, kit: Kit) -> Entity {
+    commands
+        .spawn((
+            Node {
+                height: px_fixed(1.0),
+                margin: UiRect::axes(kit.m.px(6.0), kit.m.px(3.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(kit.look().border),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+fn entry(
+    commands: &mut Commands,
+    kit: Kit,
+    plan: Plan,
+    section: Section,
+    on: bool,
+    item: usize,
+) -> Entity {
     let height = if kit.m.touch() {
         kit.m.hit
     } else {
@@ -726,14 +805,47 @@ fn entry(commands: &mut Commands, kit: Kit, section: Section, on: bool, item: us
         ))
         .with_child((
             Text::new(icon(section).to_string()),
-            icon_tf(kit.fonts, kit.m.small),
+            icon_tf(kit.fonts, kit.m.small * if plan.folded { 1.2 } else { 1.0 }),
             TextColor(if on { kit.look().accent } else { words }),
             Pickable::IGNORE,
         ))
         .id();
+    let name = section.name(kit.lang());
+    let entry = commands
+        .spawn((
+            Action::Do(Act::Section(section)),
+            stops::nth("rail", item),
+            crate::shellkit::focus::Current(on),
+            Node {
+                min_height: px_fixed(height),
+                align_items: AlignItems::Center,
+                justify_content: if plan.folded {
+                    JustifyContent::Center
+                } else {
+                    JustifyContent::FlexStart
+                },
+                column_gap: kit.m.px(7.0),
+                padding: UiRect::horizontal(kit.m.px(if plan.folded { 2.0 } else { 6.0 })),
+                border: UiRect::left(px_fixed(3.0)),
+                border_radius: BorderRadius::all(px_fixed(6.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(ground),
+            BorderColor::all(if on { kit.look().accent } else { Color::NONE }),
+            baylee_client_kit::feel::Feel::tinting_to(ground, kit.look().hover),
+        ))
+        .add_child(mark)
+        .id();
+    if plan.folded {
+        controls::attach_tooltip(commands, entry, kit, name);
+        // Its name for whoever comes with the keys or a controller, too.
+        commands.entity(entry).insert(controls::FocusTooltip);
+        return entry;
+    }
     let name = commands
         .spawn((
-            Text::new(section.name(kit.lang())),
+            Text::new(name),
             if on {
                 tf_bold(kit.fonts, kit.m.small * 1.06)
             } else {
@@ -750,27 +862,8 @@ fn entry(commands: &mut Commands, kit: Kit, section: Section, on: bool, item: us
             Pickable::IGNORE,
         ))
         .id();
-    commands
-        .spawn((
-            Action::Do(Act::Section(section)),
-            stops::nth("rail", item),
-            crate::shellkit::focus::Current(on),
-            Node {
-                min_height: px_fixed(height),
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(7.0),
-                padding: UiRect::horizontal(kit.m.px(6.0)),
-                border: UiRect::left(px_fixed(3.0)),
-                border_radius: BorderRadius::all(px_fixed(6.0)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BackgroundColor(ground),
-            BorderColor::all(if on { kit.look().accent } else { Color::NONE }),
-            baylee_client_kit::feel::Feel::tinting_to(ground, kit.look().hover),
-        ))
-        .add_children(&[mark, name])
-        .id()
+    commands.entity(entry).add_child(name);
+    entry
 }
 
 /// What stands over the page: its name, and its controls.
@@ -783,23 +876,21 @@ fn over_the_page(
     section: Section,
     find: &str,
 ) {
-    // On a phone the list beside it says it.
-    if kit.m.frame != Frame::Phone {
-        let name = commands
-            .spawn((
-                Text::new(section.name(kit.lang())),
-                tf_bold(kit.fonts, kit.m.head * 0.86),
-                TextColor(kit.look().ink),
-                TextLayout::no_wrap(),
-                Node {
-                    margin: UiRect::right(kit.m.px(8.0)),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(at).add_child(name);
-    }
+    // A folded list does not say it.
+    let name = commands
+        .spawn((
+            Text::new(section.name(kit.lang())),
+            tf_bold(kit.fonts, kit.m.head * 0.86),
+            TextColor(kit.look().ink),
+            TextLayout::no_wrap(),
+            Node {
+                margin: UiRect::right(kit.m.px(8.0)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(at).add_child(name);
     for (n, control) in controls.iter().enumerate() {
         let drawn = match control {
             Control::Find(hint) => search(commands, kit, find, hint),

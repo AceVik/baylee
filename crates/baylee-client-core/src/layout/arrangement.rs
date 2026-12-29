@@ -42,7 +42,7 @@ pub(crate) fn facing_for(seats: &[super::Seat], index: usize) -> f32 {
 }
 pub(super) use arc::arc;
 pub use arc::{IN_VIEW, window as rail_window};
-pub(super) use pair::spotlight;
+pub(super) use pair::{park_the_rest, spotlight};
 pub(super) use pods::pods;
 #[cfg(test)]
 pub(super) use pods::{DIAL_GAP, rows_for};

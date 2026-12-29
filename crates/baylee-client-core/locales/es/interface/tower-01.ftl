@@ -32,6 +32,7 @@ EchoesRunLibrary = Biblioteca
 EchoesRunSideboard = Sideboard
 EchoesRunTableItems = Objetos de la expedición
 EchoesRunTableHint = Señala para ver detalles. Haz clic en un objeto disponible para elegir su habilidad. Solo se ven tus propias pociones.
+EchoesRunTableTouch = Mantén pulsado un objeto para ver detalles. Toca uno disponible para elegir su habilidad. Solo se ven tus propias pociones.
 EchoesRunOpponent = Oponente
 EchoesRunNoEquipment = Sin equipo
 TowerRuleUpkeepLife = Al comienzo de tu mantenimiento, ganas 1 vida.

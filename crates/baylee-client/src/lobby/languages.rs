@@ -75,13 +75,20 @@ pub(super) fn front(
 ) -> Entity {
     let offset = kit.m.hit + 4.;
     let kit = reading_size(kit);
+    // A phone's button stands at the left edge: the list hangs to its right.
+    let (left, right) = if kit.m.frame == Frame::Phone {
+        (px_fixed(0.0), Val::Auto)
+    } else {
+        (Val::Auto, px_fixed(0.0))
+    };
     let mut menu_cmd = commands.spawn((
         Role::Opaque,
         Node {
             display: if open { Display::Flex } else { Display::None },
             position_type: PositionType::Absolute,
             top: px_fixed(offset),
-            right: px_fixed(0.0),
+            left,
+            right,
             width: menu_width(kit),
             max_width: menu_most(kit),
             flex_direction: FlexDirection::Column,

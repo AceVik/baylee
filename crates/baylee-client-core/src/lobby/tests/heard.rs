@@ -10,6 +10,7 @@ fn said(id: &str, weight: Weight, text: &str, starts_at: Option<&str>) -> Announ
         id: id.into(),
         weight,
         text: text.into(),
+        words: None,
         starts_at: starts_at.map(str::to_owned),
         until: "2026-12-26T12:00:00Z".into(),
     }

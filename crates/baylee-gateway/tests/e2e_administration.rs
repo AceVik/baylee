@@ -13,14 +13,18 @@ use baylee_client_core::manage::asks::{Order, Question, Sought};
 use baylee_client_core::manage::balance::Balance;
 use baylee_client_core::manage::card_use::{CardList, CardUse};
 use baylee_client_core::manage::connections::Connections;
+use baylee_client_core::manage::database::Database;
 use baylee_client_core::manage::games::{End, GameDecks, GamePage, Played, Sitter};
+use baylee_client_core::manage::log::Level;
+use baylee_client_core::manage::machine::Machine;
 use baylee_client_core::manage::modes::Modes;
 use baylee_client_core::manage::notices::{Announcements, Weight};
 use baylee_client_core::manage::play_times::People;
 use baylee_client_core::manage::players::{Decks, Person, PlayerPage};
+use baylee_client_core::manage::server::Server;
 use baylee_client_core::manage::statistics::Statistics;
 use baylee_client_core::manage::tables::Tables;
-use baylee_client_core::manage::{cards, made_up, server};
+use baylee_client_core::manage::{cards, made_up};
 use central_api::wire::GatewayOrder;
 use central_crypto::jwt::OrderClaim;
 use serde::de::DeserializeOwned;
@@ -30,20 +34,14 @@ use std::time::Duration;
 /// A `CardIndex` the pool has.
 const CARD: u32 = 1;
 
-/// What Central signs for `order`.
-fn claim(order: &Order) -> OrderClaim {
-    match order.token().expect("an order Central can sign") {
-        GatewayOrder::Ban { account } => OrderClaim::Ban { account },
-        GatewayOrder::LiftBan { account } => OrderClaim::LiftBan { account },
-        GatewayOrder::BlockCard { card } => OrderClaim::BlockCard { card },
-        GatewayOrder::LiftBlock { block } => OrderClaim::LiftBlock { block },
-        GatewayOrder::Announce {} => OrderClaim::Announce {},
-        GatewayOrder::EndAnnouncement { announcement } => {
-            OrderClaim::EndAnnouncement { announcement }
-        }
-        GatewayOrder::Say { game } => OrderClaim::Say { game },
-        GatewayOrder::Remove { game, account } => OrderClaim::Remove { game, account },
-    }
+/// What Central signs when it is asked for `order`: the same words.
+pub(crate) fn claim(order: &GatewayOrder) -> OrderClaim {
+    serde_json::from_value(json!(order)).expect("Central's two lists are one")
+}
+
+/// What it signs for the page's `order`.
+pub(crate) fn signed(order: &Order) -> OrderClaim {
+    claim(&order.token().expect("an order Central can sign"))
 }
 
 /// Every reading question, about things there are none of.
@@ -67,6 +65,17 @@ fn questions() -> Vec<Question> {
         Question::Announcements,
         Question::Tables,
         Question::Server { hours: 24 },
+        Question::Machine,
+        Question::Database,
+        Question::Today { since: Some(1) },
+        Question::Errors { days: 7 },
+        Question::Log {
+            level: Level::Info,
+            text: String::new(),
+            before: None,
+        },
+        Question::Settings,
+        Question::Orders { before: None },
     ]
     .into_iter()
     .chain(sums(30))
@@ -111,7 +120,7 @@ fn orders() -> Vec<Order> {
     ]
 }
 
-fn ban(account: &str, reason: &str) -> Order {
+pub(crate) fn ban(account: &str, reason: &str) -> Order {
     Order::Ban {
         account: account.into(),
         reason: reason.into(),
@@ -150,19 +159,21 @@ fn say(game: &str, text: &str) -> Order {
 }
 
 /// `order` with `token`, as the client posts it.
-fn post(house: &House, bearer: &str, order: &Order, token: &str) -> (u16, String) {
+pub(crate) fn post(house: &House, bearer: &str, order: &Order, token: &str) -> (u16, String) {
     let body = order.body(token).to_string();
     http(house.port(), "POST", &order.path(), Some(bearer), &body)
 }
 
 /// `order` with Central's word for it at this moment.
-fn give(house: &House, bearer: &str, order: &Order) -> (u16, String) {
-    let token = house.stub.order_token(house.port(), ADMIN, 0, claim(order));
+pub(crate) fn give(house: &House, bearer: &str, order: &Order) -> (u16, String) {
+    let token = house
+        .stub
+        .order_token(house.port(), ADMIN, 0, signed(order));
     post(house, bearer, order, &token)
 }
 
 /// What the page reads of the answer to `question`.
-fn answer<T: DeserializeOwned>(house: &House, bearer: &str, question: &Question) -> T {
+pub(crate) fn answer<T: DeserializeOwned>(house: &House, bearer: &str, question: &Question) -> T {
     let (status, body) = house.get(Some(bearer), &question.path());
     assert_eq!(status, 200, "{question:?}: {body}");
     serde_json::from_str(&body).expect("the page reads it")
@@ -199,7 +210,7 @@ fn same_shape(at: &str, real: &Value, made: &Value) {
 
 /// What `look` finds, as soon as it finds it. It asks no oftener than a session
 /// may (240 a minute).
-async fn soon<T>(what: &str, look: impl Fn() -> Option<T>) -> T {
+pub(crate) async fn soon<T>(what: &str, look: impl Fn() -> Option<T>) -> T {
     let began = std::time::Instant::now();
     while began.elapsed() < common::WAIT_BUDGET {
         if let Some(found) = look() {
@@ -211,13 +222,13 @@ async fn soon<T>(what: &str, look: impl Fn() -> Option<T>) -> T {
 }
 
 /// `player`'s account, by its id at the gateway.
-fn account_of(house: &House, player: &str) -> String {
+pub(crate) fn account_of(house: &House, player: &str) -> String {
     let (status, body) = http(house.port(), "GET", "/me", Some(player), "");
     assert_eq!(status, 200, "{body}");
     json_field(&body, "id").to_owned()
 }
 
-fn listing(house: &House, player: &str) -> Value {
+pub(crate) fn listing(house: &House, player: &str) -> Value {
     let (status, body) = http(house.port(), "GET", "/lobby/games", Some(player), "");
     assert_eq!(status, 200, "{body}");
     serde_json::from_str(&body).expect("json")
@@ -251,7 +262,7 @@ fn nobody_but_an_administrators_program_comes_in() {
         .map(|question| ("GET", question.path(), String::new()))
         .collect();
     for order in orders() {
-        let token = house.stub.order_token(port, ADMIN, 0, claim(&order));
+        let token = house.stub.order_token(port, ADMIN, 0, signed(&order));
         asked.push(("POST", order.path(), order.body(&token).to_string()));
     }
     for (method, path, body) in &asked {
@@ -286,11 +297,47 @@ fn nobody_but_an_administrators_program_comes_in() {
         "/manage/statistics/connections?days=7&player=ada",
         "/manage/statistics/ai",
         "/manage/statistics/modes?days=31",
+        "/manage/today?since=yesterday",
+        "/manage/today?days=1",
+        "/manage/errors",
+        "/manage/errors?days=2",
+        "/manage/log?level=debug",
+        "/manage/log?before=now",
+        "/manage/log?account=ada",
+        &format!("/manage/log?find={}", "x".repeat(101)),
     ] {
         assert_eq!(house.get(Some(&admin), wrong).0, 400, "{wrong}");
     }
     assert_eq!(house.get(Some(&admin), "/manage/sets/none").0, 404);
     assert_eq!(house.get(Some(&admin), "/manage/players/none").0, 404);
+}
+
+/// The game `runs` has its engine on the machine's page, the database's page
+/// names tables and no statement, and what is not measured yet is no zero.
+async fn the_machine_and_its_database(house: &House, admin: &str, runs: &str) {
+    let machine = soon("the engine was measured", || {
+        let machine: Machine = answer(house, admin, &Question::Machine);
+        let engine = machine.engines.iter().any(|engine| engine.game_id == runs);
+        engine.then_some(machine)
+    })
+    .await;
+    assert!(!machine.address && machine.certificate.is_none());
+    let database: Database = answer(house, admin, &Question::Database);
+    assert_eq!(database.tables.len(), 10);
+    assert!(database.pool.open.is_some() && database.size > 0);
+    assert!(database.backup.is_none(), "nobody told of one");
+    let asked = &database.statements;
+    assert!(
+        asked
+            .iter()
+            .any(|of| of.tables.iter().any(|t| t == "account")),
+        "{asked:?}"
+    );
+    for hours in [168, 2160] {
+        let long: Server = answer(house, admin, &Question::Server { hours });
+        assert_eq!(long.before.len(), usize::from(hours == 168));
+        assert!(long.kept_since.is_none() && long.history.at.is_empty());
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -405,6 +452,13 @@ async fn the_answers_are_those_the_page_was_built_from() {
             Question::Announcements => made_up::ANNOUNCEMENTS,
             Question::Tables => made_up::TABLES,
             Question::Server { .. } => made_up::SERVER,
+            Question::Machine => made_up::MACHINE,
+            Question::Database => made_up::DATABASE,
+            Question::Today { .. } => made_up::TODAY,
+            Question::Errors { .. } => made_up::ERRORS,
+            Question::Log { .. } => made_up::LOG,
+            Question::Settings => made_up::SETTINGS,
+            Question::Orders { .. } => made_up::ORDERS,
             Question::CardUse { .. } => made_up::CARD_USE,
             Question::Balance { .. } => made_up::BALANCE,
             Question::People { .. } => made_up::PEOPLE,
@@ -415,6 +469,7 @@ async fn the_answers_are_those_the_page_was_built_from() {
         let made: Value = serde_json::from_str(made).expect("json");
         same_shape(&question.path(), &real, &made);
     }
+    the_machine_and_its_database(&house, &admin, &runs).await;
 
     let told: Statistics = answer(&house, &admin, &Question::Statistics { days: 7 });
     assert_eq!(told.daily.day.len(), 7);
@@ -536,7 +591,7 @@ async fn the_answers_are_those_the_page_was_built_from() {
     assert_eq!(real.player.games, 2);
     assert_eq!(real.games.len(), 1, "the one that is over");
     assert_eq!(real.decks, 1);
-    let server: server::Server = answer(&house, &admin, &Question::Server { hours: 1 });
+    let server: Server = answer(&house, &admin, &Question::Server { hours: 1 });
     assert_eq!(server.step_secs, 60);
 }
 
@@ -751,7 +806,7 @@ fn an_order_is_good_for_one_thing_and_once() {
     let me = account_of(&house, &player);
     let admin = house.admin();
     let order = ban(&me, "Spam");
-    let sign = |key, age, order: &Order| house.stub.order_token(port, key, age, claim(order));
+    let sign = |key, age, order: &Order| house.stub.order_token(port, key, age, signed(order));
 
     for (token, why) in [
         (sign(ADMIN, 0, &ban(NO_GAME, "x")), "another account's"),
@@ -813,7 +868,7 @@ fn nobody_bans_another_administrator_or_anybody_while_central_is_silent() {
     assert_eq!(http(port, "GET", "/me", Some(&colleague), "").0, 200);
     let token = house
         .stub
-        .order_token(port, ADMIN, 0, claim(&ban(&me, "x")));
+        .order_token(port, ADMIN, 0, signed(&ban(&me, "x")));
     house.stub.say(Says::Down);
     assert_eq!(post(&house, &admin, &ban(&me, "x"), &token).0, 503);
     assert_eq!(http(port, "GET", "/me", Some(&player), "").0, 200);
@@ -891,6 +946,16 @@ fn a_ban_and_a_block_leave_a_history_that_names_who_ordered_them() {
         );
     }
     assert!(!logs.contains("Spam") && !logs.contains("It loops"));
+    // And in the store: what was done, and what was refused.
+    let lines = |done: bool| {
+        let of = format!("admin = '{account}' AND door = 'client' AND done = {done}");
+        house
+            .gw
+            .scalar(&format!("SELECT count(*) FROM audit WHERE {of}"))
+    };
+    assert_eq!((lines(true), lines(false)), (4, 4));
+    let typed = "SELECT count(*) FROM audit WHERE concat(object, value) ~ 'Spam|loops'";
+    assert_eq!(house.gw.scalar(typed), 0);
     assert_eq!(http(port, "GET", "/lobby/games", None, "").0, 401);
 }
 
