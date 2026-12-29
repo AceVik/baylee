@@ -80,6 +80,8 @@ pub struct Person {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Decks {
+    /// Whether the gateway's operator lets no administrator see cards.
+    pub switched_off: bool,
     /// Those saved last first.
     pub decks: Vec<KeptDeck>,
 }

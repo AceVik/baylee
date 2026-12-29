@@ -755,15 +755,16 @@ administration from the client"):
 
 - **Accounts:** handle, whether a guest, since when, the UTC **day** they were
   here last, how many games and decks, the latest ten games with who else sat
-  there, their bans with the reason, and since 0.5.5 the decks they keep at this
-  gateway, by name and card. No sign-in name, address or e-mail, and no search by
-  one. A deck kept at Central is encrypted there and never here.
+  there, their bans with the reason, and since 0.5.5, where the operator set
+  `BAYLEE_ADMIN_WATCH_EVERYTHING=on`, the decks they keep at this gateway, by name
+  and card. No sign-in name, address or e-mail, and no search by one. A deck kept
+  at Central is encrypted there and never here.
 - **Finished games:** kind, format, when, how long, how it ended, and the handles
   at the table; since 0.5.5 also which level or model an AI's chair had, and
-  every chair's colours, commander and deck list out of the game's record. A
-  ranked chair has no name here: an administrator of Central is told it by
-  Central, in their own client, with rating and rank, and the gateway does not
-  learn it. No action, no chat.
+  every chair's colours and commander and, with that same setting, its deck
+  list, out of the game's record. A ranked chair has no name here: an
+  administrator of Central is told it by Central, in their own client, with
+  rating and rank, and the gateway does not learn it. No action, no chat.
 - **Sums** over a period, since 0.5.5 with what a single deck had.
 - **What it writes:** a ban as below, a card block, an announcement, and in the
   log the act, the id it was about and the administrator's account at Central,

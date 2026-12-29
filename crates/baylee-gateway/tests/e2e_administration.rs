@@ -296,7 +296,7 @@ fn nobody_but_an_administrators_program_comes_in() {
 #[tokio::test(flavor = "multi_thread")]
 #[allow(clippy::too_many_lines)] // two games, then every page read of them
 async fn the_answers_are_those_the_page_was_built_from() {
-    let house = House::new("administration_answers");
+    let house = House::everything("administration_answers");
     let port = house.port();
     let _agent = common::attach_agent_recording(&house.gw).await;
     let player = linked(&house.gw, &house.stub, PLAYER);
@@ -554,7 +554,10 @@ fn what_was_played_is_told(house: &House, admin: &str, player: &str, over: Strin
         let of = |line: &String| line.split_once(' ')?.0.parse::<usize>().ok();
         lines.iter().filter_map(of).sum()
     };
-    assert!(count(&mine.cards) + count(&mine.commanders) >= 60, "{mine:?}");
+    assert!(
+        count(&mine.cards) + count(&mine.commanders) >= 60,
+        "{mine:?}"
+    );
     let page: GamePage = answer(house, admin, &Question::Games(Sought::default()));
     let chairs = &page.games[0].chairs;
     assert!(chairs[0].mind.is_none() && chairs[1].mind.is_some());
@@ -567,11 +570,29 @@ fn what_was_played_is_told(house: &House, admin: &str, player: &str, over: Strin
     assert_eq!(deck.lines, *mine, "the deck as it was played");
 }
 
+/// Cards are for the administrators of a gateway whose operator said so; the
+/// others are told that, for a game and for a player.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_reads_a_deck_where_the_operator_did_not_let_them() {
+    let house = House::new("administration_cards_off");
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    house.deck(&player);
+    let admin = house.admin();
+    let me = account_of(&house, &player);
+    for path in [
+        "/manage/games/01890000-0000-7000-8000-000000000000/decks".to_owned(),
+        format!("/manage/players/{me}/decks"),
+    ] {
+        let told = house.read(&admin, &path);
+        assert_eq!(told, json!({"switched_off": true, "decks": []}), "{path}");
+    }
+}
+
 /// A whole game, from the engine's log to the page: its cards, who began, who
 /// left and how fast it answered.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_finished_game_is_added_up_in_the_background() {
-    let house = House::new("administration_sums");
+    let house = House::everything("administration_sums");
     let port = house.port();
     let _agent = common::attach_agent_recording(&house.gw).await;
     let player = linked(&house.gw, &house.stub, PLAYER);

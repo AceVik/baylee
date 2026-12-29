@@ -158,6 +158,8 @@ pub struct Chair {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct GameDecks {
+    /// Whether the gateway's operator lets no administrator see cards.
+    pub switched_off: bool,
     /// The deck of each chair, in the order of the chairs.
     pub decks: Vec<DeckLines>,
 }

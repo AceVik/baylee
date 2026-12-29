@@ -1,8 +1,12 @@
 //! Whole deck lists: `GET /manage/games/{id}/decks`, what was played in a game
 //! that is over, and `GET /manage/players/{id}/decks`, what an account keeps
 //! here. A running game's decks are the cards nobody has seen yet; they are told
-//! where the hidden cards are, at the followed table, and only if its operator
-//! switched that on.
+//! where the hidden cards are, at the followed table.
+//!
+//! Both answer only where the operator let their administrators see hidden cards
+//! (`BAYLEE_ADMIN_WATCH_EVERYTHING`): the terms that come with a gateway tell its
+//! players that nobody there sees them, and stay true until the operator, whose
+//! own terms then say otherwise, switches it on.
 
 use std::io::{BufRead as _, Read as _};
 
@@ -15,9 +19,9 @@ use baylee_core::preset::{DeckEntry, GamePreset};
 use baylee_db::manage::{decks as store, tallies};
 use serde::{Deserialize, Serialize};
 
-use super::games::unsettled;
 use super::orders::id_of;
 use crate::admin::{Refusal, db_failed};
+use crate::lobby::LobbyState;
 use crate::{Shared, err};
 
 /// How long a record's first line may be, unpacked.
@@ -45,6 +49,9 @@ pub(crate) struct DeckLines {
 /// @openapi
 #[derive(Serialize)]
 pub(crate) struct ManageGameDecks {
+    /// @description `true` when the gateway's operator lets no administrator see cards: then none are here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    switched_off: bool,
     /// @description The deck of each chair, in seat order.
     decks: Vec<DeckLines>,
 }
@@ -99,7 +106,8 @@ fn lines(cards: &[DeckEntry]) -> Vec<String> {
 /// @summary The decks of a finished game, for its gateway's administrator
 /// @description The deck, sideboard and commanders of every chair, as the game's
 /// record has them. A game that is still being played is refused: its decks are
-/// hidden cards. A read is not logged.
+/// hidden cards. None unless `BAYLEE_ADMIN_WATCH_EVERYTHING=on`. A read is not
+/// logged.
 /// @tag Administration
 /// @security bearer
 /// @path-param id: String "The game's id"
@@ -114,7 +122,14 @@ async fn of_game(
     if id.len() > 64 {
         return Err(none());
     }
-    if unsettled(&state).contains(&id) {
+    if !state.manage.shows_everything() {
+        return Ok(Json(ManageGameDecks {
+            switched_off: true,
+            decks: Vec::new(),
+        }));
+    }
+    let game = state.lobby.lock().games.get(&id).map(|game| game.state);
+    if game == Some(LobbyState::Playing) {
         return Err(err(StatusCode::CONFLICT, "that game is still being played"));
     }
     let bytes = tallies::record_size(&state.db, &id)
@@ -132,13 +147,19 @@ async fn of_game(
         .ok()
         .flatten()
         .ok_or_else(none)?;
-    Ok(Json(ManageGameDecks { decks }))
+    Ok(Json(ManageGameDecks {
+        switched_off: false,
+        decks,
+    }))
 }
 
 /// `GET /manage/players/{id}/decks`.
 /// @openapi
 #[derive(Serialize)]
 pub(crate) struct ManagePlayerDecks {
+    /// @description `true` when the gateway's operator lets no administrator see cards: then none are here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    switched_off: bool,
     /// @description At most 200, those saved last first.
     decks: Vec<KeptDeck>,
 }
@@ -169,7 +190,8 @@ pub(crate) struct KeptDeck {
 /// @summary The decks of one account, for its gateway's administrator
 /// @description The decks an account keeps at this gateway, with their cards. A
 /// deck that lies encrypted at Baylee Central is not here and nobody but its
-/// player reads it. A read is not logged.
+/// player reads it. None unless `BAYLEE_ADMIN_WATCH_EVERYTHING=on`. A read is not
+/// logged.
 /// @tag Administration
 /// @security bearer
 /// @path-param id: String format=uuid "The account's id at this gateway"
@@ -180,8 +202,15 @@ async fn of_player(
     Path(id): Path<String>,
 ) -> Result<Json<ManagePlayerDecks>, Refusal> {
     let id = id_of(&id, "no such account")?;
+    if !state.manage.shows_everything() {
+        return Ok(Json(ManagePlayerDecks {
+            switched_off: true,
+            decks: Vec::new(),
+        }));
+    }
     let decks = store::of(&state.db, id).await.map_err(|e| db_failed(&e))?;
     Ok(Json(ManagePlayerDecks {
+        switched_off: false,
         decks: decks
             .into_iter()
             .map(|deck| KeptDeck {

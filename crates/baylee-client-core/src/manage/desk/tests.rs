@@ -379,7 +379,10 @@ fn who_plays_a_ranked_game_is_told_by_central() {
         MadeUp::default().stand(&mut desk, CLOCK, 0.0);
         let told = words(&desk, Lang::En).join("|");
         assert!(told.contains("Ada#1000"), "{act:?}: {told}");
-        assert!(told.contains("Merlin#1001"), "an AI player: {act:?}: {told}");
+        assert!(
+            told.contains("Merlin#1001"),
+            "an AI player: {act:?}: {told}"
+        );
 
         // A Central from before the question leaves the pseudonyms, and the
         // page as it is.
@@ -472,6 +475,41 @@ fn a_game_and_a_player_without_decks_still_have_a_page() {
             assert!(desk.sections().contains(&Section::Games));
             assert!(desk.sections().contains(&Section::Players));
         }
+    }
+}
+
+/// Where the operator lets nobody see cards, the page of a game and of a player
+/// say so and list none.
+#[test]
+fn decks_the_operator_keeps_back_are_said_to_be_kept_back() {
+    let game = match MadeUp::default().answer(&Wanted::Gateway(Question::Games(Sought::default())))
+    {
+        Ok(Answered::Games(page)) => page.games[0].clone(),
+        other => panic!("{other:?}"),
+    };
+    let player = game.chairs[0].account_id.clone().expect("a person");
+    let off = br#"{"switched_off":true,"decks":[]}"#;
+    for detail in [Detail::Game(Box::new(game)), Detail::Player(player)] {
+        let mut desk = desk();
+        press(&mut desk, Act::Open(detail.clone()));
+        for _ in 0..8 {
+            let wants = desk.sheet(Lang::En, CLOCK, 0.0).wants;
+            for wanted in desk.due(&wants, 0.0) {
+                let answer = match &wanted {
+                    Wanted::Gateway(
+                        question @ (Question::GameDecks { .. } | Question::PlayerDecks { .. }),
+                    ) => question.answered(off).ok_or(Trouble::Unfit),
+                    _ => MadeUp::default().answer(&wanted),
+                };
+                desk.take(&wanted, answer, 0.0);
+            }
+        }
+        let shown = format!("{:?}", desk.sheet(Lang::En, CLOCK, 0.0).blocks);
+        assert!(
+            shown.contains(crate::Phrase::AdminSwitchedOff.text(Lang::En)),
+            "{detail:?}: {shown}"
+        );
+        assert!(!shown.contains("Forest"), "{detail:?}");
     }
 }
 

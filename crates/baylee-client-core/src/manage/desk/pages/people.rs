@@ -373,6 +373,11 @@ fn decks(cx: &Cx<'_>, player: &str) -> Result<Block, State> {
         return Err(State::Loading);
     };
     let lang = cx.lang;
+    let none = if kept.switched_off {
+        Phrase::AdminSwitchedOff
+    } else {
+        Phrase::ManageNothingYet
+    };
     let rows = kept
         .decks
         .iter()
@@ -411,7 +416,7 @@ fn decks(cx: &Cx<'_>, player: &str) -> Result<Block, State> {
         rows,
         per_page: 10,
         searched: true,
-        empty: Some(cx.text(Phrase::ManageNothingYet)),
+        empty: Some(cx.text(none)),
         ..Table::default()
     }))
 }

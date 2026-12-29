@@ -1289,6 +1289,9 @@ Everything the page shows carries `Name#Tag` (owner, 28.12.2026):
 - **A player's page** lists the decks they keep at the gateway, and each opens.
   Their ranked games are read at Central by the name and tag, which both have
   the same.
+- **Cards only where the operator let them be seen**
+  (`BAYLEE_ADMIN_WATCH_EVERYTHING`, as at a followed table): elsewhere both pages
+  say so in the place of the decks.
 - **Left out** is what people write to each other in the chat, and the page says
   so.
 

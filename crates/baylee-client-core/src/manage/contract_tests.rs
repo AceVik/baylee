@@ -45,6 +45,38 @@ fn lenient<T: DeserializeOwned + Default + PartialEq + std::fmt::Debug>(text: &s
         read::<T>(text)
     );
     assert_ne!(read::<T>(text), T::default());
+    // A server of yesterday lacks any one field of it, however deep.
+    let whole: Value = read(text);
+    for path in fields(&whole) {
+        let mut yesterday = whole.clone();
+        let (parent, field) = path.rsplit_once('/').unwrap();
+        let object = yesterday.pointer_mut(parent).unwrap();
+        object.as_object_mut().unwrap().remove(field);
+        if let Err(why) = serde_json::from_value::<T>(yesterday) {
+            panic!("without {path}: {why}");
+        }
+    }
+}
+
+/// Where every named field of `value` is, of a list the first entry's.
+fn fields(value: &Value) -> Vec<String> {
+    match value {
+        Value::Object(object) => object
+            .iter()
+            .flat_map(|(name, value)| {
+                let below = fields(value).into_iter();
+                std::iter::once(format!("/{name}"))
+                    .chain(below.map(move |field| format!("/{name}{field}")))
+            })
+            .collect(),
+        Value::Array(list) => list.first().map_or_else(Vec::new, |first| {
+            fields(first)
+                .into_iter()
+                .map(|field| format!("/0{field}"))
+                .collect()
+        }),
+        _ => Vec::new(),
+    }
 }
 
 #[test]
@@ -630,7 +662,9 @@ fn a_question_names_its_address() {
     };
     assert_eq!(
         path(Question::Games(sought)),
-        format!("/manage/games?kind=draft&format=commander&player={ID}&name=Ada&day=2026-12-24&before=b")
+        format!(
+            "/manage/games?kind=draft&format=commander&player={ID}&name=Ada&day=2026-12-24&before=b"
+        )
     );
     let players = |text: &str, offset| {
         path(Question::Players {

@@ -339,6 +339,10 @@ pub(super) fn game(cx: &Cx<'_>, game: &Game) -> Vec<Block> {
         game: game.id.clone(),
     };
     let decks = match cx.at_gateway(question) {
+        Ok(Answered::GameDecks(decks)) if decks.switched_off => {
+            blocks.push(Block::Note(cx.text(Phrase::AdminSwitchedOff), Tone::Quiet));
+            return blocks;
+        }
         Ok(Answered::GameDecks(decks)) => &decks.decks,
         Ok(_) => return blocks,
         // A record is not kept for ever, and an older gateway tells none.

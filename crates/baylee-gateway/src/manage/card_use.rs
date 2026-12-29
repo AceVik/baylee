@@ -433,7 +433,7 @@ mod tests {
         ];
         let mut broken = uses(3, 5, 0, 0);
         (broken.cut_off, broken.reported) = (2, 1);
-        // Four decks are too few to be listed, whatever is asked for.
+        // Four decks are listed like any other, and are too few for a share.
         let mut few = uses(7, 4, 4, 4);
         few.reported = 4;
         let cards = store::Cards {
@@ -466,11 +466,11 @@ mod tests {
             let rows = table.listed(list, coverage);
             rows.iter().map(|row| row.name).collect()
         };
-        assert_eq!(names(List::Played, None), ["Bear", "Ant", "Cat"]);
+        assert_eq!(names(List::Played, None), ["Bear", "Ant", "Cat", "Gnu"]);
         assert_eq!(names(List::Won, None), ["Ant", "Bear"]);
         assert_eq!(names(List::Lost, None), ["Bear", "Ant"]);
-        assert_eq!(names(List::Cast, None), ["Cat", "Ant", "Bear"]);
-        assert_eq!(names(List::Faults, None), ["Cat"]);
+        assert_eq!(names(List::Cast, None), ["Gnu", "Cat", "Ant", "Bear"]);
+        assert_eq!(names(List::Faults, None), ["Gnu", "Cat"]);
         assert_eq!(names(List::Never, None), ["Eel"]);
         assert_eq!(names(List::Played, Some("generated")), ["Ant", "Cat"]);
         assert_eq!(names(List::Never, Some("generated")), [""; 0]);
