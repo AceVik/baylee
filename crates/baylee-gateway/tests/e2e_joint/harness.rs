@@ -241,6 +241,12 @@ impl World {
         if !program.exists() {
             std::fs::copy(built(T1).join("baylee-gateway"), &program).expect("the gateway");
         }
+        // Root refuses a state folder under one that others may write.
+        std::fs::set_permissions(
+            &self.dir,
+            std::os::unix::fs::PermissionsExt::from_mode(0o755),
+        )
+        .expect("the folder");
         let dir = self.dir.display().to_string();
         let name = self.container();
         let mut run = Command::new("docker");
@@ -407,7 +413,7 @@ impl World {
     pub fn serving(&self) -> Option<String> {
         let health = self.health()?;
         (health["agents"]["connected"] == 1).then(|| {
-            health["build"]["version"]
+            health["version"]
                 .as_str()
                 // "<version>+build.<n> (<commit>)".
                 .and_then(|said| said.split('+').next())
