@@ -50,13 +50,20 @@ fn publishes_only_the_verified_apk_and_its_checksum() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (input, out) = handoff(dir.path())?;
     let notes = stage(&input, &out, COMMIT, VERSION)?;
-    assert_eq!(fs::read_dir(&out)?.count(), 2);
+    assert_eq!(fs::read_dir(&out)?.count(), 3);
     assert_eq!(fs::read(out.join(APK))?, APP);
     let sha = digest(&out.join(APK))?;
     assert_eq!(
         fs::read_to_string(out.join(format!("{APK}.sha256")))?,
         format!("{sha}  {APK}\n")
     );
+    let says: serde_json::Value = serde_json::from_slice(&fs::read(out.join(MANIFEST))?)?;
+    assert_eq!(
+        says,
+        json!({"repository": "AceVik/baylee", "commit": COMMIT, "version": VERSION,
+            "archive": APK, "sha256": sha})
+    );
+    assert_eq!(APK, format!("Baylee-{VERSION}-android-arm64-test.apk"));
     assert!(notes.contains(NOTICE) && notes.contains(&sha) && notes.contains(&"d".repeat(64)));
     assert!(notes.contains(&format!("releases/download/v{VERSION}/{APK})")));
     assert!(!notes.contains(COMMIT) && !notes.contains(&"c".repeat(64)));

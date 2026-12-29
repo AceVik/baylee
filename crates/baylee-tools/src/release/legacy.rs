@@ -9,10 +9,11 @@ use std::{
     path::Path,
 };
 
-/// Rewraps the verified x86 packages under `packages` into `out`: all three,
-/// or with `only` that one row's, which is how each x86 row makes its own
-/// in the job that packs or promotes it (`client-packages.yml`), beside the
-/// other rows rather than after all of them.
+/// Rewraps the verified x86 packages under `packages` into `out`, each with
+/// its checksum and a manifest of its own: all three, or with `only` that one
+/// row's, which is how each x86 row makes its own in the job that packs or
+/// promotes it (`client-packages.yml`), beside the other rows rather than
+/// after all of them.
 pub(super) fn write(
     packages: &Path,
     out: &Path,
@@ -46,9 +47,16 @@ pub(super) fn write(
             "tar.gz" => tar(input, output, &source, &legacy)?,
             other => anyhow::bail!("unknown archive format {other}"),
         }
+        let sha256 = artifacts::digest(&path)?;
         fs::write(
             staging.path().join(format!("{name}.sha256")),
-            artifacts::checksum(&artifacts::digest(&path)?, &name),
+            artifacts::checksum(&sha256, &name),
+        )?;
+        artifacts::write_made_from(
+            &directory.join(artifacts::names(version, target)?.manifest),
+            &staging.path().join(format!("{target}-v2.manifest.json")),
+            &name,
+            &sha256,
         )?;
     }
     fs::rename(staging.path(), out)?;
@@ -243,7 +251,21 @@ mod tests {
             .map(|entry| entry.map(|e| e.file_name().to_string_lossy().into_owned()))
             .collect::<std::io::Result<_>>()?;
         made.sort();
-        assert_eq!(made, [legacy.clone(), format!("{legacy}.sha256")]);
+        let manifest = format!("{target}-v2.manifest.json");
+        assert_eq!(
+            made,
+            [legacy.clone(), format!("{legacy}.sha256"), manifest.clone()]
+        );
+        // The signer holds it to the same version, commit and profile.
+        let says = |path: &Path| -> Result<serde_json::Value> {
+            Ok(serde_json::from_slice(&fs::read(path)?)?)
+        };
+        let mut wanted = says(&packages.join(&names.manifest))?;
+        wanted["archive"] = legacy.clone().into();
+        wanted["sha256"] = artifacts::digest(&out.join(&legacy))?.into();
+        wanted["installers"] = serde_json::json!({});
+        assert_eq!(says(&out.join(manifest))?, wanted);
+        assert_eq!(wanted["profile"], "dist");
         let mut archive = zip::ZipArchive::new(File::open(out.join(&legacy))?)?;
         assert!(
             archive

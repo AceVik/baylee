@@ -62,7 +62,9 @@ release commit in a clean checkout, on the Mac:
    in another that the build record belongs to this version, that the signed
    APK holds the built files byte for byte and nothing else but its
    signature, and that it is signed with the one certificate Baylee's
-   packages have. Then it signs the APK with the update key, uploads the
+   packages have. Then it signs the APK with the update key, once the
+   signer has checked its version and commit
+   ([releasing](releasing.md#signing)), uploads the
    three files, downloads them again, compares them and adds the section
    "Android test version" to the release's notes. Started again after a
    failure it goes on where it stopped; it never replaces a file. (Signing
