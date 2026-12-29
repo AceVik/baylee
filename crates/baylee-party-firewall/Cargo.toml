@@ -17,9 +17,8 @@ baylee-party-wire.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# The list of networks is behind COM, which `windows-sys` has no calls for. The client's
-# renderer brings the same version.
-windows = { version = "0.62", features = [
+# The list of networks is behind COM, which `windows-sys` has no calls for.
+windows = { version = "0.101", features = [
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_NetworkListManager",
