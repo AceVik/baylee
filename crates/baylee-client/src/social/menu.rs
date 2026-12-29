@@ -28,6 +28,10 @@ pub(crate) struct RowMenu;
 pub(crate) enum RowPress {
     CopyShare,
     Watch,
+    /// Take the invitation this line is.
+    Accept,
+    /// To the list of gateways, with this one marked: its table is there.
+    GoThere(String),
     Options(LineKey),
     Quote,
     React(Reaction),
@@ -460,6 +464,11 @@ fn presses(
                 ui.follow = true;
             }
             RowPress::React(mark) => host.act(Intent::React(key.clone(), mark)),
+            RowPress::GoThere(origin) => host.asks.push(super::UiAsk::Gateways { origin }),
+            RowPress::Accept => host.act(Intent::AnswerInvite {
+                id: key.id.clone(),
+                accept: true,
+            }),
             RowPress::Visit(visit) => visit.press(&mut host, lobby.as_deref(), ui.at_table),
             RowPress::Invite(tag) => host.act(Intent::InviteToTable { tag }),
             RowPress::Profile(handle) => {
@@ -614,6 +623,30 @@ fn sync(
                     .is_some()
                 {
                     items.insert(0, (ChatPhrase::WatchButton, RowPress::Watch));
+                }
+            }
+            Attachment::Table(to)
+                if !ui.at_table
+                    && machine
+                        .contacts()
+                        .invites
+                        .iter()
+                        .any(|held| held.id == line.key.id) =>
+            {
+                let label = match to.offer {
+                    baylee_client_core::social::Offer::Watch => ChatPhrase::WatchButton,
+                    _ => ChatPhrase::JoinButton,
+                };
+                items.insert(0, (label, RowPress::Accept));
+            }
+            Attachment::Table(_) if !ui.at_table => {
+                if let Some(there) = machine.invited_elsewhere(&line.key.id)
+                    && lobby
+                        .as_deref()
+                        .is_some_and(|l| l.gateway_at(there).is_some())
+                {
+                    let go = RowPress::GoThere(there.to_owned());
+                    items.insert(0, (ChatPhrase::InvitationGoThere, go));
                 }
             }
             _ => {}
@@ -783,7 +816,8 @@ fn spawn_row_menu_item(
         RowPress::Visit(visit) => (visit.icon(), false),
         RowPress::Options(_) | RowPress::React(_) => (glyph::MORE, false),
         RowPress::Copy | RowPress::CopyShare => (glyph::LOG, false),
-        RowPress::Watch => (glyph::PLAY, false),
+        RowPress::Watch | RowPress::Accept => (glyph::PLAY, false),
+        RowPress::GoThere(_) => (glyph::GLOBE, false),
         RowPress::Whisper(_) => (glyph::CHAT, false),
         RowPress::AddFriend(_) => (glyph::PLUS, false),
         RowPress::Ignore(_) => (glyph::EYE_SLASH, false),

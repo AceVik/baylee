@@ -103,6 +103,9 @@ ToastWatchInvite = { $player } vous invite à observer { $table }
 # An invite to a booster draft that waits for players.
 # Arguments: player, table
 ToastDraftInvite = { $player } vous invite à un booster draft : { $table }
+InvitationLine = Invitation à { $table }
+InvitationElsewhere = Invitation à { $table } sur { $gateway }
+InvitationGoThere = Passer sur ce gateway
 ToastGroupInvite = { $player } vous invite dans le groupe { $group }
 ToastGroupInvited = Vous êtes invité dans le groupe { $group }
 ToastReported = Signalé. Merci.

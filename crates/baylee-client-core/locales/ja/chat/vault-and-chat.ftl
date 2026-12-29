@@ -98,6 +98,9 @@ ToastWatchInvite = { $player }が{ $table }の観戦に招待しています
 # An invite to a booster draft that waits for players.
 # Arguments: player, table
 ToastDraftInvite = { $player }がブースタードラフトに招待しています: { $table }
+InvitationLine = { $table }への招待
+InvitationElsewhere = { $gateway }の{ $table }への招待
+InvitationGoThere = そのGatewayに切り替える
 ToastGroupInvite = { $player }がグループ{ $group }に招待しています
 ToastGroupInvited = グループ{ $group }に招待されました
 ToastReported = 報告しました。ありがとうございます。

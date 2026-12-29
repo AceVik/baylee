@@ -13710,7 +13710,11 @@ doing (Central's `docs/push-socket.md` §"Status"; types in
 - **An invite** to a table and one to a booster draft are one
   `social::HeldInvite`, told apart by `Invited`; the notice, the drawer's row
   and the answer are the same. An accepted draft invite goes through
-  `ChatJoins` to the draft's page (`drafting::join_invited`).
+  `ChatJoins` to the draft's page (`drafting::join_invited`). With a Central
+  session it is a friend's private message
+  (`docs/central-chat-sync.md`, "Inviting a friend to a table"), and
+  `social::Door` says what opens the table: nothing, a gateway's invite, the
+  password that came with it, or the question for one.
 - **Do not disturb is no status** (owner, 19.11.2026: a mute switch). It is
   the menu's fourth row and `/dnd`, kept on this device (`Social::quiet`):
   the chat's pop-ups and sounds rest, friends see nothing of it. `/busy` is

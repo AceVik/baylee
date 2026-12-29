@@ -98,6 +98,9 @@ ToastWatchInvite = { $player } 邀请你观看 { $table }
 # An invite to a booster draft that waits for players.
 # Arguments: player, table
 ToastDraftInvite = { $player } 邀请你参加补充包轮抽：{ $table }
+InvitationLine = 邀请加入 { $table }
+InvitationElsewhere = 邀请加入 { $gateway } 上的 { $table }
+InvitationGoThere = 切换到该 Gateway
 ToastGroupInvite = { $player } 邀请你加入群组 { $group }
 ToastGroupInvited = 你受邀加入群组 { $group }
 ToastReported = 已举报。谢谢。

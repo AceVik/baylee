@@ -304,6 +304,17 @@ ToastWatchInvite = { $player } invites you to watch { $table }
 # Arguments: player, table
 ToastDraftInvite = { $player } invites you to a booster draft: { $table }
 
+# A line of a private chat that is an invitation to a table or a draft.
+# Arguments: table
+InvitationLine = Invitation to { $table }
+
+# The same where the table is at another gateway than the reader's.
+# Arguments: table, gateway
+InvitationElsewhere = Invitation to { $table } at { $gateway }
+
+# The button on such a line: to the list of gateways, with that one marked.
+InvitationGoThere = Switch to that gateway
+
 # A group invite.
 # Arguments: player, group
 ToastGroupInvite = { $player } invites you to the group { $group }

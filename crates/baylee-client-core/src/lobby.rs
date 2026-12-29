@@ -1466,6 +1466,10 @@ pub struct Lobby {
     password: TextBuffer,
     password_again: TextBuffer,
     room_password: TextBuffer,
+    /// The password of the player's table, while they have a chair there, for the
+    /// friends they invite; and the one a request on its way was sent with.
+    key: Option<(String, crate::social::Key)>,
+    key_asked: Option<crate::social::Key>,
     room_name: TextBuffer,
     /// The assistant's prompt over the Create-table form, at most
     /// [`crate::assistant::MAX_PROMPT_CHARS`] characters.

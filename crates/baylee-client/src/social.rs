@@ -24,8 +24,8 @@
 use std::collections::VecDeque;
 
 use baylee_client_core::social::{
-    self, ChatCue, ChatTab, ChatToast, ChatView, ConvId, Effect, Entropy, Intent, Me, Social,
-    SocialLink, TableContext,
+    self, ChatCue, ChatTab, ChatToast, ChatView, ConvId, Door, Effect, Entropy, Intent, Invitation,
+    Me, Offer, Social, SocialLink, TableContext,
 };
 use bevy::prelude::*;
 
@@ -140,14 +140,13 @@ pub(crate) enum UiAsk {
     /// Show this conversation's tab.
     Open(ConvId),
     /// Join a table (an invite's Join).
-    Join {
-        game: String,
-        invite: Option<String>,
-    },
+    Join { game: String, door: Door },
     /// Take a chair in a draft (an invite's Join).
-    JoinDraft { draft: String, invite: String },
+    JoinDraft { draft: String, door: Door },
     /// Watch a table.
     Watch { game: String },
+    /// To the list of gateways, with the one of this origin marked.
+    Gateways { origin: String },
     /// Open the friends drawer.
     Drawer,
 }
@@ -172,6 +171,8 @@ pub struct SocialHost {
     /// outer `Option`: told at all; the inner: at a table or not).
     #[allow(clippy::option_option)] // "never told" and "told: no table" are two states
     table: Option<Option<TableContext>>,
+    /// The gateway and what a friend can be invited to there, as last told.
+    offer: Option<(String, Option<Invitation>)>,
     /// Notices to file, newest last (`crate::notices`).
     pub(crate) toasts: VecDeque<ChatToast>,
     /// Cues to play.
@@ -249,6 +250,7 @@ impl SocialHost {
         self.info = InfoState::Unknown;
         self.mailbox = Mailbox::default();
         self.table = None;
+        self.offer = None;
         self.toasts.clear();
         self.asks.clear();
     }
@@ -275,6 +277,7 @@ impl SocialHost {
         self.info = InfoState::Unknown;
         self.mailbox = Mailbox::default();
         self.table = None;
+        self.offer = None;
         self.session = Some(next.clone());
         central::rebind_session(self, next.clone());
         true
@@ -1076,6 +1079,18 @@ fn table_context(
     {
         machine.on_draft(draft);
     }
+    let offer = offer_of(&lobby, next.as_ref());
+    if host
+        .offer
+        .as_ref()
+        .is_none_or(|(at, told)| *at != lobby.gateway || *told != offer)
+        && let Some(machine) = host.machine.as_mut()
+    {
+        let here = social::doing::origin_of(&lobby.gateway);
+        let effects = machine.on_offer(here, offer.clone(), now_ms());
+        host.offer = Some((lobby.gateway.clone(), offer));
+        host.carry_out(effects);
+    }
     if host.table.as_ref() == Some(&next) {
         return;
     }
@@ -1099,6 +1114,28 @@ fn table_context(
         ui.minimised = false;
         window::select_tab(&mut host, &mut ui, ChatTab::Table);
     }
+}
+
+/// What of the player's own takes a friend now, as the gateway judges it: a free chair
+/// at the table or in the draft they wait in, or a game that may be watched.
+fn offer_of(lobby: &LobbyState, at: Option<&TableContext>) -> Option<Invitation> {
+    let Some(at) = at else {
+        return lobby.draft_offer();
+    };
+    let game = lobby.lobby.games().iter().find(|g| g.id == at.game)?;
+    let free = |s: &baylee_client_core::lobby::GameSeat| {
+        s.kind == baylee_client_core::lobby::SeatKind::Human && !s.taken
+    };
+    let offer = if at.watching || lobby.lobby.offline() {
+        return None;
+    } else if at.playing {
+        game.spectators_allowed.then_some(Offer::Watch)?
+    } else {
+        game.seats.iter().any(free).then_some(Offer::Join)?
+    };
+    let name = baylee_client_core::lobby::strips::table_name(game);
+    let key = lobby.lobby.key_of(&game.id).cloned();
+    Invitation::new(&lobby.gateway, &game.id, &name, offer, game.locked, key)
 }
 
 /// The table the lobby says the player is at.
