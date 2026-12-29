@@ -476,3 +476,25 @@ fn a_long_name_is_fitted_or_ends_in_its_dots() {
         }
     }
 }
+
+/// A press beside the search takes the caret out of it. The page says so once the
+/// press is over: written anew before, it would no longer have what was pressed.
+#[test]
+fn a_page_is_not_written_anew_under_a_press() {
+    let mut reading = Reading::default();
+    let changed = (false, false, true);
+    let read = |reading: &mut Reading, now, changed, held| {
+        super::follow::due(reading, Chapter::Decks, now, changed, held).is_some()
+    };
+    assert!(read(&mut reading, 1.0, changed, false));
+    assert!(!read(&mut reading, 2.0, changed, true));
+    let still = (false, false, false);
+    assert!(
+        !read(&mut reading, 3.0, still, true),
+        "however long it lasts"
+    );
+    assert!(
+        read(&mut reading, 3.1, still, false),
+        "nothing is forgotten"
+    );
+}

@@ -256,9 +256,9 @@ impl Phone {
 
     /// The form for a table has several fields, and controls between them.
     fn a_table_is_named(&mut self) -> Result<()> {
-        self.touch("224 258")?;
+        self.touch("224 220")?;
         self.is_drawn()?;
-        self.tap_field("400 272", "input")?;
+        self.tap_field("400 253", "input")?;
         self.page.obey(&["type ä1", "sleep 0.5"])?;
         let name = self.field()?.text;
         ensure!(name.ends_with("ä1"), "the table's name is {name:?}");
@@ -274,13 +274,13 @@ impl Phone {
     fn a_search_takes_whole_texts(&mut self) -> Result<()> {
         self.touch("221 22")?;
         self.is_drawn()?;
-        self.tap_field("260 165", "input")?;
+        self.tap_field("260 151", "input")?;
         self.page
             .obey(&["compose ゔ", "sleep 0.2", "type Vic", "type t"])?;
         self.holds("Vict", None)?;
         self.page.obey(&["key Escape", "sleep 0.5"])?;
         ensure!(self.field()?.id.is_none(), "Escape keeps the keyboard");
-        self.tap_field("260 165", "input")?;
+        self.tap_field("260 151", "input")?;
         self.holds("Vict", None)?;
         // A finger that rests on a field wants what was copied elsewhere.
         let may = json!({"permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"]});
@@ -289,10 +289,10 @@ impl Phone {
         self.page
             .drive
             .evaluate("navigator.clipboard.writeText('ory').then(() => true)")?;
-        self.tap_lifted((200.0, 165.0), 0.8)?;
+        self.tap_lifted((200.0, 151.0), 0.8)?;
         self.holds("Victory", Some((7, 7)))?;
         // Another screen has a search of its own with the caret in it.
-        self.tap_lifted((614.0, 155.0), 0.0)?;
+        self.tap_lifted((462.0, 170.0), 0.0)?;
         self.is_drawn()?;
         ensure!(
             self.field()?.id.is_none(),
