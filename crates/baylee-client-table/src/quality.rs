@@ -31,7 +31,8 @@
 //! and never before it is first shown: nothing would wake it to be shown.
 
 use baylee_client_core::graphics::{
-    AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, LoadWindow, Pace, Showing, VSync,
+    AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, LoadWindow, Pace, RestLimit, Showing,
+    VSync,
 };
 use bevy::anti_alias::fxaa::Fxaa;
 use bevy::input::gestures::{DoubleTapGesture, PanGesture, PinchGesture, RotationGesture};
@@ -439,6 +440,7 @@ fn note_input(
     mut motions: MessageReader<MouseMotion>,
     mut wheels: MessageReader<MouseWheel>,
     mut touches: MessageReader<TouchInput>,
+    held: Option<Res<Touches>>,
     mut pads: MessageReader<crate::shellkit::hands::PadSign>,
     mut gestures: (
         MessageReader<PinchGesture>,
@@ -458,7 +460,9 @@ fn note_input(
         + gestures.1.read().count()
         + gestures.2.read().count()
         + gestures.3.read().count();
-    if touched > 0 {
+    // A finger that rests on the glass sends nothing, and is still there.
+    let held = held.is_some_and(|held| held.iter().next().is_some());
+    if touched > 0 || held {
         watch.last_input = time.elapsed_secs_f64();
     }
 }
@@ -882,7 +886,7 @@ fn pace(
     };
     let (pace, waking) = in_use.0.pace_for_monitor(showing, monitor_mhz);
     let (pace, waking) = if MOBILE {
-        mobile_film_pace(showing, pace, waking)
+        phone_pace(showing, in_use.0.rest_limit, (pace, waking))
     } else {
         (pace, waking)
     };
@@ -909,18 +913,31 @@ fn pace(
     }
 }
 
-fn mobile_film_pace(showing: Showing, pace: Pace, waking: bool) -> (Pace, bool) {
-    let fps = crate::vista::PHONE_FILM_FPS;
-    if showing.menu
-        && showing.picture
+/// A phone's pace: its processor and its graphics chip share one small heat
+/// budget, so it rests as soon as nothing moves, not after two minutes. A menu
+/// then draws at the rate of the film behind it, a table at the player's own
+/// limit for one at rest. A finger or anything that happens in the game wakes
+/// it at once.
+fn phone_pace(showing: Showing, rest: RestLimit, asked: (Pace, bool)) -> (Pace, bool) {
+    let film = showing.menu && showing.picture && !showing.still;
+    let fps = if film {
+        crate::vista::PHONE_FILM_FPS
+    } else {
+        rest.fps()
+    };
+    let faster = match asked.0 {
+        Pace::Unlimited => true,
+        Pace::Fps(rate) => rate > fps,
+        Pace::Paused => false,
+    };
+    if faster
+        && (film || !showing.menu)
         && showing.focused
-        && !showing.still
         && showing.untouched_secs >= baylee_client_core::graphics::MENU_SMOOTH_SECS
-        && matches!(pace, Pace::Fps(rate) if rate > fps)
     {
         (Pace::Fps(fps), true)
     } else {
-        (pace, waking)
+        asked
     }
 }
 
@@ -991,7 +1008,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_settled_mobile_movie_limits_the_window_to_the_track_rate() {
+    fn a_phone_rests_as_soon_as_nothing_moves() {
         let film = Showing {
             menu: true,
             picture: true,
@@ -1001,17 +1018,31 @@ mod tests {
             untouched_secs: baylee_client_core::graphics::MENU_SMOOTH_SECS,
         };
         assert_eq!(
-            mobile_film_pace(film, Pace::Fps(60), false),
+            phone_pace(film, RestLimit::Fps60, (Pace::Fps(60), false)),
             (Pace::Fps(30), true)
         );
         assert_eq!(
-            mobile_film_pace(film, Pace::Paused, true),
+            phone_pace(film, RestLimit::Fps60, (Pace::Paused, true)),
             (Pace::Paused, true)
+        );
+        let table = Showing {
+            menu: false,
+            picture: false,
+            ..film
+        };
+        assert_eq!(
+            phone_pace(table, RestLimit::Fps30, (Pace::Fps(60), false)),
+            (Pace::Fps(30), true)
+        );
+        // The player asked for a table that stays at 60.
+        assert_eq!(
+            phone_pace(table, RestLimit::Fps60, (Pace::Fps(60), false)),
+            (Pace::Fps(60), false)
         );
         for state in [
             Showing {
-                menu: false,
-                ..film
+                untouched_secs: 0.,
+                ..table
             },
             Showing {
                 picture: false,
@@ -1027,7 +1058,7 @@ mod tests {
             },
         ] {
             assert_eq!(
-                mobile_film_pace(state, Pace::Fps(60), false),
+                phone_pace(state, RestLimit::Fps30, (Pace::Fps(60), false)),
                 (Pace::Fps(60), false)
             );
         }
