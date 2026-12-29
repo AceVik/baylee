@@ -60,7 +60,8 @@ would fail that check.
 From 0.2.6 every build stamps the plain target triple. Before signing,
 `cargo tools release legacy-archives` verifies an x86 package's manifest and
 copies its archive under its historical `-v2` name, changing its top folder
-too. Since 0.4.2 each x86 row does its own in the job that promotes (or, in
+too, with a manifest of its own for the signer (§"Signing"). Since 0.4.2
+each x86 row does its own in the job that promotes (or, in
 a dry run, packs) it, beside the other rows (artifact `client-legacy-<target>`),
 where one job after all rows did them all before (5 min 44 s in the dry
 run 49386744352). The executables are identical.
@@ -303,15 +304,35 @@ measured worthwhile) and not adopted:
   fresh build directory every job has there (§"The Linux and Windows
   runners").
 
-What is done instead: an unprofiled release row (Linux and Windows arm, the
-Intel Mac until 0.4.3) keeps GitHub caches of its own (`desktop-dist-…-release`), written
-by its renderer leg and read by its engine half, so the version commit's
-`dist` dependencies neither take the key every main push's `package-check`
-restores (a key is written once) nor go to waste: the next version commit's
-rows restore them, if GitHub has not evicted them after 7 unused days. A
-profiled row saves none, and its halves, like every `package` job, read
-main's `package-check` cache, which holds the `cargo tools` and
-`check-client` builds they run (a test holds every key read to a writer).
+A release row restores no cache and saves none, in its build and in its
+`package` job, and neither does any other job whose program is shipped or
+signs something (§"Signing"): `signer`, `server-signer`, `release-tools`,
+`pgo`, `server-build` and `server-package`, the Android and the media
+workflow, and the packages of a dry run, which are signed too. So nothing
+an earlier run saved in GitHub's cache is part of what goes out.
+`crates/baylee-ops/tests/signing_jobs.rs` holds each of them to it.
+
+It costs a release at most about five minutes. Measured over the version
+commits of 0.4.2 to 0.5.4 (minutes a job, 18. to 27.12.2026; the caches
+were GitHub's, restored in some of these runs and missed in the others):
+
+| Job | Cache restored | None |
+| --- | ---: | ---: |
+| `package`, Apple Silicon | 14.0, 14.3, 21.8 | 18.0–20.4 |
+| `package`, Windows x64 | 9.6–12.9 | 13.0–15.0 |
+| `package`, Linux x64 | 9.6–12.3 | 9.1–13.0 |
+| Engine half, Windows x64 | 26.1–32.0 | 28.9–38.5 |
+| Engine half, Linux x64 | 11.6–22.0 | 18.0–23.3 |
+| Renderer, Windows arm | 33.8 (0.4.2) | 35.8–63.0 |
+| Renderer, Linux arm | 31.1 (0.4.2) | 23.6–39.1 |
+
+The packages are complete when the Apple Silicon row is. The owner's Mac
+builds its renderer from nothing in a fresh VM either way, so only its
+`package` job counts; since 0.4.4 every other row has ended 12 minutes or
+more before it. 0.5.1 to 0.5.4 found no cache in any row. A tag's own run
+builds nothing and restores nothing: its clients are out after 17 to 21
+minutes with or without.
+
 Training's instrumented build could keep a warm
 target on its own machine, but its flags reach rustc past cargo, so only
 identical flags, pin list and compiler make that sound, and a train + ship
@@ -325,10 +346,9 @@ profile.dist.package.<crate>.codegen-units=3`, `client-packages.yml`;
 rebuilding section of the notes). Three is the most the owner allows for
 what ships (30.10.2026). At one unit each crate's code generation is one
 rustc thread, and the two are the end of the build: a version commit
-rebuilds every workspace crate, and the dependencies come from the row's
-cache. Nothing else changes: the engine half, its key, the dependencies and
-their cache, and the profiled rows, whose profiles match only the names one
-unit gives (docs/perf-client.md §"The client crate's codegen units", which
+rebuilds every workspace crate. Nothing else changes: the engine half, its
+key, the dependencies, and the profiled rows, whose profiles match only the
+names one unit gives (docs/perf-client.md §"The client crate's codegen units", which
 also has the cost at run time of three units in the client crate: 0 to 1 %
 of the main schedule on the lobby and a duel, 10 % on a full board, frames
 unchanged at the cap). The Intel Mac, a row until 0.4.3, kept one unit, measured on the M1 Max
@@ -484,10 +504,8 @@ check-client`), and uploads the client/launcher archives. A main push builds
 them in `package-check`: the `dist` recipe without LTO and at 16 codegen
 units, because they are never shipped. The version commit's push builds
 them in `dist`, the profiled rows profile-guided on top, and only a release
-pays for that link (owner, 10.11.2026); the tag promotes them. Its
-dependencies restore the previous version commit's `dist` caches
-(`…-release`, §"From tag to live (0.4.2)"), not the `package-check` ones of
-every other main push. Only the client is built for every platform
+pays for that link (owner, 10.11.2026); the tag promotes them. It restores
+no cache (§"From tag to live (0.4.2)"). Only the client is built for every platform
 (owner, 29.10.2026). The servers and tools run on Linux x86_64, where the
 tests build all of them. The nightly `build` matrix links the client natively
 on the other four platforms, and the gateway, agent and engine server on Linux
@@ -516,13 +534,14 @@ promotion/signing path after a green main CI without cutting another release:
 `gh workflow run release.yml --ref main -f promote-ci=true`. This reuses the
 workspace-version archives; the publish job remains tag-only.
 
-The five desktop package builds cache compiled dependencies. Cache keys
-separate runner OS/target and compiler configuration. **Only a push to main
-writes any cache**; every other run (a PR, a dispatch, the nightly, a dry run)
-restores main's. A PR's own cache would live under `refs/pull/N/merge`, which
-no other run can read, and on 08.10.2026 those PR writes plus the PR platform
-matrix had pushed the repository past its then 10 GB, so most jobs restored
-nothing (§"CI"). The limit is 25 GB since 29.10.2026.
+A main push's five desktop package builds cache compiled dependencies. Cache
+keys separate runner OS/target and compiler configuration. **Only a push to main
+writes any cache**; a PR, a dispatch and the nightly restore main's, and what is
+released or signed restores none (§"From tag to live (0.4.2)"). A PR's own
+cache would live under `refs/pull/N/merge`, which no other run can read, and on
+08.10.2026 those PR writes plus the PR platform matrix had pushed the repository
+past its then 10 GB, so most jobs restored nothing (§"CI"). The limit is 25 GB
+since 29.10.2026.
 
 Each test job writes the cache of its own package group (`tests-debug-<group>`,
 `tests-optimized-<group>`, §"CI"): `-p` builds the third-party crates with the
@@ -1399,7 +1418,29 @@ in reach, and the `sign` job downloads it with the promoted archives and runs
 compiled keys. `sign` checks nothing out and compiles nothing, so no build
 script runs beside the seed, and it alone enters the environment `release`,
 which admits a `v*` tag and `main` (29.10.2026); the secret belongs there, not
-at repository level, where every workflow on every branch could read it. The
+at repository level, where every workflow on every branch could read it.
+
+The signer it runs is the file `signer` built: that job names the program's
+SHA-256 as an output, and `sign` checks the file it downloaded against it
+in the step before the one that reads the seed. Every job that runs a program
+of ours beside a key or a token that writes does the same: `server-sign`
+here, `sign` in `android.yml` and in `media.yml`, and `client-profile` in
+`ci.yml`. `crates/baylee-ops/tests/signing_jobs.rs` holds each of them, and
+fails when a new such job does not.
+
+It signs only the packages of one version and commit. The workflow names
+both (`--version`, `--commit`), and before anything else `release` reads each
+archive's manifest: it must name this repository, the version, the commit and
+the SHA-256 of the archive and of each installer beside it. On a tag the
+version must be the tag's, and a desktop package one built in `dist`. An
+archive without a manifest, or with a name no package of that version has,
+stops the job. The compatibility archives and the Android package bring
+manifests of their own (`<target>-v2.manifest.json`,
+`android-arm64-test.manifest.json`), which `legacy-archives` and
+`android-assets` write from the package they checked. A dry run checks them
+too, also without the secret. No manifest is published.
+
+The
 release notes are written in `notes`, which compiles `cargo tools` without
 the write token; `publish` only uploads, and only the files `notes` listed.
 A secret that is not the client's key therefore fails the release, not every
