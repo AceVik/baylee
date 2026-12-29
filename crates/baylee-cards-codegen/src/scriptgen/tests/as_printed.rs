@@ -125,3 +125,130 @@ fn a_bonus_for_each_other_one_counts_less_one() {
         "AddPower$ AffectedX"
     )));
 }
+
+/// Whether what was read takes only the player's own, or only an opponent's.
+fn somebodys(read: &str) -> bool {
+    [
+        "YOUR_CREATURE",
+        "ControlledByYou",
+        "OPPONENT_CREATURE",
+        "ControlledByOpponent",
+    ]
+    .iter()
+    .any(|filter| read.contains(filter))
+}
+
+/// The selector says whose the target is and the card does not: the card is
+/// right (CR 115.1). The other line's "you control" is about other creatures.
+#[test]
+fn a_target_is_somebodys_only_where_the_card_says_so() {
+    let line = |target: &str, printed: &str| {
+        said(&format!(
+            "A:AB$ Pump | Cost$ T | ValidTgts$ {target} | NumAtt$ +2 | SpellDescription$ {printed}\n\
+             A:AB$ Draw | Cost$ 9 | NumCards$ 1 | SpellDescription$ Draw a card.\n\
+             Oracle:{{T}}: {printed}\\n{{9}}: Draw a card. (Creatures you control watch.)"
+        ))
+    };
+    for target in [
+        "Creature.YouCtrl",
+        "Creature.OppCtrl",
+        "Creature.YouDontCtrl",
+    ] {
+        let anybodys = line(target, "Target creature gets +2/+0 until end of turn.");
+        assert!(!somebodys(&anybodys), "{target}: {anybodys}");
+        assert!(
+            anybodys.contains("Filter::CREATURE"),
+            "{target}: {anybodys}"
+        );
+    }
+    // What else the selector asks for stays.
+    let flying = line(
+        "Creature.YouCtrl+withFlying",
+        "Target creature with flying gets +2/+0 until end of turn.",
+    );
+    assert!(!somebodys(&flying) && flying.contains("FLYING"), "{flying}");
+    // The card says it.
+    for (target, printed) in [
+        (
+            "Creature.YouCtrl",
+            "Target creature you control gets +2/+0 until end of turn.",
+        ),
+        (
+            "Creature.OppCtrl",
+            "Target creature an opponent controls gets +2/+0 until end of turn.",
+        ),
+        (
+            "Creature.YouDontCtrl",
+            "Target creature you don't control gets +2/+0 until end of turn.",
+        ),
+    ] {
+        let theirs = line(target, printed);
+        assert!(
+            somebodys(&theirs) || theirs.contains("Filter::Not"),
+            "{target}: {theirs}"
+        );
+    }
+}
+
+/// A script whose card text has no such line gives nothing to hold it against.
+#[test]
+fn a_selector_no_printed_line_describes_stays() {
+    let read = said(
+        "A:AB$ Pump | Cost$ T | ValidTgts$ Creature.YouCtrl | NumAtt$ +2 | SpellDescription$ Target creature gets +2/+0 until end of turn.\n\
+         Oracle:Flying",
+    );
+    assert!(somebodys(&read), "{read}");
+}
+
+/// A mode has its sentence in an `SVar` of its own, which no rules line plays.
+#[test]
+fn the_target_of_a_mode_is_held_against_the_modes_own_sentence() {
+    let charm = |printed: &str| {
+        let body = read(&format!(
+            "Name:Ledger Charm\nManaCost:R\nTypes:Instant\n\
+             A:SP$ Charm | Choices$ Grow,Look\n\
+             SVar:Grow:DB$ PutCounter | ValidTgts$ Creature.YouCtrl | ValidTgtsDesc$ creature you control | CounterType$ P1P1 | CounterNum$ 1 | SpellDescription$ {printed}\n\
+             SVar:Look:DB$ Draw | NumCards$ 1 | SpellDescription$ Draw a card.\n\
+             Oracle:Choose one \u{2014}\\n\u{2022} {printed}\\n\u{2022} Draw a card."
+        ));
+        format!("{}{}", body.statics, body.abilities.join("\n"))
+    };
+    let anybodys = charm("Put a +1/+1 counter on target creature.");
+    assert!(!somebodys(&anybodys), "{anybodys}");
+    let yours = charm("Put a +1/+1 counter on target creature you control.");
+    assert!(somebodys(&yours), "{yours}");
+}
+
+/// What the target's own sentence says counts, and of it what stands behind the
+/// "target": "you control" before it is about another creature.
+#[test]
+fn what_stands_before_the_target_says_nothing_about_it() {
+    let trigger = |printed: &str| {
+        said(&format!(
+            "T:Mode$ Attacks | ValidCard$ Creature.YouCtrl | TriggerZones$ Battlefield | Execute$ Free | TriggerDescription$ {printed}\n\
+             SVar:Free:DB$ Untap | ValidTgts$ Creature.YouCtrl\n\
+             Oracle:{printed}"
+        ))
+    };
+    let targets = |read: &str| {
+        let at = read.find("targets = ").expect("the trigger has a target");
+        somebodys(&read[at..])
+    };
+    assert!(!targets(&trigger(
+        "Whenever a creature you control attacks, untap target creature."
+    )));
+    assert!(targets(&trigger(
+        "Whenever a creature you control attacks, untap target creature you control."
+    )));
+}
+
+/// A spell of two printed lines: the second target is held against the second.
+#[test]
+fn each_target_of_a_spell_is_held_against_its_own_line() {
+    let spell = "Name:Ledger Lesson\nManaCost:R\nTypes:Sorcery\n\
+         A:SP$ DealDamage | ValidTgts$ Creature | NumDmg$ 4 | SubAbility$ Grow | SpellDescription$ CARDNAME deals 4 damage to target creature.\n\
+         SVar:Grow:DB$ PutCounter | ValidTgts$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 1 | SpellDescription$ Put a +1/+1 counter on target creature you control.\n\
+         Oracle:Ledger Lesson deals 4 damage to target creature.\\nPut a +1/+1 counter on target creature you control.";
+    let script = parse(spell);
+    assert!(script.svars["Grow"].contains("ValidTgts$ Creature.YouCtrl"));
+}
