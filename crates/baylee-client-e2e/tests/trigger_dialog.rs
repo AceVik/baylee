@@ -172,6 +172,30 @@ fn a_table_of(client: &Client, players: usize) -> Result<()> {
     to_my_main_phase(client)
 }
 
+/// [`play`] with a finger on a phone: the hand peeks, so the first tap on the
+/// card's head opens it, the second chooses the card and the third plays it.
+fn play_by_finger(client: &Client, card: &str) -> Result<()> {
+    let head = |screen: &Screen| {
+        let mut held = screen.cards_in("hand").filter(|c| c.name == card);
+        held.next().map(|c| (c.rect.centre().0, c.rect.y + 12.0))
+    };
+    client.wait_for("a quiet main phase", LONG, |s| {
+        s.at_rest()
+            && s.at("/interaction/pending").to_string().contains("Priority")
+            && s.at("/view/stack").as_array().is_some_and(Vec::is_empty)
+    })?;
+    for _ in 0..3 {
+        let (x, y) = head(&client.settled()?).with_context(|| format!("{card} in the hand"))?;
+        client.tap(at(x, y))?;
+    }
+    client.wait_for("it is on the stack", LONG, |s| {
+        s.at("/view/stack")
+            .as_array()
+            .is_some_and(|x| !x.is_empty())
+    })?;
+    client.press("Space")
+}
+
 /// Plays `card`, which sets everything on the board off.
 fn play(client: &Client, card: &str) -> Result<()> {
     let screen = client.wait_for("a quiet main phase", LONG, |s| {
@@ -1361,7 +1385,7 @@ fn under_a_finger() {
             s.at_rest() && s.control(OPEN).is_none() && on_the_stack(s).len() == 2
         })?;
         resolve(client)?;
-        play(client, "Ornithopter")?;
+        play_by_finger(client, "Ornithopter")?;
         let screen = client.wait_for("the rule's answer on the stack", LONG, |s| {
             s.at_rest() && on_the_stack(s).len() == 2
         })?;
