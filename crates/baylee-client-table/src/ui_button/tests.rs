@@ -623,7 +623,7 @@ fn no_button_stays_lit_under_a_finger_that_left() {
         ("a cancelled hold", 40, TouchPhase::Canceled),
     ] {
         let (mut app, window, button) = lit_by_a_finger();
-        let mut finger = |app: &mut App, phase| {
+        let finger = |app: &mut App, phase| {
             let touch = TouchInput {
                 phase,
                 position: Vec2::new(20.0, 20.0),
