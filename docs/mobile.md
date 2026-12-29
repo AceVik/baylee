@@ -775,7 +775,7 @@ has been seen on it.
 | Ranked | the queue joined and left, standings, the profile's pages | a Ranked game |
 | Tower | expedition, purchase, item equipped, duel, the choice of spoils | the shop after it |
 | Daily | won, and marked as done | Weekly, Advent, a reward |
-| Invites and links | link made and copied; a gateway's `baylee:` link with the client running and not, an invite's with it running | accepting somebody else's invite |
+| Invites and links | link made and copied; a gateway's `baylee:` link with the client running and not, an invite's with it running; both named on the sign-in the link started, the gateway asked about after *Play offline* and without an account, and dropped there | accepting somebody else's invite |
 | Settings | changed, found again on a new device | |
 | Profile pictures | chosen, cropped, saved; another player's in the list, at the seat and before the game | the rank badge: nobody had a rank |
 | Administration | tables, players, ladder | the overview, whose answer the client of that day could not read on any platform; the other sections |
