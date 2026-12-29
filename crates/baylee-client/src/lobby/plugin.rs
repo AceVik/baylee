@@ -36,6 +36,8 @@ impl Plugin for LobbyPlugin {
         // A deletion waiting for its Undo goes out as the client closes.
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Last, decks::flush_on_exit);
+        // The system runs short of memory during a game above all.
+        app.add_systems(Update, thumbnails::let_go.after(thumbnails::load_art));
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, central::sync_gateways);
         app.add_systems(Update, lend_the_pool.after(poll));
@@ -301,12 +303,7 @@ impl Plugin for LobbyPlugin {
                         (
                             (preview::editions::resolve, thumbnails::load).chain(),
                             thumbnails::prefetch_art,
-                            (
-                                thumbnails::let_go,
-                                thumbnails::load_art,
-                                thumbnails::palette::paint,
-                            )
-                                .chain(),
+                            (thumbnails::load_art, thumbnails::palette::paint).chain(),
                             thumbnails::fade_art,
                             deck_frame::animate_deck_frames,
                         ),

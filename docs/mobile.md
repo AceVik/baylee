@@ -658,9 +658,13 @@ is being used), and when the client loses the focus, which on a phone comes
 a few frames before it leaves the screen: freeing takes those frames, and
 afterwards none runs. All three send one message,
 `memory::LetGo` (`crates/baylee-client-table/src/memory.rs`), and every cache
-of pictures hears it: a picture on the screen stays, the rest goes and comes
-back from the disk the next time it is drawn. A new cache of pictures that a
-phone can fill has to hear it too. A material counts: it holds its picture.
+of pictures hears it, the lobby's during a game as well: a picture on the
+screen stays, one still on its way stays, the rest goes and comes back from the
+disk the next time it is drawn. Of the table's cards a quarter of the cache may
+stay, those on the screen first. Fetching ahead stops for half a minute and then
+goes on; a phone that is still short by then has said so again. A new cache of
+pictures that a phone can fill has to hear it too. A material counts: it holds
+its picture.
 
 ## Links and files
 
