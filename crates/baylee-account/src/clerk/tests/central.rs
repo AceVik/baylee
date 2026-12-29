@@ -54,6 +54,8 @@ struct Kept {
     revision: u64,
     presence: Choice,
     revoked: bool,
+    /// Until when a renewal says that the session lives.
+    renewed_until: i64,
     down: bool,
     asked: Vec<serde_json::Value>,
     /// The next request finds Central busy; when one did, and how long it was
@@ -90,6 +92,7 @@ impl Central {
             revision: 1,
             presence: Choice::Online,
             revoked: false,
+            renewed_until: ENDS_AT,
             down: false,
             asked: Vec::new(),
             busy: false,
@@ -156,6 +159,11 @@ impl Central {
     /// Ends the session from outside, as a sign-in elsewhere does.
     pub(super) fn revoke(&self) {
         self.kept.lock().unwrap().revoked = true;
+    }
+
+    /// Renews sessions only until `until`, in Unix seconds.
+    pub(super) fn renew_until(&self, until: i64) {
+        self.kept.lock().unwrap().renewed_until = until;
     }
 
     /// Gives another half than the one the page's record was sealed under.
@@ -336,7 +344,7 @@ impl Kept {
                 migration_closed: true,
             },
             Request::RenewSession => Response::Renewed {
-                expires_at: ENDS_AT,
+                expires_at: self.renewed_until,
             },
             Request::AccountSummary => Response::AccountSummary {
                 identity: IDENTITY,

@@ -123,6 +123,10 @@ impl Handle {
     pub(crate) fn is_active(&self) -> bool {
         self.line.active.load(Ordering::Acquire)
     }
+    /// Whether it ended because nobody used the page.
+    fn went_unused(&self) -> bool {
+        self.line.unused.load(Ordering::Acquire)
+    }
     pub(crate) fn ws_live(&self) -> bool {
         self.line.ws_live.load(Ordering::Acquire)
     }
@@ -842,11 +846,15 @@ pub(super) fn sync_gateways(
     mut state: bevy::prelude::ResMut<LobbyState>,
     mut prefs: bevy::prelude::ResMut<crate::prefs::Prefs>,
 ) {
-    if state
-        .central_handle()
-        .is_some_and(|handle| !handle.is_active())
-    {
+    if let Some(over) = state.central_handle().filter(|handle| !handle.is_active()) {
+        // Nobody asked for it, so the way back in says why.
+        let why = if over.went_unused() {
+            Phrase::WebWentUnused
+        } else {
+            Phrase::ShellSessionEnded
+        };
         logout(&mut state, &mut prefs);
+        state.lobby.tell(why, &[]);
         return;
     }
     let Some(central) = &state.central else {
@@ -1314,6 +1322,29 @@ mod tests {
             jobs.try_recv().is_ok(),
             "the current Central terms are fetched"
         );
+    }
+
+    /// A session that ends unasked leaves the way in with the reason on it.
+    #[test]
+    fn a_session_that_ended_unasked_says_why() {
+        use bevy::ecs::system::RunSystemOnce as _;
+        for (unused, why) in [
+            (true, Phrase::WebWentUnused),
+            (false, Phrase::ShellSessionEnded),
+        ] {
+            let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+            restored_for_test(&mut state, Vec::new());
+            let handle = state.central_handle().unwrap();
+            let mut world = bevy::prelude::World::new();
+            world.insert_resource(state);
+            world.insert_resource(crate::prefs::Prefs::default());
+            handle.line.unused.store(unused, Ordering::Release);
+            handle.line.end();
+            world.run_system_once(sync_gateways).unwrap();
+            let state = world.resource::<LobbyState>();
+            assert!(state.central_handle().is_none());
+            assert_eq!(state.lobby.status(), why.text(state.lobby.lang()));
+        }
     }
 
     /// An account's list from before the live gateway's move (or sealed by

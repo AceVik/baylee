@@ -133,7 +133,7 @@ impl Account {
     /// the session, which goes on: the bytes are good for another try.
     pub(crate) fn take_up(central: &Endpoint, kept: &[u8]) -> Result<FromThePage, Error> {
         let (until, kept) = kept.split_first_chunk::<STAMP>().ok_or(Error::Rejected)?;
-        if u64::try_from(i64::from_be_bytes(*until)).unwrap_or(0) <= seconds(now()) {
+        if is_past(i64::from_be_bytes(*until)) {
             return Err(Error::Rejected);
         }
         let http = CentralHttp::new(central.clone());
@@ -161,6 +161,11 @@ fn field<'a>(address: &'a str, name: &str) -> Option<&'a str> {
 fn same_state(question: &str, answer: &str) -> bool {
     let state = |text| Some(Token::from_hex(field(text, "state")?).ok()?.digest());
     state(question).is_some_and(|asked| state(answer) == Some(asked))
+}
+
+/// Whether the clock has reached `until`, in Unix seconds.
+pub(crate) fn is_past(until: i64) -> bool {
+    u64::try_from(until).unwrap_or(0) <= seconds(now())
 }
 
 fn seconds(time: SystemTime) -> u64 {
