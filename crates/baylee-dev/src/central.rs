@@ -402,7 +402,13 @@ pub fn integration(
     // filesystem (`fixture::wal_bounds`). The tmpfs counts against the
     // container's memory, which peaked at 425 of 512 MiB on 256 MiB
     // (04.12.2026), so both have room to spare now.
-    with_postgres("baylee-central-e2e", "1g", 536_870_912, failure, |pg| {
+    // The joint test has a database for each case, some thirty migrated ones.
+    let (memory, data) = if joint {
+        ("4g", 2 << 30)
+    } else {
+        ("1g", 536_870_912)
+    };
+    with_postgres("baylee-central-e2e", memory, data, failure, |pg| {
         // The secrets are generated hex, never caller-provided SQL.
         pg.sql(&bootstrap(&migrator, &runtime, &legacy))?;
         println!(
