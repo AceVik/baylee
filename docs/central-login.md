@@ -108,7 +108,7 @@ game's end of it. They are two modules with memories of their own:
   script pins its module and its program, so all code follows from that one file. A
   release whose page pins less, names no worker or has one that is too large is
   refused (`baylee_ops::webclient`).
-- **Sign-in** (`Knock::{Who, Begin}`; baylee-central `docs/page-sign-in.md`). The
+- **Sign-in** (`Knock::{Who, Begin}`; `central:docs/page-sign-in.md`). The
   player signs in on the website. The page only says that it wants to, and gets an
   address to go to. What the browser brings back stands in the address's fragment;
   the page's start script takes it out before anything else runs and hands it to the
@@ -124,7 +124,7 @@ game's end of it. They are two modules with memories of their own:
   Web Crypto key nobody can export and bound to the Central they are for. A record
   that does not open is deleted. The sealed bytes alone are worth nothing. In the
   session's record the master key is sealed once more, under a half that Central
-  gives to the living session only (baylee-central `docs/page-sign-in.md`): once the
+  gives to the living session only (`central:docs/page-sign-in.md`): once the
   session has ended, a copy of the whole browser profile opens nothing. Code running
   in this origin, or whoever reads the profile while the session lives, still gets
   everything. The record goes at a sign-out, once Central says that the session has
@@ -267,7 +267,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 On 29.12.2026 Baylee pins Central `2840d69bd6d35a34e8af539acfe09d09f0a781f0`
 (its main branch, #216) for the sign-in of
-Baylee's own page (baylee-central `docs/page-sign-in.md`). central-crypto gained a
+Baylee's own page (`central:docs/page-sign-in.md`). central-crypto gained a
 wrapper of the master key under Central's half, for the page's reload, and nothing
 of its arithmetic changed; its tree is `b2b9f42f3b57f86c1f61338596cb0bb049926f9c`.
 Migrations 000083 and 000084 go with it. From the same line comes what its own administrators are told of
@@ -1240,7 +1240,7 @@ one with another state, one that comes after ten minutes.
 signed release, served by a site block that serves nothing else
 (`scripts/server/play-app.caddy`). How the account runs there is said above
 (§"The account's worker in a page"), how the player gets in stands in
-baylee-central's `docs/page-sign-in.md`. This section says what the page protects,
+`central:docs/page-sign-in.md`. This section says what the page protects,
 against whom, and what it does not.
 
 **What is kept from whom**

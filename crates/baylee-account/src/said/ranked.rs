@@ -25,7 +25,7 @@ pub struct RankedHost {
 
 /// Whose seat a relay call is for, and so where Central's assignment for it
 /// is read: a person's queue entry (`Status`), or an AI account's match
-/// among its live ones (`Ai::Work`, baylee-central `docs/ai-players.md` §4),
+/// among its live ones (`Ai::Work`, `central:docs/ai-players.md` §4),
 /// which no ticket holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Claim {
