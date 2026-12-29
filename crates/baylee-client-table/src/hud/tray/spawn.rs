@@ -31,7 +31,10 @@ pub(super) fn spawn_tray(
     lit: &[(ObjectId, crate::Reach)],
     facts: Option<&baylee_client_core::cardquery::PoolFacts>,
     lists: Option<&baylee_client_core::cardquery::ListShelf>,
-    trigger_sheet: Option<&baylee_client_core::triggerorder::sheet::Sheet>,
+    trigger_sheet: Option<(
+        &baylee_client_core::triggerorder::sheet::Sheet,
+        triggers::Stand,
+    )>,
     keys: &SaidKeys,
 ) -> Entity {
     // The catalog reaching the panel's own decisions, which is the half
@@ -91,6 +94,37 @@ pub(super) fn spawn_tray(
         .answers_here(interaction)
         .then_some(interaction)
         .flatten();
+    // The order of triggers is a surface of its own.
+    if let Some((sheet, stand)) = trigger_sheet
+        && let Some(arrangement) = answering.and_then(baylee_client_core::Interaction::arrangement)
+    {
+        return triggers::spawn_sheet(
+            commands,
+            triggers::Drawn {
+                lang,
+                sheet,
+                arrangement,
+                rows: &rows,
+                grid: GridCtx {
+                    browser,
+                    interaction,
+                    view,
+                    statics,
+                    fonts,
+                    measure: place.width,
+                    headed: false,
+                    often: None,
+                    lit,
+                },
+                faces,
+                decision: answering.and_then(baylee_client_core::Interaction::decision_id),
+            },
+            stand,
+            textures,
+            assets,
+            &mut cards,
+        );
+    }
     let compact = browser.compact_targets(view, interaction);
     let mode = if compact { ViewMode::Detailed } else { mode };
     // The band: the whole window between its top edge and the hand zone,
@@ -186,8 +220,7 @@ pub(super) fn spawn_tray(
     // sideways would have carried the sheet with it; that is now settled
     // where the minimise button already settles it — `tray_drag` lets the
     // control claim the press before the row it stands on does.
-    // The order of triggers has nothing to filter: the rows are the answer.
-    let tools = if compact || trigger_sheet.is_some() {
+    let tools = if compact {
         None
     } else {
         let title_row = commands
@@ -851,22 +884,6 @@ pub(super) fn spawn_tray(
         lit,
     };
     match answering.and_then(baylee_client_core::Interaction::arrangement) {
-        // The order of triggers has its own rows: what a trigger will do is
-        // the whole of the question, and a card's cost and type say nothing
-        // about it.
-        Some(arrangement) if trigger_sheet.is_some() => triggers::spawn_sheet(
-            commands,
-            list,
-            lang,
-            trigger_sheet.expect("the arm's guard"),
-            arrangement,
-            &rows,
-            grid,
-            faces,
-            textures,
-            assets,
-            &mut cards,
-        ),
         // An arrangement is drawn pile by pile, whatever the view: the piles
         // are the answer, and a list that ran them together would number
         // every card twice.

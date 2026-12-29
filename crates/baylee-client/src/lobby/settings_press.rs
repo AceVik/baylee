@@ -34,6 +34,12 @@ pub(crate) enum SettingsPress {
     ForgetAnswers,
     /// Goes on without asking when every pair of triggers is known.
     ToggleTriggerAccept,
+    /// Says over the table when a rule has sorted triggers, or keeps quiet.
+    ToggleTriggerNote,
+    /// Answers an order of triggers that makes no difference by itself.
+    ToggleTriggerSkip,
+    /// How far a confirmed order of triggers reaches unless said otherwise.
+    TriggerReach(baylee_client_core::triggerorder::rule::Reach),
     /// Forgets what the player taught about sorting triggers.
     ForgetTriggerOrders,
     /// Forget one of them, by its place in the store.
@@ -490,7 +496,22 @@ impl SettingsPress {
                 let mut edit = prefs.edit();
                 edit.trigger_order.accept_known = !edit.trigger_order.accept_known;
             }
-            SettingsPress::ForgetTriggerOrders => prefs.edit().trigger_order.forget(),
+            SettingsPress::ToggleTriggerNote => {
+                let mut edit = prefs.edit();
+                edit.trigger_order.unsaid = !edit.trigger_order.unsaid;
+            }
+            SettingsPress::ToggleTriggerSkip => {
+                let mut edit = prefs.edit();
+                edit.trigger_order.skip_same = !edit.trigger_order.skip_same;
+            }
+            SettingsPress::TriggerReach(reach) => prefs.edit().trigger_order.reach = reach,
+            SettingsPress::ForgetTriggerOrders => {
+                prefs.edit().trigger_order.forget();
+                // The table's own are let go where the table is at hand.
+                if state.settings_view.game_rules.count() > 0 {
+                    state.settings_view.game_rules = super::GameRules::Forgets;
+                }
+            }
             SettingsPress::ToggleAuto(rule) => {
                 let mut edit = prefs.edit();
                 rule.toggle(&mut edit.auto);

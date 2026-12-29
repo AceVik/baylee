@@ -17,6 +17,8 @@ use bevy::prelude::*;
 use crate::lobby::{Press, SettingsPress};
 use crate::shellkit::controls::{self, Weight};
 
+use baylee_client_core::triggerorder::rule::Reach;
+
 use super::View;
 use super::rows::{Out, item};
 use super::sections::{index, labels};
@@ -138,7 +140,46 @@ fn sorted_triggers(out: &mut Out, view: &View) {
         Some(Phrase::TriggerOrderAcceptDetail.text(lang)),
         &[accept],
     )];
-    if memory.is_empty() {
+    let note = out.toggle(
+        "trigger-order-note",
+        !memory.unsaid,
+        Press::Settings(SettingsPress::ToggleTriggerNote),
+    );
+    lines.push(out.line(
+        Phrase::TriggerSettingNote.text(lang),
+        Some(Phrase::TriggerSettingNoteTip.text(lang)),
+        &[note],
+    ));
+    let skip = out.toggle(
+        "trigger-order-skip",
+        memory.skip_same,
+        Press::Settings(SettingsPress::ToggleTriggerSkip),
+    );
+    lines.push(out.line(
+        Phrase::TriggerSkipSame.text(lang),
+        Some(Phrase::TriggerSkipSameTip.text(lang)),
+        &[skip],
+    ));
+    let names = labels(
+        lang,
+        &[
+            Phrase::TriggerReachOnce,
+            Phrase::TriggerReachSuggest,
+            Phrase::TriggerReachGame,
+            Phrase::TriggerReachAlways,
+        ],
+    );
+    let reach = out.seg(
+        "trigger-order-reach",
+        &names,
+        index(&Reach::ALL, &memory.reach),
+        |i| Press::Settings(SettingsPress::TriggerReach(Reach::ALL[i])),
+    );
+    lines.push(out.line(Phrase::TriggerSettingReach.text(lang), None, &[reach]));
+    // A game's own rules are no part of the account, and end with it. Over
+    // its table they are counted with the others.
+    let rules = memory.rules.len() + view.state.settings_view.game_rules.count();
+    if memory.is_empty() && rules == 0 {
         lines.push(out.words(Phrase::TriggerOrderNothingKept.text(lang), true));
     } else {
         let forget = out.button(
@@ -148,7 +189,9 @@ fn sorted_triggers(out: &mut Out, view: &View) {
             Press::Settings(SettingsPress::ForgetTriggerOrders),
         );
         let kept = Phrase::TriggerOrderKept.fill(lang, &[&memory.len().to_string()]);
-        lines.push(out.line(&kept, None, &[forget]));
+        let rules =
+            (rules > 0).then(|| Phrase::TriggerSettingRules.fill(lang, &[&rules.to_string()]));
+        lines.push(out.line(&kept, rules.as_deref(), &[forget]));
     }
     out.block(Row::TriggerOrder, &lines);
 }

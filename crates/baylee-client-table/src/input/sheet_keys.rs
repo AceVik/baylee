@@ -384,6 +384,9 @@ pub(super) fn browser_answer_keys(fired: Fired, duel: &mut Duel) -> bool {
         // falling through to the hovered card, which is the defect this
         // branch exists to close, and it would fire on exactly the presses a
         // player makes while still building the answer.
+        if crate::triggersheet::takes_the_suggestion(duel) {
+            return true;
+        }
         if let Some(action) = committed_answer(duel) {
             duel.submit(action);
         }

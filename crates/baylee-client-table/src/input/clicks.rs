@@ -401,17 +401,16 @@ fn trigger_sheet_click(
     tray: &TrayWidgets,
     parents: &Query<&ChildOf>,
 ) -> bool {
-    if let Some(step) = find_in_lineage(entity, &tray.moves, parents) {
-        crate::triggersheet::step(duel, step.object, step.later);
+    if let Some(control) = find_in_lineage(entity, &tray.presses, parents) {
+        crate::hud::tray::triggers::press(duel, *control);
         return true;
     }
-    if let Some(split) = find_in_lineage(entity, &tray.splits, parents) {
-        if let Some(sheet) = duel.trigger_sheet.as_mut() {
-            sheet.toggle_split(split.0);
-        }
-        return true;
-    }
-    false
+    // The click that ends a drag is no click on the row it ended over.
+    duel.trigger_sheet.is_some()
+        && tray
+            .trigger_drag
+            .as_ref()
+            .is_some_and(|drag| drag.takes_the_click())
 }
 
 pub(super) fn browser_click(

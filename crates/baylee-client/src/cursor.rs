@@ -1,5 +1,6 @@
 //! The pointer's shape over the whole client (owner, 09.10.2026): a hand over
-//! everything a click acts on, a text bar over a field, the arrow everywhere
+//! everything a click acts on, a text bar over a field, an open hand over
+//! what can be carried and a closed one while it is, the arrow everywhere
 //! else. Its words are `shellkit::pointer`'s; this system stands above the
 //! table and the lobby because it knows the buttons of both.
 //!
@@ -25,7 +26,7 @@ use bevy::window::{CursorIcon, PrimaryWindow};
 
 use crate::ambience::Feel;
 use crate::shellkit::controls::{Disabled, Slider};
-use crate::shellkit::pointer::{Clickable, Shape};
+use crate::shellkit::pointer::{Clickable, Grabbable, Shape};
 use crate::shellkit::role::Role;
 
 /// What a node is to the pointer, read off its components.
@@ -36,6 +37,7 @@ pub(crate) struct Marks {
     press: Option<&'static crate::lobby::Press>,
     feel: Has<Feel>,
     clickable: Has<Clickable>,
+    grabbable: Has<Grabbable>,
     slider: Has<Slider>,
     button: Has<UiButton>,
     brand: Has<crate::shellkit::header::BrandMark>,
@@ -91,6 +93,9 @@ impl MarksItem<'_, '_> {
         {
             return Some(Shape::Arrow);
         }
+        if self.grabbable {
+            return Some(Shape::Grab);
+        }
         let acts = self.press.is_some()
             || matches!(self.role, Some(Role::Hit | Role::MenuItem | Role::Slider))
             || self.feel
@@ -134,6 +139,7 @@ pub(crate) fn follow_the_pointer(
     marks: Query<Marks>,
     tables: Query<(), TableButtons>,
     parents: Query<&ChildOf>,
+    grabbed: Query<&Grabbable>,
     offer: Option<Res<crate::table::HoveredOffer>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
     windows: Query<(Entity, Option<&CursorIcon>), With<PrimaryWindow>>,
@@ -154,6 +160,10 @@ pub(crate) fn follow_the_pointer(
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
     if shape == Shape::Arrow && at_table && offer.is_some_and(|o| o.0) {
         shape = Shape::Hand;
+    }
+    // What is held stays held, whatever the pointer is carried over.
+    if grabbed.iter().any(|g| g.held) {
+        shape = Shape::Grabbing;
     }
     let want = shape.icon();
     if now != Some(&want) {

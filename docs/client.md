@@ -2622,9 +2622,9 @@ shadow. Inspection and reduced motion stop the idle banking.
 ### The order of a player's own triggers
 
 Several of a seat's triggers going on the stack at once ask their order
-(`docs/protocol.md` §"The order of triggers"). The question opens the zone
-dialog on its own rows (`hud::tray::triggers`), the first to resolve at the top,
-with no tabs and no filter: the rows are the answer. `triggersheet::keep_up`
+(`docs/protocol.md` §"The order of triggers"). The question opens a sheet of its
+own in the zone dialog's place (`hud::tray::triggers`), the first to resolve at
+the top. `triggersheet::keep_up`
 lays the suggestion out as the question arrives, so a player who agrees only
 presses Enter, and Esc goes back to the suggestion, not to the offer.
 
@@ -2651,12 +2651,97 @@ question is known, off by default; a question the teaching did not decide whole 
 asked anyway.
 
 Twins (`OrderedTrigger::twin`) side by side are one row with a count, moved whole;
-*Sort one by one* splits them, and the answer lists every handle either way. A row
-moves by dragging, by its arrows, or from the keyboard. Its picture is the link to
-the hover preview, because a preview opened from the row would stand over the words
-being read. The clock's answer is the offer, so `ledge::clock_answer` names Confirm
-only while the rows stand as offered; the countdown stands beside the question
-otherwise, and the sheet itself shows none.
+the row's button splits them, and the answer lists every handle either way. *Group
+by ability* does the same for all triggers of one ability, whatever each is about.
+
+**The sheet.** Head and foot stand still and the rows between them scroll, by
+whole rows: the list comes to rest with a row at its top and is held to the rows
+seen whole there (`drag::stops`; rows differ in height, the sheet's own height does
+not change), and a fade and the scrollbar say that more follow. The row the keyboard
+goes to, or that was just moved, is brought into sight. The head says why the order stands as
+it does, with a mark before it: that every order comes out the same
+(`Sheet::is_indifferent`), that none is clearly better, that the player ordered it so
+so many times (`Sheet::quoted`), or in red that the order shown gives away what the
+suggestion keeps. Under it stand undo, redo and the quick orders
+(`triggerorder::ways`), of which only those are drawn that would change something,
+and the keys. A tool's name and key are written into the head's line while it is
+pointed at (`head::name_the_tool`), and never over the red one. One accent: amber is
+the button that sends and the row the keys act on, and a control that is on is a
+lighter plate.
+
+A row is its place on the rail, the card, its sentence with what it does in the
+brighter ink, and a mark each for optional, a target or a mode still to be chosen,
+and remembered. What it is about is named only where the rows differ in it. The
+rail ends in an arrowhead; where the player falls its place is a skull, and what the
+game never comes to is dimmed. The arrows and the grip show on the row pointed at or
+the keyboard's. The rows stand close together where they would only just not fit,
+and from seven rows (`sheet::MANY`) each says only what it does. A row moves by
+dragging (`triggers::drag`), by its arrows, or from the keyboard; a finger carries it
+by its grip or after a hold, and otherwise scrolls. The others make room once the
+carried row covers half of them. The order goes with a carried row
+(`triggersheet::carry`), so numbers, forecast and warnings are said as it moves; it
+stays a row of its own beside its twins until it is let go, and one undo takes the
+whole carry back. Its picture is the link to the hover preview, because a preview
+opened from the row would stand over the words being read; the row under the pointer,
+or the keyboard's, lights on the table what it comes from and is about
+(`triggersheet::Lit`).
+
+*Look at the table* folds the sheet to a bar and lifts the veil: how many wait, the
+sum, the clock once it is short, the way back, and the button that sends. While
+folded each source carries the places of its triggers, beside the card and on no card's picture where
+there is any room,
+and while the sheet asks each seat's plate says what its total would come to
+(`triggers::ghosts`). The clock's answer is the offer, so `ledge::clock_answer` names
+Confirm only while the rows stand as offered. The player's text step scales the whole
+sheet (`triggers::Size`), not below 0.9, and no window draws it smaller than a
+phone does; a low window gets a size of its own that is
+read at arm's length, over the whole width and below the corner's controls, with its
+head in one line.
+
+**The button says what it does** (`Sheet::pressing`). It sends, and is one word where
+the answer reaches as far as it always does; otherwise the reach stands behind it.
+Where the order shown gives the game away for certain, Enter and the button take the
+suggestion instead, and *Confirm anyway* (a click, or Shift+Enter) sends it; such an
+order is never kept. Where that is not certain the head warns and Enter sends. Where
+every order loses there is nothing to suggest, and nothing changes.
+
+**The forecast** (`triggerorder::forecast`) runs the order over life, poison and
+draws by the same arithmetic as `outcome`, and says only what is certain, beside each
+row and as the sum in the foot. A row about which something is still to be decided is
+marked open and moves nothing, and nothing is said of what a trigger sets off that is
+not one of these.
+
+**How far an answer reaches** (`triggerorder::rule::Reach`) is chosen beside
+Confirm: only this time (nothing is kept), remember (the pairs above, as before and
+the default), this whole game, or always. The last two lay down a rule: the order
+of a set of abilities, however many copies of each wait, and a question of exactly
+that set is answered by it without asking, once (`Triggers::sent`): nothing is
+drawn while the answer is on its way, and a refusal leaves the sheet to the player. A rule of the game is kept in this
+device's book under the game's name, so a restart keeps it, and ends with the game;
+one for always is an entry of `TriggerMemory::rules` and rides with the account.
+There is no rule over a trigger without a key, for an order that parts copies of
+one ability, or for more than `MAX_KEYS` abilities; the control then says why. **A
+rule never gives the game away**: where `outcome` proves that its order loses, or
+misses a win that another has, the sheet opens and says so. After the third time a
+player confirmed one combination by hand in a game, the head says once which reach
+would spare the question, and that reach glows (`Sheet::offers_a_rule`).
+
+**Never ask when it makes no difference** (`TriggerMemory::skip_same`) is a switch,
+off until the player sets it in the foot of such a question or in Settings ›
+Gameplay. It answers only where `Sheet::makes_no_difference`: every order proved to
+come to the same, nothing open, no choice, no target, no "you may", and nobody out.
+
+What was answered without the player is told in a note over the table
+(`hud::recallnote`), one for all of a turn, with the marks of what answered; it asks
+again (the rule ends and its order stays a suggestion) or opens the list. The
+settings switch the note off and choose the reach a sheet begins with.
+
+**The counts** behind the head's chart icon (how often this combination came up,
+which orders were chosen, how many questions rules answered, what the triggers
+brought) stand in the rows' place, as the keys do, so the button and the sum stay.
+They and the rules of a game are the document `trigger-orders.json` of this
+device (`triggerorder::book`), bounded, never sent, and forgotten by the button
+beside them.
 
 ### Answering a run of equal triggers
 
@@ -8677,10 +8762,10 @@ there is no object restriction, so older payloads retain their previous shape.
 
 ## Ordering triggers
 
-`docs/protocol.md` §"The order of triggers" is the contract. Until its own sheet
-stands, the question is an arrangement like any other: the browser locks to the
-Stack tab and draws `PlayerView::trigger_order` as its rows, named by source and
-what each is about (`Browser::rows`), one pile, the first row resolving first.
+`docs/protocol.md` §"The order of triggers" is the contract. The question is an
+arrangement like any other: the browser locks to the Stack tab and reads
+`PlayerView::trigger_order` as its rows (`Browser::rows`), one pile, the first row
+resolving first; how they are drawn is §"The order of a player's own triggers".
 Public token-ability identities take precedence over printed-card art, just as
 on the stack, including when the source no longer exists. Run items therefore
 use their shared icon, rarity frame and item detail hover in this dialog.
