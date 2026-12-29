@@ -2118,16 +2118,19 @@ deploy, as `baylee-reboot` is. It does nothing until its units are there:
 
 ```bash
 cd /opt/baylee/src/scripts/server
-sudo install -m644 baylee-orders.path baylee-orders.service /etc/systemd/system/
+sudo install -m644 baylee-orders.path baylee-orders.service \
+  baylee-orders-state.timer baylee-orders-state.service /etc/systemd/system/
 sudo install -m644 baylee-orders.conf /etc/tmpfiles.d/     # put the gateway's user for <user>
 sudo systemd-tmpfiles --create /etc/tmpfiles.d/baylee-orders.conf
-sudo systemctl daemon-reload && sudo systemctl enable --now baylee-orders.path
+sudo systemctl daemon-reload
+sudo systemctl enable --now baylee-orders.path baylee-orders-state.timer
 ```
 
 Then `BAYLEE_HOST_ORDERS=/run/baylee-orders` and `BAYLEE_ADMIN_ORDERS=all` in
 `gateway.env`, and the gateway's unit has to let it write to
 `/run/baylee-orders/in`. To take it away again: `systemctl disable --now
-baylee-orders.path`; the page then says that nobody here does it.
+baylee-orders.path baylee-orders-state.timer` and take `BAYLEE_HOST_ORDERS` out;
+the page then says that nobody here does it.
 
 The gateway writes one order into `/run/baylee-orders/in`, where only it can
 write, and reads the answer in `/run/baylee-orders/out`, where only root can. An
@@ -2147,8 +2150,24 @@ may be what was taken over:
   their engines go, and opens admission again when the gateway answers. Where it
   is cut off, `ExecStopPost=` does that.
 
-A backup is the `baylee-backup.service` of the separate service, started as its
-timer starts it. Updates are only shown: a release comes to a server by its
+A backup is a systemd service of the server's own, started as its timer starts
+it. It is `baylee-backup.service`; another one is named by root in
+`/etc/baylee/orders.env`, a file only root may write to:
+
+```bash
+BAYLEE_ORDERS_BACKUP_UNIT=baylee-backup-<name>.service   # letters a to z
+```
+
+No order can name one, and a name of another form starts nothing. Such a service
+is `Type=oneshot`, runs `pg_dump` (or whatever makes the backup) and ends with an
+error where that failed: how its last run ended is what the page shows. The
+gateway cannot ask systemd, so `baylee-orders-state.timer` has the helper write it
+down once a minute, in `/run/baylee-orders/out/backup.json`: whether there is such
+a service, since when it runs, and when it last ended, ended well and how long it
+took. It is remembered in `/var/lib/baylee-orders`, because systemd forgets it
+when the machine restarts. Without such a service the page says so.
+
+Updates are only shown: a release comes to a server by its
 signed package and `baylee-deploy`.
 
 ### Clients between the gateway and their own update

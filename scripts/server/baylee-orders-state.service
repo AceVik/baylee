@@ -1,0 +1,30 @@
+# Installed to /etc/systemd/system/ and started by baylee-orders-state.timer
+# (crates/baylee-ops/src/orders/backup.rs says what it does).
+[Unit]
+Description=Baylee: write down how the backup stands, for the administration
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/baylee-orders --state
+TimeoutStartSec=30s
+StateDirectory=baylee-orders
+StateDirectoryMode=0700
+UMask=0022
+# Once a minute, and no line in the journal for each.
+LogLevelMax=notice
+# It asks systemd about one unit and writes two small files.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/baylee-orders/out
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native

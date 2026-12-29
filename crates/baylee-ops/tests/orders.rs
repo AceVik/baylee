@@ -5,7 +5,7 @@
 #![cfg(unix)]
 
 use serde_json::{Value, json};
-use std::os::unix::fs::{MetadataExt as _, symlink};
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::PathBuf;
 
 #[path = "support/native_command.rs"]
@@ -27,7 +27,12 @@ impl Machine {
         let dir = tempfile::tempdir().unwrap();
         let it = Self {
             dir,
-            state: json!({"hour": 4, "health": [0, 0], "admission": "held"}),
+            state: json!({
+                "hour": 4,
+                "health": [0, 0],
+                "admission": "held",
+                "unit": unit("inactive", "success", "@1798564620", "@1798564680"),
+            }),
         };
         for name in ["run/in", "run/out", "state", "etc", "stubs", "opt"] {
             std::fs::create_dir_all(it.at(name)).unwrap();
@@ -110,6 +115,38 @@ impl Machine {
     fn held(&self) -> bool {
         self.at("run/admission-hold").exists()
     }
+}
+
+/// What `systemctl show` says of a unit.
+fn unit(active: &str, result: &str, began: &str, ended: &str) -> String {
+    format!(
+        "LoadState=loaded\nActiveState={active}\nResult={result}\n\
+         InactiveExitTimestamp={began}\nInactiveEnterTimestamp={ended}"
+    )
+}
+
+/// Root names the unit of a backup.
+fn names(machine: &Machine, unit: &str) {
+    let path = machine.at("etc/orders.env");
+    std::fs::write(&path, format!("BAYLEE_ORDERS_BACKUP_UNIT={unit}\n")).unwrap();
+    // Whatever the tests' own umask is.
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+}
+
+/// What the gateway is told of the backup, without the moment it was looked at.
+fn told(machine: &Machine) -> Value {
+    let path = machine.at("run/out/backup.json");
+    let mut told: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert!(told["at"].take().as_u64().unwrap() > 1_700_000_000);
+    told.as_object_mut().unwrap().remove("at");
+    told
+}
+
+/// One look of the timer's; what it ran.
+fn looks(machine: &Machine) -> Vec<String> {
+    let mut command = machine.command();
+    command.arg("--state");
+    machine.runs_as(command).1
 }
 
 fn no(why: &str) -> Value {
@@ -207,7 +244,10 @@ fn a_deploy_a_backup_and_a_foreign_hold_come_first() {
         let lock = std::fs::File::open(machine.at(name)).unwrap();
         lock.try_lock().unwrap();
         for order in [RESTART, AGENT, BACKUP] {
-            assert_eq!(machine.on(order), (no("busy"), vec![]), "{name} {order}");
+            let (answer, mut ran) = machine.on(order);
+            // How the backup stands is looked at whatever came of the order.
+            ran.retain(|call| !call.starts_with("systemctl show"));
+            assert_eq!((answer, ran), (no("busy"), vec![]), "{name} {order}");
         }
         assert!(!machine.held());
         lock.unlock().unwrap();
@@ -224,18 +264,92 @@ fn a_deploy_a_backup_and_a_foreign_hold_come_first() {
 }
 
 #[test]
-fn a_backup_is_the_other_service_s() {
-    let machine = Machine::new();
+fn a_backup_is_the_unit_root_names_and_never_one_of_an_order() {
+    let mut machine = Machine::new();
+    let shows = |unit: &str| {
+        format!(
+            "systemctl show {unit} --timestamp=unix --property=LoadState,ActiveState,Result,\
+             InactiveExitTimestamp,InactiveEnterTimestamp"
+        )
+    };
+    let starts = |unit: &str| {
+        let show = shows(unit);
+        vec![
+            show.clone(),
+            format!("systemctl start --no-block {unit}"),
+            // Afterwards, for the page.
+            show,
+        ]
+    };
+    assert_eq!(machine.on(BACKUP), (yes(), starts("baylee-backup.service")));
+    let name = |unit: &str| names(&machine, unit);
+    name("baylee-backup-whole.service");
     assert_eq!(
         machine.on(BACKUP),
-        (
-            yes(),
-            vec![
-                "systemctl cat baylee-backup.service".into(),
-                "systemctl start --no-block baylee-backup.service".into(),
-            ]
-        )
+        (yes(), starts("baylee-backup-whole.service"))
     );
+    // No name of a backup: nothing is asked of systemd, let alone started.
+    for bad in ["baylee-gateway.service", "ssh.service", "--now", ""] {
+        name(bad);
+        assert_eq!(machine.on(BACKUP), (no("operator"), vec![]), "{bad:?}");
+        assert_eq!(told(&machine)["unit"], false);
+    }
+    // An order with one in it is none.
+    std::fs::remove_file(machine.at("etc/orders.env")).unwrap();
+    let named = r#"{"id":"1","what":{"backup":{"unit":"baylee-backup-whole.service"}}}"#;
+    assert_eq!(machine.on(named), (no("unknown"), vec![]));
+
+    // One that runs, and none.
+    machine.state["unit"] = json!(unit("activating", "success", "@1798568220", "@1798564680"));
+    let (answer, ran) = machine.on(BACKUP);
+    assert_eq!(answer, no("busy"));
+    assert!(!ran.iter().any(|call| call.contains("start")), "{ran:?}");
+    machine.state["unit"] = json!("LoadState=not-found\nActiveState=inactive\nResult=success");
+    assert_eq!(machine.on(BACKUP).0, no("unknown"));
+}
+
+#[test]
+fn how_the_backup_stands_is_written_down_and_outlives_a_run_and_a_restart() {
+    let mut machine = Machine::new();
+    assert_eq!(looks(&machine).len(), 1, "it only asks");
+    let good = json!({
+        "unit": true, "since": null, "ended": 1_798_564_680, "ok": true, "secs": 60,
+        "good": 1_798_564_680,
+    });
+    assert_eq!(told(&machine), good);
+
+    // While the next one runs, the one before is still known.
+    let say = |machine: &mut Machine, state: String| {
+        machine.state["unit"] = json!(state);
+        looks(machine);
+        told(machine)
+    };
+    let mut runs = good.clone();
+    runs["since"] = json!(1_798_568_220);
+    let running = unit("activating", "success", "@1798568220", "@1798564680");
+    assert_eq!(say(&mut machine, running), runs);
+    // It fails: when the last good one was stays.
+    let failed = unit("failed", "exit-code", "@1798568220", "@1798568230");
+    let after = json!({
+        "unit": true, "since": null, "ended": 1_798_568_230, "ok": false, "secs": 10,
+        "good": 1_798_564_680,
+    });
+    assert_eq!(say(&mut machine, failed), after);
+    // The machine starts anew, and systemd knows of no run.
+    let nothing = unit("inactive", "success", "", "");
+    assert_eq!(say(&mut machine, nothing), after);
+
+    // Another unit is named: what is known is the other one's.
+    names(&machine, "baylee-backup-whole.service");
+    let nothing = unit("inactive", "success", "", "");
+    let anew = json!({
+        "unit": true, "since": null, "ended": null, "ok": null, "secs": null, "good": null,
+    });
+    assert_eq!(say(&mut machine, nothing), anew);
+    let missing = "LoadState=not-found\nActiveState=inactive".to_owned();
+    assert_eq!(say(&mut machine, missing)["unit"], false);
+    // It takes no order and makes no answer.
+    assert!(!machine.at("run/out/answer.json").exists());
 }
 
 #[test]

@@ -1069,8 +1069,10 @@ ordinary game record and recovery policy below.
 
 The production server is backed up by `baylee-backup`, a separate private
 program (repository `AceVik/baylee-backup`; its `docs/backup.md` is the
-full account). Nothing in this repository writes a backup; `baylee-reboot`
-only waits while one runs (`/run/baylee-backup/run.lock`).
+full account). Nothing in this repository writes a backup: `baylee-reboot` and
+`baylee-orders` do nothing while one runs (`/run/baylee-backup/run.lock`), and an
+administrator can have it started before its time (`docs/releasing.md` §"Orders
+from the game client").
 
 - **What:** every hour (`voll`) and every night (`archiv`), a dump of the
   gateway's, Central's, the Tower's (`baylee_tower`, once it runs) and the

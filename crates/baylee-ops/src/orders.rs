@@ -36,10 +36,10 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+mod backup;
+
 const TAG: &str = "baylee-orders";
 const HOLD_OWNER: &str = "baylee-orders admission hold\n";
-/// The unit of the separate `baylee-backup` service that makes one backup.
-const BACKUP_UNIT: &str = "baylee-backup.service";
 /// The most an order may weigh.
 const MOST_BYTES: u64 = 1024;
 /// So many restarts are made in an hour.
@@ -129,8 +129,9 @@ impl No {
     }
 }
 
-/// Takes the order that lies there; with `--release` it opens admission again
-/// where an earlier run was cut off before it could (`ExecStopPost=`).
+/// Takes the order that lies there. With `--release` it opens admission again
+/// where an earlier run was cut off before it could (`ExecStopPost=`), and with
+/// `--state` it only writes how the backup stands ([`backup`]).
 pub fn main(args: &[String]) -> i32 {
     let places = Places::here();
     if args.iter().any(|arg| arg == "--release") {
@@ -140,13 +141,21 @@ pub fn main(args: &[String]) -> i32 {
         }
         return 0;
     }
+    if args.iter().any(|arg| arg == "--state") {
+        backup::tell(&places);
+        return 0;
+    }
     let began = std::time::Instant::now();
-    match take(&places) {
+    let took = take(&places);
+    match &took {
         Ok(None) => {}
-        Ok(Some((id, want))) => carry_out(&places, &id, want),
+        Ok(Some((id, want))) => carry_out(&places, id, *want),
         Err(why) => sh::log(TAG, &format!("no order, and removed: {why}")),
     }
     std::thread::sleep(places.lasts.saturating_sub(began.elapsed()));
+    if matches!(took, Ok(Some((_, Want::Backup)))) {
+        backup::tell(&places);
+    }
     0
 }
 
@@ -228,7 +237,7 @@ fn carry_out(places: &Places, id: &str, want: Want) {
     };
     match want {
         Want::Other => no(No::Unknown),
-        Want::Backup => match backup(places) {
+        Want::Backup => match start_backup(places) {
             Ok(()) => {
                 sh::log(TAG, "a backup was ordered and is started");
                 answer(places, id, None);
@@ -242,15 +251,16 @@ fn carry_out(places: &Places, id: &str, want: Want) {
     }
 }
 
-fn backup(places: &Places) -> Result<(), No> {
+fn start_backup(places: &Places) -> Result<(), No> {
     let _deploy = reboot::hold(&places.deploy_lock).map_err(|()| No::Busy)?;
     // Asked and let go: the backup takes it itself.
     drop(reboot::hold(&places.backup_lock).map_err(|()| No::Busy)?);
-    if !sh::quiet(Command::new("systemctl").args(["cat", BACKUP_UNIT])) {
-        return Err(No::Unknown);
+    let unit = backup::unit(&places.etc).ok_or(No::Operator)?;
+    if backup::stands(&unit).ok_or(No::Unknown)?.since.is_some() {
+        return Err(No::Busy);
     }
     count(places, "backup", BACKUPS)?;
-    if sh::ok(Command::new("systemctl").args(["start", "--no-block", BACKUP_UNIT])) {
+    if sh::ok(Command::new("systemctl").args(["start", "--no-block", &unit])) {
         Ok(())
     } else {
         Err(No::Unknown)
@@ -328,6 +338,12 @@ fn quiet(places: &Places, configured: &[(String, String)], admission: &str) -> b
         && (running == 0 || reboot::all_kept(&places.etc, &places.deploy_lock))
 }
 
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
 /// Counts one `what` of this hour, or refuses it as one too many.
 fn count(places: &Places, what: &str, most: usize) -> Result<(), No> {
     const HOUR: u64 = 60 * 60;
@@ -337,9 +353,7 @@ fn count(places: &Places, what: &str, most: usize) -> Result<(), No> {
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .filter(Value::is_object)
         .unwrap_or_else(|| json!({}));
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
+    let now = now();
     let mut times: Vec<u64> = counted[what]
         .as_array()
         .into_iter()

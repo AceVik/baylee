@@ -36,6 +36,10 @@ fn main() {
             }
         }
         "curl" => health(),
+        // How a unit stands, where the test says so.
+        "systemctl" if arguments.get(1).is_some_and(|word| word == "show") => {
+            println!("{}", state()["unit"].as_str().unwrap_or_default());
+        }
         "systemctl" | "logger" => {}
         _ => unreachable!(),
     }
