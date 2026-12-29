@@ -471,3 +471,41 @@ impl Mood {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_client_core::images::FinishTreatment;
+
+    /// The system is short of memory: a material goes with the last card
+    /// that wore it, of a lying card as of a standing one.
+    #[test]
+    fn a_material_no_card_wears_is_let_go() {
+        let assets = Assets::<CardMaterial>::default();
+        let mut index = SceneIndex::default();
+        let worn = CardLook::flat(Color::WHITE, FinishTreatment::Foil);
+        let kept = CardLook::flat(Color::WHITE, FinishTreatment::Etched);
+        let mut cards = Vec::new();
+        for shelf in [&mut index.materials, &mut index.face_materials] {
+            for look in [worn, kept] {
+                shelf.insert(look, assets.reserve_handle());
+            }
+            cards.push(shelf[&worn].clone());
+        }
+        let mut app = App::new();
+        app.insert_resource(index)
+            .add_message::<crate::memory::LetGo>()
+            .add_systems(Update, let_go);
+        let held = |app: &App| {
+            let index = app.world().resource::<SceneIndex>();
+            [&index.materials, &index.face_materials]
+                .map(|shelf| shelf.keys().copied().collect::<Vec<_>>())
+        };
+        app.update();
+        assert!(held(&app).iter().all(|looks| looks.len() == 2));
+        app.world_mut().write_message(crate::memory::LetGo);
+        app.update();
+        assert_eq!(held(&app), [vec![worn], vec![worn]]);
+        drop(cards);
+    }
+}

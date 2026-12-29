@@ -23,10 +23,7 @@ use jni::{
     objects::{JObject, JString, JValue},
     sys::jint,
 };
-
-/// `Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`: the player came back from
-/// the list of recent apps, and the intent is the one of last time.
-const FROM_HISTORY: jint = 0x0010_0000;
+use std::time::Duration;
 
 /// `ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN`: the client left the screen,
 /// which it knows by itself and which says nothing about memory.
@@ -68,16 +65,26 @@ pub extern "system" fn Java_app_baylee_client_BayleeActivity_onCreate<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
+/// How long the end of the activity waits for the game's last frame. Android
+/// calls an app hung after five seconds.
+const LAST_FRAME: Duration = Duration::from_secs(2);
+
 /// The activity is over: the player quit, or Android took it away. The
 /// process goes with it. Android would keep it for the next start, but a
 /// process draws one game (`winit` makes one event loop), and `NativeActivity`
 /// would wait here, on Android's thread, for a game that was not told to end.
+///
+/// The game lost the screen before this, and writes what it holds in the
+/// frame after ([`crate::leaving`]). That frame may still be under way.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_baylee_client_BayleeActivity_onDestroy<'local>(
     mut env: EnvUnowned<'local>,
     activity: JObject<'local>,
 ) {
     env.with_env(|env| {
+        if !crate::leaving::wait_until_put_away(LAST_FRAME) {
+            bevy::log::warn!("activity: over before the game's last frame");
+        }
         quietly(env, |env| {
             let process = jni_str!("android/os/Process");
             let own = env
@@ -174,9 +181,6 @@ fn follow(env: &mut Env<'_>, intent: &JObject<'_>) -> Result<()> {
     let flags = env
         .call_method(intent, jni_str!("getFlags"), jni_sig!("()I"), &[])?
         .i()?;
-    if flags & FROM_HISTORY != 0 {
-        return Ok(());
-    }
     let link = env
         .call_method(
             intent,
@@ -189,19 +193,11 @@ fn follow(env: &mut Env<'_>, intent: &JObject<'_>) -> Result<()> {
         return Ok(());
     }
     let link = env.cast_local::<JString>(link)?;
-    // A link is ASCII, so its length in Java is its length here. A longer
-    // text is not even copied.
     let length = env
         .call_method(&link, jni_str!("length"), jni_sig!("()I"), &[])?
         .i()?;
-    if usize::try_from(length).is_ok_and(|length| length <= deeplink::MAX_LEN) {
-        let link = link.try_to_string(env)?;
-        if link
-            .strip_prefix(deeplink::SCHEME)
-            .is_some_and(|rest| rest.starts_with(':'))
-        {
-            crate::links::arrived(link);
-        }
+    if let Some(link) = deeplink::of_intent(flags, length, || link.try_to_string(env))? {
+        crate::links::arrived(link);
     }
     Ok(())
 }
