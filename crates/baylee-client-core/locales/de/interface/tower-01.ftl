@@ -8,6 +8,7 @@ EchoesRunLibrary = Bibliothek
 EchoesRunSideboard = Sideboard
 EchoesRunTableItems = Expeditionsausrüstung
 EchoesRunTableHint = Fahre für Details mit der Maus darüber. Klicke auf einen verfügbaren Gegenstand, um seine Fähigkeit zu wählen. Nur dein eigener Trankvorrat ist sichtbar.
+EchoesRunTableTouch = Halte einen Gegenstand für Details. Tippe auf einen verfügbaren, um seine Fähigkeit zu wählen. Nur dein eigener Trankvorrat ist sichtbar.
 EchoesRunOpponent = Gegner
 EchoesRunNoEquipment = Keine Ausrüstung
 TowerRuleUpkeepLife = Zu Beginn deines Versorgungssegments erhältst du 1 LeP.

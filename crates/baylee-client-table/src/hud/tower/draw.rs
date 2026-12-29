@@ -253,7 +253,12 @@ fn title(commands: &mut Commands, parent: Entity, kit: Kit, lang: Lang) {
             Pickable::default(),
         ))
         .id();
-    controls::attach_tooltip(commands, info, kit, Phrase::EchoesRunTableHint.text(lang));
+    let hint = if kit.m.touch() {
+        Phrase::EchoesRunTableTouch
+    } else {
+        Phrase::EchoesRunTableHint
+    };
+    controls::attach_tooltip(commands, info, kit, hint.text(lang));
     close(commands, row, kit, lang);
 }
 

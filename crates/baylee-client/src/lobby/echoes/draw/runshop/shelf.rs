@@ -269,8 +269,8 @@ fn offer_tile(
     if offer.sold {
         sleek_empty(commands, stand, kit, OFFER_ITEM_SIZE, glyph::CHECK);
     } else {
-        let hint = matches!(offer.goods, Goods::Relic(_))
-            .then(|| Phrase::EchoesRunEquipmentHint.text(lang));
+        let hint =
+            matches!(offer.goods, Goods::Relic(_)).then(|| super::equipment_hint(kit).text(lang));
         let locked_in_duel =
             matches!(run.phase, api::Phase::Reserved | api::Phase::Playing) && !ui.settling(run);
         let unavailable_reason = if !can_buy && locked_in_duel {

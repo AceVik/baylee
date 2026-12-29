@@ -136,13 +136,21 @@ fn controls(
             .spawn((
                 Text::new(phrase.text(lang)),
                 tf(fonts, z(12.5)),
-                Node {
-                    // The box's whole width: a hyphen is a place to break,
-                    // and a text that may shrink breaks there first.
-                    flex_grow: 1.0,
-                    flex_basis: px(0.0),
-                    min_width: zpx(0.0),
-                    ..default()
+                if super::super::zoom::a_sheet() {
+                    Node {
+                        // The box's whole width: a hyphen is a place to
+                        // break, and a text that may shrink breaks there
+                        // first.
+                        flex_grow: 1.0,
+                        flex_basis: px(0.0),
+                        min_width: zpx(0.0),
+                        ..default()
+                    }
+                } else {
+                    Node {
+                        min_width: zpx(0.0),
+                        ..default()
+                    }
                 },
                 Pickable::IGNORE,
             ))

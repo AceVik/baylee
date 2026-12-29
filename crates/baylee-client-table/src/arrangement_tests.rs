@@ -1036,11 +1036,11 @@ fn the_hand_slides_down_on_a_phone_and_up_on_its_key() {
     let run = |width, height, still| run_in(DuelPhase::Playing, width, height, still);
     let (shut, frames) = run(844.0, 390.0, false);
     assert!(
-        (shut - (HAND_ZONE_H - LEDGE_H)).abs() < 1e-3,
-        "shut: the cards' height lower"
+        (shut - (HAND_ZONE_H - LEDGE_H - crate::hud::hand_drawer::PEEK)).abs() < 1e-3,
+        "peeking: lower by all but the upper half of the cards, {shut}"
     );
     assert!((15..=19).contains(&frames), "opened in {frames} frames");
-    assert!((drop_at(1.0)).abs() < 1e-6);
+    assert!((drop_at(1.0, 0.0)).abs() < 1e-6);
     let (_, frames) = run(844.0, 390.0, true);
     assert_eq!(frames, 1, "reduced motion: the cut");
     let (desk, _) = run(1708.0, 1028.0, false);
@@ -1052,10 +1052,10 @@ fn the_hand_slides_down_on_a_phone_and_up_on_its_key() {
     );
 
     let phone = crate::table::Canvas::hud(Vec2::new(844.0, 390.0));
-    assert!((phone.with_drawer(false).bottom - LEDGE_H).abs() < 1e-6);
-    assert!((phone.with_drawer(true).bottom - HAND_ZONE_H).abs() < 1e-6);
+    assert!((phone.with_drawer(false, 0.0).bottom - LEDGE_H).abs() < 1e-6);
+    assert!((phone.with_drawer(true, 0.0).bottom - HAND_ZONE_H).abs() < 1e-6);
     let desk = crate::table::Canvas::hud(Vec2::new(1708.0, 1028.0));
-    assert!((desk.with_drawer(false).bottom - HAND_ZONE_H).abs() < 1e-6);
+    assert!((desk.with_drawer(false, 0.0).bottom - HAND_ZONE_H).abs() < 1e-6);
 }
 
 /// A replay rebuilds the retained hand as its views arrive. Even with the
@@ -1150,7 +1150,7 @@ fn a_rebuilt_replay_hand_never_flashes_open() {
         let transform = hands.single(app.world()).expect("one rebuilt hand");
         assert_eq!(
             transform.translation.y,
-            Val::Px(drop_at(0.0)),
+            Val::Px(drop_at(0.0, 0.0)),
             "the rebuilt hand opened for a frame at view {seq}"
         );
         assert_eq!(app.world().resource::<Duel>().hand_shown, 0.0);

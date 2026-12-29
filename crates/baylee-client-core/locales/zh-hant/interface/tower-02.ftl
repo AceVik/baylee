@@ -10,6 +10,7 @@ EchoesPlanLife = 獲得生命，堅持到對手倒下
 EchoesPlanStorm = 連鎖施放咒語，善用每一點魔法力
 EchoesPlanLegends = 在同一面旗幟下集結傳奇盟友
 EchoesRunEquipmentHint = 按右鍵裝備或收起。拖曳至欄位可交換。
+EchoesRunEquipmentTouch = 輕觸選擇，點箭頭裝備或收起。拖曳至欄位可交換。
 EchoesRunBagEmpty = 你的物品欄是空的。購買的物品會顯示在此。
 EchoesRunNewest = 最新
 EchoesRunFamily = 物品系列

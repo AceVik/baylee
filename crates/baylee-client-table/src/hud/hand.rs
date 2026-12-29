@@ -577,7 +577,10 @@ pub fn apply_hand_scroll(
     };
     // The same width the rebuild lays the row out in. The two used to
     // differ, and that is what moved the row sideways on every rebuild.
-    let available = hand_available(crate::hud::scale::space(window, ui.as_deref()).x);
+    let available = hand_available(
+        crate::hud::scale::space(window, ui.as_deref()).x,
+        crate::hud::hand_beside(&duel),
+    );
     let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
 
     let hovered_id = duel.hovered;

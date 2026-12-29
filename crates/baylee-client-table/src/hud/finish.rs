@@ -28,8 +28,8 @@
 //! log search keep working after `Playing` without enabling gameplay input.
 
 use super::ledge::log::{
-    LOG_ROW_GAP, LineInks, LogFollow, LogTexts, Paint, assistant, insights, media, scrollbar,
-    search, virtual_list, wording,
+    LOG_CLOSE, LOG_HIT, LOG_ROW_GAP, LineInks, LogFollow, LogTexts, Paint, assistant, insights,
+    media, scrollbar, search, virtual_list, wording,
 };
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
@@ -585,7 +585,7 @@ fn write_the_verdict(
 }
 
 fn log_caption(commands: &mut Commands, fonts: &UiFonts, lang: Lang, count: usize) -> Entity {
-    let ask = assistant(commands, fonts, lang);
+    let ask = assistant(commands, fonts, (lang, LOG_CLOSE));
     commands
         .spawn((
             Node {
@@ -765,8 +765,8 @@ pub fn sync_finish_log(
         let words = wording(&duel, lang, &lookup);
         if log.texts != Some(generation) || log.search != search.revision() {
             if log.texts.is_none() || !log.search.same_buttons(&search.revision()) {
-                let controls = search::controls(&mut commands, &fonts, lang, search);
-                let topics = insights::topics(&mut commands, &fonts, lang, search.topic);
+                let controls = search::controls(&mut commands, &fonts, (lang, LOG_HIT), search);
+                let topics = insights::topics(&mut commands, &fonts, (lang, LOG_HIT), search.topic);
                 commands
                     .entity(log.controls)
                     .despawn_children()

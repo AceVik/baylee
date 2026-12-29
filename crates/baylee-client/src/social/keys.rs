@@ -13,7 +13,7 @@ use baylee_client_core::prefs::Action;
 use baylee_client_core::social::{
     ChatPhrase, ChatTab, ChatView, ComposerKey, ComposerOutcome, Intent,
 };
-use baylee_client_core::textbuf::{Dir, Step, TextBuffer};
+use baylee_client_core::textbuf::{Dir, Step};
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
@@ -29,6 +29,7 @@ pub(crate) struct Paste(Option<bevy::clipboard::ClipboardRead>);
 
 /// Installs the keys.
 pub(crate) fn install(app: &mut App) {
+    app.init_resource::<SoftKeyboard>();
     app.add_message::<KeyboardInput>()
         .init_resource::<Paste>()
         .add_systems(PreUpdate, unswallow.after(bevy::input::InputSystems))
@@ -40,6 +41,7 @@ pub(crate) fn install(app: &mut App) {
                     .before(crate::input::keyboard)
                     .run_if(profile_allows_keys),
                 feed_candidates,
+                super::soft::soft_keys,
                 typing
                     .before(crate::outside::TellTheTable)
                     .before(crate::input::keyboard)
@@ -218,6 +220,11 @@ fn typing(
         typed.clear();
         return;
     }
+    // The system's keyboard writes: a real one's keys reach the text by it.
+    if ui.keyboard.is_some() && SoftKeyboard::owns_typing() {
+        typed.clear();
+        return;
+    }
     let shift = codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let alt = codes.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
     let command = crate::shellkit::keys::command_held(&codes);
@@ -326,7 +333,7 @@ pub(super) fn has_the_caret(
     questions: Option<Res<crate::log_assistant::dialog::Held>>,
     soft: Option<ResMut<SoftKeyboard>>,
 ) {
-    let Some(mut soft) = soft else {
+    let Some(mut soft) = soft.filter(|_| SoftKeyboard::serves_keys()) else {
         return;
     };
     if !ui.typing
@@ -479,22 +486,11 @@ fn other_box(
     command: bool,
     shift: bool,
 ) {
-    let buffer: &mut TextBuffer = match ui.field {
-        Field::Find => &mut ui.find,
-        Field::History => {
-            let Some(buffer) = ui.history_find.as_mut() else {
-                return;
-            };
-            buffer
+    let Some(buffer) = super::soft::small(ui) else {
+        if ui.field == Field::Entry {
+            ui.typing = false;
         }
-        Field::Entry => {
-            let Some((_, buffer)) = ui.entry.as_mut() else {
-                ui.typing = false;
-                return;
-            };
-            buffer
-        }
-        Field::Composer => return,
+        return;
     };
     match &key.logical_key {
         Key::Escape => {
@@ -522,7 +518,7 @@ fn other_box(
         _ => {
             if let Some(text) = key.text.as_ref() {
                 let printable: String = text.chars().filter(|c| !c.is_control()).collect();
-                if !printable.is_empty() && buffer.text().chars().count() < 64 {
+                if !printable.is_empty() && buffer.text().chars().count() < super::soft::SMALL_BOX {
                     buffer.replace_selection(&printable);
                 }
             }
@@ -592,16 +588,32 @@ pub(crate) fn answer_box(host: &mut SocialHost, ui: &mut ChatUi) {
 /// (state 3 → 2).
 fn let_go_on_a_press_elsewhere(
     mouse: Option<Res<ButtonInput<MouseButton>>>,
-    surfaces: Query<(&RelativeCursorPosition, &InheritedVisibility), With<ChatSurface>>,
+    touches: Option<Res<Touches>>,
+    windows: Query<&Window>,
+    surfaces: Query<
+        (
+            &RelativeCursorPosition,
+            &InheritedVisibility,
+            &ComputedNode,
+            &UiGlobalTransform,
+        ),
+        With<ChatSurface>,
+    >,
     mut ui: ResMut<ChatUi>,
 ) {
-    let pressed = mouse.is_some_and(|m| m.just_pressed(MouseButton::Left));
+    // A finger moves no cursor: where it came down is asked of itself.
+    let finger = touches
+        .as_ref()
+        .and_then(|t| t.iter_just_pressed().next())
+        .zip(windows.iter().next())
+        .map(|(touch, window)| touch.position() * window.scale_factor());
+    let pressed = finger.is_some() || mouse.is_some_and(|m| m.just_pressed(MouseButton::Left));
     if !(ui.typing || ui.walking) || !pressed {
         return;
     }
-    let inside = surfaces
-        .iter()
-        .any(|(at, seen)| seen.get() && at.cursor_over());
+    let inside = surfaces.iter().any(|(at, seen, node, place)| {
+        seen.get() && finger.map_or(at.cursor_over(), |p| node.contains_point(*place, p))
+    });
     if !inside {
         ui.typing = false;
         ui.walking = false;

@@ -4,3 +4,6 @@ AutoPassTurnsSwitch = Автопас в чужих ходах
 AutoPassStackSwitch = Автопас при стеке
 AutoPassTurnsHint = Пасует за вас приоритет в ходах других игроков; каждое решение остаётся за вами.
 AutoPassStackHint = Пасует за вас приоритет, пока в стеке что-то есть; каждое решение остаётся за вами.
+SkipHoldHint = Коснитесь: следующая фаза. Удерживайте: следующий ход.
+StepYourTurn = Ваш ход
+WholePile = Все { $count }

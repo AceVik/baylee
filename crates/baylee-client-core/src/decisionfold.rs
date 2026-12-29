@@ -136,6 +136,18 @@ impl DecisionFold {
         self.folded = if self.is_folded(seq) { None } else { seq };
     }
 
+    /// Folds the sheet asked at `seq`: a question whose answers lie on a
+    /// phone's table opens so.
+    pub const fn fold(&mut self, seq: Option<u64>) {
+        self.folded = seq;
+    }
+
+    /// Whether the last question looked at is folded, whatever is asked now.
+    #[must_use]
+    pub const fn any(&self) -> bool {
+        self.folded.is_some()
+    }
+
     /// Unfolds, whatever was folded.
     pub fn open(&mut self) {
         self.folded = None;

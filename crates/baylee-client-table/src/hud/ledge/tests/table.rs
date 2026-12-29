@@ -85,6 +85,7 @@ impl Shelf {
             ))
             .init_resource::<LedgeRevision>()
             .init_resource::<LedgeLayout>()
+            .init_resource::<crate::hud::SkipHold>()
             .init_resource::<tray::StripRevision>()
             .init_resource::<crate::hud::hint::seat::Request>()
             .init_resource::<crate::settings::ClientSettings>()
@@ -293,6 +294,13 @@ impl Shelf {
     }
 
     /// Goes there and stays.
+    /// The whole window, in points.
+    pub(super) fn glass(&self) -> Rect {
+        let window = self.app.world().get::<Window>(self.window);
+        let size = window.expect("the window").size();
+        Rect::from_corners(Vec2::ZERO, size)
+    }
+
     pub(super) fn rest_at(&mut self, id: PointerId, at: Vec2) {
         self.point(id, at, PointerAction::Move { delta: Vec2::ZERO });
         self.settle();

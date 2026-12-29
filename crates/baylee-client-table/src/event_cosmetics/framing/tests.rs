@@ -90,7 +90,7 @@ fn duel_team_and_free_for_all_use_each_actual_field_after_shelf_and_command_spac
                 Arrangement::FocusRing,
             ] {
                 let canvas =
-                    crate::table::Canvas::for_table(window, arrangement).with_drawer(false);
+                    crate::table::Canvas::for_table(window, arrangement).with_drawer(false, 0.0);
                 let table = TableLayout::arranged_in(
                     &seats,
                     canvas.aspect(),

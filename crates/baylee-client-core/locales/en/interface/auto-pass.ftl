@@ -15,3 +15,13 @@ AutoPassTurnsHint = Passes priority for you in other players' turns; every decis
 
 # The stack switch's, the same way
 AutoPassStackHint = Passes priority for you while something is on the stack; every decision stays yours.
+
+# A phone's skip control, under its name: what a tap does and what holding it does.
+SkipHoldHint = Tap for the next phase. Hold for the next turn.
+
+# Over the current step on a phone's bar, while it is the player's own turn.
+StepYourTurn = Your turn
+
+# The button that takes every permanent of an opened pile into the answer at once.
+# Arguments: count
+WholePile = All { $count }

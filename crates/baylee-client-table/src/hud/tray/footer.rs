@@ -34,7 +34,10 @@ pub(super) fn spawn_footer(
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: px(10),
-                padding: UiRect::axes(px(TRAY_SIDE), px(TRAY_FOOT_PAD)),
+                padding: UiRect::axes(
+                    px(super::air(super::TRAY_SIDE)),
+                    px(super::air(super::TRAY_FOOT_PAD)),
+                ),
                 border: UiRect::top(px(1)),
                 // The head's radius at the other end, and for the same reason
                 // — this band reaches the panel's bottom two corners exactly
@@ -78,7 +81,7 @@ pub(super) fn spawn_footer(
     let confirm = commands
         .spawn((
             Node {
-                height: px(TRAY_FOOT_H),
+                height: px(super::tall(TRAY_FOOT_H)),
                 flex_grow: 1.0,
                 flex_basis: px(0),
                 padding: UiRect::horizontal(px(18)),
@@ -178,7 +181,7 @@ pub(super) fn spawn_footer(
             .entity(batch)
             .entry::<Node>()
             .and_modify(|mut node| {
-                node.height = px(TRAY_FOOT_H);
+                node.height = px(super::tall(TRAY_FOOT_H));
                 node.flex_grow = 1.0;
                 node.flex_basis = px(0);
                 node.justify_content = JustifyContent::Center;
@@ -200,7 +203,7 @@ pub(super) fn spawn_footer(
                 TrayNone,
                 UiButton,
                 Node {
-                    height: px(TRAY_FOOT_H),
+                    height: px(super::tall(TRAY_FOOT_H)),
                     flex_grow: 1.0,
                     flex_basis: px(0),
                     padding: UiRect::horizontal(px(14)),
@@ -263,7 +266,7 @@ pub(super) fn spawn_tab(
         .spawn((
             TrayTab { zone },
             Node {
-                height: px(TRAY_TAB_H),
+                height: px(super::tall(TRAY_TAB_H)),
                 padding: UiRect::horizontal(px(8)),
                 align_items: AlignItems::Center,
                 column_gap: px(6),
@@ -438,7 +441,7 @@ pub(super) fn spawn_view(
             super::super::TrayView { mode },
             UiButton,
             Node {
-                width: px(super::TRAY_CTRL_H),
+                width: px(super::tall(super::TRAY_CTRL_H)),
                 height: percent(100),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,

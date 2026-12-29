@@ -11,6 +11,7 @@
 //! module, the 44-px hit area); a bare `px(` with a number in a shell module
 //! is a test failure (`lint`).
 
+use super::phone;
 use super::scale::{PHONE_UNIT, is_phone, shell_scale};
 use super::size::{Frame, InputClass, TextSize, Viewport};
 use super::tokens;
@@ -77,9 +78,15 @@ pub struct ShellMetrics {
     pub small: f32,
     /// A control's height: 44, or 36 under a pointer at the small steps.
     pub control: f32,
-    /// A hit area's least side: 44 points under Touch whatever the step, else
-    /// the control's height.
+    /// What stands for a hit area's least side in the layout: 44 points under
+    /// Touch whatever the step, else the control's height. A phone draws it
+    /// as low as its controls, and a finger's 44 points reach beyond that
+    /// (`ui_button::REACH`).
     pub hit: f32,
+    /// A one-line text field's height.
+    pub field: f32,
+    /// The air beside a text field's words.
+    pub field_pad: f32,
     /// Padding inside a panel.
     pub pad: f32,
     /// The gap between stacked controls.
@@ -154,24 +161,29 @@ impl ShellMetrics {
         let touch = view.input == InputClass::Touch;
         // Today's three rows (`lobby::Metrics::of`), as the default step's (M) values.
         let (h1, head, text, small) = match frame {
+            // A phone's headings are a step over its text and no more.
+            Frame::Phone if touch => (19.0, 17.0, 15.0, 12.5),
             Frame::Phone => (22.0, 18.0, 15.0, 12.5),
             Frame::Compact | Frame::Narrow => (22.0, 18.0, 15.0, 11.5),
             Frame::Wide | Frame::Vast => (26.0, 22.0, 16.0, 12.5),
         };
-        let phone = frame == Frame::Phone;
+        let on_a_phone = frame == Frame::Phone;
         // So many window points in the units of a phone's canvas, which are
         // worth less than one each (`scale::PHONE_UNIT`).
         let points = |n: f32| n / PHONE_UNIT * scale;
-        let glass = phone && touch;
+        // What a phone's finger presses grows with the step and never
+        // shrinks with it.
+        let pressed = |n: f32| (n * f).max(n * scale);
+        let glass = on_a_phone && touch;
         // Floors (§2.3, §8): on a phone's glass body 12 points and small 11;
         // elsewhere body 13 under a finger, small 9 on a desktop, and 12 in a
         // phone's frame under a pointer (N4-5); headings never below body.
-        let text_floor = match (glass, phone || touch) {
+        let text_floor = match (glass, on_a_phone || touch) {
             (true, _) => points(12.0),
             (false, true) => 13.0,
             (false, false) => 0.0,
         };
-        let small_floor = match (glass, phone || touch) {
+        let small_floor = match (glass, on_a_phone || touch) {
             (true, _) => points(11.0),
             (false, true) => 12.0,
             (false, false) => 9.0,
@@ -180,19 +192,20 @@ impl ShellMetrics {
         let small = (small * f).max(small_floor);
         let head = (head * f).max(text + 2.0);
         let h1 = (h1 * f).max(head + 2.0);
-        // `tap = max(touch ? 44 : 36, 44 × factor)` (§8).
+        // `tap = max(touch ? 44 : 36, 44 × factor)` (§8), and on a phone's
+        // glass what a phone draws a control at.
         let control = match (glass, touch) {
-            (true, _) => points(tokens::HIT),
-            (false, true) => tokens::HIT,
-            (false, false) => 36.0,
-        }
-        .max(tokens::HIT * f);
-        let hit = if touch {
+            (true, _) => pressed(phone::CONTROL),
+            (false, true) => tokens::HIT.max(tokens::HIT * f),
+            (false, false) => 36.0_f32.max(tokens::HIT * f),
+        };
+        let hit = if touch && !glass {
             control.max(tokens::HIT)
         } else {
             control
         };
         let (pad, body) = match frame {
+            Frame::Phone if glass => (phone::PAD, phone::BODY),
             Frame::Phone => (10.0, 8.0),
             Frame::Compact | Frame::Narrow => (14.0, 12.0),
             Frame::Wide if touch => (16.0, 14.0),
@@ -200,10 +213,20 @@ impl ShellMetrics {
             Frame::Vast => (24.0, 24.0),
         };
         let gap = match frame {
+            Frame::Phone if glass => phone::GAP,
             Frame::Phone => 8.0,
             Frame::Compact | Frame::Narrow | Frame::Wide | Frame::Vast => 12.0,
         };
-        let (row, tile) = if phone { (60.0, 190.0) } else { (72.0, 206.0) };
+        let (row, tile) = match (glass, on_a_phone) {
+            (true, _) => (pressed(phone::ROW), 190.0),
+            (false, true) => (60.0 * f, 190.0),
+            (false, false) => (72.0 * f, 206.0),
+        };
+        let (field, field_pad) = if glass {
+            (pressed(phone::FIELD), phone::FIELD_PAD)
+        } else {
+            (control, 12.0)
+        };
         Self {
             frame,
             input: view.input,
@@ -217,13 +240,15 @@ impl ShellMetrics {
             small,
             control,
             hit,
+            field,
+            field_pad: field_pad * f,
             pad: pad * f,
             gap: gap * f,
             body: body * f,
-            row: row * f,
+            row,
             tile: tile * f,
-            header: match (glass, phone) {
-                (true, _) => control,
+            header: match (glass, on_a_phone) {
+                (true, _) => pressed(phone::HEADER),
                 (false, true) => 44.0,
                 (false, false) => 56.0_f32.max(44.0 * f),
             },
@@ -301,8 +326,10 @@ mod tests {
     }
 
     /// What a player presses and reads on a phone, measured on its glass and
-    /// not in the canvas's units: 44 points and 11, in the lobby and in a
-    /// panel over a table whose own canvas is squeezed further.
+    /// not in the canvas's units: controls of 34 points, no higher than 41 on
+    /// a glass of 390 at the default step, and letters of 11, in the lobby and in a panel over a
+    /// table whose own canvas is squeezed further. A finger's 44 points reach
+    /// beyond the drawing (`ui_button::REACH`).
     #[test]
     fn a_phone_is_pressed_and_read_in_points() {
         use crate::scale::{fit_scale, shell_scale};
@@ -331,9 +358,12 @@ mod tests {
                 for (m, scale) in [(lobby, fit), (over, table)] {
                     let points = |units: f32| units * scale;
                     let at = format!("{w} x {h} at step {}", step.step());
-                    assert!(points(m.hit) >= 44.0 - 1e-3, "{at}: {}", points(m.hit));
-                    assert!(points(m.control) >= 44.0 - 1e-3, "{at}");
-                    assert!(points(m.header) >= 44.0 - 1e-3, "{at}");
+                    for side in [m.hit, m.control, m.field, m.row, m.header] {
+                        assert!(points(side) >= 32.0, "{at}: {}", points(side));
+                        let most = 41.0 * (h / 390.0_f32).max(1.0);
+                        let high = step != TextSize::M || points(side) <= most;
+                        assert!(high || h > 480.0, "{at}: {}", points(side));
+                    }
                     assert!(points(m.small) >= 11.0 - 1e-3, "{at}: {}", points(m.small));
                     assert!(points(m.text) >= 12.0 - 1e-3, "{at}: {}", points(m.text));
                 }
@@ -390,12 +420,13 @@ mod tests {
         }
     }
 
-    /// A finger's target never shrinks below 44 (§2.4, S4-2); a pointer's
-    /// control may go to 36 at the small steps.
+    /// A finger's target never shrinks below 44 (§2.4, S4-2) on anything
+    /// larger than a phone, which draws its own small and lets the finger
+    /// reach beyond them; a pointer's control may go to 36 at the small steps.
     #[test]
     fn a_touch_target_is_never_under_forty_four() {
         for step in TextSize::ALL {
-            for (w, h) in [(844.0, 390.0), (1180.0, 820.0), (1920.0, 1080.0)] {
+            for (w, h) in [(1180.0, 820.0), (1920.0, 1080.0)] {
                 let touch = at(w, h, step, InputClass::Touch);
                 assert!(touch.hit >= 44.0 && touch.control >= 44.0, "{step:?} {w}");
             }

@@ -92,6 +92,7 @@ fn cut_at(seats: &[Seat], aspect: f32) -> TableLayout {
             half_extent: template.half_extent,
             reclaimed: template.reclaimed,
             parked: false,
+            rows: [1.0; 3],
             ..ring.slots[i]
         };
     }

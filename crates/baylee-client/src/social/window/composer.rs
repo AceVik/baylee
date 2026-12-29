@@ -61,7 +61,10 @@ fn mount(
     let inks = frame.inks();
     let c = machine.composer();
     let (chip_text, chip_ink, _) = target_label(machine, c.target(), lang);
-    let control = finger(27.0);
+    // On a phone the line is a text field's height, and what stands in it
+    // lies inside its border.
+    let field_high = field_high();
+    let control = field_high.map_or_else(|| finger(27.0), |high| high - 2.0);
     let chip = commands
         .spawn((
             UiButton,
@@ -123,8 +126,12 @@ fn mount(
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: zpx(6.0),
-            padding: UiRect::axes(zpx(8.0), zpx(5.0)),
-            min_height: zpx(38.0),
+            padding: if field_high.is_some() {
+                UiRect::axes(zpx(5.0), zpx(3.0))
+            } else {
+                UiRect::axes(zpx(8.0), zpx(5.0))
+            },
+            min_height: zpx(if field_high.is_some() { 0.0 } else { 38.0 }),
             ..default()
         },))
         .id();
@@ -133,11 +140,11 @@ fn mount(
             Node {
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
-                min_height: zpx(28.0),
+                min_height: zpx(field_high.unwrap_or(28.0)),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: zpx(4.0),
-                padding: UiRect::axes(zpx(4.0), zpx(2.0)),
+                padding: UiRect::axes(zpx(4.0), zpx(if field_high.is_some() { 0.0 } else { 2.0 })),
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
                 overflow: Overflow::clip(),

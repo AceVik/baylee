@@ -67,7 +67,7 @@ fn switch<M: Component>(
     button
 }
 
-pub(super) fn priority_switch(commands: &mut Commands, fonts: &UiFonts) -> Entity {
+pub(super) fn priority_switches(commands: &mut Commands, fonts: &UiFonts) -> [Entity; 3] {
     let sound = switch(commands, fonts, PrioritySwitch, |s| {
         s.audio.priority_cue = !s.audio.priority_cue;
     });
@@ -77,6 +77,11 @@ pub(super) fn priority_switch(commands: &mut Commands, fonts: &UiFonts) -> Entit
     let follow = switch(commands, fonts, FollowSwitch, |s| {
         s.table.follow = !s.table.follow;
     });
+    [sound, view, follow]
+}
+
+/// The switches as a desk's panel has them, one under the other.
+pub(super) fn in_a_column(commands: &mut Commands, switches: &[Entity]) -> Entity {
     let row = commands
         .spawn((
             Node {
@@ -89,7 +94,7 @@ pub(super) fn priority_switch(commands: &mut Commands, fonts: &UiFonts) -> Entit
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(row).add_children(&[sound, view, follow]);
+    commands.entity(row).add_children(switches);
     row
 }
 

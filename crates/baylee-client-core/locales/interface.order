@@ -621,6 +621,9 @@ Reset
 SwitchOn
 SwitchOff
 RailExplain
+StopLegendSkip
+StopLegendStop
+StopLegendHard
 UsePreset
 RailPresetEveryStep
 RailPresetEveryStepDetail
@@ -6686,6 +6689,13 @@ UpdateReadyAfterGame
 UpdateWaitsForGame
 UpdatePreparing
 NewerGatewayPreparing
+SkipHoldHint
+StepYourTurn
+EchoesRunEquipmentTouch
+EchoesRunTableTouch
+RowOneTapLands
+HelpOneTapLands
+WholePile
 TriggerSortHeldDoubt
 TriggerSortMayLose
 TriggerSortMayMiss

@@ -217,6 +217,10 @@ Settings › Controls (`client-core/controls.rs`), kept with the device:
 Automatic follows the controller: one with A on the right confirms on the right.
 A file in which nothing was chosen has no `controls` at all.
 
+Under a finger the section has these rows alone: the keys, their search and the
+reset that would put them back unseen are left out. The section itself stays,
+because it holds the way back from *for fingers*.
+
 The gear of every page wears the button that opens the settings while a
 controller is in hand, and the first time a controller opens them they stand on
 this section: a controller that says nothing about its maker may confirm on the
@@ -245,6 +249,24 @@ table, the decks, the builder and every section of the settings: for a mouse at
 1280 × 720 and 844 × 390, for fingers at 844 × 390, 915 × 412 and 1180 × 820. It
 fails where a control cannot be reached or left by directions. The rooms, the
 profile's book, the draft, Tower, replays and the operator's page are not in it.
+
+## A finger
+
+What a finger does at the table and in the shell, and what a phone's table
+looks like, is in `docs/mobile.md` §"Touch operation in landscape". Three
+rules hold for every new control:
+
+- A finger reaches 44 points or more each way, 56 for the answer that sends;
+  letters have 11. On a phone the control is drawn smaller than it is reached
+  (`docs/mobile.md` §"The table on a phone"): a `UiButton` has that reach by
+  itself, a control that answers presses by a component of its own asks for
+  it with `#[require(ui_button::Reachable)]`. `Controls::of`
+  (`hud/ledge/controls.rs`) and `ShellMetrics` have the sizes in the canvas's
+  units, `shellkit::phone` those of a phone's glass.
+- What hovering explains, a hold explains (`ui_button::TouchHelp`). A control
+  with a hold of its own asks `ui_button::held_long` and never the clock.
+- What a press outside puts away under a mouse goes with a tap outside too:
+  ask `input::Pressing`, which knows both.
 
 ## Testing it
 

@@ -60,7 +60,7 @@ fn forest(slot: u32) -> baylee_view::PublicObject {
 /// also a legal value**. `owed_plan: None` and `reachable: {}` are answers a
 /// working client gives all the time; `board: None` is not, and every system
 /// that reads it bails loudly enough for a test to notice.
-fn duel_holding_a_sorcery() -> Duel {
+pub(crate) fn duel_holding_a_sorcery() -> Duel {
     duel_holding(a_cheap_sorcery())
 }
 

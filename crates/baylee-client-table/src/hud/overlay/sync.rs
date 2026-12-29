@@ -301,6 +301,7 @@ pub fn sync_overlay(
                 && !tree.veil.contains(*child)
                 && !tree.panel.contains(*child)
                 && !tree.tray.contains(*child)
+                && !tree.steps.contains(*child)
                 && !tree.players.contains(*child)
                 && !tree.menu.contains(*child)
                 && !tree.log.contains(*child)
@@ -354,6 +355,10 @@ pub fn sync_overlay(
         // owner asked for a button that is always there. See [`ledge::tray`].
         let tray = ledge::tray::spawn_tray_strip(&mut commands);
         commands.entity(root).add_child(tray);
+        let steps = ledge::steps::spawn(&mut commands);
+        commands.entity(root).add_children(&steps);
+        let beside = ledge::handtools::spawn(&mut commands);
+        commands.entity(root).add_child(beside);
         // And the game menu's panel, which is the fifth and the only one that
         // is usually not on the screen at all. What it has to outlive is not
         // this rebuild but the *shelf's*: arming a concession changes
@@ -390,6 +395,7 @@ pub fn sync_overlay(
     if let Some(statics) = duel.display_statics() {
         let available = hand_available(
             crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200.0, |w| w.x),
+            crate::hud::hand_beside(&duel),
         );
         let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
         let hand_selected: Vec<ObjectId> = selected

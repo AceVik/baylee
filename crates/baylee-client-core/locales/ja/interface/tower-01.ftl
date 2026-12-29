@@ -32,6 +32,7 @@ EchoesRunLibrary = ライブラリー
 EchoesRunSideboard = サイドボード
 EchoesRunTableItems = 遠征アイテム
 EchoesRunTableHint = カーソルを合わせると詳細を表示。使用可能なアイテムをクリックして能力を選びます。自分のポーション在庫だけが見えます。
+EchoesRunTableTouch = アイテムを長押しすると詳細を表示。使用可能なアイテムをタップして能力を選びます。自分のポーション在庫だけが見えます。
 EchoesRunOpponent = 対戦相手
 EchoesRunNoEquipment = 装備なし
 TowerRuleUpkeepLife = あなたのアップキープの開始時、ライフを1点得る。

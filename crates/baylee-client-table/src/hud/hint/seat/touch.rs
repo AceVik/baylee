@@ -98,6 +98,7 @@ fn sequence(duel: &Duel) -> Option<u64> {
 pub(crate) struct TouchInput<'w, 's> {
     state: Option<ResMut<'w, TouchCard>>,
     actions: Query<'w, 's, &'static Action>,
+    help: Option<Res<'w, crate::ui_button::TouchHelp>>,
 }
 
 impl TouchInput<'_, '_> {
@@ -122,7 +123,7 @@ impl TouchInput<'_, '_> {
         let PointerId::Touch(id) = click.pointer.id else {
             return false;
         };
-        let held = click.duration >= crate::touch::HOLD;
+        let held = crate::ui_button::held_long(click, self.help.as_deref());
         dragged
             || self
                 .state

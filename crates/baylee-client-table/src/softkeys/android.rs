@@ -148,13 +148,6 @@ struct Sample {
     height: u32,
 }
 
-impl SoftKeyboard {
-    /// Physical pixels covered at the foot of the game.
-    pub fn covered_height(&self) -> u32 {
-        self.inner.session.as_ref().map_or(0, |s| s.height)
-    }
-}
-
 impl super::Hold<'_> {
     /// Integer keypad for life and mulligans, time keypad with a colon for clocks.
     pub fn open_number(&mut self, value: &str, time: bool) {
@@ -166,13 +159,19 @@ impl super::Hold<'_> {
 }
 
 impl Inner {
+    pub(super) fn covered(&self) -> u32 {
+        self.session.as_ref().map_or(0, |s| s.height)
+    }
+
     pub(super) fn install(app: &mut bevy::prelude::App) {
         app.add_systems(bevy::prelude::Update, forward_keypad);
     }
 
     // A field that reads keys is not served here yet: `SoftKeyboard::serve` says
     // which it is, and `browser_actions::strokes` would turn this editor's text
-    // into its keys as it does a page's.
+    // into its keys as it does a page's. The chat takes the text whole instead.
+    pub(super) const SERVES_KEYS: bool = false;
+
     pub(super) fn yields(&mut self) {
         self.close();
     }

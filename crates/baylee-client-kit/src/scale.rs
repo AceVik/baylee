@@ -63,12 +63,16 @@ pub fn is_phone(window: Vec2, input: InputClass) -> bool {
 }
 
 /// The scale the shell draws at in a window: a phone's canvas on a phone,
-/// else [`fit_scale`]. `usable` is what the camera's cutout leaves of
-/// `window`.
+/// a point for a unit on any larger glass a finger works, so 44 units are 44
+/// points there too, else [`fit_scale`]. `usable` is what the camera's cutout
+/// leaves of `window`.
 #[must_use]
 pub fn shell_scale(window: Vec2, usable: Vec2, platform: Platform, input: InputClass) -> f32 {
     if is_phone(window, input) && usable.is_finite() && usable.min_element() > 0.0 {
         return (usable.y / PHONE_CANVAS).clamp(PHONE_UNIT, 1.0);
+    }
+    if input == InputClass::Touch {
+        return 1.0;
     }
     fit_scale(usable, platform)
 }
@@ -153,9 +157,9 @@ mod tests {
         assert!((scale - PHONE_UNIT).abs() < 1e-6);
     }
 
-    /// Everything that is not a phone under a finger keeps the canvas it had:
-    /// a tablet, a desktop with a touch screen, a small window under a mouse,
-    /// a page, and a phone held upright.
+    /// Under a mouse every window keeps the canvas it had, and a finger on
+    /// anything larger than a phone gets a point for a unit: a tablet, a
+    /// desktop with a touch screen, a page, a phone held upright.
     #[test]
     fn nothing_but_a_phone_changes_its_canvas() {
         for (w, h) in [
@@ -165,10 +169,10 @@ mod tests {
             (1920.0, 1080.0),
         ] {
             for platform in [Platform::Mobile, Platform::Web, Platform::Desktop] {
-                for input in [InputClass::Touch, InputClass::Pointer] {
-                    let was = fit_scale(Vec2::new(w, h), platform);
+                let was = fit_scale(Vec2::new(w, h), platform);
+                for (input, want) in [(InputClass::Pointer, was), (InputClass::Touch, 1.0)] {
                     let is = shell(w, h, platform, input);
-                    assert!((is - was).abs() < 1e-6, "{w} x {h} {platform:?} {input:?}");
+                    assert!((is - want).abs() < 1e-6, "{w} x {h} {platform:?} {input:?}");
                 }
             }
         }

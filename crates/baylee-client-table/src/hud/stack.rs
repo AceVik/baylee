@@ -73,6 +73,9 @@ pub struct StackFold {
     /// in logical pixels: kept across a rebuild, whose fresh panel is not
     /// laid out yet, so a placed panel does not drop for a frame.
     unlisted: f32,
+    /// What stood on top when a phone last folded or opened the panel by
+    /// itself.
+    top: Option<ObjectId>,
 }
 impl Default for StackFold {
     fn default() -> Self {
@@ -81,10 +84,38 @@ impl Default for StackFold {
             open: 1.0,
             groups: Vec::new(),
             unlisted: 0.0,
+            top: None,
         }
     }
 }
 impl StackFold {
+    /// On a phone the panel lies over the board: it stands open while
+    /// something of another player's waits on the stack, which has to be
+    /// read, and folded to its head over what the reader cast alone. What
+    /// the player does with it stands until the top changes.
+    fn fold_by_itself(&mut self, duel: &Duel) {
+        let Some(view) = duel.view.as_ref() else {
+            return;
+        };
+        let top = view.stack.last().map(|item| item.id);
+        if self.top == top {
+            return;
+        }
+        let first = self.top.is_none();
+        self.top = top;
+        if top.is_some() {
+            let reader = duel.reader();
+            self.collapsed = view
+                .stack
+                .iter()
+                .all(|item| Some(item.controller) == reader);
+            // A panel that comes up folded is not seen to fold.
+            if first {
+                self.open = if self.collapsed { 0.0 } else { 1.0 };
+            }
+        }
+    }
+
     /// How much of a placed panel stands above the hand zone while nobody
     /// holds it ([`room_for`]'s `tall`): its head and controls as last laid
     /// out, and one top row. The one reading of it, for who draws the panel
@@ -151,6 +182,13 @@ pub struct StackPanel;
 /// The chevron on the stack panel's fold button.
 #[derive(Component)]
 pub struct StackToggle;
+
+/// The panel's title, open and folded.
+#[derive(Component)]
+pub struct StackName {
+    open: String,
+    folded: String,
+}
 /// Expand/collapse button on a grouped stack entry.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct StackGroupToggle;
@@ -170,6 +208,7 @@ pub struct StackGroupBody {
 }
 /// A clickable button in the stack panel, named for `/state.buttons`.
 #[derive(Component, Clone, Copy, Debug)]
+#[require(crate::ui_button::Reachable)]
 pub struct StackButton(pub &'static str);
 /// What a stack entry points at: the row of its targets' thumbnails.
 #[derive(Component)]
@@ -491,7 +530,8 @@ impl PanelRoom {
 pub(super) fn panel_room(window: Vec2, shown: f32, strip_right: f32) -> PanelRoom {
     use baylee_client_core::tableview::TableFrame;
     if TableFrame::of(window.x, window.y) == TableFrame::Phone {
-        let zone_top = window.y - hand::HAND_ZONE_H + super::hand_drawer::drop_at(shown);
+        let zone_top = window.y - hand::HAND_ZONE_H
+            + super::hand_drawer::drop_at(shown, super::hand_drawer::PEEK);
         let right = STACK_PHONE_RIGHT;
         let wide = STACK_PANEL_W.min(window.x - right - EDGE).max(0.0);
         let beside = window.x - right - strip_right - 2.0 * STACK_PHONE_GAP;
@@ -703,6 +743,17 @@ type StackMenuQuery<'w, 's> = Query<
     ),
 >;
 
+/// The words of the panel's head: the arrow that folds it, and its title.
+type HeadWords<'w, 's> = (
+    Query<'w, 's, &'static mut Text, (With<StackToggle>, Without<StackGroupToggleText>)>,
+    Query<
+        'w,
+        's,
+        (&'static mut Text, &'static StackName),
+        (Without<StackToggle>, Without<StackGroupToggleText>),
+    >,
+);
+
 /// Animate clipping instead of scaling text, so the stack remains readable;
 /// and keep the panel where [`panel_room`] puts it, which on a phone follows
 /// the hand drawer.
@@ -720,13 +771,23 @@ pub fn fold_the_stack(
     mut controls: StackControlsQuery,
     strips: StripQuery,
     menu: StackMenuQuery,
-    mut toggles: Query<&mut Text, (With<StackToggle>, Without<StackGroupToggleText>)>,
+    (mut toggles, mut names): HeadWords,
     mut group_bodies: StackGroupBodyQuery,
     mut group_toggles: StackGroupToggleQuery,
     settings: Option<Res<crate::settings::ClientSettings>>,
 ) {
     let reduce_motion = prefs.all().reduce_motion;
     let step = crate::hud::motion::exp_step(16.0, time.delta_secs(), reduce_motion);
+    if let Some(duel) = duel.as_deref()
+        && duel.canvas_frame == Some(baylee_client_core::tableview::TableFrame::Phone)
+        && duel
+            .view
+            .as_ref()
+            .map(|v| v.stack.last().map(|item| item.id))
+            != Some(fold.top)
+    {
+        fold.fold_by_itself(duel);
+    }
     let target = if fold.collapsed { 0.0 } else { 1.0 };
     if (fold.open - target).abs() > f32::EPSILON {
         let open = fold.open + (target - fold.open) * step;
@@ -876,6 +937,16 @@ pub fn fold_the_stack(
     for mut text in &mut toggles {
         if !text.0.starts_with(mark) {
             **text = mark.to_string();
+        }
+    }
+    for (mut text, name) in &mut names {
+        let says = if fold.collapsed {
+            &name.folded
+        } else {
+            &name.open
+        };
+        if text.0 != *says {
+            text.0.clone_from(says);
         }
     }
     let mut groups_moved = false;
@@ -1484,6 +1555,15 @@ pub(super) fn spawn_stack_panel(
         .id();
     commands.entity(panel).add_child(head);
 
+    // Folded, a phone's head says what waits there.
+    let top = board.stack.first().filter(|_| room.phone);
+    let named = StackName {
+        open: Phrase::StackTitle.text(lang).to_owned(),
+        folded: top.map_or_else(
+            || Phrase::StackTitle.text(lang).to_owned(),
+            |top| entry::title_of(top, lang, view, faces),
+        ),
+    };
     let title = commands
         .spawn((
             Node {
@@ -1496,6 +1576,7 @@ pub(super) fn spawn_stack_panel(
             children![
                 (
                     Text::new(Phrase::StackTitle.text(lang)),
+                    named,
                     tf(fonts, 13.0),
                     TextColor(palette::MUTED),
                     Arriving::ink(key, palette::MUTED.alpha()),

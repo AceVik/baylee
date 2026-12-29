@@ -141,6 +141,7 @@ fn flanked(seats: &[Seat], aspect: f32, across: &[usize]) -> TableLayout {
                 reclaimed: 0.0,
                 scale,
                 parked: false,
+                rows: [1.0; 3],
                 ..ring
             };
         }

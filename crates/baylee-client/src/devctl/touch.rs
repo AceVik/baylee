@@ -66,6 +66,9 @@ struct Sample {
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Phase {
+    /// Down in this frame and up in the next: a tap whose length no answer
+    /// over the harness's socket adds to.
+    Tap,
     Start,
     Move,
     End,
@@ -91,7 +94,7 @@ impl Queue {
             return Err("touch outside the primary window");
         }
         let phase = match phase {
-            Phase::Start => {
+            Phase::Start | Phase::Tap => {
                 if self.active.len() >= CONTACTS {
                     return Err("too many touch contacts");
                 }
@@ -118,6 +121,16 @@ impl Queue {
     }
 }
 
+/// The second half of a tap, due in the next frame.
+fn lift_of(body: &str) -> Option<String> {
+    let mut sample: serde_json::Value = serde_json::from_str(body).ok()?;
+    if sample["phase"] != "tap" {
+        return None;
+    }
+    sample["phase"] = "end".into();
+    Some(sample.to_string())
+}
+
 fn deliver(
     mut queue: ResMut<Queue>,
     primary: Query<(Entity, &Window), With<PrimaryWindow>>,
@@ -134,7 +147,11 @@ fn deliver(
         Ok(event) => {
             typed.write(event);
             events.write(WindowEvent::TouchInput(event));
-            queue.delivered = Some(job.reply);
+            if let Some(end) = lift_of(&job.body) {
+                queue.waiting.push_front(Job { body: end, ..job });
+            } else {
+                queue.delivered = Some(job.reply);
+            }
         }
         Err(error) => {
             let _ = job
