@@ -52,7 +52,10 @@ impl Found {
             let (Some(font), Some(text)) = (node.font, &node.text) else {
                 continue;
             };
-            if font < LETTERS - 0.05 && text.chars().any(char::is_alphanumeric) {
+            if font < LETTERS - 0.05
+                && text.chars().any(char::is_alphanumeric)
+                && !on_a_card(screen, index)
+            {
                 let text: String = text.chars().take(40).collect();
                 seen.push(format!("letters {font:.1}: {text:?}"));
             }
@@ -66,7 +69,14 @@ impl Found {
             let away = screen.nodes().iter().enumerate().any(|(index, node)| {
                 node.rect == rect && (node.hidden || screen.clipped_by(index).is_some())
             });
-            if !away && rect.w.min(rect.h) < TARGET - 0.5 {
+            // A row's picture that does what its whole row does.
+            let within = screen.controls().iter().any(|row| {
+                row.press == control.press
+                    && row.rect != rect
+                    && row.rect.contains(&rect, 1.0)
+                    && row.rect.w.min(row.rect.h) >= TARGET - 0.5
+            });
+            if !away && !within && rect.w.min(rect.h) < TARGET - 0.5 {
                 seen.push(format!("target {rect}: {}", control.press));
             }
         }
@@ -85,9 +95,27 @@ impl Found {
         let count = self.0.lines().count();
         eprintln!("{count} too small: {}", file.display());
         let report = std::env::var("BAYLEE_E2E_SIZES").is_ok_and(|asked| asked == "report");
-        ensure!(report || count == 0, "too small for a finger or an eye:\n{}", self.0);
+        ensure!(
+            report || count == 0,
+            "too small for a finger or an eye:\n{}",
+            self.0
+        );
         Ok(())
     }
+}
+
+/// Whether a node is part of a card's face: its letters are as large as the
+/// card, and a card is read in the reader.
+fn on_a_card(screen: &Screen, index: usize) -> bool {
+    let mut at = screen.nodes()[index].parent;
+    while let Some(parent) = at {
+        let node = &screen.nodes()[parent];
+        if node.rect.h > 0.0 && (node.rect.w / node.rect.h - 63.0 / 88.0).abs() < 0.02 {
+            return true;
+        }
+        at = node.parent;
+    }
+    false
 }
 
 fn stage(client: &Client, what: &Value) -> Result<()> {
@@ -103,10 +131,15 @@ fn launch() -> Launch {
         .preference("reduce_motion", true.into())
 }
 
-/// Presses the first control drawn of this name, by mouse: these walks are
-/// about what stands there, `mobile_touch` is about the finger.
+/// Presses a control by mouse, scrolled to where a sheet hides it, or the
+/// first drawn where several do the same: these walks are about what stands
+/// there, `mobile_touch` is about the finger.
 fn go(client: &Client, action: &str) -> Result<()> {
-    client.click_first(action)?;
+    client.wait_until(action, |s| s.control(action).is_some())?;
+    client.settled()?;
+    if client.click(press(action)).is_err() {
+        client.click_first(action)?;
+    }
     client.settled()?;
     Ok(())
 }
@@ -132,7 +165,7 @@ fn offline_places() {
         found.look(client, "room")?;
         go(client, "Room(Inspect(1))")?;
         found.look(client, "seat")?;
-        Ok(found.told(client)?)
+        found.told(client)
     });
 }
 
@@ -150,7 +183,9 @@ fn deck_places() {
         found.look(client, "decks")?;
         go(client, "Decks(NewDeck)")?;
         let pool = client.wait_until("pictures of the pool", |s| {
-            s.controls().iter().any(|c| c.press.starts_with("Build(Inspect("))
+            s.controls()
+                .iter()
+                .any(|c| c.press.starts_with("Build(Inspect("))
         })?;
         client.settled()?;
         found.look(client, "builder")?;
@@ -162,7 +197,7 @@ fn deck_places() {
             .context("no card in the pool")?;
         go(client, &card)?;
         found.look(client, "card")?;
-        Ok(found.told(client)?)
+        found.told(client)
     });
 }
 
@@ -191,7 +226,7 @@ fn settings_places() {
                 .to_lowercase();
             found.look(client, &format!("settings-{name}"))?;
         }
-        Ok(found.told(client)?)
+        found.told(client)
     });
 }
 
@@ -204,6 +239,15 @@ fn account_places() {
         stage(client, &json!({"input": "touch"}))?;
         stage(client, &json!({"ranked_lobby": true}))?;
         found.look(client, "home")?;
+        client
+            .devctl()
+            .post("seed", &json!({"arrival_preview": "ranked_1v1"}))?;
+        client.settled()?;
+        found.look(client, "arrival")?;
+        client
+            .devctl()
+            .post("seed", &json!({"arrival_preview": "clear"}))?;
+        client.settled()?;
         client.devctl().post("seed", &json!({"profile": "own"}))?;
         client.settled()?;
         found.look(client, "book")?;
@@ -214,7 +258,7 @@ fn account_places() {
         found.look(client, "room-two")?;
         stage(client, &json!({"ban_lists": true}))?;
         found.look(client, "bans")?;
-        Ok(found.told(client)?)
+        found.told(client)
     });
 }
 
@@ -226,14 +270,22 @@ fn chat_places() {
         stage(client, &json!({"input": "touch"}))?;
         go(client, "Front(PlayOffline)")?;
         client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
-        client.devctl().post("seed", &json!({"chat_preview": true}))?;
+        client
+            .devctl()
+            .post("seed", &json!({"chat_preview": true}))?;
         go(client, "Header(Chat)")?;
         client.wait_until("the first notice", |s| s.control("GotIt").is_some())?;
         found.look(client, "chat-notice")?;
         go(client, "GotIt")?;
         go(client, "Tab(Fixed(Global))")?;
         found.look(client, "chat")?;
-        Ok(found.told(client)?)
+        go(client, "Gear")?;
+        found.look(client, "chat-channels")?;
+        client.press("Escape")?;
+        client.settled()?;
+        go(client, "Header(Friends)")?;
+        found.look(client, "friends")?;
+        found.told(client)
     });
 }
 
@@ -270,6 +322,16 @@ fn table_places() {
         client.tap(in_hand("Lightning Bolt"))?;
         client.settled()?;
         found.look(client, "bolt")?;
-        Ok(found.told(client)?)
+        client.press("Escape")?;
+        client.settled()?;
+        go(client, "ToggleGameMenu")?;
+        go(client, "Settings")?;
+        found.look(client, "settings-over-table")?;
+        client.press("Escape")?;
+        client.settled()?;
+        go(client, "ToggleGameMenu")?;
+        go(client, "Report")?;
+        found.look(client, "report-over-table")?;
+        found.told(client)
     });
 }

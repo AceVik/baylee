@@ -61,11 +61,7 @@ fn mount(
     let inks = frame.inks();
     let c = machine.composer();
     let (chip_text, chip_ink, _) = target_label(machine, c.target(), lang);
-    let control = if cfg!(any(target_os = "android", target_os = "ios")) {
-        42.0
-    } else {
-        27.0
-    };
+    let control = finger(27.0);
     let chip = commands
         .spawn((
             UiButton,
@@ -188,6 +184,8 @@ fn mount(
             Node {
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
+                min_height: fpx(0.0),
+                align_items: AlignItems::Center,
                 padding: UiRect::new(zpx(0.0), zpx(4.0), zpx(3.0), zpx(3.0)),
                 ..default()
             },
@@ -297,6 +295,8 @@ fn suggestions(
                 UiButton,
                 ChatPress::Suggestion(i),
                 Node {
+                    min_height: fpx(0.0),
+                    align_items: AlignItems::Center,
                     padding: UiRect::axes(zpx(8.0), zpx(3.0)),
                     border_radius: BorderRadius::all(Val::Px(
                         crate::shellkit::tokens::RADIUS_CONTROL,

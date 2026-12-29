@@ -144,7 +144,7 @@ fn controls(
                 UiButton,
                 ChatPress::Filter(kind),
                 Node {
-                    min_height: zpx(36.0),
+                    min_height: fpx(36.0),
                     min_width: zpx(0.0),
                     padding: UiRect::axes(zpx(8.0), zpx(4.0)),
                     column_gap: zpx(6.0),
@@ -197,6 +197,7 @@ pub(super) fn hidden_notice(
                 align_items: AlignItems::Center,
                 column_gap: zpx(8.0),
                 flex_shrink: 0.0,
+                min_height: fpx(0.0),
                 padding: UiRect::axes(zpx(9.0), zpx(7.0)),
                 border_radius: BorderRadius::all(zpx(crate::shellkit::tokens::RADIUS_CONTROL)),
                 ..default()
@@ -250,7 +251,7 @@ pub(super) fn filter_dialog(
     mut drawn: Local<Option<MountedFilters>>,
     zoom: Res<super::super::zoom::Zoom>,
 ) {
-    let _zoom = super::super::zoom::Scope::new(zoom.0);
+    let _zoom = super::super::zoom::Scope::new(*zoom);
     let Some((machine, tab)) = host.machine().zip(ui.filters) else {
         for root in &roots {
             commands.entity(root).try_despawn();
@@ -380,7 +381,7 @@ pub(super) fn filter_dialog(
                 Node {
                     flex_grow: 1.0,
                     flex_basis: zpx(0.0),
-                    min_height: zpx(32.0),
+                    min_height: fpx(32.0),
                     padding: UiRect::axes(zpx(10.0), zpx(5.0)),
                     border: UiRect::all(zpx(1.0)),
                     border_radius: BorderRadius::all(zpx(crate::shellkit::tokens::RADIUS_CONTROL)),

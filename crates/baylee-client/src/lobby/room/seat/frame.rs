@@ -146,8 +146,8 @@ pub(super) fn inspect_area(chair: Chair) -> (Node, ZIndex) {
 }
 
 /// Where a chair's small things stand around its picture and name: in two
-/// rails beside the picture, or on a low card in the two lines beside it, the
-/// number over the picture's corner.
+/// rails beside the picture, or on a low card in the two lines beside it (in
+/// one row after them under a finger), the number over the picture's corner.
 #[derive(Clone, Copy)]
 pub(super) struct Sides {
     pub(super) number: Entity,

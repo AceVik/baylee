@@ -66,7 +66,7 @@ impl Tab {
         let badge = if self.unread > 0 { 30.0 } else { 0.0 };
         if self.view.own().is_some() {
             let cross = if on && self.view.is_person() {
-                CROSS + 4.0
+                finger(CROSS) + 4.0
             } else {
                 0.0
             };
@@ -76,7 +76,7 @@ impl Tab {
             Labels::Full => name + 33.0 + badge,
             Labels::Names => name + 15.0 + badge,
             Labels::Active if on => name + 38.0,
-            Labels::Active => 32.0,
+            Labels::Active => finger(32.0),
         }
     }
 }
@@ -95,7 +95,7 @@ fn lay(available: f32, tabs: &[Tab], shown: &ChatView) -> (Labels, Vec<usize>) {
     }
     let labels = Labels::Active;
     let mut stand: Vec<usize> = tabs.iter().position(on).into_iter().collect();
-    let mut used: f32 = MORE
+    let mut used: f32 = finger(MORE)
         + stand
             .iter()
             .map(|at| tabs[*at].width(true, labels))
@@ -172,7 +172,7 @@ impl Style {
             } else {
                 1. + f32::from(frame != Frame::Room)
             };
-        let available = width - resize::HANDLE - 12.0 - tools * (HEAD_BTN + 4.0);
+        let available = width - resize::HANDLE - 12.0 - tools * (finger(HEAD_BTN) + 4.0);
         let (labels, stand) = lay(available, tabs, shown);
         let filter = if filter::hidden_channel(active, filter).is_some() {
             Filter::Hidden
@@ -225,7 +225,7 @@ fn chip(commands: &mut Commands, tab: &Tab, on: bool, accent: Color) -> Entity {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 column_gap: zpx(4.0),
-                min_width: zpx(0.0),
+                min_width: fpx(0.0),
                 padding: UiRect::new(zpx(6.0), zpx(6.0), zpx(2.0), zpx(0.0)),
                 border: UiRect::bottom(zpx(2.0)),
                 border_radius: BorderRadius::top(zpx(5.0)),
@@ -347,8 +347,8 @@ pub(super) fn cross(
                 UiButton,
                 ChatPress::CloseTab(conv),
                 Node {
-                    width: zpx(CROSS),
-                    height: zpx(CROSS),
+                    width: fpx(CROSS),
+                    height: fpx(CROSS),
                     flex_shrink: 0.0,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
@@ -499,8 +499,8 @@ fn tool(
             UiButton,
             press,
             Node {
-                width: zpx(HEAD_BTN),
-                height: zpx(HEAD_BTN),
+                width: fpx(HEAD_BTN),
+                height: fpx(HEAD_BTN),
                 align_self: AlignSelf::Center,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -780,6 +780,8 @@ pub(crate) fn text_button(
             UiButton,
             press,
             Node {
+                min_height: fpx(0.0),
+                align_items: AlignItems::Center,
                 padding: UiRect::axes(zpx(8.0), zpx(3.0)),
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
                 ..default()

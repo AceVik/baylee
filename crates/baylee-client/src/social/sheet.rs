@@ -4,7 +4,7 @@
 //! privacy settings (who may whisper, requests, sharing the table, history,
 //! sounds, this account's devices, blocked players).
 
-use super::zoom::{z, zpx};
+use super::zoom::{fpx, z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{ChatPhrase, ChatTab, ConvId, Intent, KeyHome, Social};
@@ -294,6 +294,9 @@ fn toned(
             UiButton,
             press,
             Node {
+                min_height: fpx(0.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 padding: UiRect::axes(zpx(10.0), zpx(5.0)),
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(zpx(tokens::RADIUS_CONTROL)),
@@ -518,7 +521,7 @@ fn sync(
     mut last_sheet: Local<Option<Sheet>>,
     zoom: Res<super::zoom::Zoom>,
 ) {
-    let _zoom = super::zoom::Scope::new(zoom.0);
+    let _zoom = super::zoom::Scope::new(*zoom);
     let Some((machine, sheet)) = host.machine().zip(ui.sheet.as_ref()) else {
         for root in &roots {
             commands.entity(root).try_despawn();
@@ -658,8 +661,8 @@ fn sync(
             UiButton,
             SheetPress::Close,
             Node {
-                width: zpx(28.0),
-                height: zpx(28.0),
+                width: fpx(28.0),
+                height: fpx(28.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(zpx(tokens::RADIUS_CONTROL)),

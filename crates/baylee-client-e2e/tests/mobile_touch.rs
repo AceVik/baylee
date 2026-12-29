@@ -17,7 +17,12 @@ fn panel(screen: &Screen, name: &str) -> Option<Rect> {
 }
 
 fn phone_launch() -> Launch {
-    Launch::new().viewport(Viewport::PHONE).lang("de")
+    // The mark of a deck that will not play breathes, and a screen that
+    // breathes never comes to rest.
+    Launch::new()
+        .viewport(Viewport::PHONE)
+        .lang("de")
+        .preference("reduce_motion", true.into())
 }
 
 #[test]

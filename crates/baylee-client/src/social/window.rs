@@ -9,7 +9,7 @@
 //! tab, only the lines that arrived), the composer on its text. At rest
 //! nothing here writes.
 
-use super::zoom::{z, zpx};
+use super::zoom::{finger, fpx, z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{
@@ -285,7 +285,7 @@ impl Frame {
 
     fn row_h(self) -> f32 {
         let _ = self;
-        LOBBY_ROW_H
+        finger(LOBBY_ROW_H)
     }
 
     /// The radius of the window's upper corners: the kit's panel radius in

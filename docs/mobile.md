@@ -429,11 +429,28 @@ gateway therefore means a rebuild, and `crates/baylee-client/build.rs` is what
 makes cargo notice: without its `rerun-if-env-changed` the phone would keep
 dialling the address from the previous build with nothing anywhere saying so.
 
-**Landscape and scaling.** Native mobile and desktop share a minimum layout
-area of 1280 × 720 logical pixels. Below either edge the smaller ratio scales
-the canvas and pointer coordinates together. At 844 × 390 this leaves the
-height at 720 layout units and keeps the extra width for the table. Mobile
-keeps touch input and the host OS keeps its original DPI.
+**Landscape and scaling.** Two canvases, one for the shell and one for the
+table. At the table, native mobile and desktop share a minimum layout area of
+1280 × 720 logical pixels. Below either edge the smaller ratio scales the
+canvas and pointer coordinates together. At 844 × 390 this leaves the height
+at 720 layout units and keeps the extra width for the table. Mobile keeps
+touch input and the host OS keeps its original DPI.
+
+Everywhere else (sign-in, lobby, decks, settings, chat) a **phone has a canvas
+of its own since 28.12.2026**, which replaces the choice of 12.12.2026 to
+squeeze the desktop's there too: at 844 × 390 that drew letters of 6 to 8
+points and buttons of 24. A phone is a window under a finger less than 500
+points high (`baylee_client_kit::scale::is_phone`), in the app and in a page
+alike. Its canvas is 480 units high (`PHONE_CANVAS`), and lower on a lower
+phone rather than smaller: a unit is never worth less than 0.8 points
+(`PHONE_UNIT`), and what the camera cutout takes comes off the canvas. The
+shell then lays itself out in its `Phone` frame, and `ShellMetrics` holds its
+floors in points of the glass: 44 for whatever is pressed, 11 for the smallest
+letters and 12 for a body. A panel opened over the table (settings, report)
+has the same sizes in the table's units (`ShellMetrics::under`), and the open
+chat is a sheet from the header to the window's foot. Tablets and desktops,
+with or without a touch screen, keep their canvas and their layouts.
+`baylee-client-e2e`'s `touch_sizes` measures all of it.
 
 A table is played
 across and not down, and the activity is placed before a frame is ever drawn —
@@ -563,8 +580,8 @@ the reason immediately. The shell and table share this gesture and a
 finger-sized reading panel. Moving more than nine logical window points,
 bringing a second finger down, or cancelling disqualifies a tap even if the
 finger returns to the original point. Scrolling and drag/drop still receive
-their end events. These distances use window coordinates before the virtual
-1280 × 720 canvas is applied.
+their end events. These distances use window coordinates, before the canvas
+is applied.
 
 On the hand, battlefield, stack and choice cards, holding reads the card.
 Slide sideways while reading to turn it. A swipe started before the hold
@@ -815,8 +832,8 @@ The original windowed build asked for 1280×720 points at scale 3. The
 simulator displayed only the upper-left portion of that image. Since
 12.12.2026 the iOS window requests borderless fullscreen on the primary
 display. On the iPhone 15 Pro simulator `/health` now reports 852×393
-points at scale 3. The native canvas fit scales the entire landscape UI
-into those bounds. Verify this with `xcrun simctl io <UDID> screenshot
+points at scale 3. The canvas fit scales the entire landscape UI into
+those bounds. Verify this with `xcrun simctl io <UDID> screenshot
 <path.png>` to see the composited screen, including the home indicator.
 
 In landscape, keep the controls clear of the larger of the two lateral

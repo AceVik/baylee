@@ -54,7 +54,7 @@ fn kit_of(fonts: &UiFonts, metrics: crate::lobby::Metrics, lang: Lang) -> Kit<'_
         crate::lobby::Frame::Wide => 1400.0,
         crate::lobby::Frame::Vast => 1920.0,
     };
-    let input = if metrics.tap >= 44.0 {
+    let input = if metrics.finger || metrics.tap >= 44.0 {
         InputClass::Touch
     } else {
         InputClass::Pointer
