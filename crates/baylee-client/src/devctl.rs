@@ -59,7 +59,8 @@
 //! POST /perf     {"reset":true}   (frame time, entities, systems, allocations; `perf`)
 //! POST /hide     {"what":"felt","hidden":true}   (one material's entities away)
 //! POST /msaa     {"samples":1}   (every camera's multisampling)
-//! POST /executor {"single":true}   (every schedule on one thread, or back)
+//! POST /executor {"single":true}   (every schedule on one thread, or back;
+//!                "render":true: those of the render world instead)
 //! POST /allocs   {"every":31}   (keep every 31st allocation's stack; `{}` stops and reports)
 //! POST /changed  {"frames":60}   (count what is marked changed over 60 frames; `{}` reports)
 //! POST /reveal   {"count":3}   (another seat reveals this seat's first 3 hand cards: the sheet only)
@@ -1531,6 +1532,13 @@ fn measure(path: &str, body: &str, measured: &mut Measured) -> String {
             ),
             None => r#"{"error":"no what"}"#.to_string(),
         },
+        "/executor" if flag(body, "render") => {
+            let single = flag(body, "single");
+            measured
+                .commands
+                .insert_resource(perf::RenderExecutor(single));
+            format!("{{\"ok\":true,\"single\":{single},\"render\":true}}")
+        }
         "/executor" => perf::set_executor(&mut measured.schedules, flag(body, "single")),
         "/changed" => changed::answer(
             &mut measured.changed,

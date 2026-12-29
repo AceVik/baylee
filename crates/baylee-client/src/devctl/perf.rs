@@ -193,6 +193,13 @@ pub(super) fn install(app: &mut App) {
         ambience, arrowmat, badgemat, cardmat, feltmat, floormat, frontal, marksmat, matmat,
         platemat, shellmat, shellui, sky, vista,
     };
+    if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
+        render.add_systems(bevy::render::ExtractSchedule, set_render_executor);
+    }
+    // For what a start costs, which no route is there to be asked before.
+    if std::env::var("BAYLEE_DEV_RENDER_THREADS").is_ok_and(|v| v == "many") {
+        app.insert_resource(RenderExecutor(false));
+    }
     app.init_resource::<Probe>()
         .init_resource::<Hidden>()
         .add_systems(First, begin_update)
@@ -523,6 +530,23 @@ pub(super) fn set_msaa(cameras: &mut Query<&mut Msaa, With<Camera>>, samples: u3
 type HiddenQuery<'w, 's, C> = Query<'w, 's, (Entity, &'static mut Visibility), With<C>>;
 /// What each hidden entity's visibility was before it was hidden.
 type Kept<'s> = Local<'s, HashMap<Entity, Visibility>>;
+
+/// What `/executor` asked of the render world: its schedules on one thread.
+#[derive(Resource, Clone, Copy)]
+pub(super) struct RenderExecutor(pub(super) bool);
+
+fn set_render_executor(
+    asked: bevy::render::Extract<Option<Res<RenderExecutor>>>,
+    mut schedules: ResMut<Schedules>,
+    mut set: Local<Option<bool>>,
+) {
+    if let Some(RenderExecutor(single)) = asked.as_deref().copied()
+        && *set != Some(single)
+    {
+        set_executor(&mut schedules, single);
+        *set = Some(single);
+    }
+}
 
 /// `/executor {"single":true}`: every main-world schedule but the one
 /// running this on one thread, or (`false`) back on the task pool — to

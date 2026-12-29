@@ -190,14 +190,37 @@ impl Plugin for QualityPlugin {
         // The render schedule itself keeps its own executor: some of its
         // systems must reach the window on the main thread, which only the
         // multi-threaded executor arranges (a single-threaded one runs them
-        // on the render thread and AppKit aborts).
-        if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp)
-            && let Some(mut schedules) = render.world_mut().get_resource_mut::<Schedules>()
-            && let Some(extract) = schedules.get_mut(bevy::render::ExtractSchedule)
-        {
-            extract.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
+        // on the render thread and AppKit aborts), and a phone needs neither
+        // (`any_thread_may_draw`).
+        if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
+            let one_thread = MOBILE && any_thread_may_draw(render.world_mut());
+            if let Some(mut schedules) = render.world_mut().get_resource_mut::<Schedules>() {
+                let extract =
+                    bevy::ecs::schedule::ScheduleLabel::intern(&bevy::render::ExtractSchedule);
+                for (_, schedule) in schedules.iter_mut() {
+                    if one_thread || schedule.label() == extract {
+                        schedule.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
+                    }
+                }
+            }
         }
     }
+}
+
+/// Whether the render schedule may run on whichever thread it likes. Bevy says
+/// so itself: its system for the window's surface asks for the main thread
+/// where the platform wants that, on Apple's.
+///
+/// A phone then draws on one thread. On a Pixel 6 Pro the pool's four took
+/// 42 % of the client's processor time at an untouched table and spent more
+/// than a third of that on waking one another, and processor and graphics chip
+/// share one heat budget: a frame took 48 million cycles before and takes 30,
+/// at the same frame rate, and a start or a table's opening no longer
+/// (29.12.2026, `docs/perf-client.md` §"The phone").
+fn any_thread_may_draw(world: &mut World) -> bool {
+    let mut surfaces = IntoSystem::into_system(bevy::render::view::create_surfaces);
+    surfaces.initialize(world);
+    surfaces.is_send()
 }
 
 /// A display mode on trial (S4-7): the mode it replaced and the seconds
