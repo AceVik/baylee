@@ -1,9 +1,11 @@
 //! No keyboard of the system's to ask for: the ordinary key events are read.
-use super::{FieldKind, SoftKey};
+use super::{FieldKind, Overlay, SoftKey};
 use bevy::prelude::{App, Rect, Vec2};
 
 #[derive(Default)]
 pub(super) struct Inner;
+
+impl Overlay for Inner {}
 
 #[allow(clippy::unused_self)] // the other back ends need every one of them
 impl Inner {

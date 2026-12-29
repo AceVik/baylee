@@ -98,6 +98,7 @@ impl Plugin for LobbyPlugin {
         orders::register(app);
         // The pointer's shape over the lobby and every table.
         crate::cursor::install(app);
+        crate::raise::install(app);
         // The wheel scrolls every list the same way; the lobby remembers
         // where its own were left (`remember_wheel`).
         baylee_client_kit::scroll::install(app);

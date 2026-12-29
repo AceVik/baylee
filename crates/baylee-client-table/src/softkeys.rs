@@ -9,7 +9,7 @@
 //! Focusing a lobby field focuses it; the browser does the typing, and the
 //! client reads the value back and draws it itself. Android does the same
 //! with an `EditText` on the activity thread. On iOS a main-thread
-//! `UITextField` owns the selection and keyboard.
+//! `UITextField` or `UITextView` owns the selection and keyboard.
 //!
 //! The element is *invisible*, never hidden: `display:none` and
 //! `visibility:hidden` cannot hold focus, and focus is the entire point.
@@ -19,15 +19,35 @@
 //! The lobby, the deck builder, the pile's filter and the log's search take the
 //! text whole: they [`SoftKeyboard::by`] an [`Owner`] open the input, and read
 //! [`SoftKey`]s. Every other field reads keys, and only says each frame that it
-//! has the caret and what it holds ([`SoftKeyboard::serve`]). A page turns what
-//! its input hears into those same keys (`browser_actions::strokes`), so a
-//! field's limits, its suggestions, Enter and Escape are written once. Such a
+//! has the caret and what it holds ([`SoftKeyboard::serve`]). A page or an app
+//! turns what its input takes into those same keys (`strokes`), so a field's
+//! limits, its suggestions, Enter and Escape are written once. Such a
 //! field stands over whatever is behind it: while one is served, the owners
 //! hear nothing.
 
 use baylee_client_core::lobby::FieldKind;
 use baylee_client_core::textbuf::TextBuffer;
 use bevy::prelude::{App, DetectChangesMut as _, First, Rect, ResMut, Resource};
+
+/// A keyboard that lies over the window, and what the view has to do about it. A
+/// page moves its canvas itself, and a desktop has no such keyboard.
+trait Overlay {
+    /// Pixels of the window that it covers, at the foot.
+    fn covered(&self) -> u32 {
+        0
+    }
+    /// How far up the view has to be to show the tapped field, as it was last
+    /// laid out: a chat that already stands on the keyboard needs nothing.
+    fn raise(&self) -> f32 {
+        0.0
+    }
+    /// That is how far up it is now.
+    fn raised(&mut self, _by: f32) {}
+    /// A finger is on the screen.
+    fn is_touched(&self) -> bool {
+        false
+    }
+}
 
 /// What the platform's input reported since the last frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -277,6 +297,40 @@ impl SoftKeyboard {
         self.inner.rest();
     }
 
+    /// Pixels of the window that a keyboard over a field of the lobby covers: its
+    /// form makes room by itself.
+    #[must_use]
+    pub fn covered_height(&self) -> u32 {
+        if self.owner == Some(Owner::Lobby) {
+            self.inner.covered()
+        } else {
+            0
+        }
+    }
+
+    /// How far up everything has to be, in the window's pixels, to show the field
+    /// that is typed in, unless it is one of the lobby's own.
+    #[must_use]
+    pub fn raise(&self) -> f32 {
+        if self.owner == Some(Owner::Lobby) {
+            0.0
+        } else {
+            self.inner.raise()
+        }
+    }
+
+    /// That is how far up it is now.
+    pub fn raised(&mut self, by: f32) {
+        self.inner.raised(by);
+    }
+
+    /// Whether a finger is on the screen. What it pressed must not move away
+    /// from under it, or it lifts beside.
+    #[must_use]
+    pub fn is_touched(&self) -> bool {
+        self.inner.is_touched()
+    }
+
     fn stands_over(&self) -> bool {
         self.was_served || self.served.is_some()
     }
@@ -304,9 +358,19 @@ mod none;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 use none::Inner;
 
-// PLATFORM(browser): what `web` does with an event, apart from the page so that it can be tested.
-#[cfg(any(test, target_arch = "wasm32"))]
+// How a finger and a system's own field reach the game's: no system is named in
+// it, so it is built and tested everywhere, and each platform uses its part.
+#[allow(dead_code)]
 mod browser_actions;
+#[allow(dead_code)]
+mod fields;
+#[allow(dead_code)]
+mod relay;
+#[allow(dead_code)]
+mod strokes;
+// PLATFORM(mobile): an app's editor is asked how it stands, where a page is told.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+mod app;
 
 #[cfg(test)]
 mod tests;

@@ -7,8 +7,10 @@
 //! one (`Heard::tapped`). What the focus is for is settled when the game has
 //! answered ([`settle`]).
 
-use super::browser_actions::strokes::{Mods, Queue, Unit, for_the_game, lift, same_field, strokes};
-use super::{FieldKind, Place, Served, SoftKey, SoftKeyboard, browser_actions::Action};
+use super::browser_actions::{Action, for_the_game};
+use super::fields::Fields;
+use super::strokes::{Mods, Queue, Unit, same, span, strokes};
+use super::{FieldKind, Overlay, Place, Served, SoftKey, SoftKeyboard};
 use baylee_client_core::textbuf::{TextBuffer, byte_of_utf16};
 use bevy::input::InputSystems;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
@@ -22,18 +24,8 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{HtmlCanvasElement, HtmlElement, HtmlInputElement, HtmlTextAreaElement};
 
-/// How far a finger may slip and still have tapped, in the page's pixels.
-const SLIP: f64 = 12.0;
-/// How long a finger rests on a field to paste, in milliseconds.
-const HOLD: f64 = 500.0;
-/// Frames the game has to answer a tap with a field that has the caret.
-const ANSWER: u8 = 30;
 /// Frames a field may forget to say that it has the caret.
 const GRACE: u8 = 3;
-/// Frames the field with an owner's caret may be out of sight, as while its form
-/// is drawn anew. After them a sheet covers it, and the keyboard goes. A field
-/// that reads keys says for itself that it is there.
-const COVERED: u8 = 15;
 /// Frames of silence after which what the game holds is written back.
 const QUIET: u8 = 2;
 /// The same while an input method composes, whose words are its own: only for
@@ -56,6 +48,8 @@ pub(super) struct Inner {
     /// type at.
     last: Option<Seen>,
 }
+
+impl Overlay for Inner {}
 
 /// An element's text and caret as they were last read.
 struct Seen {
@@ -99,28 +93,10 @@ struct Heard {
     finger: bool,
     /// The focus was given under a finger, and nobody has taken it since.
     raised: bool,
-    /// Frames left for the game to say which field a tap, or the Enter that
-    /// leads on to the next one, was for. Otherwise a caret that comes to a
-    /// field (a new screen gives one) raises no keyboard and keeps none.
-    asked: u8,
     /// Whether the field with the caret reads keys, for the next tap.
     serves: bool,
-    /// Where the game's fields are, on the unmoved page.
-    fields: Vec<Rect>,
-    /// The one of them that has an owner's caret, where the game knows.
-    caret: Option<Rect>,
-    /// The field that was tapped.
-    at: Option<Rect>,
-    /// It is the one with the owner's caret, as the game said.
-    known: bool,
-    /// Frames that this one has been out of sight.
-    covered: u8,
-    /// How far the page is moved up.
-    lifted: f64,
-    /// Where a finger tapped beside every field.
-    beside: Option<Vec2>,
-    /// Where and when the finger came down.
-    down: Option<(f64, f64, f64)>,
+    /// Where the game's fields are, in the page's pixels, and the finger.
+    fields: Fields,
     /// The owner closed the input under a finger: it goes when that lifts.
     leaving: bool,
     /// What the clipboard gave for a finger that rested on a field.
@@ -215,29 +191,14 @@ fn read(field: &impl Field) -> Seen {
 }
 
 /// The same words with the same caret: two buffers count their changes apart.
-fn same(a: &TextBuffer, b: &TextBuffer) -> bool {
-    (a.text(), a.cursor(), a.selection()) == (b.text(), b.cursor(), b.selection())
-}
-
 /// Writes what the game holds into the element, caret and all.
 fn show(field: &impl Field, held: &TextBuffer) {
-    let units = |at: usize| {
-        let before = held.text()[..at]
-            .chars()
-            .map(char::len_utf16)
-            .sum::<usize>();
-        u32::try_from(before).unwrap_or(u32::MAX)
-    };
     if field.value() != held.text() {
         field.write(held.text());
     }
-    let caret = held.cursor();
-    let selected = held.selection().unwrap_or(caret..caret);
-    field.select(
-        units(selected.start),
-        units(selected.end),
-        !selected.is_empty() && caret == selected.start,
-    );
+    let (from, caret) = span(held);
+    let units = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
+    field.select(units(from.min(caret)), units(from.max(caret)), caret < from);
 }
 
 fn window() -> Option<web_sys::Window> {
@@ -432,11 +393,11 @@ impl Page {
             let event: &web_sys::PointerEvent = event.unchecked_ref();
             let mut heard = heard.borrow_mut();
             heard.finger = event.pointer_type() != "mouse";
-            heard.down = Some((
+            heard.fields.pressed(
                 f64::from(event.client_x()),
                 f64::from(event.client_y()),
                 event.time_stamp(),
-            ));
+            );
         });
         // A finger's own event is `touchend`: Safari raises the keyboard for a
         // focus given there, and a focus it gave no keyboard for is kept, so it
@@ -463,7 +424,7 @@ impl Page {
                 .target()
                 .is_some_and(|target| target.has_type::<HtmlCanvasElement>())
             {
-                heard.borrow_mut().down = None;
+                heard.borrow_mut().fields.let_go();
                 return;
             }
             let tapped = heard.borrow_mut().tapped(x, y, event.time_stamp());
@@ -494,7 +455,7 @@ impl Page {
             &["touchcancel", "pointercancel"],
             true,
             move |_| {
-                heard.borrow_mut().down = None;
+                heard.borrow_mut().fields.let_go();
             },
         );
         let coarse = window.match_media("(pointer: coarse)").ok().flatten();
@@ -548,46 +509,28 @@ impl Page {
         }
         // A finger that lifted off a field wants the keys to stay.
         if std::mem::take(&mut heard.leaving)
-            && heard.asked == 0
+            && heard.fields.asked == 0
             && matches!(heard.session, Session::Nobody)
         {
             drop(heard);
             self.leave();
             heard = self.heard.borrow_mut();
         }
-        let owned = matches!(heard.session, Session::Owner);
-        let caret = heard.caret.filter(|_| owned);
-        heard.known = owned && (caret.is_some() || heard.known);
-        let now = caret.or_else(|| {
-            let at = heard.at.filter(|_| !heard.known)?;
-            same_field(at, &heard.fields)
-        });
-        if now.is_none() && heard.known && heard.raised {
-            heard.covered += 1;
-            if heard.covered > COVERED {
-                (heard.at, heard.known, heard.covered) = (None, false, 0);
-                drop(heard);
-                self.give_back();
-                heard = self.heard.borrow_mut();
-            }
-        } else {
-            heard.covered = 0;
+        let (owned, raised) = (matches!(heard.session, Session::Owner), heard.raised);
+        if heard.fields.follow(owned, raised) {
+            drop(heard);
+            self.give_back();
+            heard = self.heard.borrow_mut();
         }
-        heard.at = now.or(heard.at);
-        let up = match (heard.at, window().and_then(|it| it.visual_viewport())) {
-            (Some(at), Some(view)) if heard.raised => lift(
-                f64::from(at.min.y),
-                f64::from(at.max.y),
-                view.offset_top(),
-                view.height(),
-            ),
+        let up = match window().and_then(|it| it.visual_viewport()) {
+            Some(view) if heard.raised => heard.fields.up(view.offset_top(), view.height()),
             _ => 0.0,
         };
         #[allow(clippy::float_cmp)] // whole pixels
-        if up != heard.lifted
+        if up != heard.fields.lifted
             && let Some(canvas) = &self.canvas
         {
-            heard.lifted = up;
+            heard.fields.lifted = up;
             let style = canvas.style();
             let _ = if up > 0.0 {
                 style.set_property("transform", &format!("translateY(-{up}px)"))
@@ -617,7 +560,7 @@ impl Heard {
         let (key, composing, legacy) = (event.key(), event.is_composing(), event.key_code());
         self.quiet = 0;
         if self.raised && matches!(key.as_str(), "Enter" | "Tab") {
-            self.asked = ANSWER;
+            self.fields.leads_on();
         }
         let unit = for_the_game(&key, &event.code(), mods, composing, legacy, event.repeat());
         let taken = match self.session {
@@ -654,8 +597,7 @@ impl Heard {
         }
         event.prevent_default();
         if let Session::Served { .. } = self.session {
-            self.queue
-                .push(for_the_game("Enter", "", Mods::default(), false, 0, false));
+            self.queue.push([Unit::enter()]);
         } else {
             self.action.listen("Enter", false, 0, false);
         }
@@ -674,36 +616,24 @@ impl Heard {
             return;
         }
         self.quiet = 0;
-        self.queue.push(strokes(&self.held, &holds, lines));
+        self.queue.push(strokes(&self.held, &holds, |put| {
+            vec![Unit::text(put, lines)]
+        }));
         self.held = holds;
     }
 
     /// Whether a finger is on the page.
     fn is_touched(&self) -> bool {
-        self.finger && self.down.is_some()
+        self.finger && self.fields.is_pressed()
     }
 
     /// A finger lifted at `x`, `y`: on a field, or beside all of them.
     fn tapped(&mut self, x: f64, y: f64, now: f64) -> Option<Tapped> {
-        let (from_x, from_y, since) = self.down.take()?;
-        if (x - from_x).hypot(y - from_y) > SLIP {
-            return None;
-        }
-        #[allow(clippy::cast_possible_truncation)] // a place on a screen
-        let point = Vec2::new(x as f32, (y + self.lifted) as f32);
-        let Some(field) = self.fields.iter().find(|field| field.contains(point)) else {
-            if self.raised {
-                self.beside = Some(point);
-            }
-            return None;
-        };
-        self.at = Some(*field);
-        self.known = false;
-        self.asked = ANSWER;
+        let held = self.fields.tapped(x, y, now, self.raised)?;
         self.paste = None;
         Some(Tapped {
             serves: self.serves,
-            held: now - since >= HOLD,
+            held,
         })
     }
 }
@@ -776,8 +706,8 @@ impl Page {
         let mut heard = self.heard.borrow_mut();
         heard.serves = served.is_some();
         heard.quiet = heard.quiet.saturating_add(1);
-        let waited = heard.asked == 1;
-        heard.asked = heard.asked.saturating_sub(1);
+        let waited = heard.fields.asked == 1;
+        heard.fields.asked = heard.fields.asked.saturating_sub(1);
         let Some(served) = served else {
             let leaves = match &mut heard.session {
                 Session::Served { silent, .. } => {
@@ -801,7 +731,7 @@ impl Page {
                 heard.session = Session::Nobody;
                 heard.queue.forget();
                 heard.paste = None;
-                heard.at = None;
+                heard.fields.leave();
                 drop(heard);
                 self.leave();
             }
@@ -843,8 +773,8 @@ impl Page {
         // Under a finger a caret that came by itself raises no keyboard. The
         // element is filled all the same: the tap gives it the focus, and what
         // is typed may be there before the game has drawn another frame.
-        let (raised, waits) = (heard.finger, heard.finger && heard.asked == 0);
-        heard.asked = 0;
+        let (raised, waits) = (heard.finger, heard.finger && heard.fields.asked == 0);
+        heard.fields.asked = 0;
         drop(heard);
         if waits {
             self.leave();
@@ -902,7 +832,7 @@ impl Inner {
             let mut heard = page.heard.borrow_mut();
             heard.session = Session::Owner;
             heard.action = Action::default();
-            (heard.finger, std::mem::take(&mut heard.asked) > 0)
+            (heard.finger, std::mem::take(&mut heard.fields.asked) > 0)
         };
         if finger && !asked {
             // The caret came by itself. The keyboard waits for a tap.
@@ -925,7 +855,7 @@ impl Inner {
                 return;
             };
             heard.session = Session::Nobody;
-            heard.at = None;
+            heard.fields.leave();
             heard.leaving = heard.is_touched();
             if heard.leaving {
                 return;
@@ -981,13 +911,13 @@ impl Inner {
         let on_page = |it: Rect| Rect::from_corners(it.min / scale, it.max / scale);
         if let Some(page) = self.page() {
             let mut heard = page.heard.borrow_mut();
-            heard.fields = fields.into_iter().map(on_page).collect();
-            heard.caret = caret.map(on_page);
+            let fields = fields.into_iter().map(on_page).collect();
+            heard.fields.are(fields, caret.map(on_page));
         }
     }
 
     pub(super) fn tapped_beside(&mut self) -> Option<Vec2> {
-        let point = self.page()?.heard.borrow_mut().beside.take()?;
+        let point = self.page()?.heard.borrow_mut().fields.beside()?;
         Some(point * density())
     }
 

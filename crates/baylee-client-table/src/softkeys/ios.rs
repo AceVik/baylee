@@ -1,21 +1,31 @@
 //! UIKit owns composition and the selection. Only the main-thread system
 //! touches its objects. The regular Bevy resource contains plain text.
+//!
+//! A field that reads keys has a text view of several lines, whose Return key
+//! comes as the line break it makes.
+use super::relay::{Order, Relay};
+use super::strokes::span;
 use super::{FieldKind, SoftKey, SoftKeyboard};
 use crate::hud::scale::{SafeEdges, follow_the_window};
+use baylee_client_core::textbuf::TextBuffer;
 use bevy::prelude::*;
-use objc2::runtime::{Bool, Sel};
-use objc2::{MainThreadMarker, rc::Retained, sel};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
+use objc2::{MainThreadMarker, msg_send, rc::Retained, sel};
 use objc2_foundation::NSString;
 use objc2_ui_kit::{
     UIApplication, UIControlEvents, UIKeyboardType, UIReturnKeyType, UITextAutocapitalizationType,
-    UITextAutocorrectionType, UITextField, UITextInput, UIView,
+    UITextAutocorrectionType, UITextField, UITextInput, UITextView, UIView,
 };
 use zeroize::Zeroizing;
 
 fn install(app: &mut App) {
     app.init_resource::<SafeEdges>()
         .insert_non_send(Editor::default())
-        .add_systems(PreUpdate, sync.before(follow_the_window));
+        .add_systems(
+            PreUpdate,
+            sync.before(follow_the_window).before(super::app::hear),
+        );
+    super::app::install(app);
 }
 
 #[derive(Default)]
@@ -25,32 +35,86 @@ pub(super) struct Inner {
     request: Option<Request>,
     covered: u32,
     event: Option<SoftKey>,
+    /// What the editor is to hold instead of what it was last seen with.
+    write: Option<(TextBuffer, TextBuffer)>,
+    /// The clipboard's text is to go in.
+    paste: bool,
+    pub(super) relay: Relay,
 }
 
 struct Request {
     kind: Option<FieldKind>,
     text: Zeroizing<String>,
+    /// Where the selection began and ends, of a field that reads keys.
+    caret: Option<(usize, usize)>,
+}
+
+/// A line for whoever reads whole texts, and a view of several for a field that
+/// reads keys: only its Return key says anything.
+enum Pad {
+    Line(Retained<UITextField>),
+    Lines(Retained<UITextView>),
+}
+
+impl Pad {
+    fn view(&self) -> &UIView {
+        match self {
+            Self::Line(field) => field,
+            Self::Lines(area) => area,
+        }
+    }
+
+    fn input(&self) -> &ProtocolObject<dyn UITextInput> {
+        match self {
+            Self::Line(field) => ProtocolObject::from_ref(&**field),
+            Self::Lines(area) => ProtocolObject::from_ref(&**area),
+        }
+    }
+
+    fn text(&self) -> Zeroizing<String> {
+        Zeroizing::new(match self {
+            Self::Line(field) => field.text().map(|t| t.to_string()).unwrap_or_default(),
+            Self::Lines(area) => area.text().to_string(),
+        })
+    }
+
+    fn set_text(&self, text: Option<&str>) {
+        let text = text.map(NSString::from_str);
+        match self {
+            Self::Line(field) => field.setText(text.as_deref()),
+            Self::Lines(area) => area.setText(text.as_deref()),
+        }
+    }
+
+    /// Selects from where a selection began to the caret, in UTF-16 units.
+    fn select(&self, (from, caret): (usize, usize)) {
+        let input = self.input();
+        let (begin, end) = (input.beginningOfDocument(), input.endOfDocument());
+        let at = |units: usize| {
+            isize::try_from(units)
+                .ok()
+                .and_then(|units| input.positionFromPosition_offset(&begin, units))
+                .unwrap_or_else(|| end.clone())
+        };
+        let range =
+            input.textRangeFromPosition_toPosition(&at(from.min(caret)), &at(from.max(caret)));
+        input.setSelectedTextRange(range.as_deref());
+    }
 }
 
 #[derive(Default)]
 struct Editor {
-    field: Option<Retained<UITextField>>,
+    field: Option<Pad>,
     kind: Option<FieldKind>,
     previous: Option<(Zeroizing<String>, usize, Option<usize>)>,
-}
-
-impl SoftKeyboard {
-    /// Physical pixels covered by a docked keyboard.
-    pub fn covered_height(&self) -> u32 {
-        self.inner.covered
-    }
 }
 
 impl super::Hold<'_> {
     /// The punctuation layout includes digits, a colon and a Done key.
     pub fn open_number(&mut self, value: &str, _time: bool) {
         if self.may_open() {
-            self.keys.inner.begin(None, value);
+            self.keys.inner.relay.gives_up();
+            self.keys.inner.begin(None, value, None);
         }
     }
 }
@@ -60,40 +124,39 @@ impl Inner {
         install(app);
     }
 
-    // A field that reads keys is not served here yet: `SoftKeyboard::serve` says
-    // which it is, and `browser_actions::strokes` would turn this editor's text
-    // into its keys as it does a page's.
-    pub(super) fn yields(&mut self) {
-        self.close();
+    /// Only a docked keyboard covers anything.
+    pub(super) fn height(&self) -> u32 {
+        self.covered
     }
-    pub(super) fn reopens(&mut self) -> bool {
-        false
-    }
-    pub(super) fn wants_fields(&mut self) -> bool {
-        false
-    }
-    pub(super) fn fields_are(
-        &mut self,
-        _fields: Vec<bevy::prelude::Rect>,
-        _caret: Option<bevy::prelude::Rect>,
-    ) {
-    }
-    pub(super) fn tapped_beside(&mut self) -> Option<bevy::prelude::Vec2> {
-        None
-    }
-    pub(super) fn rest(&mut self) {}
 
     pub(super) fn open(&mut self, kind: FieldKind, value: &str) {
-        self.begin(Some(kind), value);
+        self.relay.gives_up();
+        self.begin(Some(kind), value, None);
     }
 
-    fn begin(&mut self, kind: Option<FieldKind>, value: &str) {
+    /// Does what a field that reads keys needs of the editor, once [`sync`] runs.
+    pub(super) fn obey(&mut self, order: Order) {
+        match order {
+            Order::Open(kind, holds) => self.begin(Some(kind), holds.text(), Some(span(&holds))),
+            Order::Write { seen, wants } => self.write = Some((seen, wants)),
+            Order::Paste => self.paste = true,
+            Order::Close => self.close(),
+        }
+    }
+
+    /// [`sync`] has looked: the editor and the game share a thread.
+    #[allow(clippy::unused_self)] // Android's has to be asked
+    pub(super) fn look(&mut self) {}
+
+    fn begin(&mut self, kind: Option<FieldKind>, value: &str, caret: Option<(usize, usize)>) {
         self.event = None;
+        (self.write, self.paste) = (None, false);
         self.active = true;
         self.closing = false;
         self.request = Some(Request {
             kind,
             text: Zeroizing::new(value.to_owned()),
+            caret,
         });
     }
 
@@ -107,6 +170,7 @@ impl Inner {
         self.active = false;
         self.request = None;
         self.event = None;
+        (self.write, self.paste) = (None, false);
     }
 
     pub(super) fn drain(&mut self) -> Vec<SoftKey> {
@@ -114,7 +178,13 @@ impl Inner {
     }
 }
 
-fn create(mtm: MainThreadMarker, view: &UIView) -> Retained<UITextField> {
+fn create(mtm: MainThreadMarker, view: &UIView, lines: bool) -> Pad {
+    if lines {
+        let area = UITextView::new(mtm);
+        area.setAlpha(0.);
+        view.addSubview(&area);
+        return Pad::Lines(area);
+    }
     let field = UITextField::new(mtm);
     field.setAlpha(0.);
     // SAFETY: the target is the control itself and inherits the zero-argument
@@ -127,41 +197,51 @@ fn create(mtm: MainThreadMarker, view: &UIView) -> Retained<UITextField> {
         );
     }
     view.addSubview(&field);
-    field
+    Pad::Line(field)
 }
 
 // UIKit forwards UITextInputTraits setters dynamically. They are missing
 // from UITextField's static method table on iOS 17.5, so objc2's debug
 // encoding check rejects the generated bindings. Keep the exception local
 // to these typed sends, without disabling checks across Metal and UIKit.
-fn set_traits(field: &UITextField, keyboard: UIKeyboardType, secure: bool) {
-    type SetEnum = unsafe extern "C-unwind" fn(&UITextField, Sel, isize);
-    type SetBool = unsafe extern "C-unwind" fn(&UITextField, Sel, Bool);
+fn set_traits(pad: &Pad, keyboard: UIKeyboardType, secure: bool, prose: bool) {
+    type SetEnum = unsafe extern "C-unwind" fn(&UIView, Sel, isize);
+    type SetBool = unsafe extern "C-unwind" fn(&UIView, Sel, Bool);
+    let field = pad.view();
+    // Sentences with a capital, and corrected; anything else as it is typed.
+    let (capitals, corrects) = if prose {
+        (
+            UITextAutocapitalizationType::Sentences,
+            UITextAutocorrectionType::Yes,
+        )
+    } else {
+        (
+            UITextAutocapitalizationType::None,
+            UITextAutocorrectionType::No,
+        )
+    };
+    let returns = match pad {
+        Pad::Line(_) => UIReturnKeyType::Done,
+        Pad::Lines(_) => UIReturnKeyType::Default,
+    };
     // SAFETY: objc_msgSend must be cast to the Objective-C method ABI.
-    // UITextField implements these five public UITextInputTraits setters,
-    // each returning void. The four enums are NSInteger and secureTextEntry
+    // UITextField and UITextView, which a `Pad` is one of, implement these
+    // five public UITextInputTraits setters, each returning void. The four enums are NSInteger and secureTextEntry
     // uses Objective-C BOOL. The live receiver is main-thread-only.
     unsafe {
         let send: SetEnum = std::mem::transmute(objc2::ffi::objc_msgSend as *const ());
         let flag: SetBool = std::mem::transmute(objc2::ffi::objc_msgSend as *const ());
-        send(
-            field,
-            sel!(setAutocapitalizationType:),
-            UITextAutocapitalizationType::None.0,
-        );
-        send(
-            field,
-            sel!(setAutocorrectionType:),
-            UITextAutocorrectionType::No.0,
-        );
-        send(field, sel!(setReturnKeyType:), UIReturnKeyType::Done.0);
+        send(field, sel!(setAutocapitalizationType:), capitals.0);
+        send(field, sel!(setAutocorrectionType:), corrects.0);
+        send(field, sel!(setReturnKeyType:), returns.0);
         send(field, sel!(setKeyboardType:), keyboard.0);
         flag(field, sel!(setSecureTextEntry:), Bool::new(secure));
     }
 }
 
-fn configure(field: &UITextField, request: &Request, changed: bool) {
-    field.setText(None);
+fn configure(pad: &Pad, request: &Request, changed: bool) {
+    let field = pad.view();
+    pad.set_text(None);
     let secure = matches!(
         request.kind,
         Some(FieldKind::Password | FieldKind::NewPassword | FieldKind::Secret)
@@ -171,24 +251,20 @@ fn configure(field: &UITextField, request: &Request, changed: bool) {
         None => UIKeyboardType::NumbersAndPunctuation,
         _ => UIKeyboardType::Default,
     };
+    let prose = matches!(request.kind, Some(FieldKind::Prose | FieldKind::Message));
     let focused = field.isFirstResponder();
     if changed || !focused {
-        set_traits(field, keyboard, secure);
+        set_traits(pad, keyboard, secure, prose);
     }
-    field.setText(Some(&NSString::from_str(&request.text)));
+    pad.set_text(Some(&request.text));
     if !focused {
         field.becomeFirstResponder();
     } else if changed {
         field.reloadInputViews();
     }
-    let end = field.endOfDocument();
-    let start = if request.kind.is_none() {
-        field.beginningOfDocument()
-    } else {
-        end.clone()
-    };
-    let range = field.textRangeFromPosition_toPosition(&start, &end);
-    field.setSelectedTextRange(range.as_deref());
+    let end = usize::MAX;
+    let start = if request.kind.is_none() { 0 } else { end };
+    pad.select(request.caret.unwrap_or((start, end)));
 }
 
 fn sync(
@@ -223,10 +299,10 @@ fn sync(
             return;
         }
         keys.inner.covered = 0;
-        if let Some(field) = editor.field.take() {
-            field.resignFirstResponder();
-            field.setText(None);
-            field.removeFromSuperview();
+        if let Some(pad) = editor.field.take() {
+            pad.view().resignFirstResponder();
+            pad.set_text(None);
+            pad.view().removeFromSuperview();
             editor.previous = None;
         }
         // UIKit can hand first responder back to winit's UIKeyInput view
@@ -243,16 +319,42 @@ fn sync(
         kind,
         previous,
     } = &mut *editor;
-    let field = field.get_or_insert_with(|| create(mtm, &view));
+    let lines = inner.relay.serves();
+    // The other sort takes the keyboard over before the last one goes.
+    let old = field.take_if(|pad| matches!(pad, Pad::Lines(_)) != lines);
+    let pad = field.get_or_insert_with(|| create(mtm, &view, lines));
     if let Some(request) = inner.request.take() {
-        configure(field, &request, *kind != request.kind);
+        configure(pad, &request, *kind != request.kind || old.is_some());
         *kind = request.kind;
         *previous = None;
     }
-    if !field.isFirstResponder() {
-        inner.event = Some(SoftKey::Dismiss);
+    if let Some(old) = old {
+        old.set_text(None);
+        old.view().removeFromSuperview();
+    }
+    if !pad.view().isFirstResponder() {
         inner.covered = 0;
+        if lines {
+            inner.rest();
+        } else {
+            inner.event = Some(SoftKey::Dismiss);
+        }
         return;
+    }
+    if std::mem::take(&mut inner.paste) {
+        // SAFETY: `paste:` is a public action of both, takes any sender and
+        // returns nothing.
+        let () = unsafe { msg_send![pad.view(), paste: None::<&AnyObject>] };
+    }
+    let mut wrote = false;
+    if let Some((seen, wants)) = inner.write.take()
+        && *pad.text() == seen.text()
+    {
+        if wants.text() != seen.text() {
+            pad.set_text(Some(wants.text()));
+        }
+        pad.select(span(&wants));
+        wrote = true;
     }
     let keyboard = view.keyboardLayoutGuide().layoutFrame();
     inner.covered = if keyboard.size.height > safe.bottom + 1. {
@@ -260,7 +362,8 @@ fn sync(
     } else {
         0
     };
-    let text = Zeroizing::new(field.text().map(|t| t.to_string()).unwrap_or_default());
+    let text = pad.text();
+    let field = pad.input();
     let begin = field.beginningOfDocument();
     let (cursor, anchor) = field
         .selectedTextRange()
@@ -276,6 +379,12 @@ fn sync(
             let end = byte(&range.end());
             (end, (start != end).then_some(start))
         });
+    if lines {
+        let mut holds = TextBuffer::new("");
+        holds.set(&text, cursor, anchor);
+        inner.relay.sees(holds, wrote);
+        return;
+    }
     if previous.as_ref().is_none_or(|old| old.0 != text) {
         inner.event = Some(SoftKey::Text {
             value: text.to_string(),
