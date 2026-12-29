@@ -1641,8 +1641,8 @@ package against the tag and `GITHUB_SHA` first (the manifest's fields, the
 archive's digest, every file unpacked and hashed), then signs the manifest
 with `BAYLEE_SERVER_SIGNING_KEY` and holds the signature to the public keys
 in `scripts/server/server-release-keys`, which the signer is compiled with:
-a secret that is not a listed key fails the server package, not every
-deploy. The seed is read from the environment, never printed and never
+a secret without the seed of every listed key fails the server package, not
+every deploy. The seed is read from the environment, never printed and never
 written to disk. `crates/baylee-ops/tests/release_workflow.rs` holds this
 wiring.
 
@@ -1807,29 +1807,44 @@ The owner does this once, on their own machine, before the first tag with
 
 ### Rotating the server key
 
-1. A new key: `baylee-server-package key --out <new file>`.
-2. Its public key added to `/etc/baylee/server-release-keys` on the server
-   (both keys, one a line) and in front of the repository's list; land it.
-3. The new seed put into the secret below the old one, one a line: every tag
-   from then on is signed by both, a signature a line. `sign` refuses a
-   release that any key of the repository's list has not signed, so a tag
-   between this step and the one before gets no server package.
-4. Once a package signed by both has been deployed, the old line may go from
-   the server's own file. **It stays in the repository's list and its seed in
-   the secret** for as long as a gateway may be running whose first program
-   knows the old key alone (§"Who else takes it"), which is as good as always:
-   those operators are not to be reached from here.
+Every key of the repository's list signs every release, a signature a line.
+`sign` refuses a server package where the secret lacks the seed of a listed
+key, and a seed whose key is not listed yet signs nothing. So a second key
+comes into the secret first and into the list second, and no tag in between
+fails.
 
-`baylee-deploy` and gateways before 0.5.5 read one signature only. The server
-needs the `baylee-deploy` of 0.5.5 or later before the first tag that carries
-two.
+1. A new key: `baylee-server-package key --out <new file>`; its seed backed up
+   offline like the first.
+2. The server runs the `baylee-deploy` of 0.5.5 or later (an earlier one reads
+   one signature only), and its `/etc/baylee/server-release-keys` holds both
+   public keys, one a line.
+3. Both seeds into the secret, one a line. GitHub does not give a secret back,
+   so the old seed comes from its backup:
+   `cat <old file> <new file> | gh secret set BAYLEE_SERVER_SIGNING_KEY --env server-release`.
+4. The new public key in front of `scripts/server/server-release-keys`; land
+   it. From the next tag on both sign.
+5. Once such a package has been deployed, the old line may go from the server's
+   own file. **It stays in the repository's list, and its seed in the secret**,
+   for as long as a gateway may be running whose first program knows the old
+   key alone (§"Who else takes it"). Those operators cannot be reached from
+   here, so that is as good as always.
 
-A key that leaked is the exception to all of it: no release is signed by it
-again, its line goes from the repository's list, and gateways whose first
-program knows no other key have to be started anew by their operators. It
-leaves the server's file at once: from then on the server
-refuses every package it signed. Make a new one as above; until it is in
-place, deploy with `baylee-deploy stage <tag> --from-source`.
+A key leaves the list in two cases only. Either way its line goes from
+`scripts/server/server-release-keys` and its seed from the secret in the same
+step, and the gateways whose first program knows no other key say once that
+they need a newer program. They stay on their version until their operators
+fetch it, so put that into the release's notes and wherever operators read.
+
+- **Lost**: the secret and the backup are both gone, or the secret has to be
+  set anew and there is no backup. Make a new key, and list it instead of the
+  old one.
+- **Stolen**: the same, and at once, and the line leaves the server's own file
+  first: from then on the server refuses every package that key signed. Until
+  the new one is in place, deploy with
+  `baylee-deploy stage <tag> --from-source`. Gateways in the field go on
+  trusting a stolen key until their operators act. They take packages from this
+  repository's releases alone, so whoever has the key needs the right to publish
+  here as well: check the releases and who may write to the repository.
 
 ### What the server trusts now
 
