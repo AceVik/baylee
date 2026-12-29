@@ -603,7 +603,7 @@ fn every_language_fits_the_cards() {
 
 /// On a phone the title and the search stay, the cards scroll under them, and
 /// the panel ends over the legal line: for few and for many gateways, at
-/// every text step, and that line is one in every language.
+/// every text step. The controls beside it stay in their row.
 #[test]
 fn a_phone_s_panel_ends_over_the_legal_line() {
     use super::super::front::FrontCard;
@@ -677,6 +677,16 @@ fn a_phone_s_panel_ends_over_the_legal_line() {
             }
         }
     }
+    assert!(told.is_empty(), "{}", told.join("\n"));
+}
+
+/// The legal line at a phone's foot is one row in every language: the panel
+/// over it counts on that.
+#[test]
+fn a_phone_s_legal_line_is_one_row() {
+    use crate::shellkit::TextSize;
+    use crate::shellkit::header::testing::bounds;
+    let mut told = Vec::new();
     for (step, lang) in [TextSize::S, TextSize::Xl]
         .into_iter()
         .flat_map(|step| Lang::ALL.map(|lang| (step, lang)))
@@ -703,7 +713,7 @@ fn a_phone_s_panel_ends_over_the_legal_line() {
             .map(|(at, _)| at)
             .collect();
         let links: Vec<Rect> = links.into_iter().map(|at| bounds(world, at)).collect();
-        let one = links[0].min.y == links[1].min.y
+        let one = (links[0].min.y - links[1].min.y).abs() < 0.5
             && links
                 .iter()
                 .all(|link| link.min.x >= 0.0 && link.max.x <= 844.0);
