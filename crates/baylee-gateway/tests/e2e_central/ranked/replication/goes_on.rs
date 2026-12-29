@@ -575,7 +575,7 @@ fn three_stops(rt: &Runtime, served: &Served, store: &AccountStore, db: &Databas
         store,
         db,
     };
-    let (mut table, mut route, live) = begin(&f);
+    let (mut table, _, live) = begin(&f);
     drop(live);
     let lost = 1 - table.primary;
     let pair = [table.hosts[0].registered.id, table.hosts[1].registered.id];
@@ -586,15 +586,15 @@ fn three_stops(rt: &Runtime, served: &Served, store: &AccountStore, db: &Databas
             loss.after()
         ));
         killed(&mut table, lost);
-        route = until_alone(&table, &f, loss);
-        route = passes(&mut table, &f, &route);
+        let alone = until_alone(&table, &f, loss);
+        passes(&mut table, &f, &alone);
         table.hosts[lost].restarts_gateway();
         saw(&format!("t+{:.0} s: it is back", loss.after()));
         if stop < 3 {
             table.two_again(&f);
-            route = authority::status(&table.players[0], table.id());
-            route = passes(&mut table, &f, &route);
-            witnesses::quorum(rt, db, &route, pair);
+            let both = authority::status(&table.players[0], table.id());
+            let both = passes(&mut table, &f, &both);
+            witnesses::quorum(rt, db, &both, pair);
             saw("both voted the same for the next move");
         }
     }
@@ -630,7 +630,7 @@ fn central_thrice(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
         store,
         db,
     };
-    let (mut table, mut route, live) = begin(&f);
+    let (mut table, _, live) = begin(&f);
     drop(live);
     let pair = [table.hosts[0].registered.id, table.hosts[1].registered.id];
     let loss = Loss::now();
@@ -648,16 +648,13 @@ fn central_thrice(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
         for home in &table.homes {
             super::common::central_ready(home.gateway.port);
         }
-        route = timeline(&table, loss, Duration::from_secs(240), |status| {
+        timeline(&table, loss, Duration::from_secs(240), |status| {
             status.phase == Phase::Playing
         });
         table.two_again(&f);
-        route = passes(
-            &mut table,
-            &f,
-            &authority::status(&table.players[0], table.id()),
-        );
-        witnesses::quorum(rt, db, &route, pair);
+        let both = authority::status(&table.players[0], table.id());
+        let next = passes(&mut table, &f, &both);
+        witnesses::quorum(rt, db, &next, pair);
         saw("both hosts voted the same for the next move");
         clocks(&table, "after the move");
     }
@@ -671,6 +668,7 @@ fn central_thrice(rt: &Runtime, served: &Served, store: &AccountStore, db: &Data
         .map_err(baylee_account::Error::from);
     assert!(matches!(named, Ok(2)), "{named:?}");
     saw("after three restarts both hosts have their part");
+    let route = authority::status(&table.players[0], table.id());
     ends(table, &f, route);
 }
 
