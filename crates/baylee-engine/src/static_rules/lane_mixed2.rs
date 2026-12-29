@@ -59,6 +59,7 @@ pub(crate) fn triggers_again(
     let then = state
         .ltb_trigger_grants
         .iter()
+        .map(|kept| &kept.effect)
         .filter(|fx| fx.modifier == Modifier::Rule(RULE));
     let ended = |fx: &ContinuousEffect| match fx.filter {
         EffectFilter::ObjectIs(id, version) => {

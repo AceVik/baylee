@@ -777,6 +777,14 @@ Tales, Spirit Bonds and Szarel, Genesis Shepherd. Below it only the player's own
 were offered. All eleven keep their old definitions in `crates/cards/src/legacy`.
 No question is new, only longer: `ChooseTargets` offers more.
 
+Revision 8 also asks about what leaves the battlefield as it was right before
+(CR 603.10a). An ability that an effect gave it triggers at its departure though
+that effect ends with it: one given for good (Clavileño's Demon, Flame-Wreathed
+Phoenix, Terminal Velocity) or perpetually, by a permanent that left with it,
+under a condition its departure ended (Relic Vial and the last Cleric), or by
+soulbond (Doom Weaver). Below it these abilities did not trigger. No question and
+no view field is new.
+
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
 `stack_hold_tracks_objects`), carries a comment starting

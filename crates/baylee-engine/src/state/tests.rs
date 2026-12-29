@@ -1077,7 +1077,7 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
             s.ltb_mana_values.push((id, 3));
         }),
         ("ltb_trigger_grants", |s, id| {
-            s.ltb_trigger_grants.push(crate::effects::ContinuousEffect {
+            let effect = crate::effects::ContinuousEffect {
                 id: baylee_core::ids::EffectId::new(999),
                 source: Some(id),
                 controller: PlayerId::new(0),
@@ -1091,7 +1091,12 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
                     effects: &[],
                     target: None,
                 },
-            });
+            };
+            s.ltb_trigger_grants
+                .push(crate::trigger::ended_grants::EndedGrant {
+                    effect,
+                    until: None,
+                });
         }),
         ("ltb_controllers", |s, id| {
             s.ltb_controllers.push((id, PlayerId::new(1)));

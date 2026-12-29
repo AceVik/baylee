@@ -155,6 +155,35 @@ pub(super) fn asked_by_its_own_ability(state: &GameState, source: ObjectId) -> O
         .map(|_| version)
 }
 
+/// Whether `obj`, a creature as it left the battlefield, was paired with
+/// `source` until then (CR 702.95b). The first of the two to leave takes the
+/// pairing off the other, so either's last state may be the one that has it.
+///
+/// `COMPAT(rules_revision 8)`: below it a pair was one no more as soon as one of
+/// them was gone, for the abilities each had through it as well.
+pub(super) fn was_paired(state: &GameState, source: ObjectId, obj: &GameObject) -> bool {
+    if state.rules_revision < 8 || obj.zone != Zone::Battlefield {
+        return false;
+    }
+    let is_there = state
+        .object(obj.id)
+        .is_some_and(|now| now.zone == Zone::Battlefield && now.version == obj.version);
+    if is_there {
+        return false;
+    }
+    let named_by_the_source = || {
+        let &(_, version) = state.ltb_versions.iter().find(|(id, _)| *id == source)?;
+        let was = state.source_object(baylee_core::ids::DamageSourceRef {
+            object: source,
+            version,
+        })?;
+        Some(was.paired_with_raw() == Some((obj.id, obj.version)))
+    };
+    obj.paired_with_raw()
+        .is_some_and(|(partner, _)| partner == source)
+        || named_by_the_source().unwrap_or(false)
+}
+
 fn asks_for_a_zone(filter: &Filter) -> bool {
     match filter {
         Filter::InZone(_) => true,

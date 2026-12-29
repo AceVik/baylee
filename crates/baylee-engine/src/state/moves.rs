@@ -1590,34 +1590,7 @@ impl GameState {
         // table: a blink is back before any pass runs, and what returns is a
         // new object (CR 400.7) that the effect never named.
         if from_zone == Zone::Battlefield {
-            if self.effects.may_grant_triggered()
-                || self
-                    .effects
-                    .may_have_rules(baylee_cards_dsl::StaticRule::TriggersAgain.bit())
-            {
-                for fx in self.effects.iter() {
-                    if fx.source == Some(id)
-                        && matches!(
-                            fx.duration,
-                            baylee_cards_dsl::Duration::WhileSourceOnBattlefield
-                                | baylee_cards_dsl::Duration::WhileYouControlSource
-                                | baylee_cards_dsl::Duration::WhileSourceTapped { .. }
-                        )
-                        && matches!(
-                            fx.modifier,
-                            baylee_cards_dsl::Modifier::GrantTriggered { .. }
-                                | baylee_cards_dsl::Modifier::GrantTriggeredUpToOne { .. }
-                                | baylee_cards_dsl::Modifier::GrantTriggeredDefinition(_)
-                                | baylee_cards_dsl::Modifier::Rule(
-                                    baylee_cards_dsl::StaticRule::TriggersAgain
-                                )
-                        )
-                        && !self.ltb_trigger_grants.iter().any(|g| g.id == fx.id)
-                    {
-                        self.ltb_trigger_grants.push(fx.clone());
-                    }
-                }
-            }
+            self.keep_grants_of_leaving_source(id);
             self.effects.remove_where(|fx| {
                 (matches!(
                     fx.duration,
@@ -1679,6 +1652,9 @@ impl GameState {
             },
             departure,
         );
+        if from_zone == Zone::Battlefield {
+            self.grants_stood_until_it_left(id);
+        }
         if from_zone == Zone::Library
             && to.zone() == Zone::Exile
             && self.per_turn.library_exiles.0.tracked

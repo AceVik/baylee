@@ -416,7 +416,12 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   back face), Kenku Artificer, Konstrari Charm (its counters), Nori, Teller
 ///   of Tales, Spirit Bonds and Szarel, Genesis Shepherd. Before, the player
 ///   could choose only among their own. Earlier games keep the old definitions
-///   in `crates/cards/src/legacy`.
+///   in `crates/cards/src/legacy`. And what leaves the battlefield is asked
+///   about as it was right before (CR 603.10a): an ability it was given for
+///   good or perpetually, one given by a permanent or under a condition that
+///   ended with that very departure, one shared with its soulbond partner, and
+///   "triggers an additional time" count still. Before, these were gone when
+///   the triggers were collected.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

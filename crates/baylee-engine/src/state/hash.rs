@@ -69,6 +69,8 @@ impl GameState {
             pending_copied_faces,
             ltb_mana_values,
             ltb_trigger_grants,
+            // A place in the journal, which is not hashed either.
+            statics_held_at: _,
             ltb_controllers,
             ltb_powers,
             ltb_abilities,
@@ -375,8 +377,12 @@ impl GameState {
         }
         if !ltb_trigger_grants.is_empty() {
             h.usize(ltb_trigger_grants.len());
-            for fx in ltb_trigger_grants {
-                hash_effect(&mut h, fx);
+            for kept in ltb_trigger_grants {
+                hash_effect(&mut h, &kept.effect);
+                if let Some(until) = kept.until {
+                    // How far back, and not where in a journal.
+                    h.usize(self.journal.last_seq().saturating_sub(until) as usize);
+                }
             }
         }
         h.usize(ltb_characteristics.len());

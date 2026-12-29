@@ -1906,7 +1906,7 @@ pub(crate) fn sync_granted_statics(state: &mut crate::state::GameState) {
     let same = |a: &ContinuousEffect, b: &ContinuousEffect| {
         a.origin == b.origin && a.source == b.source && a.timestamp == b.timestamp
     };
-    state.effects.remove_where(|fx| {
+    state.end_effects(state.last_event_before_a_lapse(), |fx| {
         matches!(fx.origin, EffectOrigin::GrantedStatic(_))
             && !wanted.iter().any(|candidate| same(fx, candidate))
     });

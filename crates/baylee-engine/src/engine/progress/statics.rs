@@ -173,6 +173,8 @@ impl crate::state::GameState {
         let mut to_register = Vec::new();
         let mut lapsed: smallvec::SmallVec<[baylee_core::ids::EffectId; 8]> =
             smallvec::SmallVec::new();
+        // Gone with the ability, and not because its condition does not hold.
+        let mut lost_ones = lapsed.clone();
         for id in ids {
             let Some(obj) = self.object(id) else {
                 continue;
@@ -226,16 +228,14 @@ impl crate::state::GameState {
                 let this_lost = lost || crate::layers::ability_is_lost(self, obj, index as u32);
                 let gone_with_the_ability = (this_lost && !outlives_its_ability(sa.layer))
                     || (text_lost && !outlives_its_rules_text(sa.layer));
-                if gone_with_the_ability
-                    || sa.condition.is_some_and(|condition| {
-                        !crate::eval::condition_holds_with_context(
-                            self, controller, context, condition,
-                        )
-                    })
-                {
-                    if let Some(effect) = registered {
-                        lapsed.push(effect);
-                    }
+                if gone_with_the_ability {
+                    lost_ones.extend(registered);
+                    continue;
+                }
+                if sa.condition.is_some_and(|condition| {
+                    !crate::eval::condition_holds_with_context(self, controller, context, condition)
+                }) {
+                    lapsed.extend(registered);
                     continue;
                 }
                 if let Some(effect) = registered {
@@ -301,9 +301,7 @@ impl crate::state::GameState {
                 if (lost && !outlives_its_ability(layer))
                     || (text_lost && !outlives_its_rules_text(layer))
                 {
-                    if let Some(effect) = registered {
-                        lapsed.push(effect);
-                    }
+                    lost_ones.extend(registered);
                     continue;
                 }
                 if registered.is_none() {
@@ -327,6 +325,12 @@ impl crate::state::GameState {
         }
         let (emblems, lapsed_emblems) = emblem_statics(self, lookup);
         lapsed.extend(lapsed_emblems);
+        if !lapsed.is_empty() {
+            self.keep_ended_grants(self.last_event_before_a_lapse(), |effect| {
+                lapsed.contains(&effect.id)
+            });
+        }
+        lapsed.extend(lost_ones);
         if !lapsed.is_empty() {
             self.effects
                 .remove_where(|effect| lapsed.contains(&effect.id));
@@ -390,6 +394,7 @@ impl crate::state::GameState {
             }
         }
         self.replacement_rules.extend(rules_to_add);
+        self.statics_held_at = self.journal.last_seq();
     }
 }
 

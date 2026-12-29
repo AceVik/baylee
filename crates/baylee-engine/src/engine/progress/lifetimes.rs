@@ -85,7 +85,8 @@ pub(super) fn forget_effects_on_moved_objects(state: &mut crate::state::GameStat
         })
         .collect();
     if !stale.is_empty() {
-        state.effects.remove_where(|fx| {
+        let until = state.journal.last_seq();
+        state.end_effects(until, |fx| {
             lasting(fx.duration)
                 && matches!(fx.filter, crate::effects::EffectFilter::ObjectIs(id, version)
                     if stale.contains(&(id, version)))

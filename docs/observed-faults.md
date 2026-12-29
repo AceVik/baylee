@@ -4298,7 +4298,7 @@ seats read it like `Choice`.
 
 ## Found while playing the cards that were held back, 2026-12-22
 
-### 88. "Whenever an equipped (enchanted) creature dies" never triggers — KNOWN
+### 88. "Whenever an equipped (enchanted) creature dies" never triggers — FIXED
 
 `Filter::Equipped` and `Filter::Enchanted` (`crates/baylee-engine/src/eval.rs`)
 read what is attached now. State-based actions unattach the Equipment and bury
@@ -4307,8 +4307,9 @@ never "equipped" (CR 603.10a). Played with *Stone Haven Outfitter*: a creature
 wearing Bonesplitter dies and no card is drawn. *Koll, the Forgemaster* and
 *Gunner Conscript* print the same question on their dies trigger, and *Rhuk,
 Hexgold Nabber* is held back for it. `Filter::AttachedToBySource` in the same
-file looks back into `ltb_attachments`; these two need the same fallback. It
-changes how recorded games play, so it belongs to a rules revision.
+file looks back into `ltb_attachments`; these two needed the same fallback. They
+have it from rules revision 6 on (`eval/last_known.rs`, tests in
+`mechanics_tests/last_known.rs`).
 
 ### 89. Sigarda, Champion of Light orders cards that go down at random — FIXED
 
@@ -4328,7 +4329,7 @@ wrong.
 
 ## Found while building "exile that card", 2026-12-22
 
-### 91. A creature that died as a copy is copied as its own card — KNOWN
+### 91. A creature that died as a copy is copied as its own card — FIXED
 
 "Create a token that's a copy of that creature" about a creature that died is a
 copy of it as it last existed (CR 603.10a, 707.2). Measured with made-up cards:
@@ -4343,10 +4344,12 @@ copies the event's object after a death (`Effect::CreateTokenCopy` of
 Vaultborn Tyrant among them) and only when the creature was a copy.
 
 Nightmare Shepherd and Brenard, Ginger Sculptor need one thing more: they exile
-the card first, and the event's object is the card in exile from there on. The
-reader refuses both for it. The fix keeps the copiable values and the ability
-list with the departed incarnation and gives the DSL a way to name it after a
-move; it changes how existing cards play, so it belongs to a rules revision.
+the card first, and the event's object is the card in exile from there on.
+
+`Effect::CreateTokenCopyOfDeparted` mended both: it copies the creature as it left,
+and the cards above are written with it. Measured on 29.12.2026 at rules revisions 7
+and 8 with a Mimic that had become a copy for good and one until end of turn: the
+token is the copy, with its abilities (`mechanics_tests/granted_last_words.rs`).
 
 ## Found while repairing the haste of token copies, 2026-12-23
 
@@ -4443,21 +4446,27 @@ resolution is one batch to the triggers (CR 603.10a), in both forms.
 
 ## Found while playing Clavileño, First of the Blessed, 2026-12-29
 
-### 97. An ability a creature was given for good is gone before its death is seen — KNOWN
+### 97. An ability a creature was given for good is gone before its death is seen — FIXED
 
-"It gains "When this creature dies, …"", with no end to the grant, never triggers.
+"It gains "When this creature dies, …"", with no end to the grant, never triggered.
 `forget_effects_on_moved_objects` (`engine/progress/lifetimes.rs`, run with the
 statics) drops an effect that lasts as long as the game (`Duration::Indefinitely`)
 as soon as the object it names has moved, and that is before `collect_triggers`
-reads the move. Without the call, tried once, Clavileño's Demon draws its card and
-leaves its token behind. By reading, not played: Flame-Wreathed Phoenix is written
-the same way, and "until end of turn" is not affected, since the call passes over
-such an effect.
+reads the move. It was one of a kind: whatever ended a grant with the departure
+itself ended the look back at it (CR 603.10a). The same held for perpetual grants,
+for "for as long as it has a counter", for a permanent whose condition the departure
+ended (Relic Vial and the last Cleric), for a creature that outlived the permanent
+that gave the ability, for a soulbond pair and for "triggers an additional time".
+"Until end of turn", and what an Aura or Equipment gives that leaves with its
+creature, were right.
 
-An effect that grants a triggered ability has to stay until the move is collected.
-The effects are part of the state hash, so this belongs to a rules revision.
-Clavileño stays `Generated` until then (`data/card-test-holds.tsv`); its test plays
-the rest of the card.
+From rules revision 8 on an ended grant is kept until the triggers are collected,
+with the last event it stood for (`trigger/ended_grants.rs`, tests in
+`mechanics_tests/granted_last_words.rs`). One thing it cannot tell: a condition is
+asked between resolutions, not inside one. Where one resolution moves a permanent
+after it changed something else, the condition counts as ended before the move. An
+ability that both of a soulbond pair have about *other* creatures is not kept for
+the one that stays.
 
 ## Found while holding every target against its own words, 2026-12-29
 

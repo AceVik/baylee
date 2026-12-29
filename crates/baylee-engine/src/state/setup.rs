@@ -132,6 +132,7 @@ impl GameState {
             pending_copied_faces: Vec::new(),
             ltb_mana_values: Vec::new(),
             ltb_trigger_grants: Vec::new(),
+            statics_held_at: 0,
             ltb_controllers: Vec::new(),
             ltb_powers: Vec::new(),
             ltb_abilities: Vec::new(),
