@@ -27,6 +27,7 @@ mod e2e_admin;
 mod e2e_administration;
 mod e2e_administration_figures;
 mod e2e_administration_full;
+mod e2e_administration_hands;
 mod e2e_administration_log;
 mod e2e_administration_maintenance;
 mod e2e_administration_orders;

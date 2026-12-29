@@ -5415,7 +5415,7 @@ above, the same bounds, the same headers.
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
 | `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
-| `GET /manage/server?hours=1\|6\|24\|168\|2160` | the machine, its database, sockets, people and games in steps of 1, 5 or 15 minutes, or for 7 and 90 days of 1 and 6 hours (`history`); the same hours of the day and the week before (`before`); since when that is kept (`kept_since`, 90 days at most: a client asks for more than a day only where it stands); the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`, and `updates` with what came of the last one) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it, `installs_at`: the latest moment while `stage` is `ready`, and `closed`: no table is opened any more that would hold it up |
+| `GET /manage/server?hours=1\|6\|24\|168\|2160` | the machine, its database, sockets, people and games in steps of 1, 5 or 15 minutes, or for 7 and 90 days of 1 and 6 hours (`history`); the same hours of the day and the week before (`before`); since when that is kept (`kept_since`, 90 days at most: a client asks for more than a day only where it stands); the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`, and `updates` with what came of the last one) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it, `installs_at`: the latest moment while `stage` is `ready`, and `closed`: no table is opened any more that would hold it up; `hands`: what can be ordered of whoever starts the programs (below) |
 | `GET /manage/machine` | the machine right now: each core, load, memory with cache and swap, what a container may use, sensors, whether the machine waits for a restart, the disks with the places on them (`system`, `state`, `packages`, `pictures`, `art`; never a path) and what lies in each, counted once an hour, the certificate, and the engine of every game with its build, processor time and memory. What cannot be read there is `null` or empty. Sensors, disks, places and certificate are each read for themselves, and each says when (`sensors_at`, `disks_at`, `counted_at`, `certificate.at`): a disk that hangs lets its own figures grow old and no others, and the page then says of when they are |
 | `GET /manage/database` | the database's size, version and connections, the gateway's own and how long a free one was waited for, the ten largest tables with their dead rows and last cleaning, how long the gateway's statements took, and the last backup. A statement is named by one of four words (`read`, `add`, `change`, `delete`) and the gateway's tables it touches, never by its text or a value. What the database says of itself is read once a minute, given up after two seconds, and then what it said last is answered with the time of that (`told_at`) |
 | `GET /manage/today?since=` | whether this gateway is well and what happened: `notices` (below), a few figures now and in the same hour of the day before, the last backup, and since `since` (Unix seconds; a day where it is left out, 90 days at most) its starts, how many orders other administrators gave, the kinds of error nobody saw before and when most people were here. What of it is out of the store is read once a minute for whoever asks the same |
@@ -5477,17 +5477,33 @@ on its way, is `204`.
 | `raise_log` | `part`, `minutes` (1 to 60) | has one part of the log say its `debug` lines too: `gateway` (all of it), `play`, `chat`, `central` or `models`. It falls back when the time is up and with a restart, and one raised part takes the place of another. Only modules of this gateway whose lines name nobody can be raised, never a transport or the database's layer (`src/logdetail.rs`) |
 | `upkeep` | `task` | starts `analyse` (`ANALYZE`), `vacuum` (`VACUUM (ANALYZE)`, never `FULL`) or `tallies` (every finished game is counted anew from its record), of this gateway's own tables only, and answers at once. `409` while another runs, and for `tallies` where a record it was counted from is gone |
 | `set_profile` | `host`, `profile`, `enabled` | tells the seat agent `host` that its profile may be seated, or not, as the console does. A game it plays is played to the end. `404` where no connected agent has it, `504` where it does not answer |
-| `look_for_update` | | not yet: `404` |
-| `install_update` ★ | `version` | not yet: `404` |
+| `look_for_update` | | has the supervisor look for a newer release now, six times an hour at most |
+| `install_update` ★ | `version` | installs the release that is out, whatever the switch `updates` says, and lifts a hold on it; it waits for the games as any does |
 | `agree_to_update` ★ | `version` | the yes to the one version that changes the database for good and waits for it (`updates.stage` `asks`), `409` for any other |
-| `hold_update` ★, `go_back` ★ | `version` | not yet: `404` |
-| `restart_part` ★ | `part` | not yet: `404` |
-| `start_backup` ★ | | not yet: `404` |
+| `hold_update` ★ | `version` | does not install that release, now or later, until `install_update` names it or a newer one comes; it calls a `go_back` to it off as well |
+| `go_back` ★ | `version` | goes back to the release that ran before (`updates.back`) and holds the one that runs. The database stays as it is |
+| `restart_part` ★ | `part` | starts `gateway` anew, or `agent`: the engines with it, and the gateway around them, so that the games are stored before their engines go |
+| `start_backup` ★ | | starts the backup the server's own service makes |
 
 ★ changes which programs run on the machine, starts them anew or makes a backup:
 Central signs it only for a session whose password was entered within the last
 half hour, and answers `ProveAgain {}` otherwise. The page then asks for the
 password.
+
+**What the gateway has done by others.** It starts no program, so the last six
+are written down for whoever does (`src/manage/machine/orders.rs`): the
+supervisor of a gateway that brings its own parts, for all but the backup, or on
+a server the helper `baylee-orders`, for `restart_part` and `start_backup`
+(`docs/releasing.md` §"Orders from the game client"). That one looks at everything
+again and counts by the hour; the gateway waits 20 seconds for its answer, and an
+order nobody took by then is taken back (`503`). `404` where nobody does it, `409`
+where it is not possible as things are, `429` where it was ordered too often.
+`hands` in `GET /manage/server` says what can be ordered, how many games are
+running and how many of them a restart waits for, whether it `waits` for them
+(the supervisor does; the helper refuses while there are any), and why the last
+of these orders was `refused`: `unknown`, `busy`, `operator`, `off`, `built`,
+`barred`, `failed`, `withdrawn`, `gone`, `unreachable`, `games`, `often`, `disk` or
+`silent`.
 
 **A maintenance** is a stretch of time in which no new game starts
 (`src/maintenance.rs`). It is told to everybody as an announcement with a

@@ -477,5 +477,18 @@
     "mode": "install", "locked": false, "package": true, "installed": "0.5.2", "available": null,
     "stage": "idle", "looked_at": "2026-12-24T18:27:41Z", "result": "0.5.2 is the newest version",
     "trouble": null
+  },
+  "hands": {
+    "restarts": ["agent", "gateway"],
+    "waits": true,
+    "updates": true,
+    "backup": true,
+    "running": 22,
+    "waited_for": 3,
+    "refused": {
+      "at": "2026-12-24T18:21:07Z",
+      "order": "start_backup",
+      "why": "busy"
+    }
   }
 }

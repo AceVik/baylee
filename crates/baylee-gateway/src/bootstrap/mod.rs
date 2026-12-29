@@ -159,11 +159,15 @@ pub(super) async fn run() {
         .unwrap_or_else(|why| panic!("BAYLEE_REPLAY_JOB_SECS: {why}"));
     let social = social::Social::from_env(var("BAYLEE_SOCIAL_KEEP_DAYS").as_deref())
         .unwrap_or_else(|why| panic!("{why}"));
+    let hands =
+        crate::manage::machine::orders::Hands::from_env(var("BAYLEE_HOST_ORDERS").as_deref())
+            .unwrap_or_else(|why| panic!("{why}"));
     let manage = crate::manage::Limits::from_env(
         var("BAYLEE_ADMIN_WATCH").as_deref(),
         var("BAYLEE_ADMIN_WATCH_EVERYTHING").as_deref(),
         var("BAYLEE_ADMIN_ORDERS").as_deref(),
         std::env::var_os(baylee_companions::wire::SUPERVISED_VAR).is_some(),
+        hands,
         crate::store_pool(),
     )
     .unwrap_or_else(|why| panic!("{why}"));

@@ -172,6 +172,8 @@ pub(crate) struct Limits {
     searches: Searches,
     /// Held by whoever writes the choice about updates.
     choosing: tokio::sync::Mutex<()>,
+    /// Who carries out what the gateway cannot.
+    hands: machine::orders::Hands,
     /// What wants an administrator now.
     pub(crate) alerts: Alerts,
     /// What the database last told of itself.
@@ -244,7 +246,8 @@ impl Limits {
     /// `off`, and `BAYLEE_ADMIN_WATCH_EVERYTHING`, with the hidden cards only
     /// where it says `on`. `orders` is `BAYLEE_ADMIN_ORDERS` ([`Cap`]), and
     /// `supervised` whether a supervisor looks after this gateway's programs.
-    /// `connections` is how many lead to the store.
+    /// `hands` carry out what the gateway cannot, and `connections` is how many
+    /// lead to the store.
     ///
     /// # Errors
     /// A sentence for the operator when one of them says anything else; the
@@ -254,6 +257,7 @@ impl Limits {
         everything: Option<&str>,
         orders: Option<&str>,
         supervised: bool,
+        hands: machine::orders::Hands,
         connections: u32,
     ) -> Result<Self, String> {
         let switch = |name: &str, said: Option<&str>, unset: bool| match said.map(str::trim) {
@@ -280,6 +284,7 @@ impl Limits {
             turns: Turns::new(connections),
             searches: Searches::default(),
             choosing: tokio::sync::Mutex::default(),
+            hands,
             database: machine::database::Held::default(),
             machine: machine::Held::default(),
             today: today::Held::default(),
@@ -912,8 +917,17 @@ mod tests {
 
     #[test]
     fn a_game_is_followed_unseen_unless_the_operator_says_no() {
-        let watching =
-            |value| Limits::from_env(value, None, None, false, 8).map(|limits| limits.watching);
+        let watching = |value| {
+            Limits::from_env(
+                value,
+                None,
+                None,
+                false,
+                machine::orders::Hands::default(),
+                8,
+            )
+            .map(|limits| limits.watching)
+        };
         for on in [None, Some(""), Some("on"), Some(" on ")] {
             assert_eq!(watching(on), Ok(true), "{on:?}");
         }
@@ -928,7 +942,15 @@ mod tests {
     #[test]
     fn the_hidden_cards_are_shown_only_where_the_operator_says_yes() {
         let shown = |value| {
-            Limits::from_env(None, value, None, false, 8).map(|limits| limits.shows_everything())
+            Limits::from_env(
+                None,
+                value,
+                None,
+                false,
+                machine::orders::Hands::default(),
+                8,
+            )
+            .map(|limits| limits.shows_everything())
         };
         for off in [None, Some(""), Some("off")] {
             assert_eq!(shown(off), Ok(false), "{off:?}");

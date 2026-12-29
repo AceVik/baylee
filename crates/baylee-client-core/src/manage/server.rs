@@ -40,6 +40,43 @@ pub struct Server {
     pub parts: Vec<Part>,
     /// How its updates stand; none where its operator installs the programs.
     pub updates: Option<Updates>,
+    /// What can be ordered of whoever starts its programs; none from a gateway
+    /// older than these orders.
+    pub hands: Option<Hands>,
+}
+
+/// What can be ordered of whoever starts a gateway's programs, and what a
+/// restart would come upon.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Hands {
+    /// The parts that can be started anew: `agent` and `gateway`, or nothing.
+    pub restarts: Vec<String>,
+    /// Whether a restart waits for the games it would end. Where it does not it
+    /// is refused while there are any.
+    pub waits: bool,
+    /// Whether updates can be looked for, installed, held back and taken back.
+    pub updates: bool,
+    /// Whether a backup can be started.
+    pub backup: bool,
+    /// The games running now.
+    pub running: usize,
+    /// Of them, those a restart waits for.
+    pub waited_for: usize,
+    /// The last of these orders, where it was refused.
+    pub refused: Option<HandsRefused>,
+}
+
+/// An order whoever starts a gateway's programs did not carry out.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HandsRefused {
+    /// When.
+    pub at: String,
+    /// The order's word.
+    pub order: String,
+    /// Why not: a word of the gateway's.
+    pub why: String,
 }
 
 /// One part of a gateway.

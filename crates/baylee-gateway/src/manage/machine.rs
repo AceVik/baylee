@@ -27,6 +27,7 @@ use baylee_db::manage::machine as store;
 pub(crate) mod backup;
 pub(super) mod database;
 mod health;
+pub(crate) mod orders;
 
 /// How long the history may be, and how long a step of it then is, in seconds.
 const HOURS: [(u16, u32); 5] = [
@@ -104,6 +105,9 @@ pub(crate) struct ManageServer {
     /// @description How updates stand; `null` where the operator starts the
     /// parts and installs the programs.
     updates: Option<ManageUpdates>,
+    /// @description What can be ordered here of whoever starts this gateway's
+    /// programs, and what a restart would come upon.
+    hands: orders::ManageHands,
 }
 
 /// A disk.
@@ -271,5 +275,6 @@ async fn server(
             .map(Into::into)
             .collect(),
         updates: crate::parts::update(&state).map(Into::into),
+        hands: orders::hands(&state),
     }))
 }

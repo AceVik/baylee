@@ -11,10 +11,12 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Router, routing::post};
+use baylee_companions::order::What;
 use central_crypto::jwt::OrderClaim;
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
+use super::machine::orders as machine;
 use super::orders::{about_play, by, carried, read};
 use super::{maintenance, secret, settings, updates, upkeep};
 use crate::admin::Refusal;
@@ -107,14 +109,20 @@ async fn carry(state: &Shared, order: &OrderClaim, by: &By) -> Result<(), Refusa
         } => settings::profile(state, host.as_str(), profile.as_str(), *enabled).await,
         OrderClaim::RaiseLog { part, minutes } => settings::log(state, part.as_str(), *minutes),
         OrderClaim::AgreeToUpdate { version } => updates::agree(state, version.as_str()).await,
-        // Each goes to its module as that is written.
+        OrderClaim::LookForUpdate {} => machine::give(state, What::Look).await,
+        OrderClaim::InstallUpdate { version } => {
+            machine::version(state, version.as_str(), |version| What::Install { version }).await
+        }
+        OrderClaim::HoldUpdate { version } => {
+            machine::version(state, version.as_str(), |version| What::Hold { version }).await
+        }
+        OrderClaim::GoBack { version } => {
+            machine::version(state, version.as_str(), |version| What::Back { version }).await
+        }
+        OrderClaim::RestartPart { part } => machine::restart(state, part.as_str()).await,
+        OrderClaim::StartBackup {} => machine::give(state, What::Backup).await,
+        // Not yet.
         OrderClaim::SetThreshold { .. }
-        | OrderClaim::LookForUpdate {}
-        | OrderClaim::InstallUpdate { .. }
-        | OrderClaim::HoldUpdate { .. }
-        | OrderClaim::GoBack { .. }
-        | OrderClaim::RestartPart { .. }
-        | OrderClaim::StartBackup {}
         // `give` lets none of these through.
         | OrderClaim::Ban { .. }
         | OrderClaim::LiftBan { .. }
