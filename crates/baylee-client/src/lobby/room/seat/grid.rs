@@ -203,15 +203,15 @@ mod tests {
     }
 
     #[test]
-    fn touch_seats_keep_map_portrait_and_team_targets_separate_at_minimum_scale() {
-        let viewport = Viewport {
+    fn touch_seats_keep_map_portrait_and_team_targets_separate() {
+        let touch = |w: f32, h: f32| Viewport {
             platform: crate::shellkit::Platform::Mobile,
             input: crate::shellkit::InputClass::Touch,
-            ..Viewport::desktop(844., 390.)
+            ..Viewport::desktop(w, h)
         };
-        let metrics = ShellMetrics::under(viewport, TextSize::M, 390. / 720.);
-        assert_eq!(metrics.frame, ShellFrame::Wide);
-        let (mut app, hit) = full_room_at(true, metrics);
+        let tablet = ShellMetrics::of(touch(1280., 800.), TextSize::M);
+        assert_eq!(tablet.frame, ShellFrame::Wide);
+        let (mut app, hit) = full_room_at(true, tablet);
         let world = app.world_mut();
         let mut controls = world.query::<(&Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>();
         let mut bounds = |action| {
@@ -227,14 +227,61 @@ mod tests {
             let map = bounds(RoomPress::Places(places::Action::Inspect(at)));
             let inspect = bounds(RoomPress::Inspect(at));
             let team = bounds(RoomPress::TeamTarget(at + 1));
-            assert!(
-                map.width().min(map.height()) * (390. / 720.) >= 32.,
-                "{map:?}"
-            );
+            assert!(map.width().min(map.height()) >= hit, "{map:?}");
             assert!(map.max.x <= inspect.min.x, "{map:?} {inspect:?}");
             assert!(inspect.width() >= hit && inspect.height() >= hit);
             assert!(team.width() >= hit && team.height() >= hit);
             assert!(team.min.y >= top.max.y && team.max.y <= bottom.min.y);
+        }
+    }
+
+    /// A phone's seats stand two across as low cards: everything on them is
+    /// as large as a finger needs and nothing covers anything, and four of
+    /// them stand in sight with the teams they are dragged to.
+    #[test]
+    fn a_phones_seats_are_low_cards_with_controls_for_a_finger() {
+        let phone = Viewport {
+            input: crate::shellkit::InputClass::Touch,
+            ..Viewport::desktop(1039., 480.)
+        };
+        let phone = ShellMetrics::of(phone, TextSize::M);
+        assert_eq!(phone.frame, ShellFrame::Phone);
+        for count in [2, 4, 8] {
+            let (mut app, hit) = room_at(true, phone, count);
+            let world = app.world_mut();
+            let mut controls =
+                world.query::<(&Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>();
+            let mut bounds = |press: Press| {
+                let (_, node, pose) = controls
+                    .iter(world)
+                    .find(|(p, ..)| **p == press)
+                    .unwrap_or_else(|| panic!("{count} seats have no {press:?}"));
+                Rect::from_center_size(pose.translation, node.size())
+            };
+            for at in 0..count {
+                let row = [
+                    bounds(Press::Room(RoomPress::Position(at))),
+                    bounds(Press::Room(RoomPress::Places(places::Action::Inspect(at)))),
+                    bounds(Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(at)))),
+                ];
+                for (i, one) in row.iter().enumerate() {
+                    let least = one.width().min(one.height());
+                    assert!(least >= hit - 0.5, "{count} seats, {at}: {one:?}");
+                    for two in &row[i + 1..] {
+                        let shared = one.intersect(*two).size().min_element();
+                        assert!(shared <= 1., "{count} seats, {at}: {one:?} {two:?}");
+                    }
+                }
+            }
+            let team = bounds(Press::Room(RoomPress::TeamTarget(1)));
+            assert!(team.width() >= hit && team.height() >= hit, "{team:?}");
+            // What a header and the room's own bar leave of 480, less the row
+            // for the deck under the last name in sight.
+            let deck = bounds(Press::Room(RoomPress::RoomDeckPicker(0)));
+            assert!(deck.width() >= hit && deck.height() >= hit, "{deck:?}");
+            let last = bounds(Press::Room(RoomPress::Position(count.min(4) - 1)));
+            let foot = last.max.y + deck.height() + 6.;
+            assert!(foot.max(team.max.y) <= 340., "{count}: {last:?} {team:?}");
         }
     }
 

@@ -138,9 +138,15 @@ impl Board {
         changed
     }
 
-    /// Says `line` to `people`.
-    pub(crate) fn say(&self, line: TableLine, people: Vec<String>) {
-        self.say_at(Instant::now(), line, people);
+    /// Says `text` to everybody at `game`.
+    pub(crate) fn tell(&self, game: &crate::lobby::LobbyGame, text: String) {
+        let line = TableLine {
+            id: crate::auth::new_id(),
+            game_id: game.id.clone(),
+            text,
+            at: iso(OffsetDateTime::now_utc()),
+        };
+        self.say_at(Instant::now(), line, crate::moderation::people(game));
     }
 
     fn say_at(&self, at: Instant, said: TableLine, people: Vec<String>) {

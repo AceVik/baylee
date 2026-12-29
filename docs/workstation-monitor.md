@@ -7,7 +7,7 @@ embedded HTML/CSS/JavaScript: no frontend build, CDN, database or external asset
 One binary serves different machines. It detects at runtime what each one has, never
 by host name: NVIDIA or AMD graphics, an NPU, a battery, which sensors answer. What a
 machine lacks has no card, no thread and no error. Pulse runs on the training PC
-`bigace` and on the notebook `acenb` (last section).
+the build PC and on the notebook (last section).
 
 The page has three views. **Dashboard** is a grid of cards the viewer arranges
 freely. **Leistung** is a performance view after the Windows Task Manager: every
@@ -64,8 +64,8 @@ and restart the unit. Stop with
 ### Opening it from a phone
 
 On the phone, type the address exactly as Pulse prints it at startup, including
-`http://`: on this workstation `http://192.168.0.103:8787`. Pulse speaks plain
-HTTP on a trusted LAN; `https://192.168.0.103:8787` fails with a browser
+`http://`: on this workstation `http://192.168.1.50:8787`. Pulse speaks plain
+HTTP on a trusted LAN; `https://192.168.1.50:8787` fails with a browser
 connection or SSL error, because there is no TLS on the port. If the browser
 offers an "always use secure connections" upgrade, the explicit `http://` URL
 is the one to keep as a bookmark.
@@ -74,8 +74,8 @@ Every request must name an accepted authority in its `Host` header (which stops
 DNS rebinding), and a browser's `Origin`, when sent, must be that same authority
 over `http` (which stops other sites reading telemetry). `Sec-Fetch-Site:
 cross-site` is refused. Accepted are the bind address and each `--allow-host`
-value, for a phone that opens Pulse by a name such as `bigace.local:8787` or
-`bigace.fritz.box:8787`. Names are exact and case-insensitive, with a port and
+value, for a phone that opens Pulse by a name such as `build-pc.local:8787` or
+`build-pc.fritz.box:8787`. Names are exact and case-insensitive, with a port and
 without wildcards; an IPv6 literal is written `[addr]:port`. A page loaded under
 one accepted name cannot read through another. At startup Pulse prints every
 accepted URL to the journal.
@@ -131,7 +131,7 @@ without a card. Absent cards leave the settings list too. Rows inside a card fol
 the same rule, so an APU shows no PCIe link and no fan rather than dashes.
 
 With its two extra tiles the notebook's default layout leaves two empty columns
-beside "Datenträger". "Anordnen" closes them; the default stays what suits `bigace`.
+beside "Datenträger". "Anordnen" closes them; the default stays what suits the build PC.
 
 ## Settings
 
@@ -196,7 +196,7 @@ address of another machine) fails at once.
 
 On 2 November 2026 the journal seemed to show an hour without Pulse after
 boot. The boot's monotonic timestamps tell otherwise: DHCP assigned
-192.168.0.103 at 11.9 s, the link dropped and came back, the lease returned at
+192.168.1.50 at 11.9 s, the link dropped and came back, the lease returned at
 22.6 s, chronyd stepped the wall clock by +3600.9 s at 25.8 s, and Pulse
 listened at 28.6 s, on its fourth start. The hour was the clock step.
 
@@ -314,8 +314,8 @@ games, those in a phase other than `game-complete` (a timed-out game has none) a
 timeout. Rooms, decks and answers are not kept.
 
 Service flags for the whole panel (6 November 2026): `--pipeline-root
-/home/ace/baylee-data/v6/train --llm-root /home/ace/baylee-data/v6 --ladder
-/home/ace/baylee-data/v6/train/v6a-phase-a-ladder/run1/ladder.json`. Measured
+~/baylee-data/v6/train --llm-root ~/baylee-data/v6 --ladder
+~/baylee-data/v6/train/v6a-phase-a-ladder/run1/ladder.json`. Measured
 against that data (53 execution directories, 27 collector roots, 10 pipelines
 and 8 runs shown), the `training` thread used about 15 ms of CPU per
 refresh, and the panel's JSON about 25 KB.
@@ -604,8 +604,8 @@ sensors; close test browsers afterward.
 
 ## Initial workstation verification (23 October 2026)
 
-Installed as the `ace` user service, enabled for user-manager startup, at
-`http://192.168.0.103:8787`. The user has `Linger=no`: this is not a system boot
+Installed as the `<user>` user service, enabled for user-manager startup, at
+`http://192.168.1.50:8787`. The user has `Linger=no`: this is not a system boot
 service independent of login. No root/user-linger settings were changed. The
 binary lives in `~/.local/lib/baylee-monitor/baylee-monitor`; the installed unit
 uses the LAN address, while the repository template defaults to loopback.
@@ -624,18 +624,18 @@ of an HTML-like process name. No external web requests or JS errors. Checked
 1440px desktop and 768/390/320px layouts: no page overflow, mobile process table
 scrolls within its panel. Test browsers exited. The embedded source download was
 reconstructed and compiled separately, offline. Screenshots and browser reports
-are local artifacts in `/home/ace/baylee-data/monitor-checks/`.
+are local artifacts in `~/baylee-data/monitor-checks/`.
 
 No full workspace landing gates or push were performed during training.
 
 ## Phone access, startup and training panel (3 November 2026)
 
 The owner could not open Pulse on a phone in the LAN. A packet capture showed
-the path itself works (a LAN device at 192.168.0.64 held a live WebSocket), and
+the path itself works (a LAN device at 192.168.1.64 held a live WebSocket), and
 `ufw`/nftables block nothing on 8787. What remained: the bind racing DHCP at
 login (fixed in-process, above), a phone using a host name and getting an
-empty 403, and a browser trying `https://`. The FritzBox also answers `bigace`
-and `bigace.fritz.box` with four addresses (192.168.0.80, .29, .28 and .103,
+empty 403, and a browser trying `https://`. The FritzBox also answers the build PC
+and `build-pc.fritz.box` with four addresses (192.168.1.80, .29, .28 and .50,
 stale leases), so a phone that opens Pulse by name may reach no Pulse at all;
 the numeric URL is the one to use.
 
@@ -644,11 +644,11 @@ Installed unit, after a backup of the previous binary
 (`baylee-monitor.service.bak` beside it):
 
 ```ini
-ExecStart=%h/.local/lib/baylee-monitor/baylee-monitor --bind 192.168.0.103:8787 --allow-host bigace.local:8787 --allow-host bigace.fritz.box:8787 --allow-host bigace:8787 --pipeline /home/ace/baylee-data/v6/train/v6x-exit/execution-x1
+ExecStart=%h/.local/lib/baylee-monitor/baylee-monitor --bind 192.168.1.50:8787 --allow-host build-pc.local:8787 --allow-host build-pc.fritz.box:8787 --allow-host build-pc:8787 --pipeline ~/baylee-data/v6/train/v6x-exit/execution-x1
 ```
 
 Verified after `systemctl --user restart baylee-monitor`: `GET /` on
-`http://192.168.0.103:8787` is 200, `bigace.local:8787` is 200, an unknown
+`http://192.168.1.50:8787` is 200, `build-pc.local:8787` is 200, an unknown
 Host gets the plain-text 403 and one journal line, and `/api/snapshot`
 carries the training view (unit `baylee-v6x-exit1.service` active, pipeline
 `v6x-exit/execution-x1` in `train-X1a` with its controller alive, four stages
@@ -701,30 +701,30 @@ band on a nearly empty `/boot/efi`, hence the rule above, and the tab bar on pho
 stuck behind the header, because a `backdrop-filter` makes an element the containing
 block of its fixed children.
 
-## The notebook acenb (6 November 2026)
+## The laptop (6 November 2026)
 
-`acenb` is a ThinkPad P14s Gen 4 (Ryzen 7 PRO 7840U, Radeon 780M, XDNA NPU, 27 GB) on
-Ubuntu 26.04. It is the quiet benchmark machine and also hosts MediaVault. Pulse is at
-`http://192.168.0.12:8787`, and the pages of both machines link to each other.
+The laptop is a ThinkPad P14s Gen 4 (Ryzen 7 PRO 7840U, Radeon 780M, XDNA NPU, 27 GB) on
+Ubuntu 26.04. It is the quiet benchmark machine and also hosts another service of the owner. Pulse is at
+`http://192.168.1.51:8787`, and the pages of both machines link to each other.
 
-The binary was built on `bigace` and copied, which keeps the build off the benchmark
+The binary was built on the build PC and copied, which keeps the build off the benchmark
 machine; both run the same file. The unit is the template with:
 
 ```ini
-ExecStart=%h/.local/lib/baylee-monitor/baylee-monitor --bind 192.168.0.12:8787 --interval-ms 2000 --peer bigace=http://192.168.0.103:8787
+ExecStart=%h/.local/lib/baylee-monitor/baylee-monitor --bind 192.168.1.51:8787 --interval-ms 2000 --peer build-pc=http://192.168.1.50:8787
 ```
 
-**Lingering is on here, unlike on `bigace`.** `acenb` boots to `multi-user.target`
+**Lingering is on here, unlike on the build PC.** The laptop boots to `multi-user.target`
 with no display manager, so without it no user manager runs until someone logs in
 and Pulse stays down after a reboot. The owner decided on `loginctl enable-linger
-ace`; `loginctl disable-linger ace` undoes it. Pulse has been seen to outlive the
+<user>`; `loginctl disable-linger <user>` undoes it. Pulse has been seen to outlive the
 logout; a real reboot has not been tried, as nothing has needed one.
 
 Port 8787 was free. `ufw` is inactive and nftables only redirects 80 and 443 for
-MediaVault, so nothing filters the port. `acenb-netfailover` can move `.12` between
+that service, so nothing filters the port. `laptop-netfailover` can move `.51` between
 adapters, which is harmless: the socket is bound to the address, not to an adapter.
 
-`bigace`'s unit gained `--peer acenb=http://192.168.0.12:8787`. The previous binary
+The build PC's unit gained `--peer laptop=http://192.168.1.51:8787`. The previous binary
 and unit are beside the new one in `~/.local/lib/baylee-monitor/`, as
 `baylee-monitor.pre-notebook` and `baylee-monitor.service.pre-notebook`.
 
@@ -785,9 +785,9 @@ for the same reason only ever been seen empty on the real device.
 
 ### Verified
 
-Queried from `bigace` over the LAN and compared with the sources on the notebook:
+Queried from the build PC over the LAN and compared with the sources on the notebook:
 VRAM, GTT, battery, firmware and RAM exact, `df` used and free to the byte, GPU
-temperature, Tctl, fan and `PPT` within what moves between two reads. On `bigace`,
+temperature, Tctl, fan and `PPT` within what moves between two reads. On the build PC,
 `nvidia-smi` and `/proc/meminfo` agree, and its panels are all back: 10 pipelines, 8
 LLM runs, both ladders, with no battery and no NPU card.
 

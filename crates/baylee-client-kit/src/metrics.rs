@@ -11,6 +11,7 @@
 //! module, the 44-px hit area); a bare `px(` with a number in a shell module
 //! is a test failure (`lint`).
 
+use super::scale::{PHONE_UNIT, is_phone, shell_scale};
 use super::size::{Frame, InputClass, TextSize, Viewport};
 use super::tokens;
 use bevy::prelude::*;
@@ -76,8 +77,8 @@ pub struct ShellMetrics {
     pub small: f32,
     /// A control's height: 44, or 36 under a pointer at the small steps.
     pub control: f32,
-    /// A hit area's least side: 44 under Touch whatever the step, else the
-    /// control's height.
+    /// A hit area's least side: 44 points under Touch whatever the step, else
+    /// the control's height.
     pub hit: f32,
     /// Padding inside a panel.
     pub pad: f32,
@@ -108,6 +109,13 @@ impl ShellMetrics {
         self
     }
 
+    /// Whether these are a phone's under a finger, whose floors are held in
+    /// points of its glass (`scale::PHONE_UNIT`).
+    #[must_use]
+    pub fn on_a_phones_glass(&self) -> bool {
+        self.frame == Frame::Phone && self.touch()
+    }
+
     /// The metrics for a window at a text step.
     #[must_use]
     pub fn of(view: Viewport, step: TextSize) -> Self {
@@ -121,7 +129,13 @@ impl ShellMetrics {
     /// the window itself, in logical pixels.
     #[must_use]
     pub fn under(view: Viewport, step: TextSize, ui: f32) -> Self {
-        let fit = ui.clamp(f32::EPSILON, 1.0);
+        let window = Vec2::new(view.width, view.height);
+        let fit = if is_phone(window, view.input) {
+            // The canvas the lobby has on this phone, whatever the table's.
+            shell_scale(window, window, view.platform, view.input)
+        } else {
+            ui.clamp(f32::EPSILON, 1.0)
+        };
         Self::measured(
             Viewport {
                 width: view.width / fit,
@@ -145,16 +159,34 @@ impl ShellMetrics {
             Frame::Wide | Frame::Vast => (26.0, 22.0, 16.0, 12.5),
         };
         let phone = frame == Frame::Phone;
-        // Floors (§2.3, §8): body 13 on a phone or under a finger; small 9 on
-        // a desktop and 12 on a phone (N4-5); headings never below body.
-        let text_floor = if phone || touch { 13.0 } else { 0.0 };
-        let small_floor = if phone { 12.0 } else { 9.0 };
+        // So many window points in the units of a phone's canvas, which are
+        // worth less than one each (`scale::PHONE_UNIT`).
+        let points = |n: f32| n / PHONE_UNIT * scale;
+        let glass = phone && touch;
+        // Floors (§2.3, §8): on a phone's glass body 12 points and small 11;
+        // elsewhere body 13 under a finger, small 9 on a desktop, and 12 in a
+        // phone's frame under a pointer (N4-5); headings never below body.
+        let text_floor = match (glass, phone || touch) {
+            (true, _) => points(12.0),
+            (false, true) => 13.0,
+            (false, false) => 0.0,
+        };
+        let small_floor = match (glass, phone || touch) {
+            (true, _) => points(11.0),
+            (false, true) => 12.0,
+            (false, false) => 9.0,
+        };
         let text = (text * f).max(text_floor);
         let small = (small * f).max(small_floor);
         let head = (head * f).max(text + 2.0);
         let h1 = (h1 * f).max(head + 2.0);
         // `tap = max(touch ? 44 : 36, 44 × factor)` (§8).
-        let control = (if touch { tokens::HIT } else { 36.0 }).max(tokens::HIT * f);
+        let control = match (glass, touch) {
+            (true, _) => points(tokens::HIT),
+            (false, true) => tokens::HIT,
+            (false, false) => 36.0,
+        }
+        .max(tokens::HIT * f);
         let hit = if touch {
             control.max(tokens::HIT)
         } else {
@@ -190,7 +222,11 @@ impl ShellMetrics {
             body: body * f,
             row: row * f,
             tile: tile * f,
-            header: if phone { 44.0 } else { 56.0_f32.max(44.0 * f) },
+            header: match (glass, phone) {
+                (true, _) => control,
+                (false, true) => 44.0,
+                (false, false) => 56.0_f32.max(44.0 * f),
+            },
             body_max: 1480.0 * f,
             collection_max: 2400.0 * f,
             hour: crate::look::Hour::Tavern,
@@ -257,11 +293,55 @@ mod tests {
         assert!((small.row - 56.88).abs() < 0.01);
         let large = at(1920.0, 1080.0, TextSize::Xl, InputClass::Pointer);
         assert!((large.text - 20.256).abs() < 1e-3 && (large.head - 27.852).abs() < 1e-3);
-        // A phone keeps body 13 and small 12 at the smallest step.
-        let phone = at(844.0, 390.0, TextSize::Xs, InputClass::Touch);
+        // A phone's frame keeps body 13 and small 12 at the smallest step.
+        let phone = at(844.0, 390.0, TextSize::Xs, InputClass::Pointer);
         assert_eq!(phone.frame, Frame::Phone);
         assert!((phone.text - 13.0).abs() < 1e-3 && (phone.small - 12.0).abs() < 1e-3);
         assert!((at(844.0, 390.0, TextSize::M, InputClass::Touch).text - 15.0).abs() < 1e-3);
+    }
+
+    /// What a player presses and reads on a phone, measured on its glass and
+    /// not in the canvas's units: 44 points and 11, in the lobby and in a
+    /// panel over a table whose own canvas is squeezed further.
+    #[test]
+    fn a_phone_is_pressed_and_read_in_points() {
+        use crate::scale::{fit_scale, shell_scale};
+        use crate::size::Platform;
+        for (w, h) in [
+            (640.0, 360.0),
+            (800.0, 360.0),
+            (844.0, 390.0),
+            (915.0, 412.0),
+            (932.0, 430.0),
+            (1000.0, 499.0),
+        ] {
+            for step in TextSize::ALL {
+                let window = Vec2::new(w, h);
+                let fit = shell_scale(window, window, Platform::Mobile, InputClass::Touch);
+                let canvas = window / fit;
+                let lobby = at(canvas.x, canvas.y, step, InputClass::Touch);
+                let view = Viewport {
+                    platform: Platform::Mobile,
+                    input: InputClass::Touch,
+                    ..Viewport::desktop(w, h)
+                };
+                let table = fit_scale(window, Platform::Mobile);
+                let over = ShellMetrics::under(view, step, table);
+                assert_eq!((lobby.frame, over.frame), (Frame::Phone, Frame::Phone));
+                for (m, scale) in [(lobby, fit), (over, table)] {
+                    let points = |units: f32| units * scale;
+                    let at = format!("{w} x {h} at step {}", step.step());
+                    assert!(points(m.hit) >= 44.0 - 1e-3, "{at}: {}", points(m.hit));
+                    assert!(points(m.control) >= 44.0 - 1e-3, "{at}");
+                    assert!(points(m.header) >= 44.0 - 1e-3, "{at}");
+                    assert!(points(m.small) >= 11.0 - 1e-3, "{at}: {}", points(m.small));
+                    assert!(points(m.text) >= 12.0 - 1e-3, "{at}: {}", points(m.text));
+                }
+                // A panel over the table is the lobby's own, in other units.
+                assert!((over.text * table - lobby.text * fit).abs() < 1e-3);
+                assert!((over.pad * table - lobby.pad * fit).abs() < 1e-3);
+            }
+        }
     }
 
     /// The big-screen scale: today's sizes up to 1920 × 1080, a step up at

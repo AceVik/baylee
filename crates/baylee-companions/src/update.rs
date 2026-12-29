@@ -3,62 +3,22 @@
 
 use crate::assemble::{beside, runs, schema_of};
 use crate::fetch::{Failed, Source};
+use crate::launch::NEEDS_A_PROGRAM;
 use crate::parts::PACKAGE_PROGRAMS;
-use crate::store::{Held, Store};
+use crate::record::Record;
+use crate::store::{Held, Signed, Store};
 use crate::supervisor::{Pace, Setup};
-use crate::wire::{Choice, Mode, read_whole, write_whole};
+use crate::wire::{Choice, Mode, Trouble};
+use baylee_package::Refused;
 use baylee_update::check::{CheckError, Checker};
 use baylee_update::release::Release;
 use baylee_update::version::{is_offered, of_tag};
+use ed25519_dalek::VerifyingKey;
 use semver::Version;
-use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, watch};
-
-/// The state directory's record of what was installed (`install.json`).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Record {
-    /// The installed version, once it came up. Started in place of an older
-    /// program of the operator's, whose file is never written over.
-    pub(crate) current: Option<String>,
-    /// The one before it.
-    pub(crate) previous: Option<String>,
-    /// Versions that did not come up here, and are not tried again.
-    pub(crate) bad: Vec<String>,
-    /// The newest version that was ever started: the database may hold its
-    /// changes, whatever runs now. Written before it is started.
-    pub(crate) newest: Option<String>,
-    /// The oldest version that can still read the database: a release after
-    /// which there was no way back, installed with the administrator's yes.
-    pub(crate) oldest: Option<String>,
-}
-
-impl Record {
-    const FILE: &'static str = "install.json";
-
-    pub(crate) fn read(state: &Path) -> Self {
-        read_whole(&state.join(Self::FILE)).unwrap_or_default()
-    }
-
-    pub(crate) fn write(&self, state: &Path) -> std::io::Result<()> {
-        write_whole(&state.join(Self::FILE), self)
-    }
-
-    /// Whether the database may know changes `version` does not, and can
-    /// read it all the same. One that cannot is told nothing and refuses the
-    /// database itself.
-    pub(crate) fn reads_later(&self, version: &Version) -> bool {
-        let newer = |than: &Option<String>| {
-            than.as_deref()
-                .and_then(|than| Version::parse(than).ok())
-                .is_some_and(|than| than > *version)
-        };
-        newer(&self.newest) && !newer(&self.oldest)
-    }
-}
 
 /// What came of an errand.
 #[derive(Debug)]
@@ -66,7 +26,12 @@ pub(crate) enum News {
     /// The running version's package is in the store, or was not needed.
     Own,
     /// There is none, and why: one sentence.
-    NoOwn(String),
+    NoOwn {
+        /// Why.
+        why: String,
+        /// The next try may well bring it.
+        comes: bool,
+    },
     /// A look, or a step after it.
     Looked {
         /// A newer release that is out.
@@ -75,6 +40,8 @@ pub(crate) enum News {
         fetching: bool,
         /// What came of it.
         result: String,
+        /// Why the newer release is not taken, where that has a name.
+        trouble: Option<Trouble>,
     },
     /// A newer release is here, checked, and runs on this machine.
     Ready {
@@ -114,25 +81,19 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
 
 /// The package of a version, from the store, from the programs beside the
 /// gateway where they are the signed ones, or from GitHub. `None`: nothing of
-/// it is needed (`archive` said so). A package that was refused is not
-/// downloaded a second time.
+/// it is needed (`archive` said so). An archive that was refused is not
+/// downloaded a second time, not even by a gateway started again.
 fn obtain(
     source: &Source,
     store: &Store,
     version: &str,
     from: Option<&Path>,
     archive: impl Fn(&str) -> bool,
-    refused: &mut Option<Vec<u8>>,
 ) -> Result<Option<Held>, Failed> {
     if let Some(held) = store.held(version) {
         return Ok(Some(held));
     }
     let signed = source.signed(store, version)?;
-    if refused.as_ref() == Some(&signed.bytes) {
-        return Err(Failed::Network(
-            "the same package as before, which was refused".into(),
-        ));
-    }
     let same = |dir: &Path| {
         PACKAGE_PROGRAMS.iter().all(|name| {
             let want = signed.manifest.programs.iter().find(|p| p.name == *name);
@@ -150,11 +111,15 @@ fn obtain(
     if !archive(&signed.manifest.commit) {
         return Ok(None);
     }
-    let got = source.package(store, &signed);
-    if matches!(got, Err(Failed::Refused(_))) {
-        *refused = Some(signed.bytes);
+    whole(source, store, &signed).map(Some)
+}
+
+/// The package of a checked manifest, unless its archive was refused lately.
+fn whole(source: &Source, store: &Store, signed: &Signed) -> Result<Held, Failed> {
+    if store.refused(signed) {
+        return Err(Failed::Before);
     }
-    got.map(Some)
+    source.package(store, signed)
 }
 
 impl Errands {
@@ -162,25 +127,25 @@ impl Errands {
     /// again until it is there.
     pub(crate) async fn own(self) {
         let mut wait = self.setup.pace.retry;
-        let mut refused = None;
         loop {
             let (setup, store) = (self.setup.clone(), self.store.clone());
-            let (got, back) = blocking(move || {
-                let got = obtain(
+            let got = blocking(move || {
+                obtain(
                     &setup.source,
                     &store,
                     &setup.version.to_string(),
                     Some(&setup.beside),
                     |commit| setup.wants(commit),
-                    &mut refused,
-                );
-                (got.map(drop), refused)
+                )
+                .map(drop)
             })
             .await;
-            refused = back;
             let news = match &got {
                 Ok(()) => News::Own,
-                Err(why) => News::NoOwn(why.to_string()),
+                Err(why) => News::NoOwn {
+                    why: why.to_string(),
+                    comes: why.passes(),
+                },
             };
             if self.news.send(news).await.is_err() || got.is_ok() {
                 return;
@@ -197,8 +162,8 @@ impl Errands {
         let pace = &setup.pace;
         let mut checker = Checker::new(setup.source.releases.clone(), &setup.version.to_string());
         let mut retry = pace.retry;
-        let mut refused = None;
         let mut brought: Option<Version> = None;
+        let launcher = setup.launcher_keys();
         loop {
             let choice = Choice::read(&self.state);
             let mode = setup.mode(&choice);
@@ -235,10 +200,14 @@ impl Errands {
                 self.pause(pace.jittered(), &choice, &mut now).await;
                 continue;
             };
-            let bad = Record::read(&self.state).bad.contains(&newer.to_string());
+            let record = Record::read(&self.state);
+            let bad = record.is_bad(&newer.to_string());
             if bad || !here.package || mode == Mode::Tell {
+                let did;
                 let why = if bad {
-                    "it did not come up here and is not tried again"
+                    let why = record.why_bad(&newer.to_string());
+                    did = format!("it {why} and is not tried again");
+                    did.as_str()
                 } else if here.package {
                     "it is not installed by itself: this gateway only tells"
                 } else {
@@ -247,23 +216,34 @@ impl Errands {
                 self.say(Some(&newer), false, format!("{newer} is out; {why}"))
                     .await;
             } else if brought.as_ref() != Some(&newer) {
-                self.say(Some(&newer), true, format!("{newer} is being fetched"))
-                    .await;
                 let (source, store) = (setup.source.clone(), self.store.clone());
-                let version = newer.clone();
-                let (got, back) = blocking(move || {
-                    let got = bring(&source, &store, &version, &here, &mut refused);
-                    (got, refused)
-                })
-                .await;
-                refused = back;
+                let (version, keys) = (newer.to_string(), launcher.clone());
+                let found =
+                    blocking(move || find(&source, &store, &version, keys.as_deref())).await;
+                if matches!(found, Ok(Found::There(_))) {
+                    self.say(Some(&newer), true, format!("{newer} is being fetched"))
+                        .await;
+                }
+                let (source, store) = (setup.source.clone(), self.store.clone());
+                let got = match found {
+                    Ok(found) => blocking(move || bring(&source, &store, found, &here)).await,
+                    Err(why) => Err(why),
+                };
                 match got {
                     Ok(news) => {
                         brought = Some(newer);
                         let _ = self.news.send(news).await;
                     }
-                    Err(why) => {
-                        self.say(Some(&newer), false, format!("{newer}: {why}"))
+                    Err(Not::Startable) => {
+                        let said = format!("{newer} is out; {NEEDS_A_PROGRAM}");
+                        self.refuse(&newer, said, Some(Trouble::Program)).await;
+                    }
+                    Err(Not::Foreign(why)) => {
+                        let said = format!("{newer}: {why}");
+                        self.refuse(&newer, said, Some(Trouble::Unsigned)).await;
+                    }
+                    Err(Not::Here(why, trouble)) => {
+                        self.refuse(&newer, format!("{newer}: {why}"), trouble)
                             .await;
                         self.pause(retry, &choice, &mut now).await;
                         retry = (retry * 2).min(pace.look);
@@ -283,12 +263,26 @@ impl Errands {
                 available: available.map(ToString::to_string),
                 fetching,
                 result,
+                trouble: None,
             })
             .await;
     }
 
-    /// Waits; an administrator who changes the switch, or another gateway
-    /// program that runs now, ends it at once.
+    /// `newer` is out and is not taken.
+    async fn refuse(&self, newer: &Version, result: String, trouble: Option<Trouble>) {
+        let _ = self
+            .news
+            .send(News::Looked {
+                available: Some(newer.to_string()),
+                fetching: false,
+                result,
+                trouble,
+            })
+            .await;
+    }
+
+    /// Waits; an administrator who changes the switch, or the news that this
+    /// is a release's own program, ends it at once.
     async fn pause(&self, wait: Duration, choice: &Choice, now: &mut watch::Receiver<Now>) {
         let until = tokio::time::Instant::now() + wait;
         while tokio::time::Instant::now() < until {
@@ -309,18 +303,71 @@ impl Errands {
     }
 }
 
-/// Fetches `version`, asks its programs whether they run here and its
-/// gateway what it does to the database the running one works on.
-fn bring(
+/// Why a newer release is not to be had.
+enum Not {
+    /// A key this program knows signed it, and none the operator's own knows.
+    Startable,
+    /// Nobody known here signed it. It is whole, so nothing is on its way.
+    Foreign(String),
+    /// It is not here, is damaged, or does not run here.
+    Here(String, Option<Trouble>),
+}
+
+impl From<&str> for Not {
+    fn from(why: &str) -> Self {
+        Self::Here(why.into(), None)
+    }
+}
+
+impl From<Failed> for Not {
+    fn from(why: Failed) -> Self {
+        match why {
+            Failed::Refused(Refused::UnknownKey) => Self::Foreign(why.to_string()),
+            _ => Self::Here(why.to_string(), why.unsigned().then_some(Trouble::Unsigned)),
+        }
+    }
+}
+
+/// Where a newer release is to be had.
+enum Found {
+    /// In the store.
+    Here(Box<Held>),
+    /// On its release page. So much of it is checked.
+    There(Box<Signed>),
+}
+
+/// Looks for `version` in the store, then at what is published of it. That is
+/// two small files, read anew each time: a release that cannot be taken as it
+/// is may be mended, or signed with one key more. `launcher`: the keys of the
+/// program that will have to start it, where that is another. It is asked
+/// before the archive is fetched.
+fn find(
     source: &Source,
     store: &Store,
-    version: &Version,
-    old: &Now,
-    refused: &mut Option<Vec<u8>>,
-) -> Result<News, String> {
-    let held = obtain(source, store, &version.to_string(), None, |_| true, refused)
-        .map_err(|why| why.to_string())?
-        .ok_or("nothing came")?;
+    version: &str,
+    launcher: Option<&[VerifyingKey]>,
+) -> Result<Found, Not> {
+    let known = |held: &Held| launcher.is_none_or(|keys| held.signed_by(keys));
+    if let Some(held) = store.held(version).filter(known) {
+        return Ok(Found::Here(Box::new(held)));
+    }
+    let signed = source.signed(store, version)?;
+    if let Some(keys) = launcher {
+        signed.known_to(keys).map_err(|why| match why {
+            Refused::UnknownKey => Not::Startable,
+            why => Failed::Refused(why).into(),
+        })?;
+    }
+    Ok(Found::There(Box::new(signed)))
+}
+
+/// Fetches the release, asks its programs whether they run here and its
+/// gateway what it does to the database the running one works on.
+fn bring(source: &Source, store: &Store, found: Found, old: &Now) -> Result<News, Not> {
+    let held = match found {
+        Found::Here(held) => *held,
+        Found::There(signed) => whole(source, store, &signed)?,
+    };
     if !runs(&held) {
         return Err("its programs do not run here: a library may be missing".into());
     }

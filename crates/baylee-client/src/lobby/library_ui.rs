@@ -19,6 +19,8 @@ impl LibraryPress {
         let Cx { state, mailbox, .. } = cx;
         match self {
             LibraryPress::BrowseHistory => {
+                // Asked for from the builder's menu, on a phone.
+                state.build.menu = None;
                 if !state.can_use_deck_history() {
                     return;
                 }

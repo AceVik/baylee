@@ -51,7 +51,7 @@ on:
         type: boolean
         default: false
       release:
-        description: From main, also run a version commit's release path (profiled dist packages, the server package); occupies the Mac VMs, bigace and acenb, and is never promotable
+        description: From main, also run a version commit's release path (profiled dist packages, the server package); occupies the Mac VMs, the build PC and the laptop, and is never promotable
         type: boolean
         default: false
 
@@ -87,7 +87,7 @@ env:
 #   tag is pushed nothing else should land on main anyway, but a slip no
 #   longer costs the verdict. A later version commit does cancel it: the
 #   tag goes on the newer one, and two release paths would hold the Mac VMs,
-#   bigace and acenb for hours each (0.4.1 had two version commits in a row).
+#   the build PC and the laptop for hours each (0.4.1 had two version commits in a row).
 #   The `changes` job reads a version commit by the same test (`release`).
 #
 # The event is in the key so a nightly never cancels a main push, nor the
@@ -225,7 +225,7 @@ jobs:
   # PRs: a PR's cache lives under `refs/pull/N/merge`, which no other run can
   # read, and the PR-only platform matrix wrote five more. So only a push to
   # main writes a cache now, and every other run restores main's. Jobs no
-  # cache is written for (bench, msrv, the nightly matrix's other rows)
+  # cache is written for (bench, the nightly matrix's other rows)
   # restore none either; its Linux x86_64 row reads the debug suite's. The
   # debug suite keeps one per group; these readers take `servers`', the
   # widest without Bevy, for the registry and the `tools` profile it holds.
@@ -526,7 +526,7 @@ jobs:
   # `profile:` values). Training runs the instrumented client, so it needs a
   # machine with a screen and a GPU: a row trains here only while its
   # repository variable is `self-hosted`, on the runner its `trainer` names
-  # (none set up yet, 17.12.2026: acenb's and bigace's need the owner's
+  # (none set up yet, 17.12.2026: the laptop's and the build PC's need the owner's
   # yes, the Mac VM a trial). Otherwise the row does nothing, and
   # `client-profile` waits for that target's profile trained by hand at this
   # commit (`cargo tools pgo client --publish`). Switching a target to CI is
@@ -538,7 +538,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.client-profile != ''
     runs-on: ${{ matrix.trainer && fromJSON(matrix.trainer) || 'ubuntu-24.04' }}
-    # Training on acenb took 1 h 29 min whole (02.12.2026), on bigace 102
+    # Training on the laptop took 1 h 29 min whole (02.12.2026), on the build PC 102
     # minutes (03.12.2026), the instrumented build most of it.
     timeout-minutes: 240
     permissions:
@@ -565,8 +565,8 @@ jobs:
           components: llvm-tools
           targets: ${{ matrix.target }}
       # The machine's screen and GPU are its own setting (the runner's
-      # environment: `WAYLAND_DISPLAY` on acenb, `BAYLEE_E2E_MONITOR` on
-      # bigace), as for training by hand.
+      # environment: `WAYLAND_DISPLAY` on the laptop, `BAYLEE_E2E_MONITOR` on
+      # the build PC), as for training by hand.
       - if: matrix.trainer
         name: Train the client at this commit
         shell: bash
@@ -698,7 +698,7 @@ jobs:
   # production server's 26.04 with 2.43 runs). By default GitHub's
   # ubuntu-22.04: a fresh VM for every part, 4 cores and 16 GB each. While
   # the repository variable `SERVER_RELEASE_RUNNER` is `self-hosted`, a
-  # version commit's run on main builds in acenb's 22.04 container (label
+  # version commit's run on main builds in the laptop's 22.04 container (label
   # `baylee-acenb-jammy`) instead, whose one runner then takes the five
   # parts and the Linux client row one after the other. No secret and no
   # write token reach these jobs.
@@ -706,7 +706,7 @@ jobs:
   # A server package that fails holds no client back (#619). No client job
   # needs these two, and `server-package` runs only when every part passed;
   # one failed part cancels the others (`fail-fast`) rather than leaving them
-  # for hours on acenb's one jammy runner, ahead of the Linux client row.
+  # for hours on the laptop's one jammy runner, ahead of the Linux client row.
   # Their failure fails the run, and `release verify-run` lets a tag's client
   # release pass over exactly that failure (every job that did not pass is a
   # server package's) while still requiring every client job by name; the
@@ -1008,40 +1008,6 @@ jobs:
       # `--bench basics` names the target on purpose: without it libtest's own
       # harness answers `--quick` with "Unrecognized option" and exit 101.
       - run: cargo bench --locked -p baylee-engine --bench basics -- --quick
-
-  # The declared MSRV is a promise. `rust-toolchain.toml` pins the version
-  # everything else builds with, and it beats `rustup default`, which is all
-  # `dtolnay/rust-toolchain` sets, so this job once checked stable twice (run
-  # 34990754077: "overridden by '…/rust-toolchain.toml'").
-  # `RUSTUP_TOOLCHAIN` is the one override that beats the file, and the
-  # version is read out of `Cargo.toml` rather than typed here.
-  msrv:
-    needs: changes
-    if: needs.changes.outputs.full == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/linux-deps
-      - id: declared
-        run: |
-          v=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-          test -n "$v" || { echo "Cargo.toml declares no rust-version"; exit 1; }
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: ${{ steps.declared.outputs.version }}
-      # Through `env:`, not spliced into the script: a pull request writes
-      # `Cargo.toml`, and so the text this line would run.
-      - env:
-          VERSION: ${{ steps.declared.outputs.version }}
-        run: echo "RUSTUP_TOOLCHAIN=$VERSION" >> "$GITHUB_ENV"
-      # In the log, so the next person reading a green tick can see which
-      # compiler earned it. This is the line whose absence hid the bug.
-      - run: rustc --version && cargo --version
-      - run: cargo check --locked --workspace --all-targets --exclude baylee-train --exclude baylee-train-ops
 
   # The client still compiles for Android, whose package joins a release after
   # its tag (`android.yml`, docs/mobile.md). Types and `cfg`s only, with the

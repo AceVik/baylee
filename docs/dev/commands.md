@@ -16,6 +16,7 @@ cargo dev gate rules                          # while working: fmt, lint-rules, 
 cargo dev gate touched [<rev>]                # fmt + clippy on changed files only; not a gate
 DATABASE_URL=… cargo dev gate features        # non-default desktop and server features
 cargo dev gate shipped-features               # release graphs: verification hooks, workspace feature unification, Central server licence and advisory scope, Central grants copy
+DATABASE_URL=… cargo dev gate processes       # a gateway with a real agent and real engines, from the first start to a killed supervisor: builds the three, runs the ignored `e2e_processes`; before every release
 cargo dev central gate                        # same full gate with an owned synthetic PostgreSQL 18 fixture (Docker, else native: BAYLEE_FIXTURE_POSTGRES)
 cargo dev central gate --features             # same feature gate with an owned synthetic PostgreSQL 18 fixture
 cargo dev stack gate [--features] [--workspace] # full/feature gate with an owned native PostgreSQL 18 (no Docker)
@@ -60,7 +61,7 @@ cargo test -p baylee-engine --lib -- --exact engine::keyword_tests::no_card_clai
 cargo test -p baylee-engine --lib -- --list
 cargo test -p baylee-card-tests-instants-1 lightning_bolt          # one card's tests, in its crate
 cargo test -p 'baylee-card-tests-*'                               # every card test
-cargo build -p baylee-gateway -p baylee-agent && cargo build -p baylee-engine-server --no-default-features && cargo test -p baylee-gateway --test e2e e2e_processes:: -- --ignored
+cargo dev gate processes                                          # the gateway, an agent and engines as programs of their own
 cargo test -p baylee-catalog --test cardtext_provenance -- --ignored
 cargo bench -p baylee-engine --bench basics -- --quick   # vs docs/perf-baseline.md
 BAYLEE_ABILITY_LOG=<dir> cargo test -p baylee-engine -p 'baylee-card-tests-*' --lib   # which abilities fired, per test; BAYLEE_MUTATE=<card>:<index> takes one away (docs/verification-hooks.md)

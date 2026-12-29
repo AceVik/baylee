@@ -26,7 +26,7 @@ const US: &str = "gateway-token-us-0002";
 const READ: &str = "read-token-000000001";
 const ADMIN_TOKEN: &str = "admin-token-00000001";
 
-const NAME: &str = "viktor";
+const NAME: &str = "vesper";
 const PASSWORD: &str = "a long enough password";
 
 /// A clock the test moves.

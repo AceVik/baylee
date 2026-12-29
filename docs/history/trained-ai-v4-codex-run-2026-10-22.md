@@ -118,7 +118,7 @@ never change an active dataset's rules or label a crash as a game loss.
 Separate ONNX K=0/1/2/4/8 graphs prevent K=1 from executing eight masked loops.
 Export checks every depth and real recurrent inputs, fails on nonfinite outputs
 or parity errors, and keeps export metadata separate from training metadata.
-CPU is required; CUDA optional. Phoenix XDNA and actual `acenb` latency remain
+CPU is required; CUDA optional. Phoenix XDNA and actual laptop latency remain
 unmeasured. Evaluation latency currently covers decisions, not observation work.
 
 ## Model and data
@@ -128,7 +128,7 @@ parameters. Supervised training uses BF16, SDPA, activation checkpointing and
 AdamW; export uses portable attention operations. This fits the 4070 Ti without
 requiring experimental MoE, attention or optimizer kernels.
 
-Paths here are relative to `/home/ace/baylee-data/v4/`.
+Paths here are relative to `~/baylee-data/v4/`.
 `bench-codex-r1.json` compares 384/6, 512/8 and 640/8. The real 640/8 benchmark
 in `bench-codex-r2-real.json` used B=8/U=32/K=1: 2,048 frames in 10.8 s, about
 3.3 GB peak allocated VRAM. The actual K=1/2/4/8 warmup peaked at 5.18 GB.
@@ -181,7 +181,7 @@ only verifies training execution.
    Legality/calibration/adversarial anti-cheat tests gate search use.
 7. Require disjoint tactical suites and experienced-human evaluations after
    beating diverse house opponents. Parameter count and teacher agreement do
-   not prove that threshold. Measure `acenb` CPU before distillation/quantization.
+   not prove that threshold. Measure the laptop's CPU before distillation/quantization.
 
 ## Web decks and research
 

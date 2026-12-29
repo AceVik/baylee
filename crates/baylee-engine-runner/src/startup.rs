@@ -125,6 +125,9 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
                 .iter()
                 .map(|lost| lost.seat.get())
                 .collect();
+            self.returning = self
+                .ranked_duel
+                .then(|| super::driver::Returning::from(self.now, session.human_seats()));
             self.session = Some(session);
             return Vec::new();
         }

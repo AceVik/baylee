@@ -52,7 +52,7 @@ The timing measurement used the shared cargo lock, with
 `BAYLEE_SESSION=astra`, and this command:
 
 ```sh
-/Users/viktor/.baylee-locks/with-cargo-lock.sh cargo bench -p baylee-engine --bench basics -- '^(setup/from_preset|state/clone|state/snapshot_hash|engine/priority_pass_x4)$' --quick
+~/.baylee-locks/with-cargo-lock.sh cargo bench -p baylee-engine --bench basics -- '^(setup/from_preset|state/clone|state/snapshot_hash|engine/priority_pass_x4)$' --quick
 ```
 
 | Path | Estimate | Criterion interval |
@@ -600,7 +600,7 @@ through takeover/stand-in, and bounded scouting without changing human views.
 `harness::tests::every_profile_is_blind_to_an_opponents_hidden_cards` also
 passed under the lock. These are existing boundary tests, not proof of the
 proposed sampler. The existing `target/debug/xtask cr-check --rules
-/Users/viktor/Projects/mtg/MagicCompRules.txt` passed with this document staged:
+~/Projects/mtg/MagicCompRules.txt` passed with this document staged:
 2365 citations in 277 files. The checker verifies numbers and neighboring
 rule words; reading the rules supplies their meaning.
 

@@ -193,7 +193,7 @@ machine load, not depth.
   the deep graph always. `--think-adaptive` is built and tested so that the
   confidence can be measured as a gate (§6.4), and its real use is where a
   second pass is expensive: deciding which decisions get a search.
-- **XDNA NPU (acenb)**: no execution provider for ONNX Runtime is installed
+- **XDNA NPU (the laptop)**: no execution provider for ONNX Runtime is installed
   there (campaign notes, 18:45: DNNL, XNNPACK and CPU only; installing Ryzen AI
   or VitisAI is the owner's decision), so nothing can be measured on the NPU
   today. What the design does for it: the block is fixed-shape (17 tokens, a

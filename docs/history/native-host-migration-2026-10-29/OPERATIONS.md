@@ -2,7 +2,7 @@
 
 All paths below are relative to the sealed package:
 
-`/home/ace/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/native-host-deployment-20261029-01a187a6-9180-7739-a78a-7ecbd0758c01`
+`~/baylee-data/v5/ops-codex-20261028/refactor-investigations-20261029/native-host-deployment-20261029-01a187a6-9180-7739-a78a-7ecbd0758c01`
 
 The owner performed the live handovers after fresh checks. Preview on 28766 and
 lane2 on 28777 moved first; the verifier confirmed installed unit hashes,

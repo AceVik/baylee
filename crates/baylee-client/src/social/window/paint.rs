@@ -90,7 +90,7 @@ pub(super) fn fill(
             if group.is_some() || older.is_some() {
                 commands.entity(sub).insert(Node {
                     display: Display::Flex,
-                    height: zpx(SUB_H),
+                    height: fpx(SUB_H),
                     flex_shrink: 0.0,
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,

@@ -1936,7 +1936,7 @@ pub fn slider_with_readout(
             Role::Slider,
             Node {
                 flex_grow: 1.0,
-                min_height: px_fixed(44.0),
+                min_height: px_fixed(kit.m.hit.max(tokens::HIT)),
                 align_items: AlignItems::Center,
                 ..default()
             },

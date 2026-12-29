@@ -24,15 +24,15 @@ describe("the sign-in form", () => {
     const calls = serve(() => ({ status: 401, body: { error: "wrong name, password or code" } }));
     const onSignedIn = vi.fn<(name: string) => void>();
     render(<Login onSignedIn={onSignedIn} />);
-    await userEvent.type(screen.getByLabelText("Name"), " viktor ");
+    await userEvent.type(screen.getByLabelText("Name"), " vesper ");
     await userEvent.type(screen.getByLabelText("Password"), "nope");
     await userEvent.type(screen.getByLabelText("Code from your authenticator app"), "123 456");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Wrong name, password or code.");
     expect(onSignedIn).not.toHaveBeenCalled();
-    expect(calls[0]?.body).toEqual({ name: "viktor", password: "nope", code: "123456" });
+    expect(calls[0]?.body).toEqual({ name: "vesper", password: "nope", code: "123456" });
     expect(calls[0]?.headers["x-baylee-csrf"]).toBe("1");
-    expect(screen.getByLabelText("Name")).toHaveProperty("value", " viktor ");
+    expect(screen.getByLabelText("Name")).toHaveProperty("value", " vesper ");
   });
 
   test("says when sign-in is held back", async () => {
@@ -56,15 +56,15 @@ describe("the sign-in form", () => {
   });
 
   test("hands the name on after a sign-in and forgets the password", async () => {
-    serve(() => ({ body: { name: "viktor" } }));
+    serve(() => ({ body: { name: "vesper" } }));
     const onSignedIn = vi.fn<(name: string) => void>();
     render(<Login onSignedIn={onSignedIn} />);
-    await userEvent.type(screen.getByLabelText("Name"), "viktor");
+    await userEvent.type(screen.getByLabelText("Name"), "vesper");
     await userEvent.type(screen.getByLabelText("Password"), "right");
     await userEvent.type(screen.getByLabelText("Code from your authenticator app"), "123 456");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => {
-      expect(onSignedIn).toHaveBeenCalledWith("viktor");
+      expect(onSignedIn).toHaveBeenCalledWith("vesper");
     });
     expect(screen.getByLabelText("Password")).toHaveProperty("value", "");
     expect(screen.getByLabelText("Code from your authenticator app")).toHaveProperty("value", "");
@@ -75,10 +75,10 @@ describe("the app", () => {
   test("shows the sign-in form without a session, and the list after signing in", async () => {
     let signedIn = false;
     serve((call) => {
-      if (call.url === "/ui/api/me") return signedIn ? { body: { name: "viktor" } } : { status: 401 };
+      if (call.url === "/ui/api/me") return signedIn ? { body: { name: "vesper" } } : { status: 401 };
       if (call.url === "/ui/api/login") {
         signedIn = true;
-        return { body: { name: "viktor" } };
+        return { body: { name: "vesper" } };
       }
       if (!signedIn) return { status: 401 };
       if (call.url.startsWith("/ui/api/reports")) return { body: { total: 1, reports: [summary()] } };
@@ -86,19 +86,19 @@ describe("the app", () => {
       return undefined;
     });
     render(<App />);
-    await userEvent.type(await screen.findByLabelText("Name"), "viktor");
+    await userEvent.type(await screen.findByLabelText("Name"), "vesper");
     await userEvent.type(screen.getByLabelText("Password"), "right");
     await userEvent.type(screen.getByLabelText("Code from your authenticator app"), "123 456");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("The Swamp untapped by itself.")).toBeTruthy();
-    expect(screen.getByText("viktor")).toBeTruthy();
+    expect(screen.getByText("vesper")).toBeTruthy();
   });
 
   test("goes back to the sign-in form when a request finds the session gone", async () => {
     let lapsed = false;
     serve((call) => {
       if (lapsed) return { status: 401, body: { error: "not signed in" } };
-      if (call.url === "/ui/api/me") return { body: { name: "viktor" } };
+      if (call.url === "/ui/api/me") return { body: { name: "vesper" } };
       if (call.url.startsWith("/ui/api/reports")) return { body: { total: 1, reports: [summary()] } };
       if (call.url.startsWith("/ui/api/facets")) return { body: noFacets };
       return undefined;
@@ -113,7 +113,7 @@ describe("the app", () => {
 
   test("signs out on the server and shows the form", async () => {
     const calls = serve((call) => {
-      if (call.url === "/ui/api/me") return { body: { name: "viktor" } };
+      if (call.url === "/ui/api/me") return { body: { name: "vesper" } };
       if (call.url === "/ui/api/logout") return { status: 204 };
       if (call.url.startsWith("/ui/api/reports")) return { body: { total: 0, reports: [] } };
       return { body: noFacets };

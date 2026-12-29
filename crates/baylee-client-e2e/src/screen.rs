@@ -107,6 +107,8 @@ pub struct Node {
     pub text: Option<String>,
     /// What its glyphs measure (width, height), beside the box they were given.
     pub text_size: Option<(f32, f32)>,
+    /// The size its letters are set in, in window points.
+    pub font: Option<f32>,
     /// How many lines its text broke into.
     pub lines: u32,
     /// Hidden by its own `Visibility` or an ancestor's.
@@ -755,6 +757,7 @@ fn nodes(state: &Value) -> Vec<Node> {
             ),
             text: row["t"].as_str().map(str::to_owned),
             text_size,
+            font: row["fs"].as_f64().map(|size| size as f32),
             lines: row["ln"].as_u64().unwrap_or(0) as u32,
             hidden,
             pressable: row["i"].as_bool().unwrap_or(false),

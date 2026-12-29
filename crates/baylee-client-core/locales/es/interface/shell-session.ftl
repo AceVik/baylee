@@ -46,6 +46,7 @@ RefusalBanned = Esta cuenta está bloqueada aquí.
 RefusalTerms = Acepta las condiciones de uso vigentes para continuar.
 RefusalSessionEnded = Tu sesión ha terminado. Inicia sesión de nuevo para continuar.
 RefusalBusy = Este servidor está ocupado ahora. Inténtalo de nuevo en un momento.
+RefusalUpdating = Este servidor instalará pronto una actualización. Hasta entonces no abre mesas con un modelo de lenguaje, ni partidas de la Torre, ni desafíos.
 RefusalOther = Este servidor rechazó la solicitud. Una actualización de este cliente puede ofrecer más información.
 RefusalServerSaid = { $own } El servidor dice: «{ $text }»
 FrontCompatible = compatible

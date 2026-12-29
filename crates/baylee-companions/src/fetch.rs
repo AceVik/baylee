@@ -3,7 +3,7 @@
 //! GitHub's own hosts alone, redirects included, and no answer read past what
 //! it may weigh.
 
-use crate::store::{Held, Signed, Store};
+use crate::store::{Held, Part, Signed, Store};
 use baylee_package::{Names, REPOSITORY_KEYS, Refused, release_tag};
 use ed25519_dalek::VerifyingKey;
 use std::fmt;
@@ -28,6 +28,8 @@ const MOST_REDIRECTS: usize = 5;
 /// The longest a whole download may take: a line of a megabit manages it,
 /// and one that only drips does not hold the fetch for ever.
 const LONGEST: Duration = Duration::from_hours(6);
+/// The longest a manifest or a signature may take.
+const SMALL: Duration = Duration::from_mins(2);
 /// What stays free on the disk besides the package.
 const SPARE: u64 = 512 << 20;
 
@@ -38,6 +40,8 @@ pub struct Source {
     pub releases: String,
     files: String,
     keys: Vec<VerifyingKey>,
+    /// The longest a small file may take.
+    small: Duration,
     /// A test's own server on loopback, for a machine no package fits.
     test: bool,
 }
@@ -51,9 +55,40 @@ pub enum Failed {
     Network(String),
     /// The disk is too full or refused.
     Disk(String),
-    /// What came is not what was signed, or not for here. The same bytes are
+    /// What came is not what was signed, or not for here. The same archive is
     /// not asked for again.
     Refused(Refused),
+    /// It is still the package that was refused before.
+    Before,
+}
+
+impl Failed {
+    /// Whether the next try may well succeed.
+    #[must_use]
+    pub const fn passes(&self) -> bool {
+        matches!(self, Self::Network(_))
+    }
+
+    /// Whether what is published is not what somebody known here signed, or
+    /// not whole.
+    pub(crate) const fn unsigned(&self) -> bool {
+        matches!(
+            self,
+            Self::Before
+                | Self::Refused(
+                    Refused::NoSignature
+                        | Refused::MalformedSignature
+                        | Refused::BadSignature
+                        | Refused::UnknownKey
+                        | Refused::ArchiveSize { .. }
+                        | Refused::ArchiveDigest
+                        | Refused::Entry(_)
+                        | Refused::ProgramSize(_)
+                        | Refused::ProgramDigest(_)
+                        | Refused::Absent(_)
+                )
+        )
+    }
 }
 
 impl fmt::Display for Failed {
@@ -62,7 +97,20 @@ impl fmt::Display for Failed {
             Self::NotThere => f.write_str("no package is published for this version"),
             Self::Network(why) => write!(f, "GitHub: {why}"),
             Self::Disk(why) => write!(f, "{why}"),
+            Self::Refused(
+                why @ (Refused::BadSignature | Refused::MalformedSignature | Refused::NoSignature),
+            ) => write!(
+                f,
+                "what is published is damaged or not all there yet ({why}); it is looked at again"
+            ),
+            Self::Refused(why @ Refused::UnknownKey) => write!(
+                f,
+                "what is published is not signed by Baylee, or is damaged ({why}): nothing is \
+                 installed, and there is nothing for you to do. Baylee's programs come from \
+                 github.com/AceVik/baylee alone, and this gateway checks the signature of each"
+            ),
             Self::Refused(why) => write!(f, "the package was refused: {why}"),
+            Self::Before => f.write_str("the same package as before, which was refused"),
         }
     }
 }
@@ -78,6 +126,7 @@ impl Source {
             releases: RELEASES.into(),
             files: FILES.into(),
             keys: baylee_package::parse_keys(REPOSITORY_KEYS).expect("the repository's keys"),
+            small: SMALL,
             test: false,
         }
     }
@@ -87,15 +136,22 @@ impl Source {
     #[cfg(any(test, feature = "test-source"))]
     #[must_use]
     pub fn test(base: &str, key: VerifyingKey) -> Self {
+        Self::test_of(base, vec![key])
+    }
+
+    /// The same for a program that knows more than one key.
+    #[cfg(any(test, feature = "test-source"))]
+    pub(crate) fn test_of(base: &str, keys: Vec<VerifyingKey>) -> Self {
         Self {
             releases: format!("{base}/releases"),
             files: format!("{base}/download"),
-            keys: vec![key],
+            keys,
+            small: Duration::from_secs(1),
             test: true,
         }
     }
 
-    /// `BAYLEE_TEST_PACKAGES=<base url> <base64 key>` in a build for tests,
+    /// `BAYLEE_TEST_PACKAGES=<base url> <base64 key>...` in a build for tests,
     /// else the release's.
     ///
     /// # Panics
@@ -104,8 +160,9 @@ impl Source {
     pub fn chosen() -> Self {
         #[cfg(feature = "test-source")]
         if let Ok(said) = std::env::var("BAYLEE_TEST_PACKAGES") {
-            let (base, key) = said.split_once(' ').expect("a base and a key");
-            return Self::test(base, baylee_package::public_key(key).expect("a key"));
+            let (base, keys) = said.split_once(' ').expect("a base and a key");
+            let keys = keys.split(' ').map(baylee_package::public_key);
+            return Self::test_of(base, keys.collect::<Option<_>>().expect("keys"));
         }
         Self::release()
     }
@@ -144,17 +201,23 @@ impl Source {
         let names = Names::of(version);
         let small = |name: &str, most: u64| {
             let mut bytes = Vec::new();
-            self.get(version, name)?
+            self.get(version, name, 0, Some(self.small))?
+                .1
                 .take(most + 1)
                 .read_to_end(&mut bytes)
-                .map_err(|e| Failed::Network(e.to_string()))?;
+                .map_err(|e| Failed::Network(format!("{name}: {e}")))?;
             if bytes.len() as u64 > most {
                 return Err(Failed::Network(format!("{name} does not end")));
             }
             Ok(bytes)
         };
         let manifest = small(&names.manifest, baylee_package::MOST_MANIFEST_BYTES)?;
-        let signature = small(&names.signature, baylee_package::MOST_SIGNATURE_BYTES)?;
+        let signature = small(&names.signature, baylee_package::MOST_SIGNATURE_BYTES).map_err(
+            |why| match why {
+                Failed::NotThere => Failed::Refused(Refused::NoSignature),
+                why => why,
+            },
+        )?;
         store
             .signed(version, manifest, signature, glibc().as_deref())
             .map_err(Failed::Refused)
@@ -162,34 +225,76 @@ impl Source {
 
     /// Downloads the archive of a checked manifest into the store. Another
     /// gateway of this user that is just fetching it is waited for, and its
-    /// package taken.
+    /// package taken; what an earlier fetch got of it is gone on from.
     ///
     /// # Errors
-    /// [`Failed`]; nothing half stays behind.
+    /// [`Failed`]; no half package stays behind, and of the archive what the
+    /// next fetch goes on from.
     pub fn package(&self, store: &Store, signed: &Signed) -> Result<Held, Failed> {
         let disk = |e: io::Error| Failed::Disk(e.to_string());
         let writing = store.writing().map_err(disk)?;
         let manifest = &signed.manifest;
         if let Some(held) = store.held(&manifest.version)
-            && held.manifest == *manifest
+            && held.is_of(signed)
         {
+            // It may have been signed anew since, with a key more.
+            held.sign_anew(signed).map_err(disk)?;
             return Ok(held);
         }
-        let mut file = writing.download().map_err(disk)?;
+        let mut part = writing.part(signed).map_err(disk)?;
         let size = manifest.archive.size;
+        if part.came > size {
+            part.restart().map_err(disk)?;
+        }
+        let resumed = part.came > 0;
         let kept: u64 = manifest
             .programs
             .iter()
             .filter(|p| crate::parts::PACKAGE_PROGRAMS.contains(&p.name.as_str()))
             .map(|p| p.size)
             .sum();
-        room(file.path(), size.saturating_add(kept))?;
-        let mut from = self
-            .get(&manifest.version, &manifest.archive.name)?
-            .take(size + 1);
+        room(&part.path, (size - part.came).saturating_add(kept))?;
+        if part.came < size {
+            self.archive(store, signed, &mut part)?;
+        }
+        let placed = writing.unpack(signed, &part.path);
+        drop(part.file);
+        match placed {
+            Ok(held) => {
+                let _ = std::fs::remove_file(&part.path);
+                store.trust(signed);
+                Ok(held)
+            }
+            Err(Refused::Io(why)) => Err(Failed::Disk(why)),
+            Err(why) => {
+                let _ = std::fs::remove_file(&part.path);
+                if resumed && !doubted(store, signed) {
+                    // The two halves may not have been of one piece: that says
+                    // nothing yet about what is published. A second time it
+                    // does, or each look would download it all again.
+                    return Err(Failed::Network(format!(
+                        "what was gone on with did not hold ({why}), and is fetched anew"
+                    )));
+                }
+                writing_refuses(store, signed);
+                Err(Failed::Refused(why))
+            }
+        }
+    }
+
+    /// Fetches what is missing of the archive.
+    fn archive(&self, store: &Store, signed: &Signed, part: &mut Part) -> Result<(), Failed> {
+        let disk = |e: io::Error| Failed::Disk(e.to_string());
+        let manifest = &signed.manifest;
+        let size = manifest.archive.size;
+        let (from, body) = self.get(&manifest.version, &manifest.archive.name, part.came, None)?;
+        if from == 0 && part.came > 0 {
+            // Whoever answers does not go on where it is asked to.
+            part.restart().map_err(disk)?;
+        }
+        let mut from = body.take(size - part.came + 1);
         let until = Instant::now() + LONGEST;
         let mut buffer = vec![0; 256 << 10];
-        let mut came = 0_u64;
         loop {
             let n = match from.read(&mut buffer) {
                 Ok(0) => break,
@@ -197,32 +302,42 @@ impl Source {
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 Err(e) => return Err(Failed::Network(format!("cut short: {e}"))),
             };
-            came += n as u64;
-            if came > size {
+            if part.came + n as u64 > size {
+                // Nothing of it is of use.
+                part.restart().map_err(disk)?;
+                if doubted(store, signed) {
+                    writing_refuses(store, signed);
+                    return Err(Failed::Refused(Refused::ArchiveDigest));
+                }
                 return Err(Failed::Network("the archive does not end".into()));
             }
             if Instant::now() > until {
                 return Err(Failed::Network("the archive took too long".into()));
             }
-            file.write_all(&buffer[..n]).map_err(disk)?;
+            part.file.write_all(&buffer[..n]).map_err(disk)?;
+            part.came += n as u64;
         }
-        if came < size {
+        if part.came < size {
             return Err(Failed::Network(format!(
-                "cut short at {came} of {size} bytes"
+                "cut short at {} of {size} bytes",
+                part.came
             )));
         }
-        file.flush().map_err(disk)?;
-        writing
-            .unpack(signed, file.path())
-            .map_err(|why| match why {
-                Refused::Io(why) => Failed::Disk(why),
-                why => Failed::Refused(why),
-            })
+        // It is read again from the disk to be checked.
+        part.file.sync_all().map_err(disk)
     }
 
-    /// One file of `version`'s package, each redirect followed by hand so
-    /// that none leads anywhere but to GitHub.
-    fn get(&self, version: &str, name: &str) -> Result<impl Read, Failed> {
+    /// One file of `version`'s package from byte `from` on, and where the
+    /// answer begins: at `from`, or at the start where whoever answers sends
+    /// it whole. Each redirect is followed by hand so that none leads anywhere
+    /// but to GitHub. `within`: the longest it may take in all.
+    fn get(
+        &self,
+        version: &str,
+        name: &str,
+        from: u64,
+        within: Option<Duration>,
+    ) -> Result<(u64, impl Read), Failed> {
         use ureq::tls::{RootCerts, TlsConfig};
         let agent = ureq::Agent::config_builder()
             .tls_config(TlsConfig::builder().root_certs(RootCerts::WebPki).build())
@@ -232,6 +347,7 @@ impl Source {
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
             .timeout_per_read(Some(Duration::from_secs(60)))
+            .timeout_global(within)
             .build()
             .new_agent();
         let mut url = format!(
@@ -241,13 +357,26 @@ impl Source {
         );
         for _ in 0..=MOST_REDIRECTS {
             self.may_ask(&url)?;
-            let answer = agent
-                .get(&url)
-                .header("User-Agent", "Baylee-Gateway")
-                .call()
-                .map_err(|e| Failed::Network(e.to_string()))?;
+            let mut request = agent.get(&url).header("User-Agent", "Baylee-Gateway");
+            if from > 0 {
+                request = request.header("Range", format!("bytes={from}-"));
+            }
+            let answer = request.call().map_err(|e| Failed::Network(e.to_string()))?;
             match answer.status() {
-                StatusCode::OK => return Ok(answer.into_body().into_reader()),
+                StatusCode::OK => return Ok((0, answer.into_body().into_reader())),
+                StatusCode::PARTIAL_CONTENT => {
+                    let begins = answer
+                        .headers()
+                        .get("content-range")
+                        .and_then(|range| range.to_str().ok())
+                        .and_then(|range| range.strip_prefix("bytes "))
+                        .and_then(|range| range.split('-').next())
+                        .and_then(|begins| begins.parse().ok());
+                    if begins != Some(from) {
+                        return Err(Failed::Network(format!("{name}: another piece of it came")));
+                    }
+                    return Ok((from, answer.into_body().into_reader()));
+                }
                 StatusCode::NOT_FOUND => return Err(Failed::NotThere),
                 status if status.is_redirection() => {
                     let to = answer.headers().get("location");
@@ -283,6 +412,21 @@ impl Source {
             "it leads to {host}, which is not GitHub's"
         )))
     }
+}
+
+/// Without the note the same archive is only fetched and refused once more.
+fn writing_refuses(store: &Store, signed: &Signed) {
+    if let Err(e) = store.refuse(signed) {
+        tracing::warn!("a refused package cannot be noted: {e}");
+    }
+}
+
+/// [`Store::doubt`]; where that cannot be noted it is always the first time.
+fn doubted(store: &Store, signed: &Signed) -> bool {
+    store.doubt(signed).unwrap_or_else(|e| {
+        tracing::warn!("a doubtful package cannot be noted: {e}");
+        false
+    })
 }
 
 /// Whether `needs` bytes fit beside `file`, with [`SPARE`] left over.

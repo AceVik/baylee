@@ -171,7 +171,7 @@ pub(crate) async fn ws_ticket(
                 let table = lobby
                     .games
                     .get(&game)
-                    .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+                    .ok_or_else(|| err(StatusCode::NOT_FOUND, baylee_protocol::NO_SUCH_GAME))?;
                 let pass = table.world.as_ref().and_then(|_| {
                     state
                         .world
@@ -194,7 +194,7 @@ pub(crate) async fn ws_ticket(
             let table = lobby
                 .games
                 .get(&game)
-                .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+                .ok_or_else(|| err(StatusCode::NOT_FOUND, baylee_protocol::NO_SUCH_GAME))?;
             let seated = seat_of_token(table, bearer)
                 .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "invalid seat token"))?;
             wsticket::Grant::Seat {

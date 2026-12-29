@@ -265,12 +265,12 @@ mod tests {
     #[test]
     fn pipeline_directories_are_absolute_and_plain() {
         assert_eq!(
-            parse_pipeline_dir("/home/ace/baylee-data/v6/train/v6x-exit/execution-x1"),
+            parse_pipeline_dir("/home/user/baylee-data/v6/train/v6x-exit/execution-x1"),
             Ok(PathBuf::from(
-                "/home/ace/baylee-data/v6/train/v6x-exit/execution-x1"
+                "/home/user/baylee-data/v6/train/v6x-exit/execution-x1"
             ))
         );
         assert!(parse_pipeline_dir("baylee-data/x").is_err());
-        assert!(parse_pipeline_dir("/home/ace/../etc").is_err());
+        assert!(parse_pipeline_dir("/home/user/../etc").is_err());
     }
 }

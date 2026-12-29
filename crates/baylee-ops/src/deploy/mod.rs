@@ -2275,7 +2275,7 @@ warning: build failed, waiting for other jobs to finish...
         for bad in ["", ".hidden", "-x", "a.b", "a b"] {
             assert!(!hook_name(bad), "{bad}");
         }
-        assert!(sudoers_user("viktor") && sudoers_user("_svc-1"));
-        assert!(!sudoers_user("Viktor") && !sudoers_user("1x") && !sudoers_user(""));
+        assert!(sudoers_user("vesper") && sudoers_user("_svc-1"));
+        assert!(!sudoers_user("Vesper") && !sudoers_user("1x") && !sudoers_user(""));
     }
 }

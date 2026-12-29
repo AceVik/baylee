@@ -1,8 +1,11 @@
 //! One child of the supervisor. Its standard input is a pipe only the
 //! supervisor holds, and the end of that pipe is the order to stop: the
 //! kernel closes it however the supervisor ends, so no child outlives it and
-//! nothing about a process has to be written down.
+//! nothing about a process has to be written down. A part is told
+//! [`STOP_WORD`] before; without it, it is on its own and lets the gateway
+//! store its games first.
 
+use baylee_worker::STOP_WORD;
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -37,6 +40,7 @@ pub(crate) struct Start {
 pub(crate) struct Running {
     child: Child,
     pipe: Option<ChildStdin>,
+    part: bool,
     name: &'static str,
     /// Since when.
     pub(crate) since: Instant,
@@ -68,6 +72,7 @@ impl Start {
         }
         Ok(Running {
             pipe: child.stdin.take(),
+            part: self.part,
             child,
             name: self.name,
             since: Instant::now(),
@@ -107,6 +112,9 @@ impl Running {
 
     /// Closes its pipe and waits until it is gone; killed after `within`.
     pub(crate) async fn stop(&mut self, within: Duration) {
+        if self.part {
+            self.tell(&format!("{STOP_WORD}\n")).await;
+        }
         drop(self.pipe.take());
         if tokio::time::timeout(within, self.child.wait())
             .await

@@ -35,7 +35,7 @@ fn lives(id: u32) -> bool {
 
 #[tokio::test]
 async fn sigterm_reaps_the_actual_agents_owned_engine() {
-    stops_with_its_engine(false).await;
+    stops_with_its_engine(None).await;
 }
 
 /// systemd signals a whole service at once: under a gateway's supervisor
@@ -43,11 +43,26 @@ async fn sigterm_reaps_the_actual_agents_owned_engine() {
 /// both.
 #[tokio::test]
 async fn a_supervised_agent_stops_by_its_pipe_alone() {
-    stops_with_its_engine(true).await;
+    stops_with_its_engine(Some(Pipe::EndsWithTheWord)).await;
+}
+
+/// A supervisor that was killed says nothing. Its gateway stores its games
+/// then, and needs the engines for that: they go once it is gone.
+#[tokio::test]
+async fn an_agent_whose_supervisor_is_gone_stays_until_its_gateway_is_done() {
+    stops_with_its_engine(Some(Pipe::Ends)).await;
+}
+
+/// How a supervisor's pipe ends.
+#[derive(Clone, Copy, PartialEq)]
+enum Pipe {
+    EndsWithTheWord,
+    Ends,
 }
 
 #[allow(clippy::too_many_lines)] // one process followed from start to end
-async fn stops_with_its_engine(supervised: bool) {
+async fn stops_with_its_engine(pipe: Option<Pipe>) {
+    let supervised = pipe.is_some();
     let temp = tempfile::tempdir().unwrap();
     let fake = support::executable(temp.path());
     let pidfile = temp.path().join("engine.pid");
@@ -121,7 +136,18 @@ async fn stops_with_its_engine(supervised: bool) {
             if agent.try_wait()?.is_some() || !lives(child) {
                 return Err("a supervised process heard the signal".into());
             }
-            drop(agent.stdin.take());
+            let mut order = agent.stdin.take().ok_or("no pipe")?;
+            if pipe == Some(Pipe::EndsWithTheWord) {
+                tokio::io::AsyncWriteExt::write_all(&mut order, b"stop\n").await?;
+            }
+            drop(order);
+        }
+        if pipe == Some(Pipe::Ends) {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if agent.try_wait()?.is_some() || !lives(child) {
+                return Err("the gateway has no engine to ask for its games".into());
+            }
+            ws.close(None).await?;
         }
         let exit = agent.wait().await?;
         if !exit.success() {

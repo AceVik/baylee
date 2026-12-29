@@ -44,7 +44,7 @@ struct Options {
     #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..=120))]
     history_minutes: u64,
     /// Another exact name browsers may use for this service, as HOST:PORT
-    /// (repeatable), e.g. `bigace.local:8787`. No wildcards.
+    /// (repeatable), e.g. `build-pc.local:8787`. No wildcards.
     #[arg(long = "allow-host", value_name = "HOST:PORT", value_parser = admission::parse_allowed_host)]
     allow_hosts: Vec<String>,
     /// A `train_ops` pipeline directory to show in the training panel
