@@ -302,6 +302,15 @@ fn walk(key: &KeyboardInput, at: usize, n: usize) -> Option<usize> {
     })
 }
 
+/// Puts the cursor on a row. At the end of a list it stands there already: said
+/// again, it would call the ring back from what a controller goes on to
+/// (`spatial::Stayed`).
+fn walked_to(state: &mut ResMut<LobbyState>, row: Nav) {
+    if state.build.nav != row {
+        crate::buildui::move_nav(state, row);
+    }
+}
+
 /// The row's menu: the context-menu key, or Shift+F10.
 fn menu_key(key: &KeyboardInput, codes: &ButtonInput<KeyCode>) -> bool {
     key.key_code == KeyCode::ContextMenu || (key.key_code == KeyCode::F10 && shifted(codes))
@@ -339,7 +348,7 @@ fn pool_key(
         return;
     }
     if let Some(to) = walk(key, at, shown.len()) {
-        crate::buildui::move_nav(state, Nav::Pool(to));
+        walked_to(state, Nav::Pool(to));
         return;
     }
     let added = |state: &mut ResMut<LobbyState>, zone| {
@@ -384,7 +393,7 @@ fn deck_key(
     }
     let cursor = at.min(order.len() - 1);
     if let Some(to) = walk(key, cursor, order.len()) {
-        crate::buildui::move_nav(state, Nav::Deck(to));
+        walked_to(state, Nav::Deck(to));
         return;
     }
     let row = order[cursor];

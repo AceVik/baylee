@@ -106,6 +106,9 @@ directly.
 | Small left | friends | friends | the next target of an attack, or the next seat |
 | Small right | settings | settings | – |
 
+- **A direction passes over the choices of a new table**, and Accept takes the one
+  with the ring. With the keyboard an arrow takes what it lands on, because `Tab`
+  leaves the row; a controller has only directions to go by.
 - **Accept never sends.** It is `ActivateCard` and not `Primary`, whose last
   step confirms. Send is a button of its own.
 - **Back** is `Escape`, which closes the innermost thing. The deck builder and
@@ -130,12 +133,18 @@ control that is alone under its name.
 
 A place that reads the arrows itself says so in `Walked` (`lobby/orders.rs`) or
 with `OwnArrows`: the home's table, a pack's cards, the builder's rows, a
-slider. A direction is an arrow key there. Register such a place when you
+slider. A direction is an arrow key there. At the end of its list the step goes
+on to what lies past it (`Keeps::Focus`, `Keeps::Cursor`). Where it changes a
+value (`Keeps::Value`) no direction leaves that way: another side does, or the
+buttons behind. Register such a place when you
 write one, or the focus leaves it, or moves twice. `begins` names the control a
 first step goes to where `Tab` would begin at "Back".
 
-`lobby/tests/steering.rs` lays the screens out at 1280 × 720, 915 × 412 and
-844 × 390 and fails where a control cannot be reached or left by directions.
+`lobby/tests/steering.rs` lays out the front door, Play, the sheet of a new
+table, the decks, the builder and every section of the settings: for a mouse at
+1280 × 720 and 844 × 390, for fingers at 844 × 390, 915 × 412 and 1180 × 820. It
+fails where a control cannot be reached or left by directions. The rooms, the
+profile's book, the draft, Tower, replays and the operator's page are not in it.
 
 ## Testing it
 

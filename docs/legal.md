@@ -2163,8 +2163,10 @@ in hand anyway.
   "Shapes" …), never by a maker or a product.
 - A controller is recognised by its maker's number on the bus, from the public
   list of the USB ID Repository (`usb.ids`, version 2025.12.13), and by words
-  of the name it reports. Both are facts for telling devices apart, stand only
-  in `crates/baylee-client-core/src/padfamily.rs` and are never shown.
+  of the name it reports. Both are facts for telling devices apart. They stand
+  in `crates/baylee-client-core/src/padfamily.rs`, in tests that play such a
+  device and in the instructions for those (`docs/input.md`), and the client
+  never shows them.
 
 The four shapes together are known from one maker's controllers. Shown alone,
 as plain geometry and only to a player who holds such a controller, they

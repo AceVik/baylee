@@ -705,6 +705,8 @@ The player's games are the book's Games chapter, `3` from the lobby
 goes to the chapter's search. Settings is `Ctrl+,` (`Cmd+,` on macOS, `ShellAction::OpenSettings`).
 On Ranked play and Tower Echoes, `Esc` dismisses any open inner drawer/popover
 first and then returns to the previous screen, matching their Back buttons.
+`Alt+←` (`⌘[` on macOS, `ShellAction::Back`) leaves the settings where they are a
+screen of their own, as it leaves the deck builder; `Esc` leaves neither.
 
 ## Rules
 

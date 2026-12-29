@@ -164,6 +164,7 @@ pub fn install(app: &mut App) {
         .add_message::<PointerPress>()
         .add_message::<PointerClick>()
         .add_message::<spatial::Steer>()
+        .add_message::<spatial::Stayed>()
         .add_message::<baylee_client_kit::scroll::ListScrolled>()
         .init_resource::<spatial::WalkedPlaces>()
         .init_resource::<crate::pad::shell::PadKeys>()

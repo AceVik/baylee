@@ -5,7 +5,7 @@
 //!
 //! The header's own stops are the shell kit's (`WP0b`); these are the body's.
 
-use crate::shellkit::focus::spatial::{Along, Walked};
+use crate::shellkit::focus::spatial::{Along, Keeps, Walked};
 use crate::shellkit::focus::{Stop, TabOrder};
 use bevy::prelude::*;
 
@@ -367,58 +367,58 @@ const WALKED: [Walked; 9] = [
         table: HOME.name,
         ids: &[],
         along: Along::Both,
-        moves: true,
+        keeps: Keeps::Focus,
     },
     Walked {
         table: STEP.name,
         ids: &[],
         along: Along::Both,
-        moves: true,
+        keeps: Keeps::Focus,
     },
     // The book looks around itself; its top line is the header's.
     Walked {
         table: BOOK.name,
         ids: &super::profilebook::keys::STOPS,
         along: Along::Both,
-        moves: true,
+        keeps: Keeps::Focus,
     },
     Walked {
         table: super::profilebook::ORDER.name,
         ids: &[],
         along: Along::Both,
-        moves: true,
+        keeps: Keeps::Focus,
     },
     Walked {
         table: DRAFT.name,
         ids: &["pack", "sets"],
         along: Along::Both,
-        moves: true,
+        keeps: Keeps::Focus,
     },
     // The rows are one stop, and the cursor in them is the builder's.
     Walked {
         table: crate::buildui::BUILDER,
         ids: &["pool", "deck"],
         along: Along::Down,
-        moves: false,
+        keeps: Keeps::Cursor,
     },
     Walked {
         table: HISTORY.name,
         ids: &["versions"],
         along: Along::Down,
-        moves: false,
+        keeps: Keeps::Value,
     },
     Walked {
         table: HISTORY.name,
         ids: &["compare"],
         along: Along::Across,
-        moves: false,
+        keeps: Keeps::Value,
     },
     // The picture under the square is dragged by them.
     Walked {
         table: crate::settingsui::keys::SETTINGS.name,
         ids: &["picture-crop"],
         along: Along::Both,
-        moves: false,
+        keeps: Keeps::Value,
     },
 ];
 

@@ -59,6 +59,24 @@ impl Along {
     }
 }
 
+/// What an arrow does at a place that reads the arrows itself.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Keeps {
+    /// It moves the focus. Where it did not, at the end of a list, the step
+    /// goes on past it.
+    Focus,
+    /// It moves a cursor of the place's own, under one stop. The place says
+    /// [`Stayed`] at its end, and the step goes on past it.
+    Cursor,
+    /// It changes a value, which is no sign that nothing was there: another
+    /// side or `Tab` leaves the place.
+    Value,
+}
+
+/// An arrow found the cursor of a place ([`Keeps::Cursor`]) at its end.
+#[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Stayed;
+
 /// Stops whose screen reads the arrows itself.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Walked {
@@ -68,10 +86,8 @@ pub struct Walked {
     pub ids: &'static [&'static str],
     /// The arrows it reads.
     pub along: Along,
-    /// They move the focus. Where one did not, at the end of a list, the step
-    /// goes on past it. `false` where an arrow changes a value, which is no
-    /// sign that nothing was there.
-    pub moves: bool,
+    /// What it does with them.
+    pub keeps: Keeps,
 }
 
 impl Walked {
@@ -88,6 +104,19 @@ pub struct WalkedPlaces {
     walked: Vec<Walked>,
     /// A table and the stop of it that a first step goes to.
     begins: Vec<(&'static str, &'static str)>,
+}
+
+impl WalkedPlaces {
+    /// What an arrow of `way` on `stop` does, where its screen reads it. `own`
+    /// is what stands on the control: its `OwnArrows`, and that it is a slider.
+    fn theirs(&self, own: Option<(bool, bool)>, stop: Stop, way: Way) -> Option<Keeps> {
+        let (arrows, slider) = own.unwrap_or_default();
+        let place = self.walked.iter().find(|place| place.walks(stop, way));
+        match place {
+            Some(place) => Some(place.keeps),
+            None => (arrows || slider && Along::Across.has(way)).then_some(Keeps::Value),
+        }
+    }
 }
 
 /// Adds `places` to the ones that walk themselves.
@@ -255,6 +284,7 @@ pub(super) struct Waiting {
     way: Way,
     from: Stop,
     frames: u8,
+    keeps: Keeps,
 }
 
 /// Long enough for the key to arrive in the next frame and for the screen to
@@ -312,7 +342,7 @@ impl Around<'_> {
 /// Takes the steps that were asked for.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn steer(
-    mut asked: MessageReader<Steer>,
+    (mut asked, mut stayed): (MessageReader<Steer>, MessageReader<Stayed>),
     stops: StopQuery<'_, '_>,
     current: Query<&Current>,
     own: Query<(Has<OwnArrows>, Has<Slider>)>,
@@ -326,6 +356,7 @@ pub(super) fn steer(
     mut waiting: Local<Option<Waiting>>,
 ) {
     let mut ways: Vec<Steer> = asked.read().copied().collect();
+    let at_end = stayed.read().count() > 0;
     if ways.is_empty() && waiting.is_none() {
         return;
     }
@@ -345,11 +376,14 @@ pub(super) fn steer(
         && here.is_some_and(|(_, stop)| stop == wait.from)
     {
         wait.frames -= 1;
-        past = wait.frames == 0;
+        past = match wait.keeps {
+            Keeps::Cursor => at_end,
+            Keeps::Focus | Keeps::Value => wait.frames == 0,
+        };
         if past {
             let (way, pad) = (wait.way, true);
             ways.insert(0, Steer { way, pad });
-        } else {
+        } else if wait.frames > 0 {
             *waiting = Some(wait);
         }
     }
@@ -366,24 +400,21 @@ pub(super) fn steer(
             }
             return;
         };
-        let (arrows, slider) = own.get(entity).unwrap_or_default();
         if !pad && around.writing() {
             continue;
         }
-        let walked = around
-            .places
-            .walked
-            .iter()
-            .find(|place| place.walks(stop, way));
-        let theirs = arrows || walked.is_some() || slider && Along::Across.has(way);
-        if theirs && !past {
+        let theirs = around.places.theirs(own.get(entity).ok(), stop, way);
+        if let Some(keeps) = theirs
+            && !past
+        {
             if pad {
                 keys.press(ShellKey::Arrow(way));
                 visible.0 = true;
-                *waiting = walked.filter(|place| place.moves).map(|_| Waiting {
+                *waiting = (keeps != Keeps::Value).then_some(Waiting {
                     way,
                     from: stop,
                     frames: ANSWERS_IN,
+                    keeps,
                 });
             }
             continue;
@@ -402,10 +433,12 @@ pub(super) fn steer(
 
 /// Where each drawn stop of the active table leads, in the order of
 /// [`Way::ALL`], for the tests of every screen: what no step leads to, a
-/// controller cannot reach.
+/// controller cannot reach. A direction that a control keeps for its own value
+/// leads nowhere, as it does for the player.
 #[cfg(any(test, feature = "test-support", feature = "dev-control"))]
 pub fn leads(
     stops: StopQuery<'_, '_>,
+    own: Query<(Has<OwnArrows>, Has<Slider>)>,
     around: Around,
     room: Room,
 ) -> Vec<(Stop, [Option<Stop>; 4])> {
@@ -418,7 +451,13 @@ pub fn leads(
     near.iter()
         .filter(|(entity, _)| room.rect(*entity).is_some())
         .map(|(entity, stop)| {
-            let to = Way::ALL.map(|way| room.step(*entity, way, &near).and_then(named));
+            let own = own.get(*entity).ok();
+            let to = Way::ALL.map(|way| {
+                if around.places.theirs(own, *stop, way) == Some(Keeps::Value) {
+                    return None;
+                }
+                room.step(*entity, way, &near).and_then(named)
+            });
             (*stop, to)
         })
         .collect()

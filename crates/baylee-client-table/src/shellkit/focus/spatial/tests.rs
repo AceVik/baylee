@@ -73,14 +73,19 @@ impl Bench {
             .add_message::<bevy::input::keyboard::KeyboardInput>();
         super::super::install(&mut app);
         super::super::register(&mut app, &[&PAGE, &SHEET]);
+        let keeps = |ids, keeps| Walked {
+            table: PAGE.name,
+            ids,
+            along: Along::Down,
+            keeps,
+        };
         walked(
             &mut app,
-            &[Walked {
-                table: PAGE.name,
-                ids: &["walks"],
-                along: Along::Down,
-                moves: true,
-            }],
+            &[
+                keeps(&["walks"], Keeps::Focus),
+                keeps(&["rows"], Keeps::Cursor),
+                keeps(&["crop"], Keeps::Value),
+            ],
         );
         let list = app
             .world_mut()
@@ -221,6 +226,41 @@ fn a_place_that_walks_itself_gets_the_arrow_first() {
         bench.app.update();
     }
     assert_eq!(bench.here(), ("walks", 0));
+}
+
+/// Rows under one stop are left once their screen says that the cursor stood at
+/// their end, and a value is never left that way.
+#[test]
+fn rows_are_left_at_their_end_and_a_value_is_not() {
+    let mut bench = Bench::new();
+    bench.stop(PAGE.name, "rows", 0, (100.0, 300.0));
+    bench.stop(PAGE.name, "crop", 0, (220.0, 300.0));
+    bench.stop(PAGE.name, "foot", 1, (100.0, 340.0));
+    let after = |bench: &mut Bench, id: &str, end: bool| {
+        bench.focus(id, 0);
+        bench.step(Way::Down);
+        if end {
+            bench.app.world_mut().write_message(Stayed);
+        }
+        for _ in 0..5 {
+            bench.app.update();
+        }
+        bench.here()
+    };
+    assert_eq!(after(&mut bench, "rows", false), ("rows", 0), "a row on");
+    assert_eq!(after(&mut bench, "rows", true), ("foot", 1));
+    assert_eq!(after(&mut bench, "crop", true), ("crop", 0));
+    let graph = bench
+        .app
+        .world_mut()
+        .run_system_once(leads)
+        .expect("the graph");
+    let down = |id: &str| {
+        let (_, to) = graph.iter().find(|(stop, _)| stop.id == id).expect("it");
+        let at = Way::ALL.iter().position(|way| *way == Way::Down);
+        to[at.expect("down")].map(|stop| stop.id)
+    };
+    assert_eq!((down("rows"), down("crop")), (Some("foot"), None));
 }
 
 /// The graph the screens' tests read is the one that is walked.

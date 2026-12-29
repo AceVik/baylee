@@ -98,7 +98,8 @@ pub(super) fn panel(commands: &mut Commands, env: &Env, holders: &mut retained::
 }
 
 /// The footer of key hints: `↑↓ move · ↵ add · ⇧↵ other list · / search ·
-/// Space card`.
+/// Space card`. A finger is shown none of them, and a controller its buttons,
+/// whatever the layout is made for.
 fn hints(commands: &mut Commands, env: &Env) -> Entity {
     let kit = env.kit;
     let lang = env.lang();
@@ -106,7 +107,8 @@ fn hints(commands: &mut Commands, env: &Env) -> Entity {
         .spawn((
             Node {
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(6.0),
+                // More air between two hints than between a key and its word.
+                column_gap: kit.m.px(12.0),
                 flex_shrink: 1.0,
                 min_width: px_fixed(0.0),
                 overflow: Overflow::clip_x(),
@@ -127,24 +129,23 @@ fn hints(commands: &mut Commands, env: &Env) -> Entity {
         ("/", Door::Legend.into(), Phrase::BuildHintSearch),
         ("Space", Door::Send.into(), Phrase::BuildHintPreview),
     ];
-    let mut first = true;
     for (keys, pad, what) in hints {
         if what == Phrase::BuildHintOther && !other {
             continue;
         }
         if let Some(hint) = prompt::prompt(commands, kit, Some(keys), Some(pad)) {
-            // More air before a key than between it and its word, or it seems
-            // to belong to the word before.
-            let before = if first { Val::ZERO } else { kit.m.px(6.0) };
-            first = false;
             commands
                 .entity(hint)
                 .entry::<Node>()
-                .and_modify(move |mut node| node.margin = UiRect::left(before));
+                .and_modify(move |mut node| {
+                    node.margin = UiRect::ZERO;
+                    node.column_gap = kit.m.px(6.0);
+                });
+            // The word goes with its key: without one it says nothing.
+            let said = words(commands, kit, what.text(lang), kit.m.small, tokens::MUTED);
+            commands.entity(hint).add_child(said);
             commands.entity(row).add_child(hint);
         }
-        let said = words(commands, kit, what.text(lang), kit.m.small, tokens::MUTED);
-        commands.entity(row).add_child(said);
     }
     row
 }
@@ -808,7 +809,7 @@ pub(super) fn list(commands: &mut Commands, holder: Entity, env: &Env) {
             Pickable::IGNORE,
         ))
         .id();
-    if env.layout == Layout::Columns && !kit.m.touch() {
+    if env.layout == Layout::Columns {
         let hint_row = hints(commands, env);
         commands.entity(foot).add_child(hint_row);
     }

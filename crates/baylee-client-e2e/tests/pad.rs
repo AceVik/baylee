@@ -1,6 +1,7 @@
 //! A controller in hand: from the front door to a duel without a mouse or a
 //! key, and what the prompts show for each kind. `docs/input.md`.
 use baylee_client_e2e::prelude::*;
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 /// A maker's number on the bus and the family it stands for.
@@ -10,6 +11,13 @@ const KINDS: [(&str, Option<u16>, &str); 4] = [
     ("Pro Controller", Some(0x057e), "letters-right"),
     ("USB Gamepad", None, "neutral"),
 ];
+
+/// The layout of a telephone or a tablet, which is made for fingers.
+fn laid_out_for_fingers(client: &Client) -> Result<()> {
+    let touch = serde_json::json!({"input": "touch"});
+    client.devctl().post("shell", &touch)?;
+    Ok(())
+}
 
 /// Every kind in turn on one screen, one picture each.
 fn each_kind(client: &mut Client, place: &str) -> Result<()> {
@@ -30,8 +38,11 @@ fn each_kind(client: &mut Client, place: &str) -> Result<()> {
 
 /// From the front door over the settings, a deck and the sheet of a new table
 /// to the first hand of a duel.
-fn from_the_front_door_to_a_duel(launch: Launch) {
+fn from_the_front_door_to_a_duel(launch: Launch, fingers: bool) {
     e2e::run_with(launch, |client| {
+        if fingers {
+            laid_out_for_fingers(client)?;
+        }
         client.settled()?;
         client.pad_connect("Wireless Controller", Some(0x054c))?;
         ensure!(
@@ -82,6 +93,17 @@ fn from_the_front_door_to_a_duel(launch: Launch) {
         client.pad_walk("pool", 0)?;
         each_kind(client, "builder")?;
         client.pad_connect("Wireless Controller", Some(0x054c))?;
+        client.pad_press("north")?;
+        client.wait_until("the card's window", |s| {
+            s.at_rest() && s.control("Build(PickerClose)").is_some()
+        })?;
+        client.settled()?;
+        client.screenshot("card")?;
+        client.pad_press("east")?;
+        client.wait_until("the builder again", |s| {
+            s.at_rest() && s.control("Build(PickerClose)").is_none()
+        })?;
+        client.settled()?;
         client.pad_press("east")?;
         client.wait_until("the decks again", |s| s.control("Decks(NewDeck)").is_some())?;
         // Out of the book, or from the page to the place before it.
@@ -115,28 +137,37 @@ fn from_the_front_door_to_a_duel(launch: Launch) {
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn a_controller_plays_at_a_desk() {
-    from_the_front_door_to_a_duel(Launch::new());
+    from_the_front_door_to_a_duel(Launch::new(), false);
 }
 
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn a_controller_plays_on_a_phone() {
-    from_the_front_door_to_a_duel(Launch::new().viewport(Viewport::PHONE).lang("de"));
+    from_the_front_door_to_a_duel(Launch::new().viewport(Viewport::PHONE).lang("de"), true);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn a_controller_plays_on_a_tablet() {
+    let tablet = Viewport::new("tablet", 1180, 820);
+    from_the_front_door_to_a_duel(Launch::new().viewport(tablet), true);
 }
 
 /// The sheet of a new table, whose lead action wears the button that sends.
-/// `fingers`: laid out for them, as a telephone and a tablet are.
 fn a_new_table(launch: Launch, fingers: bool) {
     e2e::run_with(launch, |client| {
         if fingers {
-            let touch = serde_json::json!({"input": "touch"});
-            client.devctl().post("shell", &touch)?;
+            laid_out_for_fingers(client)?;
         }
         client.play_offline()?;
         client.click(press("Play(CreateTable)"))?;
         client.wait_until("the sheet", |s| s.control("Play(Open)").is_some())?;
         client.settled()?;
         client.pad_connect("USB Gamepad", None)?;
+        // Three chairs are chosen, and the ring passes over two on its way.
+        client.pad_walk("players", 1)?;
+        client.pad_press("south")?;
+        client.settled()?;
         client.pad_walk("players", 0)?;
         each_kind(client, "sheet")?;
         client.pad_press("north")?;
@@ -145,6 +176,14 @@ fn a_new_table(launch: Launch, fingers: bool) {
         })?;
         client.steady_control("Room(StartRoom(0))")?;
         client.screenshot("room")?;
+        let screen = client.screen()?;
+        let chairs: BTreeSet<_> = screen
+            .controls()
+            .iter()
+            .filter(|control| control.press.starts_with("Room(Inspect("))
+            .map(|control| control.press.clone())
+            .collect();
+        ensure!(chairs.len() == 3, "three were chosen: {chairs:?}");
         Ok(())
     });
 }
