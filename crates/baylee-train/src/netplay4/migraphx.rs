@@ -58,7 +58,7 @@ pub(super) fn open(
         matches!(depth, 0 | 11),
         "MIGraphX has no G3 lane at K{depth}"
     );
-    super::fixed_g3::open(path, hw, depth, d_model, shape)
+    super::fixed_g3::open(path, hw, depth, d_model, shape, || Ok(()))
 }
 
 #[cfg(test)]

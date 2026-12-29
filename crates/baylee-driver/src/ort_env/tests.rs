@@ -20,6 +20,33 @@ fn relu() -> ort::Result<Model> {
 }
 
 #[test]
+fn cached_graph_needs_a_successful_post_commit_check() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("relu.onnx");
+    let writer = Session::builder(environment()?)?
+        .with_auto_device(AutoDevicePolicy::PreferCPU)
+        .map_err(ort_error)?
+        .with_optimized_model_path(&file)
+        .map_err(ort_error)?;
+    relu()?.into_session(&writer)?;
+    let hw = HardwareConfig {
+        accelerator: AcceleratorKind::Cpu,
+        coreml_cache_key: Some("a".repeat(64)),
+        ..HardwareConfig::default()
+    };
+    assert!(build_session(&file, &hw, 1).is_err());
+    let error = build_checked_session_with(&file, &hw, 1, Ok, |session| {
+        assert_eq!(session.inputs()[0].name(), "x");
+        anyhow::bail!("source changed")
+    })
+    .unwrap_err();
+    assert_eq!(error.to_string(), "source changed");
+    let serialized = serde_json::to_value(hw)?;
+    assert!(serialized.get("coreml_cache_key").is_none());
+    Ok(())
+}
+
+#[test]
 fn migraphx_placement_rejects_even_one_cpu_node() -> anyhow::Result<()> {
     // Omit all accelerators so the node must land on the implicit CPU EP.
     // An earlier benchmark override must not weaken the final placement check.

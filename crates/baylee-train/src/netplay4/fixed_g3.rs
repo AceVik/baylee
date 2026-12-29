@@ -28,18 +28,37 @@ pub(super) fn open(
     depth: u8,
     d_model: usize,
     shape: Extents,
+    verify: impl FnOnce() -> anyhow::Result<()>,
 ) -> anyhow::Result<Session> {
     let dimensions = overrides(shape)?;
     #[allow(
         clippy::result_large_err,
         reason = "ort returns the session builder with its error"
     )]
-    let session = baylee_driver::ort_env::build_session_with(path, hw, 1, |mut builder| {
-        for (name, value) in dimensions {
-            builder = builder.with_dimension_override(name, value)?;
-        }
-        Ok(builder)
-    })?;
+    baylee_driver::ort_env::build_checked_session_with(
+        path,
+        hw,
+        1,
+        |mut builder| {
+            for (name, value) in dimensions {
+                builder = builder.with_dimension_override(name, value)?;
+            }
+            Ok(builder)
+        },
+        |session| {
+            check_shapes(session, depth, d_model, shape)?;
+            abi::validate(session, 11)?;
+            verify()
+        },
+    )
+}
+
+fn check_shapes(
+    session: &Session,
+    depth: u8,
+    d_model: usize,
+    shape: Extents,
+) -> anyhow::Result<()> {
     // Unknown override names can be ignored by a runtime. Verify the
     // actual committed inputs before this session can receive any row.
     let inputs = expected_inputs(d_model, shape);
@@ -62,7 +81,7 @@ pub(super) fn open(
             "K{depth} {name} requires fixed dimensions {expected:?}, got {actual:?}"
         );
     }
-    Ok(session)
+    Ok(())
 }
 
 fn expected_inputs(d_model: usize, shape: Extents) -> [(&'static str, Vec<usize>); 19] {

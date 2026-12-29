@@ -67,6 +67,11 @@ fn exercise(
     )?;
     eprintln!("{device:?} K0+K11 open {:?}", started.elapsed());
     ensure!(
+        net.driver_config()
+            .is_some_and(|hw| hw.accelerator == hardware.accelerator && hw.device == Some(device)),
+        "the primary provider fell back during startup"
+    );
+    ensure!(
         net.model.encoder_version == 11 && net.model.identity.precision.is_none(),
         "requires FP32 E11"
     );

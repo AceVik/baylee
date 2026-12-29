@@ -7,10 +7,14 @@ use super::{
 };
 use crate::netplay4::{ModelFiles, fixed_g3, inference::Extents};
 use anyhow::{Context as _, ensure};
-use baylee_driver::{AcceleratorKind as Ep, GraphPrecision, HardwareConfig, selection::Device};
+use baylee_driver::{
+    AcceleratorKind as Ep, GraphPrecision, HardwareConfig,
+    selection::{Device, select_from, targets},
+};
 use ort::session::Session;
 use sha2::{Digest, Sha256};
 use std::path::Path;
+use std::time::Instant;
 
 pub(super) const SHAPE: Extents = Extents {
     entities: 64,
@@ -41,18 +45,67 @@ impl Fallback {
 }
 
 impl BatchedNet4 {
+    /// An explicitly requested provider may still allow a portable retry.
+    /// Auto handles failed candidates itself, outside this function.
+    pub(super) fn requested_coreml(
+        model: ModelFiles,
+        request: &HardwareConfig,
+        depth: u8,
+        limits: BatchLimits4,
+        slots: usize,
+    ) -> anyhow::Result<Self> {
+        ensure!(
+            model.identity.uses_g3_depths()
+                && model.encoder_version == 11
+                && model.identity.precision.is_none()
+                && request.precision != GraphPrecision::Fp16,
+            "fixed Core ML requires an FP32 Encoder 11 G3 export"
+        );
+        model.identity.validate_thinking_steps(depth)?;
+        ensure!(
+            request.device != Some(Device::Cpu),
+            "invalid Core ML device"
+        );
+        if !request.graceful_cpu_fallback {
+            return Self::coreml_g3(model, request, request, depth);
+        }
+        let unit = request.device.unwrap_or(Device::Accelerator);
+        let mut inventory = targets([Ep::CoreMl, Ep::WebGpu, Ep::Cpu]);
+        inventory.retain(|t| t.provider != Ep::CoreMl || t.device == unit);
+        let base = HardwareConfig {
+            accelerator: Ep::Auto,
+            coreml_cache_key: None,
+            ..request.clone()
+        };
+        let selection = select_from(
+            &base,
+            &inventory,
+            |candidate| {
+                if candidate.accelerator == Ep::CoreMl {
+                    return Self::coreml_g3(model.clone(), candidate, request, depth);
+                }
+                let mut net = Self::driver(model.clone(), limits, candidate, slots);
+                net.open_g3_lanes(depth)?;
+                Ok(net)
+            },
+            |net| {
+                let start = Instant::now();
+                let choice = net.probe_g3_pair(depth)?;
+                Ok((start.elapsed(), choice))
+            },
+        )?;
+        if selection.target.provider != Ep::CoreMl {
+            eprintln!("G3 Core ML unavailable, selected {:?}", selection.target);
+        }
+        Ok(selection.model)
+    }
+
     pub(super) fn coreml_g3(
         model: ModelFiles,
         candidate: &HardwareConfig,
         request: &HardwareConfig,
         depth: u8,
     ) -> anyhow::Result<Self> {
-        ensure!(
-            model.encoder_version == 11
-                && model.identity.precision.is_none()
-                && candidate.precision != GraphPrecision::Fp16,
-            "fixed Core ML requires an FP32 Encoder 11 G3 export"
-        );
         let hw = HardwareConfig {
             device: Some(candidate.device.unwrap_or(Device::Accelerator)),
             precision: GraphPrecision::Fp32,
@@ -98,7 +151,9 @@ pub(super) fn open(
         .context("missing G3 graph digest")?;
     let mut hw = hw.clone();
     hw.coreml_cache_key = Some(cache_key(digest, depth, SHAPE, hw.device, ort::info()));
-    fixed_g3::open(path, &hw, depth, model.d_model, SHAPE)
+    fixed_g3::open(path, &hw, depth, model.d_model, SHAPE, || {
+        identity::verify_depth_graph(path, depth, &model.identity)
+    })
 }
 
 /// One lazy, dynamic session at most. A failed WebGPU session is dropped

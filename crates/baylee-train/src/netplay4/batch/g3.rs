@@ -99,7 +99,7 @@ impl BatchedNet4 {
         };
         let (model, _) = ModelFiles::read(&resolved, catalog.into())?;
         let net = if hardware.accelerator == AcceleratorKind::CoreMl {
-            Self::coreml_g3(model, hardware, hardware, thinking_steps)?
+            Self::requested_coreml(model, hardware, thinking_steps, limits, worker_slots)?
         } else {
             let mut net = Self::driver(model, limits, hardware, worker_slots);
             net.open_g3_lanes(thinking_steps)?;

@@ -318,6 +318,26 @@ pub fn build_session_with(
     worker_slots: usize,
     adjust: impl FnOnce(SessionBuilder) -> BuilderResult,
 ) -> anyhow::Result<Session> {
+    anyhow::ensure!(
+        hw.coreml_cache_key.is_none(),
+        "cached Core ML sessions require a graph verifier"
+    );
+    build_checked_session_with(path, hw, worker_slots, adjust, |_| Ok(()))
+}
+
+/// Like [`build_session_with`], with a final graph check before publishing
+/// compiled artifacts. The caller verifies the exact source digest before
+/// this call, then checks the input contract and digest again in `verify`.
+///
+/// # Errors
+/// A session or verification failure leaves the cache entry unpublished.
+pub fn build_checked_session_with(
+    path: &Path,
+    hw: &HardwareConfig,
+    worker_slots: usize,
+    adjust: impl FnOnce(SessionBuilder) -> BuilderResult,
+    verify: impl FnOnce(&Session) -> anyhow::Result<()>,
+) -> anyhow::Result<Session> {
     let accel = hw.effective_accelerator();
     let strict_migraphx = accel == AcceleratorKind::MiGraphX && !hw.graceful_cpu_fallback;
     let eps = build_execution_providers(hw, accel)?;
@@ -356,14 +376,16 @@ pub fn build_session_with(
             .map_err(ort_error)?;
     }
     if strict_migraphx {
-        return require_migraphx_graph(builder)?
+        let session = require_migraphx_graph(builder)?
             .commit_from_file(path)
             .with_context(|| {
                 format!(
                     "loading {} on MIGraphX with CPU fallback disabled",
                     path.display()
                 )
-            });
+            })?;
+        verify(&session)?;
+        return Ok(session);
     }
     let probe = hw
         .device
@@ -387,6 +409,7 @@ pub fn build_session_with(
     if probe {
         placement::check(&session, provider.context("missing requested G3 provider")?)?;
     }
+    verify(&session)?;
     #[cfg(all(feature = "coreml", unix))]
     if let Some(cache) = eps.cache {
         cache.publish()?;

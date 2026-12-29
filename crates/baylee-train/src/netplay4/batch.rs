@@ -522,7 +522,8 @@ impl BatchedNet4 {
         let session = match &self.provider {
             Provider::Driver(hw, slots) => load_session_with_hardware(&path, hw, *slots)?,
             Provider::Threads => load_session_threads(&path, self.intra)?,
-            Provider::CoreMl { hw, .. } => coreml::open(&self.model, &path, hw, depth)?,
+            // The final ABI and file checks happen inside the cache lock.
+            Provider::CoreMl { hw, .. } => return coreml::open(&self.model, &path, hw, depth),
             Provider::MiGraphX { hw, .. } => {
                 migraphx::open(&path, hw, depth, self.model.d_model, migraphx::SHAPE)?
             }

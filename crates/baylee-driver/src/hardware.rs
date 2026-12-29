@@ -200,7 +200,7 @@ pub struct HardwareConfig {
     pub device: Option<crate::selection::Device>,
     /// Digest of the verified graph, fixed dimensions and runtime contract.
     /// Only meaningful for a private, explicitly enabled Core ML cache.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
     pub coreml_cache_key: Option<String>,
     /// Graph precision policy (`Auto`, `Fp16`, or `Fp32`).
     pub precision: GraphPrecision,

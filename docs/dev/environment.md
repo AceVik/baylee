@@ -547,8 +547,7 @@ Keys only from the variable a profile names (`key_env`) or the OS credential sto
 - For the ignored G3 Core ML integration tests, set `BAYLEE_G3_EXPORT` to
   the verified FP32 export directory and `BAYLEE_G3_COREML_UNIT` to
   `gpu`, `npu` or `all`.
-- For the ranked runner,
-  `BAYLEE_LIVE_SWAP_DIR` opts a ranked MIGraphX process into lossless paging
+- `BAYLEE_LIVE_SWAP_DIR` opts a ranked MIGraphX process into lossless paging
   of per-seat recurrent state. Use an absolute private path on local disk
   under the service's state directory. Unset disables this pool.
 - `train_ops pipeline --manifest <path>` specifies every stage as a literal

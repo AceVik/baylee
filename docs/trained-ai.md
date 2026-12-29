@@ -4228,7 +4228,9 @@ row uses B1 E64 M48 C32 P32 R8 Q8 and masks the padding. Auto sends a larger
 row intact to a separate dynamic session in that worker, first trying WebGPU
 then CPU if allowed. The worker keeps that session for later large rows.
 An explicitly pinned, strict Core ML worker rejects oversize rows before
-queueing. Core ML does not enable the MIGraphX stack or menu transformations.
+queueing. With graceful fallback enabled, an explicit Core ML request can
+also switch to WebGPU or CPU if it fails startup. Core ML does not enable
+the MIGraphX stack or menu transformations.
 
 First compilation can take several minutes. Set `BAYLEE_COREML_CACHE_DIR`
 to a private local directory as described in `docs/dev/environment.md` to
