@@ -140,8 +140,8 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
     let control = if view.builds.phone {
         out.words(Phrase::AntiAliasingLocked.text(lang), true)
     } else {
-        let web = view.builds.web;
-        let offered = AntiAliasing::offered(web);
+        let two = view.two_samples;
+        let offered = AntiAliasing::offered(two);
         let names: Vec<_> = offered
             .iter()
             .map(|one| anti_aliasing_name(*one, lang))
@@ -149,7 +149,7 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
         out.seg(
             "anti-aliasing",
             &names,
-            index(offered, &g.anti_aliasing.on(web)),
+            index(offered, &g.anti_aliasing.on(two)),
             |i| Press::Settings(SettingsPress::AntiAliasing(offered[i])),
         )
     };
