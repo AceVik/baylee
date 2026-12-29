@@ -1,6 +1,6 @@
 //! Artwork on a computer and a phone: a cache on disk, filled over HTTPS by the
 //! workers that need it.
-
+use super::{CURRENT, ORIGIN, PRIOR};
 use baylee_media::{Catalog, MAX_SIGNED_BYTES, Scene, baseline, catalog};
 use std::{
     fs,
@@ -10,15 +10,12 @@ use std::{
     time::Duration,
 };
 
-const ORIGIN: &str = "https://raw.githubusercontent.com/AceVik/baylee/media-v1";
 // The first public movies are already available at immutable URLs.
 const FIRST: &str = concat!(
     "https://raw.githubusercontent.com/AceVik/baylee/",
     "18065fb5f1770e3d446f5af8644bc2d91cb4e24a/",
     "crates/baylee-client-table/src/vista/loops/"
 );
-const CURRENT: &str = "catalog.bin";
-const PRIOR: &str = "prior.bin";
 
 pub(crate) fn scene_url(scene: &Scene, name: &str) -> String {
     if baseline().revision == 1 && baseline().scenes.contains(scene) {
@@ -90,7 +87,20 @@ fn latest() -> Option<Vec<u8>> {
     (response.status == 200).then_some(response.bytes)
 }
 
-pub(super) fn refresh() {
+/// [`installed`], as whoever can wait for a browser asks for it.
+#[allow(clippy::unused_async)] // a page waits
+pub(super) async fn kept() -> &'static Catalog {
+    installed()
+}
+
+/// [`refresh`], asked in the same way.
+#[allow(clippy::unused_async)] // a page waits
+pub(super) async fn refreshed() {
+    refresh();
+}
+
+/// Check for new signed approvals once per launch. Call on a worker only.
+pub fn refresh() {
     static CHECKED: OnceLock<()> = OnceLock::new();
     installed();
     if !network_allowed() || !baylee_media::configured() {

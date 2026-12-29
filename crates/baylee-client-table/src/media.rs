@@ -5,14 +5,29 @@ pub use baylee_media::approved;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) use baylee_media::baseline;
 pub(crate) use baylee_media::catalog;
+
+// PLATFORM(browser): a page's requests go by its own rules and its files into its browser's store.
+#[cfg(not(target_arch = "wasm32"))]
+mod native;
+#[cfg(target_arch = "wasm32")]
+mod page;
+#[cfg(not(target_arch = "wasm32"))]
+use native as back;
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::refresh;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{network_allowed, publish, scene_url};
 #[cfg(target_arch = "wasm32")]
-pub(crate) use page::{digest, fetch};
-
-// PLATFORM(browser): a page asks the gateway it came from, under the page's own rules.
+use page as back;
 #[cfg(target_arch = "wasm32")]
-mod page;
+pub(crate) use page::{digest, fetch, is_published, keep_film, kept_film, scene_url};
+
+/// Where newer artwork is published.
+const ORIGIN: &str = "https://raw.githubusercontent.com/AceVik/baylee/media-v1";
+/// The signed catalog, there and among the files kept here.
+const CURRENT: &str = "catalog.bin";
+/// The one it replaced here.
+const PRIOR: &str = "prior.bin";
 
 /// A film's name where films lie by content: on the media branch and beside a
 /// page (`cargo dev web-staging`). `name` is what the repository calls it.
@@ -23,18 +38,16 @@ pub(crate) fn file_name(scene: &baylee_media::Scene, name: &str) -> String {
 
 /// The approvals this device holds, the newest first: what a cached film may
 /// be played under before anything is asked of the network.
-pub(crate) fn held() -> Vec<&'static baylee_media::Catalog> {
-    // PLATFORM(browser): a page keeps no files of its own to look through;
-    // the approvals it was published with are `catalog`'s.
-    #[cfg(target_arch = "wasm32")]
-    return Vec::new();
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let installed = native::installed();
-        let previous = baylee_media::previous().unwrap_or_else(baylee_media::baseline);
-        // Another worker may already have completed the update.
-        vec![catalog(), installed, previous, baylee_media::baseline()]
-    }
+pub(crate) async fn held() -> Vec<&'static baylee_media::Catalog> {
+    let installed = back::kept().await;
+    let previous = baylee_media::previous().unwrap_or_else(baylee_media::baseline);
+    // Another worker may already have completed the update.
+    vec![catalog(), installed, previous, baylee_media::baseline()]
+}
+
+/// Looks for new signed approvals, once per launch.
+pub(crate) async fn refreshed() {
+    back::refreshed().await;
 }
 
 /// The revision of the approvals in force: a picture refused under one may be
@@ -43,15 +56,3 @@ pub(crate) fn held() -> Vec<&'static baylee_media::Catalog> {
 pub fn revision() -> u64 {
     catalog().revision
 }
-
-/// Check for new signed approvals once per launch. Call on a worker only.
-pub fn refresh() {
-    // PLATFORM-TODO(browser): a page plays the films it was published with. A newer signed
-    // revision reaches it with the next release; its rules allow it no other origin, so the
-    // gateway would have to hand the revision on.
-    #[cfg(not(target_arch = "wasm32"))]
-    native::refresh();
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-mod native;
