@@ -139,6 +139,9 @@ struct Words(u8);
 struct ModePill;
 #[derive(Component)]
 struct ModePillText;
+/// The word between the two wings of the line-up.
+#[derive(Component)]
+struct Crest;
 #[derive(Component)]
 struct Exit;
 
@@ -1120,6 +1123,7 @@ const fn word_size(word: u8) -> f32 {
 
 /// The mode's badge, and the smallest of the words.
 const PILL_SIZE: f32 = 11.5;
+const CREST_SIZE: f32 = 13.5;
 
 /// On a phone the lines under the dial would reach into it and be too small
 /// to read, and the button too small to press: the steps give up their line,
@@ -1133,8 +1137,11 @@ fn fit_a_phone(
         Option<Res<UiScale>>,
         Option<Res<crate::shellkit::InputClass>>,
     ),
-    mut words: Query<(&Words, &mut Node, &mut TextFont), (Without<Exit>, Without<ModePillText>)>,
-    mut pill: Query<&mut TextFont, With<ModePillText>>,
+    mut words: Query<
+        (&Words, &mut Node, &mut TextFont),
+        (Without<Exit>, Without<ModePillText>, Without<Crest>),
+    >,
+    mut marks: Query<(&mut TextFont, Has<Crest>), Or<(With<ModePillText>, With<Crest>)>>,
     mut exit: Query<&mut Node, (With<Exit>, Without<Words>)>,
 ) {
     let Ok(window) = windows.single() else { return };
@@ -1159,8 +1166,8 @@ fn fit_a_phone(
             font.font_size = size;
         }
     }
-    for mut font in &mut pill {
-        let size = size(PILL_SIZE);
+    for (mut font, crest) in &mut marks {
+        let size = size(if crest { CREST_SIZE } else { PILL_SIZE });
         if font.font_size != size {
             font.font_size = size;
         }

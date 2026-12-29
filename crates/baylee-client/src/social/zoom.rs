@@ -145,6 +145,20 @@ pub(crate) fn finger(v: f32) -> f32 {
     v.max(ZOOM.with(Cell::get).1.least)
 }
 
+/// The least side of a control that otherwise fits what it holds: a
+/// finger's, and none of its own under a pointer. Not for a text node, whose
+/// words take a least height for their own (see [`rim`]).
+pub(crate) fn least() -> Val {
+    let side = finger(0.0);
+    if side > 0.0 { zpx(side) } else { Val::Auto }
+}
+
+/// The padding over and under one line of letters of `pt`: `v`, or as much
+/// as makes a finger's control of the line and keeps it in the middle.
+pub(crate) fn rim(pt: f32, v: f32) -> Val {
+    zpx(((finger(0.0) - pt * 1.2) * 0.5).max(v))
+}
+
 /// Whether the open window is a phone's sheet, which nothing moves or
 /// resizes.
 pub(crate) fn a_sheet() -> bool {
@@ -216,7 +230,14 @@ mod tests {
                 assert!(z(finger(side)) * PHONE_UNIT >= HIT - 1e-3, "{step:?}");
             }
             assert!(a_sheet());
+            assert_eq!(least(), zpx(zoom.1.least));
+            let (Val::Px(rim), line) = (rim(12.0, 5.0), z(12.0 * 1.2)) else {
+                panic!("a rim in pixels");
+            };
+            assert!((rim * 2.0 + line) * PHONE_UNIT >= HIT - 1e-3, "{step:?}");
         }
+        // A least height of nothing would let a text node's own words go.
+        assert_eq!((least(), rim(12.0, 5.0)), (Val::Auto, Val::Px(5.0)));
         let tablet = Zoom::of(&ShellMetrics::of(touch(1280.0, 889.0), TextSize::M));
         assert!(!tablet.1.sheet && (tablet.0 - 1.0).abs() < 1e-6);
         assert!((tablet.1.least - HIT).abs() < 1e-3);

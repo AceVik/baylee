@@ -349,10 +349,11 @@ fn spawn_center_crest(
             ))
             .with_children(|pill| {
                 pill.spawn((
+                    super::super::Crest,
                     Text::new(label),
                     TextFont {
                         font: fonts.serif.clone().into(),
-                        font_size: 13.5.into(),
+                        font_size: super::super::CREST_SIZE.into(),
                         ..default()
                     },
                     TextColor(accent),

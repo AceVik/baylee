@@ -184,9 +184,7 @@ fn mount(
             Node {
                 flex_grow: 1.0,
                 min_width: zpx(0.0),
-                min_height: fpx(0.0),
-                align_items: AlignItems::Center,
-                padding: UiRect::new(zpx(0.0), zpx(4.0), zpx(3.0), zpx(3.0)),
+                padding: UiRect::new(zpx(0.0), zpx(4.0), rim(inks.pt, 3.0), rim(inks.pt, 3.0)),
                 ..default()
             },
         ))
@@ -295,7 +293,7 @@ fn suggestions(
                 UiButton,
                 ChatPress::Suggestion(i),
                 Node {
-                    min_height: fpx(0.0),
+                    min_height: least(),
                     align_items: AlignItems::Center,
                     padding: UiRect::axes(zpx(8.0), zpx(3.0)),
                     border_radius: BorderRadius::all(Val::Px(

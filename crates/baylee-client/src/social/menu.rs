@@ -4,7 +4,7 @@
 //! sender's name writes to them.
 
 use super::friend_table::Visit;
-use super::zoom::{fpx, z, zpx};
+use super::zoom::{fpx, least, z, zpx};
 use crate::ui_button::{Clicks, TouchHelp, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{ChatPhrase, Intent, LineKey, LineKind, LineState, Reaction};
@@ -808,7 +808,7 @@ fn spawn_row_menu_item(
             press,
             Node {
                 width: Val::Percent(100.0),
-                min_height: fpx(0.0),
+                min_height: least(),
                 flex_shrink: 0.,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,

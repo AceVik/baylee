@@ -205,7 +205,7 @@ pub(super) fn hidden_notice(
                 align_items: AlignItems::Center,
                 column_gap: zpx(8.0),
                 flex_shrink: 0.0,
-                min_height: fpx(0.0),
+                min_height: least(),
                 padding: UiRect::axes(zpx(9.0), zpx(7.0)),
                 border_radius: BorderRadius::all(zpx(crate::shellkit::tokens::RADIUS_CONTROL)),
                 ..default()

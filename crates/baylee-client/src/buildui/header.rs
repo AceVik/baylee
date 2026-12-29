@@ -306,7 +306,7 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
             hint,
             &[],
             (
-                Press::Build(BuildPress::ToggleHeaderMenu),
+                Press::Build(BuildPress::ToggleMoreMenu),
                 stop("delete"),
                 super::focus::MenuOpener(BuildMenu::Header),
             ),

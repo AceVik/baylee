@@ -256,7 +256,7 @@ impl ContextBar {
                 Node {
                     flex_shrink: 0.,
                     align_items: AlignItems::Center,
-                    min_height: fpx(0.0),
+                    min_height: least(),
                     padding: UiRect::horizontal(zpx(8.)),
                     border_radius: BorderRadius::all(zpx(6.)),
                     ..default()

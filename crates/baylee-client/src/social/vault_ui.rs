@@ -12,7 +12,7 @@ use bevy::{
 };
 use zeroize::Zeroizing;
 
-use super::zoom::{fpx, z, zpx};
+use super::zoom::{fpx, least, z, zpx};
 use super::{
     ChatUi, InfoState, SocialHost,
     vault_access::{self, Choice, Error},
@@ -484,7 +484,7 @@ fn draw(
             let mark = commands
                 .spawn((
                     Text::new(if shut.is_some() {
-                        format!("{} {}", glyph::CHAT, '\u{f071}')
+                        format!("{}{}", glyph::CHAT, '\u{f071}')
                     } else {
                         glyph::LOCK.to_string()
                     }),
@@ -524,7 +524,7 @@ fn draw(
                 bottom: zpx(12.0),
                 left: left.unwrap_or(zpx(12.0)),
                 min_height: fpx(44.0),
-                min_width: fpx(0.0),
+                min_width: least(),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 padding: UiRect::all(zpx(10.0)),

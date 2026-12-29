@@ -28,7 +28,12 @@ impl Found {
     /// A picture of the place at every size, and what is too small on it.
     /// Only a phone is held to the sizes; the others are for the eye.
     fn look(&mut self, client: &mut Client, place: &str) -> Result<()> {
-        for view in PHONES.into_iter().chain(OTHERS) {
+        let views: Vec<_> = PHONES.into_iter().chain(OTHERS).collect();
+        self.look_at(client, place, &views)
+    }
+
+    fn look_at(&mut self, client: &mut Client, place: &str, views: &[Viewport]) -> Result<()> {
+        for &view in views {
             if under_a_mouse() && PHONES.contains(&view) {
                 continue;
             }
@@ -38,15 +43,17 @@ impl Found {
                 self.measure(&client.screen()?, place, view);
             }
         }
-        client.resize(PHONES[0])?;
+        client.resize(between())?;
         Ok(())
     }
 
     /// The same for a place that never comes to rest, at one size.
     fn glance(&mut self, client: &mut Client, place: &str) -> Result<()> {
         std::thread::sleep(Duration::from_millis(1200));
-        client.screenshot(&format!("{place}-{}", PHONES[0].name))?;
-        self.measure(&client.screen()?, place, PHONES[0]);
+        client.screenshot(&format!("{place}-{}", between().name))?;
+        if !under_a_mouse() {
+            self.measure(&client.screen()?, place, between());
+        }
         Ok(())
     }
 
@@ -135,6 +142,15 @@ fn under_a_mouse() -> bool {
     std::env::var("BAYLEE_E2E_SIZES").is_ok_and(|v| v == "mouse")
 }
 
+/// The size a walk goes on at between its pictures.
+fn between() -> Viewport {
+    if under_a_mouse() {
+        OTHERS[1]
+    } else {
+        PHONES[0]
+    }
+}
+
 fn hands(client: &Client) -> Result<()> {
     let input = if under_a_mouse() { "pointer" } else { "touch" };
     stage(client, &json!({"input": input}))
@@ -220,9 +236,14 @@ fn deck_places() {
         })?;
         client.settled()?;
         found.look(client, "builder")?;
-        go(client, "Build(ToggleHeaderMenu)")?;
-        found.look(client, "builder-menu")?;
-        go(client, "Build(ToggleHeaderMenu)")?;
+        if !under_a_mouse() {
+            // The phone's own menu: a wider header has these side by side.
+            client.resize(PHONES[0])?;
+            go(client, "Build(ToggleMoreMenu)")?;
+            client.screen()?.expect_shows("Importieren")?;
+            found.look_at(client, "builder-menu", &PHONES)?;
+            client.click(press("Build(CloseMenu)"))?;
+        }
         let card = pool
             .controls()
             .iter()
@@ -337,7 +358,6 @@ fn chat_places() {
 #[ignore = "photographs and measures the cover over an opening table"]
 fn on_the_way_to_a_table() {
     e2e::run_with(launch(), |client| {
-        let mut found = Found::default();
         hands(client)?;
         go(client, "Front(PlayOffline)")?;
         client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
@@ -348,8 +368,34 @@ fn on_the_way_to_a_table() {
         client.settled()?;
         client.click(press("Room(StartRoom(0))"))?;
         client.wait_until("the table opening", |s| s.at("/phase") == "Opening")?;
-        found.glance(client, "cover")?;
-        found.told(client)
+        std::thread::sleep(Duration::from_millis(1200));
+        client.screenshot("cover-phone")?;
+        let screen = client.screen()?;
+        ensure!(
+            screen.at("/phase") == "Opening",
+            "the table opened too soon"
+        );
+        // The table is drawn under it already, so only the cover's own words
+        // and its one button are held to the sizes here.
+        for word in ["Zur Lobby", "Ein Tisch", "FFA"] {
+            let node = screen
+                .nodes()
+                .iter()
+                .find(|n| {
+                    n.text
+                        .as_ref()
+                        .is_some_and(|t| t.replace(' ', "").starts_with(&word.replace(' ', "")))
+                })
+                .with_context(|| format!("no {word:?} on the cover"))?;
+            let font = node.font.context("a word without a size")?;
+            ensure!(font >= LETTERS - 0.05, "{word:?} at {font:.1} points");
+            if word == "Zur Lobby" {
+                let button = node.parent.map(|at| screen.nodes()[at].rect);
+                let button = button.context("the way back is no button")?;
+                ensure!(button.h >= TARGET - 0.5, "the way back at {button}");
+            }
+        }
+        Ok(())
     });
 }
 

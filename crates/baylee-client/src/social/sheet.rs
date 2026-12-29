@@ -4,7 +4,7 @@
 //! privacy settings (who may whisper, requests, sharing the table, history,
 //! sounds, this account's devices, blocked players).
 
-use super::zoom::{fpx, z, zpx};
+use super::zoom::{fpx, least, z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{ChatPhrase, ChatTab, ConvId, Intent, KeyHome, Social};
@@ -294,7 +294,7 @@ fn toned(
             UiButton,
             press,
             Node {
-                min_height: fpx(0.0),
+                min_height: least(),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 padding: UiRect::axes(zpx(10.0), zpx(5.0)),
