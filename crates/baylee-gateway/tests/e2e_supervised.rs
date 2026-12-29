@@ -205,6 +205,38 @@ async fn a_supervised_gateway_tells_its_administrator_how_it_stands() {
     assert!(logs.contains("switch.set") && logs.contains("update.agree"));
 }
 
+/// What the supervisor passes on of the agent's log stands beside the gateway's
+/// own lines, and is counted where it is grave.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_supervised_gateway_shows_what_its_agent_says() {
+    let run = tempfile::tempdir().expect("a directory");
+    let house = House::with("supervised_log", &supervised(run.path()));
+    let admin = house.admin();
+    let lines = std::os::unix::net::UnixDatagram::unbound().expect("a socket");
+    let line = "agent\t2026-12-29T15:00:00.123456Z ERROR baylee_agent: engine wait failed \
+                game_id=\"g-1\" peer=203.0.113.9:4711";
+    lines
+        .send_to(line.as_bytes(), run.path().join("lines.sock"))
+        .expect("the gateway listens");
+    let read = |path: &str| {
+        let (status, body) = house.get(Some(&admin), path);
+        assert_eq!(status, 200, "{body}");
+        body
+    };
+    soon("the line is there", &house.gw, || {
+        let body = read("/manage/log?level=error&find=engine%20wait");
+        body.contains(r#""said":"engine wait failed game_id=\"g-1\"""#)
+            .then_some(())
+    })
+    .await;
+    soon("it is counted", &house.gw, || {
+        read("/manage/errors?days=1")
+            .contains("engine wait failed")
+            .then_some(())
+    })
+    .await;
+}
+
 /// Reads the lobby on until it names `wanted` as the newest release; it moves
 /// for other reasons too.
 async fn says(lobby: &mut common::Socket, wanted: Option<&str>) {

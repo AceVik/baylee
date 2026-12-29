@@ -156,3 +156,56 @@ fn a_page_goes_on_where_the_last_one_ended() {
     };
     assert_eq!(said(found, 9), ["line 1 100%".into()]);
 }
+
+/// As `tracing_subscriber::fmt` writes it, in colours or without.
+#[test]
+fn a_line_of_the_agent_is_taken_by_the_same_rules() {
+    let at = "2026-12-29T15:00:00.123456Z";
+    for line in [
+        "\u{1b}[2m2026-12-29T15:00:00.123456Z\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m \
+         \u{1b}[2mbaylee_agent\u{1b}[0m\u{1b}[2m:\u{1b}[0m ring-h: engine started \
+         \u{1b}[3mgame_id\u{1b}[0m\u{1b}[2m=\u{1b}[0m\"g-1\" \
+         \u{1b}[3mpid\u{1b}[0m\u{1b}[2m=\u{1b}[0m7",
+        &format!(
+            "{at}  WARN baylee_engine_server::attached: ring-h: from 203.0.113.9:4711 \
+             url=ws://203.0.113.9/x"
+        ),
+        &format!("{at} ERROR baylee_agent: ring-h: gone seat=2 username=\"ada b\" detail=\"x\""),
+        &format!("{at} DEBUG baylee_agent: ring-h: said by debug"),
+        &format!("{at}  INFO hyper::proto: ring-h: a peer"),
+        &format!("{at}  WARN baylee_gateway::audit: ring-h: an account was banned"),
+        &format!("{at}  INFO a word baylee_agent: ring-h: made up"),
+        "ring-h: what anybody printed",
+        "",
+        "thread 'main' (4711) panicked at crates/ring-h/src/rules.rs:5:9:",
+        "ring-h: called `Option::unwrap()` on a `None` value",
+    ] {
+        super::heard("agent", line);
+    }
+    let lines = told("ring-h");
+    let said: Vec<(&str, u8, &str)> = lines
+        .iter()
+        .map(|line| (&*line.part, line.level, &*line.said))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                "baylee_agent",
+                ERROR,
+                "a program broke off in crates/ring-h/src/rules.rs"
+            ),
+            ("baylee_agent", ERROR, "ring-h: gone seat=2"),
+            (
+                "baylee_engine_server::attached",
+                WARN,
+                "ring-h: from […] url=[…]"
+            ),
+            (
+                "baylee_agent",
+                INFO,
+                "ring-h: engine started game_id=\"g-1\" pid=7"
+            ),
+        ]
+    );
+}

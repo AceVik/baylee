@@ -1137,7 +1137,9 @@ only waits while one runs (`/run/baylee-backup/run.lock`).
   `tower-http` trace layer) and no JSON output. How long stdout is kept is up
   to whatever runs the process. The gateway keeps a part of its own beside that
   for its administrators, whatever `RUST_LOG` says: its last 20,000 lines in
-  memory, and warnings and errors in `log_line` for 7 days
+  memory, and warnings and errors in `log_line` for 7 days. Where a supervisor
+  runs the agent, what the agent and its engines log is among them, without what
+  would name a person, an address or a key
   (`docs/protocol.md` §"More of the administration from the client").
 - **What is personal in them:** game ids, seat numbers, an agent's operator
   label, counts (for example "idle guests deleted"), and the id of a picture

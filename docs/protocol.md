@@ -5539,8 +5539,16 @@ a day at most, so that a restart leaves its reason behind. They are the lines of
 this repository's own programs in the gateway's process, whatever `RUST_LOG` lets
 through to its output; never those of `baylee_gateway::audit`, which name
 accounts. A field that would name a person, an address or a key is left out, and
-what looks like an address, an e-mail or a key inside the words is `[…]`. The
-agent's and the engines' own output is not among them.
+what looks like an address, an e-mail or a key inside the words is `[…]`.
+
+Where a supervisor runs the agent, the agent's and its engines' lines stand among
+them by the same rules (`src/logring/heard.rs`), at the level `RUST_LOG` lets them
+write, which is errors alone where it is unset. The supervisor sends each, cut at
+2,000 bytes, over a socket in the private directory it shares with the gateway
+(`baylee_companions::lines`; unix only) and waits for nobody: a gateway that is
+away or does not keep up misses some, and the supervisor's output has them all. Of
+a panic only its source file is taken, and nothing of a line that is not in the
+form of these programs. An agent the operator runs keeps its log to itself.
 
 **A kind of error** (`src/faults.rs`) is made of words that stand in the program,
 never of what was sent: for a request that was answered with a `5xx` its method,

@@ -7,10 +7,11 @@
 //! program that was started is that supervisor ([`bring_along`]).
 
 use crate::Shared;
+use baylee_companions::lines::Heard;
 use baylee_companions::wire::{SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says, Stage, Told};
 use parking_lot::Mutex;
 use std::io::{BufRead as _, Read as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -111,8 +112,10 @@ impl Supervised {
                 let _ = end.send(true);
             })
             .expect("a thread for the supervisor's lines");
+        let run = PathBuf::from(run);
+        listen(&run);
         Some(Self {
-            run: PathBuf::from(run),
+            run,
             told,
             ready,
             ended,
@@ -127,6 +130,29 @@ impl Supervised {
     /// What the supervisor said last; changes are waited for on it.
     pub(crate) fn told(&self) -> watch::Receiver<Told> {
         self.told.clone()
+    }
+}
+
+/// Takes the agent's and its engines' own lines into the log this gateway shows
+/// its administrators, on a thread of its own. Without them it does its work
+/// all the same: the supervisor's output has them.
+fn listen(run: &Path) {
+    let lines = match Heard::at(run) {
+        Ok(lines) => lines,
+        Err(why) => {
+            tracing::info!("the agent's log is in the supervisor's output alone: {why}");
+            return;
+        }
+    };
+    let listens = std::thread::Builder::new()
+        .name("lines".into())
+        .spawn(move || {
+            while let Ok((part, line)) = lines.next() {
+                crate::logring::heard(&part, &line);
+            }
+        });
+    if let Err(why) = listens {
+        tracing::warn!("nobody listens to the agent's log: {why}");
     }
 }
 

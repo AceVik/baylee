@@ -11,6 +11,7 @@ use crate::assemble::{Set, assemble};
 use crate::child::{Running, Start};
 use crate::fetch::Source;
 use crate::launch::Ground;
+use crate::lines::Lines;
 use crate::parts::{COMPANIONS_VAR, EVERY_CHILD, PACKAGES_VAR, PARTS, Part, UPDATES_VAR, Whose};
 use crate::parts::{off, plan};
 use crate::record::Record;
@@ -583,7 +584,7 @@ fn start_gateway(
         name: "gateway",
         program: setup.gateway.clone(),
         env,
-        part: false,
+        part: None,
     }
     .spawn()
 }
@@ -1055,7 +1056,7 @@ impl Supervisor {
             name: AGENT.name,
             program,
             env,
-            part: true,
+            part: Some(Lines::to(self.run.path())),
         }
         .spawn();
         match started {

@@ -1661,6 +1661,14 @@ async fn a_killed_supervisor_leaves_no_process_and_its_log_no_secret() {
     let ids = [read("home/gateway.pid"), read("home/agent.pid")];
     assert!(ids.iter().all(|id| lives(id)));
 
+    // The gateway hears what its agent says.
+    world
+        .until("the line is there", |w| {
+            std::fs::read_to_string(w.at("home/heard"))
+                .is_ok_and(|heard| heard == "agent: hello from the agent")
+        })
+        .await;
+
     // What anybody on the machine may read: the command lines, and the log.
     let env = read("home/agent.env");
     let token = env

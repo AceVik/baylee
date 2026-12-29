@@ -4,7 +4,8 @@
 //!
 //! What a line may say is what the gateway logs anyway (`docs/privacy.md`
 //! §"Logs"), and less: only the lines of this repository's own
-//! programs are taken, whose words are ours to answer for, never those of
+//! programs are taken, whose words are ours to answer for (the agent and its
+//! engines among them where a supervisor runs them: [`heard()`]), never those of
 //! `baylee_gateway::audit`, which name accounts; a field that would name a
 //! person, an address or a key is left out ([`CUT`]); and what looks like an
 //! address, an e-mail or a key inside the words is blotted out ([`clean`]). The
@@ -28,6 +29,8 @@ use tracing::{Event, Level, Metadata, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
 
 use crate::faults;
+
+mod heard;
 
 /// How many lines are kept in memory, and how many bytes of them.
 const MOST: usize = 20_000;
@@ -125,14 +128,16 @@ pub(crate) struct Keeps;
 
 /// Whether the line or the place in the program `about` is one for the ring.
 pub(crate) fn taken(about: &Metadata<'_>) -> bool {
-    let target = about.target();
+    *about.level() <= Level::INFO && ours(about.target()) && about.target() != module_path!()
+}
+
+/// Whether what `target` says is this repository's own words, and none of the
+/// audit's.
+fn ours(target: &str) -> bool {
     let audit = target
         .strip_prefix("baylee_gateway::audit")
         .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"));
-    *about.level() <= Level::INFO
-        && target.starts_with("baylee_")
-        && !audit
-        && target != module_path!()
+    target.starts_with("baylee_") && !audit
 }
 
 impl<S: Subscriber> Layer<S> for Keeps {
@@ -148,14 +153,27 @@ impl<S: Subscriber> Layer<S> for Keeps {
         };
         let mut words = Words::default();
         event.record(&mut words);
-        let message = clean(&words.message);
-        if level <= WARN {
-            faults::said(level, about.target(), &message);
-        }
-        let said = short(&(message + &clean(&words.fields)));
-        let now = OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000;
-        let now = i64::try_from(now).unwrap_or(i64::MAX);
-        RING.lock().take(now, level, about.target(), &said);
+        keep(level, about.target(), &words.message, &words.fields);
+    }
+}
+
+/// Takes a line, and counts what is grave.
+fn keep(level: u8, target: &str, message: &str, fields: &str) {
+    let message = clean(message);
+    if level <= WARN {
+        faults::said(level, target, &message);
+    }
+    let said = short(&(message + &clean(fields)));
+    let now = OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000;
+    let now = i64::try_from(now).unwrap_or(i64::MAX);
+    RING.lock().take(now, level, target, &said);
+}
+
+/// Takes a line of the log of `part`, which the supervisor runs beside this
+/// gateway, by the same rules as one of its own ([`heard::read`]).
+pub(crate) fn heard(part: &str, line: &str) {
+    if let Some(line) = heard::read(part, line) {
+        keep(line.level, &line.target, &line.message, &line.fields);
     }
 }
 

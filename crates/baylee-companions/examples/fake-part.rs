@@ -194,6 +194,12 @@ fn gateway(version: &str, build: &str, fault: &str) {
         },
     );
     let _ = std::fs::remove_file(connected(&run));
+    let heard = baylee_companions::lines::Heard::at(&run).unwrap();
+    std::thread::spawn(move || {
+        while let Ok((part, line)) = heard.next() {
+            let _ = std::fs::write(home().join("heard"), format!("{part}: {line}"));
+        }
+    });
     let mut with_an_agent = 0;
     for beat in 1.. {
         std::thread::sleep(Duration::from_millis(20));
