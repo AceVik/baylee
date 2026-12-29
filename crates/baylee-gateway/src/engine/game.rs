@@ -253,6 +253,7 @@ pub(super) async fn run_engine_socket(state: Shared, mut socket: WebSocket, stra
     };
     if finished {
         tracing::warn!(game_id, "engine link lost; game closed");
+        state.agents.lock().gone(&game_id, super::Gone::Link);
         state.keeper.touch(&game_id);
     }
     state.lobby_moved();

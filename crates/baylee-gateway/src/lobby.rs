@@ -1162,9 +1162,6 @@ impl LobbyQuery {
 pub struct Lobby {
     /// Games by id.
     pub games: HashMap<String, LobbyGame>,
-    /// What a restart for a newer release waits for beside games that would
-    /// end, as the ranked host says (`ranked/turn.rs`).
-    pub(crate) restart_waits: Option<&'static str>,
 }
 
 impl Lobby {

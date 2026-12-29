@@ -4487,6 +4487,7 @@ in one is a link the client follows.
 | `terms` | Terms of use come first. | Its own terms sheet. |
 | `session_ended` | The session ended. | Sign in again. |
 | `busy` | Too busy just now. | Try again in a moment. |
+| `updating` | A newer release has waited two hours for games a restart would end: no table with a language model, no Tower run and no challenge begins before it is installed, and no replay is made (`503`). Other tables open as ever. | Try again later. |
 | `continued_elsewhere` | A browser brought a cookie whose value was already replaced (`POST /auth/browser/resume`, `401`): its sign-in went on with another holder. | The page says so; signing in again ends the other one. |
 
 A client treats any other `code` as unknown and shows a plain sentence of its
@@ -5406,7 +5407,7 @@ above, the same bounds, the same headers.
 | `GET /manage/sets`, `GET /manage/sets/{code}` | how complete each set is, and one set card by card |
 | `GET /manage/announcements` | the newest fifty announcements |
 | `GET /manage/tables` | for each table of `GET /manage/live`: which seat the game waits for and since when, who is away and when the house plays on for them, whether the caller can say a line there (`say`) and take a person out (`remove`) |
-| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it |
+| `GET /manage/server?hours=1\|6\|24` | the machine, its database, sockets and games in steps of 1, 5 or 15 minutes, the requests that failed, the engines by build, the disk, the last backup where the gateway is told of it, `card_table`: how many cards the table decks are checked against has, how old it is, whether the gateway keeps it by itself, and what went wrong last; `parts`: each part of the gateway (`agent`, `card-table`, `ranked`, `central`, `address`, `who-comes-in`, and `updates` with what came of the last one) with its `state` (`starting`, `running`, `missing`, `off`, `yours`), its `source` and one sentence of remedy; and, on a gateway that starts its programs itself, `updates`: `mode`, whether `BAYLEE_UPDATES` has it `locked`, `installed`, `available`, `stage`, when somebody last looked and what came of it, `installs_at`: the latest moment while `stage` is `ready`, and `closed`: no table is opened any more that would hold it up |
 | `POST /manage/updates` | `{"mode"?, "yes"?}`: what becomes of a newer release, `install` (by itself), `tell` (only named) or `off`; `yes` names the one version that changes the database for good and may be installed all the same. `204`, heeded within seconds and logged with the administrator's account; `404` where the operator looks after the programs, `409` where `BAYLEE_UPDATES` decides or no such version waits |
 
 | order | body beside `token` | what it does |
@@ -6934,9 +6935,9 @@ the network, a lid closed). No departure request is sent, so the gateway waits:
     player's question (`wait_secs: null`, "the game is paused until they
     reconnect"). The only clock is the table's hold (`Deadline::Hold`,
     `HOLD_SECS` = **24 h**): a day with nobody at the table and the house
-    concedes for every absent player, ending the game. A game never outlives
-    its engine process either, and a gateway restart ends every game (the
-    engine link is lost), so that is the longest a paused game can stand.
+    concedes for every absent player, ending the game. A restart of the
+    gateway begins that day anew: the game goes on from its record in a new
+    engine process.
 
 `docs/client.md` §"Restarting into an update" still holds: the restarted
 client asks for its chair again (`POST …/seat`) inside the window, and a
@@ -9054,7 +9055,15 @@ A gateway that replaces itself (`docs/guide/gateway.md`) keeps its ranked
 matches. It offers its new engine at once and finishes each running match on
 the engine that began it.
 
-- **One gateway.** The match is resumed from its record, as above.
+- **One gateway.** The restart waits for the end of the match, for a day at
+  most (`docs/releasing.md` §"Who else takes it"). Where it is restarted all
+  the same, or for any other reason, the match is resumed from its record, as
+  above. Both players then have five minutes to come back
+  (`RETURN_SECS`), counted from when their engine is ready again and not from
+  when the first of them returned, who reads how long the other is waited for.
+  Whoever was back and goes again is on the table's own window. A client dials
+  for ten minutes at the least (`Retry::RESTART` on top), unless the server
+  answers that it has no such table, or refuses the seat four times.
 - **Two gateways.** One host of a match may be away for as long as the other
   one is there. So the two must not restart together, and a gateway restarts
   for an update only while the other host of each of its mirrored matches is
@@ -9062,11 +9071,11 @@ the engine that began it.
   windows of five minutes, and a hash of the match and the window says which
   of the two hosts has that window (`ranked/turn.rs`). A restart begins only
   in a window's first three minutes. After thirty minutes the gateway stops
-  waiting for its turn, never for its partner.
-- **What a restart would end.** A match still being set up, one on an engine
-  that cannot resume it, and any other game that is not kept hold the restart
-  back. While an update is ready and such a game runs, the gateway offers no
-  ranked capacity, so it empties.
+  waiting for its turn, and for its partner after a day.
+- **What a restart would end or tear.** A match still being set up, one on an
+  engine that cannot resume it, one this gateway plays alone, and any other
+  game that is not kept hold the restart back. While an update is ready and
+  such a game runs, the gateway offers no ranked capacity, so it empties.
 - **The same opening, byte for byte.** Both hosts of a match vote on what their
   engines did, and a difference ends it as disputed. So an engine that takes a
   match up again is given the very bytes the first one was: for one gateway

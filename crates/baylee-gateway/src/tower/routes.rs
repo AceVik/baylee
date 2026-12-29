@@ -130,6 +130,10 @@ pub(crate) async fn play(
     {
         return Err(unavailable());
     }
+    // Before the run is claimed, which another gateway may then go on with.
+    if crate::keep::closed_to_new(&state) {
+        return Err(not_started(crate::admission::UPDATING));
+    }
     let claimed = tower.claim(player.central, run).await.map_err(failure)?;
     launch::start(&state, tower, run, player, claimed).map(Json)
 }
@@ -143,6 +147,15 @@ pub(super) fn failure(error: Error) -> Refused {
         Error::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
     };
     err(status, "Tower operation unavailable")
+}
+
+/// Why no engine was ordered, where a client has words for it.
+pub(super) fn not_started(reason: &'static str) -> Refused {
+    if crate::admission::code(reason).is_some() {
+        err(StatusCode::SERVICE_UNAVAILABLE, reason)
+    } else {
+        unavailable()
+    }
 }
 
 pub(super) fn unavailable() -> Refused {

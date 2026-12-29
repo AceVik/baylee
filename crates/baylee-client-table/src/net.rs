@@ -399,6 +399,9 @@ pub struct NetworkHost {
     /// the reconnect schedule for what it says when it runs out
     /// (`reconnect::gave_up`).
     ticket_refusals: u32,
+    /// Tickets in a row that were refused because the server has no such
+    /// table (`404`).
+    tables_not_found: u32,
     clock: clock::Clock,
     clock_origin: web_time::Instant,
     next_probe: u64,
@@ -489,6 +492,7 @@ impl NetworkHost {
             refused: None,
             closed: None,
             ticket_refusals: 0,
+            tables_not_found: 0,
             clock: clock::Clock::default(),
             clock_origin: web_time::Instant::now(),
             next_probe: 0,
@@ -610,6 +614,14 @@ impl NetworkHost {
             return;
         };
         self.pending = None;
+        match answer {
+            TicketAnswer::Gone => {
+                self.tables_not_found = self.tables_not_found.saturating_add(1);
+            }
+            // A server that does not answer says nothing about the table.
+            TicketAnswer::Failed(_) => {}
+            TicketAnswer::Ticket(_) | TicketAnswer::Unauthorized => self.tables_not_found = 0,
+        }
         let step = self.dial.answered(answer);
         self.perform(step);
     }
@@ -1136,6 +1148,10 @@ impl DuelHost for NetworkHost {
         self.ticket_refusals
     }
 
+    fn table_is_gone(&self) -> bool {
+        self.tables_not_found > 0
+    }
+
     fn suspend(&mut self) {
         *self.link.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
         self.pending = None;
@@ -1425,6 +1441,7 @@ mod tests {
         assert!(host.outbox.is_empty(), "it says nothing to the table");
         host.collect_ticket();
         assert_eq!(host.ticket_refusals, 1, "the right ended");
+        assert!(!host.table_is_gone(), "the table is there");
         host.redial().expect("a watcher may dial again");
         assert_eq!(bought.load(std::sync::atomic::Ordering::Relaxed), 2);
     }

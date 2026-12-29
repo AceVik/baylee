@@ -141,6 +141,9 @@ a group, at a table, and against the release before (`docs/dev/e2e.md` §"Chat
 between real clients", which says where the older program comes from). Neither
 the gate nor CI runs it, and no release goes out while it fails.
 
+0. Run `cargo dev gate processes` on the commit to be released: the gateway,
+   its agent and its engines as the programs an operator starts, over a kill,
+   a stop and a restart. No other gate does.
 1. On `main`, bump `version` in `[workspace.package]`, rewrite the API
    documents (`cargo dev api`: they name the version, and the gate's `api`
    step refuses stale ones) and measure the card status
@@ -1653,8 +1656,8 @@ package against the tag and `GITHUB_SHA` first (the manifest's fields, the
 archive's digest, every file unpacked and hashed), then signs the manifest
 with `BAYLEE_SERVER_SIGNING_KEY` and holds the signature to the public keys
 in `scripts/server/server-release-keys`, which the signer is compiled with:
-a secret that is not a listed key fails the server package, not every
-deploy. The seed is read from the environment, never printed and never
+a secret without the seed of every listed key fails the server package, not
+every deploy. The seed is read from the environment, never printed and never
 written to disk. `crates/baylee-ops/tests/release_workflow.rs` holds this
 wiring.
 
@@ -1682,7 +1685,7 @@ server itself takes packages only once set to `BAYLEE_DEPLOY_FROM=release`
 itself, 2 h 43 min to the drain in 0.4.1.
 `baylee-deploy stage <tag> --from-source` stays the way to go without it.
 
-### Who else takes it: every gateway that runs itself
+### Who else takes it
 
 Since 0.5.5 a gateway started with nothing but a database (crate
 `baylee-companions`) takes this same package: its agent and engines come from
@@ -1704,8 +1707,63 @@ that asks of every release from now on:
   its number). Where the installed release cannot, nothing is installed by
   itself: the administrator is asked for a backup and a yes.
 - **A release that turns out bad** is followed by a higher version; taking the
-  GitHub release back stops those who have not installed it yet. One that does
-  not come up on a machine is undone there and not tried again.
+  GitHub release back stops those who have not installed it yet. A new one is
+  on trial on each machine until it has run four hours and carried a game, or
+  a day. If its first start ends, if two in a row are cut off, or if it dies
+  three times within a day after it was up, the release before it runs again,
+  the bad one is never tried again there, and the page and the log say why.
+  An agent or engines that end by themselves three times within ten minutes
+  count as one such end. What is not its fault counts against nobody: a
+  database that is not to be had (exit code 69), an order to stop, a closed
+  terminal, a machine that was restarted or switched off meanwhile (the
+  record names the boot), a second start beside it, and a full disk. After a
+  release with no way back there is nothing to go back to, so it has no trial.
+- **One gateway a state directory.** The operator's program holds `.alone`
+  there, and a second start says so in one sentence and ends. `.at-work` is
+  held by the supervisor and the gateway it started until the last game is
+  stored, and nothing else is started before both are gone. A release on trial
+  holds `.came-up` from when it has come up, so whoever judges it knows even
+  where the disk is full. The system lets go of all three when their holder
+  ends, however that is.
+- **Every release brings its own supervisor** (`launch.rs`), so a fault in the
+  updater can be mended by an update. The program the operator starts stays
+  their first process and starts the newest proven release's `baylee-gateway`
+  as the supervisor, watches it and judges it; it hands over to nothing older
+  than itself. `BAYLEE_LAUNCHED`, `BAYLEE_LAUNCHER_KEYS` (the public keys it
+  knows), the three locks above, the pipe on standard input whose end is the
+  order to stop, and the exit codes 77 (*start what the record names*) and 69
+  are the contract between the two, and `install.json` is their record: a field
+  may be added there, none renamed or removed. What an operator's first program
+  does cannot be changed from here.
+- **Every release also carries a signature that the oldest first program in the
+  field knows.** That program checks what it starts with the keys it was built
+  with, and nobody but its operator replaces it. The signature file holds a
+  signature a line, and one known key is enough (§"Rotating the server key").
+  A release without one is never installed there: the installed one goes on,
+  is not restarted for it, and page and log say once that this release needs a
+  newer program from the operator. A signature that is missing, cannot be read
+  or does not fit is called damaged instead. Either way the manifest and its
+  signature are read again at every look, so files that are mended, or signed
+  with one key more, are taken without a restart.
+- **An update waits, but not for ever.** It waits for games a restart would end,
+  for tables with a language model, for a replay being made and for a ranked
+  match no other host plays. After two hours none of the first three is begun
+  any more, after 24 hours it is installed all the same, and the tables it
+  touches read so a quarter of an hour before. Nobody loses by that end: a
+  Daily or Weekly attempt becomes void after two minutes
+  (`docs/challenges.md`), and a Tower run is taken up again from its kept
+  record, or waits in quarantine where the new release cannot play it, and no
+  life is spent (`docs/tower.md`).
+
+**What the notes of 0.5.5 have to tell whoever runs a gateway.** Take it from
+here into the release's notes:
+
+- A gateway that is not linked to Baylee Central lets guests in by default from
+  this version on, until it is linked or somebody chooses otherwise.
+  `BAYLEE_AUTH_MODE=central` keeps the door as it was.
+- Started with nothing but a database, it brings its agent, its engines and its
+  card table itself and installs newer releases by itself. A gateway with
+  `BAYLEE_AGENT_TOKEN` or `BAYLEE_ENGINE_URL` set stays as it was.
 
 One key, held in GitHub's environment `server-release`, stands between a
 download and every such machine: it protects against a forged, swapped, cut or
@@ -1767,16 +1825,58 @@ The owner does this once, on their own machine, before the first tag with
 
 ### Rotating the server key
 
-1. A new key: `baylee-server-package key --out <new file>`.
-2. Its public key added to `/etc/baylee/server-release-keys` on the server
-   (both keys, one a line) and in front of the repository's list; land it.
-3. The secret switched to the new seed; the next tag is signed by it.
-4. Once a package signed by the new key has been deployed, the old line goes
-   from both files.
+Every key of the repository's list signs every release, a signature a line.
+`sign` refuses a server package where the secret lacks the seed of a listed
+key, and a seed whose key is not listed yet signs nothing. So a second key
+comes into the secret first and into the list second, and no tag in between
+fails.
 
-A key that leaked leaves the server's file at once: from then on the server
-refuses every package it signed. Make a new one as above; until it is in
-place, deploy with `baylee-deploy stage <tag> --from-source`.
+**The form of `<manifest>.sig` is for good**, since first programs in the field
+read it (`baylee_package::check_signature`, whose tests pin each rule):
+
+- A line is `<signature> <public key>`, both in base64. The key of 17.12.2026
+  alone signs without its name: the `baylee-deploy` of 0.5.4 reads one bare
+  signature and nothing else. A line without a name is held to that key only.
+- A name earns no trust. The line has to fit a pinned key, and one such line is
+  enough, whatever stands beside it. So a line may always be added, in a form
+  no old program can read too.
+- A line that is longer than 133 bytes, has a third word or is not base64
+  cannot be read, and only that line. No more than eight lines are read.
+- Where no line fits a pinned key: if every line names another key and fits
+  that one, the release is by an *unknown key*. Anything else is *damaged*.
+
+1. A new key: `baylee-server-package key --out <new file>`; its seed backed up
+   offline like the first.
+2. The server runs the `baylee-deploy` of 0.5.5 or later (an earlier one reads
+   one signature only), and its `/etc/baylee/server-release-keys` holds both
+   public keys, one a line.
+3. Both seeds into the secret, one a line. GitHub does not give a secret back,
+   so the old seed comes from its backup:
+   `cat <old file> <new file> | gh secret set BAYLEE_SERVER_SIGNING_KEY --env server-release`.
+4. The new public key in front of `scripts/server/server-release-keys`; land
+   it. From the next tag on both sign.
+5. Once such a package has been deployed, the old line may go from the server's
+   own file. **It stays in the repository's list, and its seed in the secret**,
+   for as long as a gateway may be running whose first program knows the old
+   key alone (§"Who else takes it"). Those operators cannot be reached from
+   here, so that is as good as always.
+
+A key leaves the list in two cases only. Either way its line goes from
+`scripts/server/server-release-keys` and its seed from the secret in the same
+step, and the gateways whose first program knows no other key say once that
+they need a newer program. They stay on their version until their operators
+fetch it, so put that into the release's notes and wherever operators read.
+
+- **Lost**: the secret and the backup are both gone, or the secret has to be
+  set anew and there is no backup. Make a new key, and list it instead of the
+  old one.
+- **Stolen**: the same, and at once, and the line leaves the server's own file
+  first: from then on the server refuses every package that key signed. Until
+  the new one is in place, deploy with
+  `baylee-deploy stage <tag> --from-source`. Gateways in the field go on
+  trusting a stolen key until their operators act. They take packages from this
+  repository's releases alone, so whoever has the key needs the right to publish
+  here as well: check the releases and who may write to the repository.
 
 ### What the server trusts now
 

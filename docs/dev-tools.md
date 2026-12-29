@@ -100,7 +100,7 @@ depictions) are counted, not named: they are the ones Vintage bans.
 | `scripts/perf/gpu-intervals.rs` (built by hand with `rustc`) | `cargo tools perf gpu-intervals TABLE [PROCESS]` (sums an exported Metal GPU trace; `docs/perf-client.md`) |
 | `scripts/server/baylee-deploy`, `baylee-invite`, `baylee-reboot` and their JSON reader | `baylee-deploy`, `baylee-reboot`, and `baylee-invite`, which since the open beta (10.11.2026) only says the closed beta's keys are gone (crate baylee-ops) |
 | `scripts/macos-runner/runner.sh` | `baylee-macos-runner` (crate baylee-runner) |
-| `scripts/gate*.sh`, `land.sh`, `ci-changes.sh`, `deploy.sh` | `cargo dev gate [rules\|touched\|features\|shipped-features\|wasm]`, `land`, `ci-changes`, `deploy` |
+| `scripts/gate*.sh`, `land.sh`, `ci-changes.sh`, `deploy.sh` | `cargo dev gate [rules\|touched\|features\|shipped-features\|processes\|wasm]`, `land`, `ci-changes`, `deploy` |
 | `scripts/mobile/*.sh` | `cargo dev android [env]`, `ios-sim`, `serve-lan` |
 | `scripts/test-keyring-linux.sh`, `test-central-*.ps1` | `cargo dev keyring-linux`, `central db\|integration\|client` |
 

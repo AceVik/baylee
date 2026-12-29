@@ -169,6 +169,13 @@ pub const RANKED_DECISION_SECS: u32 = 300;
 /// 02.12.2026).
 pub const IDLE_GUARD_SECS: u32 = 1800;
 
+/// How long the players of a ranked duel have to come back after its server
+/// restarted, in seconds from when it is ready again: longer than
+/// [`HouseRules::reconnect_window_secs`], because nobody at the table went
+/// away, and one of them may hear of it sooner than the other (PM,
+/// 29.12.2026). A client dials at least as long.
+pub const RETURN_SECS: u32 = 300;
+
 /// The rules revision a new table and a ranked duel play by
 /// ([`HouseRules::rules_revision`]). Each step names what it changed:
 ///

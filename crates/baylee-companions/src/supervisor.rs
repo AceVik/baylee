@@ -1,21 +1,26 @@
-//! The parent of a whole Baylee: it starts the serving gateway and then the
-//! parts, keeps the parts running, and puts a newer release in their place.
+//! The parent of a whole Baylee: it starts the serving gateway, which is this
+//! same program, and then the parts, keeps the parts running, and fetches a
+//! newer release, which `launch` puts in their place.
 //!
 //! It listens on nothing, opens no database and talks to nobody but GitHub.
 //! When the gateway ends by itself, so does everything: a person or systemd
-//! sees what they would see without it.
+//! sees what they would see without it. Only a release on trial is started
+//! again, by whoever judges it.
 
 use crate::assemble::{Set, assemble};
 use crate::child::{Running, Start};
 use crate::fetch::Source;
+use crate::launch::Ground;
 use crate::parts::{COMPANIONS_VAR, EVERY_CHILD, PACKAGES_VAR, PARTS, Part, UPDATES_VAR, Whose};
 use crate::parts::{off, plan};
+use crate::record::Record;
 use crate::store::{Held, Store};
-use crate::update::{Errands, News, Now, Record, siblings, unix_now};
+use crate::update::{Errands, News, Now, siblings, unix_now};
 use crate::wire::{
-    Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, Mode, Row, SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says,
-    Stage, State, Told, socket,
+    Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, LAUNCHED_VAR, LAUNCHER_KEYS_VAR, Mode, Row,
+    SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says, Stage, State, Told, Update, socket,
 };
+use ed25519_dalek::VerifyingKey;
 use semver::Version;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -54,6 +59,20 @@ pub struct Pace {
     pub gateway_stops: Duration,
     /// How long a part has to stop.
     pub part_stops: Duration,
+    /// How often it is written down how long a release on trial has been up.
+    pub notes: Duration,
+    /// How long it has to be up once it carried a game.
+    pub trial_with_a_game: Duration,
+    /// How long where nobody played.
+    pub trial: Duration,
+    /// How long a newer release waits before no new table is opened that a
+    /// restart would end.
+    pub closes: Duration,
+    /// How long it waits in all, whatever is played then.
+    pub waits_most: Duration,
+    /// How long before that end the gateway says so at the tables it ends
+    /// (its own `SAID_BEFORE`): the least there is between the two.
+    pub said_before: Duration,
 }
 
 impl Default for Pace {
@@ -71,6 +90,12 @@ impl Default for Pace {
             steady: secs(10 * 60),
             gateway_stops: secs(30),
             part_stops: secs(10),
+            notes: secs(5 * 60),
+            trial_with_a_game: Duration::from_hours(4),
+            trial: Duration::from_hours(24),
+            closes: Duration::from_hours(2),
+            waits_most: Duration::from_hours(24),
+            said_before: Duration::from_mins(15),
         }
     }
 }
@@ -132,8 +157,20 @@ impl Setup {
             .filter(|v| !v.is_empty())
     }
 
-    fn text(&self, name: &str) -> Option<String> {
+    pub(crate) fn text(&self, name: &str) -> Option<String> {
         self.var(name).map(|v| v.to_string_lossy().into_owned())
+    }
+
+    /// The keys of the program that started this one, where one did and says
+    /// them.
+    pub(crate) fn launcher_keys(&self) -> Option<Vec<VerifyingKey>> {
+        self.text(LAUNCHED_VAR)?;
+        let keys = self.text(LAUNCHER_KEYS_VAR)?;
+        Some(
+            keys.split(',')
+                .filter_map(baylee_package::public_key)
+                .collect(),
+        )
     }
 
     /// Whether this program is of `held`'s commit, unchanged.
@@ -156,6 +193,20 @@ impl Setup {
             .unwrap_or_else(|| choice.mode.unwrap_or_default())
     }
 
+    /// Puts what was chosen into what the page shows.
+    fn heed(&self, choice: &Choice, update: &mut Update) {
+        update.mode = self.mode(choice);
+        let remedy = (choice.unread && self.fixed_mode().is_none()).then(|| {
+            "what was chosen here cannot be read, so a newer release is only named and not \
+             installed: choose again"
+                .to_owned()
+        });
+        if let Some(remedy) = remedy.as_ref().filter(|_| update.remedy.is_none()) {
+            tracing::warn!("updates, {}: {remedy}", Choice::FILE);
+        }
+        update.remedy = remedy;
+    }
+
     fn fixed_mode(&self) -> Option<Mode> {
         // Checked when the supervisor started.
         Mode::from_env(self.text(UPDATES_VAR).as_deref())
@@ -172,14 +223,38 @@ impl Setup {
     }
 }
 
-/// A set that waits to take the place of the running one.
+/// What waits for a moment without a game that would mind.
 #[derive(Debug)]
-struct Next {
-    set: Set,
-    /// It is a newer release, not only the engines of this one.
-    update: bool,
-    /// The database change that leaves no way back.
-    bars: Option<String>,
+enum Next {
+    /// The checked engines of this very release.
+    Engines(Box<Set>),
+    /// A newer release.
+    Release {
+        /// Its package, held so that nobody removes it.
+        held: Arc<Held>,
+        /// The database change that leaves no way back.
+        bars: Option<String>,
+    },
+}
+
+impl Next {
+    fn release(&self) -> Option<&Version> {
+        match self {
+            Self::Release { held, .. } => Some(&held.version),
+            Self::Engines(_) => None,
+        }
+    }
+}
+
+/// How long the release that waits still does.
+#[derive(Clone, Copy, Debug)]
+struct Patience {
+    /// From when no new table is opened that it would end.
+    closes: Instant,
+    /// When it is installed all the same.
+    ends: Instant,
+    /// The same as the page and the tables read it, in Unix seconds.
+    ends_at: u64,
 }
 
 struct Supervisor {
@@ -191,75 +266,87 @@ struct Supervisor {
     record: Record,
     told: Told,
     set: Set,
+    /// The package of this version is being fetched.
+    comes: bool,
+    /// What fetches it, where this run keeps packages.
+    errand: Option<Errands>,
+    /// What the agent is started from has to be looked at anew before.
+    stale: bool,
     gateway: Running,
     agent: Option<Running>,
     /// When the agent may be started, and the pause after the next fault.
     due: Instant,
     pause: Duration,
     next: Option<Next>,
+    patience: Option<Patience>,
     now: watch::Sender<Now>,
     swept: Option<Instant>,
+    /// Until when this release, on trial, has to come up; `None` once it has.
+    rises: Option<Instant>,
+    /// When it was last written down how long it has been up; `None` until its
+    /// gateway has answered and had its agent.
+    noted: Option<Instant>,
+    /// Says to whoever judges this release that it came up.
+    held: Vec<std::fs::File>,
+    /// The record holds something the disk did not take yet.
+    unwritten: bool,
+    /// When a part of this release on trial ended by itself lately.
+    ends: Vec<Instant>,
+    /// How many games had lost their engine at the gateway's last word.
+    broken: u64,
 }
 
-/// Why the loop ended.
-enum End {
+/// So often may the parts of a release on trial end by themselves within
+/// [`Pace::steady`]; then that is one end of the release.
+const MOST_ENDS: usize = 3;
+
+/// Why a supervisor ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum End {
     /// The order to stop.
     Told,
-    /// The gateway ended, with this code.
+    /// The gateway ended, with this code, or did not come up.
     Gateway(i32),
+    /// The parts have stopped, and what the record names is to be started.
+    Next,
 }
 
-/// Runs a whole Baylee until `stop` or until its gateway ends; the exit code.
-///
-/// # Errors
-/// One sentence when nothing could be started: a setting that is none, no
-/// private directory, no gateway.
-pub async fn run(setup: Setup, stop: impl Future<Output = ()>) -> Result<i32, String> {
-    let setup = Arc::new(setup);
-    let locked = Mode::from_env(setup.text(UPDATES_VAR).as_deref())?;
-    let (state, store, none) = ground(&setup);
+/// Runs this program's own release until `stop`, until its gateway ends, or
+/// until another release is to take its place.
+pub(crate) async fn supervise(
+    setup: &Arc<Setup>,
+    ground: &Ground,
+    stop: impl Future<Output = ()>,
+) -> Result<End, String> {
+    let setup = setup.clone();
+    let Ground { state, store, none } = ground;
     let run = run_directory(&setup, state.as_deref())
         .map_err(|e| format!("no private directory for the parts' socket: {e}"))?;
-
     let record = state.as_deref().map_or_else(Default::default, Record::read);
     let choice = state.as_deref().map_or_else(Default::default, Choice::read);
-    let (first, held) = {
-        let (setup, store, record) = (setup.clone(), store.clone(), record.clone());
-        let off = setup.mode(&choice) == Mode::Off;
-        blocking(move || {
-            let held = store
-                .as_ref()
-                .filter(|_| !off)
-                .and_then(|store| installed(&setup, store, &record));
-            let own = held.is_some();
-            (assemble(&setup, store.as_ref(), held.map(Arc::new)), own)
-        })
-        .await
+    let first = {
+        let (setup, store) = (setup.clone(), store.clone());
+        blocking(move || assemble(&setup, store.as_ref())).await
     };
-    if held {
-        tracing::info!(
-            "release {} is installed and is started in place of this program's {}",
-            first.version,
-            setup.version
-        );
-    }
     let package = is_package(&setup, &first).await;
     let (now, _) = watch::channel(Now {
-        version: first.version.clone(),
+        version: setup.version.clone(),
         package,
-        gateway: gateway_of(&setup, &first),
+        gateway: setup.gateway.clone(),
     });
     let mut told = Told::default();
-    told.update.mode = setup.mode(&choice);
-    told.update.locked = locked.is_some();
+    setup.heed(&choice, &mut told.update);
+    told.update.locked = setup.fixed_mode().is_some();
+    told.update.result = given_up(&setup, &record);
     let token = token().map_err(|e| format!("no randomness for the agent's token: {e}"))?;
-    let gateway = start_gateway(&setup, &run, state.as_deref(), &record, &token, &first)
+    let gateway = start_gateway(&setup, &run, state.as_deref(), &record, &token)
         .map_err(|e| format!("the gateway does not start: {e}"))?;
 
     let (news, mut heard) = mpsc::channel(8);
     let mut errands = Vec::new();
+    let mut fetches = None;
     let waits = store.is_some() && first.own.is_none();
-    if let (Some(store), Some(state)) = (&store, &state) {
+    if let (Some(store), Some(state)) = (store, state) {
         let errand = Errands {
             setup: setup.clone(),
             store: store.clone(),
@@ -269,51 +356,83 @@ pub async fn run(setup: Setup, stop: impl Future<Output = ()>) -> Result<i32, St
         if waits {
             errands.push(tokio::spawn(errand.clone().own()));
         }
+        fetches = Some(errand.clone());
         errands.push(tokio::spawn(errand.look(now.subscribe())));
     }
     let pause = setup.pace.again;
-    let due = Instant::now()
+    let began = Instant::now();
+    let due = began
         + if waits {
             setup.pace.first_word
         } else {
             Duration::ZERO
         };
+    let on_trial = record
+        .trial
+        .as_ref()
+        .is_some_and(|trial| trial.version == setup.version.to_string());
+    let rises = on_trial.then(|| began + setup.pace.healthy);
     let mut it = Supervisor {
         setup,
         run,
-        state,
-        store,
+        state: state.clone(),
+        store: store.clone(),
         token,
         record,
         told,
         set: first,
+        comes: waits,
+        errand: fetches,
+        stale: false,
         gateway,
         agent: None,
         due,
         pause,
         next: None,
+        patience: None,
         now,
         swept: None,
+        rises,
+        noted: None,
+        held: Vec::new(),
+        unwritten: false,
+        ends: Vec::new(),
+        broken: 0,
     };
-    it.row(none);
+    it.row(none.clone());
     tokio::pin!(stop);
     let end = it.watch(&mut heard, stop.as_mut()).await;
     for errand in errands {
         errand.abort();
     }
-    let code = match end {
-        End::Told => {
-            it.stop_gateway().await;
-            0
+    if end == End::Told {
+        if on_trial && it.record.trial.is_some() {
+            // First, for whoever stops it may not wait for the rest.
+            it.record.excused();
+            it.write_record();
         }
-        End::Gateway(code) => code,
-    };
+        it.stop_gateway().await;
+    }
     it.stop_agent().await;
-    Ok(code)
+    Ok(end)
+}
+
+/// What became of the release that was given up for this one, where there is
+/// one: the page says it from the start.
+fn given_up(setup: &Setup, record: &Record) -> Option<String> {
+    let bad = record.bad.last()?;
+    let newer = Version::parse(bad).is_ok_and(|bad| bad > setup.version);
+    newer.then(|| {
+        format!(
+            "release {bad} {}: {} runs again, and that one is not tried again",
+            record.why_bad(bad),
+            setup.version
+        )
+    })
 }
 
 /// The state directory and the store in it, or why this run goes without.
-fn ground(setup: &Setup) -> (Option<PathBuf>, Option<Store>, Option<String>) {
+pub(crate) fn ground(setup: &Setup) -> Ground {
     let root = crate::state::is_root();
     if root {
         tracing::warn!("Baylee runs as root; a user of its own for it is safer");
@@ -330,43 +449,25 @@ fn ground(setup: &Setup) -> (Option<PathBuf>, Option<Store>, Option<String>) {
         Ok((state, store))
     });
     match opened {
-        Ok((state, store)) => (Some(state), Some(store), None),
+        Ok((state, store)) => Ground {
+            state: Some(state),
+            store: Some(store),
+            none: None,
+        },
         Err(why) => {
             tracing::info!("only what lies beside the gateway is started: {why}");
-            (None, None, Some(why))
+            Ground {
+                state: None,
+                store: None,
+                none: Some(why),
+            }
         }
     }
-}
-
-/// The installed release that takes this program's place: a newer one than
-/// this, which came up here before. An operator's newer file wins over it.
-fn installed(setup: &Setup, store: &Store, record: &Record) -> Option<Held> {
-    let current = record.current.as_deref()?;
-    let newer = Version::parse(current).ok()? > setup.version;
-    let held = newer.then(|| store.held(current))?;
-    if held.is_none() {
-        tracing::warn!(
-            "release {current} was installed here and is not usable any more: this program's {} \
-             is started",
-            setup.version
-        );
-    }
-    held
-}
-
-fn gateway_of(setup: &Setup, set: &Set) -> PathBuf {
-    set.gateway.as_ref().map_or_else(
-        || setup.gateway.clone(),
-        |held| held.program("baylee-gateway"),
-    )
 }
 
 /// Whether the running gateway is a package's own program, unchanged: by its
 /// bytes, since a marker could be forgotten or forged.
 async fn is_package(setup: &Setup, set: &Set) -> bool {
-    if set.gateway.is_some() {
-        return true;
-    }
     let Some(digest) = set
         .own
         .as_ref()
@@ -436,7 +537,6 @@ fn start_gateway(
     state: Option<&Path>,
     record: &Record,
     token: &str,
-    set: &Set,
 ) -> std::io::Result<Running> {
     // The last gateway's word is not this one's.
     match std::fs::remove_file(run.path().join(Says::FILE)) {
@@ -447,9 +547,15 @@ fn start_gateway(
         .env
         .iter()
         .filter(|(name, _)| {
-            ![SUPERVISED_VAR, SUPERVISED_STATE_VAR, LATER_SCHEMA_VAR]
-                .iter()
-                .any(|own| name == own)
+            ![
+                SUPERVISED_VAR,
+                SUPERVISED_STATE_VAR,
+                LATER_SCHEMA_VAR,
+                LAUNCHED_VAR,
+                LAUNCHER_KEYS_VAR,
+            ]
+            .iter()
+            .any(|own| name == own)
         })
         .cloned()
         .collect();
@@ -462,19 +568,19 @@ fn start_gateway(
     if let Some(state) = state {
         set_to(SUPERVISED_STATE_VAR, state.as_os_str());
     }
-    if record.reads_later(&set.version) {
+    if record.reads_later(&setup.version) {
         set_to(LATER_SCHEMA_VAR, OsStr::new("1"));
     }
     Start {
         name: "gateway",
-        program: gateway_of(setup, set),
+        program: setup.gateway.clone(),
         env,
         part: false,
     }
     .spawn()
 }
 
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     tokio::task::spawn_blocking(work)
         .await
         .expect("the supervisor's own work does not panic")
@@ -500,10 +606,7 @@ impl Supervisor {
                 biased;
                 () = stop.as_mut() => Some(End::Told),
                 why = self.gateway.ended() => self.gateway_ended(&why).await,
-                why = agent => {
-                    self.agent_ended(&why).await;
-                    None
-                }
+                why = agent => self.agent_ended(&why).await,
                 Some(news) = heard.recv() => {
                     self.hear(news).await;
                     None
@@ -533,8 +636,32 @@ impl Supervisor {
         }
         if code != 0 {
             tracing::error!("the gateway ended ({why}), and everything with it");
+            self.fault(format!("its gateway ended: {why}"));
+            if self.noted.is_none() && self.record.oldest == Some(self.setup.version.to_string()) {
+                tracing::error!(
+                    "the database has changed so that no older release can read it: restore the \
+                     backup, or start again"
+                );
+            }
         }
         Some(End::Gateway(code))
+    }
+
+    /// Writes down for whoever judges this release why it ends.
+    fn fault(&mut self, why: String) {
+        if self.on_trial()
+            && let Some(trial) = &mut self.record.trial
+        {
+            trial.fault = Some(why);
+            self.write_record();
+        }
+    }
+
+    fn on_trial(&self) -> bool {
+        self.record
+            .trial
+            .as_ref()
+            .is_some_and(|trial| trial.version == self.setup.version.to_string())
     }
 
     fn start_gateway(&mut self) -> std::io::Result<()> {
@@ -544,13 +671,16 @@ impl Supervisor {
             self.state.as_deref(),
             &self.record,
             &self.token,
-            &self.set,
         )?;
+        self.broken = 0;
         tracing::debug!(pid = self.gateway.id(), "the gateway is started");
         Ok(())
     }
 
-    async fn agent_ended(&mut self, why: &str) {
+    async fn agent_ended(&mut self, why: &str) -> Option<End> {
+        if self.rises.is_some() {
+            return Some(self.stays_down(format!("its agent ended: {why}")).await);
+        }
         let steady = self
             .agent
             .take()
@@ -558,21 +688,125 @@ impl Supervisor {
         if steady {
             self.pause = self.setup.pace.again;
         }
+        if let Some(end) = self.wears(1, &format!("its agent ended ({why})")).await {
+            return Some(end);
+        }
         tracing::warn!(
             "the agent ended ({why}); it is started again in {} s",
             self.pause.as_secs()
         );
-        self.due = Instant::now() + self.pause;
-        self.pause = (self.pause * 2).min(self.setup.pace.again_most);
+        self.later();
+        self.stale = true;
         self.row(None);
         self.tell().await;
+        None
+    }
+
+    /// Parts of this release ended by themselves, `times` now. On trial that is
+    /// held against it once it happens again and again: whoever judges it
+    /// counts one end then, and starts it once more.
+    async fn wears(&mut self, times: usize, what: &str) -> Option<End> {
+        if !self.on_trial() {
+            self.ends.clear();
+            return None;
+        }
+        let steady = self.setup.pace.steady;
+        self.ends.retain(|at| at.elapsed() < steady);
+        self.ends
+            .extend(std::iter::repeat_n(Instant::now(), times.min(MOST_ENDS)));
+        if self.ends.len() < MOST_ENDS {
+            return None;
+        }
+        let why = format!("{what}, the last of {MOST_ENDS} within a few minutes");
+        tracing::error!("release {} is on trial and {why}", self.setup.version);
+        self.fault(why);
+        self.stop_gateway().await;
+        Some(End::Gateway(1))
+    }
+
+    fn later(&mut self) {
+        self.due = Instant::now() + self.pause;
+        self.pause = (self.pause * 2).min(self.setup.pace.again_most);
+    }
+
+    /// Puts the set together anew, which checks every package: the agent that
+    /// ended was started from what was checked hours ago. One that is not what
+    /// was signed any more is fetched again.
+    async fn looks_again(&mut self) {
+        let had = self.set.own.is_some();
+        let set = self.assembled().await;
+        self.take(set).await;
+        self.stale = !self.set.whole();
+        if had
+            && self.set.own.is_none()
+            && let Some(errand) = &self.errand
+        {
+            tracing::error!(
+                "the package of release {} is not what was signed any more and is fetched again",
+                self.setup.version
+            );
+            self.comes = true;
+            tokio::spawn(errand.clone().own());
+        }
+        self.row(None);
+    }
+
+    /// This release, on trial, does not come up.
+    async fn stays_down(&mut self, why: String) -> End {
+        tracing::error!("release {} does not come up: {why}", self.setup.version);
+        self.fault(why);
+        self.stop_gateway().await;
+        End::Gateway(1)
+    }
+
+    /// How a new release does: when it is up, and for how long. The end of
+    /// one that is never up.
+    async fn proves(&mut self, says: Option<&Says>) -> Option<End> {
+        let Some(noted) = self.noted else {
+            if !says.is_some_and(|says| says.ok && says.agents > 0) {
+                if self.rises.is_some_and(|until| Instant::now() > until) {
+                    return Some(self.stays_down("it did not answer in time".into()).await);
+                }
+                return None;
+            }
+            self.rises = None;
+            self.noted = Some(Instant::now());
+            if self.on_trial() {
+                self.held
+                    .extend(self.state.as_deref().and_then(crate::locks::came_up));
+                let first = self.record.current != Some(self.setup.version.to_string());
+                self.record.came_up();
+                self.write_record();
+                if first {
+                    let said = format!("release {} was installed", self.setup.version);
+                    tracing::info!("{said}");
+                    self.told.update.result = Some(said);
+                }
+            }
+            return None;
+        };
+        let more = noted.elapsed();
+        let pace = &self.setup.pace;
+        if self.on_trial() && more >= pace.notes {
+            let played = says.is_some_and(|says| !says.engine_revisions.is_empty());
+            self.noted = Some(Instant::now());
+            if self
+                .record
+                .ran(more, played, pace.trial_with_a_game, pace.trial)
+            {
+                tracing::info!("release {} has shown that it runs here", self.setup.version);
+            }
+            self.write_record();
+        }
+        None
     }
 
     async fn hear(&mut self, news: News) {
         match news {
             News::Own => {
                 self.due = self.due.min(Instant::now());
-                let set = self.assembled(self.set.gateway.clone()).await;
+                self.comes = false;
+                let set = self.assembled().await;
                 if self.agent.is_some() {
                     // Whether this is a package's program is known now, and an
                     // update need not wait for the restart below.
@@ -586,20 +820,17 @@ impl Supervisor {
                     // and that waits until it costs nobody a game; a newer
                     // release that waits already brings its own.
                     if set.release != self.set.release && self.next.is_none() {
-                        self.next = Some(Next {
-                            set,
-                            update: false,
-                            bars: None,
-                        });
+                        self.next = Some(Next::Engines(Box::new(set)));
                     }
                 } else {
                     self.take(set).await;
                 }
                 self.row(None);
             }
-            News::NoOwn(why) => {
+            News::NoOwn { why, comes } => {
                 self.due = self.due.min(Instant::now());
-                tracing::warn!("release {}: {why}", self.set.version);
+                self.comes = comes;
+                tracing::warn!("release {}: {why}", self.setup.version);
                 self.row(Some(why));
             }
             News::Looked {
@@ -614,41 +845,37 @@ impl Supervisor {
                 update.looked_at = Some(unix_now());
                 update.available = available;
                 update.result = Some(result);
+                let none = update.available.is_none() && self.next.is_none();
                 if fetching {
                     update.stage = Stage::Fetching;
-                } else if self.next.as_ref().is_none_or(|next| !next.update) {
+                } else if self.next.as_ref().and_then(Next::release).is_none() {
                     update.stage = Stage::Idle;
+                }
+                if none {
+                    // The one that waited here is not out any more.
+                    self.waits(false);
                 }
             }
             News::Ready { held, bars } => {
-                let version = held.version.clone();
-                let set = self.assembled(Some(held)).await;
+                let version = &held.version;
                 self.told.update.available = Some(version.to_string());
                 self.told.update.result = Some(format!("release {version} is here and checked"));
                 tracing::info!("release {version} is here and checked");
-                self.next = Some(Next {
-                    set,
-                    update: true,
-                    bars,
-                });
+                self.next = Some(Next::Release { held, bars });
                 self.judge();
             }
         }
         self.tell().await;
     }
 
-    async fn assembled(&self, gateway: Option<Arc<Held>>) -> Set {
+    async fn assembled(&self) -> Set {
         let (setup, store) = (self.setup.clone(), self.store.clone());
-        blocking(move || assemble(&setup, store.as_ref(), gateway)).await
+        blocking(move || assemble(&setup, store.as_ref())).await
     }
 
     async fn take(&mut self, set: Set) {
         let package = is_package(&self.setup, &set).await;
-        self.now.send_replace(Now {
-            version: set.version.clone(),
-            package,
-            gateway: gateway_of(&self.setup, &set),
-        });
+        self.now.send_modify(|now| now.package = package);
         self.set = set;
     }
 
@@ -659,43 +886,120 @@ impl Supervisor {
             .state
             .as_deref()
             .map_or_else(Default::default, Choice::read);
-        self.told.update.mode = self.setup.mode(&choice);
-        let Some(next) = &self.next else {
-            return false;
+        self.setup.heed(&choice, &mut self.told.update);
+        let Some(Next::Release { held, bars }) = &self.next else {
+            // One from before this start may be on its way here again.
+            if self.told.update.mode != Mode::Install {
+                self.waits(false);
+            }
+            return self.next.is_some();
         };
-        if !next.update {
-            return true;
-        }
         self.told.update.stage = if self.told.update.mode != Mode::Install {
             Stage::Idle
-        } else if next.bars.is_some() && choice.yes != Some(next.set.version.to_string()) {
+        } else if bars.is_some() && choice.yes != Some(held.version.to_string()) {
             Stage::Asks
         } else {
             Stage::Ready
         };
-        self.told.update.stage == Stage::Ready
+        let ready = self.told.update.stage == Stage::Ready;
+        self.waits(ready);
+        ready
+    }
+
+    /// Keeps since when a release waits, over a restart and a yet newer one,
+    /// and says what follows from it.
+    fn waits(&mut self, ready: bool) {
+        if !ready {
+            self.patience = None;
+            self.told.update.closed = false;
+            self.told.update.ends_at = None;
+            if self.record.waits.take().is_some() {
+                self.write_record();
+            }
+            return;
+        }
+        let patience = self.patience.unwrap_or_else(|| {
+            let now = unix_now();
+            // A clock that was set back has not waited at all.
+            let since = self.record.waits.filter(|since| *since <= now);
+            if since.is_none() {
+                self.record.waits = Some(now);
+                self.write_record();
+            }
+            let pace = &self.setup.pace;
+            let waited = Duration::from_secs(now - since.unwrap_or(now));
+            // However long it was, the tables hear of it before.
+            let left = pace.waits_most.saturating_sub(waited).max(pace.said_before);
+            Patience {
+                closes: Instant::now() + pace.closes.saturating_sub(waited),
+                ends: Instant::now() + left,
+                ends_at: now + left.as_secs(),
+            }
+        });
+        self.patience = Some(patience);
+        let closed = Instant::now() >= patience.closes;
+        if closed && !self.told.update.closed {
+            tracing::info!("the newer release has waited long: no table it would end is opened");
+        }
+        self.told.update.closed = closed;
+        self.told.update.ends_at = Some(patience.ends_at);
     }
 
     async fn tick(&mut self, stop: std::pin::Pin<&mut impl Future<Output = ()>>) -> Option<End> {
         let before = self.told.clone();
+        if self.unwritten {
+            self.write_record();
+        }
         let says = Says::read(self.run.path());
+        if let Some(broken) = says.as_ref().map(|says| says.broken) {
+            let more = broken.saturating_sub(std::mem::replace(&mut self.broken, broken));
+            if more > 0
+                && let Some(end) = self
+                    .wears(
+                        usize::try_from(more).unwrap_or(MOST_ENDS),
+                        "an engine ended in the middle of its game",
+                    )
+                    .await
+            {
+                return Some(end);
+            }
+        }
         if self.agent.is_none()
-            && self.set.whole()
+            && (self.set.whole() || self.stale)
             && Instant::now() >= self.due
             && let Some(says) = &says
         {
-            self.start_agent(says);
+            if self.stale {
+                self.looks_again().await;
+            }
+            if self.set.whole() {
+                self.start_agent(says);
+            } else {
+                self.later();
+            }
         }
-        let may = self.judge();
+        if let Some(end) = self.proves(says.as_ref()).await {
+            return Some(end);
+        }
+        let may = self.judge() && self.rises.is_none();
         self.row_state(says.as_ref());
         if self.told != before {
             self.tell().await;
         }
         let says = says?;
-        if may && says.ok && says.holds.is_none() {
+        let release = matches!(self.next, Some(Next::Release { .. }));
+        // A word from before it knew that a release waits is no answer.
+        let may = may && says.ok && (says.ready || !release);
+        let overdue = release && self.patience.is_some_and(|it| Instant::now() >= it.ends);
+        if may && (says.holds.is_none() || overdue) {
+            if let Some(why) = &says.holds {
+                tracing::warn!("the newer release has waited long enough: {why}");
+            }
             // What it says of its games is as old as the last tick at most.
-            let next = self.next.take()?;
-            return self.switch(next, stop).await;
+            return match self.next.take()? {
+                Next::Engines(set) => self.switch(*set, stop).await,
+                Next::Release { held, bars } => self.goes_over(&held.version, bars).await,
+            };
         }
         self.sweep(&says).await;
         None
@@ -748,8 +1052,7 @@ impl Supervisor {
             }
             Err(e) => {
                 tracing::error!("the agent does not start: {e}");
-                self.due = Instant::now() + self.pause;
-                self.pause = (self.pause * 2).min(self.setup.pace.again_most);
+                self.later();
             }
         }
     }
@@ -765,84 +1068,61 @@ impl Supervisor {
         }
     }
 
-    /// Puts `next` in the place of what runs: the gateway stops first, which
-    /// stores its games, then the agent with its engines. The new ones have
-    /// to come up, or the old ones are started again.
+    /// Stops everything for `version`, which is started in this program's
+    /// place: the gateway first, which stores its games, then the agent with
+    /// its engines.
+    async fn goes_over(&mut self, version: &Version, bars: Option<String>) -> Option<End> {
+        tracing::info!(
+            "release {version} takes the place of {}",
+            self.setup.version
+        );
+        let before = self.record.clone();
+        self.record
+            .goes_over(version, &self.setup.version, bars.is_none());
+        if !self.write_record() {
+            // Without this note nobody would start it, and a crash later would
+            // leave a database the old gateway refuses.
+            self.record = before;
+            self.waits(false);
+            self.told.update.stage = Stage::Idle;
+            self.told.update.result = Some("the state directory takes no file".into());
+            return None;
+        }
+        self.stop_gateway().await;
+        self.stop_agent().await;
+        Some(End::Next)
+    }
+
+    /// Puts this release's checked engines in the place of what runs. They
+    /// have to come up, or what ran is started again.
     async fn switch(
         &mut self,
-        next: Next,
+        set: Set,
         mut stop: std::pin::Pin<&mut impl Future<Output = ()>>,
     ) -> Option<End> {
-        let version = next.set.version.clone();
-        if next.update {
-            tracing::info!("release {version} takes the place of {}", self.set.version);
-            self.record.newest = Some(version.to_string());
-            if next.bars.is_some() {
-                // No way back: from here on it is what runs, whatever comes.
-                self.record.oldest = Some(version.to_string());
-                self.record_installed(&version);
-            } else if !self.write_record() {
-                // Without this note a crash now would leave a database the
-                // old gateway refuses.
-                self.told.update.stage = Stage::Idle;
-                self.told.update.result = Some("the state directory takes no file".into());
-                return None;
-            }
-        }
         self.stop_gateway().await;
         self.stop_agent().await;
         self.pause = self.setup.pace.again;
         self.due = Instant::now();
-        let old = std::mem::replace(&mut self.set, next.set);
+        let old = std::mem::replace(&mut self.set, set);
         let came = tokio::select! {
             came = self.come_up() => came,
             () = stop.as_mut() => return Some(End::Told),
         };
-        let Err(why) = came else {
-            if next.update {
-                if next.bars.is_none() {
-                    self.record_installed(&version);
-                }
-                tracing::info!("release {version} is installed");
-                self.told.update.result = Some(format!("release {version} was installed"));
-                self.told.update.available = None;
+        if let Err(why) = came {
+            tracing::error!("the release's engines do not come up ({why}): back to what ran");
+            self.stop_gateway().await;
+            self.stop_agent().await;
+            self.set = old;
+            self.due = Instant::now();
+            if let Err(e) = self.start_gateway() {
+                tracing::error!("the gateway does not start again: {e}");
+                return Some(End::Gateway(1));
             }
-            self.told.update.stage = Stage::Idle;
+        } else {
             let set = std::mem::replace(&mut self.set, old);
             self.take(set).await;
             self.swept = None;
-            self.row(None);
-            self.tell().await;
-            return None;
-        };
-        if next.bars.is_some() {
-            tracing::error!(
-                "release {version} does not come up ({why}), and the database has changed so \
-                 that no older one can read it: restore the backup, or start again"
-            );
-            self.stop_gateway().await;
-            return Some(End::Gateway(1));
-        }
-        tracing::error!(
-            "release {version} does not come up ({why}): back to {}",
-            old.version
-        );
-        self.stop_gateway().await;
-        self.stop_agent().await;
-        self.set = old;
-        if next.update {
-            self.record.bad.push(version.to_string());
-            self.write_record();
-            self.told.update.result = Some(format!(
-                "release {version} did not come up here ({why}); {} runs again",
-                self.set.version
-            ));
-        }
-        self.told.update.stage = Stage::Idle;
-        self.due = Instant::now();
-        if let Err(e) = self.start_gateway() {
-            tracing::error!("the gateway does not start again: {e}");
-            return Some(End::Gateway(1));
         }
         self.row(None);
         self.tell().await;
@@ -880,25 +1160,24 @@ impl Supervisor {
         }
     }
 
-    fn record_installed(&mut self, version: &Version) {
-        self.record.previous = Some(self.now.borrow().version.to_string());
-        self.record.current = Some(version.to_string());
-        self.write_record();
-    }
-
-    fn write_record(&self) -> bool {
+    /// Writes the record down, or keeps in mind that it has to be.
+    fn write_record(&mut self) -> bool {
         let Some(state) = &self.state else {
             return false;
         };
         let written = self.record.write(state);
-        if let Err(e) = &written {
+        if let Err(e) = &written
+            && !self.unwritten
+        {
             tracing::error!("{}: {e}", state.display());
         }
+        self.unwritten = written.is_err();
         written.is_ok()
     }
 
     /// Removes the packages nothing needs: not the running version's, not the
-    /// one before it, not one a game was begun on.
+    /// one before it, not one a game was begun on, and not a newer one, which
+    /// is here to be installed and would be fetched a second time.
     async fn sweep(&mut self, says: &Says) {
         const EVERY: Duration = Duration::from_mins(10);
         // The gateway has said more than once how it stands: its kept games
@@ -910,13 +1189,16 @@ impl Supervisor {
         let Some(store) = self.store.clone() else {
             return;
         };
-        let mut versions = vec![self.set.version.to_string(), self.setup.version.to_string()];
+        let mut versions = vec![self.setup.version.to_string()];
         versions.extend(self.record.previous.clone());
         versions.extend(self.record.current.clone());
-        versions.extend(self.next.as_ref().map(|next| next.set.version.to_string()));
+        versions.extend(self.record.trials().map(|trial| trial.before.clone()));
         let revisions = says.engine_revisions.clone();
+        let (own, bad) = (self.setup.version.clone(), self.record.bad.clone());
         let keep = move |version: &str, commit: &str| {
             versions.iter().any(|v| v == version)
+                || (Version::parse(version).is_ok_and(|v| v > own)
+                    && !bad.iter().any(|bad| bad == version))
                 || (!commit.is_empty() && revisions.iter().any(|r| r.starts_with(commit)))
         };
         self.set
@@ -953,7 +1235,7 @@ impl Supervisor {
             source,
             say,
         }];
-        self.told.update.installed = self.set.version.to_string();
+        self.told.update.installed = self.setup.version.to_string();
         self.told.update.package = self.now.borrow().package;
         self.row_state(Says::read(self.run.path()).as_ref());
     }
@@ -965,6 +1247,8 @@ impl Supervisor {
             row.state = match (up, whole) {
                 (true, _) => State::Running,
                 (false, true) => State::Starting,
+                // The games of before the start wait for it.
+                (false, false) if self.comes => State::Starting,
                 (false, false) => State::Missing,
             };
         }

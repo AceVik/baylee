@@ -2214,6 +2214,7 @@ RefusalBanned
 RefusalTerms
 RefusalSessionEnded
 RefusalBusy
+RefusalUpdating
 RefusalOther
 RefusalServerSaid
 FrontCompatible
@@ -6277,6 +6278,7 @@ ManageUpdatesLocked
 ManageUpdatesOwnBuild
 ManageUpdateOut
 ManageUpdateReady
+ManageUpdateReadyUntil
 ManageUpdateAsks
 ManageUpdateAsksTitle
 ManageUpdateAsksBody

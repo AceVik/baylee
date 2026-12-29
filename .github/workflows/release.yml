@@ -427,7 +427,7 @@ jobs:
   # the environment `server-release`, which only a `v*` tag may enter, so no
   # branch and no dry run can make a package a server takes. It first checks
   # the package against this tag and commit (the archive and every program
-  # the manifest names), and refuses a secret whose public half is not in
+  # the manifest names), and refuses a secret without the seed of every key in
   # `scripts/server/server-release-keys`. As in `sign`, nothing is checked out
   # or compiled here: the signer and the package come in as artifacts, and
   # the signer has to be the file `server-signer` built.

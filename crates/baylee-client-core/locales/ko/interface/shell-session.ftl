@@ -45,6 +45,7 @@ RefusalBanned = 이 Account는 여기서 차단되었습니다.
 RefusalTerms = 계속하려면 현재 이용 약관에 동의하세요.
 RefusalSessionEnded = 세션이 종료되었습니다. 계속하려면 다시 로그인하세요.
 RefusalBusy = 이 서버가 지금 사용 중입니다. 잠시 후 다시 시도하세요.
+RefusalUpdating = 이 서버는 곧 업데이트를 설치합니다. 그때까지 언어 모델이 있는 테이블, 탑, 도전은 열 수 없습니다.
 RefusalOther = 서버가 요청을 거부했습니다. Client를 Update하면 자세한 내용을 확인할 수 있습니다.
 RefusalServerSaid = { $own } 서버 응답: “{ $text }”
 FrontCompatible = 호환됨

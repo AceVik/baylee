@@ -8,9 +8,8 @@
 //! goes in a window that is its own for every match it plays.
 
 use super::Shared;
-use baylee_companions::wire::Stage;
 use sha2::{Digest as _, Sha256};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use uuid::Uuid;
 
 /// The length of a window, in seconds.
@@ -32,40 +31,24 @@ fn mine(id: Uuid, primary: bool, now: u64) -> bool {
     now % WINDOW < BEGINS_WITHIN && (coin.finalize()[0] & 1 == 0) == primary
 }
 
-/// Keeps what a restart waits for where the supervisor's question is answered
-/// (`keep::Restart`). For as long as this gateway is the ranked host.
-pub(super) async fn watch(state: &Shared) {
-    let Some(supervised) = &state.supervised else {
-        return std::future::pending().await;
-    };
-    let told = supervised.told();
-    let mut since: Option<Instant> = None;
-    let mut beat = tokio::time::interval(Duration::from_secs(1));
-    beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    loop {
-        beat.tick().await;
-        if told.borrow().update.stage == Stage::Ready {
-            since.get_or_insert_with(Instant::now);
-        } else {
-            since = None;
-        }
-        let setting_up = state.ranked.setting_up();
-        let now = crate::auth::now_secs();
-        let mut lobby = state.lobby.lock();
-        lobby.restart_waits = if since.is_none_or(|since| since.elapsed() >= PATIENCE) {
-            None
-        } else if setting_up {
-            Some("a ranked match is being set up")
-        } else if lobby.running().all(|game| {
-            game.ranked
-                .and_then(|binding| Some((binding.id, binding.replica?.primary())))
-                .is_none_or(|(id, primary)| mine(id, primary, now))
-        }) {
-            None
-        } else {
-            Some("the other host of a ranked match goes first")
-        };
+/// What a restart for the release that waits here still waits for, beside the
+/// games it would end (`keep::Restart`). Asked at the moment it is answered:
+/// a word from before the release was ready would not have counted this.
+pub(crate) fn restart_waits(state: &Shared) -> Option<&'static str> {
+    let since = state.supervised.as_ref()?.ready_since()?;
+    if since.elapsed() >= PATIENCE {
+        return None;
     }
+    if state.ranked.setting_up() {
+        return Some("a ranked match is being set up");
+    }
+    let now = crate::auth::now_secs();
+    let theirs = state.lobby.lock().running().any(|game| {
+        game.ranked
+            .and_then(|binding| Some((binding.id, binding.replica?.primary())))
+            .is_some_and(|(id, primary)| !mine(id, primary, now))
+    });
+    theirs.then_some("the other host of a ranked match goes first")
 }
 
 #[cfg(test)]
