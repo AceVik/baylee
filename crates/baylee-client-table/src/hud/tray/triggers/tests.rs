@@ -113,10 +113,14 @@ fn at_the_clock(app: &mut App) -> (Vec<String>, Vec<Color>, FlexDirection) {
     app.world_mut().run_system_once(tell_the_time).unwrap();
     let mut words = app
         .world_mut()
-        .query::<(&TriggerAtZero, &Text, &TextColor)>();
+        .query::<(&TriggerAtZero, &Text, &TextColor, &Node)>();
     let mut words: Vec<_> = words
         .iter(app.world())
-        .map(|(at, text, ink)| (at.1, text.0.clone(), ink.0))
+        .map(|(at, text, ink, node)| {
+            // A line with nothing in it takes no room from the other.
+            assert_eq!(node.display == Display::None, text.0.is_empty());
+            (at.1, text.0.clone(), ink.0)
+        })
         .collect();
     words.sort_by_key(|(at, ..)| *at);
     let (says, inks) = words.into_iter().map(|(_, says, ink)| (says, ink)).unzip();

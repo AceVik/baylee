@@ -109,6 +109,19 @@ pub struct Triggers {
     pub typed: Option<(usize, bevy::platform::time::Instant)>,
 }
 
+/// What became of an answer. Unless it is under way the player decides on the
+/// sheet, and no rule answers for them again.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Became {
+    /// It is on its way.
+    UnderWay,
+    /// Nothing came of it in time. It may be there already, and another one
+    /// would meet the next question.
+    Late,
+    /// The table said no, so the question still stands.
+    Refused,
+}
+
 /// An answer the table has not shown yet.
 struct Sent {
     /// What was asked. The same question comes with every new view.
@@ -117,13 +130,8 @@ struct Sent {
     unasked: bool,
     /// Seconds since.
     waited: f32,
-    /// It was refused, or nothing came of it: the player decides on the
-    /// sheet, and no rule answers for them again.
-    returned: bool,
-    /// The table said no. Only then is it sure that the question still
-    /// stands: an answer that is merely late may be there already, and
-    /// another one would meet the next question.
-    refused: bool,
+    /// What became of it.
+    became: Became,
     /// The clock sent it.
     by_clock: bool,
 }
@@ -136,7 +144,7 @@ impl Sent {
     /// Whether the clock may send the order on show once more: once, and only
     /// where the table refused what the player or a rule sent.
     const fn leaves_the_clock_a_turn(&self) -> bool {
-        self.refused && !self.by_clock
+        matches!(self.became, Became::Refused) && !self.by_clock
     }
 }
 
@@ -185,7 +193,7 @@ impl Triggers {
             self.sent,
             Some(Sent {
                 unasked: true,
-                returned: false,
+                became: Became::UnderWay,
                 ..
             })
         )
@@ -251,20 +259,21 @@ pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<Prefs>) {
     if let Some(sent) = duel.triggers.sent.as_ref() {
         // The question stands until the table moves on. Its answer is given
         // once, and where nothing came of it the player decides on the sheet.
-        if !sent.is_for(duel.view.as_ref()) {
-            duel.triggers.sent = None;
-            duel.trigger_sheet = None;
-        } else if !sent.refused {
-            let refused = duel.last_error.is_some();
-            if !refused && !sent.returned && sent.waited < ANSWER_SECS {
-                return;
-            }
-            if (refused || !sent.returned)
+        if sent.is_for(duel.view.as_ref()) {
+            let became = match sent.became {
+                Became::Refused => Became::Refused,
+                _ if duel.last_error.is_some() => Became::Refused,
+                Became::UnderWay if sent.waited < ANSWER_SECS => return,
+                _ => Became::Late,
+            };
+            if became != sent.became
                 && let Some(sent) = duel.triggers.sent.as_mut()
             {
-                sent.returned = true;
-                sent.refused = refused;
+                sent.became = became;
             }
+        } else {
+            duel.triggers.sent = None;
+            duel.trigger_sheet = None;
         }
     }
     let (Some(view), Some(statics)) = (duel.view.as_ref(), duel.statics.as_ref()) else {
@@ -350,7 +359,7 @@ pub fn at_zero(duel: &Duel) -> Option<AtZero> {
         .triggers
         .sent
         .as_ref()
-        .is_none_or(|sent| !sent.returned || sent.leaves_the_clock_a_turn());
+        .is_none_or(|sent| sent.became == Became::UnderWay || sent.leaves_the_clock_a_turn());
     if comes && !gives_away(duel) {
         return Some(AtZero::Shown);
     }
@@ -389,7 +398,8 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
         return;
     };
     let before = duel.triggers.sent.as_ref();
-    let returned = before.is_some_and(|sent| sent.returned && sent.question == *sheet.question());
+    let returned = before
+        .is_some_and(|sent| sent.became != Became::UnderWay && sent.question == *sheet.question());
     // A second press on the way is the same answer.
     if !returned && before.is_some_and(|sent| sent.question == *sheet.question()) {
         return;
@@ -398,8 +408,7 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
         question: sheet.question().clone(),
         unasked: matches!(sender, Sender::Unasked(_)),
         waited: 0.0,
-        returned: false,
-        refused: false,
+        became: Became::UnderWay,
         by_clock: sender == Sender::Clock,
     });
     if sender == Sender::Player {

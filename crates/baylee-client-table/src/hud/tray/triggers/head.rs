@@ -645,6 +645,10 @@ pub(super) fn spawn_bar(
         .entry::<Node>()
         .and_modify(move |mut node| {
             node.padding = UiRect::axes(look.px(SIDE), look.px(6));
+            // Where one line has no room, the clock and the buttons take a
+            // second: nothing is written over anything.
+            node.flex_wrap = FlexWrap::Wrap;
+            node.row_gap = look.px(4);
         });
     let left = end(commands, look, JustifyContent::FlexStart);
     let count = foot::spawn_count(commands, drawn, look);

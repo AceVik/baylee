@@ -346,7 +346,10 @@ fn the_last_minute_of_an_order_that_may_lose() {
         at_every_size(client, "clock-loses")?;
         client.click(press(FOLD))?;
         client.wait_until("the bar", |s| s.control(OPEN).is_none())?;
-        at_every_size(client, "clock-loses-folded")
+        at_every_size(client, "clock-loses-folded")?;
+        // And in the narrowest window, where the bar has the least room.
+        client.resize(Viewport::COMPACT)?;
+        picture(client, "clock-loses-folded")
     });
 }
 

@@ -564,10 +564,12 @@ pub(super) fn spawn_sheet(
         .id();
     let whole = stand.place.width;
     let place = if folded {
-        // In the middle, and as wide as what it says.
+        // In the middle, and as wide as what it says: wider than the sheet
+        // where the clock has a word in it, and never out of the band.
+        let band = whole + 2.0 * stand.place.left;
         Node {
             min_width: px((FOLDED * look.zoom).min(whole)),
-            max_width: px(whole),
+            max_width: px(whole.max(band - 2.0 * CLEAR)),
             align_self: AlignSelf::Center,
             ..default()
         }
@@ -702,8 +704,8 @@ const RADIUS: f32 = 8.0;
 pub fn tell_the_time(
     duel: Res<crate::Duel>,
     mut cells: Query<(&mut Text, &mut TextColor), With<TriggerClock>>,
-    mut thens: Query<(&mut Text, &mut TextColor, &TriggerAtZero), Without<TriggerClock>>,
-    mut lines: Query<(&mut Node, &TriggerClockLine)>,
+    mut thens: Query<(&mut Text, &mut TextColor, &mut Node, &TriggerAtZero), Without<TriggerClock>>,
+    mut lines: Query<(&mut Node, &TriggerClockLine), Without<TriggerAtZero>>,
 ) {
     use crate::triggersheet::{AtZero, at_zero};
     use baylee_client_core::decisionclock::{ClockText, Urgency};
@@ -721,11 +723,20 @@ pub fn tell_the_time(
         AtZero::MayLose => Phrase::TriggerZeroMayLose,
     });
     let loses = matches!(zero, Some(AtZero::Loses | AtZero::MayLose));
-    for (mut text, mut ink, TriggerAtZero(lang, line)) in &mut thens {
+    for (mut text, mut ink, mut node, TriggerAtZero(lang, line)) in &mut thens {
         let says = phrase.map_or("", |phrase| phrase.text(*lang));
         let says = says.lines().nth(*line).unwrap_or_default();
         if text.0 != says {
             says.clone_into(&mut text.0);
+        }
+        // An empty line would still be as high as one.
+        let shown = if says.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if node.display != shown {
+            node.display = shown;
         }
         // In the colour of the head, which warns of the order on show.
         let want = if loses { RED } else { SOFT };
