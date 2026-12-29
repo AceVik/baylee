@@ -282,6 +282,7 @@ fn older(f: &Fixture<'_>, folder: &std::path::Path, owner_name: &str) -> Host {
     );
     gateway.env.push(("PORT".into(), port.to_string()));
     gateway.program = folder.join("baylee-gateway");
+    gateway.env.push(("RUST_LOG".into(), "info".into()));
     gateway.restart();
     let admin_file = gateway
         .env
