@@ -6,6 +6,14 @@
 //! client counts down from the number and takes the next view as the
 //! correction. That much is the wire's contract.
 //!
+//! **Kept as the moment it ends, never counted down frame by frame.** A frame
+//! can come a minute after the last one: the tab was hidden, the phone had put
+//! the app away, the laptop slept. The game's own time takes a quarter of a
+//! second from such a frame, and until 29.12.2026 the clocks took theirs from
+//! it: a player read a minute and a half that was no longer there, and lost
+//! on time. The caller says what moment it is ([`DecisionClock::tell`]), on a
+//! time line that goes on through all of that.
+//!
 //! What is *policy* — how the number is written, when it turns urgent, when
 //! a sound is made, and what keeps one question from making that sound twice
 //! — is here, with no renderer and no transport, for the reason
@@ -23,6 +31,7 @@
 
 use crate::cue::Cue;
 use baylee_core::ids::PlayerId;
+use std::time::Duration;
 
 /// A count in whole seconds as a clock reads it: `m:ss`, so three minutes is
 /// `3:00`, the last ten seconds `0:09`, and an hour `60:00`.
@@ -118,35 +127,28 @@ impl Urgency {
 }
 
 /// Whole seconds to draw for `left`, rounded up: see [`DecisionClock::shown`].
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "every count is floored at zero and at most MAX_SECS"
-)]
-fn whole(left: f32) -> u32 {
-    left.max(0.0).ceil() as u32
+pub(crate) fn whole(left: Duration) -> u32 {
+    u32::try_from(left.as_millis().div_ceil(1000)).unwrap_or(u32::MAX)
 }
 
-/// Milliseconds as seconds.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a limit is at most MAX_SECS, 3.6e6 ms, well inside f32's exact integers"
-)]
-fn secs(ms: u32) -> f32 {
-    ms as f32 / 1000.0
+/// The moment `ms` milliseconds after `now`.
+pub(crate) fn after(now: Duration, ms: u32) -> Duration {
+    now.saturating_add(Duration::from_millis(u64::from(ms)))
 }
 
 /// The clock the awaited seat is on, as this client counts it.
 #[derive(Clone, Debug, Default)]
 pub struct DecisionClock {
-    /// Seconds left, counted locally between views.
+    /// The moment it is ([`DecisionClock::tell`]).
+    now: Duration,
+    /// The moment the time is out, by the last view.
     ///
     /// `None` is *no decision clock is running*, which the view's own
     /// documentation splits into four situations wearing one answer: nobody
     /// is being asked, the table is `untimed`, the awaited seat is an AI
     /// chair, or that seat is on the **stand-in** clock instead. None of the
     /// four wants a number, and the last is why a held chair never shows one.
-    left: Option<f32>,
+    ends: Option<Duration>,
     /// Whether the awaited seat is this client's.
     ///
     /// The number is drawn either way — the view publishes it to the whole
@@ -197,10 +199,12 @@ impl DecisionClock {
     /// nothing about the layer under it.
     pub const RESTART: f32 = 1.0;
 
-    /// Takes what a view says, and re-arms the sounds on a new question.
+    /// Takes what a view says at the moment last told, and re-arms the sounds
+    /// on a new question.
     pub fn sync(&mut self, remaining_ms: Option<u32>, mine: bool) {
-        let next = remaining_ms.map(secs);
-        let restarted = match (self.left, next) {
+        let was = self.left();
+        self.ends = remaining_ms.map(|ms| after(self.now, ms));
+        let restarted = match (was, self.left()) {
             // Either side of a gap re-arms, and both halves matter. A view
             // with no clock ends whatever question was running; the first
             // view that has one again begins a question that has never rung.
@@ -211,20 +215,17 @@ impl DecisionClock {
             self.rang = false;
             self.rang_last = false;
         }
-        self.left = next;
         self.mine = mine;
     }
 
-    /// `dt` seconds passed.
-    ///
-    /// Floored at zero rather than allowed negative: a seat that is out of
-    /// time is out of time, and the view saying `None` is what ends the
-    /// count. A number racing past zero into negatives would be this client
-    /// disagreeing with the engine about a decision it does not own.
-    pub fn advance(&mut self, dt: f32) {
-        if let Some(left) = self.left.as_mut() {
-            *left = (*left - dt).max(0.0);
+    /// It is `now`, on a time line that goes on while no frame is drawn and
+    /// while the device sleeps. While the clock is not `running`, its end
+    /// moves on with the time and the count stands.
+    pub fn tell(&mut self, now: Duration, running: bool) {
+        if !running && let Some(ends) = &mut self.ends {
+            *ends += now.saturating_sub(self.now);
         }
+        self.now = now;
     }
 
     /// The whole seconds to draw, whenever a clock runs: from the first
@@ -236,19 +237,28 @@ impl DecisionClock {
     /// second in which the player can still act.
     #[must_use]
     pub fn shown(&self) -> Option<u32> {
-        self.left.map(whole)
+        self.remains().map(whole)
     }
 
     /// The seconds left, while a clock runs.
+    ///
+    /// Never negative: a seat that is out of time is out of time, and the view
+    /// saying `None` is what ends the count. A number racing past zero would
+    /// be this client disagreeing with the engine about a decision it does not
+    /// own.
     #[must_use]
-    pub const fn left(&self) -> Option<f32> {
-        self.left
+    pub fn left(&self) -> Option<f32> {
+        self.remains().map(|left| left.as_secs_f32())
+    }
+
+    fn remains(&self) -> Option<Duration> {
+        self.ends.map(|ends| ends.saturating_sub(self.now))
     }
 
     /// How pressing the clock is, while one runs.
     #[must_use]
     pub fn urgency(&self) -> Option<Urgency> {
-        self.left.map(Urgency::of)
+        self.left().map(Urgency::of)
     }
 
     /// The sound this frame owes, if any.
@@ -265,7 +275,7 @@ impl DecisionClock {
     /// exactly the moment this player is reading the board. It is the same
     /// rule that makes [`Cue::YourMove`] a flank rather than a state.
     pub fn claim(&mut self) -> Option<Cue> {
-        let left = self.left?;
+        let left = self.left()?;
         let mut ring = false;
         if left <= Self::LOW_AT && !self.rang {
             self.rang = true;
@@ -289,24 +299,29 @@ impl DecisionClock {
 /// on no clock, however recently it was.
 #[derive(Clone, Debug, Default)]
 pub struct SeatClocks {
-    /// `(seat, seconds left)`, in the view's (seat) order.
-    left: Vec<(PlayerId, f32)>,
+    /// The moment it is ([`SeatClocks::tell`]).
+    now: Duration,
+    /// `(seat, the moment its time is out)`, in the view's (seat) order.
+    ends: Vec<(PlayerId, Duration)>,
 }
 
 impl SeatClocks {
     /// Takes what a view says.
     pub fn sync(&mut self, clocks: &[baylee_view::SeatClock]) {
-        self.left.clear();
-        self.left
-            .extend(clocks.iter().map(|c| (c.seat, secs(c.remaining_ms))));
+        self.ends.clear();
+        let now = self.now;
+        self.ends
+            .extend(clocks.iter().map(|c| (c.seat, after(now, c.remaining_ms))));
     }
 
-    /// `dt` seconds passed: every count, floored at zero for
-    /// [`DecisionClock::advance`]'s reason.
-    pub fn advance(&mut self, dt: f32) {
-        for (_, left) in &mut self.left {
-            *left = (*left - dt).max(0.0);
+    /// It is `now`, for every count as for [`DecisionClock::tell`].
+    pub fn tell(&mut self, now: Duration, running: bool) {
+        if !running {
+            for (_, ends) in &mut self.ends {
+                *ends += now.saturating_sub(self.now);
+            }
         }
+        self.now = now;
     }
 
     /// The whole seconds `seat` has left, if it is on a clock, rounded up as
@@ -322,26 +337,69 @@ impl SeatClocks {
     #[must_use]
     pub fn label(&self, seat: PlayerId) -> Option<(ClockText, Urgency)> {
         self.left_of(seat)
-            .map(|left| (ClockText::of(whole(left)), Urgency::of(left)))
+            .map(|left| (ClockText::of(whole(left)), Urgency::of(left.as_secs_f32())))
     }
 
     /// Whether any seat is on a clock.
     #[must_use]
     pub fn any(&self) -> bool {
-        !self.left.is_empty()
+        !self.ends.is_empty()
     }
 
-    fn left_of(&self, seat: PlayerId) -> Option<f32> {
-        self.left
+    fn left_of(&self, seat: PlayerId) -> Option<Duration> {
+        self.ends
             .iter()
             .find(|(s, _)| *s == seat)
-            .map(|(_, left)| *left)
+            .map(|(_, ends)| ends.saturating_sub(self.now))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl DecisionClock {
+        fn advance(&mut self, secs: f32) {
+            self.tell(self.now + Duration::from_secs_f32(secs), true);
+        }
+    }
+
+    impl SeatClocks {
+        fn advance(&mut self, secs: f32) {
+            self.tell(self.now + Duration::from_secs_f32(secs), true);
+        }
+    }
+
+    /// Forty seconds without a frame are forty seconds: the tab was hidden or
+    /// the laptop slept. And a clock that stands gives none of them away.
+    #[test]
+    fn a_gap_between_two_frames_counts_in_full_unless_the_clock_stands() {
+        let seat = PlayerId::new(1);
+        let mut clock = DecisionClock::default();
+        let mut clocks = SeatClocks::default();
+        let start = Duration::from_secs(500);
+        clock.tell(start, true);
+        clocks.tell(start, true);
+        clock.sync(Some(100_000), true);
+        clocks.sync(&[baylee_view::SeatClock {
+            seat,
+            remaining_ms: 100_000,
+        }]);
+        let woken = start + Duration::from_secs(40);
+        clock.tell(woken, true);
+        clocks.tell(woken, true);
+        assert_eq!((clock.shown(), clocks.shown(seat)), (Some(60), Some(60)));
+        assert_eq!(clock.claim(), Some(Cue::ClockLow), "and it is said");
+
+        let later = woken + Duration::from_secs(40);
+        clock.tell(later, false);
+        clocks.tell(later, false);
+        assert_eq!((clock.shown(), clocks.shown(seat)), (Some(60), Some(60)));
+        let spent = later + Duration::from_secs(400);
+        clock.tell(spent, true);
+        clocks.tell(spent, true);
+        assert_eq!((clock.shown(), clocks.shown(seat)), (Some(0), Some(0)));
+    }
 
     /// A table with `blitz`'s thirty seconds is the case the flat threshold
     /// is aimed at, and it is the normal path rather than an edge: the first

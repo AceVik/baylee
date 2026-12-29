@@ -121,6 +121,7 @@ pub(super) struct Hold<'a> {
     pub window: Vec2,
     pub touch: Option<Controls>,
     pub prefs: Option<&'a crate::prefs::Prefs>,
+    pub pad: Option<crate::pad::Signs>,
 }
 
 fn seats(duel: &Duel, lang: Lang, everybody: &[Traveller]) -> Vec<Seat> {
@@ -191,6 +192,9 @@ pub(super) fn reading(duel: &Duel, lang: Lang, hold: Hold<'_>) -> Option<Reading
     let phone = TableFrame::of(hold.window.x, hold.window.y) == TableFrame::Phone;
     let controls = hold.touch.or(phone.then_some(Controls::PHONE));
     let cap = |action| {
+        if let Some(pad) = hold.pad {
+            return crate::pad::sign(pad, action);
+        }
         let keys = hold.prefs.filter(|_| controls.is_none())?.keymap();
         keys.chords(action)
             .first()
@@ -284,6 +288,7 @@ pub struct Held<'w, 's> {
     art: Option<Res<'w, MapArt>>,
     settings: Res<'w, crate::settings::ClientSettings>,
     prefs: Option<Res<'w, crate::prefs::Prefs>>,
+    hand: crate::pad::InHand<'w>,
     time: Res<'w, Time>,
 }
 
@@ -313,6 +318,7 @@ pub fn sync(
             window: scale::window_space(&held.windows, ui).unwrap_or(Vec2::new(1280.0, 720.0)),
             touch: touch.then(|| Controls::touch(ui.map_or(1.0, |ui| ui.0))),
             prefs: held.prefs.as_deref(),
+            pad: held.hand.signs(),
         };
         reading(&duel, Lang::of(&held.settings.lang), hold)
     });

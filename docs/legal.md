@@ -839,7 +839,7 @@ not a broader legal approval.
      for login, lobby, combat, result screens and the Tower run, generated
      with the Artlist AI toolkit).
    - The decoder is `opus-decoder` 0.1.1 (MIT OR Apache-2.0, pure Rust, no
-     FFI), the Ogg pages are read by our own code; neither ships audio of
+     FFI; a patched copy, `vendor/README.md`), the Ogg pages are read by our own code; neither ships audio of
      its own.
 
    This records the change; it is not a broader legal approval.
@@ -2042,6 +2042,17 @@ publish. The crate is under MIT or Apache-2.0, at our choice, and both allow a
 modified copy. Both licence texts stay in the folder; `NOTICE` and
 `vendor/README.md` name the modified file, which is what Apache-2.0 §4(b) asks
 for. No trademark, asset or card data is involved.
+
+### A patched copy of opus-decoder · 29 December 2026
+
+`vendor/opus-decoder` is the published crate `opus-decoder` 0.1.1 with one
+change its project made later (a fast Fourier transform in place of a slow
+one). It is in every native client we publish. The crate is under MIT or
+Apache-2.0, at our choice, and both allow a modified copy. The published crate
+leaves the two licence texts out, so they lie beside the folder, taken from the
+project at the same commit. `NOTICE` and `vendor/README.md` name the change and
+the files, as Apache-2.0 §4(b) asks. No trademark, asset or card data is
+involved.
 
 ### Hardware playback of the vista loops · 17 December 2026
 

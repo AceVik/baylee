@@ -53,6 +53,14 @@ fn bar_of(duel: Duel) -> App {
     let mut app = App::new();
     app.add_plugins(bevy::asset::AssetPlugin::default())
         .init_asset::<Image>();
+    lay_the_bar(&mut app, duel);
+    app.update();
+    app
+}
+
+/// The systems that draw the bar and what hangs off it, in an app that has
+/// pictures.
+pub(crate) fn lay_the_bar(app: &mut App, duel: Duel) {
     let textures = {
         let mut images = app.world_mut().resource_mut::<Assets<Image>>();
         CardTextures::new(&mut images, 1 << 20)
@@ -132,8 +140,6 @@ fn bar_of(duel: Duel) -> App {
             )
                 .chain(),
         );
-    app.update();
-    app
 }
 
 /// The refusal the engine handed back on the last action anyone took.

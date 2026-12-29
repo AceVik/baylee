@@ -132,6 +132,9 @@ pub struct Heard {
     pub held: Buttons,
     /// A step of the left stick or the cross, once and then repeating.
     pub way: Option<Way>,
+    /// Where the left stick or the cross points, for the menu round the stick:
+    /// as far as it is pushed, right and up.
+    pub tilt: (f32, f32),
     /// A step of the right stick.
     pub read: Option<Way>,
     /// The skip was let go of after the phase's time, or held for the turn's.
@@ -210,6 +213,11 @@ impl Reader {
                 .walks
                 .step(cross(pad.held).or(left), now)
                 .filter(|_| self.known),
+            tilt: if self.known {
+                leaning(pad.held).unwrap_or(pad.left)
+            } else {
+                (0.0, 0.0)
+            },
             read: self.reads.step(right, now).filter(|_| self.known),
             skipped,
             filling,
@@ -247,6 +255,14 @@ impl Reader {
 /// The direction the cross is held in.
 fn cross(held: Buttons) -> Option<Way> {
     held.iter().find_map(PadButton::way)
+}
+
+/// Where the cross points, two of its arms together aslant.
+fn leaning(held: Buttons) -> Option<(f32, f32)> {
+    let arm = |button| f32::from(u8::from(held.has(button)));
+    let x = arm(PadButton::Right) - arm(PadButton::Left);
+    let y = arm(PadButton::Up) - arm(PadButton::Down);
+    (x != 0.0 || y != 0.0).then_some((x, y))
 }
 
 #[cfg(test)]

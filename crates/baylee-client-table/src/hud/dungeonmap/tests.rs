@@ -75,6 +75,7 @@ fn drawn(duel: crate::Duel, (window, finger, scale): (Vec2, bool, f32)) -> App {
         window,
         touch: finger.then(|| Controls::touch(scale)),
         prefs: None,
+        pad: None,
     };
     let read = reading(&duel, Lang::En, hold).expect("a map stands");
     let art = art::MapArt::default();

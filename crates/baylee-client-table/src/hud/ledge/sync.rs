@@ -2,6 +2,13 @@
 
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
+use baylee_client_core::prefs::Action;
+
+/// What the shelf asks the rest of the client.
+type Aside<'w> = (
+    Option<Res<'w, crate::outside::ChatNews>>,
+    crate::pad::InHand<'w>,
+);
 
 /// Builds what stands on the shelf, when what is written on it changes.
 ///
@@ -29,7 +36,7 @@ pub fn sync_ledge(
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
     input: Option<Res<crate::shellkit::InputClass>>,
-    chat_news: Option<Res<crate::outside::ChatNews>>,
+    (chat_news, hand): Aside,
 ) {
     let Ok((shelf, standing)) = shelf.single() else {
         return;
@@ -54,12 +61,14 @@ pub fn sync_ledge(
     };
     let window_w = self::window_w(&windows, ui.as_deref());
     let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
+    let pad = hand.signs();
     let doors = tray::Doors::of(&duel, chat_news.as_deref()).sized(controls, window_w);
     // Both spectator choices are local. Changes in a survivor's stack,
     // priority, clock or decision between press and release must not replace
     // the UI entity that owns the click.
     let next = if duel.my_seat_eliminated() {
         LedgeRevision {
+            pad,
             over,
             prompt,
             error: duel.last_error.clone().filter(|_| !over),
@@ -74,6 +83,7 @@ pub fn sync_ledge(
         }
     } else {
         LedgeRevision {
+            pad,
             chosen_index: duel
                 .interaction
                 .as_ref()
@@ -242,7 +252,16 @@ pub fn sync_ledge(
         (None, sentence) => sentence,
     };
 
-    let caps = if controls.gestures {
+    let caps = if let Some(pad) = pad {
+        // The payment's row and an armed deed are two buttons, go and back.
+        if pay.is_some() || armed.is_some() {
+            let back = duel.armed.is_some().then_some(Action::Cancel);
+            signs_for(pad, [Some(Action::Confirm), back])
+        } else {
+            let held = duel.priority_held();
+            signs_for(pad, answers.iter().map(|(says, _)| action_of(says, held)))
+        }
+    } else if controls.gestures {
         Vec::new()
     } else if let Some(pay) = pay.as_ref() {
         // The confirm keys answer the row as they answered what it replaced:
@@ -289,6 +308,9 @@ pub fn sync_ledge(
     let window = window_w as f32;
     let columns = baylee_client_core::ledge::Columns { left, mid, right };
     let mut arrangement = baylee_client_core::ledge::arrange(window, columns, caps_w);
+    // Finger-sized answers stand over the shelf, where there is room for what
+    // a controller's buttons take. Fingers alone have no caps to draw.
+    let capped = arrangement.density.shows_keycaps() || controls.gestures;
     // The last rung has no room for the sentence on one line. It has it on
     // two then, in what the answers leave of the room between the ends.
     let two_lines = (arrangement.density == baylee_client_core::ledge::Density::Split
@@ -402,8 +424,7 @@ pub fn sync_ledge(
     commands.entity(middle).add_child(row);
 
     if let Some(pay) = pay.as_ref() {
-        let keycaps = !controls.gestures && arrangement.density.shows_keycaps();
-        let cap = |at: usize| caps.get(at).and_then(Option::as_deref).filter(|_| keycaps);
+        let cap = |at: usize| caps.get(at).and_then(Option::as_deref).filter(|_| capped);
         spawn_pay_row(
             &mut commands,
             &fonts,
@@ -420,14 +441,10 @@ pub fn sync_ledge(
     } else if let Some(words) = armed {
         // The armed card replaces the answers rather than joining them: the
         // first button *is* the answer, and the second is the way back.
-        armed_row(&mut commands, &fonts, lang, &prefs, row, &words, controls);
+        armed_row(&mut commands, &fonts, lang, &caps, row, &words, controls);
     } else {
         for (i, (says, label)) in answers.iter().enumerate() {
-            let cap = if !controls.gestures && arrangement.density.shows_keycaps() {
-                caps[i].as_deref()
-            } else {
-                None
-            };
+            let cap = caps.get(i).and_then(Option::as_deref).filter(|_| capped);
             // Only the first answer and the invitation to watch use the
             // candle. An unrelated command such as ReleaseHold never does.
             let weight = match says {

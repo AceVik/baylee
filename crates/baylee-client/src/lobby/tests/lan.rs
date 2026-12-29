@@ -344,6 +344,7 @@ fn network_page(stands: Option<Permitted>, builds: Builds) -> (Vec<Press>, Vec<S
         prefs: &baylee_client_core::prefs::Preferences::default(),
         settings: Some(&settings),
         graphics: crate::settingsui::keys::shown_graphics(Some(&settings), None),
+        two_samples: true,
         trial: None,
         builds,
         metrics: Metrics::of(1920.0),

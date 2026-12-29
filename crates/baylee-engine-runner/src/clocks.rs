@@ -63,7 +63,9 @@ pub struct Clock {
     /// during the opening mulligans another seat's answer, which moves the
     /// game without asking this seat anything new, cannot restart it at all.
     pub seq: u64,
-    /// How long the seat has, in seconds.
+    /// How long the seat has, in seconds. For a seat of a ranked duel that was
+    /// away, what is left of its question; zero there is a clock that falls
+    /// due at once.
     pub secs: u32,
 }
 

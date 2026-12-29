@@ -210,6 +210,9 @@ impl Build<'_> {
         if run_build(&mut build).is_err() {
             return false;
         }
+        // Trunk holds this file while it writes and leaves it behind (0.22 on).
+        // It is no part of the page, and everything in `dist` is served.
+        let _ = fs::remove_file(dist.join(".trunk-lock"));
         match crate::webclient::check(dist) {
             Ok(size) => {
                 self.say(&format!(

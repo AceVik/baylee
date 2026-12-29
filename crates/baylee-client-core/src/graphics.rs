@@ -108,22 +108,24 @@ impl AntiAliasing {
     /// Every choice, in the order a picker offers them.
     pub const ALL: [Self; 4] = [Self::Off, Self::Fxaa, Self::Msaa2, Self::Msaa4];
 
-    /// What a build can draw, in the settings' order. WebGPU has four samples
-    /// or one: a page asked for two never got its table past the curtain.
+    /// What a graphics chip can draw, in the settings' order; `two` says
+    /// whether it can take two samples. WebGPU and many phones have four or
+    /// one: a page asked for two never got its table past the curtain, and a
+    /// client on a Mali-G78 closed at every table.
     #[must_use]
-    pub const fn offered(web: bool) -> &'static [Self] {
-        if web {
-            &[Self::Off, Self::Fxaa, Self::Msaa4]
-        } else {
+    pub const fn offered(two: bool) -> &'static [Self] {
+        if two {
             &Self::ALL
+        } else {
+            &[Self::Off, Self::Fxaa, Self::Msaa4]
         }
     }
 
-    /// This choice where the build offers it, else the next cheaper one.
+    /// This choice where the chip can draw it, else the next cheaper one.
     #[must_use]
-    pub const fn on(self, web: bool) -> Self {
+    pub const fn on(self, two: bool) -> Self {
         match self {
-            Self::Msaa2 if web => Self::Fxaa,
+            Self::Msaa2 if !two => Self::Fxaa,
             other => other,
         }
     }
@@ -1367,9 +1369,9 @@ mod tests {
         assert_eq!(samples, [1, 1, 2, 4]);
         // WebGPU knows one sample and four.
         for asked in AntiAliasing::ALL {
-            assert!(AntiAliasing::offered(true).contains(&asked.on(true)));
-            assert_ne!(asked.on(true).samples(), 2);
-            assert_eq!(asked.on(false), asked);
+            assert!(AntiAliasing::offered(false).contains(&asked.on(false)));
+            assert_ne!(asked.on(false).samples(), 2);
+            assert_eq!(asked.on(true), asked);
         }
         assert!(!Effects::Low.ambient_motion());
         assert!(Effects::Medium.ambient_motion() && Effects::High.ambient_motion());

@@ -123,12 +123,14 @@ the opening through the first decision on the gateway before publishing
 the client release.
 
 Run `cargo dev gate wasm` and then the browser client's own build
-(`trunk build …`, `cargo tools web smoke <dist>` and `cargo tools web keep
-<dist>`, `docs/dev/commands.md`) at the commit to be released. The full gate
+(`trunk build …`, `cargo tools web smoke <dist>`, `cargo tools web keep <dist>`
+and `cargo tools web type <dist>`, `docs/dev/commands.md`) at the commit to be
+released. The full gate
 leaves the browser out, the release builds it, and one line that only the
 desktop has costs the whole release run (0.5.3). `web keep` is the only check
 that reaches the page's own halves of the records, the replays, the newer films
-and the report's picture; neither the gate nor CI runs it.
+and the report's picture, and `web type` the only one that types by finger;
+neither the gate nor CI runs them.
 
 Run `cargo dev lan-network` on a Linux machine at the commit to be released. It
 reaches a LAN party from other addresses, which neither the gate nor CI does
@@ -922,35 +924,32 @@ whether it has a limit a CI run can reach is not known yet.
 
 | Digest | Version | Used by |
 | --- | --- | --- |
-| `sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d` | `18.7-alpine3.25` | `ci.yml` |
-| `sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873` | `18.6-alpine3.24` | `fixture.rs` |
+| `sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d` | `18.7-alpine3.25` | `ci.yml`, `fixture.rs` |
 
 The copy is made by hand, once a digest, with a token that may write
 packages (the owner's `gh` token has `write:packages`), and is public, so
 CI and every local Docker pull it without signing in.
 `docker buildx imagetools create` copies the multi-platform index unchanged,
 so the copy keeps the digest it is pinned by (checked against a local
-registry and then on GitHub's, 19.12.2026, both rows; about three minutes
-for the first, every platform of the index). Amazon's mirror answered such a
+registry and then on GitHub's, 19.12.2026; about three minutes, every
+platform of the index). Amazon's mirror answered such a
 copy with HTTP 429, so the source is Docker Hub, whose anonymous limit one
 copy does not reach.
 
 ```sh
 gh auth token | docker login ghcr.io -u AceVik --password-stdin
 docker buildx imagetools create --tag ghcr.io/acevik/postgres:18.7-alpine3.25 docker.io/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
-docker buildx imagetools create --tag ghcr.io/acevik/postgres:18.6-alpine3.24 docker.io/library/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
 docker buildx imagetools inspect ghcr.io/acevik/postgres:18.7-alpine3.25 --format '{{.Manifest.Digest}}'
-docker buildx imagetools inspect ghcr.io/acevik/postgres:18.6-alpine3.24 --format '{{.Manifest.Digest}}'
 docker logout ghcr.io
 ```
 
-Each `inspect` must print the digest of its row in the table. A package
+The `inspect` must print the digest in the table. A package
 pushed this way starts private: make it public once, on
 `https://github.com/users/AceVik/packages/container/postgres/settings`
 (Danger Zone, Change visibility, Public; this cannot be undone), and check
-the anonymous pull with `docker pull ghcr.io/acevik/postgres@sha256:<digest>`
-for both. A new PostgreSQL is a new row here: copy it first, then change
-the pins in `ci.yml` (both jobs) or `fixture.rs`.
+the anonymous pull with `docker pull ghcr.io/acevik/postgres@sha256:<digest>`.
+A new PostgreSQL is a new row here: copy it first, then change
+the pins in `ci.yml` (both jobs) and `fixture.rs`.
 
 ### The macOS runner
 
@@ -1568,7 +1567,7 @@ cannot drift, split in five parts on five machines at once:
   and target directories of its own, so building them apart changes nothing
   of them;
 - `trees`: the browser client (`trunk build … --public-url /play/`, trunk
-  0.21.14) and the feedback UI (`npm ci`, `npm run build`, node 26). Since 0.4.4
+  0.22.3) and the feedback UI (`npm ci`, `npm run build`, node 26). Since 0.4.4
   the browser client is a supported product: a compiler warning fails the part
   (`CARGO_BUILD_WARNINGS=deny`, since `RUSTFLAGS` would replace the target's
   own flags and with them wasm SIMD), so does a build over its size budget
@@ -2217,7 +2216,7 @@ The server builds each release itself, as the deploy user, in its checkout
 - The toolchain component `llvm-tools`, for the profile-guided engine server
   (§"Profile-guided builds"). `baylee-deploy stage` adds it itself with `rustup
   component add llvm-tools`, so the machine needs to reach the network for it once.
-- For the browser client at `/play`: `trunk` (0.21.14) and the
+- For the browser client at `/play`: `trunk` (0.22.3) and the
   `wasm32-unknown-unknown` target. Without them, or when it does not build, the
   installed client stays, and after a protocol step that one is too old for the
   new gateway: it tells its players to load the page again, which brings the

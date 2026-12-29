@@ -39,7 +39,7 @@ use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseMotion, MouseWheel};
 use bevy::input::touch::TouchInput;
 use bevy::prelude::*;
-use bevy::render::renderer::RenderAdapterInfo;
+use bevy::render::renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice};
 use bevy::render::view::Msaa;
 use bevy::window::{
     CursorMoved, Monitor, OnMonitor, PresentMode, PrimaryMonitor, PrimaryWindow, WindowOccluded,
@@ -68,6 +68,11 @@ impl Default for InUse {
         Self(Graphics::of(Graphics::auto_preset("", MOBILE)))
     }
 }
+
+/// Whether this chip can draw the smoothing with two samples
+/// (`gpu::two_samples`). Not before it was asked, and never without one.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TwoSamples(pub bool);
 
 /// Whether ambient clocks pause (`Graphics::rests`): when hidden (minimised or
 /// occluded), or on an idle menu with ambient motion already disabled.
@@ -132,6 +137,8 @@ pub struct QualityPlugin;
 impl Plugin for QualityPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InUse>()
+            .init_resource::<TwoSamples>()
+            .add_systems(Startup, ask_the_chip)
             .add_message::<crate::shellkit::hands::PadSign>()
             .insert_resource(Watch {
                 behind: watched_from_behind(),
@@ -546,12 +553,23 @@ fn watched_from_behind() -> bool {
     }
 }
 
+fn ask_the_chip(
+    adapter: Option<Res<RenderAdapter>>,
+    device: Option<Res<RenderDevice>>,
+    mut two: ResMut<TwoSamples>,
+) {
+    if let (Some(adapter), Some(device)) = (adapter, device) {
+        two.0 = crate::gpu::two_samples(&adapter, &device);
+    }
+}
+
 /// The settings in force: the device's choice, else its GPU's preset.
 fn resolve(
     settings: Option<Res<ClientSettings>>,
     adapter: Option<Res<RenderAdapterInfo>>,
     watch: Option<Res<Watch>>,
     film: Option<ResMut<FilmOnly>>,
+    two: Res<TwoSamples>,
     mut in_use: ResMut<InUse>,
 ) {
     let chosen = settings.as_deref().and_then(|s| s.graphics);
@@ -569,7 +587,7 @@ fn resolve(
     want.anti_aliasing = smoothing(
         want.anti_aliasing,
         auto && (dear || watch.is_some_and(|w| w.table_load.constrained())),
-        around::WEB,
+        two.0,
     );
     in_use.set_if_neq(InUse(want));
 }
@@ -577,11 +595,11 @@ fn resolve(
 /// The edge smoothing drawn for `asked`: samples only where they are to be had
 /// (`web` has no two), and none where the client chose them itself and they
 /// are too `dear`.
-fn smoothing(asked: AntiAliasing, dear: bool, web: bool) -> AntiAliasing {
+fn smoothing(asked: AntiAliasing, dear: bool, two: bool) -> AntiAliasing {
     if dear && asked.samples() > 1 {
         AntiAliasing::Fxaa
     } else {
-        asked.on(web)
+        asked.on(two)
     }
 }
 
@@ -939,8 +957,8 @@ mod tests {
         assert_eq!(smoothing(Msaa4, true, true), Fxaa);
         assert_eq!(smoothing(Off, true, true), Off);
         assert_eq!(smoothing(Msaa4, false, true), Msaa4);
-        assert_eq!(smoothing(Msaa2, false, true), Fxaa);
-        assert_eq!(smoothing(Msaa2, false, false), Msaa2);
+        assert_eq!(smoothing(Msaa2, false, false), Fxaa);
+        assert_eq!(smoothing(Msaa2, false, true), Msaa2);
     }
 
     /// Sixty pictures a second on a page: each is asked for in the middle of

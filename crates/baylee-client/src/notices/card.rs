@@ -70,6 +70,11 @@ fn head(machine: Option<&Social>, item: &Item<What>, lang: Lang) -> (char, Color
             ChatPhrase::YourDevices.text(lang).to_string(),
         ),
         About::MyTable => kind(glyph::BELL, tokens::GOLD, Kind::MyTable),
+        About::Ranked if item.what == What::OneHost => (
+            glyph::SHIELD,
+            tokens::GOLD,
+            Phrase::RankedHostsTitle.text(lang).to_string(),
+        ),
         About::Ranked => kind(glyph::PLAY, tokens::ACCENT, Kind::Ranked),
         About::Update => kind(glyph::DOWNLOAD, tokens::ACCENT, Kind::Updates),
         About::Answer => (
@@ -111,12 +116,15 @@ pub(super) fn draw(
         What::Social(toast) => social(commands, kit, machine, toast),
         What::Table(news) => words(commands, kit, &news.sentence(lang)),
         What::Ranked => words(commands, kit, Phrase::RankedOpponentWaiting.text(lang)),
+        What::OneHost => words(commands, kit, Phrase::RankedSingleHost.text(lang)),
         What::Said(Tone::Note | Tone::Refusal, said)
         | What::Announced(_, said)
         | What::ToTheTable(said) => words(commands, kit, said),
     };
     let ceiling = match &item.what {
-        What::Said(..) | What::Announced(..) | What::ToTheTable(_) => SAID_MAX_HEIGHT,
+        What::Said(..) | What::Announced(..) | What::ToTheTable(_) | What::OneHost => {
+            SAID_MAX_HEIGHT
+        }
         _ => WORDS_MAX_HEIGHT,
     };
     let body = commands

@@ -236,6 +236,34 @@ fn a_hovered_host_shows_what_is_attached_to_it_beside_its_preview() {
     assert_eq!(shown(bare), (0, 0), "nothing is attached to it");
 }
 
+/// The ring of a controller on an answer puts the preview away: on a telephone
+/// it lay over *Yes* and *No*. On the cards it comes back.
+#[test]
+fn no_preview_stands_while_a_controller_is_at_the_answers() {
+    use crate::pad::reach::{Reached, Zone};
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    let card = ObjectId::new(5, 0);
+    let bears = printed(5, 0, "Grizzly Bears", 2);
+    let mut duel = duel_with(false);
+    duel.view = Some(ViewBuilder::new(2).with_battlefield(0, [bears]).build());
+    duel.statics = Some(baylee_client_core::test_support::statics(8));
+    crate::rebuild_board(&mut duel);
+    duel.hovered = Some(card);
+    let mut app = bar_of(duel);
+    let answer = app.world_mut().spawn_empty().id();
+    let mut previews = |reached: Reached| {
+        app.insert_resource(reached);
+        app.update();
+        let mut all = app
+            .world_mut()
+            .query_filtered::<Entity, With<PreviewResize>>();
+        all.iter(app.world()).count()
+    };
+    assert_eq!(previews(Reached(None)), 1);
+    assert_eq!(previews(Reached::on(answer, Zone::Answers)), 0);
+    assert_eq!(previews(Reached::on(answer, Zone::Seats)), 1);
+}
+
 /// A card a log line names opens the table's preview while the pointer
 /// is on its link (#300), and closes it when the pointer leaves: the
 /// overlay draws it from the link alone, with nothing on the table under

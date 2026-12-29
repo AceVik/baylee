@@ -77,11 +77,34 @@ pub fn browser_softkeys(
     mut epoch: Local<u64>,
     mut had_focus: Local<bool>,
 ) {
+    // A question that wants a name reads keys, on every platform, and so does a
+    // row of the builder.
+    if duel.writes_into_a_chooser() {
+        let kind = baylee_client_core::lobby::FieldKind::Name;
+        let search = &duel.naming.search;
+        let row = search.panel().and_then(FilterPanel::typing);
+        if !duel.naming_a_card() {
+            let words = baylee_client_core::textbuf::TextBuffer::new(&duel.subtype_filter);
+            keys.serve(crate::softkeys::Place::Chooser, kind, &words);
+        } else if let Some(row) = row {
+            keys.serve(crate::softkeys::Place::PileRow, kind, row.field());
+        } else {
+            keys.serve(crate::softkeys::Place::Chooser, kind, &search.field);
+        }
+    }
+    if let Some(row) = duel.browser.builder().and_then(FilterPanel::typing) {
+        keys.serve(
+            crate::softkeys::Place::PileRow,
+            baylee_client_core::lobby::FieldKind::Name,
+            row.field(),
+        );
+    }
     if !crate::softkeys::SoftKeyboard::owns_typing() {
         return;
     }
+    let mut keys = keys.by(crate::softkeys::Owner::Pile);
     let typing = duel.browser.is_typing();
-    if typing && *epoch != duel.browser.typing_epoch() {
+    if typing && (*epoch != duel.browser.typing_epoch() || keys.returned()) {
         *epoch = duel.browser.typing_epoch();
         keys.open(
             baylee_client_core::lobby::FieldKind::Name,
@@ -200,7 +223,8 @@ pub(super) fn browser_keys(
     // The box still owns the keyboard where the platform does the typing —
     // `browser_softkeys` has already read the value — but the client must not
     // read the raw keys as well, or every character is entered twice.
-    if crate::softkeys::SoftKeyboard::owns_typing() {
+    // A row is served those keys instead.
+    if target == Caret::Box && crate::softkeys::SoftKeyboard::owns_typing() {
         return true;
     }
     // A sheet a question opened answers with Space (tick) and Enter (send).
