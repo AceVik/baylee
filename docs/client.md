@@ -4989,7 +4989,8 @@ driven by a tape instead of a socket.
   the gateway masks it; a local record holds every hand.
 - **The library** (`src/lobby/replays.rs`; its page is the Games chapter of the
   player's book, docs/client-lobby.md §"The profile as a book")
-  lists this computer's kept records and the account's hosted games
+  lists this device's kept records (a desktop's and an Android phone's; the
+  browser and iOS keep none yet, `replays::SHOWN`) and the account's hosted games
   (`GET /replays`, a page of 20, *Older online games*), grouped by month, newest
   first, filtered by source (All, Against the house, Online, Archived),
   result and a query over players and commanders. Nothing is deleted from
