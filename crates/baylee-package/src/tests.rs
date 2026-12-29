@@ -269,6 +269,26 @@ fn a_package_signed_by_another_key_is_refused() {
     );
 }
 
+/// While the key changes a release carries both signatures, and a program that
+/// knows one of the keys takes it, whichever that is.
+#[test]
+fn a_package_signed_with_two_keys_is_taken_by_who_knows_one() {
+    let fixture = Fixture::new();
+    let both = sign(&key(1), &fixture.manifest) + &sign(&key(2), &fixture.manifest);
+    let checked = |signature: &str, known: u8| {
+        check_signature(
+            &fixture.manifest,
+            signature.as_bytes(),
+            &[key(9).verifying_key(), key(known).verifying_key()],
+        )
+    };
+    assert_eq!(checked(&both, 1), Ok(1));
+    assert_eq!(checked(&both, 2), Ok(1));
+    assert_eq!(checked(&both, 3), Err(Refused::BadSignature));
+    let broken = both.clone() + "not base64!\n";
+    assert_eq!(checked(&broken, 1), Err(Refused::MalformedSignature));
+}
+
 #[test]
 fn a_package_without_its_signature_or_with_a_broken_one_is_refused() {
     let fixture = Fixture::new();

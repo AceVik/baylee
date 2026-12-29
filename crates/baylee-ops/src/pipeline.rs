@@ -475,9 +475,11 @@ fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
             "{SEED} is not set: the server package is not signed (the `server-release` environment's secret, docs/releasing.md §\"The server package\")"
         )));
     }
-    let key = package::signing_key(&seed);
+    // Two while the key changes, one a line (docs/releasing.md §"Rotating the
+    // server key").
+    let keys: Option<Vec<_>> = seed.trim().lines().map(package::signing_key).collect();
     seed.clear();
-    let key = key.ok_or_else(|| fail(&format!("{SEED} is not base64 of 32 bytes")))?;
+    let keys = keys.ok_or_else(|| fail(&format!("{SEED} is not base64 of 32 bytes")))?;
     let listed = match package::parse_keys(package::REPOSITORY_KEYS) {
         Ok(keys) => keys,
         Err(why) => {
@@ -487,12 +489,19 @@ fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
             ));
         }
     };
-    let public = package::public_text(&key.verifying_key());
-    if !listed.contains(&key.verifying_key()) {
-        return Err(fail(&format!(
-            "{SEED}'s public key {public} is not in scripts/server/server-release-keys; no server would take what it signs"
-        )));
+    for key in &keys {
+        if !listed.contains(&key.verifying_key()) {
+            return Err(fail(&format!(
+                "{SEED}'s public key {} is not in scripts/server/server-release-keys; no server would take what it signs",
+                package::public_text(&key.verifying_key())
+            )));
+        }
     }
+    let public: Vec<_> = keys
+        .iter()
+        .map(|key| package::public_text(&key.verifying_key()))
+        .collect();
+    let public = public.join(" and ");
     let files = files(dir, tag)?;
     let checked = with_scratch(|scratch| {
         package::check_signed(
@@ -510,7 +519,10 @@ fn sign(dir: &Path, tag: &str, commit: &str) -> Run {
         )
     })?;
     checked.map_err(|why| refused("the package is not what it says", &why))?;
-    let signature = package::sign(&key, &files.manifest);
+    let signature: String = keys
+        .iter()
+        .map(|key| package::sign(key, &files.manifest))
+        .collect();
     package::check_signature(&files.manifest, signature.as_bytes(), &listed)
         .map_err(|why| refused("the new signature", &why))?;
     fs::write(dir.join(&files.names.signature), &signature)
