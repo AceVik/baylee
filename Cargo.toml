@@ -332,6 +332,9 @@ bevy = { version = "0.20.1", default-features = false, features = [
     # own reader (`baylee-client` `artreader.rs`, #250), and only the browser
     # build turns bevy's on (`crates/baylee-client/Cargo.toml`).
     "keyboard", "mouse", "touch", "gestures",
+    # What a controller is, for every platform; who reads one is the back end
+    # of each (`crates/baylee-client-table/Cargo.toml`).
+    "gamepad",
     # The browser build renders through **WebGPU**. The two are one feature
     # apart and mutually exclusive: `webgl2` puts wgpu on the GL backend,
     # which caps the browser at ES 3.00 semantics — no storage buffers, no

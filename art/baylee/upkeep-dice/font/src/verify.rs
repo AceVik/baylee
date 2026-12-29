@@ -1,4 +1,4 @@
-use crate::{ASCENT, EM, Face, Result, TILE};
+use crate::{ASCENT, EM, Result, Sheet, TILE};
 use resvg::{
     tiny_skia::{Pixmap, Transform},
     usvg::Tree,
@@ -11,16 +11,18 @@ use swash::{
 
 /// Compare all alpha values at the same origin and baseline used by the game.
 /// A shifted glyph, inverted winding or a lost hole must fail before writing.
-pub fn compare(face: &Face, bytes: &[u8], svg: &Tree) -> Result<()> {
-    let mut reference = Pixmap::new(2048, 1024).unwrap();
+pub fn compare(sheet: &Sheet, bytes: &[u8], svg: &Tree) -> Result<()> {
+    let size = svg.size().to_int_size();
+    let mut reference = Pixmap::new(size.width(), size.height()).ok_or("an empty drawing")?;
+    let across = size.width() as usize;
     resvg::render(svg, Transform::identity(), &mut reference.as_mut());
     let font = FontRef::from_index(bytes, 0).ok_or("invalid font")?;
     let mut context = ScaleContext::new();
     let mut scaler = context.builder(font).size(TILE as f32).hint(false).build();
     let metrics = font.glyph_metrics(&[]);
     let mut render = Render::new(&[Source::Outline]);
-    for (i, name) in face.names.iter().enumerate() {
-        let glyph = font.charmap().map(face.first + i as u16);
+    for (i, name) in sheet.names.iter().enumerate() {
+        let glyph = font.charmap().map(sheet.first + i as u16);
         assert_eq!(metrics.advance_width(glyph), f32::from(EM));
         let mask = render
             .format(Format::Alpha)
@@ -36,7 +38,7 @@ pub fn compare(face: &Face, bytes: &[u8], svg: &Tree) -> Result<()> {
         for y in 0..TILE {
             for x in 0..TILE {
                 let a =
-                    reference.pixels()[((i / 4) * TILE + y) * 2048 + (i % 4) * TILE + x].alpha();
+                    reference.pixels()[((i / 4) * TILE + y) * across + (i % 4) * TILE + x].alpha();
                 let b = if (x0..x0 + w).contains(&x) && (y0..y0 + h).contains(&y) {
                     mask.data[(y - y0) * w + x - x0]
                 } else {
