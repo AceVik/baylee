@@ -281,15 +281,27 @@ pub(in crate::hud) fn root_node() -> Node {
 /// The panel's frame for what presses it. On a phone it is three columns of
 /// rows between the window's top and the bar with the question, beside the
 /// doors, so that the button that opened it stays free to close it; what does
-/// not fit there scrolls.
+/// not fit there scrolls. On a tablet the same three columns stand on the
+/// shelf: one column of a finger's rows is higher than its table.
 fn frame(controls: super::Controls, (right, floor): (f32, f32), page: bool) -> Node {
-    if !controls.phone {
-        return Node {
-            right: px(right),
-            ..root_node()
-        };
+    let desk = Node {
+        right: px(right),
+        ..root_node()
+    };
+    if controls.phone {
+        phone::frame(floor, page)
+    } else if controls.gestures && !page {
+        Node {
+            top: Val::Auto,
+            right: desk.right,
+            // Over the question, which a finger's answers raise.
+            bottom: px(hand::HAND_ZONE_H + controls.rise() + crate::shellkit::phone::GAP),
+            max_height: Val::Auto,
+            ..phone::frame(floor, page)
+        }
+    } else {
+        desk
     }
-    phone::frame(floor, page)
 }
 
 /// Gives every control of the panel a finger's height as it is drawn.
@@ -669,9 +681,9 @@ pub fn sync_menu(
                 Pickable::IGNORE,
             ))
             .id();
-        // A phone's panel hangs from the top, so there the line comes with the
-        // question it belongs to and moves nothing above it.
-        if next.tools.is_some() && !next.leaving {
+        // Where the rows stand side by side the line comes with the question
+        // it belongs to: under them all it would speak of none.
+        if next.controls.gestures && !next.leaving {
             commands.entity(line).despawn();
         } else {
             rows.push((Place::WayOut, line));
@@ -723,29 +735,29 @@ pub fn sync_menu(
         ));
     }
     rows.push((Place::Everyday, settings_row));
-    let phone = next.controls.phone;
+    let finger = next.controls.gestures;
     if priority::available(&duel) {
         let stops = duel.priority_stops.count();
         for entry in [
-            priority::entry(&mut commands, &fonts, lang, stops, phone),
-            remembered::entry(&mut commands, &fonts, lang, next.remembers, phone),
+            priority::entry(&mut commands, &fonts, lang, stops, finger),
+            remembered::entry(&mut commands, &fonts, lang, next.remembers, finger),
         ] {
             rows.push((Place::Orders, entry));
         }
     }
-    if phone {
+    if finger {
         phone::rows(&mut commands, &fonts, lang, &next, &mut rows);
     }
 
     let music = commands.spawn((MusicSlot, Node::default())).id();
-    let music = if phone {
+    let music = if finger {
         phone::in_a_cell(&mut commands, music)
     } else {
         music
     };
     rows.push((Place::Orders, music));
     let switches = priority_switches(&mut commands, &fonts);
-    if phone {
+    if finger {
         rows.extend(switches.map(|switch| (Place::Orders, switch)));
     } else {
         rows.push((Place::Orders, in_a_column(&mut commands, &switches)));
@@ -761,20 +773,20 @@ pub fn sync_menu(
         .id();
     rows.push((Place::Foot, line));
     let [rule, version, credit] = version_block(&mut commands, &fonts, lang);
-    if phone {
+    if finger {
         phone::foot(&mut commands, rule, [version, credit]);
     }
     rows.extend([rule, version, credit].map(|part| (Place::Foot, part)));
-    // A desk reads them as they were written above. A phone has what is
+    // A desk reads them as they were written above. A finger has what is
     // wanted during a turn first and the ways out last.
-    if phone {
+    if finger {
         rows.sort_by_key(|(place, _)| *place);
     }
     let rows: Vec<Entity> = rows.into_iter().map(|(_, row)| row).collect();
     crate::hud::add_children_if_alive(&mut commands, panel, &rows);
 }
 
-/// Where a phone's menu has a row.
+/// Where a finger's menu has a row.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Place {
     Everyday,

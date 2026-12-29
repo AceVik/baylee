@@ -1,6 +1,6 @@
-//! The game menu on a phone: three columns of one kind of row, all of them in
-//! sight, and in them what a larger table keeps beside it, the log, the chat
-//! and the standing orders.
+//! The game menu under a finger: three columns of one kind of row, all of them
+//! in sight. On a phone it also has what a larger table keeps beside it, the
+//! log, the chat and the standing orders.
 
 use super::{Duel, MenuRevision, Place, answer};
 use crate::hud::ledge::switches::{self, SWITCHES, ShelfSwitch};

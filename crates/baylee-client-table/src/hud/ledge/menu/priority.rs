@@ -68,7 +68,7 @@ pub(super) fn entry(
     fonts: &UiFonts,
     lang: Lang,
     count: usize,
-    phone: bool,
+    finger: bool,
 ) -> Entity {
     let title = Phrase::GuidePriority.text(lang);
     let label = if count == 0 {
@@ -77,7 +77,7 @@ pub(super) fn entry(
         format!("{title} · {count}")
     };
     let press = Action::Page(true).pressed();
-    if phone {
+    if finger {
         return super::parts::row_button(commands, fonts, &label, press);
     }
     super::parts::loose_chip(commands, fonts, &label, count > 0, press)

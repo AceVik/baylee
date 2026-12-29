@@ -259,7 +259,7 @@ pub(super) fn entry(
     fonts: &UiFonts,
     lang: Lang,
     count: usize,
-    phone: bool,
+    finger: bool,
 ) -> Entity {
     let title = Phrase::RecallTitle.text(lang);
     let label = if count == 0 {
@@ -268,7 +268,7 @@ pub(super) fn entry(
         format!("{title} · {count}")
     };
     let press = |on: parts::Pressed<'_>| on.duel.recall.list = Some(ListAt::default());
-    if phone {
+    if finger {
         return parts::row_button(commands, fonts, &label, press);
     }
     parts::loose_chip(commands, fonts, &label, false, press)
