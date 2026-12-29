@@ -218,9 +218,6 @@ fn nav(commands: &mut Commands, view: &View, kit: Kit, side: bool) -> Entity {
     let offered: Vec<Section> = Section::ALL
         .into_iter()
         .filter(|s| s.offered(view.builds) && state.settings_offered(*s))
-        // Keys mean nothing to a finger. The page stays while it is read, so
-        // that a tap on it does not take it away.
-        .filter(|s| *s != Section::Controls || !kit.m.touch() || shown == *s)
         .collect();
     let mut previous_group = None;
     for (i, section) in offered.iter().enumerate() {
@@ -658,7 +655,10 @@ fn panel_head(commands: &mut Commands, view: &View, kit: Kit, lang: Lang) -> Ent
             ))
             .id();
         commands.entity(head).add_child(gap);
-        if resettable(section) {
+        // Under a finger that page leaves the keys out: a reset would put
+        // them back unseen.
+        let keys_unseen = section == Section::Controls && kit.m.touch();
+        if resettable(section) && !keys_unseen {
             let signed_in = view.state.lobby.token().is_some();
             let editable = section_has_editable_rows(section, signed_in, view.builds);
             let live = if editable {
@@ -723,6 +723,11 @@ fn results(out: &mut Out, view: &View, query: &str) {
     found.retain(|row| {
         view.state.settings_offered(settings_map::of(*row).section)
             && crate::account::drawn(*row, view.state)
+            && !(out.kit.m.touch()
+                && matches!(
+                    row,
+                    settings_map::Row::ShellKeys | settings_map::Row::TableKeys
+                ))
     });
     if found.is_empty() {
         let none = out.words(Phrase::SettingsNoMatch.text(lang), true);

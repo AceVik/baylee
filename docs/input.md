@@ -150,6 +150,10 @@ Settings › Controls (`client-core/controls.rs`), kept with the device:
 Automatic follows the controller: one with A on the right confirms on the right.
 A file in which nothing was chosen has no `controls` at all.
 
+Under a finger the section has these rows alone: the keys, their search and the
+reset that would put them back unseen are left out. The section itself stays,
+because it holds the way back from *for fingers*.
+
 The gear of every page wears the button that opens the settings while a
 controller is in hand, and the first time a controller opens them they stand on
 this section: a controller that says nothing about its maker may confirm on the

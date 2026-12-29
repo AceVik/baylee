@@ -1877,12 +1877,46 @@ fn how_the_device_is_operated_is_pressed_saved_and_reset() {
     let back: ClientSettings =
         serde_json::from_value(serde_json::json!({ "controls": file })).expect("reads back");
     assert_eq!(back.controls, chosen);
+    // A finger's page has no reset, but the way back to the others.
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::InputLayout(Layout::Auto)),
+    );
     press(
         &mut app,
         Press::Settings(SettingsPress::ResetSection(Section::Controls)),
     );
     press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
     assert_eq!((now(&app), saved(&app)), (Controls::default(), None));
+}
+
+/// Under a finger the page keeps the way back to a mouse and leaves out the
+/// keys, and nothing there resets what it does not show.
+#[test]
+fn a_finger_has_the_page_of_the_controls_without_the_keys() {
+    use baylee_client_core::settings_map::Section;
+    let mut app = settings_at(Section::Controls);
+    // The choice of interface, a key, the reset.
+    let presses = |app: &mut App| {
+        let mut all = app.world_mut().query::<&Press>();
+        let mut found = [false; 3];
+        for press in all.iter(app.world()) {
+            match press {
+                Press::Settings(SettingsPress::InputLayout(_)) => found[0] = true,
+                Press::Settings(SettingsPress::RebindShell(_) | SettingsPress::Rebind(_)) => {
+                    found[1] = true;
+                }
+                Press::Settings(SettingsPress::ResetSection(_)) => found[2] = true,
+                _ => {}
+            }
+        }
+        found
+    };
+    assert_eq!(presses(&mut app), [true, true, true]);
+    app.insert_resource(crate::shellkit::InputClass::Touch);
+    app.update();
+    app.update();
+    assert_eq!(presses(&mut app), [true, false, false]);
 }
 
 /// A device that cannot play the moving backgrounds, or was asked not to,
