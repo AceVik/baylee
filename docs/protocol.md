@@ -9028,6 +9028,14 @@ the engine that began it.
   gateway whose agents its operator starts waits 160 seconds for another one
   that has it. Central lets no host give a mirrored match back; without either
   host it ends the match after five minutes.
+- **What a returning player is told.** Central ends a match without a score
+  when its only host answers `403` to a player who comes back, so this gateway
+  says `403` only of a game that is over or gone. A kept game is back before
+  anybody is answered. Until this gateway is the ranked host again it says
+  `503`; then it gives the chair, also while the game waits for its engine. A
+  game Central knows and this gateway has yet to begin is waited for, or is
+  `503` where a crash cut its start off. When Central refuses the player, that
+  is `401`, `409` or `503`.
 - **What it takes.** The engine that began the match is 0.5.5 or later: an
   older one resumes no ranked duel, and an older gateway wrote down neither the
   opening nor the match, so the first update to 0.5.5 waits for the last ranked

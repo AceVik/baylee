@@ -335,6 +335,8 @@ pub(super) async fn run() {
     account::sweep_pictures(&state).await;
     // The running games kept before a restart, back in the lobby and waiting
     // for their engines, before the writer that keeps them starts.
+    // Before anybody is answered: a player who came back to a kept ranked game
+    // first would be told that it is gone, and Central would end the match.
     keep::restore(&state).await;
     keep::spawn(state.clone());
     spawn_cleanup(state.clone());

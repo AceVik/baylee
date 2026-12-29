@@ -279,10 +279,10 @@ impl RankedDeck {
 /// @return 200: `$SeatGrant` "Assigned player's seat capability"
 /// @return 202: "Waiting for the other player"
 /// @return 400: `$ErrorBody` "Invalid deck, format or assignment ID"
-/// @return 403: `$ErrorBody` "Wrong host or player"
+/// @return 403: `$ErrorBody` "Wrong host or player, or the game to resume is over or gone; never while a kept game is on its way back"
 /// @return 409: `$ErrorBody` "Assignment, commitment or existing participation conflicts"
 /// @return 429: `$ErrorBody` "Ranked admission is busy"
-/// @return 503: `$ErrorBody` "Central, storage, catalog or engine unavailable"
+/// @return 503: `$ErrorBody` "Central, storage, catalog or engine unavailable, or this host or its game is not ready yet"
 #[expect(
     clippy::doc_markdown,
     reason = "oas-forge reads the route and match_id parameter literally, including any Markdown backticks"
@@ -429,6 +429,67 @@ async fn claim(
     }
 }
 
+/// The chair of `account` in the running `game` of match `id`.
+///
+/// Central ends a match whose only host answers that it has no such seat
+/// (`403`), so that is said only of a game that is over, gone, or not this
+/// player's. A kept game is back before the gateway answers anybody
+/// (`keep::restore`). Central knows a game from [`HostRequest::Start`] on, and
+/// the lobby a moment later: [`launch`] holds the match's table until then.
+/// Where it was cut off in between, the players can still begin that game.
+async fn chair_of(
+    state: &Shared,
+    account: &str,
+    id: Uuid,
+    game: Uuid,
+) -> Result<(usize, Binding), Failure> {
+    let look = || {
+        let lobby = state.lobby.lock();
+        let game = lobby.games.get(&game.to_string())?;
+        let binding = game.ranked.filter(|b| b.id == id)?;
+        Some((game.resumable_seat(account)?, binding))
+    };
+    if let Some(found) = look() {
+        return Ok(found);
+    }
+    let starting = state
+        .ranked
+        .waiting
+        .lock()
+        .get(&id)
+        .map(|(_, table)| table.clone());
+    if let Some(table) = starting {
+        drop(table.lock().await);
+    }
+    if let Some(found) = look() {
+        return Ok(found);
+    }
+    let run = baylee_db::ranked::now(&state.db, id)
+        .await
+        .map_err(|e| crate::db_down(&e.into()))?;
+    Err(
+        if run.is_some_and(|run| run.game == game && !run.launched) {
+            err(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "the ranked game has not begun yet",
+            )
+        } else {
+            err(StatusCode::FORBIDDEN, "no matching ranked seat")
+        },
+    )
+}
+
+/// `refused` for a seat that is here. That Central refuses the player, or
+/// means another assignment, is not this host's word that the seat is gone
+/// ([`chair_of`]).
+fn still_here((code, body): Failure) -> Failure {
+    if code == StatusCode::FORBIDDEN {
+        (StatusCode::CONFLICT, body)
+    } else {
+        (code, body)
+    }
+}
+
 async fn resume(
     state: &Shared,
     bridge: &crate::central::Bridge,
@@ -448,20 +509,16 @@ async fn resume(
         };
         assignment
     } else {
-        let lobby = state.lobby.lock();
-        lobby
-            .games
-            .get(&game_id)
-            .and_then(|game| Some((game.resumable_seat(live.account())?, game.ranked?)))
-            .filter(|(_, b)| b.id == id)
-            .ok_or_else(|| err(StatusCode::FORBIDDEN, "no matching ranked seat"))?
+        chair_of(state, live.account(), id, game).await?
     };
     let digest = binding.decks[seat];
-    let a = claim(bridge, id, live, account, digest).await?;
-    if assigned_seat(&a, id, binding.format, account, digest)? != seat
+    let a = claim(bridge, id, live, account, digest)
+        .await
+        .map_err(still_here)?;
+    if assigned_seat(&a, id, binding.format, account, digest).map_err(still_here)? != seat
         || a.game != Some(*game.as_bytes())
     {
-        return Err(err(StatusCode::FORBIDDEN, "ranked seat no longer assigned"));
+        return Err(err(StatusCode::CONFLICT, "ranked seat no longer assigned"));
     }
     grant(state, live, id, game_id)
 }
@@ -644,4 +701,26 @@ async fn launch(
     }
     state.lobby_moved();
     Ok(game_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Central reads a `403` to a returning player as a seat that is gone, so
+    /// its own refusal is not handed back as one.
+    #[test]
+    fn only_a_seat_that_is_gone_is_refused_with_403() {
+        for (said, answered) in [
+            (StatusCode::FORBIDDEN, StatusCode::CONFLICT),
+            (StatusCode::UNAUTHORIZED, StatusCode::UNAUTHORIZED),
+            (StatusCode::CONFLICT, StatusCode::CONFLICT),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                StatusCode::SERVICE_UNAVAILABLE,
+            ),
+        ] {
+            assert_eq!(still_here(err(said, "refused")).0, answered);
+        }
+    }
 }
