@@ -36,6 +36,7 @@ impl Plugin for LobbyPlugin {
         // A deletion waiting for its Undo goes out as the client closes.
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Last, decks::flush_on_exit);
+        crate::leaving::on_leaving(app, decks::keep_the_edit);
         // The system runs short of memory during a game above all.
         app.add_systems(Update, thumbnails::let_go.after(thumbnails::load_art));
         #[cfg(not(target_arch = "wasm32"))]

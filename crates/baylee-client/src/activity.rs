@@ -23,6 +23,7 @@ use jni::{
     objects::{JObject, JString, JValue},
     sys::jint,
 };
+use std::time::Duration;
 
 /// `Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`: the player came back from
 /// the list of recent apps, and the intent is the one of last time.
@@ -68,16 +69,26 @@ pub extern "system" fn Java_app_baylee_client_BayleeActivity_onCreate<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
+/// How long the end of the activity waits for the game's last frame. Android
+/// calls an app hung after five seconds.
+const LAST_FRAME: Duration = Duration::from_secs(2);
+
 /// The activity is over: the player quit, or Android took it away. The
 /// process goes with it. Android would keep it for the next start, but a
 /// process draws one game (`winit` makes one event loop), and `NativeActivity`
 /// would wait here, on Android's thread, for a game that was not told to end.
+///
+/// The game lost the screen before this, and writes what it holds in the
+/// frame after ([`crate::leaving`]). That frame may still be under way.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_baylee_client_BayleeActivity_onDestroy<'local>(
     mut env: EnvUnowned<'local>,
     activity: JObject<'local>,
 ) {
     env.with_env(|env| {
+        if !crate::leaving::wait_until_put_away(LAST_FRAME) {
+            bevy::log::warn!("activity: over before the game's last frame");
+        }
         quietly(env, |env| {
             let process = jni_str!("android/os/Process");
             let own = env

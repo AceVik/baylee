@@ -11921,7 +11921,8 @@ goes through `Prefs::edit`, a borrow that marks the value dirty when it is
 dropped — a `pub` field would let one caller forget, and the symptom would be
 a setting that survives until the next restart and then silently reverts.
 Writes are debounced, so dragging a slider costs one request rather than
-twenty.
+twenty. One still waiting when the client is closed or leaves a phone's screen
+goes out in that frame (`leaving::on_leaving`).
 
 **The shipped defaults are a round an account takes once.** A fresh account
 starts on the owner's own stops and automation, read off his account on the

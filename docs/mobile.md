@@ -490,6 +490,19 @@ by *Quit* or by Android, the process ends with it
 start again until Android had dropped its process
 (`RecreationAttempt` in the log).
 
+**Nothing waits past the last frame.** Android may end a client that is off the
+screen without another word. So whatever the client holds back to write it once
+is written in the frame that leaves the screen, as it is when a desktop's client
+is closed: a setting (it waits 1.5 s), the edit of a deck (1 s), the chat's state
+(2 s). A writer that waits says so with `leaving::on_leaving`
+(`crates/baylee-client-table/src/leaving.rs`); a new one has to. The rest never
+waits: the window's settings, a deck that was saved and a message are on the disk
+when they happen, and a running game's record is appended step by step, whole
+after each (`records/live.rs`). `onDestroy` comes on Android's own thread and can
+overtake that frame, so it waits for it, two seconds at most. What an ended
+client does not do is send its chat history to Central; it goes with the next
+change of it, whole.
+
 **The address depends on where the client runs**, and this is the part that is
 guessed wrong:
 
