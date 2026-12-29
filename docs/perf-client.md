@@ -1548,3 +1548,38 @@ part of the trails less. The number of sparks in a layer costs nothing by itself
 and the automatic quality of phones and browsers has a third, smaller step for
 them (`FilmOnly`), which was not measured either. Effects `Low` and reduced motion
 leave them out.
+
+## One shader at a time (29 December 2026)
+
+`/perf` says what a frame costs, `/hide` what one kind of drawing adds to it.
+Neither resolves a shader that takes a tenth of a millisecond, a passive window
+never gets the card to its full clock, and neither says anything about a screen
+nobody opened. `crates/baylee-shader-lab` draws each shader alone:
+
+```bash
+cargo run -p baylee-shader-lab -- cost                                # counted; no graphics card needed
+cargo run -p baylee-shader-lab --features card -- time                # every scene, milliseconds
+cargo run -p baylee-shader-lab --features card -- time --tree before=../main --tree after=. --scene felt
+cargo run -p baylee-shader-lab --features card -- draw --tree before=../main --tree after=. --out /tmp/pairs
+```
+
+- **The shader is the renderer's**: composed by Bevy's own `ShaderCache` out of
+  a checkout's `.wesl` files, over stand-ins for Bevy's modules (`stubs/`).
+- **A scene** (`src/scenes/`) is a size, uniforms by name and pictures: a
+  plausible moment, set by hand from the Rust that writes the uniforms. An
+  unknown field fails.
+- **Times** are the card's own timestamps round a render pass that repeats the
+  scene until it lasts 6 ms, with a constant load drawn before each so that the
+  card holds its clock. Two trees take turns, 15 rounds, the median counts. The
+  same tree against itself stands within 0.2 %.
+- **Pairs**: `draw` prints the RMSE and the share of pixels off by more than 2
+  and more than 8 levels, and writes before, after and sixteen times their
+  difference side by side.
+- **The guard**: `tests/budget.rs` counts scalar operations and texture reads
+  along each shader's dearest path and holds them to `budget.txt`. It takes a
+  second, opens no graphics card and says what to do when it fails. A count
+  ranks and guards; it does not predict milliseconds.
+
+A desktop card hides what a phone feels: texture reads are nearly free on it,
+bandwidth is not the limit, and it draws no tiles. The order below is this
+card's.
