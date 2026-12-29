@@ -739,22 +739,25 @@ has been seen on it.
 
 | Feature | Played | Not played |
 | --- | --- | --- |
-| Account | sign-in, the gateway's terms, a real keyboard's password | |
+| Account | sign-in, the gateway's terms, a real keyboard's password | signing in by pairing: there is none on a phone |
 | Casual tables | two devices at one table, seated and ready; a game against the house AI, the app killed in the middle and the seat taken up again | a whole game between two devices; watching |
 | Chat | friend request, presence, private messages between two devices; the table's window | a message at the table |
 | Draft | pod, three picks, Home and back, leaving it | a match with the drafted deck |
 | Decks | list from a file, text pasted from the clipboard, saved, found on a second device | |
 | Deck appearance | the page | a sleeve, playmat or banner: a new account owns none |
 | Ranked | the queue joined and left, standings, the profile's pages | a Ranked game |
-| Tower | expedition, purchase, item equipped, duel, spoils | |
-| Daily | won | Weekly, Advent |
+| Tower | expedition, purchase, item equipped, duel, the choice of spoils | the shop after it |
+| Daily | won, and marked as done | Weekly, Advent, a reward |
 | Invites and links | link made and copied; a gateway's `baylee:` link with the client running and not, an invite's with it running | accepting somebody else's invite |
 | Settings | changed, found again on a new device | |
-| Profile pictures | chosen, cropped, saved; another player's in the list, at the seat and before the game | |
-| Administration | tables, players, ladder | the other sections |
-| Records and replays | the phone's own and a hosted game's, from the list and from the end screen | |
+| Profile pictures | chosen, cropped, saved; another player's in the list, at the seat and before the game | the rank badge: nobody had a rank |
+| Administration | tables, players, ladder | the overview, whose answer the client of that day could not read on any platform; the other sections |
+| Records and replays | the phone's own from the list, a hosted game's from the end screen | sharing one, archiving one, the list while signed in |
 | House AI offline | several turns, Home and back | |
 | Report | sent from the table with the picture of the window | |
+| Files | a list and a picture chosen, one too large refused, the choice given up, the button pressed three times at once, the client ended while the picker was open | saving a file: not built |
+| Short memory | Home, and the system's warning in the foreground, both logged as letting go; no fall seen in the process's size, whose pictures the host holds here | |
+| Updates | the package over 0.5.4's: icon, language and name kept | the notice of a newer version |
 | Newer signed films, others' sleeves and playmats | | a local stack has none |
 
 On 12.12.2026 the Pixel 11 Pro XL ran the Bevy 0.20.1 development APK
