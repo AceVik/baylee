@@ -31,10 +31,12 @@ use std::{
 
 const TAG: &str = "baylee-reboot";
 const HOLD_OWNER: &str = "baylee-reboot admission hold\n";
+/// The lock every deploy holds.
+pub(crate) const DEPLOY_LOCK: &str = "/opt/baylee/state/lock";
 /// The lock every run of `baylee-backup` holds; both repositories name it.
-const BACKUP_LOCK: &str = "/run/baylee-backup/run.lock";
+pub(crate) const BACKUP_LOCK: &str = "/run/baylee-backup/run.lock";
 
-fn var(name: &str, default: &str) -> String {
+pub(crate) fn var(name: &str, default: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| default.to_owned())
 }
 
@@ -43,7 +45,7 @@ pub fn main(_args: &[String]) -> i32 {
     // Moved only by its test.
     let run = PathBuf::from(var("BAYLEE_REBOOT_RUN", "/run"));
     let etc = PathBuf::from(var("BAYLEE_REBOOT_ETC", "/etc/baylee"));
-    let deploy_lock = PathBuf::from(var("BAYLEE_REBOOT_DEPLOY_LOCK", "/opt/baylee/state/lock"));
+    let deploy_lock = PathBuf::from(var("BAYLEE_REBOOT_DEPLOY_LOCK", DEPLOY_LOCK));
     let backup_lock = PathBuf::from(var("BAYLEE_REBOOT_BACKUP_LOCK", BACKUP_LOCK));
     let window = var("BAYLEE_REBOOT_WINDOW", "3-7");
     let drain_days: u64 = var("BAYLEE_REBOOT_DRAIN_DAYS", "3").parse().unwrap_or(3);
@@ -55,10 +57,7 @@ pub fn main(_args: &[String]) -> i32 {
         return 0;
     };
     let configured = settings::read(&etc.join("gateway.env"));
-    let admission = configured
-        .iter()
-        .find(|(k, _)| k == "BAYLEE_ADMISSION_HOLD")
-        .map(|(_, value)| PathBuf::from(value));
+    let admission = admission_hold(&configured);
 
     if !required.exists() {
         undrain(admission.as_deref(), &drained);
@@ -95,7 +94,7 @@ pub fn main(_args: &[String]) -> i32 {
         );
         return 0;
     };
-    if !claim_hold(&admission) {
+    if !claim_hold(&admission, HOLD_OWNER) {
         sh::log(
             TAG,
             "admission hold belongs to another operation or cannot be created",
@@ -164,10 +163,8 @@ fn reboot(run: &Path, keeping: bool) {
 }
 
 fn undrain(admission: Option<&Path>, drained: &Path) {
-    if let Some(path) = admission
-        && std::fs::read_to_string(path).ok().as_deref() == Some(HOLD_OWNER)
-    {
-        let _ = std::fs::remove_file(path);
+    if let Some(path) = admission {
+        release_hold(path, HOLD_OWNER);
     }
     if drained.exists() {
         let _ = std::fs::remove_file(drained);
@@ -178,10 +175,26 @@ fn undrain(admission: Option<&Path>, drained: &Path) {
     }
 }
 
-/// An existing foreign hold is never adopted, overwritten or removed.
-fn claim_hold(path: &Path) -> bool {
+/// The gateway's own setting, where admission is held.
+pub(crate) fn admission_hold(configured: &[(String, String)]) -> Option<PathBuf> {
+    configured
+        .iter()
+        .find(|(k, _)| k == "BAYLEE_ADMISSION_HOLD")
+        .map(|(_, value)| PathBuf::from(value))
+}
+
+/// Removes the hold at `path` where it is `owner`'s.
+pub(crate) fn release_hold(path: &Path, owner: &str) {
+    if std::fs::read_to_string(path).ok().as_deref() == Some(owner) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// Claims the hold at `path` with `owner`'s words. An existing foreign hold is
+/// never adopted, overwritten or removed.
+pub(crate) fn claim_hold(path: &Path, owner: &str) -> bool {
     use std::io::Write as _;
-    if std::fs::read_to_string(path).ok().as_deref() == Some(HOLD_OWNER) {
+    if std::fs::read_to_string(path).ok().as_deref() == Some(owner) {
         return true;
     }
     if let Some(parent) = path.parent()
@@ -194,7 +207,7 @@ fn claim_hold(path: &Path) -> bool {
         .create_new(true)
         .open(path)
         .and_then(|mut file| {
-            file.write_all(HOLD_OWNER.as_bytes())
+            file.write_all(owner.as_bytes())
                 .and_then(|()| file.sync_all())
         })
         .is_ok()
@@ -202,7 +215,7 @@ fn claim_hold(path: &Path) -> bool {
 
 /// Another operation's lock (a deploy's, a backup's), taken without waiting;
 /// a missing lock file holds nothing. `Err` when that operation holds it.
-fn hold(lock: &Path) -> Result<Option<std::fs::File>, ()> {
+pub(crate) fn hold(lock: &Path) -> Result<Option<std::fs::File>, ()> {
     if !lock.exists() {
         return Ok(None);
     }
@@ -224,7 +237,7 @@ fn age_secs(path: &Path) -> u64 {
 /// the deployed build or on an older one the agent's list names
 /// (`deploy/keep.rs`). A gateway that does not say is not taken for one that
 /// keeps everything.
-fn all_kept(etc: &Path, deploy_lock: &Path) -> bool {
+pub(crate) fn all_kept(etc: &Path, deploy_lock: &Path) -> bool {
     if settings::last(&[&etc.join("deploy.env")], "BAYLEE_DEPLOY_KEEP_GAMES").as_deref()
         != Some("1")
     {
@@ -247,7 +260,7 @@ fn all_kept(etc: &Path, deploy_lock: &Path) -> bool {
 
 /// The `/health` count that names this machine's games: the local one where
 /// the gateway has its unix socket.
-fn counted_games(configured: &[(String, String)]) -> &'static str {
+pub(crate) fn counted_games(configured: &[(String, String)]) -> &'static str {
     if configured
         .iter()
         .any(|(k, v)| k == "BAYLEE_UNIX_SOCKET" && !v.is_empty())

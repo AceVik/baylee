@@ -145,6 +145,7 @@ impl Server {
             "baylee-deploy",
             "baylee-invite",
             "baylee-reboot",
+            "baylee-orders",
         ] {
             std::fs::write(root.join("src/target/release").join(binary), b"").unwrap();
         }

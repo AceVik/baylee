@@ -282,7 +282,7 @@ its ledger/coverage consistency checks and excludes disallowed images.
 
 ## The server's commands
 
-`baylee-deploy`, `baylee-invite` and `baylee-reboot` are the binaries of crate
+`baylee-deploy`, `baylee-invite`, `baylee-reboot` and `baylee-orders` are the binaries of crate
 `baylee-ops`, installed into `/usr/local/sbin` by every stage. `baylee-invite`
 made the closed beta's keys; since the open beta it says they are gone and
 runs nothing, and it is installed only so that the deploy already on a

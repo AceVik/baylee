@@ -2768,11 +2768,14 @@ dependencies = [
 name = "baylee-ops"
 version = "0.5.4-beta.o1"
 dependencies = [
+ "baylee-companions",
  "baylee-package",
  "baylee-pgo",
  "ed25519-dalek",
  "flate2",
  "getrandom 0.4.4",
+ "rustix 1.1.7",
+ "semver",
  "serde_json",
  "tempfile",
 ]

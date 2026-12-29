@@ -705,6 +705,10 @@ impl Deploy {
             "baylee-reboot",
         ];
         copy.extend(engine::BINARIES);
+        // Not in a release from before 0.5.5.
+        if release.join(maintenance::ORDERS).is_file() {
+            copy.push(maintenance::ORDERS);
+        }
         if release.join("baylee-seat").is_file() {
             copy.extend(["baylee-seat", "baylee-seathost"]);
         }

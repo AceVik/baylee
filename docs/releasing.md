@@ -1522,7 +1522,7 @@ server's side, and how to switch it on or back, is `docs/deploy-hooks.md`
 pre-release of its own, tagged `server/<tag>` at the release's commit,
 never "latest", with three assets:
 
-- `baylee-server-<version>-x86_64-unknown-linux-gnu.tar.gz`: the eighteen
+- `baylee-server-<version>-x86_64-unknown-linux-gnu.tar.gz`: the nineteen
   programs the server installs (`baylee_ops::package::PROGRAMS`: gateway,
   catalog, agent, the three engine variants, seat bridge and agent, feedback,
   the deploy commands and the hooks' dispatcher, the Tower's two and
@@ -2106,6 +2106,50 @@ path for the reboot's tests only). That service also brings a deploy hook,
 `50-baylee-backup` (`docs/deploy-hooks.md`), that takes a `vor-deploy`
 snapshot in `before-switch`: with it installed, a deploy does not switch
 without one.
+
+### Orders from the game client
+
+An administrator can start the gateway or its agent anew, and start a backup,
+from the game client. A gateway that brings its own parts does the first two
+by itself. On a server under systemd a small program does it, because the
+gateway faces the internet and starts none: `baylee-orders`
+(`crates/baylee-ops/src/orders.rs`), installed into `/usr/local/sbin` by every
+deploy, as `baylee-reboot` is. It does nothing until its units are there:
+
+```bash
+cd /opt/baylee/src/scripts/server
+sudo install -m644 baylee-orders.path baylee-orders.service /etc/systemd/system/
+sudo install -m644 baylee-orders.conf /etc/tmpfiles.d/     # put the gateway's user for <user>
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/baylee-orders.conf
+sudo systemctl daemon-reload && sudo systemctl enable --now baylee-orders.path
+```
+
+Then `BAYLEE_HOST_ORDERS=/run/baylee-orders` and `BAYLEE_ADMIN_ORDERS=all` in
+`gateway.env`, and the gateway's unit has to let it write to
+`/run/baylee-orders/in`. To take it away again: `systemctl disable --now
+baylee-orders.path`; the page then says that nobody here does it.
+
+The gateway writes one order into `/run/baylee-orders/in`, where only it can
+write, and reads the answer in `/run/baylee-orders/out`, where only root can. An
+order is one of three words. The helper checks it all again, since the gateway
+may be what was taken over:
+
+- it takes only a small regular file of the user whose directory it lies in,
+  opened without following a link, and removes whatever else lies there;
+- it makes at most six restarts and three backups an hour, counted in
+  `/var/lib/baylee-orders`, which only root reads;
+- it waits for nothing. While a deploy or a backup is at work it says no. It
+  restarts by `baylee-reboot`'s rules: under an admission hold of its own, with
+  no table waiting, and with no game running or every one kept
+  (`BAYLEE_DEPLOY_KEEP_GAMES=1`, `docs/deploy-hooks.md`). To restart a busy
+  gateway, an administrator plans a maintenance first;
+- it stops the gateway before the agent, so that the games are stored before
+  their engines go, and opens admission again when the gateway answers. Where it
+  is cut off, `ExecStopPost=` does that.
+
+A backup is the `baylee-backup.service` of the separate service, started as its
+timer starts it. Updates are only shown: a release comes to a server by its
+signed package and `baylee-deploy`.
 
 ### Clients between the gateway and their own update
 
