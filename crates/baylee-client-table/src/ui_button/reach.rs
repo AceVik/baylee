@@ -69,11 +69,19 @@ struct Buttons<'w, 's> {
     /// What answers a finger itself and is no button.
     #[allow(clippy::type_complexity)] // a Bevy query
     own: Query<'w, 's, (), Or<(With<OwnTouch>, With<HandCardVisual>)>>,
-    nodes: Query<'w, 's, &'static ComputedStackIndex>,
+    nodes: Query<'w, 's, (&'static ComputedStackIndex, Option<&'static Pickable>)>,
     parents: Query<'w, 's, &'static ChildOf>,
 }
 
 impl Buttons<'_, '_> {
+    /// Whether a finger can meet this node at all. Bevy tells of a mere
+    /// drawing too, as of the bar's shade on the hand under it, and that must
+    /// not hide what stands below it.
+    fn is_met(&self, hit: Entity) -> bool {
+        let node = self.nodes.get(hit);
+        node.is_ok_and(|(_, pickable)| pickable.is_none_or(|p| p.is_hoverable))
+    }
+
     /// The control the finger is on, or that has it for itself.
     fn holds(&self, hit: Entity) -> Option<Entity> {
         std::iter::once(hit)
@@ -95,7 +103,9 @@ impl Buttons<'_, '_> {
         if holds.is_some_and(|has| self.own.contains(has)) {
             return None;
         }
-        let floor = under.and_then(|hit| self.nodes.get(hit).ok()).map(|i| i.0);
+        let floor = under
+            .and_then(|hit| self.nodes.get(hit).ok())
+            .map(|(i, _)| i.0);
         let mut best: Option<(f32, Entity)> = None;
         for (button, node, place, seen, clip, stack, target, (reaches, pickable)) in &self.all {
             if Some(button) == holds
@@ -155,7 +165,7 @@ fn lend_the_nearest(
                     .iter()
                     .filter(|told| told.pointer == *id)
                     .flat_map(|told| &told.picks)
-                    .filter(|(hit, data)| data.camera == camera && buttons.nodes.contains(*hit))
+                    .filter(|(hit, data)| data.camera == camera && buttons.is_met(*hit))
                     .min_by(|(_, a), (_, b)| a.depth.total_cmp(&b.depth))
                     .map(|(hit, _)| *hit);
                 let at = place.position * points;

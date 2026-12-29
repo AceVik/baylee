@@ -34,16 +34,12 @@ fn missed(shelf: &mut Shelf, one: Entity, across: f32) -> Option<(Vec2, Option<E
     let glass = shelf.glass();
     let place = shelf.stands(one);
     let half = across * 0.5 - 1.0;
-    // Where the bar lies over what stands beside it, a finger is on the bar.
-    let bar = shelf.all::<LedgeShelf>()[0];
-    let bar = (!shelf.within(one, bar)).then(|| shelf.stands(bar));
     for side in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
         let at = place.center() + side * half;
         let nearer = |(other, there): &(Entity, Rect)| {
             *other != one && beside(at, *there) <= beside(at, place) + 1.0
         };
-        let on_the_bar = bar.is_some_and(|bar| bar.contains(at));
-        if !glass.contains(at) || on_the_bar || all.iter().any(nearer) {
+        if !glass.contains(at) || all.iter().any(nearer) {
             continue;
         }
         shelf.rest_at(super::table::FINGER, at);
