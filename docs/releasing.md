@@ -1706,9 +1706,12 @@ match on two further ones, a standby and a leader killed, Central away, a
 player dropping while the leader restarts, a move made while the standby is
 down, and a host of the release before (`BAYLEE_E2E_OLD` names its programs,
 its loop-rules engine among them). `--goes-on` holds the cases of a host that
-does not come back; they are written for a Central that lets the other carry
-on and have not been run against one. A
-`--next` folder for the other ranked scenarios needs the loop-rules engine as
+does not come back or keeps a match waiting, `--more` those of two hosts that
+vote differently, of Central's own gateway going on alone and second runs.
+Both need a Central that lets one host carry on, newer than the one this
+workspace pins: against the pinned one they fail. These joint sets run three
+cases beside each other, each with a database of its own. A `--next` folder for
+the other ranked scenarios needs the loop-rules engine as
 `baylee-engine-server`.
 
 ### Who else takes it
