@@ -43,6 +43,11 @@ pub struct Palette {
     pub moon: [f32; 2],
     /// How much of the moon there is.
     pub moon_strength: f32,
+    /// The mist that lies between the hills of a morning, 0 to 1.
+    pub mist: f32,
+    /// How much of the light comes from below the clouds, as it does when an
+    /// evening's sun is low, 0 to 1.
+    pub from_below: f32,
 }
 
 /// The colours of one moment.
@@ -95,62 +100,63 @@ const BLUE_HOUR: Moment = Moment {
     glow_strength: 0.42,
     hills: [0.034, 0.055, 0.094],
 };
-/// The sun touches the hills.
+/// The sun touches the hills: gold on them, violet overhead.
 const SUNSET: Moment = Moment {
     sun: 0.0,
-    zenith: [0.132, 0.200, 0.370],
-    middle: [0.400, 0.352, 0.465],
-    horizon: [0.900, 0.560, 0.380],
-    lit: [0.960, 0.600, 0.440],
-    shade: [0.290, 0.260, 0.385],
-    glow: [1.00, 0.56, 0.26],
-    glow_strength: 0.80,
-    hills: [0.090, 0.090, 0.135],
+    zenith: [0.128, 0.166, 0.352],
+    middle: [0.390, 0.305, 0.485],
+    horizon: [0.895, 0.500, 0.330],
+    lit: [0.925, 0.525, 0.395],
+    shade: [0.270, 0.212, 0.400],
+    glow: [1.000, 0.500, 0.240],
+    glow_strength: 0.86,
+    hills: [0.085, 0.075, 0.130],
 };
 /// The low sun of an evening.
 const GOLD: Moment = Moment {
     sun: 0.14,
-    zenith: [0.170, 0.290, 0.470],
-    middle: [0.475, 0.500, 0.560],
-    horizon: [0.935, 0.730, 0.500],
-    lit: [0.985, 0.820, 0.610],
-    shade: [0.430, 0.420, 0.500],
-    glow: [1.00, 0.76, 0.42],
-    glow_strength: 0.62,
-    hills: [0.130, 0.165, 0.190],
+    zenith: [0.150, 0.248, 0.435],
+    middle: [0.440, 0.410, 0.535],
+    horizon: [0.905, 0.665, 0.445],
+    lit: [0.930, 0.735, 0.530],
+    shade: [0.352, 0.318, 0.485],
+    glow: [1.000, 0.660, 0.320],
+    glow_strength: 0.64,
+    hills: [0.115, 0.130, 0.172],
 };
 /// The light has gone white, the horizon still holds some of the gold.
 const WHITE: Moment = Moment {
     sun: 0.36,
-    zenith: [0.160, 0.330, 0.545],
-    middle: [0.390, 0.565, 0.710],
-    horizon: [0.830, 0.810, 0.735],
-    lit: [0.965, 0.915, 0.825],
-    shade: [0.520, 0.570, 0.655],
+    zenith: [0.170, 0.335, 0.545],
+    middle: [0.395, 0.560, 0.700],
+    horizon: [0.800, 0.785, 0.720],
+    lit: [0.870, 0.830, 0.755],
+    shade: [0.525, 0.570, 0.650],
     glow: [1.00, 0.90, 0.70],
     glow_strength: 0.42,
     hills: [0.170, 0.245, 0.275],
 };
-/// The day most games are played in.
+/// The day most games are played in. Its clouds are not white: beside the
+/// table's edge a white one would be the brightest thing in the window.
 const DAY: Moment = Moment {
     sun: 0.70,
-    zenith: [0.145, 0.335, 0.575],
-    middle: [0.345, 0.560, 0.745],
-    horizon: [0.700, 0.805, 0.840],
-    lit: [0.945, 0.940, 0.915],
-    shade: [0.540, 0.625, 0.720],
-    glow: [1.00, 0.95, 0.82],
+    zenith: [0.180, 0.365, 0.590],
+    middle: [0.365, 0.570, 0.740],
+    horizon: [0.665, 0.770, 0.810],
+    lit: [0.805, 0.815, 0.810],
+    shade: [0.545, 0.625, 0.715],
+    glow: [1.000, 0.950, 0.820],
     glow_strength: 0.36,
     hills: [0.170, 0.275, 0.310],
 };
 /// The clearest hour.
 const HIGH_NOON: Moment = Moment {
     sun: 1.0,
-    zenith: [0.140, 0.335, 0.585],
-    middle: [0.330, 0.555, 0.750],
-    horizon: [0.675, 0.800, 0.850],
-    lit: [0.945, 0.945, 0.930],
-    shade: [0.545, 0.635, 0.730],
+    zenith: [0.180, 0.368, 0.600],
+    middle: [0.355, 0.568, 0.745],
+    horizon: [0.645, 0.765, 0.815],
+    lit: [0.795, 0.810, 0.812],
+    shade: [0.548, 0.632, 0.722],
     glow: [1.00, 0.96, 0.86],
     glow_strength: 0.34,
     hills: [0.170, 0.280, 0.315],
@@ -158,38 +164,38 @@ const HIGH_NOON: Moment = Moment {
 /// The blue hour of a morning: clearer than an evening's.
 const FIRST_LIGHT: Moment = Moment {
     sun: -0.20,
-    zenith: [0.066, 0.138, 0.292],
-    middle: [0.160, 0.282, 0.476],
-    horizon: [0.435, 0.480, 0.600],
-    lit: [0.430, 0.440, 0.600],
-    shade: [0.118, 0.190, 0.330],
-    glow: [0.92, 0.58, 0.52],
+    zenith: [0.070, 0.145, 0.305],
+    middle: [0.172, 0.290, 0.495],
+    horizon: [0.465, 0.475, 0.625],
+    lit: [0.455, 0.450, 0.625],
+    shade: [0.122, 0.196, 0.345],
+    glow: [0.950, 0.580, 0.600],
     glow_strength: 0.40,
     hills: [0.040, 0.064, 0.104],
 };
-/// Rose before it is gold.
+/// Rose, and hardly gold at all.
 const SUNRISE: Moment = Moment {
     sun: 0.0,
-    zenith: [0.170, 0.270, 0.450],
-    middle: [0.480, 0.450, 0.560],
-    horizon: [0.915, 0.665, 0.545],
-    lit: [0.970, 0.705, 0.610],
-    shade: [0.345, 0.345, 0.480],
-    glow: [1.00, 0.68, 0.46],
-    glow_strength: 0.70,
-    hills: [0.115, 0.130, 0.180],
+    zenith: [0.185, 0.295, 0.490],
+    middle: [0.465, 0.475, 0.620],
+    horizon: [0.880, 0.640, 0.625],
+    lit: [0.920, 0.690, 0.690],
+    shade: [0.345, 0.372, 0.530],
+    glow: [1.000, 0.670, 0.580],
+    glow_strength: 0.60,
+    hills: [0.120, 0.145, 0.205],
 };
-/// The low sun of a morning, paler than an evening's.
+/// The low sun of a morning: cool, clear, and rose where an evening's is gold.
 const EARLY: Moment = Moment {
     sun: 0.14,
-    zenith: [0.190, 0.340, 0.530],
-    middle: [0.480, 0.565, 0.660],
-    horizon: [0.935, 0.790, 0.640],
-    lit: [0.985, 0.860, 0.735],
-    shade: [0.460, 0.480, 0.590],
-    glow: [1.00, 0.84, 0.60],
-    glow_strength: 0.54,
-    hills: [0.150, 0.200, 0.235],
+    zenith: [0.225, 0.385, 0.575],
+    middle: [0.510, 0.605, 0.715],
+    horizon: [0.885, 0.755, 0.715],
+    lit: [0.915, 0.800, 0.780],
+    shade: [0.465, 0.508, 0.635],
+    glow: [1.000, 0.800, 0.700],
+    glow_strength: 0.46,
+    hills: [0.160, 0.215, 0.262],
 };
 
 /// The two halves of a day, from the darkest hour to noon.
@@ -237,7 +243,7 @@ pub fn palette(phase: SkyPhase) -> Palette {
         glow_strength: morning.glow_strength
             + (evening.glow_strength - morning.glow_strength) * side,
         hills: of(morning.hills, evening.hills),
-        stars: ramp(-phase.sun, 0.12, 0.60),
+        stars: ramp(-phase.sun, 0.06, 0.60),
         // Fair weather, thinning out at night so the stars have the sky.
         cover: 0.44 + 0.06 * phase.glow - 0.18 * (1.0 - phase.day),
         sun: [
@@ -250,6 +256,8 @@ pub fn palette(phase: SkyPhase) -> Palette {
             MOON_HIGH[1] + (0.56 - MOON_HIGH[1]) * (1.0 - risen),
         ],
         moon_strength: ramp(-phase.sun, 0.06, 0.40),
+        mist: (1.0 - side) * ramp(phase.sun, -0.34, -0.04) * (1.0 - ramp(phase.sun, 0.16, 0.60)),
+        from_below: side * ramp(phase.sun, -0.30, -0.02) * (1.0 - ramp(phase.sun, 0.06, 0.34)),
     }
 }
 

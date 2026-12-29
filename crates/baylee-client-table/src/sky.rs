@@ -35,6 +35,7 @@ use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
 };
 use bevy::shader::ShaderRef;
+use bevy::window::PrimaryWindow;
 
 /// How far in front of the camera the sky stands, in table units.
 ///
@@ -105,6 +106,7 @@ pub struct SkyParams {
     moon: Vec4,
     /// Shared table theme uniform (`ActiveTableTheme` / `TableTheme::to_uniform`).
     theme: Vec4,
+    glass: Vec4,
 }
 
 /// How the sky is drawn, whatever its hour.
@@ -120,12 +122,40 @@ struct Manner {
     detail: f32,
     /// What the table is dressed as.
     theme: crate::feltmat::TableTheme,
+    /// How many points high the window is: what a star's size is read in.
+    points: f32,
+    /// The sky of a device that asked for the least (`Effects::Low`).
+    simple: bool,
+}
+
+impl Manner {
+    fn of(
+        settings: &baylee_client_core::prefs::Preferences,
+        quality: Option<&crate::quality::InUse>,
+        theme: crate::feltmat::TableTheme,
+        window: Option<&Window>,
+    ) -> Self {
+        Self {
+            motion: if crate::quality::ambient_still(settings.reduce_motion, quality) {
+                crate::cardmat::STILL
+            } else {
+                crate::cardmat::MOVING
+            },
+            budget: settings.atmosphere.budget(),
+            detail: crate::quality::ambient_detail(quality),
+            theme,
+            points: window.map_or(1080.0, |window| window.height().max(1.0)),
+            simple: quality
+                .is_some_and(|q| q.0.effects == baylee_client_core::graphics::Effects::Low),
+        }
+    }
 }
 
 impl SkyParams {
     fn of(phase: SkyPhase, manner: Manner) -> Self {
         let colours = palette(phase);
         let with = |rgb: [f32; 3], w: f32| Vec3::from_array(rgb).extend(w);
+        let place = |at: [f32; 2], strength: f32, w: f32| Vec4::new(at[0], at[1], strength, w);
         Self {
             zenith: with(colours.zenith, colours.stars),
             middle: with(colours.middle, phase.day),
@@ -134,9 +164,10 @@ impl SkyParams {
             shade: with(colours.shade, manner.motion),
             glow: with(colours.glow, colours.glow_strength),
             hills: with(colours.hills, manner.detail),
-            sun: Vec4::new(colours.sun[0], colours.sun[1], colours.sun_strength, 0.0),
-            moon: Vec4::new(colours.moon[0], colours.moon[1], colours.moon_strength, 0.0),
+            sun: place(colours.sun, colours.sun_strength, colours.from_below),
+            moon: place(colours.moon, colours.moon_strength, colours.mist),
             theme: manner.theme.to_uniform(),
+            glass: Vec4::new(manner.points, 0.0, 0.0, 0.0),
         }
     }
 }
@@ -153,6 +184,18 @@ pub struct SkyMaterial {
     #[texture(1)]
     #[sampler(2)]
     noise: Handle<Image>,
+    /// Whether it is the simple one ([`SkyKey`]).
+    simple: bool,
+}
+
+impl SkyMaterial {
+    fn of(phase: SkyPhase, manner: Manner, noise: &crate::tilenoise::TileNoise) -> Self {
+        Self {
+            params: SkyParams::of(phase, manner),
+            noise: noise.0.clone(),
+            simple: manner.simple,
+        }
+    }
 }
 
 /// Which sky a pipeline is built for: a themed table's holds the theme's
@@ -160,12 +203,17 @@ pub struct SkyMaterial {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SkyKey {
     themed: bool,
+    /// One deck of cloud, and no look towards the light: for a device whose
+    /// ambient effects are at `Low`, which is where a browser without a
+    /// graphics card draws every pixel by hand.
+    simple: bool,
 }
 
 impl From<&SkyMaterial> for SkyKey {
     fn from(material: &SkyMaterial) -> Self {
         Self {
             themed: material.params.theme.x > 0.5,
+            simple: material.simple,
         }
     }
 }
@@ -195,10 +243,13 @@ impl Material for SkyMaterial {
         if let Some(depth) = &mut descriptor.depth_stencil {
             depth.depth_write_enabled = Some(false);
         }
-        if key.bind_group_data.themed
-            && let Some(fragment) = &mut descriptor.fragment
-        {
-            fragment.shader_defs.push("THEMED".into());
+        if let Some(fragment) = &mut descriptor.fragment {
+            let SkyKey { themed, simple } = key.bind_group_data;
+            for (wanted, name) in [(themed, "THEMED"), (simple, "SIMPLE")] {
+                if wanted {
+                    fragment.shader_defs.push(name.into());
+                }
+            }
         }
         Ok(())
     }
@@ -234,6 +285,7 @@ impl Sky {
 /// visibly corrects itself on launch reads as a bug, not as weather.
 /// [`AMBIENT_SECONDS`] is for a change of *setting*, and on the first frame there
 /// is nothing to change from.
+#[allow(clippy::too_many_arguments)] // Bevy system: everything a sky is drawn with
 pub fn hang_sky(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -241,6 +293,8 @@ pub fn hang_sky(
     prefs: Res<crate::prefs::Prefs>,
     theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
     noise: Res<crate::tilenoise::TileNoise>,
+    quality: Option<Res<crate::quality::InUse>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
     cameras: Query<Entity, With<crate::table::TableCamera>>,
     hung: Query<(), With<Sky>>,
     mut hour: Hour,
@@ -268,22 +322,19 @@ pub fn hang_sky(
     } else {
         baylee_client_core::sky::phase(prefs.all().sky, hour.now().0)
     };
-    let manner = Manner {
-        motion: crate::cardmat::MOVING,
-        budget: 1.0,
-        detail: 0.0,
-        theme: active_theme,
-    };
+    let manner = Manner::of(
+        prefs.all(),
+        quality.as_deref(),
+        active_theme,
+        windows.single().ok(),
+    );
     let sky = commands
         .spawn((
             Sky {
                 passage: Passage::at(start),
             },
             Mesh3d(quad),
-            MeshMaterial3d(materials.add(SkyMaterial {
-                params: SkyParams::of(start, manner),
-                noise: noise.0.clone(),
-            })),
+            MeshMaterial3d(materials.add(SkyMaterial::of(start, manner, &noise))),
             // The camera looks down its own −z, so the sky stands there,
             // facing back at it.
             Transform::from_xyz(0.0, 0.0, -SKY_DISTANCE),
@@ -358,6 +409,7 @@ pub fn sync_sky(
     quality: Option<Res<crate::quality::InUse>>,
     theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
     noise: Res<crate::tilenoise::TileNoise>,
+    windows: Query<&Window, With<PrimaryWindow>>,
     mut hour: Hour,
 ) {
     let Ok((mut sky, handle)) = sky.single_mut() else {
@@ -391,21 +443,13 @@ pub fn sync_sky(
     let daylight = Vec3::ONE.lerp(Vec3::new(2.25, 1.90, 1.45), shown.day);
     light.0 = (base * daylight).extend(1.0);
 
-    let motion = if crate::quality::ambient_still(settings.reduce_motion, quality.as_deref()) {
-        crate::cardmat::STILL
-    } else {
-        crate::cardmat::MOVING
-    };
-    let manner = Manner {
-        motion,
-        budget: settings.atmosphere.budget(),
-        detail: crate::quality::ambient_detail(quality.as_deref()),
-        theme: active_theme,
-    };
-    let drawn = SkyMaterial {
-        params: SkyParams::of(shown, manner),
-        noise: noise.0.clone(),
-    };
+    let manner = Manner::of(
+        settings,
+        quality.as_deref(),
+        active_theme,
+        windows.single().ok(),
+    );
+    let drawn = SkyMaterial::of(shown, manner, &noise);
     if materials.get(&handle.0) != Some(&drawn)
         && let Some(mut material) = materials.get_mut(&handle.0)
     {
@@ -421,16 +465,21 @@ pub fn sync_sky(
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Hour<'w, 's> {
     offset: Local<'s, Option<(i64, i32)>>,
-    pinned: Option<Res<'w, PinnedHour>>,
+    pinned: Option<ResMut<'w, PinnedHour>>,
+    time: Res<'w, Time>,
 }
 
 impl Hour<'_, '_> {
     /// The hour now, and whether the sky is to stand there at once (only the
     /// harness asks for that).
     fn now(&mut self) -> (f32, bool) {
-        if let Some(pinned) = &self.pinned
+        if let Some(pinned) = &mut self.pinned
             && let Some(hour) = pinned.hour
         {
+            if pinned.pace != 0.0 {
+                let on = pinned.pace * self.time.delta_secs();
+                pinned.hour = Some((hour + on).rem_euclid(24.0));
+            }
             return (hour, !pinned.ease);
         }
         let now = crate::wallclock::unix();
@@ -454,6 +503,8 @@ pub struct PinnedHour {
     pub hour: Option<f32>,
     /// Get there as a change of setting does, instead of at once.
     pub ease: bool,
+    /// Hours it goes on by in a second, to film an evening in twenty.
+    pub pace: f32,
 }
 
 /// The hour of the day at `local` seconds of local time.

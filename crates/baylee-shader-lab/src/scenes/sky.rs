@@ -25,7 +25,7 @@ fn at(name: &'static str, hour: f32, noise: &Picture) -> Scene {
     let phase = phase(SkyMode::Auto, hour);
     let colours = palette(phase);
     let with = |rgb: [f32; 3], w: f32| [rgb[0], rgb[1], rgb[2], w];
-    let place = |at: [f32; 2], strength: f32| [at[0], at[1], strength, 0.0];
+    let place = |at: [f32; 2], strength: f32, w: f32| [at[0], at[1], strength, w];
     let (budget, motion, detail) = (0.5, 1.0, 0.0);
     Scene::new(name, "baylee_client_table/shaders/sky.wesl", [3840, 2160])
         .blend(Blend::Opaque)
@@ -36,8 +36,15 @@ fn at(name: &'static str, hour: f32, noise: &Picture) -> Scene {
         .with("params.shade", &with(colours.shade, motion))
         .with("params.glow", &with(colours.glow, colours.glow_strength))
         .with("params.hills", &with(colours.hills, detail))
-        .with("params.sun", &place(colours.sun, colours.sun_strength))
-        .with("params.moon", &place(colours.moon, colours.moon_strength))
+        .with(
+            "params.sun",
+            &place(colours.sun, colours.sun_strength, colours.from_below),
+        )
+        .with(
+            "params.moon",
+            &place(colours.moon, colours.moon_strength, colours.mist),
+        )
+        .with("params.glass", &[1080.0, 0.0, 0.0, 0.0])
         .picture("tile", noise.clone())
 }
 

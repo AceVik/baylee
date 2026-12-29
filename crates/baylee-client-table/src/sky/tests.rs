@@ -5,7 +5,7 @@ use bevy::shader::{ShaderCache, ShaderCacheSource, ShaderDefVal};
 
 /// Composes the sky as the renderer does, with bevy's two modules in the
 /// shapes it reads of them, and validates what comes out.
-fn compose(themed: bool) -> String {
+fn compose(themed: bool, simple: bool) -> String {
     let modules = [
         (
             "bevy_pbr/render/forward_io.wesl",
@@ -50,19 +50,27 @@ struct View { main_pass_viewport: vec4<f32> }
     if themed {
         defs.push("THEMED".into());
     }
+    if simple {
+        defs.push("SIMPLE".into());
+    }
     let sky = sky.expect("the sky is the last of them");
     (*cache.get(0, sky, &defs).expect("the sky composes")).clone()
 }
 
 #[test]
 fn the_sky_compiles_for_every_table() {
-    let standard = compose(false);
-    let themed = compose(true);
     // Validated without any capability a browser may lack, and no table
     // pays for the landscapes of another.
-    assert!(!standard.contains("ranked_sky"));
-    assert!(themed.contains("ranked_sky"));
-    for wgsl in [standard, themed] {
+    let skies = [(false, false), (true, false), (false, true), (true, true)]
+        .map(|(themed, simple)| (themed, simple, compose(themed, simple)));
+    let reads = |wgsl: &str| wgsl.matches("field").count();
+    let full = reads(&skies[0].2);
+    for (themed, simple, wgsl) in skies {
+        assert_eq!(wgsl.contains("ranked_sky"), themed);
+        if simple {
+            // One deck, and no look towards the light.
+            assert!(reads(&wgsl) + 5 <= full, "{} of {full}", reads(&wgsl));
+        }
         // A level taken from neighbouring pixels is undefined behind a
         // branch, and a browser refuses the shader for it.
         for implicit in ["textureSample(", "dpdx", "dpdy", "fwidth"] {
@@ -155,17 +163,9 @@ fn every_drift_closes_with_the_clock() {
 #[test]
 fn only_a_themed_table_asks_for_the_themed_sky() {
     let key = |theme| {
-        let manner = Manner {
-            motion: 1.0,
-            budget: 0.5,
-            detail: 0.0,
-            theme,
-        };
-        SkyKey::from(&SkyMaterial {
-            params: SkyParams::of(advent_night(), manner),
-            noise: Handle::default(),
-        })
-        .themed
+        let manner = Manner::of(crate::prefs::Prefs::default().all(), None, theme, None);
+        let noise = crate::tilenoise::TileNoise(Handle::default());
+        SkyKey::from(&SkyMaterial::of(advent_night(), manner, &noise)).themed
     };
     assert!(!key(TableTheme::Standard));
     assert!(key(TableTheme::Advent { door: 1 }));
@@ -191,6 +191,7 @@ fn hung(hour: f32, reduce_motion: bool) -> App {
         .insert_resource(PinnedHour {
             hour: Some(hour),
             ease: true,
+            pace: 0.0,
         })
         .add_systems(Update, (hang_sky, sync_sky).chain());
     app.world_mut().spawn(crate::table::TableCamera);
@@ -243,19 +244,27 @@ fn a_settled_sky_writes_nothing() {
     let mut app = hung(12.0, false);
     app.update();
     app.update();
-    app.world_mut().clear_trackers();
-    let written = |app: &App| {
-        let materials = app.world().resource_ref::<Assets<SkyMaterial>>();
-        materials.is_changed()
+    // The tick the assets were last touched at: `is_changed` on the world
+    // itself is asked after the frame has cleared its trackers.
+    let touched = |app: &App| {
+        app.world()
+            .resource_ref::<Assets<SkyMaterial>>()
+            .last_changed()
     };
+    let settled = touched(&app);
     app.update();
-    assert!(!written(&app), "nothing moved, and it was written");
+    assert_eq!(touched(&app), settled, "nothing moved, and it was written");
     app.insert_resource(PinnedHour {
         hour: Some(19.0),
         ease: false,
+        pace: 0.0,
     });
     app.update();
-    assert!(written(&app), "and it is written when something does");
+    assert_ne!(
+        touched(&app),
+        settled,
+        "and it is written when something does"
+    );
 }
 
 /// The noise is painted after the sky may be hung: the sky takes the picture

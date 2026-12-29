@@ -14,13 +14,14 @@ fn hours() -> impl Iterator<Item = (f32, Palette)> {
     })
 }
 
-/// It is a background at every hour: nothing in it reaches the white of a
-/// card, and nothing goes black, which is a hole and not a night.
+/// It is a background at every hour: nothing in it comes near the white of a
+/// card, noon's clouds included, and nothing goes black, which is a hole and
+/// not a night.
 #[test]
 fn every_hour_stays_behind_the_cards_and_none_is_black() {
     for (hour, sky) in hours() {
         for c in [sky.zenith, sky.middle, sky.horizon, sky.lit, sky.shade] {
-            assert!(light(c) < 0.95, "{hour}: {c:?}");
+            assert!(light(c) < 0.85, "{hour}: {c:?}");
             assert!(light(c) > 0.028, "{hour}: {c:?}");
         }
         assert!(
@@ -63,7 +64,7 @@ fn a_dawn_is_paler_than_a_dusk() {
         let c = palette(phase(SkyMode::Auto, hour)).horizon;
         c[0] - c[2]
     };
-    assert!(warmth(6.5) > 0.2);
+    assert!(warmth(6.5) > 0.15);
     assert!(warmth(19.5) > warmth(6.5) + 0.1);
 }
 
@@ -189,4 +190,22 @@ fn a_passage_of_no_length_is_a_switch() {
     let night = phase(SkyMode::Night, 0.0);
     assert!(sky.toward(night, 0.0, 0.0));
     assert_eq!(sky.shown(), night);
+}
+
+/// A morning has mist and an evening is lit from below, never the other way
+/// round, and neither is there at noon or at night.
+#[test]
+fn mist_is_for_mornings_and_light_from_below_for_evenings() {
+    for (hour, sky) in hours() {
+        if hour > 12.0 {
+            assert!(sky.mist < 0.01, "{hour}: mist {}", sky.mist);
+        } else {
+            assert!(sky.from_below < 0.01, "{hour}: {}", sky.from_below);
+        }
+    }
+    let at = |hour| palette(phase(SkyMode::Auto, hour));
+    assert!(at(6.6).mist > 0.6 && at(19.2).from_below > 0.4);
+    for hour in [0.0, 12.0] {
+        assert!(at(hour).mist + at(hour).from_below < 0.01);
+    }
 }

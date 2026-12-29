@@ -60,12 +60,17 @@ struct SkyParams {
     glow: vec4<f32>,
     /// The nearest hills; `w` is 1 for the full detail, 0 for the lighter.
     hills: vec4<f32>,
-    /// The sun's place in window heights from the top left, its strength.
+    /// The sun's place in window heights from the top left, its strength;
+    /// `w` is how much of its light comes from below, as at an evening's end.
     sun: vec4<f32>,
-    /// The moon's from the top **right**, its strength.
+    /// The moon's from the top **right**, its strength; `w` is the mist of a
+    /// morning, 0 to 1.
     moon: vec4<f32>,
     /// Shared table theme uniform (`TableTheme::to_uniform`).
     theme: vec4<f32>,
+    /// `x` is how many points high the window is: a star has a size in
+    /// points, not in pixels, and a small window shows fewer of them.
+    glass: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: SkyParams;
@@ -121,6 +126,9 @@ fn land(p: vec2<f32>, aspect: f32, pixel: f32) -> vec4<f32> {
             let haze = clamp(0.10 + far * 0.235 + smoothstep(0.0, 0.13, depth) * 0.20, 0.0, 1.0);
             var hill = mix(params.hills.rgb, params.horizon.rgb * 0.92, haze);
             hill = hill + lift * haze;
+            // The mist of a morning lies in the valleys, not on the crests.
+            let mist = params.moon.w * smoothstep(0.012, 0.085, depth) * (0.40 + 0.11 * far);
+            hill = mix(hill, mix(params.horizon.rgb, vec3<f32>(0.93, 0.92, 0.95) * params.middle.b * 1.15, 0.55), mist);
             @if(THEMED) {
                 // Snow on the crests of an Advent night.
                 let snow = step(abs(params.theme.x - 1.0), 0.5) * params.theme.y;
@@ -133,11 +141,17 @@ fn land(p: vec2<f32>, aspect: f32, pixel: f32) -> vec4<f32> {
     return seen;
 }
 
-/// Where a point of the window lies on the cloud deck, seen from below: wide
-/// overhead, and closer together the nearer it is to the horizon.
+/// How far off the cloud deck is where a point of the window looks at it, as
+/// a scale: near overhead, five times that at the horizon.
+fn reach(y: f32) -> f32 {
+    return 1.0 / (max(HORIZON - y, 0.0) + 0.21);
+}
+
+/// Where a point of the window lies on the cloud deck, seen from below: a few
+/// large clouds overhead, and many small ones towards the horizon.
 fn deck(p: vec2<f32>, aspect: f32) -> vec2<f32> {
-    let far = 1.0 / (max(HORIZON - p.y, 0.0) + 0.30);
-    return vec2<f32>((p.x - aspect * 0.5) * far, far * 1.15) * 0.42;
+    let far = reach(p.y);
+    return vec2<f32>((p.x - aspect * 0.5) * far, far * 1.05) * 0.30;
 }
 
 /// How thick a cloud is there, before the weather cuts it off: the soft
@@ -146,10 +160,11 @@ fn heap(noise: vec4<f32>) -> f32 {
     return noise.r * 0.54 + noise.g * 0.46;
 }
 
-/// One layer of stars, a candidate in each of `cells` to a window's height,
-/// `few` of them kept. A star is a point of light: a pixel or two wide on
-/// any screen, brighter and not larger when it is a bright one.
-fn stars(p: vec2<f32>, cells: f32, few: f32, pixel: f32, t: f32) -> vec3<f32> {
+/// One layer of stars, a candidate in each square of `apart` points, `few` of
+/// them kept. A star is a point of light, and a bright one is hardly larger:
+/// it is brighter, and one can tell its colour.
+fn stars(p: vec2<f32>, apart: f32, few: f32, pixel: f32, t: f32) -> vec3<f32> {
+    let cells = params.glass.x / apart;
     let at = p * cells;
     let cell = vec2<i32>(floor(at));
     let kept = hash_cell(cell);
@@ -158,13 +173,14 @@ fn stars(p: vec2<f32>, cells: f32, few: f32, pixel: f32, t: f32) -> vec3<f32> {
     let two = hash_cell(cell + vec2<i32>(23, 4096));
     let off = (fract(at) - 0.18 - 0.64 * vec2<f32>(one, two)) / cells;
     // Many faint ones for a bright one, as over any field.
-    let rank = kept / few;
-    let bright = 0.24 + 0.86 * pow(1.0 - rank, 6.0);
-    let wide = max(pixel, 0.00080) * (0.68 + 0.70 * bright);
-    let point = exp(-dot(off, off) / (wide * wide));
-    // Blue-white to a pale gold; the air stirs the light of the bright ones.
+    let bright = 0.20 + 0.92 * pow(1.0 - kept / few, 5.0);
+    let wide = max(pixel * 0.74, 0.70 / params.glass.x) * (0.68 + 0.78 * bright);
+    let away = dot(off, off) / (wide * wide);
+    let point = exp(-away) + 0.10 * bright * exp(-away * 0.16);
+    // From blue-white over white to amber.
     let warm = fract(one * 7.0 + two * 3.0);
-    let tint = mix(vec3<f32>(0.72, 0.84, 1.00), vec3<f32>(1.00, 0.90, 0.74), warm * warm);
+    let cold = mix(vec3<f32>(0.62, 0.78, 1.00), vec3<f32>(1.00, 0.97, 0.92), smoothstep(0.15, 0.50, warm));
+    let tint = mix(cold, vec3<f32>(1.00, 0.74, 0.50), smoothstep(0.62, 0.94, warm));
     let stir = 1.0 - 0.10 * bright * (0.5 + 0.5 * sin(t * TAU * (0.09 + floor(one * 12.0) / HOUR) + two * TAU));
     return tint * point * bright * stir;
 }
@@ -232,28 +248,42 @@ fn air(p: vec2<f32>, aspect: f32, pixel: f32, t: f32) -> vec3<f32> {
     let from_sun = p - sun;
     let sun_d = length(from_sun);
     let bloom = params.glow.w * params.sun.z;
-    let band = exp(-abs(p.y - HORIZON) * 5.0 - abs(from_sun.x) * 1.2) * params.glow.w * (1.0 - 0.75 * day);
-    let near_sun = bloom * (0.85 * exp(-sun_d * 9.0) + 0.52 * exp(-sun_d * 2.6));
+    let band = exp(-abs(p.y - HORIZON) * (5.0 - 2.0 * params.sun.w) - abs(from_sun.x) * (1.2 - 0.5 * params.sun.w))
+        * params.glow.w * (1.0 - 0.75 * day);
+    let near_sun = bloom * (0.85 * exp(-sun_d * 9.0) + 0.52 * exp(-sun_d * 2.6))
+        + params.sun.z * 0.42 * exp(-max(sun_d - SUN_R, 0.0) * 34.0);
     sky = mix(sky, params.glow.rgb, clamp(near_sun + band * 0.55, 0.0, 0.85));
 
     let from_moon = p - moon;
     let moon_d = length(from_moon);
 
     if (params.zenith.w > 0.0) {
-        // The Milky Way stands up the left side, over the wedge the table
-        // leaves open there, away from the moon.
-        let across = (p.x - 0.150 - (0.40 - p.y) * 0.42) * 0.922;
-        let along = p.y + p.x * 0.42;
-        let river = exp(-across * across * 30.0);
-        let dust = field(vec2<f32>(across * 0.56, along * 0.40) + 0.17, pixel * 0.6);
-        let lane = field(vec2<f32>(across * 0.92 + dust.r * 0.10, along * 0.44) + 0.61, pixel);
-        let way = river * (0.25 + 0.85 * dust.r) * (1.0 - 0.62 * smoothstep(0.44, 0.80, lane.r) * river);
+        // The Milky Way is an arch over the table: its middle is above the
+        // window, and its two ends come down through the corners the table
+        // leaves open, on the right below the moon.
+        let half = aspect * 0.5;
+        let u = (p.x - half) / half;
+        let slope = 1.02 * u / half;
+        let steep = inverseSqrt(1.0 + slope * slope);
+        let line = (p.y + 0.13 - 0.51 * u * u) * steep;
+        // Dust, in drifts of many sizes: it bends the band, thins it and
+        // piles it up, so that no edge of it is a line.
+        let dust = field(p * 0.74 + vec2<f32>(0.17, 0.52), pixel * 0.74);
+        let across = line + (dust.r - 0.46) * 0.20;
+        let river = 0.58 * exp(-across * across * 100.0) + 0.42 * exp(-line * line * 20.0);
+        // A dark lane runs along it, torn by the same dust.
+        let torn = across + 0.012 + (dust.b - 0.5) * 0.06;
+        let lane = exp(-torn * torn * 1500.0) * smoothstep(0.34, 0.60, dust.g);
+        let way = river * clamp(1.45 * dust.r - 0.06 + 0.35 * (dust.b - 0.5), 0.10, 1.2) * (1.0 - 0.58 * lane);
         // Stars drown in the haze above the hills and in the moon's light.
-        let clear = params.zenith.w * (1.0 - smoothstep(0.45, 0.92, down)) * (1.0 - 0.7 * exp(-moon_d * 9.0));
-        sky = sky + mix(vec3<f32>(0.076, 0.112, 0.182), vec3<f32>(0.200, 0.196, 0.205), river * way)
-            * way * clear;
-        sky = sky + stars(p, 24.0, 0.46, pixel, t) * clear;
-        sky = sky + stars(p + 7.3, 70.0, 0.18 + 0.62 * way, pixel, t) * clear * 0.46;
+        let clear = (1.0 - smoothstep(0.45, 0.92, down)) * (1.0 - 0.7 * exp(-moon_d * 9.0));
+        let dark = params.zenith.w * clear;
+        sky = sky + mix(vec3<f32>(0.064, 0.092, 0.180), vec3<f32>(0.205, 0.185, 0.235), way) * way * dark;
+        // The brightest are out first, while the air is still blue.
+        sky = sky + stars(p, 40.0, 0.44, pixel, t) * pow(params.zenith.w, 0.6) * clear;
+        // The band is made of stars: there are more of them in it than the
+        // light between them can hide.
+        sky = sky + stars(p + 7.3, 9.0, min(0.05 + 1.15 * way, 0.80), pixel, t) * dark * (0.34 + 0.40 * way);
         // A breath of aurora, low in the north.
         if (budget > 0.0) {
             let sway = field(vec2<f32>(p.x * 0.13 + t * (4.0 / HOUR), 0.37), 0.0).r - 0.5;
@@ -279,8 +309,8 @@ fn air(p: vec2<f32>, aspect: f32, pixel: f32, t: f32) -> vec3<f32> {
     }
 
     if (params.sun.z > 0.0 && sun_d < SUN_R + pixel * 2.0) {
-        let disc = 1.0 - smoothstep(SUN_R - pixel * 1.5, SUN_R + pixel, sun_d);
-        sky = mix(sky, mix(params.glow.rgb, vec3<f32>(1.0, 0.99, 0.95), 0.45 + 0.45 * day), disc * params.sun.z);
+        let disc = 1.0 - smoothstep(SUN_R * 0.90 - pixel, SUN_R + pixel, sun_d);
+        sky = mix(sky, mix(params.glow.rgb, vec3<f32>(0.97, 0.95, 0.89), 0.40 + 0.50 * day), disc * params.sun.z);
     }
 
     return clouds(sky, p, aspect, pixel, t, from_sun, from_moon);
@@ -296,11 +326,10 @@ fn clouds(
     from_sun: vec2<f32>,
     from_moon: vec2<f32>,
 ) -> vec3<f32> {
-    let fine = params.hills.w;
     let at = deck(p, aspect);
     // How many tiles a pixel spans here: the deck runs away from the eye.
-    let far = 1.0 / (max(HORIZON - p.y, 0.0) + 0.30);
-    let span = pixel * far * far * 0.42;
+    let far = reach(p.y);
+    let span = pixel * far * far * 0.30;
     // Everything far away takes the colour of the air in front of it.
     let clear = smoothstep(0.0, 0.30, HORIZON - p.y);
 
@@ -312,43 +341,71 @@ fn clouds(
     let sharp = clamp(abs(params.sun.z - params.moon.z), 0.0, 1.0);
     let close = exp(-length(light) * select(3.2, 1.5, by_sun));
 
-    // The high deck: long, thin, slow.
-    let ice = field(vec2<f32>(at.x * 0.34 + at.y * 0.16, at.y * 1.15 - at.x * 0.22) + vec2<f32>(t * (5.0 / HOUR), 0.3), span);
-    let wisp = smoothstep(0.46, 0.86, ice.r) * (0.55 + 0.45 * ice.b) * (0.16 + 0.26 * params.middle.w) * clear;
-    var out = mix(sky, mix(params.shade.rgb, params.lit.rgb, 0.72 + 0.28 * close), wisp);
+    var out = sky;
+    @if(!SIMPLE) {
+        // The high deck: long, thin, slow.
+        let ice = field(vec2<f32>(at.x * 0.44 + at.y * 0.21, at.y * 1.60 - at.x * 0.30) + vec2<f32>(t * (5.0 / HOUR), 0.3), span * 1.4);
+        let wisp = smoothstep(0.46, 0.86, ice.r) * (0.55 + 0.45 * ice.b) * (0.16 + 0.26 * params.middle.w) * clear;
+        out = mix(sky, mix(params.shade.rgb, params.lit.rgb, 0.72 + 0.28 * close), wisp);
+    }
 
     // The low deck. Where the weather is, then the heaps in it.
-    let drift = vec2<f32>(t * (14.0 / HOUR), t * (3.0 / HOUR));
-    let weather = field(at * 0.23 + vec2<f32>(t * (2.0 / HOUR), 0.71), span * 0.23).r;
-    let edge = 0.80 - 0.46 * params.horizon.w - (weather - 0.5) * 0.42;
-    let body = field(at + drift, span);
-    // Their fine edge goes at a pace of its own, so no cloud keeps its shape.
-    let small = field(vec2<f32>(at.x * 2.9 - at.y * 0.9, at.y * 2.9 + at.x * 0.9) + vec2<f32>(t * (31.0 / HOUR), 0.4), span * 3.0);
-    let tiny = field(at * 7.7 + drift * 9.0 + 0.2, span * 7.7);
-    var heaped = heap(body) + (small.g - 0.5) * 0.15 + (tiny.g - 0.5) * 0.055;
-    if (fine > 0.5) {
-        heaped = heaped + (field(at.yx * 19.0 + drift * 21.0, span * 19.0).g - 0.5) * 0.026;
+    let drift = vec2<f32>(t * (10.0 / HOUR), t * (2.0 / HOUR));
+    let weather = field(at * 0.31 + vec2<f32>(t * (2.0 / HOUR), 0.71), span * 0.31).r;
+    // It is fair where the sun and the moon stand: theirs are the corners the
+    // table leaves open, and a cloud passes them without staying.
+    let fair = 0.15 * exp(-dot(light, light) * 34.0) * sharp;
+    let edge = 0.80 - 0.46 * params.horizon.w - (weather - 0.5) * 0.42 + fair;
+    let body = heap(field(at + drift, span)) - edge;
+    // Its torn edge reaches this far out and no further. What lies beyond is
+    // air, and nothing more is read for it.
+    let rough = smoothstep(-0.075, 0.045, body);
+    if (rough <= 0.0) { return out; }
+    // The edge goes at a pace of its own, so no cloud keeps its shape; the
+    // nearer the cloud, the less of it is edge.
+    let small = field(vec2<f32>(at.x * 3.1 - at.y * 1.0, at.y * 3.1 + at.x * 1.0) + vec2<f32>(t * (23.0 / HOUR), 0.4), span * 3.3);
+    var heaped = body + (small.g - 0.52) * mix(0.115, 0.155, smoothstep(1.0, 3.0, far)) * rough;
+    @if(!SIMPLE) {
+        let tiny = field(at * 8.3 + drift * 9.0 + 0.2, span * 8.3);
+        heaped = heaped + (tiny.g - 0.5) * 0.050 * rough;
+        if (params.hills.w > 0.5) {
+            heaped = heaped + (field(at.yx * 21.0 + drift * 20.0, span * 21.0).g - 0.5) * 0.026 * rough;
+        }
     }
-    let thick = heaped - edge;
+    let thick = heaped;
     if (thick <= 0.0) { return out; }
-    let cover = smoothstep(0.0, 0.085, thick) * mix(0.55, 1.0, clear);
 
-    // How much cloud lies between this and its light: two looks that way,
-    // and always a little from above, which is what gives it an underside.
-    let toward = normalize(-light + vec2<f32>(1e-4, -0.10));
-    let one = heap(field(deck(p + toward * 0.018, aspect) + drift, span * 2.0)) - edge;
-    let two = heap(field(deck(p + toward * 0.055, aspect) + drift, span * 4.0)) - edge;
-    let behind = max(one, 0.0) * 2.9 + max(two, 0.0) * 3.0 + max(thick, 0.0) * 0.6;
-    let through = exp(-behind);
-    var bright = mix(0.42, through, 0.35 + 0.65 * sharp);
-    // Its heads stand out of it: what rises towards the light is brighter
-    // than what falls away behind.
-    bright = bright + clamp((thick - one) * 2.6, -0.24, 0.24) * (0.25 + 0.75 * sharp);
+    var bright: f32;
+    // Which way a cloud's surface looks: 1 towards the light, -1 away.
+    var turned = 0.0;
+    @if(SIMPLE) {
+        bright = mix(0.42, exp(-thick * 3.4), 0.35 + 0.65 * sharp);
+    }
+    @else {
+        // How much cloud lies between this and its light: two looks that way,
+        // and always a little from above, which is what gives it an underside.
+        // At the end of an evening the light comes from below instead.
+        let toward = normalize(-light + vec2<f32>(1e-4, -0.10 + 0.22 * params.sun.w));
+        let one = heap(field(deck(p + toward * 0.020, aspect) + drift, span * 2.0)) - edge;
+        let two = heap(field(deck(p + toward * 0.060, aspect) + drift, span * 4.0)) - edge;
+        turned = clamp((body - one) * 16.0, -1.0, 1.0) * sharp;
+        let behind = max(one, 0.0) * 4.2 + max(two, 0.0) * 4.0 + thick * 1.1;
+        // Its heads stand out of it: what rises towards the light is brighter
+        // than what falls away behind.
+        bright = mix(0.42, exp(-behind), 0.35 + 0.65 * sharp)
+            + clamp((heaped - one) * 3.4, -0.26, 0.20) * (0.25 + 0.75 * sharp);
+    }
+    // Crisp where the light falls on it, and soft on the side turned away.
+    let cover = smoothstep(0.0, 0.115 - 0.055 * turned, thick) * mix(0.55, 1.0, clear);
     // A thin edge lets the light through from behind.
-    bright = mix(bright, 1.0, (1.0 - cover) * 0.55);
+    bright = mix(bright, 1.0, (1.0 - cover) * (0.42 + 0.20 * turned));
     let night = select(1.0, 0.20 + 1.25 * close, !by_sun);
-    var cloud = mix(params.shade.rgb, params.lit.rgb, clamp(bright * night, 0.0, 1.15));
-    cloud = cloud + params.glow.rgb * params.glow.w * sharp * close * cover * (1.0 - cover) * select(0.35, 0.9, by_sun);
+    // The light of a low sun reaches the undersides over the horizon.
+    let under = params.sun.w * smoothstep(0.25, 0.80, p.y) * 0.34;
+    var cloud = mix(mix(params.shade.rgb, params.lit.rgb, under), params.lit.rgb, clamp(bright * night, 0.0, 1.04));
+    // A rim: gold where the sun is behind the cloud, silver by the moon.
+    let rim = select(vec3<f32>(0.56, 0.66, 0.80) * close, params.glow.rgb * params.glow.w * 0.9, by_sun);
+    cloud = cloud + rim * sharp * close * 4.0 * cover * (1.0 - cover) * (0.30 + 0.20 * turned);
     cloud = mix(params.horizon.rgb, cloud, 0.30 + 0.70 * clear);
     return mix(out, cloud, cover);
 }

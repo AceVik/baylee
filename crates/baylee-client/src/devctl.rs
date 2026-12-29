@@ -1564,6 +1564,10 @@ fn pin_the_hour(body: &str, commands: &mut Commands) -> String {
     let pinned = crate::sky::PinnedHour {
         hour: hour.filter(|h| h.is_finite()),
         ease: flag(body, "ease"),
+        pace: field(body, "pace")
+            .and_then(|p| p.parse::<f32>().ok())
+            .filter(|p| p.is_finite())
+            .unwrap_or(0.0),
     };
     let said = pinned
         .hour
