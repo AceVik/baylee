@@ -8,8 +8,10 @@ use baylee_account::{
     Error,
     ranked::{Cursor, League, Response},
 };
+use bevy::tasks::block_on;
 use public::{BoardJob, BoardOutcome, next_job};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 fn board(account: u8) -> Response {
     Response::Board {
@@ -53,31 +55,35 @@ fn finding_my_row_and_refreshing_read_the_same_full_league_on_both_ladders() {
         let worker = &mut state.ranked_net;
         let now = Instant::now();
         let job = next_job(worker, Some(ui), now).unwrap();
-        let outcome = public::execute_job(job, &AtomicBool::new(false), |request| {
-            assert_eq!(request, ui.board_request());
-            assert!(matches!(
-                request,
-                Request::Board {
-                    league: League::Silver,
-                    division: None,
-                    after: None,
-                    ..
-                }
-            ));
-            let entries = (1..=3)
-                .map(|division| {
-                    let mut row = sample_row([division; 16], League::Silver, deck);
-                    row.standing.track = track;
-                    row.standing.rank.division = Some(division);
-                    row
+        let outcome = block_on(public::execute_job(
+            job,
+            &AtomicBool::new(false),
+            async |request| {
+                assert_eq!(request, ui.board_request());
+                assert!(matches!(
+                    request,
+                    Request::Board {
+                        league: League::Silver,
+                        division: None,
+                        after: None,
+                        ..
+                    }
+                ));
+                let entries = (1..=3)
+                    .map(|division| {
+                        let mut row = sample_row([division; 16], League::Silver, deck);
+                        row.standing.track = track;
+                        row.standing.rank.division = Some(division);
+                        row
+                    })
+                    .collect();
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries,
+                    next: None,
                 })
-                .collect();
-            Ok(Response::Board {
-                season: sample_season(),
-                entries,
-                next: None,
-            })
-        })
+            },
+        ))
         .unwrap();
         let resolved = outcome.resolved.as_ref().unwrap();
         assert!(resolved.found_self);

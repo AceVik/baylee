@@ -86,7 +86,6 @@ pub(super) fn ancestor_visible(
 
 /// Asks whether a sheet is up, also one spawned earlier in the same frame,
 /// whose inherited visibility is not worked out yet.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct ModalProbe<'w, 's> {
     scrims: Query<'w, 's, Entity, With<surfaces::ModalScrim>>,
@@ -95,7 +94,6 @@ pub(crate) struct ModalProbe<'w, 's> {
     nodes: Query<'w, 's, &'static Node, (Without<ToastLane>, Without<crate::update::UpdateToast>)>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl ModalProbe<'_, '_> {
     pub(crate) fn up(&self) -> bool {
         self.scrims

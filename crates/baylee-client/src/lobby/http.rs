@@ -810,8 +810,6 @@ fn fetch(
     } else {
         crate::transport::fetch(request, receive);
     }
-    #[cfg(target_arch = "wasm32")]
-    crate::transport::fetch(request, receive);
 }
 
 /// Turns a successful response into the event the lobby is waiting for.
@@ -1442,8 +1440,6 @@ pub(super) fn renew_bearer(gateway: &str, token: &str, epoch: u64, mailbox: &Mai
     };
     // A bearer and a number: far less than the limit every other answer has.
     crate::transport::fetch_limited(request, 1024, receive);
-    #[cfg(target_arch = "wasm32")]
-    crate::transport::fetch(request, receive);
 }
 
 pub(super) fn ask_aside<T: serde::de::DeserializeOwned + Send + 'static>(

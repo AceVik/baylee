@@ -18,13 +18,10 @@
 //! challenge's link.
 
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
+use super::central::ACCOUNT_GATEWAYS;
 use super::*;
 use crate::links::Arrived;
 use baylee_client_core::deeplink::Link;
-
-/// How many gateways an account's document holds
-/// (`baylee_account::data::AccountData`): a link never asks for one more.
-pub(super) const ACCOUNT_GATEWAYS: usize = 128;
 
 /// Follows the link that waits, once the lobby can.
 pub(super) fn follow(

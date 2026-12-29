@@ -327,6 +327,7 @@ fn accept_at_central(state: &LobbyState, version: &str, mailbox: &Mailbox) {
         version: version.to_string(),
         digest,
     };
+    #[cfg(not(target_arch = "wasm32"))]
     let central = matches!(subject, baylee_account::terms::TermsSubject::Central);
     let sheet = state.terms_subject;
     let epoch = state.gateway_epoch;
@@ -335,7 +336,9 @@ fn accept_at_central(state: &LobbyState, version: &str, mailbox: &Mailbox) {
     let asked = handle.submit(async move |account| {
         let replies = match account.accept_terms(subject, accepted).await {
             // A gateway account's move that waited for Central's own terms
-            // goes on now (nothing when none waits).
+            // goes on now (nothing when none waits). An installed client
+            // alone moves one.
+            #[cfg(not(target_arch = "wasm32"))]
             Ok(()) if central && account.finish_migration().await.is_err() => {
                 vec![TermsReply::MigrationFailed]
             }

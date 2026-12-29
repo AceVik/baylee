@@ -1,11 +1,12 @@
-use super::super::Session;
-use super::super::cache::Repairs;
+use super::super::restore::{start_shared, validate_size};
 use super::*;
 use crate::social::OsEntropy;
+use crate::social::Session;
 use baylee_account::chat::{DeviceKey, HistorySnapshot};
 use baylee_client_core::social::ChatPrefs;
 use baylee_seal::{DeviceSecrets, RestKind, at_rest_seal};
-use std::sync::{atomic::Ordering, mpsc};
+use bevy::tasks::block_on;
+use std::super::super::sync::{atomic::Ordering, mpsc};
 
 struct Temp(PathBuf);
 impl Temp {
@@ -48,7 +49,7 @@ fn corrupt_replica_is_preserved_and_rebuilt_only_after_central_acknowledgement()
         retired: false,
         history: None,
     };
-    let (mut machine, mut disk, _) = super::super::start_shared(
+    let (mut machine, mut disk, _) = start_shared(
         MemoryDisk::default(),
         &device,
         &session,
@@ -86,7 +87,7 @@ fn corrupt_replica_is_preserved_and_rebuilt_only_after_central_acknowledgement()
         .merge_local(&mut machine, &device, path.clone(), &mut disk)
         .unwrap();
     assert!(matches!(
-        repairs.publish(&path, &device, disk.clone(), |_| Err(Error::Busy)),
+        block_on(repairs.publish(&path, &device, disk.clone(), async |_| Err(Error::Busy))),
         Err(Error::Busy)
     ));
     assert_eq!(std::fs::read(&state).unwrap(), b"truncated");
@@ -98,10 +99,8 @@ fn corrupt_replica_is_preserved_and_rebuilt_only_after_central_acknowledgement()
         repairs
             .merge_local(&mut machine, &device, path.clone(), &mut disk)
             .unwrap();
-        repairs
-            .publish(&path, &device, disk.clone(), |_| Ok(()))
-            .unwrap();
-        assert_eq!(sync::snapshot(&path).unwrap(), disk.files);
+        block_on(repairs.publish(&path, &device, disk.clone(), async |_| Ok(()))).unwrap();
+        assert_eq!(snapshot(&path).unwrap(), disk.files);
         assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 2);
     }
     let backup = std::fs::read_dir(&temp.0)
@@ -117,15 +116,13 @@ fn corrupt_replica_is_preserved_and_rebuilt_only_after_central_acknowledgement()
     std::fs::create_dir_all(&history).unwrap();
     std::fs::write(history.join("0000000000000000.log"), b"orphaned").unwrap();
     std::fs::remove_file(&state).unwrap();
-    assert!(matches!(sync::snapshot(&path), Err(Error::Format)));
+    assert!(matches!(snapshot(&path), Err(Error::Format)));
     let mut repairs = Repairs::default();
     repairs
         .merge_local(&mut machine, &device, path.clone(), &mut disk)
         .unwrap();
-    repairs
-        .publish(&path, &device, disk.clone(), |_| Ok(()))
-        .unwrap();
-    assert_eq!(sync::snapshot(&path).unwrap(), disk.files);
+    block_on(repairs.publish(&path, &device, disk.clone(), async |_| Ok(()))).unwrap();
+    assert_eq!(snapshot(&path).unwrap(), disk.files);
     assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 3);
 }
 
@@ -155,7 +152,7 @@ impl Installation {
         };
         let base = account.unwrap_or_default();
         let (mut machine, mut disk, _) =
-            super::super::start_shared(base, &device, &session(), prefs, 30).unwrap();
+            start_shared(base, &device, &session(), prefs, 30).unwrap();
         let mut repairs = Repairs::default();
         repairs
             .merge_local(&mut machine, &device, self.folder.clone(), &mut disk)
@@ -163,14 +160,13 @@ impl Installation {
         for effect in machine.restore(&disk, crate::social::now_ms(), &mut OsEntropy) {
             social::disk::apply(&effect, &mut disk).unwrap().unwrap();
         }
-        super::super::validate_size(&disk).unwrap();
+        validate_size(&disk).unwrap();
         let mut taken = MemoryDisk::default();
-        repairs
-            .publish(&self.folder, &device, disk, |files| {
-                taken.files = files;
-                manifest(&taken).validate().map_err(|_| Error::Format)
-            })
-            .expect("the account takes it");
+        block_on(repairs.publish(&self.folder, &device, disk, async |files| {
+            taken.files = files;
+            manifest(&taken).validate().map_err(|_| Error::Format)
+        }))
+        .expect("the account takes it");
         (machine, taken)
     }
 }
@@ -279,7 +275,7 @@ fn more_conversations_than_the_account_takes_stay_on_the_device_and_open_again()
     assert_eq!(convs.len(), 1100);
 
     let first = Installation::new(&temp.0, "first.chat", &device);
-    super::super::persist(&first.folder, &folder_of(&keys, &convs)).unwrap();
+    persist(&first.folder, &folder_of(&keys, &convs)).unwrap();
     let (machine, account) = first.start(None);
     assert_eq!(readable(&machine), 1100);
     assert!(machine.older_tables_stay_here());
@@ -288,7 +284,7 @@ fn more_conversations_than_the_account_takes_stay_on_the_device_and_open_again()
     // The next start opens the chat again, with every one of them.
     let (machine, account) = first.start(Some(account));
     assert_eq!(readable(&machine), 1100);
-    assert_eq!(sync::snapshot(&first.folder).unwrap().len(), 1 + 1100);
+    assert_eq!(snapshot(&first.folder).unwrap().len(), 1 + 1100);
 
     // Another device reads what went up: every private chat and group, and
     // the newest tables.
@@ -315,7 +311,7 @@ fn a_dangling_state_symlink_is_not_a_missing_cache() {
     let temp = Temp::new();
     std::os::unix::fs::symlink(temp.0.join("absent"), temp.0.join(social::disk::STATE_FILE))
         .unwrap();
-    assert!(matches!(sync::local_snapshot(&temp.0), Err(Error::Io)));
+    assert!(matches!(local_snapshot(&temp.0), Err(Error::Io)));
 }
 
 #[test]
@@ -352,8 +348,7 @@ fn first_import_retains_verified_peer_keys_and_never_overlays_a_remote_root() {
     let path = temp.0.join(social::disk::STATE_FILE);
     std::fs::write(&path, &ciphertext).unwrap();
     let base = local_initial(&device, [temp.0.clone()]).unwrap().unwrap();
-    let (machine, _, _) =
-        super::super::start_shared(base, &device, &session, ChatPrefs::default(), 30).unwrap();
+    let (machine, _, _) = start_shared(base, &device, &session, ChatPrefs::default(), 30).unwrap();
     let peer_keys = machine.contact_keys("0012").unwrap();
     assert!(
         peer_keys.verified(),
@@ -384,7 +379,7 @@ fn first_import_retains_verified_peer_keys_and_never_overlays_a_remote_root() {
     );
     assert!(
         matches!(
-            super::super::start_shared(
+            start_shared(
                 MemoryDisk::default(),
                 &device,
                 &session,

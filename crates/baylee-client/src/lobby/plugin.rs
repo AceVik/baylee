@@ -34,6 +34,7 @@ impl Plugin for LobbyPlugin {
         crate::ambience::install(app);
         crate::rank_art::install(app);
         // A deletion waiting for its Undo goes out as the client closes.
+        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Last, decks::flush_on_exit);
         app.add_systems(Update, central::sync_gateways);
         app.add_systems(Update, lend_the_pool.after(poll));
@@ -99,26 +100,20 @@ impl Plugin for LobbyPlugin {
         front::donate::install(app);
         header::install(app);
         profilebook::install(app);
-        // PLATFORM-TODO(browser): these pages are not there yet (`lobby.rs`).
-        {
-            ranked_profile::install(app);
-            invites::install(app);
-            manage::install(app);
-            deck_appearance::install(app);
-        }
+        ranked_profile::install(app);
+        invites::install(app);
+        #[cfg(not(target_arch = "wasm32"))]
+        manage::install(app);
+        deck_appearance::install(app);
         challenges::install(app);
         drafting::install(app);
-        // PLATFORM-TODO(browser): Ranked play and the calendar are not there
-        // yet either.
-        {
-            ranked::install(app);
-            ranked::native::install_room_rating(app);
-            room::install_deck_frames(app);
-            advent::install(app);
-            app.add_systems(Update, http::submitted::worn::renew.after(poll));
-            advent_table::install(app);
-            crate::advent_duel::install(app);
-        }
+        ranked::install(app);
+        ranked::native::install_room_rating(app);
+        room::install_deck_frames(app);
+        advent::install(app);
+        app.add_systems(Update, http::submitted::worn::renew.after(poll));
+        advent_table::install(app);
+        crate::advent_duel::install(app);
         echoes::install(app);
         room::teams::drag::install(app);
         room::motion::install(app);
@@ -131,6 +126,7 @@ impl Plugin for LobbyPlugin {
             .add_systems(Update, (websign::leave_the_table, central::attend));
         // `--auto-login-env`, between the mailbox and the door's motion as
         // they are chained below. A page has no arguments.
+        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
             Update,
             auto_login::trigger
@@ -143,6 +139,7 @@ impl Plugin for LobbyPlugin {
         // same frame. The resource is the links plugin's; a lobby without
         // it (a test) simply never hears one.
         app.init_resource::<crate::links::Arrived>();
+        #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(
             Update,
             links::follow

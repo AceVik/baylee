@@ -57,7 +57,7 @@ impl SocialHost {
             Effect::ForgetSecrets => {
                 if let (Some(store), Some(machine)) = (self.store.take(), self.machine.as_ref()) {
                     let slot = machine.secret_slot();
-                    std::thread::spawn(move || {
+                    crate::beside::run("chat-forget", async move || {
                         let _ = store.forget(&slot);
                     });
                 }

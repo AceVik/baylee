@@ -278,7 +278,6 @@ fn face(
 /// Whether `handle` is a person's Central handle, `Name#TAG`: a display name
 /// Central accepts and a tag of four to eight hex digits, unpadded past four.
 /// Only such a name has a portrait to wear and a profile to open.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn valid_handle(handle: &str) -> bool {
     let Some((name, tag)) = handle.rsplit_once('#') else {
         return false;

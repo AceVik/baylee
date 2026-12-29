@@ -13,8 +13,9 @@ use bevy::prelude::*;
 use std::{
     collections::VecDeque,
     sync::{Mutex, mpsc},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 mod assets;
 mod calendar;
 pub(crate) mod collection;
@@ -438,8 +439,8 @@ impl Book {
 /// Seconds since the Unix epoch on this machine's clock, for the season hint
 /// only: Central's own clock (`Calendar::as_of`) rules once it answered.
 fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
@@ -456,7 +457,7 @@ impl SeasonMemo {
     const FILE: &'static str = "advent-season";
 
     /// The memo on disk; tests start with none and never read the real one.
-    #[cfg(not(test))]
+    #[cfg(not(any(test, target_arch = "wasm32")))]
     fn load() -> Self {
         let path = crate::artreader::cache_home().map(|dir| dir.join(Self::FILE));
         let window = path
@@ -494,7 +495,8 @@ impl SeasonMemo {
 }
 
 pub(super) fn install(app: &mut App) {
-    #[cfg(not(test))]
+    // PLATFORM-TODO(browser): the memo is a file, and a page starts without the hint.
+    #[cfg(not(any(test, target_arch = "wasm32")))]
     app.insert_resource(SeasonMemo::load());
     app.init_resource::<Book>()
         .add_message::<LoadReward>()
@@ -505,7 +507,7 @@ pub(super) fn install(app: &mut App) {
         .add_message::<ShowReward>()
         .add_message::<crate::advent_duel::AdventCommand>();
     seasonal::install(app);
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     assets::motion::install(app);
     app.add_systems(Update, (tick, assets::poll).chain().after(super::poll));
     app.add_systems(

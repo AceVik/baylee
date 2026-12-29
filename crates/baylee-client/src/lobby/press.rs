@@ -223,6 +223,9 @@ impl SharedPress {
             SharedPress::PairCancel => super::central::pairing::cancel(state),
             #[cfg(not(target_arch = "wasm32"))]
             SharedPress::PairSignIn => super::central::pairing::confirm(state),
+            // An installed client's alone: a page signs in at the website itself.
+            #[cfg(target_arch = "wasm32")]
+            SharedPress::PairCancel | SharedPress::PairSignIn => {}
             SharedPress::OpenMenu(menu) => {
                 state.menu = if state.menu == Some(menu) {
                     None

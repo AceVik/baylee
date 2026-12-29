@@ -535,7 +535,8 @@ impl LobbyState {
         {
             self.web.page
         }
-        { false }
+        #[cfg(not(target_arch = "wasm32"))]
+        false
     }
 
     /// Whether the settings screen is up.
@@ -954,8 +955,12 @@ impl LobbyState {
     }
 
     /// Whether that panel stands: it takes every press and key but its own.
+    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
     pub(crate) fn pairing_up(&self) -> bool {
-        self.pairing().is_some()
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.pairing().is_some();
+        #[cfg(target_arch = "wasm32")]
+        false
     }
 
     pub(crate) fn central_ready(&self) -> bool {
@@ -1173,6 +1178,10 @@ fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbo
 /// What a finished HTTP call hands back.
 enum Reply {
     Central(Result<Box<central::Restored>, baylee_account::Error>),
+    /// The page's account worker says that nobody is signed in, and why the
+    /// last try came to nothing (`central::at_the_door`).
+    #[cfg(target_arch = "wasm32")]
+    CentralDoor(Option<baylee_account::Error>),
     /// What the worker of a sign-in from baylee.app said, by the pairing's
     /// number (`central::pairing`). Not bound to the gateway's epoch: the
     /// pairing lives in Central's state and ends with it.
@@ -1323,6 +1332,7 @@ enum Expect {
 }
 
 pub(crate) mod advent;
+#[cfg_attr(target_arch = "wasm32", path = "lobby/advent_table/page.rs")]
 mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]

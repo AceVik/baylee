@@ -21,9 +21,10 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 use uuid::Uuid;
+use web_time::Instant;
 use zeroize::Zeroizing;
 
 // Always run on a media worker. Probe real frames once, before requesting
@@ -38,9 +39,10 @@ fn prefer_hevc() -> bool {
     false
 }
 
-/// Run on the image thread. Each page occupies a single account-worker job so
+/// Run beside the frames. Each page occupies a single account-worker job so
 /// presence, gameplay and chat can run between pages even on a slow connection.
-pub(super) fn load_asset(
+#[allow(clippy::unused_async)] // a page waits
+pub(super) async fn load_asset(
     account: &central::Handle,
     scope: AssetScope,
     meta: &AssetMeta,

@@ -82,10 +82,8 @@ impl Assist {
     }
 
     /// Whether a Central session stands behind the offer.
-    #[allow(clippy::unused_self)] // a page asks nothing of it
     fn signed_in(&self) -> bool {
-        { self.io.signed_in() }
-        // No page speaks to Central (`websign`).
+        self.io.signed_in()
     }
 
     /// The tiers offered, quickest first.

@@ -1022,6 +1022,7 @@ pub(super) fn art_follows_the_session(
         Some(mirror) => client_core::images::use_art_base(mirror.clone()),
         None => client_core::images::reset_art_base(),
     }
+    #[cfg(not(target_arch = "wasm32"))]
     crate::artreader::use_session(now.1.as_deref());
     *applied = Some(now);
 }

@@ -10,7 +10,7 @@ use baylee_account::{
     },
 };
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 pub(super) struct Route {
     queue: QueueState,

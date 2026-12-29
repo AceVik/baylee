@@ -14,6 +14,7 @@ pub(crate) struct AccountPages<'w> {
     appearance: Option<Res<'w, super::deck_appearance::Page>>,
     advent: Option<Res<'w, super::advent::Book>>,
     invites: Option<Res<'w, super::invites::Invites>>,
+    #[cfg(not(target_arch = "wasm32"))]
     manage: Option<Res<'w, super::manage::Page>>,
 }
 
@@ -25,6 +26,14 @@ impl AccountPages<'_> {
     }
 
     fn others(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self
+            .manage
+            .as_deref()
+            .is_some_and(super::manage::Page::holds_keys)
+        {
+            return true;
+        }
         self.appearance
             .as_deref()
             .is_some_and(super::deck_appearance::Page::holds_keys)
@@ -36,10 +45,6 @@ impl AccountPages<'_> {
                 .invites
                 .as_deref()
                 .is_some_and(super::invites::Invites::holds_keys)
-            || self
-                .manage
-                .as_deref()
-                .is_some_and(super::manage::Page::holds_keys)
     }
 }
 

@@ -1,5 +1,8 @@
 //! Repair only a rejected local replica with an authenticated Central counterpart.
-use super::{ChatDevice, Error, MemoryDisk, Social, merge, persist, social, sync};
+use super::{
+    ChatDevice, Error, Local, MemoryDisk, Social, account_part, local_snapshot, merge, persist,
+    social,
+};
 use std::{
     collections::BTreeMap,
     fs,
@@ -7,12 +10,12 @@ use std::{
 };
 
 #[derive(Default)]
-pub(super) struct Repairs {
+pub(in super::super) struct Repairs {
     damaged: Vec<PathBuf>,
 }
 
 impl Repairs {
-    pub(super) fn merge_local(
+    pub(in super::super) fn merge_local(
         &mut self,
         machine: &mut Social,
         device: &ChatDevice,
@@ -21,7 +24,7 @@ impl Repairs {
     ) -> Result<(), Error> {
         let keys = baylee_seal::DeviceSecrets::from_bytes(device.key.bytes());
         let archive = MemoryDisk {
-            files: sync::local_snapshot(&path)?,
+            files: local_snapshot(&path)?,
         };
         // restore_archive authenticates before mutation. Recheck only on failure,
         // so conflicts between two intact histories still stop startup.
@@ -44,13 +47,13 @@ impl Repairs {
     /// The caller holds the account's exclusive guard. Keep even unreadable
     /// ciphertext, as it may contain messages that were never uploaded. All of
     /// `disk` stays on this device; `upload` gets what the account takes.
-    pub(super) fn publish(
+    pub(in super::super) async fn publish(
         self,
         target: &Path,
         device: &ChatDevice,
         disk: MemoryDisk,
-        upload: impl FnOnce(BTreeMap<String, Vec<u8>>) -> Result<(), Error>,
-    ) -> Result<(), Error> {
+        upload: impl AsyncFnOnce(BTreeMap<String, Vec<u8>>) -> Result<(), Error>,
+    ) -> Result<Local, Error> {
         let replacing = self.damaged.iter().any(|path| path == target);
         let staged = target.with_extension(format!("repair-{}", uuid::Uuid::now_v7()));
         let destination = if replacing { staged.as_path() } else { target };
@@ -66,9 +69,11 @@ impl Repairs {
             let builder = fs::DirBuilder::new();
             builder.create(&staged).map_err(|_| Error::Io)?;
         }
-        let result = persist(destination, &disk)
-            .and_then(|()| sync::account_part(device, disk.files))
-            .and_then(upload);
+        let result =
+            match persist(destination, &disk).and_then(|()| account_part(device, disk.files)) {
+                Ok(files) => upload(files).await,
+                Err(error) => Err(error),
+            };
         if let Err(error) = result {
             if replacing {
                 let _ = fs::remove_dir_all(&staged);
@@ -84,6 +89,6 @@ impl Repairs {
                 fs::rename(&staged, target).map_err(|_| Error::Io)?;
             }
         }
-        Ok(())
+        Ok(Local::at(target.to_owned()))
     }
 }

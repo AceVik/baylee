@@ -10,6 +10,7 @@ use super::{
     Error, Handle, Job, LobbyState, Mailbox, Reply, Restored,
     line::{Line, Push},
 };
+use crate::buildui::draft::private::Private;
 use baylee_account::clerk::{
     errand::Errands,
     far::{Knock, Opened},
@@ -62,7 +63,7 @@ impl Here {
 
 /// Whether this page holds the account. A page that a gateway serves does not:
 /// its player signs in at that gateway (`websign`).
-pub(in crate::lobby) fn here() -> bool {
+pub(crate) fn here() -> bool {
     HERE.with(Option::is_some)
 }
 
@@ -75,6 +76,22 @@ pub(super) struct Door {
 
 pub(super) fn door() -> Door {
     Door::default()
+}
+
+/// Nobody types a password in a page: the form has no field for one, and one
+/// that came all the same goes nowhere.
+pub(in crate::lobby) fn login(
+    state: &mut LobbyState,
+    _: &Mailbox,
+    _username: String,
+    password: String,
+) {
+    drop(zeroize::Zeroizing::new(password));
+    state.lobby.clear_credentials();
+    let said = super::sign_in_refusal(state.lobby.lang(), Error::Rejected);
+    state
+        .lobby
+        .apply(baylee_client_core::lobby::LobbyEvent::Failed(said.into()));
 }
 
 /// Asks the worker once who is there. The form waits for as long as that
@@ -125,7 +142,15 @@ async fn answered(knock: Knock) -> Reply {
     let answer = match opened {
         Opened::Signed(arrival) => {
             let (send, jobs) = mpsc::sync_channel(64);
-            let handle = Handle::over(&arrival, send);
+            let mut handle = Handle::over(&arrival, send);
+            let mut drafts = None;
+            let asked = far.work(async {
+                drafts = Some(Private::for_account(&mut far.clerk()).await);
+            });
+            if !asked.await {
+                return Reply::Central(Err(Error::Unavailable));
+            }
+            handle.draft_store = drafts.and_then(Result::ok);
             let line = Arc::clone(&handle.line);
             wasm_bindgen_futures::spawn_local(run(worker, jobs, line));
             return Reply::Central(Ok(Box::new(Restored::of(handle, *arrival))));

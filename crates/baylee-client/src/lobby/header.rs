@@ -1462,9 +1462,9 @@ fn bearer_news_at_a_table(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) 
             Reply::Event(event) => {
                 state.lobby.apply(event);
             }
-            Reply::BearerLost => super::central::refresh_gateway(&state, &mailbox),
-            #[cfg(target_arch = "wasm32")]
             Reply::BearerLost => {
+                super::central::refresh_gateway(&state, &mailbox);
+                #[cfg(target_arch = "wasm32")]
                 super::websign::resume(&state, &mailbox, super::websign::Why::Lost);
             }
             _ => {}

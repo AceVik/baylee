@@ -63,6 +63,7 @@ pub(in crate::lobby) fn undo_clock(
 /// now, on this thread, so a deck the player saw go does not come back
 /// (S-10). Natively only: a browser tab that closes takes its requests with
 /// it, and the deck stays.
+#[cfg(not(target_arch = "wasm32"))]
 pub(in crate::lobby) fn flush_on_exit(
     mut exits: MessageReader<AppExit>,
     mut state: ResMut<LobbyState>,

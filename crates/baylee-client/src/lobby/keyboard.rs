@@ -46,6 +46,7 @@ pub(super) fn keyboard(
     }
     // The sign-in from baylee.app holds the keyboard: `Esc` cancels it, and
     // no key says yes (`Enter` included), so a stray key never signs in.
+    #[cfg(not(target_arch = "wasm32"))]
     if state.pairing_up() {
         keys.clear();
         if codes.just_pressed(KeyCode::Escape) {

@@ -2,24 +2,22 @@
 use super::super::{
     Error, Me, OsEntropy, Ready, Scope, Session, Social, Zeroizing, now_ms, social,
 };
-use super::{CentralStore, ContextGuard, Handle, SyncState, sync};
+use super::{
+    CentralStore, Handle, SyncState,
+    place::{Place, Repairs, local_initial},
+    sync,
+};
 use baylee_account::chat::{ChatDevice, DeviceKey};
 use social::disk::{ChatDisk, MemoryDisk};
-use std::{
-    path::Path,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
 };
 
-mod bootstrap;
-mod cache;
 mod identity;
 
 #[allow(clippy::too_many_arguments)] // one background startup's immutable inputs
-pub(super) fn start(
-    root: &Path,
+pub(super) async fn start(
     session: Session,
     handle: Handle,
     prefs: social::ChatPrefs,
@@ -28,11 +26,12 @@ pub(super) fn start(
 ) -> Result<Ready, Error> {
     let (origin, _) = baylee_client_core::lobby::gateway_list::chat_origins(&session.gateway);
     let scope = Scope::new(&session.tag, origin)?;
-    let context = Arc::new(bootstrap::open_context(root, scope, cancelled)?);
-    let installation = context.installation()?;
+    let place = Arc::new(Place::open(scope, cancelled).await?);
+    let installation = place.installation()?;
     let slot = social::SecretSlot::new(&session.tag, &session.gateway);
     let mut records = handle
         .chat_devices(session.gateway.clone(), session.tag.clone())
+        .await
         .map_err(account_err("reading the account's chat records"))?;
     for record in &records {
         if baylee_seal::DeviceSecrets::from_bytes(record.key.bytes()).device_id() != record.device {
@@ -45,10 +44,13 @@ pub(super) fn start(
     let secondary = split_archives(&mut records);
     let derived = handle
         .chat_identity()
+        .await
         .map_err(account_err("reading the account's chat identity"))?;
-    let (device, base) = identity::prepare(&handle, &session, &mut records, derived, |source| {
-        bootstrap::archive(&handle, source, &context)
-    })?;
+    let (device, base) =
+        identity::prepare(&handle, &session, &mut records, derived, async |source| {
+            archive(&handle, source, &place).await
+        })
+        .await?;
     let (mut machine, mut disk, deferred) = start_shared(base, &device, &session, prefs, keep)?;
     machine.trust_own_devices(
         records
@@ -71,14 +73,15 @@ pub(super) fn start(
         let archive = MemoryDisk {
             files: handle
                 .chat_history(record.clone())
+                .await
                 .map_err(account_err("reading an older archive"))?,
         };
         merge(&mut machine, &keys, &archive, &mut disk)?;
     }
-    let mut repairs = cache::Repairs::default();
+    let mut repairs = Repairs::default();
     for record in &records {
         ensure_running(cancelled)?;
-        repairs.merge_local(&mut machine, record, folder(&context, record), &mut disk)?;
+        repairs.merge_local(&mut machine, record, place.folder(record), &mut disk)?;
     }
     // All input is authenticated before normal retention may rewrite it, including
     // the explicit zero-history setting, which must clear old complete snapshots too.
@@ -89,35 +92,51 @@ pub(super) fn start(
     }
     validate_size(&disk)?;
     ensure_running(cancelled)?;
-    let target = folder(&context, &device);
-    repairs.publish(&target, &device, disk, |files| {
-        handle
-            .remember_chat_installation(device.clone(), installation)
-            .map_err(account_err("noting this installation"))?;
-        ensure_running(cancelled)?;
-        handle
-            .upload_chat_history(device.clone(), files)
-            .map_err(account_err("keeping the merged archive"))?;
-        ensure_running(cancelled)
-    })?;
-    #[cfg(all(not(test), any(windows, target_os = "macos", target_os = "linux")))]
+    let target = place.folder(&device);
+    let local = repairs
+        .publish(&target, &device, disk, async |files| {
+            handle
+                .remember_chat_installation(device.clone(), installation)
+                .await
+                .map_err(account_err("noting this installation"))?;
+            ensure_running(cancelled)?;
+            handle
+                .upload_chat_history(device.clone(), files)
+                .await
+                .map_err(account_err("keeping the merged archive"))?;
+            ensure_running(cancelled)
+        })
+        .await?;
     if !cancelled.load(Ordering::Acquire) {
-        context.retire_imports(root, origin, &session.tag);
+        place.retire_imports(origin, &session.tag);
     }
     ensure_running(cancelled)?;
-    let sync = SyncState::new(context.clone(), target, device.clone(), handle.clone());
+    let sync = SyncState::new(place.clone(), local, device.clone(), handle.clone());
     Ok(Ready {
         machine,
         effects: deferred,
         disk: Box::new(sync::SyncDisk(sync.clone())),
         store: Box::new(CentralStore {
-            context,
+            place,
             handle,
             slot,
             device,
         }),
         sync: Some(sync),
     })
+}
+
+async fn archive(handle: &Handle, device: &ChatDevice, place: &Place) -> Result<MemoryDisk, Error> {
+    // The remote read must succeed even for an initial import. Unavailability,
+    // corruption, or an existing remote root must never trigger a local fallback.
+    let remote = MemoryDisk {
+        files: handle
+            .chat_history(device.clone())
+            .await
+            .map_err(account_err("reading the account's archive"))?,
+    };
+    let initial = local_initial(device, [place.folder(device)])?;
+    Ok(initial.unwrap_or(remote))
 }
 
 fn split_archives(records: &mut Vec<ChatDevice>) -> Vec<ChatDevice> {
@@ -128,7 +147,7 @@ fn split_archives(records: &mut Vec<ChatDevice>) -> Vec<ChatDevice> {
     records.split_off(boundary)
 }
 
-fn start_shared(
+pub(super) fn start_shared(
     base: MemoryDisk,
     device: &ChatDevice,
     session: &Session,
@@ -177,12 +196,6 @@ fn select_device(records: &[ChatDevice]) -> Option<&ChatDevice> {
     records.iter().find(|record| !record.retired)
 }
 
-fn folder(context: &ContextGuard, device: &ChatDevice) -> std::path::PathBuf {
-    context
-        .directory()
-        .join(format!("central-{}.chat", device.device))
-}
-
 /// What Baylee Central's refusal of `step` means for the restore. The log
 /// names the step: four of its refusals read alike in the error alone.
 fn account_err(step: &'static str) -> impl Fn(baylee_account::Error) -> Error {
@@ -204,7 +217,7 @@ const fn met(error: baylee_account::Error) -> Error {
     }
 }
 
-fn ensure_running(cancelled: &AtomicBool) -> Result<(), Error> {
+pub(super) fn ensure_running(cancelled: &AtomicBool) -> Result<(), Error> {
     if cancelled.load(Ordering::Acquire) {
         Err(Error::Busy)
     } else {
@@ -212,7 +225,7 @@ fn ensure_running(cancelled: &AtomicBool) -> Result<(), Error> {
     }
 }
 
-fn merge(
+pub(super) fn merge(
     machine: &mut Social,
     keys: &baylee_seal::DeviceSecrets,
     archive: &MemoryDisk,
@@ -232,7 +245,7 @@ fn merge(
 
 /// The bounds of a whole chat folder on this device. What of it the account
 /// takes is chosen when it goes up ([`sync::account_part`]).
-fn validate_size(disk: &MemoryDisk) -> Result<(), Error> {
+pub(super) fn validate_size(disk: &MemoryDisk) -> Result<(), Error> {
     if disk.files.len() > social::MAX_CONVERSATIONS + 1
         || disk
             .files
@@ -245,30 +258,9 @@ fn validate_size(disk: &MemoryDisk) -> Result<(), Error> {
     Ok(())
 }
 
-fn persist(path: &Path, source: &MemoryDisk) -> Result<(), Error> {
-    let before = sync::snapshot(path)?;
-    let mut target = social::disk::DirDisk::new(path);
-    for (name, bytes) in &source.files {
-        if name != social::disk::STATE_FILE {
-            target.write(name, bytes).map_err(|_| Error::Io)?;
-        }
-    }
-    if let Some(state) = source.files.get(social::disk::STATE_FILE) {
-        target
-            .write(social::disk::STATE_FILE, state)
-            .map_err(|_| Error::Io)?;
-    }
-    for name in before
-        .keys()
-        .filter(|name| !source.files.contains_key(*name))
-    {
-        target.remove(name).map_err(|_| Error::Io)?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::place::snapshot;
     use super::*;
 
     #[test]
@@ -307,7 +299,7 @@ mod tests {
         let _cleanup = Cleanup(root.clone());
         std::fs::create_dir(&root).unwrap();
         let before = {
-            let context = ContextGuard::open(&root, Scope::new("af03", KEYED).unwrap()).unwrap();
+            let context = Place::at(&root, Scope::new("af03", KEYED).unwrap()).unwrap();
             context.installation().unwrap()
         };
         let session = Session {
@@ -318,7 +310,7 @@ mod tests {
             guest: false,
         };
         let context =
-            ContextGuard::open(&root, Scope::new(&session.tag, &session.gateway).unwrap()).unwrap();
+            Place::at(&root, Scope::new(&session.tag, &session.gateway).unwrap()).unwrap();
         let installation = context.installation().unwrap();
         assert_eq!(installation, before, "the same installation, not a new one");
         assert_eq!(
@@ -349,7 +341,7 @@ mod tests {
             guest: false,
         };
         let scope = Scope::new(&session.tag, &session.gateway).unwrap();
-        let context = ContextGuard::open(&root, scope).unwrap();
+        let context = Place::at(&root, scope).unwrap();
         let keys = baylee_seal::DeviceSecrets::generate(&mut OsEntropy);
         let device = ChatDevice {
             gateway: session.gateway.clone(),
@@ -372,14 +364,11 @@ mod tests {
             keys.device_id(),
             "a later legacy import must not rotate the shared identity"
         );
-        std::fs::create_dir(context.directory().join("chat")).unwrap();
-        let ciphertext = context.directory().join("chat/state.bin");
+        let chat = context.folder(&records[0]).with_file_name("chat");
+        std::fs::create_dir(&chat).unwrap();
+        let ciphertext = chat.join("state.bin");
         std::fs::write(&ciphertext, b"existing undecryptable ciphertext").unwrap();
-        assert!(
-            sync::snapshot(&folder(&context, &records[0]))
-                .unwrap()
-                .is_empty()
-        );
+        assert!(snapshot(&context.folder(&records[0])).unwrap().is_empty());
         assert_eq!(
             std::fs::read(ciphertext).unwrap(),
             b"existing undecryptable ciphertext"

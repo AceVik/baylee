@@ -1,5 +1,6 @@
 //! Account-password handoff and off-thread vault startup. A failed unlock is
-//! never the absence of keys. Guests and browser tabs use memory only.
+//! never the absence of keys. Guests and the page of a gateway use memory only
+//! ([`memory_only`]); Baylee's own page keeps its archive at Central alone.
 
 use baylee_client_core::lobby::LobbyRequest;
 use zeroize::Zeroizing;
@@ -29,6 +30,10 @@ impl Login {
     }
 
     pub(crate) fn from_request(gateway: &str, request: &LobbyRequest) -> Option<Self> {
+        // The page of a gateway keeps no vault, so it keeps no password either.
+        if !crate::lobby::central::here() {
+            return None;
+        }
         let (password, previous) = match request {
             LobbyRequest::LogIn { password, .. } => (password, None),
             LobbyRequest::ChangePassword {
@@ -52,6 +57,11 @@ impl Login {
     }
 }
 
+/// Whether this session's chat lives and ends with the client.
+pub(crate) fn memory_only(session: &super::Session) -> bool {
+    session.guest || !crate::lobby::central::here()
+}
+
 pub(crate) fn discard_stale_login(lobby: &mut LobbyState) {
     if lobby.vault_login.as_ref().is_some_and(|l| {
         l.created.elapsed().as_secs() > 120
@@ -71,15 +81,15 @@ pub(crate) struct Access {
     pub(crate) attempted: bool,
     pub(crate) error: Option<Error>,
     central: Option<crate::lobby::central::Handle>,
-    sync: Option<std::sync::Arc<native::central::SyncState>>,
+    sync: Option<std::sync::Arc<worker::central::SyncState>>,
     ack: AckGate,
     job: Option<Job>,
     /// A restore that came back without a chat is not started again before
     /// this `now_ms`; zero when none did.
     busy_until: u64,
     /// The wait the next such restore gets, in milliseconds: zero until one
-    /// failed, then doubling to `native::BUSY_WAIT_MAX_MS` or, for what heals
-    /// more slowly, `native::FAILED_WAIT_MAX_MS`.
+    /// failed, then doubling to `worker::BUSY_WAIT_MAX_MS` or, for what heals
+    /// more slowly, `worker::FAILED_WAIT_MAX_MS`.
     busy_wait: u64,
 }
 
@@ -94,7 +104,7 @@ impl Access {
         self.ack = AckGate::default();
     }
 
-    pub(crate) fn snapshot_owner(&self) -> Option<std::sync::Arc<native::central::SyncState>> {
+    pub(crate) fn snapshot_owner(&self) -> Option<std::sync::Arc<worker::central::SyncState>> {
         self.sync.clone()
     }
 
@@ -116,9 +126,8 @@ impl Access {
         self.ack.sent(upto);
     }
 
-    // `self.sync` is desktop-only; method form keeps callers uniform on wasm.
     pub(crate) fn sync_status(&self) -> Option<SyncStatus> {
-        return self.sync.as_ref().map(|sync| sync.status());
+        self.sync.as_ref().map(|sync| sync.status())
     }
 
     pub(crate) fn is_central(&self) -> bool {
@@ -165,14 +174,10 @@ impl SyncStatus {
         }
     }
 }
-
-// PLATFORM(browser): a page keeps no vault and has no session at Central.
-use native::Job;
-pub(crate) use native::{Choice, Error};
-
-mod native;
-
-pub(crate) use native::{begin, follow};
+use worker::Job;
+pub(crate) use worker::{Choice, Error};
+mod worker;
+pub(crate) use worker::{begin, follow};
 
 #[cfg(test)]
 mod tests {

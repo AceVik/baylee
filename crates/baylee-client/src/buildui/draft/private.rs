@@ -1,14 +1,14 @@
 //! An unsaved Central builder visit is recoverable after signing in to the
 //! same account. The original offline draft file belongs to the device.
 use super::{Draft, Drafts};
-use baylee_account::{Account, Error};
+use baylee_account::{Error, clerk::Clerk};
 use baylee_seal::{RestKind, at_rest_open, at_rest_seal};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
-use std::{io::Read, sync::Arc};
+use std::sync::Arc;
 use zeroize::Zeroizing;
 
-const MAX_FILE: u64 = 32 * 1024 * 1024;
+const MAX_FILE: usize = 32 * 1024 * 1024;
 
 pub(super) fn fingerprint(draft: &Draft) -> [u8; 32] {
     let bytes = Zeroizing::new(
@@ -31,10 +31,9 @@ pub(crate) struct ReservedCreate {
 }
 
 impl Private {
-    pub(crate) fn for_account(account: &Account) -> Result<Self, Error> {
+    pub(crate) async fn for_account(account: &mut Clerk) -> Result<Self, Error> {
         let scope = Sha256::digest(b"baylee/local-builder-drafts/v1").into();
-        let key = account.local_vault_key(&scope)?;
-        Ok(Self::new(key))
+        Ok(Self::new(account.local_vault_key(scope).await?))
     }
 
     pub(crate) fn new(key: Zeroizing<[u8; 32]>) -> Self {
@@ -54,25 +53,11 @@ impl Private {
     }
 
     pub(super) fn read(&self) -> Result<Drafts, ()> {
-        let Some(path) = crate::settings::store::path(&self.file) else {
-            return Ok(Drafts::default());
-        };
-        let reader = match std::fs::File::open(path) {
-            Ok(reader) => reader,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Drafts::default());
-            }
-            Err(_) => return Err(()),
-        };
-        let mut bytes = Vec::new();
-        reader
-            .take(MAX_FILE + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| ())?;
-        if bytes.len() as u64 > MAX_FILE {
-            return Err(());
+        match crate::settings::store::read_bytes(&self.file, MAX_FILE) {
+            Ok(Some(bytes)) => self.open(&bytes),
+            Ok(None) => Ok(Drafts::default()),
+            Err(_) => Err(()),
         }
-        self.open(&bytes)
     }
 
     fn open(&self, bytes: &[u8]) -> Result<Drafts, ()> {
@@ -91,7 +76,7 @@ impl Private {
             &mut crate::social::OsEntropy,
         )
         .ok()?;
-        (bytes.len() as u64 <= MAX_FILE).then_some(bytes)
+        (bytes.len() <= MAX_FILE).then_some(bytes)
     }
 
     pub(super) fn write(&self, decks: &Drafts) {
@@ -103,9 +88,8 @@ impl Private {
     }
 
     pub(super) fn write_checked(&self, decks: &Drafts) -> Result<(), Error> {
-        let path = crate::settings::store::path(&self.file).ok_or(Error::Unavailable)?;
         let bytes = self.seal(decks).ok_or(Error::Unavailable)?;
-        crate::settings::store::write_at_checked(&path, bytes).map_err(|_| Error::Unavailable)
+        crate::settings::store::keep_bytes(&self.file, &bytes).map_err(|_| Error::Unavailable)
     }
 }
 

@@ -4,6 +4,8 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use bevy::platform::cell::SyncCell;
@@ -113,9 +115,78 @@ pub fn run<F: Future<Output = ()> + 'static>(
         .is_ok()
 }
 
+/// One word from whoever works something out to whoever awaits it.
+pub fn word<T>() -> (Tell<T>, Word<T>) {
+    let held = Arc::new(Mutex::new(Held {
+        said: None,
+        over: false,
+        waker: None,
+    }));
+    (Tell(Arc::clone(&held)), Word(held))
+}
+
+struct Held<T> {
+    said: Option<T>,
+    over: bool,
+    waker: Option<Waker>,
+}
+
+/// The end that says it. Dropping it says that nothing comes.
+pub struct Tell<T>(Arc<Mutex<Held<T>>>);
+
+impl<T> Tell<T> {
+    /// Says it.
+    pub fn say(self, word: T) {
+        if let Ok(mut held) = self.0.lock() {
+            held.said = Some(word);
+        }
+    }
+}
+
+impl<T> Drop for Tell<T> {
+    fn drop(&mut self) {
+        let waker = self.0.lock().ok().and_then(|mut held| {
+            held.over = true;
+            held.waker.take()
+        });
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
+/// The end that awaits it: `None` when nobody is left to say it.
+pub struct Word<T>(Arc<Mutex<Held<T>>>);
+
+impl<T> Future for Word<T> {
+    type Output = Option<T>;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<T>> {
+        let Ok(mut held) = self.0.lock() else {
+            return Poll::Ready(None);
+        };
+        if held.over {
+            return Poll::Ready(held.said.take());
+        }
+        held.waker = Some(context.waker().clone());
+        Poll::Pending
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_word_arrives_once_and_its_absence_too() {
+        let (tell, word) = word();
+        let said = std::thread::spawn(move || tell.say(7));
+        assert_eq!(bevy::tasks::block_on(word), Some(7));
+        said.join().expect("the thread that says it ends");
+        let (tell, word) = super::word::<u8>();
+        drop(tell);
+        assert_eq!(bevy::tasks::block_on(word), None);
+    }
 
     #[test]
     fn a_result_arrives_once_it_is_worked_out() {

@@ -18,9 +18,10 @@ use baylee_core::ids::PlayerId;
 use bevy::prelude::*;
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use uuid::Uuid;
+use web_time::Instant;
 
 pub(in crate::lobby) mod consent;
 mod deck;

@@ -8,8 +8,9 @@ use baylee_client_core::echoes::api::{
 use ewebsock::{WsEvent, WsMessage};
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 type Dial = Arc<Mutex<Option<Result<TowerSocket, Error>>>>;
 
@@ -262,6 +263,13 @@ impl Live {
     }
 }
 
+// PLATFORM-TODO(browser): a page's socket needs a ticket as its first message.
+#[cfg(target_arch = "wasm32")]
+fn open(_: TowerSocket) -> Result<Link, Error> {
+    Err(Error::Unavailable)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn open(mut access: TowerSocket) -> Result<Link, Error> {
     let seconds = access
         .expires_at

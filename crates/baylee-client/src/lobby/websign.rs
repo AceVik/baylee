@@ -87,7 +87,11 @@ pub(super) fn told(state: &mut LobbyState, central: bool, web_sign_in: bool) {
 
 /// Asks once for the session a reload or the way back from baylee.app left.
 pub(super) fn settle(state: &mut LobbyState, mailbox: &Mailbox) {
-    if state.web.asked || state.web.offers.is_none() || state.lobby.token().is_some() {
+    if super::central::here()
+        || state.web.asked
+        || state.web.offers.is_none()
+        || state.lobby.token().is_some()
+    {
         return;
     }
     state.web.asked = true;
@@ -125,6 +129,10 @@ fn came_back() -> Option<String> {
 /// carries the session on; without one it finds out whether anyone is signed
 /// in.
 pub(super) fn resume(state: &LobbyState, mailbox: &Mailbox, why: Why) {
+    // A page that holds the account asks its worker, never a cookie.
+    if super::central::here() {
+        return;
+    }
     let asking = Arc::clone(&state.web.asking);
     if asking.swap(true, Ordering::AcqRel) {
         return;
@@ -243,6 +251,9 @@ fn replies(said: Resumed, held: Option<String>, came_in: bool, lang: Lang) -> Ve
 /// without the gateway's word the cookie stands, and a reload would find the
 /// player signed in again.
 pub(super) fn sign_out(state: &LobbyState, mailbox: &Mailbox) {
+    if super::central::here() {
+        return;
+    }
     let epoch = state.gateway_epoch;
     let box_ = Arc::clone(&mailbox.0);
     crate::transport::fetch(request(state, "logout"), move |answer| {

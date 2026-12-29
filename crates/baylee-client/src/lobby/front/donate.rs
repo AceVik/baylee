@@ -356,17 +356,17 @@ pub(in crate::lobby) fn read(time: Res<Time>, state: ResMut<LobbyState>) {
         giving.asked_at = Some(now);
         let inbox: std::sync::Arc<std::sync::Mutex<Option<Funding>>> = std::sync::Arc::default();
         let writer = std::sync::Arc::clone(&inbox);
-        let spawned = std::thread::Builder::new()
-            .name("donation-figures".into())
-            .spawn(move || {
-                let read = crate::lobby::central::endpoint()
-                    .ok()
-                    .and_then(|endpoint| baylee_account::funding_read(&endpoint).ok());
-                if let (Some(funding), Ok(mut slot)) = (read, writer.lock()) {
-                    *slot = Some(funding);
-                }
-            });
-        if spawned.is_ok() {
+        let reads = crate::beside::run("donation-figures", async move || {
+            let Ok(errands) = crate::lobby::central::errands() else {
+                return;
+            };
+            if let Ok(funding) = errands.funding_read().await
+                && let Ok(mut slot) = writer.lock()
+            {
+                *slot = Some(funding);
+            }
+        });
+        if reads {
             giving.reading = Some(inbox);
         }
     }

@@ -6,6 +6,7 @@ use super::{
     line::{Line, Push},
     message,
 };
+use crate::buildui::draft::private::Private;
 use baylee_account::{
     Account, Endpoint,
     clerk::{
@@ -24,7 +25,7 @@ use std::{
 pub(super) type Door = Result<Endpoint, Error>;
 
 /// Whether this client holds the account: an installed one always does.
-pub(in crate::lobby) const fn here() -> bool {
+pub(crate) const fn here() -> bool {
     true
 }
 
@@ -108,22 +109,20 @@ pub(super) fn restored(mut account: Account, handle: String) -> Result<Restored,
     let arrival = account.arrival(Some(handle));
     let (send, jobs) = mpsc::sync_channel(64);
     let mut handle = Handle::over(&arrival, send);
-    handle.draft_store = Some(crate::buildui::draft::private::Private::for_account(
-        &account,
-    )?);
     handle.cosmetics = super::Cosmetics::for_account(&account);
+    let mut clerk = Clerk::new(account);
+    handle.draft_store = Some(bevy::tasks::block_on(Private::for_account(&mut clerk))?);
     let line = Arc::clone(&handle.line);
     std::thread::Builder::new()
         .name("central-account".into())
-        .spawn(move || run(account, &jobs, &line))
+        .spawn(move || run(clerk, &jobs, &line))
         .map_err(|_| Error::Unavailable)?;
     Ok(Restored::of(handle, arrival))
 }
 
 /// Works off the jobs, one at a time and to its end, and keeps the session
 /// alive between them, until it is revoked or the last handle is gone.
-fn run(account: Account, jobs: &mpsc::Receiver<Job>, line: &Line) {
-    let mut clerk = Clerk::new(account);
+fn run(mut clerk: Clerk, jobs: &mpsc::Receiver<Job>, line: &Line) {
     let mut push = Push::default();
     let mut checked = Instant::now();
     let mut renew_at = Instant::now() + RENEW_EVERY;

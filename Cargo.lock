@@ -2126,6 +2126,7 @@ version = "0.5.4-beta.o1"
 dependencies = [
  "accesskit",
  "android_system_properties",
+ "base64 0.23.1",
  "baylee-account",
  "baylee-ai",
  "baylee-avif",

@@ -386,7 +386,11 @@ impl Desk {
         self.about = Row::Picture;
         self.said = None;
         let owed = self.owed(Reply::Picture(Err(Trouble::NoPicture)));
+        // PLATFORM(browser): one thread, which a small picture holds for a moment.
+        #[cfg(not(target_arch = "wasm32"))]
         blocking::unblock(move || owed.pay(work())).detach();
+        #[cfg(target_arch = "wasm32")]
+        owed.pay(work());
     }
 
     fn read_file(&mut self, bytes: Vec<u8>) {

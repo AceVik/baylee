@@ -300,7 +300,7 @@ impl SocialHost {
         self.start(30, social::ChatPrefs::default());
     }
 
-    /// Starts only the memory-only guest/browser session here. Native account
+    /// Starts only the session that lives in memory here. The accounts'
     /// vaults are prepared off the render thread by `vault_access`.
     fn start(&mut self, keep_days: u32, prefs: social::ChatPrefs) {
         self.keep_days = keep_days;
@@ -308,7 +308,7 @@ impl SocialHost {
         let Some(session) = self.session.clone() else {
             return;
         };
-        if cfg!(not(target_arch = "wasm32")) && !session.guest {
+        if !vault_access::memory_only(&session) {
             return;
         }
         let disk: ChatHome = Box::new(social::disk::MemoryDisk::new());

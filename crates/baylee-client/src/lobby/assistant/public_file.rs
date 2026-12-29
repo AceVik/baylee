@@ -8,7 +8,6 @@ use std::{
         Mutex,
         mpsc::{self, TryRecvError},
     },
-    time::Duration,
 };
 
 #[derive(Default)]
@@ -36,7 +35,15 @@ impl Download {
     }
 }
 
+// PLATFORM-TODO(browser): the page's policy names no host for public deck files.
+#[cfg(target_arch = "wasm32")]
+const fn download(_: &FetchPlan) -> Option<String> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn download(plan: &FetchPlan) -> Option<String> {
+    use std::time::Duration;
     let agent = ureq::Agent::config_builder()
         .tls_config(crate::transport::tls(false))
         .https_only(true)
@@ -96,18 +103,16 @@ pub(super) fn start(state: &mut LobbyState) {
     };
     let (tx, rx) = mpsc::sync_channel(1);
     let source = import.pasted().to_owned();
-    let worker = std::thread::Builder::new()
-        .name("deck-export".into())
-        .spawn(move || {
-            // Closing and re-opening an import cannot pile up network workers.
-            static ACTIVE: Mutex<()> = Mutex::new(());
-            if let Ok(_active) = ACTIVE.try_lock() {
-                let _ = tx.send(download(&plan));
-            }
-        });
+    let asked = crate::beside::run("deck-export", async move || {
+        // Closing and re-opening an import cannot pile up network workers.
+        static ACTIVE: Mutex<()> = Mutex::new(());
+        if let Ok(_active) = ACTIVE.try_lock() {
+            let _ = tx.send(download(&plan));
+        }
+    });
     state.assist.deck.file = Download {
         source,
-        inbox: worker.ok().map(|_| Mutex::new(rx)),
+        inbox: asked.then(|| Mutex::new(rx)),
     };
 }
 

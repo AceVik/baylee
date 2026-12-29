@@ -3,7 +3,8 @@
 mod tests;
 use super::{Book, Calendar, Challenge, Screen, Season, api};
 use baylee_account::Error;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 impl Book {
     pub(super) fn accept(&mut self, request: api::Request, reply: Result<api::Response, Error>) {

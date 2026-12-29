@@ -10,9 +10,7 @@ use super::{
 };
 use baylee_account::{Arrival, Error, clerk::Clerk};
 use baylee_client_core::refusal::{UPDATES_ITSELF, update_required};
-use baylee_client_core::{
-    Phrase, i18n::Lang, lobby::gateway_list, prefs::Preferences, social::presence,
-};
+use baylee_client_core::{Phrase, i18n::Lang, lobby::gateway_list, prefs::Preferences};
 use std::sync::{Arc, Mutex, atomic::Ordering, mpsc};
 
 mod challenge_session;
@@ -24,8 +22,8 @@ mod line;
 mod program;
 use line::Line;
 pub(crate) use line::Seen;
-pub(crate) use program::errands;
 pub(super) use program::*;
+pub(crate) use program::{errands, here};
 #[cfg(not(target_arch = "wasm32"))] // A `baylee:` link opens an installed client.
 pub(crate) mod pairing;
 
@@ -40,6 +38,10 @@ fn job(operation: impl AsyncFnOnce(&mut Clerk) + Send + 'static) -> Job {
 }
 
 type SaveResult = Arc<Mutex<Option<Result<(), Error>>>>;
+
+/// How many gateways an account's document holds
+/// (`baylee_account::data::AccountData`): a link never asks for one more.
+pub(super) const ACCOUNT_GATEWAYS: usize = 128;
 
 struct PendingSave {
     gateways: Vec<String>,
@@ -167,77 +169,87 @@ impl Handle {
         self.line.active.load(Ordering::Acquire) && self.send.try_send(job(operation)).is_ok()
     }
 
-    pub(crate) fn chat_identity(&self) -> Result<baylee_account::chat::DeviceKey, Error> {
-        self.call(async |account| account.chat_identity().await)
+    pub(crate) async fn chat_identity(&self) -> Result<baylee_account::chat::DeviceKey, Error> {
+        self.ask(async |account| account.chat_identity().await)
+            .await
     }
 
-    pub(crate) fn chat_history(
+    pub(crate) async fn chat_history(
         &self,
         device: baylee_account::chat::ChatDevice,
     ) -> Result<std::collections::BTreeMap<String, Vec<u8>>, Error> {
-        self.call(async move |account| account.read_chat_history(device).await)
+        self.ask(async move |account| account.read_chat_history(device).await)
+            .await
     }
-    /// Blocking adapter for an existing background job; never called by a render system.
     /// The live gateway's records are filed under the address its keys are
     /// bound to (`gateway_list::keyed`), by every client before and after its move.
-    pub(crate) fn chat_devices(
+    pub(crate) async fn chat_devices(
         &self,
         gateway: String,
         tag: String,
     ) -> Result<Vec<baylee_account::chat::ChatDevice>, Error> {
         let (origin, alias) = gateway_list::chat_origins(&gateway);
         let (origin, alias) = (origin.to_owned(), alias.map(str::to_owned));
-        self.call(async move |account| account.chat_devices(origin, alias, tag).await)
+        self.ask(async move |account| account.chat_devices(origin, alias, tag).await)
+            .await
     }
 
-    pub(crate) fn archive_chat_device(
+    pub(crate) async fn archive_chat_device(
         &self,
         device: baylee_account::chat::ChatDevice,
     ) -> Result<(), Error> {
-        self.call(async move |account| account.archive_chat_device(device).await)
+        self.ask(async move |account| account.archive_chat_device(device).await)
+            .await
     }
 
-    pub(crate) fn retire_chat_device(
-        &self,
-        device: baylee_account::chat::ChatDevice,
-    ) -> Result<(), Error> {
-        self.call(async move |account| account.retire_chat_device(device).await)
-    }
-
-    pub(crate) fn remember_chat_installation(
+    pub(crate) async fn remember_chat_installation(
         &self,
         device: baylee_account::chat::ChatDevice,
         installation: String,
     ) -> Result<(), Error> {
-        self.call(async move |account| {
+        self.ask(async move |account| {
             account
                 .remember_chat_installation(device, installation)
                 .await
         })
+        .await
     }
 
-    pub(crate) fn upload_chat_history(
+    pub(crate) async fn upload_chat_history(
         &self,
         device: baylee_account::chat::ChatDevice,
         files: std::collections::BTreeMap<String, Vec<u8>>,
     ) -> Result<(), Error> {
-        self.call(async move |account| account.upload_chat_history(device, files).await)
+        self.ask(async move |account| account.upload_chat_history(device, files).await)
+            .await
     }
 
-    pub(super) fn call<T: Send + 'static>(
+    /// Puts `operation` to the account and awaits what it says, on a job of
+    /// its own: a frame never does.
+    pub(super) async fn ask<T: Send + 'static>(
         &self,
         operation: impl AsyncFnOnce(&mut Clerk) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Error> {
-        let (send, receive) = mpsc::sync_channel(1);
+        let (tell, word) = crate::beside::word();
         if !self.line.active.load(Ordering::Acquire) {
             return Err(Error::Rejected);
         }
         self.send
             .try_send(job(async move |account| {
-                let _ = send.send(operation(account).await);
+                tell.say(operation(account).await);
             }))
             .map_err(|_| Error::Busy)?;
-        receive.recv().map_err(|_| Error::Unavailable)?
+        word.await.unwrap_or(Err(Error::Unavailable))
+    }
+
+    /// [`ask`](Self::ask) for a thread that may wait.
+    // PLATFORM(browser): a page's one thread may not.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn call<T: Send + 'static>(
+        &self,
+        operation: impl AsyncFnOnce(&mut Clerk) -> Result<T, Error> + Send + 'static,
+    ) -> Result<T, Error> {
+        bevy::tasks::block_on(self.ask(operation))
     }
 
     /// The lobby's end of the account that `program` runs.
@@ -287,6 +299,7 @@ pub(crate) struct State {
     /// A sign-in from baylee.app under way over this form ([`pairing`]).
     /// Kept here so that whatever ends the form ends the pairing: its
     /// worker reads the dropped channel as a no.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) pairing: Option<pairing::Pairing>,
     /// Central's own terms wait for the signed-in account: their sheet is
     /// up before any gateway, nothing is admitted or synced (Central
@@ -325,6 +338,7 @@ pub(super) fn enable(state: &mut LobbyState) {
         bound: None,
         guest_door: None,
         linked: false,
+        #[cfg(not(target_arch = "wasm32"))]
         pairing: None,
         terms_pending: false,
         admitting: false,
@@ -565,7 +579,7 @@ pub(super) fn receive(
             if let Some(gateway) = &bound
                 && !state.gateways.contains(gateway)
             {
-                if state.gateways.len() < super::links::ACCOUNT_GATEWAYS {
+                if state.gateways.len() < ACCOUNT_GATEWAYS {
                     state.gateways.push(gateway.clone());
                 } else {
                     bound_saved = false;

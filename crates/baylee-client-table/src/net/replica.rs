@@ -12,8 +12,9 @@ use baylee_protocol::v1::{Envelope, envelope::Msg};
 use prost::Message as _;
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 #[cfg(test)]
 mod tests;
 
