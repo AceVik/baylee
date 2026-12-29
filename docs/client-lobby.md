@@ -1119,9 +1119,11 @@ Before gateway selection, Connection opens the picker. Once connected, the
 header shows the gateway's name, players online, waiting tables and running
 games. Narrow screens retain the player count. The live listing and the
 signed-in stats fallback update the numbers in place. A dash means no answer
-yet. The popover separates those gateway totals from public seats, open
-tables and games the player can watch on the current list page. It also shows
-the gateway address and both builds. A disconnected gateway offers Retry.
+yet. The popover begins with the gateway's small card
+(§"The choice of the gateway") and separates those gateway totals from public
+seats, open tables and games the player can watch on the current list page. It
+also shows the gateway address and both builds, and the account's other
+gateways as small cards. A disconnected gateway offers Retry.
 The native client keeps the feed alive across lobby screens, including the
 deck editor. Without an initial snapshot it requests statistics after two
 seconds, then at ten-second intervals while the feed is unavailable. A live
@@ -1630,6 +1632,63 @@ Gateway changes discard the previous account state and art-mirror configuration.
 HTTP replies carry a session generation so responses from a departed gateway or
 account cannot populate the new screen. Addresses are device settings, never
 account preferences; tokens and passwords are not stored with them.
+
+### The choice of the gateway
+
+One card a gateway (`lobby/gateway/card.rs`), all of one size, two beside each
+other and three rows in sight before the list scrolls. A window too narrow for
+two (`Frame::Compact`) has one column; on a phone the page scrolls as a whole
+and not the list in it.
+
+- **The crest** is Baylee's mark for the official gateway and drawn from the
+  address for every other one: shield, field, charge and colours are a hash of
+  it (`client_core::lobby::gateway_crest`), so the same gateway has the same
+  crest everywhere and no picture is ever fetched. `gateway/crest.wesl` draws
+  it; one that does not answer is grey.
+- **What a card says:** the name in a line of its own, with the seal of the
+  official gateway or the mark of one in the player's own network (read off
+  the address alone, `gateway_list::is_local`); under it players, tables and
+  games with their meaning in tooltips, *Ranked* where `/info` says it lets
+  Baylee Central's accounts in (a cup alone on a phone and beside long
+  numbers), and four bars for the connection. Why a card stands in front
+  (*Default*, *Last used*) is a tab on its upper edge. The bars come from
+  the time the `/info` answer took anyway: nothing is asked for them. Their
+  tooltip has the milliseconds, the crest's the address.
+- **What stands in the way is a sentence** in the numbers' place, with what to
+  do: this client is behind, the gateway is, it does not answer. The version
+  and the whole sentence are in the card's menu too, because a phone's card
+  has room for the first sentence only and a finger has no tooltips.
+- **The order** (`gateway_list::arrange`): the default, the one used last, the
+  official one, then by players and connection; one whose version does not fit
+  behind those, one that does not answer at the end. The list keeps its order
+  while someone points at a card, stands on one with the keyboard or has its
+  menu open (`state::settle`): no card moves away under a press.
+- **A card's menu** (three dots, right click, a resting finger, the context
+  key): copy the address, make it the default or no longer, remove it, which
+  asks once. The default is a setting of this device
+  (`ClientSettings::default_gateway`); nothing goes there by itself.
+- **Adding** is the last card, or a button under the list where the row is
+  full. It opens a panel with the field (on a phone in the list's place),
+  which stands open by itself where nothing is saved. Its button is grey while
+  the field is empty. The search is there from `gateway_list::SEARCH_FROM`
+  gateways on.
+- **Keyboard and controller:** the cards are one stop of the front door's tab
+  order. Left and right go card by card, up and down row by row
+  (`gateway/keys.rs`), Enter goes in, the next Tab is the dots of that card.
+  A controller goes by what lies where.
+- **Motion** (`gateway/motion.rs`): the cards come in one after the other in
+  under 0.3 s, a card glides to a new place, the bars grow when the answer is
+  there. Nothing repeats, and with reduced motion nothing of it runs.
+- **The header's menu** shows the chosen gateway and the account's other ones
+  as small cards of the same make (`card::small`); a press on one goes there.
+
+Every state by hand, in the harness and with nothing asked of any address:
+`/seed {"gateways":[{"url":"official","players":12,"ranked":true,"millis":40},
+{"name":"Mondhain","last":true},{"says":"silent"}],"gateways_open":"menu"}`
+(`gateway/staged.rs`; `says` is `asking`, `silent`, `old`, `new` or `ancient`,
+`gateways_open` is `menu` or `add`).
+
+### The signed-in home
 
 The signed-in home separates **Lobby**, **Multiplayer** and **Collection**.
 Multiplayer (and offline Play) presents the selected deck,

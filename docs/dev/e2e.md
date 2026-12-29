@@ -568,12 +568,12 @@ at scale 1 (`BAYLEE_DEV_PASSIVE`, `BAYLEE_DEV_SOUND` empty by default,
 `BAYLEE_DEV_SCALE=1`), a two-minute idle exit as the backstop, and
 dead loopback addresses for the gateway and the updater: without
 `BAYLEE_GATEWAY` a client takes the production gateway even when it only
-plays offline. The front door still lists the built-in production gateway,
-and like every client asks each listed address once at startup what it is
-(`GET /info`, anonymous: `lobby::http::ask_about_saved_gateways`), so each
-test's client sends that one request to production and nothing else. The
-framework refuses any click on a gateway row that has no bin
-(`Screen::refuse_a_real_gateway`), so no test signs in there. The card
+plays offline. Like every client it asks each gateway in its list once at
+startup what it is (`GET /info`, anonymous:
+`lobby::http::ask_about_saved_gateways`). The framework refuses any click on
+the card of the production gateway (`Screen::refuse_a_real_gateway`, by what
+`/state.account.gateways` says of each card: `official`, `local` or
+`other`), so no test signs in there. The card
 images come from Scryfall, as in every client.
 
 A client built with `dev-control` opens a LAN party for this computer only. A second
