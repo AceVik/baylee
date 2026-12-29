@@ -574,8 +574,8 @@ third-party crates, and its key changes only with the lockfile or the
 toolchain, so it could never hold ours: every run compiled all of them again,
 20 minutes of each debug partition and 42 to 54 of `test-release`, on a full
 cache hit (runs 46126600625 and 46137558980). The test jobs now also keep
-`target/<profile>/build/baylee-*` and `…/xtask` (Cargo's per-unit
-directories) in a cache of their own, `ws-tests-debug-<group>-…` and
+`target/<profile>/build/baylee-*`, `…/xtask` and the patched copies of
+`vendor/` (Cargo's per-unit directories) in a cache of their own, `ws-tests-debug-<group>-…` and
 `ws-tests-optimized-<group>-…`: one entry per main commit and package group,
 written by that group's job on a main push or the nightly, the newest
 restored by every run of the group. Three steps make that safe
