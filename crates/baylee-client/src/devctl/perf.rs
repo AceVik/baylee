@@ -13,10 +13,13 @@
 //! - **Allocations per frame** come from [`CountingAlloc`], which `main.rs`
 //!   installs as the global allocator in a `dev-control` build only.
 //!
-//! GPU time is not here. Bevy's `RenderDiagnosticsPlugin` records only CPU
-//! time on Metal (its own documentation says so), so a number from it would
-//! be a CPU number under a GPU name. GPU time comes from `xctrace`'s Metal
-//! System Trace and the process's energy from `top`, both outside.
+//! GPU time is here on Vulkan and DX12 only, and only when the client was
+//! started with `BAYLEE_DEV_GPU=1`: Bevy's `RenderDiagnosticsPlugin` puts a
+//! timestamp at both ends of every render pass and counts the fragments it
+//! shaded, and `/perf` answers with them per pass (`gpu`). On Metal it
+//! records only CPU time (its own documentation says so), and a number from
+//! it would be a CPU number under a GPU name: there GPU time comes from
+//! `xctrace`'s Metal System Trace, and a process's energy from `top`.
 //!
 //! `/hide` takes a whole kind of drawing away — every entity wearing one
 //! material — so its cost can be read as the difference it makes, and its
@@ -24,6 +27,7 @@
 //! makes. Both halves of "is this effect worth it" come from one switch.
 
 use bevy::camera::Camera;
+use bevy::diagnostic::DiagnosticsStore;
 use bevy::ecs::entity::Entities;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -193,6 +197,9 @@ pub(super) fn install(app: &mut App) {
         ambience, arrowmat, badgemat, cardmat, feltmat, floormat, frontal, marksmat, matmat,
         platemat, shellmat, shellui, sky, vista,
     };
+    if std::env::var("BAYLEE_DEV_GPU").is_ok_and(|v| v == "1") {
+        app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
+    }
     app.init_resource::<Probe>()
         .init_resource::<Hidden>()
         .add_systems(First, begin_update)
@@ -280,7 +287,12 @@ fn spread(sample: &[f32]) -> String {
 
 /// `/perf`: the window so far, then a fresh one when the body asks
 /// (`{"reset":true}`), so a caller measures one interval per two calls.
-pub(super) fn answer(probe: &mut Probe, entities: &Entities, reset: bool) -> String {
+pub(super) fn answer(
+    probe: &mut Probe,
+    entities: &Entities,
+    gpu: Option<&DiagnosticsStore>,
+    reset: bool,
+) -> String {
     let secs = probe.since.elapsed().as_secs_f64();
     let frames = probe.frame_ms.len() as u64;
     let (count, bytes, main) = allocations();
@@ -304,7 +316,7 @@ pub(super) fn answer(probe: &mut Probe, entities: &Entities, reset: bool) -> Str
         "{{\"ok\":true,\"secs\":{secs:.3},\"frames\":{frames},\"fps\":{fps:.2},\
          \"frame_ms\":{},\"update_ms\":{},\"entities\":{},\"systems\":{},\
          \"allocs_per_frame\":{:.1},\"alloc_bytes_per_frame\":{:.0},\
-         \"main_allocs_per_frame\":{:.1}}}",
+         \"main_allocs_per_frame\":{:.1},\"gpu\":{}}}",
         spread(&probe.frame_ms),
         spread(&probe.update_ms),
         entities.count_spawned(),
@@ -312,6 +324,7 @@ pub(super) fn answer(probe: &mut Probe, entities: &Entities, reset: bool) -> Str
         per_frame(count - count0),
         per_frame(bytes - bytes0),
         per_frame(main - main0),
+        gpu_passes(gpu),
     );
     if reset {
         let systems = probe.systems;
@@ -321,6 +334,42 @@ pub(super) fn answer(probe: &mut Probe, entities: &Entities, reset: bool) -> Str
         };
     }
     body
+}
+
+/// What each render pass cost over the frames the diagnostics still hold
+/// (Bevy's last 120): its GPU time in milliseconds, the median and the mean,
+/// and the fragments it shaded. Empty unless `BAYLEE_DEV_GPU=1`, and on a
+/// backend without timestamps.
+fn gpu_passes(store: Option<&DiagnosticsStore>) -> String {
+    let mut passes: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for diagnostic in store.into_iter().flat_map(DiagnosticsStore::iter) {
+        let path = diagnostic.path().as_str();
+        let Some(pass) = path
+            .strip_prefix("render/")
+            .and_then(|rest| rest.strip_suffix("/elapsed_gpu"))
+        else {
+            continue;
+        };
+        #[expect(clippy::cast_possible_truncation)] // milliseconds of one frame
+        let ms: Vec<f32> = diagnostic.values().map(|v| *v as f32).collect();
+        let fragments = store
+            .and_then(|store| {
+                store.get(&bevy::diagnostic::DiagnosticPath::new(format!(
+                    "render/{pass}/fragment_shader_invocations"
+                )))
+            })
+            .and_then(bevy::diagnostic::Diagnostic::average)
+            .unwrap_or(0.0);
+        passes.insert(
+            pass.to_string(),
+            format!("{{\"ms\":{},\"fragments\":{fragments:.0}}}", spread(&ms)),
+        );
+    }
+    let body: Vec<String> = passes
+        .iter()
+        .map(|(pass, cost)| format!("\"{pass}\":{cost}"))
+        .collect();
+    format!("{{{}}}", body.join(","))
 }
 
 /// `/allocs {"every":N}`: starts keeping the call stack of every N-th

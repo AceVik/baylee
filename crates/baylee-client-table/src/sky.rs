@@ -5,8 +5,8 @@
 //! bearing here for a specific reason: the decision needs a wall clock, and a
 //! wall clock is the one thing this crate can read and that one cannot.
 //! `std::time::SystemTime::now` panics on `wasm32-unknown-unknown`, so the
-//! hour is read with [`web_time`] — which is `std::time` everywhere except a
-//! browser, and the browser's own clock there.
+//! hour is read through [`wallclock`](crate::wallclock), which knows the
+//! browser's own clock and how far from UTC a player's device stands.
 //!
 //! # The quad
 //!
@@ -159,6 +159,7 @@ pub fn hang_sky(
     theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
     cameras: Query<Entity, With<crate::table::TableCamera>>,
     hung: Query<(), With<Sky>>,
+    mut hour: Hour,
 ) {
     if !hung.is_empty() {
         return;
@@ -184,7 +185,7 @@ pub fn hang_sky(
             glow: 0.22,
         }
     } else {
-        baylee_client_core::sky::phase(prefs.all().sky, local_hour())
+        baylee_client_core::sky::phase(prefs.all().sky, hour.now().0)
     };
     let sky = commands
         .spawn((
@@ -272,6 +273,7 @@ pub fn sync_sky(
     mut sky: Query<(&mut Sky, &MeshMaterial3d<SkyMaterial>)>,
     quality: Option<Res<crate::quality::InUse>>,
     theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
+    mut hour: Hour,
 ) {
     let Ok((mut sky, handle)) = sky.single_mut() else {
         return;
@@ -282,6 +284,7 @@ pub fn sync_sky(
         .map_or(crate::feltmat::TableTheme::Standard, |t| t.0);
     let theme_uniform = active_theme.to_uniform();
     let designation = duel.view.as_ref().and_then(|view| view.day_night);
+    let (hour, at_once) = hour.now();
     let (want, fade_rate) = if active_theme.is_advent() && designation.is_none() {
         (
             SkyPhase {
@@ -291,14 +294,14 @@ pub fn sync_sky(
             RULES_FADE_RATE,
         )
     } else {
-        sky_target(settings.sky, designation, local_hour())
+        sky_target(settings.sky, designation, hour)
     };
     let motion = if crate::quality::ambient_still(settings.reduce_motion, quality.as_deref()) {
         crate::cardmat::STILL
     } else {
         crate::cardmat::MOVING
     };
-    let ease = if settings.reduce_motion {
+    let ease = if settings.reduce_motion || at_once {
         1.0
     } else {
         1.0 - (-fade_rate * time.delta_secs()).exp()
@@ -349,28 +352,55 @@ pub fn sync_sky(
     material.params.theme = theme_uniform;
 }
 
-/// The player's own local hour, with its minutes as a fraction.
+/// The hour on the player's own clock, with its minutes as a fraction.
 ///
-/// `web_time` rather than `std::time` for one reason: this crate compiles for
-/// `wasm32-unknown-unknown`, where `SystemTime::now` panics. There it is the
-/// browser's clock, and everywhere else it *is* `std::time`.
-///
-/// The offset from UTC is not asked for. `chrono`/`time` with a timezone
-/// database is a large dependency for one number, and a browser will not hand
-/// out the zone database anyway — so the hour is UTC, and the sky is
-/// therefore right on the prime meridian and up to half a day out at the
-/// ends of the world. That is a real limitation and it is written down in
-/// `docs/observed-faults.md` 43 rather than hidden: a player it bothers has
-/// `Day` and `Night` to pin, which is the reason those two modes exist at all.
-fn local_hour() -> f32 {
-    let secs = web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(43_200, |since| since.as_secs() % 86_400);
-    // `u32` first: 86 400 is exact in an `f32` and the seconds of a day are
-    // well inside what one can count.
-    #[expect(clippy::cast_precision_loss)] // bounded by a day, exact in f32
-    let hour = (secs % 86_400) as f32 / 3600.0;
-    hour
+/// [`wallclock`](crate::wallclock) says how far from UTC this device stands,
+/// and asking it is a system call, so it is asked once a minute and not once
+/// a frame: a clock put back an hour in autumn moves the sky within a minute.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Hour<'w, 's> {
+    offset: Local<'s, Option<(i64, i32)>>,
+    pinned: Option<Res<'w, PinnedHour>>,
+}
+
+impl Hour<'_, '_> {
+    /// The hour now, and whether the sky is to stand there at once (only the
+    /// harness asks for that).
+    fn now(&mut self) -> (f32, bool) {
+        if let Some(pinned) = &self.pinned
+            && let Some(hour) = pinned.hour
+        {
+            return (hour, !pinned.ease);
+        }
+        let now = crate::wallclock::unix();
+        let offset = match *self.offset {
+            Some((asked, offset)) if (now - asked).abs() < 60 => offset,
+            _ => {
+                let offset = crate::wallclock::offset_at(now).unwrap_or(0);
+                *self.offset = Some((now, offset));
+                offset
+            }
+        };
+        (hour_of(now + i64::from(offset)), false)
+    }
+}
+
+/// The hour a dev-control harness holds the sky at (`/sky`); no other build
+/// inserts it.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct PinnedHour {
+    /// The hour, 0 to 24; `None` is the player's own clock again.
+    pub hour: Option<f32>,
+    /// Get there as a change of setting does, instead of at once.
+    pub ease: bool,
+}
+
+/// The hour of the day at `local` seconds of local time.
+fn hour_of(local: i64) -> f32 {
+    // A day's seconds are exact in an `f32`.
+    #[expect(clippy::cast_precision_loss)]
+    let seconds = local.rem_euclid(86_400) as f32;
+    seconds / 3600.0
 }
 
 /// Installs the sky material, its shader and the two systems.
