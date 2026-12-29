@@ -231,34 +231,44 @@ fn two_colours_a_player_cannot_tell_apart_share_a_material() {
         CardLook::flat(Color::srgb(0.1, 0.2, 0.3), FinishTreatment::Plain)
     );
 }
-/// No fragment entry point takes a derivative after a return inside a
-/// branch. A return under a per-pixel condition leaves the rest of the
-/// function in non-uniform control flow, and Chrome's WGSL compiler
-/// (Tint) refuses `fwidth`, `dpdx`, `dpdy` and implicit-level sampling
-/// there; naga accepts it, so the native build and `check_wgsl` never
-/// see it. Measured in the beta.6 QA: `felt.wesl` took `fwidth(table)`
-/// after the tear's early returns, the felt pipeline was invalid in the
-/// browser and the web client quit the moment a table opened.
+/// No function takes a derivative after a return inside a branch. A return
+/// under a per-pixel condition leaves the rest of the function in non-uniform
+/// control flow, and Chrome's WGSL compiler (Tint) refuses `fwidth`, `dpdx`,
+/// `dpdy` and implicit-level sampling there; naga accepts it, so the native build
+/// and `check_wgsl` never see it. The browser client then stops for good: at the
+/// first table it opened in the beta.6 QA (`felt.wesl`), and at the first rank's
+/// portrait on Baylee's own page (`rank_art/surface.wesl`).
 ///
-/// A text scan, so it sees calls written in the entry point itself and
-/// not those inside helpers it calls.
+/// A text scan of every shader of the client's. It cannot tell a uniform from a
+/// pixel's own value, so a function that returns early for all its pixels at once
+/// is named below.
 #[test]
-fn no_fragment_takes_a_derivative_after_an_early_return() {
-    const DERIVATIVES: [&str; 8] = [
-        "fwidth(",
-        "fwidthFine(",
-        "fwidthCoarse(",
+fn nothing_takes_a_derivative_after_an_early_return() {
+    const DERIVATIVES: [&str; 6] = [
+        "fwidth",
         "dpdx",
         "dpdy",
         "textureSample(",
         "textureSampleBias(",
         "textureSampleCompare(",
     ];
-    let entries = shader_files("wesl");
+    /// Each returns early on its material's uniform alone.
+    const FOR_ALL_PIXELS: [(&str, &str); 3] = [
+        ("card_common.wesl", "print_finish"),
+        ("vista.wesl", "moving"),
+        ("resin.wesl", "fragment"),
+    ];
+    let mut entries = Vec::new();
+    for (_, src) in crate_sources() {
+        files_with(&src, "wesl", &mut entries);
+        files_with(&src, "wgsl", &mut entries);
+    }
     let mut scanned = 0;
     let mut faults = Vec::new();
+    let mut excused = 0;
     for path in entries {
         let source = std::fs::read_to_string(&path).expect("a shader");
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
         // Comments say "return" and "fwidth" too; only code counts.
         let code: String = source
             .lines()
@@ -266,8 +276,9 @@ fn no_fragment_takes_a_derivative_after_an_early_return() {
             .collect::<Vec<_>>()
             .join("\n");
         let mut rest = code.as_str();
-        while let Some(at) = rest.find("@fragment") {
-            rest = &rest[at + "@fragment".len()..];
+        while let Some(at) = rest.find("fn ") {
+            rest = &rest[at + "fn ".len()..];
+            let name = rest.split('(').next().unwrap_or("").trim().to_owned();
             let Some(open) = rest.find('{') else { break };
             let mut depth = 0usize;
             let mut end = rest.len();
@@ -292,22 +303,20 @@ fn no_fragment_takes_a_derivative_after_an_early_return() {
                 }
             }
             scanned += 1;
-            if let Some(from) = early_return {
-                let after = &rest[from..end];
-                for name in DERIVATIVES {
-                    if after.contains(name) {
-                        faults.push(format!(
-                            "{}: `{name}` after a branch's return",
-                            path.file_name().unwrap_or_default().to_string_lossy()
-                        ));
-                    }
+            let after = early_return.map_or("", |from| &rest[from..end]);
+            if let Some(taken) = DERIVATIVES.iter().find(|taken| after.contains(**taken)) {
+                if FOR_ALL_PIXELS.contains(&(&file, &name)) {
+                    excused += 1;
+                } else {
+                    faults.push(format!("{file}, {name}: `{taken}` after a branch's return"));
                 }
             }
             rest = &rest[end..];
         }
     }
-    assert!(scanned >= 10, "only {scanned} fragment entry points found");
+    assert!(scanned >= 300, "only {scanned} functions found");
     assert!(faults.is_empty(), "{faults:#?}");
+    assert_eq!(excused, FOR_ALL_PIXELS.len(), "one is no longer needed");
 }
 
 /// The same reading for a colour, which [`wgsl_const`] cannot do: its
@@ -2048,11 +2057,16 @@ fn shader_files(extension: &str) -> Vec<std::path::PathBuf> {
 
 /// Every `.rs` file under a directory, however deep.
 fn rust_files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    files_with(dir, "rs", found);
+}
+
+/// Every file with the given extension under a directory, however deep.
+fn files_with(dir: &std::path::Path, extension: &str, found: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("a source directory") {
         let path = entry.expect("an entry").path();
         if path.is_dir() {
-            rust_files(&path, found);
-        } else if path.extension().is_some_and(|x| x == "rs") {
+            files_with(&path, extension, found);
+        } else if path.extension().is_some_and(|x| x == extension) {
             found.push(path);
         }
     }
