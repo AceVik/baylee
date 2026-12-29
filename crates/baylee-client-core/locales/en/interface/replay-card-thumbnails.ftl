@@ -38,18 +38,6 @@ ToastTitleSocial = Social
 # Gateway popover: players online.
 GatewayOnlinePlayers = Players online
 
-# Gateway popover: players in lobby.
-GatewayInLobby = In lobby
-
-# Gateway popover: players in games.
-GatewayInGames = Playing
-
-# Gateway popover: waiting tables.
-GatewayWaitingTables = Tables
-
-# Gateway popover: running games.
-GatewayRunningGames = Games
-
 # Tables still waiting to start.
 GatewayWaitingLabel = Waiting tables
 

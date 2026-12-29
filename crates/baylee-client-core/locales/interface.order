@@ -225,7 +225,6 @@ AllSettings
 ForgetGateway
 ForgetGatewayQuestion
 ForgetGatewayHint
-GatewayAnswering
 SourceCode
 ImpressumAction
 ImpressumLink
@@ -2874,10 +2873,6 @@ ToastTitleAlert
 ToastTitleTable
 ToastTitleSocial
 GatewayOnlinePlayers
-GatewayInLobby
-GatewayInGames
-GatewayWaitingTables
-GatewayRunningGames
 GatewayServerVersion
 ShellGatewayInlineStats
 SettingsQuickTitle

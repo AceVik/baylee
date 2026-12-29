@@ -37,7 +37,6 @@ AllSettings = すべての設定
 ForgetGateway = このリストから削除
 ForgetGatewayQuestion = 「{ $name }」をこのリストから削除する？
 ForgetGatewayHint = この端末のリストからのみ削除します。アカウントとデッキはGatewayに残ります。
-GatewayAnswering = 応答中
 SourceCode = ソースコード（AGPL-3.0）：{ $url }
 ImpressumAction = 法的通知
 ImpressumLink = 法的通知（Impressum） · { $host }

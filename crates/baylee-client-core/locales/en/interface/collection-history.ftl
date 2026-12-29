@@ -119,9 +119,6 @@ ForgetGatewayQuestion = Remove “{ $name }” from this list?
 # Under that question: what removing it does, and what it does not.
 ForgetGatewayHint = Only this device forgets it. Your account and decks stay on the gateway.
 
-# A saved gateway's dot, pointed at, when it answered.
-GatewayAnswering = answering
-
 # Under the Fan Content notice: where the source is, the AGPL's §13
 # offer (#270). `$url` is the address, drawn as it came.
 # Arguments: url
