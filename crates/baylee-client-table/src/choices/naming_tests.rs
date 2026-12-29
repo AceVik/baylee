@@ -322,6 +322,17 @@ fn the_name_chooser_says_what_is_chosen_and_a_press_names_it() {
 fn a_controllers_board_finds_every_name() {
     use crate::pad::letters::{LETTERS, SIGNS};
     let has = |sign: char| LETTERS.contains(sign) || SIGNS.contains(sign);
+    // What many names have is on the board, so that a name is written as it is
+    // read.
+    let mut left_out = std::collections::BTreeMap::new();
+    for row in card_names() {
+        let plain = baylee_client_core::prose::sort_key(row.name);
+        let signs: std::collections::BTreeSet<char> = plain.chars().filter(|c| !has(*c)).collect();
+        for sign in signs {
+            *left_out.entry(sign).or_insert(0) += 1;
+        }
+    }
+    assert!(left_out.values().all(|names| *names < 50), "{left_out:?}");
     let (mut looked, mut lost) = (0, Vec::new());
     for (at, row) in card_names().iter().enumerate() {
         let plain = baylee_client_core::prose::sort_key(row.name);

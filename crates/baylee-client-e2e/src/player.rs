@@ -293,6 +293,17 @@ pub enum Plays {
     Controller,
 }
 
+impl Plays {
+    /// How long a question is looked at first. The table does not hear a
+    /// controller's button that is tapped on from the question before.
+    const fn reads(self) -> Duration {
+        match self {
+            Self::Keyboard => Duration::ZERO,
+            Self::Controller => Duration::from_millis(450),
+        }
+    }
+}
+
 impl Client {
     /// Plays the seat this client sits in until the game is over, at most
     /// `limit` long. `between` is called with every new question before it is
@@ -367,6 +378,7 @@ impl Client {
                 };
                 *played.asked.entry(kind.to_owned()).or_default() += 1;
                 between(self, &screen)?;
+                std::thread::sleep(hands.reads());
             }
             if standing.keys >= KEYS_FOR_ONE_QUESTION {
                 break Err(format!(
