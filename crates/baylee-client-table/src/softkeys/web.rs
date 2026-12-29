@@ -795,15 +795,6 @@ impl Page {
             }
             return;
         }
-        if heard.finger && heard.asked == 0 {
-            // The caret came by itself. The keyboard waits for a tap.
-            if !matches!(heard.session, Session::Nobody) {
-                heard.session = Session::Nobody;
-                drop(heard);
-                self.leave();
-            }
-            return;
-        }
         heard.session = Session::Served {
             place: served.place,
             lines,
@@ -811,12 +802,21 @@ impl Page {
         };
         heard.queue.forget();
         heard.held = wants.clone();
-        let raised = heard.finger;
+        // Under a finger a caret that came by itself raises no keyboard. The
+        // element is filled all the same: the tap gives it the focus, and what
+        // is typed may be there before the game has drawn another frame.
+        let (raised, waits) = (heard.finger, heard.finger && heard.asked == 0);
         heard.asked = 0;
         drop(heard);
+        if waits {
+            self.leave();
+        }
         describe(&self.area, served.kind);
         show(&self.area, &wants);
         self.input.set_value("");
+        if waits {
+            return;
+        }
         self.focus(&self.area, true);
         // Moving on from the other element was heard as a loss.
         self.heard.borrow_mut().raised = raised;
@@ -839,7 +839,7 @@ impl Inner {
     pub(super) fn open(&mut self, kind: FieldKind, value: &str) {
         // Not `Some(value)`: the first drain after opening has to report,
         // whatever the element then says. See the field.
-        self.last = None;
+        let last = self.last.take();
         let Some(page) = self.page() else {
             return;
         };
@@ -853,7 +853,13 @@ impl Inner {
             _ => "text",
         });
         describe(&page.input, kind);
-        page.input.set_value(value);
+        // The tapped field was filled before the tap, and holds what was typed
+        // since: that is the newer.
+        let held = page.input.value();
+        let newer = last.is_some_and(|last| last.value == value) && held != value;
+        if !newer {
+            page.input.set_value(value);
+        }
         let (finger, asked) = {
             let mut heard = page.heard.borrow_mut();
             heard.session = Session::Owner;
