@@ -263,10 +263,10 @@ fn the_page_needs_no_gateway() {
     assert!(!found.contains(&Press::Settings(SettingsPress::AskToDeleteAccount)));
 }
 
-/// Before sign-in a section asks for it once, on its first row that waits;
-/// the rows after it wear a lock.
+/// Before sign-in a section on a phone asks for it once, on its first row that
+/// waits; the rows after it wear a lock. A desk has the room for the words.
 #[test]
-fn a_section_asks_for_the_sign_in_once() {
+fn a_phones_section_asks_for_the_sign_in_once() {
     let mut app = headless();
     app.init_resource::<crate::settings::ClientSettings>();
     sized(&mut app, 1400.0);
@@ -275,13 +275,20 @@ fn a_section_asks_for_the_sign_in_once() {
     assert!(state.lobby.token().is_none());
     state.settings = SettingsPane::Open;
     crate::settingsui::show(&mut state, Section::Gameplay);
-    app.update();
-    app.update();
     let asked = Phrase::SettingsSignInToChange.text(Lang::En);
-    let mut texts = app.world_mut().query::<&Text>();
-    let mut count = |words: &str| texts.iter(app.world()).filter(|t| t.0 == words).count();
-    assert_eq!(count(asked), 1);
-    assert!(count("\u{f023}") > 1);
+    let count = |app: &mut App, words: &str| {
+        app.update();
+        app.update();
+        let mut texts = app.world_mut().query::<&Text>();
+        texts.iter(app.world()).filter(|t| t.0 == words).count()
+    };
+    assert!(count(&mut app, asked) > 1);
+    assert_eq!(count(&mut app, "\u{f023}"), 0);
+    let mut windows = app.world_mut().query::<&mut Window>();
+    let mut window = windows.iter_mut(app.world_mut()).next().unwrap();
+    window.resolution.set(844.0, 390.0);
+    assert_eq!(count(&mut app, asked), 1);
+    assert!(count(&mut app, "\u{f023}") > 1);
 }
 
 /// The first browser signed in at a gateway.
