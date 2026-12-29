@@ -285,6 +285,7 @@ impl<'a> Situation<'a> {
     const fn reading<'o>(&self, opponents: &'o [PlayerId]) -> Reading<'o> {
         Reading {
             me: self.me(),
+            allies: &[],
             opponents,
             event_player: None,
             event_amount: None,

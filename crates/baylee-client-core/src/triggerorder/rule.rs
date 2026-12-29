@@ -208,8 +208,13 @@ impl Rules {
         self.0.len() < before
     }
 
-    /// Turns a rule's order around. Answers whether there was one like it.
+    /// Turns a rule of two abilities around. Answers whether there was one
+    /// like it. Of three or more it would make an order nobody has seen: the
+    /// sheet is where those are sorted.
     pub fn reverse(&mut self, rule: &Rule) -> bool {
+        if rule.0.len() != 2 {
+            return false;
+        }
         let Some(old) = self.0.iter_mut().find(|old| *old == rule) else {
             return false;
         };
@@ -341,6 +346,9 @@ mod tests {
         assert_eq!(rules.newest_first().collect::<Vec<_>>(), [&rule(&[2, 1])]);
         assert!(rules.reverse(&rule(&[2, 1])));
         assert!(!rules.reverse(&rule(&[2, 1])), "a stale press");
+        rules.lay(rule(&[7, 8, 9]));
+        assert!(!rules.reverse(&rule(&[7, 8, 9])), "nobody saw that order");
+        assert_eq!(rules.newest_first().next(), Some(&rule(&[7, 8, 9])));
         assert!(rules.lift(&rule(&[2, 1])), "whatever its order is now");
         for n in 0..200 {
             rules.lay(rule(&[1000 + 2 * n, 1001 + 2 * n]));
