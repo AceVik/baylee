@@ -6277,6 +6277,8 @@ ManageUpdatesBody
 ManageUpdatesLocked
 ManageUpdatesOwnBuild
 ManageUpdateOut
+ManageUpdateNeedsProgram
+ManageUpdateUnsigned
 ManageUpdateReady
 ManageUpdateReadyUntil
 ManageUpdateAsks

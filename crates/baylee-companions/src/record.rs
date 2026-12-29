@@ -21,6 +21,10 @@ const MOST_DEATHS: usize = 3;
 const TOGETHER: u64 = 24 * 60 * 60;
 /// So many starts in a row may fail to come up.
 const MOST_RISES: u32 = 2;
+/// So many starts that went down with the machine count as one end of the
+/// release's own: it may be what takes the machine down. An orderly shutdown is
+/// an order to stop and is none of them.
+const MOST_CUT: u32 = 3;
 
 /// The record.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +77,9 @@ pub(crate) struct Trial {
     /// machine's is no fault of the release.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) boot: Option<String>,
+    /// The starts that went down with the machine since the last that counted
+    /// ([`MOST_CUT`]).
+    pub(crate) cut: u32,
     /// How long it has been up in all, in seconds. A machine that was off
     /// proves nothing.
     pub(crate) ran: u64,
@@ -179,7 +186,8 @@ impl Record {
 
     /// Nobody told the last start of the release on trial to stop, and nobody
     /// is left of it: its memory, a `kill -9`. Where the machine has been
-    /// started since, it went with that and shows nothing.
+    /// started since, it went with that, which shows nothing until it has
+    /// happened [`MOST_CUT`] times.
     pub(crate) fn found(&mut self, now: &Moment) {
         let Some(trial) = &mut self.trial else {
             return;
@@ -187,10 +195,15 @@ impl Record {
         let up = std::mem::take(&mut trial.up);
         let began = trial.boot.take();
         if began.is_some() && now.boot.is_some() && began != now.boot {
-            if !up {
-                trial.rising = trial.rising.saturating_sub(1);
+            trial.cut += 1;
+            if trial.cut < MOST_CUT {
+                if !up {
+                    trial.rising = trial.rising.saturating_sub(1);
+                }
+                return;
             }
-            return;
+            trial.cut = 0;
+            trial.fault = Some("the machine went down with it".into());
         }
         if up {
             trial
@@ -387,12 +400,12 @@ mod tests {
     #[test]
     fn only_ends_of_its_own_and_close_together_count() {
         let mut record = on_trial();
-        for life in 0..10 {
+        for life in 0..3 {
             let up = life % 2 == 0;
             assert_eq!(start_at(&mut record, up, &at(0, life), |_| ()), None);
         }
         let trial = record.trial.as_ref().unwrap();
-        assert_eq!((trial.died.len(), trial.rising), (0, 1));
+        assert_eq!((trial.died.len(), trial.rising), (0, 0));
 
         let mut record = on_trial();
         for day in 0..10 {
@@ -407,6 +420,39 @@ mod tests {
         assert_eq!(start_at(&mut record, true, &at(100, 0), |_| ()), None);
         record.found(&at(100, 0));
         assert!(record.failed(true).unwrap().contains("3 times"));
+    }
+
+    /// A release that takes the machine with it goes back, whether or not it
+    /// comes up before. One on a machine whose plug is pulled every evening, or
+    /// now and then while it starts, stays.
+    #[test]
+    fn a_release_that_takes_the_machine_with_it_goes_back() {
+        for up in [true, false] {
+            let mut record = on_trial();
+            let mut why = None;
+            let mut lives = 0;
+            while why.is_none() && lives < 20 {
+                why = start_at(&mut record, up, &at(lives, lives), |_| ());
+                lives += 1;
+            }
+            let why = why.expect("it is given up");
+            assert!(why.contains("the machine went down with it"), "{why}");
+            // The start that is not made any more is among them.
+            assert_eq!(lives, if up { 10 } else { 7 });
+        }
+
+        let mut record = on_trial();
+        for day in 0..60 {
+            let now = at(day * 24, day);
+            assert_eq!(start_at(&mut record, day % 3 != 0, &now, |_| ()), None);
+        }
+        // Shut down in order, it was told to stop.
+        let mut record = on_trial();
+        for life in 0..60 {
+            let now = at(0, life);
+            assert_eq!(start_at(&mut record, true, &now, Record::excused), None);
+        }
+        assert_eq!(record.trial.unwrap().cut, 0);
     }
 
     /// Whoever judges it has seen it up, though the disk took no word of it.

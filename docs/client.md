@@ -5285,7 +5285,10 @@ for ten minutes and then lost a decision in silence. `PlayerView`
 `decision_remaining_ms` is the number (`VIEW_VERSION` 25), **relative**
 milliseconds from the moment its view was built, so the client counts down
 from it and takes the next view as the correction — an absolute deadline
-would make this machine's clock a rules question.
+would make this machine's clock a rules question. It keeps the moment the time
+is out on a time line of its own (`passing`), which goes on while no frame is
+drawn and while the device sleeps, and never adds up frames: a tab that was
+hidden for a minute and a half showed that much too long until 29.12.2026.
 
 The owner's question on #69 was not "how many seconds" but **"does the player
 ever see the clock, and from when"**, and the answer then was the warning: the
@@ -14796,8 +14799,8 @@ has no route under `/play` and a test keeps it so
   build with the gateway (a copy beside the old directory, then one rename),
   because gateway and clients ship as one build. Without the toolchain, or
   when the build fails, the client installed last stays and the backend
-  deploys all the same. Trunk is pinned at **0.21.14** and installed once by
-  hand, never by the script: `cargo install --locked trunk@0.21.14`. Its
+  deploys all the same. Trunk is pinned at **0.22.3** and installed once by
+  hand, never by the script: `cargo install --locked trunk@0.22.3`. Its
   first build downloads `wasm-bindgen` and `wasm-opt` into `~/.cache/trunk`,
   so the server needs to reach GitHub then. A release build is
   163 MB of wasm (29.12.2026: 88 MB of code, 55 MB of the cards' tables, the rest

@@ -13,7 +13,7 @@ use crate::manage::answers::{Agent, Metrics};
 use crate::manage::history::Column as Measured;
 use crate::manage::say;
 use crate::manage::server::{
-    CardTable, Part, Server, ServerHistory, UpdateMode, UpdateStage, Updates,
+    CardTable, Part, Server, ServerHistory, UpdateMode, UpdateStage, UpdateTrouble, Updates,
 };
 
 /// How many places the last hour is drawn in where the gateway keeps only
@@ -56,6 +56,7 @@ pub(super) fn server(cx: &Cx<'_>, controls: &mut Vec<Control>) -> Page {
     }
     if let Some(updates) = &server.updates {
         update_controls(cx, updates, controls);
+        page.extend(not_taken(cx, updates));
     }
     if !server.parts.is_empty() {
         page.push(Block::Table(parts(cx, &server.parts)));
@@ -203,7 +204,9 @@ fn updates(cx: &Cx<'_>, updates: &Updates) -> Tile {
         cx.text(Phrase::ManageUpdates),
         cx.text(update_mode(updates.mode)),
     );
-    if let Some(version) = &updates.available {
+    // What nobody known signed is no version that is out.
+    let out = updates.available.as_ref();
+    if let Some(version) = out.filter(|_| updates.trouble != Some(UpdateTrouble::Unsigned)) {
         let (said, tone) = match updates.stage {
             UpdateStage::Asks => (Phrase::ManageUpdateAsks, Tone::Warn),
             UpdateStage::Ready => (Phrase::ManageUpdateReady, Tone::Plain),
@@ -227,6 +230,18 @@ fn updates(cx: &Cx<'_>, updates: &Updates) -> Tile {
         }
         None => tile.noted(updates.installed.clone()),
     }
+}
+
+/// Why a newer version is not taken, and whether that asks anything of the
+/// reader.
+fn not_taken(cx: &Cx<'_>, updates: &Updates) -> Option<Block> {
+    let (said, tone) = match updates.trouble? {
+        UpdateTrouble::Program => (Phrase::ManageUpdateNeedsProgram, Tone::Warn),
+        UpdateTrouble::Unsigned => (Phrase::ManageUpdateUnsigned, Tone::Quiet),
+        UpdateTrouble::Other => return None,
+    };
+    let version = updates.available.as_ref()?;
+    Some(Block::Note(said.fill(cx.lang, &[version]), tone))
 }
 
 /// The switch, and the yes where a version waits for one.

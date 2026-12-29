@@ -37,10 +37,14 @@ use std::time::{Duration, Instant};
 /// From this exit code on a signal ended a process ([`crate::child`]).
 const KILLED: i32 = 128;
 
-/// What becomes of a release whose signature the operator's own program cannot
-/// check. That program is never replaced from here.
+/// What becomes of a release of Baylee's whose signature the operator's own
+/// program cannot check. That program is never replaced from here. Said only
+/// where a program that knows the key has checked it: who would believe it of
+/// any other release could be sent to fetch anything.
 pub(crate) const NEEDS_A_PROGRAM: &str = "this release needs a newer program from you: the one \
-    you started knows no key it is signed with. Fetch the gateway's program anew and start that";
+    you started knows no key it is signed with. Get the gateway's program from \
+    github.com/AceVik/baylee and nowhere else, check its signature as docs/guide/gateway.md there \
+    says, and start that";
 
 /// Where packages and the record lie, or why this run goes without.
 #[derive(Debug)]

@@ -10,7 +10,7 @@ description = "Shared native credential-store adapter with fail-closed Linux Sec
 workspace = true
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-keyring-core = "=1.1.0"
+keyring-core = "=1.1.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "=1.1.0"

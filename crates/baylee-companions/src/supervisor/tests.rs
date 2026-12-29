@@ -5,6 +5,7 @@ use super::*;
 use crate::launch::{NEEDS_A_PROGRAM, run};
 use crate::testkit::{Answer, Release, Server, key, pace};
 use crate::wire::EXIT_NO_DATABASE;
+use crate::wire::Trouble;
 use baylee_package::{Names, release_tag};
 use serde_json::json;
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -45,6 +46,12 @@ const THIRD: Kind = Kind {
     version: LAST,
     commit: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     ..FIRST
+};
+const OLDER: Kind = Kind {
+    version: "0.5.3",
+    commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    fault: "",
+    leads_back: true,
 };
 
 /// The example, wherever this Cargo leaves it: beside the tests' directory, or
@@ -160,6 +167,11 @@ impl World {
     fn says(&self, version: &str, what: &str) -> bool {
         let said = self.told().update.result;
         said.is_some_and(|said| said.contains(version) && said.contains(what))
+    }
+
+    /// What stands in the way of the newer release, as a page is told it.
+    fn trouble(&self) -> Option<Trouble> {
+        self.told().update.trouble
     }
 
     /// What GitHub lists as released.
@@ -579,6 +591,35 @@ async fn a_release_without_a_way_back_waits_for_a_yes() {
         .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(world.log().iter().all(|l| !l.contains(NEW)));
+
+    // Neither a GitHub that does not answer nor something newer that nobody
+    // known signed takes the question away.
+    let asks = |w: &World| {
+        let update = w.told().update;
+        let asked = (update.available.as_deref(), update.stage, update.trouble);
+        assert_eq!(asked, (Some(NEW), Stage::Asks, None));
+    };
+    let said = |what: &'static str| {
+        move |w: &World| {
+            w.told()
+                .update
+                .result
+                .is_some_and(|said| said.contains(what))
+        }
+    };
+    world.server.put("/releases", Answer::Missing);
+    world
+        .until("nobody answers", said("could not be asked"))
+        .await;
+    asks(&world);
+    world.publish_as(THIRD, &ed25519_dalek::SigningKey::from_bytes(&[9; 32]));
+    world.list(&[LAST, NEW]);
+    world
+        .until("the other is looked at", said("not signed by Baylee"))
+        .await;
+    asks(&world);
+    world.list(&[NEW]);
+
     let state = world.at("state");
     let choice = |yes: &str| Choice {
         yes: Some(yes.into()),
@@ -762,8 +803,9 @@ async fn a_second_start_here_ends_and_counts_nothing() {
     going.stop().await;
 }
 
-/// The machine's own end takes a release with it, however often, while it comes
-/// up and later.
+/// The machine's own end takes a release with it, while it comes up and later,
+/// and that is no fault of the release. Only the third of them counts, as one
+/// end (`record::tests` for one that takes the machine with it).
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_machine_that_is_switched_off_speaks_against_no_release() {
@@ -808,7 +850,8 @@ async fn a_machine_that_is_switched_off_speaks_against_no_release() {
     world.until("it runs again", up).await;
     let record = world.record();
     assert!(record.bad.is_empty(), "{record:?}");
-    assert_eq!(record.trial.unwrap().died.len(), 0);
+    let trial = record.trial.unwrap();
+    assert_eq!((trial.died.len(), trial.cut), (1, 0));
     going.stop().await;
 }
 
@@ -935,6 +978,7 @@ async fn a_release_the_operator_s_program_cannot_check_is_left_alone() {
     // Many a look later.
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(says_so(&world), "{:?}", world.told().update.result);
+    assert_eq!(world.trouble(), Some(Trouble::Program));
     assert_eq!(world.count("gateway"), 3, "nobody was stopped for it");
     assert_eq!(world.fetched(LAST), 0);
     assert_eq!(world.record().trial.unwrap().version, NEW);
@@ -1006,6 +1050,7 @@ async fn a_damaged_signature_is_looked_at_again_and_taken_once_it_is_mended() {
             .until("it is looked at again", |w| w.looked_at(NEW) > before + 1)
             .await;
         assert!(world.says(NEW, damaged), "{cut}: {:?}", world.told().update);
+        assert_eq!(world.trouble(), Some(Trouble::Unsigned));
     }
     world.sign(NEW, |_| Answer::Whole(line(b"another manifest")));
     let before = world.looked_at(NEW);
@@ -1023,7 +1068,8 @@ async fn a_damaged_signature_is_looked_at_again_and_taken_once_it_is_mended() {
 }
 
 /// A release no known key signed is out, and then its signature gets a line of
-/// a known one.
+/// a known one. Anybody can publish the first, so the operator is not sent for
+/// another program.
 async fn signed_anew(look: Duration) -> (World, Going) {
     let other = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
     let world = World::new();
@@ -1034,8 +1080,14 @@ async fn signed_anew(look: Duration) -> (World, Going) {
     setup.pace.look = look;
     let going = go(setup);
     world
-        .until("the page says so", |w| w.says(NEW, NEEDS_A_PROGRAM))
+        .until("the page says so", |w| w.says(NEW, "not signed by Baylee"))
         .await;
+    let update = world.told().update;
+    assert_eq!(update.trouble, Some(Trouble::Unsigned));
+    let said = update.result.unwrap();
+    assert!(said.contains("there is nothing for you to do"), "{said}");
+    assert!(!said.contains("from you"), "{said}");
+    assert_eq!(world.fetched(NEW), 0);
     world.sign(NEW, by(&[&other, &key()]));
     (world, going)
 }
@@ -1044,6 +1096,11 @@ async fn is_taken(world: World, going: Going) {
     let up = |w: &World| w.record().trial.is_some_and(|t| t.up && t.version == NEW);
     world.until("the second runs", up).await;
     assert_eq!(world.fetched(NEW), 1);
+    world
+        .until("nothing stands in its way", |w| {
+            w.told().update.installed == NEW && w.trouble().is_none()
+        })
+        .await;
     going.stop().await;
 }
 
@@ -1620,16 +1677,36 @@ async fn a_killed_supervisor_leaves_no_process_and_its_log_no_secret() {
         .await;
 }
 
+/// A package that is in use for a moment only, as by a program that is just
+/// being started, does not stay for ten minutes more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_package_in_use_at_the_sweep_goes_soon_after() {
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish(OLDER);
+    let setup = world.setup(&own, &[]);
+    let state = crate::state::open(Some(world.at("state"))).unwrap();
+    let store = Store::open(&state, setup.source.keys().to_vec()).unwrap();
+    let signed = setup.source.signed(&store, OLDER.version).unwrap();
+    let used = setup.source.package(&store, &signed).unwrap();
+    let going = go(setup);
+    world
+        .logged(&format!("agent {OLD} starts with 4 engines"))
+        .await;
+    // Many a word of its gateway later, which it is swept after.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(world.packages().len(), 2);
+    drop(used);
+    world
+        .until("it is swept", |w| w.packages().len() == 1)
+        .await;
+    going.stop().await;
+}
+
 /// A game begun while a package was the installed one keeps that package,
 /// and one nobody names any more goes, without a trace in the next agent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_package_goes_when_the_last_game_on_it_is_over() {
-    const OLDER: Kind = Kind {
-        version: "0.5.3",
-        commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        fault: "",
-        leads_back: true,
-    };
     for played in [true, false] {
         let world = World::new();
         let own = world.publish(FIRST);

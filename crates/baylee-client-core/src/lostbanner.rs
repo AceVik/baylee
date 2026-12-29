@@ -12,10 +12,11 @@
 //! [`LostSeats::banner`] is a small `Copy` value that changes only when the
 //! shown second does, so a renderer compares it and writes text only then.
 
-use crate::decisionclock::mmss;
+use crate::decisionclock::{after, mmss, whole};
 use crate::i18n::{Lang, Phrase, seat_name};
 use baylee_core::ids::PlayerId;
 use baylee_view::{GameStatic, LostSeat};
+use std::time::Duration;
 
 /// What the banner says, as a value: equal from frame to frame until the
 /// shown second (or the case) changes.
@@ -61,11 +62,15 @@ impl Banner {
     }
 }
 
-/// Every lost seat and what is left of its wait, counted down locally.
+/// Every lost seat and the moment its wait ends, as [`crate::decisionclock`]
+/// keeps its clocks.
 #[derive(Clone, Debug, Default)]
 pub struct LostSeats {
-    /// `(seat, seconds left or None while paused)`, in seat order.
-    left: Vec<(PlayerId, Option<f32>)>,
+    /// The moment it is ([`LostSeats::tell`]).
+    now: Duration,
+    /// `(seat, the moment its wait is out, or None while paused)`, in seat
+    /// order.
+    ends: Vec<(PlayerId, Option<Duration>)>,
 }
 
 impl LostSeats {
@@ -73,38 +78,42 @@ impl LostSeats {
     /// timeout arbitration when this display reaches zero.
     #[must_use]
     pub fn ranked_banner(&self, me: PlayerId) -> Option<Banner> {
-        let &(seat, left) = self
-            .left
+        let &(seat, ends) = self
+            .ends
             .iter()
             .find(|(seat, _)| *seat != me)
-            .or_else(|| self.left.first())?;
-        Some(match left {
-            Some(left) if left <= 0.0 => Banner::RankedExpired,
-            Some(left) => Banner::Waiting {
-                seat,
-                secs: left.ceil() as u32,
-            },
+            .or_else(|| self.ends.first())?;
+        Some(match self.left(ends) {
+            Some(0) => Banner::RankedExpired,
+            Some(secs) => Banner::Waiting { seat, secs },
             None => Banner::Paused { seat },
         })
     }
     /// Takes what a view says.
     pub fn sync(&mut self, lost: &[LostSeat]) {
-        self.left.clear();
-        self.left.extend(lost.iter().map(|l| {
-            (
-                l.seat,
-                l.remaining_ms.map(|ms| f64::from(ms) as f32 / 1_000.0),
-            )
-        }));
+        self.ends.clear();
+        let now = self.now;
+        self.ends.extend(
+            lost.iter()
+                .map(|l| (l.seat, l.remaining_ms.map(|ms| after(now, ms)))),
+        );
     }
 
-    /// `dt` seconds passed: every wait counts down, floored at zero.
-    pub fn advance(&mut self, dt: f32) {
-        for (_, left) in &mut self.left {
-            if let Some(left) = left {
-                *left = (*left - dt).max(0.0);
+    /// It is `now`, for every wait as for
+    /// [`DecisionClock::tell`](crate::decisionclock::DecisionClock::tell).
+    pub fn tell(&mut self, now: Duration, running: bool) {
+        if !running {
+            for ends in self.ends.iter_mut().filter_map(|(_, ends)| ends.as_mut()) {
+                *ends += now.saturating_sub(self.now);
             }
         }
+        self.now = now;
+    }
+
+    /// Whole seconds until `ends`, rounded up as a decision clock is: `0:01`
+    /// is the last second shown, never `0:00` while still waiting.
+    fn left(&self, ends: Option<Duration>) -> Option<u32> {
+        ends.map(|ends| whole(ends.saturating_sub(self.now)))
     }
 
     /// What the banner says to `me`, or `None` when nobody is lost.
@@ -116,16 +125,11 @@ impl LostSeats {
     /// are back.
     #[must_use]
     pub fn banner(&self, statics: Option<&GameStatic>, me: PlayerId) -> Option<Banner> {
-        if let Some(&(seat, left)) = self.left.iter().find(|(seat, _)| *seat != me) {
-            return Some(match left {
+        if let Some(&(seat, ends)) = self.ends.iter().find(|(seat, _)| *seat != me) {
+            return Some(match self.left(ends) {
                 None => Banner::Paused { seat },
-                Some(left) if left <= 0.0 => Banner::House { seat },
-                // Rounded up, as a decision clock is: `0:01` is the last
-                // second shown, never `0:00` while still waiting.
-                Some(left) => Banner::Waiting {
-                    seat,
-                    secs: left.ceil() as u32,
-                },
+                Some(0) => Banner::House { seat },
+                Some(secs) => Banner::Waiting { seat, secs },
             });
         }
         statics?
@@ -139,6 +143,12 @@ impl LostSeats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl LostSeats {
+        fn advance(&mut self, secs: f32) {
+            self.tell(self.now + Duration::from_secs_f32(secs), true);
+        }
+    }
 
     fn roster() -> GameStatic {
         let mut statics = crate::test_support::statics(0);

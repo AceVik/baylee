@@ -18533,6 +18533,15 @@ components:
           - string
           - "null"
           description: What came of the last look, download or installation, in English.
+        trouble:
+          type:
+          - string
+          - "null"
+          description: "Why the version `available` names is not taken, `null` where nothing stands in its way or only `result` can say it: `program` (it is Baylee's, and the program the operator started knows no key it is signed with: they fetch that anew) or `unsigned` (nobody known here signed what is published, or it is damaged: nothing is installed and nothing is asked of the operator)."
+          enum:
+          - program
+          - unsigned
+          - null
         installs_at:
           type:
           - string
@@ -18551,6 +18560,7 @@ components:
       - stage
       - looked_at
       - result
+      - trouble
       - installs_at
       - closed
       description: How updates of this gateway stand.
