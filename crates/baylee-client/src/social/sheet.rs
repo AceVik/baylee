@@ -358,13 +358,18 @@ fn line(commands: &mut Commands) -> Entity {
 }
 
 fn stretch(commands: &mut Commands, id: Entity) -> Entity {
-    commands.entity(id).entry::<Node>().and_modify(|mut n| {
-        n.flex_grow = 1.0;
-        n.flex_basis = zpx(0.0);
-        n.min_height = fpx(32.0);
-        n.align_items = AlignItems::Center;
-        n.justify_content = JustifyContent::Center;
-    });
+    // Worked out here: the chat's scale is gone when the command runs.
+    let least = fpx(32.0);
+    commands
+        .entity(id)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.flex_grow = 1.0;
+            n.flex_basis = zpx(0.0);
+            n.min_height = least;
+            n.align_items = AlignItems::Center;
+            n.justify_content = JustifyContent::Center;
+        });
     id
 }
 

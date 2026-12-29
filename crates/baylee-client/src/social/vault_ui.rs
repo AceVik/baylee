@@ -18,7 +18,7 @@ use super::{
     vault_access::{self, Choice, Error},
 };
 use crate::{
-    hud::{UiFonts, tf},
+    hud::{UiFonts, glyph, tf},
     shellkit::tokens,
     ui_button::{Clicks, UiButton},
 };
@@ -467,18 +467,44 @@ fn draw(
         return;
     }
     if !ui.vault_open || shut.is_some() {
+        let said = shut
+            .map_or(ChatPhrase::VaultOpen, super::standing::Trouble::phrase)
+            .text(lang);
+        // A sentence in a phone's corner would lie over the page's own
+        // controls: there it is a mark, and holding it says the words.
+        let marked = !at_table && super::zoom::a_sheet();
         let root = button(
             &mut commands,
             &fonts,
-            shut.map_or(ChatPhrase::VaultOpen, super::standing::Trouble::phrase)
-                .text(lang),
+            if marked { "" } else { said },
             Press::Open,
             false,
         );
-        if shut.is_some() {
-            commands
-                .entity(root)
-                .insert(super::hint_bundle(ChatPhrase::RetryButton.text(lang)));
+        if marked {
+            let mark = commands
+                .spawn((
+                    Text::new(if shut.is_some() {
+                        format!("{} {}", glyph::CHAT, '\u{f071}')
+                    } else {
+                        glyph::LOCK.to_string()
+                    }),
+                    crate::hud::icon_tf(&fonts, z(13.0)),
+                    TextColor(tokens::ACCENT),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(root).add_child(mark);
+        }
+        if let Some(hint) = match (marked, shut.is_some()) {
+            (true, true) => Some(format!(
+                "{said} \u{b7} {}",
+                ChatPhrase::RetryButton.text(lang)
+            )),
+            (true, false) => Some(said.to_owned()),
+            (false, true) => Some(ChatPhrase::RetryButton.text(lang).to_owned()),
+            (false, false) => None,
+        } {
+            commands.entity(root).insert(super::hint_bundle(hint));
         }
         // Locked, the way back in stands where the chat's pill would: the
         // lobby's bottom-left corner, clear of the memorial's caption, and
@@ -498,6 +524,9 @@ fn draw(
                 bottom: zpx(12.0),
                 left: left.unwrap_or(zpx(12.0)),
                 min_height: fpx(44.0),
+                min_width: fpx(0.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 padding: UiRect::all(zpx(10.0)),
                 ..default()
             }

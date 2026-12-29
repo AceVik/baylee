@@ -655,7 +655,7 @@ fn spawn(
                     Words(4),
                     Text::new("B A Y L E E"),
                     TextFont {
-                        font_size: 22.0.into(),
+                        font_size: word_size(4).into(),
                         ..default()
                     },
                     TextColor(INK),
@@ -682,7 +682,7 @@ fn spawn(
                         ModePillText,
                         Text::new(""),
                         TextFont {
-                            font_size: 11.5.into(),
+                            font_size: PILL_SIZE.into(),
                             ..default()
                         },
                         TextColor(GOLD_PILL),
@@ -718,12 +718,12 @@ fn spawn(
                         Pickable::IGNORE,
                     ))
                     .with_children(|words| {
-                        for (index, size) in [(0, 26.0), (1, 16.0), (2, 11.5)] {
+                        for index in [0, 1, 2] {
                             words.spawn((
                                 Words(index),
                                 Text::new(""),
                                 TextFont {
-                                    font_size: size.into(),
+                                    font_size: word_size(index).into(),
                                     ..default()
                                 },
                                 TextColor(INK),
@@ -742,6 +742,7 @@ fn spawn(
                             padding: UiRect::axes(Val::Px(20.0), Val::Px(9.0)),
                             border: UiRect::all(Val::Px(1.0)),
                             border_radius: BorderRadius::all(Val::Px(6.0)),
+                            align_items: AlignItems::Center,
                             ..default()
                         },
                         BorderColor::all(Color::srgba(0.65, 0.52, 0.35, 0.38)),
@@ -753,7 +754,7 @@ fn spawn(
                             Words(3),
                             Text::new(""),
                             TextFont {
-                                font_size: 14.0.into(),
+                                font_size: word_size(3).into(),
                                 ..default()
                             },
                             TextColor(INK),
@@ -1106,55 +1107,84 @@ fn paint(
     }
 }
 
-/// On a phone's low canvas the lines under the dial would reach into it and
-/// be too small to read, and the button too small to press: the steps give up
-/// their line, and the button stands in the lower left corner beside the words.
+/// The size a cover word is written at, in the canvas's units.
+const fn word_size(word: u8) -> f32 {
+    match word {
+        0 => 26.0,
+        1 => 16.0,
+        3 => 14.0,
+        4 => 22.0,
+        _ => PILL_SIZE,
+    }
+}
+
+/// The mode's badge, and the smallest of the words.
+const PILL_SIZE: f32 = 11.5;
+
+/// On a phone the lines under the dial would reach into it and be too small
+/// to read, and the button too small to press: the steps give up their line,
+/// the button stands in the lower left corner beside the words, and all of it
+/// is held to points of the glass. The canvas can change under the cover, from
+/// the lobby's to the table's.
+#[allow(clippy::type_complexity)] // the words' own filters
 fn fit_a_phone(
     windows: Query<&Window, With<PrimaryWindow>>,
-    scale: Option<Res<UiScale>>,
-    mut words: Query<(&Words, &mut Node), Without<Exit>>,
+    (scale, input): (
+        Option<Res<UiScale>>,
+        Option<Res<crate::shellkit::InputClass>>,
+    ),
+    mut words: Query<(&Words, &mut Node, &mut TextFont), (Without<Exit>, Without<ModePillText>)>,
     mut pill: Query<&mut TextFont, With<ModePillText>>,
     mut exit: Query<&mut Node, (With<Exit>, Without<Words>)>,
 ) {
     let Ok(window) = windows.single() else { return };
-    let low = crate::hud::scale::space(window, scale.as_deref()).y < 500.0;
-    let set = |node: &mut Mut<Node>, wanted: Node| {
-        if **node != wanted {
-            **node = wanted;
-        }
+    let phone = crate::hud::scale::is_phone(
+        Vec2::new(window.width(), window.height()),
+        input.as_deref().copied().unwrap_or_default(),
+    );
+    let unit = scale.map_or(1.0, |s| s.0.max(f32::EPSILON));
+    let size = |units: f32| {
+        let least = if phone { LETTERS / unit } else { 0.0 };
+        bevy::text::FontSize::from(units.max(least))
     };
-    for (word, mut node) in &mut words {
+    for (word, mut node, mut font) in &mut words {
         if word.0 == 2 {
-            let display = if low { Display::None } else { Display::Flex };
-            let wanted = Node {
-                display,
-                ..node.clone()
-            };
-            set(&mut node, wanted);
+            let display = if phone { Display::None } else { Display::Flex };
+            if node.display != display {
+                node.display = display;
+            }
+        }
+        let size = size(word_size(word.0));
+        if font.font_size != size {
+            font.font_size = size;
         }
     }
-    let size = if low { 14.0 } else { 11.5 }.into();
     for mut font in &mut pill {
+        let size = size(PILL_SIZE);
         if font.font_size != size {
             font.font_size = size;
         }
     }
     for mut node in &mut exit {
         let mut wanted = node.clone();
-        (wanted.position_type, wanted.left, wanted.bottom) = if low {
+        (wanted.position_type, wanted.left, wanted.bottom) = if phone {
             (PositionType::Absolute, px(0), px(0))
         } else {
             (PositionType::Relative, Val::Auto, Val::Auto)
         };
-        wanted.min_height = if low {
-            px(crate::shellkit::tokens::HIT / crate::hud::scale::PHONE_UNIT)
+        wanted.min_height = if phone {
+            px(crate::shellkit::tokens::HIT / unit)
         } else {
             Val::Auto
         };
-        wanted.align_items = AlignItems::Center;
-        set(&mut node, wanted);
+        if *node != wanted {
+            *node = wanted;
+        }
     }
 }
+
+/// The smallest letters on a phone, in points of its glass.
+const LETTERS: f32 = 11.5;
 
 fn status(journey: &Journey, now: f64, lang: Lang) -> String {
     if let Some(error) = &journey.error {

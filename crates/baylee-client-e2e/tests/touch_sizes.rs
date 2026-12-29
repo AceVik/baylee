@@ -29,6 +29,9 @@ impl Found {
     /// Only a phone is held to the sizes; the others are for the eye.
     fn look(&mut self, client: &mut Client, place: &str) -> Result<()> {
         for view in PHONES.into_iter().chain(OTHERS) {
+            if under_a_mouse() && PHONES.contains(&view) {
+                continue;
+            }
             client.resize(view)?;
             client.screenshot(&format!("{place}-{}", view.name))?;
             if PHONES.contains(&view) {
@@ -41,7 +44,7 @@ impl Found {
 
     /// The same for a place that never comes to rest, at one size.
     fn glance(&mut self, client: &mut Client, place: &str) -> Result<()> {
-        std::thread::sleep(std::time::Duration::from_secs(2));
+        std::thread::sleep(Duration::from_millis(1200));
         client.screenshot(&format!("{place}-{}", PHONES[0].name))?;
         self.measure(&client.screen()?, place, PHONES[0]);
         Ok(())
@@ -126,6 +129,17 @@ fn on_a_card(screen: &Screen, index: usize) -> bool {
     false
 }
 
+/// `BAYLEE_E2E_SIZES=mouse`: the same places at the desktop's sizes under a
+/// mouse, for the eye alone, to be compared with another client's.
+fn under_a_mouse() -> bool {
+    std::env::var("BAYLEE_E2E_SIZES").is_ok_and(|v| v == "mouse")
+}
+
+fn hands(client: &Client) -> Result<()> {
+    let input = if under_a_mouse() { "pointer" } else { "touch" };
+    stage(client, &json!({"input": input}))
+}
+
 fn stage(client: &Client, what: &Value) -> Result<()> {
     client.devctl().post("shell", what)?;
     client.settled()?;
@@ -157,7 +171,7 @@ fn go(client: &Client, action: &str) -> Result<()> {
 fn offline_places() {
     e2e::run_with(launch(), |client| {
         let mut found = Found::default();
-        stage(client, &json!({"input": "touch"}))?;
+        hands(client)?;
         found.look(client, "door")?;
         go(client, "Front(PlayOffline)")?;
         client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
@@ -191,7 +205,7 @@ fn offline_places() {
 fn deck_places() {
     e2e::run_with(launch(), |client| {
         let mut found = Found::default();
-        stage(client, &json!({"input": "touch"}))?;
+        hands(client)?;
         go(client, "Front(PlayOffline)")?;
         client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
         go(client, "Header(Nav(1))")?;
@@ -206,13 +220,26 @@ fn deck_places() {
         })?;
         client.settled()?;
         found.look(client, "builder")?;
+        go(client, "Build(ToggleHeaderMenu)")?;
+        found.look(client, "builder-menu")?;
+        go(client, "Build(ToggleHeaderMenu)")?;
         let card = pool
             .controls()
             .iter()
-            .find(|c| c.press.starts_with("Build(Inspect("))
+            .filter(|c| c.press.starts_with("Build(Inspect("))
+            // The list keeps rows ready below its foot; take one in sight.
+            .filter(|c| pool.window().contains(&c.rect, 0.0))
             .map(|c| c.press.clone())
+            .next()
             .context("no card in the pool")?;
-        go(client, &card)?;
+        // The names of the player's language arrive while the pool stands,
+        // and a list drawn anew under the finger takes the press with it.
+        for _ in 0..3 {
+            if !client.screen()?.shows("Ins Sideboard") {
+                go(client, &card)?;
+            }
+        }
+        client.screen()?.expect_shows("Ins Sideboard")?;
         found.look(client, "card")?;
         found.told(client)
     });
@@ -223,7 +250,7 @@ fn deck_places() {
 fn settings_places() {
     e2e::run_with(launch(), |client| {
         let mut found = Found::default();
-        stage(client, &json!({"input": "touch"}))?;
+        hands(client)?;
         go(client, "Front(PlayOffline)")?;
         client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
         go(client, "Settings(OpenSettings)")?;
@@ -253,7 +280,7 @@ fn account_places() {
     let fixture = launch().env("BAYLEE_E2E_RANKED_FIXTURE", "1");
     e2e::run_with(fixture, |client| {
         let mut found = Found::default();
-        stage(client, &json!({"input": "touch"}))?;
+        hands(client)?;
         stage(client, &json!({"ranked_lobby": true}))?;
         found.look(client, "home")?;
         client
@@ -283,7 +310,7 @@ fn account_places() {
 fn chat_places() {
     e2e::run_with(launch(), |client| {
         let mut found = Found::default();
-        stage(client, &json!({"input": "touch"}))?;
+        hands(client)?;
         go(client, "Front(PlayOffline)")?;
         client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
         client
@@ -304,6 +331,28 @@ fn chat_places() {
     });
 }
 
+/// The cover as it stands on a real way to a table: the canvas under it can
+/// change from the lobby's to the table's.
+#[test]
+#[ignore = "photographs and measures the cover over an opening table"]
+fn on_the_way_to_a_table() {
+    e2e::run_with(launch(), |client| {
+        let mut found = Found::default();
+        hands(client)?;
+        go(client, "Front(PlayOffline)")?;
+        client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
+        client.open_the_tables()?;
+        go(client, "Play(CreateTable)")?;
+        go(client, "Play(Open)")?;
+        client.wait_until("the room", |s| s.control("Room(StartRoom(0))").is_some())?;
+        client.settled()?;
+        client.click(press("Room(StartRoom(0))"))?;
+        client.wait_until("the table opening", |s| s.at("/phase") == "Opening")?;
+        found.glance(client, "cover")?;
+        found.told(client)
+    });
+}
+
 #[test]
 #[ignore = "photographs and measures a turn at the table"]
 fn table_places() {
@@ -317,7 +366,7 @@ fn table_places() {
         .env("BAYLEE_DEV_SEAT_HAND", hand);
     e2e::run_with(launch, |client| {
         let mut found = Found::default();
-        stage(client, &json!({"input": "touch"}))?;
+        hands(client)?;
         go(client, "Front(PlayOffline)")?;
         client.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
         client.sit_down_with_the_house()?;

@@ -34,6 +34,23 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
     };
     match open {
         BuildMenu::Header => {
+            // On a phone the menu is also the way to what a wider header
+            // has room for.
+            if kit.m.frame == Frame::Phone {
+                items.push(item(Phrase::ImportDeck.text(lang), BuildPress::OpenImport));
+                items.push(item(Phrase::ExportDeck.text(lang), BuildPress::OpenExport));
+                if env.state.lobby.token().is_some() && deck.editing().is_some() {
+                    items.push(MenuItem {
+                        text: Phrase::DeckHistory.text(lang),
+                        keys: None,
+                        destructive: false,
+                        action: (
+                            Press::Library(crate::lobby::LibraryPress::BrowseHistory),
+                            sheet_stop("item"),
+                        ),
+                    });
+                }
+            }
             if !deck.entries(Zone::Main).is_empty() || !deck.entries(Zone::Side).is_empty() {
                 items.push(MenuItem {
                     destructive: true,

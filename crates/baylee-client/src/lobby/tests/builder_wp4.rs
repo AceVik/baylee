@@ -185,6 +185,18 @@ fn each_size_class_has_its_shape() {
         found.contains(&Press::Build(BuildPress::AddFromPool(1, false))),
         "the pool"
     );
+    // Import and Export have no room in its header; its menu has them.
+    assert!(!found.contains(&Press::Build(BuildPress::OpenImport)));
+    press(&mut phone, Press::Build(BuildPress::ToggleHeaderMenu));
+    let menu = presses(&mut phone);
+    for held in [
+        BuildPress::OpenImport,
+        BuildPress::OpenExport,
+        BuildPress::ClearDeck,
+    ] {
+        assert!(menu.contains(&Press::Build(held)), "{held:?}");
+    }
+    press(&mut phone, Press::Build(BuildPress::ToggleHeaderMenu));
     assert!(
         found.contains(&Press::Build(BuildPress::OpenStatsSheet)),
         "the deck rail"

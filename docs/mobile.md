@@ -448,8 +448,11 @@ shell then lays itself out in its `Phone` frame, and `ShellMetrics` holds its
 floors in points of the glass: 44 for whatever is pressed, 11 for the smallest
 letters and 12 for a body. A panel opened over the table (settings, report)
 has the same sizes in the table's units (`ShellMetrics::under`), and the open
-chat is a sheet from the header to the window's foot. Tablets and desktops,
-with or without a touch screen, keep their canvas and their layouts.
+chat is a sheet from the header to the window's foot. Tablets and desktops
+keep their canvas and their layouts; under a finger what had been smaller
+there than the rest (the chat's controls, a search box's help, a slider) is a
+full target too, and under a mouse nothing changes. The phone's deck builder
+has Import, Export, History and Delete in its header's `⋯` menu.
 `baylee-client-e2e`'s `touch_sizes` measures all of it.
 
 A table is played

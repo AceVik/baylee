@@ -467,6 +467,8 @@ and cleanup rules are unchanged (`../tower.md`).
 - `BAYLEE_E2E_VISTA_FETCH=1` explicitly allows the passive offline desktop test client to download the public signed media inventory and vista clips into its isolated cache. By default the offline harness can read cached clips but never requests them.
 - `BAYLEE_MEDIA_SIGNING_KEY` is an Actions secret restricted to the signing step in the main-only `media` environment. No server, app build, test runner or deployment job needs it. See [publishing media](media.md).
 - `BAYLEE_E2E_SIZES=report` lets [`touch_sizes`](e2e.md) pass with controls under 44 points or letters under 11 on a phone; it writes the same `too-small.txt` beside its pictures.
+  `BAYLEE_E2E_SIZES=mouse` photographs the same places at the desktop sizes
+  under a mouse and measures nothing: pictures to compare with another client.
 - `BAYLEE_E2E_UHD` adds a 3840 × 2160 screenshot to that test when set. Use only on a display that fits the full window at scale 1.
 - `BAYLEE_E2E_POSTERS_ONLY` selects layout screenshots for still artwork before animation. This run omits video capture and motion assertions.
 - `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (default `150`) is how long that fixture session takes to answer a Daily or Weekly page's request (`docs/client-lobby.md` §"Global Daily and Weekly challenges"): raise it to see what a page shows while an answer is out.
