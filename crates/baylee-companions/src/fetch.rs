@@ -103,16 +103,22 @@ impl Source {
     #[cfg(any(test, feature = "test-source"))]
     #[must_use]
     pub fn test(base: &str, key: VerifyingKey) -> Self {
+        Self::test_of(base, vec![key])
+    }
+
+    /// The same for a program that knows more than one key.
+    #[cfg(any(test, feature = "test-source"))]
+    pub(crate) fn test_of(base: &str, keys: Vec<VerifyingKey>) -> Self {
         Self {
             releases: format!("{base}/releases"),
             files: format!("{base}/download"),
-            keys: vec![key],
+            keys,
             small: Duration::from_secs(1),
             test: true,
         }
     }
 
-    /// `BAYLEE_TEST_PACKAGES=<base url> <base64 key>` in a build for tests,
+    /// `BAYLEE_TEST_PACKAGES=<base url> <base64 key>...` in a build for tests,
     /// else the release's.
     ///
     /// # Panics
@@ -121,8 +127,9 @@ impl Source {
     pub fn chosen() -> Self {
         #[cfg(feature = "test-source")]
         if let Ok(said) = std::env::var("BAYLEE_TEST_PACKAGES") {
-            let (base, key) = said.split_once(' ').expect("a base and a key");
-            return Self::test(base, baylee_package::public_key(key).expect("a key"));
+            let (base, keys) = said.split_once(' ').expect("a base and a key");
+            let keys = keys.split(' ').map(baylee_package::public_key);
+            return Self::test_of(base, keys.collect::<Option<_>>().expect("keys"));
         }
         Self::release()
     }

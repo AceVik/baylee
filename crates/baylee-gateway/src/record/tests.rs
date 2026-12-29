@@ -320,3 +320,13 @@ async fn a_record_outlives_a_database_that_restarts() {
         ["open", "piece 0", "piece 1", "piece 2", "ended [1]"]
     );
 }
+
+/// `nohup` has a program ignore the end of its terminal, and it stays so.
+#[cfg(unix)]
+#[test]
+fn a_hangup_that_is_ignored_stays_ignored() {
+    let status = |mask: &str| format!("Name:\tbaylee-gateway\nSigBlk:\t0\nSigIgn:\t{mask}\n");
+    assert!(ignores_a_hangup(&status("0000000000001001")));
+    assert!(!ignores_a_hangup(&status("0000000000001000")));
+    assert!(!ignores_a_hangup("Name:\tbaylee-gateway\n"));
+}

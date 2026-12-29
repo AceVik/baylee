@@ -327,6 +327,70 @@ async fn a_release_that_has_waited_long_is_held_up_by_no_new_table() {
     assert!(lines(&late).is_empty(), "a room is not playing");
 }
 
+/// Which engines ended by themselves is what a release on trial is judged by,
+/// so one that was let go is none of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_supervisor_hears_of_the_engines_that_broke() {
+    use crate::e2e_engine_lifecycle::{create, engine};
+    let run = tempfile::tempdir().expect("a directory");
+    let gw = common::spawn_gateway_with("supervised_broken", &supervised(run.path()));
+    let mut own = over_unix(&socket(run.path()), "/agent/ws").await;
+    say(&mut own, hello(&gw)).await;
+    assert!(matches!(hear(&mut own).await, Msg::AgentWelcome(_)));
+    let exited = |game: &str| {
+        Msg::EngineStatus(v1::EngineStatus {
+            game_id: game.into(),
+            kind: v1::engine_status::Kind::Exited.into(),
+            detail: "exit status: 101".into(),
+        })
+    };
+
+    // One whose game was over ends with an error too: its link was closed.
+    let mut said = 0;
+    for how in ["over", "its link first", "its agent first", "it never came"] {
+        let (_, game) = create(&gw, &how.replace(' ', "_"));
+        let Msg::StartEngine(start) = hear(&mut own).await else {
+            panic!("an engine is ordered");
+        };
+        let mut link = None;
+        if how != "it never came" {
+            link = Some(engine(&start).await);
+        }
+        if how == "over" {
+            let over = Msg::GameEnded(v1::GameEnded {
+                game_id: game.clone(),
+                ..Default::default()
+            });
+            let link = link.as_mut().expect("its link");
+            common::send(link, &v1::Envelope { msg: Some(over) }).await;
+        } else {
+            said += 1;
+        }
+        if how == "its agent first" {
+            say(&mut own, exited(&game)).await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            drop(link);
+            assert!(matches!(hear(&mut own).await, Msg::StopEngine(_)));
+        } else {
+            if how != "over" {
+                drop(link);
+            }
+            if how != "it never came" {
+                assert!(matches!(hear(&mut own).await, Msg::StopEngine(_)));
+            }
+            say(&mut own, exited(&game)).await;
+            if how == "it never came" {
+                assert!(matches!(hear(&mut own).await, Msg::StopEngine(_)));
+            }
+        }
+        let says = soon(how, &gw, || {
+            Says::read(run.path()).filter(|says| says.broken == said)
+        });
+        says.await;
+    }
+    assert_eq!(said, 3);
+}
+
 /// Whoever runs the programs themselves has no switch here.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_operator_s_own_programs_are_not_updated_from_the_page() {

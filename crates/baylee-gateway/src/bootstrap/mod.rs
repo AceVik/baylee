@@ -61,12 +61,15 @@ pub(super) async fn run() {
     tracing_subscriber::registry()
         .with(EnvFilter::from_default_env())
         .with(
-            tracing_subscriber::fmt::layer().with_filter(filter_fn(|metadata| {
-                !matches!(
-                    metadata.target().split("::").next(),
-                    Some("rmcp" | "tungstenite" | "tokio_tungstenite")
-                )
-            })),
+            tracing_subscriber::fmt::layer()
+                // As the supervisor's: a closed terminal takes no line.
+                .log_internal_errors(false)
+                .with_filter(filter_fn(|metadata| {
+                    !matches!(
+                        metadata.target().split("::").next(),
+                        Some("rmcp" | "tungstenite" | "tokio_tungstenite")
+                    )
+                })),
         )
         .init();
     // From here on, so that a supervisor that goes while this one starts is

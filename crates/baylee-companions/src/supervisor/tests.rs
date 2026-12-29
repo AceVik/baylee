@@ -123,9 +123,13 @@ impl World {
 
     /// Packs a version and publishes its server package.
     fn publish(&self, kind: Kind) -> PathBuf {
+        self.publish_as(kind, &key())
+    }
+
+    fn publish_as(&self, kind: Kind, signer: &ed25519_dalek::SigningKey) -> PathBuf {
         let built = self.at(&format!("built-{}", kind.version));
         programs(&built, kind);
-        Release::pack(kind.version, kind.commit, &built, &key()).publish(&self.server);
+        Release::pack(kind.version, kind.commit, &built, signer).publish(&self.server);
         built
     }
 
@@ -701,6 +705,229 @@ async fn a_release_that_keeps_dying_gives_way_and_is_not_fetched_again() {
     going.stop().await;
 }
 
+/// On trial, whoever starts the same thing once more by mistake is told so and
+/// speaks against nobody.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_second_start_here_ends_and_counts_nothing() {
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish(SECOND);
+    world.list(&[NEW]);
+    let going = go(world.setup(&own, &[]));
+    let up = |w: &World| w.record().trial.is_some_and(|trial| trial.up);
+    world.until("the second is on trial", up).await;
+    for _ in 0..3 {
+        let refused = go(world.setup(&own, &[])).ends().await.unwrap_err();
+        assert!(refused.contains("BAYLEE_STATE_DIR"), "{refused}");
+    }
+    assert_eq!(world.count("gateway"), 3, "{:?}", world.log());
+    let trial = world.record().trial.unwrap();
+    assert_eq!((trial.died.len(), trial.rising, trial.up), (0, 0, true));
+    going.stop().await;
+}
+
+/// The machine's own end takes a release with it, however often, while it comes
+/// up and later.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_machine_that_is_switched_off_speaks_against_no_release() {
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish(SECOND);
+    world.list(&[NEW]);
+    let supervisor = format!("supervisor-{NEW}.pid");
+    for round in 0..6 {
+        let comes_up = round % 2 == 0;
+        if !comes_up {
+            world.wish("not-yet", NEW);
+        }
+        let mut parent = world.start(&own);
+        let ids = [world.pid(&supervisor).await, parent.id().to_string()];
+        world
+            .until("it is started", |w| {
+                w.record()
+                    .trial
+                    .is_some_and(|trial| trial.up == comes_up && (comes_up || trial.rising > 0))
+            })
+            .await;
+        world
+            .until("its gateway is there", |w| {
+                w.count(&format!("gateway {NEW} starts")) > 0
+            })
+            .await;
+        signal("-STOP", &ids);
+        signal("-KILL", &ids);
+        parent.wait().unwrap();
+        for file in [&supervisor, "log", "not-yet"] {
+            let _ = std::fs::remove_file(world.at("home").join(file));
+        }
+        let mut record = world.record();
+        let trial = record.trial.as_mut().unwrap();
+        assert!(trial.boot.is_some(), "it says in which life it runs");
+        trial.boot = Some("the one before".into());
+        record.write(&world.at("state")).unwrap();
+    }
+    let going = go(world.setup(&own, &[]));
+    let up = |w: &World| w.record().trial.is_some_and(|trial| trial.up);
+    world.until("it runs again", up).await;
+    let record = world.record();
+    assert!(record.bad.is_empty(), "{record:?}");
+    assert_eq!(record.trial.unwrap().died.len(), 0);
+    going.stop().await;
+}
+
+/// Whoever judges a release sees that it is up without a word on the disk, and
+/// the word follows once there is room.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_full_disk_neither_stops_nor_condemns_a_release() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.publish(SECOND);
+    world.list(&[NEW]);
+    let going = go(world.setup(&own, &[]));
+    let first = |w: &World| w.count(&format!("agent {OLD} starts")) == 1;
+    world.until("the first runs", first).await;
+    world.wish("not-yet", NEW);
+    world
+        .logged(&format!("gateway {NEW} starts, later schema false"))
+        .await;
+    let room = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(world.at("state"), mode).unwrap();
+    };
+    room(0o500);
+    std::fs::remove_file(world.at("home/not-yet")).unwrap();
+    // Longer than a release that says nothing is left alone.
+    tokio::time::sleep(pace().healthy * 5 / 4 + Duration::from_secs(1)).await;
+    assert!(!going.task.is_finished());
+    assert_eq!(world.record().current, None, "there was no room for it");
+    room(0o700);
+    world
+        .until("it is written down", |w| {
+            w.record().current.as_deref() == Some(NEW)
+        })
+        .await;
+    assert_eq!(world.count(&format!("gateway {NEW} starts")), 1);
+    assert!(world.record().bad.is_empty());
+    going.stop().await;
+}
+
+/// The program that started everything was killed and is started again at once,
+/// as systemd does, while its gateway still stores its games.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn nobody_starts_beside_a_gateway_that_still_stores_its_games() {
+    let world = World::new();
+    let own = world.publish(FIRST);
+    world.wish("stores", "");
+    let mut parent = world.start(&own);
+    let runs = |w: &World| w.count("agent") == 1;
+    world.until("the agent runs", runs).await;
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+    let going = go(world.setup(&own, &[]));
+    let begins = format!("gateway {OLD} starts");
+    world
+        .until("it is started again", |w| w.count(&begins) == 2)
+        .await;
+    let log = world.log();
+    let stops = format!("gateway {OLD} stops");
+    let stopped = log.iter().position(|line| *line == stops);
+    let again = log.iter().rposition(|line| line.starts_with(&begins));
+    assert!(stopped.is_some() && stopped < again, "{log:?}");
+    going.stop().await;
+}
+
+/// A gateway that answers while its agent or its engines die one after the
+/// other is no release that works.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_release_whose_parts_keep_ending_goes_back() {
+    for (wish, starts, why) in [
+        ("agent-dies", 9, "its agent ended"),
+        ("engines-die", 3, "an engine ended"),
+    ] {
+        let world = World::new();
+        let own = world.publish(FIRST);
+        world.publish(SECOND);
+        world.list(&[NEW]);
+        world.wish(wish, NEW);
+        let going = go(world.setup(&own, &[]));
+        world
+            .logged(&format!("gateway {OLD} starts, later schema true"))
+            .await;
+        assert_eq!(world.count(&format!("agent {NEW} starts")), starts);
+        let record = world.record();
+        assert_eq!(record.bad, [NEW]);
+        let said = record.why_bad(NEW);
+        assert!(
+            said.contains("3 times here") && said.contains(why),
+            "{said}"
+        );
+
+        // What is not on trial has nobody to go back to.
+        world.wish(wish, OLD);
+        let begun = world.count(&format!("agent {OLD} starts"));
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(world.count(&format!("gateway {OLD} starts")), 2);
+        assert!(wish == "engines-die" || world.count(&format!("agent {OLD} starts")) > begun);
+        going.stop().await;
+    }
+}
+
+/// The installed release knows the new key and the program the operator
+/// started, which would have to start what is signed with it, does not.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_release_the_operator_s_program_cannot_check_is_left_alone() {
+    let world = World::new();
+    let other =
+        baylee_package::signing_key("CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=").unwrap();
+    let (old, new) = (key().verifying_key(), other.verifying_key());
+    let [first, second] = [old, new].map(|key| baylee_package::public_text(&key));
+    let both = format!("{} {first} {second}", world.server.base);
+    let own = world.publish(FIRST);
+    world.publish(SECOND);
+    world.list(&[NEW]);
+    let going = go(world.setup(&own, &[("BAYLEE_TEST_PACKAGES", &both)]));
+    let up = |w: &World| w.record().trial.is_some_and(|trial| trial.up);
+    world.until("the second runs", up).await;
+    world.publish_as(THIRD, &other);
+    world.list(&[LAST, NEW]);
+    let says_so = |w: &World| {
+        let said = w.told().update.result;
+        said.is_some_and(|said| said.contains(LAST) && said.contains("newer program from you"))
+    };
+    world.until("the page says so", says_so).await;
+    // Many a look later.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(says_so(&world), "{:?}", world.told().update.result);
+    assert_eq!(world.count("gateway"), 3, "nobody was stopped for it");
+    assert_eq!(world.fetched(LAST), 1);
+    assert_eq!(world.record().trial.unwrap().version, NEW);
+    going.stop().await;
+
+    // One that knew it installed it, and was then replaced by one that does
+    // not: it leaves it too, and once.
+    let mut setup = world.setup(&own, &[("BAYLEE_TEST_PACKAGES", &both)]);
+    setup.source = Source::test_of(&world.server.base, vec![old, new]);
+    let going = go(setup);
+    let up = |w: &World| w.record().trial.is_some_and(|t| t.up && t.version == LAST);
+    world.until("the third runs", up).await;
+    going.stop().await;
+    std::fs::remove_file(world.at("home/log")).unwrap();
+    let going = go(world.setup(&own, &[("BAYLEE_TEST_PACKAGES", &both)]));
+    world
+        .until("the page says so again", |w| {
+            w.told().update.installed == NEW && says_so(w)
+        })
+        .await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(world.count("gateway"), 1, "{:?}", world.log());
+    let record = world.record();
+    assert!(record.bad.is_empty(), "{record:?}");
+    assert!(record.trial.is_none_or(|trial| trial.version == NEW));
+    going.stop().await;
+}
+
 /// What anybody could have put beside the gateway is not started, not even to
 /// ask what it is: the signed package runs in its place, and the page says
 /// why.
@@ -1078,7 +1305,7 @@ async fn a_release_brings_its_own_supervisor_which_installs_the_next() {
         .until("it is counted", |w| {
             w.record()
                 .trial
-                .is_some_and(|t| (t.deaths, t.up) == (1, true))
+                .is_some_and(|t| (t.died.len(), t.up) == (1, true))
         })
         .await;
 
@@ -1101,7 +1328,7 @@ async fn a_release_brings_its_own_supervisor_which_installs_the_next() {
     assert!(!lives(&third));
     assert_eq!(world.log().last().unwrap(), &format!("agent {LAST} stops"));
     let trial = world.record().trial.unwrap();
-    assert_eq!((trial.deaths, trial.rising, trial.up), (0, 0, false));
+    assert_eq!((trial.died.len(), trial.rising, trial.up), (0, 0, false));
 
     // A start goes to it at once, without the one between.
     std::fs::remove_file(world.at("home/log")).unwrap();
@@ -1164,7 +1391,7 @@ async fn a_trial_ends_with_a_game_and_some_time() {
         assert_eq!(going.ends().await, Ok(EXIT_NO_DATABASE));
     }
     let trial = world.record().trial.unwrap();
-    assert_eq!((trial.deaths, trial.rising, trial.up), (0, 0, false));
+    assert_eq!((trial.died.len(), trial.rising, trial.up), (0, 0, false));
 
     let going = go(world.setup(&own, &[]));
     world

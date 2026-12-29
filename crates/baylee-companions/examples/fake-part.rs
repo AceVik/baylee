@@ -7,7 +7,8 @@
 //! as the real one is, and what it has to say goes to `$HOME/supervisors`.
 
 use baylee_companions::wire::{
-    EXIT_AGAIN, EXIT_NO_DATABASE, LATER_SCHEMA_VAR, SUPERVISED_VAR, Says, Stage, Told,
+    EXIT_AGAIN, EXIT_NO_DATABASE, LATER_SCHEMA_VAR, SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says,
+    Stage, Told,
 };
 use baylee_protocol::execution::{Identity, Variant};
 use serde_json::{Value, json};
@@ -158,11 +159,18 @@ fn listen(line: impl Fn(&str) + Send + 'static, end: impl FnOnce() + Send + 'sta
     });
 }
 
+/// Whether the test wants this of `version`, for as long as it says so.
+fn is(name: &str, version: &str) -> bool {
+    std::fs::read_to_string(home().join(name)).is_ok_and(|it| it == version)
+}
+
 fn connected(run: &Path) -> PathBuf {
     run.join("agent-is-here")
 }
 
 fn gateway(version: &str, build: &str, fault: &str) {
+    let _at_work = std::env::var_os(SUPERVISED_STATE_VAR)
+        .and_then(|state| baylee_companions::locks::at_work(Path::new(&state)));
     let later = std::env::var_os(LATER_SCHEMA_VAR).is_some();
     log(&format!("gateway {version} starts, later schema {later}"));
     std::fs::write(home().join("gateway.pid"), std::process::id().to_string()).unwrap();
@@ -175,6 +183,10 @@ fn gateway(version: &str, build: &str, fault: &str) {
     listen(
         |said| std::fs::write(home().join("told"), said).unwrap(),
         move || {
+            // Its games take a while to store.
+            if home().join("stores").exists() {
+                std::thread::sleep(Duration::from_millis(1500));
+            }
             log(&format!("gateway {own} stops"));
             std::process::exit(0);
         },
@@ -196,15 +208,13 @@ fn gateway(version: &str, build: &str, fault: &str) {
             std::process::exit(EXIT_NO_DATABASE);
         }
         with_an_agent += u32::from(connected(&run).exists());
-        if with_an_agent > 20
-            && std::fs::read_to_string(home().join("dies")).is_ok_and(|it| it == version)
-        {
+        if with_an_agent > 20 && is("dies", version) {
             std::process::exit(7);
         }
         let _ = Says {
             build: build.into(),
             port: 1,
-            ok: true,
+            ok: !is("not-yet", version),
             agents: connected(&run).exists().into(),
             holds: std::fs::read_to_string(home().join("holds")).ok(),
             ready: !home().join("does-not-know").exists()
@@ -214,6 +224,11 @@ fn gateway(version: &str, build: &str, fault: &str) {
                     .is_some_and(|told| told.update.stage == Stage::Ready),
             engine_revisions: std::fs::read_to_string(home().join("revisions"))
                 .map_or_else(|_| Vec::new(), |t| t.lines().map(str::to_owned).collect()),
+            broken: if with_an_agent > 20 && is("engines-die", version) {
+                3
+            } else {
+                0
+            },
             beat,
         }
         .write(&run);
@@ -241,9 +256,9 @@ fn agent(version: &str) {
             std::process::exit(0);
         },
     );
-    loop {
+    for beat in 1.. {
         let _ = std::fs::write(&here, "");
-        if wished("agent-ends") {
+        if wished("agent-ends") || (beat > 20 && is("agent-dies", version)) {
             let _ = std::fs::remove_file(&here);
             std::process::exit(9);
         }

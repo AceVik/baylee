@@ -7,7 +7,7 @@
 //! program that was started is that supervisor ([`bring_along`]).
 
 use crate::Shared;
-use baylee_companions::wire::{SUPERVISED_VAR, Says, Stage, Told};
+use baylee_companions::wire::{SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says, Stage, Told};
 use parking_lot::Mutex;
 use std::io::{BufRead as _, Read as _};
 use std::path::PathBuf;
@@ -21,6 +21,10 @@ use tokio::sync::watch;
 pub(crate) async fn bring_along() {
     use baylee_companions::{launch::run, supervisor::Setup};
     if std::env::var_os(SUPERVISED_VAR).is_some_and(|v| !v.is_empty()) {
+        // Until this process is gone nobody starts another beside it, not even
+        // where its supervisor was killed and it still stores its games.
+        let state = std::env::var_os(SUPERVISED_STATE_VAR).map(PathBuf::from);
+        std::mem::forget(state.as_deref().and_then(baylee_companions::locks::at_work));
         return;
     }
     let setup = match Setup::here() {
@@ -32,7 +36,12 @@ pub(crate) async fn bring_along() {
     // installed on their machine all the same.
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| "baylee_companions=info,error".into());
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        // A terminal that was closed takes no line, which is no reason to end
+        // in the middle of stopping.
+        .log_internal_errors(false)
+        .init();
     let code = run(setup, crate::record::stopped())
         .await
         .unwrap_or_else(|why| {
@@ -197,11 +206,12 @@ async fn says(state: &Shared, port: u16, beat: u64) -> Says {
         tokio::time::timeout(PROBE, state.db.ping()).await,
         Ok(Ok(()))
     );
-    let (agents, on_agents) = {
+    let (agents, on_agents, broken) = {
         let agents = state.agents.lock();
         (
             agents.connected.len(),
-            agents.connected.values().map(|a| a.games.len()).sum(),
+            agents.games(),
+            agents.broken.len() as u64,
         )
     };
     let restart = crate::keep::Restart::now(state);
@@ -213,6 +223,7 @@ async fn says(state: &Shared, port: u16, beat: u64) -> Says {
         holds: restart.holds(on_agents),
         ready,
         engine_revisions: restart.engine_revisions,
+        broken,
         beat,
     }
 }

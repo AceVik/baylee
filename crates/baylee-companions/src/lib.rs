@@ -12,6 +12,7 @@
 //! - [`wire`]: what supervisor and gateway tell each other;
 //! - [`launch`]: what the operator started, which picks the release that runs
 //!   and judges a new one;
+//! - [`locks`]: who is at work on a state directory;
 //! - [`supervisor`]: the parent of the parts, in order, health and updates;
 //! - [`fetch`], [`state`] and [`store`]: the release's signed package, from
 //!   GitHub into a directory of this user's own;
@@ -23,6 +24,7 @@ mod assemble;
 mod child;
 pub mod fetch;
 pub mod launch;
+pub mod locks;
 pub mod parts;
 mod record;
 pub mod state;

@@ -110,6 +110,11 @@ fn descendants(of: u32) -> Vec<u32> {
 
 /// What the process `id` was given in the variable `name`, by `ps`.
 fn given(id: u32, name: &str) -> String {
+    may_read(id, name).unwrap_or_else(|| panic!("{id} was given no {name}"))
+}
+
+/// The same where it may have none.
+fn may_read(id: u32, name: &str) -> Option<String> {
     let said = std::process::Command::new("ps")
         .args(["eww", "-o", "command=", "-p", &id.to_string()])
         .output()
@@ -117,8 +122,7 @@ fn given(id: u32, name: &str) -> String {
     let said = String::from_utf8_lossy(&said.stdout).into_owned();
     said.split_whitespace()
         .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
-        .unwrap_or_else(|| panic!("{id} was given no {name}"))
-        .to_owned()
+        .map(str::to_owned)
 }
 
 fn signal(name: &str, ids: &[u32]) -> bool {
@@ -255,6 +259,45 @@ async fn a_running_game_survives_the_end_of_its_supervisor() {
         stored.is_some_and(|line| line.contains("answered") && line.ends_with('1')),
         "its engine was there to answer: {logs}"
     );
+
+    gw.restart();
+    let mut ws = common::dial_seat(gw.port, &game, &seat).await;
+    is_asked(&mut ws).await;
+}
+
+/// The terminal a gateway was started from is closed: that is a stop like any
+/// other, and the game goes on at the next start.
+#[tokio::test]
+#[ignore = "needs programs built first; see the module header"]
+async fn a_closed_terminal_stops_everything_in_order() {
+    let ignored = std::fs::read_to_string("/proc/self/status").is_ok_and(|status| {
+        let mask = status.lines().find_map(|l| l.strip_prefix("SigIgn:"));
+        mask.is_some_and(|mask| {
+            !mask
+                .trim()
+                .ends_with(['0', '2', '4', '6', '8', 'a', 'c', 'e'])
+        })
+    });
+    if ignored {
+        eprintln!("not under nohup: what these processes ignore, their children do");
+        return;
+    }
+    let state = tempfile::tempdir().expect("a state directory");
+    let mut gw = turnkey("turnkey_closed", state.path());
+    let (game, seat) = a_game_is_played(gw.port).await;
+    let everybody = descendants(gw.pid());
+    // The kernel tells the terminal's group: the two that write there.
+    let mut hear = vec![gw.pid()];
+    hear.extend(
+        everybody
+            .iter()
+            .filter(|id| may_read(**id, "DATABASE_URL").is_some()),
+    );
+    assert_eq!(hear.len(), 2, "{everybody:?}");
+    assert!(signal("-HUP", &hear));
+    assert!(gw.ends_well(), "{}", gw.logs());
+    all_gone(&everybody).await;
+    assert!(gw.logs().contains("records are stored"), "{}", gw.logs());
 
     gw.restart();
     let mut ws = common::dial_seat(gw.port, &game, &seat).await;

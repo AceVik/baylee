@@ -56,6 +56,17 @@ impl Held {
         self.dir.join(name)
     }
 
+    /// Whether one of `keys` signed it.
+    #[must_use]
+    pub(crate) fn signed_by(&self, keys: &[VerifyingKey]) -> bool {
+        let read = |name: &str, most| read_file(&self.dir.join(name), most).ok();
+        read(MANIFEST, baylee_package::MOST_MANIFEST_BYTES)
+            .zip(read(SIGNATURE, baylee_package::MOST_SIGNATURE_BYTES))
+            .is_some_and(|(manifest, signature)| {
+                baylee_package::check_signature(&manifest, &signature, keys).is_ok()
+            })
+    }
+
     /// The signed digest of one of its programs.
     #[must_use]
     pub fn digest(&self, name: &str) -> Option<&str> {
@@ -161,19 +172,32 @@ impl Store {
     /// The package of `version`, every program of it checked.
     #[must_use]
     pub fn held(&self, version: &str) -> Option<Held> {
-        self.usable(|name| name.rsplit_once('-').is_some_and(|(v, _)| v == version))
-            .into_iter()
-            .next()
+        self.taken(version).ok()
+    }
+
+    /// The same, or why the one that is here is not used.
+    ///
+    /// # Errors
+    /// What the check said, and nothing where there is none.
+    pub(crate) fn taken(&self, version: &str) -> Result<Held, Option<Refused>> {
+        let mut refused = None;
+        self.usable(
+            |name| name.rsplit_once('-').is_some_and(|(v, _)| v == version),
+            |why| refused = Some(why),
+        )
+        .into_iter()
+        .next()
+        .ok_or(refused)
     }
 
     /// Every package that is whole and is what was signed, newest first. Any
     /// other is passed over, with the reason in the log.
     #[must_use]
     pub fn all(&self) -> Vec<Held> {
-        self.usable(|_| true)
+        self.usable(|_| true, drop)
     }
 
-    fn usable(&self, wanted: impl Fn(&str) -> bool) -> Vec<Held> {
+    fn usable(&self, wanted: impl Fn(&str) -> bool, mut refused: impl FnMut(Refused)) -> Vec<Held> {
         let mut found: Vec<Held> = self
             .dirs()
             .into_iter()
@@ -182,6 +206,7 @@ impl Store {
                 Ok(held) => held,
                 Err(why) => {
                     tracing::warn!("the package in {} is not used: {why}", dir.display());
+                    refused(why);
                     None
                 }
             })
@@ -393,7 +418,7 @@ fn read_file(path: &Path, most: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn lock_file(path: &Path) -> io::Result<File> {
+pub(crate) fn lock_file(path: &Path) -> io::Result<File> {
     File::options()
         .create(true)
         .truncate(false)

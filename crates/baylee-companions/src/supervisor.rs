@@ -17,9 +17,10 @@ use crate::record::Record;
 use crate::store::{Held, Store};
 use crate::update::{Errands, News, Now, siblings, unix_now};
 use crate::wire::{
-    Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, LAUNCHED_VAR, Mode, Row, SUPERVISED_STATE_VAR,
-    SUPERVISED_VAR, Says, Stage, State, Told, Update, socket,
+    Choice, EXIT_AGAIN, LATER_SCHEMA_VAR, LAUNCHED_VAR, LAUNCHER_KEYS_VAR, Mode, Row,
+    SUPERVISED_STATE_VAR, SUPERVISED_VAR, Says, Stage, State, Told, Update, socket,
 };
+use ed25519_dalek::VerifyingKey;
 use semver::Version;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -160,6 +161,18 @@ impl Setup {
         self.var(name).map(|v| v.to_string_lossy().into_owned())
     }
 
+    /// The keys of the program that started this one, where one did and says
+    /// them.
+    pub(crate) fn launcher_keys(&self) -> Option<Vec<VerifyingKey>> {
+        self.text(LAUNCHED_VAR)?;
+        let keys = self.text(LAUNCHER_KEYS_VAR)?;
+        Some(
+            keys.split(',')
+                .filter_map(baylee_package::public_key)
+                .collect(),
+        )
+    }
+
     /// Whether this program is of `held`'s commit, unchanged.
     pub(crate) fn is_of(&self, held: &Held) -> bool {
         !self.dirty && held.manifest.commit == self.commit
@@ -270,11 +283,22 @@ struct Supervisor {
     swept: Option<Instant>,
     /// Until when this release, on trial, has to come up; `None` once it has.
     rises: Option<Instant>,
-    /// Its gateway has answered and had its agent.
-    up: bool,
-    /// When it was last written down how long it has been up.
-    noted: Instant,
+    /// When it was last written down how long it has been up; `None` until its
+    /// gateway has answered and had its agent.
+    noted: Option<Instant>,
+    /// Says to whoever judges this release that it came up.
+    held: Vec<std::fs::File>,
+    /// The record holds something the disk did not take yet.
+    unwritten: bool,
+    /// When a part of this release on trial ended by itself lately.
+    ends: Vec<Instant>,
+    /// How many games had lost their engine at the gateway's last word.
+    broken: u64,
 }
+
+/// So often may the parts of a release on trial end by themselves within
+/// [`Pace::steady`]; then that is one end of the release.
+const MOST_ENDS: usize = 3;
 
 /// Why a supervisor ended.
 #[derive(Debug, PartialEq, Eq)]
@@ -369,8 +393,11 @@ pub(crate) async fn supervise(
         now,
         swept: None,
         rises,
-        up: false,
-        noted: began,
+        noted: None,
+        held: Vec::new(),
+        unwritten: false,
+        ends: Vec::new(),
+        broken: 0,
     };
     it.row(none.clone());
     tokio::pin!(stop);
@@ -525,6 +552,7 @@ fn start_gateway(
                 SUPERVISED_STATE_VAR,
                 LATER_SCHEMA_VAR,
                 LAUNCHED_VAR,
+                LAUNCHER_KEYS_VAR,
             ]
             .iter()
             .any(|own| name == own)
@@ -609,7 +637,7 @@ impl Supervisor {
         if code != 0 {
             tracing::error!("the gateway ended ({why}), and everything with it");
             self.fault(format!("its gateway ended: {why}"));
-            if !self.up && self.record.oldest == Some(self.setup.version.to_string()) {
+            if self.noted.is_none() && self.record.oldest == Some(self.setup.version.to_string()) {
                 tracing::error!(
                     "the database has changed so that no older release can read it: restore the \
                      backup, or start again"
@@ -644,6 +672,7 @@ impl Supervisor {
             &self.record,
             &self.token,
         )?;
+        self.broken = 0;
         tracing::debug!(pid = self.gateway.id(), "the gateway is started");
         Ok(())
     }
@@ -659,6 +688,9 @@ impl Supervisor {
         if steady {
             self.pause = self.setup.pace.again;
         }
+        if let Some(end) = self.wears(1, &format!("its agent ended ({why})")).await {
+            return Some(end);
+        }
         tracing::warn!(
             "the agent ended ({why}); it is started again in {} s",
             self.pause.as_secs()
@@ -668,6 +700,28 @@ impl Supervisor {
         self.row(None);
         self.tell().await;
         None
+    }
+
+    /// Parts of this release ended by themselves, `times` now. On trial that is
+    /// held against it once it happens again and again: whoever judges it
+    /// counts one end then, and starts it once more.
+    async fn wears(&mut self, times: usize, what: &str) -> Option<End> {
+        if !self.on_trial() {
+            self.ends.clear();
+            return None;
+        }
+        let steady = self.setup.pace.steady;
+        self.ends.retain(|at| at.elapsed() < steady);
+        self.ends
+            .extend(std::iter::repeat_n(Instant::now(), times.min(MOST_ENDS)));
+        if self.ends.len() < MOST_ENDS {
+            return None;
+        }
+        let why = format!("{what}, the last of {MOST_ENDS} within a few minutes");
+        tracing::error!("release {} is on trial and {why}", self.setup.version);
+        self.fault(why);
+        self.stop_gateway().await;
+        Some(End::Gateway(1))
     }
 
     fn later(&mut self) {
@@ -708,20 +762,19 @@ impl Supervisor {
     /// How a new release does: when it is up, and for how long. The end of
     /// one that is never up.
     async fn proves(&mut self, says: Option<&Says>) -> Option<End> {
-        let version = &self.setup.version;
-        let pace = &self.setup.pace;
-        if !self.up {
+        let Some(noted) = self.noted else {
             if !says.is_some_and(|says| says.ok && says.agents > 0) {
                 if self.rises.is_some_and(|until| Instant::now() > until) {
                     return Some(self.stays_down("it did not answer in time".into()).await);
                 }
                 return None;
             }
-            self.up = true;
             self.rises = None;
-            self.noted = Instant::now();
+            self.noted = Some(Instant::now());
             if self.on_trial() {
-                let first = self.record.current != Some(version.to_string());
+                self.held
+                    .extend(self.state.as_deref().and_then(crate::locks::came_up));
+                let first = self.record.current != Some(self.setup.version.to_string());
                 self.record.came_up();
                 self.write_record();
                 if first {
@@ -730,16 +783,18 @@ impl Supervisor {
                     self.told.update.result = Some(said);
                 }
             }
-        }
-        if self.on_trial() && self.noted.elapsed() >= pace.notes {
-            let more = self.noted.elapsed();
+            return None;
+        };
+        let more = noted.elapsed();
+        let pace = &self.setup.pace;
+        if self.on_trial() && more >= pace.notes {
             let played = says.is_some_and(|says| !says.engine_revisions.is_empty());
-            self.noted = Instant::now();
+            self.noted = Some(Instant::now());
             if self
                 .record
                 .ran(more, played, pace.trial_with_a_game, pace.trial)
             {
-                tracing::info!("release {version} has shown that it runs here");
+                tracing::info!("release {} has shown that it runs here", self.setup.version);
             }
             self.write_record();
         }
@@ -892,7 +947,23 @@ impl Supervisor {
 
     async fn tick(&mut self, stop: std::pin::Pin<&mut impl Future<Output = ()>>) -> Option<End> {
         let before = self.told.clone();
+        if self.unwritten {
+            self.write_record();
+        }
         let says = Says::read(self.run.path());
+        if let Some(broken) = says.as_ref().map(|says| says.broken) {
+            let more = broken.saturating_sub(std::mem::replace(&mut self.broken, broken));
+            if more > 0
+                && let Some(end) = self
+                    .wears(
+                        usize::try_from(more).unwrap_or(MOST_ENDS),
+                        "an engine ended in the middle of its game",
+                    )
+                    .await
+            {
+                return Some(end);
+            }
+        }
         if self.agent.is_none()
             && (self.set.whole() || self.stale)
             && Instant::now() >= self.due
@@ -1089,14 +1160,18 @@ impl Supervisor {
         }
     }
 
-    fn write_record(&self) -> bool {
+    /// Writes the record down, or keeps in mind that it has to be.
+    fn write_record(&mut self) -> bool {
         let Some(state) = &self.state else {
             return false;
         };
         let written = self.record.write(state);
-        if let Err(e) = &written {
+        if let Err(e) = &written
+            && !self.unwritten
+        {
             tracing::error!("{}: {e}", state.display());
         }
+        self.unwritten = written.is_err();
         written.is_ok()
     }
 

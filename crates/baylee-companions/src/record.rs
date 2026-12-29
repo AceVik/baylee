@@ -14,9 +14,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-/// So often may a release on trial end by itself; then the one before it runs
-/// again.
-const MOST_DEATHS: u32 = 3;
+/// So often may a release on trial end by itself within [`TOGETHER`]; then the
+/// one before it runs again.
+const MOST_DEATHS: usize = 3;
+/// Ends further apart than this say nothing about each other, in seconds.
+const TOGETHER: u64 = 24 * 60 * 60;
 /// So many starts in a row may fail to come up.
 const MOST_RISES: u32 = 2;
 
@@ -64,8 +66,13 @@ pub(crate) struct Trial {
     pub(crate) rising: u32,
     /// It came up, and nobody has told it to stop.
     pub(crate) up: bool,
-    /// How often it ended by itself after it had come up.
-    pub(crate) deaths: u32,
+    /// When it ended by itself after it had come up, in Unix seconds.
+    pub(crate) died: Vec<u64>,
+    /// The machine's own number for the time since it was switched on, while a
+    /// start of this release is under way or runs: an end that came with the
+    /// machine's is no fault of the release.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) boot: Option<String>,
     /// How long it has been up in all, in seconds. A machine that was off
     /// proves nothing.
     pub(crate) ran: u64,
@@ -79,6 +86,25 @@ pub(crate) struct Trial {
     /// What a later release wrote.
     #[serde(flatten)]
     pub(crate) more: Map<String, Value>,
+}
+
+/// When, and in which of the machine's lives.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Moment {
+    pub(crate) at: u64,
+    pub(crate) boot: Option<String>,
+}
+
+impl Moment {
+    pub(crate) fn now() -> Self {
+        Self {
+            at: crate::update::unix_now(),
+            boot: std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
+                .ok()
+                .map(|id| id.trim().to_owned())
+                .filter(|id| !id.is_empty()),
+        }
+    }
 }
 
 impl Record {
@@ -119,10 +145,15 @@ impl Record {
     pub(crate) fn goes_over(&mut self, version: &Version, before: &Version, back: bool) {
         self.newest = Some(version.to_string());
         self.waits = None;
-        if back {
+        if back && let Some(trial) = self.trial_of(version) {
+            // Its judge did not get it started: no new trial, but the same.
+            trial.up = false;
+            trial.boot = None;
+        } else if back {
             let under = self.trial.take().map(|mut trial| {
                 // It is told to stop, and that is no fault of its.
                 trial.up = false;
+                trial.boot = None;
                 Box::new(trial)
             });
             self.trial = Some(Trial {
@@ -140,22 +171,52 @@ impl Record {
         }
     }
 
+    fn trial_of(&mut self, version: &Version) -> Option<&mut Trial> {
+        self.trial
+            .as_mut()
+            .filter(|trial| trial.version == version.to_string())
+    }
+
     /// Nobody told the last start of the release on trial to stop, and nobody
-    /// is left of it: the machine's power, its memory, a `kill -9`.
-    pub(crate) fn found(&mut self) {
-        if let Some(trial) = &mut self.trial
-            && std::mem::take(&mut trial.up)
-        {
-            trial.deaths += 1;
+    /// is left of it: its memory, a `kill -9`. Where the machine has been
+    /// started since, it went with that and shows nothing.
+    pub(crate) fn found(&mut self, now: &Moment) {
+        let Some(trial) = &mut self.trial else {
+            return;
+        };
+        let up = std::mem::take(&mut trial.up);
+        let began = trial.boot.take();
+        if began.is_some() && now.boot.is_some() && began != now.boot {
+            if !up {
+                trial.rising = trial.rising.saturating_sub(1);
+            }
+            return;
+        }
+        if up {
+            trial
+                .died
+                .retain(|at| now.at.saturating_sub(*at) < TOGETHER);
+            trial.died.push(now.at);
         }
     }
 
     /// It is started now.
-    pub(crate) fn starts(&mut self) {
+    pub(crate) fn starts(&mut self, now: Moment) {
         if let Some(trial) = &mut self.trial {
             trial.rising += 1;
             trial.fault = None;
+            trial.boot = now.boot;
         }
+    }
+
+    /// The trial is over without a word against the release, and the one before
+    /// it runs again; its version.
+    pub(crate) fn leave(&mut self) -> Option<String> {
+        let trial = self.trial.take()?;
+        self.current = Some(trial.before);
+        self.trial = trial.under.map(|trial| *trial);
+        self.previous = self.trial.as_ref().map(|trial| trial.before.clone());
+        Some(trial.version)
     }
 
     /// Its gateway answers and has its agent.
@@ -171,13 +232,25 @@ impl Record {
         }
     }
 
+    /// It had come up, whether or not it could write that down.
+    pub(crate) fn seen_up(&mut self) {
+        if self
+            .trial
+            .as_ref()
+            .is_some_and(|trial| !trial.up && trial.rising > 0)
+        {
+            self.came_up();
+        }
+    }
+
     /// It was told to stop, or ended for a reason that is not its own: that
     /// start says nothing about it.
     pub(crate) fn excused(&mut self) {
-        if let Some(trial) = &mut self.trial
-            && !std::mem::take(&mut trial.up)
-        {
-            trial.rising = trial.rising.saturating_sub(1);
+        if let Some(trial) = &mut self.trial {
+            trial.boot = None;
+            if !std::mem::take(&mut trial.up) {
+                trial.rising = trial.rising.saturating_sub(1);
+            }
         }
     }
 
@@ -214,7 +287,7 @@ impl Record {
             .as_deref()
             .map_or_else(String::new, |fault| format!(" ({fault})"));
         let first = self.current.as_ref() != Some(&trial.version);
-        if trial.deaths >= MOST_DEATHS {
+        if trial.died.len() >= MOST_DEATHS {
             Some(format!("ended by itself {MOST_DEATHS} times here{fault}"))
         } else if ended && first && trial.rising > 0 {
             Some(format!("did not come up here{fault}"))
@@ -229,14 +302,10 @@ impl Record {
 
     /// It is bad for good, and the one before it runs again.
     pub(crate) fn give_up(&mut self, why: String) {
-        let Some(trial) = self.trial.take() else {
-            return;
-        };
-        self.why.insert(trial.version.clone(), why);
-        self.bad.push(trial.version);
-        self.current = Some(trial.before);
-        self.trial = trial.under.map(|trial| *trial);
-        self.previous = self.trial.as_ref().map(|trial| trial.before.clone());
+        if let Some(version) = self.leave() {
+            self.why.insert(version.clone(), why);
+            self.bad.push(version);
+        }
     }
 
     /// The trial, and those it interrupted.
@@ -259,13 +328,30 @@ mod tests {
         record
     }
 
+    /// The `hour`th hour, in the machine's `life`th life.
+    fn at(hour: u64, life: u64) -> Moment {
+        Moment {
+            at: 1_000_000_000 + hour * 3600,
+            boot: Some(life.to_string()),
+        }
+    }
+
     /// One start as `launch` sees it, up to what is done about it.
     fn start(record: &mut Record, up: bool, then: impl FnOnce(&mut Record)) -> Option<String> {
-        record.found();
+        start_at(record, up, &at(0, 0), then)
+    }
+
+    fn start_at(
+        record: &mut Record,
+        up: bool,
+        now: &Moment,
+        then: impl FnOnce(&mut Record),
+    ) -> Option<String> {
+        record.found(now);
         if let Some(why) = record.failed(false) {
             return Some(why);
         }
-        record.starts();
+        record.starts(now.clone());
         if up {
             record.came_up();
         }
@@ -283,11 +369,11 @@ mod tests {
         assert_eq!(record.previous.as_deref(), Some("1.0.0"));
         for _ in 0..2 {
             assert_eq!(start(&mut record, true, |_| ()), None);
-            record.found();
+            record.found(&at(0, 0));
             assert_eq!(record.failed(true), None);
         }
         assert_eq!(start(&mut record, true, |_| ()), None);
-        record.found();
+        record.found(&at(0, 0));
         let why = record.failed(true).unwrap();
         record.give_up(why);
         assert_eq!(record.current.as_deref(), Some("1.0.0"));
@@ -295,6 +381,69 @@ mod tests {
         assert!(record.is_bad("2.0.0"));
         assert!(record.why_bad("2.0.0").contains("3 times"));
         assert!(record.reads_later(&v("1.0.0")));
+    }
+
+    /// Neither what came with the machine's own end nor what is days apart.
+    #[test]
+    fn only_ends_of_its_own_and_close_together_count() {
+        let mut record = on_trial();
+        for life in 0..10 {
+            let up = life % 2 == 0;
+            assert_eq!(start_at(&mut record, up, &at(0, life), |_| ()), None);
+        }
+        let trial = record.trial.as_ref().unwrap();
+        assert_eq!((trial.died.len(), trial.rising), (0, 1));
+
+        let mut record = on_trial();
+        for day in 0..10 {
+            for hour in [0, 11] {
+                let now = at(day * 36 + hour, 0);
+                assert_eq!(start_at(&mut record, true, &now, |_| ()), None);
+                record.found(&now);
+                assert_eq!(record.failed(true), None, "day {day}, hour {hour}");
+            }
+        }
+        // The third within one day, and a clock set back hides none.
+        assert_eq!(start_at(&mut record, true, &at(100, 0), |_| ()), None);
+        record.found(&at(100, 0));
+        assert!(record.failed(true).unwrap().contains("3 times"));
+    }
+
+    /// Whoever judges it has seen it up, though the disk took no word of it.
+    #[test]
+    fn a_release_that_was_seen_up_has_come_up() {
+        let mut record = on_trial();
+        record.starts(at(0, 0));
+        record.seen_up();
+        record.found(&at(0, 0));
+        assert_eq!(record.failed(true), None, "one end, and not a bad start");
+        assert_eq!(record.current.as_deref(), Some("2.0.0"));
+        // Told to stop, it is as if it had not been started.
+        record.starts(at(0, 0));
+        record.excused();
+        record.seen_up();
+        assert!(!record.trial.unwrap().up);
+    }
+
+    #[test]
+    fn a_release_nobody_here_can_check_is_left_for_the_one_before() {
+        let mut record = on_trial();
+        assert_eq!(start(&mut record, true, Record::excused), None);
+        assert_eq!(record.leave().as_deref(), Some("2.0.0"));
+        assert!(!record.is_bad("2.0.0"));
+        assert_eq!((record.trial, record.current), (None, Some("1.0.0".into())));
+    }
+
+    /// The launcher finds its package broken, and the one before brings it
+    /// once more.
+    #[test]
+    fn the_same_release_again_is_the_same_trial() {
+        let mut record = on_trial();
+        record.starts(Moment::default());
+        record.goes_over(&v("2.0.0"), &v("1.0.0"), true);
+        assert_eq!(record.trials().count(), 1);
+        record.starts(Moment::default());
+        assert!(record.failed(false).unwrap().contains("2 times in a row"));
     }
 
     #[test]
@@ -363,7 +512,7 @@ mod tests {
     fn a_trial_goes_on_when_the_one_that_interrupted_it_failed() {
         let mut record = on_trial();
         assert_eq!(start(&mut record, true, |_| ()), None);
-        record.found();
+        record.found(&at(0, 0));
         assert_eq!(start(&mut record, true, |_| ()), None);
         record.goes_over(&v("3.0.0"), &v("2.0.0"), true);
         assert_eq!(record.trials().count(), 2);
@@ -371,7 +520,7 @@ mod tests {
         let why = record.failed(true).unwrap();
         record.give_up(why);
         let trial = record.trial.as_ref().unwrap();
-        assert_eq!((trial.version.as_str(), trial.deaths), ("2.0.0", 1));
+        assert_eq!((trial.version.as_str(), trial.died.len()), ("2.0.0", 1));
         assert_eq!(record.current.as_deref(), Some("2.0.0"));
         assert_eq!(record.previous.as_deref(), Some("1.0.0"));
     }
@@ -383,7 +532,7 @@ mod tests {
         let said = r#"{"current":"2.0.0","moon":[1],"trial":{"version":"2.0.0","tide":"high"}}"#;
         std::fs::write(dir.path().join(Record::FILE), said).unwrap();
         let mut record = Record::read(dir.path());
-        record.starts();
+        record.starts(at(0, 0));
         record.write(dir.path()).unwrap();
         let text = std::fs::read_to_string(dir.path().join(Record::FILE)).unwrap();
         let all: Value = serde_json::from_str(&text).unwrap();

@@ -1629,20 +1629,38 @@ that asks of every release from now on:
   GitHub release back stops those who have not installed it yet. A new one is
   on trial on each machine until it has run four hours and carried a game, or
   a day. If its first start ends, if two in a row are cut off, or if it dies
-  three times after it was up, the release before it runs again, the bad one
-  is never tried again there, and the page and the log say why. A database
-  that is not to be had counts against nobody (exit code 69). After a release
-  with no way back there is nothing to go back to, so it has no trial.
+  three times within a day after it was up, the release before it runs again,
+  the bad one is never tried again there, and the page and the log say why.
+  An agent or engines that end by themselves three times within ten minutes
+  count as one such end. What is not its fault counts against nobody: a
+  database that is not to be had (exit code 69), an order to stop, a closed
+  terminal, a machine that was restarted or switched off meanwhile (the
+  record names the boot), a second start beside it, and a full disk. After a
+  release with no way back there is nothing to go back to, so it has no trial.
+- **One gateway a state directory.** The operator's program holds `.alone`
+  there, and a second start says so in one sentence and ends. `.at-work` is
+  held by the supervisor and the gateway it started until the last game is
+  stored, and nothing else is started before both are gone. A release on trial
+  holds `.came-up` from when it has come up, so whoever judges it knows even
+  where the disk is full. The system lets go of all three when their holder
+  ends, however that is.
 - **Every release brings its own supervisor** (`launch.rs`), so a fault in the
   updater can be mended by an update. The program the operator starts stays
   their first process and starts the newest proven release's `baylee-gateway`
   as the supervisor, watches it and judges it; it hands over to nothing older
-  than itself. `BAYLEE_LAUNCHED`, the pipe on standard input whose end is the
+  than itself. `BAYLEE_LAUNCHED`, `BAYLEE_LAUNCHER_KEYS` (the public keys it
+  knows), the three locks above, the pipe on standard input whose end is the
   order to stop, and the exit codes 77 (*start what the record names*) and 69
   are the contract between the two, and `install.json` is their record: a field
   may be added there, none renamed or removed. What an operator's first program
-  does cannot be changed from here. It knows the key it was built with, so **a
-  new signing key needs a release signed with the old one in between**.
+  does cannot be changed from here.
+- **Every release also carries a signature that the oldest first program in the
+  field knows.** That program checks what it starts with the keys it was built
+  with, and nobody but its operator replaces it. The signature file holds a
+  signature a line, and one known key is enough (§"Rotating the server key").
+  A release without one is never installed there: the installed one goes on,
+  is not restarted for it, and page and log say once that this release needs a
+  newer program from the operator.
 - **An update waits, but not for ever.** It waits for games a restart would end,
   for tables with a language model and for a ranked match no other host plays.
   After two hours no new table of the first two kinds is opened, after 24 hours
@@ -1722,11 +1740,22 @@ The owner does this once, on their own machine, before the first tag with
 1. A new key: `baylee-server-package key --out <new file>`.
 2. Its public key added to `/etc/baylee/server-release-keys` on the server
    (both keys, one a line) and in front of the repository's list; land it.
-3. The secret switched to the new seed; the next tag is signed by it.
-4. Once a package signed by the new key has been deployed, the old line goes
-   from both files.
+3. The new seed put into the secret below the old one, one a line: every tag
+   from then on is signed by both, a signature a line.
+4. Once a package signed by both has been deployed, the old line may go from
+   the server's own file. **It stays in the repository's list and its seed in
+   the secret** for as long as a gateway may be running whose first program
+   knows the old key alone (§"Who else takes it"), which is as good as always:
+   those operators are not to be reached from here.
 
-A key that leaked leaves the server's file at once: from then on the server
+`baylee-deploy` and gateways before 0.5.5 read one signature only. The server
+needs the `baylee-deploy` of 0.5.5 or later before the first tag that carries
+two.
+
+A key that leaked is the exception to all of it: no release is signed by it
+again, its line goes from the repository's list, and gateways whose first
+program knows no other key have to be started anew by their operators. It
+leaves the server's file at once: from then on the server
 refuses every package it signed. Make a new one as above; until it is in
 place, deploy with `baylee-deploy stage <tag> --from-source`.
 

@@ -56,14 +56,18 @@ pub(super) async fn run(state: &Shared, mut socket: WebSocket, hello: &v1::Engin
     };
     // No journal or lease task outlives the authenticated engine socket. A stale engine's
     // cleanup cannot touch the table its successor has since reconstructed.
-    tokio::select! {
-        () = journal::drive(state, &bridge, &run, orders, &mut vote, &mut snapshots) => {}
-        () = route(state, &run, &mut socket, channels, &presence_changed) => {}
-        () = presence(state, &bridge, &run, &presence_changed), if run.work.role == Role::Primary => {}
-        () = replicate::lease(state, &bridge, &run) => {}
-    }
+    let left = tokio::select! {
+        () = journal::drive(state, &bridge, &run, orders, &mut vote, &mut snapshots) => false,
+        left = route(state, &run, &mut socket, channels, &presence_changed) => left,
+        () = presence(state, &bridge, &run, &presence_changed), if run.work.role == Role::Primary => false,
+        () = replicate::lease(state, &bridge, &run) => false,
+    };
     run.dead.store(true, std::sync::atomic::Ordering::Release);
     if run.is_current(state) {
+        if left {
+            let mut agents = state.agents.lock();
+            agents.gone(&run.setup.game_id, super::Gone::Link);
+        }
         run.fence(state);
     }
 }
@@ -81,22 +85,22 @@ async fn route(
     socket: &mut WebSocket,
     mut channels: Channels,
     presence_changed: &tokio::sync::Notify,
-) {
+) -> bool {
     let mut published = projections::Releases::default();
     loop {
         if !run.is_current(state) {
-            return;
+            return false;
         }
         tokio::select! {
             order = channels.orders.recv() => {
-                let Some(order) = order else { return };
+                let Some(order) = order else { return false };
                 published.order(&order);
                 if send(socket, &Envelope { msg: Some(order) }).await.is_err() {
-                    return;
+                    return false;
                 }
             }
             local = channels.local.recv() => {
-                let Some(frame) = local else { return };
+                let Some(frame) = local else { return false };
                 if matches!(frame.msg, Some(Msg::SeatAttached(_) | Msg::SeatDetached(_))) {
                     presence_changed.notify_one();
                 }
@@ -109,10 +113,10 @@ async fn route(
             }
             incoming = socket.recv() => match next_envelope(incoming) {
                 Incoming::Msg(Msg::RankedEngineVote(vote)) => {
-                    if channels.votes.try_send(vote).is_err() { return; }
+                    if channels.votes.try_send(vote).is_err() { return false; }
                 }
                 Incoming::Msg(Msg::SeatFrame(frame)) => forward(state, run, &published, frame),
-                Incoming::Closed => return,
+                Incoming::Closed => return true,
                 _ => {}
             }
         }
