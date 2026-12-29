@@ -3,9 +3,13 @@ use super::{FrontScene, Vista, VistaMaterial};
 use bevy::{asset::LoadState, prelude::*};
 
 // PLATFORM(browser): the page fetches its first picture over the network before anything else
-// stands there, so it takes copies a tenth of the size (`web/stills/`, `art/baylee/README.md`).
+// stands there, so it takes copies a tenth of the size (`web/stills/`, `art/baylee/README.md`),
+// and decodes them itself (`loops/still.rs`).
 #[cfg(target_arch = "wasm32")]
-const STILLS: [&str; 2] = ["stills/baylees-world.webp", "stills/tavern-lobby.webp"];
+const STILLS: [&str; 2] = [
+    "stills/baylees-world.browser.webp",
+    "stills/tavern-lobby.browser.webp",
+];
 #[cfg(not(target_arch = "wasm32"))]
 const STILLS: [&str; 2] = [
     "embedded://baylee_client_table/stills/baylees-world.png",
@@ -123,12 +127,12 @@ mod tests {
         for name in ["baylees-world", "tavern-lobby"] {
             let open = |file: String| image::open(client.join(file)).unwrap().into_rgb8();
             let whole = open(format!("assets/scenes/{name}.png"));
-            let small = open(format!("web/stills/{name}.webp"));
+            let small = open(format!("web/stills/{name}.browser.webp"));
             assert_eq!(whole.dimensions(), small.dimensions(), "{name}");
             let [a, b] = [whole, small].map(|p| resize(&p, 240, 135, FilterType::Triangle));
             let apart = a.iter().zip(b.iter()).map(|(a, b)| a.abs_diff(*b)).max();
             assert!(apart < Some(8), "{name} is another picture: {apart:?}");
-            let file = client.join(format!("web/stills/{name}.webp"));
+            let file = client.join(format!("web/stills/{name}.browser.webp"));
             assert!(std::fs::metadata(file).unwrap().len() < 1_000_000, "{name}");
         }
     }

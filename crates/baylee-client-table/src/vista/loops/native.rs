@@ -173,6 +173,9 @@ pub(super) const WHOLE: bool = false;
 /// The cover waits for the first scene's film, a while.
 pub(super) const COVERS: bool = true;
 
+/// Bevy decodes the paintings here, as every picture.
+pub(super) const fn stills(_: &mut App) {}
+
 /// The film this device plays. Opens and tries a decoder the first time.
 #[allow(clippy::unused_async)] // a browser has to be asked and waited for
 pub(super) async fn rendition() -> Result<Rendition, Still> {
