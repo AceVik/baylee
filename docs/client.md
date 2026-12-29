@@ -14796,8 +14796,8 @@ has no route under `/play` and a test keeps it so
   build with the gateway (a copy beside the old directory, then one rename),
   because gateway and clients ship as one build. Without the toolchain, or
   when the build fails, the client installed last stays and the backend
-  deploys all the same. Trunk is pinned at **0.21.14** and installed once by
-  hand, never by the script: `cargo install --locked trunk@0.21.14`. Its
+  deploys all the same. Trunk is pinned at **0.22.3** and installed once by
+  hand, never by the script: `cargo install --locked trunk@0.22.3`. Its
   first build downloads `wasm-bindgen` and `wasm-opt` into `~/.cache/trunk`,
   so the server needs to reach GitHub then. A release build is
   163 MB of wasm (29.12.2026: 88 MB of code, 55 MB of the cards' tables, the rest

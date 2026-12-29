@@ -1565,7 +1565,7 @@ cannot drift, split in five parts on five machines at once:
   and target directories of its own, so building them apart changes nothing
   of them;
 - `trees`: the browser client (`trunk build … --public-url /play/`, trunk
-  0.21.14) and the feedback UI (`npm ci`, `npm run build`, node 26). Since 0.4.4
+  0.22.3) and the feedback UI (`npm ci`, `npm run build`, node 26). Since 0.4.4
   the browser client is a supported product: a compiler warning fails the part
   (`CARGO_BUILD_WARNINGS=deny`, since `RUSTFLAGS` would replace the target's
   own flags and with them wasm SIMD), so does a build over its size budget
@@ -2214,7 +2214,7 @@ The server builds each release itself, as the deploy user, in its checkout
 - The toolchain component `llvm-tools`, for the profile-guided engine server
   (§"Profile-guided builds"). `baylee-deploy stage` adds it itself with `rustup
   component add llvm-tools`, so the machine needs to reach the network for it once.
-- For the browser client at `/play`: `trunk` (0.21.14) and the
+- For the browser client at `/play`: `trunk` (0.22.3) and the
   `wasm32-unknown-unknown` target. Without them, or when it does not build, the
   installed client stays, and after a protocol step that one is too old for the
   new gateway: it tells its players to load the page again, which brings the
