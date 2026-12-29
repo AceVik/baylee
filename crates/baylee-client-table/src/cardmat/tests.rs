@@ -2172,12 +2172,13 @@ fn no_shader_still_uses_naga_oil_directives() {
 }
 
 /// The bevy 0.20 shader modules this client imports, as WESL paths.
-const BEVY_MODULES: [&str; 6] = [
+const BEVY_MODULES: [&str; 7] = [
     "bevy_pbr::render::forward_io",
     "bevy_pbr::render::mesh_view_bindings",
     "bevy_pbr::render::mesh_functions",
     "bevy_pbr::render::view_transformations",
     "bevy_render::globals",
+    "bevy_render::view",
     "bevy_ui_render::ui_vertex_output",
 ];
 

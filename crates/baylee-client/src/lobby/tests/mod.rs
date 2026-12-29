@@ -40,6 +40,8 @@ mod header;
 mod home;
 mod lan;
 mod legality;
+#[cfg(not(target_arch = "wasm32"))]
+mod links;
 mod perf;
 mod play_lane;
 mod printings;

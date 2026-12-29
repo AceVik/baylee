@@ -20,7 +20,7 @@ pub(super) use import::{open_import, write_clipboard};
 pub(crate) use preview::rarity_dot_color;
 pub(in crate::lobby) use preview::spawn_preview_section_container;
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) use undo::flush_on_exit;
+pub(super) use undo::send_the_deletion;
 pub(super) use undo::{keep_the_edit, undo_clock};
 
 pub(in crate::lobby) use filter::{filtered_house_indices, filtered_mine_indices};

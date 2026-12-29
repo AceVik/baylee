@@ -296,6 +296,7 @@ fn tower_item_ability_sheet_separates_rarity_from_name_and_shows_portrait() {
         true,
         true,
         None,
+        None,
     );
     world.flush();
     assert!(world.get_entity(sheet).is_ok());
@@ -329,4 +330,59 @@ fn tower_item_ability_sheet_separates_rarity_from_name_and_shows_portrait() {
         1,
         "header renders the item's Portrait"
     );
+}
+
+/// With a controller in hand the ring goes to a row and Accept takes it: no
+/// row has a digit, and the way out is named by the controller's own button.
+#[test]
+fn a_controller_is_told_no_digit() {
+    use baylee_client_core::padfamily::PadFamily;
+    let rows = [0, 1].map(|answer| SheetRow {
+        answer,
+        cost: None,
+        blocks: None,
+        line: Some("Draw a card.".to_string()),
+        mark: RowMark::Key,
+    });
+    let texts = |pad| {
+        let mut world = World::new();
+        spawn::spawn_sheet(
+            &mut world.commands(),
+            &UiFonts::default(),
+            &UiSheets {
+                parchment: Handle::default(),
+            },
+            &crate::cardtext::CardTexts::default(),
+            Lang::En,
+            &Duel::default(),
+            baylee_core::ids::ObjectId::new(1, 0),
+            Source::Ability,
+            &[],
+            &rows,
+            crate::abilities::Split { pips: 0, rows: 2 },
+            0,
+            0,
+            None,
+            true,
+            true,
+            None,
+            pad,
+        );
+        world.flush();
+        let mut texts = world.query::<&Text>();
+        texts
+            .iter(&world)
+            .map(|text| text.0.clone())
+            .collect::<Vec<_>>()
+    };
+    let keys = texts(None);
+    assert!(keys.iter().any(|text| text == "2"), "{keys:?}");
+    let pad = (PadFamily::Letters, crate::pad::PadChoice::default());
+    let signs = texts(Some(pad));
+    let back = crate::pad::sign(pad, baylee_client_core::prefs::Action::Cancel);
+    assert!(signs.iter().any(|text| Some(text) == back.as_ref()));
+    let digits = |text: &String| text == "1" || text == "2" || text == "Esc";
+    assert!(!signs.iter().any(digits), "{signs:?}");
+    let picks = Phrase::SheetDigitPicks.text(Lang::En);
+    assert!(!signs.iter().any(|text| text == picks), "{signs:?}");
 }

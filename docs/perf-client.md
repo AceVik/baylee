@@ -190,13 +190,14 @@ bevy does, and the log says how long that took.
 | Background limit | 5, 15, 30, 60 | front door at 15 frames: CPU 15 %, energy 14 |
 | Frame rate at rest ("Bildrate in Ruhe", 08.10.) | 30, 60; Low/Medium 30, High/Ultra 60; at or above the frame limit the table does not ease | six seats at rest 60 → 30: CPU 57 → 34 %, energy 54 → 33 (`docs/perf-baseline.md`) |
 | Ambient effects | Low (still), Medium, High | Medium vs High above; Low not measured separately |
-| Edge smoothing | off, FXAA, MSAA 2×, 4× | MSAA 4× vs none: 0.2 ms, within noise (Apple's tile memory resolves it); FXAA not measured |
+| Edge smoothing | off, FXAA, MSAA 2× (where the chip can), 4× | MSAA 4× vs none: 0.2 ms, within noise (Apple's tile memory resolves it); FXAA not measured |
 | VSync | on, adaptive, off | not measured |
 | Overall / game sounds volume, silent in background | 0–100 %, on/off | — |
 
-Deliberately not built: **render scale** (the 3D table would have to be drawn
-into a texture and the pointer mapped back into it for picking; a scale that
-only blurred the interface would be the wrong half), **texture quality** (card
+**Render scale** was left out here and came on 29 December 2026 as "Table
+resolution": the table's pass draws the scene smaller and lays the interface
+over it at full size, and picking goes by the window as before
+(§"The phone"). Deliberately not built: **texture quality** (card
 art sizes were not examined), **SMAA** (needs the `smaa_luts` feature and its
 size, and MSAA is nearly free here), **shadows or lighting** (the table has no
 lights at all). Reduced motion stays the account's.
@@ -1507,8 +1508,10 @@ What that says:
   suspicion was `bevy_ui`'s box shadows, which shade the whole panel under
   three layers with four samples each; one sample instead of four
   (`BoxShadowSamples(1)`) read 202 ms/s, inside the noise. So the shadows are
-  not it, and nothing was changed there. As on 12.11., the summed busy time
-  does not resolve one material on this GPU, which clocks itself to the work.
+  not it on this chip, and nothing was changed there. As on 12.11., the summed
+  busy time does not resolve one material on this GPU, which clocks itself to
+  the work. On a phone's chip they were half the menus' time
+  (§"The phone", 29 December 2026).
 - The duel's felt, mats and sky are half its fragment time (257 → 123), as
   they were; nothing new there.
 
@@ -1548,3 +1551,188 @@ part of the trails less. The number of sparks in a layer costs nothing by itself
 and the automatic quality of phones and browsers has a third, smaller step for
 them (`FilmOnly`), which was not measured either. Effects `Low` and reduced motion
 leave them out.
+
+## The phone (29 December 2026)
+
+A Pixel 6 Pro (Mali-G78, Android 17, 3120 × 1440, 60 Hz), over wireless `adb`
+and off the charger or on a wireless one. `release` with `dev-control`, but
+without link-time optimisation and with 16 codegen units; how far that is from
+the shipped profile was not measured. The screen was touched on an empty spot
+about once a second, or the client would have rested. Ten to fourteen seconds a
+row, most rows once.
+
+A phone's graphics chip changes its clock with the work and with the heat, so
+milliseconds of two rows do not compare. The tables give the frame's median
+time multiplied by the clock, in million cycles. Where a row reaches 60 frames
+that is an **upper bound**: the chip lowers its clock when it has time left, but
+some waiting stays in it. "Status" is Android's thermal status, 0 to 6; the
+temperature is the battery's.
+
+**The table as it was**, opening hand, status 3, 41.8 to 42.2 °C, clock 202 to
+493 MHz:
+
+| Scene | Mcycles | Frames |
+| --- | ---: | ---: |
+| Bevy's two passes: MSAA 4×, off, FXAA | 26, 26, 27 | 19, 15, 14 |
+| Our one pass: MSAA 4×, off | 27, 27 | 14, 15 |
+| Our pass, 4×, at 0.75, 0.6, 0.5 of the size | 18.6, 13.7, 11.1 | 20, 27, 30 |
+| The same at 0.6, samples off | 12.3 | 26 |
+| 4× without the sky: Bevy's, ours, ours at 0.6 | 14.0, 11.8, 7.9 | 22, 23, 36 |
+| 0.6 without sky and shadows; without sky and felt | 5.7; 4.8 | 41; 42 |
+
+The sky was more than half of a frame, and beside it nothing else could be seen:
+neither the smoothing nor the number of passes. Samples cost little on this
+chip, so FXAA, which has to read the picture back, is no step down here.
+
+**With the new sky and felt** made at the same time, status 1 to 2:
+
+| Scene | Mcycles | Frames |
+| --- | ---: | ---: |
+| Opening hand at night, 37 to 38 °C: 0.6; 1.0; Bevy's passes | 8.7; 11.4; 14.9 | 60; 55; 33 |
+| 30 permanents, 41 °C: 0.6; 0.75; 1.0; Bevy's passes | 8.3; 8.5; 10.6; 12.7 | 60; 57; 34; 19 |
+
+Now the one pass shows, too: a sixth to a quarter less than Bevy's two at the
+full size. What a phone starts with, 0.75, was chosen from pictures of one
+stopped board: at 0.6 the cards' lines of text run together, at 0.75 they look
+as at the full size. A card's name on that board is about eight pixels high at
+any size, so it is read in the preview, which is interface and always sharp.
+
+**The lobby**, status 1, 38 °C, tree and film shown:
+
+| Box shadows | Mcycles | Frames |
+| --- | ---: | ---: |
+| Bevy's | 11.7, 13.3 | 49, 43 |
+| Ours (`softshadow.rs`) | 8.8, 9.6 | 60, 60 |
+| None | 7.9, 7.9 | 60, 60 |
+
+**The render threads**, table at 0.6, four runs of eight seconds in one client,
+one way and the other in turns (`simpleperf stat`): 47.9 and 47.4 million
+processor cycles a frame on Bevy's pool, 30.6 and 30.0 on one thread, at 52, 47,
+51 and 47 frames. Four cold starts each: first picture after 1.46 to 1.59 s on
+one thread and 1.50 to 1.58 s on the pool, the sign-in's form after 2.5 to 2.8 s
+on either. A table opened in 7.8 s against 8.5 s, once each.
+
+**Open:** the rate after ten minutes of play, memory (2.2 GB in all at a table,
+1.5 GB of it the graphics chip's), the shipped profile, and any other phone.
+
+## One shader at a time (29 December 2026)
+
+`/perf` says what a frame costs, `/hide` what one kind of drawing adds to it.
+Neither resolves a shader that takes a tenth of a millisecond, a passive window
+never gets the card to its full clock, and neither says anything about a screen
+nobody opened. `crates/baylee-shader-lab` draws each shader alone:
+
+```bash
+cargo run -p baylee-shader-lab -- cost                                # counted; no graphics card needed
+cargo run -p baylee-shader-lab --features card -- time                # every scene, milliseconds
+cargo run -p baylee-shader-lab --features card -- time --tree before=../main --tree after=. --scene felt
+cargo run -p baylee-shader-lab --features card -- draw --tree before=../main --tree after=. --out /tmp/pairs
+```
+
+- **The shader is the renderer's**: composed by Bevy's own `ShaderCache` out of
+  a checkout's `.wesl` files, over stand-ins for Bevy's modules (`stubs/`).
+- **A scene** (`src/scenes/`) is a size, uniforms by name and pictures: a
+  plausible moment, set by hand from the Rust that writes the uniforms. An
+  unknown field fails.
+- **Times** are the card's own timestamps round a render pass that repeats the
+  scene until it lasts 6 ms, with a constant load drawn before each so that the
+  card holds its clock. Two trees take turns, 15 rounds, the median counts. The
+  same tree against itself stands within 0.2 %.
+- **Pairs**: `draw` prints the RMSE and the share of pixels off by more than 2
+  and more than 8 levels, and writes before, after and sixteen times their
+  difference side by side.
+- **The guard**: `tests/budget.rs` counts scalar operations and texture reads
+  along each shader's dearest path and holds them to `budget.txt`. It takes a
+  second, opens no graphics card and says what to do when it fails. A count
+  ranks and guards; it does not predict milliseconds.
+
+A desktop card hides what a phone feels: texture reads are nearly free on it,
+bandwidth is not the limit, and it draws no tiles. The order below is this
+card's.
+
+## The sky behind the table (29 December 2026)
+
+The sky was the dearest thing in a duel's picture: on a Pixel 6 Pro about 15 of
+the frame's 27 million GPU cycles, on a desktop card at noon more than
+everything else in the opaque pass together. It summed its clouds from hashed
+noise in every pixel of the window, and the table was then painted over three
+quarters of them.
+
+RTX 4070 Ti at its idle clock (210 MHz), two seats against the house, GPU
+timestamps (`BAYLEE_DEV_GPU=1`, `/perf`), the opaque pass with the sky less the
+same pass with `/hide "sky"`:
+
+| Window | Hour | Before | After |
+| --- | --- | ---: | ---: |
+| 1920 × 1080 | noon | 2.63 ms | 0.25 ms |
+| 1920 × 1080 | night | 1.56 ms | 0.29 ms |
+| 844 × 390 | noon | 0.40 ms | about 0.02 ms |
+| 844 × 390 | night | 0.215 ms | about 0.03 ms |
+| 3840 × 2160 | noon, all passes | 10.4 ms | 1.1 ms |
+| 3840 × 2160 | night, all passes | 5.5 ms | 0.9 ms |
+
+The 1080p rows are the middle of seven pairs (single pairs 0.09 to 0.27 at noon,
+0.26 to 0.63 at night), the 4K rows of three (0.4 to 1.4). At 844 × 390 noon has
+two pairs (0.019 and 0.026; the clock moved in the third) and night three. A
+small difference of two large numbers scatters; the sky alone does not. Over a
+whole window of 1920 × 1080 at full clock (`shader-lab time`):
+
+| Hour | Before | After |
+| --- | ---: | ---: |
+| noon | 0.224 ms | 0.043 ms |
+| evening | 0.299 ms | 0.043 ms |
+| blue hour | not measured | 0.066 ms |
+| night | 0.118 ms | 0.065 ms |
+
+On the Pixel 6 Pro (frame time × clock, because the chip slows down when it has
+time left; opening hand, light profile, one run of 14 s each). Where a scene
+reaches 60 frames a second some waiting is in the number, so it is an upper
+bound; the full-size row is nearly free of that. The rows after the change are
+commit `2f1f84a68c`, before the last round of the picture (alone on the desktop
+card the final sky is 5 to 8 % dearer than that one was); noon at full size was
+not measured:
+
+| Scene | Hour | Sky, Mcycles |
+| --- | --- | ---: |
+| full size, 4x, before (warmer: thermal status 3) | not noted | about 15 of 27 |
+| full size, 4x | night | 1.7 of 11.4 |
+| inner size 0.6, 4x | night | at most 0.65 of 8.65 |
+| inner size 0.6, 4x | noon | at most 0.3 of 8.2 |
+
+What did it, in the order of what it brought:
+
+1. **Drawn after the table.** Bevy keeps no order among opaque things. As
+   `AlphaMode::Mask` the sky is in the phase that follows them in the same
+   pass, its shader discards nothing, and the depth test throws a covered pixel
+   away before it is shaded: 24 % of the window's pixels instead of all of
+   them. Alone this took noon from 2.63 to 0.73 ms.
+2. **One picture instead of sums.** Clouds, hills and Milky Way read a tiling
+   512 × 512 picture of noise with mips, painted on the processor at start, four
+   rows a frame. A cloud is three to eight reads. On the Pixel the main
+   thread takes 10 to 11 ms a frame in the first seconds and 7.7 later, with
+   all other start-up work in that, so the painting is at most 3 ms a frame.
+3. **The hills first**, front to back: under the hand's glass nearly every pixel
+   is a hill, and a hill needs one to four reads.
+4. **No depth written**: nothing is drawn behind it.
+
+What was not done: a small texture of the clouds, refreshed a few times a
+second. The phone's numbers do not ask for it, and it would bring a second
+render target, a low resolution and a step at each refresh.
+
+The simple sky of effects `Low` is for software rendering, where every operation
+is the processor's; a software rasteriser starts at `Low`. On this card it costs
+what the full one does. On `llvmpipe` the sky alone was cheaper in each of seven
+pairs, by 31 to 58 % in six and 12 % in one (a shared machine, so the times
+themselves say little). In the client there, 1280 × 720 at the level it starts
+with, frames counted over 7 s, four pairs each:
+
+| Hour | Frame with the sky | without | The sky |
+| --- | ---: | ---: | ---: |
+| noon | 94.5 to 96.3 ms | 84.3 to 88.6 ms | about 7 ms |
+| night | 97.4 to 98.8 ms | 85.8 to 88.4 ms | about 11 ms |
+
+What is dear there is the rest of the table.
+
+A trap on the way: with `dev-reload` a client takes a changed `sky.wesl` at
+once. If its uniform grew, the running binary no longer matches and the client
+stops with a graphics validation failure.

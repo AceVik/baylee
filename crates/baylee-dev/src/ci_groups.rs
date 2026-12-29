@@ -77,6 +77,8 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
         "client",
         &[
             "baylee-client*",
+            // The shaders' budget: it reads the client's sources.
+            "baylee-shader-lab",
             "baylee-avif",
             "baylee-media",
             "baylee-keyring",

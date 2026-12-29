@@ -187,7 +187,8 @@ impl Controls {
             fonts,
             label,
             weight,
-            None,
+            // A finger has no keys. A controller beside the screen has buttons.
+            cap.filter(|cap| crate::hud::is_pad_sign(cap)),
             self.hit,
             self.size(LABEL_PT),
         );

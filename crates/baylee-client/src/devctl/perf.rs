@@ -13,17 +13,23 @@
 //! - **Allocations per frame** come from [`CountingAlloc`], which `main.rs`
 //!   installs as the global allocator in a `dev-control` build only.
 //!
-//! GPU time is not here. Bevy's `RenderDiagnosticsPlugin` records only CPU
-//! time on Metal (its own documentation says so), so a number from it would
-//! be a CPU number under a GPU name. GPU time comes from `xctrace`'s Metal
-//! System Trace and the process's energy from `top`, both outside.
+//! GPU time is here on Vulkan and DX12 only, and only when the client was
+//! started with `BAYLEE_DEV_GPU=1`: Bevy's `RenderDiagnosticsPlugin` puts a
+//! timestamp at both ends of every render pass and counts the fragments it
+//! shaded, and `/perf` answers with them per pass (`gpu`). On Metal it
+//! records only CPU time (its own documentation says so), and a number from
+//! it would be a CPU number under a GPU name: there GPU time comes from
+//! `xctrace`'s Metal System Trace, and a process's energy from `top`.
 //!
 //! `/hide` takes a whole kind of drawing away — every entity wearing one
 //! material — so its cost can be read as the difference it makes, and its
 //! *contribution* as the difference a full-frame diff of two screenshots
 //! makes. Both halves of "is this effect worth it" come from one switch.
 
+use baylee_client_table::scenepass::ScenePass;
+use bevy::anti_alias::fxaa::Fxaa;
 use bevy::camera::Camera;
+use bevy::diagnostic::DiagnosticsStore;
 use bevy::ecs::entity::Entities;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -193,6 +199,16 @@ pub(super) fn install(app: &mut App) {
         ambience, arrowmat, badgemat, cardmat, feltmat, floormat, frontal, marksmat, matmat,
         platemat, shellmat, shellui, sky, vista,
     };
+    if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
+        render.add_systems(bevy::render::ExtractSchedule, set_render_executor);
+    }
+    // For what a start costs, which no route is there to be asked before.
+    if std::env::var("BAYLEE_DEV_RENDER_THREADS").is_ok_and(|v| v == "many") {
+        app.insert_resource(RenderExecutor(false));
+    }
+    if std::env::var("BAYLEE_DEV_GPU").is_ok_and(|v| v == "1") {
+        app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
+    }
     app.init_resource::<Probe>()
         .init_resource::<Hidden>()
         .add_systems(First, begin_update)
@@ -220,7 +236,11 @@ pub(super) fn install(app: &mut App) {
             )
                 .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
         )
-        .add_systems(First, send_the_home_away.run_if(resource_changed::<Hidden>));
+        .add_systems(First, hide_shadows)
+        .add_systems(
+            First,
+            (send_the_home_away, hide_by_name).run_if(resource_changed::<Hidden>),
+        );
 }
 
 fn begin_update(mut probe: ResMut<Probe>) {
@@ -280,7 +300,12 @@ fn spread(sample: &[f32]) -> String {
 
 /// `/perf`: the window so far, then a fresh one when the body asks
 /// (`{"reset":true}`), so a caller measures one interval per two calls.
-pub(super) fn answer(probe: &mut Probe, entities: &Entities, reset: bool) -> String {
+pub(super) fn answer(
+    probe: &mut Probe,
+    entities: &Entities,
+    gpu: Option<&DiagnosticsStore>,
+    reset: bool,
+) -> String {
     let secs = probe.since.elapsed().as_secs_f64();
     let frames = probe.frame_ms.len() as u64;
     let (count, bytes, main) = allocations();
@@ -304,7 +329,7 @@ pub(super) fn answer(probe: &mut Probe, entities: &Entities, reset: bool) -> Str
         "{{\"ok\":true,\"secs\":{secs:.3},\"frames\":{frames},\"fps\":{fps:.2},\
          \"frame_ms\":{},\"update_ms\":{},\"entities\":{},\"systems\":{},\
          \"allocs_per_frame\":{:.1},\"alloc_bytes_per_frame\":{:.0},\
-         \"main_allocs_per_frame\":{:.1}}}",
+         \"main_allocs_per_frame\":{:.1},\"gpu\":{}}}",
         spread(&probe.frame_ms),
         spread(&probe.update_ms),
         entities.count_spawned(),
@@ -312,6 +337,7 @@ pub(super) fn answer(probe: &mut Probe, entities: &Entities, reset: bool) -> Str
         per_frame(count - count0),
         per_frame(bytes - bytes0),
         per_frame(main - main0),
+        gpu_passes(gpu),
     );
     if reset {
         let systems = probe.systems;
@@ -321,6 +347,42 @@ pub(super) fn answer(probe: &mut Probe, entities: &Entities, reset: bool) -> Str
         };
     }
     body
+}
+
+/// What each render pass cost over the frames the diagnostics still hold
+/// (Bevy's last 120): its GPU time in milliseconds, the median and the mean,
+/// and the fragments it shaded. Empty unless `BAYLEE_DEV_GPU=1`, and on a
+/// backend without timestamps.
+fn gpu_passes(store: Option<&DiagnosticsStore>) -> String {
+    let mut passes: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for diagnostic in store.into_iter().flat_map(DiagnosticsStore::iter) {
+        let path = diagnostic.path().as_str();
+        let Some(pass) = path
+            .strip_prefix("render/")
+            .and_then(|rest| rest.strip_suffix("/elapsed_gpu"))
+        else {
+            continue;
+        };
+        #[expect(clippy::cast_possible_truncation)] // milliseconds of one frame
+        let ms: Vec<f32> = diagnostic.values().map(|v| *v as f32).collect();
+        let fragments = store
+            .and_then(|store| {
+                store.get(&bevy::diagnostic::DiagnosticPath::new(format!(
+                    "render/{pass}/fragment_shader_invocations"
+                )))
+            })
+            .and_then(bevy::diagnostic::Diagnostic::average)
+            .unwrap_or(0.0);
+        passes.insert(
+            pass.to_string(),
+            format!("{{\"ms\":{},\"fragments\":{fragments:.0}}}", spread(&ms)),
+        );
+    }
+    let body: Vec<String> = passes
+        .iter()
+        .map(|(pass, cost)| format!("\"{pass}\":{cost}"))
+        .collect();
+    format!("{{{}}}", body.join(","))
 }
 
 /// `/allocs {"every":N}`: starts keeping the call stack of every N-th
@@ -489,8 +551,67 @@ fn sites_of(trace: &str) -> (String, String) {
     (ours, first)
 }
 
+/// `"shadow"`: every box shadow of the interface, for as long as it is hidden.
+fn hide_shadows(
+    hidden: Res<Hidden>,
+    mut commands: Commands,
+    shadows: Query<(Entity, &BoxShadow)>,
+    mut kept: Local<HashMap<Entity, BoxShadow>>,
+) {
+    if hidden.0.contains("shadow") {
+        for (entity, shadow) in &shadows {
+            kept.insert(entity, shadow.clone());
+            commands.entity(entity).try_remove::<BoxShadow>();
+        }
+    } else {
+        for (entity, shadow) in kept.drain() {
+            commands.entity(entity).try_insert(shadow);
+        }
+    }
+}
+
+/// Takes away the nodes whose interface material `/hide` names by its type
+/// (`"SnowMaterial"`), as they stand at that moment, and gives them back.
+fn hide_by_name(world: &mut World, mut kept: Local<HashMap<Entity, (String, Visibility)>>) {
+    let hidden = world.resource::<Hidden>().0.clone();
+    let shown: Vec<Entity> = kept
+        .iter()
+        .filter(|(_, (kind, _))| !hidden.contains(kind))
+        .map(|(entity, _)| *entity)
+        .collect();
+    for entity in shown {
+        if let Some((_, was)) = kept.remove(&entity)
+            && let Some(mut visibility) = world.get_mut::<Visibility>(entity)
+        {
+            *visibility = was;
+        }
+    }
+    let Some(types) = world.get_resource::<AppTypeRegistry>().cloned() else {
+        return;
+    };
+    let named: Vec<_> = world
+        .components()
+        .iter_registered()
+        .filter_map(|(id, it)| Some((id, super::layers::material(&types, it.type_id())?)))
+        .filter(|(_, kind)| hidden.contains(kind))
+        .collect();
+    for (component, kind) in named {
+        let mut nodes = QueryBuilder::<(Entity, &mut Visibility)>::new(world)
+            .with_id(component)
+            .build();
+        for (entity, mut visibility) in nodes.iter_mut(world) {
+            if *visibility != Visibility::Hidden {
+                kept.insert(entity, (kind.clone(), *visibility));
+                *visibility = Visibility::Hidden;
+            }
+        }
+    }
+}
+
 /// `/hide {"what":"felt","hidden":true}`: takes a kind of drawing away (or
-/// gives it back), answering with every kind now hidden.
+/// gives it back), answering with every kind now hidden. An interface material
+/// goes by its type's name as well (`"SnowMaterial"`), the interface's box
+/// shadows by `"shadow"`.
 pub(super) fn set_hidden(hidden: &mut Hidden, what: &str, on: bool) -> String {
     if on {
         hidden.0.insert(what.to_string());
@@ -502,8 +623,15 @@ pub(super) fn set_hidden(hidden: &mut Hidden, what: &str, on: bool) -> String {
 }
 
 /// `/msaa {"samples":1}`: every camera's multisampling, for measuring what it
-/// costs. Answers with what was set.
-pub(super) fn set_msaa(cameras: &mut Query<&mut Msaa, With<Camera>>, samples: u32) -> String {
+/// costs, and with `"fxaa":true` or `false` the other kind of smoothing on or
+/// off. A client that chooses for itself may choose again after a few seconds.
+/// Answers with what was set.
+pub(super) fn set_msaa(
+    commands: &mut Commands,
+    cameras: &mut Query<(Entity, &mut Msaa, Has<Camera3d>), With<Camera>>,
+    samples: u32,
+    fxaa: Option<bool>,
+) -> String {
     let msaa = match samples {
         1 => Msaa::Off,
         2 => Msaa::Sample2,
@@ -512,17 +640,72 @@ pub(super) fn set_msaa(cameras: &mut Query<&mut Msaa, With<Camera>>, samples: u3
         _ => return "{\"error\":\"samples must be 1, 2, 4 or 8\"}".to_string(),
     };
     let mut set = 0;
-    for mut camera in cameras.iter_mut() {
+    for (entity, mut camera, scene) in cameras.iter_mut() {
         *camera = msaa;
+        match fxaa {
+            Some(true) if scene => {
+                commands.entity(entity).try_insert(Fxaa::default());
+            }
+            Some(false) => {
+                commands.entity(entity).try_remove::<Fxaa>();
+            }
+            _ => {}
+        }
         set += 1;
     }
     format!("{{\"ok\":true,\"samples\":{samples},\"cameras\":{set}}}")
+}
+
+/// `/scene {"own":true,"scale":0.5}`: how the table's scene is drawn, for
+/// measuring what each way costs: in our one pass or in Bevy's two, and how
+/// large (`scenepass`); `"own":null` leaves the way to the graphics chip.
+/// Answers with what is set.
+#[allow(clippy::option_option)] // `own` left out, null and a value: three things.
+pub(super) fn set_scene(
+    pass: Option<&mut ScenePass>,
+    own: Option<Option<bool>>,
+    scale: Option<f32>,
+) -> String {
+    let Some(pass) = pass else {
+        return "{\"error\":\"this client draws no table\"}".to_string();
+    };
+    let want = ScenePass {
+        own: own.unwrap_or(pass.own),
+        scale: scale.unwrap_or(pass.scale),
+    };
+    if !(0.1..=1.0).contains(&want.scale) {
+        return "{\"error\":\"scale must be 0.1 to 1\"}".to_string();
+    }
+    if *pass != want {
+        *pass = want;
+    }
+    let own = want
+        .own
+        .map_or("null", |own| if own { "true" } else { "false" });
+    format!("{{\"ok\":true,\"own\":{own},\"scale\":{}}}", want.scale)
 }
 
 /// The entities one kind of drawing is made of.
 type HiddenQuery<'w, 's, C> = Query<'w, 's, (Entity, &'static mut Visibility), With<C>>;
 /// What each hidden entity's visibility was before it was hidden.
 type Kept<'s> = Local<'s, HashMap<Entity, Visibility>>;
+
+/// What `/executor` asked of the render world: its schedules on one thread.
+#[derive(Resource, Clone, Copy)]
+pub(super) struct RenderExecutor(pub(super) bool);
+
+fn set_render_executor(
+    asked: bevy::render::Extract<Option<Res<RenderExecutor>>>,
+    mut schedules: ResMut<Schedules>,
+    mut set: Local<Option<bool>>,
+) {
+    if let Some(RenderExecutor(single)) = asked.as_deref().copied()
+        && *set != Some(single)
+    {
+        set_executor(&mut schedules, single);
+        *set = Some(single);
+    }
+}
 
 /// `/executor {"single":true}`: every main-world schedule but the one
 /// running this on one thread, or (`false`) back on the task pool — to
@@ -546,6 +729,10 @@ pub(super) fn set_executor(schedules: &mut Schedules, single: bool) -> String {
 /// `/hide {"what":"rest"}`: everything on its table is drawn as a layer of
 /// its own though nothing touches it, which must look like the painting.
 fn send_the_home_away(hidden: Res<Hidden>, mut commands: Commands) {
+    // `"soft_shadow"`: ours hidden is Bevy's own shader shown.
+    commands.insert_resource(baylee_client_table::softshadow::AsBevy(
+        hidden.0.contains("soft_shadow"),
+    ));
     if hidden.0.contains("rest") {
         commands.insert_resource(crate::lobby::home::Restless);
     } else {

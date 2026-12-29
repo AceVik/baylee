@@ -29,8 +29,18 @@ impl Client {
 
     /// Holds a button for this long.
     pub fn pad_hold(&self, button: &str, time: Duration) -> Result<()> {
-        self.pad(&json!({"down": button}))?;
+        self.pad_down(button)?;
         sleep(time);
+        self.pad_up(button)
+    }
+
+    /// Presses a button and keeps it down.
+    pub fn pad_down(&self, button: &str) -> Result<()> {
+        self.pad(&json!({"down": button}))
+    }
+
+    /// Lets go of a button that is held.
+    pub fn pad_up(&self, button: &str) -> Result<()> {
         self.pad(&json!({"up": button}))
     }
 

@@ -58,7 +58,8 @@ struct Seed {
     past: crate::staged::Past,
     /// Pictures by tag: `"still"` or `"moving"`.
     portraits: std::collections::BTreeMap<String, String>,
-    /// Optional 3D table theme override: `"standard"` or `"ranked:<0..=11>"`.
+    /// Optional 3D table theme override: `"standard"`, `"ranked:<0..=11>"`,
+    /// `"advent:<door>"`, or `"adventure:town"`, `forest` or `vault`.
     table_theme: Option<String>,
     /// `ranked_1v1`, `ffa_N`, `teams_N`, `seats:12132000` (0 = solo) or `clear`.
     arrival_preview: Option<String>,
@@ -319,6 +320,18 @@ pub(super) fn apply_visual_overrides(
             && let Ok(tier) = rest.parse::<u8>()
         {
             theme.0 = crate::feltmat::TableTheme::Ranked { tier: tier.min(11) };
+        } else if let Some(rest) = spec.strip_prefix("advent:")
+            && let Ok(door) = rest.parse::<u8>()
+        {
+            theme.0 = crate::feltmat::TableTheme::Advent { door: door.min(24) };
+        } else if let Some(place) = spec.strip_prefix("adventure:") {
+            use crate::feltmat::{Landscape, TableTheme};
+            theme.0 = match place {
+                "town" => TableTheme::Adventure(Landscape::Town),
+                "forest" => TableTheme::Adventure(Landscape::Forest),
+                "vault" => TableTheme::Adventure(Landscape::Vault),
+                _ => theme.0,
+            };
         }
     }
     #[cfg(not(target_arch = "wasm32"))]

@@ -5,17 +5,23 @@
 //!
 //! A link never acts by itself. `open` only brings the window forward.
 //! `signin` opens Baylee Central's sign-in where nobody is signed in. A
-//! gateway link asks first, with the address in full: signed in at Central,
-//! the gateway joins the account's list; signed out, Central's sign-in comes
-//! first and the question after it, and `‹` back from that sign-in asks for
-//! this device's list instead; signed in at a gateway with accounts of its
-//! own, or playing offline, it joins this device's list. A pairing link
-//! opens Central's sign-in as `signin` does and starts the sign-in from
-//! baylee.app over it (`central::pairing`), where nobody is signed in;
-//! anywhere else it says so and is dropped. An invite link asks Central who
-//! made the invite and then the player, signed in at Central
-//! (`invites::link`); signed out, Central's sign-in comes first, as for a
-//! challenge's link.
+//! pairing link does that too and starts the sign-in from baylee.app over it
+//! (`central::pairing`); where somebody is signed in it says so and is
+//! dropped.
+//!
+//! A gateway link and an invite link ask the player, and a challenge's link
+//! opens its page. Where nobody is signed in they wait: Central's sign-in,
+//! which they open unless it stands already, names what waits and lets the
+//! player drop it (`front::waiting`). What the player does there decides
+//! what comes next, by itself and once:
+//!
+//! - signed in at Central, a gateway joins the account's list, Central is
+//!   asked who made the invite (`invites::link`), the challenge opens;
+//! - past the form without an account, back with `‹`, playing offline, or
+//!   signed in at a gateway with accounts of its own, a gateway joins this
+//!   device's list. An invite and a challenge take an account at Central:
+//!   the player is told so, unless the form said it, and the link waits on
+//!   for a sign-in.
 
 use super::central::ACCOUNT_GATEWAYS;
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
@@ -23,16 +29,48 @@ use super::*;
 use crate::links::Arrived;
 use baylee_client_core::deeplink::Link;
 
-/// Follows the link that waits, once the lobby can.
+/// Where a link that waits for the player finds them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum At {
+    /// Signed in at Central.
+    Central,
+    /// Before Central's sign-in, which names the link.
+    Form,
+    /// Anywhere else, signed in or not.
+    Past,
+}
+
+/// What else can stand over the lobby and ask something.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct Over<'w> {
+    report: Option<Res<'w, crate::report::ReportDesk>>,
+    manage: Option<Res<'w, super::manage::Page>>,
+}
+
+impl Over<'_> {
+    fn asks(&self) -> bool {
+        self.report
+            .as_ref()
+            .is_some_and(|desk| desk.holds_keyboard())
+            || self
+                .manage
+                .as_ref()
+                .is_some_and(|page| page.asks_something())
+    }
+}
+
+/// Follows the link that waits, once the lobby can. `front::waiting::hear` ran
+/// before it.
 pub(super) fn follow(
     mut state: ResMut<LobbyState>,
     mut arrived: ResMut<Arrived>,
     mailbox: Res<Mailbox>,
     host: Option<Res<crate::social::SocialHost>>,
+    over: Over,
 ) {
     // An invite link's answers from Central: its question waits, as a
     // link does, until nothing else is open.
-    let may_ask = at_rest(&state);
+    let may_ask = at_rest(&state) && !over.asks();
     super::invites::link::answers(&mut state, host.as_deref(), may_ask);
     // Read through `Deref` first: a frame with nothing to do writes nothing.
     let Some(link) = arrived.link.clone() else {
@@ -46,7 +84,7 @@ pub(super) fn follow(
         super::central::link_followed();
         return;
     }
-    if !at_rest(&state) {
+    if !at_rest(&state) || over.asks() {
         return;
     }
     let done = match link {
@@ -57,61 +95,88 @@ pub(super) fn follow(
             }
             true
         }
-        Link::AddGateway(url) => propose(&mut state, url),
-        Link::Challenge(id) | Link::Tower(id) => {
-            if state.central_ready() {
-                state.link_asked_central = false;
-                state.hub = Hub::Challenges;
-                state.ensure_central_lobby(&mailbox);
-                super::challenges::ask(
-                    &mut state,
-                    if matches!(link, Link::Tower(_)) {
-                        baylee_client_core::challenges::Action::Tower(
-                            baylee_client_core::tower::Action::Season(id),
-                        )
-                    } else {
-                        baylee_client_core::challenges::Action::Select(id)
-                    },
-                );
-                true
-            } else if state.central_pending() {
-                false
-            } else if signed_out_at_the_door(&state) && !state.link_asked_central {
-                state.link_asked_central = true;
-                open_central(&mut state);
-                false
-            } else {
-                state.link_asked_central = false;
-                state.lobby.tell_refusal(Phrase::ChallengeSignIn, &[]);
+        Link::AddGateway(url) => match meet(&mut state) {
+            At::Form => false,
+            At::Central | At::Past => {
+                propose(&mut state, &url);
                 true
             }
-        }
+        },
+        Link::Challenge(_) | Link::Tower(_) | Link::Invite(_) => match meet(&mut state) {
+            At::Form => false,
+            At::Past => {
+                if !state.link_waits.told {
+                    state.link_waits.told = true;
+                    let needs = if matches!(link, Link::Invite(_)) {
+                        Phrase::InviteLinkSignIn
+                    } else {
+                        Phrase::ChallengeSignIn
+                    };
+                    state.lobby.tell_refusal(needs, &[]);
+                }
+                false
+            }
+            At::Central => {
+                match link {
+                    Link::Invite(link) => super::invites::link::look(&mut state, link),
+                    Link::Tower(id) => challenge(
+                        &mut state,
+                        &mailbox,
+                        baylee_client_core::challenges::Action::Tower(
+                            baylee_client_core::tower::Action::Season(id),
+                        ),
+                    ),
+                    Link::Challenge(id) => challenge(
+                        &mut state,
+                        &mailbox,
+                        baylee_client_core::challenges::Action::Select(id),
+                    ),
+                    _ => {}
+                }
+                true
+            }
+        },
         Link::Pair(link) => {
             super::central::pair(&mut state, &mailbox, link);
             true
-        }
-        Link::Invite(link) => {
-            if state.central_ready() {
-                state.link_asked_central = false;
-                super::invites::link::look(&mut state, link)
-            } else if state.central_pending() {
-                false
-            } else if signed_out_at_the_door(&state) && !state.link_asked_central {
-                state.link_asked_central = true;
-                open_central(&mut state);
-                state.lobby.tell(Phrase::InviteLinkSignIn, &[]);
-                false
-            } else {
-                state.link_asked_central = false;
-                state.lobby.tell_refusal(Phrase::InviteLinkSignIn, &[]);
-                true
-            }
         }
     };
     if done {
         arrived.link = None;
         super::central::link_followed();
     }
+}
+
+/// Opens a challenge's page, or an expedition's.
+fn challenge(
+    state: &mut LobbyState,
+    mailbox: &Mailbox,
+    action: baylee_client_core::challenges::Action,
+) {
+    state.hub = Hub::Challenges;
+    state.ensure_central_lobby(mailbox);
+    super::challenges::ask(state, action);
+}
+
+/// Where the link finds the player. Nobody signed in anywhere is brought to
+/// Central's sign-in, once a link.
+fn meet(state: &mut ResMut<LobbyState>) -> At {
+    if state.central_ready() {
+        return At::Central;
+    }
+    // Offline play leaves the form a launch opened standing behind it, so
+    // that Central's sign-in is pending is not enough.
+    let before_the_form = before_a_sign_in(state);
+    if !before_the_form || (state.link_waits.told && !state.central_pending()) {
+        return At::Past;
+    }
+    if !state.central_pending() {
+        open_central(state);
+    }
+    if !state.link_waits.told {
+        state.link_waits.told = true;
+    }
+    At::Form
 }
 
 /// Nothing is open over the lobby and nothing is under way: a question may
@@ -138,14 +203,18 @@ fn at_rest(state: &LobbyState) -> bool {
         )
 }
 
+/// The player stands before a sign-in: with no session at a gateway, and not
+/// playing offline.
+pub(super) fn before_a_sign_in(state: &LobbyState) -> bool {
+    state.lobby.token().is_none()
+        && state.offline.is_none()
+        && matches!(state.lobby.screen(), Screen::SignIn { .. })
+}
+
 /// Nobody is signed in, anywhere: not at Central (nor on its way), not at a
 /// gateway, not playing offline.
 fn signed_out_at_the_door(state: &LobbyState) -> bool {
-    !state.central_ready()
-        && !state.central_pending()
-        && state.lobby.token().is_none()
-        && state.offline.is_none()
-        && matches!(state.lobby.screen(), Screen::SignIn { .. })
+    !state.central_ready() && !state.central_pending() && before_a_sign_in(state)
 }
 
 /// Central's sign-in, with `‹` back to the device's gateways.
@@ -156,36 +225,25 @@ pub(super) fn open_central(state: &mut LobbyState) {
     super::central::from_link(state);
 }
 
-/// A gateway link: the question, or what stands before it. Answers whether
-/// the link is done with.
-pub(super) fn propose(state: &mut LobbyState, url: String) -> bool {
+/// A gateway link's question, or why there is none. Signed in at Central the
+/// gateway joins the account's list, otherwise the device's.
+pub(super) fn propose(state: &mut LobbyState, url: &str) {
     // The live gateway's former address is asked about, and saved, by
     // today's (`gateway_list::moved`), as a typed one is.
-    let url = gateway_list::moved(&url).to_string();
-    if state.central_pending() {
-        // Signing in at Central: asked once the account's list is back.
-        return false;
-    }
-    if signed_out_at_the_door(state) && !state.link_asked_central {
-        state.link_asked_central = true;
-        open_central(state);
-        // The form says why it is up, and what `‹` does instead.
-        state.lobby.tell(Phrase::LinkGatewaySignInFirst, &[&url]);
-        return false;
-    }
-    state.link_asked_central = false;
-    // Signed in at Central this is the account's list, otherwise the
-    // device's: the list the player is using.
-    if state.gateways.contains(&url) {
+    let url = gateway_list::moved(url).to_string();
+    let account = state.central_ready();
+    let list = if account {
+        &state.gateways[..]
+    } else {
+        state.device_gateways()
+    };
+    if list.contains(&url) {
         state.lobby.tell(Phrase::LinkGatewayKnown, &[&url]);
-        return true;
-    }
-    if state.central_ready() && state.gateways.len() >= ACCOUNT_GATEWAYS {
+    } else if account && list.len() >= ACCOUNT_GATEWAYS {
         state.lobby.tell_refusal(Phrase::LinkGatewayListFull, &[]);
-        return true;
+    } else {
+        state.confirmation = Some(confirm::Destructive::AddGateway(url));
     }
-    state.confirmation = Some(confirm::Destructive::AddGateway(url));
-    true
 }
 
 #[cfg(test)]
@@ -200,12 +258,20 @@ mod tests {
         ))
         .init_resource::<Arrived>()
         .init_resource::<Mailbox>()
-        .add_systems(Update, follow);
+        .add_systems(Update, (front::waiting::hear, follow).chain());
         app
     }
 
     fn send(app: &mut App, link: Link) {
         app.world_mut().resource_mut::<Arrived>().link = Some(link);
+        app.update();
+    }
+
+    /// The link meets nobody, and the player goes back from the sign-in it
+    /// opened.
+    fn send_and_go_back(app: &mut App, link: Link) {
+        send(app, link);
+        app.world_mut().resource_mut::<LobbyState>().leave_gateway();
         app.update();
     }
 
@@ -229,7 +295,7 @@ mod tests {
         assert!(state(&app).central_pending(), "Central's sign-in is up");
         assert!(state(&app).central_bound(), "with a way back");
         assert!(
-            state(&app).lobby.status().contains(ORIGIN),
+            state(&app).link_waits.told,
             "the form says which gateway waits"
         );
         assert_eq!(asking(&app), None, "nothing is asked over the sign-in");
@@ -281,12 +347,9 @@ mod tests {
         let mut app = lobby();
         app.world_mut()
             .resource_mut::<LobbyState>()
-            .link_asked_central = true;
-        app.world_mut()
-            .resource_mut::<LobbyState>()
             .gateways
             .push(ORIGIN.into());
-        send(&mut app, Link::AddGateway(ORIGIN.into()));
+        send_and_go_back(&mut app, Link::AddGateway(ORIGIN.into()));
         assert_eq!(asking(&app), None);
         assert!(app.world().resource::<Arrived>().link.is_none());
         assert!(state(&app).lobby.status().contains(ORIGIN));
@@ -299,12 +362,9 @@ mod tests {
         let mut app = lobby();
         app.world_mut()
             .resource_mut::<LobbyState>()
-            .link_asked_central = true;
-        app.world_mut()
-            .resource_mut::<LobbyState>()
             .gateways
             .push(gateway_list::PINNED.into());
-        send(&mut app, Link::AddGateway(gateway_list::KEYED.into()));
+        send_and_go_back(&mut app, Link::AddGateway(gateway_list::KEYED.into()));
         assert_eq!(asking(&app), None);
         assert!(app.world().resource::<Arrived>().link.is_none());
         assert!(state(&app).lobby.status().contains(gateway_list::PINNED));
@@ -474,10 +534,7 @@ mod tests {
     #[test]
     fn yes_asks_the_address_and_only_a_gateway_that_answers_is_saved() {
         let mut app = lobby();
-        app.world_mut()
-            .resource_mut::<LobbyState>()
-            .link_asked_central = true;
-        send(&mut app, Link::AddGateway(ORIGIN.into()));
+        send_and_go_back(&mut app, Link::AddGateway(ORIGIN.into()));
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         let Some(confirm::Destructive::AddGateway(url)) = state.confirmation.take() else {
             panic!("asked");

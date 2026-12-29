@@ -524,6 +524,12 @@ overtake that frame, so it waits for it, two seconds at most. What an ended
 client does not do is send its chat history to Central; it goes with the next
 change of it, whole.
 
+A deck deleted less than six seconds ago still has its Undo. Leaving the
+client's screen ends that as leaving the Decks screen does: the deletion is
+sent in the last frame, and the frame waits for the answer, one second at most
+(`lobby/decks/undo.rs`). With no answer by then the process may end before the
+server has heard of it, and the deck is there again.
+
 **The address depends on where the client runs**, and this is the part that is
 guessed wrong:
 
@@ -749,7 +755,12 @@ The decoder wakes as ring slots become available or playback changes.
 The renderer selects the nearest mobile frame and records the plane
 copies in Bevy's frame encoder. At most eight staging buffers are in
 flight or ready for reuse. After the menu settles, phones match the
-track's 30 fps until the next interaction. To measure this on a device,
+track's 30 fps until the next interaction. A table rests the same way three
+seconds after the last thing moved, and a finger, held or moving, brings the
+full rate back. Its scene is drawn at three quarters of the window's size to
+begin with (`docs/client.md`, *Table resolution*), and everything the render
+world does runs on one thread. What that saves is measured in
+`docs/perf-client.md` §"The phone". To measure this on a device,
 build with `CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=0 cargo dev android`
 and sample the activity's actual presentation timestamps after warm-up.
 
@@ -790,7 +801,7 @@ has been seen on it.
 | Ranked | the queue joined and left, standings, the profile's pages | a Ranked game |
 | Tower | expedition, purchase, item equipped, duel, the choice of spoils | the shop after it |
 | Daily | won, and marked as done | Weekly, Advent, a reward |
-| Invites and links | link made and copied; a gateway's `baylee:` link with the client running and not, an invite's with it running | accepting somebody else's invite |
+| Invites and links | link made and copied; a gateway's `baylee:` link with the client running and not, an invite's with it running; both named on the sign-in the link started, the gateway asked about after *Play offline* and without an account, and dropped there | accepting somebody else's invite |
 | Settings | changed, found again on a new device | |
 | Profile pictures | chosen, cropped, saved; another player's in the list, at the seat and before the game | the rank badge: nobody had a rank |
 | Administration | tables, players, ladder | the overview, whose answer the client of that day could not read on any platform; the other sections |

@@ -280,11 +280,18 @@ is sent by the client itself just before zero) and
 `data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
 `example_table` show).
 
+`BAYLEE_DEV_GPU=1` has a `dev-control` client time its render passes on the
+graphics card, for `/perf` (`docs/perf-client.md`).
+
 `BAYLEE_DEV_NOW` (`2026-12-31T23:59:50`, local time) is the moment at which a
 `dev-control` client's clock for the holidays starts; it runs on from there. A
 bad one is named in the log and left aside. `POST /season` of the harness sets it while the client
 runs (`{"at":"2027-01-01T00:00:20"}`), with `"watched":true` as if that second
 came while somebody looked on, and `{}` gives the real clock back.
+
+`BAYLEE_DEV_RENDER_THREADS=many` runs the render world's schedules on Bevy's
+pool from the first frame on, as the desktop's are, where a phone's run on one
+thread: for measuring what a start costs either way.
 
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 

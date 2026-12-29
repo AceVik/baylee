@@ -158,12 +158,12 @@ outside current release requirements.
 > Within one section about one surface the bare word is right, and mixing the
 > two words for that one surface a line apart is the thing to avoid.
 
-The current table uses warm golden-hour daylight, cool cloud shadows, and
-an indigo night with moving aurora and stars. The sky's eased day/night value
-also grades the glass. Rules day/night still overrides the ambient preference.
-The old land-driven atmosphere renderer and its full-table blended shader have
-been removed; atmosphere intensity now controls the sky's aurora and sparks.
-The lobby backdrop remains separate from the duel.
+Behind the table stands the hour of the player's own clock
+(§"The sky behind the table"). Its eased day/night value also grades the
+glass. Rules day/night still overrides the ambient preference. The old
+land-driven atmosphere renderer and its full-table blended shader have been
+removed; atmosphere intensity now controls the sky's aurora and sparks. The
+lobby backdrop remains separate from the duel.
 
 `felt.wesl` draws polished smoked glass over a slab of midnight mineral that
 channels are cut into, with water and molten rock standing in their beds
@@ -585,10 +585,10 @@ The shade is folded with the mat's light into one straight-alpha colour and
 fades with the seat (`accent.w`). Both resolve
 fine details against the pixel footprint rather than assuming a resolution.
 
-The sky is graded independently: open blue daylight with warm cloud edges by
-day, blue-black air and distant drifting mist at night. Daylight also raises
-the mineral table’s exposure; the existing night grade is preserved. It shares the table's cool shadows
-and warm accents, but **there is no full-screen colour filter on card art**.
+The sky is graded independently (§"The sky behind the table"). Daylight also
+raises the mineral table’s exposure; the existing night grade is preserved. The
+sky shares the table's cool shadows and warm accents, but **there is no
+full-screen colour filter on card art**.
 The unlit card pipeline and the existing day/night preference are unchanged.
 All decorative shader clocks use the existing motion multiplier, so reduced
 motion retains the material without the travel or shimmer.
@@ -711,11 +711,59 @@ give them depth without moving their silhouettes. Black uses muted amethyst.
 The shader no longer evaluates layered erosion noise per stone; ring wear
 is also bounded to the centre instead of sampled across the entire table.
 
-The sky adds sun rays, moonlit aurora curtains and distant hazy ridges.
-Day/night transitions move the celestial bodies and carry the table's
-lighting, dust and soft shafts through the same eased exposure. The two
-speeds remain: slow ambient changes, faster rules-driven changes. Reduce
-motion freezes decorative animation; atmosphere Off removes the air pass.
+Day/night transitions move the sun and the moon and carry the table's
+lighting, dust and soft shafts through the same eased exposure
+(§"The sky behind the table"). The two speeds remain: slow ambient changes,
+faster rules-driven changes. Reduce motion freezes decorative animation;
+atmosphere Off removes the air pass.
+
+### The sky behind the table
+
+`baylee_client_core::sky` decides what the sky looks like, and
+`shaders/sky.wesl` draws it, on one quad behind everything else, in screen
+space. The two upper corners of the window, the narrow wedges below them and,
+dimly, the hand's glass are all of it that a duel leaves open: whatever is
+worth seeing goes there.
+
+**The hour.** `phase(mode, hour)` gives the sun's height and whether the day
+rises or sinks. The hour is the player's own, by the zone their device keeps
+(`wallclock`). `palette(phase)` mixes the colours from a table of named moments:
+night, the last blue, the blue hour, sunset, gold, white light, day, high noon,
+and for a morning first light, sunrise and early light. A morning is cool, clear
+and rose, with mist between the hills; an evening goes from gold to violet and
+lights its clouds from below. The shader holds no colour of the hour. Tests
+hold every minute of a day to it: nothing as bright as a card, nothing black,
+the air deeper upwards, blue at night, no step from one minute to the next.
+
+**A change** is not a dissolve. The sun goes down through gold and the blue
+hour, or comes up through rose, from where the sky stands (`Passage`): six
+seconds for a change of setting, 1.2 for the game's own day and night, which
+overrules the hour for as long as there is one. With reduced motion the new sky
+is there at once, and nothing in it moves.
+
+**What it is made of.** Two decks of cloud, a few large ones overhead and many
+small ones towards the horizon, crisp on the side the light falls on and soft
+on the other; four rows of hills in haze; by night many faint stars and a few
+bright ones from blue-white to amber, an arch of Milky Way through both upper
+corners, a crescent moon with a halo, clouds with a silver rim near it, and a
+breath of aurora. A star has a size in points, so a small window shows fewer of
+them and not finer ones.
+
+**What it costs** is kept down by three rules, and `docs/perf-client.md`
+§"The sky behind the table" has the numbers:
+
+- It is drawn after the opaque table in the same pass (`AlphaMode::Mask`,
+  no `discard`, no depth written), so a covered pixel is not shaded.
+- No field is summed per pixel. Clouds, hills and Milky Way read one tiling
+  512 × 512 picture of noise (`client-core::tilenoise`), painted at start a few
+  rows a frame. Any shader may read it (`TileNoise`).
+- Effects `Low` builds a simpler pipeline (`SIMPLE`): one deck of cloud, no
+  look towards the light, no aurora. A themed table builds another (`THEMED`); the
+  standard one holds nothing of either.
+
+Every drift is a whole number of tiles in an hour, because the renderer's clock
+starts again after one, and a last half step of a byte of fixed grain keeps the
+gradients free of stripes.
 
 Seat information uses a large life total beside a two-line identity, four
 quiet count cells, and a labelled phase timeline with the current step
@@ -12140,12 +12188,20 @@ mute and the turn cue keep their own controls. The desktop login's power
 button and the gateway and lobby account menus can quit Baylee, and an
 active account can sign out through the same account menu.
 *Frame rate at rest* (Bildrate in Ruhe, 30 · 60; Low and Medium 30, High
-and Ultra 60) is what a table eases to two seconds after the last input
-and the last thing the game did; at or above the frame limit it does not
+and Ultra 60) is what a table eases to after the last input and the last
+thing the game did, on a phone after three seconds, on a desktop after two
+minutes; at or above the frame limit it does not
 ease at all, so 60 under Medium is the table as it paced before the row
 (`graphics::RestLimit`, `at_a_rest_rate_of_sixty_the_table_never_eases_down`);
 a file from before it takes its preset's, and it is drawn where the frame
-limit is. Show frame rate is a corner counter. Controls rebinds the shell's keys
+limit is. *Table resolution* (Automatic · 100 · 75 · 60 %) is the size the 3D
+scene is drawn at; the interface over it always has the window's own
+(`graphics::SceneSize`, `scenepass.rs`). Automatic goes by the measured frame
+time (`graphics::LoadWindow`): a phone starts at 75, goes to 60 while time is
+short and up a step after a calm minute, longer each time it had to come back;
+a desktop starts at 100 and keeps a step only if it made the frames faster; a
+browser stays at 100. A number the player chose is kept. Show frame rate is a
+corner counter. Controls rebinds the shell's keys
 (`KEYBOARD.md` §5): a chord another live action holds is refused naming
 it, nothing written, and the same key again (or *Take it*) moves it
 (`a_rebind_conflict_is_refused_with_its_reason_and_then_taken`).
@@ -14484,20 +14540,31 @@ named by its program and settings folder, and ends if a client took it.
 are read; the latest waits (`links::Arrived`) and the window comes
 forward, never in a passive dev-control run. The lobby follows it only
 at rest: not in a game or replay (the lobby's systems do not run there),
-not over another question, the terms or About, not while a request or an
-address check is under way. `open` does nothing more. `signin` opens
+not over another question (the report form's and the administration's
+included), the terms or About, not while a request or an address check is
+under way. `open` does nothing more. `signin` opens
 Central's sign-in when nobody is signed in anywhere, with `‹` back to the
 device's gateways, and no gateway is entered after it: the account's list
 is shown. A gateway link:
 
 - signed in at Central: asks at once, and the gateway joins the account's
   list (`sync_gateways`, `Account::save`; refused when it holds 128);
-- signed out: opens Central's sign-in first and keeps the link; after the
-  sign-in (and Central's terms) it asks for the account's list; back with
-  `‹` instead, it asks for this device's list;
-- signed in at a gateway with its own accounts, or offline: asks for this
-  device's list;
+- signed out: opens Central's sign-in, unless it stands already (the form a
+  launch opens), and keeps the link; after the sign-in (and Central's terms)
+  it asks for the account's list;
+- past that form without an account, back from it with `‹`, playing offline,
+  or signed in at a gateway with its own accounts: asks for this device's
+  list. Offline play leaves Central's form open behind it; the gateway joins
+  the device's list all the same (`gateway_answered`);
 - already in that list: says so and asks nothing.
+
+**The link on the sign-in form** (`lobby/front/waiting.rs`). While a gateway's
+link, an invite's or a challenge's waits, Central's form names it in one line
+under the sign-in: "Sign in, and Baylee asks whether to add
+https://gateway.example.org to your account." The cross beside it ("Not now")
+drops the link. The line is no status: a refused sign-in leaves it standing.
+Each link is asked about once; a newer link replaces the one that waits. The
+line never carries an invite's code, and neither does `/state`.
 
 The question (`confirm::Destructive::AddGateway`) shows the address in
 full as it would be saved, says that gateways are run by other people and
@@ -14633,10 +14700,12 @@ to Central and nowhere else, and neither the log nor `/state` names it.
 - Accepted: Central makes the two friends (`RedeemFriendInvite`, never
   linking an address), and "You and Mara#002a are friends now." The
   contacts follow from Central's push as any new friend does.
-- Signed out: Central's sign-in comes first (with `‹` back), as for a
-  challenge's link, and the question after it. A guest, a gateway's own
-  account or offline play: "Sign in with your Baylee account to accept a
-  friend invite", and the link is dropped.
+- Signed out: Central's sign-in comes first and names what waits, as for a
+  gateway's or a challenge's link, and the question comes after it. Past that
+  form, for a guest, with a gateway's own account or offline: "Sign in with
+  your Baylee account to accept a friend invite", said once and not again to
+  a player who read it on the form. The link waits on, and the question comes
+  after the next sign-in at Central.
 
 ## Where a packaged desktop build finds its fonts
 
@@ -15197,8 +15266,10 @@ curl -s -XPOST localhost:28770/pause     -d '{}'
 curl -s -XPOST localhost:28770/step      -d '{"frames":6}'
 curl -s -XPOST localhost:28770/perf      -d '{"reset":true}'   # then again: the window's numbers
 curl -s -XPOST localhost:28770/hide      -d '{"what":"felt"}'  # {"hidden":false} gives it back
-curl -s -XPOST localhost:28770/msaa      -d '{"samples":1}'
-curl -s -XPOST localhost:28770/executor  -d '{"single":true}'
+curl -s -XPOST localhost:28770/msaa      -d '{"samples":1,"fxaa":false}'
+curl -s -XPOST localhost:28770/scene     -d '{"own":true,"scale":0.6}'   # {"own":null} asks the chip again
+curl -s -XPOST localhost:28770/layers    -d '{"x":500,"y":300}'
+curl -s -XPOST localhost:28770/executor  -d '{"single":true}'   # "render":true for the render world
 ```
 
 Use a fresh isolated configuration for each test client; never point agent
@@ -15262,15 +15333,28 @@ Gallery keyboard checks start in an offline or signed-in lobby. Shell panel
 contrast measurements exclude the separately rendered social controls;
 scroll checks aim around them rather than sending their wheel events to chat.
 
-The last four are for measuring, and `docs/perf-client.md` says how: `/perf`
+The last six are for measuring, and `docs/perf-client.md` says how: `/perf`
 reports frame time, main-schedule time, entities, systems and allocations per
 frame (a `dev-control` build counts allocations through its own global
 allocator) over the window since the last reset; `/hide` takes every entity
 of one material away (`felt`, `mat`, `card`, `floor`, `shell`, `plate`,
 `badge`, `marks`, `arrow`, `sky`, `vista`, `ambience`, `frontal`, `card_ui`,
-`shell_ui`, `chat_glass`), so one switch gives both a drawing's GPU cost and, by a
-full-frame diff, what it contributes to the picture. `home` puts the lobby
+`shell_ui`, `chat_glass`), an interface material by the name of its type
+(`SnowMaterial`), or every box shadow (`shadow`), so one switch gives both a
+drawing's GPU cost and, by a full-frame diff, what it contributes to the
+picture; `soft_shadow` gives Bevy's own shadow shader back (`softshadow.rs`).
+`/scene` draws the table in our one pass or in Bevy's two and at a part of the
+window's size (`scenepass.rs`), and `/layers` counts how often the interface
+paints each pixel and names what lies over a point. `home` puts the lobby
 of panels in the painted home's place, in the same window and run.
+`/perf` names each render pass's GPU time and shaded fragments under `gpu` when
+the client was started with `BAYLEE_DEV_GPU=1`.
+
+`/sky {"hour":19.2}` holds the sky behind the table at an hour, at once, or as a
+change of setting goes with `"ease":true`; `"pace":0.15` lets it go on by so
+many hours a second, which films an evening; `/sky {}` gives the player's clock
+back. `/seed {"table_theme":"adventure:town"}` (`forest`, `vault`),
+`"advent:<door>"`, `"ranked:<0..=11>"` or `"standard"` dresses the table.
 
 Three rows of `/state` measure the lobby rather than the table.
 `ui_rebuilds` counts how often the lobby despawned and redrew its whole tree,
@@ -16048,10 +16132,10 @@ hand-size discard keeps a live selected/required count in that extension;
 selected hand cards carry checkmarks and the confirmation names the number
 of cards to discard instead of saying “OK”.
 
-Ambient sky changes retain the slow six-second crossfade. An active game
-day/night designation overrides the ambient preference and settles in about
-1.2 seconds, including a warm dawn/dusk between endpoints. Reduced motion
-switches immediately. With no designation, the ambient preference applies.
+Ambient sky changes take six seconds, down through the dusk or up through the
+dawn. An active game day/night designation overrides the ambient preference and
+settles in 1.2 seconds, the same way. Reduced motion switches immediately. With
+no designation, the ambient preference applies (§"The sky behind the table").
 
 
 ### Printing identity and animated finishes (September 2026)

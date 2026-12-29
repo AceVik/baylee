@@ -33,9 +33,9 @@ impl Plugin for LobbyPlugin {
         app.add_message::<bevy::window::FileDragAndDrop>();
         crate::ambience::install(app);
         crate::rank_art::install(app);
-        // A deletion waiting for its Undo goes out as the client closes.
+        // A deletion waiting for its Undo goes out before the client can end.
         #[cfg(not(target_arch = "wasm32"))]
-        app.add_systems(Last, decks::flush_on_exit);
+        crate::leaving::on_leaving(app, decks::send_the_deletion);
         crate::leaving::on_leaving(app, decks::keep_the_edit);
         // The system runs short of memory during a game above all.
         app.add_systems(Update, thumbnails::let_go.after(thumbnails::load_art));
@@ -146,10 +146,11 @@ impl Plugin for LobbyPlugin {
         // it (a test) simply never hears one.
         app.init_resource::<crate::links::Arrived>();
         app.add_message::<crate::memory::LetGo>();
+        app.add_systems(Update, front::waiting::hear.after(poll).before(ui));
         app.add_systems(
             Update,
             links::follow
-                .after(poll)
+                .after(front::waiting::hear)
                 .before(ui)
                 .run_if(in_state(LobbyShown)),
         );

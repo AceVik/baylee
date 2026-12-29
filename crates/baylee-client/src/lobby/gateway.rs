@@ -321,11 +321,22 @@ impl LobbyState {
         if normalize(self.lobby.field(Field::Gateway)).as_ref() == Some(&url) {
             self.lobby.set_field(Field::Gateway, "");
         }
-        if self.gateways.contains(&url) {
+        let list = self.list_of_the_player();
+        if list.contains(&url) {
             return false;
         }
-        self.gateways.push(url);
+        list.push(url);
         true
+    }
+
+    /// The list a gateway joins: the one on screen, or this device's while
+    /// Central's sign-in stands open behind offline play and keeps it aside.
+    fn list_of_the_player(&mut self) -> &mut Vec<String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(central) = self.central.as_mut().filter(|c| c.handle.is_none()) {
+            return &mut central.local_gateways;
+        }
+        &mut self.gateways
     }
 
     /// The saved addresses nobody has asked yet, marked as being asked.

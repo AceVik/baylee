@@ -30,8 +30,10 @@
 //! the window pause at 0 fps (`UpdateMode::reactive_low_power(Duration::MAX)`),
 //! and never before it is first shown: nothing would wake it to be shown.
 
+use crate::scenepass::ScenePass;
 use baylee_client_core::graphics::{
-    AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, LoadWindow, Pace, Showing, VSync,
+    AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, LoadWindow, Pace, RestLimit,
+    SceneSize, Showing, VSync,
 };
 use bevy::anti_alias::fxaa::Fxaa;
 use bevy::input::gestures::{DoubleTapGesture, PanGesture, PinchGesture, RotationGesture};
@@ -39,7 +41,7 @@ use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseMotion, MouseWheel};
 use bevy::input::touch::TouchInput;
 use bevy::prelude::*;
-use bevy::render::renderer::RenderAdapterInfo;
+use bevy::render::renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice};
 use bevy::render::view::Msaa;
 use bevy::window::{
     CursorMoved, Monitor, OnMonitor, PresentMode, PrimaryMonitor, PrimaryWindow, WindowOccluded,
@@ -68,6 +70,11 @@ impl Default for InUse {
         Self(Graphics::of(Graphics::auto_preset("", MOBILE)))
     }
 }
+
+/// Whether this chip can draw the smoothing with two samples
+/// (`gpu::two_samples`). Not before it was asked, and never without one.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TwoSamples(pub bool);
 
 /// Whether ambient clocks pause (`Graphics::rests`): when hidden (minimised or
 /// occluded), or on an idle menu with ambient motion already disabled.
@@ -132,9 +139,12 @@ pub struct QualityPlugin;
 impl Plugin for QualityPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InUse>()
+            .init_resource::<TwoSamples>()
+            .add_systems(Startup, ask_the_chip)
             .add_message::<crate::shellkit::hands::PadSign>()
             .insert_resource(Watch {
                 behind: watched_from_behind(),
+                table_load: table_load(),
                 ..default()
             })
             .init_resource::<FilmOnly>()
@@ -182,14 +192,37 @@ impl Plugin for QualityPlugin {
         // The render schedule itself keeps its own executor: some of its
         // systems must reach the window on the main thread, which only the
         // multi-threaded executor arranges (a single-threaded one runs them
-        // on the render thread and AppKit aborts).
-        if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp)
-            && let Some(mut schedules) = render.world_mut().get_resource_mut::<Schedules>()
-            && let Some(extract) = schedules.get_mut(bevy::render::ExtractSchedule)
-        {
-            extract.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
+        // on the render thread and AppKit aborts), and a phone needs neither
+        // (`any_thread_may_draw`).
+        if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
+            let one_thread = MOBILE && any_thread_may_draw(render.world_mut());
+            if let Some(mut schedules) = render.world_mut().get_resource_mut::<Schedules>() {
+                let extract =
+                    bevy::ecs::schedule::ScheduleLabel::intern(&bevy::render::ExtractSchedule);
+                for (_, schedule) in schedules.iter_mut() {
+                    if one_thread || schedule.label() == extract {
+                        schedule.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
+                    }
+                }
+            }
         }
     }
+}
+
+/// Whether the render schedule may run on whichever thread it likes. Bevy says
+/// so itself: its system for the window's surface asks for the main thread
+/// where the platform wants that, on Apple's.
+///
+/// A phone then draws on one thread. On a Pixel 6 Pro the pool's four took
+/// 42 % of the client's processor time at an untouched table and spent more
+/// than a third of that on waking one another, and processor and graphics chip
+/// share one heat budget: a frame took 48 million cycles before and takes 30,
+/// at the same frame rate, and a start or a table's opening no longer
+/// (29.12.2026, `docs/perf-client.md` §"The phone").
+fn any_thread_may_draw(world: &mut World) -> bool {
+    let mut surfaces = IntoSystem::into_system(bevy::render::view::create_surfaces);
+    surfaces.initialize(world);
+    surfaces.is_send()
 }
 
 /// A display mode on trial (S4-7): the mode it replaced and the seconds
@@ -432,6 +465,7 @@ fn note_input(
     mut motions: MessageReader<MouseMotion>,
     mut wheels: MessageReader<MouseWheel>,
     mut touches: MessageReader<TouchInput>,
+    held: Option<Res<Touches>>,
     mut pads: MessageReader<crate::shellkit::hands::PadSign>,
     mut gestures: (
         MessageReader<PinchGesture>,
@@ -451,7 +485,9 @@ fn note_input(
         + gestures.1.read().count()
         + gestures.2.read().count()
         + gestures.3.read().count();
-    if touched > 0 {
+    // A finger that rests on the glass sends nothing, and is still there.
+    let held = held.is_some_and(|held| held.iter().next().is_some());
+    if touched > 0 || held {
         watch.last_input = time.elapsed_secs_f64();
     }
 }
@@ -546,12 +582,43 @@ fn watched_from_behind() -> bool {
     }
 }
 
+fn ask_the_chip(
+    adapter: Option<Res<RenderAdapter>>,
+    device: Option<Res<RenderDevice>>,
+    mut two: ResMut<TwoSamples>,
+) {
+    if let (Some(adapter), Some(device)) = (adapter, device) {
+        two.0 = crate::gpu::two_samples(&adapter, &device);
+    }
+}
+
+/// What gives a table relief: the size its scene is drawn at. A phone starts
+/// at three quarters, where a board's cards look as they do at the full size
+/// and a warm chip still has time enough. A further step makes their lines of
+/// text run together, so it waits until time is short, and one is taken back
+/// after a minute drawn at the full rate. A desktop starts at
+/// the window's own size, and a step has to make it faster. In a browser one
+/// step, the edges' samples: nobody has drawn a smaller scene there yet.
+const fn table_load() -> LoadWindow {
+    if MOBILE {
+        LoadWindow::with_steps(SceneSize::RELIEF, 60.).relieved(1)
+    } else if around::WEB {
+        LoadWindow::with_steps(1, 12.)
+    } else {
+        LoadWindow::with_steps(SceneSize::RELIEF, 60.).proving()
+    }
+}
+
 /// The settings in force: the device's choice, else its GPU's preset.
+#[allow(clippy::too_many_arguments)] // Bevy system: what they come from and go to
 fn resolve(
     settings: Option<Res<ClientSettings>>,
     adapter: Option<Res<RenderAdapterInfo>>,
     watch: Option<Res<Watch>>,
     film: Option<ResMut<FilmOnly>>,
+    two: Res<TwoSamples>,
+    pass: Option<ResMut<ScenePass>>,
+    mut drawn_at: Local<Option<f32>>,
     mut in_use: ResMut<InUse>,
 ) {
     let chosen = settings.as_deref().and_then(|s| s.graphics);
@@ -566,22 +633,39 @@ fn resolve(
         ));
     }
     let dear = around::shades_every_sample();
+    let relief = watch.map_or(0, |w| w.table_load.level());
+    let scale = want.scene_size.scale(if around::WEB { 0 } else { relief });
+    // Only when it changes, or the harness could not set it.
+    if let Some(mut pass) = pass
+        && *drawn_at != Some(scale)
+    {
+        pass.scale = scale;
+        *drawn_at = Some(scale);
+    }
     want.anti_aliasing = smoothing(
         want.anti_aliasing,
-        auto && (dear || watch.is_some_and(|w| w.table_load.constrained())),
-        around::WEB,
+        auto && (dear || (around::WEB && relief > 0)),
+        two.0,
     );
+    if scale < 1.0 && want.anti_aliasing == AntiAliasing::Fxaa {
+        // A smaller scene is enlarged where FXAA would stand (`scenepass`).
+        want.anti_aliasing = if dear {
+            AntiAliasing::Off
+        } else {
+            AntiAliasing::Msaa4
+        };
+    }
     in_use.set_if_neq(InUse(want));
 }
 
 /// The edge smoothing drawn for `asked`: samples only where they are to be had
 /// (`web` has no two), and none where the client chose them itself and they
 /// are too `dear`.
-fn smoothing(asked: AntiAliasing, dear: bool, web: bool) -> AntiAliasing {
+fn smoothing(asked: AntiAliasing, dear: bool, two: bool) -> AntiAliasing {
     if dear && asked.samples() > 1 {
         AntiAliasing::Fxaa
     } else {
-        asked.on(web)
+        asked.on(two)
     }
 }
 
@@ -864,7 +948,7 @@ fn pace(
     };
     let (pace, waking) = in_use.0.pace_for_monitor(showing, monitor_mhz);
     let (pace, waking) = if MOBILE {
-        mobile_film_pace(showing, pace, waking)
+        phone_pace(showing, in_use.0.rest_limit, (pace, waking))
     } else {
         (pace, waking)
     };
@@ -891,18 +975,31 @@ fn pace(
     }
 }
 
-fn mobile_film_pace(showing: Showing, pace: Pace, waking: bool) -> (Pace, bool) {
-    let fps = crate::vista::PHONE_FILM_FPS;
-    if showing.menu
-        && showing.picture
+/// A phone's pace: its processor and its graphics chip share one small heat
+/// budget, so it rests as soon as nothing moves, not after two minutes. A menu
+/// then draws at the rate of the film behind it, a table at the player's own
+/// limit for one at rest. A finger or anything that happens in the game wakes
+/// it at once.
+fn phone_pace(showing: Showing, rest: RestLimit, asked: (Pace, bool)) -> (Pace, bool) {
+    let film = showing.menu && showing.picture && !showing.still;
+    let fps = if film {
+        crate::vista::PHONE_FILM_FPS
+    } else {
+        rest.fps()
+    };
+    let faster = match asked.0 {
+        Pace::Unlimited => true,
+        Pace::Fps(rate) => rate > fps,
+        Pace::Paused => false,
+    };
+    if faster
+        && (film || !showing.menu)
         && showing.focused
-        && !showing.still
         && showing.untouched_secs >= baylee_client_core::graphics::MENU_SMOOTH_SECS
-        && matches!(pace, Pace::Fps(rate) if rate > fps)
     {
         (Pace::Fps(fps), true)
     } else {
-        (pace, waking)
+        asked
     }
 }
 
@@ -939,8 +1036,8 @@ mod tests {
         assert_eq!(smoothing(Msaa4, true, true), Fxaa);
         assert_eq!(smoothing(Off, true, true), Off);
         assert_eq!(smoothing(Msaa4, false, true), Msaa4);
-        assert_eq!(smoothing(Msaa2, false, true), Fxaa);
-        assert_eq!(smoothing(Msaa2, false, false), Msaa2);
+        assert_eq!(smoothing(Msaa2, false, false), Fxaa);
+        assert_eq!(smoothing(Msaa2, false, true), Msaa2);
     }
 
     /// Sixty pictures a second on a page: each is asked for in the middle of
@@ -973,7 +1070,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_settled_mobile_movie_limits_the_window_to_the_track_rate() {
+    fn a_phone_rests_as_soon_as_nothing_moves() {
         let film = Showing {
             menu: true,
             picture: true,
@@ -983,17 +1080,31 @@ mod tests {
             untouched_secs: baylee_client_core::graphics::MENU_SMOOTH_SECS,
         };
         assert_eq!(
-            mobile_film_pace(film, Pace::Fps(60), false),
+            phone_pace(film, RestLimit::Fps60, (Pace::Fps(60), false)),
             (Pace::Fps(30), true)
         );
         assert_eq!(
-            mobile_film_pace(film, Pace::Paused, true),
+            phone_pace(film, RestLimit::Fps60, (Pace::Paused, true)),
             (Pace::Paused, true)
+        );
+        let table = Showing {
+            menu: false,
+            picture: false,
+            ..film
+        };
+        assert_eq!(
+            phone_pace(table, RestLimit::Fps30, (Pace::Fps(60), false)),
+            (Pace::Fps(30), true)
+        );
+        // The player asked for a table that stays at 60.
+        assert_eq!(
+            phone_pace(table, RestLimit::Fps60, (Pace::Fps(60), false)),
+            (Pace::Fps(60), false)
         );
         for state in [
             Showing {
-                menu: false,
-                ..film
+                untouched_secs: 0.,
+                ..table
             },
             Showing {
                 picture: false,
@@ -1009,7 +1120,7 @@ mod tests {
             },
         ] {
             assert_eq!(
-                mobile_film_pace(state, Pace::Fps(60), false),
+                phone_pace(state, RestLimit::Fps30, (Pace::Fps(60), false)),
                 (Pace::Fps(60), false)
             );
         }
