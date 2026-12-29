@@ -2107,6 +2107,25 @@ path for the reboot's tests only). That service also brings a deploy hook,
 snapshot in `before-switch`: with it installed, a deploy does not switch
 without one.
 
+### When a release changes the page's site block
+
+Baylee's own page is served by a block an operator installs, and the run that deploys a
+release then holds the page to that release's block (`docs/central-login.md` §"Baylee's
+own page"). So the block is installed while the release waits staged, before the switch.
+See whether it changed with
+`git diff <deployed>..<staged> -- scripts/server/play-app.caddy`, then as root, from the
+staged release's checkout:
+
+1. `install -m644 scripts/server/play-app.caddy /etc/caddy/sites/play-app.caddy`
+2. `caddy validate --config /etc/caddy/Caddyfile`
+3. `systemctl reload caddy`
+
+An hourly check that falls between this and the switch still asks for the running
+release's block: it fails that one run and says that the block is another release's. So
+write a change to the block such that the page of the release before runs under it too.
+The gateway's copy of the page has a block of its own (`play.caddy`), which the deployer
+does not check: install that one in the same step.
+
 ### Clients between the gateway and their own update
 
 The gateway may be live before the client's packages are published. Its

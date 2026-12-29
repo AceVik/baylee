@@ -14880,7 +14880,8 @@ has no route under `/play` and a test keeps it so
 - **A hidden page plays on.** The game takes a step with each frame, and a
   browser asks a hidden page for none: a turn the player skips would keep the
   table waiting, and a ranked game must hear every few seconds that its seat is
-  taken. So `boot.js` starts `web/clock.js` in a worker, which beats four times a
+  taken. So `boot.js` starts `web/clock.js` (named by its content, as every script a
+  worker starts with) in a worker, which beats four times a
   second while the page is hidden, and each beat hands the game the frame it asked
   the browser for (`playOnWhileHidden`). Such a frame draws nothing
   (`standalone::page`). The page's own timers would not do, a browser slows them

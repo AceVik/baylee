@@ -306,13 +306,15 @@ Central's and reads Central's own document. As a hook:
 ```sh
 #!/bin/sh
 # /etc/baylee/deploy-hooks.d/40-page-gateways (root:root 0755)
-# At prepare nothing has changed yet, so a line that is refused stops the deploy
-# and leaves everything as it was, the old line included.
-set -eu
+# Most deploys have nothing to do with the page, so none waits for this: whatever
+# fails here, the old line stays and the log says so.
 [ "$1" = prepare ] || exit 0
-/opt/baylee-central/bin/central-service --page-gateways-stdin \
-    < /etc/baylee-central/migrate.json |
-    /opt/baylee/bin/baylee-deploy page-gateways /etc/caddy/baylee-page-gateways
+line=$(/opt/baylee-central/bin/central-service --page-gateways-stdin \
+    < /etc/baylee-central/migrate.json) &&
+    printf '%s\n' "$line" |
+    /opt/baylee/bin/baylee-deploy page-gateways /etc/caddy/baylee-page-gateways ||
+    echo "the page keeps its old line of gateways: Central gave no better one" >&2
+exit 0
 ```
 
 Put in the paths of your Central, its program and the document `--migrate-stdin`

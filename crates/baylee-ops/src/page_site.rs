@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail, ensure};
 
@@ -91,11 +92,15 @@ pub fn keep(printed: &str, file: &Path) -> Result<()> {
     Ok(())
 }
 
-/// How `curl` reaches a server of this machine's under the page's name.
-#[derive(Default)]
+/// How long all of the page's answers together may take.
+const WITHIN: Duration = Duration::from_secs(10);
+
+/// How `curl` reaches a server of this machine's under the page's name, and how long
+/// it may still try.
 struct Way {
     port: Option<u16>,
     authority: Option<PathBuf>,
+    until: Instant,
 }
 
 /// One answer: its headers, names in small letters, and its body.
@@ -106,9 +111,13 @@ struct Answer {
 
 /// Asks for `url` over HTTP/2 and nothing older.
 fn ask(url: &str, way: &Way) -> Result<Answer> {
+    let left = way.until.saturating_duration_since(Instant::now());
+    // Zero would be no limit at all.
+    ensure!(left.as_millis() > 0, "{url}: no answer in time");
     let mut curl = Command::new("curl");
     curl.args(["--http2", "--silent", "--show-error", "--include"])
-        .args(["--max-time", "30", "--proto", "=https"]);
+        .args(["--max-time", &format!("{:.3}", left.as_secs_f64())])
+        .args(["--proto", "=https"]);
     if let Some(port) = way.port {
         curl.args(["--resolve", &format!("play.baylee.app:{port}:127.0.0.1")]);
     }
@@ -183,7 +192,7 @@ fn asked(caddy: &str, origin: &str, way: &Way, printed: Option<&str>) -> Result<
         ensure!(same == reached, "{path} may reach {same:?}");
         Ok(())
     };
-    for attribute in ["src", "data-account"] {
+    for attribute in ["src", "data-account", "data-clock"] {
         let path = page
             .body
             .split_once(&format!(" {attribute}=\"/play/"))
@@ -192,7 +201,6 @@ fn asked(caddy: &str, origin: &str, way: &Way, printed: Option<&str>) -> Result<
             .with_context(|| format!("the page names no {attribute}"))?;
         same_policy(path)?;
     }
-    same_policy("clock.js")?;
     Ok(reached)
 }
 
@@ -207,7 +215,12 @@ pub fn check(caddy: &str, origin: &str, printed: Option<&Path>) -> Result<String
         .map(|file| std::fs::read_to_string(file).with_context(|| file.display().to_string()))
         .transpose()?;
     let origin = origin.trim_end_matches('/');
-    asked(caddy, origin, &Way::default(), printed.as_deref())
+    let way = Way {
+        port: None,
+        authority: None,
+        until: Instant::now() + WITHIN,
+    };
+    asked(caddy, origin, &way, printed.as_deref())
 }
 
 #[cfg(test)]
@@ -307,10 +320,10 @@ mod tests {
         for (name, body) in [
             (
                 "index.html",
-                r#"<script src="/play/boot.js" data-account="/play/account-1.js"></script>"#,
+                r#"<script src="/play/boot.js" data-account="/play/account-1.js" data-clock="/play/clock-1.js"></script>"#,
             ),
             ("boot.js", "1"),
-            ("clock.js", "1"),
+            ("clock-1.js", "1"),
             ("account-1.js", "1"),
         ] {
             std::fs::write(page.join(name), body).unwrap();
@@ -341,12 +354,15 @@ mod tests {
                 .spawn()
                 .unwrap(),
         );
-        let way = Way {
-            port: Some(https),
-            authority: Some(at("storage/pki/authorities/local/root.crt")),
-        };
         let origin = format!("https://play.baylee.app:{https}");
-        let ask = |printed| asked(&snippet(), &origin, &way, printed);
+        let ask = |printed| {
+            let way = Way {
+                port: Some(https),
+                authority: Some(at("storage/pki/authorities/local/root.crt")),
+                until: Instant::now() + WITHIN,
+            };
+            asked(&snippet(), &origin, &way, printed)
+        };
         let mut said = ask(Some(LINE));
         for _ in 0..100 {
             if said.is_ok() {

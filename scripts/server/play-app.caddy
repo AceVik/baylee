@@ -42,9 +42,9 @@ play.baylee.app {
 
 	# As in play.caddy: what is named by its content is kept for good. Matched
 	# before the prefix is taken off.
-	@hashed path_regexp ^(/play)?/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$
+	@hashed path_regexp ^(/play)?/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|clock-[0-9a-f]{1,16}\.js|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$
 	header @hashed Cache-Control "public, max-age=31536000, immutable"
-	@unhashed not path_regexp ^(/play)?/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$
+	@unhashed not path_regexp ^(/play)?/((baylee-client|account)-[0-9a-f]{1,16}(\.js|_bg\.wasm)|clock-[0-9a-f]{1,16}\.js|page-[0-9a-f]{1,16}\.css|assets/loops/[0-9a-f]{64}\.(avif|mp4))$
 	header @unhashed Cache-Control "no-cache"
 
 	@wasm path *.wasm

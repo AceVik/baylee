@@ -1322,8 +1322,9 @@ From then on the deployer does both by itself. A deploy hook writes the line ane
 `/etc/caddy/sites/play-app.caddy` is installed, the deploy timer asks for the page over
 HTTP/2, in its first run after a deploy and then once an hour, and holds it to the block
 of the deployed release and to the line in the file. A page without its policy, or with
-another one, stands in the deploy's log and fails `baylee-deploy.service`, every minute
-until it is mended. No game waits for it.
+another one, stands in the deploy's log and fails that run of `baylee-deploy.service`,
+again each hour until it is mended. No game and no deploy waits for it. `cargo tools web
+site` asks at once.
 
 ## The official gateway's aliases
 
