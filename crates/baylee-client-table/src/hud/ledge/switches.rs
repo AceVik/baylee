@@ -72,23 +72,14 @@ pub(super) fn stand(duel: &Duel) -> bool {
         && !duel.my_seat_eliminated()
 }
 
-/// How the two stand: in the doors' row, and on a phone in their column.
-fn root_node(controls: Controls) -> Node {
-    let row = Node {
+/// How the two stand: in the doors' row.
+fn root_node() -> Node {
+    Node {
         flex_direction: FlexDirection::Row,
         column_gap: px(icons::ICON_GAP),
         // The row's own gap makes up the rest of the wider one.
         margin: UiRect::right(px(PAIR_GAP - icons::ICON_GAP)),
         ..default()
-    };
-    if !controls.phone {
-        return row;
-    }
-    Node {
-        flex_direction: FlexDirection::Column,
-        row_gap: px(tray::TRAY_GAP),
-        margin: UiRect::ZERO,
-        ..row
     }
 }
 
@@ -98,7 +89,7 @@ pub(super) fn width(controls: Controls) -> f32 {
 }
 
 /// What each switch is called: shorter than its row in the settings.
-const fn name(rule: AutoRule) -> Phrase {
+pub(super) const fn name(rule: AutoRule) -> Phrase {
     match rule {
         AutoRule::SkipOpponentTurns => Phrase::AutoPassTurnsSwitch,
         _ => Phrase::AutoPassStackSwitch,
@@ -162,7 +153,9 @@ pub fn sync_switches(
         return;
     };
     let standing = pair.single_mut().ok();
-    if !stand(&duel) {
+    let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
+    // A phone has them in its menu.
+    if !stand(&duel) || controls.phone {
         if let Some((pair, _)) = standing {
             commands.entity(pair).try_despawn();
         }
@@ -170,7 +163,7 @@ pub fn sync_switches(
     }
     let next = SwitchPair {
         lang: settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang)),
-        controls: Controls::of(&duel, input.as_deref(), ui.as_deref()),
+        controls,
     };
     let said = |rule: AutoRule| {
         let on = rule.get(prefs.auto());
@@ -207,22 +200,15 @@ pub fn sync_switches(
             if let Some((pair, _)) = standing {
                 commands.entity(pair).try_despawn();
             }
-            let pair = commands
-                .spawn((next, root_node(next.controls), Pickable::IGNORE))
-                .id();
+            let pair = commands.spawn((next, root_node(), Pickable::IGNORE)).id();
             for rule in SWITCHES {
                 let (on, words) = said(rule);
                 let button = switch(&mut commands, &fonts, next.controls, rule, on);
                 commands.entity(button).insert(words);
                 commands.entity(pair).add_child(button);
             }
-            if next.controls.phone {
-                // Under the doors, in their column.
-                commands.entity(strip).add_child(pair);
-            } else {
-                // Left of whatever doors stand already.
-                commands.entity(strip).insert_children(0, &[pair]);
-            }
+            // Left of whatever doors stand already.
+            commands.entity(strip).insert_children(0, &[pair]);
         }
     }
 }

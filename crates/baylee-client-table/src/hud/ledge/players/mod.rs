@@ -84,12 +84,15 @@
 use super::*;
 use crate::hud::Hint;
 use crate::participant_names::AiSign;
+use crate::shellkit::phone;
 use crate::ui_button::UiButton;
 use baylee_client_core::aiplayers::AiKind;
 use baylee_client_core::board::SeatRole;
 use baylee_client_core::seatplate::{Detail, SeatPlate};
 use baylee_client_core::tableview::TableFrame;
 use baylee_view::SeatView;
+
+mod plate;
 
 /// A chip's two lines, at step L: the name and life, then the details.
 const LINE_1: f32 = 18.0;
@@ -214,6 +217,8 @@ pub(in crate::hud) enum Tier {
     Compact,
     /// Two initials, life; the hand.
     Pip,
+    /// A phone's one line: a short name, the hand, life ([`plate`]).
+    Plate,
 }
 
 impl Tier {
@@ -225,7 +230,7 @@ impl Tier {
         match self {
             Self::Full => 14,
             Self::Mid => 10,
-            Self::Compact => 7,
+            Self::Compact | Self::Plate => 7,
             Self::Pip => 2,
         }
     }
@@ -239,7 +244,7 @@ impl Tier {
             (_, Detail::Hand { .. })
             | (Self::Full | Self::Mid, _)
             | (Self::Compact, Detail::Poison(_) | Detail::Commander(_) | Detail::Ring(_)) => true,
-            (Self::Compact | Self::Pip, _) => false,
+            (Self::Compact | Self::Pip | Self::Plate, _) => false,
         }
     }
 
@@ -407,7 +412,7 @@ impl SeatFacts {
         let (name, _) = crate::rank_art::table::name_parts(
             profile.as_ref().map_or(&self.name, |(_, name)| name),
         );
-        if self.role == SeatRole::House && tier == Tier::Compact {
+        if self.role == SeatRole::House && matches!(tier, Tier::Compact | Tier::Plate) {
             // The AI type already occupies the portrait. Spend the freed
             // space on a complete short label such as "Solide 3".
             shorten(&name, Tier::Mid)
@@ -433,7 +438,7 @@ impl SeatFacts {
     fn name_mark(&self, tier: Tier) -> Option<char> {
         if self.lost() {
             Some(glyph::SKULL)
-        } else if tier == Tier::Pip {
+        } else if matches!(tier, Tier::Pip | Tier::Plate) {
             None
         } else if self.role == SeatRole::Away {
             Some(glyph::AWAY)
@@ -819,12 +824,14 @@ pub fn sync_players(
     // On a phone the chips stand in a column down the window's left edge:
     // the bar under the table is the question's, end to end.
     let column = window.is_some_and(|w| TableFrame::of(w.x, w.y) == TableFrame::Phone);
-    let hit = if column {
-        crate::shellkit::tokens::HIT / ui.as_deref().map_or(1., |s| s.0.max(0.5)) + 0.5
+    let step = if column {
+        settings.text_size.factor().clamp(1.0, plate::STEP_MOST)
     } else {
-        controls.hit
+        settings
+            .text_size
+            .factor()
+            .max((controls.hit / CHIP_H).min(1.6))
     };
-    let step = settings.text_size.factor().max((hit / CHIP_H).min(1.6));
     let seats = roster(&duel, lang);
     // Two plates fit beside the sheet over a finger's tray and stay down. On
     // a phone the tray itself can be wider than that sheet (a payment with a
@@ -850,10 +857,12 @@ pub fn sync_players(
         window_w
     };
     let next = PlayersRevision {
-        tier: (!seats.is_empty()).then(|| match column {
-            true if seats.len() > IN_A_COLUMN => Tier::Pip,
-            true => Tier::Compact,
-            false => Tier::fitting(fitting, &seats, sides.len(), step, lang),
+        tier: (!seats.is_empty()).then(|| {
+            if column {
+                Tier::Plate
+            } else {
+                Tier::fitting(fitting, &seats, sides.len(), step, lang)
+            }
         }),
         seats,
         lang: Some(lang),
@@ -879,7 +888,8 @@ pub fn sync_players(
     let place = column.then(|| {
         // The bar rises with the hand, and nothing lies over it.
         let floor = crate::hud::hand_drawer::bar_top(window.map_or(0., |w| w.y), &duel);
-        (COLUMN_TOP, (floor - COLUMN_TOP - COLUMN_AIR).max(hit))
+        let most = (floor - phone::TOP - COLUMN_AIR).max(phone::PLATE_H);
+        plate::column(most, next.seats.len(), step)
     });
     stand(&mut node, place, PLAYERS_STRIP_H * step);
     // Never past the owed strip's room: a row the narrowest tier cannot fit
@@ -887,7 +897,7 @@ pub fn sync_players(
     // window rather than run off it; every seat is still on the table.
     let widest = px((window_w - 2.0 * EDGE - owed_reserve(window_w)).max(0.0));
     let overflow = if column {
-        Overflow::scroll_y()
+        node.overflow
     } else {
         Overflow::scroll_x()
     };
@@ -943,6 +953,7 @@ pub fn sync_players(
         for kid in kids.into_iter().flatten() {
             commands.entity(*kid).try_despawn();
         }
+        plate::ground(&mut commands, strip, column);
         let mut last_side = None;
         let row: Vec<Entity> = next
             .seats
@@ -968,41 +979,24 @@ pub fn sync_players(
     *revision = next;
 }
 
-/// How many chips a phone's column holds with a name on each.
-const IN_A_COLUMN: usize = 5;
-
-/// Where a phone's column of chips starts: the window's upper sixteen points
-/// are the system's.
-pub(super) const COLUMN_TOP: f32 = 20.0;
-
 /// The air between the column's foot and the bar under it.
 const COLUMN_AIR: f32 = 2.0;
 
-/// Stands the strip as the shelf's row, `tall`, or down the window's left
-/// edge from `column`'s top and no taller than it says.
-fn stand(node: &mut Mut<Node>, column: Option<(f32, f32)>, tall: f32) {
-    let mut want = Node {
-        height: px(tall),
-        margin: node.margin,
-        max_width: node.max_width,
-        overflow: node.overflow,
-        ..strip_node(StripSide::Left)
-    };
-    if let Some((top, most)) = column {
-        want = Node {
-            top: px(top),
-            bottom: Val::Auto,
-            height: Val::Auto,
-            max_height: px(most),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Stretch,
-            row_gap: px(GAP_IN_TEAM * 0.5),
-            padding: UiRect::all(px(2)),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(STRIP_R)),
-            ..want
-        };
-    }
+/// Stands the strip as the shelf's row, `tall`, or as a phone's column.
+fn stand(node: &mut Mut<Node>, column: Option<Node>, tall: f32) {
+    let want = column.map_or_else(
+        || Node {
+            height: px(tall),
+            margin: node.margin,
+            max_width: node.max_width,
+            overflow: node.overflow,
+            ..strip_node(StripSide::Left)
+        },
+        |column| Node {
+            max_width: node.max_width,
+            ..column
+        },
+    );
     if **node != want {
         **node = want;
     }
@@ -1268,6 +1262,7 @@ fn spawn_button(
     lang: Lang,
     tier: Tier,
 ) -> Entity {
+    let on_a_phone = tier == Tier::Plate;
     let ground = ground_of(facts);
     let badge = commands
         .spawn(control_badge_bundle(fonts, facts.player, step))
@@ -1349,6 +1344,10 @@ fn spawn_button(
         ))
         .id();
     commands.entity(chip).add_children(&[badge, guest]);
+    if on_a_phone {
+        plate::shape(commands, chip, badge, step);
+        return chip;
+    }
     let size = socket_size(tier, step);
     let inset = (CHIP_H * step - 2.0 - size) * 0.5;
     crate::rank_art::table::surface(commands, chip, facts.player, size, inset);
@@ -1389,6 +1388,32 @@ pub(in crate::hud) fn line_node(kind: TagKind) -> (Node, BackgroundColor, Pickab
         BackgroundColor(ink),
         Pickable::IGNORE,
     )
+}
+
+/// A seat's life in Bold, red when it is low and lit for a moment when it
+/// changed.
+fn life(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    facts: &SeatFacts,
+    size: f32,
+    ink: Color,
+    flash: Option<bool>,
+) -> Entity {
+    let rest = if facts.plate.life <= LIFE_LOW {
+        palette::DANGER
+    } else {
+        ink
+    };
+    let said = facts.plate.life.to_string();
+    let life = text(commands, &fonts.bold, fonts, &said, size, rest, 0.0);
+    if let Some(gain) = flash {
+        let from = if gain { palette::HEAL } else { palette::DANGER };
+        commands
+            .entity(life)
+            .insert((LifeFlash { from, rest, t: 0.0 }, TextColor(from)));
+    }
+    life
 }
 
 /// The seat a [`Hint`] names: the hint adds the turn's and the wait's words
@@ -1433,6 +1458,9 @@ fn write(
     } else {
         ink
     };
+    if tier == Tier::Plate {
+        return plate::write(commands, fonts, facts, step, (name_ink, soft, ink), flash);
+    }
     let size = socket_size(tier, step);
     let words = commands
         .spawn((
@@ -1545,11 +1573,6 @@ fn write(
         ))
         .id();
     {
-        let life_ink = if facts.plate.life <= LIFE_LOW {
-            palette::DANGER
-        } else {
-            ink
-        };
         if tier != Tier::Pip {
             let heart = icon(
                 commands,
@@ -1565,31 +1588,13 @@ fn write(
                 ChildOf(socket),
             ));
         }
-        let life = text(
-            commands,
-            &fonts.bold,
-            fonts,
-            &facts.plate.life.to_string(),
-            crate::hud::seatbar::life_number_size(
-                facts.plate.life,
-                LIFE_PT * step,
-                size * 0.66,
-                0.0,
-            ),
-            life_ink,
+        let number = crate::hud::seatbar::life_number_size(
+            facts.plate.life,
+            LIFE_PT * step,
+            size * 0.66,
             0.0,
         );
-        if let Some(gain) = flash {
-            let from = if gain { palette::HEAL } else { palette::DANGER };
-            commands.entity(life).insert((
-                LifeFlash {
-                    from,
-                    rest: life_ink,
-                    t: 0.0,
-                },
-                TextColor(from),
-            ));
-        }
+        let life = life(commands, fonts, facts, number, ink, flash);
         commands
             .entity(life)
             .insert(bevy::text::LineHeight::Px(14.0 * step));

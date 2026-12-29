@@ -34,12 +34,10 @@ impl TableSpace<'_, '_> {
         if *visibility == Visibility::Hidden {
             return canvas;
         }
-        // A phone's chips stand down the left edge, and the question's bar
-        // has the room over the hand to itself.
+        // A phone's table has the whole width over the question's bar: the
+        // plates and the tools lie over its far corners, which the lean
+        // leaves empty.
         if TableFrame::of(canvas.window.x, canvas.window.y) == TableFrame::Phone {
-            let right = (place.translation.x + node.size().x / 2.) * node.inverse_scale_factor;
-            canvas.left = canvas.left.max(right.min(canvas.window.x * 0.3));
-            canvas.right = canvas.right.max(crate::hud::PHONE_DOORS);
             canvas.bottom = canvas.bottom.max(crate::hud::PHONE_FLOOR);
             return canvas;
         }

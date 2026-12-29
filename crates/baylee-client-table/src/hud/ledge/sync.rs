@@ -189,13 +189,15 @@ pub fn sync_ledge(
         (over, waiting, elsewhere),
         Some((&texts, &prefs.all().recall)),
     );
-    // Under a finger on a phone one control skips, by how long it is held.
+    // On a phone one control skips, by how long it is held; it stands with
+    // the tools ([`tray`]).
     let skips = controls.phone && {
         let before = answers.len();
         answers.retain(|(says, _)| *says != Says::Answer(PromptAction::SkipTurn));
         answers.len() < before
     };
     let answers = answers;
+    layout.skips = skips;
     // A payment being drafted — an armed deed that taps for its mana, or an
     // open window — is answered on one row of its own, whoever it is for
     // (`ledge/payrow.rs`), in place of the armed row and the window's
@@ -353,7 +355,7 @@ pub fn sync_ledge(
         .controls
         .middle(&mut commands, columns[0], room, sheet);
     let rail = controls.phone.then(|| {
-        let step = super::steps::STEP_W + 10.0;
+        let step = super::steps::chip_w(lang) + crate::shellkit::phone::GAP;
         super::rail::Rail::spawn(&mut commands, middle, step)
     });
     let asks = rail.map_or(middle, |rail| rail.question);
@@ -476,10 +478,6 @@ pub fn sync_ledge(
         };
         for i in ordered {
             let (says, label) = &answers[i];
-            if skips && i == 0 {
-                let skip = super::skip::spawn(&mut commands, &fonts, lang, controls);
-                commands.entity(row).add_child(skip);
-            }
             let row = if super::rail::goes_back(*says) {
                 back
             } else {

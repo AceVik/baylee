@@ -196,11 +196,14 @@ pub(in crate::lobby) fn draw(
     };
 
     // ---- the title row, on a plate of its own
-    let edge = kit.m.px(if seat::two_touch_rows(kit, game) {
-        2.
-    } else {
-        8.
-    });
+    // Two rows of seats, or four seats on a phone, need its height.
+    let edge = kit.m.px(
+        if seat::two_touch_rows(kit, game) || seat::low_cards(kit, game) {
+            2.
+        } else {
+            8.
+        },
+    );
     let title = commands
         .spawn((
             Role::Panel,

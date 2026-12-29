@@ -206,6 +206,8 @@ fn go(client: &Client, action: &str) -> Result<()> {
     if client.click(press(action)).is_err() {
         client.click_first(action)?;
     }
+    // A finger leaves no pointer behind to open the next control's help.
+    client.hover(at(2.0, 2.0))?;
     client.settled()?;
     Ok(())
 }

@@ -105,32 +105,20 @@ impl Rail {
 /// Font Awesome Free's `circle-info`, in the shipped cmap.
 const CIRCLE_INFO: char = '\u{f05a}';
 
-/// What the answer under the right thumb is pressed on beyond its own face.
-#[derive(Component)]
-pub(super) struct Reach;
+/// How many points the answer that sends takes a finger's press from.
+pub(super) const SENDER: f32 = 56.0;
 
-/// Gives the last answer, the one that sends, the whole corner to be hit in:
-/// from the bar's upper edge to the hand and out to the window's side, which
-/// is 56 points high. What it looks like stays as it is.
+/// Gives the last answer, the one that sends, a longer reach than its
+/// neighbours have. What it looks like stays as it is.
 pub(super) fn reach_the_corner(commands: &mut Commands, send: Entity) {
     commands.queue(move |world: &mut World| {
         let answers = world.get::<Children>(send);
         let Some(last) = answers.and_then(|answers| answers.last().copied()) else {
             return;
         };
-        world.spawn((
-            Reach,
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(-4),
-                right: px(-EDGE),
-                top: px(-8),
-                bottom: px(-8),
-                ..default()
-            },
-            Pickable::default(),
-            ChildOf(last),
-        ));
+        world
+            .entity_mut(last)
+            .insert(crate::ui_button::Reaches(SENDER));
     });
 }
 

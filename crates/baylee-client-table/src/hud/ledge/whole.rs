@@ -53,10 +53,10 @@ mod tests {
     use baylee_client_core::board::PermanentFan;
     use baylee_client_core::interaction::Interaction;
     use baylee_client_core::test_support::{ViewBuilder, token};
-    use baylee_core::ids::{Defender, PlayerId};
-    use baylee_engine::choice::Pending;
+    use baylee_core::ids::PlayerId;
+    use baylee_engine::choice::{Pending, TargetPrompt};
 
-    /// Six soldiers that may attack, their pile opened for a finger.
+    /// Six soldiers that may be chosen, their pile opened for a finger.
     fn soldiers() -> Duel {
         let me = PlayerId::new(0);
         let ids: Vec<ObjectId> = (7..13).map(|id| ObjectId::new(id, 0)).collect();
@@ -67,14 +67,13 @@ mod tests {
                     .build(),
             ),
             interaction: Some(Interaction::new(
-                Pending::ChooseAttackers {
-                    alone: Vec::new(),
-                    minimum_required: None,
+                Pending::ChooseTargets {
                     player: me,
-                    attackers: ids.clone(),
-                    defenders: vec![Defender::Player(PlayerId::new(1))],
-                    required: Vec::new(),
-                    limits: Vec::new(),
+                    options: ids.clone(),
+                    player_options: Vec::new(),
+                    min: 0,
+                    max: 6,
+                    reason: TargetPrompt::Targets,
                 },
                 me,
             )),

@@ -251,6 +251,15 @@ mod tests {
             let world = app.world_mut();
             let mut controls =
                 world.query::<(&Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>();
+            // Four seats and the bar between them stand whole between the
+            // room's title and the window's foot.
+            let mut cards = world.query_filtered::<Entity, With<crate::social::window::RoomSeat>>();
+            let cards: Vec<_> = (cards.iter(world))
+                .map(|e| crate::shellkit::header::testing::bounds(world, e))
+                .collect();
+            let top = cards.iter().map(|c| c.min.y).fold(f32::MAX, f32::min);
+            let foot = cards.iter().map(|c| c.max.y).fold(0., f32::max);
+            assert!(count > 4 || foot - top <= 346., "{count}: {}", foot - top);
             let mut bounds = |press: Press| {
                 let (_, node, pose) = controls
                     .iter(world)

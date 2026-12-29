@@ -556,7 +556,9 @@ impl Screen {
             Target::Text(words) => self
                 .nodes
                 .iter()
-                .filter(|n| !n.hidden && n.text.as_deref().map(str::trim) == Some(words.trim()))
+                // A line of a part that is not laid out has no place.
+                .filter(|n| !n.hidden && !n.rect.is_empty())
+                .filter(|n| n.text.as_deref().map(str::trim) == Some(words.trim()))
                 .map(|n| n.rect)
                 .collect(),
         };

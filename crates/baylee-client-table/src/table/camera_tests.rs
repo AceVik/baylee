@@ -541,8 +541,15 @@ fn a_seats_printed_border_is_inside_the_band_too() {
             }
             for corner in box_corners(&layout, |slot| slot.half_extent + Vec2::splat(ZONE_MARGIN)) {
                 let at = project(rig, canvas, corner);
+                // On a phone the border's lower line, and nothing on the
+                // mat, may lie under the bar's edge: the height is worth it.
+                let under = if canvas.class() == baylee_client_core::tableview::WindowClass::Phone {
+                    0.04
+                } else {
+                    1e-3
+                };
                 assert!(
-                    at.y >= bottom - 1e-3 && at.y <= top + 1e-3,
+                    at.y >= bottom - under && at.y <= top + 1e-3,
                     "{n} seats in {window}: a mat's border lands at y {}, outside \
                      {bottom}..{top}",
                     at.y

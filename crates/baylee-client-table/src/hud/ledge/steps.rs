@@ -7,12 +7,27 @@
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
 use crate::hud::{SeatStep, StepPace};
+use crate::shellkit::phone;
 use crate::ui_button::{Clicks, TapReads, UiButton};
 use baylee_client_core::automation::{PhaseOrders, RAIL_ROWS, RailRow, RailSide, RailStop};
 use baylee_core::ids::PlayerId;
 
-/// How wide the step stands on the bar.
-pub(super) const STEP_W: f32 = 136.0;
+/// How large the step is written on the bar.
+const CHIP_PT: f32 = 12.5;
+const CHIP_PAD: f32 = 8.0;
+const CHIP_AIR: f32 = 5.0;
+/// The mark that says whose turn it is.
+const MARK: f32 = 9.0;
+
+/// How wide the step stands on the bar: as its longest name in this language
+/// is, so the bar holds still while the turn goes on.
+pub(super) fn chip_w(lang: Lang) -> f32 {
+    let names = RAIL_ROWS.into_iter().map(|row| row.name().text(lang));
+    let widest = names
+        .map(|name| crate::hud::text_width(name, CHIP_PT * crate::hud::UI_SCALE, true))
+        .fold(0.0, f32::max);
+    (widest + MARK + CHIP_AIR + 2.0 * CHIP_PAD + 4.0).ceil()
+}
 
 /// The step on the bar. A press opens and shuts the sheet.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +41,8 @@ pub struct StepSheet;
 #[derive(Resource, Default, Clone, PartialEq)]
 pub struct StepRevision {
     controls: Controls,
+    /// Where a phone's bar ends, which the sheet stands on.
+    floor: f32,
     lang: Option<Lang>,
     now: Option<(PlayerId, RailRow)>,
     mine: bool,
@@ -60,17 +77,16 @@ pub(in crate::hud) fn spawn(commands: &mut Commands) -> [Entity; 2] {
     ]
 }
 
-fn chip_node(controls: Controls) -> Node {
+fn chip_node(lang: Lang, controls: Controls) -> Node {
     Node {
         position_type: PositionType::Absolute,
-        left: px(EDGE),
-        bottom: px(hand::HAND_ZONE_H - hand::LEDGE_H + 5.0),
-        width: px(STEP_W),
+        left: px(phone::EDGE),
+        bottom: px(hand::HAND_ZONE_H - hand::LEDGE_H + (phone::BAR - controls.hit) * 0.5),
+        width: px(chip_w(lang)),
         height: px(controls.hit),
-        flex_direction: FlexDirection::Column,
-        justify_content: JustifyContent::Center,
-        padding: UiRect::horizontal(px(10)),
-        row_gap: px(1),
+        align_items: AlignItems::Center,
+        padding: UiRect::horizontal(px(CHIP_PAD)),
+        column_gap: px(CHIP_AIR),
         border: UiRect::all(px(1)),
         border_radius: BorderRadius::all(px(7)),
         overflow: Overflow::clip(),
@@ -78,7 +94,7 @@ fn chip_node(controls: Controls) -> Node {
     }
 }
 
-fn sheet_node(controls: Controls) -> Node {
+fn sheet_node(controls: Controls, floor: f32) -> Node {
     let sheet = Node {
         position_type: PositionType::Absolute,
         left: px(EDGE),
@@ -97,12 +113,15 @@ fn sheet_node(controls: Controls) -> Node {
         return sheet;
     }
     Node {
-        right: px(super::PHONE_DOORS + EDGE),
+        left: px(phone::EDGE),
+        right: px(super::PHONE_DOORS),
         // Between the window's top and the bar, as the game menu, and it
         // stays there while the hand opens.
-        top: px(EDGE),
-        bottom: px(super::PHONE_FLOOR + EDGE),
+        top: px(phone::TOP),
+        bottom: px(floor + phone::GAP),
+        max_width: Val::Auto,
         margin: UiRect::ZERO,
+        padding: UiRect::all(px(phone::PAD)),
         justify_content: JustifyContent::SpaceBetween,
         overflow: Overflow::scroll_y(),
         ..sheet
@@ -112,7 +131,7 @@ fn sheet_node(controls: Controls) -> Node {
 /// As wide as five steps beside the name of their half ever need to be.
 const SHEET_W: f32 = 900.0;
 /// The room for whose turns a half is about.
-const HEAD_W: f32 = 124.0;
+const HEAD_W: f32 = 108.0;
 /// How many steps stand side by side.
 const IN_A_ROW: u16 = 5;
 const CELL_AIR: f32 = 8.0;
@@ -150,6 +169,7 @@ pub fn sync_steps(
         duel.steps_open = !duel.steps_open;
         if duel.steps_open {
             duel.game_menu = false;
+            duel.hand_drawer.swipe(false);
         }
     } else if duel.steps_open && (duel.game_menu || !stands) {
         duel.steps_open = false;
@@ -174,6 +194,7 @@ pub fn sync_steps(
             .is_some_and(|(view, (active, _))| {
                 baylee_client_core::decision::shares_turn(view, active, view.seat)
             }),
+        floor: crate::hud::hand_drawer::floor(&duel),
         open: duel.steps_open,
         stops: orders.filter(|_| duel.steps_open).map_or_default(stops_of),
     };
@@ -189,20 +210,13 @@ pub fn sync_steps(
         display: Display::None,
         ..default()
     };
-    let Some((active, row)) = now else {
+    let Some((_, row)) = now else {
         commands.entity(chip).insert(hidden.clone());
         commands.entity(sheet).insert(hidden);
         return;
     };
     if controls.phone {
-        let whose = if next.mine {
-            Phrase::StepYourTurn.text(lang).to_owned()
-        } else {
-            duel.statics
-                .as_ref()
-                .map_or_default(|table| table.seat_name(active).to_owned())
-        };
-        draw_step(&mut commands, &fonts, lang, chip, &next, whose, row);
+        draw_step(&mut commands, &fonts, lang, chip, &next, row);
     } else {
         commands.entity(chip).insert(hidden.clone());
     }
@@ -210,7 +224,9 @@ pub fn sync_steps(
         commands.entity(sheet).insert(hidden);
         return;
     }
-    commands.entity(sheet).insert(sheet_node(controls));
+    commands
+        .entity(sheet)
+        .insert(sheet_node(controls, next.floor));
     if let Some(orders) = orders {
         fill(
             &mut commands,
@@ -230,7 +246,6 @@ fn draw_step(
     lang: Lang,
     chip: Entity,
     next: &StepRevision,
-    whose: String,
     row: RailRow,
 ) {
     let controls = next.controls;
@@ -240,7 +255,7 @@ fn draw_step(
         palette::DOCK_GROUND
     };
     commands.entity(chip).insert((
-        chip_node(controls),
+        chip_node(lang, controls),
         BackgroundColor(ground),
         BorderColor::all(if next.mine {
             palette::CANDLE.with_alpha(0.7)
@@ -260,31 +275,32 @@ fn draw_step(
     } else {
         palette::DOCK_INK
     };
-    let lines = [
-        (whose, controls.size(11.5), palette::LEDGE_SOFT, false),
-        (
-            row.name().text(lang).to_owned(),
-            controls.size(14.0),
-            ink,
-            true,
-        ),
-    ];
-    for (text, size, ink, bold) in lines {
-        let line = commands
-            .spawn((
-                Text::new(text),
-                if bold {
-                    crate::hud::tf_bold(fonts, size)
-                } else {
-                    crate::hud::tf(fonts, size)
-                },
-                TextLayout::no_wrap(),
-                TextColor(ink),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(chip).add_child(line);
-    }
+    // Whose turn it is: a full disc for mine, a ring for theirs.
+    let mark = commands
+        .spawn((
+            Node {
+                width: px(MARK),
+                height: px(MARK),
+                flex_shrink: 0.0,
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BorderColor::all(ink),
+            BackgroundColor(if next.mine { ink } else { Color::NONE }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let name = commands
+        .spawn((
+            Text::new(row.name().text(lang)),
+            crate::hud::tf_bold(fonts, controls.size(CHIP_PT)),
+            TextLayout::no_wrap(),
+            TextColor(ink),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(chip).add_children(&[mark, name]);
 }
 
 /// Puts the sheet away with a press outside it, as the game menu goes; the
@@ -406,6 +422,7 @@ fn cell(
                 height: px(controls.hit),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                padding: UiRect::horizontal(px(4)),
                 border: UiRect::all(px(if now { 2 } else { 1 })),
                 border_radius: BorderRadius::all(px(7)),
                 ..default()
@@ -420,8 +437,13 @@ fn cell(
         .spawn((
             Text::new(words),
             crate::hud::tf_bold(fonts, controls.size(12.5)),
-            TextLayout::no_wrap(),
+            // A long name takes two lines rather than its neighbour's room.
+            TextLayout::justify(Justify::Center),
             TextColor(ink),
+            Node {
+                max_width: percent(100),
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id();

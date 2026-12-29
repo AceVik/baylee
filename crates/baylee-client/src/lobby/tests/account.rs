@@ -263,6 +263,27 @@ fn the_page_needs_no_gateway() {
     assert!(!found.contains(&Press::Settings(SettingsPress::AskToDeleteAccount)));
 }
 
+/// Before sign-in a section asks for it once, on its first row that waits;
+/// the rows after it wear a lock.
+#[test]
+fn a_section_asks_for_the_sign_in_once() {
+    let mut app = headless();
+    app.init_resource::<crate::settings::ClientSettings>();
+    sized(&mut app, 1400.0);
+    settle(&mut app);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    assert!(state.lobby.token().is_none());
+    state.settings = SettingsPane::Open;
+    crate::settingsui::show(&mut state, Section::Gameplay);
+    app.update();
+    app.update();
+    let asked = Phrase::SettingsSignInToChange.text(Lang::En);
+    let mut texts = app.world_mut().query::<&Text>();
+    let mut count = |words: &str| texts.iter(app.world()).filter(|t| t.0 == words).count();
+    assert_eq!(count(asked), 1);
+    assert!(count("\u{f023}") > 1);
+}
+
 /// The first browser signed in at a gateway.
 fn browser(own: &Own) -> [u8; 16] {
     own.signed_in.told().expect("told").plays[0].id

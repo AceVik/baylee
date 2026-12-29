@@ -59,6 +59,7 @@
 
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
+use crate::shellkit::phone;
 use crate::ui_button::UiButton;
 use baylee_client_core::card_face::CardText;
 use baylee_client_core::gamelog::{CardTextLookup, LogLine, NameSpan, Wording};
@@ -116,7 +117,12 @@ pub const LOG_PAD: f32 = 10.0;
 pub const LOG_HEAD_H: f32 = 24.0;
 
 /// The cross in the head, square and a pixel inside the head each way.
-const LOG_CLOSE: f32 = LOG_HEAD_H - 2.0;
+pub(crate) const LOG_CLOSE: f32 = LOG_HEAD_H - 2.0;
+
+/// How high the search and the topics stand, and how wide the sheet is on a
+/// phone.
+pub(crate) const LOG_HIT: f32 = 44.0;
+const LOG_W_PHONE: f32 = 760.0;
 
 /// The cross's glyph.
 const LOG_CLOSE_PT: f32 = 10.0;
@@ -228,6 +234,8 @@ pub struct LogRevision {
     roster: u64,
     /// The panel it was drawn into. The overlay can spawn a new one.
     panel: Option<Entity>,
+    /// Whether it is a phone's sheet.
+    phone: bool,
     /// Whether it is open.
     open: bool,
     /// The language every line is written in.
@@ -268,6 +276,7 @@ impl LogRevision {
             && self.open
             && next.open
             && self.lang == next.lang
+            && self.phone == next.phone
             && self.seat == next.seat
             && self.rewrites == next.rewrites
             && self.search == next.search
@@ -477,13 +486,14 @@ pub fn sync_log(
     let mut height = height;
     // On a phone it stands beside the doors, over the bar and up to the top.
     let (top, floor) = crate::hud::sheet_edges(window);
-    if floor < hand::HAND_ZONE_H {
+    let phone = floor < hand::HAND_ZONE_H;
+    if phone {
         right = right.max(super::PHONE_DOORS);
-        width = width.min(window.x - right - EDGE);
-        bottom = hand::HAND_ZONE_H + EDGE;
-        height = window.y - top - floor - EDGE;
+        width = LOG_W_PHONE.min(window.x - right - phone::EDGE);
+        bottom = hand::HAND_ZONE_H + phone::GAP;
+        height = window.y - top - floor - phone::GAP;
     }
-    if let Some(place) = fold.manual {
+    if let Some(place) = fold.manual.filter(|_| !phone) {
         let visible = place.fit(window);
         right = visible.inset.x;
         bottom = visible.inset.y;
@@ -509,6 +519,7 @@ pub fn sync_log(
     let next = LogRevision {
         roster: duel.roster_revision(),
         panel: Some(panel),
+        phone,
         open: duel.log_open && duel.ending().is_none(),
         lang: Some(lang),
         texts: texts.as_ref().map_or(0, |t| t.generation()),
@@ -643,6 +654,7 @@ pub fn sync_log(
     let list = if revision.panel == Some(panel)
         && revision.open
         && revision.lang == next.lang
+        && revision.phone == next.phone
         && revision.search.same_buttons(&next.search)
         && let Ok((list, _, _)) = lists.single_mut()
     {
@@ -654,7 +666,7 @@ pub fn sync_log(
                 commands.entity(*kid).try_despawn();
             }
         }
-        let (parts, list) = draw_all(&mut commands, &fonts, lang, &search);
+        let (parts, list) = draw_all(&mut commands, &fonts, lang, &search, phone);
         crate::hud::add_children_if_alive(&mut commands, panel, &parts);
         list
     };
@@ -713,15 +725,27 @@ pub fn sync_log(
 }
 
 /// The panel's frame and its list. A query changes only the list's children.
+///
+/// A phone's has no head to move or size it by: what the head carries stands
+/// in the search's row.
 fn draw_all(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
     search: &search::LogSearch,
-) -> ([Entity; 5], Entity) {
-    let head = head(commands, fonts, lang);
-    let controls = search::controls(commands, fonts, lang, search);
-    let topics = insights::topics(commands, fonts, lang, search.topic);
+    phone: bool,
+) -> (Vec<Entity>, Entity) {
+    let hit = if phone { phone::CONTROL } else { LOG_HIT };
+    let controls = search::controls(commands, fonts, (lang, hit), search);
+    let head = if phone {
+        let ask = assistant(commands, fonts, (lang, hit));
+        let close = close(commands, fonts, (lang, hit));
+        commands.entity(controls).add_children(&[ask, close]);
+        None
+    } else {
+        Some(head(commands, fonts, lang))
+    };
+    let topics = insights::topics(commands, fonts, (lang, hit), search.topic);
     let body = commands
         .spawn((
             Node {
@@ -774,7 +798,8 @@ fn draw_all(
             px(STRIP_R),
         ))
         .id();
-    ([head, controls, topics, body, rim], list)
+    let parts = head.into_iter().chain([controls, topics, body, rim]);
+    (parts.collect(), list)
 }
 
 /// The catalog's text as the log reads it: card names, and the words of a
@@ -1083,13 +1108,18 @@ pub fn subject_ink(wording: &Wording, subject: Option<PlayerId>) -> Color {
 }
 
 /// The same entry point is available throughout the game and on its result.
-pub(crate) fn assistant(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
+pub(crate) fn assistant(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    (lang, high): (Lang, f32),
+) -> Entity {
     let fill = palette::LOG_GLASS_TOP;
     commands
         .spawn((
             UiButton,
             Node {
-                height: px(LOG_CLOSE),
+                height: px(high),
+                flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 column_gap: px(6),
                 padding: UiRect::horizontal(px(10)),
@@ -1127,16 +1157,41 @@ pub(crate) fn assistant(commands: &mut Commands, fonts: &UiFonts, lang: Lang) ->
 fn head(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
     let resize = frame::grip(commands, fonts, true);
     let drag = frame::grip(commands, fonts, false);
-    let ask = assistant(commands, fonts, lang);
-    let close = commands
+    let ask = assistant(commands, fonts, (lang, LOG_CLOSE));
+    let close = close(commands, fonts, (lang, LOG_CLOSE));
+    commands
+        .spawn((
+            Node {
+                height: px(LOG_HEAD_H),
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: px(6),
+                padding: UiRect::new(px(6), px(4), px(2), px(0)),
+                border_radius: BorderRadius::top(px(STRIP_R)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            ZIndex(1),
+            Pickable::IGNORE,
+        ))
+        .add_children(&[resize, drag, ask, close])
+        .id()
+}
+
+/// The cross that shuts the log.
+fn close(commands: &mut Commands, fonts: &UiFonts, (lang, side): (Lang, f32)) -> Entity {
+    commands
         .spawn((
             UiButton,
             MenuButton {
                 action: MenuAction::ToggleLog,
             },
             Node {
-                width: px(LOG_CLOSE),
-                height: px(LOG_CLOSE),
+                width: px(side),
+                height: px(side),
+                flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px(1)),
@@ -1156,25 +1211,6 @@ fn head(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
                 Pickable::IGNORE,
             )],
         ))
-        .id();
-    commands
-        .spawn((
-            Node {
-                height: px(LOG_HEAD_H),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                column_gap: px(6),
-                padding: UiRect::new(px(6), px(4), px(2), px(0)),
-                border_radius: BorderRadius::top(px(STRIP_R)),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            ZIndex(1),
-            Pickable::IGNORE,
-        ))
-        .add_children(&[resize, drag, ask, close])
         .id()
 }
 

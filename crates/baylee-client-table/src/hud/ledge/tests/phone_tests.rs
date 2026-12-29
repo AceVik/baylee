@@ -18,6 +18,39 @@ const PHONES: [UVec2; 3] = [
 /// Half a point: a node's corners stand on whole pixels.
 const ROUNDED: f32 = 0.51;
 
+/// How high a phone's controls are drawn, in points: no larger than they
+/// need to be, for a finger reaches them beyond the drawing.
+const DRAWN: std::ops::RangeInclusive<f32> = 34.0..=39.0;
+
+/// How far `at` lies beside `place`.
+fn beside(at: Vec2, place: Rect) -> f32 {
+    at.distance(at.clamp(place.min, place.max))
+}
+
+/// Puts a finger to the four sides of `one`, `across` points apart, and says
+/// where it met something else, though nothing else stood nearer.
+fn missed(shelf: &mut Shelf, one: Entity, across: f32) -> Option<(Vec2, Option<Entity>)> {
+    let all = pressed(shelf);
+    let glass = shelf.glass();
+    let place = shelf.stands(one);
+    let half = across * 0.5 - 1.0;
+    for side in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
+        let at = place.center() + side * half;
+        let nearer = |(other, there): &(Entity, Rect)| {
+            *other != one && beside(at, *there) <= beside(at, place) + 1.0
+        };
+        if !glass.contains(at) || all.iter().any(nearer) {
+            continue;
+        }
+        shelf.rest_at(super::table::FINGER, at);
+        let met = shelf.under(super::table::FINGER);
+        if !met.is_some_and(|met| shelf.within(met, one)) {
+            return Some((at, met));
+        }
+    }
+    None
+}
+
 fn glass(size: UVec2) -> Shelf {
     let mut duel = game(4, 0);
     let glass = size.as_vec2();
@@ -31,12 +64,28 @@ fn glass(size: UVec2) -> Shelf {
     let mut shelf = Shelf::at(duel, size, scale, InputClass::Touch);
     let strip = shelf.all::<tray::TrayStrip>()[0];
     let app = &mut shelf.app;
-    app.init_resource::<StepRevision>()
-        .add_systems(Update, crate::hud::sync_steps.after(sync_ledge));
+    app.init_resource::<StepRevision>().add_systems(
+        Update,
+        (
+            crate::hud::hand_drawer::slide_the_hand,
+            crate::hud::sync_steps,
+        )
+            .chain()
+            .after(sync_ledge),
+    );
+    app.insert_resource(State::new(crate::DuelPhase::Playing));
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = true;
     let world = app.world_mut();
     let root = world.get::<ChildOf>(strip).map(ChildOf::parent).unwrap();
     let steps = steps::spawn(&mut world.commands());
-    world.commands().entity(root).add_children(&steps);
+    world
+        .commands()
+        .entity(root)
+        .insert(crate::hud::HudRoot)
+        .add_children(&steps);
     world.flush();
     shelf
 }
@@ -81,10 +130,13 @@ fn everything_on_a_phones_bar_is_a_fingers_and_nothing_lies_over_it() {
                 let all = pressed(&mut shelf);
                 let sender = all.iter().map(|(_, at)| at.max.x).fold(0.0, f32::max);
                 for (index, (one, at)) in all.iter().enumerate() {
-                    let least = at.width().min(at.height());
                     assert!(
-                        least + ROUNDED >= HIT,
-                        "{what} at {size} in {lang:?}: {at:?} is no finger's"
+                        at.width() + ROUNDED >= *DRAWN.start(),
+                        "{what} at {size} in {lang:?}: {at:?} is too narrow"
+                    );
+                    assert!(
+                        DRAWN.contains(&at.height()),
+                        "{what} at {size} in {lang:?}: {at:?} is not a phone's height"
                     );
                     assert!(
                         at.min.x >= 0.0 && at.max.x <= size.x as f32,
@@ -99,19 +151,22 @@ fn everything_on_a_phones_bar_is_a_fingers_and_nothing_lies_over_it() {
                         );
                     }
                 }
-                // The answer that sends stands under the right thumb, and
-                // the whole corner is its own.
-                let reach = shelf.all::<rail::Reach>();
-                assert_eq!(reach.len(), 1, "{what} at {size} in {lang:?}");
-                let reach = shelf.stands(reach[0]);
-                assert!(reach.width() >= 56.0 && reach.height() >= 56.0, "{reach:?}");
-                shelf.rest_at(super::table::FINGER, reach.max - Vec2::new(8.0, 2.0));
-                let under = shelf.under(super::table::FINGER).expect("the corner");
-                assert!(shelf.has::<rail::Reach>(under), "{what} at {size}");
+                // The answer that sends stands under the right thumb.
+                let sends = shelf.all::<crate::ui_button::Reaches>();
+                assert_eq!(sends.len(), 1, "{what} at {size} in {lang:?}");
                 assert!(
                     size.x as f32 - sender <= 16.0,
                     "{what} at {size} in {lang:?}: the last answer ends at {sender}"
                 );
+                if lang != Lang::En {
+                    continue;
+                }
+                for (one, at) in all {
+                    let missed = missed(&mut shelf, one, HIT);
+                    assert_eq!(missed, None, "{what} at {size}: a finger by {at:?}");
+                }
+                let missed = missed(&mut shelf, sends[0], rail::SENDER);
+                assert_eq!(missed, None, "{what} at {size}: the answer that sends");
             }
         }
     }
@@ -122,13 +177,19 @@ fn a_tap_on_the_step_shows_every_step_of_both_turns_whole() {
     for size in PHONES {
         let mut shelf = glass(size);
         shelf.ask(priority(0));
+        shelf.settle();
         let chip = shelf.all::<StepChip>()[0];
         let at = shelf.stands(chip).center();
         shelf.press(super::table::FINGER, at);
+        let met = shelf.under(super::table::FINGER);
+        assert_eq!(met, Some(chip), "{size}: the step at {at} is covered");
         shelf.release(super::table::FINGER, at);
         for lang in Lang::ALL {
             speak(&mut shelf, lang);
-            assert!(shelf.duel().steps_open, "{size}: the tap opened nothing");
+            assert!(
+                shelf.duel().steps_open,
+                "{size}: the tap on the step at {at} opened nothing"
+            );
             assert!(words_fit(&mut shelf, chip), "{size} {lang:?}: the step");
             let sheet = shelf.all::<StepSheet>()[0];
             let sheet = shelf.stands(sheet);
@@ -139,7 +200,8 @@ fn a_tap_on_the_step_shows_every_step_of_both_turns_whole() {
             assert_eq!(cells.len(), 20, "a stop on ten steps, twice");
             for cell in cells {
                 let at = shelf.stands(cell);
-                assert!(at.height() + ROUNDED >= HIT && at.width() + ROUNDED >= HIT);
+                assert!(at.width() + ROUNDED >= HIT, "{size}: {at:?}");
+                assert!(at.height() + ROUNDED >= 28.0, "{size}: {at:?}");
                 assert!(
                     at.min.y >= sheet.min.y - ROUNDED && at.max.y <= sheet.max.y + ROUNDED,
                     "{size}: {at:?} is cut by {sheet:?}, the bar at {bar:?}"
@@ -161,6 +223,7 @@ fn a_tablets_sheet_of_steps_is_a_fingers_too() {
     for size in [UVec2::new(1180, 820), UVec2::new(1366, 1024)] {
         let mut shelf = glass(size);
         shelf.ask(priority(0));
+        shelf.settle();
         let chip = shelf.all::<StepChip>()[0];
         assert!(
             shelf.stands(chip).width() < 1.0,

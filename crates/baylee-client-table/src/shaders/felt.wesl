@@ -2280,7 +2280,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // middle of the table and every part of it with it.
     let radius = length(table);
     let scale = max(params.pulse.z, 1.0);
-    let dial_r = radius / scale;
+    // A phone's table has no dial (`dial::stands`): its scale is negative
+    // there, and every point lies outside it.
+    let dial_r = select(1000.0, radius / scale, params.pulse.z >= 0.0);
     let dial_p = table / scale;
     let dial_px = pixel / scale;
     // The bezel, cut into the cloth: low contrast and static — a spinning

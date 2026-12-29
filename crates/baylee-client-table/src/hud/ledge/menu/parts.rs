@@ -1,8 +1,9 @@
 //! What the game menu's pages are made of: chips, rows, captions and a body
 //! that scrolls.
+use super::answer;
 use super::{Duel, MenuZoom, UiButton, UiFonts, palette, tf};
 use crate::ambience::Feel;
-use crate::hud::{Scrolls, add_child_if_alive, glyph, icon_tf};
+use crate::hud::{ButtonWeight, Scrolls, add_child_if_alive, glyph, icon_tf};
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 
@@ -16,6 +17,19 @@ pub(super) struct Pressed<'a> {
 pub(super) fn chip(
     commands: &mut Commands,
     parent: Entity,
+    fonts: &UiFonts,
+    label: &str,
+    on: bool,
+    press: impl Fn(Pressed<'_>) + Send + Sync + 'static,
+) -> Entity {
+    let button = loose_chip(commands, fonts, label, on, press);
+    add_child_if_alive(commands, parent, button);
+    button
+}
+
+/// [`chip`] with no place yet.
+pub(super) fn loose_chip(
+    commands: &mut Commands,
     fonts: &UiFonts,
     label: &str,
     on: bool,
@@ -73,31 +87,52 @@ pub(super) fn chip(
                 Pickable::IGNORE,
             ));
         })
-        .observe(
-            move |mut click: On<PointerClick>,
-                  mut duel: ResMut<Duel>,
-                  mut panels: Query<&mut MenuZoom>,
-                  mut prefs: Option<ResMut<crate::prefs::Prefs>>| {
-                click.propagate(false);
-                if click.button != PointerButton::Primary
-                    || !duel.game_menu
-                    || !super::priority::available(&duel)
-                {
-                    return;
-                }
-                let Ok(mut panel) = panels.single_mut() else {
-                    return;
-                };
-                press(Pressed {
-                    duel: &mut duel,
-                    panel: &mut panel,
-                    prefs: prefs.as_deref_mut(),
-                });
-            },
-        )
         .id();
-    add_child_if_alive(commands, parent, button);
+    presses(commands, button, press);
     button
+}
+
+/// One of a phone's rows: the menu's own button with a chip's press.
+pub(super) fn row_button(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    label: &str,
+    press: impl Fn(Pressed<'_>) + Send + Sync + 'static,
+) -> Entity {
+    let button = answer(commands, fonts, label, ButtonWeight::Secondary, None);
+    commands.entity(button).insert(UiButton);
+    presses(commands, button, press);
+    button
+}
+
+/// Answers a press of `button` with `press`.
+fn presses(
+    commands: &mut Commands,
+    button: Entity,
+    press: impl Fn(Pressed<'_>) + Send + Sync + 'static,
+) {
+    commands.entity(button).observe(
+        move |mut click: On<PointerClick>,
+              mut duel: ResMut<Duel>,
+              mut panels: Query<&mut MenuZoom>,
+              mut prefs: Option<ResMut<crate::prefs::Prefs>>| {
+            click.propagate(false);
+            if click.button != PointerButton::Primary
+                || !duel.game_menu
+                || !super::priority::available(&duel)
+            {
+                return;
+            }
+            let Ok(mut panel) = panels.single_mut() else {
+                return;
+            };
+            press(Pressed {
+                duel: &mut duel,
+                panel: &mut panel,
+                prefs: prefs.as_deref_mut(),
+            });
+        },
+    );
 }
 
 /// A chip that is its mark alone, with its words in the tooltip. `warns`

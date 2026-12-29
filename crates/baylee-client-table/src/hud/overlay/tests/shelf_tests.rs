@@ -34,6 +34,11 @@ fn nodes_the_rebuild_rebuilds(app: &mut App) -> Vec<Entity> {
             With<ledge::log::LogPanel>,
             With<ledge::ai_log::AiLogPanel>,
             With<HandScroll>,
+            Or<(
+                With<crate::hud::StepChip>,
+                With<crate::hud::StepSheet>,
+                With<crate::hud::HandTools>,
+            )>,
         )>>();
         q.iter(app.world()).collect::<Vec<_>>()
     };

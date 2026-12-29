@@ -40,6 +40,9 @@ fn show_game_menu(duel: &mut Duel, open: bool, list: Option<crate::recall::ListA
     duel.recall.list = list;
     if open {
         duel.log_open = false;
+        // The menu has the height over a phone's bar, and the hand goes down
+        // for it unless a question holds it open.
+        duel.hand_drawer.swipe(false);
     }
 }
 

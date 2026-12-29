@@ -547,6 +547,7 @@ fn section_panel(
         lang,
         said: section.scope(),
         signed_in,
+        asked: false,
         column: rows,
     };
     if query.is_empty() {

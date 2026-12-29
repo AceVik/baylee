@@ -17,9 +17,9 @@ pub const FOLDED: f32 = 0.2;
 /// How large an opponent's board is drawn against one's own in a duel.
 const ACROSS: f32 = 0.85;
 
-/// The table kept clear between the two boards of a duel. The smallest dial's
-/// rim lies on the boards' printed border there, as in every other duel.
-const GAP: f32 = 2.2;
+/// The table kept clear between the two boards of a duel: their printed
+/// borders and a hair. No dial stands between them on a phone.
+const GAP: f32 = 2.0 * crate::tabletop::MAT_MARGIN + 0.1;
 
 /// How far my own board of a larger table stands from the middle: past the
 /// smallest dial and the board's printed border. The ring keeps its place for

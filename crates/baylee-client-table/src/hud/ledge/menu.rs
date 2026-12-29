@@ -66,6 +66,7 @@
 use super::*;
 use crate::ui_button::UiButton;
 mod parts;
+mod phone;
 mod priority;
 pub(in crate::hud) mod remembered;
 
@@ -202,6 +203,8 @@ impl Default for MenuZoom {
 pub struct MenuRevision {
     /// Whether a finger or a mouse presses its rows, and a phone's bar.
     controls: super::Controls,
+    /// Where a phone's bar ends, which the panel stands on.
+    floor: f32,
     guidance: Option<priority::Page>,
     /// The list of everything remembered, while it is open.
     remembered: Option<remembered::Page>,
@@ -209,6 +212,8 @@ pub struct MenuRevision {
     beside: bool,
     /// How long that list is, for its row.
     remembers: usize,
+    /// What a phone has in here and not beside the table.
+    tools: Option<phone::Tools>,
     /// Whether the player has it open.
     open: bool,
     /// Whether the game has ended, which empties it of both ways out.
@@ -272,29 +277,14 @@ pub(in crate::hud) fn root_node() -> Node {
 /// rows between the window's top and the bar with the question, beside the
 /// doors, so that the button that opened it stays free to close it; what does
 /// not fit there scrolls.
-fn frame(controls: super::Controls, right: f32, page: bool) -> Node {
+fn frame(controls: super::Controls, (right, floor): (f32, f32), page: bool) -> Node {
     if !controls.phone {
         return Node {
             right: px(right),
             ..root_node()
         };
     }
-    Node {
-        top: px(EDGE),
-        bottom: px(super::PHONE_FLOOR + EDGE),
-        right: px(2.0 * EDGE + controls.hit),
-        width: px(if page { MENU_W * 1.4 } else { MENU_W * 2.4 }),
-        // A narrow phone's doors stay free all the same.
-        max_width: Val::Vw(88.0),
-        height: Val::Auto,
-        display: if page { Display::Flex } else { Display::Grid },
-        grid_template_columns: RepeatedGridTrack::flex(3, 1.0),
-        grid_auto_rows: GridTrack::auto(),
-        align_content: AlignContent::Start,
-        column_gap: px(8),
-        overflow: Overflow::scroll_y(),
-        ..root_node()
-    }
+    phone::frame(floor, page)
 }
 
 /// Gives every control of the panel a finger's height as it is drawn.
@@ -413,11 +403,12 @@ pub fn sync_menu(
     host: Option<Res<crate::InstalledHost>>,
     behind: Option<Res<crate::outside::Behind>>,
     pointers: Option<Res<bevy::picking::events::PointerState>>,
-    (parents, windows, ui, input): (
+    (parents, windows, ui, input, news): (
         Query<&ChildOf>,
         Query<&Window>,
         Option<Res<UiScale>>,
         Option<Res<crate::shellkit::InputClass>>,
+        Option<Res<crate::outside::ChatNews>>,
     ),
 ) {
     let Ok((panel, standing, seen, mut fold)) = panel.single_mut() else {
@@ -437,8 +428,10 @@ pub fn sync_menu(
         fold.stops = false;
     }
     let listed = duel.recall.list.is_some() && duel.game_menu && priority::available(&duel);
+    let controls = super::Controls::of(&duel, input.as_deref(), ui.as_deref());
     let next = MenuRevision {
-        controls: super::Controls::of(&duel, input.as_deref(), ui.as_deref()),
+        controls,
+        floor: crate::hud::hand_drawer::floor(&duel),
         beside: listed
             && windows
                 .iter()
@@ -455,6 +448,9 @@ pub fn sync_menu(
         } else {
             0
         },
+        tools: controls
+            .phone
+            .then(|| phone::Tools::read(&duel, prefs.as_deref(), news.as_deref())),
         open: duel.game_menu && !over,
         over,
         armed: duel.concede_armed,
@@ -538,7 +534,7 @@ pub fn sync_menu(
         })
         .insert(frame(
             next.controls,
-            right,
+            (right, next.floor),
             next.remembered.is_some() || next.guidance.is_some(),
         ));
     if let Some(page) = &next.remembered {
@@ -550,6 +546,7 @@ pub fn sync_menu(
         return;
     }
 
+    let mut rows: Vec<(Place, Entity)> = Vec::with_capacity(24);
     // The draw offer keeps its place while the concession is armed rather
     // than being taken out of the column, which is what `ways_out` did with
     // it on the shelf. Two reasons and the second is the one that matters: a
@@ -587,7 +584,7 @@ pub fn sync_menu(
             action: MenuAction::OfferDraw,
         });
     }
-    crate::hud::add_child_if_alive(&mut commands, panel, offer);
+    rows.push((Place::WayOut, offer));
 
     let leave_replay = baylee_client_core::replay::words::ReplayPhrase::LeaveReplay.text(lang);
     let (words, weight) = if next.replay {
@@ -624,7 +621,7 @@ pub fn sync_menu(
             action: MenuAction::Concede,
         });
     }
-    crate::hud::add_child_if_alive(&mut commands, panel, concede);
+    rows.push((Place::WayOut, concede));
 
     // Getting up without conceding (report 33): a spectator's *Stop
     // watching* above already is that, so a player's chair only.
@@ -638,7 +635,7 @@ pub fn sync_menu(
         commands.entity(leave).insert(MenuButton {
             action: MenuAction::LeaveGame,
         });
-        crate::hud::add_child_if_alive(&mut commands, panel, leave);
+        rows.push((Place::WayOut, leave));
         // What leaving costs stands under the row, as the host's Leave says
         // it under its question (DESIGN-v5 §5): the armed row itself is as
         // short as the concession's (owner, 22.10.2026: the armed words were
@@ -667,7 +664,7 @@ pub fn sync_menu(
                 Pickable::IGNORE,
             ))
             .id();
-        crate::hud::add_child_if_alive(&mut commands, panel, line);
+        rows.push((Place::WayOut, line));
     }
 
     // The arrangement, on every frame (DESIGN-v8 §2.4); on a phone this is
@@ -683,7 +680,7 @@ pub fn sync_menu(
         commands.entity(row).insert(MenuButton {
             action: MenuAction::ArrangementMenu,
         });
-        crate::hud::add_child_if_alive(&mut commands, panel, row);
+        rows.push((Place::Everyday, row));
     }
     let report = answer(
         &mut commands,
@@ -695,7 +692,7 @@ pub fn sync_menu(
     commands.entity(report).insert(MenuButton {
         action: MenuAction::Report,
     });
-    crate::hud::add_child_if_alive(&mut commands, panel, report);
+    rows.push((Place::Seldom, report));
     // Every setting, over the table (`lobby::table_settings`): dead where
     // no lobby stands behind it, and saying so.
     let (words, weight) = if next.settings {
@@ -714,22 +711,34 @@ pub fn sync_menu(
             Pickable::default(),
         ));
     }
-    crate::hud::add_child_if_alive(&mut commands, panel, settings_row);
+    rows.push((Place::Everyday, settings_row));
+    let phone = next.controls.phone;
     if priority::available(&duel) {
-        priority::entry(
-            &mut commands,
-            panel,
-            &fonts,
-            lang,
-            duel.priority_stops.count(),
-        );
-        remembered::entry(&mut commands, panel, &fonts, lang, next.remembers);
+        let stops = duel.priority_stops.count();
+        for entry in [
+            priority::entry(&mut commands, &fonts, lang, stops, phone),
+            remembered::entry(&mut commands, &fonts, lang, next.remembers, phone),
+        ] {
+            rows.push((Place::Orders, entry));
+        }
+    }
+    if phone {
+        phone::rows(&mut commands, &fonts, lang, &next, &mut rows);
     }
 
-    let music = commands.spawn((MusicSlot, Node::default())).id();
-    crate::hud::add_child_if_alive(&mut commands, panel, music);
-    let priority = priority_switch(&mut commands, &fonts);
-    crate::hud::add_child_if_alive(&mut commands, panel, priority);
+    let slot = if phone {
+        phone::music_slot()
+    } else {
+        Node::default()
+    };
+    let music = commands.spawn((MusicSlot, slot)).id();
+    rows.push((Place::Orders, music));
+    let switches = priority_switches(&mut commands, &fonts);
+    if phone {
+        rows.extend(switches.map(|switch| (Place::Orders, switch)));
+    } else {
+        rows.push((Place::Orders, in_a_column(&mut commands, &switches)));
+    }
     let line = commands
         .spawn((
             UpdateSlot,
@@ -739,10 +748,29 @@ pub fn sync_menu(
             },
         ))
         .id();
-    crate::hud::add_child_if_alive(&mut commands, panel, line);
-    for part in version_block(&mut commands, &fonts, lang) {
-        crate::hud::add_child_if_alive(&mut commands, panel, part);
+    rows.push((Place::Foot, line));
+    let [rule, version, credit] = version_block(&mut commands, &fonts, lang);
+    if phone {
+        phone::foot(&mut commands, rule, [version, credit]);
     }
+    rows.extend([rule, version, credit].map(|part| (Place::Foot, part)));
+    // A desk reads them as they were written above. A phone has what is
+    // wanted during a turn first and the ways out last.
+    if phone {
+        rows.sort_by_key(|(place, _)| *place);
+    }
+    let rows: Vec<Entity> = rows.into_iter().map(|(_, row)| row).collect();
+    crate::hud::add_children_if_alive(&mut commands, panel, &rows);
+}
+
+/// Where a phone's menu has a row.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Place {
+    Everyday,
+    Orders,
+    Seldom,
+    WayOut,
+    Foot,
 }
 
 /// The rule and the line under it: which baylee this is.
@@ -844,8 +872,8 @@ pub fn grow_the_menu(
 mod switches;
 #[cfg(test)]
 use switches::PrioritySwitch;
-use switches::priority_switch;
 pub use switches::show_priority_switch;
+use switches::{in_a_column, priority_switches};
 
 #[cfg(test)]
 mod tests {

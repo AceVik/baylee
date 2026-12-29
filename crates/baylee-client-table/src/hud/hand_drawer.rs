@@ -13,6 +13,7 @@
 //! Elsewhere only a confirmed empty hand folds itself away. A new
 //! card brings the row back without requiring any action.
 
+use crate::shellkit::phone;
 use crate::ui_button::UiButton;
 use baylee_client_core::handdrawer::{eased, slide};
 use baylee_client_core::tableview::TableFrame;
@@ -52,13 +53,17 @@ fn on_a_phone(windows: &Query<&Window>, ui: Option<&UiScale>) -> bool {
 }
 
 /// How much of the hand still stands over the window's foot when a phone's
-/// drawer is down: the air over the cards and the cards' upper half, so
-/// each says its name, its cost and its picture.
-pub const PEEK: f32 = super::hand::HAND_HEADROOM + crate::hud::HAND_CARD_H * 0.52;
+/// drawer is down: enough of each card to say its name and its cost, and the
+/// air a playable one rises into.
+pub const PEEK: f32 = phone::HAND + phone::HAND_AIR;
+
+/// How far a hand that peeks stands over its own row, which leaves more air
+/// over the cards than a phone has.
+const LIFT: f32 = super::hand::HAND_HEADROOM - phone::HAND_AIR;
 
 /// How much higher a card that can be played now stands in a hand that is
 /// down, so it is seen without opening the hand.
-const PLAYABLE_RAISE: f32 = 14.0;
+const PLAYABLE_RAISE: f32 = phone::HAND_AIR - 1.0;
 
 /// How far down the zone and the bar stand when the drawer is drawn
 /// `shown` open and `keeps` of the hand stay up when it is shut: nothing
@@ -84,8 +89,8 @@ pub(crate) fn peeks(duel: &Duel) -> bool {
     duel.hand_keeps > 0.0 && !duel.hand_drawn_open
 }
 
-/// How far over its row a card of the hand stands because it can be played
-/// now, while the hand is down.
+/// How far over its row a card of the hand stands while the hand is down: a
+/// little further where it can be played now.
 pub(crate) fn raise_of(duel: &Duel, object: baylee_core::ids::ObjectId) -> f32 {
     if duel.hand_keeps <= 0.0 || duel.hand_shown >= 1.0 {
         return 0.0;
@@ -96,11 +101,8 @@ pub(crate) fn raise_of(duel: &Duel, object: baylee_core::ids::ObjectId) -> f32 {
             .iter()
             .any(|card| card.id == object && (card.playable || card.reachable))
     });
-    if playable {
-        -PLAYABLE_RAISE * (1.0 - eased(duel.hand_shown))
-    } else {
-        0.0
-    }
+    let raise = LIFT + if playable { PLAYABLE_RAISE } else { 0.0 };
+    -raise * (1.0 - eased(duel.hand_shown))
 }
 
 /// Never infer an empty hand from a missing view or a hidden hand. The
@@ -133,6 +135,17 @@ pub(crate) fn hand_drop(duel: &Duel, phone: bool) -> f32 {
 pub fn bar_top(height: f32, duel: &Duel) -> f32 {
     let hand = crate::hud::HAND_ZONE_H - crate::hud::LEDGE_H - hand_drop(duel, true);
     height - (crate::hud::PHONE_FLOOR - PEEK + hand)
+}
+
+/// How high a phone's bar reaches where the hand comes to rest: over the
+/// peeking cards, or over the whole hand while a question holds it open. A
+/// sheet over the table stands on it and hides no question.
+pub(crate) fn floor(duel: &Duel) -> f32 {
+    if duel.hand_drawer_open() {
+        crate::hud::PHONE_FLOOR - PEEK + crate::hud::HAND_ZONE_H - crate::hud::LEDGE_H
+    } else {
+        crate::hud::PHONE_FLOOR
+    }
 }
 
 /// A node outside the HUD's tree that rides the drawer all the same: the

@@ -425,7 +425,12 @@ pub fn softkeys(
     }
 }
 
-fn field_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang, text: &str) -> Entity {
+fn field_button(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    (lang, hit): (Lang, f32),
+    text: &str,
+) -> Entity {
     let field = entry::view::<LogSearch>(
         commands,
         tf(fonts, LOG_LINE_PT),
@@ -440,7 +445,7 @@ fn field_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang, text: &str
             flex_grow: 1.0,
             flex_basis: px(0),
             min_width: px(0),
-            height: px(44),
+            height: px(hit),
             padding: UiRect::horizontal(px(8)),
             align_items: AlignItems::Center,
             border: UiRect::all(px(1)),
@@ -464,19 +469,19 @@ fn field_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang, text: &str
         .id()
 }
 
-/// A compact field and a cycling filter, both usable by touch.
+/// A compact field and a cycling filter, both usable by touch: `hit` high.
 pub(crate) fn controls(
     commands: &mut Commands,
     fonts: &UiFonts,
-    lang: Lang,
+    (lang, hit): (Lang, f32),
     search: &LogSearch,
 ) -> Entity {
-    let field = field_button(commands, fonts, lang, search.field.text());
+    let field = field_button(commands, fonts, (lang, hit), search.field.text());
     let filter = commands
         .spawn((
             UiButton,
             Node {
-                min_height: px(44),
+                min_height: px(hit),
                 padding: UiRect::horizontal(px(8)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -505,8 +510,8 @@ pub(crate) fn controls(
         .spawn((
             UiButton,
             Node {
-                width: px(44),
-                min_height: px(44),
+                width: px(hit),
+                min_height: px(hit),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,

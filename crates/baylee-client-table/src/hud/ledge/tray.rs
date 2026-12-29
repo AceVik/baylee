@@ -90,6 +90,7 @@
 
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
+use crate::shellkit::phone;
 use baylee_client_core::prefs::Action;
 
 /// The gap between two buttons in the row, and between the row and the
@@ -223,6 +224,8 @@ pub struct StripRevision {
     /// The game menu's button where it stands with the doors, on a phone,
     /// and whether the menu is open.
     menu: Option<bool>,
+    /// A phone's control for passing on, while there is something to skip.
+    skips: bool,
     /// Active UI language for door tooltips.
     lang: Option<Lang>,
 }
@@ -240,10 +243,10 @@ pub(in crate::hud) fn root_node(controls: Controls) -> Node {
     if controls.phone {
         return Node {
             position_type: PositionType::Absolute,
-            top: px(players::COLUMN_TOP),
-            right: px(EDGE),
+            top: px(phone::TOP),
+            right: px(phone::EDGE),
             flex_direction: FlexDirection::Column,
-            row_gap: px(TRAY_GAP),
+            row_gap: px(phone::GAP),
             ..default()
         };
     }
@@ -290,8 +293,8 @@ pub(in crate::hud) fn zones_button_centre(band: (f32, f32), controls: Controls) 
     if controls.phone {
         // Second in the column, under the menu.
         return Vec2::new(
-            band.0 - EDGE - controls.hit / 2.0,
-            players::COLUMN_TOP - EDGE + 1.5 * controls.hit + TRAY_GAP,
+            band.0 - phone::EDGE - controls.hit / 2.0,
+            phone::TOP - EDGE + 1.5 * controls.hit + phone::GAP,
         );
     }
     Vec2::new(
@@ -323,7 +326,11 @@ pub(in crate::hud) fn spawn_tray_strip(commands: &mut Commands) -> Entity {
 /// retained node here does: the children are despawned and rebuilt, and
 /// rebuilding them under the pointer would take the hover with it on each
 /// frame.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // door by door
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::type_complexity
+)] // door by door
 pub fn sync_tray_strip(
     mut commands: Commands,
     duel: Res<Duel>,
@@ -335,10 +342,11 @@ pub fn sync_tray_strip(
     chat_news: Option<Res<crate::outside::ChatNews>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
-    (windows, ui, input): (
+    (windows, ui, input, layout): (
         Query<&Window>,
         Option<Res<UiScale>>,
         Option<Res<crate::shellkit::InputClass>>,
+        Option<Res<LedgeLayout>>,
     ),
     mut keys: Local<Keys>,
 ) {
@@ -372,6 +380,7 @@ pub fn sync_tray_strip(
         built,
         finger: controls.gestures,
         menu: (built.phone && duel.ending().is_none()).then_some(duel.game_menu),
+        skips: built.phone && layout.is_some_and(|layout| layout.skips),
         lang: Some(lang),
     };
     // The counter alone is not enough, and the reason is the same one
@@ -408,10 +417,15 @@ pub fn sync_tray_strip(
     // it from the right margin. The AI log's door, when it stands, goes
     // left of the scroll.
     let mut doors = Vec::with_capacity(6);
-    if next.ai_heard {
+    // A phone keeps what a turn needs in sight; the rest is in its menu.
+    let all = !built.phone;
+    if next.skips {
+        doors.push(super::skip::spawn(&mut commands, &fonts, lang, built));
+    }
+    if next.ai_heard && all {
         doors.push(ai_log_button(&mut commands, &fonts, next, lang));
     }
-    if let Some(news) = next.chat {
+    if let Some(news) = next.chat.filter(|_| all) {
         let key = keys.chat.as_deref();
         doors.push(chat_button(&mut commands, &fonts, built, news, lang, key));
     }
@@ -427,20 +441,22 @@ pub fn sync_tray_strip(
         }
         doors.push(button);
     }
-    // Nothing a question asks lives in the log, so its door is never held.
-    doors.push(panel_button(
-        &mut commands,
-        &fonts,
-        (built, next.log),
-        glyph::LOG,
-        icons::tip(
-            lang,
-            Phrase::GameLogTitle.text(lang),
-            keys.log.as_deref(),
-            Phrase::ShelfTipLog.text(lang),
-        ),
-        MenuAction::ToggleLog,
-    ));
+    if all {
+        // Nothing a question asks lives in the log, so its door is never held.
+        doors.push(panel_button(
+            &mut commands,
+            &fonts,
+            (built, next.log),
+            glyph::LOG,
+            icons::tip(
+                lang,
+                Phrase::GameLogTitle.text(lang),
+                keys.log.as_deref(),
+                Phrase::ShelfTipLog.text(lang),
+            ),
+            MenuAction::ToggleLog,
+        ));
+    }
     let held_by = (!next.free).then(|| {
         let none = crate::cardtext::CardTexts::default();
         duel.headline(lang, texts.as_deref().unwrap_or(&none))
@@ -455,13 +471,13 @@ pub fn sync_tray_strip(
         keys.zones.as_deref(),
     ));
     if let Some(open) = next.menu {
-        doors.push(super::menu::burger(
-            &mut commands,
-            &fonts,
-            lang,
-            built,
-            open,
-        ));
+        let burger = super::menu::burger(&mut commands, &fonts, lang, built, open);
+        // The chat's door is in there, and says out here that it has news.
+        if let Some((_, count @ 1.., urgent)) = next.chat {
+            let badge = unread_badge(&mut commands, &fonts, count, urgent);
+            commands.entity(burger).add_child(badge);
+        }
+        doors.push(burger);
         // From the head down: the menu, the zones, the log and the rest.
         doors.reverse();
     }

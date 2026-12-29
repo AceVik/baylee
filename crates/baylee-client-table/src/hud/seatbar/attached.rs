@@ -245,6 +245,9 @@ fn pose_facing(
     }
     let lens = lens?;
     if matches!(panel, Panel::Turn) {
+        if !crate::dial::stands(duel) {
+            return None;
+        }
         // The number's size rule (DESIGN-v7 §3.4): a share of the dial's
         // drawn diameter, floored at 16 px and capped at 40, so a turn past
         // 100 reads at eight seats and does not shout on a visit.

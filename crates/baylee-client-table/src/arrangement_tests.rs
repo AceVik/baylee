@@ -1036,8 +1036,8 @@ fn the_hand_slides_down_on_a_phone_and_up_on_its_key() {
     let run = |width, height, still| run_in(DuelPhase::Playing, width, height, still);
     let (shut, frames) = run(844.0, 390.0, false);
     assert!(
-        (shut - (HAND_ZONE_H - LEDGE_H)).abs() < 1e-3,
-        "shut: the cards' height lower"
+        (shut - (HAND_ZONE_H - LEDGE_H - crate::hud::hand_drawer::PEEK)).abs() < 1e-3,
+        "peeking: lower by all but the upper half of the cards, {shut}"
     );
     assert!((15..=19).contains(&frames), "opened in {frames} frames");
     assert!((drop_at(1.0, 0.0)).abs() < 1e-6);

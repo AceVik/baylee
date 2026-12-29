@@ -43,6 +43,7 @@ mod keyboard_tests;
 pub mod keys;
 pub mod lint;
 pub use baylee_client_kit::metrics;
+pub use baylee_client_kit::phone;
 pub use baylee_client_kit::prompt;
 pub mod overlay;
 pub mod pointer;

@@ -5,6 +5,7 @@
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
 use crate::hand_order::HandOrder;
+use crate::shellkit::phone;
 use crate::ui_button::Clicks;
 
 /// The column, which rides the hand.
@@ -94,13 +95,13 @@ pub fn sync_hand_tools(
     };
     commands.entity(column).insert(Node {
         position_type: PositionType::Absolute,
-        right: px(EDGE),
+        right: px(phone::EDGE),
         // From the bar's lower edge down, so that the upper of the two stands
         // on the hand that peeks.
-        bottom: px(8),
-        height: px(hand::HAND_ZONE_H - hand::LEDGE_H - 16.0),
+        bottom: px(0),
+        height: px(hand::HAND_ZONE_H - hand::LEDGE_H - phone::HAND_AIR),
         flex_direction: FlexDirection::Column,
-        row_gap: px(10),
+        row_gap: px(2.0 * phone::GAP),
         ..default()
     });
     if !next.asked {

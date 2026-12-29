@@ -65,25 +65,22 @@ impl Action {
 
 pub(super) fn entry(
     commands: &mut Commands,
-    panel: Entity,
     fonts: &UiFonts,
     lang: Lang,
     count: usize,
-) {
+    phone: bool,
+) -> Entity {
     let title = Phrase::GuidePriority.text(lang);
     let label = if count == 0 {
         title.to_owned()
     } else {
         format!("{title} · {count}")
     };
-    chip(
-        commands,
-        panel,
-        fonts,
-        &label,
-        count > 0,
-        Action::Page(true).pressed(),
-    );
+    let press = Action::Page(true).pressed();
+    if phone {
+        return super::parts::row_button(commands, fonts, &label, press);
+    }
+    super::parts::loose_chip(commands, fonts, &label, count > 0, press)
 }
 
 pub(super) fn show(
