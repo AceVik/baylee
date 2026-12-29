@@ -66,8 +66,8 @@ const FIXED_ADDRESS: [&str; 2] = [
 /// joins this list; `ci_groups.rs`' tests check that none is left out.
 pub const BENCH_SMOKE: [&str; 4] = ["decisions", "client", "frames", "basics"];
 
-/// fmt, clippy, the tests through nextest, `validate` and the API documents
-/// (`api`). Every phase runs even when an earlier one failed. Needs Postgres
+/// fmt, clippy, the tests through nextest, `validate`, the API documents
+/// (`api`) and what the documentation names (`docs`). Every phase runs even when an earlier one failed. Needs Postgres
 /// for the catalog and gateway tests (`DATABASE_URL`).
 ///
 /// `scope` says which tests: CI runs them all.
@@ -131,6 +131,8 @@ pub fn full(scope: Scope) -> Result<i32> {
     }
     steps.run("api", &mut crate::api::command("check"));
     steps.run("api-tests", &mut crate::api::tests());
+    steps.run("docs", &mut crate::docs::check());
+    steps.run("docs-tests", &mut crate::docs::tests());
     Ok(steps.finish())
 }
 

@@ -8,6 +8,7 @@ mod changes;
 mod ci_cache;
 mod ci_groups;
 mod deploy;
+mod docs;
 mod e2e;
 mod features;
 mod fixture;

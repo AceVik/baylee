@@ -208,6 +208,11 @@ jobs:
           toolchain: 1.101.0
           components: rustfmt
       - run: cargo fmt --all -- --check
+      # Every page and section that a document or a comment names exists
+      # (`cargo tools docs check`). Here, because this job alone runs for every
+      # change, one to a document included.
+      - run: cargo run --locked -q --release --manifest-path tools/docs-check/Cargo.toml -- . check
+      - run: cargo test --locked -q --release --manifest-path tools/docs-check/Cargo.toml
 
   # Caches. The repository had 10 GB of Actions cache (25 GB since 29.10.2026,
   # when the package caches had pushed `tests-optimized` out twice) and each

@@ -1,0 +1,22 @@
+# The documentation check (docs/dev-tools.md), run as `cargo tools docs`.
+#
+# A workspace of its own, outside the main one: the crate that does the work is
+# Baylee Central's, under that repository's licence (central:LICENSE.md §2.3, to
+# test software that works with Central), which may be in nothing Baylee ships.
+# `baylee-tools` is handed on between CI's jobs, so it starts this instead of
+# linking it.
+[package]
+name = "baylee-docs-check"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace]
+
+[dependencies]
+# The revision the main workspace pins, so that a page of Central's named here
+# is looked up in the Central this Baylee is built against. The two move
+# together; the check says so when they differ.
+central-docs-check = { git = "https://github.com/AceVik/baylee-central.git", rev = "1bcef57d01550e988d1673c8b964b95e44c027b7" }
