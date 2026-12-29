@@ -1,0 +1,154 @@
+use super::*;
+
+const FRAME: f64 = 1.0 / 60.0;
+
+struct Run {
+    reader: Reader,
+    at: f64,
+}
+
+impl Run {
+    /// A controller that has been there for a frame, at rest.
+    fn new() -> Self {
+        let mut run = Self {
+            reader: Reader::default(),
+            at: 100.0,
+        };
+        run.frame(Snapshot::default());
+        run
+    }
+
+    fn frame(&mut self, pad: Snapshot) -> Heard {
+        self.at += FRAME;
+        self.reader.step(pad, self.at)
+    }
+
+    fn hold(&mut self, pad: Snapshot, seconds: f64) -> Vec<Heard> {
+        let until = self.at + seconds;
+        let mut heard = Vec::new();
+        while self.at < until {
+            heard.push(self.frame(pad));
+        }
+        heard
+    }
+}
+
+fn down(buttons: &[PadButton]) -> Snapshot {
+    Snapshot {
+        held: buttons
+            .iter()
+            .fold(Buttons::default(), |held, b| held.with(*b)),
+        ..Snapshot::default()
+    }
+}
+
+fn stick(x: f32, y: f32) -> Snapshot {
+    Snapshot {
+        left: (x, y),
+        ..Snapshot::default()
+    }
+}
+
+/// A button speaks once for each press, however long it is held.
+#[test]
+fn a_press_is_one_press() {
+    let mut run = Run::new();
+    let heard = run.hold(down(&[PadButton::South]), 1.0);
+    let pressed = heard
+        .iter()
+        .filter(|h| h.pressed.has(PadButton::South))
+        .count();
+    assert_eq!(pressed, 1);
+    assert!(heard[0].used && !heard[1].used);
+    run.frame(Snapshot::default());
+    assert!(
+        run.frame(down(&[PadButton::South]))
+            .pressed
+            .has(PadButton::South)
+    );
+}
+
+/// What is held as the controller appears, or as the window comes back to the
+/// front, is no press, and neither is a stick that lies on its side.
+#[test]
+fn what_was_held_before_is_no_press() {
+    let mut run = Run {
+        reader: Reader::default(),
+        at: 0.0,
+    };
+    let lying = Snapshot {
+        left: (0.0, 0.9),
+        ..down(&[PadButton::North, PadButton::TriggerRight])
+    };
+    for heard in run.hold(lying, 3.0) {
+        assert!(heard.pressed.is_empty() && !heard.used);
+        assert_eq!((heard.way, heard.skipped), (None, None));
+    }
+    run.frame(Snapshot::default());
+    let heard = run.frame(lying);
+    assert!(heard.pressed.has(PadButton::North) && heard.way == Some(Way::Up));
+    run.reader.forget();
+    assert_eq!(run.frame(lying).way, None);
+}
+
+/// A direction steps at once, waits, and then runs.
+#[test]
+fn a_held_direction_repeats() {
+    for pad in [down(&[PadButton::Down]), stick(0.1, -0.8)] {
+        let mut run = Run::new();
+        assert_eq!(run.frame(pad).way, Some(Way::Down));
+        let steps = |heard: Vec<Heard>| heard.iter().filter(|h| h.way.is_some()).count();
+        assert_eq!(steps(run.hold(pad, REPEATS_AFTER - 2.0 * FRAME)), 0);
+        let running = steps(run.hold(pad, 1.0));
+        assert!((8..=10).contains(&running), "{running}");
+        assert_eq!(run.frame(Snapshot::default()).way, None);
+        assert_eq!(run.frame(pad).way, Some(Way::Down));
+    }
+}
+
+/// A stick speaks past half way, holds until it is nearly back, and does not
+/// turn at the diagonal.
+#[test]
+fn a_stick_is_steady() {
+    assert_eq!(pushed((0.45, 0.0), None), None);
+    assert_eq!(pushed((0.55, 0.2), None), Some(Way::Right));
+    assert_eq!(pushed((0.40, 0.0), Some(Way::Right)), Some(Way::Right));
+    assert_eq!(pushed((0.30, 0.0), Some(Way::Right)), None);
+    assert_eq!(pushed((0.60, 0.70), Some(Way::Right)), Some(Way::Right));
+    assert_eq!(pushed((0.40, 0.80), Some(Way::Right)), Some(Way::Up));
+    assert_eq!(pushed((-0.80, -0.70), Some(Way::Down)), Some(Way::Down));
+    assert_eq!(pushed((-0.90, -0.40), Some(Way::Down)), Some(Way::Left));
+}
+
+/// A resting finger on the trigger skips nothing; held, it takes the phase and
+/// then the turn, each once, and the ring fills all the way.
+#[test]
+fn the_skip_is_a_hold() {
+    let pad = down(&[PadButton::TriggerRight]);
+    let mut run = Run::new();
+    let short = run.hold(pad, SKIPS_PHASE - 0.05);
+    assert!(short.iter().all(|h| h.skipped.is_none()));
+    assert!(short.iter().all(|h| h.filling.is_some_and(|f| f < 1.0)));
+    assert_eq!(run.frame(Snapshot::default()).filling, None);
+    let long = run.hold(pad, SKIPS_TURN + 0.5);
+    let stages: Vec<Skipped> = long.iter().filter_map(|h| h.skipped).collect();
+    assert_eq!(stages, [Skipped::Phase, Skipped::Turn]);
+    assert_eq!(long.last().and_then(|h| h.filling), Some(2.0));
+    let mut last = 0.0;
+    for filled in long.iter().filter_map(|h| h.filling) {
+        assert!(filled >= last);
+        last = filled;
+    }
+}
+
+/// The right stick reads and never walks.
+#[test]
+fn the_right_stick_reads() {
+    let mut run = Run::new();
+    let heard = run.frame(Snapshot {
+        right: (0.0, -1.0),
+        ..Snapshot::default()
+    });
+    assert_eq!((heard.way, heard.read), (None, Some(Way::Down)));
+    assert!(heard.used);
+}

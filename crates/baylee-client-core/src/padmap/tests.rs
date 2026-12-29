@@ -1,0 +1,172 @@
+use super::*;
+use std::collections::BTreeMap;
+
+/// Every button but the four directions opens one door, and no door is behind
+/// two buttons, on either side of confirming.
+#[test]
+fn each_button_has_one_door() {
+    for side in [Side::Lower, Side::Right] {
+        for button in PadButton::ALL {
+            let door = Door::of(button, side);
+            assert_eq!(door.is_none(), button.way().is_some(), "{button:?}");
+            if let Some(door) = door {
+                assert_eq!(door.button(side), button);
+            }
+        }
+    }
+}
+
+/// The right side changes the two face buttons and nothing else.
+#[test]
+fn the_side_changes_accept_and_back_only() {
+    for door in Door::ALL {
+        let same = door.button(Side::Lower) == door.button(Side::Right);
+        assert_eq!(same, !matches!(door, Door::Accept | Door::Back), "{door:?}");
+    }
+    assert_eq!(Door::Accept.button(Side::Right), PadButton::East);
+    assert_eq!(Side::of(PadFamily::LettersRight), Side::Right);
+    for family in [PadFamily::Letters, PadFamily::Shapes, PadFamily::Neutral] {
+        assert_eq!(Side::of(family), Side::Lower);
+    }
+}
+
+fn questions() -> impl Iterator<Item = AtTable> {
+    (0..4).map(|bits| AtTable {
+        aims: bits & 1 != 0,
+        number: bits & 2 != 0,
+    })
+}
+
+/// Accept never sends what was built and never passes, whatever is asked and
+/// whatever is held; only the send button does.
+#[test]
+fn accept_never_sends_and_never_passes() {
+    for now in questions() {
+        for shifted in [false, true] {
+            for door in Door::ALL {
+                let Some(action) = at_table(door, shifted, now) else {
+                    continue;
+                };
+                let sends = matches!(
+                    action,
+                    Action::Confirm | Action::ConfirmTargetBatch | Action::Primary
+                );
+                assert_eq!(sends, door == Door::Send, "{door:?} {now:?}");
+                assert!(
+                    !matches!(
+                        action,
+                        Action::CombatNone
+                            | Action::AnswerYes
+                            | Action::AnswerNo
+                            | Action::MulliganKeep
+                            | Action::MulliganTake
+                            | Action::NextPhase
+                            | Action::NextTurn
+                    ),
+                    "{door:?} answers with {action:?} on one press"
+                );
+            }
+        }
+    }
+}
+
+/// In one state of the table no action is behind two buttons.
+#[test]
+fn no_two_buttons_mean_the_same_at_the_table() {
+    for now in questions() {
+        let mut seen = BTreeMap::new();
+        for door in Door::ALL {
+            if let Some(action) = at_table(door, false, now) {
+                assert_eq!(seen.insert(format!("{action:?}"), door), None, "{now:?}");
+            }
+        }
+    }
+}
+
+/// What a prompt draws for an action is the button that does it.
+#[test]
+fn a_prompt_names_the_button_that_does_it() {
+    for action in Action::ALL {
+        let Some((door, shifted)) = door_of(action) else {
+            continue;
+        };
+        if door == Door::Skip {
+            assert!(
+                [Skipped::Phase, Skipped::Turn]
+                    .map(Skipped::action)
+                    .contains(&action)
+            );
+            continue;
+        }
+        let does = questions().any(|now| at_table(door, shifted, now) == Some(action));
+        // The table's own "do the obvious thing" leads to sending too.
+        assert!(does || action == Action::Primary, "{action:?} {door:?}");
+    }
+    for action in ShellAction::ALL {
+        let Some(door) = shell_door_of(action) else {
+            continue;
+        };
+        let screens = [
+            Context::Play,
+            Context::Room,
+            Context::Decks,
+            Context::Builder,
+            Context::Settings,
+        ];
+        let does = screens.into_iter().any(|screen| {
+            let at = InShell {
+                screen: Some(screen),
+                ..InShell::default()
+            };
+            matches!(in_shell(door, false, at),
+                Some(Ask::Act(does) | Ask::Lead(Some(does))) if does == action)
+        });
+        assert!(does || action == ShellAction::Back, "{action:?} {door:?}");
+    }
+}
+
+/// Every place of the shell can be left and pressed, and a sheet's lead is
+/// what is drawn on it, never the screen's under it.
+#[test]
+fn back_and_accept_are_the_same_everywhere_in_the_shell() {
+    let screens = [
+        None,
+        Some(Context::Front),
+        Some(Context::Play),
+        Some(Context::Room),
+        Some(Context::Decks),
+        Some(Context::Builder),
+        Some(Context::Settings),
+        Some(Context::Replays),
+    ];
+    for screen in screens {
+        for modal in [false, true] {
+            for cards in [false, true] {
+                let at = InShell {
+                    screen,
+                    modal,
+                    cards,
+                };
+                assert_eq!(
+                    in_shell(Door::Accept, false, at),
+                    Some(Ask::Key(ShellKey::Enter))
+                );
+                assert_eq!(
+                    in_shell(Door::Back, false, at),
+                    Some(Ask::Key(ShellKey::Escape))
+                );
+                if modal {
+                    assert_eq!(in_shell(Door::Send, false, at), Some(Ask::Lead(None)));
+                }
+            }
+        }
+    }
+}
+
+/// The names dev-control takes are one for each button.
+#[test]
+fn every_button_has_a_name_of_its_own() {
+    for button in PadButton::ALL {
+        assert_eq!(PadButton::of_name(button.name()), Some(button));
+    }
+}
