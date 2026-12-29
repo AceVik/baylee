@@ -336,7 +336,7 @@ pub(super) fn game(cx: &Cx<'_>, game: &Game) -> Vec<Block> {
     let question = Question::GameDecks {
         game: game.id.clone(),
     };
-    let decks = match cx.at_gateway(question) {
+    let decks = match cx.at_gateway(question.clone()) {
         Ok(Answered::GameDecks(decks)) if decks.switched_off => {
             blocks.push(Block::Note(cx.text(Phrase::AdminSwitchedOff), Tone::Quiet));
             return blocks;
@@ -347,9 +347,15 @@ pub(super) fn game(cx: &Cx<'_>, game: &Game) -> Vec<Block> {
         }
         Ok(Answered::GameDecks(decks)) => &decks.decks,
         Ok(_) => return blocks,
-        // A record is not kept for ever, and an older gateway tells none.
+        // The game is not over; or its record is gone, for none is kept for ever,
+        // and an older gateway tells none.
         Err(State::Refused(_, false)) => {
-            blocks.push(Block::Note(cx.text(Phrase::ManageNoDecksKept), Tone::Quiet));
+            let why = if cx.still_played(question) {
+                Phrase::ManageStillPlayed
+            } else {
+                Phrase::ManageNoDecksKept
+            };
+            blocks.push(Block::Note(cx.text(why), Tone::Quiet));
             return blocks;
         }
         Err(state) => {
