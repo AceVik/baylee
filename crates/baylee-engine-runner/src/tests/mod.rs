@@ -1,6 +1,7 @@
 use super::*;
 
 mod administrators;
+mod allowance;
 mod challenge;
 mod clocks;
 mod curtain;
