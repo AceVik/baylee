@@ -552,6 +552,11 @@ impl World {
         }
     }
 
+    /// The operator's own program.
+    pub fn pid(&self) -> u32 {
+        self.child.as_ref().expect("started").id()
+    }
+
     /// The parent of a process.
     pub fn parent(id: u32) -> u32 {
         std::fs::read_to_string(format!("/proc/{id}/stat"))
