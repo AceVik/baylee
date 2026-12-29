@@ -123,6 +123,27 @@ pub struct Setup {
     pub pace: Pace,
 }
 
+/// The release's, and in a build for tests what `BAYLEE_TEST_PACE` shortens of
+/// it, in seconds: `closes=30,waits_most=120,said_before=5`.
+fn chosen_pace() -> Pace {
+    #[allow(unused_mut)]
+    let mut pace = Pace::default();
+    #[cfg(feature = "test-source")]
+    if let Ok(said) = std::env::var("BAYLEE_TEST_PACE") {
+        for part in said.split(',') {
+            let (name, secs) = part.split_once('=').expect("name=seconds");
+            let secs = Duration::from_secs(secs.parse().expect("seconds"));
+            match name {
+                "closes" => pace.closes = secs,
+                "waits_most" => pace.waits_most = secs,
+                "said_before" => pace.said_before = secs,
+                other => panic!("BAYLEE_TEST_PACE: {other}"),
+            }
+        }
+    }
+    pace
+}
+
 impl Setup {
     /// This process's own.
     ///
@@ -144,7 +165,7 @@ impl Setup {
             build: baylee_build::short().into(),
             env: std::env::vars_os().collect(),
             source: Source::chosen(),
-            pace: Pace::default(),
+            pace: chosen_pace(),
         })
     }
 

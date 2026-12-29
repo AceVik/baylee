@@ -16,6 +16,8 @@ pub const T2: &str = "0.5.5-t2";
 /// `cargo dev`'s fixture image (`fixture.rs`), present wherever it ran.
 const IMAGE: &str = "ghcr.io/acevik/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873";
 
+const ADMIN: &str = "joint-admin-token-of-this-machine";
+
 const OLD_PROGRAMS: [&str; 4] = [
     "baylee-gateway",
     "baylee-agent",
@@ -189,6 +191,8 @@ impl World {
             ("BAYLEE_ART_PATH", "off".into()),
             ("BAYLEE_DECK_IMAGE_PATH", "off".into()),
             ("BAYLEE_TERMS_PATH", "off".into()),
+            ("BAYLEE_LAB_ACCOUNTS", self.account.to_string()),
+            ("BAYLEE_ADMIN_TOKEN", ADMIN.into()),
             ("NO_PROXY", "127.0.0.1,localhost".into()),
             ("HTTPS_PROXY", "http://127.0.0.1:9".into()),
         ]
@@ -510,6 +514,8 @@ impl World {
     pub async fn sign_in(&mut self) {
         let (token, insert) = common::session_sql(self.account, "joint", "Joint");
         sql(&self.url(), &insert).await;
+        // A lab table checks its decks as ranked does, against the card table.
+        common::ranked::seed_at(&self.url()).await;
         self.token = token;
     }
 
@@ -544,6 +550,117 @@ impl World {
             question,
             answered: 0,
         }
+    }
+
+    /// The parent of a process.
+    pub fn parent(id: u32) -> u32 {
+        std::fs::read_to_string(format!("/proc/{id}/stat"))
+            .ok()
+            .and_then(|stat| {
+                let (_, rest) = stat.rsplit_once(") ")?;
+                rest.split(' ').nth(1)?.parse().ok()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The gateway programs of `version`'s package: the release's supervisor,
+    /// a child of the operator's program, and the gateway that serves.
+    pub fn release_of(&self, version: &str) -> (Option<u32>, Option<u32>) {
+        let package = self.dir.join(format!("state/packages/{version}-"));
+        let package = package.to_string_lossy().into_owned();
+        let all: Vec<u32> = self
+            .processes()
+            .iter()
+            .filter(|(_, program)| {
+                program.to_string_lossy().starts_with(&package)
+                    && program.ends_with("baylee-gateway")
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        let above = |id: u32| Self::parent(id) == self.pid();
+        (
+            all.iter().copied().find(|id| above(*id)),
+            all.iter().copied().find(|id| !above(*id)),
+        )
+    }
+
+    /// SIGKILL to every process of this world at once, as a machine that
+    /// loses power.
+    pub async fn power_off(&mut self) {
+        let ids: Vec<String> = self
+            .processes()
+            .iter()
+            .map(|(id, _)| id.to_string())
+            .collect();
+        let _ = Command::new("kill")
+            .arg("-KILL")
+            .args(&ids)
+            .stderr(Stdio::null())
+            .status();
+        if let Some(mut child) = self.child.take() {
+            let _ = child.wait();
+        }
+        self.all_gone().await;
+    }
+
+    /// The administration's figures, the parts' rows among them.
+    pub fn admin_stats(&self) -> String {
+        let (status, body) = http(self.port, "GET", "/admin/stats", Some(ADMIN), "");
+        assert_eq!(status, 200, "{body}");
+        let stats: serde_json::Value = serde_json::from_str(&body).expect("json");
+        stats["parts"].to_string()
+    }
+
+    /// Opens a lab table whose one chair a seat bridge takes, and starts it:
+    /// a game a restart would end. The start's status and words, and the
+    /// bridge's socket, which holds the game.
+    pub async fn a_bridged_table(&self) -> (u16, String, Option<Socket>) {
+        let deck = serde_json::json!({"name": "Forests", "cards": ["60 Forest"]});
+        let body = serde_json::json!({"format": "standard", "tag": "joint", "seats": [
+            {"pilot": "chair", "deck": deck},
+            {"pilot": "house", "level": "steady", "deck": deck}]});
+        let host = Some(self.token.as_str());
+        let (status, answer) = http(self.port, "POST", "/lab/tables", host, &body.to_string());
+        assert_eq!(status, 200, "{answer}");
+        let opened: serde_json::Value = serde_json::from_str(&answer).expect("json");
+        let id = opened["game_id"].as_str().expect("an id").to_owned();
+        let seat = opened["chairs"][0].as_u64().expect("a chair");
+        let chair = format!("/lobby/games/{id}/chairs/{seat}");
+        let (status, answer) = http(self.port, "POST", &format!("{chair}/ticket"), host, "{}");
+        assert_eq!(status, 200, "{answer}");
+        let ticket = json_field(&answer, "ticket").to_owned();
+        let redeem = serde_json::json!({"display_name": "bridge",
+            "deck": {"name": "swamps", "cards": ["60 Swamp"]}});
+        let (status, answer) = http(
+            self.port,
+            "POST",
+            &format!("{chair}/redeem"),
+            Some(&ticket),
+            &redeem.to_string(),
+        );
+        assert_eq!(status, 200, "{answer}");
+        let seat_token = json_field(&answer, "seat_token").to_owned();
+        let (status, answer) = http(
+            self.port,
+            "POST",
+            &format!("/lobby/games/{id}/chair/ready"),
+            Some(&seat_token),
+            "{}",
+        );
+        assert_eq!(status, 204, "{answer}");
+        let (status, answer) = http(
+            self.port,
+            "POST",
+            &format!("/lobby/games/{id}/start"),
+            host,
+            "",
+        );
+        if status != 200 {
+            return (status, answer, None);
+        }
+        let mut socket = common::dial_seat(self.port, &id, &seat_token).await;
+        asked(&mut socket).await;
+        (status, answer, Some(socket))
     }
 
     /// Stops the gateway as systemd does and expects every process gone.

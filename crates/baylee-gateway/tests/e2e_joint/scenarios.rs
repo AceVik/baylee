@@ -1,6 +1,6 @@
 //! The points of the joint test that need no Central.
 
-use super::harness::{T1, T2, World, built, expected, saw};
+use super::harness::{T1, T2, World, built, expected, saw, signal};
 use baylee_companions::testkit::{Answer, Release};
 use baylee_package::Names;
 use std::time::Duration;
@@ -97,6 +97,17 @@ async fn an_update_leaves_a_running_table_on_its_engine() {
     publish_second(&world);
     world.choose("install");
     installed(&world).await;
+    let (supervisor, gateway) = world.release_of(T2);
+    let (supervisor, gateway) = (supervisor.expect("t2's supervisor"), gateway.expect("t2"));
+    assert_eq!(World::parent(supervisor), world.pid());
+    assert_eq!(World::parent(gateway), supervisor);
+    let agent = world
+        .processes()
+        .into_iter()
+        .find(|(_, program)| program.ends_with("baylee-agent"))
+        .expect("an agent");
+    assert_eq!(World::parent(agent.0), supervisor, "{}", agent.1.display());
+    saw("ps: the operator's program, below it t2's supervisor, below that t2's gateway and agent");
     table.again(world.port).await;
     let engines = world.engines();
     saw(&format!("after the switch the engines are {engines:?}"));
@@ -292,7 +303,7 @@ fn broken(world: &World) -> Release {
     let schema: serde_json::Value = serde_json::from_slice(&schema.stdout).expect("json");
     let own = serde_json::json!({"program": "baylee-gateway", "version": T2,
         "commit": std::fs::read_to_string(built(T2).join("commit")).expect("a commit"),
-        "schema": schema, "fault": "exits"});
+        "schema": schema, "fault": "no supervisor"});
     std::fs::write(
         programs.join("baylee-gateway"),
         format!("#!{}\n{own}\n", stand_in.display()),
@@ -508,5 +519,187 @@ async fn as_root_in_a_container_it_installs_and_a_full_disk_is_said() {
     saw("as root the update is installed");
     world.stop_container();
     world.hand_back();
+    world.leave().await;
+}
+
+/// t2 installed and serving under a table begun on t1.
+async fn on_trial(label: &str) -> World {
+    let world = first(label, "tell").await;
+    publish_second(&world);
+    world.choose("install");
+    installed(&world).await;
+    world
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn a_release_that_dies_three_times_goes_back_and_the_page_says_so() {
+    expected(
+        "t2's gateway killed three times while on trial: back to t1 by itself, t2 marked bad, the updates row says so",
+    );
+    let world = on_trial("dies").await;
+    let mut table = world.a_table().await;
+    table.answer(3).await;
+    let mut last = 0;
+    for time in 1..=3 {
+        let id = world
+            .wait("a t2 gateway to kill", 120, || {
+                world.release_of(T2).1.filter(|id| *id != last)
+            })
+            .await;
+        if time > 1 {
+            world.up(T2, 120).await;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        signal("-KILL", id);
+        last = id;
+        saw(&format!("death {time} of t2's gateway"));
+    }
+    world.up(T1, 300).await;
+    let record = std::fs::read_to_string(world.dir.join("state/install.json")).expect("a record");
+    saw(&format!("install.json: {record}"));
+    assert!(record.contains("3 times"));
+    let rows = world.admin_stats();
+    saw(&format!("parts on /admin/stats: {rows}"));
+    assert!(
+        rows.contains("3 times") && rows.contains(T2),
+        "the updates row says so"
+    );
+    table.again(world.port).await;
+    table.answer(2).await;
+    world.leave().await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn a_release_cut_off_twice_while_it_comes_up_is_given_up() {
+    expected(
+        "the power lost twice while t2 comes up: the third start is t1, t2 is bad and the updates row says so",
+    );
+    let mut world = first("cutoff", "tell").await;
+    publish_second(&world);
+    world.choose("install");
+    for time in 1..=2 {
+        let until = std::time::Instant::now() + Duration::from_secs(420);
+        while world.release_of(T2).0.is_none() {
+            assert!(std::time::Instant::now() < until, "t2 was never started");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        world.power_off().await;
+        let record =
+            std::fs::read_to_string(world.dir.join("state/install.json")).expect("a record");
+        saw(&format!("cut off {time}; install.json: {}", record.trim()));
+        world.start();
+    }
+    world.up(T1, 420).await;
+    let record = std::fs::read_to_string(world.dir.join("state/install.json")).expect("a record");
+    saw(&format!("install.json: {record}"));
+    assert!(record.contains("2 times in a row"));
+    let rows = world.admin_stats();
+    saw(&format!("parts on /admin/stats: {rows}"));
+    assert!(rows.contains(T2), "the updates row says so");
+    world.leave().await;
+}
+
+/// The archive of `version` has been asked for this often.
+fn archives(world: &World, version: &str) -> usize {
+    let archive = Names::of(version).archive;
+    world
+        .server
+        .asked()
+        .iter()
+        .filter(|path| path.ends_with(&archive))
+        .count()
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn a_half_and_a_finished_download_are_taken_up_again() {
+    expected(
+        "half a download then a restart: asked from where it broke off; a finished one then a restart: not asked again",
+    );
+    let mut world = first("resume", "tell").await;
+    let good = world.release(T2);
+    publish_second(&world);
+    let archive = Names::of(T2).archive;
+    put(&world, &good, &archive, Answer::Half(good.archive.clone()));
+    world.choose("install");
+    let line = world
+        .wait("the broken download", 120, || {
+            world.line("0.5.5-t2: GitHub:")
+        })
+        .await;
+    saw(&line);
+    world.stop().await;
+    world.publish(&good);
+    let asked = archives(&world, T2);
+    // Told only: it fetches nothing until the choice says install again.
+    world.choose("tell");
+    world.start();
+    world.up(T1, 300).await;
+    world.choose("install");
+    world
+        .wait("the whole package", 300, || {
+            world.line("release 0.5.5-t2 is here and checked")
+        })
+        .await;
+    let from = world.server.from();
+    saw(&format!(
+        "the server was asked from these offsets: {from:?}"
+    ));
+    assert!(
+        archives(&world, T2) > asked && from.iter().any(|at| *at == good.archive.len() / 2),
+        "taken up at half"
+    );
+    let finished = archives(&world, T2);
+    world.power_off().await;
+    world.start();
+    world.up(T2, 420).await;
+    assert_eq!(archives(&world, T2), finished, "not fetched again");
+    saw("the finished package was not asked for again");
+    world.leave().await;
+}
+
+#[tokio::test]
+#[ignore = "run by `cargo dev joint`"]
+async fn a_game_that_holds_an_update_up_is_given_two_hours_and_a_day() {
+    expected(
+        "with a language model's table running, the release waits; after `closes` (30 s here) no new such table opens (`updating`), a casual one does; after `waits_most` (150 s here) it is installed whatever is played",
+    );
+    let mut world = World::new("waits").await;
+    world.publish(&world.release(T1));
+    world.list(&[T1]);
+    world.choose("tell");
+    let pace = [("BAYLEE_TEST_PACE", "closes=30,waits_most=150,said_before=5")];
+    world.start_with(&pace);
+    world.up(T1, 300).await;
+    world.sign_in().await;
+    let (status, answer, bridge) = world.a_bridged_table().await;
+    assert_eq!(status, 200, "{answer}");
+    publish_second(&world);
+    world.choose("install");
+    world
+        .wait("the checked release", 420, || {
+            world.line("release 0.5.5-t2 is here and checked")
+        })
+        .await;
+    let ready = std::time::Instant::now();
+    tokio::time::sleep(Duration::from_secs(40)).await;
+    assert_eq!(world.serving().as_deref(), Some(T1), "it waits");
+    let (status, answer, _) = world.a_bridged_table().await;
+    saw(&format!("a new model's table 40 s in: {status} {answer}"));
+    assert!(status != 200 && answer.contains("installs an update soon"));
+    let mut casual = world.a_table().await;
+    casual.answer(2).await;
+    saw("a casual table still opens and plays");
+    installed(&world).await;
+    let waited = ready.elapsed().as_secs();
+    saw(&format!(
+        "installed {waited} s after the release was ready, with the model's table running"
+    ));
+    assert!((100..=240).contains(&waited));
+    casual.again(world.port).await;
+    casual.answer(2).await;
+    drop(bridge);
     world.leave().await;
 }

@@ -337,6 +337,8 @@ gateway and the agent say errors only.
 - `BAYLEE_SUPERVISED`, `BAYLEE_SUPERVISED_STATE`, `BAYLEE_LATER_SCHEMA` and
   `BAYLEE_LAUNCHED` are
   set by the gateway for its own children and are nobody else's to set.
+- `BAYLEE_TEST_PACE` (`closes`, `waits_most`, `said_before`, in seconds) is
+  read only in such a build too.
 - `BAYLEE_TEST_PACKAGES` is read only in a build with the feature
   `test-packages`, which never ships.
 
