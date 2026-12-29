@@ -568,7 +568,9 @@ fn an_unrelated_mouse_release_cannot_consume_a_fingers_click() {
 fn lit_by_a_finger() -> (App, Entity, Entity) {
     use bevy::picking::backend::{HitData, PointerHits};
     use bevy::picking::hover::PickingInteraction;
-    use bevy::picking::{InteractionPlugin, PickingPlugin, PickingSystems, input::PointerInputPlugin};
+    use bevy::picking::{
+        InteractionPlugin, PickingPlugin, PickingSystems, input::PointerInputPlugin,
+    };
     use bevy::window::{PrimaryWindow, WindowEvent, WindowFocused};
     let mut app = App::new();
     app.add_plugins((
