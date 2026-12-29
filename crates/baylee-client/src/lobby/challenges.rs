@@ -7,8 +7,6 @@ pub(super) mod draw;
 mod keys;
 pub(super) use draw::draw;
 pub(super) mod native;
-#[cfg(test)]
-pub(super) use native::answer_for_test;
 pub(super) use native::{ask, returned, seated};
 #[cfg(feature = "dev-control")]
 mod visual_fixture;
