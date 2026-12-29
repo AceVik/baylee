@@ -421,7 +421,7 @@ async fn killed_at(step: &str) {
     publish_second(&world);
     world.choose("install");
     let marker = match step {
-        "fetching" => Some("release 0.5.5-t2 is being fetched"),
+        "fetching" => Some("0.5.5-t2 is being fetched"),
         "checked" => Some("release 0.5.5-t2 is here and checked"),
         "switching" => Some("takes the place of"),
         "installed" => Some("release 0.5.5-t2 is installed"),

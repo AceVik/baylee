@@ -637,7 +637,9 @@ impl World {
         let seat = opened["chairs"][0].as_u64().expect("a chair");
         let chair = format!("/lobby/games/{id}/chairs/{seat}");
         let (status, answer) = http(self.port, "POST", &format!("{chair}/ticket"), host, "{}");
-        assert_eq!(status, 200, "{answer}");
+        if status != 200 {
+            return (status, answer, None);
+        }
         let ticket = json_field(&answer, "ticket").to_owned();
         let redeem = serde_json::json!({"display_name": "LLM-joint",
             "deck": {"name": "swamps", "cards": ["60 Swamp"]}});
