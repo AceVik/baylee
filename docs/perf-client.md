@@ -1600,15 +1600,16 @@ same pass with `/hide "sky"`:
 | --- | --- | ---: | ---: |
 | 1920 × 1080 | noon | 2.63 ms | 0.25 ms |
 | 1920 × 1080 | night | 1.56 ms | 0.29 ms |
-| 844 × 390 | noon | 0.40 ms | 0.026 ms |
-| 844 × 390 | night | 0.215 ms | 0.034 ms |
+| 844 × 390 | noon | 0.40 ms | about 0.02 ms |
+| 844 × 390 | night | 0.215 ms | about 0.03 ms |
 | 3840 × 2160 | noon, all passes | 10.4 ms | 1.1 ms |
 | 3840 × 2160 | night, all passes | 5.5 ms | 0.9 ms |
 
 The 1080p rows are the middle of seven pairs (single pairs 0.09 to 0.27 at noon,
-0.26 to 0.63 at night), the 4K rows of three (0.4 to 1.4). A small difference of
-two large numbers scatters; the sky alone does not. Over a whole window of
-1920 × 1080 at full clock (`shader-lab time`):
+0.26 to 0.63 at night), the 4K rows of three (0.4 to 1.4). At 844 × 390 noon has
+two pairs (0.019 and 0.026; the clock moved in the third) and night three. A
+small difference of two large numbers scatters; the sky alone does not. Over a
+whole window of 1920 × 1080 at full clock (`shader-lab time`):
 
 | Hour | Before | After |
 | --- | ---: | ---: |
@@ -1621,7 +1622,8 @@ On the Pixel 6 Pro (frame time × clock, because the chip slows down when it has
 time left; opening hand, light profile, one run of 14 s each). Where a scene
 reaches 60 frames a second some waiting is in the number, so it is an upper
 bound; the full-size row is nearly free of that. The rows after the change are
-commit `2f1f84a68c`, before the last round of the picture; noon at full size was
+commit `2f1f84a68c`, before the last round of the picture (alone on the desktop
+card the final sky is 5 to 8 % dearer than that one was); noon at full size was
 not measured:
 
 | Scene | Hour | Sky, Mcycles |
@@ -1655,8 +1657,8 @@ The simple sky of effects `Low` is for software rendering, where every operation
 is the processor's; a software rasteriser starts at `Low`. On this card it costs
 what the full one does. On `llvmpipe` the sky alone was cheaper in each of seven
 pairs, by 31 to 58 % in six and 12 % in one (a shared machine, so the times
-themselves say little). In the client there, 1280 × 720 with the simple sky and
-frames counted over 7 s, four pairs each:
+themselves say little). In the client there, 1280 × 720 at the level it starts
+with, frames counted over 7 s, four pairs each:
 
 | Hour | Frame with the sky | without | The sky |
 | --- | ---: | ---: | ---: |
