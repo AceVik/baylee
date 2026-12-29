@@ -5,17 +5,104 @@ use baylee_account::{
     Error, RankedHostDocuments, RankedPlay,
     clerk::Clerk,
     ranked::{
-        QueueState, Request, Response,
+        Id, QueueState, Request, Response,
         replica::{ConsentState, Fence, Phase, SeatRequest, SeatResponse, SeatStatus},
     },
 };
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub(super) struct Route {
     queue: QueueState,
     authority: Option<SeatStatus>,
     documents: Option<Arc<RankedHostDocuments>>,
+    hosting: Hosting,
+}
+
+/// Whether a match of two hosts goes on with one of them, as it does when the
+/// other stays away (Central `docs/ranked.md` §"When one host stays away").
+/// A seat's status does not say so: it is `Playing` either way. Who hosts is
+/// Central's answer to `Hosts`, so that is asked when play begins or goes on
+/// after a pause, and from time to time while there is one host.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Hosting {
+    /// The match this is about.
+    of: Option<Id>,
+    alone: bool,
+    /// The generation it was answered for, while its play goes on.
+    said: Option<Fence>,
+    /// Not asked before then.
+    again: Option<Instant>,
+}
+
+/// How long an answer that may change, or none at all, stands.
+const ASK_AGAIN: Duration = Duration::from_secs(30);
+
+impl Hosting {
+    /// The match that is on one host now, though two were assigned to it.
+    pub(super) fn alone(&self) -> Option<Id> {
+        self.of.filter(|_| self.alone)
+    }
+
+    #[cfg(test)]
+    pub(super) fn of_test(id: Id, alone: bool) -> Self {
+        Self {
+            of: Some(id),
+            alone,
+            ..Self::default()
+        }
+    }
+
+    /// What was said may be over: the match paused, or Central was not reached.
+    pub(super) fn doubt(&mut self) {
+        self.said = None;
+        self.again = None;
+    }
+
+    fn seen(mut self, status: &SeatStatus) -> Self {
+        if self.of != Some(status.fence.match_id) {
+            self = Self {
+                of: Some(status.fence.match_id),
+                ..Self::default()
+            };
+        }
+        if status.phase != Phase::Playing {
+            self.doubt();
+        }
+        self
+    }
+
+    fn asks(&self, status: &SeatStatus, now: Instant) -> bool {
+        status.phase == Phase::Playing
+            && status.consent == ConsentState::Ready
+            && (self.alone || self.said != Some(status.fence))
+            && self.again.is_none_or(|at| at <= now)
+    }
+
+    /// `hosts` is how many Central named, if it did for this generation.
+    fn heard(mut self, fence: Fence, hosts: Option<usize>, now: Instant) -> Self {
+        if let Some(hosts) = hosts {
+            self.alone = hosts == 1;
+            self.said = Some(fence);
+        }
+        self.again = Some(now + ASK_AGAIN);
+        self
+    }
+
+    async fn read(self, account: &mut Clerk, status: &SeatStatus) -> Self {
+        let known = self.seen(status);
+        if !known.asks(status, Instant::now()) {
+            return known;
+        }
+        let asked = SeatRequest::Hosts {
+            match_id: status.fence.match_id,
+        };
+        let hosts = match account.replica(asked).await {
+            Ok(SeatResponse::Hosts { fence, hosts }) if fence == status.fence => Some(hosts.len()),
+            _ => None,
+        };
+        known.heard(status.fence, hosts, Instant::now())
+    }
 }
 
 pub(super) enum Submission {
@@ -25,7 +112,7 @@ pub(super) enum Submission {
 
 pub(super) fn answered(
     table: &super::Table,
-    id: baylee_account::ranked::Id,
+    id: Id,
     result: Result<Submission, Error>,
     now: Instant,
 ) {
@@ -47,7 +134,8 @@ pub(super) async fn read(
     ai: baylee_account::ranked::ai::AiOpponents,
     presence: Option<(Fence, bool)>,
     cached: Option<Arc<RankedHostDocuments>>,
-) -> Result<Route, Error> {
+    hosting: Hosting,
+) -> Result<Box<Route>, Error> {
     let queue = match request {
         Request::Join { key, format, deck } => {
             match account
@@ -109,15 +197,21 @@ pub(super) async fn read(
     } else {
         None
     };
-    Ok(Route {
+    let hosting = match &authority {
+        Some(status) => hosting.read(account, status).await,
+        None => Hosting::default(),
+    };
+    Ok(Box::new(Route {
         queue,
         authority,
         documents,
-    })
+        hosting,
+    }))
 }
 
 pub(super) fn observe(worker: &mut Worker, route: Route) -> QueueState {
     worker.documents = route.documents;
+    worker.hosting = route.hosting;
     if let Some(status) = route.authority {
         if !matches!(&worker.queue, QueueState::Assigned{assignment,..} if assignment.match_id == status.fence.match_id)
         {
@@ -182,7 +276,7 @@ pub(super) fn connect(
 /// badge. This player's seat is `seat`.
 pub(super) async fn opponent(
     account: &mut Clerk,
-    match_id: baylee_account::ranked::Id,
+    match_id: Id,
     seat: u8,
 ) -> Result<super::Opponent, Error> {
     match account
@@ -244,4 +338,71 @@ pub(super) fn send_pending(worker: &mut Worker) -> bool {
         Reply::Submitted(command_id, receipt)
     });
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_account::ranked::replica::Head;
+
+    fn status(generation: u64, phase: Phase) -> SeatStatus {
+        SeatStatus {
+            fence: Fence {
+                match_id: [7; 16],
+                generation,
+            },
+            host_id: [1; 16],
+            origin: "https://host.invalid".into(),
+            game: Some([9; 16]),
+            phase,
+            head: Head {
+                position: 0,
+                chain: [1; 32],
+            },
+            consent: ConsentState::Ready,
+            clock: None,
+        }
+    }
+
+    #[test]
+    fn the_hosts_are_counted_once_per_play_and_again_while_there_is_one() {
+        let start = Instant::now();
+        let two = status(1, Phase::Playing);
+        let known = Hosting::default().seen(&two);
+        assert!(known.asks(&two, start));
+        let known = known.heard(two.fence, Some(2), start);
+        assert_eq!(known.alone(), None);
+        assert!(!known.asks(&two, start + 100 * ASK_AGAIN), "two are two");
+
+        // The pause may end with one of them, in the same generation too.
+        let paused = status(1, Phase::Paused);
+        let known = known.seen(&paused);
+        assert!(!known.asks(&paused, start));
+        let known = known.seen(&two);
+        assert!(known.asks(&two, start));
+        let known = known.heard(two.fence, Some(1), start);
+        assert_eq!(known.alone(), Some([7; 16]));
+        assert!(!known.asks(&two, start));
+        assert!(known.asks(&two, start + ASK_AGAIN), "it may be two again");
+        let known = known.heard(two.fence, Some(2), start + ASK_AGAIN);
+        assert_eq!(known.alone(), None);
+        assert!(known.asks(&status(2, Phase::Playing), start + 2 * ASK_AGAIN));
+    }
+
+    #[test]
+    fn no_answer_changes_nothing_and_another_match_starts_anew() {
+        let start = Instant::now();
+        let play = status(1, Phase::Playing);
+        let known = Hosting::default().seen(&play);
+        let known = known.heard(play.fence, None, start);
+        assert_eq!(known.alone(), None);
+        assert!(!known.asks(&play, start), "not with every status");
+        assert!(known.asks(&play, start + ASK_AGAIN));
+        let known = known.heard(play.fence, Some(1), start);
+        let known = known.heard(play.fence, None, start);
+        assert_eq!(known.alone(), Some([7; 16]));
+        let mut other = play;
+        other.fence.match_id = [8; 16];
+        assert_eq!(known.seen(&other).alone(), None);
+    }
 }
