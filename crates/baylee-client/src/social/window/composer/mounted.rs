@@ -186,6 +186,10 @@ impl ContextBar {
             ))
             .add_child(label)
             .id();
+        if search {
+            let writable = crate::shellkit::pointer::Writable;
+            commands.entity(main).insert(writable);
+        }
         let close = commands
             .spawn((
                 UiButton,

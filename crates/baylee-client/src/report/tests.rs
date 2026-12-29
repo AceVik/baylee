@@ -220,3 +220,38 @@ fn a_report_carrying_any_token_the_client_holds_is_refused() {
         );
     }
 }
+
+/// A browser's keyboard writes into the field that says it has the caret
+/// (`SoftKeyboard::serve`): the form does while it is being written, and not
+/// while it asks whether to send, or is away.
+#[test]
+fn the_form_says_that_it_has_the_caret() {
+    use crate::softkeys::{Place, SoftKeyboard};
+    let mut app = App::new();
+    app.add_message::<bevy::input::keyboard::KeyboardInput>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ReportDesk>()
+        .init_resource::<SoftKeyboard>()
+        .add_systems(First, |mut keys: ResMut<SoftKeyboard>| {
+            *keys = SoftKeyboard::default();
+        })
+        .add_systems(Update, super::keys);
+    let mut served = |change: fn(&mut ReportDesk)| {
+        change(&mut app.world_mut().resource_mut::<ReportDesk>());
+        app.update();
+        app.world().resource::<SoftKeyboard>().served().cloned()
+    };
+    assert_eq!(served(|_| {}), None);
+    let form = served(|desk| {
+        desk.open = true;
+        desk.form.text.set("it broke", 2, None);
+    });
+    let form = form.unwrap();
+    assert_eq!(
+        (form.place, &*form.text, form.cursor),
+        (Place::Report, "it broke", 2)
+    );
+    assert_eq!(served(|desk| desk.form.confirming = true), None);
+    assert!(served(|desk| desk.form.confirming = false).is_some());
+    assert_eq!(served(|desk| desk.form.status = Status::Sending), None);
+}

@@ -123,12 +123,14 @@ the opening through the first decision on the gateway before publishing
 the client release.
 
 Run `cargo dev gate wasm` and then the browser client's own build
-(`trunk build …`, `cargo tools web smoke <dist>` and `cargo tools web keep
-<dist>`, `docs/dev/commands.md`) at the commit to be released. The full gate
+(`trunk build …`, `cargo tools web smoke <dist>`, `cargo tools web keep <dist>`
+and `cargo tools web type <dist>`, `docs/dev/commands.md`) at the commit to be
+released. The full gate
 leaves the browser out, the release builds it, and one line that only the
 desktop has costs the whole release run (0.5.3). `web keep` is the only check
 that reaches the page's own halves of the records, the replays, the newer films
-and the report's picture; neither the gate nor CI runs it.
+and the report's picture, and `web type` the only one that types by finger;
+neither the gate nor CI runs them.
 
 Run `cargo dev lan-network` on a Linux machine at the commit to be released. It
 reaches a LAN party from other addresses, which neither the gate nor CI does

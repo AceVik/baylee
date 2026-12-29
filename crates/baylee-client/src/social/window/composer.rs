@@ -180,6 +180,7 @@ fn mount(
         .spawn((
             UiButton,
             ChatPress::Field,
+            crate::shellkit::pointer::Writable,
             ComposerTextBox,
             bevy::ui::RelativeCursorPosition::default(),
             Text::default(),
