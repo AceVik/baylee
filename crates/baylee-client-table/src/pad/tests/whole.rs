@@ -106,6 +106,26 @@ impl Bench {
         self.app.world().resource::<Duel>().outbox().to_vec()
     }
 
+    /// How strongly the ring and the sending button's signs are drawn.
+    pub(super) fn drawn(&mut self) -> (Vec<f32>, Vec<f32>) {
+        use crate::pad::overlay::{Ring, Sign};
+        let world = self.app.world_mut();
+        let ring = world
+            .query_filtered::<&BorderColor, With<Ring>>()
+            .iter(world)
+            .map(|edge| edge.top.alpha())
+            .collect();
+        let family = world.resource::<Pads>().family().expect("one is in hand");
+        let send = crate::pad::sign((family, *world.resource()), Action::Confirm);
+        let signs = world
+            .query::<(&Text, &TextColor, &Sign)>()
+            .iter(world)
+            .filter(|(text, ..)| Some(&text.0) == send.as_ref())
+            .map(|(_, ink, sign)| ink.0.alpha() / sign.0.alpha())
+            .collect();
+        (ring, signs)
+    }
+
     /// The part of the table the ring is in and the words it stands on.
     pub(super) fn reads(&mut self) -> Option<String> {
         let at = self.app.world().resource::<Reached>().0?;
