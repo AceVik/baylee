@@ -429,11 +429,15 @@ async fn claim(
     }
 }
 
+/// What a returning player is told of a game that is gone or over. Central
+/// reads these very words, with a `403`, as this host's own that it has no such
+/// seat (its `relay::upstream`), so they never change and mean nothing else.
+const NO_SEAT: &str = "no matching ranked seat";
+
 /// The chair of `account` in the running `game` of match `id`.
 ///
-/// Central ends a match whose only host answers that it has no such seat
-/// (`403`), so that is said only of a game that is over, gone, or not this
-/// player's. A kept game is back before the gateway answers anybody
+/// Central ends a match whose only host answers [`NO_SEAT`], so that is said
+/// only of a game that is over, gone, or not this player's. A kept game is back before the gateway answers anybody
 /// (`keep::restore`). Central knows a game from [`HostRequest::Start`] on, and
 /// the lobby a moment later: [`launch`] holds the match's table until then.
 /// Where it was cut off in between, nobody has begun the game: whoever submits
@@ -475,7 +479,7 @@ async fn chair_of(
                 "the ranked game has not begun yet",
             )
         } else {
-            err(StatusCode::FORBIDDEN, "no matching ranked seat")
+            err(StatusCode::FORBIDDEN, NO_SEAT)
         },
     )
 }

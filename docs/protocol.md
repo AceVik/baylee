@@ -9033,8 +9033,9 @@ the engine that began it.
   that has it. Central lets no host give a mirrored match back; without either
   host it ends the match after five minutes.
 - **What a returning player is told.** Central ends a match without a score
-  when its only host answers `403` to a player who comes back, so this gateway
-  says `403` only of a game that is over or gone. A kept game is back before
+  when its only host answers `403` with the error `no matching ranked seat` to
+  a player who comes back. Those words are part of the protocol, and this
+  gateway says them only of a game that is over or gone. A kept game is back before
   anybody is answered. Until this gateway is the ranked host again it says
   `503`; then it gives the chair, also while the game waits for its engine. A
   game Central knows and this gateway has yet to begin is waited for. Where a

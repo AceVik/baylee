@@ -325,6 +325,10 @@ async fn a_ranked_match_goes_on_across_a_restart() {
     assert_eq!(gw.scalar("SELECT count(*) FROM running_game"), 0);
 }
 
+/// The words by which Central knows that a match's host has no such seat. They
+/// are in its repository too: an answer that says it otherwise is not heard.
+const NO_SEAT: &str = r#"{"error":"no matching ranked seat"}"#;
+
 /// What a player who comes back to `game` is answered, as Central's relay asks.
 fn comes_back(port: u16, id: uuid::Uuid, game: &str, bearer: &str) -> (u16, String) {
     let path = format!("/ranked/{id}/play");
@@ -388,8 +392,7 @@ async fn a_returning_player_is_told_there_is_no_seat_only_once_the_game_is_over(
     let (_agent, _) = common::attach_agent_recording(&gw).await;
     ends_scored(&gw, &stub, id, &game).await;
     for seat in [0, 1] {
-        let (out, said) = back(seat);
-        assert_eq!(out, 403, "{said}");
+        assert_eq!(back(seat), (403, NO_SEAT.to_owned()));
     }
 }
 
@@ -596,8 +599,8 @@ async fn a_ranked_match_without_its_record_is_given_back_at_once() {
     let (_agent, _) = common::attach_agent_recording(&gw).await;
     given_back(&stub, &gw).await;
     let bearer = stub.game_bearer(gw.port, 1, id);
-    let (out, said) = comes_back(gw.port, id, &game, &bearer);
-    assert_eq!(out, 403, "the game is gone: {said}");
+    let gone = comes_back(gw.port, id, &game, &bearer);
+    assert_eq!(gone, (403, NO_SEAT.to_owned()));
 }
 
 /// How long a seat is told it has to answer, from its opening payload.
