@@ -2,6 +2,7 @@
 //! command a line on standard input. What `dev-control` is to the desktop
 //! client, from outside: nothing of it is in the build that is driven.
 
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -86,7 +87,18 @@ impl Drive {
         scale: f64,
         shots: PathBuf,
     ) -> Result<Self> {
-        let server = Server::before(root, dist, gateway)?;
+        let server = Server::before(root, dist, gateway, HashMap::new())?;
+        Self::before(server, program, size, scale, shots)
+    }
+
+    /// As [`Self::start`], on a page's host that stands already.
+    pub(super) fn before(
+        server: Server,
+        program: &Path,
+        size: (u32, u32),
+        scale: f64,
+        shots: PathBuf,
+    ) -> Result<Self> {
         let mut browser = Browser::start_sized(program, false, size, scale)?;
         let tab = browser.open("about:blank")?;
         let watch = json!({"source": WATCH});
@@ -127,6 +139,29 @@ impl Drive {
 
     pub(super) const fn server(&self) -> &Server {
         &self.server
+    }
+
+    /// [`Browser::stands_in`] for the driven page.
+    pub(super) fn stands_in(&mut self, files: HashMap<String, Vec<u8>>) -> Result<()> {
+        self.browser.stands_in(&self.tab, files)
+    }
+
+    /// What was asked of the stand-in since it was last given its files.
+    pub(super) fn asked_outside(&self) -> &[String] {
+        self.browser.asked_outside()
+    }
+
+    /// How many lines with `words` in them the page has logged.
+    pub(super) fn logged(&mut self, words: &str) -> Result<usize> {
+        // What the browser says, and what it asks of the stand-in, is heard
+        // while it is being asked something.
+        self.evaluate("0")?;
+        let lines = self.browser.logged(&self.tab);
+        Ok(lines.filter(|line| line.contains(words)).count())
+    }
+
+    pub(super) fn evaluate(&mut self, script: &str) -> Result<Value> {
+        self.browser.evaluate(&self.tab, script)
     }
 
     pub(super) fn order(&mut self, line: &str) -> Result<String> {

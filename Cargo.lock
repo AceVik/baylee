@@ -2201,6 +2201,7 @@ name = "baylee-companions"
 version = "0.5.4-beta.o1"
 dependencies = [
  "baylee-build",
+ "baylee-companions",
  "baylee-package",
  "baylee-protocol",
  "baylee-update",
@@ -2214,6 +2215,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "ureq",
 ]
 
@@ -3065,6 +3067,7 @@ dependencies = [
  "baylee-cardtext",
  "baylee-client-e2e",
  "baylee-core",
+ "baylee-media",
  "baylee-pgo",
  "baylee-protocol",
  "baylee-update",
@@ -3072,6 +3075,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "ds_parser",
+ "ed25519-dalek",
  "flate2",
  "getrandom 0.4.4",
  "image",

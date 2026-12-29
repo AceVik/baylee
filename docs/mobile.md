@@ -464,11 +464,32 @@ gateway therefore means a rebuild, and `crates/baylee-client/build.rs` is what
 makes cargo notice: without its `rerun-if-env-changed` the phone would keep
 dialling the address from the previous build with nothing anywhere saying so.
 
-**Landscape and scaling.** Native mobile and desktop share a minimum layout
-area of 1280 × 720 logical pixels. Below either edge the smaller ratio scales
-the canvas and pointer coordinates together. At 844 × 390 this leaves the
-height at 720 layout units and keeps the extra width for the table. Mobile
-keeps touch input and the host OS keeps its original DPI.
+**Landscape and scaling.** Two canvases, one for the shell and one for the
+table. At the table, native mobile and desktop share a minimum layout area of
+1280 × 720 logical pixels. Below either edge the smaller ratio scales the
+canvas and pointer coordinates together. At 844 × 390 this leaves the height
+at 720 layout units and keeps the extra width for the table. Mobile keeps
+touch input and the host OS keeps its original DPI.
+
+Everywhere else (sign-in, lobby, decks, settings, chat) a **phone has a canvas
+of its own since 28.12.2026**, which replaces the choice of 12.12.2026 to
+squeeze the desktop's there too: at 844 × 390 that drew letters of 6 to 8
+points and buttons of 24. A phone is a window under a finger less than 500
+points high (`baylee_client_kit::scale::is_phone`), in the app and in a page
+alike. Its canvas is 480 units high (`PHONE_CANVAS`), and lower on a lower
+phone rather than smaller: a unit is never worth less than 0.8 points
+(`PHONE_UNIT`), and what the camera cutout takes comes off the canvas. The
+shell then lays itself out in its `Phone` frame, and `ShellMetrics` holds its
+floors in points of the glass: 44 for whatever is pressed, 11 for the smallest
+letters and 12 for a body. A panel opened over the table (settings, report)
+has the same sizes in the table's units (`ShellMetrics::under`), and the open
+chat is a sheet from the header to the window's foot. Tablets and desktops
+keep their canvas and their layouts; under a finger what had been smaller
+there than the rest (the chat's controls, a search box's help, a slider) is a
+full target too, and under a mouse every size is as it was (the chat's
+channel names there no longer break inside their boxes). The phone's deck builder
+has Import, Export, History and Delete in its header's `⋯` menu.
+`baylee-client-e2e`'s `touch_sizes` measures all of it.
 
 A table is played
 across and not down, and the activity is placed before a frame is ever drawn —
@@ -489,6 +510,19 @@ by *Quit* or by Android, the process ends with it
 (`BayleeActivity.onDestroy`): until 0.5.4 a client that was quit did not
 start again until Android had dropped its process
 (`RecreationAttempt` in the log).
+
+**Nothing waits past the last frame.** Android may end a client that is off the
+screen without another word. So whatever the client holds back to write it once
+is written in the frame that leaves the screen, as it is when a desktop's client
+is closed: a setting (it waits 1.5 s), the edit of a deck (1 s), the chat's state
+(2 s). A writer that waits says so with `leaving::on_leaving`
+(`crates/baylee-client-table/src/leaving.rs`); a new one has to. The rest never
+waits: the window's settings, a deck that was saved and a message are on the disk
+when they happen, and a running game's record is appended step by step, whole
+after each (`records/live.rs`). `onDestroy` comes on Android's own thread and can
+overtake that frame, so it waits for it, two seconds at most. What an ended
+client does not do is send its chat history to Central; it goes with the next
+change of it, whole.
 
 **The address depends on where the client runs**, and this is the part that is
 guessed wrong:
@@ -594,8 +628,8 @@ the reason immediately. The shell and table share this gesture and a
 finger-sized reading panel. Moving more than nine logical window points,
 bringing a second finger down, or cancelling disqualifies a tap even if the
 finger returns to the original point. Scrolling and drag/drop still receive
-their end events. These distances use window coordinates before the virtual
-1280 × 720 canvas is applied.
+their end events. These distances use window coordinates, before the canvas
+is applied.
 
 On the hand, battlefield, stack and choice cards, holding reads the card.
 Slide sideways while reading to turn it. A swipe started before the hold
@@ -658,9 +692,13 @@ is being used), and when the client loses the focus, which on a phone comes
 a few frames before it leaves the screen: freeing takes those frames, and
 afterwards none runs. All three send one message,
 `memory::LetGo` (`crates/baylee-client-table/src/memory.rs`), and every cache
-of pictures hears it: a picture on the screen stays, the rest goes and comes
-back from the disk the next time it is drawn. A new cache of pictures that a
-phone can fill has to hear it too. A material counts: it holds its picture.
+of pictures hears it, the lobby's during a game as well: a picture on the
+screen stays, one still on its way stays, the rest goes and comes back from the
+disk the next time it is drawn. Of the table's cards a quarter of the cache may
+stay, those on the screen first. Fetching ahead stops for half a minute and then
+goes on; a phone that is still short by then has said so again. A new cache of
+pictures that a phone can fill has to hear it too. A material counts: it holds
+its picture.
 
 ## Links and files
 
@@ -686,7 +724,8 @@ that one, never past the limit of what it is for. Only a `content:` address is
 opened, so no answer can point at one of the client's own files. The document
 is read on a thread of its own, because its app may have to download it. If
 Android ends the client while the picker is open, the answer finds no question
-and is dropped.
+and is dropped, and so is one that comes after the import or the page it was
+asked from was left, on every platform (`filepick.rs`, `Desk::leave`).
 
 **Nothing is saved as a file yet.** Android has no folder an app may simply
 write to, and its dialog for a new document (`ACTION_CREATE_DOCUMENT`) is not
@@ -762,6 +801,18 @@ has been seen on it.
 | Short memory | Home, and the system's warning in the foreground, both logged as letting go; no fall seen in the process's size, whose pictures the host holds here | |
 | Updates | the package over 0.5.4's: icon, language and name kept | the notice of a newer version |
 | Newer signed films, others' sleeves and playmats | | a local stack has none |
+
+Later that day the build started on an emulator with **Android 13** (API 33)
+as well: a game against the house AI, a list from the file dialog, a gateway's
+link with the client running and not, *Quit* and a new start. A switch turned
+0.3 s before Home, and before the system took the activity down, was on the
+disk, and the log shows the game's last frame before the process's end. The
+record of a game whose process was stopped hard was whole to its last step.
+After the system's warning in the middle of a game every card in the hand still
+had its picture. When another program starts the client with
+`FLAG_ACTIVITY_CLEAR_TASK` while it runs, Android makes the new activity before
+it takes the old one down: the process ends, and the next start says the client
+closed unexpectedly. The home screen's icon does not do that.
 
 On 12.12.2026 the Pixel 11 Pro XL ran the Bevy 0.20.1 development APK
 in landscape over wireless debugging. Login, offline setup and the table
@@ -924,8 +975,8 @@ The original windowed build asked for 1280×720 points at scale 3. The
 simulator displayed only the upper-left portion of that image. Since
 12.12.2026 the iOS window requests borderless fullscreen on the primary
 display. On the iPhone 15 Pro simulator `/health` now reports 852×393
-points at scale 3. The native canvas fit scales the entire landscape UI
-into those bounds. Verify this with `xcrun simctl io <UDID> screenshot
+points at scale 3. The canvas fit scales the entire landscape UI into
+those bounds. Verify this with `xcrun simctl io <UDID> screenshot
 <path.png>` to see the composited screen, including the home indicator.
 
 In landscape, keep the controls clear of the larger of the two lateral

@@ -551,3 +551,38 @@ fn a_chosen_file_is_read_as_a_dropped_one() {
     let said = answer(&mut app, Answer::Chosen(b"4 Llanowar Elves\n".to_vec()));
     assert!(said.iter().any(|s| s == "Llanowar Elves"), "{said:?}");
 }
+
+/// A document from far away is read for as long as it takes. By then the
+/// import may be another one, which did not ask for it.
+#[test]
+fn a_file_that_comes_after_its_import_was_closed_is_not_read() {
+    use crate::filepick::{Answer, Kind};
+    let mut app = headless();
+    stocked(&mut app);
+    sized(&mut app, 1400.0);
+    app.update();
+    to_decks(&mut app);
+    let elves = |app: &mut App| {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let list = Answer::Chosen(b"4 Llanowar Elves\n".to_vec());
+        let awaited = state.files.late_for_test(Kind::Deck, list);
+        app.update();
+        app.update();
+        // The builder behind the import lists the card in its pool.
+        let read = matches!(
+            transfer(app),
+            Some(Transfer::Import(import)) if import.pasted().contains("Elves")
+        );
+        assert_eq!(read, awaited);
+        read
+    };
+    press(&mut app, Press::Decks(DecksPress::Import));
+    press(&mut app, Press::Build(BuildPress::ImportChoose));
+    press(&mut app, Press::Build(BuildPress::TransferClose));
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    state.lobby.builder_mut().open_import();
+    app.update();
+    assert!(!elves(&mut app), "this one asked for nothing");
+    press(&mut app, Press::Build(BuildPress::ImportChoose));
+    assert!(elves(&mut app));
+}

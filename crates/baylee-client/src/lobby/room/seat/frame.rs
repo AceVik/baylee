@@ -146,8 +146,8 @@ pub(super) fn inspect_area(chair: Chair) -> (Node, ZIndex) {
 }
 
 /// Where a chair's small things stand around its picture and name: in two
-/// rails beside the picture, or on a low card in the two lines beside it, the
-/// number over the picture's corner.
+/// rails beside the picture, or on a low card in the two lines beside it (in
+/// one row after them under a finger), the number over the picture's corner.
 #[derive(Clone, Copy)]
 pub(super) struct Sides {
     pub(super) number: Entity,
@@ -177,13 +177,30 @@ impl Sides {
                         } else {
                             PositionType::Relative
                         },
-                        top: px_fixed(0.),
+                        // Under a finger the marks at the picture's foot are
+                        // gone, and the number has their place.
+                        top: if corner && chair.kit.m.touch() {
+                            Val::Auto
+                        } else {
+                            px_fixed(0.)
+                        },
+                        bottom: if corner && chair.kit.m.touch() {
+                            px_fixed(0.)
+                        } else {
+                            Val::Auto
+                        },
                         left: px_fixed(0.),
                         align_items: AlignItems::Center,
                         column_gap: chair.kit.m.px(4.),
                         flex_shrink: 0.,
+                        border_radius: BorderRadius::MAX,
                         ..default()
                     },
+                    BackgroundColor(if corner && chair.kit.m.touch() {
+                        tokens::OPAQUE.with_alpha(0.92)
+                    } else {
+                        Color::NONE
+                    }),
                     Pickable::IGNORE,
                 ))
                 .id()

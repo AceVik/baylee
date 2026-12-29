@@ -45,6 +45,7 @@ RefusalBanned = 此 Account 在此遭到封鎖。
 RefusalTerms = 請接受現行使用條款以繼續。
 RefusalSessionEnded = 你的工作階段已結束。請重新登入以繼續。
 RefusalBusy = 此 Server 目前忙碌中。請稍後重試。
+RefusalUpdating = 此 Server 即將安裝更新。在此之前，不會開設有語言模型的牌桌、塔或挑戰。
 RefusalOther = 此 Server 拒絕請求。更新此 Client 後可能取得更多資訊。
 RefusalServerSaid = { $own } Server 回應：「{ $text }」
 FrontCompatible = 相容

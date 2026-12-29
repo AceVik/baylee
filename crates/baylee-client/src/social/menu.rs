@@ -4,7 +4,7 @@
 //! sender's name writes to them.
 
 use super::friend_table::Visit;
-use super::zoom::{z, zpx};
+use super::zoom::{fpx, least, z, zpx};
 use crate::ui_button::{Clicks, TouchHelp, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{ChatPhrase, Intent, LineKey, LineKind, LineState, Reaction};
@@ -555,7 +555,7 @@ fn sync(
     mut drawn: Local<Option<(LineKey, Option<Visit>)>>,
     zoom: Res<super::zoom::Zoom>,
 ) {
-    let _zoom = super::zoom::Scope::new(zoom.0);
+    let _zoom = super::zoom::Scope::new(*zoom);
     let line = ui.row_menu.as_ref().and_then(|key| {
         host.machine()
             .and_then(|m| {
@@ -759,7 +759,7 @@ fn reactions(commands: &mut Commands, fonts: &UiFonts) -> Entity {
                 Node {
                     flex_grow: 1.,
                     flex_basis: Val::Px(0.),
-                    height: zpx(34.),
+                    height: fpx(34.),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border_radius: BorderRadius::all(zpx(8.)),
@@ -808,6 +808,7 @@ fn spawn_row_menu_item(
             press,
             Node {
                 width: Val::Percent(100.0),
+                min_height: least(),
                 flex_shrink: 0.,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,

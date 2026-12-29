@@ -1,3 +1,5 @@
 ReturnToTheDraft = 次のラウンドはドラフトに戻って続けてください
 JoinTheRankedQueueToPlayAgain = もう一度ランク戦をするには、対戦相手を探し直してください
 ReturnToAdventureToPlayAgain = もう一度遊ぶには冒険の世界に戻ってください
+ThisGameEndsWithTheUpdate = このサーバーは約15分後にアップデートをインストールします。このゲームはその時点で終了します。
+ThisGamePausesForTheUpdate = このサーバーは約15分後にアップデートをインストールします。このゲームは一時停止し、数分後に再開します。

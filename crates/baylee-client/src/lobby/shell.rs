@@ -159,6 +159,9 @@ pub(crate) struct Metrics {
     pub(crate) pad: f32,
     /// Gap between stacked controls.
     pub(crate) gap: f32,
+    /// Whether a finger presses it, so what stands inside a field is as
+    /// large as the field.
+    pub(crate) finger: bool,
     /// The family of colours, as the kit has it.
     pub(crate) hour: crate::shellkit::look::Hour,
 }
@@ -175,6 +178,7 @@ impl Metrics {
                 tap: 44.0,
                 pad: 14.0,
                 gap: 12.0,
+                finger: false,
                 hour: Hour::Tavern,
             },
             Frame::Narrow => Self {
@@ -185,6 +189,7 @@ impl Metrics {
                 tap: 38.0,
                 pad: 16.0,
                 gap: 10.0,
+                finger: false,
                 hour: Hour::Tavern,
             },
             Frame::Wide | Frame::Vast => Self {
@@ -195,6 +200,7 @@ impl Metrics {
                 tap: 44.0,
                 pad: 20.0,
                 gap: 12.0,
+                finger: false,
                 hour: Hour::Tavern,
             },
         }
@@ -212,6 +218,23 @@ impl Metrics {
             pad: self.pad * scale,
             gap: self.gap * scale,
             ..self
+        }
+    }
+
+    /// The same sizes on the kit's big screen, and held to what a finger
+    /// needs there: these follow the window's width alone, and a phone's
+    /// canvas is a tablet wide.
+    pub(crate) fn held_to(self, kit: &crate::shellkit::ShellMetrics) -> Self {
+        let own = self.at_scale(kit.scale);
+        if !kit.touch() {
+            return own;
+        }
+        Self {
+            text: own.text.max(kit.text),
+            small: own.small.max(kit.small),
+            tap: own.tap.max(kit.hit),
+            finger: true,
+            ..own
         }
     }
 
@@ -457,7 +480,7 @@ pub(super) fn ui(
         // The home's beam is the top line of every page.
         shell_m.header = fit.beam;
     }
-    let metrics = metrics.at_scale(shell_m.scale);
+    let metrics = metrics.held_to(&shell_m);
     // Only what the header draws from the kit's side; compared, never read
     // off a change flag (a settings save is not a rebuild).
     let on_front = !state.settings.is_open()

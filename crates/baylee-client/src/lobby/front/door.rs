@@ -592,7 +592,11 @@ pub(in crate::lobby) fn header_controls(
             super::super::hint::HeaderHintScope,
             Node {
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::FlexEnd,
+                justify_content: if kit.m.frame == Frame::Phone {
+                    JustifyContent::Center
+                } else {
+                    JustifyContent::FlexEnd
+                },
                 column_gap: kit.m.px(6.0),
                 row_gap: kit.m.px(4.0),
                 flex_wrap: FlexWrap::Wrap,
@@ -1160,13 +1164,22 @@ fn community_pill(
     action: impl Bundle,
 ) -> Entity {
     let (bg, hot) = tinted(kit, accent);
+    // A phone has the width of the logo for four of them: its mark alone,
+    // named by the dialog it opens and, held, by its hint.
+    let mark_only = kit.m.frame == Frame::Phone;
+    let (side, inset) = if mark_only {
+        (px_fixed(kit.m.control), px_fixed(0.0))
+    } else {
+        (Val::Auto, kit.m.px(12.0))
+    };
     let face = commands
         .spawn((
             Role::Pill,
             Glass::bare(tokens::RADIUS_CONTROL),
             Node {
-                min_height: px_fixed(kit.m.control * 0.82),
-                padding: UiRect::axes(kit.m.px(12.0), px_fixed(0.0)),
+                width: side,
+                min_height: px_fixed(kit.m.control * if mark_only { 1.0 } else { 0.82 }),
+                padding: UiRect::axes(inset, px_fixed(0.0)),
                 column_gap: kit.m.px(7.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -1190,6 +1203,24 @@ fn community_pill(
             UiTransform::default(),
         ))
         .id();
+    if mark_only {
+        let icon = commands
+            .spawn((
+                Text::new(icon_glyph),
+                crate::hud::icon_tf(kit.fonts, kit.m.head),
+                TextColor(accent),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(face).add_child(icon);
+        let mut access = accesskit::Node::new(accesskit::Role::Button);
+        access.set_label(label_text);
+        let named = (
+            super::super::hint::HoverHint(label_text.to_string()),
+            bevy::a11y::AccessibilityNode(access),
+        );
+        return controls::hit(commands, kit, face, (action, named));
+    }
     let dot = commands
         .spawn((
             Node {
@@ -1329,7 +1360,7 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
                 } else {
                     px_fixed(FOOTER_BOTTOM)
                 },
-                height: px_fixed(FOOTER_PILL_H),
+                height: px_fixed(if phone { kit.m.control } else { FOOTER_PILL_H }),
                 padding: UiRect::axes(kit.m.px(11.0), px_fixed(0.0)),
                 column_gap: kit.m.px(6.0),
                 align_items: AlignItems::Center,
@@ -1440,7 +1471,7 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
                 } else {
                     px_fixed(FOOTER_BOTTOM)
                 },
-                height: px_fixed(FOOTER_PILL_H),
+                height: px_fixed(if phone { kit.m.control } else { FOOTER_PILL_H }),
                 padding: UiRect::axes(kit.m.px(11.0), px_fixed(0.0)),
                 column_gap: kit.m.px(6.0),
                 align_items: AlignItems::Center,

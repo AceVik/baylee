@@ -156,16 +156,23 @@ pub(crate) fn keepable(game: &LobbyGame) -> bool {
             binding.replica.is_none()
                 && (game.restored() || game.engine_link >= baylee_protocol::RESUMING_RANKED_LINK)
         })
-        && game.world.is_none()
+        && kept_kind(game)
+        && game.engine_job.is_none()
+        && game.preset.is_some()
+        && game.execution.is_some()
+}
+
+/// Whether `game` is of a kind that is kept, however far it is: no duel of the
+/// world, no challenge and no Tower run.
+pub(super) fn kept_kind(game: &LobbyGame) -> bool {
+    game.world.is_none()
         && game.challenge.is_none()
         && game.challenge_task.is_none()
         && game.challenge_executor.is_none()
-        && game.engine_job.is_none()
-        && game.preset.is_some()
         && game
             .execution
             .as_ref()
-            .is_some_and(|identity| identity.variant != Variant::Tower)
+            .is_none_or(|identity| identity.variant != Variant::Tower)
 }
 
 impl Row {

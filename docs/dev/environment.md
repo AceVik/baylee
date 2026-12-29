@@ -254,7 +254,7 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_MCP_OPERATOR_EXPIRES_UNIX` optionally sets the positive Unix timestamp at which the operator bearer stops authorizing requests. Update or remove the configured digest and restart the Gateway to rotate or disable it.
 - `BAYLEE_MCP_SEAT_HOST` enables Gateway-managed hosted seats. Give the absolute path to the installed `baylee-mcp-seat-host` build. Set `BAYLEE_PUBLIC_URL` to the canonical HTTPS origin routed by a same-host proxy over loopback. A numeric loopback HTTP origin is accepted for development. The optional report permission uses the existing Gateway feedback configuration. See [hosted seats](../proposals/hosted-mcp.md#route-hosted-seats-through-gateway).
 - `BAYLEE_CENTRAL_CONFIG_FILE` (the operator's file linking the gateway to Baylee Central: the official gateway's `bridge`, or a registered gateway's `origin`, `credential`, `heartbeat` and `metadata`; read once at start, never logged; it takes precedence over a pasted token; `docs/central-login.md`).
-- `BAYLEE_CENTRAL_TOKEN_FILE` (a file, readable by its owner alone, holding the token that links this gateway to Baylee Central; looked at every ten seconds while the gateway runs and used like one pasted into the console, unless the console was used later; unset, `central-token` in the state directory of a gateway that starts its programs itself; `docs/central-login.md`).
+- `BAYLEE_CENTRAL_TOKEN_FILE` (a file, readable by its owner alone, holding the token that links this gateway to Baylee Central; looked at every ten seconds while the gateway runs and used like one pasted into the console, unless the console was used later, to link or to unlink, which holds over a restart until the file is written anew; unset, `central-token` in the state directory of a gateway that starts its programs itself; `docs/central-login.md`).
 - `BAYLEE_CENTRAL_ENDPOINT` (where a gateway token pasted into the console talks to: `live` by default, or an explicit numeric-loopback development origin such as `http://127.0.0.1:28790`; anything else refuses startup; `docs/central-login.md` §"Linking a gateway with a token").
 
 
@@ -300,10 +300,19 @@ nothing.
 
 The process that was started is then the supervisor: it starts the serving
 gateway and the agent as its children, listens on nothing, and stops them by
-closing a pipe, so that neither outlives it. The agent and the engines are,
+closing a pipe, so that neither outlives it. Once a newer release is installed,
+it starts that release's own supervisor instead and stays its parent, so the
+process number systemd or Docker knows never changes (`docs/releasing.md`
+§"Who else takes it"). The agent and the engines are,
 in this order, those beside the gateway, where the agent is of the gateway's
 own build, and the signed package of the gateway's version
-(`docs/releasing.md` §"The server package"). An installation that is to work
+(`docs/releasing.md` §"The server package"). What lies beside the gateway is
+started only where nobody else could have put it there: it and its folder
+belong to the gateway's user or to root, are no links, and are writable by
+nobody else. The group whose number is the user's is excepted: on Debian and
+Ubuntu that is the user's own, and new files are writable by it; whoever is
+put into it by hand could change the programs. Otherwise the parts
+table names the file and the reason, and the package is used. An installation that is to work
 without the package needs both engines: `cargo build --release -p
 baylee-engine-server` is the one for tables with a loop rule and is put
 there as `baylee-engine-standard-loops`; the same with
@@ -323,16 +332,21 @@ gateway and the agent say errors only.
   (it is only named) or `off` (nobody looks, and the program that was started
   runs even where a newer one is installed). GitHub is asked every five
   minutes, and a release is installed as soon as no running game would end by
-  it. Set, it wins and locks the
+  it, or once it has waited for 24 hours. Set, it wins and locks the
   client's switch; any other value refuses startup. Only an unchanged gateway
-  from a release's package installs; one an operator built is told.
+  from a release's package installs; one an operator built is told. Where the
+  administrator's choice (`updates.json` in the state directory) cannot be
+  read or holds a word this version does not know, a release is only named,
+  and the page says so, until somebody chooses again.
 - `BAYLEE_STATE_DIR` (where the packages and the record of updates lie, about
   1 GB a version; unset = systemd's `STATE_DIRECTORY`, else for root
   `/var/lib/baylee`, else `XDG_STATE_HOME/baylee` or `~/.local/state/baylee`,
   on macOS `~/Library/Application Support/Baylee Gateway`). It must belong to
   the user the gateway runs as, be no link, and be writable by nobody else;
-  otherwise the gateway says so and runs with what lies beside it.
-- `BAYLEE_SUPERVISED`, `BAYLEE_SUPERVISED_STATE` and `BAYLEE_LATER_SCHEMA` are
+  otherwise the gateway says so and runs with what lies beside it. One gateway
+  a directory: a second one started on it says so and ends.
+- `BAYLEE_SUPERVISED`, `BAYLEE_SUPERVISED_STATE`, `BAYLEE_LATER_SCHEMA`,
+  `BAYLEE_LAUNCHED` and `BAYLEE_LAUNCHER_KEYS` are
   set by the gateway for its own children and are nobody else's to set.
 - `BAYLEE_TEST_PACKAGES` is read only in a build with the feature
   `test-packages`, which never ships.
@@ -517,6 +531,9 @@ and cleanup rules are unchanged (`../tower.md`).
 - `BAYLEE_E2E_COSMETICS` names an absolute directory outside the checkout containing `Sleeve.webp` and `Spielmatte.webp` for the [optional motion test](e2e.md#multiplayer-and-visual-checks). Only the passive, offline desktop `dev-control` fixture reads these files. The harness protocol cannot supply a path.
 - `BAYLEE_E2E_VISTA_FETCH=1` explicitly allows the passive offline desktop test client to download the public signed media inventory and vista clips into its isolated cache. By default the offline harness can read cached clips but never requests them.
 - `BAYLEE_MEDIA_SIGNING_KEY` is an Actions secret restricted to the signing step in the main-only `media` environment. No server, app build, test runner or deployment job needs it. See [publishing media](media.md).
+- `BAYLEE_E2E_SIZES=report` lets [`touch_sizes`](e2e.md) pass with controls under 44 points or letters under 11 on a phone; it writes the same `too-small.txt` beside its pictures.
+  `BAYLEE_E2E_SIZES=mouse` photographs the same places at the desktop sizes
+  under a mouse and measures nothing: pictures to compare with another client.
 - `BAYLEE_E2E_UHD` adds a 3840 × 2160 screenshot to that test when set. Use only on a display that fits the full window at scale 1.
 - `BAYLEE_E2E_POSTERS_ONLY` selects layout screenshots for still artwork before animation. This run omits video capture and motion assertions.
 - `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (default `150`) is how long that fixture session takes to answer a Daily or Weekly page's request (`docs/client-lobby.md` §"Global Daily and Weekly challenges"): raise it to see what a page shows while an answer is out.
@@ -570,7 +587,9 @@ into a scratch tree for its tests; a server leaves them unset. `CARGO`,
 
 `baylee-server-package` (`docs/releasing.md` §"The server package") reads
 `BAYLEE_SERVER_SIGNING_KEY` in `sign` only: base64 of the 32-byte Ed25519
-seed, the secret of the `server-release` environment, never printed.
+seed, one a line where a release is signed with more than one key
+(`docs/releasing.md` §"Rotating the server key"), the secret of the
+`server-release` environment, never printed.
 `part` reads `CARGO`, `RUSTC`, `RUSTUP`, `TRUNK` and `NPM` (default: the ones
 on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
 `GITHUB_RUN_ID` for the manifest.

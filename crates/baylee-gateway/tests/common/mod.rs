@@ -81,6 +81,11 @@ impl Gateway {
                 .unwrap()
                 .success()
         );
+        self.ends_well()
+    }
+
+    /// Waits for the process to exit; whether it exited cleanly.
+    pub fn ends_well(&mut self) -> bool {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
             if let Some(status) = self.child.try_wait().unwrap() {
@@ -100,6 +105,12 @@ impl Gateway {
         use std::io::Write as _;
         let pipe = self.child.stdin.as_mut().expect("a supervised gateway");
         pipe.write_all(told.line().as_bytes()).expect("it listens");
+    }
+
+    /// Closes its standard input: the order to stop, for one that another
+    /// program started.
+    pub fn hang_up(&mut self) {
+        drop(self.child.stdin.take().expect("one with a pipe"));
     }
 
     /// The code the process ends with by itself.
@@ -481,10 +492,10 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         // A test that stands in for the supervisor speaks on this pipe
         // ([`Gateway::tell`]); any other gateway reads nothing.
         .stdin(
-            if env
-                .iter()
-                .any(|(k, _)| k == baylee_companions::wire::SUPERVISED_VAR)
-            {
+            if env.iter().any(|(k, _)| {
+                k == baylee_companions::wire::SUPERVISED_VAR
+                    || k == baylee_companions::wire::LAUNCHED_VAR
+            }) {
                 std::process::Stdio::piped()
             } else {
                 std::process::Stdio::null()
@@ -1024,6 +1035,16 @@ async fn attach_agent_inner(
 
 mod engine_runner;
 use engine_runner::run_engine;
+
+/// The engine `start` orders, for a test that is the agent itself, with a
+/// probe into it.
+#[allow(dead_code)] // only the supervised tests are such an agent
+pub fn engine_ordered(start: v1::StartEngine) -> EngineProbe {
+    let (probe, end) = EngineProbe::new();
+    let presets = tokio::sync::mpsc::unbounded_channel().0;
+    tokio::spawn(run_engine(start, presets, end, None));
+    probe
+}
 
 /// Dials a websocket, retrying while the listener comes up.
 ///

@@ -194,6 +194,9 @@ pub(crate) async fn mint(
     if !state.chair_limiter.allow(&format!("mint:{host}")) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
     }
+    // A seat bridge is replaced with a release: such a table is not opened
+    // while one waits for the last of them.
+    updating(&state)?;
     let ticket = hand_over(
         &state.lobby.lock(),
         &state.chair_tickets,
@@ -260,6 +263,19 @@ pub(crate) fn hand_over(
             "too many chairs are being handed over",
         )
     })
+}
+
+/// Refuses a language model's chair while a newer release waits for the last
+/// tables with one, so that whoever arranges the table hears it now and not
+/// when they start it.
+pub(crate) fn updating(state: &Shared) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    if crate::keep::closed_to_new(state) {
+        return Err(err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::admission::UPDATING,
+        ));
+    }
+    Ok(())
 }
 
 /// The chair `seat` of `game` when the hosted model ordered as `order` may

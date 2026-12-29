@@ -57,7 +57,8 @@ neuen ein. Einzelheiten stehen in
 Du kannst den Token auch in eine Datei legen: `central-token` im
 Zustandsverzeichnis des Gateways, nur für dessen Benutzer lesbar (`chmod 600`),
 oder wohin `BAYLEE_CENTRAL_TOKEN_FILE` zeigt. Das Gateway liest ihn nach wenigen
-Sekunden.
+Sekunden. Trennst du die Verbindung später in der Konsole, stellt die Datei sie
+erst wieder her, wenn du sie neu schreibst.
 
 ## 4. Was es von selbst tut
 
@@ -68,9 +69,15 @@ Sekunden.
   einer, prüft Baylees Signatur und installiert sie, sobald keine laufende
   Partie daran enden würde. Partien zwischen Menschen, auch
   Ranglistenspiele, gehen weiter, wo sie waren; die Spieler merken eine kurze
-  Pause. Ändert eine Version die Datenbank endgültig, fragt es dich vorher.
-  Unter *Administration*, *Server* wählst du zwischen *Von selbst installieren*,
-  *Nur Bescheid sagen* und *Nicht nachsehen*; `BAYLEE_UPDATES` legt es fest.
+  Pause. Eine Partie, die enden würde, hält eine neue Version höchstens einen
+  Tag auf. Läuft eine Version auf deinem Rechner nicht gut, nimmt das Gateway
+  sie von selbst zurück und schreibt auf die Seite, warum. Steht dort, dass eine
+  Version ein neueres Programm von dir braucht, lade das Gateway noch einmal
+  herunter und starte das. Ist eine beschädigt oder noch nicht vollständig da,
+  sieht es von selbst wieder nach. Ändert eine Version die Datenbank endgültig,
+  fragt es dich vorher. Unter *Administration*, *Server* wählst du zwischen *Von
+  selbst installieren*, *Nur Bescheid sagen* und *Nicht nachsehen*;
+  `BAYLEE_UPDATES` legt es fest.
 - **Es richtet Ranglistenspiele aus**, sobald es verbunden, öffentlich
   erreichbar und seine Kartentabelle voll ist. `BAYLEE_RANKED_HOST=off` schaltet
   das ab; deine Spieler kommen trotzdem in die Rangliste, auf anderen Gateways.
@@ -104,6 +111,11 @@ Spiel läuft in drei Arten von Prozessen:
 
 Unter systemd gilt: Ein Gateway, das seinen Agenten selbst mitbringt, führt die
 Partien in seiner eigenen Unit aus; ein `MemoryMax=` dort zählt sie mit.
+
+Programme, die du neben das Gateway legst, startet es nur, wenn sie niemand
+sonst auf dem Rechner dorthin gelegt haben kann: Sie und ihr Ordner gehören dem
+Benutzer des Gateways oder root, sind keine Links, und niemand sonst darf hinein
+schreiben. Das Startprotokoll nennt die Datei, an der es liegt.
 
 Diese Seite ist eine Anleitung. Maßgeblich sind
 [docs/protocol.md](../protocol.md) und der Abschnitt *Environment* in
