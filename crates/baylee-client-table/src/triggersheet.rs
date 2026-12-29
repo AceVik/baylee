@@ -418,7 +418,7 @@ fn file_the_answer(duel: &mut Duel, prefs: &mut Prefs) {
         let rows = duel.view.as_ref().map(|view| &view.trigger_order);
         let name = |handle: &ObjectId| {
             rows.and_then(|rows| rows.iter().find(|row| row.handle == *handle))
-                .map_or_else(String::new, |row| row.name.to_string())
+                .map_or_else(String::new, |row| row.name.clone())
         };
         note.order = abilities
             .iter()

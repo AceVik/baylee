@@ -76,6 +76,7 @@ pub(super) struct Row<'a> {
 }
 
 /// What a thing in play does to the totals.
+#[allow(clippy::struct_excessive_bools)] // independent of each other
 #[derive(Clone, Copy, Default)]
 struct Bends {
     /// How life or poison comes and goes.
@@ -460,8 +461,8 @@ fn uncounted(
         };
         let strikes = |target: TargetSpec| match target {
             TargetSpec::Player(relation) => hits(relation),
-            TargetSpec::AnyOpponent => !own,
-            TargetSpec::AnyPlayer
+            TargetSpec::AnyOpponent
+            | TargetSpec::AnyPlayer
             | TargetSpec::AnyTarget
             | TargetSpec::OpponentOrObject(_)
             | TargetSpec::PlayerOrObject(_) => !own,

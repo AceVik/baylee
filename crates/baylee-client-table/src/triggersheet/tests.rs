@@ -862,6 +862,17 @@ fn types(world: &mut World, code: KeyCode, key: bevy::input::keyboard::Key) {
     world.run_system_once(crate::input::keyboard).unwrap();
 }
 
+/// Takes a row up as Space does, on the sheet the question opened.
+fn take_up(world: &mut World, card: ObjectId) {
+    let duel = &mut *world.resource_mut::<Duel>();
+    let view = duel.view.as_ref().expect("a view");
+    let interaction = duel.interaction.as_mut().unwrap();
+    duel.browser.follow(view, Some(&*interaction));
+    interaction.focus_arrangement_on(card);
+    interaction.toggle(card);
+    assert!(interaction.is_selected(card), "it is held");
+}
+
 /// Folded the order is out of sight, so no key changes it but the one
 /// that brings the sheet back.
 #[test]
@@ -880,13 +891,14 @@ fn a_folded_sheet_takes_no_key_but_the_way_back() {
     types(&mut world, KeyCode::KeyR, letter("r"));
     let shown = pile(&world);
     assert_ne!(shown, turned, "open, R reverses");
+    take_up(&mut world, shown[0]);
+    types(&mut world, KeyCode::ArrowDown, Key::ArrowDown);
+    assert_eq!(pile(&world), turned, "open, the arrows move what is held");
+    types(&mut world, KeyCode::ArrowUp, Key::ArrowUp);
+    assert_eq!(pile(&world), shown);
 
     types(&mut world, KeyCode::KeyX, letter("x"));
     assert!(sheet(&world).desk.folded);
-    let duel = &mut *world.resource_mut::<Duel>();
-    let interaction = duel.interaction.as_mut().unwrap();
-    interaction.focus_arrangement_on(shown[0]);
-    interaction.toggle(shown[0]);
     for (code, key) in [
         (KeyCode::KeyR, letter("r")),
         (KeyCode::Digit2, letter("2")),

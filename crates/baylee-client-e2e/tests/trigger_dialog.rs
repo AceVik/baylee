@@ -312,10 +312,11 @@ fn two_of_them_and_a_rule() {
     });
 }
 
-/// The last minute, on the sheet and on its bar.
+/// The last minute, on the sheet and on its bar. What happens once it is over
+/// is `time_runs_out_on_what_is_shown`'s.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e trigger_dialog"]
-fn the_clock_runs_out() {
+fn the_last_minute() {
     e2e::run_with(launch(&TWO, FREE).env("BAYLEE_DEV_CLOCK", "42"), |client| {
         a_duel(client)?;
         ask(client, "Ornithopter")?;
@@ -1285,6 +1286,16 @@ fn under_a_finger() {
         client.wait_until("the rule on the button", |s| {
             s.shows("Bestätigen · Ganze Partie")
         })?;
+        // Whatever the window: a tablet has a desk's size and a finger.
+        for size in EVERY {
+            client.resize(size)?;
+            fits_a_finger(client, &TOUCHED).context(size.name)?;
+            nothing_is_written_over(&client.settled()?).context(size.name)?;
+            if size.name == "desk" {
+                client.screenshot("finger-desk")?;
+            }
+        }
+        client.resize(Viewport::PHONE)?;
         fits_a_finger(client, &TOUCHED)?;
         client.screenshot("finger-phone")?;
         nothing_is_written_over(&client.settled()?)?;
