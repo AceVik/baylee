@@ -38,6 +38,7 @@ pub mod metrics;
 pub mod motion;
 /// The table interface's colours and shadows, which the shell borrows.
 pub mod palette;
+pub mod phone;
 pub mod prompt;
 pub mod qr;
 pub mod retain;

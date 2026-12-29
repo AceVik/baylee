@@ -1537,27 +1537,27 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   recorded, not held (`print_the_arrangements`).
 - **The hand as a drawer on a phone** (WA11, the owner's of 07.10.2026;
   `client-core::handdrawer`, `hud/hand_drawer.rs`): on a phone held
-  sideways the hand zone took 202 of 386 px. Shut (the default once the
-  table is open; open while it is prepared under its cover, or the
-  entrance waits on cards it never draws — measured: the table stood in
-  `Opening` for good), the hand zone, the actions bar and every panel of
-  the HUD's standing on the zone's top (`hand_drawer::rides`, read off the
-  node: the players' and the pool's strips, the tray's row, the burger's
-  menu, the answers' drawer, the log) stand the cards' height lower — the
-  bar at the bottom edge, reachable — and the table's canvas reaches down
-  to the bar (`Canvas::with_drawer` against `Duel::hand_drawn_open`,
-  through `track_canvas` and `frame_table`, so the table re-frames by
-  itself). A tab at the bar's top right says the hand's count and, in the
-  playable gold, how many of its cards are castable; a
-  tap on it, a swipe up or down on it (a third of its height), or `I`
-  (`Action::HandDrawer`, out of `Keymap::legacy()`) opens and shuts it. It
+  sideways the hand zone took 202 of 386 px. Since 0.5.5 it is never quite
+  shut: it **peeks**, about 45 points of its cards over the window's edge,
+  and those that can be played now a little higher. The actions bar
+  and every panel of the HUD's standing on the zone's top
+  (`hand_drawer::rides`, read off the node) stand as much lower, and the
+  table's canvas reaches down to the bar (`Canvas::with_drawer` against
+  `Duel::hand_drawn_open`, through `track_canvas` and `frame_table`, so the
+  table re-frames by itself). While the table is prepared under its cover
+  the hand is open, or the entrance waits on cards it never draws (measured:
+  the table stood in `Opening` for good). A tap or a swipe up on the peeking
+  hand, the arrow beside it, or `I` (`Action::HandDrawer`, out of
+  `Keymap::legacy()`) opens it; a swipe down, the arrow, a card played or a
+  payment begun lets it sink. What the bar, the players and the doors look
+  like there is in `docs/mobile.md` §"The table on a phone". It
   opens by itself for a question **answered from the hand** — the opening
   hand (keep, mulligan, the cards to bottom), a discard, a choice of cards
   any of which is in the hand — and goes back to what the player had once
   the question is answered; a tap while one holds it open asks it shut for
   afterwards. **Not** for a priority with something castable (decided): that
   is nearly every priority of one's own main phase, and a drawer that opened
-  on each would never be shut — the tab's count says it instead
+  on each would never be shut — the cards that stand higher say it
   (`the_drawer_opens_for_the_hand_s_questions_and_remembers_the_player_s_choice`).
   The slide is the client's own path: a fraction eased over `SLIDE_SECS`
   (0.28 s) written to the nodes' `UiTransform` only while it moves; reduced
@@ -2965,6 +2965,11 @@ marked stop), and the standing answers stand under the list, shown only while
 they fit whole beside a top row (`StackControls`), never cut in half. So at
 640 × 360 with the drawer open the top entry is whole: name, targets, the
 sentence and its bar (`phone_stack_tests`).
+Since 0.5.5 it folds by itself to its head, which then has the top spell's
+name, while everything on the stack is the reader's own, and opens for what
+another player adds (`StackFold::fold_by_itself`): it lies over the one board
+a phone shows. What the player does with the arrow stands until the top
+changes.
 
 **The next entry's sentence scrolls; its targets never do** (the owner,
 08.10.2026: *"Sometimes the effects on the stack are quite long and you

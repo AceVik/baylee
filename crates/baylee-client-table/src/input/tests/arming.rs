@@ -124,6 +124,40 @@ fn a_land_plays_on_the_click() {
     assert!(duel.armed.is_none(), "a land asked for a confirmation");
 }
 
+/// Under a finger the first tap says which land, the second plays it: a
+/// thumb that comes down beside the card it meant has cost nothing.
+#[test]
+fn under_a_finger_a_land_takes_two_taps() {
+    let land = obj(3);
+    let mut duel = window_with(vec![land], vec![]);
+    duel.lands_take_two = true;
+
+    activate_card(&mut duel, land);
+    assert!(duel.outbox().is_empty(), "the first tap played the land");
+    assert_eq!(duel.armed.as_ref().map(|armed| armed.object), Some(land));
+
+    activate_card(&mut duel, land);
+    assert_eq!(duel.outbox(), [PlayerAction::PlayLand { card: land }]);
+}
+
+/// Carried out of the hand and let go over the table, a land is played at
+/// once: the way there was the confirmation. A spell is armed, as by a tap,
+/// and shows what it costs.
+#[test]
+fn a_card_carried_out_of_the_hand_is_played() {
+    let (land, spell) = (obj(3), obj(4));
+    let mut duel = window_with(vec![land], vec![spell]);
+    duel.lands_take_two = true;
+
+    crate::input::play_from_the_hand(&mut duel, spell);
+    assert!(duel.outbox().is_empty());
+    assert_eq!(duel.armed.as_ref().map(|armed| armed.object), Some(spell));
+
+    crate::input::play_from_the_hand(&mut duel, land);
+    assert_eq!(duel.outbox(), [PlayerAction::PlayLand { card: land }]);
+    assert!(duel.lands_take_two, "a tap still takes two");
+}
+
 /// There is no undo in the engine and there should not be one, so the
 /// client owes a player the chance to take a tap back before it becomes a
 /// game action. Tested at this level and not on `Interaction`, because

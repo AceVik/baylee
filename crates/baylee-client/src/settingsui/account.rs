@@ -302,6 +302,7 @@ mod tests {
             lang: state.lobby.lang(),
             said: settings_map::Scope::Account,
             signed_in: true,
+            asked: false,
             column,
         };
         account(&mut out, &view);

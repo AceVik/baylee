@@ -32,6 +32,7 @@ EchoesRunLibrary = Grimorio
 EchoesRunSideboard = Sideboard
 EchoesRunTableItems = Oggetti della spedizione
 EchoesRunTableHint = Passa sopra per i dettagli. Clicca un oggetto disponibile per sceglierne l’abilità. Solo la tua scorta di pozioni è visibile.
+EchoesRunTableTouch = Tieni premuto un oggetto per i dettagli. Toccane uno disponibile per sceglierne l’abilità. Solo la tua scorta di pozioni è visibile.
 EchoesRunOpponent = Avversario
 EchoesRunNoEquipment = Nessun equipaggiamento
 TowerRuleUpkeepLife = All’inizio del tuo mantenimento, guadagni 1 punto vita.

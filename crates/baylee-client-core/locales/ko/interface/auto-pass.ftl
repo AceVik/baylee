@@ -4,3 +4,6 @@ AutoPassTurnsSwitch = 턴 자동 패스
 AutoPassStackSwitch = 스택 자동 패스
 AutoPassTurnsHint = 다른 플레이어의 턴 동안 우선권을 대신 패스합니다. 모든 결정은 직접 합니다.
 AutoPassStackHint = 스택에 무언가 있는 동안 우선권을 대신 패스합니다. 모든 결정은 직접 합니다.
+SkipHoldHint = 탭하면 다음 단계, 길게 누르면 다음 턴으로 갑니다.
+StepYourTurn = 내 턴
+WholePile = { $count }장 모두

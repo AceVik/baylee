@@ -258,7 +258,11 @@ impl Look {
         Self {
             width,
             zoom,
-            finger: 44.0 / (zoom * ui.max(0.1)),
+            finger: if super::FINGER.get().phone {
+                crate::shellkit::phone::CONTROL / zoom
+            } else {
+                44.0 / (zoom * ui.max(0.1))
+            },
             touch,
             // Rows that would only just not fit stand close, and all are seen.
             #[allow(clippy::cast_precision_loss)] // a handful of rows
@@ -307,12 +311,17 @@ impl Look {
 pub(super) fn placement(band: (f32, f32), size: Size) -> Placement {
     // A phone's whole width: its foot is one line.
     let widest = if size.low { band.0 } else { WIDEST * size.zoom };
-    let width = (band.0 - 2.0 * CLEAR).clamp(Placement::MIN_W.min(band.0), widest);
+    let (clear, top) = if super::FINGER.get().phone {
+        (crate::shellkit::phone::EDGE, 0.0)
+    } else {
+        (CLEAR, CLEAR)
+    };
+    let width = (band.0 - 2.0 * clear).clamp(Placement::MIN_W.min(band.0), widest);
     Placement {
         left: ((band.0 - width) / 2.0).max(0.0),
-        top: CLEAR,
+        top,
         width,
-        height: (band.1 - 2.0 * CLEAR).max(0.0),
+        height: (band.1 - 2.0 * top).max(0.0),
     }
 }
 

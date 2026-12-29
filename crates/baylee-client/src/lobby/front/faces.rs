@@ -26,6 +26,7 @@ pub(crate) fn field_metrics(kit: Kit) -> Metrics {
         head: kit.m.head,
         small: kit.m.small,
         tap: kit.m.control,
+        field: Metrics::field_of(&kit.m),
         pad: kit.m.pad,
         gap: kit.m.gap,
         finger: kit.m.touch(),

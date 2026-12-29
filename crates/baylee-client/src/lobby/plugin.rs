@@ -25,10 +25,11 @@ impl Plugin for LobbyPlugin {
             PostUpdate,
             shell::extend_scrims.before(bevy::ui::UiSystems::Prepare),
         );
-        #[cfg(any(target_os = "android", target_os = "ios"))]
         app.add_systems(
             PostUpdate,
-            field::lift_form.before(bevy::ui::UiSystems::Layout),
+            field::lift_form
+                .before(crate::raise::Raise)
+                .run_if(resource_exists::<UiScale>),
         );
         app.add_message::<bevy::window::FileDragAndDrop>();
         crate::ambience::install(app);

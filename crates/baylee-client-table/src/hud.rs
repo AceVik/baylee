@@ -199,6 +199,7 @@ pub struct Designation(pub baylee_view::DayNight);
 /// says is what it always said — this control's press goes to
 /// `input::menu_click` — and where it is drawn is the caller's business.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct MenuButton {
     /// What the button does.
     pub action: MenuAction,
@@ -332,6 +333,7 @@ pub struct PreviewResize;
 
 /// An answer button under the prompt headline.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct PromptButton {
     /// Exact decision context whose confirmation this button represents.
     pub decision_id: Option<baylee_client_core::interaction::DecisionId>,
@@ -356,6 +358,7 @@ impl PromptButton {
 /// drawn a frame ago must not be able to send an ability the engine has since
 /// stopped offering.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct AbilityButton {
     /// Position in the list [`crate::abilities::options`] returns.
     pub index: usize,
@@ -368,6 +371,7 @@ pub struct AbilityButton {
 /// is pressed, so a bar drawn a frame ago cannot answer a question the engine
 /// has since replaced.
 #[derive(Component)]
+#[require(crate::ui_button::Reachable)]
 pub struct ChoiceButton {
     /// Exact damage decision represented by this rendered row.
     pub decision_id: Option<baylee_client_core::interaction::DecisionId>,
@@ -676,9 +680,23 @@ pub const HAND_STRIP_INSET: f32 = 10.0;
 /// the exile pile. The reservation outlived the thing it was reserving for,
 /// which is why the hand of a commander deck was laid out around a hole
 /// nothing has occupied for some time.
+///
+/// `beside` is what stands to the right of a phone's hand
+/// ([`hand_beside`]).
 #[must_use]
-pub fn hand_available(window_w: f32) -> f32 {
-    (window_w - 2.0 * HAND_BAR_PAD).max(0.0)
+pub fn hand_available(window_w: f32, beside: f32) -> f32 {
+    (window_w - 2.0 * HAND_BAR_PAD - beside).max(0.0)
+}
+
+/// What the hand leaves free at its right end: the column of a phone's hand
+/// that peeks.
+#[must_use]
+pub fn hand_beside(duel: &Duel) -> f32 {
+    if duel.hand_keeps > 0.0 {
+        PHONE_DOORS
+    } else {
+        0.0
+    }
 }
 
 /// How the hand zone lays out `count` cards of `card_w` width in
@@ -1225,6 +1243,10 @@ fn a_text_too_long_for_its_room_ends_in_an_ellipsis() {
 /// sat in the same 21-px box, so the quietest key on it had the largest cap.
 pub const KEYCAP_SIDE: f32 = 1.9;
 
+/// The picture of a controller's button to the letters beside it, as in the
+/// shell's prompts.
+pub const PAD_SIGN: f32 = 1.8;
+
 /// The keycap's corner radius, and the ability sheet's row radius.
 ///
 /// One constant for both, so a cap reads as a key sitting *in* its row rather
@@ -1232,6 +1254,12 @@ pub const KEYCAP_SIDE: f32 = 1.9;
 /// with its corners taken off, which is what a small radius on a 21-pixel
 /// square is; half the side is the circle it used to be.
 pub const KEYCAP_R: f32 = 4.0;
+
+/// Whether a legend is the picture of a controller's button.
+#[must_use]
+pub fn is_pad_sign(legend: &str) -> bool {
+    !legend.is_empty() && legend.chars().all(baylee_client_kit::glyph::pad::is_one)
+}
 
 /// One key, drawn as the key it is.
 ///
@@ -1266,6 +1294,22 @@ pub fn keycap(
     border: Color,
     size: f32,
 ) -> Entity {
+    // A controller's button is a picture with an edge of its own.
+    if is_pad_sign(legend) {
+        return commands
+            .spawn((
+                Text::new(legend.to_string()),
+                TextFont {
+                    font: bevy::text::FontSource::Handle(fonts.signs.clone()),
+                    font_size: FontSize::Px(size * PAD_SIGN),
+                    ..default()
+                },
+                TextColor(ink),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ))
+            .id();
+    }
     let side = size * KEYCAP_SIDE;
     let key = commands
         .spawn((
@@ -1423,6 +1467,19 @@ pub const CORNER_BUTTON: f32 = ledge::BUTTON_H;
 /// the_report_corner_lies_on_no_seat_s_place`), so the table itself gives
 /// nothing up.
 pub const TOP_CLEAR: f32 = EDGE + CORNER_BUTTON + 8.0;
+
+/// What the sheets keep free over and under them: the corner buttons and the
+/// hand. On a phone, where nothing stands in the corner a sheet would hide
+/// for good and the hand peeks, a sheet has the whole height over the bar.
+#[must_use]
+pub fn sheet_edges(window: Vec2) -> (f32, f32) {
+    use baylee_client_core::tableview::TableFrame;
+    if TableFrame::of(window.x, window.y) == TableFrame::Phone {
+        (EDGE, PHONE_FLOOR)
+    } else {
+        (TOP_CLEAR, HAND_ZONE_H)
+    }
+}
 
 /// Where the report button stands in a window `window` logical pixels big,
 /// for the tests that hold every panel clear of it, and for the ring's home
@@ -1654,6 +1711,10 @@ pub struct OverlayTree<'w, 's> {
     /// standing reason — six things survive the sweep for six arguments, and
     /// a reader should have to see each one.
     pub tray: Query<'w, 's, Entity, With<ledge::tray::TrayStrip>>,
+    /// The step of the turn on a phone's bar, its sheet, and what stands
+    /// beside the hand.
+    #[allow(clippy::type_complexity)]
+    pub steps: Query<'w, 's, Entity, Or<(With<StepChip>, With<StepSheet>, With<HandTools>)>>,
     /// The players' strip (#264), on the tray's argument: its buttons hold
     /// the pointer's warmth and three movements each, and a sweep on every
     /// pointer move would start all of them again.
@@ -1793,6 +1854,8 @@ pub use ledge::ai_log::update_ai_log;
 pub mod hand_drawer;
 pub use baylee_client_kit::motion;
 mod overlay;
+#[cfg(test)]
+pub(crate) use overlay::tests::lay_the_bar;
 pub mod peeks;
 mod preview_keys;
 pub use preview_keys::shift_keycap;
@@ -1812,6 +1875,7 @@ mod slip;
 pub mod spectators;
 pub mod stack;
 pub mod tray;
+pub mod whose;
 
 #[cfg(test)]
 mod tests;
@@ -1843,6 +1907,7 @@ pub use ledge::drawer::{
     DrawerReading, DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer,
     zoom_the_drawer,
 };
+pub use ledge::handtools::{HandTools, HandToolsRevision, sync_hand_tools};
 /// The log panel's parts, which the chat window draws its Log tab with
 /// (`crate::social::window`).
 pub use ledge::log as logpanel;
@@ -1852,8 +1917,8 @@ pub use ledge::log::{
     grow_the_log, hover_log_links, keep_the_folds, sync_log,
 };
 pub use ledge::menu::{
-    MenuPanel, MenuRevision, MusicSlot, UpdateSlot, grow_the_menu, menu_sizes,
-    remembered::hang_pictures, show_priority_switch, sync_menu,
+    MenuPanel, MenuRevision, MusicSlot, UpdateSlot, grow_the_menu, menu_key, menu_sizes,
+    remembered::hang_pictures, roomy_rows, show_priority_switch, sync_menu,
 };
 pub use ledge::players::PlayersStrip;
 pub use ledge::players::STRIPS_H;
@@ -1862,11 +1927,18 @@ pub use ledge::players::{
     TagKind, control_badge, glow_the_players, show_the_control_badges, show_the_tags, sync_players,
 };
 pub use ledge::replay_bar;
+pub use ledge::skip::{SkipControl, SkipHold, hold_to_skip, next_phase};
+pub use ledge::stands_as_a_phone;
+pub use ledge::steps::{
+    StepChip, StepRevision, StepSheet, close_the_steps_on_a_press_outside, sync_steps,
+};
 pub use ledge::switches::{Resting, ShelfSwitch, press_switches, sync_switches};
-pub use ledge::tray::{StripRevision, TrayZones, sync_tray_strip};
+pub use ledge::tray::{StripRevision, TrayZones, doors_clear_the_bar, sync_tray_strip};
+pub use ledge::whole::take_the_whole_pile;
 pub use ledge::{
     DecisionClockLabel, LedgeLayout, LedgeRevision, LedgeShelf, count_down_the_decision, sync_ledge,
 };
+pub(crate) use ledge::{PHONE_DOORS, PHONE_FLOOR};
 pub use ledge::{Weight as ButtonWeight, answer_sized};
 pub use lostbanner::{place_lost_banner, spawn_lost_banner, tick_lost_banner};
 pub use overlay::answer_button;

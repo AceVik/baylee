@@ -53,6 +53,7 @@ mod answer_tests;
 mod button_tests;
 mod fit_tests;
 mod icon_tests;
+mod phone_tests;
 mod run_tests;
 mod shelf_tests;
 mod switch_tests;

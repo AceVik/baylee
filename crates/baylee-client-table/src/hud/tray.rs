@@ -49,8 +49,9 @@
 //! them, and two drawings of one zone in two renderers is what the command
 //! zone's own well already replaced once. The pile *is* the button.
 
-#[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
+#[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
+use crate::shellkit::phone;
 use crate::ui_button::UiButton;
 use baylee_client_core::browser::{BrowseRow, BrowseZone, Browser, Names, ViewMode, grid_across};
 use spawn::spawn_tray;
@@ -634,6 +635,8 @@ pub struct TrayRevision {
     lit: Vec<(ObjectId, crate::Reach)>,
     /// A finger points here, and wants larger targets.
     touch: bool,
+    /// A controller is in hand, which no key's cap is for.
+    pad: bool,
 
     /// The text-face latch, which turns every thumbnail over at once.
     faces: bool,
@@ -716,7 +719,11 @@ pub fn sync_tray(
     mode: Res<crate::face::FaceMode>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (rows, mut carry, (syntax, prefs, input, drag)): (TrayRows, ResMut<TrayCarry>, TrayAside),
+    (rows, mut carry, (syntax, prefs, input, drag, hands)): (
+        TrayRows,
+        ResMut<TrayCarry>,
+        TrayAside,
+    ),
 ) {
     let Ok(root) = tree.root.single() else {
         // No overlay yet. Nothing of ours can be standing either — a despawn
@@ -741,6 +748,7 @@ pub fn sync_tray(
         builder: duel.browser.builder().cloned(),
     };
     let touch = input.is_some_and(|input| *input == crate::shellkit::InputClass::Touch);
+    let pad = hands.is_some_and(|hands| hands.pad().is_some());
     let raw_syntax = syntax.is_some_and(|s| s.open);
     let syntax_open = raw_syntax && browser.sheet.open() && duel.browser.builder().is_none();
     let stack_open = super::stack::holds_its_column(&duel, settings.stack_panel_at);
@@ -800,6 +808,7 @@ pub fn sync_tray(
         && revision.arrangement.as_ref() == arrangement
         && revision.trigger_sheet == duel.trigger_sheet
         && revision.touch == touch
+        && revision.pad == pad
         && revision.lit == lit
         && revision.faces == faces_always
         && revision.texts == texts.generation()
@@ -837,6 +846,7 @@ pub fn sync_tray(
     revision.arrangement = arrangement.cloned();
     revision.trigger_sheet.clone_from(&duel.trigger_sheet);
     revision.touch = touch;
+    revision.pad = pad;
     revision.lit.clone_from(&lit);
     revision.faces = faces_always;
     revision.texts = texts.generation();
@@ -902,6 +912,20 @@ pub fn sync_tray(
     let window =
         super::scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));
     let ui = ui.as_deref().map_or(1.0, |ui| ui.0);
+    let on_a_phone = touch && super::sheet_edges(window).1 < HAND_ZONE_H;
+    FINGER.set(Finger {
+        side: match touch {
+            _ if on_a_phone => phone::CONTROL,
+            true => crate::shellkit::tokens::HIT / ui,
+            false => 0.0,
+        },
+        letters: if touch {
+            11.0 / (ui * super::UI_SCALE)
+        } else {
+            0.0
+        },
+        phone: on_a_phone,
+    });
     let size = triggers::Size::of(window * ui, ui, mode.step.factor());
     let (place, maximised) = tray_placement(
         duel.trigger_sheet.is_some().then_some(size),
@@ -914,23 +938,27 @@ pub fn sync_tray(
             // In the band's coordinates, which start under the corner buttons.
             super::stack::placed_panel(&duel, settings.stack_panel_at, window).map(|panel| {
                 Rect::from_corners(
-                    panel.min - Vec2::Y * super::TOP_CLEAR,
-                    panel.max - Vec2::Y * super::TOP_CLEAR,
+                    panel.min - Vec2::Y * super::sheet_edges(window).0,
+                    panel.max - Vec2::Y * super::sheet_edges(window).0,
                 )
             }),
         ),
         settings.zone_browser,
     );
-    let keys = prefs.as_deref().map_or_default(|prefs| SaidKeys {
-        hint: keys_hint(prefs, lang),
-        none: none_keys(
-            prefs,
-            duel.browser.is_typing(),
-            duel.interaction
-                .as_ref()
-                .is_some_and(|it| it.pick_count() > 0),
-        ),
-    });
+    // A controller goes to a row and presses it: no key says how.
+    let keys = prefs
+        .as_deref()
+        .filter(|_| !pad)
+        .map_or_default(|prefs| SaidKeys {
+            hint: keys_hint(prefs, lang),
+            none: none_keys(
+                prefs,
+                duel.browser.is_typing(),
+                duel.interaction
+                    .as_ref()
+                    .is_some_and(|it| it.pick_count() > 0),
+            ),
+        });
     let tray = spawn_tray(
         &mut commands,
         lang,
@@ -945,7 +973,7 @@ pub fn sync_tray(
         cards.as_mut(),
         place,
         maximised,
-        (settings.zone_view, syntax_open),
+        (settings.zone_view, syntax_open, super::sheet_edges(window)),
         scroll_y,
         &lit,
         duel.pool_facts.as_deref(),
@@ -1059,6 +1087,7 @@ pub type TrayAside<'w> = (
     Option<Res<'w, crate::prefs::Prefs>>,
     Option<Res<'w, crate::shellkit::InputClass>>,
     Option<Res<'w, triggers::drag::TriggerDrag>>,
+    Option<Res<'w, crate::shellkit::hands::Hands>>,
 );
 
 /// What the pointer had made of each row when [`sync_tray`] last tore the
@@ -1158,9 +1187,16 @@ pub fn band_of(windows: &Query<&Window>, ui: Option<&UiScale>) -> (f32, f32) {
 
 /// [`band_of`] for a window of this size.
 pub fn band_in(window: Vec2) -> (f32, f32) {
+    let (top, bottom) = super::sheet_edges(window);
+    // Beside a phone's doors, which stay in reach.
+    let doors = if bottom < HAND_ZONE_H {
+        super::PHONE_DOORS
+    } else {
+        0.0
+    };
     (
-        window.x,
-        (window.y - TOP_CLEAR - HAND_ZONE_H).max(Placement::MIN_H),
+        window.x - doors,
+        (window.y - top - bottom).max(Placement::MIN_H),
     )
 }
 
@@ -1518,8 +1554,8 @@ fn head_button(commands: &mut Commands, fonts: &UiFonts, mark: char) -> Entity {
         .spawn((
             UiButton,
             Node {
-                width: px(HEAD_BTN),
-                height: px(HEAD_BTN),
+                width: px(tall(HEAD_BTN)),
+                height: px(tall(HEAD_BTN)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px(1)),
@@ -1574,6 +1610,14 @@ fn tray_placement(
             band,
             interaction.map_or(0, |choice| choice.selectable().len()),
         )
+    } else if FINGER.get().phone {
+        // A phone has no room to stand beside a sheet: it takes all there is.
+        Placement {
+            left: phone::EDGE,
+            top: 0.0,
+            width: band.0 - phone::EDGE,
+            height: band.1,
+        }
     } else {
         browser.placement(band, stored)
     };
@@ -1585,6 +1629,54 @@ fn tray_placement(
         place = step_aside(place, full_band.0, panel);
     }
     (place, maximised)
+}
+
+/// What a finger needs of the sheet being drawn, in the canvas's units.
+/// Nothing under a mouse.
+#[derive(Clone, Copy)]
+struct Finger {
+    /// A control's least side.
+    side: f32,
+    /// The least size of letters.
+    letters: f32,
+    /// The sheet is a phone's: all of its table, with no air to spare.
+    phone: bool,
+}
+
+thread_local! {
+    static FINGER: std::cell::Cell<Finger> = const {
+        std::cell::Cell::new(Finger { side: 0.0, letters: 0.0, phone: false })
+    };
+}
+
+/// A control's side in the sheet: `side`, or as much as a finger needs.
+fn tall(side: f32) -> f32 {
+    side.max(FINGER.get().side)
+}
+
+/// The size of the sheet's small letters, never under eleven points on glass.
+fn letters(size: f32) -> f32 {
+    size.max(FINGER.get().letters)
+}
+
+/// The air inside the sheet: `air`, or a phone's.
+fn air(air: f32) -> f32 {
+    if FINGER.get().phone {
+        air.min(phone::PAD)
+    } else {
+        air
+    }
+}
+
+/// How tall a row of the list is, the air over and under its picture, and how
+/// wide the picture.
+fn list_row() -> (f32, f32, f32) {
+    if FINGER.get().phone {
+        let pad = 2.0;
+        (phone::ROW, pad, (phone::ROW - 2.0 * pad) * 63.0 / 88.0)
+    } else {
+        (TRAY_ROW_H, TRAY_ROW_PAD, TRAY_THUMB_W)
+    }
 }
 
 /// The gap a question's sheet keeps from a stack panel it steps aside from,

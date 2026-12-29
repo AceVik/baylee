@@ -10,6 +10,7 @@ EchoesPlanLife = ライフを得て対戦相手より長く生き残る
 EchoesPlanStorm = 呪文を連ね、マナを余さず使う
 EchoesPlanLegends = 伝説の仲間たちを一つの旗の下に
 EchoesRunEquipmentHint = 右クリックで装備 / 保管。スロットにドラッグして交換。
+EchoesRunEquipmentTouch = タップで選択、矢印で装備 / 保管。スロットにドラッグして交換。
 EchoesRunBagEmpty = 持ち物は空です。購入したアイテムはここに表示されます。
 EchoesRunNewest = 新しい順
 EchoesRunFamily = アイテム系統

@@ -136,7 +136,7 @@ fn desktop_tables_fit_short_lists_and_scroll_long_ones() {
             .unwrap()
             .translation;
         assert!(at.translation.y + list.size().y * 0.5 <= panel_at.y + panel_size.y * 0.5);
-        let pitch = kit.m.scaled(discovery::row_stride(kit.m.frame));
+        let pitch = kit.m.scaled(discovery::row_stride(&kit.m));
         if count == 2 {
             assert!(
                 (1.85 * pitch..=2.1 * pitch).contains(&list.size().y),

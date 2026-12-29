@@ -72,6 +72,9 @@ const COVERED: &str = "profile-book-covered";
 /// lies over the foot reaches above it.
 const TABS_HIGH: f32 = 48.0;
 const BAR_HIGH: f32 = 44.0;
+/// How high a phone's rows of decks and games are at the least, in points: a
+/// finger beside one reaches it (`ui_button::reach`).
+const PHONE_ROW: f32 = 38.0;
 const NOTE_ABOVE: f32 = 10.0;
 
 /// The localized anonymous portrait wears the frame belonging to its public ID.
@@ -590,17 +593,41 @@ pub(super) fn install(app: &mut App) {
 }
 
 /// Presses, by the pointer and by the keys.
-#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+#[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system: every one is an injection
 fn act(
     mut clicks: Clicks<Lead>,
     mut activated: MessageReader<Activated>,
     mut touched: Clicks<Stop>,
-    (fingers, buttons): (Option<Res<Touches>>, Option<Res<ButtonInput<MouseButton>>>),
+    (fingers, buttons, ui): (
+        Option<Res<Touches>>,
+        Option<Res<ButtonInput<MouseButton>>>,
+        Option<Res<UiScale>>,
+    ),
     leads: Query<&Lead>,
     reduce: Option<Res<ReduceMotion>>,
     mut reading: ResMut<Reading>,
     mut asks: MessageWriter<Ask>,
 ) {
+    let unit = ui.map_or(1.0, |ui| ui.0.max(f32::EPSILON));
+    let swiped = fingers
+        .iter()
+        .flat_map(|fingers| fingers.iter_just_released())
+        .find_map(|finger| swipe(finger.distance() / unit));
+    if let Some(on) = swiped
+        && reading.in_front()
+    {
+        // The release ends a swipe and presses nothing.
+        clicks.read();
+        touched.read();
+        let to = reading.place().and_then(|place| {
+            let leaf = place.leaf.checked_add_signed(on.into())?;
+            (leaf < place.leaves).then_some(on)
+        });
+        if let Some(on) = to {
+            reading.leaf_on(on, ReduceMotion::on(reduce.as_deref()));
+        }
+        return;
+    }
     // A tap shows a note, the next one anywhere takes it away.
     if fingers.is_some_and(|f| f.any_just_pressed())
         || buttons.is_some_and(|b| b.just_pressed(MouseButton::Left))
@@ -626,6 +653,17 @@ fn act(
     for lead in all {
         reading.follow(&lead, still, &mut asks);
     }
+}
+
+/// The leaf a finger turns that went `way`: to the left the next one, as a
+/// page is turned, to the right the one before.
+fn swipe(way: Vec2) -> Option<i8> {
+    const FAR: f32 = 56.0;
+    (way.x.abs() >= FAR && way.x.abs() > 1.6 * way.y.abs()).then_some(if way.x < 0.0 {
+        1
+    } else {
+        -1
+    })
 }
 
 /// How far the wheel turns for a leaf: a notch, or as far as two fingers go

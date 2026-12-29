@@ -11,13 +11,13 @@ impl Client {
         Ok(())
     }
 
-    /// Taps the visible centre of a target using contact 1.
+    /// Taps the visible centre of a target using contact 1, down in one frame
+    /// and up in the next: a slow machine makes no hold of it.
     pub fn tap(&self, target: impl Into<Target>) -> Result<()> {
         let (screen, rect) = self.reach(&target.into())?;
         let (x, y) = rect.centre();
         screen.refuse_a_real_gateway(x, y)?;
-        self.touch("start", 1, x, y)?;
-        self.touch_end(1, x, y)
+        self.touch("tap", 1, x, y)
     }
 
     /// Puts one finger down at logical window coordinates. Keep the same

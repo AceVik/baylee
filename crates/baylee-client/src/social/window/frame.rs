@@ -88,7 +88,10 @@ pub(super) fn sync_lobby_window(
         Option<Res<super::super::drawer::DrawerSlide>>,
         Option<Res<crate::prefs::Prefs>>,
     ),
-    kit: Option<Res<super::super::zoom::Shell>>,
+    (kit, keys): (
+        Option<Res<super::super::zoom::Shell>>,
+        Option<Res<crate::softkeys::SoftKeyboard>>,
+    ),
 ) {
     use crate::hud::motion;
     let _zoom = super::super::zoom::Scope::new(*zoom);
@@ -147,7 +150,18 @@ pub(super) fn sync_lobby_window(
     // down and as wide as the glass.
     let sheet = zoom.1.sheet && frame == Frame::Lobby && !minimised;
     let header = kit.map_or(0.0, |kit| kit.0.header);
-    let size = if sheet {
+    // At a phone's table it is a sheet at the right, from the top down to the
+    // bar, whose question stays in sight.
+    let beside = duel
+        .as_ref()
+        .filter(|_| zoom.1.sheet && at_table)
+        .map(|duel| window.y - crate::hud::hand_drawer::bar_top(window.y, duel) + 6.0);
+    let size = if let Some(foot) = beside {
+        crate::settings::ChatWindowSize {
+            width: (window.x * 0.56) / zoom.0,
+            height: (window.y - foot - 6.0) / zoom.0,
+        }
+    } else if sheet {
         crate::settings::ChatWindowSize {
             width: avail_window.x / zoom.0,
             height: (avail_window.y - header - 1.0) / zoom.0,
@@ -196,6 +210,14 @@ pub(super) fn sync_lobby_window(
             Val::Px(room.min.x),
             Val::Auto,
             Val::Px(window.y - room.max.y),
+            BorderRadius::all(Val::Px(frame.radius())),
+            UiRect::all(zpx(1.0)),
+        )
+    } else if let Some(foot) = beside {
+        (
+            Val::Auto,
+            Val::Px(6.0),
+            Val::Px(foot),
             BorderRadius::all(Val::Px(frame.radius())),
             UiRect::all(zpx(1.0)),
         )
@@ -252,6 +274,30 @@ pub(super) fn sync_lobby_window(
             },
         )
     };
+    // While the system's keyboard writes for the chat the window stands on it,
+    // no taller than what is left under the header; the tabs make room for
+    // the lines above what is written.
+    #[allow(clippy::cast_precision_loss)] // a screen's height
+    let covered = windows_q.iter().next().zip(keys).map_or(0.0, |(w, keys)| {
+        let pixels = w.scale_factor() * scale.as_deref().map_or(1.0, |s| s.0);
+        keys.covers_the_chat() as f32 / pixels.max(f32::EPSILON)
+    });
+    let raised = covered > 0.0 && full;
+    let (bottom, want_h) = if raised {
+        let foot = match bottom {
+            Val::Px(foot) => foot.max(covered),
+            _ => covered,
+        };
+        let room = window.y - foot - if sheet { header + 1.0 } else { 8.0 };
+        let height = match want_h {
+            Val::Px(height) => height.min(room),
+            _ => room,
+        };
+        (Val::Px(foot), Val::Px(height.max(1.0)))
+    } else {
+        (bottom, want_h)
+    };
+    let untabbed = raised && ui.field == Field::Composer;
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let opening_transform = {
         let s = if still { 1.0 } else { motion::opening(0.0) };
@@ -423,6 +469,21 @@ pub(super) fn sync_lobby_window(
     }
     if !shown {
         return;
+    }
+    if drawn.headless != untabbed
+        && let Some(head) = drawn.head
+    {
+        drawn.headless = untabbed;
+        commands
+            .entity(head)
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                node.display = if untabbed {
+                    Display::None
+                } else {
+                    Display::Flex
+                };
+            });
     }
     // A tab press or submit asks to see the end once. Leaving this set
     // would pull someone reading older messages down on every arrival.

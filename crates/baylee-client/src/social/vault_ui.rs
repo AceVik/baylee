@@ -28,6 +28,7 @@ struct Root;
 #[derive(Component)]
 pub(crate) struct VaultList;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum Press {
     Open,
     Close,
@@ -379,12 +380,25 @@ fn draw(
         (&ComputedNode, &UiGlobalTransform),
         With<crate::lobby::memorial::MemorialCaption>,
     >,
+    tools: Query<(&crate::lobby::Press, &ComputedNode, &UiGlobalTransform)>,
     zoom: Res<super::zoom::Zoom>,
 ) {
     let _zoom = super::zoom::Scope::new(*zoom);
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
     let window_h = windows.iter().next().map_or(720.0, Window::height);
     let left = super::window::frame::pill_left(&captions, window_h);
+    // Where a phone's header has the chat's own button: its centre and size.
+    let door = tools
+        .iter()
+        .find(|(press, ..)| **press == crate::lobby::Press::Header(crate::lobby::HeaderPress::Chat))
+        .map(|(_, node, place)| {
+            let unit = node.inverse_scale_factor;
+            (
+                (place.translation * unit).round(),
+                (node.size() * unit).round(),
+            )
+        })
+        .filter(|_| !at_table && super::zoom::a_sheet());
     let session = host
         .session
         .as_ref()
@@ -438,7 +452,7 @@ fn draw(
         .then(|| host.account_trouble())
         .flatten();
     let key = format!(
-        "{key}:{trouble:?}:{:?}:{at_table}:{left:?}:{:?}:{:?}:{zoom:?}",
+        "{key}:{trouble:?}:{:?}:{at_table}:{left:?}:{door:?}:{:?}:{:?}:{zoom:?}",
         host.session.as_ref().map(|s| (&s.gateway, &s.handle)),
         action_disabled_reason(Choice::Unlock, &form, &host),
         action_disabled_reason(Choice::Create, &form, &host),
@@ -518,16 +532,41 @@ fn draw(
                 padding: UiRect::all(zpx(10.0)),
                 ..default()
             }
+        } else if let Some((centre, size)) = door {
+            // In place of the button it stands for, which leads to the same
+            // chat: every corner of a phone's page has something under it.
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(centre.x - size.x * 0.5),
+                top: px(centre.y - size.y * 0.5),
+                width: px(size.x),
+                height: px(size.y),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            }
         } else {
             Node {
                 position_type: PositionType::Absolute,
                 bottom: zpx(12.0),
                 left: left.unwrap_or(zpx(12.0)),
-                min_height: fpx(44.0),
+                min_height: if marked {
+                    px(crate::shellkit::phone::CONTROL)
+                } else {
+                    fpx(44.0)
+                },
                 min_width: least(),
-                align_items: AlignItems::Center,
+                align_items: if marked {
+                    AlignItems::Center
+                } else {
+                    AlignItems::default()
+                },
                 justify_content: JustifyContent::Center,
-                padding: UiRect::all(zpx(10.0)),
+                padding: if marked {
+                    UiRect::horizontal(zpx(10.0))
+                } else {
+                    UiRect::all(zpx(10.0))
+                },
                 ..default()
             }
         };

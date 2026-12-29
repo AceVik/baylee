@@ -36,6 +36,9 @@ pub(super) fn table_targets(kit: Kit, mut fields: super::Metrics) -> (Kit, super
     let kit = table_controls(kit);
     if kit.m.touch() {
         fields.tap = fields.tap.max(kit.m.hit);
+        if !kit.m.on_a_phones_glass() {
+            fields.field.0 = fields.field.0.max(kit.m.hit);
+        }
         fields.text = fields.text.max(kit.m.text);
     }
     (kit, fields)

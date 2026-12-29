@@ -704,6 +704,7 @@ fn the_log_key_opens_the_log_and_shuts_it() {
 fn a_press_outside_the_panel_puts_it_away_and_three_presses_do_not() {
     use crate::hud::{MenuAction, MenuButton, MenuPanel};
     use bevy::input::ButtonInput;
+    use bevy::input::touch::{TouchInput, TouchPhase, touch_screen_input_system};
     use bevy::picking::backend::HitData;
     use bevy::picking::hover::HoverMap;
     use bevy::picking::pointer::PointerId;
@@ -717,12 +718,15 @@ fn a_press_outside_the_panel_puts_it_away_and_three_presses_do_not() {
         Burger,
     }
 
-    let pressed_on = |aim: &Aim| {
+    let pressed_on = |aim: &Aim, finger: bool| {
         let mut app = App::new();
         app.insert_resource(crate::Duel {
             game_menu: true,
             ..Default::default()
         })
+        .add_message::<TouchInput>()
+        .init_resource::<Touches>()
+        .add_systems(PreUpdate, touch_screen_input_system)
         .add_systems(Update, crate::input::close_the_menu_on_a_press_outside_it);
 
         let panel = app.world_mut().spawn(MenuPanel).id();
@@ -745,7 +749,17 @@ fn a_press_outside_the_panel_puts_it_away_and_three_presses_do_not() {
         let camera = app.world_mut().spawn_empty().id();
 
         let mut mouse = ButtonInput::<MouseButton>::default();
-        mouse.press(MouseButton::Left);
+        if finger {
+            app.world_mut().write_message(TouchInput {
+                phase: TouchPhase::Started,
+                position: Vec2::ZERO,
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id: 1,
+            });
+        } else {
+            mouse.press(MouseButton::Left);
+        }
         app.insert_resource(mouse);
 
         let target = match aim {
@@ -756,7 +770,11 @@ fn a_press_outside_the_panel_puts_it_away_and_three_presses_do_not() {
         };
         let mut hovers = HoverMap::default();
         hovers.insert(
-            PointerId::Mouse,
+            if finger {
+                PointerId::Touch(1)
+            } else {
+                PointerId::Mouse
+            },
             [(target, HitData::new(camera, 0.0, None, None))]
                 .into_iter()
                 .collect(),
@@ -766,19 +784,21 @@ fn a_press_outside_the_panel_puts_it_away_and_three_presses_do_not() {
         app.world().resource::<crate::Duel>().game_menu
     };
 
-    assert!(
-        !pressed_on(&Aim::Table),
-        "a press on the table puts the menu away"
-    );
-    for (aim, what) in [
-        (Aim::Panel, "the panel"),
-        (Aim::Row, "a row inside the panel"),
-        (Aim::Burger, "the burger"),
-    ] {
+    for finger in [false, true] {
         assert!(
-            pressed_on(&aim),
-            "a press on {what} closed the menu, and it must not"
+            !pressed_on(&Aim::Table, finger),
+            "a press on the table puts the menu away, a finger's {finger}"
         );
+        for (aim, what) in [
+            (Aim::Panel, "the panel"),
+            (Aim::Row, "a row inside the panel"),
+            (Aim::Burger, "the burger"),
+        ] {
+            assert!(
+                pressed_on(&aim, finger),
+                "a press on {what} closed the menu, and it must not, a finger's {finger}"
+            );
+        }
     }
 }
 
@@ -886,4 +906,41 @@ fn a_digit_answers_the_engines_own_cast_question() {
         [PlayerAction::ChooseMode(1)],
         "`2` answers the second row, escape"
     );
+}
+
+/// The letters of the steps on a mat set a stop under a mouse. Under a finger
+/// they are too small to choose from and open the sheet that has them large,
+/// and there a tap sets the stop.
+#[test]
+fn a_finger_on_the_small_steps_opens_the_large_ones() {
+    use crate::hud::{SeatStep, StepSheet};
+    use baylee_client_core::automation::{RailRow, RailSide};
+    use bevy::picking::pointer::PointerId;
+    use bevy::prelude::*;
+
+    let mut app = pointer_app(crate::Duel::default());
+    app.init_resource::<crate::prefs::Prefs>();
+    let (side, row) = (RailSide::Mine, RailRow::Upkeep);
+    let small = app.world_mut().spawn(SeatStep { side, row }).id();
+    let sheet = app.world_mut().spawn(StepSheet).id();
+    let large = SeatStep { side, row };
+    let large = app.world_mut().spawn((large, ChildOf(sheet))).id();
+    let stop = |app: &App| {
+        let prefs = app.world().resource::<crate::prefs::Prefs>();
+        prefs.all().orders.stop(side, row)
+    };
+    let open = |app: &App| app.world().resource::<crate::Duel>().steps_open;
+
+    let before = stop(&app);
+    click_with(&mut app, small, PointerId::Touch(1));
+    app.update();
+    assert!(open(&app) && stop(&app) == before, "a stop was set blindly");
+    click_with(&mut app, large, PointerId::Touch(1));
+    app.update();
+    assert_eq!(stop(&app), before.next(), "the large step sets it");
+
+    app.world_mut().resource_mut::<crate::Duel>().steps_open = false;
+    click_with(&mut app, small, PointerId::Mouse);
+    app.update();
+    assert!(!open(&app) && stop(&app) == before.next().next());
 }

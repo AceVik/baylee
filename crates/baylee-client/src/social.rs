@@ -1034,25 +1034,27 @@ fn follow_the_zoom(
     >,
 ) {
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
-    let now = if at_table {
-        zoom::Shell::at_table()
-    } else {
-        let step = settings.as_ref().map_or_default(|s| s.text_size);
-        windows.single().map_or_else(
-            |_| zoom::Shell::at_table(),
-            |w| {
-                let space = crate::hud::scale::desktop_space(w, ui.as_deref());
-                zoom::Shell(crate::shellkit::ShellMetrics::of(
-                    crate::shellkit::Viewport {
-                        platform: crate::shellkit::Platform::current(),
-                        input: input.as_deref().copied().unwrap_or_default(),
-                        ..crate::shellkit::Viewport::desktop(space.x, space.y)
-                    },
-                    step,
-                ))
-            },
-        )
-    };
+    let step = settings
+        .as_ref()
+        .filter(|_| !at_table)
+        .map_or_default(|s| s.text_size);
+    // A phone has one chat, in the lobby and at a table: under a finger.
+    let now = windows
+        .single()
+        .ok()
+        .map(|w| {
+            let space = crate::hud::scale::desktop_space(w, ui.as_deref());
+            crate::shellkit::ShellMetrics::of(
+                crate::shellkit::Viewport {
+                    platform: crate::shellkit::Platform::current(),
+                    input: input.as_deref().copied().unwrap_or_default(),
+                    ..crate::shellkit::Viewport::desktop(space.x, space.y)
+                },
+                step,
+            )
+        })
+        .filter(|sizes| !at_table || sizes.on_a_phones_glass())
+        .map_or_else(zoom::Shell::at_table, zoom::Shell);
     // The kit's factor makes the zoom: the window's big-screen step times the
     // text step in the lobby, 1 at a table.
     if *shell != now {

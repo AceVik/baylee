@@ -534,8 +534,8 @@ pub(super) fn top_right_controls(
     mut kit: Kit,
     music_on: bool,
 ) -> Entity {
-    if kit.m.touch() {
-        // Keep the five adjacent targets separate on the scaled landscape
+    if kit.m.touch() && !kit.m.on_a_phones_glass() {
+        // Keep the five adjacent targets separate on a tablet's scaled
         // canvas and size the language badge to match its neighbours.
         kit.m.hit = kit.m.hit.max(66.);
         kit.m.control = kit.m.control.max(74.);
@@ -638,7 +638,7 @@ pub(in crate::lobby) fn header_controls(
             Stop::new(table, "settings"),
         ),
     );
-    crate::shellkit::prompt::on_the_corner(commands, kit, settings, Door::Menu.into());
+    crate::shellkit::prompt::below(commands, kit, settings, Door::Menu.into());
     commands
         .entity(cluster)
         .add_children(&[music, lang_btn, settings]);

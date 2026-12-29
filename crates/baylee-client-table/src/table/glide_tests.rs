@@ -21,6 +21,7 @@ fn rotations() -> Vec<Quat> {
             is_local: true,
             scale: 1.0,
             parked: false,
+            rows: [1.0; 3],
         };
         for tapped in [false, true] {
             out.push(card_transform(&slot, Vec2::new(3.0, -2.0), tapped, 0.0).rotation);

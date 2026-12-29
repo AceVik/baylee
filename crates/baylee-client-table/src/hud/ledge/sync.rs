@@ -2,6 +2,13 @@
 
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
+use baylee_client_core::prefs::Action;
+
+/// What the shelf asks the rest of the client.
+type Aside<'w> = (
+    Option<Res<'w, crate::outside::ChatNews>>,
+    crate::pad::InHand<'w>,
+);
 
 /// Builds what stands on the shelf, when what is written on it changes.
 ///
@@ -29,7 +36,7 @@ pub fn sync_ledge(
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
     input: Option<Res<crate::shellkit::InputClass>>,
-    chat_news: Option<Res<crate::outside::ChatNews>>,
+    (chat_news, hand): Aside,
 ) {
     let Ok((shelf, standing)) = shelf.single() else {
         return;
@@ -47,21 +54,31 @@ pub fn sync_ledge(
     // under it is the sheet's foot: its answers, without the sentence again.
     // A replay asks nothing, and the transport bar stands in the middle
     // (`replay_bar`): no sentence under it.
+    let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
+    // A phone's bar tells the fight where it would say whose turn it is.
+    let fight = (controls.phone && duel.answering().is_none())
+        .then(|| super::drawer::fight_in_the_bar(&duel, lang, &texts))
+        .flatten();
+    let threatened = fight.as_ref().is_some_and(|(_, threatened)| *threatened);
     let prompt = if super::drawer::sheet_asked(&duel) || duel.replay.is_some() {
         None
+    } else if let Some((said, _)) = fight {
+        Some(said)
     } else {
         shelf_headline(&duel, lang, &texts)
     };
     let window_w = self::window_w(&windows, ui.as_deref());
-    let controls = Controls::of(&duel, input.as_deref(), ui.as_deref());
+    let pad = hand.signs();
     let doors = tray::Doors::of(&duel, chat_news.as_deref()).sized(controls, window_w);
     // Both spectator choices are local. Changes in a survivor's stack,
     // priority, clock or decision between press and release must not replace
     // the UI entity that owns the click.
     let next = if duel.my_seat_eliminated() {
         LedgeRevision {
+            pad,
             over,
             prompt,
+            threatened,
             error: duel.last_error.clone().filter(|_| !over),
             link_note: duel.link_note.filter(|_| !over),
             waiting: true,
@@ -74,6 +91,7 @@ pub fn sync_ledge(
         }
     } else {
         LedgeRevision {
+            pad,
             chosen_index: duel
                 .interaction
                 .as_ref()
@@ -82,10 +100,17 @@ pub fn sync_ledge(
                 .interaction
                 .as_ref()
                 .and_then(baylee_client_core::Interaction::decision_id),
+            whole: super::whole::pile(&duel).filter(|_| controls.gestures),
+            can_undo: controls.phone
+                && duel
+                    .interaction
+                    .as_ref()
+                    .is_some_and(baylee_client_core::Interaction::can_undo),
             hand_order: duel.hand_order,
             seq: duel.board.as_ref().map(|b| b.seq),
             over,
             prompt,
+            threatened,
             error: duel.last_error.clone().filter(|_| !over),
             link_note: duel.link_note.filter(|_| !over),
             clock: duel.clock.shown().is_some() && !over,
@@ -162,24 +187,36 @@ pub fn sync_ledge(
     }
 
     let orders = tools::orders(&duel, window_w, controls);
-    let hand = tools::spawn(
-        &mut commands,
-        &fonts,
-        lang,
-        controls,
-        &orders,
-        duel.hand_order,
-    );
-    crate::hud::add_child_if_alive(&mut commands, shelf, hand);
+    // A phone's stands beside the hand itself.
+    if !controls.phone {
+        let hand = tools::spawn(
+            &mut commands,
+            &fonts,
+            lang,
+            controls,
+            &orders,
+            duel.hand_order,
+        );
+        crate::hud::add_child_if_alive(&mut commands, shelf, hand);
+    }
 
     // The middle is built first because it is the only one that knows how
     // wide it is, and how wide it is decides the arrangement of all three.
-    let answers = answers_in(
+    let mut answers = answers_in(
         &duel,
         lang,
         (over, waiting, elsewhere),
         Some((&texts, &prefs.all().recall)),
     );
+    // On a phone one control skips, by how long it is held; it stands with
+    // the tools ([`tray`]).
+    let skips = controls.phone && {
+        let before = answers.len();
+        answers.retain(|(says, _)| *says != Says::Answer(PromptAction::SkipTurn));
+        answers.len() < before
+    };
+    let answers = answers;
+    layout.skips = skips;
     // A payment being drafted — an armed deed that taps for its mana, or an
     // open window — is answered on one row of its own, whoever it is for
     // (`ledge/payrow.rs`), in place of the armed row and the window's
@@ -214,12 +251,12 @@ pub fn sync_ledge(
         // answered in the middle, where the question would have been.
         .or_else(|| {
             if holding(&duel, over, waiting) {
-                Some(Phrase::HoldingPriority.text(lang).to_string())
+                Some((Phrase::HoldingPriority.text(lang).to_string(), false))
             } else {
-                revision.prompt.clone()
+                let said = revision.prompt.clone();
+                said.map(|text| (text, revision.threatened))
             }
             .filter(|_| armed.is_none())
-            .map(|text| (text, false))
         });
     // Beside the pay row the sentence names what is being paid for, in the
     // soft ink of a label — the row says the rest in symbols, and how to
@@ -228,8 +265,9 @@ pub fn sync_ledge(
     // window named it, and the window's long one ran over the hand's tools
     // at 1440 px (live QA, 09.12.2026). A refusal still takes the place, as
     // it does over any answer.
+    let refused = revision.link_note.is_some() || revision.error.is_some();
     let sentence = match (&pay, sentence) {
-        (Some(_), Some((text, true))) => Some((text, true)),
+        (Some(_), Some((text, true))) if refused || !revision.threatened => Some((text, true)),
         // Pay would end the game: in words, for a finger too.
         (Some(pay), _) if pay.takes_the_last_life() => {
             Some((Phrase::PayLifeLast.text(lang).to_string(), true))
@@ -242,7 +280,16 @@ pub fn sync_ledge(
         (None, sentence) => sentence,
     };
 
-    let caps = if controls.gestures {
+    let caps = if let Some(pad) = pad {
+        // The payment's row and an armed deed are two buttons, go and back.
+        if pay.is_some() || armed.is_some() {
+            let back = duel.armed.is_some().then_some(Action::Cancel);
+            signs_for(pad, [Some(Action::Confirm), back])
+        } else {
+            let held = duel.priority_held();
+            signs_for(pad, answers.iter().map(|(says, _)| action_of(says, held)))
+        }
+    } else if controls.gestures {
         Vec::new()
     } else if let Some(pay) = pay.as_ref() {
         // The confirm keys answer the row as they answered what it replaced:
@@ -289,6 +336,9 @@ pub fn sync_ledge(
     let window = window_w as f32;
     let columns = baylee_client_core::ledge::Columns { left, mid, right };
     let mut arrangement = baylee_client_core::ledge::arrange(window, columns, caps_w);
+    // Finger-sized answers stand over the shelf, where there is room for what
+    // a controller's buttons take. Fingers alone have no caps to draw.
+    let capped = arrangement.density.shows_keycaps() || controls.gestures;
     // The last rung has no room for the sentence on one line. It has it on
     // two then, in what the answers leave of the room between the ends.
     let two_lines = (arrangement.density == baylee_client_core::ledge::Density::Split
@@ -304,14 +354,16 @@ pub fn sync_ledge(
     // a `Node`'s padding is bevy_ui's to lay out and would be a frame stale by
     // the time anything read it back.
     layout.window_w = window_w;
-    layout.controls = if !answers.is_empty() || pay.is_some() || armed.is_some() {
+    layout.controls = if controls.phone || !answers.is_empty() || pay.is_some() || armed.is_some() {
         controls
     } else {
         Controls::default()
     };
     let sheet = super::drawer::sheet_asked(&duel);
     let room = controls::Room::between(left, right, window);
-    layout.mid_x = if layout.controls.gestures {
+    layout.mid_x = if controls.phone {
+        window / 2.
+    } else if layout.controls.gestures {
         room.middle(if sheet { controls.panel_width() } else { 0. })
     } else {
         arrangement.mid_x
@@ -327,11 +379,18 @@ pub fn sync_ledge(
     .map(|node| commands.spawn(node).id());
     crate::hud::add_children_if_alive(&mut commands, shelf, &columns);
 
-    ways_out(&mut commands, &fonts, lang, columns[1], &revision);
+    if !controls.phone {
+        ways_out(&mut commands, &fonts, lang, columns[1], &revision);
+    }
 
     let middle = layout
         .controls
         .middle(&mut commands, columns[0], room, sheet);
+    let rail = controls.phone.then(|| {
+        let step = super::steps::chip_w(lang) + crate::shellkit::phone::GAP;
+        super::rail::Rail::spawn(&mut commands, middle, step)
+    });
+    let asks = rail.map_or(middle, |rail| rail.question);
 
     // Left of the sentence, because a clock is read before the words it is
     // about. It is built here and written by `count_down_the_decision`, which
@@ -362,7 +421,7 @@ pub fn sync_ledge(
                 Pickable::IGNORE,
             ))
             .id();
-        commands.entity(middle).add_child(cell);
+        commands.entity(asks).add_child(cell);
     }
 
     let shows_sentence = arrangement.density.shows_sentence()
@@ -379,36 +438,55 @@ pub fn sync_ledge(
             palette::DIALOG_INK
         };
         let size = two_lines.map_or(layout.controls.size(SENTENCE_PT), |_| TWO_LINE_PT);
-        let line = self::sentence(&mut commands, &fonts, &text, size, ink);
-        layout.controls.hold_sentence(&mut commands, line, &text);
+        let whole = text;
+        let text = rail.map_or(whole.as_str(), |rail| {
+            rail.asks(&mut commands, &fonts, controls, &whole)
+        });
+        let line = self::sentence(&mut commands, &fonts, text, size, ink);
+        layout.controls.hold_sentence(&mut commands, line, text);
         if let Some(over) = two_lines {
-            let room = super::text_width(&text, SENTENCE_PT, false) + over;
+            let room = super::text_width(text, SENTENCE_PT, false) + over;
             self::on_two_lines(&mut commands, line, room);
         }
-        commands.entity(middle).add_child(line);
+        commands.entity(asks).insert_children(0, &[line]);
     }
 
-    let row = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: px(baylee_client_core::ledge::BUTTON_GAP),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(middle).add_child(row);
+    let row = rail.map_or_else(
+        || {
+            let row = commands
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: px(baylee_client_core::ledge::BUTTON_GAP),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(middle).add_child(row);
+            row
+        },
+        |rail| rail.send,
+    );
+    // Where what declines or takes back stands: a phone's other thumb.
+    let back = rail.map_or(row, |rail| rail.back);
+    if let Some(pile) = revision.whole {
+        let all = super::whole::button(&mut commands, &fonts, lang, controls, pile);
+        commands.entity(row).add_child(all);
+    }
+    if controls.phone && revision.can_undo {
+        let undo = super::rail::undo(&mut commands, &fonts, lang, controls, revision.decision_id);
+        commands.entity(back).add_child(undo);
+    }
 
     if let Some(pay) = pay.as_ref() {
-        let keycaps = !controls.gestures && arrangement.density.shows_keycaps();
-        let cap = |at: usize| caps.get(at).and_then(Option::as_deref).filter(|_| keycaps);
+        let cap = |at: usize| caps.get(at).and_then(Option::as_deref).filter(|_| capped);
         spawn_pay_row(
             &mut commands,
             &fonts,
             lang,
-            row,
+            (row, back),
             pay,
             [cap(0), cap(1)],
             narrow,
@@ -420,14 +498,27 @@ pub fn sync_ledge(
     } else if let Some(words) = armed {
         // The armed card replaces the answers rather than joining them: the
         // first button *is* the answer, and the second is the way back.
-        armed_row(&mut commands, &fonts, lang, &prefs, row, &words, controls);
+        let rows = (row, back);
+        armed_row(&mut commands, &fonts, lang, &caps, rows, &words, controls);
     } else {
-        for (i, (says, label)) in answers.iter().enumerate() {
-            let cap = if !controls.gestures && arrangement.density.shows_keycaps() {
-                caps[i].as_deref()
+        // What sends comes first and stands at a phone's right thumb.
+        let ordered: Vec<usize> = if controls.phone {
+            (0..answers.len()).rev().collect()
+        } else {
+            (0..answers.len()).collect()
+        };
+        // Another target is no answer: under a thumb it does not look like
+        // the one that sends.
+        let aims = |says: &Says| matches!(says, Says::Answer(PromptAction::AimNext));
+        let lead = usize::from(controls.phone && answers.first().is_some_and(|(s, _)| aims(s)));
+        for i in ordered {
+            let (says, label) = &answers[i];
+            let row = if super::rail::goes_back(*says) {
+                back
             } else {
-                None
+                row
             };
+            let cap = caps.get(i).and_then(Option::as_deref).filter(|_| capped);
             // Only the first answer and the invitation to watch use the
             // candle. An unrelated command such as ReleaseHold never does.
             let weight = match says {
@@ -448,7 +539,7 @@ pub fn sync_ledge(
                     commands.entity(row).add_child(button);
                     continue;
                 }
-                Says::Answer(_) if i == 0 => Weight::Candle,
+                Says::Answer(_) if i == lead => Weight::Candle,
                 Says::Answer(_) | Says::Command(_) => Weight::Secondary,
             };
             let button = controls.answer(&mut commands, &fonts, label, weight, cap);
@@ -488,6 +579,9 @@ pub fn sync_ledge(
             }
             commands.entity(row).add_child(button);
         }
+    }
+    if let Some(rail) = rail {
+        super::rail::reach_the_corner(&mut commands, rail.send);
     }
 }
 

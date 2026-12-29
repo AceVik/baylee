@@ -1,7 +1,7 @@
 //! One touch geometry for the answer tray and its decision sheet.
 #[allow(clippy::wildcard_imports)] // the ledge's vocabulary
 use super::*;
-use crate::shellkit::tokens::HIT;
+use crate::shellkit::{phone, tokens::HIT};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(in crate::hud) struct Controls {
@@ -10,6 +10,9 @@ pub(in crate::hud) struct Controls {
     /// The width of an icon button that has not its hand's own
     /// ([`tray::Doors::sized`]). What a press reaches below it stays.
     pub(super) face: Option<f32>,
+    /// A phone's bar ([`rail`]): the question from end to end, and the doors
+    /// in a column of their own.
+    pub(super) phone: bool,
 }
 
 impl Controls {
@@ -17,6 +20,7 @@ impl Controls {
         hit: HIT,
         gestures: false,
         face: None,
+        phone: false,
     };
 
     pub(in crate::hud) fn touch(ui: f32) -> Self {
@@ -30,19 +34,34 @@ impl Controls {
             },
             gestures: true,
             face: None,
+            phone: false,
         }
     }
 
-    /// The controls of a seat at this table: a finger's while a finger plays a
-    /// live seat, a pointer's otherwise.
+    /// A phone's: drawn small, with a finger's reach beyond the drawing.
+    pub(in crate::hud) const fn on_a_phone() -> Self {
+        Self {
+            hit: phone::CONTROL,
+            gestures: true,
+            face: None,
+            phone: true,
+        }
+    }
+
+    /// The controls of this table: a finger's while a finger plays a live seat
+    /// or watches one, a pointer's otherwise.
     pub(super) fn of(
         duel: &Duel,
         input: Option<&crate::shellkit::InputClass>,
         ui: Option<&UiScale>,
     ) -> Self {
         let finger = input.copied().unwrap_or_default() == crate::shellkit::InputClass::Touch;
-        if finger && duel.ending().is_none() && duel.replay.is_none() && !duel.watching {
-            Self::touch(ui.map_or(1., |s| s.0))
+        if finger && duel.ending().is_none() && duel.replay.is_none() {
+            if duel.canvas_frame == Some(baylee_client_core::tableview::TableFrame::Phone) {
+                Self::on_a_phone()
+            } else {
+                Self::touch(ui.map_or(1., |s| s.0))
+            }
         } else {
             Self::default()
         }
@@ -52,6 +71,16 @@ impl Controls {
     pub(super) fn icon(self) -> f32 {
         let own = if self.gestures { self.hit } else { icons::ICON };
         self.face.unwrap_or(own)
+    }
+
+    /// How tall its face is: a phone's is a whole finger's.
+    pub(super) fn icon_tall(self) -> f32 {
+        if self.phone { self.hit } else { icons::ICON }
+    }
+
+    /// An icon's own size on it.
+    pub(super) fn mark(self, normal: f32) -> f32 {
+        if self.phone { normal * 1.2 } else { normal }
     }
 
     pub(super) fn roomy(self) -> bool {
@@ -74,6 +103,9 @@ impl Controls {
     /// The hand keeps its resting position. Only the middle of the rail
     /// rises, taking the sheet above it along.
     pub(super) fn rise(self) -> f32 {
+        if self.phone {
+            return phone::BAR - hand::LEDGE_H;
+        }
         (self.hit + 10. - hand::LEDGE_H).max(0.)
     }
 
@@ -88,17 +120,21 @@ impl Controls {
             return parent;
         }
         let rise = self.rise();
+        let phone = self.phone;
         commands
             .entity(parent)
             .entry::<Node>()
             .and_modify(move |mut n| {
-                n.left = px(room.left);
-                n.right = px(room.right);
-                n.top = px(-rise - LIP);
+                n.left = px(if phone { 0. } else { room.left });
+                n.right = px(if phone { 0. } else { room.right });
+                n.top = px(-rise - if phone { 0. } else { LIP });
                 n.bottom = px(0);
                 n.padding = UiRect::default();
                 n.column_gap = px(0);
             });
+        if phone {
+            return Self::whole_bar(commands, parent);
+        }
         let max_width = room.width().max(self.hit);
         let panel = commands
             .spawn((
@@ -148,6 +184,29 @@ impl Controls {
         panel
     }
 
+    /// A phone's bar, from one edge of the window to the other.
+    fn whole_bar(commands: &mut Commands, parent: Entity) -> Entity {
+        let bar = commands
+            .spawn((
+                Node {
+                    width: percent(100),
+                    height: px(phone::BAR),
+                    padding: UiRect::horizontal(px(phone::EDGE)),
+                    column_gap: px(phone::GAP),
+                    align_items: AlignItems::Center,
+                    border: UiRect::vertical(px(1)),
+                    ..default()
+                },
+                BackgroundColor(palette::DOCK_GROUND),
+                BorderColor::all(palette::DOCK_EDGE),
+                palette::elevation_upward(),
+                Pickable::default(),
+            ))
+            .id();
+        commands.entity(parent).add_child(bar);
+        bar
+    }
+
     /// Gives a sentence in the tray the length it is written in. Left to
     /// its text it was laid out as wide as its longest word and ran down
     /// over the hand. Where the tray is full it gives way and wraps, and its
@@ -187,7 +246,8 @@ impl Controls {
             fonts,
             label,
             weight,
-            None,
+            // A finger has no keys. A controller beside the screen has buttons.
+            cap.filter(|cap| crate::hud::is_pad_sign(cap)),
             self.hit,
             self.size(LABEL_PT),
         );
@@ -195,7 +255,7 @@ impl Controls {
             .entity(button)
             .entry::<Node>()
             .and_modify(move |mut n| {
-                n.min_width = px(if label_is_empty {
+                n.min_width = px(if label_is_empty || self.phone {
                     self.hit
                 } else {
                     self.hit.max(self.size(84.))
@@ -208,6 +268,20 @@ impl Controls {
         button
     }
 }
+
+/// Whether the table's controls stand as a phone's do: the question's bar
+/// from end to end and the doors in a column, the menu at its head.
+#[must_use]
+pub fn stands_as_a_phone(duel: &Duel, input: Option<&crate::shellkit::InputClass>) -> bool {
+    Controls::of(duel, input, None).phone
+}
+
+/// What the doors' column takes of a phone's right edge.
+pub(crate) const PHONE_DOORS: f32 = phone::CONTROL + 2. * phone::EDGE;
+
+/// How high over a phone's lower edge the question's bar reaches while the
+/// hand peeks: what stands over the table keeps clear of it.
+pub(crate) const PHONE_FLOOR: f32 = phone::BAR + crate::hud::hand_drawer::PEEK;
 
 /// What a finger's tray may take between the shelf's two ends.
 #[derive(Clone, Copy, Debug)]

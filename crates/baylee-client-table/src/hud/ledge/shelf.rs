@@ -22,6 +22,8 @@ pub struct LedgeLayout {
     pub(in crate::hud) window_w: i32,
     /// Extra room taken at the top by the current answer tray.
     pub(super) controls: Controls,
+    /// Whether there is something to skip now, for a phone's skip control.
+    pub(super) skips: bool,
 }
 
 impl Default for LedgeLayout {
@@ -33,6 +35,7 @@ impl Default for LedgeLayout {
             mid_x: 600.0,
             window_w: 1200,
             controls: Controls::default(),
+            skips: false,
         }
     }
 }

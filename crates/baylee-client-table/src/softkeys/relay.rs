@@ -4,7 +4,8 @@
 //! took becomes the keys that make it ([`strokes`]), and what the game made of
 //! those is written back. A phone raises its keyboard here whenever it is asked
 //! to, so unlike a page nothing has to happen within the finger's own event; but
-//! it comes for the same things, a tap on a field and Enter leading on from one.
+//! it comes for the same things, a tap on a field and Enter leading on from one, and
+//! besides for a box that a tap opened to be written in.
 
 use super::fields::{ANSWER, Fields};
 use super::strokes::{Queue, Unit, same, strokes};
@@ -48,6 +49,8 @@ pub(super) struct Relay {
     pub fields: Fields,
     queue: Queue,
     stage: Option<Stage>,
+    /// Frames left for the game to answer a tap with a box that it opens.
+    finger: u8,
     /// A finger rested on a field and wants the clipboard's text in it.
     paste: bool,
     /// The window's pixels to each point of the screen, in which a finger is told.
@@ -66,6 +69,7 @@ impl Default for Relay {
             fields: Fields::default(),
             queue: Queue::default(),
             stage: None,
+            finger: 0,
             paste: false,
             scale: 1.0,
             height: 0.0,
@@ -101,6 +105,9 @@ impl Relay {
 
     /// A finger lifted; `up`: the keyboard is there.
     pub fn tapped(&mut self, x: f64, y: f64, now: f64, up: bool) {
+        if self.fields.is_tap(x, y) {
+            self.finger = ANSWER;
+        }
         self.paste = self.fields.tapped(x, y, now, up) == Some(true);
     }
 
@@ -109,13 +116,17 @@ impl Relay {
     pub fn settle(&mut self, served: Option<&Served>, owned: bool) -> Vec<Order> {
         let asked = self.fields.asked > 0;
         self.fields.asked = self.fields.asked.saturating_sub(1);
+        let finger = self.finger > 0;
+        self.finger = self.finger.saturating_sub(1);
         self.paste &= asked;
         let mut left = std::mem::take(&mut self.left);
         let mut orders = Vec::new();
         match (served, &mut self.stage) {
             (None, Some(stage)) => {
                 stage.silent += 1;
-                if stage.silent > GRACE {
+                // What makes room for a keyboard falls back into it when it
+                // goes, and must not do so under a finger.
+                if stage.silent > GRACE && !self.fields.is_pressed() {
                     self.gives_up();
                     self.fields.leave();
                     left = true;
@@ -137,8 +148,12 @@ impl Relay {
                 left |= stage.take().is_some();
                 self.queue.forget();
                 // A caret that came by itself raises no keyboard.
-                if asked {
-                    self.fields.asked = 0;
+                if asked || finger && served.place.opens_to_write() {
+                    if !asked {
+                        // It was not this one that was tapped.
+                        self.fields.leave();
+                    }
+                    (self.fields.asked, self.finger) = (0, 0);
                     left = false;
                     let held = holds(served);
                     orders.push(Order::Open(served.kind, held.clone()));

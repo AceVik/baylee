@@ -27,6 +27,9 @@ use crate::{Duel, DuelPhase};
 #[derive(Resource, Default)]
 pub(crate) struct Paste(Option<bevy::clipboard::ClipboardRead>);
 
+/// The longest text of a box that is not the composer.
+const SMALL_BOX: usize = 64;
+
 /// Installs the keys.
 pub(crate) fn install(app: &mut App) {
     app.add_message::<KeyboardInput>()
@@ -475,6 +478,16 @@ fn one_line(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).take(64).collect()
 }
 
+/// The buffer of a box that is not the composer.
+fn small(ui: &mut ChatUi) -> Option<&mut TextBuffer> {
+    match ui.field {
+        Field::Composer => None,
+        Field::Find => Some(&mut ui.find),
+        Field::History => ui.history_find.as_mut(),
+        Field::Entry => ui.entry.as_mut().map(|(_, buffer)| buffer),
+    }
+}
+
 /// The drawer's search box and the small entry box: one line each; Enter
 /// answers, Esc lets go.
 fn other_box(
@@ -484,22 +497,11 @@ fn other_box(
     command: bool,
     shift: bool,
 ) {
-    let buffer: &mut TextBuffer = match ui.field {
-        Field::Find => &mut ui.find,
-        Field::History => {
-            let Some(buffer) = ui.history_find.as_mut() else {
-                return;
-            };
-            buffer
+    let Some(buffer) = small(ui) else {
+        if ui.field == Field::Entry {
+            ui.typing = false;
         }
-        Field::Entry => {
-            let Some((_, buffer)) = ui.entry.as_mut() else {
-                ui.typing = false;
-                return;
-            };
-            buffer
-        }
-        Field::Composer => return,
+        return;
     };
     match &key.logical_key {
         Key::Escape => {
@@ -527,7 +529,7 @@ fn other_box(
         _ => {
             if let Some(text) = key.text.as_ref() {
                 let printable: String = text.chars().filter(|c| !c.is_control()).collect();
-                if !printable.is_empty() && buffer.text().chars().count() < 64 {
+                if !printable.is_empty() && buffer.text().chars().count() < SMALL_BOX {
                     buffer.replace_selection(&printable);
                 }
             }
@@ -597,16 +599,32 @@ pub(crate) fn answer_box(host: &mut SocialHost, ui: &mut ChatUi) {
 /// (state 3 → 2).
 fn let_go_on_a_press_elsewhere(
     mouse: Option<Res<ButtonInput<MouseButton>>>,
-    surfaces: Query<(&RelativeCursorPosition, &InheritedVisibility), With<ChatSurface>>,
+    touches: Option<Res<Touches>>,
+    windows: Query<&Window>,
+    surfaces: Query<
+        (
+            &RelativeCursorPosition,
+            &InheritedVisibility,
+            &ComputedNode,
+            &UiGlobalTransform,
+        ),
+        With<ChatSurface>,
+    >,
     mut ui: ResMut<ChatUi>,
 ) {
-    let pressed = mouse.is_some_and(|m| m.just_pressed(MouseButton::Left));
+    // A finger moves no cursor: where it came down is asked of itself.
+    let finger = touches
+        .as_ref()
+        .and_then(|t| t.iter_just_pressed().next())
+        .zip(windows.iter().next())
+        .map(|(touch, window)| touch.position() * window.scale_factor());
+    let pressed = finger.is_some() || mouse.is_some_and(|m| m.just_pressed(MouseButton::Left));
     if !(ui.typing || ui.walking) || !pressed {
         return;
     }
-    let inside = surfaces
-        .iter()
-        .any(|(at, seen)| seen.get() && at.cursor_over());
+    let inside = surfaces.iter().any(|(at, seen, node, place)| {
+        seen.get() && finger.map_or(at.cursor_over(), |p| node.contains_point(*place, p))
+    });
     if !inside {
         ui.typing = false;
         ui.walking = false;

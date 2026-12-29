@@ -541,8 +541,15 @@ fn a_seats_printed_border_is_inside_the_band_too() {
             }
             for corner in box_corners(&layout, |slot| slot.half_extent + Vec2::splat(ZONE_MARGIN)) {
                 let at = project(rig, canvas, corner);
+                // On a phone the border's lower line, and nothing on the
+                // mat, may lie under the bar's edge: the height is worth it.
+                let under = if canvas.class() == baylee_client_core::tableview::WindowClass::Phone {
+                    0.04
+                } else {
+                    1e-3
+                };
                 assert!(
-                    at.y >= bottom - 1e-3 && at.y <= top + 1e-3,
+                    at.y >= bottom - under && at.y <= top + 1e-3,
                     "{n} seats in {window}: a mat's border lands at y {}, outside \
                      {bottom}..{top}",
                     at.y
@@ -1103,18 +1110,13 @@ fn the_corner_beside_the_report_button_lies_on_no_seat_s_place() {
     }
 }
 
-/// A phone's home holds the dial's hub — the turn number and where the
-/// hands leave it — on screen, grown as the dial grows: from four seats the
-/// whole hub (measured: its far rim 2–12 px under the window's top edge),
-/// at three its centre (there the hub's far half would turn the circle's
-/// second seat under the report button, which wins). It used to hold the
-/// dial's near half, its centre on the canvas's top edge.
+/// A phone's home is its reader's own board, as large as the glass holds it:
+/// it uses the width or the height to the end, and none of it is cut off.
 #[test]
-fn a_phone_s_home_holds_the_dial_s_hub() {
-    use baylee_client_core::dial;
+fn a_phone_s_home_is_ones_own_board_and_all_of_it() {
     use baylee_client_core::tableview::{Arrangement, TableFrame};
-    for window in [Vec2::new(844.0, 390.0), Vec2::new(932.0, 430.0)] {
-        let canvas = Canvas::for_table(window, Arrangement::Ring).with_drawer(false);
+    for window in [Vec2::new(1039.0, 480.0), Vec2::new(1066.0, 480.0)] {
+        let canvas = Canvas::for_table(window, Arrangement::Ring).with_drawer(false, 0.0);
         for n in 3..=8u8 {
             let roster: Vec<Seat> = seats(n).into_iter().map(Seat::alone).collect();
             let frame = TableFrame::of(window.x, window.y);
@@ -1122,18 +1124,28 @@ fn a_phone_s_home_holds_the_dial_s_hub() {
                 TableLayout::arranged_in(&roster, canvas.aspect(), Arrangement::Ring, None, frame);
             let rig = CameraRig::home_shot(&layout, canvas, Shot::default()).0;
             let lens = Lens::new(rig, window);
-            let rim = Vec2::new(0.0, dial::HUB_R * dial::scale_for(&layout));
-            let (centre, rim) = (
-                lens.project(Vec2::ZERO).expect("in front"),
-                lens.project(rim).expect("in front"),
-            );
-            let held = if n == 3 { centre.y } else { rim.y };
+            let own = layout.local().expect("my own seat");
+            let (centre, half) = (own.footprint_center(), own.footprint());
+            let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].map(|(x, y)| {
+                lens.project(centre + half * Vec2::new(x, y))
+                    .expect("in front")
+            });
+            let drawn = corners
+                .into_iter()
+                .map(|corner| Rect::from_center_size(corner, Vec2::ZERO))
+                .reduce(|a, b| a.union(b))
+                .expect("four corners");
+            let foot = window.y - canvas.bottom;
             assert!(
-                held >= 0.0,
-                "{n} seats in {window}: the hub stands {:.1} px (centre {:.1}) off the top",
-                rim.y,
-                centre.y
+                drawn.min.x >= 0.0 && drawn.max.x <= window.x && drawn.min.y >= 0.0,
+                "{n} seats in {window}: {drawn:?}"
             );
+            assert!(
+                drawn.max.y <= foot + 1.0,
+                "{n} seats in {window}: {drawn:?}"
+            );
+            let used = (drawn.width() / window.x).max(drawn.height() / foot);
+            assert!(used >= 0.85, "{n} seats in {window}: {drawn:?} of {foot}");
         }
     }
 }

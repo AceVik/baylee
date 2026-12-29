@@ -611,6 +611,10 @@ fn shell_knobs(
     auth_progress: Option<ResMut<crate::lobby::front::progress::AuthProgressMemory>>,
     notice: Option<ResMut<crate::update::UpdateNotice>>,
     mut filming: Option<ResMut<filming::Filming>>,
+    (mut soft, windows): (
+        Option<ResMut<crate::softkeys::SoftKeyboard>>,
+        Query<&Window>,
+    ),
 ) {
     if control.shell_jobs.is_empty() {
         return;
@@ -647,6 +651,17 @@ fn shell_knobs(
                 _ => commands.remove_resource::<PinnedInput>(),
             }
             said.push(format!("\"input\":{}", quoted(input)));
+        }
+        // A phone's keyboard over the window's foot, so many points high: the
+        // chat's open box or the form's has it.
+        if let (Some(points), Some(soft), Some(window)) = (
+            field(body, "keyboard").and_then(|points| points.parse::<f32>().ok()),
+            soft.as_deref_mut(),
+            windows.iter().next(),
+        ) {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a height
+            soft.pretend((points.max(0.0) * window.scale_factor()) as u32);
+            said.push(format!("\"keyboard\":{points}"));
         }
         if let Some(filming) = filming.as_deref_mut() {
             said.extend(filming.told(field(body, "filming")));

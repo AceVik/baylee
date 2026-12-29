@@ -555,8 +555,11 @@ pub fn sync_scene(
         // print cannot say it (`Corner::shows_plate`): a card showing its
         // text face has no printed box, and one showing its art has, unless
         // the next card of the row lies over it. A noncreature without a
-        // plate can still show its counters on the strip (CR 122.1a).
-        let print = !show_face && placement.art.is_some();
+        // plate can still show its counters on the strip (CR 122.1a). On a
+        // phone no printed box is large enough to be read.
+        let print = !show_face
+            && placement.art.is_some()
+            && duel.canvas_frame != Some(baylee_client_core::tableview::TableFrame::Phone);
         let corner = placement.corner;
         let plated = corner.shows_plate(print, placement.covered);
         let strip = cardrail::Strip::new(placement.marks, Some(corner), placement.crests);

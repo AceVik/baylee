@@ -96,6 +96,27 @@ fn two_contacts_reach_gestures_and_picking_in_order_and_retire_independently() {
 }
 
 #[test]
+fn a_tap_is_down_in_one_frame_and_up_in_the_next() {
+    let (mut app, tx) = harness();
+    install(&mut app);
+    app.init_resource::<Touches>()
+        .init_resource::<bevy::picking::pointer::PointerMap>()
+        .add_message::<PointerInput>()
+        .add_systems(First, touch_pick_events.in_set(PickingSystems::Input))
+        .add_systems(PreUpdate, touch_screen_input_system)
+        .add_systems(Last, deactivate_touch_pointers);
+
+    let answer = ask(&tx, "/touch", r#"{"phase":"tap","id":1,"x":40,"y":30}"#);
+    app.update();
+    let down = sample(&mut app, 1, 40.0, 30.0);
+    assert!(matches!(down, PointerAction::Press(PointerButton::Primary)));
+    assert!(answer.try_recv().is_err(), "answered with the finger down");
+    let up = sample(&mut app, 1, 40.0, 30.0);
+    assert!(matches!(up, PointerAction::Release(PointerButton::Primary)));
+    assert_eq!(answer.try_recv().unwrap(), r#"{"ok":true}"#);
+}
+
+#[test]
 fn bad_samples_cannot_steal_a_contact_or_release_it_by_accident() {
     let mut queue = Queue::default();
     let window = Window::default();

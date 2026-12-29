@@ -122,6 +122,24 @@ pub enum Place {
     Report,
 }
 
+impl Place {
+    /// Whether it is one of the chat's.
+    #[must_use]
+    pub const fn is_the_chats(self) -> bool {
+        matches!(
+            self,
+            Self::Chat | Self::ChatFind | Self::ChatHistory | Self::ChatEntry
+        )
+    }
+
+    /// Whether whoever opens it asks to write in it. A chat is opened to be read,
+    /// and half the glass under a keyboard is no answer to that.
+    #[must_use]
+    pub const fn opens_to_write(self) -> bool {
+        matches!(self, Self::ChatFind | Self::ChatHistory | Self::ChatEntry)
+    }
+}
+
 /// A field that reads keys and has the caret, as it says itself every frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Served {
@@ -141,6 +159,8 @@ pub struct Served {
 #[derive(Resource, Default)]
 pub struct SoftKeyboard {
     inner: Inner,
+    /// A keyboard's height the test harness pretends, in physical pixels.
+    pretended: u32,
     owner: Option<Owner>,
     /// Who had the input when a field stood over it, or asked for it since; the
     /// latter gets it in any case.
@@ -149,6 +169,9 @@ pub struct SoftKeyboard {
     /// Whether a field was served in the frame before: which of a frame's
     /// systems runs first is not settled.
     was_served: bool,
+    /// Whether the chat's box is typed in, or was when the finger came down that
+    /// is still there: the chat's window grows over nothing under a finger.
+    chat: bool,
 }
 
 /// The input in the hands of one [`Owner`].
@@ -210,13 +233,21 @@ impl Hold<'_> {
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<SoftKeyboard>()
         .add_systems(First, |mut keys: ResMut<SoftKeyboard>| {
-            let keys = keys.bypass_change_detection();
-            keys.was_served = keys.served.take().is_some();
+            keys.bypass_change_detection().next();
         });
     Inner::install(app);
 }
 
 impl SoftKeyboard {
+    /// A frame begins, and every field says anew whether it has the caret.
+    fn next(&mut self) {
+        let served = self.served.take();
+        self.was_served = served.is_some();
+        let chat = served.is_some_and(|it| it.place.is_the_chats());
+        let stays = self.inner.is_touched() && self.inner.covered() > 0;
+        self.chat = chat || (self.chat && stays);
+    }
+
     /// Whether this platform does the typing rather than the client.
     ///
     /// Where it does, the client must not also read raw key events, or a
@@ -239,6 +270,12 @@ impl SoftKeyboard {
     /// Drops what was typed, whoever's it is.
     pub fn discard(&mut self) {
         self.inner.drain();
+    }
+
+    /// Lets the harness see a form over a keyboard no desktop has.
+    #[cfg(feature = "dev-control")]
+    pub fn pretend(&mut self, height: u32) {
+        self.pretended = height;
     }
 
     /// Says that a field which reads keys has the caret, and what it holds: once
@@ -297,12 +334,26 @@ impl SoftKeyboard {
         self.inner.rest();
     }
 
-    /// Pixels of the window that a keyboard over a field of the lobby covers: its
-    /// form makes room by itself.
+    /// Physical pixels that a keyboard over a field of the lobby covers: its form
+    /// makes room by itself.
     #[must_use]
     pub fn covered_height(&self) -> u32 {
-        if self.owner == Some(Owner::Lobby) {
-            self.inner.covered()
+        if self.stands_over() {
+            0
+        } else if self.owner == Some(Owner::Lobby) {
+            self.inner.covered().max(self.pretended)
+        } else {
+            self.pretended
+        }
+    }
+
+    /// Physical pixels that a keyboard over one of the chat's boxes covers: its
+    /// window stands on it.
+    #[must_use]
+    pub fn covers_the_chat(&self) -> u32 {
+        let typed_in = (self.served.as_ref()).is_some_and(|it| it.place.is_the_chats());
+        if self.chat || typed_in {
+            self.inner.covered().max(self.pretended)
         } else {
             0
         }

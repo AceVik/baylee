@@ -313,6 +313,45 @@ fn enter_leads_on_to_another_field_with_the_keyboard_up() {
 }
 
 #[test]
+fn a_box_that_a_tap_opens_to_be_written_in_brings_the_keyboard() {
+    let button = (100.0, 700.0);
+    for (place, comes) in [(Place::ChatEntry, true), (Place::Chat, false)] {
+        let mut phone = Phone::new(place, FieldKind::Name);
+        phone.place = None;
+        phone.tap(button, 80.0);
+        phone.frames(4);
+        assert!(!phone.up, "nothing is open yet");
+        phone.place = Some(place);
+        phone.frames(2);
+        assert_eq!(phone.up, comes, "{place:?}");
+    }
+    // Long after the finger it opened by itself.
+    let mut phone = Phone::new(Place::ChatEntry, FieldKind::Name);
+    phone.place = None;
+    phone.tap(button, 80.0);
+    phone.frames(usize::from(ANSWER) + 1);
+    phone.place = Some(Place::ChatEntry);
+    phone.frames(2);
+    assert!(!phone.up);
+}
+
+#[test]
+fn the_keyboard_goes_when_the_finger_does() {
+    let mut phone = chat();
+    phone.tap(FIELD, 80.0);
+    phone.frames(2);
+    assert!(phone.up);
+    // A press beside the chat takes the caret out of it at once.
+    phone.relay.fields.pressed(100.0, 700.0, 0.0);
+    phone.place = None;
+    phone.frames(20);
+    assert!(phone.up, "the chat would grow under the finger");
+    phone.relay.tapped(100.0, 700.0, 80.0, phone.up);
+    phone.frames(6);
+    assert!(!phone.up);
+}
+
+#[test]
 fn a_finger_beside_everything_is_told_and_one_that_slid_is_not() {
     let mut phone = chat();
     phone.tap((400.0, 40.0), 80.0);

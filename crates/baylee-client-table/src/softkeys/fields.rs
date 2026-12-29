@@ -58,6 +58,11 @@ impl Fields {
         self.down.is_some()
     }
 
+    /// Whether a finger that lifts at `x`, `y` has tapped.
+    pub fn is_tap(&self, x: f64, y: f64) -> bool {
+        (self.down).is_some_and(|(from_x, from_y, _)| (x - from_x).hypot(y - from_y) <= SLIP)
+    }
+
     /// Enter and Tab may lead on to another field, which keeps the keyboard.
     pub fn leads_on(&mut self) {
         self.asked = ANSWER;
@@ -66,8 +71,9 @@ impl Fields {
     /// A finger lifted at `x`, `y`: on a field, and then whether it had rested
     /// there, or beside all of them, which counts while the keyboard is `up`.
     pub fn tapped(&mut self, x: f64, y: f64, now: f64, up: bool) -> Option<bool> {
-        let (from_x, from_y, since) = self.down.take()?;
-        if (x - from_x).hypot(y - from_y) > SLIP {
+        let tap = self.is_tap(x, y);
+        let (.., since) = self.down.take()?;
+        if !tap {
             return None;
         }
         #[allow(clippy::cast_possible_truncation)] // a place on a screen

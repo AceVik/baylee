@@ -11,7 +11,8 @@ fn the_drawn_hud_burger_toggles_through_the_production_pointer_handler_once() {
         &mut app.world_mut().commands(),
         &UiFonts::default(),
         Lang::En,
-        &super::super::LedgeRevision::default(),
+        super::super::Controls::default(),
+        false,
     );
     app.world_mut().flush();
     assert!(
@@ -71,12 +72,12 @@ fn the_drawn_hud_burger_toggles_through_the_production_pointer_handler_once() {
 /// follow setting, and a click flips `TableSettings::follow` and says so.
 #[test]
 fn the_follow_switch_says_its_state_and_a_click_flips_it() {
-    use super::switches::{FollowSwitch, priority_switch, show_priority_switch};
+    use super::switches::{FollowSwitch, priority_switches, show_priority_switch};
     let mut app = crate::input::tests::pointer_app(Duel::default());
     testing::install(&mut app);
     app.insert_resource(crate::settings::ClientSettings::default())
         .add_systems(Update, show_priority_switch);
-    let _row = priority_switch(&mut app.world_mut().commands(), &UiFonts::default());
+    let _rows = priority_switches(&mut app.world_mut().commands(), &UiFonts::default());
     app.world_mut().flush();
     app.update();
     let label = app

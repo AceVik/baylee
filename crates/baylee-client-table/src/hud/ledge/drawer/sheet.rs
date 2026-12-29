@@ -359,6 +359,22 @@ fn square_button(
         .id()
 }
 
+/// A key's name in small quiet letters, or a controller's button.
+fn quiet_legend(commands: &mut Commands, fonts: &UiFonts, cap: &str) -> Entity {
+    let ink = crate::shellkit::tokens::dusk::MUTED;
+    if crate::hud::is_pad_sign(cap) {
+        return crate::hud::keycap(commands, fonts, cap, Color::NONE, ink, Color::NONE, 10.0);
+    }
+    commands
+        .spawn((
+            Text::new(cap.to_string()),
+            tf(fonts, 10.0),
+            TextColor(ink),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
 /// One answer in a sheet's own foot, with its key cap: what a sheet that
 /// grows out of no shelf (a reveal) stands its answers on.
 pub(in crate::hud) fn footer_button(
@@ -391,14 +407,7 @@ pub(in crate::hud) fn footer_button(
         ))
         .id();
     if let Some(cap) = cap {
-        let legend = commands
-            .spawn((
-                Text::new(cap.to_string()),
-                tf(fonts, 10.0),
-                TextColor(crate::shellkit::tokens::dusk::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
+        let legend = quiet_legend(commands, fonts, cap);
         commands.entity(button).add_child(legend);
     }
     let words = commands
@@ -508,14 +517,7 @@ pub(in crate::hud) fn fold_button(
         .id();
     commands.entity(button).add_child(mark);
     if let Some(cap) = cap {
-        let legend = commands
-            .spawn((
-                Text::new(cap.to_string()),
-                tf(fonts, 10.0),
-                TextColor(crate::shellkit::tokens::dusk::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
+        let legend = quiet_legend(commands, fonts, cap);
         commands.entity(button).add_child(legend);
     }
     button

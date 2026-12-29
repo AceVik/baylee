@@ -551,3 +551,25 @@ fn builder_counts_pluralize_in_english_and_german() {
         "1 Problem"
     );
 }
+
+/// A finger is not told of a key, in any language.
+#[test]
+fn a_phrase_that_ends_in_a_key_can_be_said_without_it() {
+    for phrase in [
+        Phrase::ArrivalLeave,
+        Phrase::ArrivalLeaveTable,
+        Phrase::HelpTextSize,
+    ] {
+        for lang in Lang::ALL {
+            let (whole, said) = (phrase.text(lang), phrase.without_its_key(lang));
+            let key = &whole[said.len()..];
+            assert!(!said.is_empty() && !said.contains('\u{b7}'), "{whole}");
+            assert!(
+                ["Esc", "\u{c9}chap", "Ctrl/Cmd", "Strg/Cmd"]
+                    .iter()
+                    .any(|name| key.contains(name)),
+                "{lang:?}: {key:?} of {whole:?}"
+            );
+        }
+    }
+}

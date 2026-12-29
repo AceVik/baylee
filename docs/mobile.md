@@ -638,9 +638,81 @@ Holding the plate or the bottom player chip reads the details even when a
 player is a legal target. The overlay has previous, next and close controls.
 The short tap on a chip keeps its camera or targeting action.
 
+Whether a finger held is decided by the frames that found it down. A page
+that takes half a second to draw hands a short tap over with half a second
+between its two ends; at most 100 ms of such a frame count
+(`ui_button::let_go`).
+
+### The table on a phone
+
+A window lower than 500 points under a finger is drawn on a canvas 480
+units high, so 44 points are about 54 units there. What is drawn and what is
+touched are two sizes: a control is drawn about 35 points high, a text field
+33, a row of a list 36, and a finger beside it still presses it as long as it
+is within the 44 points around its middle and nearer to it than to any other
+(56 for the answer that sends; `ui_button/reach.rs`). Letters have 11 points.
+All these sizes stand in one file, `baylee-client-kit/src/phone.rs`, and only
+a window that is a phone's glass takes them: a desk and a tablet have their
+own and are not moved by a change there.
+
+- **The bar** runs from end to end. The turn and its step stand at its left
+  end, then what goes back (Cancel, Undo, None, Mulligan), the question in
+  the middle, and at the right end the skip and the answer that sends. A
+  question longer than its first sentence has a mark that reads the rest.
+  Nothing lies over the bar in any state. A question the table itself
+  answers (attackers, blockers, targets on the battlefield) keeps its sheet
+  folded to one line in the middle of the bar, so that no card it asks for is
+  covered; it says what the choice comes to, and a tap opens the sheet
+  (`decisionfold`, `hud/ledge/drawer`). A fight that stands is told there
+  too, in red where it reaches the player.
+- **The stack** folds to its head over the board while only the player's own
+  spells are on it, and opens for what another player adds
+  (`StackFold::fold_by_itself`). A tap on its arrow does either.
+- **The step** is written in words. A tap shows every step of both turns,
+  which is also where stops are set (`hud/ledge/steps.rs`). The current step
+  is marked, and one line says what the colours mean. The letters on the
+  players' plates are left out.
+- **Skip**: a tap skips the phase, a hold the turn (`hud/ledge/skip.rs`).
+- **The hand peeks**: about 45 points of its cards stand over the window's
+  edge and what can be played a little higher. Each carries its name and its
+  cost in letters of a readable size (`hud/hand_drawer/title.rs`). A tap or a
+  swipe up opens it,
+  a swipe down, the arrow beside it or playing a card lets it sink. It is
+  open while the engine asks for cards of the hand.
+- **Playing a card**: two taps, the second on the armed card, or drag it out
+  of the open hand past the bar. Lands take two taps as well; *Settings →
+  Gameplay* has the switch for one.
+- **The players** stand in a column of small plates down the left edge: life,
+  hand, whose turn it is. A tap shows that player's board, a second tap or
+  one on oneself brings one's own back, a hold reads the details. When a
+  question could mean that player or a card on their board, the first tap
+  shows the board and the second chooses the player.
+- **One board at a time** from three players on (`boards.rs`,
+  `client-core::tableview::boards`). A swipe sideways goes to the next. A
+  fight is laid as the duel of the two it is between. A question whose cards
+  lie on another board goes there by itself, a line says whose it is, and the
+  view comes back when it is answered.
+- **Cards** take the room there is: they grow while a board is nearly empty
+  and shrink as it fills, two places at a time, so one new card does not
+  move the rest (`layout/phone.rs`). Power, toughness and counters have
+  letters of 11 points on the smallest card (`phonemarks`), and are turned to
+  be read on a board across the table.
+- **The doors** stand in a column down the right edge: the menu, the zones,
+  and skip while there is something to skip. Log, chat and the rest are in
+  the menu, whose door shows a dot when something in it is new. What they
+  open stands beside them, so the same door closes it.
+  A tap outside closes a menu, the steps and a card's abilities.
+- **Reading**: hold a card. Slide sideways to turn it, upwards for its words
+  as text.
+- **The guard**: an answer that sends is deaf for 350 ms after a new question
+  appears, and until the finger that was down then has left
+  (`input/answer_guard.rs`). A tap meant for the last question does not
+  answer the next one.
+
 For a reproducible offline check, run the `mobile_touch` end-to-end tests
-with a dev-control client. They inject native contacts into Bevy at
-844 × 390. The development hook is excluded from release builds.
+with a dev-control client. `touch_sizes` photographs every place at two
+phones, a tablet and a desktop and measures its controls and letters. They
+inject native contacts into Bevy at 844 × 390. The development hook is excluded from release builds.
 
 ## Android landscape layout and typing
 
@@ -674,7 +746,10 @@ either system and is tested without one; `android.rs` and `ios.rs` do what it
 orders and tell it how the editor stands.
 
 - **It comes for a tap on a field**, or for Enter leading on from one, as in a
-  browser. A caret that came by itself (a chat that opens) raises nothing.
+  browser. A caret that came by itself (a chat that opens) raises nothing. An
+  app also brings it for a box that a tap opened to be written in, a chat's
+  search or its question for a name (`Place::opens_to_write`), where a browser
+  needs a second tap.
 - **What the editor took becomes keys** (`strokes.rs`), so limits, suggestions
   and Enter are the field's own.
 - **Enter is a line break.** Neither system tells of the key, so the editor for
@@ -696,7 +771,9 @@ orders and tell it how the editor stands.
 - **Everything over the table goes up** by what the tapped field lacks above the
   keyboard (`raise.rs`), and nothing moves while a finger is on the screen.
   The lobby's own form goes by itself (`lift_form`), and the chat's window
-  stands on the keyboard.
+  stands on the keyboard (`SoftKeyboard::covers_the_chat`), without its tabs
+  while a message is written. When a press beside the field takes the caret from
+  it, the keyboard waits for the finger to lift.
 
 ## Returning to a hosted game
 

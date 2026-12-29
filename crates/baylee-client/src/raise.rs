@@ -12,8 +12,12 @@ use bevy::prelude::*;
 use bevy::ui::{ComputedNode, UiSystems, UiTransform};
 use bevy::window::PrimaryWindow;
 
+/// Whoever moves a root by itself has done so before.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Raise;
+
 pub(crate) fn install(app: &mut App) {
-    app.add_systems(PostUpdate, raise.before(UiSystems::Layout));
+    app.add_systems(PostUpdate, raise.in_set(Raise).before(UiSystems::Layout));
 }
 
 /// One frame of the way from where something is to where a keyboard sends it.

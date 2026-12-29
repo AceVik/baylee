@@ -8,7 +8,7 @@
 //! (`Action::Friends`), `/friends` and the chat's head open it too.
 
 use super::friend_table::Visit;
-use super::zoom::{fpx, least, rim, z, zpx};
+use super::zoom::{a_sheet, fpx, least, rim, z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::presence::Choice;
@@ -41,6 +41,7 @@ pub(crate) struct FriendsDoor;
 
 /// A press in the drawer.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
+#[require(crate::ui_button::Reachable)]
 pub(crate) enum DrawerPress {
     Toggle,
     Close,
@@ -1481,7 +1482,7 @@ pub(crate) fn text_box(
             TextColor(tokens::INK),
             Node {
                 flex_grow: 1.0,
-                padding: UiRect::axes(zpx(8.0), rim(12.0, 5.0)),
+                padding: UiRect::axes(zpx(if a_sheet() { 6.0 } else { 8.0 }), rim(12.0, 5.0)),
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                 ..default()
