@@ -503,6 +503,12 @@ overtake that frame, so it waits for it, two seconds at most. What an ended
 client does not do is send its chat history to Central; it goes with the next
 change of it, whole.
 
+A deck deleted less than six seconds ago still has its Undo. Leaving the
+client's screen ends that as leaving the Decks screen does: the deletion is
+sent in the last frame, and the frame waits for the answer, one second at most
+(`lobby/decks/undo.rs`). With no answer by then the process may end before the
+server has heard of it, and the deck is there again.
+
 **The address depends on where the client runs**, and this is the part that is
 guessed wrong:
 

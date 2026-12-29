@@ -1434,7 +1434,8 @@ name have the colour of the player's league.
   with it and everything that can be done with it. What matters most comes
   first and larger (play it next, edit), then a grid of the others (rename,
   duplicate, history, favourite, folder and tags, sleeve and playmat), and
-  delete alone at the end, with an Undo for six seconds. While that stands
+  delete alone at the end, with an Undo for six seconds. Leaving the Decks screen, closing the client or
+  leaving a phone's screen ends that time and sends the deletion. While it stands
   no other deck can be deleted: a second press where the first one was takes
   nothing more away. Over the list stand the search, the formats
   the shelf has, the colours, favourites, "all cards playable" and the order;
