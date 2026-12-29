@@ -105,8 +105,9 @@ enum ToGame {
     Said(u64, Answered),
     /// What the errand of that number brought.
     Fetched(u64, FetchedWire),
-    /// The account is gone: signed out, revoked, or unreadable.
-    Gone,
+    /// The account is gone: signed out, revoked, or unreadable. Or, if `unused`, its
+    /// session ran out because nobody used the page.
+    Gone { unused: bool },
 }
 
 /// An answer that arrived.
@@ -121,6 +122,7 @@ struct State {
     asked: u64,
     answer: Option<Heard>,
     gone: bool,
+    unused: bool,
     waker: Option<Waker>,
     sent: u64,
     errands: BTreeMap<u64, Out>,
@@ -145,6 +147,7 @@ impl Far {
             asked: 0,
             answer: None,
             gone: false,
+            unused: false,
             waker: None,
             sent: 0,
             errands: BTreeMap::new(),
@@ -163,7 +166,11 @@ impl Far {
             Ok(ToGame::Said(number, answer)) => (number, answer.back().map(Heard::Said)),
             Ok(ToGame::Opened(number, answer)) => (number, Opened::back(answer).map(Heard::Opened)),
             Ok(ToGame::Fetched(number, brought)) => return self.fetched(number, brought),
-            Ok(ToGame::Gone) | Err(_) => return self.lose(),
+            Ok(ToGame::Gone { unused }) => {
+                self.0.borrow_mut().unused = unused;
+                return self.lose();
+            }
+            Err(_) => return self.lose(),
         };
         let mut state = self.0.borrow_mut();
         // The answer to a job that was dropped is nobody's.
@@ -200,6 +207,13 @@ impl Far {
     #[must_use]
     pub fn lives(&self) -> bool {
         !self.0.borrow().gone
+    }
+
+    /// Whether it is gone because nobody used the page for as long as a session
+    /// lives.
+    #[must_use]
+    pub fn went_unused(&self) -> bool {
+        self.0.borrow().unused
     }
 
     /// Tells the account's program that somebody uses the page, or that it plays

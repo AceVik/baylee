@@ -10,6 +10,7 @@ WebSignInStale = Diese Anmeldung wurde schon benutzt oder hat zu lange gedauert.
 WebSignInNotYours = Diese Anmeldung wurde nicht in diesem Browser begonnen und deshalb verworfen. Hat dir jemand den Link geschickt, traue ihm nicht.
 WebApprovedGateways = Im Browser erreichst du die Gateways, die Baylee geprüft hat. Jedes andere erreichst du mit der installierten App.
 
+WebWentUnused = Du wurdest abgemeldet, weil diese Seite eine halbe Stunde lang nicht benutzt wurde. Melde dich neu an.
 WebSignedOut = Du bist hier abgemeldet. Auf baylee.app bist du vielleicht noch angemeldet.
 
 WebSignOutFailed = Das Abmelden hat das Gateway nicht erreicht. Dieser Browser ist noch angemeldet: Lade die Seite neu und melde dich noch einmal ab.

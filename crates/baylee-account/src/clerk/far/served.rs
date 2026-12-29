@@ -6,7 +6,10 @@ use super::{
     },
     CHECK_EVERY, Knock, Message, Opened, RENEW_EVERY, RENEW_RETRY, ToAccount, ToGame,
 };
-use crate::{Account, Endpoint, Error, account::FromThePage};
+use crate::{
+    Account, Endpoint, Error,
+    account::{FromThePage, is_past},
+};
 use web_time::Instant;
 use zeroize::Zeroizing;
 
@@ -216,7 +219,8 @@ impl<K: Keeper> Served<K> {
         };
         if now >= self.check_at {
             if account.0.check_active() == Err(Error::Rejected) {
-                return self.gone().await;
+                let unused = !self.used && self.until.is_some_and(is_past);
+                return self.gone(unused).await;
             }
             self.check_at = now + CHECK_EVERY;
         }
@@ -241,14 +245,14 @@ impl<K: Keeper> Served<K> {
             let (account, _) = *account;
             let _ = account.logout();
         }
-        self.gone().await
+        self.gone(false).await
     }
 
     /// The keys are wiped with the account, and nothing of it stays kept.
-    async fn gone(&mut self) -> Option<Message> {
+    async fn gone(&mut self, unused: bool) -> Option<Message> {
         self.stands = Stands::Gone;
         self.kept = None;
         self.keeper.forget(Kept::Session).await;
-        wire::write(&ToGame::Gone).ok()
+        wire::write(&ToGame::Gone { unused }).ok()
     }
 }

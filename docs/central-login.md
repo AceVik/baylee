@@ -132,9 +132,11 @@ game's end of it. They are two modules with memories of their own:
   that cannot be asked costs nobody the session.
 - **Only while somebody is there.** The game tells the worker once a minute that it is
   used (`Far::used`): a key, the pointer, a finger, a running game, a search for a
-  Ranked opponent. The session is renewed every ten minutes only if that was said
-  since the last time. A page left open ends its session half an hour after its last
-  renewal, and the player signs in again.
+  Ranked opponent, a chair at a table that waits for others. The session is renewed
+  every ten minutes only if that was said since the last time. A page left open ends
+  its session half an hour after its last renewal, and the player signs in again. The
+  worker's last word tells such an end from one that came from elsewhere
+  (`Far::went_unused`), and the form says which it was.
 - **End.** The worker ends, and its memory with it, when the account is gone or
   either side fails. A sign-out and a message it cannot read also end the session at
   Central.

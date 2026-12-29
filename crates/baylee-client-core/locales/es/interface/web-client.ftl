@@ -10,6 +10,7 @@ WebSignInStale = Ese inicio de sesión ya se usó o tardó demasiado. Empieza de
 WebSignInNotYours = Ese inicio de sesión no se empezó en este navegador, así que se ha descartado. Si alguien te envió el enlace, no te fíes de él.
 WebApprovedGateways = En el navegador puedes usar los gateways que Baylee ha aprobado. Los demás, con la aplicación instalada.
 
+WebWentUnused = Se cerró tu sesión porque nadie usó esta página durante media hora. Inicia sesión de nuevo.
 WebSignedOut = Has cerrado sesión aquí. Puede que sigas con la sesión abierta en baylee.app.
 
 WebSignOutFailed = El cierre de sesión no llegó al gateway. Este navegador sigue conectado: recarga la página y cierra la sesión otra vez.

@@ -20,6 +20,9 @@ WebSignInNotYours = That sign-in was not started in this browser, so it was thro
 # approved gateways only.
 WebApprovedGateways = In the browser you can reach the gateways Baylee has approved. The installed app reaches any other.
 
+# On the way back in, after a page was left open. Its session lives for half an hour.
+WebWentUnused = You were signed out because nobody used this page for half an hour. Sign in again.
+
 # After signing out in a browser.
 WebSignedOut = You are signed out here. You may still be signed in at baylee.app.
 
