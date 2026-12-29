@@ -460,14 +460,82 @@ async fn guests_come_in_until_the_gateway_is_linked_and_no_restart_is_needed() {
     assert_eq!(guest().0, 403);
 }
 
-/// A running ranked match goes on under a supervisor: its own agent is ordered
-/// the engine, and that it then has no room left does not read as an agent
-/// without that engine.
+/// Whoever takes the link away on the console has done so for good: the
+/// token's file, which still lies there, links again only when it is written
+/// anew.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_taken_away_on_the_console_stays_away_over_a_restart() {
+    use std::os::unix::fs::PermissionsExt as _;
+    const CONSOLE: &str = "e2e-admin-token-0123456789abcdef0123456789";
+    let run = tempfile::tempdir().expect("a directory");
+    let stub = Stub::serve(Duration::ZERO);
+    let port_file = run.path().join("console.port");
+    let mut env = supervised(run.path());
+    env.extend([
+        ("BAYLEE_AUTH_MODE", String::new()),
+        (
+            "BAYLEE_CENTRAL_ENDPOINT",
+            format!("http://127.0.0.1:{}", stub.port),
+        ),
+        ("BAYLEE_ADMIN_TOKEN", CONSOLE.into()),
+        ("BAYLEE_ADMIN_BIND", "127.0.0.1:0".into()),
+        ("BAYLEE_ADMIN_PORT_FILE", port_file.display().to_string()),
+    ]);
+    let write = || {
+        let file = run.path().join("central-token");
+        let token =
+            baylee_account::owner::token_text(&baylee_account::Token::generate().expect("a token"));
+        std::fs::write(&file, token.as_bytes()).expect("written");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
+            .expect("its owner's");
+    };
+    write();
+    let mut gw = common::spawn_gateway_with("supervised_unlink", &env);
+    let mode = |gw: &Gateway| {
+        let (status, body) = http(gw.port, "GET", "/auth/config", None, "");
+        assert_eq!(status, 200, "{body}");
+        json_field(&body, "auth_mode").to_owned()
+    };
+    let is_linked = async |gw: &Gateway| {
+        soon("the gateway is linked", gw, || {
+            (mode(gw) == "central").then_some(())
+        })
+        .await;
+    };
+    is_linked(&gw).await;
+
+    // The file is older than the order by a second at least.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let console = std::fs::read_to_string(&port_file).expect("the console's port");
+    let (status, body) = common::http_headers(
+        console.trim().parse().expect("a port"),
+        "DELETE",
+        "/admin/central/token",
+        &[
+            ("Authorization", &format!("Bearer {CONSOLE}")),
+            ("X-Baylee-Admin", "ada"),
+        ],
+    );
+    assert_eq!(status, 204, "{body}");
+    assert_eq!(mode(&gw), "guests");
+    assert!(gw.stop());
+    gw.restart();
+    // The file is read as soon as the gateway runs.
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(mode(&gw), "guests", "{}", gw.logs());
+
+    write();
+    is_linked(&gw).await;
+}
+
+/// A running ranked match goes on under a supervisor, and is played on and
+/// scored: its own agent is ordered the engine, and that it then has no room
+/// left does not read as an agent without that engine.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_ranked_match_goes_on_when_its_agent_has_room_for_no_other() {
     use crate::{e2e_ranked, e2e_restart};
     let stub = Stub::serve(Duration::ZERO);
-    let (gw, _settings, agent, _, game, _) =
+    let (gw, _settings, agent, id, game, _) =
         e2e_ranked::a_ranked_game(&stub, "supervised_goes_on").await;
     let mut gw = e2e_restart::stopped(gw).await;
     agent.abort();
@@ -487,17 +555,21 @@ async fn a_ranked_match_goes_on_when_its_agent_has_room_for_no_other() {
     let ordered = tokio::time::timeout(common::WAIT_BUDGET, async {
         loop {
             if let Msg::StartEngine(start) = hear(&mut own).await {
-                return start.game_id;
+                return start;
             }
         }
     })
     .await
     .expect("its engine is ordered");
-    assert_eq!(ordered, game);
+    assert_eq!(ordered.game_id, game);
+    let probe = common::engine_ordered(ordered);
+    let [mut first, mut second] = e2e_ranked::chairs_again(&gw, &stub, id, &game).await;
+    let asked = e2e_ranked::ready_and_asked(&mut first, &mut second).await;
+    e2e_restart::answer(&mut first, &asked, &probe).await;
     // Longer than a match without an engine is kept for.
     tokio::time::sleep(Duration::from_secs(15)).await;
     assert_eq!(stub.ranked_voided(), None, "{}", gw.logs());
-    assert_eq!(gw.scalar("SELECT count(*) FROM ranked_run"), 1);
+    e2e_ranked::one_concedes(&gw, &stub, &mut first).await;
 }
 
 /// An update that kept no engine for a running ranked match frees its players

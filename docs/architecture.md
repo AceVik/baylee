@@ -225,4 +225,4 @@ See [the host protocol](protocol.md#gateway-hosted-ranked-duels) and
   Local replay jobs share the same owner and stream bounded tape frames;
   cancellation reaps their worker before returning. See `docs/client.md`
   §"Hosts" for these boundaries and experimental mobile limitations.
-- Gateway e2e tests spawn real gateways (own schema each, pool of two; CI has `postgres:18-alpine`) with the engine in-process (`EngineRunner`); `e2e_processes` is `#[ignore]`d.
+- Gateway e2e tests spawn real gateways (own schema each, pool of two; CI has `postgres:18-alpine`) with the engine in-process (`EngineRunner`); `e2e_processes` is `#[ignore]`d and run by `cargo dev gate processes`, before every release.

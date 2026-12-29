@@ -110,7 +110,7 @@ async fn say(ws: &mut Socket, action: &PlayerAction) {
 
 /// Answers `asked` as a timeout would and waits until the engine took it:
 /// the hash it moved to.
-async fn answer(ws: &mut Socket, asked: &[u8], probe: &EngineProbe) -> u64 {
+pub(super) async fn answer(ws: &mut Socket, asked: &[u8], probe: &EngineProbe) -> u64 {
     let before = probe.hash.borrow().expect("the game is built");
     let pending: Pending = baylee_core::wire::decode(asked).expect("a question");
     let action = timeout_answer(&pending).expect("the question has a plain answer");
