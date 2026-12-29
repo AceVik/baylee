@@ -116,6 +116,7 @@ skip-tree = [
     { crate = "strum@0.26.3", depth = 2, reason = "re_rav1d (the AVIF decoder): strum 0.26" },
     { crate = "strum@0.27.2", depth = 2, reason = "alias_record (the Finder alias encoder): strum 0.27" },
     { crate = "thiserror@1.0.69", depth = 2, reason = "calloop, sctk, ndk, jni 0.21, nvml-wrapper: thiserror 1" },
+    { crate = "windows@0.62.2", depth = 4, reason = "wgpu-hal 30, accesskit_windows, cpal, gilrs, sysinfo: windows 0.62 and its parts; ours is 0.101" },
 ]
 skip = [
     { crate = "base64@0.22.1", reason = "axum 0.8 and sqlx 0.9" },
@@ -127,6 +128,7 @@ skip = [
     { crate = "miniz_oxide@0.8.9", reason = "png 0.18" },
     { crate = "heck@0.4.1", reason = "sea-orm's derive macros" },
     { crate = "system-deps@7.0.8", reason = "libsecret-sys 0.9 (Linux keyring)" },
+    { crate = "nix@0.31.4", reason = "gilrs-core" },
 ]
 
 # Crates come from crates.io, and the only git source is Baylee Central,
