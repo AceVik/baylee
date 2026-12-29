@@ -4618,7 +4618,7 @@ paths:
         "403":
           description: |-
             - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
-            - Wrong host or player
+            - Wrong host or player, or the game to resume is over or gone; never while a kept game is on its way back
           content:
             application/json:
               schema:
@@ -4638,7 +4638,7 @@ paths:
         "503":
           description: |-
             - The account store is unavailable
-            - Central, storage, catalog or engine unavailable
+            - Central, storage, catalog or engine unavailable, or this host or its game is not ready yet
           content:
             application/json:
               schema:
